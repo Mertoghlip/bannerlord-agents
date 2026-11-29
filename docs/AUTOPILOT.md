@@ -100,6 +100,25 @@ The commands:
 - **The run's own save.** Every `save_hours` (24) in-game hours, counted from the load, while a run is going, the module saves as `save_name`.
 - **The run's end.** `Run.Finish` saves `TEST END <arm> <run>` without the question. The status shows it under `end_save`.
 
+## The map's pace while the agents sleep (since module 0.26.0, war room 0.22.5)
+
+Nov 28: I want the facts-only C2 test faster without the agent losing pace: fast-forward while the agent is not awake, normal time the moment it is. The clock still never stops for an agent; only the hours in which no agent would act go by faster.
+
+- **Where it applies.** Only in a test run nobody plays (no side commanded by "you": C0, C1, C2), with the clock in a play mode (the game's own fast-forward is left as it is), and with settings.txt `map_speed_asleep` above `map_speed`. Never in arms A and B.
+- **The paces.** Awake, the map runs at `map_speed` (0.5), as every run before; asleep, at `map_speed_asleep` (4: the campaign step of the game's own fast-forward, 8 times the steady pace, the most allowed). A long frame at the fast pace never moves the map more than a quarter of an in-game hour.
+- **Awake** (`MapPace.Decide`, in this order), so a wake is noticed, answered and carried out in the same in-game hours as at the steady pace:
+  1. the newest hour copied is not yet through the helper's order rules and its reports, where a wake is decided and its poke written (from the hourly copy on, as at the steady pace);
+  2. orders handed to the game's thread wait to be carried out, or the helper's urgent lane has work (an order's start, change or end on its way to a move);
+  3. the helper is writing something for a war room (a review's briefing, a fresh book);
+  4. a live agent's poke waits for its answer (unless no war room has been at work for two minutes since: it is stopped; alarm `pace_poke_untaken`);
+  5. a live agent's war room is at work: its busy mark, which war room 0.22.5 holds over a whole wake, review or chronicle, from taking it up (the shelf built, the briefing asked for) to its answer file written, not only over the call;
+  6. an answer file waits in a live agent's orders folder;
+  7. the hour a live agent's war room set for its next strategy review, or its chronicler's next look (the next in-game midnight), has come: `autopilot\due\<realm>.json` (`{"pid", "realm", "review", "chronicle"}`), written by the war room when the hours change and gone when there is none, the run has finished, or it stops.
+
+  1 to 4 are read on the game's thread every frame; 5 to 7 by a watcher thread ten times a second. Only the marks of this load's live agents count (a war room of an agent switched off for the run keeps running, with its old review hours). The chronicler counts in 5 and 7 unless `chronicler_awake` is off (then the map may run fast while it writes, and its day pages may come later in in-game hours than at the steady pace).
+- **What it gains.** In the facts-only C2 run (20261127-1453-C2, 200 days in 9.6 hours) the kingdom's war room was at work 77.6% of the time (64.0% without the chronicler; 912 calls, the median gap between them 1 second), so a run like it should take about 7.8 hours (about 6.6 with `chronicler_awake = off`). A run with no live agent (C0) runs fast all the way, as fast as the game can go.
+- **Records.** Each day line's `pace`: real seconds and in-game hours at each pace, the switches, and the real seconds held at the steady pace by each reason. `setup.json`'s `timing`; the status file's `pace` (fast, or steady and why).
+
 ## Crashes, freezes, memory and the usage limit (the script)
 
 - **A crash or freeze** means the game closed on its own, or there has been no status for 180 s (600 s while loading). The script gathers the files into `D:\BannerlordAgents\crashes\<time>-<pid>\` (the C: drive had only 9.7 GB free on Nov 22):

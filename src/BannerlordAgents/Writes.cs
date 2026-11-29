@@ -33,11 +33,15 @@ namespace BannerlordAgents
         /// <summary>Jobs waiting or running (the speed test drains them).</summary>
         public static int Pending => Waiting.Count + (_current != null ? 1 : 0);
 
+        /// <summary>The same count for other threads (0.26.0: the map's pace stays steady while a write for a war room is under way); kept by the helper.</summary>
+        public static volatile int Open;
+
         /// <summary>A write cut into steps (each yield ends one): taken after every job asked for before it.</summary>
         public static void Add(string name, IEnumerable steps)
         {
             if (steps == null) return;
             Waiting.Enqueue(new Job { Name = name, Steps = steps.GetEnumerator() });
+            Open = Pending;
             Diag.Count("writes:asked");
         }
 
@@ -70,6 +74,7 @@ namespace BannerlordAgents
             if (ms > j.LongestMs) j.LongestMs = ms;
             if (more) return;
             _current = null;
+            Open = Pending;
             Finished++;
             LastLongestMs = j.LongestMs;
             if (j.LongestMs > LongestMs) LongestMs = j.LongestMs;
@@ -88,6 +93,7 @@ namespace BannerlordAgents
         {
             Waiting.Clear();
             _current = null;
+            Open = 0;
         }
     }
 }

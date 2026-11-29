@@ -260,6 +260,8 @@ namespace BannerlordAgents
                 a.Channel.Reset(dataDir);
                 a.Chronicle.Reset(dataDir, loadedAt, a.Realm, histories != null && a.Realm != null && histories.TryGetValue(a.Realm, out List<ChronicleEntry> h) ? h : null, history);
             }
+            // 0.26.0: no poke of the last session holds the map's pace
+            MapPace.NotePokes();
         }
 
         private static void MigrateIds(string dataDir, string first)

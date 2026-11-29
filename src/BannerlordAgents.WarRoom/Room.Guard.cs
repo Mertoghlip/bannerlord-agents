@@ -80,13 +80,109 @@ namespace BannerlordAgents.WarRoom
                 Directory.CreateDirectory(BusyDir);
                 _busyFile = Path.Combine(BusyDir, Safe(BusyRealm()) + ".json");
                 string kind = _busyKinds.Count > 0 ? _busyKinds[_busyKinds.Count - 1] : "wake";
-                string text = new JsonObject { ["pid"] = Environment.ProcessId, ["since"] = DateTime.Now.ToString("o", CultureInfo.InvariantCulture), ["kind"] = kind }.ToJsonString();
+                // war room 0.22.5: every kind under way (a wake beside the chronicler), for the game's pace, which may leave the chronicler out
+                var kinds = new JsonArray();
+                foreach (string k in _busyKinds) kinds.Add((JsonNode)k);
+                string text = new JsonObject { ["pid"] = Environment.ProcessId, ["since"] = DateTime.Now.ToString("o", CultureInfo.InvariantCulture), ["kind"] = kind, ["kinds"] = kinds }.ToJsonString();
                 string tmp = _busyFile + ".part";
                 File.WriteAllText(tmp, text, new UTF8Encoding(false));
                 File.Move(tmp, _busyFile, true);
             }
             catch (IOException e) { Say("The busy mark could not be written (" + e.Message + ")."); }
             catch (UnauthorizedAccessException e) { Say("The busy mark could not be written (" + e.Message + ")."); }
+        }
+
+        /// <summary>
+        /// War room 0.22.5 (module 0.26.0's pace): a whole piece of work under the busy mark, from taking it up (a wake read, a review due) to its answer file written, the
+        /// due hours brought up to date before the mark goes. Until then the mark covered only the call itself, and the game could not tell the shelf being built or the
+        /// answer being written from a war room at rest.
+        /// </summary>
+        internal void Hold(string kind, Action work)
+        {
+            BusyEnter(kind);
+            try { work(); }
+            finally
+            {
+                WriteDue();
+                BusyExit(kind);
+            }
+        }
+
+        // ---------- the due hours (war room 0.22.5) ----------
+
+        /// <summary>The due marks' folder: %LOCALAPPDATA%\BannerlordAgents\autopilot\due\(realm).json, {"pid", "realm", "review", "chronicle"} in in-game hours.</summary>
+        internal static string DueDir => Path.Combine(Root, "autopilot", "due");
+
+        private readonly object _dueGate = new object();
+        private string _dueText, _dueFile;
+        /// <summary>The in-game hour the chronicler next looks for days to write (NaN: not known yet, or a chronicle under way; 0: due now).</summary>
+        private double _chronicleNext = double.NaN;
+
+        /// <summary>The due mark's text for these hours, or null when neither is set (pure, for the self-test).</summary>
+        internal static string DueJson(double review, double chronicle, int pid, string realm)
+        {
+            if (double.IsNaN(review) && double.IsNaN(chronicle)) return null;
+            return new JsonObject
+            {
+                ["pid"] = pid, ["realm"] = realm,
+                ["review"] = double.IsNaN(review) ? null : JsonValue.Create(Math.Round(review, 3)),
+                ["chronicle"] = double.IsNaN(chronicle) ? null : JsonValue.Create(Math.Round(chronicle, 3))
+            }.ToJsonString();
+        }
+
+        /// <summary>
+        /// The hours this war room will next start work of its own at (its strategy review, its chronicler's look), for the game, which keeps the steady pace from then until
+        /// the work is taken up (module 0.26.0). Written only when changed; gone when there is none, the run has finished, or the war room stops.
+        /// </summary>
+        internal void WriteDue()
+        {
+            lock (_dueGate)
+            {
+                double review = double.NaN, chron = double.NaN;
+                if (!RunFinished())
+                {
+                    review = NextReviewAt();
+                    chron = _chronicleNext;
+                }
+                string key = DueJson(review, chron, Environment.ProcessId, "");
+                if (key == _dueText) return;
+                try
+                {
+                    // named by the realm of its poke, as the busy mark is (the game counts only its live agents' marks); a name found later replaces the first
+                    string file = Path.Combine(DueDir, Safe(BusyRealm()) + ".json");
+                    if (_dueFile != null && _dueFile != file && File.Exists(_dueFile)) File.Delete(_dueFile);
+                    _dueFile = file;
+                    if (key == null) { if (File.Exists(_dueFile)) File.Delete(_dueFile); }
+                    else
+                    {
+                        Directory.CreateDirectory(DueDir);
+                        string tmp = _dueFile + ".part";
+                        File.WriteAllText(tmp, DueJson(review, chron, Environment.ProcessId, BusyRealm()), new UTF8Encoding(false));
+                        File.Move(tmp, _dueFile, true);
+                    }
+                    _dueText = key;
+                }
+                catch (IOException e) { Say("The due mark could not be written (" + e.Message + ")."); }
+                catch (UnauthorizedAccessException e) { Say("The due mark could not be written (" + e.Message + ")."); }
+            }
+        }
+
+        /// <summary>The war room stops: its due mark goes.</summary>
+        internal void ClearDue()
+        {
+            lock (_dueGate)
+            {
+                try { if (_dueFile != null && File.Exists(_dueFile)) File.Delete(_dueFile); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+                _dueText = null;
+            }
+        }
+
+        /// <summary>The chronicler's next look (Room.Files): the next in-game midnight, now, or not known.</summary>
+        internal void ChronicleNext(double hours)
+        {
+            lock (_dueGate) _chronicleNext = hours;
         }
 
         private static string Safe(string s)

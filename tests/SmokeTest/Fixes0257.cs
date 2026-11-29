@@ -101,6 +101,7 @@ namespace SmokeTest
                   "0.25.7: so the siege is not lifted on the first lord alone (" + Inst(9311)?.State + ")");
             foreach (int id in new[] { 9311, 9312, 9313 }) Runner.Ended(id, "test over");
             Runner.Reset();
+            Pace0260Tests();
         }
     }
 }

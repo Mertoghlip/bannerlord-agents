@@ -638,6 +638,8 @@ namespace BannerlordAgents
             Files.Append(Path.Combine(Dir, "pokes.log"), "#" + n + " | " + Text.When(hours) + " | " + first + (triggers.Count > 1 ? " (and " + (triggers.Count - 1) + " more)" : ""));
             Files.FlushAll();
             RememberIds(report);
+            // 0.26.0: the map keeps the steady pace until it is answered
+            MapPace.NotePokes(true);
         }
 
         /// <summary>The situation report (report.txt): the lieutenant's every in-game hour, a realm agent's when its war room asks for its council (0.12.0).</summary>
@@ -980,6 +982,8 @@ namespace BannerlordAgents
                 Answered(f, poke, orders, ans);
                 MoveDone(f);
             }
+            // 0.26.0: the pokes still waiting, once this look's orders are handed to the game's thread
+            MapPace.NotePokes();
             if (fresh)
             {
                 if (_recheck == null) _recheck = new Timer(_ => RequestScan(), null, Timeout.Infinite, Timeout.Infinite);

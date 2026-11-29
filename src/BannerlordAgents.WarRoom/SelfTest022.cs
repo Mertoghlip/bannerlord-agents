@@ -320,6 +320,35 @@ namespace BannerlordAgents.WarRoom
                   "item 41: the lords question's log line lists only the lords left without an order: " + lordsLine.Trim());
             Check(busySeen && busyKind == "lords" && Directory.GetFiles(Room.BusyDir, "*.json").Length == 0,
                   "item 14: the busy mark (pid, since, kind) is there while a call runs and gone when it ends (" + busyKind + ")");
+
+            // war room 0.22.5 (module 0.26.0, the game's pace): the busy mark held over a whole piece of work, its calls' ends included, naming every kind under way
+            bool heldAfterCall = false;
+            string kindsSeen = null;
+            room2.Hold("wake", () =>
+            {
+                room2.AskAboutLordsForTest(30, new List<Room.Unordered> { new Room.Unordered { Id = "lord_x2", Name = "Lord 2" } }, room2.ReadMetaForTest(-1));
+                string f = Directory.GetFiles(Room.BusyDir, "*.json").FirstOrDefault();
+                heldAfterCall = f != null;
+                if (f != null) kindsSeen = JsonNode.Parse(File.ReadAllText(f))?["kinds"]?.ToJsonString();
+            });
+            Check(heldAfterCall && kindsSeen == "[\"wake\"]" && Directory.GetFiles(Room.BusyDir, "*.json").Length == 0,
+                  "0.22.5: a wake's busy mark stays after its call ends, until the whole wake is done, and names every kind under way (" + kindsSeen + ")");
+            Check(Room.DueJson(double.NaN, double.NaN, 7, "orcs") == null && Room.DueJson(2192420.5, double.NaN, 7, "orcs") == "{\"pid\":7,\"realm\":\"orcs\",\"review\":2192420.5,\"chronicle\":null}"
+                  && Room.NextMidnight(2192410.5) == 2192424 && Room.NextMidnight(2192400) == 2192424,
+                  "0.22.5: the due mark gives the next review's and the chronicler's hours in in-game hours, and none when neither is set; the chronicler's next look is the next midnight");
+            room2.ChronicleNext(2192424);
+            room2.WriteDue();
+            string dueFile = Directory.Exists(Room.DueDir) ? Directory.GetFiles(Room.DueDir, "*.json").FirstOrDefault() : null;
+            JsonNode dueNode = dueFile != null ? JsonNode.Parse(File.ReadAllText(dueFile)) : null;
+            File.WriteAllText(Path.Combine(channel, Room.RunFinishedFile), "{\"run\":\"r1\",\"at\":\"2026-11-28T20:00:00\"}");
+            room2.WriteDue();
+            bool goneAtEnd = Directory.GetFiles(Room.DueDir, "*.json").Length == 0;
+            File.Delete(Path.Combine(channel, Room.RunFinishedFile));
+            room2.WriteDue();
+            bool backAfter = Directory.GetFiles(Room.DueDir, "*.json").Length == 1;
+            room2.ClearDue();
+            Check(dueNode != null && (double?)dueNode["chronicle"] == 2192424 && (int?)dueNode["pid"] == Environment.ProcessId && goneAtEnd && backAfter && Directory.GetFiles(Room.DueDir, "*.json").Length == 0,
+                  "0.22.5: the due mark is written with the war room's pid, goes while the run is finished, comes back after, and goes when the war room stops");
             Claude.Fake = null;
         }
 

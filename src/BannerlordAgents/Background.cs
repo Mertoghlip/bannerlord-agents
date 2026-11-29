@@ -152,6 +152,10 @@ namespace BannerlordAgents
 
         private static void Nothing() { }
 
+        private static volatile bool _inUrgent;
+        /// <summary>Any thread (0.26.0, MapPace): an urgent job waits or runs (an order's start, change or end, an answer being read), so a lord's move may be on its way.</summary>
+        public static bool UrgentBusy => _inUrgent || !First.IsEmpty;
+
         /// <summary>Runs a job on the worker and waits for its answer. For console commands only.</summary>
         public static bool Ask<T>(Func<T> job, int timeoutMs, out T result)
         {
@@ -240,8 +244,9 @@ namespace BannerlordAgents
         {
             if (First.IsEmpty) return false;
             Cpu.SetCurrentThreadUrgent(true);
+            _inUrgent = true;
             try { while (First.TryDequeue(out Job first)) RunJob(first); }
-            finally { Cpu.SetCurrentThreadUrgent(false); }
+            finally { _inUrgent = false; Cpu.SetCurrentThreadUrgent(false); }
             return true;
         }
 

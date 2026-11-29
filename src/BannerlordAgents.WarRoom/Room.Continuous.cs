@@ -325,11 +325,14 @@ namespace BannerlordAgents.WarRoom
                 if (RunFinished())
                 {
                     if (newest > _lastAnswered) _lastAnswered = newest;
+                    WriteDue();
                     stop.WaitHandle.WaitOne(1000);
                     continue;
                 }
                 if (newest > _lastAnswered && text != null)
                 {
+                    // war room 0.22.5: the busy mark from taking the wake up to its answer written (the game keeps the steady pace while it is there)
+                    BusyEnter("wake");
                     try
                     {
                         // war room 0.22.0 (item 22): a strategy review more than 12 in-game hours overdue sits before a routine wake (one that is no siege, battle or capture)
@@ -346,6 +349,11 @@ namespace BannerlordAgents.WarRoom
                     {
                         Say("Wake #" + newest + ": it could not be answered (" + e.Message + ").");
                     }
+                    finally
+                    {
+                        WriteDue();
+                        BusyExit("wake");
+                    }
                     _lastAnswered = newest;
                     continue;
                 }
@@ -354,6 +362,7 @@ namespace BannerlordAgents.WarRoom
                     HandoverIfDue();
                     ReviewIfDue();
                     ChronicleIfDue(stop);
+                    WriteDue();
                 }
                 catch (Exception e) when (e is IOException || e is InvalidOperationException || e is JsonException || e is UnauthorizedAccessException)
                 {
@@ -364,6 +373,7 @@ namespace BannerlordAgents.WarRoom
                 stop.WaitHandle.WaitOne(250);
             }
             _pokeWatch?.Dispose();
+            ClearDue();
             Say("Stopped.");
             return 0;
         }
@@ -1178,7 +1188,26 @@ namespace BannerlordAgents.WarRoom
             ReadClock();
             string why = ReviewDue(_pokeHours);
             if (why == null || !Fresh(out _)) return;
-            if (!Review(why)) _reviewFailedAt = DateTime.Now;
+            // war room 0.22.5: the busy mark from the review's start (its briefing asked for) to its answer written
+            Hold("review", () => { if (!Review(why)) _reviewFailedAt = DateTime.Now; });
+        }
+
+        /// <summary>
+        /// War room 0.22.5 (the game's pace): the in-game hour the next strategy review falls due, by the same rules as ReviewDue: 0 when a big event wants one now, NaN when
+        /// none is set (no conversation yet, councils off, or a conversation of the other kind).
+        /// </summary>
+        internal double NextReviewAt()
+        {
+            if (!_c.Council || _talk == null || !_talk.Started) return double.NaN;
+            if ((_talk.Context ?? "report") != ContextMode) return double.NaN;
+            if (_reviewWanted != null) return 0;
+            double at = _talk.NextReviewHours;
+            if (_c.ReviewEveryHours > 0 && !double.IsNaN(_talk.LastReviewHours))
+            {
+                double every = _talk.LastReviewHours + _c.ReviewEveryHours;
+                at = double.IsNaN(at) ? every : Math.Min(at, every);
+            }
+            return at;
         }
 
         /// <summary>

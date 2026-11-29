@@ -62,6 +62,7 @@ namespace BannerlordAgents
         public static void OnLoad(string save, double loadedAt, string loadId)
         {
             _last = null;
+            MapPace.Allowed = false;
             EventsFile = null;
             RunTags.Set(null, null);
             Recruits.Clear();
@@ -139,10 +140,13 @@ namespace BannerlordAgents
         /// <summary>Every in-game hour, after the hourly copy: the start, the day lines, the checks, the end.</summary>
         public static void OnHour(Snapshot snap)
         {
-            if (_run == null) return;
+            if (_run == null) { MapPace.Allowed = false; return; }
             double h = CampaignTime.Now.ToHours;
             if (_run.Status == "armed") Begin(snap, h);
-            if (_run.Status != "running") return;
+            if (_run.Status != "running") { MapPace.Allowed = false; return; }
+            // 0.26.0: the map runs fast while every agent sleeps only in a run nobody plays (never with the player ruling a side)
+            MapPace.Allowed = Settings.MapSpeedAsleep > Settings.MapSpeed && !_run.Who.Values.Contains("you");
+            if (MapPace.Allowed) MapPace.EnsureWatcher();
             _last = snap;
             _run.LastHours = h;
             Check(h);
@@ -212,6 +216,7 @@ namespace BannerlordAgents
         private static void Finish(double h)
         {
             string wall = Now();
+            MapPace.Allowed = false;
             _run.Status = "finished";
             _run.Finished = wall;
             _run.CloseSegment(wall, h);
@@ -253,6 +258,7 @@ namespace BannerlordAgents
             double h = CampaignTime.Now.ToHours;
             _run.Flag(wall, h, "stopped", "Stopped by hand on day " + RunRules.Day(h, _run.H0) + ".");
             _run.Status = "stopped";
+            MapPace.Allowed = false;
             _run.Finished = wall;
             _run.CloseSegment(wall, h);
             RunFiles.Write(_run, current: true);
@@ -524,7 +530,7 @@ namespace BannerlordAgents
             var header = new RunDayHeader
             {
                 Run = _run.Id, Arm = _run.Arm, Day = day, Hours = h, Date = Text.When(h), Wall = Now(), RealSeconds = day == 0 ? 0 : Math.Round(played, 1), HeldSeconds = day == 0 ? 0 : Math.Round(held, 1), Speed = Watchdog.Speed,
-                Who = new Dictionary<string, string>(_run.Who), Helper = Background.TakeDay()
+                Who = new Dictionary<string, string>(_run.Who), Helper = Background.TakeDay(), Pace = MapPace.TakeDay()
             };
             var tally = _run.Tally.ToDictionary(kv => kv.Key, kv => kv.Value.Copy());
             string kingdom = _run.Kingdom;
@@ -612,7 +618,7 @@ namespace BannerlordAgents
         {
             var s = new RunSetup
             {
-                ModuleVersion = SubModule.Version, Modules = SubModule.Modules.ToList(), Speed = Watchdog.Speed, Detail = Settings.Detail, LieutenantPause = Settings.LieutenantPause,
+                ModuleVersion = SubModule.Version, Modules = SubModule.Modules.ToList(), Speed = Watchdog.Speed, Timing = MapPace.SetupText(), Detail = Settings.Detail, LieutenantPause = Settings.LieutenantPause,
                 TrueSight = Campaign.Current.TrueSight, Save = new RunSaveInfo { Name = _run.Save, Path = RunFiles.SavePath(_run.Save) }
             };
             foreach (AgentConfig c in Bridge.Configs)
@@ -830,7 +836,7 @@ namespace BannerlordAgents
             PartyRow me = s != null && s.PlayerParty != null && s.PartyById.TryGetValue(s.PlayerParty, out PartyRow p) ? p : null;
             return new
             {
-                Type = "day", head.Run, head.Arm, head.Day, Hours = Math.Round(head.Hours, 2), head.Date, head.Wall, head.RealSeconds, head.HeldSeconds, head.Speed, head.Helper, Realms = rows, Wars = wars,
+                Type = "day", head.Run, head.Arm, head.Day, Hours = Math.Round(head.Hours, 2), head.Date, head.Wall, head.RealSeconds, head.HeldSeconds, head.Speed, head.Helper, head.Pace, Realms = rows, Wars = wars,
                 You = me == null ? null : new { Party = me.Name, me.Faction, me.Men, Strength = (int)Math.Round(me.Strength), me.ArmyMen, Doing = me.Doing }
             };
         }
@@ -1132,11 +1138,15 @@ namespace BannerlordAgents
         public Dictionary<string, string> Who = new Dictionary<string, string>();
         /// <summary>The background helper's day (0.12.0): the most the lords' orders and the agents' reports were behind the game.</summary>
         public HelperDay Helper;
+        /// <summary>The map's pace over the day (0.26.0): null when map_speed_asleep is off.</summary>
+        public PaceDay Pace;
     }
 
     internal sealed class RunSetup
     {
         public string ModuleVersion, Speed, Detail, PartyAiOrders;
+        /// <summary>The map's pace (0.26.0): steady, or dynamic (fast while every agent sleeps).</summary>
+        public string Timing;
         public bool LieutenantPause, TrueSight, CheatMode;
         public List<string> Modules = new List<string>();
         public List<RunAgentInfo> Agents = new List<RunAgentInfo>();

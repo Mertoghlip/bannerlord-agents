@@ -777,6 +777,7 @@ namespace BannerlordAgents
                     waiting = campaign && WaitActive(),
                     clock = campaign ? Watchdog.Speed : null,
                     clock_running = campaign && Watchdog.ClockRunning,
+                    pace = campaign ? MapPace.Status : null,
                     save = campaign ? SafeSaveName() : null,
                     load = campaign ? Bridge.LoadId : null,
                     hours = campaign ? Math.Round(CampaignTime.Now.ToHours, 2) : (double?)null,

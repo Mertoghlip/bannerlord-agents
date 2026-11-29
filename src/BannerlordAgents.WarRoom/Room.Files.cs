@@ -349,19 +349,37 @@ namespace BannerlordAgents.WarRoom
 
         private void ChronicleIfDue(CancellationToken stop)
         {
-            if (!_c.Files || _mem == null || (_story != null && !_story.IsCompleted)) return;
+            if (!_c.Files || _mem == null) { ChronicleNext(double.NaN); return; }
+            if (_story != null && !_story.IsCompleted) return;
             if ((DateTime.Now - _storyFailedAt).TotalMinutes < 5 || (DateTime.Now - _lastCallEnded).TotalSeconds < 2) return;
             if (RunFinished()) return;
             if ((DateTime.Now - _storyLooked).TotalSeconds < 10) return;
             _storyLooked = DateTime.Now;
             ReadClock();
             List<List<ChronicleLine>> due = DueChronicleDays(_pokeHours);
-            if (due == null) return;
+            // war room 0.22.5 (the game's pace): with no day to write, the next look that can find one is at the next in-game midnight
+            if (due == null) { ChronicleNext(NextMidnight(_pokeHours)); return; }
             _storyStop = CancellationTokenSource.CreateLinkedTokenSource(stop);
             CancellationToken token = _storyStop.Token;
             Memory m = _mem;
-            _story = Task.Run(() => WriteChronicle(m, due, token));
+            // the busy mark from here until its pages are written, then the next look's hour: now if more days wait (or this one failed), else the next midnight
+            BusyEnter("chronicle");
+            ChronicleNext(double.NaN);
+            _story = Task.Run(() =>
+            {
+                try { return WriteChronicle(m, due, token); }
+                finally
+                {
+                    try { ChronicleNext(DueChronicleDays(_pokeHours) != null ? 0 : NextMidnight(_pokeHours)); }
+                    catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is InvalidOperationException || e is JsonException) { ChronicleNext(0); }
+                    WriteDue();
+                    BusyExit("chronicle");
+                }
+            });
         }
+
+        /// <summary>The in-game midnight after this hour (NaN for NaN).</summary>
+        internal static double NextMidnight(double hours) => double.IsNaN(hours) ? double.NaN : Math.Floor(hours / 24 + 1e-9) * 24 + 24;
 
         private static string DayOf(string date)
         {

@@ -453,12 +453,26 @@ namespace BannerlordAgents
     /// place for the computer's camps, and for defenders against the player's own siege (SiegeDrill.Decide). A side the player leads, and
     /// defenders against computer camps, keep the game's own answer.
     /// </summary>
-    /// <summary>The campaign map's pace (0.20.3): the real seconds the game's map clock is handed, at settings.txt's map_speed. Allocation-free, every frame.</summary>
+    /// <summary>
+    /// The campaign map's pace (0.20.3): the real seconds the game's map clock is handed, at settings.txt's map_speed. Since 0.26.0 (MapPace), in a test run with nobody
+    /// playing, at map_speed_asleep while every agent sleeps and the clock is in a play mode. Allocation-free, every frame.
+    /// </summary>
     internal static class MapSpeedPatch
     {
         private static void Prefix(ref float realDt)
         {
             double k = Settings.MapSpeed;
+            if (MapPace.Allowed)
+            {
+                Campaign c = Campaign.Current;
+                if (c != null)
+                {
+                    CampaignTimeControlMode m = c.TimeControlMode;
+                    bool playing = m == CampaignTimeControlMode.UnstoppablePlay || m == CampaignTimeControlMode.StoppablePlay;
+                    bool running = m == CampaignTimeControlMode.UnstoppablePlay || (m == CampaignTimeControlMode.StoppablePlay && !c.IsMainPartyWaiting);
+                    k = MapPace.Factor(realDt, CampaignTime.Now.ToHours, playing, running);
+                }
+            }
             if (k != 1.0) realDt *= (float)k;
         }
     }
