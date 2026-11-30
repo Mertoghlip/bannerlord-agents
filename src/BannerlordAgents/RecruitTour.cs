@@ -49,7 +49,64 @@ namespace BannerlordAgents
         private static MethodInfo _buy, _offersFor;
         private static bool _looked;
 
-        public static void Reset() { Swept.Clear(); Lines.Clear(); _parents = null; LastStop.Clear(); }
+        public static void Reset() { Swept.Clear(); Lines.Clear(); _parents = null; LastStop.Clear(); StandingSwept.Clear(); }
+
+        // ---------- the standing sweep (0.26.1) ----------
+
+        /// <summary>How often a lord staying in one place sweeps it again (the computer lords' own rule in TFAOMFixes: 6 hours).</summary>
+        private const double StandingResweepHours = 6;
+        private static readonly Dictionary<MobileParty, KeyValuePair<Settlement, double>> StandingSwept = new Dictionary<MobileParty, KeyValuePair<Settlement, double>>();
+        public static int StandingSweeps, StandingMen;
+
+        /// <summary>
+        /// Module 0.26.1 (Nov 29, run 20261129-1125-C2 at day 144): the lords the computer's fast recruiting in TFAOMFixes passes by - every lord of your
+        /// realm (it leaves those to you and to Party AI Controls) and every lord one of our orders holds (an agent's, the lieutenant's) - take, wherever they
+        /// stand, every volunteer their standing with the notable reaches and they can pay for, with no dice, as the computer's lords do: the same sweep as the
+        /// recruit order's (everything until 80% of the ranks, then the clan's own lines one for one), on arriving at a place and every 6 hours while they stay.
+        /// Until now they bought by the game's own rule: one volunteer a notable an hour, on a roll (the kingdom took about 9 of a town's 18 volunteers, Dol
+        /// Guldur all of them; 2.3 to 3.3 recruits a lord a day against 4.1 to 5.8 even with the game's AI ruling both). The recruit order itself is unchanged.
+        /// Game's thread, every party's hourly tick; settings.txt recruit_all_reachable.
+        /// </summary>
+        public static void StandingHourly(MobileParty p)
+        {
+            // every party's hour (thousands): no allocation before the cheap tests have passed
+            try { Standing(p); }
+            catch (Exception e) { Diag.Swallowed("the standing sweep", e); }
+        }
+
+        private static void Standing(MobileParty p)
+        {
+            if (!Settings.RecruitAllReachable || !Ours(p)) return;
+            if (p.MapEvent != null || p.Party.IsStarving || p.IsDisbanding) return;
+            int limit = p.Party.PartySizeLimit;
+            if (limit <= 0) return;
+            Settlement here = Orders.Where(p);
+            if (here == null || !MayRecruitHere(p, here)) return;
+            double now = CampaignTime.Now.ToHours;
+            if (StandingSwept.TryGetValue(p, out KeyValuePair<Settlement, double> last) && last.Key == here && now - last.Value < StandingResweepHours) return;
+            // a lord on the recruit order sweeps by it, every half hour
+            IReadOnlyList<Orders.HandOrder> active = Orders.ActiveOrders;
+            for (int i = 0; i < active.Count; i++)
+                if (ReferenceEquals(active[i].Party, p) && active[i].Tool == "recruit") return;
+            StandingSwept[p] = new KeyValuePair<Settlement, double>(here, now);
+            int before = p.MemberRoster.TotalManCount;
+            Sweep(p, here, limit, LinesOf(p));
+            int got = Math.Max(0, p.MemberRoster.TotalManCount - before);
+            StandingSweeps++;
+            StandingMen += got;
+            if (got > 0) Diag.Count("standing sweep:men", got);
+        }
+
+        /// <summary>The lords the standing sweep is for: your realm's (but your own party), and any lord one of our orders holds.</summary>
+        private static bool Ours(MobileParty p)
+        {
+            if (p == null || !p.IsActive || !p.IsLordParty || p == MobileParty.MainParty) return false;
+            Hero h = p.LeaderHero;
+            if (h == null || !h.IsAlive || h.IsPrisoner || h.Clan == null) return false;
+            Kingdom mine = Clan.PlayerClan?.Kingdom;
+            if (h.Clan == Clan.PlayerClan || (mine != null && h.Clan.Kingdom == mine)) return true;
+            return Orders.Holds(p);
+        }
         public static void Forget(int orderId) => Swept.Remove(orderId);
 
         /// <summary>Each lord's last recruiting stop by our orders (0.13, the language's recruited_last): the men taken, when, where.</summary>

@@ -108,6 +108,11 @@ namespace BannerlordAgents
         /// <summary>0.26.0 (MapPace): the chronicler's calls, and the hours its day pages fall due, count as an agent awake (off: the map may run fast while it writes).</summary>
         public static bool ChroniclerAwake = true;
         /// <summary>
+        /// 0.26.1 (RecruitTour.Standing): your realm's lords and any lord our orders hold take, where they stand, every volunteer they can reach and pay for, as the
+        /// computer's lords do in TFAOMFixes (off: the game's own one volunteer a notable an hour on a roll).
+        /// </summary>
+        public static bool RecruitAllReachable = true;
+        /// <summary>
         /// The memory tidy on the campaign map (0.22.1, MemoryTidy): the game's own letting-go of unused engine resources and pictures, which it does only at screen
         /// changes, made on the map once its reserved memory has grown this many MB since its lowest point (while the clock stands; the second while it runs).
         /// </summary>
@@ -216,6 +221,7 @@ namespace BannerlordAgents
                             else Unknown.Add(line);
                             break;
                         case "chronicler_awake": ChroniclerAwake = On(value, ChroniclerAwake); break;
+                        case "recruit_all_reachable": RecruitAllReachable = On(value, RecruitAllReachable); break;
                         case "memory_tidy": MemoryTidy = On(value, MemoryTidy); break;
                         case "memory_tidy_mb":
                             if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int tm) && tm >= 200) MemoryTidyMb = tm;
@@ -250,7 +256,7 @@ namespace BannerlordAgents
                     }
                 }
                 // a file from an older version gets the new keys written in, so they can be found and changed
-                foreach (string k in new[] { "sighting_distance", "detail", "witness", "ai_reasons", "screen_alarms", "answer_alarm_minutes", "freeze_probe", "dashboard", "keep_loads", "lieutenant_pause", "siege_food", "ruling_clan_upkeep", "siege_drill", "map_speed", "map_speed_asleep", "chronicler_awake", "memory_tidy", "memory_tidy_mb", "memory_tidy_running_mb",
+                foreach (string k in new[] { "sighting_distance", "detail", "witness", "ai_reasons", "screen_alarms", "answer_alarm_minutes", "freeze_probe", "dashboard", "keep_loads", "lieutenant_pause", "siege_food", "ruling_clan_upkeep", "siege_drill", "map_speed", "map_speed_asleep", "chronicler_awake", "recruit_all_reachable", "memory_tidy", "memory_tidy_mb", "memory_tidy_running_mb",
                                              "perf_record_hours", "perf_record_after", "run_save", "run_days", "run_rivals", "run_kingdom", "backup", "war_room" })
                     if (!seen.Contains(k)) missing = true;
                 if (missing) Save();
@@ -302,6 +308,8 @@ namespace BannerlordAgents
                 sb.AppendLine("map_speed_asleep = " + (MapSpeedAsleep > 0 ? MapSpeedAsleep.ToString("0.###", CultureInfo.InvariantCulture) : "0"));
                 sb.AppendLine("# 0.26.0: the chronicler's calls, and the hours its day pages fall due, count as an agent awake (off: the map may run fast while it writes, and its pages may come later in in-game hours than at the steady pace)");
                 sb.AppendLine("chronicler_awake = " + (ChroniclerAwake ? "on" : "off"));
+                sb.AppendLine("# 0.26.1: your realm's lords and any lord our orders hold take, where they stand, every volunteer they can reach and pay for (no dice), as the computer's lords do with TFAOMFixes' recruiting (off: the game's own rule, one volunteer a notable an hour on a roll)");
+                sb.AppendLine("recruit_all_reachable = " + (RecruitAllReachable ? "on" : "off"));
                 sb.AppendLine("# the memory tidy (docs/ENGINE-NOTES.md): on the campaign map the game lets go of unused models and pictures only at screen changes; this does it on the map once the game's memory has grown memory_tidy_mb since its low point (memory_tidy_running_mb while the clock runs), at most every 3 minutes (off: only at screen changes, as the game does)");
                 sb.AppendLine("memory_tidy = " + (MemoryTidy ? "on" : "off"));
                 sb.AppendLine("memory_tidy_mb = " + MemoryTidyMb.ToString(CultureInfo.InvariantCulture));

@@ -249,6 +249,8 @@ namespace BannerlordAgents
             // 0.24.5: the realms' lists of enemies rebuilt once the load has finished (WarLists): a stale one left an army storming at the save with no target
             CampaignEvents.OnGameLoadFinishedEvent.AddNonSerializedListener(this, () => Guard("enemy lists at load", WarLists.AtLoad));
             CampaignEvents.HourlyTickEvent.AddNonSerializedListener(this, OnHourlyTick);
+            // 0.26.1: your realm's lords and those our orders hold take every volunteer they can reach and pay for where they stand (RecruitTour.Standing)
+            CampaignEvents.HourlyTickPartyEvent.AddNonSerializedListener(this, RecruitTour.StandingHourly);
             CampaignEvents.DailyTickEvent.AddNonSerializedListener(this, OnDailyTick);
             CampaignEvents.DailyTickClanEvent.AddNonSerializedListener(this, OnDailyClan);
             CampaignEvents.TickEvent.AddNonSerializedListener(this, OnTick);

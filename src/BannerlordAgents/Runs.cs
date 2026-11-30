@@ -618,7 +618,7 @@ namespace BannerlordAgents
         {
             var s = new RunSetup
             {
-                ModuleVersion = SubModule.Version, Modules = SubModule.Modules.ToList(), Speed = Watchdog.Speed, Timing = MapPace.SetupText(), Detail = Settings.Detail, LieutenantPause = Settings.LieutenantPause,
+                ModuleVersion = SubModule.Version, Modules = SubModule.Modules.ToList(), Speed = Watchdog.Speed, Timing = MapPace.SetupText(), RecruitAllReachable = Settings.RecruitAllReachable, Detail = Settings.Detail, LieutenantPause = Settings.LieutenantPause,
                 TrueSight = Campaign.Current.TrueSight, Save = new RunSaveInfo { Name = _run.Save, Path = RunFiles.SavePath(_run.Save) }
             };
             foreach (AgentConfig c in Bridge.Configs)
@@ -1147,6 +1147,8 @@ namespace BannerlordAgents
         public string ModuleVersion, Speed, Detail, PartyAiOrders;
         /// <summary>The map's pace (0.26.0): steady, or dynamic (fast while every agent sleeps).</summary>
         public string Timing;
+        /// <summary>0.26.1: your realm's lords and those our orders hold sweep every volunteer they can reach and pay for where they stand (RecruitTour.Standing).</summary>
+        public bool RecruitAllReachable;
         public bool LieutenantPause, TrueSight, CheatMode;
         public List<string> Modules = new List<string>();
         public List<RunAgentInfo> Agents = new List<RunAgentInfo>();
