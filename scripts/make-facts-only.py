@@ -143,7 +143,7 @@ One enemy lord is commanded in person by a human player. The report names his pa
 """)
 
 hb = S['## How battles are joined']
-hb = edit(hb, 'Lords of another realm count for neither side.', "Lords of another realm count for neither side, and bandits fight apart from every lord (What the game does).")
+hb = edit(hb, 'and your allies can join one to aid you.', "and your allies can join one to aid you. Bandits fight apart from every lord (What the game does).")
 hb = edit(hb, 'then strike.', 'then strike. They may wait so even while a storm is fought there.')
 add('## How battles are joined', hb)
 
