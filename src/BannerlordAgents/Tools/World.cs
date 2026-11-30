@@ -62,6 +62,8 @@ namespace BannerlordAgents.Tools
 
         /// <summary>A party's fighting strength: its whole army's when it leads one.</summary>
         public static double StrengthOf(PartyRow r) => r == null ? 0 : r.ArmyStrength > 0 ? r.ArmyStrength : r.Strength;
+        /// <summary>Its men by troop power, the army's for an army's leader (module 0.27.3; beside StrengthOf).</summary>
+        public static float[] SpreadOf(PartyRow r) => r == null ? null : r.ArmyStrength > 0 ? r.ArmySpread : r.Spread;
         public static int MenOf(PartyRow r) => r == null ? 0 : r.ArmyMen > 0 ? r.ArmyMen : r.Men;
 
         /// <summary>Where something is: a holding, a party in view or of ours, or where an enemy was last seen.</summary>
@@ -199,6 +201,16 @@ namespace BannerlordAgents.Tools
             if (r != null && Visible(r)) return StrengthOf(r);
             if (r != null && _lastSeen.TryGetValue(r.Id, out ViewParty lv)) return lv.Strength;
             if (id != null && _lastSeen.TryGetValue(id, out ViewParty v)) return v.Strength;
+            return null;
+        }
+
+        /// <summary>Its men by troop power as the realm knows them (module 0.27.3; beside KnownStrength): the army's for a party in one.</summary>
+        public float[] KnownSpread(string id)
+        {
+            PartyRow r = Lead(Party(id));
+            if (r != null && Visible(r)) return SpreadOf(r);
+            if (r != null && _lastSeen.TryGetValue(r.Id, out ViewParty lv)) return lv.Spread;
+            if (id != null && _lastSeen.TryGetValue(id, out ViewParty v)) return v.Spread;
             return null;
         }
 
@@ -1563,8 +1575,8 @@ namespace BannerlordAgents.Tools
             bool town = h.Kind == "town";
             PartyRow lead = Party(g.Besieger);
             float tactics = lead != null ? lead.Tactics * 0.001f : 0f;
-            Common.BattleSide Att() => new Common.BattleSide { Men = g.AttackerMen, Power = g.Attackers / Math.Max(1, g.AttackerMen), Advantage = 0.9f + tactics, Morale = g.AttackerMorale };
-            Common.BattleSide Def() => new Common.BattleSide { Men = g.DefenderMen, Power = g.Defenders / Math.Max(1, g.DefenderMen), Advantage = 1f, Morale = 50, Walls = true };
+            Common.BattleSide Att() => new Common.BattleSide { Men = g.AttackerMen, Power = g.Attackers / Math.Max(1, g.AttackerMen), Advantage = 0.9f + tactics, Morale = g.AttackerMorale, Spread = g.AttackerSpread };
+            Common.BattleSide Def() => new Common.BattleSide { Men = g.DefenderMen, Power = g.Defenders / Math.Max(1, g.DefenderMen), Advantage = 1f, Morale = 50, Walls = true, Spread = g.DefenderSpread };
             Common.BattleOutcome alone = Common.GameBattle.ByUnseenMorale("siege", town, g.Advantage, Att(), Def(), false)[1];
             res.Hours = double.IsNaN(alone.Hours) ? alone.Horizon : alone.Hours;
             res.Won = alone.Winner == "attackers";
@@ -1590,7 +1602,7 @@ namespace BannerlordAgents.Tools
                 if (e.InSettlement == place || !counted.Add(e.Id)) continue;
                 if (!ReachFar(SeenOf(e), px, py, end, out double at, out Common.MarchTime m)) continue;
                 int men = Math.Max(1, MenOf(e));
-                relief.Add(new Common.BattleJoiner { Attackers = false, Men = men, At = Math.Max(0, at - startIn), Power = (float)(StrengthOf(e) / men) });
+                relief.Add(new Common.BattleJoiner { Attackers = false, Men = men, At = Math.Max(0, at - startIn), Power = (float)(StrengthOf(e) / men), Spread = SpreadOf(e) });
                 res.ReliefStrength += StrengthOf(e);
                 res.Comers.Add((e.Id, StrengthOf(e), at, m));
             }
@@ -1603,7 +1615,7 @@ namespace BannerlordAgents.Tools
                 if (!ReachFar(SeenOf(v, TrustLastPace), px, py, end, out double at, out Common.MarchTime m)) continue;
                 counted.Add(kv.Key);
                 int men = Math.Max(1, v.ArmyMen > 0 ? v.ArmyMen : v.Men);
-                relief.Add(new Common.BattleJoiner { Attackers = false, Men = men, At = Math.Max(0, at - startIn), Power = v.Strength / men });
+                relief.Add(new Common.BattleJoiner { Attackers = false, Men = men, At = Math.Max(0, at - startIn), Power = v.Strength / men, Spread = v.Spread });
                 res.ReliefStrength += v.Strength;
                 res.Comers.Add((kv.Key, v.Strength, at, m));
             }

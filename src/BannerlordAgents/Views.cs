@@ -88,6 +88,8 @@ namespace BannerlordAgents
         public string Toward;
         public int Men, ArmyMen, ArmyParties;
         public float Strength, X, Y, NearDistance, HoldingDistance;
+        /// <summary>Its men by troop power (module 0.27.3, Common.TroopSpread; the whole army's for an army's leader, beside Strength), for battles run ahead.</summary>
+        public float[] Spread;
         public double SeenHours;
         /// <summary>The same two distances by road, as the game reckons a march (Roads; NaN when not known), and the entrance of the ground it stood on (0.7.1).</summary>
         public float NearRoad = float.NaN, HoldingRoad = float.NaN;
@@ -155,6 +157,8 @@ namespace BannerlordAgents
         /// <summary>The realm's own castles and towns: wall level, the defenders' strength (garrison, militia, lords inside), and the besiegers' strength it holds against.</summary>
         public int WallLevel;
         public float Defence, LordsInside, HoldsUpTo;
+        /// <summary>The defenders counted in Defence by troop power (module 0.27.3, Common.TroopSpread): garrison, militia and those lords, each by its own spread.</summary>
+        public float[] DefenceSpread;
         /// <summary>The realm's own castles and towns only (0.13.19): the garrison's strength, and its food now, its most and what it eats a day under siege (-1: not shown).</summary>
         public float GarrisonStrength = -1, Food = -1, FoodCap, FoodPerDay;
         /// <summary>The realm's own castles and towns only (0.13.21): the clan that owns it, and the food its supply orders are bringing.</summary>
@@ -326,10 +330,16 @@ namespace BannerlordAgents
                     {
                         // an enemy's place: its garrison and militia, and only the lords inside it that the realm sees (0.7.4)
                         float inside = 0;
+                        var parts = DefenceParts(h);
                         foreach (PartyRow r in s.Parties)
-                            if (r.Kind == "lord" && !r.Attached && r.InSettlement == h.Id && sees != null && sees.ContainsKey(r.Id)) inside += r.ArmyStrength > 0 ? r.ArmyStrength : r.Strength;
+                            if (r.Kind == "lord" && !r.Attached && r.InSettlement == h.Id && sees != null && sees.ContainsKey(r.Id))
+                            {
+                                inside += r.ArmyStrength > 0 ? r.ArmyStrength : r.Strength;
+                                parts.Add((Tools.World.SpreadOf(r), r.ArmyMen > 0 ? r.ArmyMen : r.Men, Tools.World.StrengthOf(r)));
+                            }
                         fh.LordsInside = inside;
                         fh.Defence = h.GarrisonStrength + h.MilitiaStrength + inside;
+                        fh.DefenceSpread = Common.TroopSpread.Combine(parts);
                         fh.HoldsUpTo = (float)(fh.Defence * Tools.World.WallFactor(h));
                     }
                     v.Frontier.Add(fh);
@@ -933,6 +943,7 @@ namespace BannerlordAgents
             {
                 Id = r.Id, Lord = r.Leader, Name = r.Name ?? r.Id, Faction = r.Faction, FactionName = FactionName(s, r.Faction), Relation = relation,
                 Kind = r.Kind, Men = r.Men, ArmyMen = r.ArmyMen, ArmyParties = r.ArmyParties, Strength = r.ArmyStrength > 0 ? r.ArmyStrength : r.Strength,
+                Spread = r.ArmyStrength > 0 ? r.ArmySpread : r.Spread,
                 X = r.X, Y = r.Y, Doing = Doing(s, r), SeenBy = seen?.By, SeenHours = s.Hours
             };
             vp.Toward = Toward(r);
@@ -1022,6 +1033,13 @@ namespace BannerlordAgents
             return parts.Count > 0 ? string.Join("; ", parts) : null;
         }
 
+        /// <summary>A holding's garrison and militia as forces with their spreads (module 0.27.3), for its defenders' spread.</summary>
+        private static List<(float[], double, double)> DefenceParts(SettlementRow h) => new List<(float[], double, double)>
+        {
+            (h.GarrisonSpread, Math.Max(0, h.Garrison), Math.Max(0, h.GarrisonStrength)),
+            (h.MilitiaSpread, Math.Max(0, h.Militia), Math.Max(0, h.MilitiaStrength))
+        };
+
         public static ViewHolding Holding(Snapshot s, SettlementRow h, bool counted)
         {
             var vh = new ViewHolding
@@ -1036,12 +1054,17 @@ namespace BannerlordAgents
                 // realm's and its allies' lords sheltering there, times what the walls are worth
                 HashSet<string> allies = s.Factions.TryGetValue(h.Faction ?? "", out FactionRow fr) ? new HashSet<string>(fr.Allies) : new HashSet<string>();
                 float inside = 0;
+                var parts = DefenceParts(h);
                 foreach (PartyRow r in s.Parties)
                     if (r.Kind == "lord" && !r.Attached && r.InSettlement == h.Id && (r.Faction == h.Faction || allies.Contains(r.Faction ?? "")))
+                    {
                         inside += r.ArmyStrength > 0 ? r.ArmyStrength : r.Strength;
+                        parts.Add((Tools.World.SpreadOf(r), r.ArmyMen > 0 ? r.ArmyMen : r.Men, Tools.World.StrengthOf(r)));
+                    }
                 vh.WallLevel = Math.Max(1, h.WallLevel);
                 vh.LordsInside = inside;
                 vh.Defence = h.GarrisonStrength + h.MilitiaStrength + inside;
+                vh.DefenceSpread = Common.TroopSpread.Combine(parts);
                 vh.HoldsUpTo = (float)(vh.Defence * Tools.World.WallFactor(h));
             }
             return vh;

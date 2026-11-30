@@ -116,6 +116,7 @@ namespace SmokeTest
                   "0.26.0: the answer file waiting in the orders folder holds it; once read, neither the poke nor the file does (" + waitingSeen + ", " + MapPace.PokesOut + ", " + MapPace.AnswerWaitingNow + ")");
             Brain.Reset("smoketest-pace-done", double.NaN, new List<AgentConfig>(), null);
             Forecast0270Tests();
+            Spread0273Tests();
         }
     }
 }

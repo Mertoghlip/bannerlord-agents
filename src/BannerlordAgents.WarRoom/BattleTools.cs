@@ -173,6 +173,8 @@ namespace BannerlordAgents.WarRoom
             public string PartyId;
             /// <summary>Its strength without its own leader's captain bonus, as when it fights under a holding.</summary>
             public double UnderPlace => Captain > 0 ? Strength / (1 + Captain) : Strength;
+            /// <summary>Its men by troop power (war room 0.23.3, Common.TroopSpread; the view's "spread", the army's for an army).</summary>
+            public float[] Spread;
             /// <summary>Its line in the view file (war room 0.22.0: its order's march, the place it is in, its road hours).</summary>
             public JsonObject View;
         }
@@ -211,7 +213,7 @@ namespace BannerlordAgents.WarRoom
                 double men = I(o["army_men"]) > 0 ? I(o["army_men"]) : I(o["men"]);
                 double str = F(o["army_strength"]) > 0 ? F(o["army_strength"]) : F(o["strength"]);
                 return new Force { Id = Str(o["lord"]) ?? Str(o["id"]), Name = Str(o["name"]), Men = men, Strength = str, Morale = o["morale"] is JsonValue ? F(o["morale"]) : -1, Tactics = F(o["tactics"]),
-                                   X = F(o["x"]), Y = F(o["y"]), Pace = F(o["pace"]), Captain = F(o["captain"]), PartyId = Str(o["id"]), View = o };
+                                   X = F(o["x"]), Y = F(o["y"]), Pace = F(o["pace"]), Captain = F(o["captain"]), PartyId = Str(o["id"]), View = o, Spread = Sp(o["spread"]) };
             }
             foreach (string q in oursQ)
             {
@@ -237,7 +239,7 @@ namespace BannerlordAgents.WarRoom
                 JsonObject o = enemies.FirstOrDefault(x => Eq(Str(x["id"]), id) || Eq(Str(x["lord"]), id));
                 if (o == null) { lines.Add("(" + q + ": your realm has seen no enemy by that id.)"); continue; }
                 double men = I(o["army_men"]) > 0 ? I(o["army_men"]) : I(o["men"]);
-                theirs.Add(new Force { Id = Str(o["lord"]) ?? Str(o["id"]), Name = Str(o["name"]), Men = men, Strength = F(o["strength"]), X = F(o["x"]), Y = F(o["y"]), PartyId = Str(o["id"]), View = o });
+                theirs.Add(new Force { Id = Str(o["lord"]) ?? Str(o["id"]), Name = Str(o["name"]), Men = men, Strength = F(o["strength"]), X = F(o["x"]), Y = F(o["y"]), PartyId = Str(o["id"]), View = o, Spread = Sp(o["spread"]) });
                 if (Str(o["id"]) != null) counted.Add(Str(o["id"]));
                 if (Str(o["lord"]) != null) counted.Add(Str(o["lord"]));
                 if (InPerson(o)) human = true;
@@ -254,7 +256,8 @@ namespace BannerlordAgents.WarRoom
                 double men = fs.Sum(f => f.Men), str = fs.Sum(f => f.Strength);
                 double morale = known ? fs.Sum(f => (f.Morale >= 0 ? f.Morale : 50) * f.Men) / Math.Max(1, men) : 100;
                 lead = lead ?? fs.OrderByDescending(f => f.Men).FirstOrDefault();
-                return new BattleSide { Men = men, Power = men > 0 ? (float)(str / men) : 1f, Advantage = known ? 1f + (lead != null ? 0.001f * lead.Tactics : 0f) : unseenEdge, Morale = (float)morale };
+                return new BattleSide { Men = men, Power = men > 0 ? (float)(str / men) : 1f, Advantage = known ? 1f + (lead != null ? 0.001f * lead.Tactics : 0f) : unseenEdge, Morale = (float)morale,
+                                        Spread = TroopSpread.Combine(fs.Select(f => (f.Spread, f.Men, f.Strength))) };
             }
             // war room 0.20.10 (Nov 25): a battle the realm's lords are already in, or one under way at the place asked about, is run on from now, as measured
             // (run 20261125-1457-C2: two days into the battle at Lasgalor the question re-reckoned a fresh one from the named lords and kept saying they would win)
@@ -285,7 +288,9 @@ namespace BannerlordAgents.WarRoom
                 double campStr = theirs.Sum(f => f.Strength), strikeStr = strikers.Sum(f => f.Strength);
                 bool sally = strikeStr + gStr > 1.5 * campStr;
                 var side = new List<Force>(strikers);
-                if (sally && gMen > 0) side.Add(new Force { Id = atQ, Name = "the garrison" + (inside.Count > 0 ? " and " + Names(inside) : ""), Men = gMen, Strength = gStr, Morale = 50 });
+                if (sally && gMen > 0)
+                    side.Add(new Force { Id = atQ, Name = "the garrison" + (inside.Count > 0 ? " and " + Names(inside) : ""), Men = gMen, Strength = gStr, Morale = 50,
+                                         Spread = TroopSpread.Combine(inside.Select(f => (f.Spread, f.Men, f.UnderPlace)).Prepend((Sp(ownPlace["defence_spread"]), gMen - inside.Sum(f => f.Men), Math.Max(0, F(ownPlace["defence"]))))) });
                 // war room 0.20.10: the strike is led by the first of yours to reach the camp (the game's side leader is the party that begins the battle), not the biggest
                 Force first = strikers.OrderBy(f => Math.Sqrt((f.X - px) * (f.X - px) + (f.Y - py) * (f.Y - py)) / (f.Pace > 0 ? f.Pace : 2.8)).First();
                 BattleSide us = Side(side, true, first);
@@ -361,7 +366,8 @@ namespace BannerlordAgents.WarRoom
                     defStr += inside.Sum(f => f.UnderPlace);
                 }
                 BattleSide besiegers = weStorm ? mine : Side(theirs, false);
-                var walls = new BattleSide { Men = defMen, Power = defMen > 0 ? (float)(defStr / defMen) : 1f, Advantage = 1f, Morale = weStorm ? 50 : mine.Morale, Walls = true, LedByPlace = true };
+                var walls = new BattleSide { Men = defMen, Power = defMen > 0 ? (float)(defStr / defMen) : 1f, Advantage = 1f, Morale = weStorm ? 50 : mine.Morale, Walls = true, LedByPlace = true,
+                                             Spread = TroopSpread.Combine(inside.Select(f => (f.Spread, f.Men, f.UnderPlace)).Prepend((Sp(place["defence_spread"]), Math.Max(0, garrison) + Math.Max(0, militia), F(place["defence"])))) };
                 int level = Math.Max(1, I(place["wall_level"]));
                 float worth = (float)((4.0 + level) / (1 + 0.25 + 0.16));   // the walls' worth once the first engine, a ram, is built
                 besiegers.Advantage -= 0.1f;                               // the game's siege attackers' -0.1
@@ -380,7 +386,7 @@ namespace BannerlordAgents.WarRoom
                 }
                 // war room 0.20.10: lords who come to relieve it fight under the place: their own captain's bonus does not count, and they bring their own morale
                 foreach ((Force f, double at, bool _) in outside)
-                    wOurs.Add(new Comes { J = new BattleJoiner { Attackers = false, Men = f.Men, At = at, Power = f.Men > 0 ? (float)(f.UnderPlace / f.Men) : 0, Morale = f.Morale },
+                    wOurs.Add(new Comes { J = new BattleJoiner { Attackers = false, Men = f.Men, At = at, Power = f.Men > 0 ? (float)(f.UnderPlace / f.Men) : 0, Morale = f.Morale, Spread = f.Spread },
                                           Name = f.Name + " [" + f.Id + "] (in about " + Words.N(Math.Max(1, Math.Round(at))) + " hours)", Id = f.PartyId, Lord = f.Id });
                 // war room 0.23.0: those who could come before the storm would end if they did not, up to 30 days (Caras Laerolin's ran 194 hours)
                 BattleOutcome alone0 = GameBattle.Run("siege", town, worth, Copy(besiegers), Copy(walls), wOurs.Select(c => c.J));
@@ -450,7 +456,7 @@ namespace BannerlordAgents.WarRoom
                     double at = EnemyRoadHours(view, sRow, (float)lead.X, (float)lead.Y, double.NaN, out _);
                     double men = I(sRow["army_men"]) > 0 ? I(sRow["army_men"]) : I(sRow["men"]);
                     if (double.IsNaN(at) || at > 24 * 5 || men <= 0) continue;
-                    var c = new Comes { J = new BattleJoiner { Attackers = false, Men = men, At = at, Power = F(sRow["strength"]) / (float)men }, Id = sid, Lord = slord,
+                    var c = new Comes { J = new BattleJoiner { Attackers = false, Men = men, At = at, Power = F(sRow["strength"]) / (float)men, Spread = Sp(sRow["spread"]) }, Id = sid, Lord = slord,
                                         Name = Str(sRow["name"]) + " [" + (slord ?? sid) + "] (" + Words.N(men) + " men, seen marching to it, in about " + Words.N(Math.Max(1, Math.Round(at))) + " hours)" };
                     fMarch.Add(c);
                     Count(counted, c);
@@ -654,7 +660,7 @@ namespace BannerlordAgents.WarRoom
                 if (men <= 0) continue;
                 list.Add(new Comes
                 {
-                    J = new BattleJoiner { Attackers = attackers, Men = men, At = at, Power = (float)(str / men), Morale = o["morale"] is JsonValue ? (float)F(o["morale"]) : -1f },
+                    J = new BattleJoiner { Attackers = attackers, Men = men, At = at, Power = (float)(str / men), Morale = o["morale"] is JsonValue ? (float)F(o["morale"]) : -1f, Spread = Sp(o["spread"]) },
                     Name = (Str(o["name"]) ?? lord ?? id) + " [" + (lord ?? id) + "] (" + Words.N(men) + " men, if ordered now, in about " + Words.N(Math.Max(1, Math.Round(at))) + " hours)",
                     Id = id, Lord = lord
                 });
@@ -678,7 +684,7 @@ namespace BannerlordAgents.WarRoom
                 bool enemy = Str(o["relation"]) == "enemy";
                 list.Add((new Comes
                 {
-                    J = new BattleJoiner { Men = men, At = Math.Max(0, at), Power = men > 0 ? F(o["strength"]) / (float)men : 0 },
+                    J = new BattleJoiner { Men = men, At = Math.Max(0, at), Power = men > 0 ? F(o["strength"]) / (float)men : 0, Spread = Sp(o["spread"]) },
                     Name = Str(o["name"]) + " [" + (Str(o["lord"]) ?? Str(o["id"])) + "] (" + Words.N(men) + " men, in about " + Words.N(Math.Max(1, Math.Round(at))) + " hours)",
                     Id = Str(o["id"]), Lord = Str(o["lord"])
                 }, enemy));
@@ -688,7 +694,7 @@ namespace BannerlordAgents.WarRoom
 
         private static Comes FromComer(Comer c, bool attackers) => new Comes
         {
-            J = new BattleJoiner { Attackers = attackers, Men = c.Men, At = c.At, Power = c.Men > 0 ? (float)(c.Strength / c.Men) : 0 },
+            J = new BattleJoiner { Attackers = attackers, Men = c.Men, At = c.At, Power = c.Men > 0 ? (float)(c.Strength / c.Men) : 0, Spread = c.Spread },
             Name = c.Name + " [" + (c.Lord ?? c.Id) + "] (" + Words.N(c.Men) + " men, " + (c.Marching ? "seen marching to it" : "near it") + ", in about " + Words.N(Math.Max(1, Math.Round(c.At))) + " hours)",
             Id = c.Id, Lord = c.Lord
         };
@@ -794,8 +800,10 @@ namespace BannerlordAgents.WarRoom
             float bx = F(b["x"]), by = F(b["y"]);
             // war room 0.22.3: those coming to a battle at a holding march to its gate
             if (kind != "field") GateOf(_root, (string)view["map"], Str(b["place"]) ?? atQ, ref bx, ref by);
-            var mine = new BattleSide { Men = I(us["healthy"]), Power = Math.Max(0.01f, (float)F(us["power"])), Advantage = Math.Max(0.1f, (float)F(us["advantage"])), Morale = (float)F(us["morale"]), Walls = !weAttack && ledByPlace && storm, LedByPlace = ledByPlace };
-            var theirs = new BattleSide { Men = I(them["healthy"]), Power = Math.Max(0.01f, (float)F(them["power"])), Advantage = unseenEdge - (storm && !weAttack ? 0.1f : 0f), Morale = 100, LedByPlace = them["settlement_led"] is JsonValue && (bool)them["settlement_led"] };
+            var mine = new BattleSide { Men = I(us["healthy"]), Power = Math.Max(0.01f, (float)F(us["power"])), Advantage = Math.Max(0.1f, (float)F(us["advantage"])), Morale = (float)F(us["morale"]), Walls = !weAttack && ledByPlace && storm, LedByPlace = ledByPlace,
+                                        Spread = Sp(us["spread"]) };
+            var theirs = new BattleSide { Men = I(them["healthy"]), Power = Math.Max(0.01f, (float)F(them["power"])), Advantage = unseenEdge - (storm && !weAttack ? 0.1f : 0f), Morale = 100, LedByPlace = them["settlement_led"] is JsonValue && (bool)them["settlement_led"],
+                                          Spread = Sp(them["spread"]) };
             if (theirs.LedByPlace) { theirs.Advantage = 1f; theirs.Walls = storm && weAttack; }
             // measured with the advantage the battle shows their side (the measure's own base), so its rates carry over; never shown to the agent
             else if (m != null && F(them["advantage"]) > 0) theirs.Advantage = (float)F(them["advantage"]);
@@ -832,7 +840,7 @@ namespace BannerlordAgents.WarRoom
                                                 || place != null && (Str(f.View["doing"]) ?? "").IndexOf(place, StringComparison.OrdinalIgnoreCase) >= 0);
                 double at = h + (onWay || double.IsNaN(lag) ? 0 : lag);
                 double str = ledByPlace ? f.UnderPlace : f.Strength;
-                js.Add(new BattleJoiner { Attackers = weAttack, Men = f.Men, At = at, Power = f.Men > 0 ? (float)(str / f.Men) : 0, Morale = f.Morale });
+                js.Add(new BattleJoiner { Attackers = weAttack, Men = f.Men, At = at, Power = f.Men > 0 ? (float)(str / f.Men) : 0, Morale = f.Morale, Spread = f.Spread });
                 jn.Add(f.Name + " [" + f.Id + "]" + (onWay ? " (on his way)" : double.IsNaN(lag) ? " (if he marches now)" : " (if ordered now: about " + Words.N(Math.Round(lag)) + " hours for your order to land, then the march)"));
                 jStr.Add(str);
             }
@@ -856,7 +864,7 @@ namespace BannerlordAgents.WarRoom
                 double at = sRow["arrives_at"] is JsonValue av && av.TryGetValue(out double ad) ? Math.Max(0, ad - now) : EnemyRoadHours(view, sRow, bx, by, double.NaN, out _);
                 double men = I(sRow["army_men"]) > 0 ? I(sRow["army_men"]) : I(sRow["men"]);
                 if (double.IsNaN(at) || at > GameBattle.StormHorizon || men <= 0) continue;
-                var c = new Comes { J = new BattleJoiner { Attackers = !weAttack, Men = men, At = at, Power = F(sRow["strength"]) / (float)men }, Id = Str(sRow["id"]), Lord = Str(sRow["lord"]),
+                var c = new Comes { J = new BattleJoiner { Attackers = !weAttack, Men = men, At = at, Power = F(sRow["strength"]) / (float)men, Spread = Sp(sRow["spread"]) }, Id = Str(sRow["id"]), Lord = Str(sRow["lord"]),
                                     Name = Str(sRow["name"]) + " [" + (Str(sRow["lord"]) ?? Str(sRow["id"])) + "] (" + Words.N(men) + " men, seen marching to it, in about " + Words.N(Math.Max(1, Math.Round(at))) + " hours)" };
                 uMarch.Add(c);
                 Count(counted, c);
@@ -873,7 +881,7 @@ namespace BannerlordAgents.WarRoom
                 if (counted.Contains(f.PartyId ?? "") || counted.Contains(f.Id ?? "") || themParties.Any(p => Eq(p, f.PartyId) || Eq(p, f.Id))) continue;
                 double at = f.View != null ? EnemyRoadHours(view, f.View, bx, by, double.NaN, out _) : double.NaN;
                 if (double.IsNaN(at)) { leftOut.Add(f.Name + " (theirs) has no way your realm knows to it"); continue; }
-                var c = new Comes { J = new BattleJoiner { Attackers = !weAttack, Men = f.Men, At = at, Power = f.Men > 0 ? (float)(f.Strength / f.Men) : 0 }, Id = f.PartyId, Lord = f.Id,
+                var c = new Comes { J = new BattleJoiner { Attackers = !weAttack, Men = f.Men, At = at, Power = f.Men > 0 ? (float)(f.Strength / f.Men) : 0, Spread = f.Spread }, Id = f.PartyId, Lord = f.Id,
                                     Name = f.Name + " [" + f.Id + "] (named, from where your realm saw it, in about " + Words.N(Math.Max(1, Math.Round(at))) + " hours)" };
                 uOthers.Add(c);
                 Count(counted, c);
@@ -977,7 +985,7 @@ namespace BannerlordAgents.WarRoom
                 bool enemy = Str(o["relation"]) == "enemy";
                 double men = I(o["army_men"]) > 0 ? I(o["army_men"]) : I(o["men"]);
                 // an enemy marching to an enemy place joins its defenders (we storm); to our place, its besiegers
-                list.Add(new BattleJoiner { Attackers = weStorm ? !enemy : enemy, Men = men, At = Math.Max(0, at), Power = men > 0 ? F(o["strength"]) / (float)men : 0 });
+                list.Add(new BattleJoiner { Attackers = weStorm ? !enemy : enemy, Men = men, At = Math.Max(0, at), Power = men > 0 ? F(o["strength"]) / (float)men : 0, Spread = Sp(o["spread"]) });
                 names.Add(Str(o["name"]) + " [" + (Str(o["lord"]) ?? Str(o["id"])) + "] (" + Words.N(men) + " men, in about " + Words.N(Math.Max(1, Math.Round(at))) + " hours)");
             }
             return list;
@@ -989,6 +997,7 @@ namespace BannerlordAgents.WarRoom
             public string Id, Lord, Name;
             public double Men, Strength, At;
             public bool Marching;
+            public float[] Spread;
         }
 
         /// <summary>
@@ -1027,7 +1036,7 @@ namespace BannerlordAgents.WarRoom
                 if (double.IsNaN(at) || at > maxHours) continue;
                 double men = I(s["army_men"]) > 0 ? I(s["army_men"]) : I(s["men"]);
                 if (men <= 0) continue;
-                list.Add(new Comer { Id = id, Lord = lord, Name = Str(s["name"]) ?? lord ?? id, Men = men, Strength = F(s["strength"]), At = Math.Max(0, at), Marching = marching });
+                list.Add(new Comer { Id = id, Lord = lord, Name = Str(s["name"]) ?? lord ?? id, Men = men, Strength = F(s["strength"]), At = Math.Max(0, at), Marching = marching, Spread = Sp(s["spread"]) });
                 if (id != null) seen.Add(id);
                 if (lord != null) seen.Add(lord);
             }

@@ -25,6 +25,119 @@ namespace BannerlordAgents.Common
         /// by different rules, so every forecast through the storm said "you win"; a storm's measure now holds only while it stays a storm (1 after).
         /// </summary>
         public double HitOutside = double.NaN;
+        /// <summary>Its men by troop power (TroopSpread; null: all at Power). Only its shape counts: a run scales it to Men and Power.</summary>
+        public float[] Spread;
+    }
+
+    /// <summary>
+    /// A side's men by troop power (module 0.27.3 / war room 0.23.3, Nov 30). The game strikes with one random man of a side at one random man of the other,
+    /// each blow by that pair's own powers (MapEvent.SimulateSingleTroopHit, MapEventSide.SelectRandomSimulationTroop, 1.4.8), so a side mixing raw recruits
+    /// and veterans takes more knocks than its mean power says (a weak man goes down far more easily than a strong one holds) and deals somewhat fewer; and its
+    /// weak men fall first. Goblin Town's storm (run 20261129-2032-C2, day 13): our blows knocked down 23% more defenders than the rules at the mean power
+    /// expected, at the defenders' own morale; theirs on our more even host matched within 6%. A spread is a flat list of pairs, troop power then healthy men,
+    /// weakest first, at most MaxGroups pairs. A troop's power is its rank's (DefaultMilitaryPowerModel.GetDefaultTroopPower: tier, mounted, hero) times one
+    /// factor for its whole party (its leader's captain bonus, the battle's ground), so only the spread's shape counts: a run scales it to the side's own men
+    /// and mean power.
+    /// </summary>
+    public static class TroopSpread
+    {
+        /// <summary>The most power groups a spread or a side in a run keeps (the closest powers merge, by men).</summary>
+        public const int MaxGroups = 8;
+
+        public sealed class Group
+        {
+            public double Power, Men, P07;
+            public Group(double power, double men) { Power = power; Men = men; P07 = Math.Pow(Math.Max(1e-6, power), 0.7); }
+        }
+
+        /// <summary>A spread from troop powers and men (any order, repeats allowed): summed by power, the closest powers merged down to MaxGroups. Null when no man has power.</summary>
+        public static float[] Pack(IEnumerable<KeyValuePair<float, double>> troops)
+        {
+            var g = new List<Group>();
+            foreach (KeyValuePair<float, double> t in troops ?? Enumerable.Empty<KeyValuePair<float, double>>())
+            {
+                if (!(t.Key > 0) || !(t.Value > 0)) continue;
+                Group same = null;
+                foreach (Group x in g) if (Math.Abs(x.Power - t.Key) < 1e-4) { same = x; break; }
+                if (same != null) same.Men += t.Value; else g.Add(new Group(t.Key, t.Value));
+            }
+            if (g.Count == 0) return null;
+            Merge(g, MaxGroups);
+            return ToArray(g);
+        }
+
+        /// <summary>The flat pairs of groups, weakest first (power to 4 places, men to 1).</summary>
+        public static float[] ToArray(List<Group> g)
+        {
+            var a = new float[g.Count * 2];
+            int i = 0;
+            foreach (Group x in g.OrderBy(x => x.Power))
+            {
+                a[i++] = (float)Math.Round(x.Power, 4);
+                a[i++] = (float)Math.Round(x.Men, 1);
+            }
+            return a;
+        }
+
+        /// <summary>A spread as groups scaled to these men and this mean power (one group at it when the spread is missing or empty).</summary>
+        public static List<Group> Groups(float[] spread, double men, double power)
+        {
+            var g = new List<Group>();
+            if (!(men > 0)) return g;
+            double p = power;
+            double sm = 0, sp = 0;
+            if (spread != null && p > 0)
+                for (int i = 0; i + 1 < spread.Length; i += 2)
+                    if (spread[i] > 0 && spread[i + 1] > 0) { sm += spread[i + 1]; sp += spread[i] * (double)spread[i + 1]; }
+            if (sm <= 0 || sp <= 0) { g.Add(new Group(p, men)); return g; }
+            double kp = p / (sp / sm), km = men / sm;
+            for (int i = 0; i + 1 < spread.Length; i += 2)
+                if (spread[i] > 0 && spread[i + 1] > 0) g.Add(new Group(spread[i] * kp, spread[i + 1] * km));
+            return g;
+        }
+
+        /// <summary>
+        /// Several forces as one spread: each force's spread scaled to its own men and strength (a force with none counts at its mean power), then packed.
+        /// Null when no force has men.
+        /// </summary>
+        public static float[] Combine(IEnumerable<(float[] Spread, double Men, double Strength)> forces)
+        {
+            var all = new List<Group>();
+            foreach (var f in forces ?? Enumerable.Empty<(float[], double, double)>())
+                if (f.Men > 0 && f.Strength > 0) all.AddRange(Groups(f.Spread, f.Men, f.Strength / f.Men));
+            if (all.Count == 0) return null;
+            return Pack(all.Select(x => new KeyValuePair<float, double>((float)x.Power, x.Men)));
+        }
+
+        /// <summary>Merges the two groups of closest power (by their ratio) until at most max are left; a merged group keeps their men and their strength.</summary>
+        public static void Merge(List<Group> g, int max)
+        {
+            g.Sort((a, b) => a.Power.CompareTo(b.Power));
+            while (g.Count > Math.Max(1, max))
+            {
+                int best = 0;
+                double bd = double.MaxValue;
+                for (int i = 0; i + 1 < g.Count; i++)
+                {
+                    double d = g[i + 1].Power / Math.Max(1e-6, g[i].Power);
+                    if (d < bd) { bd = d; best = i; }
+                }
+                Group a = g[best], b = g[best + 1];
+                double men = a.Men + b.Men;
+                g[best] = new Group(men > 0 ? (a.Power * a.Men + b.Power * b.Men) / men : a.Power, men);
+                g.RemoveAt(best + 1);
+            }
+        }
+
+        /// <summary>The men in groups, and their mean power.</summary>
+        public static double MenOf(List<Group> g) { double n = 0; foreach (Group x in g) n += x.Men; return n; }
+
+        public static double MeanPower(List<Group> g, double fallback)
+        {
+            double n = 0, s = 0;
+            foreach (Group x in g) { n += x.Men; s += x.Men * x.Power; }
+            return n > 0 ? s / n : fallback;
+        }
     }
 
     /// <summary>
@@ -48,6 +161,11 @@ namespace BannerlordAgents.Common
         public float Power;
         /// <summary>Their own morale, blended into their side's by men as they join (negative: their side's, module 0.24.7).</summary>
         public float Morale = -1f;
+        /// <summary>Their men by troop power (TroopSpread; null: all at Power), joining their side's as they come.</summary>
+        public float[] Spread;
+
+        /// <summary>The same joiner coming at another hour.</summary>
+        public BattleJoiner Arriving(double at) => new BattleJoiner { Attackers = Attackers, Men = Men, At = at, Power = Power, Morale = Morale, Spread = Spread };
     }
 
     public sealed class BattleOutcome
@@ -112,6 +230,9 @@ namespace BannerlordAgents.Common
     ///   one from its first hour, which turned it into a battle outside the walls at once, a sure win for 15 lords; they waited about 5 from the walls for about
     ///   six days while the storm, walls up, wore the host down, then 41 lords struck together and took all 15.
     /// - How far ahead: a storm 30 days (StormHorizon; it was 5, and a storm with the walls up can run far longer: Caras Laerolin's ran 194 hours), any other battle 5.
+    /// - Each blow pairs a random man of one side with a random man of the other (module 0.27.3, TroopSpread): a side's men are kept by troop power, each
+    ///   group struck by its share of the blows at its own hit chance against each group of strikers, so a mixed side's weak men fall first. It was the two
+    ///   mean powers, which at Goblin Town's storm expected 23% fewer defenders down than fell.
     /// </summary>
     public static class GameBattle
     {
@@ -179,7 +300,7 @@ namespace BannerlordAgents.Common
             var heldSet = new HashSet<BattleJoiner>(held);
             var lumped = new List<BattleJoiner>(others);
             foreach (BattleJoiner j in massing)
-                lumped.Add(heldSet.Contains(j) ? new BattleJoiner { Attackers = j.Attackers, Men = j.Men, At = mAt, Power = j.Power, Morale = j.Morale } : j);
+                lumped.Add(heldSet.Contains(j) ? j.Arriving(mAt) : j);
             BattleOutcome together = RunOnce(kind, town, walls, attackers, defenders, lumped, hz);
             bool worse = way == MassWay.Together || Worse(together, each, forAttackers);
             BattleOutcome pick = worse ? together : each;
@@ -221,7 +342,7 @@ namespace BannerlordAgents.Common
                 foreach (BattleJoiner j in held) times[j] = t;
                 if (side) atA = t; else atD = t;
             }
-            var list = all.Select(j => times.TryGetValue(j, out double t) ? new BattleJoiner { Attackers = j.Attackers, Men = j.Men, At = t, Power = j.Power, Morale = j.Morale } : j).ToList();
+            var list = all.Select(j => times.TryGetValue(j, out double t) ? j.Arriving(t) : j).ToList();
             BattleOutcome o = RunOnce(kind, town, walls, attackers, defenders, list, hz);
             o.JoinTimes = times;
             o.MassAtAttackers = atA;
@@ -263,6 +384,10 @@ namespace BannerlordAgents.Common
             bool storm = kind == "siege", field = kind == "field";
             double A = attackers.Men, D = defenders.Men, mA = attackers.Morale, mD = defenders.Morale;
             double pA = attackers.Power, pD = defenders.Power;
+            // module 0.27.3: each side's men by troop power (TroopSpread), struck pair by pair as the game picks them
+            List<TroopSpread.Group> gA = TroopSpread.Groups(attackers.Spread, A, pA), gD = TroopSpread.Groups(defenders.Spread, D, pD);
+            var kA = new double[TroopSpread.MaxGroups * 3];
+            var kD = new double[TroopSpread.MaxGroups * 3];
             double hitA = attackers.Hit, hitD = defenders.Hit;
             float advA = attackers.Advantage;
             bool held = defenders.Walls || defenders.LedByPlace;
@@ -290,15 +415,19 @@ namespace BannerlordAgents.Common
                         if (!double.IsNaN(defenders.HitOutside)) hitD = defenders.HitOutside;
                     }
                     float jp = j.Power > 0 ? j.Power : j.Attackers ? (float)pA : (float)pD;
+                    if (!(j.Men > 0)) continue;
+                    List<TroopSpread.Group> side = j.Attackers ? gA : gD;
+                    side.AddRange(TroopSpread.Groups(j.Spread, j.Men, jp));
+                    if (side.Count > TroopSpread.MaxGroups) TroopSpread.Merge(side, TroopSpread.MaxGroups);
                     if (j.Attackers)
                     {
                         if (j.Morale >= 0 && A + j.Men > 0) mA = (mA * A + j.Morale * j.Men) / (A + j.Men);
-                        pA = A + j.Men > 0 ? (pA * A + jp * j.Men) / (A + j.Men) : pA; A += j.Men;
+                        A += j.Men; pA = TroopSpread.MeanPower(gA, pA);
                     }
                     else
                     {
                         if (j.Morale >= 0 && D + j.Men > 0) mD = (mD * D + j.Morale * j.Men) / (D + j.Men);
-                        pD = D + j.Men > 0 ? (pD * D + jp * j.Men) / (D + j.Men) : pD; D += j.Men;
+                        D += j.Men; pD = TroopSpread.MeanPower(gD, pD);
                     }
                 }
                 StrikesPerRound(storm, town, walls, A, D, out double sA, out double sD);
@@ -306,8 +435,8 @@ namespace BannerlordAgents.Common
                 if (retreating == "defenders") sD = 0;
                 // the defenders' morale floor of 30 holds only behind the walls, while the battle is a storm (module 0.24.7)
                 double mDeff = defenders.Walls && storm ? Math.Max(30, mD) : mD;
-                double lossD = Math.Min(D, sA * Math.Min(1, HitChance((float)pA, (float)pD, advA, mA, mDeff) * hitA));
-                double lossA = Math.Min(A, sD * Math.Min(1, HitChance((float)pD, (float)pA, defenders.Advantage, mDeff, mA) * hitD));
+                double lossD = Struck(gA, A, gD, D, sA, advA, mA, mDeff, hitA, kD);
+                double lossA = Struck(gD, D, gA, A, sD, defenders.Advantage, mDeff, mA, hitD, kA);
                 if (first) { o.AttackerLossPerHour = lossA * perHour; o.DefenderLossPerHour = lossD * perHour; first = false; }
                 bool aLost = lossA > 1.3 * lossD && lossA > lossD + 1 && lossA > 0.02 * A;
                 bool dLost = lossD > 1.3 * lossA && lossD > lossA + 1 && lossD > 0.02 * D;
@@ -316,6 +445,8 @@ namespace BannerlordAgents.Common
                 if (dLost) { mD -= retreating == "defenders" ? 1 : 3; lostD++; } else lostD = 0;
                 A -= lossA;
                 D -= lossD;
+                Fall(gA, kA);
+                Fall(gD, kD);
                 if (A < 0.5) { End(o, t, "defenders", "all down"); break; }
                 if (D < 0.5) { End(o, t, "attackers", "all down"); break; }
                 if (mA <= 0) { End(o, t, "defenders", "rout"); break; }
@@ -341,6 +472,46 @@ namespace BannerlordAgents.Common
 
         private static void End(BattleOutcome o, double t, string winner, string how) { o.Hours = t; o.Winner = winner; o.How = how; }
 
+        /// <summary>
+        /// The men a side's blows knock down in a round (module 0.27.3): each of the blows pairs a random man of the striking side with a random man of the struck
+        /// side (as the game picks them), each pair by its own powers (HitChance); into gets each struck group's share. With one group a side it is the old rule
+        /// exactly: blows x the hit chance at the two mean powers, at most the struck side's men.
+        /// </summary>
+        private static double Struck(List<TroopSpread.Group> strikers, double sMen, List<TroopSpread.Group> struck, double tMen, double blows, float advantage,
+                                     double sMorale, double tMorale, double hit, double[] into)
+        {
+            for (int i = 0; i < struck.Count && i < into.Length; i++) into[i] = 0;
+            if (!(blows > 0) || !(tMen > 0) || !(sMen > 0) || strikers.Count == 0 || struck.Count == 0) return 0;
+            if (strikers.Count == 1 && struck.Count == 1)
+            {
+                double one = Math.Min(tMen, blows * Math.Min(1, HitChance((float)strikers[0].Power, (float)struck[0].Power, advantage, sMorale, tMorale) * hit));
+                into[0] = one;
+                return one;
+            }
+            double morale = 1 + 0.005 * (Math.Min(sMorale - 50, 0) - Math.Max(tMorale - 50, 0));
+            double b = 0.295 * Math.Max(0.1, advantage) * morale;
+            double total = 0;
+            for (int t = 0; t < struck.Count; t++)
+            {
+                TroopSpread.Group g = struck[t];
+                if (!(g.Men > 0)) continue;
+                double k = 0;
+                foreach (TroopSpread.Group s in strikers)
+                    if (s.Men > 0) k += s.Men / sMen * Math.Min(1, Math.Max(0, Math.Min(1, b * s.P07 / g.P07)) * hit);
+                // the blows that land on this group: its share of the side's men, each knocking with chance k; never more than its men
+                double lost = g.Men * Math.Min(1, blows * k / tMen);
+                into[t] = lost;
+                total += lost;
+            }
+            return total;
+        }
+
+        /// <summary>Takes each group's fallen men off (Struck's shares).</summary>
+        private static void Fall(List<TroopSpread.Group> g, double[] lost)
+        {
+            for (int i = 0; i < g.Count && i < lost.Length; i++) g[i].Men = Math.Max(0, g[i].Men - lost[i]);
+        }
+
         /// <summary>The other side's unseen morale in the three runs (module 0.24.7): the headline (index 1) at full, then the hopeful cases.</summary>
         public static readonly float[] UnseenMorale = { 70f, 100f, 85f };
 
@@ -363,7 +534,7 @@ namespace BannerlordAgents.Common
             return runs;
         }
 
-        public static BattleSide Copy(BattleSide s) => new BattleSide { Men = s.Men, Power = s.Power, Advantage = s.Advantage, Morale = s.Morale, Walls = s.Walls, LedByPlace = s.LedByPlace, Hit = s.Hit, HitOutside = s.HitOutside };
+        public static BattleSide Copy(BattleSide s) => new BattleSide { Men = s.Men, Power = s.Power, Advantage = s.Advantage, Morale = s.Morale, Walls = s.Walls, LedByPlace = s.LedByPlace, Hit = s.Hit, HitOutside = s.HitOutside, Spread = s.Spread };
 
         /// <summary>
         /// The other side's joiners two ways in words (Nov 30), for a run with Massing that had them: which way was the worse and is the run's answer, and the other.

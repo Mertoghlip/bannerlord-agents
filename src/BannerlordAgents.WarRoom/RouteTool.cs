@@ -450,5 +450,13 @@ namespace BannerlordAgents.WarRoom
         private static float F(JsonNode n) => n is JsonValue v && v.TryGetValue(out double d) ? (float)d : 0f;
         private static int I(JsonNode n) => n is JsonValue v && v.TryGetValue(out double d) ? (int)d : 0;
         private static double Num(JsonNode n) => n is JsonValue v && v.TryGetValue(out double d) ? d : double.NaN;
+        /// <summary>A force's men by troop power from the view file (war room 0.23.3, Common.TroopSpread: power, men, power, men ...); null when not given.</summary>
+        private static float[] Sp(JsonNode n)
+        {
+            if (!(n is JsonArray a) || a.Count < 2) return null;
+            var f = new float[a.Count];
+            for (int i = 0; i < a.Count; i++) f[i] = a[i] is JsonValue v && v.TryGetValue(out double d) ? (float)d : 0f;
+            return f;
+        }
     }
 }

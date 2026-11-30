@@ -112,9 +112,9 @@ namespace BannerlordAgents
                     // own and its allies' castles and towns (whether a place would hold an assault)
                     // since 0.7.4 for every castle and town (the game keeps these estimates; the view shows an enemy's only where the realm's eyes reach),
                     // for storms run ahead by the "battle odds" question
-                    if (g != null) r.GarrisonStrength = (float)Math.Round(g.EstimatedStrength);
+                    if (g != null) { r.GarrisonStrength = (float)Math.Round(g.EstimatedStrength); r.GarrisonSpread = SpreadOf(g); }
                     MobileParty militia = s.MilitiaPartyComponent?.MobileParty;
-                    if (militia != null && militia.IsActive) r.MilitiaStrength = (float)Math.Round(militia.Party.EstimatedStrength);
+                    if (militia != null && militia.IsActive) { r.MilitiaStrength = (float)Math.Round(militia.Party.EstimatedStrength); r.MilitiaSpread = SpreadOf(militia.Party); }
                     r.WallLevel = s.Town.GetWallLevel();
                     // its food (0.13.19): the store, its most, and what it eats a day under siege (the food model's two eaters)
                     SettlementFoodModel food = Campaign.Current.Models.SettlementFoodModel;
@@ -333,7 +333,11 @@ namespace BannerlordAgents
             r.Kind = p.IsLordParty ? "lord" : p.IsCaravan ? "caravan" : p.IsVillager ? "villager" : p.IsBandit ? "bandit"
                    : p.IsGarrison ? "garrison" : p.IsMilitia ? "militia" : "other";
             // the game recomputes a party's strength whenever its roster changes, so only ask where a report needs it
-            if (p.IsLordParty || p.IsBandit) r.Strength = (float)Math.Round(party.EstimatedStrength);
+            if (p.IsLordParty || p.IsBandit)
+            {
+                r.Strength = (float)Math.Round(party.EstimatedStrength);
+                r.Spread = SpreadOf(party);
+            }
             if (p.IsLordParty) r.Speed = Text.R1(p.LastCalculatedBaseSpeed);   // the speed the game last worked out: a field, not a new sum
             Hero leader = p.LeaderHero;
             if (own && p.IsLordParty)
@@ -358,6 +362,7 @@ namespace BannerlordAgents
                     r.ArmyMen = army.TotalHealthyMembers;
                     r.ArmyParties = army.Parties.Count;
                     r.ArmyStrength = (float)Math.Round(army.EstimatedStrength);
+                    r.ArmySpread = ArmySpreadOf(army);
                 }
                 else r.Attached = p.AttachedTo != null;
             }
@@ -571,18 +576,27 @@ namespace BannerlordAgents
                     float d = 0, a = 0;
                     int dMen = 0, aMen = 0;
                     double aMorale = 0;
+                    // module 0.27.3: each side's men by troop power, party by party
+                    var dParts = new List<(float[], double, double)>();
+                    var aParts = new List<(float[], double, double)>();
                     foreach (PartyBase x in s.GetInvolvedPartiesForEventType())
                         if (x.IsMobile && x.MobileParty.CurrentSettlement == s && (x.MobileParty.Aggressiveness > 0.01f || x.MobileParty.IsMilitia || x.MobileParty.IsGarrison))
                         {
-                            d += (playerInside ? 0.5f : 1f) * x.CalculateCurrentStrength();
+                            float xs = (playerInside ? 0.5f : 1f) * x.CalculateCurrentStrength();
+                            d += xs;
                             dMen += x.NumberOfHealthyMembers;
+                            dParts.Add((SpreadOf(x), x.NumberOfHealthyMembers, xs));
                         }
                     foreach (PartyBase x in camp.GetInvolvedPartiesForEventType())
                     {
-                        a += x.CalculateCurrentStrength();
+                        float xs = x.CalculateCurrentStrength();
+                        a += xs;
                         aMen += x.NumberOfHealthyMembers;
                         if (x.IsMobile) aMorale += x.MobileParty.Morale * x.NumberOfHealthyMembers;
+                        aParts.Add((SpreadOf(x), x.NumberOfHealthyMembers, xs));
                     }
+                    g.DefenderSpread = TroopSpread.Combine(dParts);
+                    g.AttackerSpread = TroopSpread.Combine(aParts);
                     g.AttackerMen = aMen;
                     g.DefenderMen = dMen;
                     g.AttackerMorale = aMen > 0 ? (float)Math.Round(aMorale / aMen, 1) : 50f;
@@ -713,6 +727,7 @@ namespace BannerlordAgents
             float modifier = leader?.LeaderHero != null ? pm.GetPowerModifierOfHero(leader.LeaderHero) : 0f;
             double power = 0, moraleSum = 0;
             int healthy = 0, wounded = 0, moraleMen = 0;
+            var spread = new List<KeyValuePair<float, double>>();
             foreach (MapEventParty mp in side.Parties)
             {
                 PartyBase pb = mp.Party;
@@ -726,6 +741,7 @@ namespace BannerlordAgents
                     var key = (el.Character, which, (int)me.SimulationContext, modifier);
                     if (!cache.TryGetValue(key, out float tp)) cache[key] = tp = pm.GetTroopPower(el.Character, which, me.SimulationContext, modifier);
                     power += n * tp;
+                    spread.Add(new KeyValuePair<float, double>(tp, n));
                     partyHealthy += n;
                     wounded += el.WoundedNumber;
                 }
@@ -735,7 +751,56 @@ namespace BannerlordAgents
             row.Healthy = healthy;
             row.Wounded = wounded;
             row.Power = healthy > 0 ? (float)Math.Round(power / healthy, 4) : 1f;
+            row.Spread = TroopSpread.Pack(spread);
             row.Morale = moraleMen > 0 ? (float)Math.Round(moraleSum / moraleMen, 1) : 50f;
+        }
+
+        // ---------- each party's men by troop power (module 0.27.3, Common.TroopSpread) ----------
+
+        // a rank's power (the game's GetDefaultTroopPower: tier, mounted, hero), and each party's spread kept until its roster changes (TroopRoster.VersionNo);
+        // both belong to one campaign session (game thread only)
+        private static readonly Dictionary<CharacterObject, float> RankPower = new Dictionary<CharacterObject, float>();
+        private static readonly Dictionary<PartyBase, KeyValuePair<int, float[]>> PartySpreads = new Dictionary<PartyBase, KeyValuePair<int, float[]>>();
+        private static readonly List<KeyValuePair<float, double>> SpreadWork = new List<KeyValuePair<float, double>>();
+        private static Campaign _spreadsOf;
+
+        /// <summary>
+        /// A party's healthy men by troop power. A troop's power in battle is its rank's (GetDefaultTroopPower) times one factor for the whole party (its leader's
+        /// captain bonus, the battle's ground: DefaultMilitaryPowerModel.GetTroopPower), so the rank's power gives the spread's shape. Null for no healthy men.
+        /// </summary>
+        internal static float[] SpreadOf(PartyBase pb)
+        {
+            TroopRoster ros = pb?.MemberRoster;
+            if (ros == null) return null;
+            if (!ReferenceEquals(_spreadsOf, Campaign.Current)) { RankPower.Clear(); PartySpreads.Clear(); _spreadsOf = Campaign.Current; }
+            int ver = ros.VersionNo;
+            if (PartySpreads.TryGetValue(pb, out KeyValuePair<int, float[]> kept) && kept.Key == ver) return kept.Value;
+            MilitaryPowerModel pm = Campaign.Current.Models.MilitaryPowerModel;
+            SpreadWork.Clear();
+            for (int i = 0; i < ros.Count; i++)
+            {
+                CharacterObject c = ros.GetCharacterAtIndex(i);
+                if (c == null) continue;
+                int n = ros.GetElementNumber(i) - ros.GetElementWoundedNumber(i);
+                if (n <= 0) continue;
+                float p;
+                if (c.IsHero) p = pm.GetDefaultTroopPower(c);
+                else if (!RankPower.TryGetValue(c, out p)) RankPower[c] = p = pm.GetDefaultTroopPower(c);
+                SpreadWork.Add(new KeyValuePair<float, double>(p, n));
+            }
+            float[] spread = TroopSpread.Pack(SpreadWork);
+            if (PartySpreads.Count > 4000) PartySpreads.Clear();
+            PartySpreads[pb] = new KeyValuePair<int, float[]>(ver, spread);
+            return spread;
+        }
+
+        /// <summary>An army's healthy men by troop power: each of its parties' spread at its own men and strength.</summary>
+        private static float[] ArmySpreadOf(Army army)
+        {
+            var parts = new List<(float[], double, double)>();
+            foreach (MobileParty m in army.Parties)
+                if (m?.Party != null) parts.Add((SpreadOf(m.Party), m.Party.NumberOfHealthyMembers, m.Party.EstimatedStrength));
+            return TroopSpread.Combine(parts);
         }
 
         // the game keeps whether a party is walking its planned way, and its speed with the ground counted, in fields of its own

@@ -337,8 +337,8 @@ namespace BannerlordAgents
             // 0.24.7: an enemy camp's leader the realm cannot see gets the median edge of the realm's own lords (UnseenEdge), not none
             float tactics = attackersOurs && g.Besieger != null && s.PartyById.TryGetValue(g.Besieger, out PartyRow lead) ? lead.Tactics * 0.001f
                           : !attackersOurs && h != null ? UnseenEdge(s, h.Faction) - 1f : 0f;
-            var att = new BattleSide { Men = g.AttackerMen, Power = g.Attackers / Math.Max(1, g.AttackerMen), Advantage = 0.9f + tactics, Morale = g.AttackerMorale };
-            var def = new BattleSide { Men = g.DefenderMen, Power = g.DefenderMen > 0 ? g.Defenders / g.DefenderMen : 1f, Advantage = 1f, Morale = 50, Walls = true, LedByPlace = true };
+            var att = new BattleSide { Men = g.AttackerMen, Power = g.Attackers / Math.Max(1, g.AttackerMen), Advantage = 0.9f + tactics, Morale = g.AttackerMorale, Spread = g.AttackerSpread };
+            var def = new BattleSide { Men = g.DefenderMen, Power = g.DefenderMen > 0 ? g.Defenders / g.DefenderMen : 1f, Advantage = 1f, Morale = 50, Walls = true, LedByPlace = true, Spread = g.DefenderSpread };
             var js = (joiners ?? new List<Tuple<bool, int, double>>()).Select(j => new BattleJoiner { Attackers = j.Item1, Men = j.Item2, At = Math.Max(0, j.Item3 - s.Hours) }).ToList();
             if (g.DefenderMen <= 0) return opening + " would take it at once: nobody holds the walls.";
             // module 0.27.0 (Nov 30): the other side's joiners the worse of two ways (each as he arrives, or all together once the last is there)
@@ -482,7 +482,7 @@ namespace BannerlordAgents
         private static BattleSideRow CopySide(BattleSideRow r) => new BattleSideRow
         {
             Leader = r.Leader, Faction = r.Faction, SettlementLed = r.SettlementLed, Healthy = r.Healthy, Wounded = r.Wounded, Casualties = r.Casualties,
-            StartHealthy = r.StartHealthy, Power = r.Power, Advantage = r.Advantage, Morale = r.Morale
+            StartHealthy = r.StartHealthy, Power = r.Power, Advantage = r.Advantage, Morale = r.Morale, Spread = r.Spread
         };
 
         /// <summary>
@@ -603,7 +603,7 @@ namespace BannerlordAgents
         }
 
         private static BattleSide SideOf(BattleSideRow r, float? morale, bool walls) =>
-            new BattleSide { Men = r.Healthy, Power = r.Power, Advantage = r.Advantage, Morale = morale ?? r.Morale, Walls = walls, LedByPlace = r.SettlementLed };
+            new BattleSide { Men = r.Healthy, Power = r.Power, Advantage = r.Advantage, Morale = morale ?? r.Morale, Walls = walls, LedByPlace = r.SettlementLed, Spread = r.Spread };
 
         /// <summary>
         /// The advantage an enemy leader the realm cannot see gets (module 0.24.7): 1 + 0.001 x the median Tactics of the realm's own lords. Was none (1), as if
@@ -644,7 +644,7 @@ namespace BannerlordAgents
         /// as seen (or last seen), its morale run low, middling and high, its leader's skill not known (no advantage). The lords
         /// are counted as one side joined at the start.
         /// </summary>
-        public static BattleOutcome[] FieldOdds(IList<PartyRow> ours, double enemyMen, double enemyStrength, out BattleSide mine)
+        public static BattleOutcome[] FieldOdds(IList<PartyRow> ours, double enemyMen, double enemyStrength, out BattleSide mine, float[] enemySpread = null)
         {
             mine = null;
             if (ours == null || ours.Count == 0 || enemyMen <= 0) return null;
@@ -652,9 +652,10 @@ namespace BannerlordAgents
             if (men <= 0) return null;
             double morale = ours.Sum(r => (r.Morale >= 0 ? r.Morale : 50) * (r.ArmyMen > 0 ? r.ArmyMen : r.Men)) / men;
             PartyRow lead = ours.OrderByDescending(r => r.ArmyMen > 0 ? r.ArmyMen : r.Men).First();
-            mine = new BattleSide { Men = men, Power = (float)(strength / men), Advantage = 1f + 0.001f * lead.Tactics, Morale = (float)morale };
+            mine = new BattleSide { Men = men, Power = (float)(strength / men), Advantage = 1f + 0.001f * lead.Tactics, Morale = (float)morale,
+                                    Spread = TroopSpread.Combine(ours.Select(r => (r.ArmyStrength > 0 ? r.ArmySpread : r.Spread, (double)(r.ArmyMen > 0 ? r.ArmyMen : r.Men), (double)(r.ArmyStrength > 0 ? r.ArmyStrength : r.Strength)))) };
             // 0.24.7: the enemy's leader gets the median edge of the lords asked about (UnseenEdge), not none; its morale is run at full and lower (ByUnseenMorale)
-            var theirs = new BattleSide { Men = enemyMen, Power = (float)(enemyStrength / enemyMen), Advantage = UnseenEdge(ours.Select(r => r.Tactics)), Morale = 100 };
+            var theirs = new BattleSide { Men = enemyMen, Power = (float)(enemyStrength / enemyMen), Advantage = UnseenEdge(ours.Select(r => r.Tactics)), Morale = 100, Spread = enemySpread };
             return GameBattle.ByUnseenMorale("field", false, 1f, mine, theirs, false);
         }
 
@@ -667,7 +668,7 @@ namespace BannerlordAgents
             if (men <= 0 || strength <= 0) return null;
             string One(IList<PartyRow> side)
             {
-                BattleOutcome[] runs = FieldOdds(side, men, strength, out BattleSide mine);
+                BattleOutcome[] runs = FieldOdds(side, men, strength, out BattleSide mine, w.KnownSpread(enemy.Id));
                 if (runs == null) return null;
                 BattleOutcome o = runs[1];
                 List<string> names = side.Select(r => w.Name(r.Id)).ToList();

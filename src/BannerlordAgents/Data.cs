@@ -38,6 +38,11 @@ namespace BannerlordAgents
         /// <summary>For an army's leader: the whole army's strength, the game's own estimate.</summary>
         public float ArmyStrength;
         /// <summary>
+        /// Lords and bandits (module 0.27.3): the healthy men by troop power (Common.TroopSpread: each rank's power, the game's GetDefaultTroopPower), and for an
+        /// army's leader the whole army's; only their shape counts, scaled to Strength (ArmyStrength) and Men (ArmyMen) where a battle is run ahead.
+        /// </summary>
+        public float[] Spread, ArmySpread;
+        /// <summary>
         /// The game's speed on its base (open ground by day, no night), as it last worked it out (lords only). Not map units an
         /// hour: a party covers its speed / 1.2 each hour (GamePace).
         /// </summary>
@@ -168,6 +173,8 @@ namespace BannerlordAgents
         /// game's own estimate) and the walls' level (1 to 3), which decide whether the place would hold an assault.
         /// </summary>
         public float GarrisonStrength, MilitiaStrength;
+        /// <summary>The garrison's and the militia's healthy men by troop power (module 0.27.3, Common.TroopSpread), beside their strengths.</summary>
+        public float[] GarrisonSpread, MilitiaSpread;
         public int WallLevel;
         public int Militia;
         public string VillageState;
@@ -215,6 +222,8 @@ namespace BannerlordAgents
         public float Defenders, Attackers, GarrisonPower;
         /// <summary>The two sides' healthy men (the storm test's parties), and the besiegers' morale weighted by men: for a storm's clock run ahead (0.7.4).</summary>
         public int AttackerMen, DefenderMen;
+        /// <summary>The two sides' healthy men by troop power (module 0.27.3, Common.TroopSpread): the storm test's parties, each by its own spread.</summary>
+        public float[] AttackerSpread, DefenderSpread;
         public float AttackerMorale = 50f;
         public bool PlayerInside;
         /// <summary>The place's food, its change a day, its store's limit; the garrison's regulars and wounded; starving now.</summary>
@@ -283,6 +292,8 @@ namespace BannerlordAgents
         public int Healthy, Wounded, Casualties, StartHealthy;
         /// <summary>Mean troop power of the healthy men (MilitaryPowerModel.GetTroopPower), the side's battle advantage, and morale weighted by men.</summary>
         public float Power = 1f, Advantage = 1f, Morale = 50f;
+        /// <summary>The healthy men by their troop power in this battle (module 0.27.3, Common.TroopSpread; the same model and context as Power).</summary>
+        public float[] Spread;
         public List<string> Parties = new List<string>();
     }
 
