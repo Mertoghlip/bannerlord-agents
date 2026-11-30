@@ -109,8 +109,8 @@ namespace BannerlordAgents.WarRoom
             RouteTool ut = MapTool(data, "c22", underView);
             ut.LagHours = () => 8;
             string uw = AskTool(ut, "battle_odds", "{\"ours\":[\"lord_bolg\",\"lord_gor\",\"lord_thal\"],\"theirs\":[\"lord_lg\"],\"at\":\"castle_k\"}");
-            Check(uw != null && uw.StartsWith("BATTLE ODDS: a battle already under way at Orc Keep [castle_k]") && uw.Contains("1. Nobody else joins: they win")
-                  && uw.Contains("marching in: Ulfang [lord_ul] (2,500 men, seen marching to it, in about 6 hours)") && uw.Contains("Best for you: way 1. Worst for you: way 2.") && uw.Contains("Left out, since they cannot come: Gorbag is fighting another battle")
+            Check(uw != null && uw.StartsWith("BATTLE ODDS: a battle already under way at Orc Keep [castle_k]") && uw.Contains("1A: they win")
+                  && uw.Contains("marching in: Ulfang [lord_ul] (2,500 men, seen marching to it, in about 6 hours)") && uw.Contains("Best for you: 1A") && uw.Contains("Worst for you: 2A") && uw.Contains("1B, 1C, 1D, 1E: as 1A") && uw.Contains("Left out, since they cannot come: Gorbag is fighting another battle")
                   && uw.Contains("Thalion [lord_thal] (if ordered now: about 8 hours for your order to land, then the march)") && !uw.Contains("in a straight line"),
                   "item 4: a battle under way counts the enemy marching in, leaves out (and names) a lord of yours in another fight, and adds the order delay for a lord not yet ordered there: " + uw?.Replace("\n", " | "));
             Check(uw != null && uw.Contains("would turn them back on the way") && uw.Contains("Thalion"),
@@ -140,7 +140,7 @@ namespace BannerlordAgents.WarRoom
                               + "\"us\":{\"healthy\":900,\"casualties\":100,\"power\":2,\"advantage\":1,\"morale\":80,\"led_by\":\"Thalion\",\"settlement_led\":false,\"parties\":[\"p_thal\"]},"
                               + "\"them\":{\"healthy\":300,\"casualties\":100,\"power\":2,\"advantage\":1,\"led_by\":\"Edoras\",\"settlement_led\":true,\"parties\":[\"castle_e\"]}}";
             string du = AskTool(MapTool(data, "c22", dView.Replace("\"battles\":[", "\"battles\":[" + atEdoras + ",")), "battle_odds", "{\"ours\":[\"lord_thal\"],\"at\":\"castle_e\"}");
-            Check(du != null && du.StartsWith("BATTLE ODDS: a battle already under way at Edoras [castle_e]") && du.Contains("not seen marching there: Ghash [lord_gh] (4,000 men, near it") && du.Contains("Worst for you: way 4."),
+            Check(du != null && du.StartsWith("BATTLE ODDS: a battle already under way at Edoras [castle_e]") && du.Contains("not seen marching there: Ghash [lord_gh] (4,000 men, near it") && du.Contains("Worst for you: 4A") && du.Contains("1E: you win in about 10 hours: 1,905 of your 2,000 left, 0 of their 300 (yours together about 6 hours in)"),
                   "0.22.2: a battle under way at an enemy holding counts an enemy lord standing near it among its joiners: " + du?.Replace("\n", " | "));
 
             // item 23: a relief due after the storm ends is named apart and is not among the fallen

@@ -1482,6 +1482,13 @@ namespace BannerlordAgents.Tools
             public double LeftShare;
             public bool Massed;
             public double MassAt = double.NaN;
+            /// <summary>
+            /// Module 0.27.2 (Nov 30): the defending realm's farthest castle or town from the camp (by the straight line and FarRoadFactor at ReliefFloorSpeed), its
+            /// hours, the realm's name, and WholeRealm: a storm begun now, if nobody came, would last long enough for every lord of the realm to reach it.
+            /// </summary>
+            public bool WholeRealm;
+            public double RealmReach = double.NaN;
+            public string Realm, Farthest;
             /// <summary>Clear to storm: no relief could come in time, or with it the storm is still won keeping at least keep of the besiegers' men.</summary>
             public bool Clear(double keep) => ReliefCount == 0 || (Won && LeftShare >= keep - 1e-9);
             /// <summary>The relief one by one (the storm's clock, 0.20.5): its id, strength, hours from now to the camp, and its march by the clock (0.21.0: what that rests on).</summary>
@@ -1563,6 +1570,16 @@ namespace BannerlordAgents.Tools
             res.Won = alone.Winner == "attackers";
             res.LeftShare = res.Won ? alone.AttackersLeft / (double)Math.Max(1, g.AttackerMen) : 0;
             if (!Where(place, out float px, out float py)) return res;
+            // 0.27.2: how far the defending realm's farthest castle or town is; a storm that would last longer lets the whole realm come
+            double reach = -1;
+            foreach (SettlementRow s in S.Settlements)
+            {
+                if (s == null || s.Faction != h.Faction || s.Id == place || (s.Kind != "castle" && s.Kind != "town")) continue;
+                double hrs = Math.Sqrt((s.X - px) * (s.X - px) + (s.Y - py) * (s.Y - py)) * FarRoadFactor / ReliefFloorSpeed;
+                if (hrs > reach) { reach = hrs; res.Farthest = s.Name ?? s.Id; }
+            }
+            res.Realm = h.Faction != null && S.Factions.TryGetValue(h.Faction, out FactionRow fr) ? fr.Name ?? h.Faction : h.Faction;
+            if (reach >= 0) { res.RealmReach = reach; res.WholeRealm = Math.Max(0, startIn) + res.Hours >= reach; }
             // the relief: every enemy lord and army in view, and those seen in the last three days from where they were seen, that could reach the camp before the
             // storm would end, by the march clock (0.21.0); lords inside the place are its defenders already, lords shut in another siege cannot come
             double end = Math.Max(0, startIn) + res.Hours;

@@ -294,9 +294,12 @@ namespace BannerlordAgents.WarRoom
                 // there, and every enemy lord who could reach the camp before the fight ends, join the camp, each as he arrives or all at once
                 var sOurs = new List<Comes>(); var sMarch = new List<Comes>();
                 foreach ((Comes c, bool enemy) in Marchers(view, atQ, now, counted)) { c.J.Attackers = !enemy; (enemy ? sMarch : sOurs).Add(c); Count(counted, c); }
-                double sAlone = GameBattle.Run("siege_outside", false, 1f, Copy(us), Copy(camp), sOurs.Select(c => c.J)).Hours;
+                // war room 0.23.2: everyone who could come within the run ahead's 5 days; each run decides who is in time, as its length follows them
                 var sCould = new List<Comes>(sMarch);
-                foreach (Comer c in DefendingComers(view, atQ, (float)px, (float)py, now, counted, double.IsNaN(sAlone) ? 24 * 5 : sAlone)) sCould.Add(FromComer(c, false));
+                foreach (Comer c in DefendingComers(view, atQ, (float)px, (float)py, now, counted, GameBattle.BattleHorizon)) sCould.Add(FromComer(c, false));
+                var sMine = new HashSet<string>(strikers.Concat(inside).SelectMany(f => new[] { f.Id, f.PartyId }).Where(x => x != null), StringComparer.OrdinalIgnoreCase);
+                foreach (Comes c in sOurs) Count(sMine, c);
+                List<Comes> sOwn = OwnCould(view, (float)px, (float)py, atQ, sMine, GameBattle.BattleHorizon, true, false);
                 GameBattle.StrikesPerRound(false, false, 1f, us.Men, camp.Men, out double ssA, out double ssD);
                 BattleOutcome sFirst = GameBattle.ByUnseenMorale("siege_outside", false, 1f, us, camp, false)[1];
                 lines.Insert(0, "BATTLE ODDS: " + Names(strikers) + " strike the siege camp of " + Names(theirs) + " at your " + Str(ownPlace["name"]) + " [" + atQ + "], all together, in the open");
@@ -309,9 +312,9 @@ namespace BannerlordAgents.WarRoom
                 lines.Add("- In the open: two rounds an hour, each side's blows growing with its own men: yours " + ssA + " a round, the camp's " + ssD + ". At first you lose about "
                           + Words.N(sFirst.AttackerLossPerHour) + " men an hour, the camp about " + Words.N(sFirst.DefenderLossPerHour) + ".");
                 lines.Add("- Led by " + first.Name + ", the first of yours to reach the camp (a side's leader is the party that begins its battle; his Tactics give your side its edge). The camp's leader is taken to be as skilled as your lords.");
-                lines.AddRange(AllWays("siege_outside", false, 1f, us, camp, false, true, false, sOurs, sMarch, sCould, "you", "the besiegers", "your", "the besiegers'", out Way sWorst, out Way sBest));
+                lines.AddRange(AllWays("siege_outside", false, 1f, us, camp, false, true, false, sOurs, sOwn, sMarch, sCould, "you", "the besiegers", "your", "the besiegers'", out Way sWorst, out Way sBest));
                 lines.Add("- In a battle outside the walls neither side can retreat: it ends when one side is down or breaks.");
-                string sEdge = EdgeLine(theirRealm, now, hit => LossShare("siege_outside", false, 1f, us, Hit(camp, hit), false, sWorst.Js, true, sWorst.ATot, sWorst.Mass, sWorst.How));
+                string sEdge = EdgeLine(theirRealm, now, hit => LossShare("siege_outside", false, 1f, us, Hit(camp, hit), false, sWorst.Js, true, sWorst.ATot, sWorst.AWay, sWorst.DWay));
                 if (sEdge != null) lines.Add(sEdge);
                 if (sBest.O.Winner == "attackers") lines.Add(TakingsLine(view, sBest.DTot - sBest.O.DefendersLeft) + Inway(sBest));
                 lines.Add("- This reckons your lords already gathered and striking together while the camp is not storming. Once the camp storms the place, a strike together cannot happen: "
@@ -411,11 +414,14 @@ namespace BannerlordAgents.WarRoom
                           + "where the walls no longer count for anyone, the garrison included, and both sides strike two rounds an hour by the field rule; while none comes, the walls stand.");
                 if (!weStorm && (inside.Count > 0 || outside.Count > 0))
                     lines.Add("- The place leads its defenders, before and after a relief joins: your lords inside and those who come fight under it, with no leader's edge (their side's advantage is 1) and none of their own captain's bonus. The besiegers' leader is taken to be as skilled as your lords.");
-                lines.AddRange(AllWays("siege", town, worth, besiegers, walls, !weStorm, weStorm, false, wOurs, wMarch, wCould, "the besiegers", "the defenders", "the besiegers'", "the defenders'", out Way wWorst, out Way wBest));
+                var wMine = new HashSet<string>(ours.SelectMany(f => new[] { f.Id, f.PartyId }).Where(x => x != null), StringComparer.OrdinalIgnoreCase);
+                foreach (Comes c in wOurs) Count(wMine, c);
+                List<Comes> wOwn = OwnCould(view, gate.X, gate.Y, atQ, wMine, comersCap, weStorm, !weStorm);
+                lines.AddRange(AllWays("siege", town, worth, besiegers, walls, !weStorm, weStorm, false, wOurs, wOwn, wMarch, wCould, "the besiegers", "the defenders", "the besiegers'", "the defenders'", out Way wWorst, out Way wBest));
                 // war room 0.22.0 (item 9): the enemy realm's measured edge, once the realm has fought it enough (on the worst way)
                 string edgeRealm = weStorm ? Str(place["faction_name"]) ?? theirRealm : theirRealm;
-                string edge = weStorm ? EdgeLine(edgeRealm, now, hit => LossShare("siege", town, worth, besiegers, Hit(walls, hit), false, wWorst.Js, true, wWorst.ATot, wWorst.Mass, wWorst.How))
-                                      : EdgeLine(edgeRealm, now, hit => LossShare("siege", town, worth, Hit(besiegers, hit), walls, true, wWorst.Js, false, wWorst.DTot, wWorst.Mass, wWorst.How));
+                string edge = weStorm ? EdgeLine(edgeRealm, now, hit => LossShare("siege", town, worth, besiegers, Hit(walls, hit), false, wWorst.Js, true, wWorst.ATot, wWorst.AWay, wWorst.DWay))
+                                      : EdgeLine(edgeRealm, now, hit => LossShare("siege", town, worth, Hit(besiegers, hit), walls, true, wWorst.Js, false, wWorst.DTot, wWorst.AWay, wWorst.DWay));
                 if (edge != null) lines.Add(edge);
                 BattleOutcome o = wBest.O;
                 if (!weStorm && theirs.Count > 0 && ours.Count > 0)
@@ -449,9 +455,10 @@ namespace BannerlordAgents.WarRoom
                     fMarch.Add(c);
                     Count(counted, c);
                 }
-                double fAlone = GameBattle.Run("field", false, 1f, Copy(mine), Copy(enemy)).Hours;
                 var fCould = new List<Comes>(fMarch);
-                foreach (Comer c in DefendingComers(view, null, (float)lead.X, (float)lead.Y, now, counted, double.IsNaN(fAlone) ? 24 * 5 : fAlone)) fCould.Add(FromComer(c, false));
+                foreach (Comer c in DefendingComers(view, null, (float)lead.X, (float)lead.Y, now, counted, GameBattle.BattleHorizon)) fCould.Add(FromComer(c, false));
+                var fMine = new HashSet<string>(ours.SelectMany(f => new[] { f.Id, f.PartyId }).Where(x => x != null), StringComparer.OrdinalIgnoreCase);
+                List<Comes> fOwn = OwnCould(view, (float)lead.X, (float)lead.Y, null, fMine, GameBattle.BattleHorizon, true, false);
                 BattleOutcome bare0 = GameBattle.ByUnseenMorale("field", false, 1f, mine, enemy, false)[1];
                 GameBattle.StrikesPerRound(false, false, 1f, mine.Men, enemy.Men, out double sA, out double sD);
                 lines.Insert(0, "BATTLE ODDS: " + Names(ours) + " against " + Names(theirs) + ", in the open");
@@ -459,8 +466,8 @@ namespace BannerlordAgents.WarRoom
                           + Words.N(enemy.Men * enemy.Power) + ", morale not known to you; the fight where " + lead.Name + " stands.");
                 lines.Add("- In the open: two rounds an hour, each side's blows growing with its own men: yours " + sA + " a round, theirs " + sD + ". At first you lose about "
                           + Words.N(bare0.AttackerLossPerHour) + " men an hour, they about " + Words.N(bare0.DefenderLossPerHour) + ". A side whose morale falls to 20 after losing four rounds running may retreat.");
-                lines.AddRange(AllWays("field", false, 1f, mine, enemy, false, true, false, new List<Comes>(), fMarch, fCould, "you", "they", "your", "their", out Way fWorst, out Way fBest));
-                string edge = EdgeLine(theirRealm, now, hit => LossShare("field", false, 1f, mine, Hit(enemy, hit), false, fWorst.Js, true, fWorst.ATot, fWorst.Mass, fWorst.How));
+                lines.AddRange(AllWays("field", false, 1f, mine, enemy, false, true, false, new List<Comes>(), fOwn, fMarch, fCould, "you", "they", "your", "their", out Way fWorst, out Way fBest));
+                string edge = EdgeLine(theirRealm, now, hit => LossShare("field", false, 1f, mine, Hit(enemy, hit), false, fWorst.Js, true, fWorst.ATot, fWorst.AWay, fWorst.DWay));
                 if (edge != null) lines.Add(edge);
                 if (fBest.O.Winner == "attackers") lines.Add(TakingsLine(view, fBest.DTot - fBest.O.DefendersLeft) + Inway(fBest));
                 lines.Add("- To reckon going after one enemy lord with your lords arriving one by one where he will be, ask the engagement question.");
@@ -474,19 +481,20 @@ namespace BannerlordAgents.WarRoom
         /// <summary>A side's copy with its blows landing at a multiple of the rules' (item 9).</summary>
         private static BattleSide Hit(BattleSide s, double hit) { BattleSide c = Copy(s); c.Hit = hit; return c; }
 
-        /// <summary>One way a battle could go (war room 0.23.1): who joins and how, its runs, the men each side brings to it, and those due after its end.</summary>
+        /// <summary>
+        /// One way a battle could go (war room 0.23.1; a cell of the grid since 0.23.2): who joins and how on each side, its runs, the men each side brings to it, and
+        /// those due after its end. Name: the cell, their row (1 to 5) and your column (A to E), "4D".
+        /// </summary>
         private sealed class Way
         {
-            public int N;
-            public string Label, SameAs;
+            public string Name, SameAs;
             public List<BattleJoiner> Js;
             public List<string> Names;
             public BattleOutcome[] Runs;
             public BattleOutcome O => Runs[1];
             public double ATot, DTot;
             public List<string> Late;
-            public Massing Mass;
-            public MassWay How;
+            public MassWay AWay, DWay;
         }
 
         /// <summary>A lord or army who could join a battle: as a joiner, his words, and his ids (to count each once).</summary>
@@ -504,81 +512,92 @@ namespace BannerlordAgents.WarRoom
             return s;
         }
 
+        /// <summary>A cell's end in a few words: who wins, in how long, and what each side keeps.</summary>
+        private static string Brief(BattleOutcome o, bool weAttack, double aTot, double dTot)
+        {
+            string hz = GameBattle.HorizonWords(o.Horizon);
+            double ours = weAttack ? o.AttackersLeft : o.DefendersLeft, theirs = weAttack ? o.DefendersLeft : o.AttackersLeft;
+            double oursTot = weAttack ? aTot : dTot, theirsTot = weAttack ? dTot : aTot;
+            if (o.Winner == null) return "not over within " + hz + " (" + Words.N(ours) + " of your " + Words.N(oursTot) + " and " + Words.N(theirs) + " of their " + Words.N(theirsTot) + " standing)";
+            bool weWin = (o.Winner == "attackers") == weAttack;
+            string how = o.How == "rout" ? (weWin ? ", they break" : ", you break") : o.How == "retreat" ? (weWin ? ", they retreat" : ", you retreat") : "";
+            string hrs = o.Hours < 1.5 ? "an hour" : o.Hours < 72 ? Math.Round(o.Hours) + " hours" : Math.Round(o.Hours / 24, 1).ToString("0.#", CultureInfo.InvariantCulture) + " days";
+            return (weWin ? "you win" : "they win") + " in about " + hrs + how + ": " + Words.N(ours) + " of your " + Words.N(oursTot) + " left, " + Words.N(theirs) + " of their " + Words.N(theirsTot);
+        }
+
         /// <summary>
-        /// Every way a battle could go (war room 0.23.1, Nov 30: the agent gets them all, not one picked for it): 1, nobody else joins; 2 and 3, the lords marching
-        /// in join, each the moment he arrives, or all of the other side's at once when the last of them is there; 4 and 5, every lord who could reach it before it
-        /// ends joins, marching there or not, each as he arrives or all at once. Your side's joiners (the lords you named who are coming, your realm's and allies'
-        /// marching there) join as each arrives in 2 to 5. A way that comes to the same as an earlier one says so; the best and the worst for you are named. The
-        /// worst comes back in worst. measured: a battle under way at its measured rates (one run, no unseen-morale range).
+        /// Every way a battle could go (war room 0.23.1, Nov 30: the agent gets them all; since 0.23.2 your side too, as a grid). Their side, rows: 1 nobody else joins;
+        /// 2 those marching in, each the moment he arrives; 3 the same, all at once when the last of them is there; 4 everyone who could reach it before it ends,
+        /// marching there or not, each as he arrives; 5 the same all at once. Your side, columns: A nobody else (oursInWay1: your lords named, as they arrive); B your
+        /// lords named and those marching there, each as he arrives; C the same all at once; D with every other lord of yours who could reach it before it ends (if
+        /// ordered now), each as he arrives; E the same all at once. Each cell is run on as its forces come, by their marches or their gathering, so its length moves
+        /// with them. A cell that comes to the same as an earlier one names it; the best and the worst for you are named. measured: a battle under way at its
+        /// measured rates (one run, no unseen-morale range).
         /// </summary>
         private static List<string> AllWays(string kind, bool town, float walls, BattleSide att, BattleSide def, bool attackersUnseen, bool weAttack, bool measured,
-                                            List<Comes> ours, List<Comes> marching, List<Comes> could, string aWho, string dWho, string aOf, string dOf, out Way worst, out Way best, bool oursInWay1 = false)
+                                            List<Comes> ours, List<Comes> oursCould, List<Comes> marching, List<Comes> could, string aWho, string dWho, string aOf, string dOf,
+                                            out Way worst, out Way best, bool oursInWay1 = false)
         {
-            Massing mass = weAttack ? Massing.Defenders : Massing.Attackers;
             var others = could.Where(c => !marching.Contains(c)).ToList();
-            List<Comes> Join(params List<Comes>[] sets) => sets.SelectMany(x => x).ToList();
-            var ways = new List<Way>
-            {
-                new Way { N = 1, Label = oursInWay1 ? "Nobody else joins (your lords as they arrive)" : "Nobody else joins", Js = oursInWay1 ? ours.Select(c => c.J).ToList() : new List<BattleJoiner>(), Names = oursInWay1 ? ours.Select(c => c.Name).ToList() : new List<string>() },
-                new Way { N = 2, Label = "The lords marching in join, each as he arrives" },
-                new Way { N = 3, Label = "The lords marching in join, theirs all at once when the last of them is there" },
-                new Way { N = 4, Label = "Everyone who could reach it before it ends joins, marching there or not, each as he arrives" },
-                new Way { N = 5, Label = "Everyone who could reach it before it ends joins, theirs all at once when the last of them is there" }
-            };
-            List<Comes> w2 = Join(ours, marching), w4 = Join(ours, marching, others);
-            ways[1].Js = w2.Select(c => c.J).ToList(); ways[1].Names = w2.Select(c => c.Name).ToList(); ways[1].How = MassWay.Each;
-            ways[2].Js = ways[1].Js; ways[2].Names = ways[1].Names; ways[2].How = MassWay.Together;
-            ways[3].Js = w4.Select(c => c.J).ToList(); ways[3].Names = w4.Select(c => c.Name).ToList(); ways[3].How = MassWay.Each;
-            ways[4].Js = ways[3].Js; ways[4].Names = ways[3].Names; ways[4].How = MassWay.Together;
-            foreach (Way w in ways)
-            {
-                w.Mass = w.N == 1 ? Massing.None : mass;
-                if (measured)
+            var oursOthers = oursCould.Where(c => !ours.Contains(c)).ToList();
+            string[] rowLabel = { "nobody else joins", "those marching in join, each as he arrives", "the same, all at once when the last of them is there",
+                                  "everyone who could reach it before it ends joins, marching there or not, each as he arrives", "the same, all at once when the last of them is there" };
+            string[] colLabel = { oursInWay1 ? "your lords named, as they arrive" : "nobody else", "your lords named and those marching there, each as he arrives", "the same, all at once when the last of them is there",
+                                  "with every other lord of yours who could reach it before it ends (if ordered now), each as he arrives", "the same, all at once when the last of them is there" };
+            List<Comes> Theirs(int r) => r == 0 ? new List<Comes>() : r <= 2 ? marching : marching.Concat(others).ToList();
+            List<Comes> Yours(int c) => c == 0 ? (oursInWay1 ? ours : new List<Comes>()) : c <= 2 ? ours : ours.Concat(oursOthers).ToList();
+            var cells = new List<Way>();
+            var seen = new Dictionary<string, Way>();
+            for (int r = 0; r < 5; r++)
+                for (int c = 0; c < 5; c++)
                 {
-                    BattleOutcome o = GameBattle.Run(kind, town, walls, Copy(att), Copy(def), w.Js, double.NaN, w.Mass, w.N == 1 ? MassWay.Worse : w.How);
-                    w.Runs = new[] { o, o, o };
+                    List<Comes> y = Yours(c), t = Theirs(r);
+                    MassWay yw = c == 2 || c == 4 ? MassWay.Together : MassWay.Each, tw = r == 2 || r == 4 ? MassWay.Together : MassWay.Each;
+                    var w = new Way { Name = (r + 1).ToString(CultureInfo.InvariantCulture) + (char)('A' + c), AWay = weAttack ? yw : tw, DWay = weAttack ? tw : yw };
+                    w.Js = y.Select(x => x.J).Concat(t.Select(x => x.J)).ToList();
+                    w.Names = y.Select(x => x.Name).Concat(t.Select(x => x.Name)).ToList();
+                    if (measured)
+                    {
+                        BattleOutcome o = GameBattle.RunWays(kind, town, walls, Copy(att), Copy(def), w.Js, double.NaN, w.AWay, w.DWay);
+                        w.Runs = new[] { o, o, o };
+                    }
+                    else w.Runs = GameBattle.ByUnseenMoraleWays(kind, town, walls, att, def, attackersUnseen, w.Js, double.NaN, w.AWay, w.DWay);
+                    (w.ATot, w.DTot, w.Late) = Totals(att.Men, def.Men, w.Js, w.Names, w.O);
+                    // the same forces at the same hours make the same battle: say which cell it repeats
+                    double cEnd = double.IsNaN(w.O.Hours) ? w.O.Horizon : w.O.Hours;
+                    string key = string.Join(";", w.Js.Where(j => w.O.JoinedAt(j) <= cEnd + 1e-6).Select(j => j.GetHashCode() + "@" + Math.Round(w.O.JoinedAt(j), 2).ToString(CultureInfo.InvariantCulture)).OrderBy(x => x, StringComparer.Ordinal));
+                    if (seen.TryGetValue(key, out Way first)) w.SameAs = first.Name;
+                    else seen[key] = w;
+                    cells.Add(w);
                 }
-                else w.Runs = GameBattle.ByUnseenMorale(kind, town, walls, att, def, attackersUnseen, w.Js, double.NaN, w.Mass, w.N == 1 ? MassWay.Worse : w.How);
-                (w.ATot, w.DTot, w.Late) = Totals(att.Men, def.Men, w.Js, w.Names, w.O);
-            }
-            // a way that comes to the same as an earlier one names it
-            int[] same = new int[6];
-            if ((ours.Count == 0 || oursInWay1) && marching.Count == 0) { same[2] = 1; ways[1].SameAs = "nobody is seen marching in"; }
-            if (same[2] != 0) { same[3] = 1; ways[2].SameAs = ways[1].SameAs; }
-            else if (!ways[2].O.Massed) { same[3] = 2; ways[2].SameAs = "fewer than two of theirs are marching in, or none would hold back"; }
-            if (others.Count == 0)
-            {
-                same[4] = same[2] != 0 ? 1 : 2; ways[3].SameAs = "nobody else could reach it before it ends";
-                same[5] = same[3] != 0 ? same[3] : 3; ways[4].SameAs = ways[3].SameAs;
-            }
-            else if (!ways[4].O.Massed) { same[5] = 4; ways[4].SameAs = "fewer than two of theirs could hold back"; }
             var lines = new List<string>
             {
-                "- Who could join: on your side, " + (ours.Count == 0 ? "nobody named or seen marching there" : NamesCapped(ours)) + "; on theirs, marching in: "
-                + (marching.Count == 0 ? "nobody seen" : NamesCapped(marching)) + "; and others in reach, not seen marching there: "
-                + (others.Count == 0 ? "nobody" : NamesCapped(others)) + ".",
-                "- Run ahead, every way it could go (" + (measured ? "at the rates measured in it" : "their leader as skilled as yours, their morale at full or lower")
-                + (ours.Count > 0 ? "; your lords join as each arrives in every way" : "") + "; nobody can leave a battle once in it):"
+                "- Who could join (by road, at each one's pace): on your side, named or marching there: " + (ours.Count == 0 ? "nobody" : NamesCapped(ours))
+                + "; other lords of yours who could reach it before it ends: " + (oursOthers.Count == 0 ? "nobody" : NamesCapped(oursOthers))
+                + "; on theirs, marching in: " + (marching.Count == 0 ? "nobody seen" : NamesCapped(marching)) + "; others in reach, not seen marching there: " + (others.Count == 0 ? "nobody" : NamesCapped(others)) + ".",
+                "- Run ahead, every way it could go (" + (measured ? "at the rates measured in it" : "their leader as skilled as yours, their morale at full or lower") + "; each run goes on as its lords come, so its length follows their marches or their gathering; nobody can leave a battle once in it). "
+                + "Their side: 1 " + rowLabel[0] + "; 2 " + rowLabel[1] + "; 3 " + rowLabel[2] + "; 4 " + rowLabel[3] + "; 5 " + rowLabel[4] + ". "
+                + "Your side: A " + colLabel[0] + "; B " + colLabel[1] + "; C " + colLabel[2] + "; D " + colLabel[3] + "; E " + colLabel[4] + "."
             };
-            // war room 0.23.1: in each way, those of theirs who reach it before it ends, and how many come too late
-            string Ofs(Way w, List<Comes> cs, string together)
+            // cells that repeat an earlier one are named together, by the cell they repeat (row by row)
+            var said = new HashSet<Way>();
+            foreach (Way w in cells)
             {
-                if (cs.Count == 0) return " (none of theirs)";
-                double end = double.IsNaN(w.O.Hours) ? w.O.Horizon : w.O.Hours;
-                var inTime = cs.Where(c => w.O.JoinedAt(c.J) <= end + 1e-6).ToList();
-                int late = cs.Count - inTime.Count;
-                return " (" + inTime.Count + " of theirs in time, " + Words.N(inTime.Sum(c => c.J.Men)) + " men" + together + (late > 0 ? "; " + late + " more too late" : "") + ")";
+                if (said.Contains(w)) continue;
+                if (w.SameAs != null)
+                {
+                    int row = cells.IndexOf(w) / 5;
+                    var group = cells.Skip(row * 5).Take(5).Where(x => x.SameAs == w.SameAs && !said.Contains(x)).ToList();
+                    foreach (Way x in group) said.Add(x);
+                    lines.Add("  " + string.Join(", ", group.Select(x => x.Name)) + ": as " + w.SameAs + ".");
+                    continue;
+                }
+                double atT = weAttack ? w.O.MassAtDefenders : w.O.MassAtAttackers, atY = weAttack ? w.O.MassAtAttackers : w.O.MassAtDefenders;
+                string gather = (double.IsNaN(atY) ? "" : "yours together about " + Words.N(Math.Max(1, Math.Round(atY))) + " hours in") + (!double.IsNaN(atY) && !double.IsNaN(atT) ? ", " : "")
+                                + (double.IsNaN(atT) ? "" : "theirs together about " + Words.N(Math.Max(1, Math.Round(atT))) + " hours in");
+                lines.Add("  " + w.Name + ": " + Brief(w.O, weAttack, w.ATot, w.DTot) + (gather.Length > 0 ? " (" + gather + ")" : "") + ".");
             }
-            var theirs2 = marching; var theirs4 = Join(marching, others);
-            foreach (Way w in ways)
-            {
-                string together = (w.N == 3 || w.N == 5) && w.O.Massed ? ", together about " + Words.N(Math.Max(1, Math.Round(w.O.MassAt))) + " hours in" : "";
-                string who = w.N == 2 || w.N == 3 ? Ofs(w, theirs2, together) : w.N >= 4 ? Ofs(w, theirs4, together) : "";
-                string at = "";
-                lines.Add(w.SameAs != null ? "  " + w.N + ". " + w.Label + ": as way " + same[w.N] + " (" + w.SameAs + ")."
-                                           : "  " + w.N + ". " + w.Label + who + at + ": " + Outcome(w.O, w.Runs, aWho, dWho, aOf, dOf, w.ATot, w.DTot) + ".");
-            }
-            var distinct = ways.Where(w => w.SameAs == null).ToList();
+            var distinct = cells.Where(w => w.SameAs == null).ToList();
             best = distinct[0];
             worst = distinct[0];
             foreach (Way w in distinct.Skip(1))
@@ -587,14 +606,60 @@ namespace BannerlordAgents.WarRoom
                 if (GameBattle.Worse(best.O, w.O, weAttack)) best = w;
             }
             bool alike = !GameBattle.Worse(best.O, worst.O, weAttack) && !GameBattle.Worse(worst.O, best.O, weAttack);
-            lines.Add(distinct.Count == 1 ? "- Only one way: nobody could join it." : alike ? "- Every way comes to the same end for you." : "- Best for you: way " + best.N + ". Worst for you: way " + worst.N + ".");
-            // those who would come too late even joining as each arrives, in the fullest way (and in the worst, if it differs)
-            Way fullest = ways[3].SameAs == null ? ways[3] : ways[1].SameAs == null ? ways[1] : ways[0];
+            if (distinct.Count == 1) lines.Add("- Every way is the same battle: nobody else gets there before it ends. " + Outcome(best.O, best.Runs, aWho, dWho, aOf, dOf, best.ATot, best.DTot) + ".");
+            else if (alike) lines.Add("- Every way comes to the same end for you: " + Outcome(best.O, best.Runs, aWho, dWho, aOf, dOf, best.ATot, best.DTot) + ".");
+            else
+            {
+                lines.Add("- Best for you: " + best.Name + ": " + Outcome(best.O, best.Runs, aWho, dWho, aOf, dOf, best.ATot, best.DTot) + ".");
+                lines.Add("- Worst for you: " + worst.Name + ": " + Outcome(worst.O, worst.Runs, aWho, dWho, aOf, dOf, worst.ATot, worst.DTot) + ".");
+            }
+            // those who would come too late even joining as each arrives, in the fullest cell (and in the worst, if it differs)
+            Way fullest = cells[3 * 5 + 3];
             if (fullest.Late.Count > 0) lines.Add("- Arriving after it ends, so not in these numbers: " + string.Join("; ", fullest.Late.Take(12)) + (fullest.Late.Count > 12 ? "; and " + (fullest.Late.Count - 12) + " more" : "") + ".");
             var worstOnly = worst.Late.Except(fullest.Late).ToList();
-            if (worstOnly.Count > 0) lines.Add("- In way " + worst.N + " also arriving after it ends: " + string.Join("; ", worstOnly.Take(12)) + (worstOnly.Count > 12 ? "; and " + (worstOnly.Count - 12) + " more" : "") + ".");
+            if (worstOnly.Count > 0) lines.Add("- In " + worst.Name + " also arriving after it ends: " + string.Join("; ", worstOnly.Take(12)) + (worstOnly.Count > 12 ? "; and " + (worstOnly.Count - 12) + " more" : "") + ".");
             if (Impossible(worst.O, worst.ATot, worst.DTot)) lines.Add("- (These numbers do not add up: a side loses more men than it had in the fight, or keeps more than came. Do not rely on this forecast.)");
             return lines;
+        }
+
+        /// <summary>
+        /// The other lords of yours who could reach a point before a battle there ends (war room 0.23.2): every lord of yours in the field, not counted already (named,
+        /// in it, marching there), not fighting elsewhere and not shut in a besieged holding, by road at his pace, after your order would land; within cap hours.
+        /// underPlace: they would fight under a holding (no captain's bonus).
+        /// </summary>
+        private List<Comes> OwnCould(JsonObject view, float x, float y, string placeId, ISet<string> counted, double cap, bool attackers, bool underPlace)
+        {
+            var list = new List<Comes>();
+            double lag = LagHours?.Invoke() ?? double.NaN;
+            var besieged = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (JsonObject h in (view["holdings"] as JsonArray ?? new JsonArray()).OfType<JsonObject>())
+                if (Str(h["id"]) != null && (Str(h["status"]) ?? "").IndexOf("besieged", StringComparison.OrdinalIgnoreCase) >= 0) besieged.Add(Str(h["id"]));
+            foreach (JsonObject o in (view["own"] as JsonArray ?? new JsonArray()).OfType<JsonObject>())
+            {
+                string id = Str(o["id"]), lord = Str(o["lord"]);
+                if ((id != null && counted.Contains(id)) || (lord != null && counted.Contains(lord))) continue;
+                if ((Str(o["doing"]) ?? "").StartsWith("fighting", StringComparison.OrdinalIgnoreCase)) continue;
+                string inPlace = Str(o["in_settlement"]);
+                if (inPlace != null && besieged.Contains(inPlace) && !Eq(inPlace, placeId)) continue;
+                double pace = Math.Max(0.5, F(o["pace"]));
+                double crow = Math.Sqrt((F(o["x"]) - x) * (F(o["x"]) - x) + (F(o["y"]) - y) * (F(o["y"]) - y));
+                if (crow / Math.Max(pace, 4.0) > cap) continue;
+                double h = OwnRoadHours(_root, view, o, x, y, double.NaN, out _);
+                if (double.IsNaN(h)) continue;
+                double at = h + (double.IsNaN(lag) ? 0 : lag);
+                if (at > cap) continue;
+                double men = I(o["army_men"]) > 0 ? I(o["army_men"]) : I(o["men"]);
+                double str = F(o["army_strength"]) > 0 ? F(o["army_strength"]) : F(o["strength"]);
+                if (underPlace && F(o["captain"]) > 0) str /= 1 + F(o["captain"]);
+                if (men <= 0) continue;
+                list.Add(new Comes
+                {
+                    J = new BattleJoiner { Attackers = attackers, Men = men, At = at, Power = (float)(str / men), Morale = o["morale"] is JsonValue ? (float)F(o["morale"]) : -1f },
+                    Name = (Str(o["name"]) ?? lord ?? id) + " [" + (lord ?? id) + "] (" + Words.N(men) + " men, if ordered now, in about " + Words.N(Math.Max(1, Math.Round(at))) + " hours)",
+                    Id = id, Lord = lord
+                });
+            }
+            return list;
         }
 
         /// <summary>Lords the realm saw marching to the place (heading for it, with the hour they get there), each with his ids; enemy: whether he is the realm's enemy.</summary>
@@ -631,13 +696,13 @@ namespace BannerlordAgents.WarRoom
         private static void Count(ISet<string> counted, Comes c) { if (c.Id != null) counted.Add(c.Id); if (c.Lord != null) counted.Add(c.Lord); }
 
         /// <summary>" (in way N)" after the takings line, when more than one way was run (the takings are those of the best way that is a win).</summary>
-        private static string Inway(Way w) => w.N == 1 ? "" : " (in way " + w.N + ")";
+        private static string Inway(Way w) => w.Name == "1A" ? "" : " (in " + w.Name + ")";
 
         /// <summary>The share of the realm's men lost in a battle run at the other side's full morale (the headline), the realm's side being the attackers or not.</summary>
-        private static double LossShare(string kind, bool town, float walls, BattleSide att, BattleSide def, bool attackersUnseen, List<BattleJoiner> js, bool weAttack, double ourTotal, Massing mass = Massing.None,
-                                        MassWay how = MassWay.Worse)
+        private static double LossShare(string kind, bool town, float walls, BattleSide att, BattleSide def, bool attackersUnseen, List<BattleJoiner> js, bool weAttack, double ourTotal,
+                                        MassWay aWay = MassWay.Each, MassWay dWay = MassWay.Each)
         {
-            BattleOutcome o = GameBattle.ByUnseenMorale(kind, town, walls, att, def, attackersUnseen, js, double.NaN, mass, how)[1];
+            BattleOutcome o = GameBattle.ByUnseenMoraleWays(kind, town, walls, att, def, attackersUnseen, js, double.NaN, aWay, dWay)[1];
             double left = weAttack ? o.AttackersLeft : o.DefendersLeft;
             double end = double.IsNaN(o.Hours) ? o.Horizon : o.Hours;
             double tot = (weAttack ? att.Men : def.Men) + (js ?? new List<BattleJoiner>()).Where(j => j.Attackers == weAttack && o.JoinedAt(j) <= end).Sum(j => j.Men);
@@ -780,7 +845,8 @@ namespace BannerlordAgents.WarRoom
             bool town = b["town"] is JsonValue && b["town"].ToString() == "true";
             float worth = Math.Max(1f, (float)F(b["walls_worth"]));
             BattleOutcome bare = m != null ? GameBattle.Run(kind, town, worth, Copy(att), Copy(def)) : GameBattle.ByUnseenMorale(kind, town, worth, att, def, !weAttack)[1];
-            double cap = double.IsNaN(bare.Hours) ? bare.Horizon : Math.Max(storm ? 24 * 5 : 0, bare.Hours);
+            // war room 0.23.2: who could come within the run ahead's window (a storm to its end as it stands, at least 5 days); each run decides who is in time
+            double cap = storm ? (double.IsNaN(bare.Hours) ? bare.Horizon : Math.Max(GameBattle.BattleHorizon, bare.Hours)) : GameBattle.BattleHorizon;
             var uMarch = new List<Comes>(); var uOthers = new List<Comes>();
             foreach (JsonObject sRow in (view["seen"] as JsonArray ?? new JsonArray()).OfType<JsonObject>())
             {
@@ -845,7 +911,10 @@ namespace BannerlordAgents.WarRoom
             if (turned.Count > 0)
                 lines.Add("- The enemy with all who could join would still be more than 1.5 times your side as these lords arrive, so an order with the default caution (1.5) would turn them back on the way: " + string.Join("; ", turned) + ".");
             lines.Add("- First hour: you lose about " + Words.N(weAttack ? bare.AttackerLossPerHour : bare.DefenderLossPerHour) + " men, they about " + Words.N(weAttack ? bare.DefenderLossPerHour : bare.AttackerLossPerHour) + ".");
-            lines.AddRange(AllWays(kind, town, worth, att, def, !weAttack, weAttack, m != null, uOurs, uMarch, uCould,
+            var uMine = new HashSet<string>(parties, StringComparer.OrdinalIgnoreCase);
+            foreach (Force f in ours) { if (f.Id != null) uMine.Add(f.Id); if (f.PartyId != null) uMine.Add(f.PartyId); }
+            List<Comes> uOwn = OwnCould(view, bx, by, Str(b["place"]), uMine, cap, weAttack, ledByPlace);
+            lines.AddRange(AllWays(kind, town, worth, att, def, !weAttack, weAttack, m != null, uOurs, uOwn, uMarch, uCould,
                                    weAttack ? "you" : "they", weAttack ? "they" : "you", weAttack ? "your" : "their", weAttack ? "their" : "your", out Way _, out Way _));
             lines.Add("- Lords already in a battle cannot leave it; lords not yet in it can still keep out.");
             if (human) lines.Add(HumanNote);

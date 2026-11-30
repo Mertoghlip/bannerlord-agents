@@ -751,6 +751,18 @@ namespace BannerlordAgents.Tools
                                    + " (the worse of the two), would " + (c.Won ? "leave the besiegers " + Math.Round(c.LeftShare * 100) + "% of their men" : "turn it");
                 }
             }
+            // module 0.27.2 (Nov 30): a storm long enough for the whole defending realm to come is held until the agent decides (storm_whole_realm 1 storms anyway);
+            // an order begun before this version (no such setting) goes on as it was
+            if (!rule.Hold && (now || rule.Mode != 2) && w != null && t.Order.At != null && t.Settings.ContainsKey("storm_whole_realm") && Num("storm_whole_realm") <= 0)
+            {
+                World.StormCheckResult wc = w.StormCheck(t.Order.At);
+                if (wc != null && wc.WholeRealm)
+                {
+                    rule.Hold = true;
+                    rule.HoldWhy = "a storm begun now would last about " + Math.Round(wc.Hours) + " hours if nobody came, long enough for every lord of " + wc.Realm + " to reach it, even from its farthest castle or town ("
+                                   + wc.Farthest + ", about " + Math.Round(wc.RealmReach) + " hours off): the camp holds until you decide (storm_whole_realm 1 storms anyway)";
+                }
+            }
             return rule;
         }
 
@@ -2959,6 +2971,10 @@ namespace BannerlordAgents.Tools
                     case "enemy_engines": { int? n = _w.EnemyEngines(Id(a[0])); return n.HasValue ? (object)(double)n.Value : null; }
                     case "storming": return _w.Storming(Id(a[0]));
                     case "storm_hours": { World.StormCheckResult c = _w.StormCheck(Id(a[0])); return c != null ? (object)Math.Round(c.Hours, 1) : null; }
+                    case "storm_whole": { World.StormCheckResult c = _w.StormCheck(Id(a[0])); return c != null ? (object)c.WholeRealm : null; }
+                    case "storm_reach": { World.StormCheckResult c = _w.StormCheck(Id(a[0])); return c != null && !double.IsNaN(c.RealmReach) ? (object)Math.Round(c.RealmReach) : null; }
+                    case "storm_realm": { World.StormCheckResult c = _w.StormCheck(Id(a[0])); return c?.Realm; }
+                    case "storm_far": { World.StormCheckResult c = _w.StormCheck(Id(a[0])); return c?.Farthest; }
                     case "storm_relief": { World.StormCheckResult c = _w.StormCheck(Id(a[0])); return c != null ? (object)Math.Round(c.ReliefStrength) : null; }
                     case "storm_clear": { World.StormCheckResult c = _w.StormCheck(Id(a[0])); double keep = Expr.Number(a[1]); return c != null ? (object)c.Clear(double.IsNaN(keep) ? 0 : keep) : null; }
                     case "fall_back":

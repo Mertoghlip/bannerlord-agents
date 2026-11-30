@@ -19,6 +19,7 @@
     ["rested", " rested \\d+ days"],
     ["back_clear", "is clear again|got away|reached "],
     ["siege_relief", "A relief is coming|lifts the siege"],
+    ["storm_decision", "Decide on the storm of"],
     ["army_form", "army has formed|waited \\d+ hours|army marches now|broke up before|The army is at"],
     ["siege_note", "is besieged by|is taken"],
     ["strike_note", "too weak to strike|too strong for|has lost strength|raids .*; striking"]

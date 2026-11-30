@@ -373,6 +373,27 @@ namespace SmokeTest
                   "the storm guard: a storm of Fornost run ahead lasts about " + ToolDef.Num(Math.Round(hours, 1)) + " hours; with no relief it is clear; a 3,000 army 8 away would come in time and turn it; "
                   + "the same army out of reach leaves it clear; a slow army (speed 1) standing still in view is counted at its own pace and comes too late ("
                   + aloneClear + ", " + nearHeld + ", " + farClear + ", " + slowOwnLate + ", " + stillClear + ")");
+            // module 0.27.2 (Nov 30): whether a storm, if nobody came, would last long enough for the whole defending realm to come, from its farthest castle or town
+            Snapshot Realm(double away)
+            {
+                Snapshot rs = Sieged(h);
+                SettlementRow fo = rs.SettlementById["castle_men"];
+                var other = new SettlementRow { Id = "castle_far_test", Name = "Far Keep", Kind = "castle", Faction = fo.Faction, X = fo.X + (float)away, Y = fo.Y };
+                rs.Settlements.Add(other);
+                rs.SettlementById[other.Id] = other;
+                return rs;
+            }
+            double unitsInStorm = hours * BannerlordAgents.Tools.World.ReliefFloorSpeed / BannerlordAgents.Tools.World.FarRoadFactor;
+            World wholeNear = W(Realm(unitsInStorm * 0.5)), wholeFar = W(Realm(unitsInStorm * 2));
+            bool nearWhole = Expr.Truthy(F(wholeNear, "storm_whole", "castle_men")) && (string)F(wholeNear, "storm_far", "castle_men") == "Far Keep";
+            bool farNotWhole = F(wholeFar, "storm_whole", "castle_men") is bool fw && !fw && Expr.Number(F(wholeFar, "storm_reach", "castle_men")) > hours;
+            Check(nearWhole && farNotWhole, "0.27.2: a storm that would outlast the march from its realm's farthest castle (Far Keep, half a storm's march away) is one the whole realm could come to; with the castle twice as far it is not ("
+                  + nearWhole + ", " + farNotWhole + ")");
+            object whole = F(alone, "storm_whole", "castle_men"), reach = F(alone, "storm_reach", "castle_men"), realm = F(alone, "storm_realm", "castle_men");
+            BannerlordAgents.Tools.World.StormCheckResult wr = alone.StormCheck("castle_men");
+            Check(whole is bool wb && wr != null && wb == wr.WholeRealm && (wr.Farthest == null ? reach == null : Expr.Number(reach) >= 0 && wb == (wr.Hours >= wr.RealmReach - 0.5)) && realm is string,
+                  "0.27.2: the storm words say whether a storm of Fornost, if nobody came, would last long enough for all of its realm to come (" + whole + ", the farthest " + (wr?.Farthest ?? "none")
+                  + " about " + reach + " hours off, the storm " + ToolDef.Num(Math.Round(wr?.Hours ?? 0)) + " hours, " + realm + ")");
 
             // 0.21.0, the same army out of sight (docs/PLAN-ways.md): 5 hours ago at its pace then +10% (too late: clear); 30 hours ago at no slower than speed 2.8
             // (in time: held), the agent told both speeds; 4 days ago not counted

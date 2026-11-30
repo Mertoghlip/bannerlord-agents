@@ -72,8 +72,15 @@ namespace BannerlordAgents.Common
         public int MassCount;
         public HashSet<BattleJoiner> HeldBack;
         public BattleOutcome Other;
-        /// <summary>The hour a joiner reached the battle in this outcome: MassAt for one held back, else his own.</summary>
-        public double JoinedAt(BattleJoiner j) => Massed && HeldBack != null && HeldBack.Contains(j) ? MassAt : j.At;
+        /// <summary>RunWays (war room 0.23.2): the hour each side's joiners held back joined together (NaN: that side's came as each arrived), and each held joiner's hour.</summary>
+        public double MassAtAttackers = double.NaN, MassAtDefenders = double.NaN;
+        public Dictionary<BattleJoiner, double> JoinTimes;
+        /// <summary>The hour a joiner reached the battle in this outcome: the hour his side's held-back lords joined together, else his own.</summary>
+        public double JoinedAt(BattleJoiner j)
+        {
+            if (JoinTimes != null && JoinTimes.TryGetValue(j, out double t)) return t;
+            return Massed && HeldBack != null && HeldBack.Contains(j) ? MassAt : j.At;
+        }
     }
 
     /// <summary>
@@ -188,14 +195,66 @@ namespace BannerlordAgents.Common
             return pick;
         }
 
-        /// <summary>Is x worse than y for the attackers (forAttackers) or the defenders: a loss below an unfinished battle below a win; then fewer of theirs left, more of the other side's.</summary>
+        /// <summary>
+        /// Each side's joiners their own way (war room 0.23.2, Nov 30): Each, each the moment he arrives; Together, every joiner of that side who arrives before the
+        /// battle would end without them holds back and all join at the hour the last of them arrives (the other side's joiners counted at their own hours when that
+        /// end is reckoned). The battle then runs on as they come, so its length follows their marches and their gathering.
+        /// </summary>
+        public static BattleOutcome RunWays(string kind, bool town, float walls, BattleSide attackers, BattleSide defenders, IEnumerable<BattleJoiner> joiners, double horizon,
+                                            MassWay attackersWay, MassWay defendersWay)
+        {
+            double hz = double.IsNaN(horizon) ? HorizonFor(kind) : horizon;
+            List<BattleJoiner> all = joiners?.Where(j => j != null).ToList() ?? new List<BattleJoiner>();
+            var times = new Dictionary<BattleJoiner, double>();
+            double atA = double.NaN, atD = double.NaN;
+            foreach (bool side in new[] { true, false })
+            {
+                if ((side ? attackersWay : defendersWay) != MassWay.Together) continue;
+                var mine = all.Where(j => j.Attackers == side && j.Men > 0).ToList();
+                if (mine.Count < 2) continue;
+                BattleOutcome without = RunOnce(kind, town, walls, attackers, defenders, all.Where(j => j.Attackers != side).ToList(), hz);
+                double end = double.IsNaN(without.Hours) ? hz : without.Hours;
+                var held = mine.Where(j => j.At <= end + 1e-9).ToList();
+                if (held.Count < 2) continue;
+                double t = held.Max(j => j.At);
+                if (held.All(j => Math.Abs(j.At - t) < 1e-9)) continue;
+                foreach (BattleJoiner j in held) times[j] = t;
+                if (side) atA = t; else atD = t;
+            }
+            var list = all.Select(j => times.TryGetValue(j, out double t) ? new BattleJoiner { Attackers = j.Attackers, Men = j.Men, At = t, Power = j.Power, Morale = j.Morale } : j).ToList();
+            BattleOutcome o = RunOnce(kind, town, walls, attackers, defenders, list, hz);
+            o.JoinTimes = times;
+            o.MassAtAttackers = atA;
+            o.MassAtDefenders = atD;
+            return o;
+        }
+
+        /// <summary>RunWays at the other side's unseen morale low, middling and high (as ByUnseenMorale).</summary>
+        public static BattleOutcome[] ByUnseenMoraleWays(string kind, bool town, float walls, BattleSide attackers, BattleSide defenders, bool attackersUnseen, IEnumerable<BattleJoiner> joiners, double horizon,
+                                                         MassWay attackersWay, MassWay defendersWay)
+        {
+            var list = joiners?.ToList();
+            var runs = new BattleOutcome[3];
+            for (int i = 0; i < 3; i++)
+            {
+                BattleSide a = Copy(attackers), d = Copy(defenders);
+                if (attackersUnseen) a.Morale = UnseenMorale[i]; else d.Morale = UnseenMorale[i];
+                runs[i] = RunWays(kind, town, walls, a, d, list, horizon, attackersWay, defendersWay);
+            }
+            return runs;
+        }
+
+        /// <summary>Is x worse than y for the attackers (forAttackers) or the defenders: a loss below an unfinished battle below a win; then fewer of the side's own men left; then more of the other side's.</summary>
         public static bool Worse(BattleOutcome x, BattleOutcome y, bool forAttackers)
         {
             int Rank(BattleOutcome o) => o.Winner == null ? 0 : (o.Winner == "attackers") == forAttackers ? 1 : -1;
-            double Margin(BattleOutcome o) => forAttackers ? o.AttackersLeft - o.DefendersLeft : o.DefendersLeft - o.AttackersLeft;
+            // war room 0.23.2: then the side's own men left (a loss keeping more of them is the better), then fewer of the other side's
+            double Ours(BattleOutcome o) => forAttackers ? o.AttackersLeft : o.DefendersLeft;
+            double Theirs(BattleOutcome o) => forAttackers ? o.DefendersLeft : o.AttackersLeft;
             int rx = Rank(x), ry = Rank(y);
             if (rx != ry) return rx < ry;
-            return Margin(x) < Margin(y) - 0.5;
+            if (Math.Abs(Ours(x) - Ours(y)) > 0.5) return Ours(x) < Ours(y);
+            return Theirs(x) > Theirs(y) + 0.5;
         }
 
         private static BattleOutcome RunOnce(string kind, bool town, float walls, BattleSide attackers, BattleSide defenders, List<BattleJoiner> joiners, double horizon)
