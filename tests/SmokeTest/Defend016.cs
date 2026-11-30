@@ -181,6 +181,7 @@ namespace SmokeTest
             DefendStepTests();
             Wakes0276Tests();
             Wakes0277Tests();
+            Speed0279Tests();
             InPersonTests();
             HarassTests();
             LieutenantChatsTests(root);

@@ -1490,11 +1490,24 @@ namespace BannerlordAgents.Tools
         /// <summary>The battle clock's hours left, at most cap (also when it would not end within its five days); own: whose morale the realm sees (null: neither side's).</summary>
         private static double Clock(BattleRow b, World w, bool? own, List<Tuple<bool, int, double>> joiners, double cap)
         {
-            Forecast.BattleClock c = Forecast.Measured(b, w.Hours, own, joiners, double.NaN, w.Seer())
-                                     ?? Forecast.Battle(b, w.Hours, joiners, Common.GameBattle.UnseenMorale[1], Common.GameBattle.UnseenMorale[1], double.NaN,
-                                                        own == true ? Common.Massing.Defenders : own == false ? Common.Massing.Attackers : Common.Massing.None, w.Seer());
-            return double.IsNaN(c.EndsAt) ? cap : Math.Min(cap, c.EndsAt - w.Hours);
+            double ends;
+            // module 0.27.9: the battle alone is run once for the hour's view, whoever asks (World.BattleEnds)
+            if (joiners != null || !w.BattleEnds.TryGetValue((b, own), out ends))
+            {
+                System.Threading.Interlocked.Increment(ref _clockRuns);
+                Forecast.BattleClock c = Forecast.Measured(b, w.Hours, own, joiners, double.NaN, w.Seer())
+                                         ?? Forecast.Battle(b, w.Hours, joiners, Common.GameBattle.UnseenMorale[1], Common.GameBattle.UnseenMorale[1], double.NaN,
+                                                            own == true ? Common.Massing.Defenders : own == false ? Common.Massing.Attackers : Common.Massing.None, w.Seer());
+                ends = c.EndsAt;
+                if (joiners == null) w.BattleEnds[(b, own)] = ends;
+            }
+            return double.IsNaN(ends) ? cap : Math.Min(cap, ends - w.Hours);
         }
+
+        private static long _clockRuns;
+
+        /// <summary>How many battle clocks the orders' rules have run (module 0.27.9: the smoke test checks the hour's cache).</summary>
+        internal static long ClockRuns => System.Threading.Interlocked.Read(ref _clockRuns);
 
         /// <summary>The longest battle_hours_left says: the battle clock's own horizon, five days.</summary>
         public const double MostHoursLeft = 120;
@@ -1526,6 +1539,15 @@ namespace BannerlordAgents.Tools
         internal static double HoursLeft(BattleRow b, World w)
         {
             if (b == null) return double.NaN;
+            // module 0.27.9: once for the hour's view, whichever order asks (World.BattleLeft)
+            if (w.BattleLeft.TryGetValue(b, out double kept)) return kept;
+            double left = HoursLeftWorked(b, w);
+            w.BattleLeft[b] = left;
+            return left;
+        }
+
+        private static double HoursLeftWorked(BattleRow b, World w)
+        {
             if (w.S.PlayerParty != null && (b.Attackers.Parties.Contains(w.S.PlayerParty) || b.Defenders.Parties.Contains(w.S.PlayerParty))) return 0;
             if (b.Kind == "raid" && b.Defenders.Healthy <= 0 && w.Holding(b.Settlement) is SettlementRow village)
             {

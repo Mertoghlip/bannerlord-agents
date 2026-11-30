@@ -58,7 +58,14 @@ namespace BannerlordAgents.Common
         private static float At(float[] f, int i) => f != null && i < f.Length ? f[i] : 0f;
 
         /// <summary>The perks' factor on a blow by a man of force s on a man of force t (sAttacks: s is on the attacking side), in a battle of this kind.</summary>
-        public static double Bonus(float[] s, float[] t, bool sAttacks, string kind)
+        public static double Bonus(float[] s, float[] t, bool sAttacks, string kind) => Bonus(s, t, sAttacks, KindOf(kind));
+
+        // module 0.27.9: the battle's kind read once a Factor, not compared as text for every pair of parties (the helper spent most of a 65-party battle's run there)
+        private const int KindOther = 0, KindField = 1, KindSiege = 2, KindSally = 3, KindSiegeOutside = 4;
+
+        private static int KindOf(string kind) => kind == "field" ? KindField : kind == "siege" ? KindSiege : kind == "sally" ? KindSally : kind == "siege_outside" ? KindSiegeOutside : KindOther;
+
+        private static double Bonus(float[] s, float[] t, bool sAttacks, int kind)
         {
             double b = 0;
             if (At(s, Led) > 0)
@@ -67,16 +74,16 @@ namespace BannerlordAgents.Common
                 double ns = At(s, Men), nt = At(t, Men);
                 if (ns > nt) b += At(s, Encircle);
                 if (ns < nt) b += At(s, Outnumbered);
-                if (kind == "field" && !sAttacks) b += At(s, FieldDefence);
+                if (kind == KindField && !sAttacks) b += At(s, FieldDefence);
                 int g = (int)At(s, Ground);
                 if (g == GroundOpen) b += At(s, Open);
                 else if (g == GroundForest) b += At(s, Forest);
                 b += At(s, Tight) * At(s, Infantry) * At(t, Mounted);
                 if (At(t, Bandit) > 0 && At(s, Bandit) <= 0) b += At(s, LawKeeper);
-                if (kind == "siege" && sAttacks) b += At(s, Storm);
+                if (kind == KindSiege && sAttacks) b += At(s, Storm);
                 if (sAttacks) b += At(s, Vanguard);
-                if (kind == "sally" && sAttacks) b += At(s, VanguardSally);
-                if ((kind == "siege_outside" || kind == "sally") && !sAttacks) b += At(s, Rearguard);
+                if (kind == KindSally && sAttacks) b += At(s, VanguardSally);
+                if ((kind == KindSiegeOutside || kind == KindSally) && !sAttacks) b += At(s, Rearguard);
                 b += At(s, Mastery);
             }
             if (At(t, Led) > 0)
@@ -91,6 +98,7 @@ namespace BannerlordAgents.Common
         public static double Factor(List<float[]> strikers, bool strikersAttack, List<float[]> struck, string kind)
         {
             if (strikers == null || struck == null || strikers.Count == 0 || struck.Count == 0) return 0;
+            int k = KindOf(kind);
             double ws = 0, wt = 0, sum = 0;
             foreach (float[] t in struck) wt += Math.Max(0, At(t, Men));
             if (wt <= 0) return 0;
@@ -103,7 +111,7 @@ namespace BannerlordAgents.Common
                 foreach (float[] t in struck)
                 {
                     double nt = Math.Max(0, At(t, Men));
-                    if (nt > 0) row += nt * Bonus(s, t, strikersAttack, kind);
+                    if (nt > 0) row += nt * Bonus(s, t, strikersAttack, k);
                 }
                 sum += ns * row;
             }

@@ -392,6 +392,15 @@ namespace BannerlordAgents.Tools
         /// </summary>
         public bool TrustLastPace;
 
+        /// <summary>
+        /// Module 0.27.9 (Nov 30, run 20261130-0840-C2: the battle outside Glad Thaw, 21 parties of ours against 44, was run again blow by blow for every party in it each time
+        /// an order weighed the strength near a lord (SeenOf, through Joiners and Company), thousands of times an hour, so the helper's hourly order step took 20 to 113 s and the
+        /// map held for it 70% of the time): each battle's clock alone (by battle, and whose morale the realm sees) and its hours left with the joiners in view, worked out
+        /// once for this hour's view (Runner.Clock, Runner.HoursLeft). Neither depends on the order asking.
+        /// </summary>
+        internal readonly Dictionary<(BattleRow, bool?), double> BattleEnds = new Dictionary<(BattleRow, bool?), double>();
+        internal readonly Dictionary<BattleRow, double> BattleLeft = new Dictionary<BattleRow, double>();
+
         /// <summary>A party seen earlier as the clock knows it: where and when it was seen, its pace then, and for an army its leader's own pace (trust: see TrustLastPace).</summary>
         public static Common.ClockParty SeenOf(ViewParty v, bool trust = false)
         {
