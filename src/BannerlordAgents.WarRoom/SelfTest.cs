@@ -477,7 +477,7 @@ namespace BannerlordAgents.WarRoom
                 var still = gone.Where(g => facts.IndexOf(g, StringComparison.OrdinalIgnoreCase) >= 0).ToList();
                 Check(still.Count == 0 && facts.Contains("## What the game does") && facts.Contains("more than twice the camp's strength") && facts.Contains("Your notes carry over between conversations; what you keep in them is up to you.")
                       && facts.Contains("## Your goal") && facts.Contains("## How battles are joined") && facts.Contains("orders/writing-your-own") && !facts.Contains("\"circuit\"")
-                      && ft[0].Contains("\"circuit\"") && facts.Length < 50000,
+                      && ft[0].Contains("\"circuit\"") && facts.Length < 52000,   // module 0.27.6: 50,000 to 52,000 (the rest and garrison line in Recruiting, 50,256)
                       "the facts-only instructions hold the game's facts and the interface, with no persona, principle, priority or advice, the tools manual on its Orders page, " + facts.Length.ToString("N0") + " characters"
                       + (still.Count > 0 ? ": still there " + string.Join(" / ", still) : ""));
                 Check(factsNone.Contains("## No human player") && !factsNone.Contains("## The human player") && !factsNone.Contains("human-player-record") && facts.Contains("a quarter stronger than his own"),

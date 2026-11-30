@@ -124,8 +124,15 @@ aw = edit(aw, ", so set it from the engagement's answer when a fight would be lo
           "; the engagement's answer says how long a fight would last.")
 add('## Asking the way', aw)
 
-for n in ['## Recruiting', '## Money']:
-    add(n, S[n])
+# Nov 30 (module 0.27.6): the doctrine set's line on rest and garrison against defend orders and recruit loops says which to give; here only what each does
+rc = edit(S['## Recruiting'],
+          " Defend orders and recruit loops are much better for filling ranks: they move lords from holding to holding and through the villages, where men gather while"
+          " nobody takes them, so they reach far more recruits. Keep rest for healing and garrison for a holding that needs its lords inside; give lords who need men a"
+          " defend order (up to four lords taking turns round a holding and its villages) or a recruit loop.",
+          " Defend orders and recruit loops move lords from holding to holding and through the villages, where men gather while nobody takes them, so they reach far"
+          " more recruits (a defend order takes up to four lords in turns round a holding and its villages).")
+add('## Recruiting', rc)
+add('## Money', S['## Money'])
 
 add('## The human player', """
 One enemy lord is commanded in person by a human player. The report names his party (YOUR ENEMY, THE HUMAN PLAYER) and marks it wherever it lists it.

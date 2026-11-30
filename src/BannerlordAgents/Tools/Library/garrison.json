@@ -1,24 +1,26 @@
 {
   "tool": "garrison",
   "kind": "tool",
-  "about": "Goes inside one of your or an ally's castles or towns and stays there.",
-  "calls_back": "the holding is besieged, or it falls",
+  "about": "Goes inside one of your or an ally's castles or towns and stays there. Inside, it takes recruits only at that holding, shared with every lord there.",
+  "calls_back": "the holding is besieged, or it falls; and, without ending, when he has stayed inside idle_days days with no siege there and no battle (again every as many days)",
   "at": "friendly_fort",
   "settings": {
-    "stay_inside": [1, 0, 1, "1: stays inside even when an enemy comes that the place would not hold against; 0: leaves then, and shelters where the defence would hold or falls back"]
+    "stay_inside": [1, 0, 1, "1: stays inside even when an enemy comes that the place would not hold against; 0: leaves then, and shelters where the defence would hold or falls back"],
+    "idle_days": [4, 0, 30, "after this many days inside with no siege of the holding and no battle of his, calls you back, and again every as many days; 0: never"]
   },
-  "init": { "reported": "false" },
+  "init": { "reported": "false", "quiet_since": "now - hours_in_state" },
   "start": "go",
   "states": {
     "go": { "about": "going to garrison {at}", "do": "enter at",
       "when": [
         { "if": "not friendly(at)", "go": "over", "poke": "{at} is no longer friendly, so {me} did not garrison it." },
-        { "if": "inside(at)", "go": "inside" } ] },
+        { "if": "inside(at)", "go": "inside", "set": { "quiet_since": "now" } } ] },
     "inside": { "about": "garrisoning {at}", "do": "enter at",
       "when": [
         { "if": "not friendly(at)", "go": "over", "poke": "{at} fell." },
-        { "if": "besieged(at) and not reported", "go": "inside", "set": { "reported": "true" }, "poke": "{at} is besieged by {besieger(at)} (strength {siege_strength(at)}); {me} is inside with strength {strength}." },
-        { "if": "reported and not besieged(at)", "go": "inside", "set": { "reported": "false" }, "poke": "The siege of {at} is over; {me} is still inside." } ] },
+        { "if": "besieged(at) and not reported", "go": "inside", "set": { "reported": "true", "quiet_since": "now" }, "poke": "{at} is besieged by {besieger(at)} (strength {siege_strength(at)}); {me} is inside with strength {strength}." },
+        { "if": "reported and not besieged(at)", "go": "inside", "set": { "reported": "false", "quiet_since": "now" }, "poke": "The siege of {at} is over; {me} is still inside." },
+        { "if": "idle_days > 0 and not besieged(at) and not in_battle and now - quiet_since >= idle_days * 24", "go": "inside", "set": { "quiet_since": "now" }, "poke": "{me} has stayed inside {at} for at least {idle_days} days with no siege there and no battle: {men} men, ranks at {round(ranks * 100)}%, wounded {round(wounded * 100)}%. Inside, he takes recruits only at {at}, shared with every lord there." } ] },
     "over": { "about": "done", "end": "free" }
   }
 }

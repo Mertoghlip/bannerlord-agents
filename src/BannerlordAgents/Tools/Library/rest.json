@@ -1,23 +1,25 @@
 {
   "tool": "rest",
   "kind": "tool",
-  "about": "Goes inside a holding of yours or an ally's to heal and fill the ranks, and stays until it has.",
-  "calls_back": "the ranks are full and the wounded have healed, or it has rested max_days",
+  "about": "Goes inside a holding of yours or an ally's to heal and fill the ranks, and stays until it has. It takes recruits only at that holding, shared with every lord there.",
+  "calls_back": "the ranks are full and the wounded have healed, or it has rested max_days; and once, without ending, when he can march at full pace again (his wounded no longer slow him and any slowdown after a battle is over)",
   "at": "friendly_holding",
   "settings": {
     "full": [0.95, 0.3, 1, "the share of full ranks that counts as full"],
     "max_days": [5, 1, 15, "the longest it rests, in days"]
   },
+  "init": { "told_ready": "0", "rest_from": "now - hours_in_state" },
   "start": "go",
   "states": {
     "go": { "about": "going to rest at {at}", "do": "recruit at",
       "when": [
         { "if": "not friendly(at)", "go": "over", "poke": "{at} is no longer friendly, so {me} did not rest there." },
-        { "if": "inside(at)", "go": "rest" } ] },
+        { "if": "inside(at)", "go": "rest", "set": { "rest_from": "now" } } ] },
     "rest": { "about": "resting at {at}", "do": "recruit at",
       "when": [
         { "if": "ranks >= full and wounded < 0.1", "go": "over", "poke": "{me} has rested at {at}: {men} men, ranks at {round(ranks * 100)}%." },
-        { "if": "hours_in_state >= max_days * 24", "go": "over", "poke": "{me} rested {max_days} days at {at}: {men} men, ranks at {round(ranks * 100)}%." },
+        { "if": "told_ready == 0 and wounded <= 0.25 and not (disorganized_of(me) > 0)", "go": "rest", "set": { "told_ready": "1" }, "poke": "{me} can march at full pace again at {at}: his wounded ({round(wounded * 100)}% of his men) no longer slow him and any slowdown after a battle is over. His ranks are at {round(ranks * 100)}%; he rests on until they reach {round(full * 100)}% or {max_days} days are up, taking recruits only at {at}, shared with every lord there." },
+        { "if": "now - rest_from >= max_days * 24", "go": "over", "poke": "{me} rested {max_days} days at {at}: {men} men, ranks at {round(ranks * 100)}%." },
         { "if": "not friendly(at)", "go": "over", "poke": "{at} is no longer friendly." } ] },
     "over": { "about": "done", "end": "free" }
   }

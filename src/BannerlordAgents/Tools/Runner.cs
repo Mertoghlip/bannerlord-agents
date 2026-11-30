@@ -73,6 +73,8 @@ namespace BannerlordAgents.Tools
         public string State;
         public double StateSince, Started;
         public bool Entered, Finished;
+        /// <summary>0.27.6: upgraded at a load to the library's version (Resume): its first hour gives any starting value the new version has and the save's memory lacks.</summary>
+        public bool FillInit;
         /// <summary>0.24.6: the lord was told to be held in a raid the game began (said once a raid).</summary>
         public bool RaidTold;
         public Move Current, Pending;
@@ -396,6 +398,7 @@ namespace BannerlordAgents.Tools
             foreach (SettingDef s in def.Settings.Values)
                 t.Settings[s.Name] = j["settings"]?[s.Name] is JValue v && v.Type != JTokenType.Null ? (double)v : o.Settings.TryGetValue(s.Name, out double g) ? g : s.Default;
             if (FromJson(j["memory"]) is Dictionary<string, object> mem) foreach (var kv in mem) t.Memory[kv.Key] = kv.Value;
+            t.FillInit = LastResumeUpgraded;
             foreach (JToken x in j["held"] as JArray ?? new JArray()) t.Held.Add((string)x);
             foreach (ToolInstance old in ById.Values.Where(x => x.Order.Party == o.Party && x.Id != id).ToList())
             {
@@ -666,6 +669,13 @@ namespace BannerlordAgents.Tools
                 Enter(t, t.Def.Start, scope, w);
                 own += Stopwatch.GetTimestamp() - mark;
                 Log(t, "start", t.Def.Start, null);
+            }
+            else if (t.FillInit)
+            {
+                // 0.27.6: a run upgraded at this load keeps the save's memory; a starting value its new version added is worked out now, as it would have been at its
+                // start (hours_in_state counts from the state's entry in the save, so garrison's quiet_since and rest's rest_from start where the stay began)
+                t.FillInit = false;
+                foreach (var kv in t.Def.Init) if (!t.Memory.ContainsKey(kv.Key)) t.Memory[kv.Key] = kv.Value.Eval(scope);
             }
             // the rules run in the hour a tool starts too, so a first step that decides at once (go in, or stop close) does;
             // riding to relieve a lord in a fight comes before both (0.13.15)
