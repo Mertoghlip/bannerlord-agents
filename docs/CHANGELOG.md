@@ -3409,6 +3409,6 @@ avmesh.bin`):
 - **The run:** 20261129-2032-C2 was resumed at 05:06 on 0.27.3 from day 166, stopped by stop.txt at 05:26 (day 177, TEST AUTO C2), and carries on from there with `overnight.ps1 -Arms @('C2') -Days 200 -Resume`. From day 177 its forecasts count the perks.
 
 
-### 06:25 (Nov 30) · Notes: the storm rules checked on run 20261129-2032-C2's last storms; the run finished · commit (follow-up)
+### 06:25 (Nov 30) · Notes: the storm rules checked on run 20261129-2032-C2's last storms; the run finished · commit ea6bd08
 - **The check (docs/ENGINE-NOTES.md, "The commanders' perks on each blow"):** the six storms of days 177 to 200 were fought between other realms, each recorded hour by hour with both sides' troop powers and perks. Replayed with each hour's own sides and real morale (293 storm hours): the besiegers knocked down 1,984 defenders against 1,586 by the old rules, 1,665 with the troop spread and 2,086 with the spread and the perks (fell over expected 1.25, 1.19, 0.95); the defenders knocked down 1,604 besiegers against 1,732, 1,893 and 1,737 (0.93, 0.85, 0.92). Both fixes together bring each side's blows within about 5 to 8% of the game; the remaining gap is not looked into. Scratchpad: storm-export.py and spreadharness.
 - **The run:** 20261129-2032-C2 finished at day 200 (06:15, TEST END C2 20261129-2032-C2): the kingdom 6 towns, 14 castles, 58 villages (unchanged since day 166), strength 53,875; Dol Guldur 9/22/80 (37,652), the Misty Mountain Orcs 3/5/21 (17,634).
