@@ -139,7 +139,9 @@ namespace BannerlordAgents.Tools
             // 0.13: his money and his loot, the last stop's recruits and sale, whether the move has arrived, the hour of the day and the day
             "gold", "loot_value", "prisoners", "ransom", "wage_cap_reached", "ranks_full", "recruited_last", "sold_last", "arrived", "clan_gold", "hour_of_day", "day",
             // 0.16: whether the game lets him pay for a recruit now (his wage cap, his gold, his clan's purse)
-            "can_recruit"
+            "can_recruit",
+            // 0.27.7: the holding he has stayed inside, and the hours there with no siege of it and no battle of his
+            "idle_at", "idle_hours"
         };
 
         /// <summary>The functions, with how many values each takes.</summary>

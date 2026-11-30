@@ -77,6 +77,12 @@ namespace BannerlordAgents.Tools
         public bool FillInit;
         /// <summary>0.24.6: the lord was told to be held in a raid the game began (said once a raid).</summary>
         public bool RaidTold;
+        /// <summary>
+        /// Module 0.27.7 (the language's idle_at and idle_hours): the holding the lord has stayed inside, and since when with no siege of it and no battle of his
+        /// (NaN: not inside one); kept every hour by the runner for every order, carried in the save's orders file.
+        /// </summary>
+        public string IdleAt;
+        public double IdleSince = double.NaN;
         public Move Current, Pending;
         public bool HasCurrent, HasPending;
         /// <summary>The move in force was a step that the game's side has finished (0.17.4, StepDone): "arrived" is true until the next move.</summary>
@@ -339,7 +345,8 @@ namespace BannerlordAgents.Tools
                 ["shelter"] = t.Shelter, ["shelter_from"] = t.ShelterFrom, ["supply_at"] = t.SupplyAt, ["running"] = t.Running, ["aside_since"] = Num(t.AsideSince),
                 ["relief_of"] = t.ReliefOf, ["relief_target"] = t.ReliefTarget,
                 ["steps"] = t.Steps, ["last_step"] = t.LastStep, ["still_x"] = t.StillX, ["still_y"] = t.StillY, ["still_since"] = Num(t.StillSince), ["stall_told"] = Num(t.StallTold),
-                ["call_back_day"] = t.CallBackDay, ["day_call_backs"] = t.DayCallBacks, ["slow_hours"] = t.SlowHours, ["held"] = new JArray(t.Held)
+                ["call_back_day"] = t.CallBackDay, ["day_call_backs"] = t.DayCallBacks, ["slow_hours"] = t.SlowHours, ["held"] = new JArray(t.Held),
+                ["idle_at"] = t.IdleAt, ["idle_since"] = Num(t.IdleSince)
             };
         }
 
@@ -393,7 +400,8 @@ namespace BannerlordAgents.Tools
                 ReliefOf = (string)j["relief_of"], ReliefTarget = (string)j["relief_target"],
                 AsideSince = Dbl(j["aside_since"]), Steps = (int?)j["steps"] ?? 0, LastStep = (string)j["last_step"],
                 StillX = (float?)j["still_x"] ?? 0, StillY = (float?)j["still_y"] ?? 0, StillSince = Dbl(j["still_since"]), StallTold = Dbl(j["stall_told"]),
-                CallBackDay = (long?)j["call_back_day"] ?? long.MinValue, DayCallBacks = (int?)j["day_call_backs"] ?? 0, SlowHours = (int?)j["slow_hours"] ?? 0
+                CallBackDay = (long?)j["call_back_day"] ?? long.MinValue, DayCallBacks = (int?)j["day_call_backs"] ?? 0, SlowHours = (int?)j["slow_hours"] ?? 0,
+                IdleAt = (string)j["idle_at"], IdleSince = Dbl(j["idle_since"])
             };
             foreach (SettingDef s in def.Settings.Values)
                 t.Settings[s.Name] = j["settings"]?[s.Name] is JValue v && v.Type != JTokenType.Null ? (double)v : o.Settings.TryGetValue(s.Name, out double g) ? g : s.Default;
@@ -677,6 +685,7 @@ namespace BannerlordAgents.Tools
                 t.FillInit = false;
                 foreach (var kv in t.Def.Init) if (!t.Memory.ContainsKey(kv.Key)) t.Memory[kv.Key] = kv.Value.Eval(scope);
             }
+            Idle(t, me, w);
             // the rules run in the hour a tool starts too, so a first step that decides at once (go in, or stop close) does;
             // riding to relieve a lord in a fight comes before both (0.13.15)
             if (!Relief(t, me, w, scope) && !Safety(t, me, w, scope) && !Supply(t, me, w, scope) && !t.Finished)
@@ -774,6 +783,22 @@ namespace BannerlordAgents.Tools
                 }
             }
             return rule;
+        }
+
+        /// <summary>
+        /// Module 0.27.7 (Nov 30, run 20261130-0840-C2: four lords on a defend order of Framsburg, a castle with no village, sat inside it day after day sharing its few
+        /// recruits; garrison's idle_days call-back of 0.27.6 did not reach them): how long the lord has stayed inside the one holding he is in, counted afresh when he
+        /// goes into another, at a siege of it and at a battle of his. Every order, every hour; the language reads it as idle_at and idle_hours.
+        /// </summary>
+        private static void Idle(ToolInstance t, PartyRow me, World w)
+        {
+            string at = me.InSettlement;
+            if (at == null) { t.IdleAt = null; t.IdleSince = double.NaN; return; }
+            if (at != t.IdleAt || double.IsNaN(t.IdleSince) || me.InBattle || w.Besieged(w.Holding(at)))
+            {
+                t.IdleAt = at;
+                t.IdleSince = w.Hours;
+            }
         }
 
         private static void Rules(ToolInstance t, Scope scope, World w)
@@ -2438,6 +2463,9 @@ namespace BannerlordAgents.Tools
                     case "army_complete": return me != null && me.ArmyLeader == me.Id && ArmyCount(true) == 0 && ArmyCount(false) > 1;
                     case "army_joining": return (double)ById.Values.Count(x => x.Def.Name == "join" && x.Order.Target == _t.Order.Party);
                     case "in_settlement": return me?.InSettlement != null;
+                    // module 0.27.7: the holding he has stayed inside (none when not inside one), and the hours there with no siege of it and no battle of his
+                    case "idle_at": return me?.InSettlement != null && me.InSettlement == _t.IdleAt ? _t.IdleAt : null;
+                    case "idle_hours": return me?.InSettlement != null && me.InSettlement == _t.IdleAt && !double.IsNaN(_t.IdleSince) ? _w.Hours - _t.IdleSince : 0.0;
                     case "besieging": return me?.Besieging != null;
                     case "in_battle": return me != null && me.InBattle;
                     // 0.13: the order's lords and places as lists

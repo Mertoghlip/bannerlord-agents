@@ -81,6 +81,7 @@ A wake means something you asked to hear about has happened, or something that a
 - a holding of yours besieged, attacked or lost;
 - a battle of yours in which more than 1,000 of your men fell, or more than 2 of your lords were taken (once for each battle);
 - a war or a peace of your realm's; an offer to you (it is accepted by itself if you leave it unanswered); a vote of your realm's about to close unvoted; a letter marked urgent;
+- a lord of yours of strength 880 or more who has stayed a full day in your heartland (by your castles and towns with no enemy castle or town within two days' march, or their villages), and again every 3 days while he stays there;
 - your watches: a condition turning true, a check-in come due, news of the orders of a lord a watch follows;
 - a whole in-game day with no wake at all.
 

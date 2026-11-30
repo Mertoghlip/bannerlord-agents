@@ -180,6 +180,7 @@ namespace SmokeTest
             GeneralRulesTests();
             DefendStepTests();
             Wakes0276Tests();
+            Wakes0277Tests();
             InPersonTests();
             HarassTests();
             LieutenantChatsTests(root);

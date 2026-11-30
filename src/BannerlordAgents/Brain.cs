@@ -47,6 +47,8 @@ namespace BannerlordAgents
             public readonly List<Trigger> Held = new List<Trigger>();
             /// <summary>Each own holding last warned about for hunger (0.13.20, LowFood): the hour, and the days of food it had then.</summary>
             public readonly Dictionary<string, KeyValuePair<double, double>> HungerTold = new Dictionary<string, KeyValuePair<double, double>>();
+            /// <summary>Each own lord staying in the heartland (module 0.27.7, Heartland): the hour his stay began, and the hour he was last told about, by party.</summary>
+            public readonly Dictionary<string, double> HeartlandSince = new Dictionary<string, double>(StringComparer.Ordinal), HeartlandTold = new Dictionary<string, double>(StringComparer.Ordinal);
             /// <summary>
             /// The big quiet news since the realm's last poke (0.25.0, item 13; contract (d)): every capture of one of its lords, every holding of its lost or taken by it,
             /// every battle of its with more than 500 of its men lost, oldest first, in plain words; poke.json carries them as since_last and they are cleared then.
@@ -778,6 +780,8 @@ namespace BannerlordAgents
             foreach (string id in close) m.LastClose[id] = s.Hours;
             foreach (string id in m.LastClose.Where(x => s.Hours - x.Value > ForgetHours).Select(x => x.Key).ToList()) m.LastClose.Remove(id);
             if (!first) triggers.AddRange(LowFood(s, m, sees, hostile, own));
+            // module 0.27.7: strong lords staying in the heartland (a realm an agent serves; the player's own realm has no such call)
+            if (!isPlayer) triggers.AddRange(Heartland.Look(s, fid, m));
 
             m.SeenLastHour = new HashSet<string>(sees.Keys);
             foreach (KeyValuePair<string, Sighting> kv in sees)

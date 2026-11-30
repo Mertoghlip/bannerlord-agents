@@ -25,24 +25,48 @@ namespace BannerlordAgents
                                             + "and how much of its strength your realm has seen near your lands (its lords and armies within three days' march of your castles and towns), "
                                             + "in view now and in the last three days. Then your allies and the realms at peace that border you, and your castles and towns that face no enemy.";
 
+        /// <summary>A day's march at the pace of a middling lord party (speed 2.8), in map units: the borders' measure.</summary>
+        internal static float BorderDay => GamePace.DayAverageOfSpeed(Tools.World.ReliefFloorSpeed) * 24f;
+
+        /// <summary>Between two holdings: by road where the game's table knows the way (either way round), never less than the straight line.</summary>
+        internal static float BorderGap(Snapshot s, SettlementRow a, SettlementRow b)
+        {
+            float crow = Dist(a.X, a.Y, b.X, b.Y);
+            float road = Roads.To(s, a.X, a.Y, null, a.Id, b);
+            if (float.IsNaN(road)) road = Roads.To(s, b.X, b.Y, null, b.Id, a);
+            return float.IsNaN(road) ? crow : Math.Max(crow, road);
+        }
+
+        /// <summary>
+        /// The realm's castles and towns with a castle or town of a realm it is at war with within BorderDays' march (the fronts; module 0.27.7, for the heartland wake,
+        /// the same test as YOUR BORDERS); its other castles and towns are its heartland and its borders with friends. Empty when it faces no enemy or holds none.
+        /// </summary>
+        internal static HashSet<string> FacingEnemy(Snapshot s, string fid, List<SettlementRow> forts)
+        {
+            var facing = new HashSet<string>(StringComparer.Ordinal);
+            float perDay = BorderDay;
+            if (forts == null || forts.Count == 0 || perDay <= 0 || !s.Factions.TryGetValue(fid, out FactionRow me)) return facing;
+            float border = BorderDays * perDay;
+            foreach (SettlementRow o in s.Settlements)
+            {
+                if (o.Faction == null || o.Faction == fid || !me.AtWar.Contains(o.Faction) || !Tools.World.IsFort(o)) continue;
+                foreach (SettlementRow h in forts)
+                    if (!facing.Contains(h.Id) && BorderGap(s, h, o) <= border) facing.Add(h.Id);
+            }
+            return facing;
+        }
+
         /// <summary>The section's lines (empty when the realm holds no castle or town).</summary>
         public static List<string> Borders(Snapshot s, string fid, View v, HashSet<string> hostile)
         {
             var lines = new List<string>();
             List<SettlementRow> forts = s.Settlements.Where(h => h.Faction == fid && Tools.World.IsFort(h)).OrderBy(h => h.Name, StringComparer.Ordinal).ToList();
             if (forts.Count == 0 || !s.Factions.TryGetValue(fid, out FactionRow me)) return lines;
-            float perDay = GamePace.DayAverageOfSpeed(Tools.World.ReliefFloorSpeed) * 24f;
+            float perDay = BorderDay;
             if (perDay <= 0) return lines;
             float border = BorderDays * perDay, near = NearDays * perDay;
 
-            // between two holdings: by road where the game's table knows the way (either way round), never less than the straight line
-            float Gap(SettlementRow a, SettlementRow b)
-            {
-                float crow = Dist(a.X, a.Y, b.X, b.Y);
-                float road = Roads.To(s, a.X, a.Y, null, a.Id, b);
-                if (float.IsNaN(road)) road = Roads.To(s, b.X, b.Y, null, b.Id, a);
-                return float.IsNaN(road) ? crow : Math.Max(crow, road);
-            }
+            float Gap(SettlementRow a, SettlementRow b) => BorderGap(s, a, b);
             // how far a party (by road from it where known) or a point is from the nearest of the realm's castles and towns
             float FromLands(PartyRow r, float x, float y)
             {

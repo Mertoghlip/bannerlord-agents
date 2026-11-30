@@ -78,7 +78,7 @@ namespace BannerlordAgents
         public double ReviewUsualLag = Channel.DefaultReviewUsualLag, ReviewLateLag = Channel.DefaultReviewLateLag;
         public const double DefaultUsualLag = 7, DefaultLateLag = 20;
 
-        private static readonly HashSet<string> WholeKinds = new HashSet<string> { "first_look", "quiet_day", "letter" };
+        private static readonly HashSet<string> WholeKinds = new HashSet<string> { "first_look", "quiet_day", "letter", Heartland.Kind };
         private static readonly HashSet<string> RealmKinds = new HashSet<string>
         {
             "war", "peace", "alliance", "alliance_ended", "call_to_war", "call_to_war_ended", "peace_offer", "proposal", "decided",
@@ -143,6 +143,7 @@ namespace BannerlordAgents
                 t.Recipe = "whole";
                 t.WhyRecipe = triggers.Any(x => x.Kind == "first_look") ? "a first look reads the whole realm"
                             : triggers.Any(x => x.Kind == "letter") ? "a letter is about the whole war: the study's replays saved 13% on a small report and took twice as long"
+                            : triggers.Any(x => x.Kind == Heartland.Kind) ? "strong lords in the heartland: where they go reads the whole realm (module 0.27.7)"
                             : "a quiet day: the whole realm, to review";
                 return t;
             }

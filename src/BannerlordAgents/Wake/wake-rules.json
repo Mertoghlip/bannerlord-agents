@@ -32,6 +32,7 @@
     { "name": "vote_closing", "kinds": ["vote_closing", "vote"], "lane": "now", "locked": true },
     { "name": "lord_stuck_or_starving", "kinds": ["stuck", "starving"], "lane": "now", "locked": true },
     { "name": "battle_lost_big", "kinds": ["battle_big"], "lane": "now", "locked": true },
+    { "name": "strong_lords_in_heartland", "kinds": ["heartland_strong"], "lane": "now" },
 
     { "name": "letter", "kinds": ["letter"], "lane": "wait" },
     { "name": "order_over", "kinds": ["ended_captured", "ended_supply", "ended_recruit_stop", "ended_recruit", "ended_other", "gave_up", "target_gone"], "lane": "wait" },
