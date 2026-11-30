@@ -112,9 +112,9 @@ namespace BannerlordAgents
                     // own and its allies' castles and towns (whether a place would hold an assault)
                     // since 0.7.4 for every castle and town (the game keeps these estimates; the view shows an enemy's only where the realm's eyes reach),
                     // for storms run ahead by the "battle odds" question
-                    if (g != null) { r.GarrisonStrength = (float)Math.Round(g.EstimatedStrength); r.GarrisonSpread = SpreadOf(g); }
+                    if (g != null) { r.GarrisonStrength = (float)Math.Round(g.EstimatedStrength); r.GarrisonSpread = SpreadOf(g); r.GarrisonTraits = TraitsOf(s.Town.GarrisonParty); }
                     MobileParty militia = s.MilitiaPartyComponent?.MobileParty;
-                    if (militia != null && militia.IsActive) { r.MilitiaStrength = (float)Math.Round(militia.Party.EstimatedStrength); r.MilitiaSpread = SpreadOf(militia.Party); }
+                    if (militia != null && militia.IsActive) { r.MilitiaStrength = (float)Math.Round(militia.Party.EstimatedStrength); r.MilitiaSpread = SpreadOf(militia.Party); r.MilitiaTraits = TraitsOf(militia); }
                     r.WallLevel = s.Town.GetWallLevel();
                     // its food (0.13.19): the store, its most, and what it eats a day under siege (the food model's two eaters)
                     SettlementFoodModel food = Campaign.Current.Models.SettlementFoodModel;
@@ -337,6 +337,7 @@ namespace BannerlordAgents
             {
                 r.Strength = (float)Math.Round(party.EstimatedStrength);
                 r.Spread = SpreadOf(party);
+                r.Traits = TraitsOf(p);
             }
             if (p.IsLordParty) r.Speed = Text.R1(p.LastCalculatedBaseSpeed);   // the speed the game last worked out: a field, not a new sum
             Hero leader = p.LeaderHero;
@@ -363,6 +364,7 @@ namespace BannerlordAgents
                     r.ArmyParties = army.Parties.Count;
                     r.ArmyStrength = (float)Math.Round(army.EstimatedStrength);
                     r.ArmySpread = ArmySpreadOf(army);
+                    r.ArmyForces = army.Parties.Where(m => m?.Party != null).Select(TraitsOf).Where(t => t != null).ToList();
                 }
                 else r.Attached = p.AttachedTo != null;
             }
@@ -586,6 +588,7 @@ namespace BannerlordAgents
                             d += xs;
                             dMen += x.NumberOfHealthyMembers;
                             dParts.Add((SpreadOf(x), x.NumberOfHealthyMembers, xs));
+                            g.DefenderForces.Add(new ForceRow { Party = x.MobileParty.StringId, Faction = x.MapFaction?.StringId, T = TraitsOf(x.MobileParty) });
                         }
                     foreach (PartyBase x in camp.GetInvolvedPartiesForEventType())
                     {
@@ -594,6 +597,7 @@ namespace BannerlordAgents
                         aMen += x.NumberOfHealthyMembers;
                         if (x.IsMobile) aMorale += x.MobileParty.Morale * x.NumberOfHealthyMembers;
                         aParts.Add((SpreadOf(x), x.NumberOfHealthyMembers, xs));
+                        if (x.IsMobile) g.AttackerForces.Add(new ForceRow { Party = x.MobileParty.StringId, Faction = x.MapFaction?.StringId, T = TraitsOf(x.MobileParty) });
                     }
                     g.DefenderSpread = TroopSpread.Combine(dParts);
                     g.AttackerSpread = TroopSpread.Combine(aParts);
@@ -732,7 +736,11 @@ namespace BannerlordAgents
             {
                 PartyBase pb = mp.Party;
                 if (pb == null) continue;
-                if (pb.IsMobile) row.Parties.Add(pb.MobileParty.StringId);
+                if (pb.IsMobile)
+                {
+                    row.Parties.Add(pb.MobileParty.StringId);
+                    row.Forces.Add(new ForceRow { Party = pb.MobileParty.StringId, Faction = pb.MapFaction?.StringId, T = TraitsOf(pb.MobileParty) });
+                }
                 int partyHealthy = 0;
                 foreach (TroopRosterElement el in pb.MemberRoster.GetTroopRoster())
                 {
@@ -792,6 +800,101 @@ namespace BannerlordAgents
             if (PartySpreads.Count > 4000) PartySpreads.Clear();
             PartySpreads[pb] = new KeyValuePair<int, float[]>(ver, spread);
             return spread;
+        }
+
+        // ---------- each party's traits for the commanders' perks on each blow (module 0.27.4, Common.ForceTraits) ----------
+
+        private sealed class KeptTraits
+        {
+            public int Version, Day;
+            public Hero Leader;
+            public bool LeadsArmy;
+            public float[] Base;
+        }
+
+        // the slow part of a party's traits (its men's shares, its perks), kept until its roster, its leader, its army or the day changes; one campaign session (game thread only)
+        private static readonly Dictionary<MobileParty, KeptTraits> PartyTraits = new Dictionary<MobileParty, KeptTraits>();
+        private static Campaign _traitsOf;
+        private static (int I, PerkObject P, bool Second)[] _blowPerks;
+
+        // the perks on a blow the game counts for a party (CalculateSimulationDamagePerkEffects): a party has one when MobileParty.HasPerk says so for the role the
+        // bonus uses (the leader's for most, any hero in it for Besieged), its value the perk's own
+        private static (int I, PerkObject P, bool Second)[] BlowPerks() => _blowPerks ?? (_blowPerks = new[]
+        {
+            (ForceTraits.Coach, DefaultPerks.Tactics.Coaching, false), (ForceTraits.Encircle, DefaultPerks.Tactics.Encirclement, false),
+            (ForceTraits.Outnumbered, DefaultPerks.Tactics.Counteroffensive, true), (ForceTraits.FieldDefence, DefaultPerks.Tactics.Counteroffensive, false),
+            (ForceTraits.Open, DefaultPerks.Tactics.DecisiveBattle, false), (ForceTraits.Forest, DefaultPerks.Tactics.ExtendedSkirmish, false),
+            (ForceTraits.Tight, DefaultPerks.Tactics.TightFormations, false), (ForceTraits.Loose, DefaultPerks.Tactics.LooseFormations, false),
+            (ForceTraits.Elite, DefaultPerks.Tactics.EliteReserves, false), (ForceTraits.LawKeeper, DefaultPerks.Tactics.LawKeeper, false),
+            (ForceTraits.Storm, DefaultPerks.Tactics.Besieged, false), (ForceTraits.Vanguard, DefaultPerks.Scouting.Vanguard, false),
+            (ForceTraits.VanguardSally, DefaultPerks.Scouting.Vanguard, true), (ForceTraits.Rearguard, DefaultPerks.Scouting.Rearguard, true)
+        });
+
+        /// <summary>
+        /// A party's traits now: its healthy men and the ground under it fresh each hour, its men's shares (infantry, mounted, ranged, tier 3 and up) and its perks'
+        /// bonuses on a blow kept until its roster, leader, army or day changes; for an army's leader with a leader hero, Tactical Mastery's epic bonus (its Tactics
+        /// above the epic floor). Null for no party.
+        /// </summary>
+        internal static float[] TraitsOf(MobileParty p)
+        {
+            if (p?.Party == null || p.MemberRoster == null) return null;
+            try
+            {
+                if (!ReferenceEquals(_traitsOf, Campaign.Current)) { PartyTraits.Clear(); _traitsOf = Campaign.Current; }
+                TroopRoster ros = p.MemberRoster;
+                Hero leader = p.LeaderHero;
+                bool leads = p.Army != null && p.Army.LeaderParty == p;
+                int day = (int)(CampaignTime.Now.ToHours / 24);
+                if (!PartyTraits.TryGetValue(p, out KeptTraits k) || k.Version != ros.VersionNo || k.Leader != leader || k.LeadsArmy != leads || k.Day != day)
+                {
+                    var f = new float[ForceTraits.Length];
+                    int all = 0, inf = 0, mnt = 0, rng = 0, vet = 0;
+                    for (int i = 0; i < ros.Count; i++)
+                    {
+                        CharacterObject c = ros.GetCharacterAtIndex(i);
+                        if (c == null) continue;
+                        int n = ros.GetElementNumber(i) - ros.GetElementWoundedNumber(i);
+                        if (n <= 0) continue;
+                        all += n;
+                        if (c.IsInfantry) inf += n;
+                        if (c.IsMounted) mnt += n;
+                        if (c.IsRanged) rng += n;
+                        if (c.Tier >= 3) vet += n;
+                    }
+                    if (all > 0)
+                    {
+                        f[ForceTraits.Infantry] = (float)Math.Round((double)inf / all, 3);
+                        f[ForceTraits.Mounted] = (float)Math.Round((double)mnt / all, 3);
+                        f[ForceTraits.Ranged] = (float)Math.Round((double)rng / all, 3);
+                        f[ForceTraits.Veterans] = (float)Math.Round((double)vet / all, 3);
+                    }
+                    f[ForceTraits.Bandit] = p.IsBandit ? 1 : 0;
+                    bool any = false;
+                    foreach (var (i, perk, second) in BlowPerks())
+                        if (perk != null && p.HasPerk(perk, second)) { f[i] = second ? perk.SecondaryBonus : perk.PrimaryBonus; any = true; }
+                    PerkObject mastery = DefaultPerks.Tactics.TacticalMastery;
+                    if (leads && leader != null && mastery != null && leader.GetPerkValue(mastery))
+                    {
+                        int skill = leader.GetSkillValue(DefaultSkills.Tactics), floor = Campaign.Current.Models.CharacterDevelopmentModel.MinSkillRequiredForEpicPerkBonus;
+                        if (skill > floor) { f[ForceTraits.Mastery] = mastery.PrimaryBonus * (skill - floor); any = true; }
+                    }
+                    f[ForceTraits.Led] = leader != null || any ? 1 : 0;
+                    k = new KeptTraits { Version = ros.VersionNo, Day = day, Leader = leader, LeadsArmy = leads, Base = f };
+                    if (PartyTraits.Count > 4000) PartyTraits.Clear();
+                    PartyTraits[p] = k;
+                }
+                var t = (float[])k.Base.Clone();
+                t[ForceTraits.Men] = p.Party.NumberOfHealthyMembers;
+                PathFaceRecord face = p.CurrentNavigationFace;
+                if (face.IsValid())
+                {
+                    TerrainType tt = Campaign.Current.MapSceneWrapper.GetFaceTerrainType(face);
+                    t[ForceTraits.Ground] = tt == TerrainType.Plain || tt == TerrainType.Steppe || tt == TerrainType.Desert ? ForceTraits.GroundOpen
+                                          : tt == TerrainType.Forest || tt == TerrainType.Snow ? ForceTraits.GroundForest : ForceTraits.GroundOther;
+                }
+                return t;
+            }
+            catch (Exception e) { Diag.Swallowed("a party's battle traits", e); return null; }
         }
 
         /// <summary>An army's healthy men by troop power: each of its parties' spread at its own men and strength.</summary>

@@ -27,6 +27,131 @@ namespace BannerlordAgents.Common
         public double HitOutside = double.NaN;
         /// <summary>Its men by troop power (TroopSpread; null: all at Power). Only its shape counts: a run scales it to Men and Power.</summary>
         public float[] Spread;
+        /// <summary>Its parties, each as ForceTraits (module 0.27.4: the commanders' perks on each blow); null: none known (no perks counted).</summary>
+        public List<float[]> Forces;
+    }
+
+    /// <summary>
+    /// A party's traits for the commanders' perks on each blow (module 0.27.4 / war room 0.23.4, Nov 30; DefaultCombatSimulationModel.CalculateSimulationDamagePerkEffects,
+    /// 1.4.8, kept by TAOM's TaomCombatSimulationModel). When both parties are mobile (a garrison and a militia are), a blow's damage takes, as factors beside the
+    /// morale's, the perks of the striking man's own party and of the struck man's: Coaching always; Encirclement against a smaller party, Counter Offensive's
+    /// second bonus against a bigger one and its first defending a field battle; Decisive Battle on plains, steppe and desert, Extended Skirmish in forest and
+    /// snow (the ground under the striking party); Tight Formations for infantry on mounted men; Law Keeper on bandits; Besieged for the besiegers in a storm;
+    /// Vanguard as the attackers, its second bonus in a sally; Rearguard's second bonus defending a siege camp or a sally; the army leader's own party's Tactical
+    /// Mastery (epic, by Tactics above the epic floor); and from the struck party, Loose Formations on its infantry hit by ranged men and Elite Reserves on its
+    /// men of tier 3 and up. A garrison or a militia has no leader and no hero in it, so none. Goblin Town's storm (run 20261129-2032-C2): the kingdom's blows on the
+    /// garrison landed 23% above the rules, the garrison's on the kingdom within 6%. A force is a flat array of Length: the party's healthy men, whether a lord
+    /// leads it, its men's shares, its ground and whether it is a band of bandits, then each perk's bonus (the game's own value; 0 without the perk).
+    /// </summary>
+    public static class ForceTraits
+    {
+        public const int Men = 0, Led = 1, Infantry = 2, Mounted = 3, Ranged = 4, Veterans = 5, Ground = 6, Bandit = 7,
+                         Coach = 8, Encircle = 9, Outnumbered = 10, FieldDefence = 11, Open = 12, Forest = 13, Tight = 14, Loose = 15, Elite = 16,
+                         LawKeeper = 17, Storm = 18, Vanguard = 19, VanguardSally = 20, Rearguard = 21, Mastery = 22, Length = 23;
+        public const int FirstPerk = Coach, LastPerk = Mastery;
+        /// <summary>The ground under a party: 1 plains, steppe or desert (Decisive Battle), 2 forest or snow (Extended Skirmish), 0 any other.</summary>
+        public const int GroundOther = 0, GroundOpen = 1, GroundForest = 2;
+
+        /// <summary>A force of these men and nothing else known (no perks, no shares).</summary>
+        public static float[] Blank(double men) { var f = new float[Length]; f[Men] = (float)men; return f; }
+
+        private static float At(float[] f, int i) => f != null && i < f.Length ? f[i] : 0f;
+
+        /// <summary>The perks' factor on a blow by a man of force s on a man of force t (sAttacks: s is on the attacking side), in a battle of this kind.</summary>
+        public static double Bonus(float[] s, float[] t, bool sAttacks, string kind)
+        {
+            double b = 0;
+            if (At(s, Led) > 0)
+            {
+                b += At(s, Coach);
+                double ns = At(s, Men), nt = At(t, Men);
+                if (ns > nt) b += At(s, Encircle);
+                if (ns < nt) b += At(s, Outnumbered);
+                if (kind == "field" && !sAttacks) b += At(s, FieldDefence);
+                int g = (int)At(s, Ground);
+                if (g == GroundOpen) b += At(s, Open);
+                else if (g == GroundForest) b += At(s, Forest);
+                b += At(s, Tight) * At(s, Infantry) * At(t, Mounted);
+                if (At(t, Bandit) > 0 && At(s, Bandit) <= 0) b += At(s, LawKeeper);
+                if (kind == "siege" && sAttacks) b += At(s, Storm);
+                if (sAttacks) b += At(s, Vanguard);
+                if (kind == "sally" && sAttacks) b += At(s, VanguardSally);
+                if ((kind == "siege_outside" || kind == "sally") && !sAttacks) b += At(s, Rearguard);
+                b += At(s, Mastery);
+            }
+            if (At(t, Led) > 0)
+            {
+                b += At(t, Loose) * At(t, Infantry) * At(s, Ranged);
+                b += At(t, Elite) * At(t, Veterans);
+            }
+            return b;
+        }
+
+        /// <summary>The perks' factor on a blow of one side on the other, averaged over every pair of their parties by men (0 when either has none known).</summary>
+        public static double Factor(List<float[]> strikers, bool strikersAttack, List<float[]> struck, string kind)
+        {
+            if (strikers == null || struck == null || strikers.Count == 0 || struck.Count == 0) return 0;
+            double ws = 0, wt = 0, sum = 0;
+            foreach (float[] t in struck) wt += Math.Max(0, At(t, Men));
+            if (wt <= 0) return 0;
+            foreach (float[] s in strikers)
+            {
+                double ns = Math.Max(0, At(s, Men));
+                if (ns <= 0) continue;
+                ws += ns;
+                double row = 0;
+                foreach (float[] t in struck)
+                {
+                    double nt = Math.Max(0, At(t, Men));
+                    if (nt > 0) row += nt * Bonus(s, t, strikersAttack, kind);
+                }
+                sum += ns * row;
+            }
+            return ws > 0 ? sum / (ws * wt) : 0;
+        }
+
+        /// <summary>The perks of a realm's typical lord: each perk's bonus averaged over these led forces (the realm's own lords); null when none.</summary>
+        public static float[] Typical(IEnumerable<float[]> own)
+        {
+            var sum = new double[Length];
+            int n = 0;
+            foreach (float[] f in own ?? Enumerable.Empty<float[]>())
+            {
+                if (At(f, Led) <= 0) continue;
+                n++;
+                for (int i = FirstPerk; i <= LastPerk; i++) sum[i] += At(f, i);
+            }
+            if (n == 0) return null;
+            var t = new float[Length];
+            t[Led] = 1;
+            for (int i = FirstPerk; i <= LastPerk; i++) t[i] = (float)Math.Round(sum[i] / n, 4);
+            return t;
+        }
+
+        /// <summary>A party as a realm that cannot see its lord's perks takes it: its men, shares and ground as they are, a led party's perks those of the realm's typical lord, a leaderless one's none.</summary>
+        public static float[] Unseen(float[] f, float[] typical)
+        {
+            if (f == null) return null;
+            var c = new float[Length];
+            Array.Copy(f, c, Math.Min(f.Length, Length));
+            for (int i = FirstPerk; i <= LastPerk; i++) c[i] = At(f, Led) > 0 ? At(typical, i) : 0f;
+            return c;
+        }
+
+        /// <summary>The forces of several parties as one list (a party with none known counts as a blank force of its men).</summary>
+        public static List<float[]> Join(IEnumerable<(List<float[]> Forces, double Men)> parts)
+        {
+            var all = new List<float[]>();
+            foreach (var p in parts ?? Enumerable.Empty<(List<float[]>, double)>())
+            {
+                if (p.Forces != null && p.Forces.Count > 0) all.AddRange(p.Forces.Where(f => f != null));
+                else if (p.Men > 0) all.Add(Blank(p.Men));
+            }
+            return all;
+        }
+
+        /// <summary>Whether any force has a perk or a share known (none: the old rule exactly).</summary>
+        public static bool Any(List<float[]> forces) => forces != null && forces.Any(f => f != null && At(f, Led) + At(f, Infantry) + At(f, Mounted) + At(f, Ranged) + At(f, Veterans) > 0);
     }
 
     /// <summary>
@@ -163,9 +288,11 @@ namespace BannerlordAgents.Common
         public float Morale = -1f;
         /// <summary>Their men by troop power (TroopSpread; null: all at Power), joining their side's as they come.</summary>
         public float[] Spread;
+        /// <summary>Their parties as ForceTraits (module 0.27.4; null: none known, a blank force of their men).</summary>
+        public List<float[]> Forces;
 
         /// <summary>The same joiner coming at another hour.</summary>
-        public BattleJoiner Arriving(double at) => new BattleJoiner { Attackers = Attackers, Men = Men, At = at, Power = Power, Morale = Morale, Spread = Spread };
+        public BattleJoiner Arriving(double at) => new BattleJoiner { Attackers = Attackers, Men = Men, At = at, Power = Power, Morale = Morale, Spread = Spread, Forces = Forces };
     }
 
     public sealed class BattleOutcome
@@ -232,7 +359,9 @@ namespace BannerlordAgents.Common
     /// - How far ahead: a storm 30 days (StormHorizon; it was 5, and a storm with the walls up can run far longer: Caras Laerolin's ran 194 hours), any other battle 5.
     /// - Each blow pairs a random man of one side with a random man of the other (module 0.27.3, TroopSpread): a side's men are kept by troop power, each
     ///   group struck by its share of the blows at its own hit chance against each group of strikers, so a mixed side's weak men fall first. It was the two
-    ///   mean powers, which at Goblin Town's storm expected 23% fewer defenders down than fell.
+    ///   mean powers.
+    /// - Each blow takes the commanders' perks (module 0.27.4, ForceTraits): the striking party's and the struck party's, as factors beside the morale's, averaged
+    ///   over every pair of the two sides' parties by men and reckoned again as parties join and when a storm turns into a battle outside the walls.
     /// </summary>
     public static class GameBattle
     {
@@ -267,10 +396,11 @@ namespace BannerlordAgents.Common
             }
         }
 
-        public static double HitChance(float strikerPower, float targetPower, float advantage, double strikerMorale, double targetMorale)
+        /// <summary>A blow's chance to knock a man down; perks: the commanders' perks' factor on it (module 0.27.4, ForceTraits), added to the morale's as the game adds its factors.</summary>
+        public static double HitChance(float strikerPower, float targetPower, float advantage, double strikerMorale, double targetMorale, double perks = 0)
         {
             double ratio = targetPower > 0 ? strikerPower / targetPower : 1;
-            double morale = 1 + 0.005 * (Math.Min(strikerMorale - 50, 0) - Math.Max(targetMorale - 50, 0));
+            double morale = 1 + 0.005 * (Math.Min(strikerMorale - 50, 0) - Math.Max(targetMorale - 50, 0)) + perks;
             return Math.Max(0, Math.Min(1, 0.295 * Math.Pow(ratio, 0.7) * Math.Max(0.1, advantage) * morale));
         }
 
@@ -388,6 +518,13 @@ namespace BannerlordAgents.Common
             List<TroopSpread.Group> gA = TroopSpread.Groups(attackers.Spread, A, pA), gD = TroopSpread.Groups(defenders.Spread, D, pD);
             var kA = new double[TroopSpread.MaxGroups * 3];
             var kD = new double[TroopSpread.MaxGroups * 3];
+            // module 0.27.4: each side's parties for the commanders' perks on each blow (ForceTraits), the factor each way reckoned again as parties join
+            List<BattleJoiner> js0 = joiners ?? new List<BattleJoiner>();
+            bool perks = ForceTraits.Any(attackers.Forces) || ForceTraits.Any(defenders.Forces) || js0.Any(j => ForceTraits.Any(j.Forces));
+            List<float[]> fA = perks ? ForceTraits.Join(new[] { (attackers.Forces, A) }) : null, fD = perks ? ForceTraits.Join(new[] { (defenders.Forces, D) }) : null;
+            string fight = kind;
+            double perkA = perks ? ForceTraits.Factor(fA, true, fD, fight) : 0, perkD = perks ? ForceTraits.Factor(fD, false, fA, fight) : 0;
+            bool reckon = false;
             double hitA = attackers.Hit, hitD = defenders.Hit;
             float advA = attackers.Advantage;
             bool held = defenders.Walls || defenders.LedByPlace;
@@ -410,7 +547,7 @@ namespace BannerlordAgents.Common
                     // Nov 30: a rate measured in the storm holds only while it is one (HitOutside)
                     if (storm && !j.Attackers && j.Men > 0)
                     {
-                        storm = false; perHour = 2; o.OutsideAt = t; advA += 0.1f;
+                        storm = false; perHour = 2; o.OutsideAt = t; advA += 0.1f; fight = "siege_outside"; reckon = perks;
                         if (!double.IsNaN(attackers.HitOutside)) hitA = attackers.HitOutside;
                         if (!double.IsNaN(defenders.HitOutside)) hitD = defenders.HitOutside;
                     }
@@ -429,14 +566,16 @@ namespace BannerlordAgents.Common
                         if (j.Morale >= 0 && D + j.Men > 0) mD = (mD * D + j.Morale * j.Men) / (D + j.Men);
                         D += j.Men; pD = TroopSpread.MeanPower(gD, pD);
                     }
+                    if (perks) { (j.Attackers ? fA : fD).AddRange(ForceTraits.Join(new[] { (j.Forces, j.Men) })); reckon = true; }
                 }
+                if (reckon) { perkA = ForceTraits.Factor(fA, true, fD, fight); perkD = ForceTraits.Factor(fD, false, fA, fight); reckon = false; }
                 StrikesPerRound(storm, town, walls, A, D, out double sA, out double sD);
                 if (retreating == "attackers") sA = 0;
                 if (retreating == "defenders") sD = 0;
                 // the defenders' morale floor of 30 holds only behind the walls, while the battle is a storm (module 0.24.7)
                 double mDeff = defenders.Walls && storm ? Math.Max(30, mD) : mD;
-                double lossD = Struck(gA, A, gD, D, sA, advA, mA, mDeff, hitA, kD);
-                double lossA = Struck(gD, D, gA, A, sD, defenders.Advantage, mDeff, mA, hitD, kA);
+                double lossD = Struck(gA, A, gD, D, sA, advA, mA, mDeff, hitA, kD, perkA);
+                double lossA = Struck(gD, D, gA, A, sD, defenders.Advantage, mDeff, mA, hitD, kA, perkD);
                 if (first) { o.AttackerLossPerHour = lossA * perHour; o.DefenderLossPerHour = lossD * perHour; first = false; }
                 bool aLost = lossA > 1.3 * lossD && lossA > lossD + 1 && lossA > 0.02 * A;
                 bool dLost = lossD > 1.3 * lossA && lossD > lossA + 1 && lossD > 0.02 * D;
@@ -478,17 +617,17 @@ namespace BannerlordAgents.Common
         /// exactly: blows x the hit chance at the two mean powers, at most the struck side's men.
         /// </summary>
         private static double Struck(List<TroopSpread.Group> strikers, double sMen, List<TroopSpread.Group> struck, double tMen, double blows, float advantage,
-                                     double sMorale, double tMorale, double hit, double[] into)
+                                     double sMorale, double tMorale, double hit, double[] into, double perks = 0)
         {
             for (int i = 0; i < struck.Count && i < into.Length; i++) into[i] = 0;
             if (!(blows > 0) || !(tMen > 0) || !(sMen > 0) || strikers.Count == 0 || struck.Count == 0) return 0;
             if (strikers.Count == 1 && struck.Count == 1)
             {
-                double one = Math.Min(tMen, blows * Math.Min(1, HitChance((float)strikers[0].Power, (float)struck[0].Power, advantage, sMorale, tMorale) * hit));
+                double one = Math.Min(tMen, blows * Math.Min(1, HitChance((float)strikers[0].Power, (float)struck[0].Power, advantage, sMorale, tMorale, perks) * hit));
                 into[0] = one;
                 return one;
             }
-            double morale = 1 + 0.005 * (Math.Min(sMorale - 50, 0) - Math.Max(tMorale - 50, 0));
+            double morale = 1 + 0.005 * (Math.Min(sMorale - 50, 0) - Math.Max(tMorale - 50, 0)) + perks;
             double b = 0.295 * Math.Max(0.1, advantage) * morale;
             double total = 0;
             for (int t = 0; t < struck.Count; t++)
@@ -534,7 +673,7 @@ namespace BannerlordAgents.Common
             return runs;
         }
 
-        public static BattleSide Copy(BattleSide s) => new BattleSide { Men = s.Men, Power = s.Power, Advantage = s.Advantage, Morale = s.Morale, Walls = s.Walls, LedByPlace = s.LedByPlace, Hit = s.Hit, HitOutside = s.HitOutside, Spread = s.Spread };
+        public static BattleSide Copy(BattleSide s) => new BattleSide { Men = s.Men, Power = s.Power, Advantage = s.Advantage, Morale = s.Morale, Walls = s.Walls, LedByPlace = s.LedByPlace, Hit = s.Hit, HitOutside = s.HitOutside, Spread = s.Spread, Forces = s.Forces };
 
         /// <summary>
         /// The other side's joiners two ways in words (Nov 30), for a run with Massing that had them: which way was the worse and is the run's answer, and the other.

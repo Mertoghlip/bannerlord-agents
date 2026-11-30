@@ -43,6 +43,13 @@ namespace BannerlordAgents
         /// </summary>
         public float[] Spread, ArmySpread;
         /// <summary>
+        /// Lords and bandits (module 0.27.4): the party's traits for the commanders' perks on each blow (Common.ForceTraits: its healthy men, a lord leading it, its
+        /// men's shares, the ground under it, its perks' bonuses as the game counts them); for an army's leader each of the army's parties' (ArmyForces). The game's
+        /// truth: a realm's own reckonings see another realm's lords' perks only as its own typical lord's (Forecast.Seen).
+        /// </summary>
+        public float[] Traits;
+        public List<float[]> ArmyForces;
+        /// <summary>
         /// The game's speed on its base (open ground by day, no night), as it last worked it out (lords only). Not map units an
         /// hour: a party covers its speed / 1.2 each hour (GamePace).
         /// </summary>
@@ -175,6 +182,8 @@ namespace BannerlordAgents
         public float GarrisonStrength, MilitiaStrength;
         /// <summary>The garrison's and the militia's healthy men by troop power (module 0.27.3, Common.TroopSpread), beside their strengths.</summary>
         public float[] GarrisonSpread, MilitiaSpread;
+        /// <summary>The garrison's and the militia's traits (module 0.27.4, Common.ForceTraits): their men's shares and ground; neither has a leader or perks.</summary>
+        public float[] GarrisonTraits, MilitiaTraits;
         public int WallLevel;
         public int Militia;
         public string VillageState;
@@ -224,6 +233,8 @@ namespace BannerlordAgents
         public int AttackerMen, DefenderMen;
         /// <summary>The two sides' healthy men by troop power (module 0.27.3, Common.TroopSpread): the storm test's parties, each by its own spread.</summary>
         public float[] AttackerSpread, DefenderSpread;
+        /// <summary>The two sides' parties with their traits (module 0.27.4, Common.ForceTraits), as the storm test counts them.</summary>
+        public List<ForceRow> AttackerForces = new List<ForceRow>(), DefenderForces = new List<ForceRow>();
         public float AttackerMorale = 50f;
         public bool PlayerInside;
         /// <summary>The place's food, its change a day, its store's limit; the garrison's regulars and wounded; starving now.</summary>
@@ -294,7 +305,16 @@ namespace BannerlordAgents
         public float Power = 1f, Advantage = 1f, Morale = 50f;
         /// <summary>The healthy men by their troop power in this battle (module 0.27.3, Common.TroopSpread; the same model and context as Power).</summary>
         public float[] Spread;
+        /// <summary>Its parties with their traits in this battle (module 0.27.4, Common.ForceTraits).</summary>
+        public List<ForceRow> Forces = new List<ForceRow>();
         public List<string> Parties = new List<string>();
+    }
+
+    /// <summary>One party of a side with its traits for the commanders' perks (module 0.27.4, Common.ForceTraits), and its realm (whose perks a realm can see: its own only).</summary>
+    internal sealed class ForceRow
+    {
+        public string Party, Faction;
+        public float[] T;
     }
 
     /// <summary>A lord of the watched realm held prisoner, from the game's own records (what the encyclopedia shows).</summary>

@@ -136,7 +136,7 @@ namespace BannerlordAgents.Tools
         {
             PartyRow r = Lead(Party(id));
             ViewParty v = null;
-            if (r != null && Visible(r)) v = Views.Party(S, r, null, "enemy", S.Settlements.Where(h => h.Faction == Realm).ToList());
+            if (r != null && Visible(r)) v = Views.Party(S, r, null, "enemy", S.Settlements.Where(h => h.Faction == Realm).ToList(), Realm);
             else if (id != null) _lastSeen.TryGetValue(r?.Id ?? id, out v);
             if (v == null) return "where not known";
             string near = v.Near == null ? "in the wilds" : v.NearDistance < 1f ? "at " + v.Near : Roads.Both(v.NearDistance, v.NearRoad) + " from " + v.Near;
@@ -203,6 +203,19 @@ namespace BannerlordAgents.Tools
             if (id != null && _lastSeen.TryGetValue(id, out ViewParty v)) return v.Strength;
             return null;
         }
+
+        /// <summary>Its parties' traits as the realm knows them (module 0.27.4: its own lords' perks as they are, others' its typical lord's), the army's for a party in one.</summary>
+        public List<float[]> KnownForces(string id)
+        {
+            PartyRow r = Lead(Party(id));
+            if (r != null && Visible(r)) return Forecast.Seen(S, Realm, r);
+            if (r != null && _lastSeen.TryGetValue(r.Id, out ViewParty lv)) return lv.Traits;
+            if (id != null && _lastSeen.TryGetValue(id, out ViewParty v)) return v.Traits;
+            return null;
+        }
+
+        /// <summary>The realm's sight of a battle's parties (module 0.27.4), for a battle's run ahead.</summary>
+        public Func<IEnumerable<ForceRow>, List<float[]>> Seer() => Forecast.Seer(S, Realm);
 
         /// <summary>Its men by troop power as the realm knows them (module 0.27.3; beside KnownStrength): the army's for a party in one.</summary>
         public float[] KnownSpread(string id)
@@ -1575,8 +1588,10 @@ namespace BannerlordAgents.Tools
             bool town = h.Kind == "town";
             PartyRow lead = Party(g.Besieger);
             float tactics = lead != null ? lead.Tactics * 0.001f : 0f;
-            Common.BattleSide Att() => new Common.BattleSide { Men = g.AttackerMen, Power = g.Attackers / Math.Max(1, g.AttackerMen), Advantage = 0.9f + tactics, Morale = g.AttackerMorale, Spread = g.AttackerSpread };
-            Common.BattleSide Def() => new Common.BattleSide { Men = g.DefenderMen, Power = g.Defenders / Math.Max(1, g.DefenderMen), Advantage = 1f, Morale = 50, Walls = true, Spread = g.DefenderSpread };
+            Common.BattleSide Att() => new Common.BattleSide { Men = g.AttackerMen, Power = g.Attackers / Math.Max(1, g.AttackerMen), Advantage = 0.9f + tactics, Morale = g.AttackerMorale, Spread = g.AttackerSpread,
+                                                                Forces = Forecast.Seen(S, Realm, g.AttackerForces) };
+            Common.BattleSide Def() => new Common.BattleSide { Men = g.DefenderMen, Power = g.Defenders / Math.Max(1, g.DefenderMen), Advantage = 1f, Morale = 50, Walls = true, Spread = g.DefenderSpread,
+                                                                Forces = Forecast.Seen(S, Realm, g.DefenderForces) };
             Common.BattleOutcome alone = Common.GameBattle.ByUnseenMorale("siege", town, g.Advantage, Att(), Def(), false)[1];
             res.Hours = double.IsNaN(alone.Hours) ? alone.Horizon : alone.Hours;
             res.Won = alone.Winner == "attackers";
@@ -1602,7 +1617,7 @@ namespace BannerlordAgents.Tools
                 if (e.InSettlement == place || !counted.Add(e.Id)) continue;
                 if (!ReachFar(SeenOf(e), px, py, end, out double at, out Common.MarchTime m)) continue;
                 int men = Math.Max(1, MenOf(e));
-                relief.Add(new Common.BattleJoiner { Attackers = false, Men = men, At = Math.Max(0, at - startIn), Power = (float)(StrengthOf(e) / men), Spread = SpreadOf(e) });
+                relief.Add(new Common.BattleJoiner { Attackers = false, Men = men, At = Math.Max(0, at - startIn), Power = (float)(StrengthOf(e) / men), Spread = SpreadOf(e), Forces = Forecast.Seen(S, Realm, e) });
                 res.ReliefStrength += StrengthOf(e);
                 res.Comers.Add((e.Id, StrengthOf(e), at, m));
             }
@@ -1615,7 +1630,7 @@ namespace BannerlordAgents.Tools
                 if (!ReachFar(SeenOf(v, TrustLastPace), px, py, end, out double at, out Common.MarchTime m)) continue;
                 counted.Add(kv.Key);
                 int men = Math.Max(1, v.ArmyMen > 0 ? v.ArmyMen : v.Men);
-                relief.Add(new Common.BattleJoiner { Attackers = false, Men = men, At = Math.Max(0, at - startIn), Power = v.Strength / men, Spread = v.Spread });
+                relief.Add(new Common.BattleJoiner { Attackers = false, Men = men, At = Math.Max(0, at - startIn), Power = v.Strength / men, Spread = v.Spread, Forces = v.Traits });
                 res.ReliefStrength += v.Strength;
                 res.Comers.Add((kv.Key, v.Strength, at, m));
             }

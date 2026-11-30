@@ -329,7 +329,7 @@ namespace BannerlordAgents
         /// would win, how, in how long, and with how many left. The besiegers' or the defenders' morale, when the realm cannot
         /// see it, is run low, middling and high.
         /// </summary>
-        public static string StormNow(Snapshot s, SiegeRow g, bool attackersOurs, IList<Tuple<bool, int, double>> joiners, double advantage = double.NaN, string opening = "A storm begun now")
+        public static string StormNow(Snapshot s, SiegeRow g, bool attackersOurs, IList<Tuple<bool, int, double>> joiners, double advantage = double.NaN, string opening = "A storm begun now", string realm = null)
         {
             if (g == null || g.AttackerMen <= 0) return null;
             float adv = double.IsNaN(advantage) ? g.Advantage : (float)advantage;
@@ -337,8 +337,9 @@ namespace BannerlordAgents
             // 0.24.7: an enemy camp's leader the realm cannot see gets the median edge of the realm's own lords (UnseenEdge), not none
             float tactics = attackersOurs && g.Besieger != null && s.PartyById.TryGetValue(g.Besieger, out PartyRow lead) ? lead.Tactics * 0.001f
                           : !attackersOurs && h != null ? UnseenEdge(s, h.Faction) - 1f : 0f;
-            var att = new BattleSide { Men = g.AttackerMen, Power = g.Attackers / Math.Max(1, g.AttackerMen), Advantage = 0.9f + tactics, Morale = g.AttackerMorale, Spread = g.AttackerSpread };
-            var def = new BattleSide { Men = g.DefenderMen, Power = g.DefenderMen > 0 ? g.Defenders / g.DefenderMen : 1f, Advantage = 1f, Morale = 50, Walls = true, LedByPlace = true, Spread = g.DefenderSpread };
+            var att = new BattleSide { Men = g.AttackerMen, Power = g.Attackers / Math.Max(1, g.AttackerMen), Advantage = 0.9f + tactics, Morale = g.AttackerMorale, Spread = g.AttackerSpread, Forces = Seen(s, realm, g.AttackerForces) };
+            var def = new BattleSide { Men = g.DefenderMen, Power = g.DefenderMen > 0 ? g.Defenders / g.DefenderMen : 1f, Advantage = 1f, Morale = 50, Walls = true, LedByPlace = true, Spread = g.DefenderSpread,
+                                       Forces = Seen(s, realm, g.DefenderForces) };
             var js = (joiners ?? new List<Tuple<bool, int, double>>()).Select(j => new BattleJoiner { Attackers = j.Item1, Men = j.Item2, At = Math.Max(0, j.Item3 - s.Hours) }).ToList();
             if (g.DefenderMen <= 0) return opening + " would take it at once: nobody holds the walls.";
             // module 0.27.0 (Nov 30): the other side's joiners the worse of two ways (each as he arrives, or all together once the last is there)
@@ -482,7 +483,7 @@ namespace BannerlordAgents
         private static BattleSideRow CopySide(BattleSideRow r) => new BattleSideRow
         {
             Leader = r.Leader, Faction = r.Faction, SettlementLed = r.SettlementLed, Healthy = r.Healthy, Wounded = r.Wounded, Casualties = r.Casualties,
-            StartHealthy = r.StartHealthy, Power = r.Power, Advantage = r.Advantage, Morale = r.Morale, Spread = r.Spread
+            StartHealthy = r.StartHealthy, Power = r.Power, Advantage = r.Advantage, Morale = r.Morale, Spread = r.Spread, Forces = r.Forces
         };
 
         /// <summary>
@@ -519,7 +520,8 @@ namespace BannerlordAgents
         /// (run 20261125-1457-C2's battle at Lasgalor, 863 men growing to 15,900 over a day: its factors swung from 0.49 to 2.27). Until two hours are kept,
         /// the old measure from the start.
         /// </summary>
-        public static BattleClock Measured(BattleRow b, double now, bool? ownAttackers, IEnumerable<Tuple<bool, int, double>> joiners = null, double horizon = double.NaN)
+        public static BattleClock Measured(BattleRow b, double now, bool? ownAttackers, IEnumerable<Tuple<bool, int, double>> joiners = null, double horizon = double.NaN,
+                                           Func<IEnumerable<ForceRow>, List<float[]>> seer = null)
         {
             if (b?.Attackers == null || b.Defenders == null) return null;
             List<BattleMark> marks = MarkHour(b, now);
@@ -539,7 +541,7 @@ namespace BannerlordAgents
                 BattleMark m0 = marks[i], m1 = marks[i + 1];
                 double dt = m1.Hours - m0.Hours;
                 if (dt <= 0 || m0.A.Healthy <= 0 || m0.D.Healthy <= 0) continue;
-                BattleOutcome step = GameBattle.Run(m0.Kind, b.Town, b.SettlementAdvantage, SideOf(m0.A, mA, false), SideOf(m0.D, mD, m0.D.SettlementLed), null, dt);
+                BattleOutcome step = GameBattle.Run(m0.Kind, b.Town, b.SettlementAdvantage, SideOf(m0.A, mA, false, seer), SideOf(m0.D, mD, m0.D.SettlementLed, seer), null, dt);
                 hexpA += m0.A.Healthy - step.AttackersLeft;
                 hexpD += m0.D.Healthy - step.DefendersLeft;
                 hobsA += Math.Max(0, m1.A.Casualties - m0.A.Casualties);
@@ -548,7 +550,7 @@ namespace BannerlordAgents
             }
             if (over >= 2 - 0.01 && hexpA >= 2 && hexpD >= 2 && hobsA + hobsD >= 5)
             {
-                BattleSide ha = SideOf(b.Attackers, mA, false), hd = SideOf(b.Defenders, mD, b.Defenders.SettlementLed);
+                BattleSide ha = SideOf(b.Attackers, mA, false, seer), hd = SideOf(b.Defenders, mD, b.Defenders.SettlementLed, seer);
                 ha.Hit = Clamp(hobsD / hexpD);
                 hd.Hit = Clamp(hobsA / hexpA);
                 if (storm) { ha.HitOutside = 1; hd.HitOutside = 1; }
@@ -560,14 +562,14 @@ namespace BannerlordAgents
             // module 0.27.0: no measure from the start for a battle that may have been a storm until a relief or a sally came (it would judge storm hours by the
             // rules of a battle outside the walls): the rules until two hours of it are kept
             if (b.Kind == "siege_outside" || b.Kind == "sally") return null;
-            BattleSide a0 = SideOf(b.Attackers, mA, false), d0 = SideOf(b.Defenders, mD, b.Defenders.SettlementLed);
+            BattleSide a0 = SideOf(b.Attackers, mA, false, seer), d0 = SideOf(b.Defenders, mD, b.Defenders.SettlementLed, seer);
             a0.Men = b.Attackers.StartHealthy;
             d0.Men = b.Defenders.StartHealthy;
             BattleOutcome past = GameBattle.Run(b.Kind, b.Town, b.SettlementAdvantage, a0, d0, null, ran);
             double expA = b.Attackers.StartHealthy - past.AttackersLeft, expD = b.Defenders.StartHealthy - past.DefendersLeft;
             double obsA = b.Attackers.Casualties, obsD = b.Defenders.Casualties;
             if (expA < 2 || expD < 2 || obsA + obsD < 5) return null;
-            BattleSide a = SideOf(b.Attackers, mA, false), d = SideOf(b.Defenders, mD, b.Defenders.SettlementLed);
+            BattleSide a = SideOf(b.Attackers, mA, false, seer), d = SideOf(b.Defenders, mD, b.Defenders.SettlementLed, seer);
             a.Hit = Clamp(obsD / expD);   // the attackers' blows are what knock the defenders down
             d.Hit = Clamp(obsA / expA);
             if (storm) { a.HitOutside = 1; d.HitOutside = 1; }
@@ -582,19 +584,20 @@ namespace BannerlordAgents
         /// routs and retreats). Joiners: (side, men, the hour they arrive), with their side's mean power.
         /// </summary>
         public static BattleClock Battle(BattleRow b, double now, IEnumerable<Tuple<bool, int, double>> joiners = null, float? attackerMorale = null, float? defenderMorale = null, double horizon = double.NaN,
-                                         Massing mass = Massing.None)
+                                         Massing mass = Massing.None, Func<IEnumerable<ForceRow>, List<float[]>> seer = null)
         {
             var c = new BattleClock { Now = now, Storm = b.Kind == "siege" };
-            BattleOutcome o = GameBattle.Run(b.Kind, b.Town, b.SettlementAdvantage, SideOf(b.Attackers, attackerMorale, false), SideOf(b.Defenders, defenderMorale, b.Defenders.SettlementLed),
+            BattleOutcome o = GameBattle.Run(b.Kind, b.Town, b.SettlementAdvantage, SideOf(b.Attackers, attackerMorale, false, seer), SideOf(b.Defenders, defenderMorale, b.Defenders.SettlementLed, seer),
                                              Joiners(joiners, now), horizon, mass);
             Fill(c, o, now);
             return c;
         }
 
         /// <summary>The same with the other side's unseen morale low, middling and high (its middling run, and the three's hours in words); its joiners the worse of two ways (0.27.0).</summary>
-        public static BattleClock BattleByMorale(BattleRow b, double now, bool attackersUnseen, IEnumerable<Tuple<bool, int, double>> joiners, out string hours, double horizon = double.NaN)
+        public static BattleClock BattleByMorale(BattleRow b, double now, bool attackersUnseen, IEnumerable<Tuple<bool, int, double>> joiners, out string hours, double horizon = double.NaN,
+                                                 Func<IEnumerable<ForceRow>, List<float[]>> seer = null)
         {
-            BattleOutcome[] runs = GameBattle.ByUnseenMorale(b.Kind, b.Town, b.SettlementAdvantage, SideOf(b.Attackers, null, false), SideOf(b.Defenders, null, b.Defenders.SettlementLed),
+            BattleOutcome[] runs = GameBattle.ByUnseenMorale(b.Kind, b.Town, b.SettlementAdvantage, SideOf(b.Attackers, null, false, seer), SideOf(b.Defenders, null, b.Defenders.SettlementLed, seer),
                                                               attackersUnseen, Joiners(joiners, now), horizon, attackersUnseen ? Massing.Attackers : Massing.Defenders);
             var c = new BattleClock { Now = now, Storm = b.Kind == "siege" };
             Fill(c, runs[1], now);
@@ -602,8 +605,9 @@ namespace BannerlordAgents
             return c;
         }
 
-        private static BattleSide SideOf(BattleSideRow r, float? morale, bool walls) =>
-            new BattleSide { Men = r.Healthy, Power = r.Power, Advantage = r.Advantage, Morale = morale ?? r.Morale, Walls = walls, LedByPlace = r.SettlementLed, Spread = r.Spread };
+        private static BattleSide SideOf(BattleSideRow r, float? morale, bool walls, Func<IEnumerable<ForceRow>, List<float[]>> seer = null) =>
+            new BattleSide { Men = r.Healthy, Power = r.Power, Advantage = r.Advantage, Morale = morale ?? r.Morale, Walls = walls, LedByPlace = r.SettlementLed, Spread = r.Spread,
+                             Forces = seer?.Invoke(r.Forces) };
 
         /// <summary>
         /// The advantage an enemy leader the realm cannot see gets (module 0.24.7): 1 + 0.001 x the median Tactics of the realm's own lords. Was none (1), as if
@@ -616,6 +620,45 @@ namespace BannerlordAgents
         }
 
         internal static float UnseenEdge(Snapshot s, string realm) => UnseenEdge(s.Parties.Where(r => r.Faction == realm && r.Kind == "lord").Select(r => r.Tactics));
+
+        // ---------- the commanders' perks as a realm sees them (module 0.27.4, Common.ForceTraits) ----------
+
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Snapshot, Dictionary<string, float[]>> Typicals =
+            new System.Runtime.CompilerServices.ConditionalWeakTable<Snapshot, Dictionary<string, float[]>>();
+
+        /// <summary>A realm's typical lord's perks on a blow: each bonus averaged over its own lord parties (kept for the hour); null when it has none.</summary>
+        internal static float[] TypicalPerks(Snapshot s, string realm)
+        {
+            if (s == null || realm == null) return null;
+            Dictionary<string, float[]> d = Typicals.GetValue(s, _ => new Dictionary<string, float[]>(StringComparer.Ordinal));
+            lock (d)
+            {
+                if (!d.TryGetValue(realm, out float[] t))
+                    d[realm] = t = ForceTraits.Typical(s.Parties.Where(r => r.Faction == realm && r.Kind == "lord" && r.Traits != null).Select(r => r.Traits));
+                return t;
+            }
+        }
+
+        /// <summary>
+        /// A party's traits as a realm sees them: its own lords' perks as they are; any other led party's those of the realm's typical lord (the realm cannot see them,
+        /// as it cannot see an enemy leader's skill, taken to be its own lords' median since 0.24.7); a leaderless one's (a garrison, a militia) none. Null with no realm.
+        /// </summary>
+        internal static float[] Seen(Snapshot s, string realm, string faction, float[] t) => t == null || realm == null ? null : faction == realm ? t : ForceTraits.Unseen(t, TypicalPerks(s, realm));
+
+        internal static List<float[]> Seen(Snapshot s, string realm, IEnumerable<ForceRow> rows) =>
+            realm == null || rows == null ? null : rows.Where(f => f?.T != null).Select(f => Seen(s, realm, f.Faction, f.T)).ToList();
+
+        /// <summary>A lord party's (an army leader's: every party of his army) traits as the realm sees them.</summary>
+        internal static List<float[]> Seen(Snapshot s, string realm, PartyRow r)
+        {
+            if (r == null || realm == null) return null;
+            if (r.ArmyStrength > 0 && r.ArmyForces != null && r.ArmyForces.Count > 0) return r.ArmyForces.Select(t => Seen(s, realm, r.Faction, t)).ToList();
+            return r.Traits != null ? new List<float[]> { Seen(s, realm, r.Faction, r.Traits) } : null;
+        }
+
+        /// <summary>A realm's sight of a battle's parties, for its run ahead (null: no perks counted).</summary>
+        internal static Func<IEnumerable<ForceRow>, List<float[]>> Seer(Snapshot s, string realm) =>
+            realm == null ? null : (Func<IEnumerable<ForceRow>, List<float[]>>)(rows => Seen(s, realm, rows));
 
         private static List<BattleJoiner> Joiners(IEnumerable<Tuple<bool, int, double>> joiners, double now) =>
             (joiners ?? Enumerable.Empty<Tuple<bool, int, double>>()).Select(j => new BattleJoiner { Attackers = j.Item1, Men = j.Item2, At = Math.Max(0, j.Item3 - now) }).ToList();
@@ -644,7 +687,7 @@ namespace BannerlordAgents
         /// as seen (or last seen), its morale run low, middling and high, its leader's skill not known (no advantage). The lords
         /// are counted as one side joined at the start.
         /// </summary>
-        public static BattleOutcome[] FieldOdds(IList<PartyRow> ours, double enemyMen, double enemyStrength, out BattleSide mine, float[] enemySpread = null)
+        public static BattleOutcome[] FieldOdds(IList<PartyRow> ours, double enemyMen, double enemyStrength, out BattleSide mine, float[] enemySpread = null, List<float[]> enemyForces = null)
         {
             mine = null;
             if (ours == null || ours.Count == 0 || enemyMen <= 0) return null;
@@ -653,9 +696,11 @@ namespace BannerlordAgents
             double morale = ours.Sum(r => (r.Morale >= 0 ? r.Morale : 50) * (r.ArmyMen > 0 ? r.ArmyMen : r.Men)) / men;
             PartyRow lead = ours.OrderByDescending(r => r.ArmyMen > 0 ? r.ArmyMen : r.Men).First();
             mine = new BattleSide { Men = men, Power = (float)(strength / men), Advantage = 1f + 0.001f * lead.Tactics, Morale = (float)morale,
-                                    Spread = TroopSpread.Combine(ours.Select(r => (r.ArmyStrength > 0 ? r.ArmySpread : r.Spread, (double)(r.ArmyMen > 0 ? r.ArmyMen : r.Men), (double)(r.ArmyStrength > 0 ? r.ArmyStrength : r.Strength)))) };
+                                    Spread = TroopSpread.Combine(ours.Select(r => (r.ArmyStrength > 0 ? r.ArmySpread : r.Spread, (double)(r.ArmyMen > 0 ? r.ArmyMen : r.Men), (double)(r.ArmyStrength > 0 ? r.ArmyStrength : r.Strength)))),
+                                    // module 0.27.4: the realm's own lords' perks as they are
+                                    Forces = ForceTraits.Join(ours.Select(r => (r.ArmyStrength > 0 && r.ArmyForces != null ? r.ArmyForces : r.Traits != null ? new List<float[]> { r.Traits } : null, (double)(r.ArmyMen > 0 ? r.ArmyMen : r.Men)))) };
             // 0.24.7: the enemy's leader gets the median edge of the lords asked about (UnseenEdge), not none; its morale is run at full and lower (ByUnseenMorale)
-            var theirs = new BattleSide { Men = enemyMen, Power = (float)(enemyStrength / enemyMen), Advantage = UnseenEdge(ours.Select(r => r.Tactics)), Morale = 100, Spread = enemySpread };
+            var theirs = new BattleSide { Men = enemyMen, Power = (float)(enemyStrength / enemyMen), Advantage = UnseenEdge(ours.Select(r => r.Tactics)), Morale = 100, Spread = enemySpread, Forces = enemyForces };
             return GameBattle.ByUnseenMorale("field", false, 1f, mine, theirs, false);
         }
 
@@ -668,7 +713,7 @@ namespace BannerlordAgents
             if (men <= 0 || strength <= 0) return null;
             string One(IList<PartyRow> side)
             {
-                BattleOutcome[] runs = FieldOdds(side, men, strength, out BattleSide mine, w.KnownSpread(enemy.Id));
+                BattleOutcome[] runs = FieldOdds(side, men, strength, out BattleSide mine, w.KnownSpread(enemy.Id), w.KnownForces(enemy.Id));
                 if (runs == null) return null;
                 BattleOutcome o = runs[1];
                 List<string> names = side.Select(r => w.Name(r.Id)).ToList();

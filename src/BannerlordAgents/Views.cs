@@ -90,6 +90,8 @@ namespace BannerlordAgents
         public float Strength, X, Y, NearDistance, HoldingDistance;
         /// <summary>Its men by troop power (module 0.27.3, Common.TroopSpread; the whole army's for an army's leader, beside Strength), for battles run ahead.</summary>
         public float[] Spread;
+        /// <summary>Its parties' traits for the commanders' perks (module 0.27.4, Common.ForceTraits; an army's every party), as the realm sees them: its own lords' perks, others' its typical lord's.</summary>
+        public List<float[]> Traits;
         public double SeenHours;
         /// <summary>The same two distances by road, as the game reckons a march (Roads; NaN when not known), and the entrance of the ground it stood on (0.7.1).</summary>
         public float NearRoad = float.NaN, HoldingRoad = float.NaN;
@@ -159,6 +161,8 @@ namespace BannerlordAgents
         public float Defence, LordsInside, HoldsUpTo;
         /// <summary>The defenders counted in Defence by troop power (module 0.27.3, Common.TroopSpread): garrison, militia and those lords, each by its own spread.</summary>
         public float[] DefenceSpread;
+        /// <summary>Those defenders' parties' traits (module 0.27.4, Common.ForceTraits), as the realm sees them.</summary>
+        public List<float[]> DefenceTraits;
         /// <summary>The realm's own castles and towns only (0.13.19): the garrison's strength, and its food now, its most and what it eats a day under siege (-1: not shown).</summary>
         public float GarrisonStrength = -1, Food = -1, FoodCap, FoodPerDay;
         /// <summary>The realm's own castles and towns only (0.13.21): the clan that owns it, and the food its supply orders are bringing.</summary>
@@ -230,7 +234,7 @@ namespace BannerlordAgents
                 bool enemy = hostile.Contains(r.Faction ?? "") || r.Kind == "bandit";
                 if (!enemy && r.Kind != "lord") { v.OthersInView++; continue; }
                 string relation = enemy ? "enemy" : allies.Contains(r.Faction ?? "") ? "ally" : "neutral";
-                v.Seen.Add(Party(s, r, kv.Value, relation, own));
+                v.Seen.Add(Party(s, r, kv.Value, relation, own, fid));
             }
             // what the cap of 40 cuts first: bandits and others before any enemy lord, and an enemy army never (Oct 16: 15 to 24
             // bands near the villages pushed Aragorn's army of 5,532 out of the list for days, though the realm saw it)
@@ -340,6 +344,7 @@ namespace BannerlordAgents
                         fh.LordsInside = inside;
                         fh.Defence = h.GarrisonStrength + h.MilitiaStrength + inside;
                         fh.DefenceSpread = Common.TroopSpread.Combine(parts);
+                        fh.DefenceTraits = DefenceTraitsOf(s, fid, h, sees);
                         fh.HoldsUpTo = (float)(fh.Defence * Tools.World.WallFactor(h));
                     }
                     v.Frontier.Add(fh);
@@ -431,11 +436,11 @@ namespace BannerlordAgents
                 List<Tuple<bool, int, double>> joiners = Joiners(s, fid, sees, g.Settlement, g.BesiegerFaction, h.Faction);
                 // a siege seen only by its camp: what is inside the walls (the defenders, the food, so when a storm comes) is not seen (0.11.3)
                 bool known = ours || theirs || inspected;
-                string stormNow = g.Storming || !known ? null : Forecast.StormNow(s, g, theirs, joiners);
+                string stormNow = g.Storming || !known ? null : Forecast.StormNow(s, g, theirs, joiners, double.NaN, "A storm begun now", fid);
                 // 0.20.0: and one begun once both wall stretches are down, when the clock sees them fall (the walls then count a quarter)
                 if (stormNow != null && !g.WallsDown && !double.IsNaN(c.WallsDownAt) && !double.IsNaN(c.AdvDown) && c.WallsDownAt > s.Hours + 0.5)
                 {
-                    string later = Forecast.StormNow(s, g, theirs, null, c.AdvDown, "One begun once the walls are down (about " + Text.When(c.WallsDownAt) + "), at today's strengths,");
+                    string later = Forecast.StormNow(s, g, theirs, null, c.AdvDown, "One begun once the walls are down (about " + Text.When(c.WallsDownAt) + "), at today's strengths,", fid);
                     if (later != null) stormNow += " " + later;
                 }
                 lines.Add(h.Name + " [" + h.Id + "] (" + h.Kind + ", " + FactionName(s, h.Faction) + "), besieged by " + PartyName(g.Besieger) + LordTag(g.Besieger)
@@ -473,13 +478,13 @@ namespace BannerlordAgents
                 }
                 // a battle under way two rounds or more: at the rates measured in it (0.7.4); else by the rules, the morale the realm
                 // can see being its own side's and the other side's run low, middling and high
-                Forecast.BattleClock c = Forecast.Measured(b, s.Hours, att ? true : def ? false : (bool?)null, joiners);
+                Forecast.BattleClock c = Forecast.Measured(b, s.Hours, att ? true : def ? false : (bool?)null, joiners, double.NaN, Forecast.Seer(s, fid));
                 string hours;
                 if (c != null) hours = double.IsNaN(c.EndsAt) ? "not within " + Common.GameBattle.HorizonWords(c.Horizon) : "about " + Forecast.HoursText(c.EndsAt - s.Hours);
-                else if (att || def) c = Forecast.BattleByMorale(b, s.Hours, def, joiners, out hours);
+                else if (att || def) c = Forecast.BattleByMorale(b, s.Hours, def, joiners, out hours, double.NaN, Forecast.Seer(s, fid));
                 else
                 {
-                    c = Forecast.Battle(b, s.Hours, joiners, Common.GameBattle.UnseenMorale[1], Common.GameBattle.UnseenMorale[1]);
+                    c = Forecast.Battle(b, s.Hours, joiners, Common.GameBattle.UnseenMorale[1], Common.GameBattle.UnseenMorale[1], double.NaN, Common.Massing.None, Forecast.Seer(s, fid));
                     hours = double.IsNaN(c.EndsAt) ? "not within " + Common.GameBattle.HorizonWords(c.Horizon) : "about " + Forecast.HoursText(c.EndsAt - s.Hours);
                 }
                 sb.Append(c.Measured ? "At the rates measured over its " + Forecast.HoursText(c.MeasuredHours) + " so far, the attackers lose about " : "At the game's rates now the attackers lose about ")
@@ -937,13 +942,15 @@ namespace BannerlordAgents
         /// <summary>The order of the IN VIEW list: enemy armies, enemy lords, bandits, then allies and neutrals.</summary>
         private static int SeenRank(ViewParty x) => x.Relation != "enemy" ? 3 : x.Kind == "bandit" ? 2 : x.ArmyMen > 0 ? 0 : 1;
 
-        public static ViewParty Party(Snapshot s, PartyRow r, Sighting seen, string relation, List<SettlementRow> own)
+        public static ViewParty Party(Snapshot s, PartyRow r, Sighting seen, string relation, List<SettlementRow> own, string viewer = null)
         {
             var vp = new ViewParty
             {
                 Id = r.Id, Lord = r.Leader, Name = r.Name ?? r.Id, Faction = r.Faction, FactionName = FactionName(s, r.Faction), Relation = relation,
                 Kind = r.Kind, Men = r.Men, ArmyMen = r.ArmyMen, ArmyParties = r.ArmyParties, Strength = r.ArmyStrength > 0 ? r.ArmyStrength : r.Strength,
                 Spread = r.ArmyStrength > 0 ? r.ArmySpread : r.Spread,
+                // module 0.27.4: its own lords' perks as they are (a realm's own party), another's as the viewing realm's typical lord's
+                Traits = Forecast.Seen(s, relation == "own" ? r.Faction : viewer, r),
                 X = r.X, Y = r.Y, Doing = Doing(s, r), SeenBy = seen?.By, SeenHours = s.Hours
             };
             vp.Toward = Toward(r);
@@ -1033,6 +1040,25 @@ namespace BannerlordAgents
             return parts.Count > 0 ? string.Join("; ", parts) : null;
         }
 
+        /// <summary>
+        /// A holding's defenders' traits as a realm sees them (module 0.27.4): the garrison and the militia (no perks), and the lords inside (those the realm sees, or with
+        /// allies given, those of the holding's realm and its allies).
+        /// </summary>
+        private static List<float[]> DefenceTraitsOf(Snapshot s, string realm, SettlementRow h, Dictionary<string, Sighting> sees, HashSet<string> allies = null)
+        {
+            var list = new List<float[]>();
+            if (h.GarrisonTraits != null) list.Add(Forecast.Seen(s, realm, h.Faction, h.GarrisonTraits));
+            if (h.MilitiaTraits != null) list.Add(Forecast.Seen(s, realm, h.Faction, h.MilitiaTraits));
+            foreach (PartyRow r in s.Parties)
+            {
+                if (r.Kind != "lord" || r.Attached || r.InSettlement != h.Id) continue;
+                if (allies != null ? !(r.Faction == h.Faction || allies.Contains(r.Faction ?? "")) : sees == null || !sees.ContainsKey(r.Id)) continue;
+                List<float[]> f = Forecast.Seen(s, realm, r);
+                if (f != null) list.AddRange(f);
+            }
+            return list.Count > 0 ? list : null;
+        }
+
         /// <summary>A holding's garrison and militia as forces with their spreads (module 0.27.3), for its defenders' spread.</summary>
         private static List<(float[], double, double)> DefenceParts(SettlementRow h) => new List<(float[], double, double)>
         {
@@ -1065,6 +1091,7 @@ namespace BannerlordAgents
                 vh.LordsInside = inside;
                 vh.Defence = h.GarrisonStrength + h.MilitiaStrength + inside;
                 vh.DefenceSpread = Common.TroopSpread.Combine(parts);
+                vh.DefenceTraits = DefenceTraitsOf(s, h.Faction, h, null, allies);
                 vh.HoldsUpTo = (float)(vh.Defence * Tools.World.WallFactor(h));
             }
             return vh;

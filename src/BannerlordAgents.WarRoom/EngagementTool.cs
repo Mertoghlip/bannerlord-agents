@@ -54,6 +54,8 @@ namespace BannerlordAgents.WarRoom
             public bool Marching;
             /// <summary>Its men by troop power (war room 0.23.3, the view's "spread").</summary>
             public float[] Spread;
+            /// <summary>Its parties' traits for the commanders' perks (war room 0.23.4, the view's "traits").</summary>
+            public List<float[]> Traits;
         }
 
         public string Engagement(JsonObject args)
@@ -91,7 +93,7 @@ namespace BannerlordAgents.WarRoom
                 {
                     Id = Str(o["lord"]) ?? k.Id, Name = k.Name, Hours = h, Way = r.Length,
                     Men = I(o["army_men"]) > 0 ? I(o["army_men"]) : I(o["men"]), Strength = F(o["army_strength"]) > 0 ? F(o["army_strength"]) : F(o["strength"]),
-                    Morale = o["morale"] is JsonValue ? F(o["morale"]) : -1, Tactics = F(o["tactics"]), Spread = Sp(o["spread"])
+                    Morale = o["morale"] is JsonValue ? F(o["morale"]) : -1, Tactics = F(o["tactics"]), Spread = Sp(o["spread"]), Traits = Tr(o["traits"])
                 });
             }
             if (ours.Count == 0) return string.Join("\n", lines.Prepend("Name at least one of your lords or armies in ours."));
@@ -117,7 +119,7 @@ namespace BannerlordAgents.WarRoom
                 if (double.IsNaN(h)) continue;
                 string to = Str(o["toward"]);
                 theirs.Add(new Marcher { Id = Str(o["lord"]) ?? k.Id, Name = k.Name, Hours = h, Way = r.Length, Men = I(o["army_men"]) > 0 ? I(o["army_men"]) : I(o["men"]), Strength = F(o["strength"]),
-                                         Marching = to != null && (Eq(to, q.Id) || Eq(to, qLord) || Eq(to, qTo)), Spread = Sp(o["spread"]) });
+                                         Marching = to != null && (Eq(to, q.Id) || Eq(to, qLord) || Eq(to, qTo)), Spread = Sp(o["spread"]), Traits = Tr(o["traits"]) });
             }
             theirs = theirs.OrderBy(x => x.Hours).ToList();
 
@@ -125,7 +127,7 @@ namespace BannerlordAgents.WarRoom
             List<Marcher> first = ours.Where(x => x.Hours <= begins + 0.5).ToList();
             BattleSide mine = SideOf(first, true);
             double targetMen = I(qo["army_men"]) > 0 ? I(qo["army_men"]) : I(qo["men"]);
-            var target = new Marcher { Men = targetMen, Strength = F(qo["strength"]), Spread = Sp(qo["spread"]) };
+            var target = new Marcher { Men = targetMen, Strength = F(qo["strength"]), Spread = Sp(qo["spread"]), Traits = Tr(qo["traits"]) };
             List<float> tac = own.Select(o => F(o["tactics"])).Where(x => x > 0).OrderBy(x => x).ToList();
             BattleSide enemy = SideOf(new List<Marcher> { target }, false, tac.Count == 0 ? 1f : 1f + 0.001f * (float)tac[tac.Count / 2]);
             // war room 0.23.1 (Nov 30): every way it could go. Your lords join as each arrives in every way; theirs: those seen marching to the target or to where it heads,
@@ -175,12 +177,12 @@ namespace BannerlordAgents.WarRoom
             Marcher lead = fs.OrderByDescending(f => f.Men).FirstOrDefault();
             // war room 0.20.10: the enemy's leader is taken to be as skilled as the realm's own lords (the median of their Tactics), not led by nobody
             return new BattleSide { Men = men, Power = men > 0 ? (float)(str / men) : 1f, Advantage = known ? 1f + (lead != null ? 0.001f * lead.Tactics : 0f) : unseenEdge, Morale = (float)morale,
-                                    Spread = TroopSpread.Combine(fs.Select(f => (f.Spread, f.Men, f.Strength))) };
+                                    Spread = TroopSpread.Combine(fs.Select(f => (f.Spread, f.Men, f.Strength))), Forces = ForceTraits.Join(fs.Select(f => (f.Traits, f.Men))) };
         }
 
         /// <summary>A marcher joining the fight: on your side (the attackers) or theirs, at the hour after its start it gets there.</summary>
         private static BattleJoiner Joiner(Marcher x, bool ours, double begins) =>
-            new BattleJoiner { Attackers = ours, Men = x.Men, At = Math.Max(0, x.Hours - begins), Power = x.Men > 0 ? (float)(x.Strength / x.Men) : 0, Spread = x.Spread };
+            new BattleJoiner { Attackers = ours, Men = x.Men, At = Math.Max(0, x.Hours - begins), Power = x.Men > 0 ? (float)(x.Strength / x.Men) : 0, Spread = x.Spread, Forces = x.Traits };
 
         /// <summary>The men your side brings to a fight that ends after so many hours: the first ones, and those who get there before it ends.</summary>
         private static double Brought(List<Marcher> first, List<Marcher> ours, double begins, double ends) =>

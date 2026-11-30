@@ -143,6 +143,8 @@ namespace BannerlordAgents
                 r.Id, Lord = r.Leader, Name = r.Name ?? r.Id, r.X, r.Y, r.Men, r.ArmyMen, Strength = r.ArmyStrength > 0 ? r.ArmyStrength : r.Strength,
                 // module 0.27.3: its men by troop power, beside its strength (the army's for an army's leader)
                 Spread = r.ArmyStrength > 0 ? r.ArmySpread : r.Spread,
+                // module 0.27.4: its parties' traits, its lords' perks as they are
+                Traits = Forecast.Seen(s, fid, r),
                 Pace = r.Speed, r.FinalSpeed, March = MarchOf(s, r), Doing = Views.Doing(s, r), r.InSettlement, r.Route, r.Tx, r.Ty,
                 // for the "battle odds" question (0.7.4): its morale and its leader's Tactics, and an army's whole strength
                 r.Morale, r.Tactics, r.ArmyStrength, r.Wounded,
@@ -187,15 +189,15 @@ namespace BannerlordAgents
                 BattleSideRow us = att ? b.Attackers : b.Defenders, them = att ? b.Defenders : b.Attackers;
                 string place = b.Settlement != null && s.SettlementById.TryGetValue(b.Settlement, out SettlementRow h) ? h.Name : null;
                 Forecast.BattleClock c = null;
-                try { c = Forecast.Measured(b, s.Hours, att); }
+                try { c = Forecast.Measured(b, s.Hours, att, null, double.NaN, Forecast.Seer(s, fid)); }
                 catch (Exception e) { Diag.Swallowed("measuring a battle for the view", e); }
                 bool youWin = c?.Winner != null && (c.Winner == "attackers") == att;
                 list.Add(new
                 {
                     b.Key, b.Kind, Place = b.Settlement, PlaceName = place, b.Town, b.X, b.Y, Started = Math.Round(b.StartHours, 2), HoursIn = Math.Round(s.Hours - b.StartHours, 1),
                     Ours = att ? "attackers" : "defenders", WallsWorth = b.SettlementAdvantage,
-                    Us = new { us.Healthy, us.Wounded, us.Casualties, us.Power, us.Spread, us.Advantage, us.Morale, LedBy = us.SettlementLed ? place ?? "the holding" : NameOf(us.Leader), us.SettlementLed, us.Parties },
-                    Them = new { them.Healthy, them.Casualties, them.Power, them.Spread, them.Advantage, LedBy = them.SettlementLed ? place ?? "the holding" : NameOf(them.Leader), them.SettlementLed, them.Parties },
+                    Us = new { us.Healthy, us.Wounded, us.Casualties, us.Power, us.Spread, Traits = Forecast.Seen(s, fid, us.Forces), us.Advantage, us.Morale, LedBy = us.SettlementLed ? place ?? "the holding" : NameOf(us.Leader), us.SettlementLed, us.Parties },
+                    Them = new { them.Healthy, them.Casualties, them.Power, them.Spread, Traits = Forecast.Seen(s, fid, them.Forces), them.Advantage, LedBy = them.SettlementLed ? place ?? "the holding" : NameOf(them.Leader), them.SettlementLed, them.Parties },
                     Measured = c == null || !c.Measured ? null : new
                     {
                         Hours = Math.Round(c.MeasuredHours, 1), HitUs = Math.Round(att ? c.HitAttackers : c.HitDefenders, 3), HitThem = Math.Round(att ? c.HitDefenders : c.HitAttackers, 3),

@@ -1455,8 +1455,9 @@ namespace BannerlordAgents.Tools
         /// <summary>The battle clock's hours left, at most cap (also when it would not end within its five days); own: whose morale the realm sees (null: neither side's).</summary>
         private static double Clock(BattleRow b, World w, bool? own, List<Tuple<bool, int, double>> joiners, double cap)
         {
-            Forecast.BattleClock c = Forecast.Measured(b, w.Hours, own, joiners) ?? Forecast.Battle(b, w.Hours, joiners, Common.GameBattle.UnseenMorale[1], Common.GameBattle.UnseenMorale[1], double.NaN,
-                                                                                           own == true ? Common.Massing.Defenders : own == false ? Common.Massing.Attackers : Common.Massing.None);
+            Forecast.BattleClock c = Forecast.Measured(b, w.Hours, own, joiners, double.NaN, w.Seer())
+                                     ?? Forecast.Battle(b, w.Hours, joiners, Common.GameBattle.UnseenMorale[1], Common.GameBattle.UnseenMorale[1], double.NaN,
+                                                        own == true ? Common.Massing.Defenders : own == false ? Common.Massing.Attackers : Common.Massing.None, w.Seer());
             return double.IsNaN(c.EndsAt) ? cap : Math.Min(cap, c.EndsAt - w.Hours);
         }
 

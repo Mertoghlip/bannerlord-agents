@@ -746,7 +746,7 @@ namespace BannerlordAgents
                 if (!s.PartyById.TryGetValue(kv.Key, out PartyRow r)) continue;
                 if (r.Kind != "lord" || r.Attached || !hostile.Contains(r.Faction ?? "")) continue;
                 if (r.ArmyMen == 0 && r.Men < SmallestLordParty) continue;
-                ViewParty vp = Views.Party(s, r, kv.Value, "enemy", own);
+                ViewParty vp = Views.Party(s, r, kv.Value, "enemy", own, fid);
                 if (!Close(s, fid, r, vp, own, ownIds))
                 {
                     // logged where the old rule would have poked: newly in view, after 12 hours out of sight
@@ -784,7 +784,7 @@ namespace BannerlordAgents
             {
                 if (!s.PartyById.TryGetValue(kv.Key, out PartyRow r) || r.Attached || r.Faction == fid) continue;
                 if (r.Kind != "lord" && r.Kind != "bandit") continue;
-                m.LastSeen[r.Id] = Views.Party(s, r, kv.Value, hostile.Contains(r.Faction ?? "") ? "enemy" : "neutral", null);
+                m.LastSeen[r.Id] = Views.Party(s, r, kv.Value, hostile.Contains(r.Faction ?? "") ? "enemy" : "neutral", null, fid);
             }
             foreach (string id in m.LastSeen.Where(x => s.Hours - x.Value.SeenHours > ForgetHours).Select(x => x.Key).ToList())
                 m.LastSeen.Remove(id);

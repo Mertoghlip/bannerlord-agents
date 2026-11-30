@@ -117,6 +117,7 @@ namespace SmokeTest
             Brain.Reset("smoketest-pace-done", double.NaN, new List<AgentConfig>(), null);
             Forecast0270Tests();
             Spread0273Tests();
+            Perks0274Tests();
         }
     }
 }
