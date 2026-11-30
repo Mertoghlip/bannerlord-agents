@@ -269,7 +269,7 @@ namespace BannerlordAgents
                 case Bar.Wage:
                     key = "wage cap";
                     return "volunteers are within reach, but his wages are at their cap: " + p.TotalWage + " a day of the " + p.PaymentLimit
-                           + " his clan lets him pay (the game sets that cap each day from the gold of his clan's leader)" + ranks;
+                           + (Wages.Has(p) ? " he may pay (the cap you set)" : " his clan lets him pay (the game sets that cap each day from the gold of his clan's leader)") + ranks;
                 case Bar.Gold:
                     key = "no gold";
                     return "volunteers are within reach, but he has too little gold: " + (leader?.Gold ?? 0) + ", and the game keeps a lord from recruiting below "

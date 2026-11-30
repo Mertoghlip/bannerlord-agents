@@ -258,7 +258,8 @@ namespace BannerlordAgents
         // a clan's gold change a day, by the game's own reckoning (the clan screen's number), worked out at its daily tick
         private static readonly Dictionary<Clan, int> Daily = new Dictionary<Clan, int>();
 
-        /// <summary>The game's daily tick for a clan (after the game's own, which runs first): its day's forecast, and our wage caps put back.</summary>
+        /// <summary>The game's daily tick for a clan (BEFORE the game's own: the game calls an event's listeners newest first): its day's forecast, the ruling clan's
+        /// upkeep, and our wage caps put back (WageCapPatch puts them back again right after the game's evaluation).</summary>
         public static void OnDailyClan(Clan clan)
         {
             if (clan == null || clan.IsEliminated || !Bridge.IsSeat(clan.Kingdom)) return;
@@ -289,8 +290,9 @@ namespace BannerlordAgents
 
     /// <summary>
     /// The agent's wage caps (the wages order, 0.9.4): the most a lord's party may pay in wages a day, which decides whether he
-    /// may recruit. The game sets every computer clan's caps once a day, so ours are put back right after (OnDailyClan) and
-    /// checked every hour. A party's cap is saved with the game, so around every save the game's own cap is handed back and
+    /// may recruit. The game sets every computer clan's caps once a day (ClanVariablesCampaignBehavior.MakeClanFinancialEvaluation),
+    /// so ours are put back the moment it has run (WageCapPatch, since 0.27.5; until then by our daily clan listener, which the game
+    /// calls before its own, so the game's cap held until the next hour) and checked every hour. A party's cap is saved with the game, so around every save the game's own cap is handed back and
     /// ours taken again after ("nothing in the save"). Cleared at every load, like every order. Game's thread only.
     /// </summary>
     internal static class Wages
@@ -397,6 +399,21 @@ namespace BannerlordAgents
                 try { if (kv.Key != null && kv.Key.IsActive) kv.Key.SetWagePaymentLimit(kv.Value.Value); }
                 catch (Exception e) { Diag.Error("taking a wage cap back after a save", e); }
             }
+        }
+    }
+
+    /// <summary>
+    /// Module 0.27.5 (Nov 30, run 20261130-0840-C2: a lord's recruit order ended "at their cap" every day at his clan's daily turn, though the agent had
+    /// raised his cap): a postfix on the game's daily evaluation of a clan (ClanVariablesCampaignBehavior.MakeClanFinancialEvaluation, which sets each of
+    /// its parties' wage caps from the leader's gold) puts the agent's caps for that clan back at once. Also runs after the ruling clan's upkeep, which
+    /// calls the same evaluation by name. Game thread.
+    /// </summary>
+    internal static class WageCapPatch
+    {
+        private static void Postfix(Clan clan)
+        {
+            try { if (clan != null && Bridge.Running && Wages.Count > 0) Wages.OnDailyClan(clan); }
+            catch (Exception e) { Diag.Swallowed("putting the agent's wage caps back after the game's daily setting", e); }
         }
     }
 

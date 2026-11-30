@@ -31,6 +31,7 @@ namespace SmokeTest
             if (args.Length > 0 && args[0] == "--spin") return Spin();
             if (args.Length > 1 && args[0] == "--library") return ExportLibrary(args[1]);
             if (args.Length > 0 && args[0] == "--perf") return Perf(args);
+            if (args.Length > 1 && args[0] == "--lookups") return LookupsTime(args);
             if (args.Length > 2 && args[0] == "--waysdump") return WaysDump(args);
             if (args.Length > 0 && args[0] == "--coverage") return Coverage(args);
             if (args.Length > 1 && args[0] == "--wake-check") return WakeCheck(args);

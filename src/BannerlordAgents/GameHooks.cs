@@ -48,6 +48,8 @@ namespace BannerlordAgents
         public static bool WitnessInstalled, ReasonsInstalled, KeepHeldInstalled, StormInstalled, PacEntryInstalled, SallyInstalled;
         /// <summary>The money hooks (0.9.4, Purse): our loot-only sale for held lords, the game's prisoner sale measured, a won battle's takings.</summary>
         public static bool LootSaleInstalled, PrisonerSaleInstalled, TakingsInstalled;
+        /// <summary>The agent's wage caps put back the moment the game's daily evaluation has set a clan's caps (0.27.5, WageCapPatch).</summary>
+        public static bool WageCapInstalled;
         /// <summary>
         /// The siege drill (0.20.0): in front of the game's choice of each siege side's next engine step (DefaultSiegeStrategyActionModel.GetLogicalActionForStrategy,
         /// asked every frame for both sides of every siege), patched where it is declared (another model's class that only inherits it cannot be patched).
@@ -298,10 +300,21 @@ namespace BannerlordAgents
                     TakingsInstalled = Ours(results);
                     Parts["takings"] = "battle takings " + (TakingsInstalled ? "attached" : "did not attach") + Others(results);
                 }
+                // 0.27.5: the game calls an event's listeners newest first, so our daily clan step ran BEFORE the game's evaluation that sets the clan's wage caps,
+                // and the agent's caps stayed at the game's until our next hourly look (recruit orders checked in that gap ended "at their cap"). A postfix on the
+                // evaluation puts them back the moment it has run, whatever order the listeners are in.
+                MethodInfo evaluation = typeof(TaleWorlds.CampaignSystem.CampaignBehaviors.ClanVariablesCampaignBehavior).GetMethod("MakeClanFinancialEvaluation", any, null, new[] { typeof(Clan) }, null);
+                if (evaluation == null) Parts["wage caps"] = "wage caps: the game's daily evaluation was not found, so the agent's caps go back on only at the next hourly look";
+                else
+                {
+                    h.Patch(evaluation, postfix: new HarmonyLib.HarmonyMethod(typeof(WageCapPatch).GetMethod("Postfix", BindingFlags.Static | BindingFlags.NonPublic)));
+                    WageCapInstalled = Ours(evaluation);
+                    Parts["wage caps"] = "the agent's wage caps put back after the game's daily setting " + (WageCapInstalled ? "attached" : "did not attach") + Others(evaluation);
+                }
             }
             Log.Line("game hooks: " + Status);
             Diag.Event("hooks", "attached", new { witness = WitnessInstalled, reasons = ReasonsInstalled, keep_held = KeepHeldInstalled, pac_entry = PacEntryInstalled, storm_rule = StormInstalled, sally_rule = SallyInstalled,
-                                                 loot_only = LootSaleInstalled, prisoner_sales = PrisonerSaleInstalled, takings = TakingsInstalled, status = Status });
+                                                 loot_only = LootSaleInstalled, prisoner_sales = PrisonerSaleInstalled, takings = TakingsInstalled, wage_caps = WageCapInstalled, status = Status });
         }
 
         /// <summary>The siege food rule (0.19.5): a prefix on the town's day (Town.DailyTick, internal).</summary>

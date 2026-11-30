@@ -419,7 +419,8 @@ namespace BannerlordAgents
             if (Bridge.Running && Settings.Bridge) Guard("recruitment check", () => Recruitment.Daily());
         }
 
-        /// <summary>Every clan's day (after the game's own daily tick for it, which sets its wage caps): a watched realm's clan's forecast, and our caps put back. Many a day, so no Guard.</summary>
+        /// <summary>Every clan's day (called BEFORE the game's own daily tick for it, which sets its wage caps: the game calls listeners newest first; WageCapPatch puts
+        /// our caps back after that): a watched realm's clan's forecast, and our caps put back. Many a day, so no Guard.</summary>
         private void OnDailyClan(Clan clan)
         {
             if (!Bridge.Running) return;
