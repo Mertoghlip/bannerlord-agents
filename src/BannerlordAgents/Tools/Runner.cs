@@ -747,7 +747,8 @@ namespace BannerlordAgents.Tools
                     rule.Hold = true;
                     rule.HoldWhy = c == null ? "the storm guard holds it (its last weighing found a relief that could turn it; it is weighed again within 2 hours)"
                                  : "enemy strength " + Math.Round(c.ReliefStrength) + " (" + c.ReliefCount + (c.ReliefCount == 1 ? " lord or army" : " lords and armies") + ") could reach the camp within the "
-                                   + Math.Round(c.Hours) + " hours a storm would last, and would " + (c.Won ? "leave the besiegers " + Math.Round(c.LeftShare * 100) + "% of their men" : "turn it");
+                                   + Math.Round(c.Hours) + " hours a storm would last if nobody came, and, " + (c.Massed ? "holding back and striking together once the last of them is there" : "joining one by one as each arrives")
+                                   + " (the worse of the two), would " + (c.Won ? "leave the besiegers " + Math.Round(c.LeftShare * 100) + "% of their men" : "turn it");
                 }
             }
             return rule;
@@ -1442,7 +1443,8 @@ namespace BannerlordAgents.Tools
         /// <summary>The battle clock's hours left, at most cap (also when it would not end within its five days); own: whose morale the realm sees (null: neither side's).</summary>
         private static double Clock(BattleRow b, World w, bool? own, List<Tuple<bool, int, double>> joiners, double cap)
         {
-            Forecast.BattleClock c = Forecast.Measured(b, w.Hours, own, joiners) ?? Forecast.Battle(b, w.Hours, joiners, Common.GameBattle.UnseenMorale[1], Common.GameBattle.UnseenMorale[1]);
+            Forecast.BattleClock c = Forecast.Measured(b, w.Hours, own, joiners) ?? Forecast.Battle(b, w.Hours, joiners, Common.GameBattle.UnseenMorale[1], Common.GameBattle.UnseenMorale[1], double.NaN,
+                                                                                           own == true ? Common.Massing.Defenders : own == false ? Common.Massing.Attackers : Common.Massing.None);
             return double.IsNaN(c.EndsAt) ? cap : Math.Min(cap, c.EndsAt - w.Hours);
         }
 
@@ -2503,7 +2505,17 @@ namespace BannerlordAgents.Tools
                     double hours = BattleHours(e0, o0);
                     double oMid = OursBy(first + hours / 2), oEnd = OursBy(first + hours);
                     double mid = With(_w.ReliefWithin(camp.Id, first + hours / 2, near), oMid), end = With(_w.ReliefWithin(camp.Id, first + hours, near), oEnd);
-                    return new Fight { Reach = first, Hours = hours, Mid = mid, End = end, Ours = oMid, Odds = Math.Max(mid / Math.Max(1, oMid), end / Math.Max(1, oEnd)) };
+                    double odds = Math.Max(mid / Math.Max(1, oMid), end / Math.Max(1, oEnd));
+                    // module 0.27.0 (Nov 30, run 20261129-1125-C2 at Caras Laerolin: 41 Dol Guldur lords gathered about 5 from the walls and struck together): the
+                    // worse of two ways the relief may come, the battle the first of them would bring (above), or all of it holding back and striking together once
+                    // the last of those within relief_radius or heading for it is there, against our side by then
+                    double lastIn = coming.Where(c => !double.IsNaN(c.Eta) && !double.IsInfinity(c.Eta)).Select(c => c.Eta).DefaultIfEmpty(double.NaN).Max();
+                    if (!double.IsNaN(lastIn) && lastIn > first + hours)
+                    {
+                        double oAll = OursBy(lastIn + 0.01), all = With(_w.ReliefWithin(camp.Id, lastIn + 0.01, near), oAll);
+                        if (all / Math.Max(1, oAll) > odds) { odds = all / Math.Max(1, oAll); mid = end = all; oMid = oAll; }
+                    }
+                    return new Fight { Reach = first, Hours = hours, Mid = mid, End = end, Ours = oMid, Odds = odds };
                 }
                 PartyRow f = _w.Party(foe);
                 if (f == null && !(_w.KnownStrength(foe) > 0)) return null;

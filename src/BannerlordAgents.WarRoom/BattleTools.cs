@@ -293,7 +293,8 @@ namespace BannerlordAgents.WarRoom
                 List<BattleJoiner> sj = Joiners(view, atQ, now, false, counted, out List<string> sjNames);
                 foreach (BattleJoiner j in sj) j.Attackers = !j.Attackers;
                 // war room 0.20.10: a battle outside the walls (the game's SiegeOutside): no retreat for either side, unlike the open field
-                BattleOutcome[] sruns = GameBattle.ByUnseenMorale("siege_outside", false, 1f, us, camp, false, sj);
+                // war room 0.23.0 (Nov 30): the camp's joiners the worse of two ways (each as he arrives, or all together once the last is there)
+                BattleOutcome[] sruns = GameBattle.ByUnseenMorale("siege_outside", false, 1f, us, camp, false, sj, double.NaN, Massing.Defenders);
                 BattleOutcome so = sruns[1];
                 GameBattle.StrikesPerRound(false, false, 1f, us.Men, camp.Men, out double ssA, out double ssD);
                 (double usTot, double campTot, List<string> sLate) = Totals(us.Men, camp.Men, sj, sjNames, so);
@@ -304,14 +305,16 @@ namespace BannerlordAgents.WarRoom
                 // war room 0.22.0 (item 28): the siege's own clock, as the place's page shows it
                 string sclock = SiegeClockOf(atQ);
                 if (sclock != null) lines.Add("- The siege's own clock, as your place's page shows it: " + sclock + ". A strike must land before the camp storms; once it storms, each lord who comes joins the defenders as he arrives.");
-                if (sjNames.Count > 0) lines.Add("- Also marching there, joining as they arrive: " + string.Join(", ", sjNames) + ".");
+                if (sjNames.Count > 0) lines.Add("- Also marching there: " + string.Join(", ", sjNames) + ". They may join one by one as each arrives, or hold back and strike together once the last of them is there: the run ahead takes the worse of the two for you.");
                 lines.Add("- In the open: two rounds an hour, each side's blows growing with its own men: yours " + ssA + " a round, the camp's " + ssD + ". At first you lose about "
                           + Words.N(so.AttackerLossPerHour) + " men an hour, the camp about " + Words.N(so.DefenderLossPerHour) + ".");
                 lines.Add("- Led by " + first.Name + ", the first of yours to reach the camp (a side's leader is the party that begins its battle; his Tactics give your side its edge). The camp's leader is taken to be as skilled as your lords.");
                 lines.Add("- Run ahead: " + Outcome(so, sruns, "you", "the besiegers", "your", "the besiegers'", usTot, campTot) + ". Nobody can leave a battle once in it, and in a battle outside the walls neither side can retreat: it ends when one side is down or breaks.");
+                string sMassed = GameBattle.MassedText(so, x => Outcome(x, new[] { x, x, x }, "you", "the besiegers", "your", "the besiegers'", usTot, campTot));
+                if (sMassed != null) lines.Add("- This is " + sMassed + ".");
                 if (sLate.Count > 0) lines.Add("- Arriving after it ends, so not in these numbers: " + string.Join("; ", sLate) + ".");
                 if (Impossible(so, usTot, campTot)) lines.Add("- (These numbers do not add up: a side loses more men than it had in the fight, or keeps more than came. Do not rely on this forecast.)");
-                string sEdge = EdgeLine(theirRealm, now, hit => LossShare("siege_outside", false, 1f, us, Hit(camp, hit), false, sj, true, usTot));
+                string sEdge = EdgeLine(theirRealm, now, hit => LossShare("siege_outside", false, 1f, us, Hit(camp, hit), false, sj, true, usTot, Massing.Defenders));
                 if (sEdge != null) lines.Add(sEdge);
                 if (so.Winner == "attackers") lines.Add(TakingsLine(view, camp.Men - so.DefendersLeft));
                 lines.Add("- This reckons your lords already gathered and striking together while the camp is not storming. Once the camp storms the place, a strike together cannot happen: "
@@ -367,15 +370,20 @@ namespace BannerlordAgents.WarRoom
                 // war room 0.22.2 (Nov 27, Dale): storming an enemy holding, every enemy lord and army who could reach it before the storm ends joins its defenders as he
                 // arrives, seen marching there or not (DefendingComers), as the storm guard counts them
                 (float X, float Y) gate = PlaceGate(view, atQ, place);
+                // war room 0.23.0 (Nov 30): those who could come before the storm would end if they did not, up to 30 days (a storm with the walls up runs long;
+                // Caras Laerolin's ran 194 hours), no longer only those within 5
+                double stormAlone = GameBattle.Run("siege", town, worth, Copy(besiegers), Copy(walls), js).Hours;
+                double comersCap = double.IsNaN(stormAlone) ? GameBattle.StormHorizon : Math.Max(24 * 5, stormAlone);
                 if (weStorm)
-                    foreach (Comer c in DefendingComers(view, atQ, gate.X, gate.Y, now, counted))
+                    foreach (Comer c in DefendingComers(view, atQ, gate.X, gate.Y, now, counted, comersCap))
                     {
                         js.Add(new BattleJoiner { Attackers = false, Men = c.Men, At = c.At, Power = c.Men > 0 ? (float)(c.Strength / c.Men) : 0 });
                         jsNames.Add(c.Name + " [" + (c.Lord ?? c.Id) + "] (" + Words.N(c.Men) + " men, " + (c.Marching ? "seen marching to it" : "near it") + ", in about " + Words.N(Math.Max(1, Math.Round(c.At))) + " hours)");
                     }
                 // war room 0.20.10: lords who come to relieve it fight under the place: their own captain's bonus does not count, and they bring their own morale
                 foreach ((Force f, double at, bool _) in outside) { js.Add(new BattleJoiner { Attackers = false, Men = f.Men, At = at, Power = f.Men > 0 ? (float)(f.UnderPlace / f.Men) : 0, Morale = f.Morale }); jsNames.Add(f.Name + " [" + f.Id + "] (in about " + Words.N(Math.Max(1, Math.Round(at))) + " hours)"); }
-                BattleOutcome[] runs = GameBattle.ByUnseenMorale("siege", town, worth, besiegers, walls, !weStorm, js);
+                Massing stormMass = weStorm ? Massing.Defenders : Massing.Attackers;
+                BattleOutcome[] runs = GameBattle.ByUnseenMorale("siege", town, worth, besiegers, walls, !weStorm, js, double.NaN, stormMass);
                 BattleOutcome o = runs[1];
                 (double aTot, double dTot, List<string> late) = Totals(besiegers.Men, walls.Men, js, jsNames, o);
                 double prep = 24.0 * 48 / Math.Sqrt(Math.Max(1, besiegers.Men)), ram = 24.0 * 12 / Math.Sqrt(Math.Max(1, besiegers.Men));
@@ -401,18 +409,20 @@ namespace BannerlordAgents.WarRoom
                               + "where the walls no longer count for anyone, the garrison included, and both sides strike two rounds an hour by the field rule.");
                 var marching = jsNames.Take(jsNames.Count - outside.Count).ToList();
                 if (marching.Count > 0)
-                    lines.Add(weStorm ? "- Enemy lords and armies who could reach it before the storm ends, joining the defenders as each arrives (a realm's lords go to defend a besieged holding of theirs and join any battle at it, seen marching there or not; your realm's lords and allies marching there join you): "
-                                        + string.Join(", ", marching) + "."
-                                      : "- Also marching there, joining their side as they arrive: " + string.Join(", ", marching) + ".");
+                    lines.Add(weStorm ? "- Enemy lords and armies who could reach it before the storm would end if nobody came (a realm's lords go to defend a besieged holding of theirs, seen marching there or not; your realm's lords and allies marching there join you): "
+                                        + string.Join(", ", marching) + ". They may join the defenders one by one as each arrives, or hold back nearby and strike together once the last of them is there: the run ahead takes the worse of the two for you."
+                                      : "- Also marching there: " + string.Join(", ", marching) + ". Their side's may join one by one as each arrives, or hold back and strike together once the last of them is there: the run ahead takes the worse of the two for you.");
                 if (!weStorm && (inside.Count > 0 || outside.Count > 0))
                     lines.Add("- The place leads its defenders, before and after a relief joins: your lords inside and those who come fight under it, with no leader's edge (their side's advantage is 1) and none of their own captain's bonus. The besiegers' leader is taken to be as skilled as your lords.");
                 lines.Add("- Run ahead: " + Outcome(o, runs, "the besiegers", "the defenders", "the besiegers'", "the defenders'", aTot, dTot) + ". Nobody can leave a battle once in it.");
+                string massed = GameBattle.MassedText(o, x => Outcome(x, new[] { x, x, x }, "the besiegers", "the defenders", "the besiegers'", "the defenders'", aTot, dTot));
+                if (massed != null) lines.Add("- This is " + massed + (o.Massed ? ". While they hold back the storm goes on with the walls up, wearing the besiegers down." : "."));
                 if (late.Count > 0) lines.Add("- Arriving after it ends, so not in these numbers: " + string.Join("; ", late) + ".");
                 if (Impossible(o, aTot, dTot)) lines.Add("- (These numbers do not add up: a side loses more men than it had in the fight, or keeps more than came. Do not rely on this forecast.)");
                 // war room 0.22.0 (item 9): the enemy realm's measured edge, once the realm has fought it enough
                 string edgeRealm = weStorm ? Str(place["faction_name"]) ?? theirRealm : theirRealm;
-                string edge = weStorm ? EdgeLine(edgeRealm, now, hit => LossShare("siege", town, worth, besiegers, Hit(walls, hit), false, js, true, aTot))
-                                      : EdgeLine(edgeRealm, now, hit => LossShare("siege", town, worth, Hit(besiegers, hit), walls, true, js, false, dTot));
+                string edge = weStorm ? EdgeLine(edgeRealm, now, hit => LossShare("siege", town, worth, besiegers, Hit(walls, hit), false, js, true, aTot, stormMass))
+                                      : EdgeLine(edgeRealm, now, hit => LossShare("siege", town, worth, Hit(besiegers, hit), walls, true, js, false, dTot, stormMass));
                 if (edge != null) lines.Add(edge);
                 if (!weStorm && theirs.Count > 0 && ours.Count > 0)
                     lines.Add("- This reckons their storm, with your lords outside arriving one by one. To reckon your lords gathered and striking the camp together, ask again with how = strike.");
@@ -447,12 +457,12 @@ namespace BannerlordAgents.WarRoom
         private static BattleSide Hit(BattleSide s, double hit) { BattleSide c = Copy(s); c.Hit = hit; return c; }
 
         /// <summary>The share of the realm's men lost in a battle run at the other side's full morale (the headline), the realm's side being the attackers or not.</summary>
-        private static double LossShare(string kind, bool town, float walls, BattleSide att, BattleSide def, bool attackersUnseen, List<BattleJoiner> js, bool weAttack, double ourTotal)
+        private static double LossShare(string kind, bool town, float walls, BattleSide att, BattleSide def, bool attackersUnseen, List<BattleJoiner> js, bool weAttack, double ourTotal, Massing mass = Massing.None)
         {
-            BattleOutcome o = GameBattle.ByUnseenMorale(kind, town, walls, att, def, attackersUnseen, js)[1];
+            BattleOutcome o = GameBattle.ByUnseenMorale(kind, town, walls, att, def, attackersUnseen, js, double.NaN, mass)[1];
             double left = weAttack ? o.AttackersLeft : o.DefendersLeft;
-            double end = double.IsNaN(o.Hours) ? 24 * 5 : o.Hours;
-            double tot = (weAttack ? att.Men : def.Men) + (js ?? new List<BattleJoiner>()).Where(j => j.Attackers == weAttack && j.At <= end).Sum(j => j.Men);
+            double end = double.IsNaN(o.Hours) ? o.Horizon : o.Hours;
+            double tot = (weAttack ? att.Men : def.Men) + (js ?? new List<BattleJoiner>()).Where(j => j.Attackers == weAttack && o.JoinedAt(j) <= end).Sum(j => j.Men);
             return tot > 0 ? Math.Max(0, Math.Min(1, (tot - left) / tot)) : double.NaN;
         }
 
@@ -462,13 +472,13 @@ namespace BannerlordAgents.WarRoom
         /// </summary>
         private static (double aTot, double dTot, List<string> late) Totals(double aMen, double dMen, List<BattleJoiner> js, List<string> names, BattleOutcome o)
         {
-            double end = double.IsNaN(o.Hours) ? 24 * 5 : o.Hours;
+            double end = double.IsNaN(o.Hours) ? o.Horizon : o.Hours;
             double aTot = aMen, dTot = dMen;
             var late = new List<string>();
             for (int i = 0; i < (js?.Count ?? 0); i++)
             {
                 BattleJoiner j = js[i];
-                if (j.At <= end + 1e-6) { if (j.Attackers) aTot += j.Men; else dTot += j.Men; }
+                if (o.JoinedAt(j) <= end + 1e-6) { if (j.Attackers) aTot += j.Men; else dTot += j.Men; }
                 else late.Add((names != null && i < names.Count ? names[i] : Words.N(j.Men) + " men") + ", due in about " + Words.N(Math.Round(j.At)) + " hours after it begins, arrives after it ends");
             }
             return (aTot, dTot, late);
@@ -549,6 +559,9 @@ namespace BannerlordAgents.WarRoom
             double hitUs = m != null ? F(m["hit_us"]) : 1, hitThem = m != null ? F(m["hit_them"]) : 1;
             if (hitUs > 0) mine.Hit = hitUs;
             if (hitThem > 0) theirs.Hit = hitThem;
+            // war room 0.23.0 (Nov 30, Caras Laerolin: a storm's 113-167% carried into the battle outside the walls the relief would bring): a storm's measure holds only while it is one
+            if (storm && m != null) { mine.HitOutside = 1; theirs.HitOutside = 1; }
+            Massing mass = weAttack ? Massing.Defenders : Massing.Attackers;
             double lag = LagHours?.Invoke() ?? double.NaN;
             var battles = (view["battles"] as JsonArray ?? new JsonArray()).OfType<JsonObject>().ToList();
             var holdings = (view["holdings"] as JsonArray ?? new JsonArray()).OfType<JsonObject>().ToList();
@@ -588,7 +601,15 @@ namespace BannerlordAgents.WarRoom
             // could reach it before it ends, seen marching there or not (DefendingComers); elsewhere, those seen marching to it
             if (theirs.LedByPlace && Str(b["place"]) != null)
             {
-                foreach (Comer c in DefendingComers(view, Str(b["place"]), bx, by, now, counted))
+                // war room 0.23.0: a storm under way, those who could come before it would end as it stands, up to 30 days
+                double cap = 24 * 5;
+                if (storm)
+                {
+                    double alone = GameBattle.Run(kind, b["town"] is JsonValue && b["town"].ToString() == "true", Math.Max(1f, (float)F(b["walls_worth"])),
+                                                  Copy(weAttack ? mine : theirs), Copy(weAttack ? theirs : mine)).Hours;
+                    cap = double.IsNaN(alone) ? GameBattle.StormHorizon : Math.Max(cap, alone);
+                }
+                foreach (Comer c in DefendingComers(view, Str(b["place"]), bx, by, now, counted, cap))
                 {
                     js.Add(new BattleJoiner { Attackers = !weAttack, Men = c.Men, At = c.At, Power = c.Men > 0 ? (float)(c.Strength / c.Men) : 0 });
                     jn.Add(c.Name + " [" + (c.Lord ?? c.Id) + "] (" + (c.Marching ? "seen marching to it" : "near it: a realm's lords come to defend a besieged holding of theirs") + ")");
@@ -626,8 +647,8 @@ namespace BannerlordAgents.WarRoom
             float worth = Math.Max(1f, (float)F(b["walls_worth"]));
             // the battle as it stands, without anyone joining
             BattleOutcome bare = m != null ? GameBattle.Run(kind, town, worth, Copy(att), Copy(def)) : GameBattle.ByUnseenMorale(kind, town, worth, att, def, !weAttack)[1];
-            BattleOutcome[] runs = GameBattle.ByUnseenMorale(kind, town, worth, att, def, !weAttack, js);
-            BattleOutcome o = m != null ? GameBattle.Run(kind, town, worth, Copy(att), Copy(def), js) : runs[1];
+            BattleOutcome[] runs = GameBattle.ByUnseenMorale(kind, town, worth, att, def, !weAttack, js, double.NaN, mass);
+            BattleOutcome o = m != null ? GameBattle.Run(kind, town, worth, Copy(att), Copy(def), js, double.NaN, mass) : runs[1];
             (double aTot, double dTot, List<string> late) = Totals(att.Men, def.Men, js, jn, o);
             string kindWords = kind == "siege" ? "a storm of the walls" : kind == "siege_outside" ? "a battle outside the walls" : kind == "sally" ? "a sally" : kind == "raid" ? "a raid" : "a battle in the open";
             string pid = Str(b["place"]) ?? (place != null ? atQ : null);
@@ -644,14 +665,14 @@ namespace BannerlordAgents.WarRoom
             // as it stands, then who could join and when
             bool bareWin = bare.Winner != null && (bare.Winner == "attackers") == weAttack;
             double firstOurs = js.Take(friendly).Select(j => j.At).DefaultIfEmpty(double.NaN).Min(), firstTheirs = js.Skip(friendly).Select(j => j.At).DefaultIfEmpty(double.NaN).Min();
-            lines.Add("- Without joiners: " + (bare.Winner == null ? "it does not end within 5 days" : bareWin ? "your side wins in about " + Words.N(Math.Max(1, Math.Round(bare.Hours))) + " hours" : "your side falls in about " + Words.N(Math.Max(1, Math.Round(bare.Hours))) + " hours")
+            lines.Add("- Without joiners: " + (bare.Winner == null ? "it does not end within " + GameBattle.HorizonWords(bare.Horizon) : bareWin ? "your side wins in about " + Words.N(Math.Max(1, Math.Round(bare.Hours))) + " hours" : "your side falls in about " + Words.N(Math.Max(1, Math.Round(bare.Hours))) + " hours")
                       + "; " + (double.IsNaN(firstOurs) ? "no lord of yours you named could join it" : "the first lord of yours you named arrives in about " + Words.N(Math.Max(1, Math.Round(firstOurs))) + " hours")
                       + ", " + (double.IsNaN(firstTheirs) ? "and no enemy your realm sees is marching to it." : "the first enemy joiner in about " + Words.N(Math.Max(1, Math.Round(firstTheirs))) + " hours."));
             string Arrivals(int from, int to) => string.Join("; ", Enumerable.Range(from, to - from).OrderBy(i => js[i].At).Select(i => jn[i] + " in about " + Words.N(Math.Max(1, Math.Round(js[i].At))) + " hours"));
             if (friendly > 0)
                 lines.Add("- Joining your side as they arrive (" + (allByRoad ? "by the way the game would march, at each one's pace" : "in a straight line at each one's pace; by road it is longer") + "): " + Arrivals(0, friendly) + "."
                           + (storm && !weAttack ? " The first to join turns the storm into a battle outside the walls; the place still leads your side." : ""));
-            if (js.Count > friendly) lines.Add("- Joining their side as they arrive: " + Arrivals(friendly, js.Count) + ".");
+            if (js.Count > friendly) lines.Add("- Coming to their side: " + Arrivals(friendly, js.Count) + ". They may join one by one as each arrives, or hold back and strike together once the last of them is there: the run ahead takes the worse of the two for you.");
             if (leftOut.Count > 0) lines.Add("- Left out, since they cannot come: " + string.Join("; ", leftOut) + ".");
             // a lord of yours who would find the enemy with its joiners more than 1.5 times his side as he arrives: an order's default caution would turn him back
             double usNow = mine.Men * mine.Power, themNow = theirs.Men * theirs.Power;
@@ -668,6 +689,8 @@ namespace BannerlordAgents.WarRoom
             lines.Add("- First hour: you lose about " + Words.N(weAttack ? o.AttackerLossPerHour : o.DefenderLossPerHour) + " men, they about " + Words.N(weAttack ? o.DefenderLossPerHour : o.AttackerLossPerHour) + ".");
             string outcome = Outcome(o, m != null ? new[] { o, o, o } : runs, weAttack ? "you" : "they", weAttack ? "they" : "you", weAttack ? "your" : "their", weAttack ? "their" : "your", aTot, dTot);
             lines.Add("- Run ahead from now" + (js.Count > 0 ? ", with the joiners" : "") + ": " + outcome + ". Lords already in a battle cannot leave it; lords not yet in it can still keep out.");
+            string uMassed = GameBattle.MassedText(o, x => Outcome(x, new[] { x, x, x }, weAttack ? "you" : "they", weAttack ? "they" : "you", weAttack ? "your" : "their", weAttack ? "their" : "your", aTot, dTot));
+            if (uMassed != null) lines.Add("- This is " + uMassed + ".");
             if (late.Count > 0) lines.Add("- Arriving after it ends, so not in these numbers: " + string.Join("; ", late) + ".");
             if (Impossible(o, aTot, dTot)) lines.Add("- (These numbers do not add up: a side loses more men than it had in the fight, or keeps more than came. Do not rely on this forecast.)");
             if (human) lines.Add(HumanNote);
@@ -677,7 +700,7 @@ namespace BannerlordAgents.WarRoom
 
         private static string Pct(double k) => Words.N(Math.Round(k * 100)) + "%";
 
-        private static BattleSide Copy(BattleSide s) => new BattleSide { Men = s.Men, Power = s.Power, Advantage = s.Advantage, Morale = s.Morale, Walls = s.Walls, LedByPlace = s.LedByPlace, Hit = s.Hit };
+        private static BattleSide Copy(BattleSide s) => GameBattle.Copy(s);
 
         /// <summary>
         /// What a win would bring in (0.9.4): the enemy's fallen, times what each fallen man left the realm in its own won battles on
@@ -702,7 +725,7 @@ namespace BannerlordAgents.WarRoom
         /// </summary>
         private static string Outcome(BattleOutcome o, BattleOutcome[] runs, string a, string d, string aOf, string dOf, double aMen, double dMen)
         {
-            if (o.Winner == null) return "after 5 days it has not ended (about " + Words.N(o.AttackersLeft) + " of " + aOf + " " + Words.N(aMen) + " and " + Words.N(o.DefendersLeft) + " of " + dOf + " " + Words.N(dMen) + " still standing)";
+            if (o.Winner == null) return "after " + GameBattle.HorizonWords(o.Horizon) + " it has not ended (about " + Words.N(o.AttackersLeft) + " of " + aOf + " " + Words.N(aMen) + " and " + Words.N(o.DefendersLeft) + " of " + dOf + " " + Words.N(dMen) + " still standing)";
             bool aWins = o.Winner == "attackers";
             string loser = aWins ? d : a, loserOf = aWins ? dOf : aOf;
             double loserLeft = aWins ? o.DefendersLeft : o.AttackersLeft, loserMen = aWins ? dMen : aMen;
@@ -753,7 +776,7 @@ namespace BannerlordAgents.WarRoom
         /// enemy lord and army in view or seen in the last three days that could reach it by road within five days, each joining as he arrives: not one inside it (its
         /// defenders already), shut in another holding the realm knows is besieged, fighting elsewhere, already counted, or a band that is no lord's.
         /// </summary>
-        private List<Comer> DefendingComers(JsonObject view, string placeId, float px, float py, double now, ISet<string> counted)
+        private List<Comer> DefendingComers(JsonObject view, string placeId, float px, float py, double now, ISet<string> counted, double maxHours = 24 * 5)
         {
             var list = new List<Comer>();
             if (placeId == null) return list;
@@ -777,7 +800,7 @@ namespace BannerlordAgents.WarRoom
                 }
                 bool marching = Eq(Str(s["toward"]), placeId);
                 double at = marching && s["arrives_at"] is JsonValue av && av.TryGetValue(out double ad) ? ad - now : EnemyRoadHours(view, s, px, py, double.NaN, out _);
-                if (double.IsNaN(at) || at > 24 * 5) continue;
+                if (double.IsNaN(at) || at > maxHours) continue;
                 double men = I(s["army_men"]) > 0 ? I(s["army_men"]) : I(s["men"]);
                 if (men <= 0) continue;
                 list.Add(new Comer { Id = id, Lord = lord, Name = Str(s["name"]) ?? lord ?? id, Men = men, Strength = F(s["strength"]), At = Math.Max(0, at), Marching = marching });

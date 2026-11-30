@@ -66,7 +66,7 @@ The game's own rules that bear on a war, read in its code or measured in play. B
 - **Armies.** Separate lords march faster than the same men in one army, and cost no influence or cohesion; calling lords into an army costs influence for each of them.
 - **Raids.** A looted village gives its lord no taxes, its castle no food and its notables no recruits for one to two weeks. A raided village draws its realm's lords to it.
 - **Catching a party.** Only a faster party can catch one on the march; a slower one catches it only where it must stop.
-- **Defending a besieged place.** A realm's lords near a besieged castle or town of theirs go to defend it, whether or not they are seen marching there. Once a battle is fought there, a storm or a fight at the siege camp, every one of them who reaches it before it ends joins it as he arrives; the first to come from outside turns a storm into a battle outside the walls, where the walls count for nobody.
+- **Defending a besieged place.** A realm's lords near a besieged castle or town of theirs go to defend it, whether or not they are seen marching there. A battle fought there, a storm or a fight at the siege camp, they may join one by one as they arrive, or hold back nearby and strike together once they outweigh the besiegers; the first to come from outside turns a storm into a battle outside the walls, where the walls count for nobody.
 - **Bandits.** Bandits are at war with every realm and with none of their own kind. No realm's lord joins a band's fight, and no band joins a fight between lords; other bands may join a band's fight if they reach it while it lasts. A band is at most 200 men; in 6,266 fights between a lord and bandits, one band fought alone in 97.7%.
 """)
 
@@ -140,7 +140,7 @@ One enemy lord is commanded in person by a human player. The report names his pa
 
 hb = S['## How battles are joined']
 hb = edit(hb, 'Lords of another realm count for neither side.', "Lords of another realm count for neither side, and bandits fight apart from every lord (What the game does).")
-hb = edit(hb, 'then strike.', 'then strike. A battle already fought at a besieged place of theirs they join as they arrive.')
+hb = edit(hb, 'then strike.', 'then strike. They may wait so even while a storm is fought there.')
 add('## How battles are joined', hb)
 
 add('## Time', """

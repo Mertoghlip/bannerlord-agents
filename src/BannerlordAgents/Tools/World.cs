@@ -454,6 +454,42 @@ namespace BannerlordAgents.Tools
             return m.Reached && m.Hours <= hours;
         }
 
+        /// <summary>The road's length against the straight line, for a march too far to find its way every hour (ReachFar).</summary>
+        public const double FarRoadFactor = 1.3;
+
+        /// <summary>
+        /// Could the party reach a point within so many hours, and when (Nov 30, for a storm run up to 30 days): within 5 days by the march clock (CanReachWithin);
+        /// farther, by the straight line at its fastest pace and FarRoadFactor, without finding its way (m null), so a long storm does not cost a way for every
+        /// enemy in view every hour. The estimate errs early, the safe side for the storm guard.
+        /// </summary>
+        public bool ReachFar(Common.ClockParty sp, float x, float y, double hours, out double at, out Common.MarchTime m)
+        {
+            at = double.NaN;
+            if (hours <= Common.GameBattle.BattleHorizon + 0.01)
+            {
+                if (!CanReachWithin(sp, x, y, hours, out m)) return false;
+                at = m.Hours;
+                return true;
+            }
+            if (CanReachWithin(sp, x, y, Common.GameBattle.BattleHorizon, out m)) { at = m.Hours; return true; }
+            if (m != null)
+            {
+                // marched by the clock but slower than 5 days, or with no way: its own hours stand
+                if (!m.Reached || m.Hours > hours + 0.01) return false;
+                at = m.Hours;
+                return true;
+            }
+            Common.PaceBasis basis = Common.MarchClock.BasisAt(sp, Hours);
+            if (basis == Common.PaceBasis.Forgotten) return false;
+            double head = sp.InView ? 0 : Math.Max(0, Hours - sp.SeenHours);
+            if (!double.IsNaN(sp.FreeAt) && sp.FreeAt > Hours) head = -(sp.FreeAt - Hours);
+            double d = Math.Sqrt((sp.X - x) * (sp.X - x) + (sp.Y - y) * (sp.Y - y));
+            double est = d * FarRoadFactor / Math.Max(0.05, Common.MarchClock.FastestUnits(sp, basis)) - head;
+            if (est > hours + 0.01) return false;
+            at = Math.Max(Common.GameBattle.BattleHorizon, est);
+            return true;
+        }
+
         /// <summary>
         /// Who could join a fight at a point (0.12.3: the agent decides which lords count, by an hours window, so a fight
         /// of 20 hours counts those who could get there within them): every hostile lord and army in view that could reach the
@@ -1433,14 +1469,19 @@ namespace BannerlordAgents.Tools
         /// <summary>A storm begun now at a siege of the realm's or an ally's, run ahead by the game's battle rules: alone, and with the relief that could reach the camp before it ends.</summary>
         internal sealed class StormCheckResult
         {
-            /// <summary>Hours a storm begun now would last, alone (120 when it would not end within five days).</summary>
+            /// <summary>Hours a storm begun now would last, alone (the run's horizon, 30 days since Nov 30, when it would not end within it; it was 5).</summary>
             public double Hours;
             /// <summary>The enemy lords and armies that could reach the camp within those hours, each at its own pace and never slower than ReliefFloorSpeed: their strength and number.</summary>
             public double ReliefStrength;
             public int ReliefCount;
-            /// <summary>With that relief joining the defenders as each arrives: whether the besiegers would still win, and the share of their men left then.</summary>
+            /// <summary>
+            /// With that relief: whether the besiegers would still win, and the share of their men left then, by the worse of two ways it may come (Nov 30): each joining the
+            /// defenders as he arrives, or all holding back and striking together once the last of them is there (Massed, at MassAt hours from the storm's start).
+            /// </summary>
             public bool Won;
             public double LeftShare;
+            public bool Massed;
+            public double MassAt = double.NaN;
             /// <summary>Clear to storm: no relief could come in time, or with it the storm is still won keeping at least keep of the besiegers' men.</summary>
             public bool Clear(double keep) => ReliefCount == 0 || (Won && LeftShare >= keep - 1e-9);
             /// <summary>The relief one by one (the storm's clock, 0.20.5): its id, strength, hours from now to the camp, and its march by the clock (0.21.0: what that rests on).</summary>
@@ -1485,20 +1526,25 @@ namespace BannerlordAgents.Tools
             sb.Append(!prepKnown ? "when the camp's preparations will be done is not known; counted from now, "
                       : start <= 0.05 ? "the camp may storm now; " : "the camp may storm in about " + Forecast.HoursText(start) + " (" + Text.When(Hours + start) + "), once its preparations are done, not before; ");
             if (g.DefenderMen <= 0) return sb.Append("nobody defends it.").ToString();
-            bool endless = c.Hours >= 24 * 5 - 0.01;
-            sb.Append(endless ? "a storm begun then would not end within five days." : "a storm begun then should last about " + Forecast.HoursText(c.Hours) + ", ending about " + Text.When(Hours + start + c.Hours) + ".");
+            bool endless = c.Hours >= Common.GameBattle.StormHorizon - 0.01;
+            sb.Append(endless ? "a storm begun then would not end within " + Common.GameBattle.HorizonWords(Common.GameBattle.StormHorizon) + "."
+                              : "a storm begun then, if nobody came, should last about " + Forecast.HoursText(c.Hours) + ", ending about " + Text.When(Hours + start + c.Hours) + ".");
             if (c.Comers.Count == 0) return sb.Append(" No enemy lord or army in view or seen in the last three days could reach the camp before then.").ToString();
             sb.Append(" Enemy lords and armies that could reach the camp before then: ");
             sb.Append(string.Join("; ", c.Comers.OrderBy(x => x.At).Take(6).Select(x => Name(x.Id) + " (strength " + Text.N((int)Math.Round(x.Strength)) + ") about " + Text.When(Hours + x.At)
-                                                                                        + " (" + Common.MarchClock.Basis(x.March) + ")")));
+                                                                                        + " (" + (x.March != null ? Common.MarchClock.Basis(x.March) : "far off: by the straight line at its fastest pace") + ")")));
             if (c.Comers.Count > 6) sb.Append("; and " + (c.Comers.Count - 6) + " more");
-            sb.Append(". Joining the defenders as each arrives, they would " + (c.Won ? "leave your besiegers about " + Math.Round(c.LeftShare * 100) + "% of their men" : "turn the storm") + "; the first to join turns the storm into a battle outside the walls, where the walls no longer count for the defenders.");
+            sb.Append(". By the worse of the two ways they may come, " + (c.Massed ? "holding back and striking together once the last of them is there (about " + Forecast.HoursText(c.MassAt) + " into the storm)" : "joining the defenders one by one as each arrives")
+                      + ", they would " + (c.Won ? "leave your besiegers about " + Math.Round(c.LeftShare * 100) + "% of their men" : "turn the storm")
+                      + "; the first to join turns the storm into a battle outside the walls, where the walls no longer count for the defenders, but while they hold back the walls stand and the storm wears your men down.");
             return sb.ToString();
         }
 
         /// <summary>
         /// A storm of a siege of the realm's or an ally's begun in startIn hours (0 for now: the storm guard), run ahead by the game's battle rules: alone, and with every
-        /// enemy lord and army that could reach the camp before it would end joining the defenders as each arrives (those there by its start join at once).
+        /// enemy lord and army that could reach the camp before it would end alone (those there by its start join at once), by the worse of two ways they may come
+        /// (Nov 30, GameBattle's Massing): each joining the defenders as he arrives, or all holding back and striking together once the last of them is there. A storm
+        /// alone is run up to 30 days (GameBattle.StormHorizon; 5 before, which cut Caras Laerolin's to 120 hours where it would have run about 300).
         /// </summary>
         internal StormCheckResult StormReckon(string place, double startIn)
         {
@@ -1513,7 +1559,7 @@ namespace BannerlordAgents.Tools
             Common.BattleSide Att() => new Common.BattleSide { Men = g.AttackerMen, Power = g.Attackers / Math.Max(1, g.AttackerMen), Advantage = 0.9f + tactics, Morale = g.AttackerMorale };
             Common.BattleSide Def() => new Common.BattleSide { Men = g.DefenderMen, Power = g.Defenders / Math.Max(1, g.DefenderMen), Advantage = 1f, Morale = 50, Walls = true };
             Common.BattleOutcome alone = Common.GameBattle.ByUnseenMorale("siege", town, g.Advantage, Att(), Def(), false)[1];
-            res.Hours = double.IsNaN(alone.Hours) ? 24 * 5 : alone.Hours;
+            res.Hours = double.IsNaN(alone.Hours) ? alone.Horizon : alone.Hours;
             res.Won = alone.Winner == "attackers";
             res.LeftShare = res.Won ? alone.AttackersLeft / (double)Math.Max(1, g.AttackerMen) : 0;
             if (!Where(place, out float px, out float py)) return res;
@@ -1525,11 +1571,11 @@ namespace BannerlordAgents.Tools
             foreach (PartyRow e in _enemies)
             {
                 if (e.InSettlement == place || !counted.Add(e.Id)) continue;
-                if (!CanReachWithin(SeenOf(e), px, py, end, out Common.MarchTime m)) continue;
+                if (!ReachFar(SeenOf(e), px, py, end, out double at, out Common.MarchTime m)) continue;
                 int men = Math.Max(1, MenOf(e));
-                relief.Add(new Common.BattleJoiner { Attackers = false, Men = men, At = Math.Max(0, m.Hours - startIn), Power = (float)(StrengthOf(e) / men) });
+                relief.Add(new Common.BattleJoiner { Attackers = false, Men = men, At = Math.Max(0, at - startIn), Power = (float)(StrengthOf(e) / men) });
                 res.ReliefStrength += StrengthOf(e);
-                res.Comers.Add((e.Id, StrengthOf(e), m.Hours, m));
+                res.Comers.Add((e.Id, StrengthOf(e), at, m));
             }
             foreach (KeyValuePair<string, ViewParty> kv in _lastSeen)
             {
@@ -1537,18 +1583,20 @@ namespace BannerlordAgents.Tools
                 if (v.Relation != "enemy" || v.Kind != "lord" || counted.Contains(kv.Key) || InView(kv.Key) || Gone(kv.Key)) continue;
                 PartyRow now = Party(kv.Key);
                 if (now != null && now.Attached) continue;
-                if (!CanReachWithin(SeenOf(v, TrustLastPace), px, py, end, out Common.MarchTime m)) continue;
+                if (!ReachFar(SeenOf(v, TrustLastPace), px, py, end, out double at, out Common.MarchTime m)) continue;
                 counted.Add(kv.Key);
                 int men = Math.Max(1, v.ArmyMen > 0 ? v.ArmyMen : v.Men);
-                relief.Add(new Common.BattleJoiner { Attackers = false, Men = men, At = Math.Max(0, m.Hours - startIn), Power = v.Strength / men });
+                relief.Add(new Common.BattleJoiner { Attackers = false, Men = men, At = Math.Max(0, at - startIn), Power = v.Strength / men });
                 res.ReliefStrength += v.Strength;
-                res.Comers.Add((kv.Key, v.Strength, m.Hours, m));
+                res.Comers.Add((kv.Key, v.Strength, at, m));
             }
             res.ReliefCount = relief.Count;
             if (relief.Count == 0) return res;
-            Common.BattleOutcome with = Common.GameBattle.ByUnseenMorale("siege", town, g.Advantage, Att(), Def(), false, relief)[1];
+            Common.BattleOutcome with = Common.GameBattle.ByUnseenMorale("siege", town, g.Advantage, Att(), Def(), false, relief, double.NaN, Common.Massing.Defenders)[1];
             res.Won = with.Winner == "attackers";
             res.LeftShare = res.Won ? with.AttackersLeft / (double)Math.Max(1, g.AttackerMen) : 0;
+            res.Massed = with.Massed;
+            res.MassAt = with.Massed ? with.MassAt : double.NaN;
             return res;
         }
 

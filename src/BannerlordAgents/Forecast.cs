@@ -341,12 +341,14 @@ namespace BannerlordAgents
             var def = new BattleSide { Men = g.DefenderMen, Power = g.DefenderMen > 0 ? g.Defenders / g.DefenderMen : 1f, Advantage = 1f, Morale = 50, Walls = true, LedByPlace = true };
             var js = (joiners ?? new List<Tuple<bool, int, double>>()).Select(j => new BattleJoiner { Attackers = j.Item1, Men = j.Item2, At = Math.Max(0, j.Item3 - s.Hours) }).ToList();
             if (g.DefenderMen <= 0) return opening + " would take it at once: nobody holds the walls.";
-            BattleOutcome[] runs = GameBattle.ByUnseenMorale("siege", town, adv, att, def, !attackersOurs, js);
+            // module 0.27.0 (Nov 30): the other side's joiners the worse of two ways (each as he arrives, or all together once the last is there)
+            BattleOutcome[] runs = GameBattle.ByUnseenMorale("siege", town, adv, att, def, !attackersOurs, js, double.NaN, attackersOurs ? Massing.Defenders : Massing.Attackers);
             BattleOutcome o = runs[1];
-            string coming = js.Count == 0 ? "" : ", counting the " + js.Count + (js.Count == 1 ? " lord" : " lords") + " seen marching to it (" + Text.N((int)js.Sum(j => j.Men)) + " men) as they arrive";
+            string coming = js.Count == 0 ? "" : ", counting the " + js.Count + (js.Count == 1 ? " lord" : " lords") + " seen marching to it (" + Text.N((int)js.Sum(j => j.Men)) + " men)"
+                            + (o.Massed ? " holding back and joining together about " + Math.Max(1, Math.Round(o.MassAt)) + " hours in, the worse for " + (attackersOurs ? "the besiegers" : "the defenders") + " than one by one" : " as they arrive");
             // 0.24.3: a relief that joins the defenders turns the storm into a battle outside the walls
             if (!double.IsNaN(o.OutsideAt)) coming += "; the first relief to join the defenders, about " + Math.Max(1, Math.Round(o.OutsideAt)) + " hours in, turns the storm into a battle outside the walls (the walls no longer count, the garrison's too; two rounds an hour)";
-            if (o.Winner == null) return opening + " would not end within 5 days" + coming + ".";
+            if (o.Winner == null) return opening + " would not end within " + GameBattle.HorizonWords(o.Horizon) + coming + ".";
             string how = o.Winner == "attackers"
                 ? "the besiegers would take it with about " + Text.N(o.AttackersLeft) + " of their " + Text.N(g.AttackerMen) + " men left"
                 : "the defenders would hold: the besiegers " + (o.How == "rout" ? "break" : "fall") + ", " + Text.N(o.DefendersLeft) + " defenders still standing";
@@ -452,6 +454,9 @@ namespace BannerlordAgents
             public double MeasuredHours;
             /// <summary>How hard each side's blows landed against the rules' expectation over the hours measured (1: as expected; module 0.24.7).</summary>
             public double HitAttackers = 1, HitDefenders = 1;
+            /// <summary>Module 0.27.0: the hours looked ahead (EndsAt NaN: not within them); Massed, the other side's joiners holding back and joining together at MassAt (from now) was the worse way.</summary>
+            public double Horizon = 24 * 5, MassAt = double.NaN;
+            public bool Massed;
         }
 
         /// <summary>One hour of a battle under way, kept for the measure (module 0.24.7).</summary>
@@ -468,25 +473,37 @@ namespace BannerlordAgents
         /// <summary>How far back the measure of a battle under way looks, hour by hour (module 0.24.7; it was the whole battle from its start).</summary>
         public const double MeasureHours = 12;
 
+        /// <summary>Forgets every battle's kept hours (module 0.27.0: at each load, on the game's thread; a mark is no longer cleared by an older hour asked).</summary>
+        public static void ResetMarks()
+        {
+            lock (MarksGate) Marks.Clear();
+        }
+
         private static BattleSideRow CopySide(BattleSideRow r) => new BattleSideRow
         {
             Leader = r.Leader, Faction = r.Faction, SettlementLed = r.SettlementLed, Healthy = r.Healthy, Wounded = r.Wounded, Casualties = r.Casualties,
             StartHealthy = r.StartHealthy, Power = r.Power, Advantage = r.Advantage, Morale = r.Morale
         };
 
-        /// <summary>Keeps this hour of the battle (once an hour; after a load to an earlier hour its marks start again) and returns its marks of the last MeasureHours.</summary>
+        /// <summary>
+        /// Keeps this hour of the battle (once an hour) and returns its marks of the MeasureHours up to now. Module 0.27.0 (Nov 30, run 20261129-1125-C2 at Caras
+        /// Laerolin): an hour asked that is older than the newest mark (the report's hour, up to 10 hours behind the live map's) no longer clears the battle's marks,
+        /// which had sent the measure back to the battle's start: a storm of 150 hours measured by the rules of the battle outside the walls it had just become read
+        /// "your blows landed 25%"; it is answered from the marks up to that hour. A load starts them again (ResetMarks).
+        /// </summary>
         private static List<BattleMark> MarkHour(BattleRow b, double now)
         {
             lock (MarksGate)
             {
                 string key = b.Key ?? (b.Attackers.Leader ?? b.Settlement ?? "?") + "@" + b.StartHours.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
                 if (!Marks.TryGetValue(key, out List<BattleMark> list)) Marks[key] = list = new List<BattleMark>();
-                if (list.Count > 0 && list[list.Count - 1].Hours > now + 0.01) list.Clear();
-                if (list.Count == 0 || now - list[list.Count - 1].Hours >= 0.99) list.Add(new BattleMark { Hours = now, Kind = b.Kind, A = CopySide(b.Attackers), D = CopySide(b.Defenders) });
-                list.RemoveAll(m => now - m.Hours > MeasureHours + 0.5);
-                foreach (string k in Marks.Where(kv => kv.Value.Count == 0 || now - kv.Value[kv.Value.Count - 1].Hours > 24 || kv.Value[kv.Value.Count - 1].Hours > now + 0.01).Select(kv => kv.Key).ToList())
+                double newest = list.Count > 0 ? list[list.Count - 1].Hours : double.NegativeInfinity;
+                if (now - newest >= 0.99) list.Add(new BattleMark { Hours = now, Kind = b.Kind, A = CopySide(b.Attackers), D = CopySide(b.Defenders) });
+                newest = Math.Max(newest, now);
+                list.RemoveAll(m => newest - m.Hours > 2 * MeasureHours + 0.5);
+                foreach (string k in Marks.Where(kv => kv.Value.Count == 0 || now - kv.Value[kv.Value.Count - 1].Hours > 48).Select(kv => kv.Key).ToList())
                     if (k != key) Marks.Remove(k);
-                return list.ToList();
+                return list.Where(m => m.Hours <= now + 0.01 && now - m.Hours <= MeasureHours + 0.5).ToList();
             }
         }
 
@@ -502,7 +519,7 @@ namespace BannerlordAgents
         /// (run 20261125-1457-C2's battle at Lasgalor, 863 men growing to 15,900 over a day: its factors swung from 0.49 to 2.27). Until two hours are kept,
         /// the old measure from the start.
         /// </summary>
-        public static BattleClock Measured(BattleRow b, double now, bool? ownAttackers, IEnumerable<Tuple<bool, int, double>> joiners = null, double horizon = 24 * 5)
+        public static BattleClock Measured(BattleRow b, double now, bool? ownAttackers, IEnumerable<Tuple<bool, int, double>> joiners = null, double horizon = double.NaN)
         {
             if (b?.Attackers == null || b.Defenders == null) return null;
             List<BattleMark> marks = MarkHour(b, now);
@@ -512,6 +529,9 @@ namespace BannerlordAgents
             float unseen = GameBattle.UnseenMorale[1];
             float? mA = ownAttackers == true ? (float?)null : unseen, mD = ownAttackers == false ? (float?)null : unseen;
             double Clamp(double k) => Math.Max(0.2, Math.Min(5, k));
+            // module 0.27.0 (Nov 30): the other side's joiners the worse of two ways; a storm's measured rates hold only while it stays a storm
+            Massing mass = ownAttackers == true ? Massing.Defenders : ownAttackers == false ? Massing.Attackers : Massing.None;
+            bool storm = b.Kind == "siege";
             // 0.24.7: hour by hour over the kept hours
             double hexpA = 0, hexpD = 0, hobsA = 0, hobsD = 0, over = 0;
             for (int i = 0; i + 1 < marks.Count; i++)
@@ -531,11 +551,15 @@ namespace BannerlordAgents
                 BattleSide ha = SideOf(b.Attackers, mA, false), hd = SideOf(b.Defenders, mD, b.Defenders.SettlementLed);
                 ha.Hit = Clamp(hobsD / hexpD);
                 hd.Hit = Clamp(hobsA / hexpA);
-                BattleOutcome ho = GameBattle.Run(b.Kind, b.Town, b.SettlementAdvantage, ha, hd, Joiners(joiners, now), horizon);
+                if (storm) { ha.HitOutside = 1; hd.HitOutside = 1; }
+                BattleOutcome ho = GameBattle.Run(b.Kind, b.Town, b.SettlementAdvantage, ha, hd, Joiners(joiners, now), horizon, mass);
                 var hc = new BattleClock { Now = now, Storm = b.Kind == "siege", Measured = true, MeasuredHours = over, HitAttackers = ha.Hit, HitDefenders = hd.Hit };
                 Fill(hc, ho, now);
                 return hc;
             }
+            // module 0.27.0: no measure from the start for a battle that may have been a storm until a relief or a sally came (it would judge storm hours by the
+            // rules of a battle outside the walls): the rules until two hours of it are kept
+            if (b.Kind == "siege_outside" || b.Kind == "sally") return null;
             BattleSide a0 = SideOf(b.Attackers, mA, false), d0 = SideOf(b.Defenders, mD, b.Defenders.SettlementLed);
             a0.Men = b.Attackers.StartHealthy;
             d0.Men = b.Defenders.StartHealthy;
@@ -546,7 +570,8 @@ namespace BannerlordAgents
             BattleSide a = SideOf(b.Attackers, mA, false), d = SideOf(b.Defenders, mD, b.Defenders.SettlementLed);
             a.Hit = Clamp(obsD / expD);   // the attackers' blows are what knock the defenders down
             d.Hit = Clamp(obsA / expA);
-            BattleOutcome o = GameBattle.Run(b.Kind, b.Town, b.SettlementAdvantage, a, d, Joiners(joiners, now), horizon);
+            if (storm) { a.HitOutside = 1; d.HitOutside = 1; }
+            BattleOutcome o = GameBattle.Run(b.Kind, b.Town, b.SettlementAdvantage, a, d, Joiners(joiners, now), horizon, mass);
             var c = new BattleClock { Now = now, Storm = b.Kind == "siege", Measured = true, MeasuredHours = ran, HitAttackers = a.Hit, HitDefenders = d.Hit };
             Fill(c, o, now);
             return c;
@@ -556,20 +581,21 @@ namespace BannerlordAgents
         /// One battle run ahead with the game's own rules (Common.GameBattle: its rounds, strikes, hit chance, lost rounds,
         /// routs and retreats). Joiners: (side, men, the hour they arrive), with their side's mean power.
         /// </summary>
-        public static BattleClock Battle(BattleRow b, double now, IEnumerable<Tuple<bool, int, double>> joiners = null, float? attackerMorale = null, float? defenderMorale = null, double horizon = 24 * 5)
+        public static BattleClock Battle(BattleRow b, double now, IEnumerable<Tuple<bool, int, double>> joiners = null, float? attackerMorale = null, float? defenderMorale = null, double horizon = double.NaN,
+                                         Massing mass = Massing.None)
         {
             var c = new BattleClock { Now = now, Storm = b.Kind == "siege" };
             BattleOutcome o = GameBattle.Run(b.Kind, b.Town, b.SettlementAdvantage, SideOf(b.Attackers, attackerMorale, false), SideOf(b.Defenders, defenderMorale, b.Defenders.SettlementLed),
-                                             Joiners(joiners, now), horizon);
+                                             Joiners(joiners, now), horizon, mass);
             Fill(c, o, now);
             return c;
         }
 
-        /// <summary>The same with the other side's unseen morale low, middling and high (its middling run, and the three's hours in words).</summary>
-        public static BattleClock BattleByMorale(BattleRow b, double now, bool attackersUnseen, IEnumerable<Tuple<bool, int, double>> joiners, out string hours, double horizon = 24 * 5)
+        /// <summary>The same with the other side's unseen morale low, middling and high (its middling run, and the three's hours in words); its joiners the worse of two ways (0.27.0).</summary>
+        public static BattleClock BattleByMorale(BattleRow b, double now, bool attackersUnseen, IEnumerable<Tuple<bool, int, double>> joiners, out string hours, double horizon = double.NaN)
         {
             BattleOutcome[] runs = GameBattle.ByUnseenMorale(b.Kind, b.Town, b.SettlementAdvantage, SideOf(b.Attackers, null, false), SideOf(b.Defenders, null, b.Defenders.SettlementLed),
-                                                              attackersUnseen, Joiners(joiners, now), horizon);
+                                                              attackersUnseen, Joiners(joiners, now), horizon, attackersUnseen ? Massing.Attackers : Massing.Defenders);
             var c = new BattleClock { Now = now, Storm = b.Kind == "siege" };
             Fill(c, runs[1], now);
             hours = GameBattle.HoursRange(runs);
@@ -603,6 +629,9 @@ namespace BannerlordAgents
             c.DefenderLossPerHour = o.DefenderLossPerHour;
             c.AttackersLeft = o.AttackersLeft;
             c.DefendersLeft = o.DefendersLeft;
+            c.Horizon = o.Horizon;
+            c.Massed = o.Massed;
+            c.MassAt = o.Massed ? o.MassAt : double.NaN;
         }
 
         /// <summary>The game's strikes per round for each side (GameBattle).</summary>

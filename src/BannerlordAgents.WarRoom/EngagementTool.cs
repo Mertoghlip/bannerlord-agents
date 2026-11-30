@@ -122,7 +122,8 @@ namespace BannerlordAgents.WarRoom
             BattleSide enemy = SideOf(new List<Marcher> { target }, false, tac.Count == 0 ? 1f : 1f + 0.001f * (float)tac[tac.Count / 2]);
             List<BattleJoiner> ourJoiners = ours.Skip(first.Count).Select(x => Joiner(x, true, begins)).ToList();
             BattleOutcome[] alone = GameBattle.ByUnseenMorale("field", false, 1f, mine, enemy, false, ourJoiners);
-            BattleOutcome[] all = GameBattle.ByUnseenMorale("field", false, 1f, mine, enemy, false, ourJoiners.Concat(theirs.Select(x => Joiner(x, false, begins))).ToList());
+            // war room 0.23.0 (Nov 30): their joiners the worse of two ways (each as he arrives, or all together once the last is there)
+            BattleOutcome[] all = GameBattle.ByUnseenMorale("field", false, 1f, mine, enemy, false, ourJoiners.Concat(theirs.Select(x => Joiner(x, false, begins))).ToList(), double.NaN, Massing.Defenders);
             double endsAlone = alone[1].Hours, ends = all[1].Hours;
 
             lines.Insert(0, "ENGAGEMENT: " + string.Join(", ", ours.Select(x => x.Name + " [" + x.Id + "]")) + " against " + Head(q));

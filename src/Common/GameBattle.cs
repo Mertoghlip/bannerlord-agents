@@ -19,7 +19,19 @@ namespace BannerlordAgents.Common
         public bool LedByPlace;
         /// <summary>How hard its blows land against the rules' expectation, measured in a battle under way (1: as the rules expect; Forecast.Measured).</summary>
         public double Hit = 1;
+        /// <summary>
+        /// How hard its blows land once a storm has turned into a battle outside the walls (NaN: as Hit). Nov 30 (run 20261129-1125-C2, Caras Laerolin): rates
+        /// measured in a storm (our blows 113-167% of the rules, theirs 70-95%) were kept for the battle outside the walls the relief would bring, a different battle
+        /// by different rules, so every forecast through the storm said "you win"; a storm's measure now holds only while it stays a storm (1 after).
+        /// </summary>
+        public double HitOutside = double.NaN;
     }
+
+    /// <summary>
+    /// Whose joiners may hold back and strike together (Nov 30): the side the forecast is not for. Massing.Defenders: the defenders' joiners (a relief coming to a
+    /// place the attackers storm or besiege), the run read for the attackers; Massing.Attackers the other way round.
+    /// </summary>
+    public enum Massing { None, Defenders, Attackers }
 
     /// <summary>Men who reach a battle under way and join a side, at an hour counted from the battle's start.</summary>
     public sealed class BattleJoiner
@@ -41,6 +53,20 @@ namespace BannerlordAgents.Common
         public int AttackersLeft, DefendersLeft;
         /// <summary>A storm a relief joined: the hour from the start at which it became a battle outside the walls (NaN: it never did).</summary>
         public double OutsideAt = double.NaN;
+        /// <summary>The hours the run looked ahead (Hours NaN: it did not end within them).</summary>
+        public double Horizon = 24 * 5;
+        /// <summary>
+        /// Run with Massing (Nov 30): Massed, the other side's joiners holding back and joining together at MassAt (the hour the last of them arrives) was the
+        /// worse of the two ways and is this outcome; HeldBack, the joiners who did so in that way; MassMen and MassCount, their men and number; Other, the way not
+        /// taken (each joining the moment he arrives when Massed, else together), for the words. MassAt NaN: no second way was run.
+        /// </summary>
+        public bool Massed;
+        public double MassAt = double.NaN, MassMen;
+        public int MassCount;
+        public HashSet<BattleJoiner> HeldBack;
+        public BattleOutcome Other;
+        /// <summary>The hour a joiner reached the battle in this outcome: MassAt for one held back, else his own.</summary>
+        public double JoinedAt(BattleJoiner j) => Massed && HeldBack != null && HeldBack.Contains(j) ? MassAt : j.At;
     }
 
     /// <summary>
@@ -66,9 +92,26 @@ namespace BannerlordAgents.Common
     /// - Only a field battle has retreats; a battle outside the walls has none (DefaultEncounterModel), and a side led by a holding never breaks.
     /// - Unseen morale (module 0.24.7, Nov 25): runs at 100, 85 and 70, 100 the headline. Run 20261125-1457-C2's two lost battles: Dol Guldur's
     ///   army sat at 100 all through both, and the old headline of 50 made every one of its blows land up to 25% harder in our reckoning than in the game.
+    /// - The other side's joiners two ways (Nov 30, module 0.27.0 / war room 0.23.0; Massing): each joining the moment he arrives, and all of them holding back
+    ///   and joining together at the hour the last of them arrives (of those who arrive before the battle would end without them); the worse for the side the
+    ///   forecast is for is the answer. Run 20261129-1125-C2, day 190-199 at Caras Laerolin: every forecast had Dol Guldur's lords join the kingdom's storm one by
+    ///   one from its first hour, which turned it into a battle outside the walls at once, a sure win for 15 lords; they waited about 5 from the walls for about
+    ///   six days while the storm, walls up, wore the host down, then 41 lords struck together and took all 15.
+    /// - How far ahead: a storm 30 days (StormHorizon; it was 5, and a storm with the walls up can run far longer: Caras Laerolin's ran 194 hours), any other battle 5.
     /// </summary>
     public static class GameBattle
     {
+        /// <summary>How far a storm is run ahead (Nov 30: 5 days cut the storm guard's storm short; Caras Laerolin's storm ran 194 hours, its run alone about 300).</summary>
+        public const double StormHorizon = 24 * 30;
+        /// <summary>How far any other battle is run ahead.</summary>
+        public const double BattleHorizon = 24 * 5;
+
+        /// <summary>The run's horizon by the battle's kind: a storm 30 days, any other 5.</summary>
+        public static double HorizonFor(string kind) => kind == "siege" ? StormHorizon : BattleHorizon;
+
+        /// <summary>"5 days" or "30 days": a horizon in words.</summary>
+        public static string HorizonWords(double horizon) => Math.Round(horizon / 24).ToString(System.Globalization.CultureInfo.InvariantCulture) + " days";
+
         public static void StrikesPerRound(bool storm, bool town, float walls, double attackers, double defenders, out double byAttackers, out double byDefenders)
         {
             double A = Math.Max(0, attackers), D = Math.Max(0, defenders);
@@ -96,13 +139,65 @@ namespace BannerlordAgents.Common
             return Math.Max(0, Math.Min(1, 0.295 * Math.Pow(ratio, 0.7) * Math.Max(0.1, advantage) * morale));
         }
 
-        /// <summary>Runs a battle ahead round by round. kind: "siege" (a storm), "field", "sally", "siege_outside" or "raid".</summary>
-        public static BattleOutcome Run(string kind, bool town, float walls, BattleSide attackers, BattleSide defenders, IEnumerable<BattleJoiner> joiners = null, double horizon = 24 * 5)
+        /// <summary>
+        /// Runs a battle ahead round by round. kind: "siege" (a storm), "field", "sally", "siege_outside" or "raid". horizon NaN: HorizonFor(kind). mass (Nov 30):
+        /// whose joiners may hold back and strike together; the worse of the two ways for the other side is returned (Massing).
+        /// </summary>
+        public static BattleOutcome Run(string kind, bool town, float walls, BattleSide attackers, BattleSide defenders, IEnumerable<BattleJoiner> joiners = null, double horizon = double.NaN,
+                                        Massing mass = Massing.None)
         {
-            var o = new BattleOutcome();
+            double hz = double.IsNaN(horizon) ? HorizonFor(kind) : horizon;
+            List<BattleJoiner> all = joiners?.Where(j => j != null).ToList() ?? new List<BattleJoiner>();
+            BattleOutcome each = RunOnce(kind, town, walls, attackers, defenders, all, hz);
+            if (mass == Massing.None) return each;
+            bool forAttackers = mass == Massing.Defenders;
+            bool Holds(BattleJoiner j) => j.Attackers != forAttackers && j.Men > 0;
+            var massing = all.Where(Holds).ToList();
+            if (massing.Count < 2) return each;
+            // who could hold back: those who arrive before the battle would end without them (or within the horizon); the rest come later on their own
+            var others = all.Where(j => !Holds(j)).ToList();
+            BattleOutcome without = RunOnce(kind, town, walls, attackers, defenders, others, hz);
+            double end = double.IsNaN(without.Hours) ? hz : without.Hours;
+            var held = massing.Where(j => j.At <= end + 1e-9).ToList();
+            if (held.Count < 2) return each;
+            double mAt = held.Max(j => j.At);
+            if (held.All(j => Math.Abs(j.At - mAt) < 1e-9)) return each;
+            var heldSet = new HashSet<BattleJoiner>(held);
+            var lumped = new List<BattleJoiner>(others);
+            foreach (BattleJoiner j in massing)
+                lumped.Add(heldSet.Contains(j) ? new BattleJoiner { Attackers = j.Attackers, Men = j.Men, At = mAt, Power = j.Power, Morale = j.Morale } : j);
+            BattleOutcome together = RunOnce(kind, town, walls, attackers, defenders, lumped, hz);
+            bool worse = Worse(together, each, forAttackers);
+            BattleOutcome pick = worse ? together : each;
+            pick.Other = worse ? each : together;
+            pick.Massed = worse;
+            foreach (BattleOutcome o in new[] { each, together })
+            {
+                o.MassAt = mAt;
+                o.MassMen = held.Sum(j => j.Men);
+                o.MassCount = held.Count;
+                o.HeldBack = heldSet;
+            }
+            return pick;
+        }
+
+        /// <summary>Is x worse than y for the attackers (forAttackers) or the defenders: a loss below an unfinished battle below a win; then fewer of theirs left, more of the other side's.</summary>
+        public static bool Worse(BattleOutcome x, BattleOutcome y, bool forAttackers)
+        {
+            int Rank(BattleOutcome o) => o.Winner == null ? 0 : (o.Winner == "attackers") == forAttackers ? 1 : -1;
+            double Margin(BattleOutcome o) => forAttackers ? o.AttackersLeft - o.DefendersLeft : o.DefendersLeft - o.AttackersLeft;
+            int rx = Rank(x), ry = Rank(y);
+            if (rx != ry) return rx < ry;
+            return Margin(x) < Margin(y) - 0.5;
+        }
+
+        private static BattleOutcome RunOnce(string kind, bool town, float walls, BattleSide attackers, BattleSide defenders, List<BattleJoiner> joiners, double horizon)
+        {
+            var o = new BattleOutcome { Horizon = horizon };
             bool storm = kind == "siege", field = kind == "field";
             double A = attackers.Men, D = defenders.Men, mA = attackers.Morale, mD = defenders.Morale;
             double pA = attackers.Power, pD = defenders.Power;
+            double hitA = attackers.Hit, hitD = defenders.Hit;
             float advA = attackers.Advantage;
             bool held = defenders.Walls || defenders.LedByPlace;
             var pending = (joiners ?? Enumerable.Empty<BattleJoiner>()).OrderBy(j => j.At).ToList();
@@ -121,7 +216,13 @@ namespace BannerlordAgents.Common
                     pending.RemoveAt(0);
                     // a relief joining a storm's defenders from outside turns it into a battle outside the walls (war room 0.20.4 / module 0.24.3);
                     // the storm's -0.1 to the besiegers' advantage goes with it (module 0.24.7: the game weighs it for Siege only)
-                    if (storm && !j.Attackers && j.Men > 0) { storm = false; perHour = 2; o.OutsideAt = t; advA += 0.1f; }
+                    // Nov 30: a rate measured in the storm holds only while it is one (HitOutside)
+                    if (storm && !j.Attackers && j.Men > 0)
+                    {
+                        storm = false; perHour = 2; o.OutsideAt = t; advA += 0.1f;
+                        if (!double.IsNaN(attackers.HitOutside)) hitA = attackers.HitOutside;
+                        if (!double.IsNaN(defenders.HitOutside)) hitD = defenders.HitOutside;
+                    }
                     float jp = j.Power > 0 ? j.Power : j.Attackers ? (float)pA : (float)pD;
                     if (j.Attackers)
                     {
@@ -139,8 +240,8 @@ namespace BannerlordAgents.Common
                 if (retreating == "defenders") sD = 0;
                 // the defenders' morale floor of 30 holds only behind the walls, while the battle is a storm (module 0.24.7)
                 double mDeff = defenders.Walls && storm ? Math.Max(30, mD) : mD;
-                double lossD = Math.Min(D, sA * Math.Min(1, HitChance((float)pA, (float)pD, advA, mA, mDeff) * attackers.Hit));
-                double lossA = Math.Min(A, sD * Math.Min(1, HitChance((float)pD, (float)pA, defenders.Advantage, mDeff, mA) * defenders.Hit));
+                double lossD = Math.Min(D, sA * Math.Min(1, HitChance((float)pA, (float)pD, advA, mA, mDeff) * hitA));
+                double lossA = Math.Min(A, sD * Math.Min(1, HitChance((float)pD, (float)pA, defenders.Advantage, mDeff, mA) * hitD));
                 if (first) { o.AttackerLossPerHour = lossA * perHour; o.DefenderLossPerHour = lossD * perHour; first = false; }
                 bool aLost = lossA > 1.3 * lossD && lossA > lossD + 1 && lossA > 0.02 * A;
                 bool dLost = lossD > 1.3 * lossA && lossD > lossA + 1 && lossD > 0.02 * D;
@@ -181,7 +282,8 @@ namespace BannerlordAgents.Common
         /// The same battle at the other side's unseen morale (UnseenMorale: 100 the headline, run 1; 85 and 70 the hopeful cases, since 0.24.7;
         /// was 30, 50 and 70 with 50 the headline), for a side whose morale the realm cannot see: the headline run, and the hours of the three.
         /// </summary>
-        public static BattleOutcome[] ByUnseenMorale(string kind, bool town, float walls, BattleSide attackers, BattleSide defenders, bool attackersUnseen, IEnumerable<BattleJoiner> joiners = null, double horizon = 24 * 5)
+        public static BattleOutcome[] ByUnseenMorale(string kind, bool town, float walls, BattleSide attackers, BattleSide defenders, bool attackersUnseen, IEnumerable<BattleJoiner> joiners = null, double horizon = double.NaN,
+                                                     Massing mass = Massing.None)
         {
             var list = joiners?.ToList();
             var runs = new BattleOutcome[3];
@@ -190,21 +292,36 @@ namespace BannerlordAgents.Common
             {
                 BattleSide a = Copy(attackers), d = Copy(defenders);
                 if (attackersUnseen) a.Morale = m[i]; else d.Morale = m[i];
-                runs[i] = Run(kind, town, walls, a, d, list, horizon);
+                runs[i] = Run(kind, town, walls, a, d, list, horizon, mass);
             }
             return runs;
         }
 
-        private static BattleSide Copy(BattleSide s) => new BattleSide { Men = s.Men, Power = s.Power, Advantage = s.Advantage, Morale = s.Morale, Walls = s.Walls, LedByPlace = s.LedByPlace, Hit = s.Hit };
+        public static BattleSide Copy(BattleSide s) => new BattleSide { Men = s.Men, Power = s.Power, Advantage = s.Advantage, Morale = s.Morale, Walls = s.Walls, LedByPlace = s.LedByPlace, Hit = s.Hit, HitOutside = s.HitOutside };
 
-        /// <summary>"about 45 hours (32 to 60 as their unseen morale is lower or full)"; "more than 5 days" when it does not end. The headline is their morale at full (0.24.7).</summary>
+        /// <summary>
+        /// The other side's joiners two ways in words (Nov 30), for a run with Massing that had them: which way was the worse and is the run's answer, and the other.
+        /// Null when no second way was run. side: "the defenders" / "their side"; outcome: the other way's result in a few words.
+        /// </summary>
+        public static string MassedText(BattleOutcome o, Func<BattleOutcome, string> outcome)
+        {
+            if (o == null || double.IsNaN(o.MassAt) || o.Other == null) return null;
+            string when = "about " + Math.Max(1, Math.Round(o.MassAt)).ToString(System.Globalization.CultureInfo.InvariantCulture) + " hours in";
+            string lump = o.MassCount + " lords and armies, " + Math.Round(o.MassMen).ToString("#,0", System.Globalization.CultureInfo.InvariantCulture) + " men";
+            return o.Massed
+                ? "the worse of two ways their joiners may come: holding back and striking together once the last of them is there (" + when + ", " + lump + "); joining one by one as each arrives instead: " + outcome(o.Other)
+                : "the worse of two ways their joiners may come: one by one as each arrives; holding back and striking together once the last of them is there (" + when + ", " + lump + ") instead: " + outcome(o.Other);
+        }
+
+        /// <summary>"about 45 hours (32 to 60 as their unseen morale is lower or full)"; "not within 5 days" (a storm 30) when it does not end. The headline is their morale at full (0.24.7).</summary>
         public static string HoursRange(BattleOutcome[] runs)
         {
             double mid = runs[1].Hours;
+            string hz = HorizonWords(runs[1].Horizon);
             var ends = runs.Where(r => !double.IsNaN(r.Hours)).Select(r => r.Hours).ToList();
             string Fmt(double h) => h < 1.5 ? "an hour" : h < 72 ? Math.Round(h) + " hours" : Math.Round(h / 24, 1).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + " days";
-            if (double.IsNaN(mid)) return ends.Count == 0 ? "not within 5 days" : "not within 5 days with their morale at full (" + Fmt(ends.Min()) + " if their morale is lower)";
-            if (ends.Count < 3) return "about " + Fmt(mid) + " with their morale at full (longer than 5 days in some cases)";
+            if (double.IsNaN(mid)) return ends.Count == 0 ? "not within " + hz : "not within " + hz + " with their morale at full (" + Fmt(ends.Min()) + " if their morale is lower)";
+            if (ends.Count < 3) return "about " + Fmt(mid) + " with their morale at full (longer than " + hz + " in some cases)";
             double lo = ends.Min(), hi = ends.Max();
             return Math.Abs(hi - lo) < 1.5 ? "about " + Fmt(mid) : "about " + Fmt(mid) + " (" + Fmt(lo) + " to " + Fmt(hi) + " as their unseen morale is lower or full)";
         }

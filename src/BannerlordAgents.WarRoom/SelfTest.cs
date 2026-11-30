@@ -343,6 +343,31 @@ namespace BannerlordAgents.WarRoom
             var led = GameBattle.Run("siege_outside", false, 1f, new BattleSide { Men = 4000, Power = 2.5f, Advantage = 1.33f, Morale = 100 }, new BattleSide { Men = 1500, Power = 2.5f, Advantage = 1f, Morale = 8 });
             Check(held.Winner == "attackers" && held.How == "all down" && led.How == "rout" && GameBattle.UnseenMorale[1] == 100f,
                   "a side led by a holding fights to the last man, one led by a lord breaks at no morale; the other side's unseen morale is run at full first (" + held.How + ", " + led.How + ")");
+            // war room 0.23.0 (Nov 30, run 20261129-1125-C2 at Caras Laerolin, its numbers at the storm's start): the relief two ways, the worse the answer
+            BattleSide ClAtt() => new BattleSide { Men = 5346, Power = 12323f / 5346, Advantage = 0.95f, Morale = 99 };
+            BattleSide ClDef() => new BattleSide { Men = 1143, Power = 2826f / 1143, Advantage = 1f, Morale = 100, Walls = true, LedByPlace = true };
+            int[,] cl = { { 1, 242 }, { 1, 118 }, { 2, 133 }, { 4, 422 }, { 5, 361 }, { 5, 424 }, { 8, 427 }, { 10, 113 }, { 12, 414 }, { 12, 490 }, { 16, 253 }, { 20, 167 }, { 20, 181 },
+                          { 25, 200 }, { 26, 383 }, { 26, 276 }, { 26, 151 }, { 29, 127 }, { 31, 86 }, { 32, 118 }, { 35, 110 }, { 35, 168 }, { 41, 275 }, { 46, 864 }, { 50, 129 } };
+            var clJ = new List<BattleJoiner>();
+            for (int i = 0; i < cl.GetLength(0); i++) clJ.Add(new BattleJoiner { Attackers = false, At = cl[i, 0], Men = cl[i, 1], Power = 1.6f });
+            BattleOutcome clEach = GameBattle.Run("siege", true, 4.96f, ClAtt(), ClDef(), clJ);
+            BattleOutcome clWorse = GameBattle.Run("siege", true, 4.96f, ClAtt(), ClDef(), clJ, double.NaN, Massing.Defenders);
+            BattleOutcome clAlone = GameBattle.Run("siege", true, 4.96f, ClAtt(), ClDef());
+            Check(clEach.Winner == "attackers" && Math.Abs(clEach.OutsideAt - 1) < 0.01 && clWorse.Massed && Math.Abs(clWorse.MassAt - 50) < 0.01 && clWorse.MassCount == 25
+                  && GameBattle.Worse(clWorse, clEach, true) && clWorse.Other != null && !clWorse.Other.Massed && clWorse.JoinedAt(clJ[0]) == 50 && Math.Abs(clWorse.OutsideAt - 50) < 0.6,
+                  "a storm's relief two ways: one by one from the first hour it turns the storm into a battle outside the walls and the 15 lords win; the same lords holding back and striking together at hour 50 is worse, and is the answer ("
+                  + clEach.Winner + " " + clEach.AttackersLeft + " left at " + clEach.Hours + " h; held back: " + (clWorse.Winner ?? "none") + ", " + clWorse.AttackersLeft + " of ours left at " + clWorse.Hours + " h)");
+            Check(clAlone.Horizon == GameBattle.StormHorizon && !double.IsNaN(clAlone.Hours) && clAlone.Hours > 24 * 5
+                  && GameBattle.Run("field", false, 1f, ClAtt(), new BattleSide { Men = 1143, Power = 2f, Morale = 100 }).Horizon == GameBattle.BattleHorizon,
+                  "a storm is run ahead up to 30 days (Caras Laerolin's alone ends after " + Math.Round(clAlone.Hours) + " hours, past the old 5 days), any other battle 5");
+            BattleSide hotAtt = ClAtt(); hotAtt.Hit = 1.5; hotAtt.HitOutside = 1;
+            BattleSide hotAttKept = ClAtt(); hotAttKept.Hit = 1.5;
+            var oneJ = new[] { new BattleJoiner { Attackers = false, At = 5, Men = 3000, Power = 2.4f } };
+            BattleOutcome cooled = GameBattle.Run("siege", true, 4.96f, hotAtt, ClDef(), oneJ), kept = GameBattle.Run("siege", true, 4.96f, hotAttKept, ClDef(), oneJ);
+            Check(GameBattle.Worse(cooled, kept, true) && GameBattle.Copy(hotAtt).HitOutside == 1,
+                  "a rate measured in a storm holds only while it is one: once a relief turns it into a battle outside the walls the rules' rate is used (" + cooled.AttackersLeft + " of ours left against " + kept.AttackersLeft + " keeping 150%)");
+            BattleOutcome oneSide = GameBattle.Run("siege", true, 4.96f, ClAtt(), ClDef(), new[] { new BattleJoiner { Attackers = false, At = 5, Men = 600, Power = 2f } }, double.NaN, Massing.Defenders);
+            Check(!oneSide.Massed && double.IsNaN(oneSide.MassAt), "one joiner alone has no second way to come");
             // the battle at Lasgalor, Winter 4, 1087, 16:06: two days in, the kingdom's 4,582 under the castle (strength 12,113) against Lorgath's 5,318 (13,089), every lord at Tactics 330.
             // The old question re-reckoned a fresh battle from the named lords, gave the kingdom its biggest lord's edge and Lorgath none at morale 50, and said "you win in about 32 hours";
             // Dol Guldur won 25 hours later with 4,176 left

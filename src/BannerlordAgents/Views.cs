@@ -465,12 +465,12 @@ namespace BannerlordAgents
                 // can see being its own side's and the other side's run low, middling and high
                 Forecast.BattleClock c = Forecast.Measured(b, s.Hours, att ? true : def ? false : (bool?)null, joiners);
                 string hours;
-                if (c != null) hours = double.IsNaN(c.EndsAt) ? "not within 5 days" : "about " + Forecast.HoursText(c.EndsAt - s.Hours);
+                if (c != null) hours = double.IsNaN(c.EndsAt) ? "not within " + Common.GameBattle.HorizonWords(c.Horizon) : "about " + Forecast.HoursText(c.EndsAt - s.Hours);
                 else if (att || def) c = Forecast.BattleByMorale(b, s.Hours, def, joiners, out hours);
                 else
                 {
                     c = Forecast.Battle(b, s.Hours, joiners, Common.GameBattle.UnseenMorale[1], Common.GameBattle.UnseenMorale[1]);
-                    hours = double.IsNaN(c.EndsAt) ? "not within 5 days" : "about " + Forecast.HoursText(c.EndsAt - s.Hours);
+                    hours = double.IsNaN(c.EndsAt) ? "not within " + Common.GameBattle.HorizonWords(c.Horizon) : "about " + Forecast.HoursText(c.EndsAt - s.Hours);
                 }
                 sb.Append(c.Measured ? "At the rates measured over its " + Forecast.HoursText(c.MeasuredHours) + " so far, the attackers lose about " : "At the game's rates now the attackers lose about ")
                   .Append(Math.Round(c.AttackerLossPerHour)).Append(" men an hour, the defenders about ").Append(Math.Round(c.DefenderLossPerHour)).Append(". ");
@@ -482,13 +482,15 @@ namespace BannerlordAgents
                       .Append(Text.N(c.Winner == "attackers" ? c.AttackersLeft : c.DefendersLeft)).Append(" of them still standing")
                       // what the other side keeps (0.11.6)
                       .Append((c.Winner == "attackers" ? c.DefendersLeft : c.AttackersLeft) > 0 ? " and about " + Text.N(c.Winner == "attackers" ? c.DefendersLeft : c.AttackersLeft) + " of the other side left." : ".");
-                else sb.Append(runAhead).Append(" five days, it has not ended (").Append(Text.N(c.AttackersLeft)).Append(" attackers, ").Append(Text.N(c.DefendersLeft)).Append(" defenders left).");
+                else sb.Append(runAhead).Append(" " + Common.GameBattle.HorizonWords(c.Horizon) + ", it has not ended (").Append(Text.N(c.AttackersLeft)).Append(" attackers, ").Append(Text.N(c.DefendersLeft)).Append(" defenders left).");
                 if (joiners.Count > 0)
                 {
                     int toA = joiners.Where(j => j.Item1).Sum(j => j.Item2), toD = joiners.Where(j => !j.Item1).Sum(j => j.Item2);
                     double firstAt = joiners.Min(j => j.Item3);
                     sb.Append(" Marching to it: ").Append(joiners.Count).Append(joiners.Count == 1 ? " lord" : " lords").Append(toA > 0 ? ", " + Text.N(toA) + " men for the attackers" : "")
-                      .Append(toD > 0 ? ", " + Text.N(toD) + " men for the defenders" : "").Append(", the first in about ").Append(Forecast.HoursText(Math.Max(0, firstAt - s.Hours))).Append(" (counted in).");
+                      .Append(toD > 0 ? ", " + Text.N(toD) + " men for the defenders" : "").Append(", the first in about ").Append(Forecast.HoursText(Math.Max(0, firstAt - s.Hours)))
+                      // module 0.27.0: the other side's joiners the worse of two ways
+                      .Append(c.Massed ? " (counted in: the other side's holding back and joining together about " + Forecast.HoursText(c.MassAt) + " from now, the worse way for yours than one by one)." : " (counted in).");
                 }
                 if (att || def)
                 {
