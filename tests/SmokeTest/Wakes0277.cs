@@ -94,7 +94,7 @@ namespace SmokeTest
             Runner.ReleaseSink = (id, why) => { };
             Runner.Reset();
             string book = Path.Combine(Brain.Dir, "toolbook.jsonl");
-            List<string> CallBacks(int id) => Lines(ReadIf(book)).Where(x => (string)x["type"] == "callback" && (int?)x["tool_run"] == id).Select(x => (string)x["text"]).ToList();
+            List<string> CallBacks(int id) { Files.FlushAll(); return Lines(ReadIf(book)).Where(x => (string)x["type"] == "callback" && (int?)x["tool_run"] == id).Select(x => (string)x["text"]).ToList(); }
             void Hour(double h, params PartyRow[] parties) { Diag.Hours = h; Brain.OnHour(ToolWorld(h, parties)); }
 
             var guard = new PartyRow
@@ -189,6 +189,11 @@ namespace SmokeTest
             Runner.Reset();
             Runner.MoveSink = keptMove;
             Runner.ReleaseSink = keptRelease;
+
+            // the map waits for the helper: held at 2 in-game hours behind, going again only within half an hour
+            bool brake = !MapPace.HoldFor(false, 1.9) && MapPace.HoldFor(false, 2.0) && MapPace.HoldFor(true, 1.0) && MapPace.HoldFor(true, 0.6) && !MapPace.HoldFor(true, 0.5)
+                         && MapPace.Why[MapPace.HeldForHelper] == "held for the helper";
+            Check(brake, "0.27.8: in a run nobody plays the map holds while the helper is 2 in-game hours behind, until it is back within half an hour");
         }
     }
 }

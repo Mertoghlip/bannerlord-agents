@@ -372,6 +372,8 @@ namespace BannerlordAgents
                     return null;
                 }
                 if (_savingFor == job || _savedOk == null) return null;
+                // 0.27.8: done only once the helper has written the save's orders file and history note (a quit may follow at once)
+                if (_savedOk.Value && CarryOn.SaveWritesPending) return null;
                 bool ok = _savedOk.Value;
                 _savedOk = null;
                 return ok ? "saved as " + name : "FAILED: the game could not save as " + name;
@@ -408,6 +410,8 @@ namespace BannerlordAgents
             job.Step = () =>
             {
                 if (Campaign.Current != null && Campaign.Current.SaveHandler.IsSaving) return null;
+                // 0.27.8: never leave the campaign with a save's orders file or history note still unwritten (the helper may be behind)
+                if (CarryOn.SaveWritesPending) return null;
                 if (!(GameStateManager.Current?.ActiveState is InitialState))
                 {
                     if (!asked && Game.Current != null) { asked = true; MBGameManager.EndGame(); }

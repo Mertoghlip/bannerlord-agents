@@ -24,7 +24,9 @@ param(
     # Nov 25: the control's clock: fast (the game's fast-forward, on top of map_speed) or play
     [ValidateSet('play', 'fast')][string]$ControlSpeed = 'fast',
     # Nov 25: carry the first arm's running run on from its own save (TEST AUTO <arm>) instead of starting it anew
-    [switch]$Resume
+    [switch]$Resume,
+    # Nov 30: with -Resume, the run's own save to carry it on from (default TEST AUTO <arm>), e.g. a kept one
+    [string]$ResumeFrom = ''
 )
 $ErrorActionPreference = 'Stop'
 $utf8 = New-Object System.Text.UTF8Encoding $false
@@ -81,7 +83,7 @@ try {
         Say "  autopilot.ps1 -Arm $arm$(if ($rivalsOff) { ' -RivalsOff' })$(if ($arm -eq 'C0') { ' -Speed ' + $ControlSpeed })$(if ($Resume -and $arm -eq $Arms[0]) { ' -Resume' }) starts"
         $apArgs = @($armArgs)
         if ($arm -eq 'C0') { $apArgs += @('-Speed', $ControlSpeed) }
-        if ($Resume -and $arm -eq $Arms[0]) { $apArgs += '-Resume' }
+        if ($Resume -and $arm -eq $Arms[0]) { $apArgs += '-Resume'; if ($ResumeFrom) { $apArgs += @('-ResumeFrom', $ResumeFrom) } }
         & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $here 'autopilot.ps1') @apArgs | ForEach-Object { Say "  | $_" }
         $code = $LASTEXITCODE
         Say "=== $arm ended: autopilot code $code ($(switch ($code) { 0 { 'done' } 2 { 'could not set up' } 3 { 'held: a crash or something it will not decide alone' } 4 { 'stopped by stop.txt' } default { 'unknown' } }))"

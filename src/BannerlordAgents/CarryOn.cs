@@ -63,7 +63,36 @@ namespace BannerlordAgents
                 catch (Exception e) { Diag.Error("telling the ruler his lieutenant's orders are not in the save", e); }
             }
             // the urgent lane, as each hour's tool steps are: the tools are written as they stood at the hour the save was made in
-            Background.PostFirst("orders kept for the save", () => Write(file, save, hours, load, held, caps, waiting, answers));
+            PostSaveWrite("orders kept for the save", () => Write(file, save, hours, load, held, caps, waiting, answers));
+        }
+
+        // module 0.27.8: the save's own writes (its orders file here, its history note in BridgeBehavior) not done yet
+        private static int _saveWrites;
+
+        /// <summary>
+        /// Module 0.27.8 (Nov 30, run 20261130-0840-C2: the helper was ten in-game hours behind with 1,165 jobs waiting when the autopilot saved TEST AUTO C2 and quit
+        /// a second later; neither the save's orders file nor its history note was written, so the next load carried no order on). Any of a save's writes still waiting
+        /// for the helper: the autopilot's save is done, and its quit goes ahead, only once they are written.
+        /// </summary>
+        public static bool SaveWritesPending => Volatile.Read(ref _saveWrites) > 0;
+
+        /// <summary>One of a save's writes, on the urgent lane, counted until it is done (game's thread posts it).</summary>
+        public static void PostSaveWrite(string name, Action write)
+        {
+            Interlocked.Increment(ref _saveWrites);
+            try
+            {
+                Background.PostFirst(name, () =>
+                {
+                    try { write(); }
+                    finally { Interlocked.Decrement(ref _saveWrites); }
+                });
+            }
+            catch
+            {
+                Interlocked.Decrement(ref _saveWrites);
+                throw;
+            }
         }
 
         private static void Write(string file, string save, double hours, string load, List<JObject> held, List<JObject> caps, int lieutenantWaiting = 0, int lieutenantAnswers = 0)

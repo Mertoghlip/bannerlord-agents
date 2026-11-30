@@ -62,7 +62,7 @@ namespace BannerlordAgents
         public static void OnLoad(string save, double loadedAt, string loadId)
         {
             _last = null;
-            MapPace.Allowed = false;
+            MapPace.Allowed = MapPace.Brakes = false;
             EventsFile = null;
             RunTags.Set(null, null);
             Recruits.Clear();
@@ -140,12 +140,14 @@ namespace BannerlordAgents
         /// <summary>Every in-game hour, after the hourly copy: the start, the day lines, the checks, the end.</summary>
         public static void OnHour(Snapshot snap)
         {
-            if (_run == null) { MapPace.Allowed = false; return; }
+            if (_run == null) { MapPace.Allowed = MapPace.Brakes = false; return; }
             double h = CampaignTime.Now.ToHours;
             if (_run.Status == "armed") Begin(snap, h);
-            if (_run.Status != "running") { MapPace.Allowed = false; return; }
+            if (_run.Status != "running") { MapPace.Allowed = MapPace.Brakes = false; return; }
             // 0.26.0: the map runs fast while every agent sleeps only in a run nobody plays (never with the player ruling a side)
             MapPace.Allowed = Settings.MapSpeedAsleep > Settings.MapSpeed && !_run.Who.Values.Contains("you");
+            // 0.27.8: and in a run nobody plays the map waits for the helper once it falls MapPace.BrakeOn hours behind
+            MapPace.Brakes = !_run.Who.Values.Contains("you");
             if (MapPace.Allowed) MapPace.EnsureWatcher();
             _last = snap;
             _run.LastHours = h;
@@ -216,7 +218,7 @@ namespace BannerlordAgents
         private static void Finish(double h)
         {
             string wall = Now();
-            MapPace.Allowed = false;
+            MapPace.Allowed = MapPace.Brakes = false;
             _run.Status = "finished";
             _run.Finished = wall;
             _run.CloseSegment(wall, h);
@@ -258,7 +260,7 @@ namespace BannerlordAgents
             double h = CampaignTime.Now.ToHours;
             _run.Flag(wall, h, "stopped", "Stopped by hand on day " + RunRules.Day(h, _run.H0) + ".");
             _run.Status = "stopped";
-            MapPace.Allowed = false;
+            MapPace.Allowed = MapPace.Brakes = false;
             _run.Finished = wall;
             _run.CloseSegment(wall, h);
             RunFiles.Write(_run, current: true);

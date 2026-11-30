@@ -25,7 +25,8 @@
   Exit codes: 0 done; 2 could not set up (nothing started, or stopped before the run began); 3 held: a crash that waits for my answer, or something
   the script will not decide alone (its files are in D:\BannerlordAgents\crashes); 4 stopped by stop.txt.
   To stop it cleanly: create %LOCALAPPDATA%\BannerlordAgents\autopilot\stop.txt (it saves the run, quits the game and ends).
-  -Arm C1|C2 -Resume carries a running run on from its own save (TEST AUTO <arm>), e.g. after a stop to give it more days (run.json's "days", with the game closed).
+  -Arm C1|C2 -Resume carries a running run on from its own save (TEST AUTO <arm>), e.g. after a stop to give it more days (run.json's "days", with the game closed);
+  -ResumeFrom <save> (Nov 30) from another of the run's own saves instead, e.g. a kept one (TEST KEPT <arm> <run> d080): the hours after it are played again.
 
 .EXAMPLE
   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\autopilot.ps1 -MakePlayerless
@@ -38,6 +39,8 @@ param(
     [switch]$RivalsOff,
     # Nov 24: with -Arm, carry the running run on from its own save (TEST AUTO <arm>) instead of starting a new one; no arm change
     [switch]$Resume,
+    # Nov 30: with -Resume, another of the run's own saves to carry it on from (default TEST AUTO <arm>)
+    [string]$ResumeFrom = '',
     [switch]$MakePlayerless,
     [switch]$DryRun,
     # Nov 24: the storm-at-reload diagnosis: every agent off, loads -ReproFrom, runs the clock at fast-forward until a game-AI storm is under way, saves it
@@ -731,7 +734,7 @@ try {
     else {
         if ($Resume) {
             # Nov 24: carry a running run on from its own save (after a stop, e.g. to give it more days); the arm stays as its start set it
-            $from = 'TEST AUTO ' + $Arm
+            $from = if ($ResumeFrom) { $ResumeFrom } else { 'TEST AUTO ' + $Arm }
             if (-not (Save-Exists $from)) { throw "No save named '$from': no run of arm $Arm to carry on." }
             Begin-Run $from $false
             Say "Run $Arm carried on from ${from}: the stand-in waits at normal speed. Minding it to its end."

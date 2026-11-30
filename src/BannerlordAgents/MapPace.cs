@@ -23,19 +23,35 @@ namespace BannerlordAgents
     /// 1 to 4 are read live on the game's thread every frame; 5 to 7 by a watcher thread ten times a second, from the war rooms of this load's live agents only (a war room
     /// of an agent switched off for the run keeps running, with its old review hours). The chronicler counts in 5 and 7 unless chronicler_awake is off.
     /// The fast pace never moves the map more than a quarter of an in-game hour in one frame (a hitch then runs at the steady pace's share of it at least).
+    ///
+    /// Module 0.27.8 (Nov 30, run 20261130-0840-C2: even at the steady pace the helper fell ten in-game hours behind the game with 1,165 jobs waiting, so orders and
+    /// wakes came from hours long gone, and the run's stop save lost its orders): in any test run nobody plays (Brakes) the map holds still while the helper is
+    /// BrakeOn in-game hours or more behind with its order rules or its reports, until it is back within BrakeOff (HoldFor).
     /// </summary>
     internal static class MapPace
     {
         // ---------- why the map keeps the steady pace ----------
 
-        public const int Asleep = 0, HourReport = 1, OrdersIn = 2, Writing = 3, PokeOut = 4, WarRoomAtWork = 5, AnswerWaiting = 6, HourDue = 7;
+        public const int Asleep = 0, HourReport = 1, OrdersIn = 2, Writing = 3, PokeOut = 4, WarRoomAtWork = 5, AnswerWaiting = 6, HourDue = 7, HeldForHelper = 8;
 
         /// <summary>Each reason in words, by its number (the run's day lines, the autopilot's status).</summary>
         public static readonly string[] Why =
         {
             "asleep", "the hour's report", "orders going in", "a write for a war room", "a poke waiting for its answer", "a war room at work", "an answer waiting to be read",
-            "a review or chronicle hour come"
+            "a review or chronicle hour come", "held for the helper"
         };
+
+        /// <summary>Game's thread, every hour (Run): a test run is going with nobody playing; the map then waits for the helper (0.27.8).</summary>
+        public static volatile bool Brakes;
+
+        /// <summary>The helper's lag, in in-game hours, at which the map holds still, and the lag it holds until (0.27.8).</summary>
+        internal const double BrakeOn = 2, BrakeOff = 0.5;
+
+        /// <summary>Is the map held for the helper, given whether it was and how far behind the helper is (pure, for the smoke test).</summary>
+        internal static bool HoldFor(bool held, double behind) => held ? behind > BrakeOff : behind >= BrakeOn;
+
+        private static bool _held;
+        private static double _heldBehind;
 
         /// <summary>The game's own pace moves the map 0.3 in-game hours a real second (18 a minute); the fast pace's most in one frame is a quarter of an hour.</summary>
         internal const double HoursPerRealSecond = 0.3, MostHoursInAFrame = 0.25;
@@ -88,6 +104,26 @@ namespace BannerlordAgents
         public static double Factor(float realDt, double nowHours, bool playing, bool running)
         {
             double steady = Settings.MapSpeed, fast = Settings.MapSpeedAsleep;
+            // 0.27.8: the map waits for the helper
+            if (Brakes && playing)
+            {
+                double behind = Math.Max(Background.OrdersBehind, Background.ReportsBehind);
+                bool was = _held;
+                _held = HoldFor(_held, behind);
+                if (_held != was)
+                {
+                    if (_held) { _dayHolds++; Diag.Count("pace:held for the helper"); }
+                    Diag.Event("pace", _held ? "held for the helper" : "going again", new { behind = Math.Round(behind, 2) });
+                }
+                if (_held)
+                {
+                    _heldBehind = behind;
+                    if (realDt > 0 && realDt < 5) _dayHeldS += realDt;
+                    _now = HeldForHelper;
+                    return 0;
+                }
+            }
+            else _held = false;
             if (!Allowed || !playing || !(fast > steady))
             {
                 _now = -1;
@@ -307,32 +343,34 @@ namespace BannerlordAgents
 
         // ---------- the day's tally (game's thread) ----------
 
-        private static double _dayFastS, _daySteadyS, _dayFastH, _daySteadyH;
-        private static int _daySwitches;
+        private static double _dayFastS, _daySteadyS, _dayFastH, _daySteadyH, _dayHeldS;
+        private static int _daySwitches, _dayHolds;
         private static bool _wasFast;
-        private static readonly double[] _dayWhyS = new double[8];
+        private static readonly double[] _dayWhyS = new double[9];
         private static int _now = -1;
 
         /// <summary>The pace now, in words (the autopilot's status).</summary>
-        public static string Status => _now < 0 ? (Settings.MapSpeedAsleep > Settings.MapSpeed ? "steady (no run with nobody playing)" : "steady (map_speed_asleep off)")
+        public static string Status => _now == HeldForHelper ? "held: the helper is " + Text.D((float)_heldBehind) + " in-game hours behind"
+                                      : _now < 0 ? (Settings.MapSpeedAsleep > Settings.MapSpeed ? "steady (no run with nobody playing)" : "steady (map_speed_asleep off)")
                                       : _now == Asleep ? "fast" : "steady: " + Why[_now];
 
         /// <summary>The day so far, and a fresh one (game's thread, at the run's day line); null when the fast pace is off.</summary>
         public static PaceDay TakeDay()
         {
             PaceDay d = null;
-            if (Settings.MapSpeedAsleep > Settings.MapSpeed)
+            if (Settings.MapSpeedAsleep > Settings.MapSpeed || _dayHeldS > 0)
             {
                 d = new PaceDay
                 {
                     Allowed = Allowed, Steady = Settings.MapSpeed, Fast = Settings.MapSpeedAsleep, ChroniclerAwake = Settings.ChroniclerAwake,
                     FastSeconds = Math.Round(_dayFastS, 1), SteadySeconds = Math.Round(_daySteadyS, 1), FastHours = Math.Round(_dayFastH, 2), SteadyHours = Math.Round(_daySteadyH, 2),
-                    Switches = _daySwitches
+                    Switches = _daySwitches, HeldSeconds = Math.Round(_dayHeldS, 1), Holds = _dayHolds
                 };
                 for (int i = 1; i < _dayWhyS.Length; i++) if (_dayWhyS[i] > 0) d.SteadyBecause[Why[i]] = Math.Round(_dayWhyS[i], 1);
             }
             _dayFastS = _daySteadyS = _dayFastH = _daySteadyH = 0;
-            _daySwitches = 0;
+            _daySwitches = _dayHolds = 0;
+            _dayHeldS = 0;
             Array.Clear(_dayWhyS, 0, _dayWhyS.Length);
             return d;
         }
@@ -351,6 +389,9 @@ namespace BannerlordAgents
         public bool Allowed, ChroniclerAwake;
         public double Steady, Fast, FastSeconds, SteadySeconds, FastHours, SteadyHours;
         public int Switches;
+        /// <summary>0.27.8: real seconds the map held still for the helper, and how many times.</summary>
+        public double HeldSeconds;
+        public int Holds;
         public Dictionary<string, double> SteadyBecause = new Dictionary<string, double>();
     }
 }

@@ -483,7 +483,8 @@ namespace BannerlordAgents
             if (!saved || Bridge.History == null || string.IsNullOrEmpty(name)) return;
             object note = Bridge.History.NoteFor(name, CampaignTime.Now.ToHours);
             string file = History.NotesFile(Paths.Data(Bridge.CampaignId));
-            Background.Post("save history note", () => { Files.Append(file, Json.Line(note)); Files.FlushAll(); });
+            // 0.27.8: on the urgent lane and counted, so the autopilot's save is done and its quit goes ahead only once it is written (CarryOn.SaveWritesPending)
+            CarryOn.PostSaveWrite("save history note", () => { Files.Append(file, Json.Line(note)); Files.FlushAll(); });
             Diag.Event("history", "save noted", new { save = name, load = Bridge.History.Label });
         });
 

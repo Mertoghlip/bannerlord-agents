@@ -475,7 +475,8 @@ namespace BannerlordAgents
         private static void Prefix(ref float realDt)
         {
             double k = Settings.MapSpeed;
-            if (MapPace.Allowed)
+            // 0.27.8: also while a run nobody plays may hold the map for the helper (MapPace.Brakes)
+            if (MapPace.Allowed || MapPace.Brakes)
             {
                 Campaign c = Campaign.Current;
                 if (c != null)
