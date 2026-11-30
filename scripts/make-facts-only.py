@@ -117,11 +117,8 @@ add('## Look-ups', lu)
 
 aw = S['## Asking the way']
 aw = edit(aw, 'Each question costs a few seconds while the game runs, so ask only when the way matters to your decision.', 'Each question costs a few seconds while the game runs.')
-# Nov 27 (war room 0.22.2): the battle question at an enemy castle or town counts every enemy who could reach it before it ends
-aw = edit(aw, "or storming a castle or town (`at`), with how long the siege camp's preparations would take first",
-          "or storming a castle or town (`at`; every enemy lord and army your realm sees or saw in the last three days that could reach it before the storm ends joins its defenders as he arrives), with how long the siege camp's preparations would take first")
-aw = edit(aw, "then with the joiners: enemies seen marching to it and those you name in `theirs`",
-          "then with the joiners: enemies seen marching to it (at an enemy castle or town, every enemy lord and army your realm sees or saw in the last three days that could reach it before it ends) and those you name in `theirs`")
+# Nov 27 (war room 0.22.2) the battle question at an enemy castle or town counted every enemy who could reach it before it ends; since war room 0.23.1 (Nov 30)
+# the doctrine set describes every way it runs (nobody else, those marching in, everyone who could come), so these two edits are gone
 aw = edit(aw, '; ask it before a hunt.', '.')
 aw = edit(aw, ", so set it from the engagement's answer when a fight would be long, or lower it when only those already close should count.",
           "; the engagement's answer says how long a fight would last.")

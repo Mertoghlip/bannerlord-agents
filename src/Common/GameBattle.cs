@@ -33,6 +33,13 @@ namespace BannerlordAgents.Common
     /// </summary>
     public enum Massing { None, Defenders, Attackers }
 
+    /// <summary>
+    /// With Massing (Nov 30): which way the other side's joiners come. Worse: the worse of the two for the side the forecast is for (the storm guard, the
+    /// report's clocks, the order rules); Each: each the moment he arrives; Together: all holding back and joining together once the last of them is there
+    /// (the agent's battle odds show every way, war room 0.23.1).
+    /// </summary>
+    public enum MassWay { Worse, Each, Together }
+
     /// <summary>Men who reach a battle under way and join a side, at an hour counted from the battle's start.</summary>
     public sealed class BattleJoiner
     {
@@ -144,12 +151,12 @@ namespace BannerlordAgents.Common
         /// whose joiners may hold back and strike together; the worse of the two ways for the other side is returned (Massing).
         /// </summary>
         public static BattleOutcome Run(string kind, bool town, float walls, BattleSide attackers, BattleSide defenders, IEnumerable<BattleJoiner> joiners = null, double horizon = double.NaN,
-                                        Massing mass = Massing.None)
+                                        Massing mass = Massing.None, MassWay way = MassWay.Worse)
         {
             double hz = double.IsNaN(horizon) ? HorizonFor(kind) : horizon;
             List<BattleJoiner> all = joiners?.Where(j => j != null).ToList() ?? new List<BattleJoiner>();
             BattleOutcome each = RunOnce(kind, town, walls, attackers, defenders, all, hz);
-            if (mass == Massing.None) return each;
+            if (mass == Massing.None || way == MassWay.Each) return each;
             bool forAttackers = mass == Massing.Defenders;
             bool Holds(BattleJoiner j) => j.Attackers != forAttackers && j.Men > 0;
             var massing = all.Where(Holds).ToList();
@@ -167,7 +174,7 @@ namespace BannerlordAgents.Common
             foreach (BattleJoiner j in massing)
                 lumped.Add(heldSet.Contains(j) ? new BattleJoiner { Attackers = j.Attackers, Men = j.Men, At = mAt, Power = j.Power, Morale = j.Morale } : j);
             BattleOutcome together = RunOnce(kind, town, walls, attackers, defenders, lumped, hz);
-            bool worse = Worse(together, each, forAttackers);
+            bool worse = way == MassWay.Together || Worse(together, each, forAttackers);
             BattleOutcome pick = worse ? together : each;
             pick.Other = worse ? each : together;
             pick.Massed = worse;
@@ -283,7 +290,7 @@ namespace BannerlordAgents.Common
         /// was 30, 50 and 70 with 50 the headline), for a side whose morale the realm cannot see: the headline run, and the hours of the three.
         /// </summary>
         public static BattleOutcome[] ByUnseenMorale(string kind, bool town, float walls, BattleSide attackers, BattleSide defenders, bool attackersUnseen, IEnumerable<BattleJoiner> joiners = null, double horizon = double.NaN,
-                                                     Massing mass = Massing.None)
+                                                     Massing mass = Massing.None, MassWay way = MassWay.Worse)
         {
             var list = joiners?.ToList();
             var runs = new BattleOutcome[3];
@@ -292,7 +299,7 @@ namespace BannerlordAgents.Common
             {
                 BattleSide a = Copy(attackers), d = Copy(defenders);
                 if (attackersUnseen) a.Morale = m[i]; else d.Morale = m[i];
-                runs[i] = Run(kind, town, walls, a, d, list, horizon, mass);
+                runs[i] = Run(kind, town, walls, a, d, list, horizon, mass, way);
             }
             return runs;
         }

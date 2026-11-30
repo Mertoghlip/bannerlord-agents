@@ -30,7 +30,8 @@ namespace BannerlordAgents.WarRoom
             ["description"] = "Before an attack: when each of your chosen lords or armies would reach an enemy lord or army in view (by the way the game would march, at each one's pace), "
                               + "the fight from the first one's arrival with the others joining as they come, how long it would last and how it would end by the game's own battle rules, "
                               + "and every other enemy lord and army in view with the hour it could march there, joining the fight as it comes while the fight is still going on. "
-                              + "It runs the fight without them and with them, and says what join_hours to give your orders so their rules count the lords who could join it.",
+                              + "It runs every way the fight could go (nobody else joining; the lords seen marching to it, each as he arrives or theirs all at once; everyone who could reach it before it ends, the same two ways), "
+                              + "names the best and the worst for you, and says what join_hours to give your orders so their rules count the lords who could join it.",
             ["inputSchema"] = new JsonObject
             {
                 ["type"] = "object",
@@ -49,6 +50,8 @@ namespace BannerlordAgents.WarRoom
             public string Id, Name;
             public double Men, Strength, Hours = double.NaN, Way = double.NaN;
             public float Morale = -1, Tactics;
+            /// <summary>Seen marching to the target or to where it is heading (war room 0.23.1).</summary>
+            public bool Marching;
         }
 
         public string Engagement(JsonObject args)
@@ -96,6 +99,7 @@ namespace BannerlordAgents.WarRoom
             // every other enemy lord and army in view: its way and hours to the fight, the nearest by the crow's flight worked out
             var theirs = new List<Marcher>();
             var candidates = new List<(Known k, JsonObject o, double crow)>();
+            string qLord = Str(qo["lord"]), qTo = Str(qo["toward"]);
             foreach (JsonObject o in seen)
             {
                 if (Str(o["relation"]) != "enemy" || Str(o["kind"]) == "bandit" || Eq(Str(o["id"]), q.Id)) continue;
@@ -109,7 +113,9 @@ namespace BannerlordAgents.WarRoom
                 lock (Gate) r = _finder.Find(k.X, k.Y, q.X, q.Y);
                 double h = r.Ok ? Marching.Hours(r, m, k.March, now, out _) : double.NaN;
                 if (double.IsNaN(h)) continue;
-                theirs.Add(new Marcher { Id = Str(o["lord"]) ?? k.Id, Name = k.Name, Hours = h, Way = r.Length, Men = I(o["army_men"]) > 0 ? I(o["army_men"]) : I(o["men"]), Strength = F(o["strength"]) });
+                string to = Str(o["toward"]);
+                theirs.Add(new Marcher { Id = Str(o["lord"]) ?? k.Id, Name = k.Name, Hours = h, Way = r.Length, Men = I(o["army_men"]) > 0 ? I(o["army_men"]) : I(o["men"]), Strength = F(o["strength"]),
+                                         Marching = to != null && (Eq(to, q.Id) || Eq(to, qLord) || Eq(to, qTo)) });
             }
             theirs = theirs.OrderBy(x => x.Hours).ToList();
 
@@ -120,11 +126,17 @@ namespace BannerlordAgents.WarRoom
             var target = new Marcher { Men = targetMen, Strength = F(qo["strength"]) };
             List<float> tac = own.Select(o => F(o["tactics"])).Where(x => x > 0).OrderBy(x => x).ToList();
             BattleSide enemy = SideOf(new List<Marcher> { target }, false, tac.Count == 0 ? 1f : 1f + 0.001f * (float)tac[tac.Count / 2]);
-            List<BattleJoiner> ourJoiners = ours.Skip(first.Count).Select(x => Joiner(x, true, begins)).ToList();
-            BattleOutcome[] alone = GameBattle.ByUnseenMorale("field", false, 1f, mine, enemy, false, ourJoiners);
-            // war room 0.23.0 (Nov 30): their joiners the worse of two ways (each as he arrives, or all together once the last is there)
-            BattleOutcome[] all = GameBattle.ByUnseenMorale("field", false, 1f, mine, enemy, false, ourJoiners.Concat(theirs.Select(x => Joiner(x, false, begins))).ToList(), double.NaN, Massing.Defenders);
-            double endsAlone = alone[1].Hours, ends = all[1].Hours;
+            // war room 0.23.1 (Nov 30): every way it could go. Your lords join as each arrives in every way; theirs: those seen marching to the target or to where it heads,
+            // and every enemy lord and army in view who could march there before it ends, each as he arrives or all at once
+            Comes Of(Marcher x, bool oursSide) => new Comes
+            {
+                J = Joiner(x, oursSide, begins), Lord = x.Id,
+                Name = x.Name + " [" + x.Id + "] (" + Words.N(x.Men) + " men, " + (oursSide ? "" : (x.Marching ? "seen marching to it, " : "")) + Words.N(x.Way) + " by the way, "
+                       + (x.Hours - begins <= 0 ? "there before the fight begins" : "about " + Words.N(x.Hours - begins) + " hours after it begins (" + cal.When(now + x.Hours) + ")") + ")"
+            };
+            List<Comes> eOurs = ours.Skip(first.Count).Select(x => Of(x, true)).ToList();
+            List<Comes> eMarch = theirs.Where(x => x.Marching).Select(x => Of(x, false)).ToList();
+            List<Comes> eCould = eMarch.Concat(theirs.Where(x => !x.Marching).Select(x => Of(x, false))).ToList();
 
             lines.Insert(0, "ENGAGEMENT: " + string.Join(", ", ours.Select(x => x.Name + " [" + x.Id + "]")) + " against " + Head(q));
             lines.Add("- " + q.Name + ": " + Words.N(targetMen) + " men, strength " + Words.N(F(qo["strength"])) + ", " + (Str(qo["doing"]) ?? "doing what is not known") + "."
@@ -133,40 +145,15 @@ namespace BannerlordAgents.WarRoom
                       + string.Join("; ", ours.Select(x => x.Name + " in about " + Words.N(x.Hours) + " hours (" + cal.When(now + x.Hours) + "), " + Words.N(x.Way) + " by the way")) + ".");
             lines.Add("- The fight begins when " + string.Join(" and ", first.Select(x => x.Name)) + " get" + (first.Count == 1 ? "s" : "") + " there, about " + cal.When(now + begins)
                       + (ours.Count > first.Count ? "; your others join as they arrive" : "") + ". A fight in the open is two rounds an hour, and nobody leaves it once in it.");
-            double bringsA = Brought(first, ours, begins, endsAlone), bringsD = targetMen;
-            lines.Add("- Against " + q.Name + " alone: " + Outcome(alone[1], alone, "you", "they", "your", "their", bringsA, bringsD)
-                      + (double.IsNaN(endsAlone) ? "." : ", ending about " + cal.When(now + begins + endsAlone) + "."));
-            // war room 0.22.0 (item 9): the enemy realm's measured edge in the realm's own battles, once there are enough of them
-            RecordEdge(EdgeFile, view);
-            string edge = EdgeLine(Str(qo["faction_name"]), now, hit => LossShare("field", false, 1f, mine, Hit(enemy, hit), false, ourJoiners, true, bringsA));
-            if (edge != null) lines.Add(edge);
-            // who could join it: soonest first, each with when it gets there and whether the fight is still going on then
-            double horizon = double.IsNaN(ends) ? 24 * 5 : ends;
-            List<Marcher> inTime = theirs.Where(x => x.Hours - begins <= horizon).ToList();
             if (theirs.Count == 0) lines.Add("- No other enemy lord or army in view could march there.");
-            else
-            {
-                var shown = theirs.Take(15).Select(x =>
-                {
-                    double after = x.Hours - begins;
-                    string when = after <= 0 ? "there before the fight begins (" + Words.N(x.Hours) + " hours from now)" : "about " + Words.N(after) + " hours after it begins (" + cal.When(now + x.Hours) + ")";
-                    string verdict = after <= horizon ? "in time to join it" : "too late: the fight is over by then";
-                    return x.Name + " [" + x.Id + "], " + Words.N(x.Men) + " men, strength " + Words.N(x.Strength) + ", " + Words.N(x.Way) + " by the way: " + when + ", " + verdict;
-                }).ToList();
-                lines.Add("- Other enemy lords and armies in view that could march there (by the way the game would march, at each one's pace; whether each would come is the game's choice), soonest first: "
-                          + string.Join("; ", shown) + (theirs.Count > 15 ? "; and " + (theirs.Count - 15) + " more, farther off" : "") + ".");
-                if (inTime.Count == 0) lines.Add("- None of them gets there before the fight ends.");
-                else
-                {
-                    double bringsAll = bringsD + inTime.Sum(x => x.Men);
-                    lines.Add("- With the " + inTime.Count + " who could join in time (strength " + Words.N(inTime.Sum(x => x.Strength)) + " together): "
-                              + Outcome(all[1], all, "you", "they", "your", "their", Brought(first, ours, begins, ends), bringsAll)
-                              + (double.IsNaN(ends) ? "." : ", ending about " + cal.When(now + begins + ends) + "."));
-                }
-            }
-            // for the orders' rules: the hours from now until it would end
-            double until = begins + (double.IsNaN(ends) ? double.IsNaN(endsAlone) ? 24 * 5 : endsAlone : ends);
-            lines.Add("- For your orders: the fight would end about " + Words.N(until) + " hours from now. To have an order's rules (its caution, a strike's or a hunt's weighing of its target) count the enemy lords who could join it, "
+            lines.AddRange(AllWays("field", false, 1f, mine, enemy, false, true, false, eOurs, eMarch, eCould, "you", "they", "your", "their", out Way eWorst, out Way _, oursInWay1: true));
+            // war room 0.22.0 (item 9): the enemy realm's measured edge in the realm's own battles, once there are enough of them (on the worst way)
+            RecordEdge(EdgeFile, view);
+            string edge = EdgeLine(Str(qo["faction_name"]), now, hit => LossShare("field", false, 1f, mine, Hit(enemy, hit), false, eWorst.Js, true, eWorst.ATot, eWorst.Mass, eWorst.How));
+            if (edge != null) lines.Add(edge);
+            // for the orders' rules: the hours from now until the worst way would end
+            double until = begins + (double.IsNaN(eWorst.O.Hours) ? eWorst.O.Horizon : eWorst.O.Hours);
+            lines.Add("- For your orders: the fight would end about " + Words.N(until) + " hours from now in way " + eWorst.N + ". To have an order's rules (its caution, a strike's or a hunt's weighing of its target) count the enemy lords who could join it, "
                       + "give that order join_hours " + Words.N(Math.Ceiling(until)) + " (each counts those who could march to the fight within that many hours from the hour it looks); a smaller number counts only those nearer.");
             Log(new { at = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture), campaign = _campaign, realm = _realm, poke = _poke, call = _call, tool = EngageName, ours = ours.Select(x => x.Id).ToList(), target = q.Id, lines });
             // 0.17.3: the human player's battles are fought on the spot

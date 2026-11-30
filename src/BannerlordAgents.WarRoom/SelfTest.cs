@@ -273,11 +273,11 @@ namespace BannerlordAgents.WarRoom
             // 0.12.3: the engagement: when Bolg gets to Hirgon, the fight, and Aragorn's army (50 off at the pace its trail shows) too late to join it
             string e1 = Ask("engagement", "{\"ours\":[\"lord_bolg\"],\"target\":\"lord_sc\"}");
             Check(e1 != null && e1.StartsWith("ENGAGEMENT: Bolg [lord_bolg] against Hirgon [lord_sc]") && System.Text.RegularExpressions.Regex.IsMatch(e1, @"Bolg in about \d+ hours")
-                  && e1.Contains("Against Hirgon alone: you win") && System.Text.RegularExpressions.Regex.IsMatch(e1, @"Aragorn \[lord_ar\][^;]*too late") && e1.Contains("None of them gets there before the fight ends")
+                  && e1.Contains("1. Nobody else joins (your lords as they arrive): you win") && e1.Contains("Aragorn [lord_ar] (5,000 men") && e1.Contains("0 of theirs in time, 0 men; 1 more too late")
                   && e1.Contains("give that order join_hours"),
                   "the engagement: when Bolg reaches Hirgon, the fight by the game's rules, Aragorn's army too far to join, and the join_hours for the orders: " + e1?.Replace("\n", " | "));
             string e2 = Ask("engagement", "{\"ours\":[\"lord_bolg\"],\"target\":\"lord_ar\"}");
-            Check(e2 != null && e2.Contains("It is marching somewhere") && e2.Contains("Against Aragorn alone: they win"), "against an army on the march: it says the fight may come later, and Bolg loses: " + e2?.Replace("\n", " | "));
+            Check(e2 != null && e2.Contains("It is marching somewhere") && e2.Contains("1. Nobody else joins (your lords as they arrive): they win"), "against an army on the march: it says the fight may come later, and Bolg loses: " + e2?.Replace("\n", " | "));
             string e3 = Ask("engagement", "{\"ours\":[\"lord_bolg\"],\"target\":\"lord_nobody\"}");
             Check(e3 != null && e3.StartsWith("Name an enemy lord or army in view in target"), "an enemy the realm never saw is refused: " + e3);
             // 0.9.3: the chase question before a hunt (Bolg at his own pace against Aragorn's army at the pace its trail shows)
@@ -293,6 +293,12 @@ namespace BannerlordAgents.WarRoom
             string o3 = Ask("battle_odds", "{\"ours\":[\"lord_bolg\"],\"theirs\":[\"lord_sc\"]}");
             Check(o3 != null && o3.Contains("you win") && o3.Contains("What a win would bring in, by your realm's 4 won battles on record: about 30 of theirs fall, leaving about 600 in loot and 12 prisoners worth about 240 in ransom"),
                   "a field battle won says what the win would bring in, by the realm's own battles: " + o3?.Replace("\n", " | "));
+            // war room 0.23.1 (Nov 30): a fight in the open runs every way it could go: Ohtar (500 men, near Hirgon, not marching there) could join, so nobody else joining is
+            // the best way and everyone who could reach it the worst
+            Check(o3 != null && o3.Contains("others in reach, not seen marching there: Ohtar [lord_oh] (500 men, near it") && o3.Contains("1. Nobody else joins: you win")
+                  && o3.Contains("4. Everyone who could reach it before it ends joins, marching there or not, each as he arrives (1 of theirs in time, 500 men): they win")
+                  && o3.Contains("2. The lords marching in join, each as he arrives: as way 1 (nobody is seen marching in)") && o3.Contains("Best for you: way 1. Worst for you: way 4."),
+                  "a fight in the open runs every way it could go and names the best and the worst for you: " + o3?.Replace("\n", " | "));
             // 0.17.3: a battle of the human player's is fought on the spot, and he is worth more than the rules' odds give (0.19.3: about a quarter more)
             Check(o1 != null && o1.Contains("The human player fights this one in person") && o1.Contains("lookups/the_human_player.txt") && o3 != null && !o3.Contains("human player"),
                   "the battle odds say when the human player fights in a battle, and only then: " + o1?.Replace("\n", " | "));
@@ -302,7 +308,7 @@ namespace BannerlordAgents.WarRoom
                   "the run ahead says what the winner and the loser each have left of what they brought: " + o3?.Replace("\n", " | "));
             string o2 = Ask("battle_odds", "{\"ours\":[\"lord_bolg\"],\"at\":\"castle_e\"}");
             Check(o2 != null && o2.StartsWith("BATTLE ODDS: Bolg [lord_bolg] storming Edoras [castle_e]") && System.Text.RegularExpressions.Regex.IsMatch(o2, @"preparations, about \d+ hours for 300 men")
-                  && o2.Contains("grow only with the defenders' number") && o2.Contains("Run ahead:"),
+                  && o2.Contains("grow only with the defenders' number") && o2.Contains("Run ahead, every way it could go") && o2.Contains("Best for you: way 1. Worst for you: way 5."),
                   "a storm by the game's rules, with the camp's preparation time first: " + o2?.Replace("\n", " | "));
             // war room 0.20.4: a relief that joins a storm turns it into a battle outside the walls (the game's MapEvent.AddInvolvedParty), for everyone
             var wallsOnly = GameBattle.Run("siege", false, 3f, new BattleSide { Men = 2000, Power = 2f, Advantage = 0.9f, Morale = 70 }, new BattleSide { Men = 300, Power = 2f, Morale = 50, Walls = true });
@@ -320,15 +326,15 @@ namespace BannerlordAgents.WarRoom
                 + "\"seen\":[{\"id\":\"p_sc\",\"lord\":\"lord_sc\",\"name\":\"Hirgon\",\"relation\":\"enemy\",\"faction_name\":\"Arnor\",\"men\":3000,\"strength\":6000,\"x\":22,\"y\":29,\"doing\":\"besieging Orc Keep\",\"seen_hours\":1000,\"toward\":\"castle_k\",\"arrives_at\":1000}],"
                 + "\"holdings\":[{\"id\":\"castle_k\",\"name\":\"Orc Keep\",\"kind\":\"castle\",\"garrison\":150,\"militia\":50,\"defence\":300,\"wall_level\":2,\"x\":20,\"y\":29}]}");
             string own1 = Ask("battle_odds", "{\"ours\":[\"lord_bolg\",\"lord_gor\"],\"theirs\":[\"lord_sc\"],\"at\":\"castle_k\"}");
-            Check(own1 != null && own1.Contains("your lords inside: Bolg [lord_bolg]") && own1.Contains("Outside the walls: Gorbag [lord_gor]") && own1.Contains("about 5 hours")
-                  && own1.Contains("the storm is a battle outside the walls") && own1.Contains("Only lords already inside defend behind the walls"),
+            Check(own1 != null && own1.Contains("your lords inside: Bolg [lord_bolg]") && own1.Contains("Outside the walls: Gorbag [lord_gor]") && own1.Contains("on your side, Gorbag [lord_gor] (in about")
+                  && own1.Contains("turns the storm into a battle outside the walls") && own1.Contains("Only lords already inside defend behind the walls"),
                   "the battle odds of a storm of your place: lords inside defend behind the walls, a lord outside comes as a relief and turns the storm into a battle outside the walls: " + own1?.Replace("\n", " | "));
             // war room 0.20.7: the besieger named in theirs, seen marching to the place, is counted once (run 20261125-0020-C2: "22,640 of the besiegers' 11,478 still standing")
             Check(own1 != null && own1.Contains("of the besiegers' 3,000") && !own1.Contains("Also marching there") && !own1.Contains("do not add up") && own1.Contains("ask again with how = strike"),
                   "the battle odds count a besieger named in theirs once, though it is also seen marching to the place, and point to the strike: " + own1?.Replace("\n", " | "));
             string st1 = Ask("battle_odds", "{\"ours\":[\"lord_gor\"],\"theirs\":[\"lord_sc\"],\"at\":\"castle_k\",\"how\":\"strike\"}");
             Check(st1 != null && st1.StartsWith("BATTLE ODDS: Gorbag [lord_gor] strike the siege camp of Hirgon [lord_sc] at your Orc Keep [castle_k], all together, in the open")
-                  && st1.Contains("stay inside: you and they are not more than 1.5 times the camp") && st1.Contains("Run ahead: the besiegers win") && st1.Contains("gather them first"),
+                  && st1.Contains("stay inside: you and they are not more than 1.5 times the camp") && st1.Contains("1. Nobody else joins: the besiegers win") && st1.Contains("gather them first"),
                   "the strike: your lords gathered against the siege camp in the open, the garrison staying inside under the 1.5 rule: " + st1?.Replace("\n", " | "));
             string mu1 = Ask("muster", "{\"at\":\"castle_k\"}");
             // war room 0.22.0: by the way the game would march at each one's pace (20 across open ground at speed 4 by day: 6 hours), not the straight line over the pace (5)
@@ -399,10 +405,10 @@ namespace BannerlordAgents.WarRoom
                   "a question about a named enemy is not taken over by a skirmish one of the named lords is in elsewhere; asked about that lord alone, his skirmish is run on: "
                   + uw3?.Split('\n')[0] + " | " + uw4?.Split('\n')[0]);
             Check(uw1 != null && uw1.StartsWith("BATTLE ODDS: a battle already under way at Orc Keep [castle_k], a battle outside the walls, 129 hours in; in it: Bolg [lord_bolg]")
-                  && uw1.Contains("Your side is led by Orc Keep (a holding") && uw1.Contains("Run ahead from now: they win") && uw1.Contains("Too early to measure") && !uw1.Contains("you win"),
+                  && uw1.Contains("Your side is led by Orc Keep (a holding") && uw1.Contains("1. Nobody else joins: they win") && uw1.Contains("Too early to measure") && !uw1.Contains("you win"),
                   "a battle under way is run on from now, not reckoned afresh: Lasgalor two days in, the kingdom under its castle against Lorgath, by the rules alone: Dol Guldur wins: " + uw1?.Replace("\n", " | "));
-            Check(uw2 != null && uw2.Contains("Measured over its last 12 hours, your side's blows landed 97% and theirs 121%") && uw2.Contains("Run ahead from now, with the joiners: they win")
-                  && uw2.Contains("Joining your side as they arrive") && System.Text.RegularExpressions.Regex.IsMatch(uw2, @"Gorbag \[lord_gor\] \(if he marches now\) in about 1[0-9] hours") && System.Text.RegularExpressions.Regex.IsMatch(uw2, @"First hour: you lose about 1[0-9]{2} men, they about [0-9]{2,3}"),
+            Check(uw2 != null && uw2.Contains("Measured over its last 12 hours, your side's blows landed 97% and theirs 121%") && uw2.Contains("2. The lords marching in join, each as he arrives (none of theirs): they win")
+                  && uw2.Contains("Your lords named, by the way the game would march") && System.Text.RegularExpressions.Regex.IsMatch(uw2, @"Gorbag \[lord_gor\] \(if he marches now\) in about 1[0-9] hours") && System.Text.RegularExpressions.Regex.IsMatch(uw2, @"First hour: you lose about 1[0-9]{2} men, they about [0-9]{2,3}"),
                   "a battle under way, measured: its last hours' rates carry on, a named lord not in it joins as he arrives, and Dol Guldur wins: " + uw2?.Replace("\n", " | "));
             // war room 0.20.7: every lord under an order: the lords with no order read from the files, the lords an answer orders, and the review's question
             string lordsDir = Path.Combine(root, "every-lord", Shelf.DirName, "lords");
