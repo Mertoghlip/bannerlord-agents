@@ -363,6 +363,8 @@ namespace BannerlordAgents
                     r.ArmyMen = army.TotalHealthyMembers;
                     r.ArmyParties = army.Parties.Count;
                     r.ArmyStrength = (float)Math.Round(army.EstimatedStrength);
+                    r.ArmyCohesion = (float)Math.Round(army.Cohesion, 1);
+                    r.ArmyCohesionPerDay = (float)Math.Round(army.DailyCohesionChange, 2);
                     r.ArmySpread = ArmySpreadOf(army);
                     r.ArmyForces = army.Parties.Where(m => m?.Party != null).Select(TraitsOf).Where(t => t != null).ToList();
                 }

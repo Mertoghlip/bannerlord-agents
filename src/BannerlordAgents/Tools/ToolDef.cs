@@ -80,7 +80,7 @@ namespace BannerlordAgents.Tools
         /// <summary>What a giver keeps at least when a gift order names no "keep" (0.18.3).</summary>
         public const int GiftKeep = 10000;
 
-        public static readonly HashSet<string> Reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "free", "release", "adjust", "add", "disband", "wages", "gift", "party_ai", "then" };
+        public static readonly HashSet<string> Reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "free", "release", "adjust", "add", "disband", "boost", "wages", "gift", "party_ai", "then" };
         /// <summary>What each thing the tool takes is, in the writer's words ("takes"), shown in the library beside its kind.</summary>
         public readonly Dictionary<string, string> TakesAbout = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         /// <summary>The tool as written (an agent's own, kept whole in the library and the toolbook).</summary>
@@ -681,7 +681,11 @@ namespace BannerlordAgents.Tools
             sb.AppendLine("- **add** (lords): calls more lords into the leader's army, at the game's influence price. Lords too far away to be called yet are sent marching to join it (a join order each).");
             sb.AppendLine("- **release** (lords): lets lords go from the leader's army; they go back to the game's own AI. Without lords, release is the same as free.");
             sb.AppendLine("- **disband**: breaks up the leader's army.");
-            sb.AppendLine("- The game's own rules still hold: an army left idle (holding, or waiting at a friendly place) for about two days breaks up, and so does one whose cohesion runs out.");
+            sb.AppendLine("- **boost** (cohesion): buys cohesion for the leader's army with his clan's influence, as a player can on the army screen, at the price the game charges its own lords' armies "
+                          + "(set by the lords in it; lords of the leader's own clan cost nothing). cohesion: how many points to buy (at most up to 100, the default). "
+                          + "When his clan has too little influence it is refused, with how many points it can afford.");
+            sb.AppendLine("- The game's own rules still hold: an army left idle (holding, or waiting at a friendly place) for about two days breaks up, and so does one whose cohesion falls below 30. "
+                          + "Each of your armies' lines shows its cohesion, what it loses a day and the days before it breaks up.");
             sb.AppendLine();
             sb.AppendLine("Money:");
             sb.AppendLine("- **wages** (cap, or target \"none\" or \"game\"; lords): the most this lord's party may pay in wages a day, which decides whether he may recruit: a lord at his cap cannot, whatever his gold. "

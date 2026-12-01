@@ -493,7 +493,7 @@ namespace BannerlordAgents
             {
                 PartyRow r = l.Row;
                 string ranks = r.SizeLimit > 0 ? " of " + Text.N(r.SizeLimit) + " (" + Math.Round(100.0 * r.Men / r.SizeLimit) + "%)" : "";
-                string army = r.ArmyLeader == r.Id ? ", leads an army of " + Text.N(r.ArmyMen) + " men in " + r.ArmyParties + " parties" : r.ArmyLeader != null ? (r.Attached ? ", in " : ", called to ") + w.Name(r.ArmyLeader) + "'s army" : "";
+                string army = r.ArmyLeader == r.Id ? ", leads an army of " + Text.N(r.ArmyMen) + " men in " + r.ArmyParties + " parties" + (r.ArmyCohesion >= 0 ? " (" + Views.CohesionText(r.ArmyCohesion, r.ArmyCohesionPerDay) + ")" : "") : r.ArmyLeader != null ? (r.Attached ? ", in " : ", called to ") + w.Name(r.ArmyLeader) + "'s army" : "";
                 string clan = r.Clan != null && clanNames.TryGetValue(r.Clan, out ClanRow cr) ? "; clan " + cr.Name + (cr.Ruler ? " (yours)" : "") + ", influence " + Text.N((int)cr.Influence) : "";
                 string purse = PurseView.LordLine(r);
                 sb.AppendLine("- " + l.Name + " [" + l.Tag + "]: " + Text.N(r.Men) + ranks + " men" + army + ", strength " + Text.N((int)l.Strength)

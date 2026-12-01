@@ -38,6 +38,12 @@ namespace BannerlordAgents
         /// <summary>For an army's leader: the whole army's strength, the game's own estimate.</summary>
         public float ArmyStrength;
         /// <summary>
+        /// For an army's leader (module 0.28.0): its cohesion (0 to 100; -1 when it leads no army) and the game's change a day (Army.DailyCohesionChange: -2, a quarter
+        /// for each party marching in it, more for starving, demoralised or near-empty ones). The game takes an hour's share each hour, except while its leader is in a battle
+        /// or inside a besieged holding, and breaks the army up below 30 once its leader is in no battle and no siege, and at 0 in any case (Army.HourlyTick, CheckArmyDispersion).
+        /// </summary>
+        public float ArmyCohesion = -1f, ArmyCohesionPerDay;
+        /// <summary>
         /// Lords and bandits (module 0.27.3): the healthy men by troop power (Common.TroopSpread: each rank's power, the game's GetDefaultTroopPower), and for an
         /// army's leader the whole army's; only their shape counts, scaled to Strength (ArmyStrength) and Men (ArmyMen) where a battle is run ahead.
         /// </summary>

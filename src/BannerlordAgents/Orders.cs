@@ -120,12 +120,12 @@ namespace BannerlordAgents
         public static readonly string[] Verbs = { "goto", "garrison", "patrol", "defend", "engage", "besiege", "raid", "recruit", "hold" };
 
         /// <summary>Order words that are not tools: they act at once.</summary>
-        private static readonly string[] Plain = { "free", "release", "adjust", "add", "disband", "wages" };
+        private static readonly string[] Plain = { "free", "release", "adjust", "add", "disband", "boost", "wages" };
 
         public const string Usage =
             "Usage: agents.order <lord> <order> <place or lord> [setting=value ...] [lords=name,name]\n" +
             "  moves: goto, patrol, engage, follow, leave, recruit, hold, free\n" +
-            "  tools: defend, garrison, besiege, raid, hunt, screen, rest, sell; armies: gather, relieve, add, release, disband; adjust\n" +
+            "  tools: defend, garrison, besiege, raid, hunt, screen, rest, sell; armies: gather, relieve, add, release, disband, boost [cohesion=N]; adjust\n" +
             "  money: wages cap=<a day> | wages none | wages game\n" +
             "  examples: agents.order Throkmaw defend Caradhras radius=25\n" +
             "            agents.order Krumbash gather Methedras lords=Naglur,Vughza\n" +
@@ -331,7 +331,7 @@ namespace BannerlordAgents
             }
             if (party == null || party.LeaderHero != lord || !party.IsActive) return name + " is not leading a party right now.";
             if (verb == "wages") return WagesOrder(lord, party, a, realm, shadow, live, ref status);
-            bool armyVerb = verb == "adjust" || verb == "add" || verb == "release" || verb == "disband";
+            bool armyVerb = verb == "adjust" || verb == "add" || verb == "release" || verb == "disband" || verb == "boost";
             // the ruler's lieutenant may order a lord marching in an army: he is taken out of it first, once his order has passed its
             // checks (0.13.8, Oct 29: lords that should be controlled by my lieutenant kept escaping to the game's AI); an agent
             // still orders the army's leader (release, disband)
@@ -356,6 +356,7 @@ namespace BannerlordAgents
                 return null;
             }
             if (verb == "add" || verb == "release" || verb == "disband") return ArmyChange(verb, lord, party, a, realm, source, shadow, live, ref status);
+            if (verb == "boost") return BoostOrder(lord, party, a, shadow, live, ref status);
 
             // the tool its answer wrote, else ours, else one the realm's agent kept (0.13: a next order or the console names it)
             ToolDef def = a.Tool ?? Library.Get(verb) ?? OwnLibrary.Find(realm.StringId, verb);
@@ -1203,6 +1204,49 @@ namespace BannerlordAgents
             Hero any = Hero.Find(w) ?? realm.Clans.SelectMany(c => c.Heroes).FirstOrDefault(x => x.IsAlive && string.Equals(Names.Hero(x), w, StringComparison.OrdinalIgnoreCase));
             if (any != null && any.IsAlive && any.MapFaction == realm) { error = null; return any; }
             return null;
+        }
+
+        /// <summary>
+        /// The boost order (module 0.28.0, Nov 30: run 20261130-2001-C2's big armies broke up on cohesion every 8 to 10 days while they shadowed, waited and marched, when
+        /// the game never spends influence on them): buys cohesion for the leader's army with his clan's influence, as a player can on the army screen
+        /// (Army.BoostCohesionWithInfluence), at the price the game charges its own lords' armies (ArmyManagementCalculationModel.CalculateTotalInfluenceCost: each
+        /// lord's call price, a quarter of it for an army not the player's, scaled by the points; lords of the leader's own clan cost nothing). cohesion: the points to
+        /// buy, at most up to 100 (the default). Refused, with what his clan can afford, when it has too little.
+        /// </summary>
+        private static string BoostOrder(Hero lord, MobileParty lp, AgentChannel.AgentOrder a, bool shadow, bool live, ref string status)
+        {
+            string name = Names.Hero(lord);
+            Army army = lp.Army;
+            if (army == null || army.LeaderParty != lp) return name + " leads no army; use gather to form one.";
+            int room = (int)Math.Floor(100f - army.Cohesion);
+            if (room < 1) return name + "'s army is at full cohesion (" + (int)army.Cohesion + " of 100).";
+            int want = room;
+            if (a.Settings.TryGetValue("cohesion", out double asked) && !double.IsNaN(asked))
+            {
+                if (asked < 1) return "boost takes \"cohesion\": the points to buy, 1 to " + room + " (" + name + "'s army is at " + (int)army.Cohesion + " of 100).";
+                want = Math.Min(room, (int)Math.Round(asked));
+            }
+            var model = Campaign.Current.Models.ArmyManagementCalculationModel;
+            float influence = lord.Clan?.Influence ?? 0f;
+            int cost = model.CalculateTotalInfluenceCost(army, want);
+            if (cost > influence)
+            {
+                // the price grows with the points (rounded up), so start from the share his clan can pay and step down to what it truly can
+                int can = (int)Math.Floor(want * influence / Math.Max(1, cost));
+                while (can > 0 && model.CalculateTotalInfluenceCost(army, can) > influence) can--;
+                return "buying " + want + " cohesion for " + name + "'s army costs " + cost + " influence, and his clan has " + (int)influence
+                       + (can > 0 ? "; it can buy " + can + " (" + model.CalculateTotalInfluenceCost(army, can) + " influence)" : "") + ".";
+            }
+            if (shadow) { status = "checked"; return "valid: " + name + "'s army would buy " + want + " cohesion for " + cost + " influence (shadow mode: not carried out)"; }
+            if (!live) return NotYours(lord);
+            float before = army.Cohesion;
+            army.BoostCohesionWithInfluence(want, cost);
+            if (army.Cohesion <= before) return name + "'s clan could not pay the " + cost + " influence; nothing was bought.";
+            Diag.Count("army:boosted");
+            Diag.Event("order", "boost", new { lord = lord.StringId, cohesion = want, cost, before = Math.Round(before, 1), after = Math.Round(army.Cohesion, 1), influence_left = (int)(lord.Clan?.Influence ?? 0f), source = a.File, poke = a.Poke });
+            status = "applied";
+            return name + "'s army bought " + want + " cohesion for " + cost + " influence (his clan has " + (int)(lord.Clan?.Influence ?? 0f) + " left): "
+                   + Views.CohesionText(army.Cohesion, army.DailyCohesionChange);
         }
 
         private static string ArmyChange(string verb, Hero lord, MobileParty lp, AgentChannel.AgentOrder a, Kingdom realm, string source, bool shadow, bool live, ref string status)

@@ -615,6 +615,11 @@ namespace BannerlordAgents.WarRoom
                 if (ranks != null) facts.Add(new Fact { Key = "lord:" + id + ":ranks", Value = Math.Round(ranks.Value).ToString(CultureInfo.InvariantCulture), Page = pg, Weight = 1, Say = (o, n) => o != null && (Math.Abs(D(n) - D(o)) >= 10 || (D(o) < 50) != (D(n) < 50)) ? name + ": ranks " + D(o) + "% → " + D(n) + "%" : null });
                 if (food != null) facts.Add(new Fact { Key = "lord:" + id + ":food", Value = Math.Floor(food.Value).ToString(CultureInfo.InvariantCulture), Page = pg, Weight = food <= 1 ? 3 : 2, Say = (o, n) => o != null && Crossed(D(o), D(n), 3, 1) ? name + ": food for " + D(n) + " days (was " + D(o) + ")" : null });
                 facts.Add(new Fact { Key = "lord:" + id + ":army", Value = army ? "leads" : "", Page = pg, Weight = 1, Say = (o, n) => o == null ? null : n == "leads" ? name + " now leads an army" : name + " no longer leads an army" });
+                // war room 0.23.5 (module 0.28.0): the army's cohesion on its line, flagged as it falls to 50 and to 40, and when it rises by 10 or more (a boost)
+                Match coh = army ? Cohesion.Match(first) : Match.Empty;
+                if (coh.Success)
+                    facts.Add(new Fact { Key = "lord:" + id + ":cohesion", Value = coh.Groups[1].Value, Page = pg, Weight = 2, Say = (o, n) => o == null ? null
+                        : Crossed(D(o), D(n), 50, 40) ? name + "'s army: cohesion " + n + " of 100 (it breaks up below 30)" : D(n) - D(o) >= 10 ? name + "'s army: cohesion up to " + n + " of 100" : null });
                 if (gold != null) facts.Add(new Fact { Key = "lord:" + id + ":poor", Value = look != null && look.Contains("oo poor") ? "poor" : "", Page = pg, Weight = 1, Say = (o, n) => o == null ? null : n == "poor" ? name + " is too poor to recruit" : name + " can pay to recruit again" });
             }
             var front = new StringBuilder();
@@ -658,6 +663,8 @@ namespace BannerlordAgents.WarRoom
         }
 
         private static readonly Regex MemberLine = new Regex(@"^\s+- .+? \[([^\]]+)\]", RegexOptions.Compiled);
+        /// <summary>An army's cohesion on its leader's line (module 0.28.0, Views.CohesionText).</summary>
+        private static readonly Regex Cohesion = new Regex(@"cohesion (\d+) of 100", RegexOptions.Compiled);
         private static readonly Regex BareCode = new Regex(@"(?<![\[\w])([A-Za-z][A-Za-z0-9]*_[A-Za-z0-9_]+)(?![\]\w])", RegexOptions.Compiled);
 
         /// <summary>

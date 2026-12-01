@@ -88,6 +88,8 @@ namespace BannerlordAgents
         public string Toward;
         public int Men, ArmyMen, ArmyParties;
         public float Strength, X, Y, NearDistance, HoldingDistance;
+        /// <summary>One of the realm's own armies (module 0.28.0): its cohesion and the game's change a day (PartyRow.ArmyCohesion; -1: none shown).</summary>
+        public float Cohesion = -1f, CohesionPerDay;
         /// <summary>Its men by troop power (module 0.27.3, Common.TroopSpread; the whole army's for an army's leader, beside Strength), for battles run ahead.</summary>
         public float[] Spread;
         /// <summary>Its parties' traits for the commanders' perks (module 0.27.4, Common.ForceTraits; an army's every party), as the realm sees them: its own lords' perks, others' its typical lord's.</summary>
@@ -789,8 +791,24 @@ namespace BannerlordAgents
         {
             string size = f.ArmyMen > 0 ? "army of " + Text.N(f.ArmyMen) + " men in " + f.ArmyParties + " parties" : Text.N(f.Men) + " men";
             string held = OrderName(f);
-            return "- " + f.Name + Tag(f) + ": " + size + ", strength " + Text.N((int)f.Strength) + "; " + Where(f) + "; " + f.Doing + JoiningText(f) + (f.Arrives != null ? ", " + f.Arrives : "")
-                   + (f.Poor != null ? "; " + f.Poor : "") + (held != null ? " (your order: " + held + ")" : "") + ".";
+            return "- " + f.Name + Tag(f) + ": " + size + ", strength " + Text.N((int)f.Strength) + (f.Cohesion >= 0 ? ", " + CohesionText(f.Cohesion, f.CohesionPerDay) : "") + "; " + Where(f) + "; " + f.Doing
+                   + JoiningText(f) + (f.Arrives != null ? ", " + f.Arrives : "") + (f.Poor != null ? "; " + f.Poor : "") + (held != null ? " (your order: " + held + ")" : "") + ".";
+        }
+
+        /// <summary>The game breaks an army up once its cohesion is below this, while its leader is in no battle and no siege (Army.HourlyTick).</summary>
+        internal const float CohesionBreak = 30f;
+
+        /// <summary>
+        /// An army's cohesion in a few words (module 0.28.0, Nov 30: run 20261130-2001-C2's armies broke up one after another on cohesion, and the agent never saw it fall):
+        /// "cohesion 64 of 100, losing 8.3 a day, so about 4 days before it breaks up below 30".
+        /// </summary>
+        internal static string CohesionText(float cohesion, float perDay)
+        {
+            string head = "cohesion " + Text.N((int)Math.Floor(cohesion)) + " of 100";
+            if (cohesion < CohesionBreak) return head + ", below " + (int)CohesionBreak + ": it breaks up as soon as its leader is in no battle and no siege";
+            if (perDay >= -0.005f) return head + ", not falling now";
+            double days = (cohesion - CohesionBreak) / -perDay;
+            return head + ", losing " + Text.D(-perDay) + " a day, so about " + (days < 1 ? Forecast.HoursText(days * 24) : Text.D((float)days) + " days") + " before it breaks up below " + (int)CohesionBreak;
         }
 
         /// <summary>One of the realm's holdings, as YOUR HOLDINGS lists it.</summary>
@@ -954,7 +972,11 @@ namespace BannerlordAgents
                 X = r.X, Y = r.Y, Doing = Doing(s, r), SeenBy = seen?.By, SeenHours = s.Hours
             };
             vp.Toward = Toward(r);
-            if (relation == "own") vp.Poor = PurseView.RecruitNote(r);
+            if (relation == "own")
+            {
+                vp.Poor = PurseView.RecruitNote(r);
+                if (r.ArmyLeader == r.Id && r.ArmyCohesion >= 0) { vp.Cohesion = r.ArmyCohesion; vp.CohesionPerDay = r.ArmyCohesionPerDay; }
+            }
             vp.InPerson = s.PlayerParty != null && s.HumanPlays && (r.Id == s.PlayerParty || r.ArmyLeader == s.PlayerParty);
             vp.Entrance = r.InSettlement ?? r.Entrance;
             if (r.Kind == "lord")
