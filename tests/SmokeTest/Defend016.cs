@@ -183,6 +183,7 @@ namespace SmokeTest
             Wakes0277Tests();
             Speed0279Tests();
             Cohesion0280Tests();
+            Siege0281Tests();
             InPersonTests();
             HarassTests();
             LieutenantChatsTests(root);

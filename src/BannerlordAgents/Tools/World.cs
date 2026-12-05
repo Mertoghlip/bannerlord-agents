@@ -819,6 +819,18 @@ namespace BannerlordAgents.Tools
             var list = new List<Comer>();
             if (!Where(place, out float px, out float py)) return list;
             double Dist(float x, float y) => Math.Sqrt((x - px) * (x - px) + (y - py) * (y - py));
+            // module 0.28.1 (Dec 5, run 20261130-0840-C2, day 200 at Caras Laerolin): a relief strikes a camp of ours where its lords stand, not at the walls. Sechen's
+            // 26 lords came on from behind the camp, which stood 5.6 out from the gate across their way: they were 3 hours from the camp and 9.5 from the gate, so the
+            // siege's lift bar (1 at 8 hours) never counted them, and the battle began, with the garrison sallying, the hour before it would have. So each comes in by
+            // the earlier of its march to the gate and to the nearest lord of the camp.
+            List<PartyRow> camp = CampLords(place);
+            Common.MarchTime Sooner(Common.ClockParty sp, float fromX, float fromY, Common.MarchTime toPlace)
+            {
+                if (camp.Count == 0) return toPlace;
+                PartyRow near = camp.OrderBy(c => (c.X - fromX) * (c.X - fromX) + (c.Y - fromY) * (c.Y - fromY)).First();
+                Common.MarchTime toCamp = MarchTo(sp, near.X, near.Y);
+                return toCamp.Reached && (!toPlace.Reached || toCamp.Hours < toPlace.Hours) ? toCamp : toPlace;
+            }
             foreach (PartyRow e in _enemies)
             {
                 if (e.InSettlement == place) continue;   // inside the place itself: part of its defence, which the storm test counts already
@@ -830,7 +842,8 @@ namespace BannerlordAgents.Tools
                 // counted "due in about 3 hours" at Hollin Gate, 96.5 away by road, and set off the withdrawal bar; 0.21.0: by the march clock, the ground and
                 // the hour stretch by stretch)
                 SettlementRow at = Holding(place);
-                c.March = at != null ? MarchTo(SeenOf(e), at) : MarchTo(SeenOf(e), px, py);
+                Common.ClockParty sp = SeenOf(e);
+                c.March = Sooner(sp, e.X, e.Y, at != null ? MarchTo(sp, at) : MarchTo(sp, px, py));
                 c.Eta = c.March.Reached ? c.March.Hours : double.PositiveInfinity;
                 list.Add(c);
             }
@@ -846,8 +859,10 @@ namespace BannerlordAgents.Tools
                 // seen earlier: from where it was then, at its pace then +10% (no slower than speed 2.8 after a day), the clock running since it was seen; not
                 // counted after three days (0.21.0)
                 SettlementRow at = Holding(place);
-                Common.MarchTime m = at != null ? MarchTo(SeenOf(v, TrustLastPace), at) : MarchTo(SeenOf(v, TrustLastPace), px, py);
+                Common.ClockParty sv = SeenOf(v, TrustLastPace);
+                Common.MarchTime m = at != null ? MarchTo(sv, at) : MarchTo(sv, px, py);
                 if (m.Basis == Common.PaceBasis.Forgotten) continue;
+                m = Sooner(sv, v.X, v.Y, m);
                 list.Add(new Comer { Id = kv.Key, Name = v.Name ?? kv.Key, Doing = v.Doing, Strength = v.Strength, Distance = d, Heading = heading, SeenAgo = Hours - v.SeenHours,
                                      March = m, Eta = m.Reached ? m.Hours : double.PositiveInfinity });
             }
@@ -1081,10 +1096,18 @@ namespace BannerlordAgents.Tools
         public double CampStrength(string place)
         {
             double sum = 0;
-            if (place == null) return 0;
-            foreach (PartyRow r in S.Parties)
-                if (r.Kind == "lord" && !r.Attached && r.Besieging == place && (Own(r) || (Ally(r.Faction) && Visible(r)))) sum += StrengthOf(r);
+            foreach (PartyRow r in CampLords(place)) sum += StrengthOf(r);
             return sum;
+        }
+
+        /// <summary>The lords of the realm and its allies camped in a siege of the place now (CampStrength's lords; module 0.28.1, where a relief meets the camp).</summary>
+        public List<PartyRow> CampLords(string place)
+        {
+            var list = new List<PartyRow>();
+            if (place == null) return list;
+            foreach (PartyRow r in S.Parties)
+                if (r.Kind == "lord" && !r.Attached && r.Besieging == place && (Own(r) || (Ally(r.Faction) && Visible(r)))) list.Add(r);
+            return list;
         }
 
         /// <summary>
