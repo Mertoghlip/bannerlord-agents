@@ -171,7 +171,7 @@ namespace SmokeTest
             Runner.Start(9991, horder);
             Hour(r0 + 1, raider, foe);
             ToolInstance hi = Runner.All().FirstOrDefault(t => t.Id == 9991);
-            if (hi != null) { hi.State = "shelter"; hi.StateSince = r0 + 1; hi.Memory["haven"] = "castle_two"; }
+            if (hi != null) { hi.State = "shelter"; hi.StateSince = r0 + 1; hi.Memory["haven"] = "castle_two"; hi.Memory["hs"] = 8.0; }   // the window he went in with (reach_hours): since the harass fix it stands while he shelters
             h = r0 + 1;
             while (h < r0 + 99) Hour(++h, raider, foe);
             string hsaid = CallBacks(9991).FirstOrDefault(c => c.Contains("has sheltered inside")) ?? "";
