@@ -94,20 +94,34 @@ namespace BannerlordAgents.WarRoom
             return (x, y);
         }
 
-        /// <summary>An enemy's road hours to a point from where the realm saw it (the march clock when seen earlier).</summary>
+        /// <summary>
+        /// An enemy's road hours to a point from where the realm saw it, at its pace then, as if it set off from there now. Dec 7 (KNOWN-FAULTS 12): one seen earlier was timed
+        /// by the march clock from the hour it was seen, so after a day or two out of sight it "could already be there" and was printed "near it, in about 1 hours" from every
+        /// place asked about (259 of 293 such claims at holdings were more than 15 away); it is now timed from where it was seen, and the answer says how long ago that was.
+        /// </summary>
         private double EnemyRoadHours(JsonObject view, JsonObject seen, float tx, float ty, double cap, out bool byRoad)
         {
             double now = Num(view["hours"]);
             Pace march = MarchOf(seen["march"]);
-            double seenAt = Num(seen["seen_hours"]);
-            ClockParty unseen = null;
-            if (march != null && !double.IsNaN(seenAt) && seenAt < now - 0.5)
-            {
-                unseen = new ClockParty { Id = Str(seen["id"]), X = F(seen["x"]), Y = F(seen["y"]), SeenHours = seenAt, InView = false, Pace = march };
-                int men = I(seen["men"]), army = I(seen["army_men"]);
-                if (army > men && men > 0) unseen.AlonePace = MarchClock.AlonePace(march, army, men);
-            }
-            return RoadHoursFrom(_root, (string)view["map"], F(seen["x"]), F(seen["y"]), march, unseen, tx, ty, now, cap, out byRoad);
+            return RoadHoursFrom(_root, (string)view["map"], F(seen["x"]), F(seen["y"]), march, null, tx, ty, now, cap, out byRoad);
+        }
+
+        /// <summary>Hours since the realm saw a party of the view (0 in view now; NaN when the view does not say).</summary>
+        private static double SeenAgo(JsonObject view, JsonObject seen)
+        {
+            double seenAt = Num(seen?["seen_hours"]), now = Num(view?["hours"]);
+            return double.IsNaN(seenAt) || double.IsNaN(now) ? double.NaN : Math.Max(0, now - seenAt);
+        }
+
+        /// <summary>A party of the view out of sight now: seen more than half an hour ago (as the march clock tells one seen earlier).</summary>
+        private static bool OutOfSight(JsonObject view, JsonObject seen) => SeenAgo(view, seen) > 0.5;
+
+        /// <summary>"last seen 22 hours ago near Westoft" (KNOWN-FAULTS 12): when, and the place it was nearest then.</summary>
+        private static string LastSeenWords(JsonObject view, JsonObject seen)
+        {
+            string near = Str(seen?["near"]);
+            double nd = F(seen?["near_distance"]);
+            return "last seen " + Words.N(Math.Round(SeenAgo(view, seen))) + " hours ago" + (near == null ? "" : nd < 1 ? " at " + near : " near " + near);
         }
 
         // ---------- a lord of the realm not in the field ----------

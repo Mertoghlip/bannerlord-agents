@@ -1029,6 +1029,10 @@ namespace BannerlordAgents.WarRoom
             var trails = new StringBuilder();
             var star = new StringBuilder();
             int quiet = 0;
+            // Dec 7 (KNOWN-FAULTS 15): the book holds every party in view from Dec 7 on (the tools read them all); the page lists the first 40 (and any the agent tracks), in
+            // the book's order (enemy armies, lords, then bandits and caravans, each nearest your lands first), and counts the rest
+            const int InViewListed = 40;
+            int inViewLines = 0, inViewMore = 0;
             foreach (JsonObject it in Items(x, "enemies"))
             {
                 string t = T(it);
@@ -1038,11 +1042,15 @@ namespace BannerlordAgents.WarRoom
                 string line = (tr ? "★ " : "") + t.TrimStart('-', ' ').Trim();
                 if (t.StartsWith("- ENEMY", StringComparison.Ordinal))
                 {
-                    inView.AppendLine("- " + line);
+                    if (inViewLines++ < InViewListed || tr) inView.AppendLine("- " + line);
+                    else inViewMore++;
                     if (tr) star.AppendLine("- " + line);
                     double strength = NumAfter(t, "strength ") ?? 0;
                     bool army = t.Contains("army of") || t.Contains(" parties");
-                    if (id.Length > 0 && (tr || strength >= 300 || army))
+                    // KNOWN-FAULTS 15: caravans, villagers and patrols have their strength measured now; a strong caravan coming into view is no news of the war
+                    string kind = it["k"] is JsonValue kv && kv.TryGetValue(out string ks) ? ks : null;
+                    bool small = kind != null && kind != "lord" && kind != "bandit";
+                    if (id.Length > 0 && (tr || (!small && (strength >= 300 || army))))
                         facts.Add(new Fact { Key = "seen:" + id, Value = "1", Page = "intelligence/sightings", Weight = tr ? 2 : 1, Say = (o, n) => o == null ? "in view: " + Short(line.Replace("ENEMY ", ""), 200) : null });
                     else if (id.Length > 0)
                     {
@@ -1053,6 +1061,7 @@ namespace BannerlordAgents.WarRoom
                 else if (t.StartsWith("- SEEN EARLIER", StringComparison.Ordinal)) { earlier.AppendLine("- " + line.Replace("SEEN EARLIER ", "")); if (tr) star.AppendLine("- " + line); }
                 else if (t.StartsWith("- TRAIL", StringComparison.Ordinal)) trails.AppendLine("- " + line.Replace("TRAIL ", ""));
             }
+            if (inViewMore > 0) inView.AppendLine("- And " + inViewMore + " more further off, not listed here (bandits, caravans, villagers and the like before any enemy lord; the battle questions count every party in view).");
             pages["intelligence/sightings"] = new Page
             {
                 Title = "What your realm sees of the enemy", Desc = "kept by the game: in view now, seen earlier, and enemy armies' trails; ★ the enemies you track (your own pages here)",
