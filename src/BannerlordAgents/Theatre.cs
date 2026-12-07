@@ -76,6 +76,8 @@ namespace BannerlordAgents
         public double UsualLag = DefaultUsualLag, LateLag = DefaultLateLag;
         /// <summary>The review answers' delay (0.25.0, item 11), said beside the wake answers' in the clock's line.</summary>
         public double ReviewUsualLag = Channel.DefaultReviewUsualLag, ReviewLateLag = Channel.DefaultReviewLateLag;
+        /// <summary>Whether each delay was measured in this campaign (Dec 7, KNOWN-FAULTS 21), else the earlier runs' figure, said so in the clock's line.</summary>
+        public bool LagMeasured = true, ReviewLagMeasured = true;
         public const double DefaultUsualLag = 7, DefaultLateLag = 20;
 
         private static readonly HashSet<string> WholeKinds = new HashSet<string> { "first_look", "quiet_day", "letter", Heartland.Kind };
