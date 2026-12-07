@@ -486,6 +486,21 @@ namespace BannerlordAgents
             StartHealthy = r.StartHealthy, Power = r.Power, Advantage = r.Advantage, Morale = r.Morale, Spread = r.Spread, Forces = r.Forces
         };
 
+        /// <summary>A share of a side's men that, joining it within an hour, leaves that hour out of the measure (KNOWN-FAULTS 11); fewer, and the hour's error is small.</summary>
+        public const double JoinedShare = 0.05;
+
+        /// <summary>
+        /// Did men join a side between two kept hours (Dec 7, KNOWN-FAULTS 11)? Its men standing at the second hour and those fallen in between, against those standing at the
+        /// first: more by over JoinedShare of them (at least 10 men). At Stranding a relief took the defenders from 958 to 12,434 in an hour; the game's own count of the side's
+        /// men at the battle's start rises with every joiner too (905, 1,668, 13,323).
+        /// </summary>
+        internal static bool Joined(BattleSideRow s0, BattleSideRow s1)
+        {
+            if (s0 == null || s1 == null) return false;
+            double rise = s1.Healthy + Math.Max(0, s1.Casualties - s0.Casualties) - s0.Healthy;
+            return rise > Math.Max(10, JoinedShare * s0.Healthy);
+        }
+
         /// <summary>
         /// Keeps this hour of the battle (once an hour) and returns its marks of the MeasureHours up to now. Module 0.27.0 (Nov 30, run 20261129-1125-C2 at Caras
         /// Laerolin): an hour asked that is older than the newest mark (the report's hour, up to 10 hours behind the live map's) no longer clears the battle's marks,
@@ -499,7 +514,9 @@ namespace BannerlordAgents
                 string key = b.Key ?? (b.Attackers.Leader ?? b.Settlement ?? "?") + "@" + b.StartHours.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
                 if (!Marks.TryGetValue(key, out List<BattleMark> list)) Marks[key] = list = new List<BattleMark>();
                 double newest = list.Count > 0 ? list[list.Count - 1].Hours : double.NegativeInfinity;
-                if (now - newest >= 0.99) list.Add(new BattleMark { Hours = now, Kind = b.Kind, A = CopySide(b.Attackers), D = CopySide(b.Defenders) });
+                // Dec 7 (KNOWN-FAULTS 11): every hourly copy is kept, the next hour's at least half an hour on (it was 0.99, and the copies come 0.95 to 1.05 hours apart: at
+                // Stranding every other hour went unkept, so the hour a relief joined took the hour after it out of the measure too)
+                if (now - newest >= 0.5) list.Add(new BattleMark { Hours = now, Kind = b.Kind, A = CopySide(b.Attackers), D = CopySide(b.Defenders) });
                 newest = Math.Max(newest, now);
                 list.RemoveAll(m => newest - m.Hours > 2 * MeasureHours + 0.5);
                 foreach (string k in Marks.Where(kv => kv.Value.Count == 0 || now - kv.Value[kv.Value.Count - 1].Hours > 48).Select(kv => kv.Key).ToList())
@@ -536,11 +553,16 @@ namespace BannerlordAgents
             bool storm = b.Kind == "siege";
             // 0.24.7: hour by hour over the kept hours
             double hexpA = 0, hexpD = 0, hobsA = 0, hobsD = 0, over = 0;
+            int dropped = 0;
             for (int i = 0; i + 1 < marks.Count; i++)
             {
                 BattleMark m0 = marks[i], m1 = marks[i + 1];
                 double dt = m1.Hours - m0.Hours;
                 if (dt <= 0 || m0.A.Healthy <= 0 || m0.D.Healthy <= 0) continue;
+                // Dec 7 (KNOWN-FAULTS 11, Stranding day 175: "their blows landed 165%"): an hour in which a side's men rose (a relief joined it during the hour) is left
+                // out, since its losses came from a side bigger than the one run; so is every hour of another kind than the battle's now (a storm's hours once a relief
+                // has turned it into a battle outside the walls), and an hour across which the kind changed
+                if (m0.Kind != b.Kind || m1.Kind != m0.Kind || Joined(m0.A, m1.A) || Joined(m0.D, m1.D)) { dropped++; continue; }
                 BattleOutcome step = GameBattle.Run(m0.Kind, b.Town, b.SettlementAdvantage, SideOf(m0.A, mA, false, seer), SideOf(m0.D, mD, m0.D.SettlementLed, seer), null, dt);
                 hexpA += m0.A.Healthy - step.AttackersLeft;
                 hexpD += m0.D.Healthy - step.DefendersLeft;
@@ -562,6 +584,8 @@ namespace BannerlordAgents
             // module 0.27.0: no measure from the start for a battle that may have been a storm until a relief or a sally came (it would judge storm hours by the
             // rules of a battle outside the walls): the rules until two hours of it are kept
             if (b.Kind == "siege_outside" || b.Kind == "sally") return null;
+            // Dec 7 (KNOWN-FAULTS 11): nor once a kept hour was left out (a relief joined, or the kind changed): the measure from the start would take those in whole
+            if (dropped > 0) return null;
             BattleSide a0 = SideOf(b.Attackers, mA, false, seer), d0 = SideOf(b.Defenders, mD, b.Defenders.SettlementLed, seer);
             a0.Men = b.Attackers.StartHealthy;
             d0.Men = b.Defenders.StartHealthy;
