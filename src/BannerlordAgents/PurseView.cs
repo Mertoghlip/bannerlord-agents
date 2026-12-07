@@ -29,7 +29,13 @@ namespace BannerlordAgents
         /// <summary>The fewest won battles a realm needs before it reckons what one brings in.</summary>
         public const int Enough = 3;
 
-        public static void Reset(string dataDir)
+        /// <summary>
+        /// The won battles of this game's history only (Dec 7, KNOWN-FAULTS 50: every test run starts from the same save and shares the campaign's file, so day 1 of a run
+        /// read "by your realm's 26812 won battles on record", from 115,310 rows of every run since October): a row counts when its session and hour are in the history of
+        /// the save loaded (History.Holds, as the chronicle, the human player's battles and the letters are kept), and in a test run only from the run's first hour (since:
+        /// Run.Current's H0; NaN outside a run).
+        /// </summary>
+        public static void Reset(string dataDir, History history = null, double since = double.NaN)
         {
             lock (Gate)
             {
@@ -48,21 +54,25 @@ namespace BannerlordAgents
                     }
                 }
                 catch (IOException e) { Diag.Error("reading the battles' takings", e); }
+                int other = 0;
                 foreach (string line in lines)
                 {
                     if (string.IsNullOrWhiteSpace(line)) continue;
                     try
                     {
                         JObject o = JObject.Parse(line);
-                        Rows.Add(new TakingsRow
+                        var row = new TakingsRow
                         {
                             Hours = (double?)o["hours"] ?? 0, Date = (string)o["date"], Realm = (string)o["realm"], Kind = (string)o["kind"], Place = (string)o["place"], Load = (string)o["load"],
                             Men = (int?)o["men"] ?? 0, EnemyFallen = (int?)o["enemy_fallen"] ?? 0, Loot = (int?)o["loot"] ?? 0, Pieces = (int?)o["pieces"] ?? 0,
                             Prisoners = (int?)o["prisoners"] ?? 0, PrisonerLords = (int?)o["prisoner_lords"] ?? 0, Ransom = (int?)o["ransom"] ?? 0
-                        });
+                        };
+                        if ((history != null && !history.Holds(row.Load, row.Hours)) || (!double.IsNaN(since) && row.Hours < since - 0.01)) { other++; continue; }
+                        Rows.Add(row);
                     }
                     catch (Exception e) when (e is Newtonsoft.Json.JsonException || e is FormatException || e is InvalidCastException || e is OverflowException) { Diag.Count("takings:unreadable lines"); }
                 }
+                if (other > 0) Diag.Event("takings", "read", new { kept = Rows.Count, other_histories = other, since = double.IsNaN(since) ? (double?)null : since });
             }
         }
 

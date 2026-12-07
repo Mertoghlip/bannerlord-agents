@@ -136,7 +136,8 @@ namespace BannerlordAgents
             AgentChannel.WriteLibrary();
             Audit.Reset();
             LiveMap.Reset();
-            Takings.Reset(_dir);
+            // Dec 7 (KNOWN-FAULTS 50): only this save's history's won battles, and in a test run only the run's own
+            Takings.Reset(_dir, History, Run.Current != null ? Run.Current.H0 : double.NaN);
             InPerson.Reset(_dir, History);
         }
 
