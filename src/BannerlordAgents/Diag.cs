@@ -113,9 +113,17 @@ namespace BannerlordAgents
         private static readonly HookStat Logging = Hook("the logging itself");
         private static readonly object WriteGate = new object();
         private static StreamWriter _trace, _errors, _lords, _health;
-        private static long _traceBytes;
+        private static long _traceBytes, _traceFileBytes;
         private static bool _traceCapped;
-        private const long TraceCap = 200L * 1024 * 1024;
+        /// <summary>One trace file's size limit (the smoke test sets a small one).</summary>
+        internal static long TraceCap = 200L * 1024 * 1024;
+        /// <summary>
+        /// Dec 7 (KNOWN-FAULTS 59: the doctrine run's second session lost its ordinary lines from about day 176): at TraceCap the trace goes on in a new file (trace-2.jsonl,
+        /// trace-3.jsonl...), up to this many files a launch; only past the last does it keep alarms and errors alone.
+        /// </summary>
+        private const int TraceFiles = 5;
+        private static int _traceFile = 1;
+        private static string TraceName => _traceFile <= 1 ? "trace.jsonl" : "trace-" + _traceFile + ".jsonl";
         private static long _lastScreen;
         private static int _ended, _drainQueued;
         private static readonly UTF8Encoding Utf8 = new UTF8Encoding(false);
@@ -317,6 +325,9 @@ namespace BannerlordAgents
 
         public static long CountOf(string name) => Counters.TryGetValue(name, out long[] c) ? Interlocked.Read(ref c[0]) : 0;
 
+        /// <summary>How many times an alarm of this kind was raised this launch (the smoke test).</summary>
+        internal static int AlarmCount(string code) => Alarms.TryGetValue(code, out AlarmState a) ? a.Count : 0;
+
         public static void Sample(string name, double v)
         {
             if (double.IsNaN(v) || double.IsInfinity(v)) return;
@@ -391,7 +402,7 @@ namespace BannerlordAgents
                 {
                     if (!Trace.IsEmpty)
                     {
-                        StreamWriter w = Writer(ref _trace, "trace.jsonl");
+                        StreamWriter w = Writer(ref _trace, TraceName);
                         while (Trace.TryDequeue(out Ev e))
                         {
                             string line = TraceLine(e);
@@ -400,15 +411,29 @@ namespace BannerlordAgents
                             {
                                 w.WriteLine(line);
                                 _traceBytes += line.Length + 2;
+                                _traceFileBytes += line.Length + 2;
                             }
                             if (e.RunFile != null) RunLine(e.RunFile, line);
                         }
                         w.Flush();
                         _runWriter?.Flush();
-                        if (!_traceCapped && _traceBytes > TraceCap)
+                        if (!_traceCapped && _traceFileBytes > TraceCap)
                         {
-                            _traceCapped = true;
-                            Log.Line("!! The detailed record (trace.jsonl) passed 200 MB this launch; from now on it keeps only alarms and errors.");
+                            if (_traceFile < TraceFiles)
+                            {
+                                // the next file of the trace: the old one closed whole, the new one opened at the next line
+                                string was = TraceName;
+                                try { _trace?.Dispose(); } catch (Exception x) { Emergency("closing " + was + ": " + x.Message); }
+                                _trace = null;
+                                _traceFile++;
+                                _traceFileBytes = 0;
+                                Log.Line("The detailed record " + was + " reached " + (TraceCap / (1024 * 1024)) + " MB; it goes on in " + TraceName + ".");
+                            }
+                            else
+                            {
+                                _traceCapped = true;
+                                Log.Line("!! The detailed record passed " + TraceFiles + " files of " + (TraceCap / (1024 * 1024)) + " MB this launch; from now on it keeps only alarms and errors.");
+                            }
                         }
                     }
                     if (!ErrorTexts.IsEmpty)
@@ -682,9 +707,13 @@ namespace BannerlordAgents
                           + "; the 40-party limit hid parties " + CountOf("report:cap hit") + " times.");
             sb.AppendLine("Not poked: " + CountOf("quiet") + " notices kept to the logs" + Breakdown("quiet:") + "; enemy lords newly seen far off "
                           + CountOf("sighting:far off") + ".");
-            sb.AppendLine("Fog check: " + CountOf("fog:reports") + " reports checked, " + CountOf("fog:leaks") + " leaks. Sight check: " + CountOf("sight:runs")
+            // Dec 7 (KNOWN-FAULTS 29, 26): flagged lines and the reports they were in, apart
+            sb.AppendLine("Fog check: " + CountOf("fog:reports") + " reports checked, " + CountOf("fog:leaks") + " flagged lines (in " + CountOf("fog:flagged reports") + " reports). Sight check: " + CountOf("sight:runs")
                           + " runs, our rule agreed with the game on " + CountOf("sight:agree") + " of " + CountOf("sight:parties") + " parties.");
-            sb.AppendLine("Agents (" + string.Join(", ", Agents.All.Select(a => (a.Realm ?? "?") + " " + a.Config.Mode)) + "): " + CountOf("agent:files") + " answer files, " + CountOf("agent:orders") + " orders (" + CountOf("agent:applied")
+            // Dec 7 (KNOWN-FAULTS 29): follow-up files by kind; next orders (then) counted as orders, so applied, checked and refused add up to the orders
+            sb.AppendLine("Agents (" + string.Join(", ", Agents.All.Select(a => (a.Realm ?? "?") + " " + a.Config.Mode)) + "): " + CountOf("agent:files") + " answer files"
+                          + (Breakdown("agent:follow-up:") is string follow && follow.Length > 0 ? ", follow-ups among them by kind" + follow : "") + ", "
+                          + CountOf("agent:orders") + " orders, " + CountOf("agent:next orders") + " of them next orders (then) (" + CountOf("agent:applied")
                           + " applied, " + CountOf("agent:checked") + " checked only, " + CountOf("agent:refused") + " refused); answer time " + SampleText("agent:answer seconds", "s", "0")
                           + "; answers to a poke already replaced " + CountOf("agent:outdated") + "; second answers to one poke " + CountOf("agent:duplicate")
                           + "; files set aside " + CountOf("agent:set aside") + "; answers from before a load " + CountOf("agent:before load")
@@ -698,7 +727,9 @@ namespace BannerlordAgents
             sb.AppendLine("The game's AI (watched realm): weighed its options " + CountOf("ai:thoughts") + " times and changed plan " + CountOf("ai:changes")
                           + " times; lord plan changes seen " + CountOf("lord:changes") + "; movement-watcher records " + CountOf("witness:records") + ".");
             sb.AppendLine("Your play: decisions recorded " + CountOf("record:decisions") + ", events " + CountOf("record:events") + ".");
-            sb.AppendLine("Freezes of the game's thread (20 s or more): " + CountOf("freeze:count") + (CountOf("freeze:count") > 0 ? ", longest " + SampleMax("freeze:seconds") + " s" : "")
+            // Dec 7 (KNOWN-FAULTS 29): load screens apart (the run's "longest 52 s" was the save loading)
+            sb.AppendLine("Freezes of the game's thread in play (20 s or more): " + CountOf("freeze:count") + (CountOf("freeze:count") > 0 ? ", longest " + SampleMax("freeze:seconds") + " s" : "")
+                          + "; load screens of 20 s or more, not counted as freezes: " + CountOf("freeze:loads") + (CountOf("freeze:loads") > 0 ? ", longest " + SampleMax("freeze:load seconds") + " s" : "")
                           + "; probes run " + CountOf("probe:runs") + ".");
             HookStat[] hooks = _hooks;
             double total = hooks.Where(h => h != Logging).Sum(h => Ms(h.Ticks));
