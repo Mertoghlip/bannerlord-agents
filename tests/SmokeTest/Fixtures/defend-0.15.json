@@ -17,9 +17,9 @@
     "patrol": { "about": "patrolling within {radius} of {at}", "do": "patrol at",
       "when": [
         { "if": "not ours(at)", "go": "lost", "poke": "{at} fell, so {me} stopped defending it." },
-        { "if": "ranks < floor and not in_army and hours_running >= refill_again and not besieged(at) and enemy_threat_near(at, radius * 2) <= 0 and fort(at)", "go": "restock",
+        { "if": "ranks < floor and not in_army and not leads_army and hours_running >= refill_again and not besieged(at) and enemy_threat_near(at, radius * 2) <= 0 and fort(at)", "go": "restock",
           "set": { "refill_at": "at", "refill_from": "ranks", "refill_check": "-1" } },
-        { "if": "ranks < floor and not in_army and hours_running >= refill_again and not besieged(at) and enemy_threat_near(at, radius * 2) <= 0", "go": "refill",
+        { "if": "ranks < floor and not in_army and not leads_army and hours_running >= refill_again and not besieged(at) and enemy_threat_near(at, radius * 2) <= 0", "go": "refill",
           "set": { "refill_at": "pick(nearest_supply() != none, nearest_supply(), refuge)", "refill_from": "ranks", "refill_check": "-1" },
           "poke": "{me}'s ranks are {round(ranks * 100)}% and no enemy lord is near {at}; refilling at {refill_at}, then back." },
         { "if": "besieged(at) and siege_strength(at) <= relief_strength(at) * strike_below", "go": "relieve", "poke": "{me} is breaking the siege of {at}: strength {relief_strength(at)} with the defenders inside who would sally out ({me}'s own {strength}) against {siege_strength(at)}." },

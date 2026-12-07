@@ -1451,6 +1451,9 @@ namespace BannerlordAgents
                 Diag.Count("agent:orders");
                 Diag.Count("agent:next orders");
             }
+            // Dec 7 (KNOWN-FAULTS 57): what the order's start had to say about itself (its caution 0) goes in its receipt, not in a wake of its own
+            string startNote = status == "applied" ? Tools.Runner.TakeReceiptNote(a.ToolRun) : null;
+            if (startNote != null) reason = (reason ?? "").TrimEnd('.', ' ') + ". Note: " + startNote;
             if (status == "applied") { Applied++; Diag.Count("agent:applied"); }
             else if (status == "checked") { Checked++; Diag.Count("agent:checked"); }
             else { Refused++; Diag.Count("agent:refused"); }

@@ -12,7 +12,7 @@
   "states": {
     "wait": { "about": "waiting at {at} for the army: {army_lords} lords, {army_coming} still coming, {army_joining} marching to join", "do": "near at",
       "when": [
-        { "if": "hours_in_state >= 1 and not in_army", "go": "broke", "poke": "{me}'s army broke up before it formed." },
+        { "if": "hours_in_state >= 1 and not leads_army", "go": "broke", "poke": "{me}'s army broke up before it formed." },
         { "if": "army_complete and army_joining == 0", "go": "ready", "poke": "{me}'s army has formed at {at}: {army_lords} lords, {men} men, strength {strength}." },
         { "if": "hours_in_state >= wait_hours", "go": "ready", "poke": "{me} waited {wait_hours} hours at {at}; going on with {army_lords} lords, {men} men ({army_coming} never came, {army_joining} still marching to join)." } ] },
     "ready": { "about": "the army is ready at {at}, waiting for your order", "end": "hold" },

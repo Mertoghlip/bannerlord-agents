@@ -311,6 +311,37 @@ namespace BannerlordAgents.Tools
             return Math.Max(sum, banditFight);
         }
 
+        /// <summary>
+        /// Dec 7 (KNOWN-FAULTS 47, doctrine run day 155: "Strength 38,799 could reach Aragorn within 9.59 hours" while Yurzal's host stood in its siege camp at Dale,
+        /// 28.2 away, a day and more at its own pace): the threat a guard's rules weigh by the march clock, each enemy at its own pace, where threat_near counts a radius
+        /// made of the guard's own pace. The worse of two fights that never join (WorseFight): the hostile lords and armies in view that could reach the place (a
+        /// holding at its gate) within hours, and those seen in the last RecentHours from where they were seen, with, once any could, every hostile lord and army in
+        /// view that could join a fight there within joinHours; or the bands of bandits in view that could reach it within hours, the strongest of them with the bands
+        /// that could join its fight (BanditFight). The parties in except, and those the ruler hunts in person, are left out. Each march is tried first by the straight
+        /// line at the party's fastest pace (CanReachWithin), so only those that pass cost the clock.
+        /// </summary>
+        public double ThreatWithin(string place, double hours, double joinHours, ICollection<string> except = null)
+        {
+            if (double.IsNaN(hours) || hours < 0 || !Locate(place, out float px, out float py, out _, out _)) return 0;
+            HashSet<string> hunted = RulerHunts();
+            bool Skip(PartyRow e) => (except != null && except.Contains(e.Id)) || hunted.Contains(e.Id);
+            var counted = new HashSet<string>(StringComparer.Ordinal);
+            double lords = 0;
+            foreach (PartyRow e in _enemies)
+                if (!Skip(e) && CanReachWithin(SeenOf(e), px, py, hours, out _) && counted.Add(e.Id)) lords += StrengthOf(e);
+            foreach (KeyValuePair<string, ViewParty> kv in _lastSeen)
+            {
+                ViewParty v = kv.Value;
+                if ((except != null && except.Contains(kv.Key)) || counted.Contains(kv.Key) || v.Relation != "enemy" || Hours - v.SeenHours > RecentHours || InView(kv.Key) || Gone(kv.Key)) continue;
+                if (CanReachWithin(SeenOf(v, TrustLastPace), px, py, hours, out _) && counted.Add(kv.Key)) lords += v.Strength;
+            }
+            if (counted.Count > 0 && joinHours > 0)
+                foreach (PartyRow m in Joiners(px, py, joinHours))
+                    if (!Skip(m) && counted.Add(m.Id)) lords += StrengthOf(m);
+            double bands = BanditFight(_bandits.Where(b => CanReachWithin(SeenOf(b), px, py, hours, out _)).ToList(), px, py, Skip).Sum(StrengthOf);
+            return Math.Max(lords, bands);
+        }
+
         // ---------- the bandits' fight (0.25.5) ----------
 
         /// <summary>
@@ -467,6 +498,45 @@ namespace BannerlordAgents.Tools
         }
 
         /// <summary>
+        /// Dec 7 (KNOWN-FAULTS 4, run 20261205-1200-C2: 526 strikes ended "gave up the chase", and when the target was a lord it was faster than the guard in 81% of
+        /// them): the hours a lord needs to catch a party in view, by the straight line at both paces over a day (PerHour), the party held to where it marches (the
+        /// end of the way the game planned for it) and stopping there. A party standing, in a battle, besieging or inside a holding is where it is. NaN when it cannot
+        /// be caught: it goes into a castle or town before he could reach it, or it is not in view. A lord on the march may turn or stop, so this is a reckoning, not a
+        /// promise; the chase still gives up when it has not closed in for 6 hours.
+        /// </summary>
+        public double CatchHours(PartyRow me, string foe)
+        {
+            PartyRow f = Party(foe), lead = Lead(f);
+            if (me == null || lead == null || !Visible(lead)) return double.NaN;
+            double vg = PerHour(me);
+            if (!(vg > 0.05)) return double.NaN;
+            double rx = lead.X - me.X, ry = lead.Y - me.Y, d0 = Math.Sqrt(rx * rx + ry * ry);
+            double ex = lead.Tx - lead.X, ey = lead.Ty - lead.Y, left = Math.Sqrt(ex * ex + ey * ey);
+            double vt = PerHour(lead);
+            // standing, patrolling about where it stands, fighting or camped: it is where it is
+            if (!Forecast.Marching(lead) || (lead.Tx == 0 && lead.Ty == 0) || left < 0.5 || !(vt > 0.05)) return d0 / vg;
+            double ux = ex / left, uy = ey / left, stop = left / vt;
+            // the soonest hour t (before it stops) with vg t = |r + u vt t|: (vt² - vg²) t² + 2 vt (u·r) t + |r|² = 0
+            double a = vt * vt - vg * vg, b = 2 * vt * (ux * rx + uy * ry), c = d0 * d0, t = double.NaN;
+            if (Math.Abs(a) < 1e-9) { if (b < 0) t = -c / b; }
+            else
+            {
+                double disc = b * b - 4 * a * c;
+                if (disc >= 0)
+                {
+                    double s = Math.Sqrt(disc), t1 = (-b - s) / (2 * a), t2 = (-b + s) / (2 * a);
+                    t = new[] { t1, t2 }.Where(x => x >= 0).DefaultIfEmpty(double.NaN).Min();
+                }
+            }
+            if (!double.IsNaN(t) && t <= stop) return t;
+            // not before it gets where it goes: there, unless that is behind walls
+            SettlementRow into = Holding(TowardOf(lead.Id));
+            if (IsFort(into) && (into.X - lead.Tx) * (into.X - lead.Tx) + (into.Y - lead.Ty) * (into.Y - lead.Ty) <= 25) return double.NaN;
+            double toEnd = Math.Sqrt((lead.Tx - me.X) * (lead.Tx - me.X) + (lead.Ty - me.Y) * (lead.Ty - me.Y)) / vg;
+            return Math.Max(stop, toEnd);
+        }
+
+        /// <summary>
         /// The door for ways (docs/PLAN-ways.md): the way the game planned for a party in view that marches to this very point (within 5 of its end); else the way the
         /// game itself would plan (the proven copy of its way-finder, Ways; null when it finds none); else, until that copy is proven, the straight line.
         /// </summary>
@@ -585,17 +655,25 @@ namespace BannerlordAgents.Tools
         /// place or target (objectives): besieging it, defending it, or holding one of the agent's orders aimed at it. Not every lord
         /// near him: a lord holding one of the agent's orders has the game's own choices switched off, so he joins no fight by himself.
         /// </summary>
-        public List<PartyRow> Friends(PartyRow me, float x, float y, double joinHours, string besieging, ICollection<string> objectives)
+        public List<PartyRow> Friends(PartyRow me, float x, float y, double joinHours, string besieging, ICollection<string> objectives, bool asOutside = false)
         {
             var list = new List<PartyRow>();
             // 0.25.5 (Nov 27, run 20261127-0430-C1): a lord holding a guard or harass order inside a castle or town counts the lords inside the same holding who hold a
             // guard or harass order (a group that went in together). Lords inside a holding counted for nobody, so a guard group of four, which went in when the threat
             // passed 1.2 times the four, could come out only once it fell below 72% of one of them: guards sat inside for weeks (125 stays of 5 days or more, the longest 50)
-            bool inMates = me != null && me.InSettlement != null && Runner.GuardOrHarass(Runner.ForParty(me.Id));
+            // Dec 7 (KNOWN-FAULTS 1): asOutside counts his side as it would be out in the field (the come-out check, Runner's strength_out), never the lords inside
+            bool inMates = !asOutside && me != null && me.InSettlement != null && Runner.GuardOrHarass(Runner.ForParty(me.Id));
+            // Dec 7 (KNOWN-FAULTS 1, Gwígar, run 20261205-1200-C2: guards came out one by one, each counted alone outside, and went back within an hour or two): at his own
+            // place, the guards and harassers who came out of the same castle or town with him (within an hour of him, neither sheltering since; Runner.OutWith) count while
+            // they can reach him within joinHours, or are still leaving it
+            string outOf = null;
+            HashSet<string> outWith = me != null && (asOutside || me.InSettlement == null) && x == me.X && y == me.Y ? Runner.OutWith(me.Id, out outOf) : null;
             foreach (PartyRow r in S.Parties)
             {
                 if (r.Kind != "lord" || r.Attached || (me != null && r.Id == me.Id) || !(Own(r) || (Ally(r.Faction) && Visible(r)))) continue;
                 if (inMates && r.InSettlement == me.InSettlement && Runner.GuardOrHarass(Runner.ForParty(r.Id))) { list.Add(r); continue; }
+                if (outWith != null && outWith.Contains(r.Id) && !r.InBattle
+                    && (r.InSettlement == outOf || (r.InSettlement == null && joinHours > 0 && CanReachWithin(SeenOf(r), x, y, joinHours, out _)))) { list.Add(r); continue; }
                 if (besieging != null && r.Besieging == besieging) { list.Add(r); continue; }
                 // since 0.19 a lord camped in another siege counts only for a fight at that camp (within CampReach of the place's gate): besiegers make no quick
                 // decisions and the relief rule never takes a lord from his camp, so he joins no fight in the field (harassers weighing a relief party some way off
@@ -705,10 +783,10 @@ namespace BannerlordAgents.Tools
         }
 
         /// <summary>A lord with our side of a fight: his own strength and every friend's (Friends) together.</summary>
-        public double SideStrength(PartyRow me, float x, float y, double joinHours, string besieging, ICollection<string> objectives, List<PartyRow> with = null)
+        public double SideStrength(PartyRow me, float x, float y, double joinHours, string besieging, ICollection<string> objectives, List<PartyRow> with = null, bool asOutside = false)
         {
             double sum = StrengthOf(me);
-            foreach (PartyRow f in Friends(me, x, y, joinHours, besieging, objectives))
+            foreach (PartyRow f in Friends(me, x, y, joinHours, besieging, objectives, asOutside))
             {
                 sum += StrengthOf(f);
                 with?.Add(f);
