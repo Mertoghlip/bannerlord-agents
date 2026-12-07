@@ -6,6 +6,7 @@ using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.Actions;
 using TaleWorlds.CampaignSystem.Encounters;
 using TaleWorlds.CampaignSystem.Party;
+using TaleWorlds.CampaignSystem.Roster;
 using TaleWorlds.CampaignSystem.Settlements;
 using TaleWorlds.Core;
 using TaleWorlds.MountAndBlade;
@@ -51,6 +52,7 @@ namespace BannerlordAgents
         {
             if (Campaign.Current == null || !Bridge.Running) return "Load a campaign first.";
             List<string> rest = args.Skip(1).ToList();
+            if (rest.Count > 0 && string.Equals(rest[0], "undo", StringComparison.OrdinalIgnoreCase)) return Undo(rest.Skip(1).ToList());
             bool go = rest.Count > 0 && string.Equals(rest[0], "go", StringComparison.OrdinalIgnoreCase);
             if (go) rest.RemoveAt(0);
             string name = string.Join(" ", rest).Trim();
@@ -147,6 +149,123 @@ namespace BannerlordAgents
             Diag.Event("run", "playerless switch", new { wanderer = w.StringId, town = pick.Town.StringId, quiet = Math.Round(pick.Quiet, 1), nearest = pick.Nearest, old = old.StringId, released, gold = Gold, grain = Grain });
             return text.Substring(0, 1).ToUpperInvariant() + text.Substring(1)
                    + "\nNow: in the town menu choose to wait there, type agents.run check (it should say C1 or C2 with your kingdom commanded by its agent, or C0 with it left to the game's AI), then set the clock running.";
+        }
+
+        public const string UndoUsage = "Usage: agents.run playerless undo [go] [auto=<lord id>,<lord id>] [defaults=clan|kingdom|both|none]: without go it shows what it would do";
+
+        /// <summary>
+        /// The switch undone (Dec 7: the save my games with a player start from had been saved over, and the playerless start save is
+        /// the one left at the test's start): you become your kingdom's ruler again through the switch mod's own switch, his own party
+        /// yours again; the stand-in gives back the gold the switch gave him, the party the switch made for him goes (its men were
+        /// made with it), and he leaves your clan, a free wanderer in his town again; Party AI Controls' auto-recruit is switched
+        /// back on for the lords named (auto=) and in the defaults named, as a save from before the switch has them (agents.run
+        /// autorecruit there). Party AI Controls orders the switch released are not put back (the test start's switch released
+        /// none). Game's thread, the clock stopped.
+        /// </summary>
+        public static string Undo(List<string> rest)
+        {
+            if (Campaign.Current == null || !Bridge.Running) return "Load a campaign first.";
+            bool go = rest.Count > 0 && string.Equals(rest[0], "go", StringComparison.OrdinalIgnoreCase);
+            if (go) rest = rest.Skip(1).ToList();
+            var auto = new List<string>();
+            bool clanDefaults = false, kingdomDefaults = false;
+            foreach (string a in rest)
+            {
+                int eq = a.IndexOf('=');
+                string key = (eq < 0 ? a : a.Substring(0, eq)).ToLowerInvariant(), value = eq < 0 ? "" : a.Substring(eq + 1).Trim();
+                if (key == "auto") auto.AddRange(value.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim()).Where(x => x.Length > 0));
+                else if (key == "defaults")
+                {
+                    string d = value.ToLowerInvariant();
+                    if (d == "clan") clanDefaults = true;
+                    else if (d == "kingdom") kingdomDefaults = true;
+                    else if (d == "both") clanDefaults = kingdomDefaults = true;
+                    else if (d != "none") return "defaults= takes clan, kingdom, both or none.\n" + UndoUsage;
+                }
+                else return "I do not know '" + a + "'.\n" + UndoUsage;
+            }
+            Kingdom mine = Clan.PlayerClan?.Kingdom;
+            if (mine == null) return "Your clan is in no kingdom.";
+            Hero ruler = mine.Leader, w = Hero.MainHero;
+            if (ruler == null || ruler == w) return "You rule " + Names.Faction(mine) + " already: there is no switch to undo.";
+            if (ruler.Clan != Clan.PlayerClan) return Names.Hero(ruler) + " rules " + Names.Faction(mine) + " but is not of your clan: this is not the playerless switch.";
+            if (!ruler.IsAlive || ruler.IsPrisoner || ruler.PartyBelongedTo == null || ruler.PartyBelongedTo.LeaderHero != ruler)
+                return Names.Hero(ruler) + " leads no party of his own now (or is a prisoner): the switch back would make him a new one, so I leave it.";
+            if (w.CompanionOf != Clan.PlayerClan || !w.IsWanderer) return "You are " + Names.Hero(w) + ", not a wanderer taken into your clan: this is not the playerless switch's stand-in.";
+            MethodInfo switchPlayer = HarmonyLib.AccessTools.Method("PlayerSelectionSwitch.SwitchActions:SwitchPlayer");
+            if (switchPlayer == null) return "The character-switch mod (PlayerSelectionSwitch) is not loaded, so there is no switch to use.";
+
+            MobileParty wParty = MobileParty.MainParty;
+            Settlement town = w.CurrentSettlement ?? wParty?.CurrentSettlement;
+            int gold = Math.Min(Math.Max(w.Gold, 0), Gold);
+            bool recruit = auto.Count > 0 || clanDefaults || kingdomDefaults;
+            string defaultsWords = clanDefaults && kingdomDefaults ? "both defaults" : clanDefaults ? "the clan's defaults" : "the kingdom's defaults";
+            string plan = "make you " + Names.Hero(ruler) + " again (the switch mod's own switch); take back " + Text.N(gold) + " of " + Names.Hero(w) + "'s " + Text.N(w.Gold) + " denars; "
+                          + (wParty != null && wParty.LeaderHero == w ? "let his party go (" + Text.N(wParty.MemberRoster.TotalManCount) + " men, made with it by the switch); " : "")
+                          + "take him out of your clan, a free wanderer in " + (town != null ? Names.Settlement(town) : "a town the game picks") + " again; "
+                          + (recruit ? "switch Party AI Controls' auto-recruit back on for " + (auto.Count > 0 ? string.Join(", ", auto) : "no lord") + (clanDefaults || kingdomDefaults ? " and in " + defaultsWords : "")
+                                     : "leave Party AI Controls' auto-recruit as it is (auto= and defaults= name what a save from before the switch has on: agents.run autorecruit there)");
+            if (!go) return "The undo would " + plan + ".\nType agents.run playerless undo go" + (rest.Count > 0 ? " " + string.Join(" ", rest) : "") + " to do it, with the game paused.";
+            if (Mission.Current != null) return "Leave the battle or scene first.";
+            Campaign.Current.TimeControlMode = CampaignTimeControlMode.Stop;
+            var done = new List<string>();
+
+            // 1. the switch's gold back
+            if (gold > 0)
+            {
+                GiveGoldAction.ApplyBetweenCharacters(w, null, gold, true);
+                done.Add("took back " + Text.N(gold) + " denars from " + Names.Hero(w));
+            }
+
+            // 2. the switch mod's own switch, back to the ruler and his own party
+            try { switchPlayer.Invoke(null, new object[] { ruler }); }
+            catch (Exception e)
+            {
+                Exception inner = e is TargetInvocationException tie && tie.InnerException != null ? tie.InnerException : e;
+                Diag.Error("undoing the playerless switch", inner);
+                return "The switch back failed (" + inner.Message + "). " + string.Join("; ", done) + (done.Count > 0 ? "." : "");
+            }
+            if (Hero.MainHero != ruler) return "The switch mod did not make you " + Names.Hero(ruler) + " (you are " + Names.Hero(Hero.MainHero) + "). " + string.Join("; ", done) + (done.Count > 0 ? "." : "");
+            done.Add("you are " + Names.Hero(ruler) + " again, leading his own party");
+            // the switch mod counts a party it was not playing as borrowed, and hands it to its own orders when you switch away; this is
+            // his own party, as before the switch
+            try
+            {
+                Type continuity = HarmonyLib.AccessTools.TypeByName("PlayerSelectionSwitch.SwitchContinuity");
+                if (continuity?.GetField("Borrowed", BindingFlags.Public | BindingFlags.Static)?.GetValue(null) is HashSet<string> borrowed) borrowed.Remove(ruler.StringId);
+            }
+            catch (Exception e) { Diag.Swallowed("the switch mod's list of borrowed parties", e); }
+
+            // 3. the stand-in's party goes (made by the switch, its men with it); he leaves the clan, a free wanderer in his town again
+            PacLink.Release(w);
+            int men = 0;
+            if (wParty != null && wParty.IsActive && wParty.LeaderHero == w)
+            {
+                foreach (TroopRosterElement e in wParty.MemberRoster.GetTroopRoster().ToList())
+                {
+                    if (e.Character == null || e.Character == w.CharacterObject || e.Character.IsHero) continue;
+                    wParty.MemberRoster.AddToCounts(e.Character, -e.Number, false, -e.WoundedNumber);
+                    men += e.Number;
+                }
+                wParty.PrisonRoster.Clear();
+                wParty.ItemRoster.Clear();
+            }
+            RemoveCompanionAction.ApplyByFire(Clan.PlayerClan, w);
+            PacLink.Forget(w);
+            if (town != null) TeleportHeroAction.ApplyImmediateTeleportToSettlement(w, town);
+            if (!w.IsActive) w.ChangeState(Hero.CharacterStates.Active);
+            done.Add((wParty != null && !wParty.IsActive ? "his party is gone (" + Text.N(men) + " men)" : "his party " + (wParty == null ? "was none" : "is still there")) + "; "
+                     + Names.Hero(w) + " has left your clan and is " + (w.CurrentSettlement != null ? "in " + Names.Settlement(w.CurrentSettlement) : "nowhere yet (the game places him)")
+                     + (w.CompanionOf == null && w.Clan == null ? ", a free wanderer" : ", but still tied to a clan"));
+
+            // 4. Party AI Controls' auto-recruit, as it was before the switch
+            if (recruit) done.AddRange(PacLink.AutoRecruitOn(auto, clanDefaults, kingdomDefaults));
+
+            string text = string.Join("; ", done) + ".";
+            Run.SetUp("playerless switch undone: " + text);
+            Log.Line("playerless undone: " + text);
+            Diag.Event("run", "playerless undone", new { ruler = ruler.StringId, stand_in = w.StringId, town = town?.StringId, gold, men, auto, clan_defaults = clanDefaults, kingdom_defaults = kingdomDefaults });
+            return text.Substring(0, 1).ToUpperInvariant() + text.Substring(1) + "\nNow save the game under the name you want.";
         }
 
         /// <summary>Free wanderers in towns at peace with your kingdom and outside the run's realms, the quietest first.</summary>

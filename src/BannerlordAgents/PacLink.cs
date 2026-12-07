@@ -541,6 +541,90 @@ namespace BannerlordAgents
             return n;
         }
 
+        /// <summary>
+        /// Who has Party AI Controls' own refill on, and whether its defaults have it (agents.run autorecruit, Dec 7: to read what the
+        /// playerless switch switched off, from a save the switch never touched, before undoing it).
+        /// </summary>
+        public static string AutoRecruitText()
+        {
+            if (!Resolve()) return "Party AI Controls: " + Status + ".";
+            try
+            {
+                var on = new List<string>();
+                int off = 0;
+                if (_table.GetValue(_mgr) is IDictionary d)
+                    foreach (DictionaryEntry e in d)
+                    {
+                        if (e.Value == null || !(Prop(e.Value, "AutoRecruitment") is bool b)) continue;
+                        if (b) on.Add(e.Key is Hero h ? Names.Hero(h) + " [" + h.StringId + "]" : "(no hero)");
+                        else off++;
+                    }
+                return "Party AI Controls' auto-recruit: on for " + on.Count + (on.Count > 0 ? " (" + string.Join(", ", on) + ")" : "") + ", off for " + off
+                       + "; the clan's defaults: " + DefaultRecruit(_defaultsClan) + "; the kingdom's defaults: " + DefaultRecruit(_defaultsKingdom) + ".";
+            }
+            catch (Exception e) { Diag.Error("reading Party AI Controls' auto-recruit", e); return "Could not read Party AI Controls' auto-recruit: " + e.Message; }
+        }
+
+        private static string DefaultRecruit(FieldInfo f)
+        {
+            object s = f?.GetValue(_mgr);
+            if (s == null) return "none";
+            return Prop(s, "AutoRecruitment") is bool b ? (b ? "on" : "off") : "unknown";
+        }
+
+        /// <summary>
+        /// Auto-recruit switched back on for these lords (by id) and defaults: the playerless switch undone (Dec 7). Only settings that
+        /// exist are changed. Says what changed, and which lords have no entry.
+        /// </summary>
+        public static List<string> AutoRecruitOn(ICollection<string> heroIds, bool clanDefaults, bool kingdomDefaults)
+        {
+            var said = new List<string>();
+            if (!Resolve()) { said.Add("Party AI Controls: " + Status); return said; }
+            try
+            {
+                var found = new HashSet<string>(StringComparer.Ordinal);
+                var turned = new List<string>();
+                if (heroIds.Count > 0 && _table.GetValue(_mgr) is IDictionary d)
+                    foreach (DictionaryEntry e in d)
+                    {
+                        if (!(e.Key is Hero h) || e.Value == null || !heroIds.Contains(h.StringId)) continue;
+                        found.Add(h.StringId);
+                        if (!(Prop(e.Value, "AutoRecruitment") is bool on) || on) continue;
+                        SetProp(e.Value, "AutoRecruitment", true);
+                        turned.Add(Names.Hero(h));
+                        Diag.Event("pac", "auto-recruit on", new { lord = h.StringId });
+                    }
+                if (turned.Count > 0) said.Add("switched Party AI Controls' auto-recruit back on for " + string.Join(", ", turned));
+                List<string> missing = heroIds.Where(id => !found.Contains(id)).ToList();
+                if (missing.Count > 0) said.Add("no Party AI Controls entry for " + string.Join(", ", missing));
+                var defs = new List<string>();
+                foreach (KeyValuePair<FieldInfo, string> f in new[] { new KeyValuePair<FieldInfo, string>(clanDefaults ? _defaultsClan : null, "the clan's"),
+                                                                      new KeyValuePair<FieldInfo, string>(kingdomDefaults ? _defaultsKingdom : null, "the kingdom's") })
+                {
+                    object s = f.Key?.GetValue(_mgr);
+                    if (s == null || !(Prop(s, "AutoRecruitment") is bool on) || on) continue;
+                    SetProp(s, "AutoRecruitment", true);
+                    defs.Add(f.Value);
+                    Diag.Event("pac", "auto-recruit on", new { defaults = f.Key.Name });
+                }
+                if (defs.Count > 0) said.Add("and in " + string.Join(" and ", defs) + " defaults for new parties");
+            }
+            catch (Exception e) { Diag.Error("switching Party AI Controls' auto-recruit back on", e); said.Add("failed: " + e.Message); }
+            return said;
+        }
+
+        /// <summary>A hero's Party AI Controls entry removed (the playerless stand-in leaving the clan, Dec 7). True when there was one.</summary>
+        public static bool Forget(Hero h)
+        {
+            if (h == null || !Resolve()) return false;
+            try
+            {
+                if (_table.GetValue(_mgr) is IDictionary d && d.Contains(h)) { d.Remove(h); Diag.Event("pac", "entry removed", new { lord = h.StringId }); return true; }
+            }
+            catch (Exception e) { Diag.Error("removing a Party AI Controls entry", e); }
+            return false;
+        }
+
         // ---------- who gave it (the recorder, the runs) ----------
 
         /// <summary>Is this Party AI Controls order (PacReader's "Kind|target id") the lieutenant's?</summary>

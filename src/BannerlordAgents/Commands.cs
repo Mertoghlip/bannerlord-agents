@@ -105,10 +105,11 @@ namespace BannerlordAgents
                 case "check": return Run.CheckText();
                 case "stop": return Run.Stop();
                 case "playerless": return Playerless.Command(args);
+                case "autorecruit": return PacLink.AutoRecruitText();
                 case "note":
                     string text = string.Join(" ", args.Skip(1)).Trim();
                     return text.Length == 0 ? "Usage: agents.run note <what you want kept, with today's day of the run>" : Run.Note(text);
-                default: return "Usage: agents.run [check|note <text>|stop|playerless [go] [wanderer]]\n" + Playerless.Usage;
+                default: return "Usage: agents.run [check|note <text>|stop|autorecruit|playerless [go] [wanderer]|playerless undo [go] ...]\n" + Playerless.Usage + "\n" + Playerless.UndoUsage;
             }
         });
 
