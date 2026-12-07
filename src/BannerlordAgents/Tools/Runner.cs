@@ -186,6 +186,7 @@ namespace BannerlordAgents.Tools
             LordsSeen.Clear();
             CloseTold.Clear();
             FoodFailed.Clear();
+            ReceiptNotes.Clear();
             Courses.Clear();
             CoursesNoted.Clear();
             StormSink(null, null);
@@ -274,17 +275,40 @@ namespace BannerlordAgents.Tools
             Diag.Count("tool started:" + def.Name);
             Diag.Event("tool", "started", new { id, tool = def.Name, version = def.VersionText, author = def.Author, lord = o.Lord, party = o.Party, at = o.At, target = o.Target, lords = o.Lords.ToList(), places = o.Places.ToList(), settings = new Dictionary<string, double>(t.Settings), then = o.Then?.ToString(Newtonsoft.Json.Formatting.None), poke = o.Poke, source = o.Source });
             Outcomes.Started(t, RowOf(t), Diag.Hours);
+            // 0.24.6 (Nov 25): an order that switches the safety off says so (run 20261125-0020-C2: a lord sent with caution 0 was caught on the way).
+            // Dec 7 (KNOWN-FAULTS 57: 451 such warnings in the facts run, 9 wakes with nothing else in them): said in the order's own receipt, not as news that wakes the agent
+            bool cautionOff = def.Safety && (t.Settings.TryGetValue("caution", out double cz) || o.Settings.TryGetValue("caution", out cz)) && cz <= 0;
+            if (cautionOff) NoteForReceipt(id, (o.LordName ?? o.Lord) + "'s " + def.Name + " order has caution 0, so he never shelters, whatever comes near him; give it caution (default 1.5) with adjust if he should");
             Snapshot s0 = owner.Latest ?? Brain.LatestFor(o.Realm);
             if (s0 != null && s0.Watched != null)
             {
                 World w = WorldFor(s0);
                 Step(t, w);
-                // 0.24.6 (Nov 25): an order that switches the safety off says so (run 20261125-0020-C2: a lord sent with caution 0 was caught on the way)
-                if (def.Safety && (t.Settings.TryGetValue("caution", out double cz) || o.Settings.TryGetValue("caution", out cz)) && cz <= 0)
-                    Tell(t, "Warning: " + (o.LordName ?? o.Lord) + "'s " + def.Name + " order has caution 0, so he never shelters, whatever comes near him. Give it caution (default 1.5) with adjust if he should.", w);
                 // 0.25.0 (item 8): caution on with its target already within his danger range is said once, with what the safety rule spares
-                else if (def.Safety && t.Settings.TryGetValue("caution", out double cOn) && cOn > 0) TargetInDanger(t, w);
+                if (!cautionOff && def.Safety && t.Settings.TryGetValue("caution", out double cOn) && cOn > 0) TargetInDanger(t, w);
             }
+        }
+
+        // what an order's start has to say in its own receipt (Dec 7, KNOWN-FAULTS 57), by tool run, until the receipt takes it (worker thread, as the receipt)
+        private static readonly Dictionary<int, string> ReceiptNotes = new Dictionary<int, string>();
+
+        private static void NoteForReceipt(int id, string text)
+        {
+            // an order given by hand has no receipt: its note is dropped with the oldest once a few are waiting
+            if (ReceiptNotes.Count >= 64) ReceiptNotes.Clear();
+            ReceiptNotes[id] = text;
+            Diag.Event("tool", "receipt note", new { id, text });
+        }
+
+        /// <summary>
+        /// A started order's note for its receipt (Dec 7, KNOWN-FAULTS 57), taken once: the receipt is written after the order's start on the helper's one thread (the
+        /// start goes on the urgent lane), so the note is there by then. Null for none.
+        /// </summary>
+        public static string TakeReceiptNote(int toolRun)
+        {
+            if (toolRun <= 0 || !ReceiptNotes.TryGetValue(toolRun, out string text)) return null;
+            ReceiptNotes.Remove(toolRun);
+            return text;
         }
 
         /// <summary>
