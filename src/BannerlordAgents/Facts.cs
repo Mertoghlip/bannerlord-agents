@@ -286,6 +286,18 @@ namespace BannerlordAgents
             return sb.ToString().TrimEnd();
         }
 
+        /// <summary>
+        /// The page of one of the realm's lords who leads no party and is no prisoner (Dec 7, KNOWN-FAULTS 67): lately freed or on the run when the game says so, where he
+        /// is, and that he takes no order until he leads a party again.
+        /// </summary>
+        internal static string UnledPage(World w, UnledRow u)
+        {
+            string state = u.State == "freed" ? "lately freed from captivity, he leads no party yet" : u.State == "fugitive" ? "on the run, he leads no party yet" : "he leads no party of his own now";
+            string where = u.Holding != null && w.S.SettlementById.TryGetValue(u.Holding, out SettlementRow h) ? "; he is in " + h.Name + " [" + h.Id + "]" : "";
+            string with = u.With != null ? "; he rides in " + u.With + "'s party" : "";
+            return u.Name + " [" + u.Hero + "], your lord: " + state + where + with + ". He takes no order of yours until he leads a party. As of " + Text.When(w.Hours) + ".\n";
+        }
+
         /// <summary>The look-up files: one per holding of the realm, lord of the realm, and enemy it knows of.</summary>
         public static Dictionary<string, string> Lookups(World w, Dictionary<string, ViewParty> lastSeen, Dictionary<string, ViewTrail> trails = null)
         {
@@ -351,6 +363,10 @@ namespace BannerlordAgents
             }
             files["captured"] = captives.Count == 0 ? "None of your lords is a prisoner. As of " + Text.When(w.Hours) + ".\n"
                 : "Your lords held prisoner, by where they are held, as of " + Text.When(w.Hours) + ":\n" + string.Concat(Views.CaptiveLines(captives).Select(l => "- " + l + "\n"));
+            // Dec 7 (KNOWN-FAULTS 67): the realm's lords with no party of their own, one page each (Níli, ransomed two hours before, was "not a lord of yours" to a look-up)
+            if (w.S.Unled != null)
+                foreach (UnledRow u in w.S.Unled)
+                    if (u?.Hero != null && !files.ContainsKey(u.Hero)) files[u.Hero] = UnledPage(w, u);
 
             foreach (Lord l in lords)
             {
@@ -409,6 +425,7 @@ namespace BannerlordAgents
                               + "- a holding of yours: your lords soonest to it, enemies near it, enemy castles and towns near it, and for a castle or town the muster there (every lord by how soon they could come, with running totals);\n"
                               + "- a lord of yours: men, strength, ranks, food, hours to each of your holdings, enemies near the lord;\n"
                               + "- a lord of yours held prisoner: where and since when, and your lords who can reach that place soonest;\n"
+                              + "- a lord of yours with no party of his own: where he is;\n"
                               + "- an enemy: where it is or was last seen, its strength, for an army its trail over the last two days, your holdings near it, your lords who can reach it soonest.\n"
                               + "lookups/captured.txt lists all your lords held prisoner, by where they are held.\n"
                               + (Ways.Proven ? "Travel hours follow the way the game itself would plan for the march, round mountains and water," : "Travel hours are by road where the game knows the way (else as the crow flies),")

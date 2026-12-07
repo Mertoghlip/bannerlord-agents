@@ -31,6 +31,8 @@ namespace BannerlordAgents.WarRoom
         /// its with more than 500 of its men lost, each a plain line; empty when none (or from an older bridge).
         /// </summary>
         public List<string> SinceLast = new List<string>();
+        /// <summary>The game's process that wrote the poke (module of Dec 7, KNOWN-FAULTS 55); 0 from an older bridge.</summary>
+        public int Pid;
         public bool Theatre => NewsMode == "theatre";
         /// <summary>Only what bears on the news is shown: the notes and the chronicle lines are cut to it too.</summary>
         public bool Focused => Theatre && Recipe == "theatre";
@@ -433,7 +435,7 @@ namespace BannerlordAgents.WarRoom
                 {
                     Number = (int?)o["number"] ?? -1, Hours = Num(o["hours"]), Date = (string)o["date"] ?? "", Campaign = (string)o["campaign"], Realm = (string)o["realm"],
                     RealmName = (string)o["realm_name"], LoadId = (string)o["load_id"], LoadedAt = Num(o["loaded_at"]), LoadedAtDate = (string)o["loaded_at_date"] ?? "",
-                    Run = (string)o["run"], Arm = (string)o["arm"]
+                    Run = (string)o["run"], Arm = (string)o["arm"], Pid = (int?)o["pid"] ?? 0
                 };
                 if (o["news"] is JsonObject nw)
                 {
@@ -1122,7 +1124,34 @@ namespace BannerlordAgents.WarRoom
             int logged = LastLogNumber(Path.Combine(_c.ChannelDir, "pokes.log"));
             string poke = Path.Combine(_c.ChannelDir, "poke.txt");
             bool fresh = File.Exists(poke) && (DateTime.Now - File.GetLastWriteTime(poke)).TotalSeconds < 120;
+            // Dec 7 (KNOWN-FAULTS 55): nor is one the game wrote before it closed (doctrine run day 78: a war room started by hand during the restart opened on wake #21550,
+            // posted 8 s before the restart's save)
+            if (fresh && PokeSessionGone(ReadMeta(-1), File.GetLastWriteTime(poke)))
+            {
+                Say("The last wake on disk was written by a game that has closed since: the war room starts with the next one.");
+                fresh = false;
+            }
             return fresh ? best : Math.Max(best, logged);
+        }
+
+        /// <summary>For the self-test: the last wake taken as answered at the war room's start.</summary>
+        internal int LastAnsweredOnDiskForTest() => LastAnsweredOnDisk();
+
+        /// <summary>
+        /// Has the game that wrote this poke closed since (Dec 7, KNOWN-FAULTS 55)? Its process is gone, or that number now belongs to a process started after the poke. False when
+        /// the poke names no process (an older bridge) or it cannot be told.
+        /// </summary>
+        internal static bool PokeSessionGone(PokeMeta meta, DateTime written)
+        {
+            if (meta == null || meta.Pid <= 0) return false;
+            try
+            {
+                using var p = System.Diagnostics.Process.GetProcessById(meta.Pid);
+                return p.HasExited || p.StartTime > written;
+            }
+            catch (ArgumentException) { return true; }
+            catch (InvalidOperationException) { return true; }
+            catch (System.ComponentModel.Win32Exception) { return false; }
         }
 
         public static string ReadShared(string path)

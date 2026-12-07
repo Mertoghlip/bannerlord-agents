@@ -61,6 +61,8 @@ namespace BannerlordAgents
             public int ToolRun;
             /// <summary>The agent's own tool the order names, from its answer or its realm's library (0.13, OwnTools); null for ours.</summary>
             public Tools.ToolDef Tool;
+            /// <summary>Every order of the same answer, this one among them (Dec 7, KNOWN-FAULTS 43: a join is taken only when its army exists or a gather of the same answer forms it); null for one alone.</summary>
+            public List<AgentOrder> Siblings;
         }
 
         /// <summary>
@@ -374,6 +376,9 @@ namespace BannerlordAgents
         /// An answer's orders with its gifts of gold first, then its wage caps, the rest in the order given (0.16: a recruiting order is checked against the cap the
         /// answer sets; 0.18.3: and against the gold a gift in the same answer brings).
         /// </summary>
+        /// <summary>A planned follow-up's kind, by its answer file's name (Dec 7, KNOWN-FAULTS 29): "review" (a council's answer), "lords question", or null for a wake's own answer.</summary>
+        public static string FollowUpKind(string file) => Channel.IsReviewFile(file) ? "review" : Channel.IsLordsFile(file) ? "lords question" : null;
+
         public static List<AgentOrder> WagesFirst(List<AgentOrder> orders)
             => orders.OrderBy(o => string.Equals((o.Do ?? "").Trim(), "gift", StringComparison.OrdinalIgnoreCase) ? 0 : string.Equals((o.Do ?? "").Trim(), "wages", StringComparison.OrdinalIgnoreCase) ? 1 : 2).ToList();
 
@@ -409,6 +414,15 @@ namespace BannerlordAgents
         private readonly Dictionary<int, PokeInfo> Pokes = new Dictionary<int, PokeInfo>();
         private readonly Dictionary<string, int> Unreadable = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> Shown = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        /// <summary>
+        /// The ids the agent itself wrote in its orders and watches this session (Dec 7, KNOWN-FAULTS 26): a receipt that quotes one back reveals nothing, so the fog check
+        /// takes them as known (a watch naming Naltûr and a gift to Svana were flagged).
+        /// </summary>
+        private readonly HashSet<string> Named = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private static readonly Regex IdLike = new Regex(@"(?<![\w\]])\[?([A-Za-z][A-Za-z0-9]*_[A-Za-z0-9_]+)\]?", RegexOptions.Compiled);
+
+        /// <summary>The ids the agent wrote this session (worker), for the fog check.</summary>
+        public string[] NamedIds() => Named.ToArray();
         private static readonly Regex Brackets = new Regex(@"\[([^\]\s]+)\]", RegexOptions.Compiled);
         private string _shownFile;
         private int _lastPoke = -1, _before = -1, _next;
@@ -507,6 +521,7 @@ namespace BannerlordAgents
             Pokes.Clear();
             Unreadable.Clear();
             Shown.Clear();
+            Named.Clear();
             _lastPoke = -1;
             _before = -1;
             _next = 0;
@@ -528,6 +543,8 @@ namespace BannerlordAgents
                     foreach (string id in System.IO.File.ReadAllLines(_shownFile)) if (id.Trim().Length > 0) Shown.Add(id.Trim());
             }
             catch (Exception e) { Diag.Swallowed("reading the ids shown to the agent", e); }
+            _lagFile = dataDir != null ? Path.Combine(dataDir, Realm == null ? "order_delay.json" : "order_delay_" + Realm + ".json") : null;
+            ReadLags();
         }
 
         /// <summary>One line for the black box and agents.health.</summary>
@@ -755,6 +772,41 @@ namespace BannerlordAgents
             if (poke >= 0) _reviewPokes.Add(poke);
         }
 
+        /// <summary>Has this campaign measured enough wake answers (else the earlier runs' figure stands, and is said to be one)?</summary>
+        public bool LagMeasured => _lags.Count >= LagsNeeded;
+        /// <summary>The same for review answers.</summary>
+        public bool ReviewLagMeasured => _reviewLags.Count >= LagsNeeded;
+
+        // Dec 7 (KNOWN-FAULTS 21: after each game launch the first five reviews were told 16 hours, the figure of run 20261125-2341-C2, where this run measured 4 to 6):
+        // the measures are kept in the campaign's records, per realm, and taken up again at the next load
+        private string _lagFile;
+
+        /// <summary>The measures kept from an earlier game session of this campaign, taken up when none is measured yet this launch.</summary>
+        private void ReadLags()
+        {
+            if (_lagFile == null || _lags.Count > 0 || _reviewLags.Count > 0 || !System.IO.File.Exists(_lagFile)) return;
+            try
+            {
+                JObject o = JObject.Parse(System.IO.File.ReadAllText(_lagFile));
+                foreach (JToken t in o["wake"] as JArray ?? new JArray()) if (t.Type == JTokenType.Float || t.Type == JTokenType.Integer) _lags.Add((double)t);
+                foreach (JToken t in o["review"] as JArray ?? new JArray()) if (t.Type == JTokenType.Float || t.Type == JTokenType.Integer) _reviewLags.Add((double)t);
+                if (_lags.Count > LagsKept) _lags.RemoveRange(0, _lags.Count - LagsKept);
+                if (_reviewLags.Count > LagsKept) _reviewLags.RemoveRange(0, _reviewLags.Count - LagsKept);
+                Lag(out double usualNow, out _);
+                Interlocked.Exchange(ref _usualBits, BitConverter.DoubleToInt64Bits(usualNow));
+                Diag.Event("agent", "order delay taken up", new { realm = Realm, wake = _lags.Count, review = _reviewLags.Count });
+            }
+            catch (Exception e) { Diag.Swallowed("reading the kept order delay", e); }
+        }
+
+        /// <summary>The measures written down, for the next game session of this campaign (once per measured answer).</summary>
+        private void KeepLags()
+        {
+            if (_lagFile == null) return;
+            try { Files.Overwrite(_lagFile, Json.Line(new { Realm, Wake = _lags.Select(x => Math.Round(x, 2)).ToList(), Review = _reviewLags.Select(x => Math.Round(x, 2)).ToList() })); }
+            catch (Exception e) { Diag.Swallowed("keeping the order delay", e); }
+        }
+
         private static void Spread(List<double> lags, double usualDefault, double lateDefault, out double usual, out double late)
         {
             usual = usualDefault;
@@ -947,7 +999,11 @@ namespace BannerlordAgents
                 // the war room's "check a tool" asks for a try on the newest hour (0.13): answered at once (it moves the request in whole)
                 if (Path.GetFileName(f).StartsWith(ToolCheckRequest, StringComparison.OrdinalIgnoreCase))
                 {
-                    AnswerToolCheck(f);
+                    // Dec 7 (KNOWN-FAULTS 60): a request that cannot be read yet (still being written: "being used by another process") waits for the next look, as an
+                    // unreadable answer does, five looks at most; it was answered "The request could not be read." on the first failed read
+                    Unreadable.TryGetValue(f, out int checkTries);
+                    if (!AnswerToolCheck(f, checkTries + 1 >= 5)) { Unreadable[f] = checkTries + 1; fresh = true; continue; }
+                    Unreadable.Remove(f);
                     continue;
                 }
                 if ((DateTime.UtcNow - System.IO.File.GetLastWriteTimeUtc(f)).TotalMilliseconds < 300) { fresh = true; continue; }   // still being written
@@ -997,6 +1053,9 @@ namespace BannerlordAgents
             string name = Path.GetFileName(f);
             AnswerFiles++;
             Diag.Count("agent:files");
+            // Dec 7 (KNOWN-FAULTS 29): every order of the file counts, those refused here (from before a load, their tool refused) too, so applied, checked and refused add up
+            OrdersReceived += orders.Count;
+            if (orders.Count > 0) Diag.Count("agent:orders", orders.Count);
             // 0.25.0 (item 11): a review's answer is timed from the hour of the briefing it read
             ReviewAnswerRead(name, poke);
             DateTime written = SafeCreation(f);
@@ -1004,11 +1063,15 @@ namespace BannerlordAgents
             Pokes.TryGetValue(poke, out PokeInfo pi);
             double afterPoke = pi != null ? (written - pi.Wall).TotalSeconds : -1;
             int newer = poke >= 0 && _lastPoke > poke ? _lastPoke - poke : 0;
-            bool duplicate = pi != null && pi.Answers > 0;
-            if (pi != null) pi.Answers++;
+            // Dec 7 (KNOWN-FAULTS 29): a review's answer and the lords question after a wake are follow-ups by design, counted by kind, never as second answers or as
+            // answers to a poke already replaced (235 and 196 of the run's such counts were these)
+            string followUp = AgentChannel.FollowUpKind(name);
+            bool duplicate = followUp == null && pi != null && pi.Answers > 0;
+            if (pi != null && followUp == null) pi.Answers++;
             bool earlier = poke >= 0 && !Pokes.ContainsKey(poke);
             if (afterPoke >= 0) Diag.Sample("agent:answer seconds", afterPoke);
-            if (newer > 0 && !earlier) Diag.Count("agent:outdated");
+            if (followUp != null) Diag.Count("agent:follow-up:" + followUp);
+            else if (newer > 0 && !earlier) Diag.Count("agent:outdated");
             if (duplicate) Diag.Count("agent:duplicate");
             if (poke < 0) Diag.Count("agent:no poke number");
             Diag.Event("answer", "file", new
@@ -1023,6 +1086,8 @@ namespace BannerlordAgents
             if (poke >= 0 && pi != null && poke > _lastAnswered) _lastAnswered = poke;
 
             EnsureBefore(null);
+            // Dec 7 (KNOWN-FAULTS 55): an answer that comes after the load to a wake made at or before the save this session loaded from is taken, as one waiting at the load is
+            if (poke >= 0 && poke <= _before && !Pokes.ContainsKey(poke) && !_takenAtLoad.Contains(name) && CarryOn.TakesByPoke(Realm, poke)) TakeAtLoad(name, poke, written);
             if (poke >= 0 && poke <= _before && !Pokes.ContainsKey(poke) && !_takenAtLoad.Contains(name))
             {
                 Diag.Count("agent:before load", orders.Count);
@@ -1058,10 +1123,9 @@ namespace BannerlordAgents
             }
             // wage caps first (0.16): a recruiting order he cannot pay for is refused up front, so a cap the same answer raises counts, wherever it stands in the answer
             orders = AgentChannel.WagesFirst(orders);
+            foreach (AgentChannel.AgentOrder o in orders) o.Siblings = orders;
             foreach (AgentChannel.AgentOrder o in orders)
             {
-                OrdersReceived++;
-                Diag.Count("agent:orders");
                 AgentChannel.AgentOrder order = o;
                 Background.ToMain.Enqueue(() => Orders.FromAgent(order));
             }
@@ -1157,6 +1221,7 @@ namespace BannerlordAgents
             foreach (JToken t in ans.WatchList)
             {
                 i++;
+                foreach (Match idm in IdLike.Matches(t?.ToString(Newtonsoft.Json.Formatting.None) ?? "")) Named.Add(idm.Groups[1].Value);
                 Watches.Taken r;
                 try { r = Watches.Take(_agent.Watches, t as JObject, poke, _agent.Latest, _agent.Memory.LastSeen, Realm); }
                 catch (Exception e)
@@ -1233,16 +1298,21 @@ namespace BannerlordAgents
         /// <summary>The war room's "check a tool" asks for a try on the realm's newest hour (0.13, A4): orders\toolcheck-request-(id).json.</summary>
         public const string ToolCheckRequest = "toolcheck-request";
 
-        /// <summary>A try asked for: answered from the realm's newest hour into toolcheck-(id).txt beside the channel's other files (the war room waits for it).</summary>
-        private void AnswerToolCheck(string f)
+        /// <summary>
+        /// A try asked for: answered from the realm's newest hour into toolcheck-(id).txt beside the channel's other files (the war room waits for it). False, with the
+        /// request left for the next look, when it cannot be read yet and this is not the last try (Dec 7, KNOWN-FAULTS 60).
+        /// </summary>
+        internal bool AnswerToolCheck(string f, bool lastTry = true)
         {
             string text = null;
-            try
+            try { text = System.IO.File.ReadAllText(f); }
+            catch (Exception e)
             {
-                text = System.IO.File.ReadAllText(f);
-                System.IO.File.Delete(f);
+                if (!lastTry && (e is IOException || e is UnauthorizedAccessException)) { Diag.Count("agent:tool try waited for its file"); return false; }
+                Diag.Swallowed("reading the war room's request to try a tool", e);
             }
-            catch (Exception e) { Diag.Swallowed("reading the war room's request to try a tool", e); }
+            try { System.IO.File.Delete(f); }
+            catch (Exception e) { Diag.Swallowed("removing the war room's request to try a tool", e); }
             string id = Path.GetFileNameWithoutExtension(f).Substring(ToolCheckRequest.Length).Trim('-');
             string answer;
             try { answer = text == null ? "The request could not be read." : Tools.ToolTry.Answer(_agent, text); }
@@ -1253,6 +1323,7 @@ namespace BannerlordAgents
             }
             Files.Overwrite(Path.Combine(Dir, "toolcheck-" + Safe(id) + ".txt"), answer);
             Diag.Count("agent:tool tries");
+            return true;
         }
 
         /// <summary>An id the agent was never shown: made up, or learned outside its folder (the independence check).</summary>
@@ -1262,6 +1333,7 @@ namespace BannerlordAgents
             {
                 if (string.IsNullOrWhiteSpace(v)) continue;
                 string s = v.Trim().Trim('[', ']');
+                if (s.IndexOf(' ') < 0 && s.IndexOf('_') >= 0) Named.Add(s);
                 if (s.IndexOf(' ') >= 0 || s.IndexOf('_') < 0 || Tools.Spots.Is(s)) continue;   // a name, not an id; or a spot on the map (geography, never hidden)
                 if (Shown.Contains(s)) continue;
                 Diag.Count("agent:unknown id");
@@ -1308,13 +1380,10 @@ namespace BannerlordAgents
                     // an answer written after the save this session loaded from, to a wake made at or before it, is taken (0.25.0, item 14)
                     bool request = name.StartsWith(BriefingRequest, StringComparison.OrdinalIgnoreCase) || name.StartsWith(BookRequest, StringComparison.OrdinalIgnoreCase)
                                    || name.StartsWith(ToolCheckRequest, StringComparison.OrdinalIgnoreCase) || name.StartsWith("chat-", StringComparison.OrdinalIgnoreCase);
-                    if (!request && AgentChannel.Parse(f, out int poke, out _, out _) && CarryOn.TakesAtLoad(Realm, System.IO.File.GetLastWriteTimeUtc(f), poke))
+                    // Dec 7 (KNOWN-FAULTS 55): by its poke number alone, whenever it was written
+                    if (!request && AgentChannel.Parse(f, out int poke, out _, out _) && CarryOn.TakesByPoke(Realm, poke))
                     {
-                        _takenAtLoad.Add(name);
-                        Diag.Count("agent:taken at load");
-                        Diag.Event("answer", "taken at load", new { realm = Realm, file = name, poke, written = written.ToString("yyyy-MM-dd HH:mm:ss") });
-                        _loadAnswerNotes.Add("Your answer to #" + poke + " was written after the save this game was loaded from, for news from before it, so it reached the game: its orders are given now.");
-                        Line("file " + name + " (poke #" + poke + "): TAKEN at the load. It was written at " + written.ToString("HH:mm:ss") + ", after the save this session was loaded from, and answers a wake from before it.");
+                        TakeAtLoad(name, poke, written);
                         continue;
                     }
                     if (!request && AgentChannel.Parse(f, out int stalePoke, out _, out _))
@@ -1330,6 +1399,24 @@ namespace BannerlordAgents
                 }
             }
             catch (Exception e) { Diag.Swallowed("setting aside old answer files", e); }
+        }
+
+        /// <summary>
+        /// An answer to a wake made at or before the save this session loaded from, taken (0.25.0, item 14; since Dec 7, KNOWN-FAULTS 55, by its poke number whenever it was
+        /// written, at the load or after it): counted, and told in the first look's note, or the next poke's, and in receipts.log.
+        /// </summary>
+        private void TakeAtLoad(string name, int poke, DateTime written)
+        {
+            _takenAtLoad.Add(name);
+            Diag.Count("agent:taken at load");
+            Diag.Event("answer", "taken at load", new { realm = Realm, file = name, poke, written = written.ToString("yyyy-MM-dd HH:mm:ss") });
+            DateTime saved = CarryOn.SavedUtc;
+            bool afterSave = saved != DateTime.MinValue && written.ToUniversalTime() > saved;
+            _loadAnswerNotes.Add(afterSave
+                ? "Your answer to #" + poke + " was written after the save this game was loaded from, for news from before it, so it reached the game: its orders are given now."
+                : "Your answer to #" + poke + ", for news from before the save this game was loaded from, had not reached the game when it saved, so it reached it now: its orders are given now.");
+            Line("file " + name + " (poke #" + poke + "): TAKEN. It answers a wake made before the save this session was loaded from, and was written at " + written.ToString("HH:mm:ss")
+                 + (afterSave ? ", after that save." : ", before that save, but had not reached the game when it saved."));
         }
 
         private static DateTime SafeCreation(string f)
@@ -1357,6 +1444,13 @@ namespace BannerlordAgents
         /// <summary>The answer to one order, with how long it took after its poke and whether it waited for the clock.</summary>
         public void Receipt(AgentChannel.AgentOrder a, string status, string reason, double hours)
         {
+            // Dec 7 (KNOWN-FAULTS 29): a next order (then) that starts gets a receipt of its own, so it counts as an order too (applied plus refused was more than the orders)
+            if (a.File == "then")
+            {
+                OrdersReceived++;
+                Diag.Count("agent:orders");
+                Diag.Count("agent:next orders");
+            }
             if (status == "applied") { Applied++; Diag.Count("agent:applied"); }
             else if (status == "checked") { Checked++; Diag.Count("agent:checked"); }
             else { Refused++; Diag.Count("agent:refused"); }
@@ -1376,12 +1470,14 @@ namespace BannerlordAgents
                     if (_lags.Count > LagsKept) _lags.RemoveAt(0);
                     Lag(out double usualNow, out _);
                     Interlocked.Exchange(ref _usualBits, BitConverter.DoubleToInt64Bits(usualNow));
+                    KeepLags();
                 }
                 // 0.25.0 (item 11): a review's answer, once per file, from the hour of the briefing it read
                 if (status == "applied" && review && _reviewRead.TryGetValue(a.File, out double read) && hours >= read && _reviewFiles.Add(a.File))
                 {
                     _reviewLags.Add(hours - read);
                     if (_reviewLags.Count > LagsKept) _reviewLags.RemoveAt(0);
+                    KeepLags();
                 }
                 // 0.25.0 (item 41): a next order (then) starts when the order before it ends, by design: its receipt says so, not a delay from the wake
                 delay = a.File == "then"

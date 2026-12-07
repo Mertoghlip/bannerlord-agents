@@ -241,7 +241,9 @@ namespace BannerlordAgents
         private int _pokesAtDayStart, _decisionsAtDayStart;
         private double _lastSightCheck = -1;
         private int _hoursThisSession;
-        private static readonly Diag.HookStat HourlyHook = Diag.Hook("hourly copy", 33);
+        // Dec 7 (KNOWN-FAULTS 28): the hourly copy's alarm is for spikes (over 150 ms); its usual cost, about 34 ms an hour in the frozen runs, sat on the old 33 ms
+        // limit and raised some 2,000 alarms a run. The day's typical cost is weighed once a day instead (HourlyCopyDay).
+        private static readonly Diag.HookStat HourlyHook = Diag.Hook("hourly copy", HourlyCopyRules.SpikeMs);
         private static readonly Diag.HookStat TickHook = Diag.Hook("per-tick work");
 
         public override void RegisterEvents()
@@ -369,6 +371,7 @@ namespace BannerlordAgents
                 Watchdog.Doing = null;
                 Perf.Capture(t);
                 Diag.Took(HourlyHook, t);
+                HourlyCopyRules.Note(Perf.CaptureLastMs);
             }
         }
 
@@ -415,8 +418,23 @@ namespace BannerlordAgents
                 _pokesAtDayStart = pokes;
                 _decisionsAtDayStart = decisions;
             });
+            Guard("hourly copy's day", HourlyCopyDay);
             if (Bridge.Running) Guard("daily sweep", Orders.DailySweep);
             if (Bridge.Running && Settings.Bridge) Guard("recruitment check", () => Recruitment.Daily());
+        }
+
+        /// <summary>
+        /// The hourly copy's day (Dec 7, KNOWN-FAULTS 28): its median and slowest over the in-game day, in the log; an alarm only when the day's median passes
+        /// HourlyCopyRules.DayMedianMs, which says the copy itself has grown dearer, not that one hour was slow.
+        /// </summary>
+        private static void HourlyCopyDay()
+        {
+            if (!HourlyCopyRules.Day(out double median, out double slowest, out int hours, out bool alarm)) return;
+            Diag.Event("hourly copy", "day", new { hours, median_ms = Math.Round(median, 1), slowest_ms = Math.Round(slowest, 1) });
+            if (alarm)
+                Diag.Alarm("hourly_copy_dear", "The hourly copy of the world took " + median.ToString("0.0", Text.Inv) + " ms on the game's thread in a typical hour of the last in-game day (the slowest "
+                                               + slowest.ToString("0", Text.Inv) + " ms), above the " + HourlyCopyRules.DayMedianMs.ToString("0", Text.Inv) + " ms mark: the copy has grown dearer.", false,
+                           new { median_ms = Math.Round(median, 1), slowest_ms = Math.Round(slowest, 1), hours });
         }
 
         /// <summary>Every clan's day (called BEFORE the game's own daily tick for it, which sets its wage caps: the game calls listeners newest first; WageCapPatch puts
@@ -470,7 +488,7 @@ namespace BannerlordAgents
             if (id == "encounter") Guard("your encounter", () => Recorder.OnMenuOpened(id));
         }
 
-        private void OnBeforeSave() => Guard("save hand-back", () => { Orders.HandBackForSave(); Wages.HandBackForSave(); });
+        private void OnBeforeSave() => Guard("save hand-back", () => { Autopilot.SaveBegins(); Orders.HandBackForSave(); Wages.HandBackForSave(); });
         private void OnSaveOver(bool saved, string name) => Guard("save take-back", () =>
         {
             Orders.TakeBackAfterSave(saved, name);

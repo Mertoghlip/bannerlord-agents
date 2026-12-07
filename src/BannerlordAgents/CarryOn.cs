@@ -301,6 +301,24 @@ namespace BannerlordAgents
             }
         }
 
+        /// <summary>
+        /// The load rule by poke number alone (Dec 7, KNOWN-FAULTS 55; doctrine run day 78: wake #21550 was posted 8 s before the restart's save, its answer of 7 orders
+        /// was written after the reload, and all 7 were refused "from before the game was loaded again"): an answer to a wake made at or before the save this session
+        /// loaded from (its poke number no newer than the realm's newest poke then) was not in force at the save, so it is taken, whenever its file was written, at the
+        /// load or later. A save written before 0.25.0 has no mark: none is.
+        /// </summary>
+        internal static bool TakesByPoke(string realm, int poke)
+        {
+            lock (MarkGate)
+            {
+                if (_savedUtc == DateTime.MinValue || realm == null || poke < 0 || !SavedPokes.TryGetValue(realm, out int newest)) return false;
+                return poke <= newest;
+            }
+        }
+
+        /// <summary>When the save this session loaded from was made, by the wall in UTC (DateTime.MinValue when not known).</summary>
+        internal static DateTime SavedUtc { get { lock (MarkGate) return _savedUtc; } }
+
         /// <summary>The realm's newest answered poke when the save this session loaded from was made (-1 when not known).</summary>
         internal static int AnsweredAtSave(string realm)
         {

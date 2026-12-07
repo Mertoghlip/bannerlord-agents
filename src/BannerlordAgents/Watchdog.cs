@@ -38,7 +38,7 @@ namespace BannerlordAgents
         private static int _mode = int.MinValue;
         private static IntPtr _window;
         private static uint _pid;
-        private static bool _inStall, _stallAlarmed, _hourlyAlarmed;
+        private static bool _inStall, _stallAlarmed, _hourlyAlarmed, _stallLoad;
         private static DateTime _stallStart;
         private static string _stallDoing, _stallState;
         private static int _probes, _stallProbes;
@@ -233,7 +233,9 @@ namespace BannerlordAgents
                 _stallDoing = Doing;
                 _stallState = State;
                 bool hung = IsHung();
-                Diag.Count("freeze:count");
+                // Dec 7 (KNOWN-FAULTS 29): a load screen is no freeze of play (the run's "longest 52 s" was the save loading): counted apart
+                _stallLoad = !Playing(_stallState);
+                Diag.Count(_stallLoad ? "freeze:loads" : "freeze:count");
                 Diag.Event("freeze", "began", new { seconds = Math.Round(idle), state = _stallState, doing = _stallDoing, window_front = InFront, not_responding = hung });
                 Log.Line("The game's thread has not moved for " + (int)idle + " s (" + Where() + (hung ? "; Windows marks the game as not responding" : "")
                          + "). A long load can do this too; the probe will say where it is.");
@@ -244,7 +246,7 @@ namespace BannerlordAgents
             {
                 double lasted = (DateTime.Now - _stallStart).TotalSeconds;
                 _inStall = false;
-                Diag.Sample("freeze:seconds", lasted);
+                Diag.Sample(_stallLoad ? "freeze:load seconds" : "freeze:seconds", lasted);
                 Diag.Event("freeze", "ended", new { seconds = Math.Round(lasted) });
                 Log.Line("The game's thread moved again after " + (int)lasted + " s.");
                 return;
@@ -253,7 +255,7 @@ namespace BannerlordAgents
             {
                 _stallAlarmed = true;
                 bool helperStuck = Background.JobStarted != 0 && Seconds(Background.JobStarted) > 10;
-                bool playing = _stallState != null && (_stallState.StartsWith("campaign map", StringComparison.Ordinal) || _stallState == "battle or scene");
+                bool playing = Playing(_stallState);
                 if (playing)
                     Diag.Alarm("game_frozen", "The game has not moved for 2 minutes (" + Where() + "). The freeze probe and the black box in this launch's log folder say where it is stuck.",
                                true, null, helperStuck);
@@ -263,6 +265,9 @@ namespace BannerlordAgents
                 if (Settings.FreezeProbe && _stallProbes < 2) RunProbe("the game's thread had not moved for " + (int)idle + " s");
             }
         }
+
+        /// <summary>Is this game state play (the campaign map, a battle or a scene), as against a load screen, a menu or another screen?</summary>
+        internal static bool Playing(string state) => state != null && (state.StartsWith("campaign map", StringComparison.Ordinal) || state == "battle or scene");
 
         private static string Where() => _stallState + (_stallDoing != null ? "; our code was running on it: " + _stallDoing : "; none of our code was running on it");
 

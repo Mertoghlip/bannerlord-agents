@@ -387,12 +387,27 @@ namespace BannerlordAgents
             _savingFor = forJob;
             _savedOk = null;
             Campaign.Current.SaveHandler.SaveAs(name);
+            WriteStatus(true);   // Dec 7 (KNOWN-FAULTS 62): busy from the asking, before the save holds the game's thread
             return true;
+        }
+
+        // Dec 7 (KNOWN-FAULTS 62: all 4 memory restarts of the frozen runs began within 5 s of the run's daily save, which adds 1.2 to 1.6 GB for a few seconds and had
+        // no job, so the status said nothing busy): any save marks the status busy from its start until SettleSeconds after it is over
+        private static bool _inSave;
+        private static DateTime _saveOverAt = DateTime.MinValue;
+
+        /// <summary>BridgeBehavior.OnBeforeSave: any save begins; the status says so now, since the game's thread writes nothing while the save holds it.</summary>
+        public static void SaveBegins()
+        {
+            _inSave = true;
+            if (On) WriteStatus(true);
         }
 
         /// <summary>BridgeBehavior.OnSaveOver: every save the game makes.</summary>
         public static void SaveOver(bool saved, string name)
         {
+            _inSave = false;
+            _saveOverAt = DateTime.Now;
             bool ours = _saving != null && string.Equals(_saving, name, StringComparison.OrdinalIgnoreCase);
             if (ours || On) Event("save", (saved ? "saved " : "NOT saved ") + name);
             if (!ours) return;
@@ -776,7 +791,8 @@ namespace BannerlordAgents
                     autopilot = On,
                     wait_wanted = _plan?.Wait,
                     hold = _hold,
-                    busy = doing ?? _job?.Line,
+                    busy = doing ?? _job?.Line ?? AutopilotRules.SaveBusy(_inSave || _saving != null || (c != null && c.SaveHandler.IsSaving), _saving, CarryOn.SaveWritesPending,
+                                                           _saveOverAt == DateTime.MinValue ? -1 : (DateTime.Now - _saveOverAt).TotalSeconds),
                     menu = campaign ? MenuId() : null,
                     waiting = campaign && WaitActive(),
                     clock = campaign ? Watchdog.Speed : null,
