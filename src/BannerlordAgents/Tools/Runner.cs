@@ -2728,13 +2728,22 @@ namespace BannerlordAgents.Tools
                 if (Me != null) seen.Add(Me.Id);
                 foreach (PartyRow m in Mates())
                 {
-                    if (m.InBattle || m.Besieging == camp.Id || Close(m.Id, camp.Id, 6)) continue;
+                    // Dec 7: within 6 as mates_strength measures it (Within), so no lord counts in both or in neither
+                    if (m.InBattle || m.Besieging == camp.Id || Within(m.Id, camp.Id, 6)) continue;
                     PartyRow lead = m.Attached ? _w.Lead(m) : m;
-                    if (lead == null || lead.InBattle || !seen.Add(lead.Id) || Close(lead.Id, camp.Id, 6)) continue;
+                    if (lead == null || lead.InBattle || !seen.Add(lead.Id) || Within(lead.Id, camp.Id, 6)) continue;
                     if (!_w.CanReachWithin(_w.SeenOf(lead), gx, gy, hours, out _)) continue;
                     sum += World.StrengthOf(lead);
                 }
                 return sum;
+            }
+
+            /// <summary>Is a within r of b as the language's within() measures it: to a holding, the nearer of its centre and its gate (World.Near; Dec 7, KNOWN-FAULTS 39)?</summary>
+            private bool Within(string a, string b, double r)
+            {
+                if (a == null || b == null || double.IsNaN(r)) return false;
+                double d = _w.Near(a, b);
+                return !double.IsNaN(d) && d <= r;
             }
 
             private double GroupAt(string foe, PartyRow f, double hours)
@@ -3073,8 +3082,10 @@ namespace BannerlordAgents.Tools
                             string x = Id(a[0]);
                             double r = Expr.Number(a[1]);
                             var counted = new HashSet<string>(StringComparer.Ordinal);
-                            double sum = me != null && Close(me.Id, x, r) ? GroupShare(me, x, counted) : 0;
-                            foreach (PartyRow m in Mates()) if (Close(m.Id, x, r)) sum += GroupShare(m, x, counted);
+                            // Dec 7 (KNOWN-FAULTS 39; doctrine run day 97: "against 0 of Aragorn's harassing group there", Aragorn 24.6 from Dale's centre, within 24 of its
+                            // gate): measured as within() measures, to the nearer of a holding's centre and gate, so a lord within() counts here too
+                            double sum = me != null && Within(me.Id, x, r) ? GroupShare(me, x, counted) : 0;
+                            foreach (PartyRow m in Mates()) if (Within(m.Id, x, r)) sum += GroupShare(m, x, counted);
                             return sum;
                         }
                     case "could_reach": return _w.ReachWithin(Id(a[0]), Expr.Number(a[1]));
