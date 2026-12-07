@@ -17,7 +17,9 @@ Each fault gets these sections:
 
 The counts come from the runs' `events.jsonl` notices (`%LOCALAPPDATA%\BannerlordAgents\runs\<run>\`), the hourly world records (`live\<campaign>\<load>\frames\`), the war room's call logs and the agent's conversations.
 
-Faults fixed before the freeze are in `docs/CHANGELOG.md`. For example, the 41 faults found in run 20261125-2341-C2 were fixed in module 0.25.0. This file lists only faults that are still open.
+**Two sets of tools (Dec 7).** The freeze still holds for the playerless test runs: they keep the frozen tools (git tag `frozen-0.28.1`, the builds kept in `C:\BannerlordArchive\agents-tooling\frozen-0.28.1`), so the series compares like with like. The games I play against the agents get a second set, module 0.29.0 and war room 0.24.0, with every fault below fixed; each entry says so in its first line, with what the fix left out where it left something. `scripts\tooling.ps1` switches between the two, and `arm.ps1` and `autopilot.ps1` pick the right one by arm (docs/RUNS.md, "Two sets of tools"). Faults found in later playerless runs still go in this file; faults found in my games are fixed in the play version.
+
+Faults fixed before the freeze are in `docs/CHANGELOG.md`. For example, the 41 faults found in run 20261125-2341-C2 were fixed in module 0.25.0. This file lists the faults still open in the frozen tools.
 
 ## How these faults were found
 
@@ -111,6 +113,8 @@ Weight:
 
 ## 1. Guards go in and out of a castle without ever leaving it
 
+**Fixed in the play version (module 0.29.0, war room 0.24.0, Dec 7).** The playerless test runs keep the frozen tools, so the fault stays in their records.
+
 **What happens.** Guard lords sheltering together in one holding come out, take one step outside, find themselves too weak and go back in within an hour or two. They do this over and over while a single enemy lord they would beat together waits nearby.
 
 **Example.** Run 20261205-1200-C2, Gwígar, days 67 to 72 (Summer 4 to Summer 9, 1088).
@@ -156,6 +160,8 @@ I judged those fixes by the long stays alone and did not count the quick returns
 
 ## 2. A guard on a chase flees from the very enemy he is chasing
 
+**Fixed in the play version (module 0.29.0, war room 0.24.0, Dec 7).** The playerless test runs keep the frozen tools, so the fault stays in their records.
+
 **What happens.** A guard decides to attack an enemy at good odds. During the chase, the guard order's own danger check counts that same enemy as a threat and counts the guard alone, so he breaks off and shelters.
 
 **Example.** Run 20261205-1200-C2.
@@ -194,6 +200,8 @@ This is a lower bound, because it counts the guard's side as his own strength on
 
 ## 3. The storm guard times a relief to the walls, the lift rule to the camp (checked: no harm in this run)
 
+**Fixed in the play version (module 0.29.0, war room 0.24.0, Dec 7).** The playerless test runs keep the frozen tools, so the fault stays in their records.
+
 **What happens.** The two rules that watch our sieges time an enemy relief differently.
 - The rule that lifts a siege (`World.ReliefComing`, changed in 0.28.1) takes the sooner of the relief's time to the gate and its time to the nearest lord in our camp.
 - The storm guard, which decides whether a storm may go ahead, still times each relief to the gate (`World.cs:1650`, inside `StormReckon`).
@@ -215,6 +223,8 @@ This is a lower bound, because it counts the guard's side as his own strength on
 **How to check the fix.** No "storm is clear" decision while an enemy lord could reach the camp within the storm.
 
 ## 4. Guards strike enemies beyond their reach and chase ones they cannot catch
+
+**Fixed in the play version (module 0.29.0, war room 0.24.0, Dec 7).** The playerless test runs keep the frozen tools, so the fault stays in their records.
 
 **What happens.** The guard order says it strikes enemies within `reach_hours` of his own march, 10 hours by default. It picks targets by straight-line distance. It then states and weighs the march by road to where the target stands now, but never checks that against the reach, and never asks whether the target is faster. Many strikes are stated at 15 to 30 hours, and the guard gives up after 6 hours with no closer.
 
@@ -248,6 +258,8 @@ This is a lower bound, because it counts the guard's side as his own strength on
 
 ## 5. A strike begun and broken off in the same hour
 
+**Fixed in the play version (module 0.29.0, war room 0.24.0, Dec 7).** The playerless test runs keep the frozen tools, so the fault stays in their records.
+
 **What happens.** The rules that choose a target check only how far the target is from the holding or the guard's current stop. The chase step also checks how far the guard himself is. So a guard already outside his area starts a strike and breaks it off at once. The target is skipped for 6 hours, then picked again.
 
 **Example.** Day 9, both in the same hour:
@@ -268,6 +280,8 @@ Gaín stood about 84 map units from Mazôglod.
 **How to check the fix.** No out-of-area break-off within an hour of a strike.
 
 ## 6. A strike counts partners who are off chasing other enemies
+
+**Fixed in the play version (module 0.29.0, war room 0.24.0, Dec 7).** The playerless test runs keep the frozen tools, so the fault stays in their records.
 
 **What happens.** A guard's "goes at" weighing counts every lord whose order guards the same holding and who could join in time, even if that partner is chasing a different enemy. The guard then fights alone. It is the same kind of fault as the Nov 25 finding "the rules are right, the inputs are wrong".
 
@@ -294,6 +308,8 @@ Gaín stood about 84 map units from Mazôglod.
 
 ## 7. Resting and garrison lords ride out to relieve fights
 
+**Fixed in the play version (module 0.29.0, war room 0.24.0, Dec 7).** The playerless test runs keep the frozen tools, so the fault stays in their records.
+
 **What happens.**
 - The rest order says the lord "stays until" healed and full. The garrison order says he "goes inside… and stays there".
 - The rule that sends lords to relieve a fight takes them out anyway.
@@ -319,6 +335,8 @@ Gaín stood about 84 map units from Mazôglod.
 **How to check the fix.** No relief rides by lords on rest or garrison orders.
 
 ## 8. A guard who leads an army never weighs an enemy, and fights the game's army logic
+
+**Fixed in the play version (module 0.29.0, war room 0.24.0, Dec 7).** The rule side (a guard leading an army weighs enemies again) and the order side (the army's own move taken at a hold; the alarm at most once a day per order). The playerless test runs keep the frozen tools, so the fault stays in their records.
 
 **What happens.**
 - The order language counts an army's own leader as "in an army", so every strike and siege rule of the guard order is switched off for him.
@@ -351,6 +369,8 @@ Gaín stood about 84 map units from Mazôglod.
 
 ## 9. "The siege of X was broken" while the siege still stands
 
+**Fixed in the play version (module 0.29.0, war room 0.24.0, Dec 7).** The playerless test runs keep the frozen tools, so the fault stays in their records.
+
 **What happens.** The besiege order ends for a lord at the siege if he is not counted as besieging and stands more than 3 map units from the holding. Siege camps sit 3 to 5.5 units out. So the lord is handed to the game's AI in the middle of the siege, and the agent is told the siege broke.
 
 **Example.** Day 76:
@@ -377,6 +397,8 @@ There is a second way to the same false notice. A lord away on a side trip (a re
 
 ## 10. Food trips begun from days away, and "done feeding" said when time ran out
 
+**Fixed in the play version (module 0.29.0, war room 0.24.0, Dec 7).** The playerless test runs keep the frozen tools, so the fault stays in their records.
+
 **What happens.** A guard sets off to feed his holding from far away even when it has plenty of food. A trip cut off by the 72-hour limit still reports that the holding was fed.
 
 **Example.** Day 94:
@@ -397,6 +419,8 @@ There is a second way to the same false notice. A lord away on a side trip (a re
 
 
 ## 38. A relief ride takes a lord out of shelter into the army he sheltered from
+
+**Fixed in the play version (module 0.29.0, war room 0.24.0, Dec 7).** The playerless test runs keep the frozen tools, so the fault stays in their records.
 
 **What happens.** A lord sheltering from a big army is sent to relieve a fight nearby. While he rides, the safety check does not run, and the army he sheltered from catches him on the way.
 
@@ -421,6 +445,8 @@ There is a second way to the same false notice. A lord away on a side trip (a re
 
 ## 39. Harass turns back before it reaches its place
 
+**Fixed in the play version (module 0.29.0, war room 0.24.0, Dec 7).** The playerless test runs keep the frozen tools, so the fault stays in their records.
+
 **What happens.** Harass starts its turn-back clock in the order's first hour, while the lord is still riding there. Its group count takes only the lords already near the place, so a group on the road counts as the one lord. After `withdraw_hours` (12) he turns home without having arrived.
 
 **Example.**
@@ -443,6 +469,8 @@ There is a second way to the same false notice. A lord away on a side trip (a re
 
 ## 40. A siege lifted by its bar is begun again by the same siege's late lords
 
+**Fixed in the play version (module 0.29.0, war room 0.24.0, Dec 7).** The siege is not begun while the relief already meets the withdraw bar; one lift holding every order on that siege was not added. The playerless test runs keep the frozen tools, so the fault stays in their records.
+
 **What happens.** Each lord's wait for his group ends on his own clock and moves him to besiege without looking at the relief. The lift bar is weighed only once the camp has stood 2 hours. So each late lord sets up a new camp under the same relief, and lifts it again.
 
 **Example.**
@@ -460,6 +488,8 @@ There is a second way to the same false notice. A lord away on a side trip (a re
 **How to check the fix.** No "Besieging now" within 12 hours of a lift at the same place while the relief is still over the bar.
 
 ## 41. The general safety rule lets a lord out on his way to shelter, then sends him back
+
+**Fixed in the play version (module 0.29.0, war room 0.24.0, Dec 7).** The playerless test runs keep the frozen tools, so the fault stays in their records.
 
 **What happens.** This is the safety rule every order carries, not the guard order's own shelter (entry 1). A lord heading for a far refuge is let out after 2 hours once the danger is out of range, though he is still outside the walls. His order then sends him back toward the danger, and he shelters again.
 
@@ -479,6 +509,8 @@ There is a second way to the same false notice. A lord away on a side trip (a re
 
 ## 42. A gift's "then" is dropped, and the agent believes a gift ends the giver's order
 
+**Fixed in the play version (module 0.29.0, war room 0.24.0, Dec 7).** A gift's "then" is given at once or refused with its reason in the gift's own receipt, and the instructions' line now says a gift leaves the giver's order as it is. The playerless test runs keep the frozen tools, so the fault stays in their records.
+
 **What happens.** The gift order never reads its "then", and its receipt says only that the gift was made. The gift never touches the giver's order, but nothing says so, and the rule "One order per lord. A new order for a lord replaces the old one." leads the agent to believe it does.
 
 **Example.**
@@ -497,6 +529,8 @@ There is a second way to the same false notice. A lord away on a side trip (a re
 
 ## 43. A join order to a lord who leads no army is accepted, then fails
 
+**Fixed in the play version (module 0.29.0, war room 0.24.0, Dec 7).** The playerless test runs keep the frozen tools, so the fault stays in their records.
+
 **What happens.** A join gets 3 hours' grace in case the army is formed in the same answer, but nothing checks that one is being formed.
 
 **Example.** Doctrine run, day 23: 11 lords "marches to join Aragorn's army", all accepted. Aragorn led no army, and no gather order was given. 3.4 hours later all 11 ended "Aragorn leads no army, so the lord could not join". Ten then had no order for 20 hours, Alenon for 73.
@@ -512,6 +546,8 @@ There is a second way to the same false notice. A lord away on a side trip (a re
 **How to check the fix.** No "could not join" ending within 4 hours of the order.
 
 ## 44. Food trips are counted as failed after the game fed the lord
+
+**Fixed in the play version (module 0.29.0, war room 0.24.0, Dec 7).** The playerless test runs keep the frozen tools, so the fault stays in their records.
 
 **What happens.** The game's own buying feeds a lord as he reaches a village. Our purchase then finds nothing more is needed, records "could buy no food", counts the trip as failed and bars that market for 72 hours.
 
@@ -532,6 +568,8 @@ There is a second way to the same false notice. A lord away on a side trip (a re
 
 ## 45. A move to a looted village is given again every hour
 
+**Fixed in the play version (module 0.29.0, war room 0.24.0, Dec 7).** The playerless test runs keep the frozen tools, so the fault stays in their records.
+
 **What happens.** A looted village cannot be entered. The lord stands at its edge, the order never counts him arrived, and "goes to <village>" is given again each hour until another rule moves him. Most "order fought" alarms come from this.
 
 **Example.** Doctrine run, day 116: Ratagost's move was given again three times, "last changed by … EncounterManager.StartSettlementEncounter", then "Something keeps turning Ratagost from the order ("Ratagost goes to Rad-snar")". The world record shows Rad-snar looted.
@@ -551,6 +589,8 @@ There is a second way to the same false notice. A lord away on a side trip (a re
 # What the agent is told
 
 ## 11. A battle's measured rates take in the hour a relief joined
+
+**Fixed in the play version (module 0.29.0, war room 0.24.0, Dec 7).** The playerless test runs keep the frozen tools, so the fault stays in their records.
 
 **What happens.** For a battle under way, the tool measures how hard each side has hit over the last 12 hours. It compares each hour's real losses with what the game's rules expect from the sides as they stood at the start of that hour. When a big relief joins during an hour, its blows are counted against the small side that was there before, so that side looks far stronger than it is. Storm hours also stay in the measure after the battle has moved outside the walls.
 
@@ -579,6 +619,8 @@ There is a second way to the same false notice. A lord away on a side trip (a re
 **How to check the fix.** Replay hour 2196598 of this battle: the enemy's rate should come to about 85-105%. Across a run, no rate of 140% or more while a relief joined inside the window.
 
 ## 12. battle_odds shows enemies seen days ago as "near it, in about 1 hours"
+
+**Fixed in the play version (module 0.29.0, war room 0.24.0, Dec 7).** The playerless test runs keep the frozen tools, so the fault stays in their records.
 
 **What happens.**
 - For a strike, a storm, a field fight or a battle under way, the tool lists every enemy lord seen in the last 3 days who could join.
@@ -619,6 +661,8 @@ There is a second way to the same false notice. A lord away on a side trip (a re
 
 ## 13. Fight lengths are forecast too long, and relief notices overstate the need
 
+**Fixed in the play version (module 0.29.0, war room 0.24.0, Dec 7).** The cause was found: the measured rates counted the rounds between hourly copies as the copies stood (a 1.02-hour gap counted three rounds where the game fought two), the first round of a run ahead started a round late, and the rules took the other side's morale at 100. Replayed over the three runs' frames, the clock's forecast length went from a median 0.70 of the real length to 0.95; riders are now told the length with the riders coming in, and no rider goes who would arrive after it. The playerless test runs keep the frozen tools, so the fault stays in their records.
+
 **What happens.**
 - The battle clock overstates how long fights last. A lord riding to relieve a fight is told he will be in time, and the fight is over before he arrives.
 - The relief notice's reason, "your lords there would not win alone", really means "your side there is under 1.5 times the enemy", not a forecast of losing.
@@ -643,6 +687,8 @@ There is a second way to the same false notice. A lord away on a side trip (a re
 
 ## 14. An enemy town besieged far from our lands counts as out of sight
 
+**Fixed in the play version (module 0.29.0, war room 0.24.0, Dec 7).** The playerless test runs keep the frozen tools, so the fault stays in their records.
+
 **What happens.** Enemy holdings get their garrison figures, and storm odds, only if they lie within 60 of one of the realm's own holdings. One the realm besieges further away is treated as out of sight, though the game's own sight rule counts it as seen (`Vision.cs:73`).
 
 **Example.** Aragorn besieged Stranding with 31 lords from day 165 to day 180. It lay 64.3 from the nearest holding of ours.
@@ -660,6 +706,8 @@ There is a second way to the same false notice. A lord away on a side trip (a re
 **How to check the fix.** During a distant siege, look_up shows the garrison and battle_odds reckons the storm.
 
 ## 15. The 40-party list cuts enemy lords before enemy caravans, and the tools read the cut list
+
+**Fixed in the play version (module 0.29.0, war room 0.24.0, Dec 7).** The playerless test runs keep the frozen tools, so the fault stays in their records.
 
 **What happens.**
 - The realm now sees 110 to 150 parties, and the list of what it sees holds 40.
@@ -696,6 +744,8 @@ There is a second way to the same false notice. A lord away on a side trip (a re
 
 ## 16. battle_odds refuses one of our besieged holdings named alone
 
+**Fixed in the play version (module 0.29.0, war room 0.24.0, Dec 7).** The playerless test runs keep the frozen tools, so the fault stays in their records.
+
 **What happens.** With `at` set to one of our own besieged holdings and `theirs` left out, the tool answers "Name the enemies in theirs, or a castle or town in at." The agent had named one. It then asked again or went without odds.
 
 **Example.** Erebor under siege, days 87 to 139 (five times).
@@ -710,6 +760,8 @@ There is a second way to the same false notice. A lord away on a side trip (a re
 
 
 ## 46. Battle forecasts leave out enemy lords fighting a battle close by
+
+**Fixed in the play version (module 0.29.0, war room 0.24.0, Dec 7).** The playerless test runs keep the frozen tools, so the fault stays in their records.
 
 **What happens.** battle_odds drops every enemy lord whose state is "fighting", even when his battle is a few units away and about to end, and says nothing about them. Only our own lords get a "left out, since they cannot come" line.
 
@@ -733,6 +785,8 @@ There is a second way to the same false notice. A lord away on a side trip (a re
 
 ## 47. "Could reach him within N hours" counts enemies at the guard's own pace
 
+**Fixed in the play version (module 0.29.0, war room 0.24.0, Dec 7),** in defend; harass and raid still weigh danger by the distance the lord rides in the hours (`threat_near(me, pace * hs)`): moved to the march clock they fell into a fall-back and come-back loop in a smoke check, so they stay as they were, for a later fix with their own margins. The playerless test runs keep the frozen tools, so the fault stays in their records.
+
 **What happens.** The guard order's shelter rule and its notices count every enemy within the distance the guard himself would ride in N hours, in a straight line. A slow army two or three days away, or one sitting in a siege camp, is reported as able to reach him within hours. The setting `danger_hours` promises "at its own pace by the march clock".
 
 **Example.**
@@ -755,6 +809,8 @@ There is a second way to the same false notice. A lord away on a side trip (a re
 
 ## 48. The files flag "taken prisoner" for any line with the word "prisoner"
 
+**Fixed in the play version (module 0.29.0, war room 0.24.0, Dec 7).** The playerless test runs keep the frozen tools, so the fault stays in their records.
+
 **What happens.** The files' changes list labels a lord "taken prisoner" whenever his order or line contains "prisoner": a sell order ("sell his loot and prisoners"), a captured partner named in his order, or a lord who just took prisoners. The flag goes to the top of the changes.
 
 **Example.** Doctrine run, day 20: "himrion: Himrion: taken prisoner (was raiding)". His page said "Your order: sell Rivendell … to sell his loot and prisoners". The agent: "Himrion was taken prisoner while raiding, and the shelf label confirms it". He was never taken.
@@ -770,6 +826,8 @@ There is a second way to the same false notice. A lord away on a side trip (a re
 **How to check the fix.** No "taken prisoner" flag without a capture of that lord.
 
 ## 49. A vote wake comes before the files list the vote's options
+
+**Fixed in the play version (module 0.29.0, war room 0.24.0, Dec 7).** The playerless test runs keep the frozen tools, so the fault stays in their records.
 
 **What happens.** The vote notice is raised mid-hour and names no options, while the votes page is built from the last hourly copy, which still says "none". Votes last 12 in-game hours, and the closing warning promises that "a vote in your next answer still counts", which the order delay often breaks.
 
@@ -790,6 +848,8 @@ There is a second way to the same false notice. A lord away on a side trip (a re
 
 ## 50. "Won battles on record" counts every run of the campaign
 
+**Fixed in the play version (module 0.29.0, war room 0.24.0, Dec 7).** The playerless test runs keep the frozen tools, so the fault stays in their records.
+
 **What happens.** The line on what a win would bring in averages loot and ransom over every battle the kingdom has won in every run since October on this campaign, because the test runs, restarted from the same save, share one campaign file.
 
 **Example.** Day 1 of the doctrine run: "by your realm's 26812 won battles on record"; day 1 of the facts run: 28,814. The file holds 115,310 rows.
@@ -806,6 +866,8 @@ There is a second way to the same false notice. A lord away on a side trip (a re
 
 ## 51. An out-of-sight party's page gives its live name and leader
 
+**Fixed in the play version (module 0.29.0, war room 0.24.0, Dec 7).** The playerless test runs keep the frozen tools, so the fault stays in their records.
+
 **What happens.** A look-up page for a party not in view takes its name and leader from the live game, though its men and strength come from the remembered sighting.
 
 **Example.** Facts run, day 117: the realm last saw "Salurian's Party" (508 men, no leader) at Winter 10, 17:00. On Winter 12, out of sight, Bagai took it over and it was renamed. The page then said "Bagai [lord_6_3] (Rhun): 508 men, strength 1,358; last seen 38 hours ago…". The world records confirm both hours.
@@ -821,6 +883,8 @@ There is a second way to the same false notice. A lord away on a side trip (a re
 **How to check the fix.** An out-of-sight party's name and tag always equal its sighting's.
 
 ## 52. The engagement tool treats a target already fighting our lords as a fresh fight
+
+**Fixed in the play version (module 0.29.0, war room 0.24.0, Dec 7).** The playerless test runs keep the frozen tools, so the fault stays in their records.
 
 **What happens.** The engagement forecast against an enemy already in battle with our lords starts a new fight when our first lord arrives, instead of joining the one under way.
 
@@ -839,6 +903,8 @@ There is a second way to the same false notice. A lord away on a side trip (a re
 # The war room and the agent's wakes
 
 ## 17. Lords with no order don't wake the agent
+
+**Fixed in the play version (module 0.29.0, war room 0.24.0, Dec 7).** The playerless test runs keep the frozen tools, so the fault stays in their records.
 
 **What happens.**
 - My rule is that the war room never orders lords itself: lords with no order wake the agent, and the agent decides.
@@ -873,6 +939,8 @@ There is a second way to the same false notice. A lord away on a side trip (a re
 
 ## 18. Lords called into an army are put to the agent as having no order
 
+**Fixed in the play version (module 0.29.0, war room 0.24.0, Dec 7).** The playerless test runs keep the frozen tools, so the fault stays in their records.
+
 **What happens.** Since module 0.25.0, a lord called to another lord's army and still marching to it is described as "called to X's army, marching to join it". The war room recognises only the older wording, "following" or "joining", so it counts him as led by the game's AI. He is put to the agent in lords questions and in reviews, and any order for him is refused.
 
 **Example.** Day 80:
@@ -892,6 +960,8 @@ There is a second way to the same false notice. A lord away on a side trip (a re
 **How to check the fix.** No "called to" lines in lords questions.
 
 ## 19. A wake that comes during a handover is answered about a day late
+
+**Fixed in the play version (module 0.29.0, war room 0.24.0, Dec 7).** The playerless test runs keep the frozen tools, so the fault stays in their records.
 
 **What happens.**
 - When a conversation grows long, the war room hands over to a new one. The handover takes about 30 seconds, and the game runs 4 to 5 in-game hours meanwhile, so a wake usually comes in.
@@ -916,6 +986,8 @@ There is a second way to the same false notice. A lord away on a side trip (a re
 **How to check the fix.** Wakes that open a conversation are answered within about 3 hours.
 
 ## 20. A failed review is not tried again
+
+**Fixed in the play version (module 0.29.0, war room 0.24.0, Dec 7).** The playerless test runs keep the frozen tools, so the fault stays in their records.
 
 **What happens.**
 - Twice, Claude Code died a few seconds into a review. Its error output began with a line of "=" signs, and only that first line was kept.
@@ -949,6 +1021,8 @@ There is a second way to the same false notice. A lord away on a side trip (a re
 
 ## 21. After each game launch, reviews are told orders take 16 hours
 
+**Fixed in the play version (module 0.29.0, war room 0.24.0, Dec 7).** The playerless test runs keep the frozen tools, so the fault stays in their records.
+
 **What happens.** Reviews are told how long their orders take to land. After each game launch, the first five reviews get an old default instead of this run's measure.
 
 **Example.**
@@ -967,6 +1041,8 @@ There is a second way to the same false notice. A lord away on a side trip (a re
 **How to check the fix.** The first reviews after a restart show the figure from before it.
 
 ## 22. Fresh-book requests time out, and the rest of the call answers from older data
+
+**Fixed in the play version (module 0.29.0, war room 0.24.0, Dec 7).** The playerless test runs keep the frozen tools, so the fault stays in their records.
 
 **What happens.**
 - Before answering a question, the war room asks the game for a fresh question book and waits 8 seconds.
@@ -997,6 +1073,8 @@ There is a second way to the same false notice. A lord away on a side trip (a re
 
 ## 23. The same notice is repeated once per lord
 
+**Fixed in the play version (module 0.29.0, war room 0.24.0, Dec 7).** The playerless test runs keep the frozen tools, so the fault stays in their records.
+
 **What happens.** Each lord at a siege holds his own besiege order, and each order raises the same message. The wake lists every copy.
 
 **Example.**
@@ -1015,6 +1093,8 @@ There is a second way to the same false notice. A lord away on a side trip (a re
 
 ## 24. The chronicler costs a fifth of the run and is hardly read
 
+**Fixed in the play version (module 0.29.0, war room 0.24.0, Dec 7).** The playerless test runs keep the frozen tools, so the fault stays in their records.
+
 **What happens.** The chronicler writes up every in-game day with a full call. The agent almost never reads its pages.
 
 **Example.** In the whole run the agent read one chronicler day page. It never read the war-so-far, turning points or our-orders pages.
@@ -1029,6 +1109,8 @@ There is a second way to the same false notice. A lord away on a side trip (a re
 
 
 ## 53. The handover point counts the instructions, so the doctrine agent hands over almost twice as often
+
+**Fixed in the play version (module 0.29.0, war room 0.24.0, Dec 7).** The handover is at 175,000 tokens of growth past the conversation's first call (`compact_growth_tokens`), which keeps the facts-only agent at about the same count and should bring the doctrine agent from 29 to about 23. The playerless test runs keep the frozen tools, so the fault stays in their records.
 
 **What happens.** Both arms hand a conversation over at 250,000 tokens of whole context, fixed instructions included. The doctrine set is twice the size, and the doctrine agent writes more per review, so its conversations start with less room and fill it faster.
 
@@ -1049,6 +1131,8 @@ There is a second way to the same false notice. A lord away on a side trip (a re
 
 ## 54. Lords named as partners in another's order count as ordered for 12 hours
 
+**Fixed in the play version (module 0.29.0, war room 0.24.0, Dec 7).** The playerless test runs keep the frozen tools, so the fault stays in their records.
+
 **What happens.** The no-order check counts every lord in an order's `lords` list as ordered. The module gives the order only to its own lord; the named lords are his partners. The 12-hour grace then hides them from the no-order question, and the review digest says they were left out because "you ordered" them. Gift and wages orders mark their giver as ordered the same way. The hint "a group order may cover several: name them in its lords" invites the mistake.
 
 **Example.** Doctrine run, day 10: Nár was ordered to besiege Caradhras with 8 lords named (call 225433-wake-21384); only Nár got an order. The digest: "(11 more you ordered after these files were built, or in the last 12 in-game hours, are left out…)". The 8 had no order for 49 in-game hours. The agent found it alone: "Those lords were suppressed from the no-order alert because they'd been listed as ordered within the last 12 hours".
@@ -1062,6 +1146,8 @@ There is a second way to the same false notice. A lord away on a side trip (a re
 **How to check the fix.** No lord hidden as "you ordered" without an order issued to him.
 
 ## 55. After a restart, the answer to the last wake before the save is refused
+
+**Fixed in the play version (module 0.29.0, war room 0.24.0, Dec 7).** The playerless test runs keep the frozen tools, so the fault stays in their records.
 
 **What happens.** A wake posted seconds before the restart's save is answered after the reload. The answer is refused as "from before the game was loaded again", though the same message tells the agent the game was loaded where the conversation left off. The new war room also opened on that poke from the closed game.
 
@@ -1077,6 +1163,8 @@ There is a second way to the same false notice. A lord away on a side trip (a re
 
 ## 56. A new conversation's opening runs at the normal map pace, and wakes wait
 
+**Fixed in the play version (module 0.29.0, war room 0.24.0, Dec 7).** Partly: a wake waiting as a conversation begins is answered first, briefly, and the opening review follows; wakes that come during a quiet-moment opening review still wait for it, as for any review. The playerless test runs keep the frozen tools, so the fault stays in their records.
+
 **What happens.** After a handover, the new conversation's opening review can take minutes while the map keeps its normal pace. Wakes that arrive meanwhile wait for it. Entry 19 counts only wakes that arrive during the handover itself.
 
 **Example.** Doctrine run, days 186–188: pokes #21829 to #21832 (a vote, three sieges, a closing vote and a holding change) went unanswered from 06:27 to 06:34. Alarm: "No answer from the agent for 5 minutes, since poke #21829". Then: "Strategy review (a new conversation): 22 orders in 388 s". The first of those wakes waited 56 in-game hours.
@@ -1090,6 +1178,8 @@ There is a second way to the same false notice. A lord away on a side trip (a re
 **How to check the fix.** No agent_silent alarm, and no wake waits more than about 12 in-game hours across a handover.
 
 ## 57. Warnings about the agent's own caution 0 wake it
+
+**Fixed in the play version (module 0.29.0, war room 0.24.0, Dec 7).** The playerless test runs keep the frozen tools, so the fault stays in their records.
 
 **What happens.** Each order given with caution 0 raises a warning that goes to the agent, sometimes as a wake with nothing else in it.
 
@@ -1106,6 +1196,8 @@ There is a second way to the same false notice. A lord away on a side trip (a re
 # The module's helper, checks, alarms and counters
 
 ## 25. The module's helper stalls 10–18 seconds on each poke's look-up pages
+
+**Fixed in the play version (module 0.29.0, war room 0.24.0, Dec 7).** A poke's look-up pages are built in steps (16 pages a step), so the urgent lane waits for one step at most; the round's whole work is the same. The playerless test runs keep the frozen tools, so the fault stays in their records.
 
 **What happens.** A poke's look-up pages are built whole, in one step of 7 to 17 seconds, and nothing else runs meanwhile. The fresh question book builds the same pages in small steps. This breaks the project's rule never to make one reporting step long.
 
@@ -1127,6 +1219,8 @@ There is a second way to the same false notice. A lord away on a side trip (a re
 **How to check the fix.** No helper_stuck alarms, and no report round over about 2 s.
 
 ## 26. The fog check raises false alarms
+
+**Fixed in the play version (module 0.29.0, war room 0.24.0, Dec 7).** The playerless test runs keep the frozen tools, so the fault stays in their records.
 
 **What happens.**
 - The check meant to catch facts the realm could not know raised many SERIOUS alarms, and nothing hidden reached the agent.
@@ -1157,6 +1251,8 @@ There is a second way to the same false notice. A lord away on a side trip (a re
 
 ## 27. "Order stuck" fires when a lord comes out of a battle
 
+**Fixed in the play version (module 0.29.0, war room 0.24.0, Dec 7).** The playerless test runs keep the frozen tools, so the fault stays in their records.
+
 **What happens.** The progress check skips a lord's hours in battle but keeps its clock running. When he comes out of a battle of 6 hours or more, he is at once reported as "not got any closer for 6 in-game hours".
 
 **Example.** Feren was in a battle from Winter 15, 16:00 to Winter 16, 02:00. Then, on day 121: "Feren has not got any closer to Dale for 6 in-game hours (Hold, 13.7 away)."
@@ -1172,6 +1268,8 @@ There is a second way to the same false notice. A lord away on a side trip (a re
 **How to check the fix.** No order_stuck alarm within an hour of a lord leaving a battle.
 
 ## 28. The slow-call alarm limit sits at the hourly copy's own median
+
+**Fixed in the play version (module 0.29.0, war room 0.24.0, Dec 7).** The hourly copy's alarm is for spikes over 150 ms, with a daily median and slowest logged; the copy's own cost was not looked into. The playerless test runs keep the frozen tools, so the fault stays in their records.
 
 **What happens.**
 - The hourly copy of the world now costs about 34 ms per in-game hour. Its alarm limit is 33 ms, set when it cost 10–18 ms, so about 43% of hours raise the alarm.
@@ -1189,6 +1287,8 @@ There is a second way to the same false notice. A lord away on a side trip (a re
 **How to check the fix.** Slow-call alarms number in the tens, not thousands.
 
 ## 29. The session summary's counters mislead
+
+**Fixed in the play version (module 0.29.0, war room 0.24.0, Dec 7).** The playerless test runs keep the frozen tools, so the fault stays in their records.
 
 **What happens.** Several counters in the summary at the end of each game session read as faults but are not:
 - **"Second answers to one poke"** (235 in session 1, 363 over the run): all are planned follow-up files, lords questions and reviews. None is a real repeat.
@@ -1214,6 +1314,8 @@ There is a second way to the same false notice. A lord away on a side trip (a re
 
 ## 58. "Order stuck" fires for lords going into a besieged holding
 
+**Fixed in the play version (module 0.29.0, war room 0.24.0, Dec 7).** The playerless test runs keep the frozen tools, so the fault stays in their records.
+
 **What happens.** A lord sent into one of our holdings that comes under siege cannot get in, and the progress check reports him "not got any closer … for 6 in-game hours", as if stuck on the map.
 
 **Example.** Doctrine run, day 169: "Thálfi has not got any closer to Felegoth for 6 in-game hours (GoToSettlement Felegoth, 5.3 away)…", 1.5 minutes after Felegoth's siege began. The same happened at Dale, Goblin Town and Caras Laerolin.
@@ -1227,6 +1329,8 @@ There is a second way to the same false notice. A lord away on a side trip (a re
 **How to check the fix.** No order_stuck alarm for a lord going into a besieged holding.
 
 ## 59. The module's detailed log stops at its 200 MB cap
+
+**Fixed in the play version (module 0.29.0, war room 0.24.0, Dec 7).** The playerless test runs keep the frozen tools, so the fault stays in their records.
 
 **What happens.** The trace file stops taking ordinary lines when it reaches 200 MB; after that only alarms are written.
 
@@ -1243,6 +1347,8 @@ There is a second way to the same false notice. A lord away on a side trip (a re
 **How to check the fix.** Every session's trace runs to its end.
 
 ## 60. A tool check is answered "could not be read" while its file is still being written
+
+**Fixed in the play version (module 0.29.0, war room 0.24.0, Dec 7).** The playerless test runs keep the frozen tools, so the fault stays in their records.
 
 **What happens.** A tool-check request is read before the "still being written" skip, and the check gives up on the first failed read.
 
@@ -1262,6 +1368,8 @@ There is a second way to the same false notice. A lord away on a side trip (a re
 
 ## 37. The memory restart can stop the whole run
 
+**Fixed (Dec 7) in the run scripts, which the playerless runs use too.** The playerless test runs keep the frozen tools, so the fault stays in their records.
+
 **What happens.** When the game holds more than 20,000 MB, the autopilot saves as TEST AUTO, quits the game and starts it again. It starts it again the moment the game's own process is gone, without waiting for every game process to close. If another of the game's processes is still closing at that moment, the start is refused as "the game is already running", the autopilot ends with code 2 ("could not set up"), and `overnight.ps1` stops the chain. The run is left at "running" with nothing playing it.
 
 **Example.** Doctrine run 20261205-2232-C2, day 77 (Summer 14, 1088), autopilot\script.log: "01:53:48 MEMORY: the game holds 20267 MB (limit 20000): saving as TEST AUTO C2 and restarting (1 so far)", "01:54:24 Game closed.", "01:54:24 STOPPED: The game is already running.", "autopilot.ps1 ends with code 2." A minute later no game process was left. The save was good: `overnight.ps1 -Arms C2 -Days 200 -Resume` at 01:55 carried the run on from TEST AUTO C2. The run lost only the wall time until then; the in-game days are not touched.
@@ -1278,6 +1386,8 @@ There is a second way to the same false notice. A lord away on a side trip (a re
 
 
 ## 61. A memory restart can save and quit during a handover
+
+**Fixed (Dec 7): the war room part in the play version (war room 0.24.0), the scripts part in the run scripts, which the playerless runs use too.** The war room holds its busy mark over the whole handover and opening at all three places; the autopilot looks for 15 s and waits while a poke waits for its answer or an answer to be read; overnight.ps1 waits for a war room in a call before restarting them. The playerless test runs keep the frozen tools, so the fault stays in their records.
 
 **What happens.** The autopilot looks once for a war room in a call. Between a quiet handover and the new conversation's opening nothing marks the war room busy, so the restart saved and quit in between. When the run was carried on by hand, `overnight.ps1 -Resume` restarted every war room and killed the opening review, whose cost was never logged.
 
@@ -1297,6 +1407,8 @@ There is a second way to the same false notice. A lord away on a side trip (a re
 **How to check the fix.** Force a memory restart just after a quiet handover: the autopilot says the war room is in a call and waits.
 
 ## 62. Memory restarts fire on the daily save's own memory peak
+
+**Fixed (Dec 7) in the run scripts, which the playerless runs use too.** The playerless test runs keep the frozen tools, so the fault stays in their records.
 
 **What happens.** The run's daily TEST AUTO save adds 1.2 to 1.6 GB for a few seconds. The save starts with no job, so the status shows nothing busy, and the memory check reads the peak.
 
@@ -1330,6 +1442,8 @@ There is a second way to the same false notice. A lord away on a side trip (a re
 | 65 | A watch condition with "\|" is refused, though the watches page joins conditions with " \| " | "unexpected '\|' in "besieged(hg) \| besieged(te) \| besieged(em)"" | – | 0 / 2 | `Watches.cs:325` | Join them with " or " on the page |
 | 66 | "fort" is a built-in name, so a watch named or using it as a name is refused | Watch refusals | – | 3 / 1 | The language's built-in names | Say so in the refusal |
 | 67 | A captured lord of ours is called "not a lord of yours" | Náli, doctrine run day 102 | – | 1 / 0 | Not traced | Say he is a prisoner |
+
+**All twelve were fixed in the play version (module 0.29.0, war room 0.24.0, Dec 7); the playerless test runs keep the frozen tools, so they stay in their records.** Two differed from the table: for 64, Claude Code refuses an unknown tool name before the war room sees the call, so short names cannot be taken, and the instructions now give the questions' whole names (mcp__routes__open and so on); for 67, Náli was not a prisoner at that look-up but freshly ransomed with no party yet, and the look-ups had no page for such a lord: he now gets one, and the order door names who or where holds a prisoner.
 
 ---
 
