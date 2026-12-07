@@ -187,6 +187,7 @@ namespace SmokeTest
             Fixes0290ETests(root);
             Fixes0290CTests();
             Fixes0290ATests();
+            Fixes0290DTests(root);
             InPersonTests();
             HarassTests();
             LieutenantChatsTests(root);

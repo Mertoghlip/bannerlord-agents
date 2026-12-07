@@ -9,6 +9,12 @@ namespace BannerlordAgents.WarRoom
     internal sealed class CallResult
     {
         public bool Ok, Stalled, Runaway;
+        /// <summary>
+        /// Dec 7 (KNOWN-FAULTS 20): Claude Code ended with no answer by itself (it died: nothing stopped it), or ended in an error of its own (is_error); such a call is asked again.
+        /// </summary>
+        public bool Died, Reported;
+        /// <summary>Everything Claude Code wrote on its error output (up to 20,000 characters), kept with a failed call; Error keeps only its first line.</summary>
+        public string ErrorOutput;
         /// <summary>With the war room's own tools: Claude Code did not answer the handshake within 30 s (the message went anyway).</summary>
         public bool HandshakeLate;
         public string Text, Raw, Error;
@@ -311,17 +317,22 @@ namespace BannerlordAgents.WarRoom
                     r.LastContext = lastContext;
                     r.LastUuid = lastUuid;
                 }
+                lock (err) r.ErrorOutput = err.ToString();
                 if (resultLine == null)
                 {
-                    r.Error = stopped ?? ("no answer" + (err.Length > 0 ? ": " + First(err.ToString()) : ""));
+                    r.Error = stopped ?? ("no answer" + (err.Length > 0 ? ": " + First(r.ErrorOutput) : ""));
                     r.Stalled = stopped != null && stopped.StartsWith("stalled", StringComparison.Ordinal);
+                    r.Died = stopped == null;
                     return r;
                 }
                 using JsonDocument doc = JsonDocument.Parse(resultLine);
                 JsonElement root = doc.RootElement;
                 if (firstText >= 0) r.FirstTextMs = firstText;
                 if (root.TryGetProperty("is_error", out JsonElement isErr) && isErr.ValueKind == JsonValueKind.True)
+                {
                     r.Error = "Claude Code reported an error: " + (root.TryGetProperty("result", out JsonElement er) ? First(er.ToString()) : "?");
+                    r.Reported = true;
+                }
                 r.Text = root.TryGetProperty("result", out JsonElement res) ? res.GetString() : null;
                 r.ApiMs = Num(root, "duration_api_ms");
                 r.TtftMs = Num(root, "ttft_ms");

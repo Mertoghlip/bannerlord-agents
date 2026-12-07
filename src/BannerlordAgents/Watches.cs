@@ -94,6 +94,7 @@ namespace BannerlordAgents
             }
 
             // its names: each an id the realm knows, as the language reads it (a lord's party, a holding, a spot)
+            var builtInNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             if (o["names"] is JObject names)
             {
                 if (names.Count > MaxNames) problems.Add("names: at most " + MaxNames);
@@ -101,7 +102,14 @@ namespace BannerlordAgents
                 {
                     string n = p.Name.Trim().ToLowerInvariant(), id = Str(p.Value);
                     if (!NameRule.IsMatch(n)) { problems.Add("names: '" + p.Name + "' must be 2 to 32 small letters, digits and underscores"); continue; }
-                    if (ToolDef.BuiltIns.Contains(n) || ToolDef.Functions.ContainsKey(n) || Extra.Contains(n) || n == "lords" || n == "places") { problems.Add("names: '" + n + "' is a built-in name or a function; call it something else"); continue; }
+                    if (IsBuiltIn(n))
+                    {
+                        // Dec 7 (KNOWN-FAULTS 66): said plainly, once (the conditions that read it are not refused again for it): "fort" was refused 4 times in two runs, its
+                        // conditions each adding "'fort' is not one of its names or a built-in name"
+                        builtInNames.Add(n);
+                        problems.Add(BuiltInWord(n));
+                        continue;
+                    }
                     string reads = Resolve(s, seen, id);
                     if (reads == null) { problems.Add("names: " + n + " = " + (id ?? "nothing") + " is no lord, army, holding or spot your realm knows"); continue; }
                     w.Given.Add(new KeyValuePair<string, string>(n, id));
@@ -131,7 +139,7 @@ namespace BannerlordAgents
                     string text = t is JObject c ? (string)c["if"] : t.Type == JTokenType.String ? (string)t : null, say = t is JObject c2 ? ((string)c2["say"])?.Trim() : null;
                     if (string.IsNullOrWhiteSpace(text)) { problems.Add("wake_if " + i + ": needs \"if\""); continue; }
                     if (text.Length > MaxExpression) { problems.Add("wake_if " + i + ": at most " + MaxExpression + " characters"); continue; }
-                    Expr e = Check(text, w, "wake_if " + i, problems);
+                    Expr e = Check(text, w, "wake_if " + i, problems, builtInNames);
                     if (e != null) w.When.Add(new WatchCondition { IfText = text.Trim(), If = e, Say = string.IsNullOrEmpty(say) ? text.Trim() : say });
                 }
             }
@@ -140,7 +148,7 @@ namespace BannerlordAgents
             if (!string.IsNullOrWhiteSpace(endIf))
             {
                 if (endIf.Length > MaxExpression) problems.Add("end_if: at most " + MaxExpression + " characters");
-                else { w.EndIf = Check(endIf, w, "end_if", problems); w.EndIfText = endIf.Trim(); }
+                else { w.EndIf = Check(endIf, w, "end_if", problems, builtInNames); w.EndIfText = endIf.Trim(); }
             }
 
             // its clock
@@ -170,17 +178,32 @@ namespace BannerlordAgents
 
         private static Taken Refuse(Taken r, string why) { r.Status = "refused"; r.Reason = why; return r; }
 
-        /// <summary>An expression checked as a tool's rule is: its names the lord's built-ins, the watch's names or none, its functions with their counts of values.</summary>
-        private static Expr Check(string text, Watch w, string where, List<string> problems)
+        /// <summary>A name the language keeps for itself: a lord's built-in value, a function (fort, besieged, ...), a watch's own words (me, now, ...), lords or places.</summary>
+        internal static bool IsBuiltIn(string n) => ToolDef.BuiltIns.Contains(n) || ToolDef.Functions.ContainsKey(n) || Extra.Contains(n) || n == "lords" || n == "places";
+
+        /// <summary>The refusal of a name the language keeps for itself (Dec 7, KNOWN-FAULTS 66), naming what it is.</summary>
+        internal static string BuiltInWord(string n) =>
+            "names: '" + n + "' is a built-in name of the language (" + (ToolDef.Functions.ContainsKey(n) ? "the function " + n + "(...)" : "a value it reads by itself") + "), so it cannot be one of your names: call it something else, such as " + n + "_1, here and in the conditions that read it";
+
+        /// <summary>
+        /// An expression checked as a tool's rule is: its names the lord's built-ins, the watch's names or none, its functions with their counts of values. refusedNames: names already
+        /// refused as built-in (not refused again here). Dec 7 (KNOWN-FAULTS 65): a condition joined with '|' is told to use "or" (the watches page joined conditions with " | ").
+        /// </summary>
+        private static Expr Check(string text, Watch w, string where, List<string> problems, ISet<string> refusedNames = null)
         {
             Expr e;
             try { e = Expr.Parse(text); }
-            catch (FormatException x) { problems.Add(where + ": " + x.Message); return null; }
+            catch (FormatException x)
+            {
+                problems.Add(where + ": " + x.Message + (text.Contains("|") ? ": '|' is not a word of the language: join conditions with \"or\" (or give each its own entry in wake_if)" : ""));
+                return null;
+            }
             int before = problems.Count;
             e.Walk(n =>
             {
                 bool named = w.Names.Any(kv => string.Equals(kv.Key, n, StringComparison.OrdinalIgnoreCase));
                 if (named || Extra.Contains(n)) return;
+                if (refusedNames != null && refusedNames.Contains(n)) return;   // its names' refusal says it, once
                 if (!ToolDef.BuiltIns.Contains(n) || n == "at" || n == "target" || n == "caution" || n == "danger_radius")
                     problems.Add(where + ": '" + n + "' is not one of its names or a built-in name");
                 else if (w.Party == null) problems.Add(where + ": '" + n + "' reads a lord's own value, so name the lord in \"lord\"");
@@ -321,8 +344,9 @@ namespace BannerlordAgents
             if (parts.Count > 0) sb.Append(" (").Append(string.Join("; ", parts)).Append(")");
             sb.Append(":");
             IScope scope = now && world != null ? SafeScope(world, w) : null;
+            // Dec 7 (KNOWN-FAULTS 65): joined with " or ", a form the language reads (with " | " the agent copied it into a condition, and it was refused: "unexpected '|'")
             if (w.When.Count > 0)
-                sb.Append(" wakes you if ").Append(string.Join(" | ", w.When.Select(c => c.IfText + (scope != null ? (Holds(c.If, scope) ? " [true now" + (c.Armed ? "" : ", waits to turn false first") + "]" : " [not now]") : ""))));
+                sb.Append(" wakes you if ").Append(string.Join(" or ", w.When.Select(c => c.IfText + (scope != null ? (Holds(c.If, scope) ? " [true now" + (c.Armed ? "" : ", waits to turn false first") + "]" : " [not now]") : ""))));
             if (w.Follow.Count > 0) sb.Append(w.When.Count > 0 ? ";" : "").Append(" follows the orders of ").Append(string.Join(", ", w.Follow));
             if (w.CheckEvery > 0) sb.Append("; checks in every ").Append(ToolDef.Num(w.CheckEvery)).Append(" hours").Append(!double.IsNaN(w.LastCheck) ? " (next by " + Text.When(w.LastCheck + w.CheckEvery) + ")" : "");
             sb.Append("; ends ").Append(Text.When(w.Until)).Append(w.EndIfText != null ? " or once " + w.EndIfText : "").Append(".");

@@ -73,19 +73,34 @@ namespace BannerlordAgents.WarRoom
             return list;
         }
 
-        /// <summary>Every lord an answer's orders name: each order's lord, the lords it names (a group order orders each), and those of what follows it.</summary>
+        /// <summary>The orders whose named lords are called into the order's army, so each of them follows it (Dec 7, KNOWN-FAULTS 54).</summary>
+        private static readonly HashSet<string> CallsIntoArmy = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "gather", "my_army" };
+        /// <summary>The money orders: they give their lord no order (Dec 7, KNOWN-FAULTS 54).</summary>
+        private static readonly HashSet<string> MoneyOrders = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "gift", "wages" };
+
+        /// <summary>
+        /// Every lord an answer's orders give an order to: each order's own lord, the lords a gather (or my_army) calls into its army, and those of what follows it. Dec 7
+        /// (KNOWN-FAULTS 54): the lords named as partners of another order (a besiege's lords, a guard's group) hold no order of their own, since the game gives the order to its
+        /// lord alone, and a gift or a wage cap gives its lord none: counted as ordered, they were hidden from the no-order question for 12 hours (8 lords of a siege for 49 hours).
+        /// </summary>
         internal static HashSet<string> OrderedIn(JsonObject answer)
         {
             var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            void Take(JsonNode n)
+            void Take(JsonNode n, string parentLord)
             {
                 if (n is not JsonObject o) return;
-                if (o["lord"] is JsonValue lv && lv.TryGetValue(out string l) && !string.IsNullOrWhiteSpace(l)) set.Add(l.Trim().Trim('[', ']'));
-                if (o["lords"] is JsonArray la)
-                    foreach (JsonNode x in la) if (x is JsonValue xv && xv.TryGetValue(out string s) && !string.IsNullOrWhiteSpace(s)) set.Add(s.Trim().Trim('[', ']'));
-                if (o["then"] is JsonObject t) Take(t);
+                string verb = ((o["do"] ?? o["tool"] ?? o["order"]) as JsonValue)?.ToString()?.Trim() ?? "";
+                // what follows an order is its own lord's, unless it names another
+                string lord = o["lord"] is JsonValue lv && lv.TryGetValue(out string l) && !string.IsNullOrWhiteSpace(l) ? l.Trim().Trim('[', ']') : parentLord;
+                if (!MoneyOrders.Contains(verb))
+                {
+                    if (!string.IsNullOrEmpty(lord)) set.Add(lord);
+                    if (CallsIntoArmy.Contains(verb) && o["lords"] is JsonArray la)
+                        foreach (JsonNode x in la) if (x is JsonValue xv && xv.TryGetValue(out string s) && !string.IsNullOrWhiteSpace(s)) set.Add(s.Trim().Trim('[', ']'));
+                }
+                if (o["then"] is JsonObject t) Take(t, lord);
             }
-            if (answer?["orders"] is JsonArray a) foreach (JsonNode o in a) Take(o);
+            if (answer?["orders"] is JsonArray a) foreach (JsonNode o in a) Take(o, null);
             return set;
         }
 
@@ -119,10 +134,23 @@ namespace BannerlordAgents.WarRoom
             if (!_c.Files || !_c.EveryLordOrdered || answer == null) return;
             double hours = meta?.Hours ?? _pokeHours;
             NoteOrdered(answer, hours);
-            var left = StillUnordered(NoOrderLords(_c.ChannelDir, _shelf?.BuiltFromUtc), OrderedIn(answer), hours)
+            HashSet<string> ordered = OrderedIn(answer);
+            List<Unordered> page = NoOrderLords(_c.ChannelDir, _shelf?.BuiltFromUtc);
+            var left = StillUnordered(page, ordered, hours)
                 .Where(l => !(_askedAt.TryGetValue(l.Id, out double a) && !double.IsNaN(hours) && hours - a < AskAgainHours)).ToList();
+            // Dec 7 (KNOWN-FAULTS 20): the lords a review that got no answer listed are put to the agent here, asked about or not (that review never asked), while still on the page
+            if (_missedUnordered != null)
+            {
+                var onPage = new HashSet<string>(page.Select(l => l.Id), StringComparer.OrdinalIgnoreCase);
+                foreach (Unordered l in StillUnordered(_missedUnordered.Where(m => onPage.Contains(m.Id)), ordered, hours))
+                    if (!left.Any(x => string.Equals(x.Id, l.Id, StringComparison.OrdinalIgnoreCase))) left.Add(page.First(p => string.Equals(p.Id, l.Id, StringComparison.OrdinalIgnoreCase)));
+                _missedUnordered = null;
+            }
             if (left.Count > 0) AskAboutLords(number, left, meta, "wake", "after your answer to wake #" + number);
         }
+
+        /// <summary>The lords with no order the digest of a review that got no answer listed (KNOWN-FAULTS 20): put to the agent after its next wake's answer.</summary>
+        private List<Unordered> _missedUnordered;
 
         /// <summary>After a review's answer (or a conversation's first): the lords its digest listed with no order that it left so wake it once more.</summary>
         private void AskAfterReview(int number, JsonObject answer, PokeMeta meta, List<Unordered> atReview, string call)
@@ -142,7 +170,8 @@ namespace BannerlordAgents.WarRoom
                           + (lords.Count == 1 ? "him" : "them") + ", and nobody else will order " + (lords.Count == 1 ? "him" : "them") + ":");
             foreach (Unordered l in lords)
                 sb.AppendLine("- " + l.Name + " [" + l.Id + "]: " + (string.IsNullOrWhiteSpace(l.Line) ? l.Men.ToString("N0", CultureInfo.InvariantCulture) + " men" : l.Line));
-            sb.Append("Decide what becomes of each: give him an order (a group order may cover several: name them in its lords), or leave him to the game's AI. "
+            // Dec 7 (KNOWN-FAULTS 54): an order's lords are its lord's partners, who get no order by it; only a gather's lords follow the army it calls them into
+            sb.Append("Decide what becomes of each: give him an order of his own (the lords named in another lord's order are only that lord's partners and get no order by it; a gather calls the lords it names into its army, where each follows it), or leave him to the game's AI. "
                       + "To leave one to the game's AI without being asked about him again for a while, name him in \"leave_to_ai\" with until: in-game hours, or \"army ends\" for a lord leading an army of the game's AI. "
                       + "Reply with ONLY one JSON object that says \"poke\": " + number + " and holds your orders for them; an answer with no orders leaves them all to the game's AI.");
             return sb.ToString();
@@ -337,7 +366,7 @@ namespace BannerlordAgents.WarRoom
                 _digestUnordered = none;
                 sb.AppendLine("LORDS WITH NO ORDER OF YOURS: " + (inArmies + all.Count) + ". " + inArmies + (inArmies == 1 ? " marches" : " march") + " in your armies or to join one (they follow the army); "
                               + all.Count + (all.Count == 1 ? " is" : " are") + " led by the game's AI (lords/no-order)"
-                              + (none.Count > 0 ? ": give each one listed below an order in this answer (a group order may cover several), unless you mean to leave him to the game's AI." : "."));
+                              + (none.Count > 0 ? ": give each one listed below an order of his own in this answer (an order's partners get none by it; a gather's lords follow the army it calls them into), unless you mean to leave him to the game's AI." : "."));
                 foreach (Unordered l in none) sb.AppendLine("- " + l.Name + " [" + l.Id + "]: " + l.Men.ToString("N0", CultureInfo.InvariantCulture) + " men");
                 if (recent > 0) sb.AppendLine("- (" + recent + (recent == 1 ? " more you ordered" : " more you ordered") + " after these files were built, or in the last 12 in-game hours, " + (recent == 1 ? "is" : "are") + " left out: " + (recent == 1 ? "his order" : "their orders") + " may not show yet.)");
                 if (left.Count > 0) sb.AppendLine("- Left to the game's AI by your choice, not asked about until then: " + string.Join("; ", left.Select(l => LeftWords(l, marks[l.Id]))) + ".");

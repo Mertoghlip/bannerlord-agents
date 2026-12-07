@@ -194,12 +194,12 @@ namespace BannerlordAgents
             // a vote being settled now (Resuming) is not held again; it may still end in an offer to an agent's realm, held below
             if (!Resuming.Contains(e) && Rules(k) && k != Clan.PlayerClan?.Kingdom && !Proposed.Contains(d) && !Decisions.ContainsKey(d) && !(d is KingSelectionKingdomDecision))
             {
-                var h = new Held { Id = "v" + (++_votes), Kind = VoteKind(d), Election = e, Decision = d, Realm = k, Opened = now, Closes = now + VoteHours };
+                var h = new Held { Id = "v" + (++_votes), Kind = VoteKind(d), Election = e, Decision = d, Realm = k, Opened = now, Closes = now + VoteWindow(k) };
                 Holds.Add(h);
                 Diag.Count("diplomacy:votes held");
                 Diag.Event("diplomacy", "vote held", new { id = h.Id, realm = k.StringId, vote = d.GetGeneralTitle()?.ToString(), proposer = d.ProposerClan?.StringId, closes = h.Closes });
                 Notices.Diplomacy(k, "vote", "A vote is open in your realm: " + d.GetGeneralTitle() + ", proposed by " + Names.Faction(d.ProposerClan) + " [" + h.Id + "]. It closes "
-                                              + Text.When(h.Closes) + "; you vote and, as ruler, decide (OPEN VOTES)." + DelayNote(k, h, now));
+                                              + Text.When(h.Closes) + "; you vote and, as ruler, decide (OPEN VOTES)." + VoteFacts(h) + DelayNote(k, h, now));
                 Book("vote_held", h, null);
                 return true;
             }
@@ -254,11 +254,12 @@ namespace BannerlordAgents
                 foreach (KingdomDecision d in mine.UnresolvedDecisions.ToList())
                 {
                     if (GameHeld.ContainsKey(d) || d is KingSelectionKingdomDecision) continue;
-                    var h = new Held { Id = "v" + (++_votes), Kind = VoteKind(d), Decision = d, Realm = mine, Opened = now, Closes = now + VoteHours };
+                    var h = new Held { Id = "v" + (++_votes), Kind = VoteKind(d), Decision = d, Realm = mine, Opened = now, Closes = now + VoteWindow(mine) };
                     GameHeld[d] = h;
                     Holds.Add(h);
                     if (!Proposed.Contains(d))
-                        Notices.Diplomacy(mine, "vote", "A vote is open in your realm: " + d.GetGeneralTitle() + ", proposed by " + Names.Faction(d.ProposerClan) + " [" + h.Id + "]. It closes " + Text.When(h.Closes) + "." + DelayNote(mine, h, now));
+                        Notices.Diplomacy(mine, "vote", "A vote is open in your realm: " + d.GetGeneralTitle() + ", proposed by " + Names.Faction(d.ProposerClan) + " [" + h.Id + "]. It closes " + Text.When(h.Closes) + "."
+                                                        + VoteFacts(h) + DelayNote(mine, h, now));
                 }
                 foreach (Held h in Holds.Where(x => x.Election == null && !mine.UnresolvedDecisions.Contains(x.Decision)).ToList()) Forget(h);
             }
@@ -274,15 +275,16 @@ namespace BannerlordAgents
                     else if (!h.Offer && !h.ClosingTold && !Votes.ContainsKey(h.Decision) && !Decisions.ContainsKey(h.Decision))
                     {
                         // 0.25.0 (item 33, run 20261125-2341-C2: 3 of 9 warnings came after the vote closed, fired 3 hours or less before it while the usual order delay was
-                        // about 8): a reminder only while the usual delay and 2 hours more still remain, at the last hour that does, and never in the first 3 hours
-                        double usual = UsualDelay(h.Realm), left = h.Closes - now;
-                        if (left >= usual + ReminderSpare - 1e-6 && left < usual + ReminderSpare + 1 && now - h.Opened >= 3)
+                        // about 8): a reminder only while the delay and 2 hours more still remain, at the last hour that does, and never in the first 3 hours; Dec 7 (KNOWN-FAULTS 49):
+                        // the delay of one answer in ten, not the usual one, since the reminder promises the next answer still counts (it was refused twice, "no vote v5 is open")
+                        VoteTiming.Lag(h.Realm?.StringId, out double usual, out double late);
+                        double left = h.Closes - now;
+                        if (VoteTiming.ReminderDue(left, now - h.Opened, late, ReminderSpare))
                         {
                             h.ClosingTold = true;
-                            Notices.Diplomacy(h.Realm, "vote_closing", "The vote [" + h.Id + "] (" + h.Decision.GetGeneralTitle() + ") closes " + Text.When(h.Closes) + " and you have not voted; "
-                                                                    + "your answers usually take effect about " + Math.Round(usual) + " in-game hours after the report they answer, so a vote in your next answer still counts.");
+                            Notices.Diplomacy(h.Realm, "vote_closing", VoteTiming.ReminderText(h.Id, h.Decision.GetGeneralTitle()?.ToString(), Text.When(h.Closes), usual, late));
                         }
-                        else if (left < usual + ReminderSpare) h.ClosingTold = true;   // too late for any reminder to be in time: none is sent
+                        else if (VoteTiming.TooLate(left, late, ReminderSpare)) h.ClosingTold = true;   // too late for any reminder to be in time: none is sent
                     }
                 }
                 catch (Exception e)
@@ -296,19 +298,41 @@ namespace BannerlordAgents
         /// <summary>The time a vote reminder leaves beyond the usual order delay (0.25.0, item 33).</summary>
         public const double ReminderSpare = 2;
 
-        /// <summary>The usual order delay of the realm's agent (its wake answers), as the game's thread may read it; the run's measure when it has none.</summary>
-        private static double UsualDelay(Kingdom realm)
+        /// <summary>How long a vote of this realm stays open (Dec 7, KNOWN-FAULTS 49): VoteHours at least, longer while one of its agent's answers in ten takes longer (VoteTiming.Window).</summary>
+        private static double VoteWindow(Kingdom realm)
         {
-            Channel ch = Agents.Of(realm?.StringId)?.Channel;
-            return ch != null ? ch.UsualLagNow : Theatre.DefaultUsualLag;
+            VoteTiming.Lag(realm?.StringId, out _, out double late);
+            return VoteTiming.Window(VoteHours, late, ReminderSpare);
         }
 
-        /// <summary>What a vote's opening says of the time to answer it (0.25.0, item 33): its closing hour beside the usual order delay.</summary>
+        /// <summary>What a vote's opening says of the time to answer it (0.25.0, item 33): its closing hour beside the order delay, as a rule and for one answer in ten (Dec 7).</summary>
         private static string DelayNote(Kingdom realm, Held h, double now)
         {
-            double usual = UsualDelay(realm), left = h.Closes - now;
-            return " Your answers usually take effect about " + Math.Round(usual) + " in-game hours after the report they answer; it closes in " + Math.Round(left) + " hours"
-                   + (left >= usual ? ", so vote in this answer." : ", so your vote may come too late.");
+            VoteTiming.Lag(realm?.StringId, out double usual, out double late);
+            return VoteTiming.DelayNote(usual, late, h.Closes - now);
+        }
+
+        /// <summary>
+        /// Dec 7 (KNOWN-FAULTS 49): the vote's options with the clans' support and what deciding each against them costs, and what supporting one costs the ruler's clan, in the notice
+        /// itself: the wake came mid-hour, before the files' votes page (built from the hourly copy) listed the vote, and the agent guessed an option ("the vote v5 has no option
+        /// 'Bit Gror'"). Empty when the game's numbers cannot be read.
+        /// </summary>
+        private static string VoteFacts(Held h)
+        {
+            try
+            {
+                DiploVote row = VoteRow(h);
+                string text = " " + DiploRules.OptionsText(row);
+                Clan ruler = h.Decision?.Kingdom?.RulingClan;
+                if (ruler != null)
+                {
+                    int slight = h.Decision.GetInfluenceCostOfSupport(ruler, Supporter.SupportWeights.SlightlyFavor), strong = h.Decision.GetInfluenceCostOfSupport(ruler, Supporter.SupportWeights.StronglyFavor),
+                        full = h.Decision.GetInfluenceCostOfSupport(ruler, Supporter.SupportWeights.FullyPush);
+                    text += " Supporting one costs your clan " + Text.N(slight) + ", " + Text.N(strong) + " or " + Text.N(full) + " influence (slightly, strongly or fully); it has " + Text.N((int)Math.Floor(ruler.Influence)) + ".";
+                }
+                return text;
+            }
+            catch (Exception e) { Diag.Swallowed("a vote's options for its notice", e); return ""; }
         }
 
         private static void Forget(Held h)

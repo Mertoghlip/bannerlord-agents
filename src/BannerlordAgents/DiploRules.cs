@@ -400,8 +400,7 @@ namespace BannerlordAgents
             foreach (DiploVote x in v.Votes)
             {
                 var sb = new StringBuilder("[" + x.Id + "] " + x.Title + (x.Proposer != null ? ", proposed by " + x.Proposer : "") + (!double.IsNaN(x.Closes) ? "; closes " + when(x.Closes) : "") + ". ");
-                sb.Append("Options and the clans' support so far: " + string.Join("; ", x.Options.Select((o, i) => (i + 1) + " " + o + " " + (i < x.Support.Count ? Math.Round(x.Support[i] * 100) + "%" : "?")
-                                                                                     + (i < x.Override.Count && x.Override[i] > 0 ? " (to decide it against the clans: " + Text.N(x.Override[i]) + " influence)" : ""))) + ". ");
+                sb.Append(OptionsText(x) + " ");
                 sb.Append("Your vote: " + (x.YourVote ?? "none yet") + (x.YourDecision != null ? "; your decision: " + x.YourDecision : "") + ".");
                 lines.Add(sb.ToString());
             }
@@ -414,6 +413,13 @@ namespace BannerlordAgents
             }
             return lines;
         }
+
+        /// <summary>
+        /// A vote's options, numbered, with the clans' support so far and what deciding each against the clans costs (OPEN VOTES; since Dec 7, KNOWN-FAULTS 49, the vote's own notice too).
+        /// </summary>
+        public static string OptionsText(DiploVote x) =>
+            "Options and the clans' support so far: " + string.Join("; ", x.Options.Select((o, i) => (i + 1) + " " + o + " " + (i < x.Support.Count ? Math.Round(x.Support[i] * 100) + "%" : "?")
+                                                                                + (i < x.Override.Count && x.Override[i] > 0 ? " (to decide it against the clans: " + Text.N(x.Override[i]) + " influence)" : ""))) + ".";
 
         private static string Cap(string s) => string.IsNullOrEmpty(s) ? s : char.ToUpperInvariant(s[0]) + s.Substring(1);
     }

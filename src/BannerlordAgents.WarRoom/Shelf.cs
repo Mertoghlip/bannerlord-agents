@@ -109,6 +109,8 @@ namespace BannerlordAgents.WarRoom
         public int NoOrderCount { get; private set; }
         /// <summary>The game's line on how long the agent's orders take to land (THE CLOCK), as of the last build.</summary>
         public string ClockLine => _s.Sections.TryGetValue("THE CLOCK", out string l) ? l : "";
+        /// <summary>The names of the realm's lords as the builds knew them (Dec 7, KNOWN-FAULTS 23: a wake's notices that differ only in their lord are told once).</summary>
+        public IEnumerable<string> KnownLordNames => _s.LordNames.Values;
 
         /// <summary>Nobody plays in person (warroom.txt human_player = none, war room 0.20.3): the human player's record is no page of the shelf.</summary>
         public bool NoHumanPlayer { get; set; }
@@ -503,11 +505,15 @@ namespace BannerlordAgents.WarRoom
 
         private static string Fmt(double d) => d.ToString("N0", CultureInfo.InvariantCulture);
 
-        /// <summary>What a lord is doing, in one of a few words, for the changes worth flagging (moving about is not).</summary>
-        internal static string StateOf(string text)
+        /// <summary>
+        /// What a lord is doing, in one of a few words, for the changes worth flagging (moving about is not). Dec 7 (KNOWN-FAULTS 48): "taken prisoner" only when the lord himself
+        /// is a captive in the book's own list (captive), never because his line or order holds the word: "sell his loot and prisoners", a captured partner or prisoners he took
+        /// gave 26 of 27 such flags in one run, all false.
+        /// </summary>
+        internal static string StateOf(string text, bool captive = false)
         {
+            if (captive) return "taken prisoner";
             string t = (text ?? "").ToLowerInvariant();
-            if (t.Contains("prisoner")) return "taken prisoner";
             if (t.Contains("shelter")) return "sheltering";
             if (t.Contains("falling back") || t.Contains("falls back")) return "falling back";
             if (t.Contains("besieging") || t.Contains("siege camp") || t.Contains("lays siege")) return "besieging";
@@ -580,7 +586,7 @@ namespace BannerlordAgents.WarRoom
                 if (joining) inArmies.Add(id);
                 string orderName = order == null ? (joining ? "none: he marches to join an army" : "none") : FirstClause(order);
                 string doing = first;
-                string state = StateOf((order ?? "") + " " + doing);
+                string state = StateOf((order ?? "") + " " + doing, captiveIds.Contains(id));
                 double? men = NumBefore(first, " men"), strength = NumAfter(first, "strength "), ranks = NumAfter(look, "ranks "), food = NumAfter(look, "food for "), gold = NumAfter(look, "gold ");
                 string line = "- " + name + " [" + id + "] (" + slug + "): " + Short(first.Substring(first.IndexOf("]: ", StringComparison.Ordinal) >= 0 ? first.IndexOf("]: ", StringComparison.Ordinal) + 3 : 0), 220)
                               + (order == null ? (joining ? " · no order of his own: he marches to join an army of yours and follows it" : noLord ? " · no lord at its head: it cannot be ordered" : " · no order: the game's own AI leads him") : "");
@@ -1137,10 +1143,15 @@ namespace BannerlordAgents.WarRoom
                 what = what.TrimStart(' ', ':');
                 string first = Short(what, 200);
                 index.AppendLine("- " + name + (own ? " (yours)" : "") + " (" + slug + "): " + first);
+                // Dec 7 (KNOWN-FAULTS 33): the definition's whole path, since "tools/<name>.json in your channel" was read under the files folder (files\orders\tools\...: 2 to 5
+                // failed reads a run); no such line for an order that has no definition file (gift, wages, boost, the army changes), whose page is all there is
+                string def = DefinitionFile(name);
                 pages["orders/" + slug] = new Page
                 {
                     Title = name + (own ? " (your own order)" : ""), Desc = Short(first, 140),
-                    Body = (category.Length > 0 ? "Kind: " + category.TrimEnd(':') + "\n\n" : "") + body + "\n\nIts whole definition (every setting, rule and call-back): read tools/" + name + ".json in your channel. The settings every order takes are on the page common-settings."
+                    Body = (category.Length > 0 ? "Kind: " + category.TrimEnd(':') + "\n\n" : "") + body + "\n\n"
+                           + (def != null ? "Its whole definition (every setting, rule and call-back) is in " + def + " (read it by that whole path). " : "")
+                           + "The settings every order takes are on the page common-settings."
                 };
                 facts.Add(new Fact { Key = "order:" + Slug(name), Value = own ? Hash(body.Length > 300 ? body.Substring(0, 300) : body) : "ours", Page = "orders/" + slug, Weight = own ? 2 : 1, Say = (o, n) => o == null ? (own ? "your own order " + name + " is kept" : null) : (own ? "your own order " + name + " changed" : null) });
                 count++;
@@ -1170,7 +1181,10 @@ namespace BannerlordAgents.WarRoom
             Flush();
             pages["orders/index"] = new Page { Title = "Every order you can give", Desc = count + " orders, ours and your own, one line each with its page", Body = "Each line: name (its page): what it does. Read an order's page before you first use it in a conversation, or when unsure of a setting.\n" + index };
             pages["orders/common-settings"] = new Page { Title = "Settings every order takes", Desc = "caution, danger, join_hours, garrison_floor, food, and riding to relieve a fight", Body = common.Length > 0 ? common.ToString() : "(none listed)" };
-            pages["orders/writing-your-own"] = new Page { Title = "Writing your own orders", Desc = "the language of your own tools, its functions, the checks, and checking one before you keep it", Body = ((x.OwnToolsManual ?? "") + "\n\n" + (x.CheckManual ?? "")).Trim() };
+            // Dec 7 (KNOWN-FAULTS 33): the manual's "tools/<name>.json" is the channel's tools folder, by its whole path (read under the files folder, it was not there)
+            string toolsDir = Path.Combine(Path.GetDirectoryName(Dir) ?? Dir, "tools");
+            pages["orders/writing-your-own"] = new Page { Title = "Writing your own orders", Desc = "the language of your own tools, its functions, the checks, and checking one before you keep it",
+                                                          Body = ((x.OwnToolsManual ?? "") + "\n\n" + (x.CheckManual ?? "")).Trim().Replace("`tools/<name>.json`", "`" + Path.Combine(toolsDir, "<name>.json") + "`") };
         }
 
         // ---------- the agent's own pages, and the chronicler's ----------
@@ -1551,12 +1565,31 @@ namespace BannerlordAgents.WarRoom
             return s;
         }
 
+        /// <summary>The plain orders, which have no definition file of their own (the game writes tools\(name).json only for the tools, ours and the realm's own).</summary>
+        private static readonly HashSet<string> NoDefinition = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "free", "release", "adjust", "add", "disband", "boost", "wages", "gift", "party_ai", "then" };
+
+        /// <summary>
+        /// The whole path of an order's definition in the channel (tools\(name).json beside the files folder, Dec 7, KNOWN-FAULTS 33), or null when it has none: a plain order, or
+        /// the channel's tools folder there without that order's file.
+        /// </summary>
+        internal string DefinitionFile(string name)
+        {
+            if (string.IsNullOrWhiteSpace(name) || NoDefinition.Contains(name.Trim())) return null;
+            string safe = new string(name.Trim().Select(c => char.IsLetterOrDigit(c) || c == '_' || c == '-' ? c : '_').ToArray());
+            string folder = Path.Combine(Path.GetDirectoryName(Dir) ?? Dir, "tools"), file = Path.Combine(folder, safe + ".json");
+            try { if (Directory.Exists(folder) && !File.Exists(file)) return null; }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            return file;
+        }
+
         /// <summary>
         /// A lord's line says he marches to join an army of the realm (the report's ", 3.2 from it" after "following" or "joining" its leader; war room 0.20.11): he follows
-        /// that army, so he is not a lord with no order.
+        /// that army, so he is not a lord with no order. Dec 7 (KNOWN-FAULTS 18): also the module's wording since 0.25.0, "called to X's army, marching to join it" (Views.Doing),
+        /// which this test missed, so 62 of 388 lords put to the agent in one run were such lords, and 34 orders for them were refused.
         /// </summary>
         internal static bool MarchesToArmy(string line) => line != null && JoinsArmyLine.IsMatch(line);
-        private static readonly Regex JoinsArmyLine = new Regex(@"; (following|joining) [^;]+?, \d+\.\d from it", RegexOptions.CultureInvariant);
+        private static readonly Regex JoinsArmyLine = new Regex(@"; (?:(?:following|joining) [^;]+?, \d+\.\d from it|called to [^;]+? army, marching to join it)", RegexOptions.CultureInvariant);
 
         private static string Short(string s, int n)
         {

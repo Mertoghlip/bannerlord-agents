@@ -229,7 +229,14 @@ namespace BannerlordAgents.WarRoom
                 if (w["names"] is JsonObject names)
                     foreach (KeyValuePair<string, JsonNode> kv in names)
                         if (!WatchName.IsMatch(kv.Key)) problems.Add("names: '" + kv.Key + "' must be 2 to 32 small letters, digits and underscores, starting with a letter");
-                if (problems.Count == 0) { kept.Add(w.DeepClone()); continue; }
+                if (problems.Count == 0)
+                {
+                    kept.Add(w.DeepClone());
+                    // Dec 7 (KNOWN-FAULTS 35): a watch of a name used again is a new watch: the end date of the old one is forgotten, so a later refusal never names it
+                    // (day 178: "no watch of that name (it ended Summer 12 ...)", though a watch of that name had been set again on Summer 18)
+                    if (!(w["end"] is JsonValue ev && ev.TryGetValue(out bool end) && end)) _watchEnded.Remove(name);
+                    continue;
+                }
                 refused.Add("- watch (" + (name.Length > 0 ? name : "no name") + "): " + string.Join("; ", problems) + " (not sent to the game).");
             }
             if (refused.Count > 0)

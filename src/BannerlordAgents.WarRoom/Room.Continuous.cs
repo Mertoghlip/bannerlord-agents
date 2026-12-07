@@ -85,6 +85,18 @@ namespace BannerlordAgents.WarRoom
         public string Context;
         /// <summary>The money lists as this conversation's last review digest showed them, compared by band (war room 0.22.0, item 6: shown again only when they changed).</summary>
         public string DigestMoney;
+        /// <summary>
+        /// Dec 7 (KNOWN-FAULTS 53): the conversation's size after its opening (its first call, or the strategy review that follows a wake it began on): the handover counts the
+        /// growth past it (Room.HandoverTokens). 0: not known (a conversation begun by an older war room), so its whole size counts, as before.
+        /// </summary>
+        public long FirstTokens;
+        /// <summary>
+        /// Dec 7 (KNOWN-FAULTS 20): the last message id a call reached, and the count of messages then: a call that fails after the message went is asked again from just
+        /// after it (a fork, as a reload takes a conversation back), so the failed message and Claude Code's made-up "No response requested." never stay in the conversation.
+        /// Used only while no other call came since (the count still matches).
+        /// </summary>
+        public string LastUuid;
+        public int LastUuidAt = -1;
 
         [System.Text.Json.Serialization.JsonIgnore] public string Path;
 
@@ -142,6 +154,9 @@ namespace BannerlordAgents.WarRoom
             OwnTools.Clear();
             ToldHash = null;
             DigestMoney = null;
+            FirstTokens = 0;
+            LastUuid = null;
+            LastUuidAt = -1;
             NextWhy = why;
             Save();
         }
@@ -229,7 +244,7 @@ namespace BannerlordAgents.WarRoom
                     date = cp["cp_date"]?.GetValue<string>() ?? "";
                     File.WriteAllText(file, string.Join("\n", lines.Take(at + 1)) + "\n", new UTF8Encoding(false));
                     string why = cp["cp_why"]?.GetValue<string>() ?? "your last conversation ended with your handover";
-                    Reset("your last conversation ended with the handover below (" + why + ", " + date + ")");
+                    Reset("your last conversation ended with your handover (" + why + ", " + date + ")");
                     AfterHandover = true;
                     return false;
                 }
@@ -264,6 +279,9 @@ namespace BannerlordAgents.WarRoom
             OwnTools = o.OwnTools ?? new List<string>();
             ToldHash = o.ToldHash;
             DigestMoney = o.DigestMoney;
+            FirstTokens = o.FirstTokens;
+            LastUuid = null;   // a checkpoint is forked from its own message (ForkAt), not from this
+            LastUuidAt = -1;
             WakeHours = o.WakeHours != null ? new List<double>(o.WakeHours) : new List<double>();
             ForkFrom = ForkAt = null;
             SinceCheckpoint = false;
@@ -309,7 +327,9 @@ namespace BannerlordAgents.WarRoom
             Say("War room " + typeof(Room).Assembly.GetName().Version + ": a continuous agent in " + _c.ChannelDir);
             Say("Model " + _c.ContinuousModel + ", effort " + _c.ContinuousEffort + ", thinking up to " + _c.ContinuousThinkingCap + " tokens a call, the same for every call of a conversation.");
             Say("One conversation, handed over at the player's battle past " + _c.CompactAtTokens.ToString("N0", CultureInfo.InvariantCulture) + " tokens, at the game's close past "
-                + _c.CompactAtCloseTokens.ToString("N0", CultureInfo.InvariantCulture) + ", at any wake past " + _c.CompactHardTokens.ToString("N0", CultureInfo.InvariantCulture) + ". Ctrl+C stops it.");
+                + _c.CompactAtCloseTokens.ToString("N0", CultureInfo.InvariantCulture) + ", at any wake past " + _c.CompactHardTokens.ToString("N0", CultureInfo.InvariantCulture)
+                + (_c.CompactGrowthTokens > 0 ? " (counted by its growth past its opening: " + _c.CompactGrowthTokens.ToString("N0", CultureInfo.InvariantCulture) + " of growth stands for " + _c.CompactAtTokens.ToString("N0", CultureInfo.InvariantCulture) + ")" : "")
+                + ". Ctrl+C stops it.");
             _lastAnswered = LastAnsweredOnDisk();
             // war room 0.22.0: refusals from before this start are not told again; each poke's big news kept as it comes, calls running or not
             MarkRefusals();
@@ -396,6 +416,10 @@ namespace BannerlordAgents.WarRoom
             // straight after; until then all 15 handovers came first and their wakes were answered 22 to 47 in-game hours late
             bool opening = !_talk.Started;
             bool firstLook = why.IndexOf("First look", StringComparison.OrdinalIgnoreCase) >= 0;
+            // Dec 7 (KNOWN-FAULTS 19, 56): a files agent's conversation that begins on a wake (one waiting at the handover, or come during it) answers that wake first, briefly, with
+            // where its handover is, and sits the full opening review right after: the opening review on the wake made it wait 67 to 293 s, a median 22 in-game hours (a first look
+            // is the whole realm already, so it stays one message)
+            bool brief = opening && _c.Files && !firstLook;
             if (opening) { _talk.Sent.Clear(); _talk.SentAt.Clear(); _talk.Static.Clear(); }
             object[] mark = _talk.Mark();
             var sb = new StringBuilder();
@@ -404,6 +428,7 @@ namespace BannerlordAgents.WarRoom
             List<Unordered> openingUnordered = null;
             // war room 0.22.0 (items 13, 15, 17): the big news since the last message, what of the last answer was not carried out, and the wakes that got no call
             NoteWatchEnds(pokeText, meta?.Date ?? when);
+            NoteLordsWoken(why, wakeHours);
             string news = NewsOpening(meta, pokeText);
             if (_c.Files)
             {
@@ -411,13 +436,14 @@ namespace BannerlordAgents.WarRoom
                 _wakesTodayForShelf = today + 1;
                 BuildShelf(meta, BookFor(meta, number) ?? NewestBook(meta, number), pokeText, why: why);
                 _wakesTodayForShelf = -1;
-                if (opening) sb.Append(FilesOpening());
+                if (opening) sb.Append(FilesOpening(wakeFirst: brief));
                 sb.Append(news);
                 string fnotes = Join(carried, InstructionsNote());
                 if (!string.IsNullOrEmpty(fnotes)) sb.AppendLine(fnotes.TrimEnd()).AppendLine();
-                sb.Append(FilesWake(number, why));
-                // war room 0.20.7: a conversation's first answer is a review too: its digest, and its lords with no order put to it again after it (0.21.0)
-                if (opening) { sb.AppendLine().Append(ReviewDigest(wakeHours)); openingUnordered = _c.EveryLordOrdered ? _digestUnordered : null; }
+                sb.Append(FilesWake(number, why, _shelf?.KnownLordNames));
+                // war room 0.20.7: a conversation's first answer is a review too: its digest, and its lords with no order put to it again after it (0.21.0); since Dec 7 only on a
+                // first look, the review following a wake's brief answer otherwise
+                if (opening && !brief) { sb.AppendLine().Append(ReviewDigest(wakeHours)); openingUnordered = _c.EveryLordOrdered ? _digestUnordered : null; }
             }
             else
             {
@@ -452,14 +478,16 @@ namespace BannerlordAgents.WarRoom
                 WriteOrders(number, answer, call: folder);
                 changed = Remember(answer, number, when, meta);
                 TakeLeaves(answer, wakeHours, meta?.Date ?? when);
-                // war room 0.22.0 (item 22): a conversation's first answer counts as its review once it has landed, at the hour it reaches the game, not the wake's
-                AfterContinuous(answer, opening ? LandedHours(wakeHours) : wakeHours, opening);
+                // war room 0.22.0 (item 22): a conversation's first answer counts as its review once it has landed, at the hour it reaches the game, not the wake's (a brief one
+                // does not: the opening review follows it)
+                AfterContinuous(answer, opening && !brief ? LandedHours(wakeHours) : wakeHours, opening && !brief);
                 File.WriteAllText(Path.Combine(folder, "answer.json"), answer.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
                 // war room 0.21.0: lords still without an order wake the agent, after the first answer as after a review, and after a wake those not asked about in the last day
+                // (after a brief opening, the opening review's digest asks about them)
                 if (_c.Files)
                 {
-                    if (opening) AskAfterReview(number, answer, meta, openingUnordered, "opening");
-                    else AskAfterWake(number, answer, meta);
+                    if (opening && !brief) AskAfterReview(number, answer, meta, openingUnordered, "opening");
+                    else if (!brief) AskAfterWake(number, answer, meta);
                 }
             }
             // a big event calls a strategy review at once (council_after; not the first look, whose report is the whole realm already): kept in 0.18.2's agent-set reviews
@@ -485,12 +513,60 @@ namespace BannerlordAgents.WarRoom
             if (answer != null)
                 Say("Wake #" + number + (opening ? " (a new conversation)" : "") + ": " + orders + " order" + (orders == 1 ? "" : "s") + (Count(answer, "watch") > 0 ? ", " + Count(answer, "watch") + " watch" + (Count(answer, "watch") == 1 ? "" : "es") : "")
                     + " in " + seconds.ToString("0.0", CultureInfo.InvariantCulture) + " s; the conversation holds " + _talk.Tokens.ToString("N0", CultureInfo.InvariantCulture) + " tokens" + (changed.Length > 0 ? ". Notes: " + changed : "") + ".");
-            else Say("Wake #" + number + ": NO ANSWER (" + problem + ") after " + seconds.ToString("0.0", CultureInfo.InvariantCulture) + " s.");
+            else
+            {
+                Say("Wake #" + number + ": NO ANSWER (" + problem + ") after " + seconds.ToString("0.0", CultureInfo.InvariantCulture) + " s.");
+                // Dec 7 (KNOWN-FAULTS 20): the next message says this one got no answer
+                KeepUnsentNews(NoAnswerNote("wake #" + number, problem, read: r.Ok));
+            }
             _lastCallEnded = DateTime.Now;
-            // war room 0.22.0 (item 6): past the hard ceiling, the handover follows the answer, and the next conversation begins at once while no wake waits
-            if (_talk.Started && _talk.Tokens >= _c.CompactHardTokens && !RunFinished()) HandoverThenOpen("this conversation is near the end of what one conversation can hold", meta);
+            // Dec 7 (KNOWN-FAULTS 19): the opening review right after a brief first answer, in the same busy hold, unless another wake waits (then the loop answers it first, and the
+            // review sits once none does: it is wanted)
+            if (brief && _talk.Started && !RunFinished())
+            {
+                _reviewWanted = _reviewWanted == null || _reviewWanted.StartsWith(OpeningReviewWhy, StringComparison.Ordinal) ? OpeningReviewWhy : OpeningReviewWhy + "; and " + _reviewWanted.TrimEnd('.');
+                if (!WakeWaiting() && !Review(_reviewWanted)) _reviewFailedAt = DateTime.Now;
+            }
+            // war room 0.22.0 (item 6): past the hard ceiling, the handover follows the answer, and the next conversation begins at once while no wake waits; Dec 7 (KNOWN-FAULTS 61):
+            // the busy mark held over the handover and the opening together (the wake's own hold already covers them; held here too, so the gap between them is never unmarked)
+            else if (_talk.Started && HandoverTokens(_talk.Tokens) >= _c.CompactHardTokens && !RunFinished())
+                Hold("handover", () => HandoverThenOpen("this conversation is near the end of what one conversation can hold", meta));
             return r;
         }
+
+        /// <summary>Why the review after a new conversation's brief first answer sits (KNOWN-FAULTS 19).</summary>
+        internal const string OpeningReviewWhy = "your new conversation's opening strategy review, after the wake it began on";
+
+        /// <summary>
+        /// The note a message that got no answer leaves for the next one (Dec 7, KNOWN-FAULTS 20: the agent learned of a missed review only from the gap; "I missed the last review").
+        /// </summary>
+        internal static string NoAnswerNote(string what, string problem, bool read = false)
+        {
+            string p = (problem ?? "").Trim();
+            int nl = p.IndexOf('\n');
+            if (nl > 0) p = p.Substring(0, nl);
+            if (p.Length > 160) p = p.Substring(0, 160) + "...";
+            return "Your last message (" + what + ") got no answer: " + (read ? "your answer could not be read" : "the call failed before you replied") + (p.Length > 0 ? " (" + p.TrimEnd('.') + ")" : "")
+                   + ", so nothing of it was carried out.";
+        }
+
+        /// <summary>
+        /// The lords a wake names as left with no order (the module's "lords_no_order" line, Dec 7, KNOWN-FAULTS 17): put to the agent by the wake itself, so they count as asked about
+        /// now and the lords question after its answer does not ask about them again.
+        /// </summary>
+        private void NoteLordsWoken(string why, double hours)
+        {
+            if (string.IsNullOrEmpty(why) || double.IsNaN(hours)) return;
+            foreach (string raw in why.Replace("\r", "").Split('\n'))
+            {
+                string l = raw.TrimStart('-', ' ');
+                if (!l.StartsWith(LordsNoOrderLine, StringComparison.Ordinal)) continue;
+                foreach (Match m in Regex.Matches(l, @"\[([^\]\s]+)\]")) _askedAt[m.Groups[1].Value] = hours;
+            }
+        }
+
+        /// <summary>How the module's line about lords left with no order begins (WakeRules: FreeLords).</summary>
+        internal const string LordsNoOrderLine = "Lords left with no order";
 
         /// <summary>The range of review_in, in in-game hours: at most one review an hour, and none set further than ten days ahead.</summary>
         internal const double ReviewInMin = 1, ReviewInMax = 240;
@@ -562,22 +638,29 @@ namespace BannerlordAgents.WarRoom
             bool fork = !fresh && _talk.ForkFrom != null && _talk.ForkAt != null;
             if (!fresh && !fork) { _talk.SinceCheckpoint = true; _talk.Save(); }   // 0.18.8: whatever this call leaves in the conversation is past the last checkpoint
             if (!fresh) KeptTalk.Ensure(_mem.Dir, fork ? _talk.ForkFrom : _talk.SessionId, _c.ChannelDir, Say);   // 0.18.10: put back if Claude Code deleted it
-            CallResult r = Guarded(kind, () => Claude.Run(_claude, _talk.SystemFile, prompt, _c.ContinuousModel, _c.ContinuousEffort, _c.ChannelDir, _c.Files, timeout, _c.ContinuousThinkingCap,
+            CallResult Call() => Guarded(kind, () => Claude.Run(_claude, _talk.SystemFile, prompt, _c.ContinuousModel, _c.ContinuousEffort, _c.ChannelDir, _c.Files, timeout, _c.ContinuousThinkingCap,
                                       fork ? _talk.ForkFrom : _talk.SessionId, !fresh, tools: tools, env: ContinuousEnv, stallSeconds: kind.StartsWith("handover", StringComparison.Ordinal) ? Claude.HandoverStallSeconds : 0,
                                       forkAt: fork ? _talk.ForkAt : null, forkTo: fork ? _talk.SessionId : null));
+            CallResult r = Call();
             if (r.HandshakeLate) Say(kind + " #" + number + ": Claude Code took over 30 s to answer the tools' handshake; the message went anyway.");
-            if (!r.Ok && (r.Stalled || r.Runaway))
+            // a call that stalls or runs away is asked once more (0.18); Dec 7 (KNOWN-FAULTS 20): one that died without an answer, or that Claude Code ended in an error, is asked again
+            // at once, twice at most, its error output kept in the call's folder (until then only its first line was kept, and the review was simply missed)
+            double lost = 0;
+            int attempt = 1;
+            for (; !r.Ok && RetryWanted(r, attempt) && !RunFinished(); attempt++)
             {
-                File.WriteAllText(Path.Combine(folder, "raw-stalled.jsonl"), r.Raw ?? "");
-                Say(kind + " #" + number + ": the call " + (r.Runaway ? "ran away" : "stalled") + " after " + r.Seconds.ToString("0", CultureInfo.InvariantCulture) + " s; asking again.");
-                double lost = r.Seconds;
+                KeepFailure(folder, attempt, r);
+                Say(kind + " #" + number + ": the call " + (r.Runaway ? "ran away" : r.Stalled ? "stalled" : "failed (" + FirstLine(r.Error) + ")") + " after " + r.Seconds.ToString("0", CultureInfo.InvariantCulture) + " s; asking again.");
+                lost += r.Seconds;
                 retriedStall = true;
-                if (fresh || fork) { _talk.SessionId = Guid.NewGuid().ToString(); _mem.SessionId = _talk.SessionId; }   // a conversation's first call (or a taken-back one's) is begun again under a new id
-                r = Guarded(kind, () => Claude.Run(_claude, _talk.SystemFile, prompt, _c.ContinuousModel, _c.ContinuousEffort, _c.ChannelDir, _c.Files, timeout, _c.ContinuousThinkingCap,
-                               fork ? _talk.ForkFrom : _talk.SessionId, !fresh, tools: tools, env: ContinuousEnv, stallSeconds: kind.StartsWith("handover", StringComparison.Ordinal) ? Claude.HandoverStallSeconds : 0,
-                               forkAt: fork ? _talk.ForkAt : null, forkTo: fork ? _talk.SessionId : null));
-                r.Seconds += lost;
+                RetryFrom(_talk, fresh, ref fork, Say);
+                _mem.SessionId = _talk.SessionId;
+                _talk.Save();
+                if (!r.Stalled && !r.Runaway && RetryPauseMs > 0) Thread.Sleep(RetryPauseMs);
+                r = Call();
             }
+            if (!r.Ok) KeepFailure(folder, attempt, r);
+            r.Seconds += lost;
             File.WriteAllText(Path.Combine(folder, kind.EndsWith("retry", StringComparison.Ordinal) ? "raw-retry.jsonl" : "raw.jsonl"), r.Raw ?? "");
             KeepThinking(folder, r);
             // war room 0.22.0 (item 39): this call's own reads, kept with it before any follow-up question can make its own
@@ -599,11 +682,74 @@ namespace BannerlordAgents.WarRoom
                 long size = r.LastContext > 0 ? r.LastContext : r.InTokens + r.CacheRead + r.CacheWrite + r.OutTokens;
                 if (size > 0) _talk.Tokens = size;
                 _mem.SessionTokens = _talk.Tokens;
+                NoteReached(_talk, r, fresh);
             }
             _talk.Save();
             KeptTalk.Keep(_mem.Dir, _talk.SessionId, Say);   // 0.18.10: the agent's own copy, brought up to date
             _lastCallEnded = DateTime.Now;
             return r;
+        }
+
+        /// <summary>For the self-test: how long a retry of a failed call waits first (ms).</summary>
+        internal static int RetryPauseMs = 2000;
+
+        /// <summary>
+        /// Is a failed call asked again (Dec 7, KNOWN-FAULTS 20)? A stall or a runaway once (attempt 1), as since 0.18; a call that ended with no answer by itself (Claude Code died) or
+        /// in Claude Code's own error, twice. Never one stopped for its time (it would take as long again), cancelled, or refused because the run has finished.
+        /// </summary>
+        internal static bool RetryWanted(CallResult r, int attempt)
+        {
+            if (r == null || r.Ok) return false;
+            if (r.Stalled || r.Runaway) return attempt <= 1;
+            return (r.Died || r.Reported) && attempt <= 2;
+        }
+
+        /// <summary>
+        /// Before a failed call is asked again (KNOWN-FAULTS 20): a conversation's first call, or a taken-back one's, is begun again under a new id (as since 0.18); a call within a
+        /// conversation is asked again from just after the last message a call reached (a fork, as a reload takes it back), so what the failed call left (its message, the made-up
+        /// "No response requested.") never stays in the conversation; when that message is not known, the conversation is resumed as it is.
+        /// </summary>
+        internal static void RetryFrom(Talk talk, bool fresh, ref bool fork, Action<string> say)
+        {
+            if (fresh || fork) { talk.SessionId = Guid.NewGuid().ToString(); return; }
+            if (!string.IsNullOrEmpty(talk.LastUuid) && talk.LastUuidAt == talk.Messages && !string.IsNullOrEmpty(talk.SessionId))
+            {
+                talk.ForkFrom = talk.SessionId;
+                talk.ForkAt = talk.LastUuid;
+                talk.SessionId = Guid.NewGuid().ToString();
+                fork = true;
+                return;
+            }
+            say?.Invoke("Continuous: the last message this conversation reached is not known, so the failed call is asked again in the conversation as it stands.");
+        }
+
+        /// <summary>A call reached the conversation: the last message it reached (KNOWN-FAULTS 20), and a conversation's first call's size (KNOWN-FAULTS 53).</summary>
+        internal static void NoteReached(Talk talk, CallResult r, bool fresh)
+        {
+            if (!string.IsNullOrEmpty(r.LastUuid)) { talk.LastUuid = r.LastUuid; talk.LastUuidAt = talk.Messages; }
+            if (fresh && talk.Tokens > 0) talk.FirstTokens = talk.Tokens;
+        }
+
+        /// <summary>A failed call's whole error output and raw stream, kept in its folder (KNOWN-FAULTS 20: only the first line of the error output was kept, a line of "=" signs).</summary>
+        internal static void KeepFailure(string folder, int attempt, CallResult r)
+        {
+            if (folder == null || r == null) return;
+            try
+            {
+                string tag = attempt <= 1 ? "" : "-" + attempt;
+                File.WriteAllText(Path.Combine(folder, "error" + tag + ".txt"), (r.Error ?? "no answer") + "\n\n" + (string.IsNullOrEmpty(r.ErrorOutput) ? "(Claude Code wrote nothing on its error output)" : r.ErrorOutput));
+                if (r.Stalled || r.Runaway) File.WriteAllText(Path.Combine(folder, "raw-stalled" + tag + ".jsonl"), r.Raw ?? "");
+                else File.WriteAllText(Path.Combine(folder, "raw-failed" + tag + ".jsonl"), r.Raw ?? "");
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        private static string FirstLine(string s)
+        {
+            string t = (s ?? "").Trim();
+            int nl = t.IndexOf('\n');
+            return nl > 0 ? t.Substring(0, nl).Trim() : t;
         }
 
         /// <summary>
@@ -669,7 +815,10 @@ namespace BannerlordAgents.WarRoom
             File.WriteAllText(tmp, "{\"asked\":\"" + DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture) + "\"}");
             File.Move(tmp, request);
             var wait = Stopwatch.StartNew();
-            while (wait.Elapsed < FreshWait)
+            bool started = false;
+            // Dec 7 (KNOWN-FAULTS 22): once the game says it has started this very book (book\started.txt names the request), the wait goes on up to FreshStartedWait: 61 of a run's
+            // 97 withdrawn books were built whole and thrown away, a median 5 s of the helper's time each
+            while (wait.Elapsed < FreshWait || (started && wait.Elapsed < FreshStartedWait))
             {
                 string[] stamp = (ReadShared(Path.Combine(book, "now.txt")) ?? "").Replace("\r", "").Split('\n');
                 if (stamp.Length > 0 && stamp[0] == id)
@@ -678,14 +827,27 @@ namespace BannerlordAgents.WarRoom
                     if (problem.Length > 0) { Say("Fresh book: the game could not write it (" + problem + ")."); return null; }
                     _freshPath = Path.Combine(book, "now.json");
                     _freshAt = DateTime.Now;
+                    if (wait.Elapsed > FreshWait) Say("Fresh book: the game had started it, so the question waited " + wait.Elapsed.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture) + " s for it.");
                     return _freshPath;
                 }
+                if (!started && wait.Elapsed >= FreshWait - TimeSpan.FromMilliseconds(60)) started = BookStarted(book, id);
                 Thread.Sleep(50);
             }
             Withdraw(request, id);
             _freshMissed = true;
-            Say("Fresh book: the game did not answer within " + (int)FreshWait.TotalSeconds + " s; this question and the rest of this call are answered from the book the call began with.");
+            Say("Fresh book: the game did not answer within " + (int)(started ? FreshStartedWait : FreshWait).TotalSeconds + " s" + (started ? " (it had started the book)" : "")
+                + "; this question and the rest of this call are answered from the book the call began with.");
             return null;
+        }
+
+        /// <summary>How long a question waits for a fresh book the game has said it started (KNOWN-FAULTS 22).</summary>
+        internal static TimeSpan FreshStartedWait = TimeSpan.FromSeconds(30);
+
+        /// <summary>The game has started writing the fresh book of this request (module: book\started.txt's first line names it).</summary>
+        internal static bool BookStarted(string bookDir, string id)
+        {
+            string first = (ReadShared(Path.Combine(bookDir, "started.txt")) ?? "").Replace("\r", "").Split('\n')[0].Trim();
+            return first.Length > 0 && first == id;
         }
 
         /// <summary>
@@ -1283,6 +1445,8 @@ namespace BannerlordAgents.WarRoom
         /// <summary>A review's call, its answer kept and logged (the report agent's and the files agent's alike); opening: it begins a new conversation.</summary>
         private bool ReviewCall(string prompt, string why, PokeMeta meta, int number, object[] mark, DateTime began, int briefingChars, int situationChars, bool opening = false, string news = null)
         {
+            // Dec 7 (KNOWN-FAULTS 53): the conversation's first review (its opening, or the one right after the wake it began on) sets the size its growth counts from
+            bool firstReview = _talk.Reviews == 0 && _talk.Wakes <= 1;
             CallResult r = Converse(prompt, "review", number, _c.CouncilTimeoutSeconds, meta, out string folder, out bool stall);
             if (!Reached(r)) { _talk.Restore(mark); KeepUnsentNews(news); }
             JsonObject answer = null;
@@ -1306,15 +1470,24 @@ namespace BannerlordAgents.WarRoom
                 // war room 0.22.0 (item 22): a new conversation's first review counts once its answer has landed
                 AfterContinuous(answer, opening ? LandedHours(meta.Hours) : meta.Hours, true);
                 File.WriteAllText(Path.Combine(folder, "answer.json"), answer.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+                if (firstReview && _talk.Tokens > 0) _talk.FirstTokens = _talk.Tokens;
             }
             List<Unordered> unordered = _reviewUnordered;
             _reviewUnordered = null;
             if (answer != null && unordered != null) AskAfterReview(number, answer, meta, unordered, opening ? "opening" : "review");
+            if (answer != null) _missedUnordered = null;   // this review's own digest listed them
+            else
+            {
+                // Dec 7 (KNOWN-FAULTS 20): the next message says this review got no answer, and its digest's lords are still put to the agent after its next wake's answer
+                KeepUnsentNews(NoAnswerNote("your strategy review: " + (why ?? "").Trim().TrimEnd('.'), problem, read: r.Ok) + " The review sits again.");
+                if (unordered != null && unordered.Count > 0) _missedUnordered = unordered;
+            }
             _talk.Save();
             _mem.Save();
             _talk.Checkpoint(_lastUuid, meta.Hours, meta.Date, meta.LoadId ?? _mem.LoadId);
             double seconds = (DateTime.Now - began).TotalSeconds;
-            LogCall("council", "review", r, number, meta.Date, meta, folder, answer, problem, retried, stall, seconds, prompt.Length, opening, why, changed, briefingChars, situationChars);
+            LogCall("council", "review", r, number, meta.Date, meta, folder, answer, problem, retried, stall, seconds, prompt.Length, opening, why, changed, briefingChars, situationChars,
+                    openingReview: opening || (why ?? "").StartsWith(OpeningReviewWhy, StringComparison.Ordinal));
             int orders = answer?["orders"] is JsonArray a ? a.Count : 0;
             if (answer != null) Say("Strategy review" + (opening ? " (a new conversation)" : "") + ": " + orders + " order" + (orders == 1 ? "" : "s") + " in " + seconds.ToString("0", CultureInfo.InvariantCulture) + " s; next by " + Program.When(_talk.NextReviewHours) + ".");
             else Say("Strategy review: NO ANSWER (" + problem + ") after " + seconds.ToString("0", CultureInfo.InvariantCulture) + " s.");
@@ -1358,16 +1531,30 @@ namespace BannerlordAgents.WarRoom
             bool battle = SpareWord();
             bool closed = GameClosed();
             if (_mem == null || _talk == null || !_talk.Started || RunFinished()) return;
-            if (battle && _talk.Tokens >= _c.CompactAtTokens) HandoverThenOpen("the human player's battle has begun, and the clock stands still while it lasts", null);
-            else if (closed && _talk.Tokens >= _c.CompactAtCloseTokens && (DateTime.Now - _lastCallEnded).TotalMinutes < 55) Handover("the game has been closed", null);
+            long size = HandoverTokens(_talk.Tokens);
+            // Dec 7 (KNOWN-FAULTS 61): each handover with the opening after it under one busy mark, as a review is (ReviewIfDue): between the two nothing marked the war room busy, and a
+            // memory restart saved and quit there
+            if (battle && size >= _c.CompactAtTokens) Hold("handover", () => HandoverThenOpen("the human player's battle has begun, and the clock stands still while it lasts", null));
+            else if (closed && size >= _c.CompactAtCloseTokens && (DateTime.Now - _lastCallEnded).TotalMinutes < 55) Hold("handover", () => Handover("the game has been closed", null));
             else if (QuietHandoverDue(_talk.Tokens) && Fresh(out _) && GameRunning() && !WakeWaiting())
-            {
-                if (!HandoverThenOpen("this conversation has grown long, so it is handed over now, in a quiet moment with no wake waiting", null)) _handoverFailedAt = DateTime.Now;
-            }
+                Hold("handover", () => { if (!HandoverThenOpen("this conversation has grown long, so it is handed over now, in a quiet moment with no wake waiting", null)) _handoverFailedAt = DateTime.Now; });
         }
 
-        /// <summary>A quiet-moment handover is due: the conversation holds compact_at_tokens or more, and the last one that failed was five minutes ago or more.</summary>
-        internal bool QuietHandoverDue(long tokens) => tokens >= _c.CompactAtTokens && (DateTime.Now - _handoverFailedAt).TotalMinutes >= 5;
+        /// <summary>A quiet-moment handover is due: the conversation is as far as compact_at_tokens (HandoverTokens), and the last one that failed was five minutes ago or more.</summary>
+        internal bool QuietHandoverDue(long tokens) => HandoverTokens(tokens) >= _c.CompactAtTokens && (DateTime.Now - _handoverFailedAt).TotalMinutes >= 5;
+
+        /// <summary>
+        /// Dec 7 (KNOWN-FAULTS 53): the size the handover's thresholds (compact_at_tokens, compact_at_close_tokens, compact_hard_tokens) are compared with: the conversation's growth
+        /// past its opening, compact_growth_tokens of growth standing for compact_at_tokens, so the size of the instructions (the doctrine set is twice the facts-only set) no longer
+        /// decides how often a conversation is handed over. Its whole size when the opening's size is not known or compact_growth_tokens is 0.
+        /// </summary>
+        internal long HandoverTokens(long tokens) => HandoverTokens(_talk, _c, tokens);
+
+        internal static long HandoverTokens(Talk talk, Config c, long tokens)
+        {
+            if (talk == null || c == null || c.CompactGrowthTokens <= 0 || talk.FirstTokens <= 0) return tokens;
+            return tokens - talk.FirstTokens + (c.CompactAtTokens - c.CompactGrowthTokens);
+        }
 
         /// <summary>A wake waits to be answered.</summary>
         private bool WakeWaiting() => NewestPoke(out string t, out _) > _lastAnswered && t != null;
@@ -1448,7 +1635,7 @@ namespace BannerlordAgents.WarRoom
             double hours = !double.IsNaN(_pokeHours) ? _pokeHours : meta?.Hours ?? double.NaN;
             string date = _clockDate ?? meta?.Date ?? "";
             int number = meta?.Number ?? Math.Max(0, _lastAnswered);
-            long before = _talk.Tokens;
+            long before = _talk.Tokens, firstBefore = _talk.FirstTokens;
             // the game's own list of the orders in force, the lords with none and the watches, for the handover's parts 4 and 5 (0.18.1): fresh when the game runs, else the last it wrote
             string facts = _c.Files ? null : HandoverFacts(GameRunning() && Fresh(out _));
             string prompt = _c.Files ? FilesHandoverPrompt(why, date) : "WRITE YOUR HANDOVER NOW: " + why.TrimEnd('.') + ". This conversation ends with it. Your next message begins a new conversation that holds only your instructions, "
@@ -1485,7 +1672,7 @@ namespace BannerlordAgents.WarRoom
                     string ended = _talk.SessionId;
                     _talk.MarkHandover(hours, date, _mem.LoadId, why.TrimEnd('.'), ended);
                     PastTalk.KeepEnded(_talk, _mem.Dir, ended, hours, date, _mem.LoadId, why.TrimEnd('.'), Say);
-                    _talk.Reset("your last conversation ended with the handover below (" + why.TrimEnd('.') + ", " + date + ")");
+                    _talk.Reset("your last conversation ended with your handover (" + why.TrimEnd('.') + ", " + date + ")");
                     _mem.SessionId = null;
                     _mem.SessionStarted = false;
                     _mem.SessionTokens = 0;
@@ -1498,7 +1685,7 @@ namespace BannerlordAgents.WarRoom
                 kind = "handover", continuous = true, at = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture), poke = number, when = date, why, model = _c.ContinuousModel,
                 effort = _c.ContinuousEffort, thinking_cap = _c.ContinuousThinkingCap, ok = kept, retried, stall_retry = stall, seconds = Math.Round(seconds, 2), call_seconds = Math.Round(r.Seconds, 2),
                 tokens_in = r.InTokens, tokens_out = r.OutTokens, thinking = r.Thinking, cache_read = r.CacheRead, cache_write = r.CacheWrite, cache_write_1h = r.CacheWrite1h, cost_usd_list = r.Cost,
-                conversation_tokens = before, handover_words = Words(text), facts_chars = facts?.Length ?? 0, campaign = _mem.Campaign, folder, run = RunTag(meta, out string hArm), arm = hArm, realm = meta?.Realm,
+                conversation_tokens = before, first_tokens = firstBefore > 0 ? firstBefore : (long?)null, handover_words = Words(text), facts_chars = facts?.Length ?? 0, campaign = _mem.Campaign, folder, run = RunTag(meta, out string hArm), arm = hArm, realm = meta?.Realm,
                 problem = kept ? null : r.Error ?? "no handover in its answer"
             });
             Say(kept ? "Handover written (" + Words(text) + " words, " + seconds.ToString("0", CultureInfo.InvariantCulture) + " s); the next wake begins a new conversation from it."
@@ -1600,7 +1787,7 @@ namespace BannerlordAgents.WarRoom
         private static string DayKey(double hours) => double.IsNaN(hours) ? "?" : Math.Floor(hours / 24).ToString(CultureInfo.InvariantCulture);
 
         private void LogCall(string kind, string call, CallResult r, int number, string when, PokeMeta meta, string folder, JsonObject answer, string problem, bool retried, bool stall, double seconds,
-                             int messageChars, bool opening, string why = null, string changed = "", int briefingChars = 0, int situationChars = 0)
+                             int messageChars, bool opening, string why = null, string changed = "", int briefingChars = 0, int situationChars = 0, bool openingReview = false)
         {
             // war room 0.22.0: the run of the poke, else the run the game has open (item 40); the reads of this very call (item 39)
             string run = RunTag(meta, out string arm);
@@ -1613,6 +1800,8 @@ namespace BannerlordAgents.WarRoom
                 tokens_in = r.InTokens, tokens_out = r.OutTokens, thinking = r.Thinking, cache_read = r.CacheRead, cache_write = r.CacheWrite, cache_write_1h = r.CacheWrite1h, cost_usd_list = r.Cost,
                 answer_began_ms = Math.Round(r.FirstTextMs), memory = "continuous", context_tokens = r.LastContext, conversation_tokens = _talk.Tokens, conversation_messages = _talk.Messages,
                 new_conversation = opening, session = _talk.SessionId, notes_chars = _mem.Notes.Length, notes_changed = changed, campaign = _mem.Campaign,
+                // Dec 7 (KNOWN-FAULTS 19, 53): the conversation's opening review (its first message, or the review right after the wake it began on), and the size its growth counts from
+                opening_review = openingReview ? true : (bool?)null, first_tokens = _talk.FirstTokens > 0 ? _talk.FirstTokens : (long?)null,
                 orders = answer?["orders"] is JsonArray a ? a.Count : 0, watches = Count(answer, "watch"), review_in = answer?["review_in"]?.ToString(), denied = r.Denied, folder, written = answer != null,
                 run, arm, realm = meta?.Realm, system_hash = _talk.SystemHash, library_hash = LibraryHash(), thinking_chars = r.ThinkingText.Length,
                 tools = Count(answer, "tools"), diplomacy = Count(answer, "diplomacy"), letters = Count(answer, "letters"), message_chars = messageChars,

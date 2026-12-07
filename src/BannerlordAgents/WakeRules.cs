@@ -141,9 +141,10 @@ namespace BannerlordAgents
         /// <summary>
         /// News that wakes a self-waking agent at once beside the locked rules (0.18): a war or a peace of its realm's, and an offer, which is accepted by itself if left
         /// unanswered; since 0.24 a clan of its peoples that lost its realm ("clan_free"), which the game ends in 28 days and another realm may take in first; since
-        /// 0.27.7 strong lords of its staying in its heartland (Heartland.Kind), told once a lord has stayed a day and again every three days.
+        /// 0.27.7 strong lords of its staying in its heartland (Heartland.Kind), told once a lord has stayed a day and again every three days. Dec 7 (KNOWN-FAULTS 17): lords of its
+        /// left with no order (FreeLords.Kind), all of an hour in one line; they rode its next wake ("self_rides_next") and waited up to 73 hours.
         /// </summary>
-        public static readonly HashSet<string> SelfAlways = new HashSet<string>(StringComparer.Ordinal) { "war", "peace", "offer", "clan_free", Heartland.Kind };
+        public static readonly HashSet<string> SelfAlways = new HashSet<string>(StringComparer.Ordinal) { "war", "peace", "offer", "clan_free", Heartland.Kind, FreeLords.Kind };
 
         /// <summary>
         /// A line for an agent that sets its own wakes (0.18, wake = self; Sort has run first): the locked rules keep their lane; its watches' lines, their check-ins,

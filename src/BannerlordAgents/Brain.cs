@@ -641,7 +641,7 @@ namespace BannerlordAgents
         /// request answered. Since 0.25.0 (item 12) written in small steps (Writes); a book of the hour before or this one (a briefing writes one) is used again with only the
         /// stamp written, and a request the war room has withdrawn (book-request-ID.withdrawn beside it, contract (c)) is skipped and the mark taken away.
         /// </summary>
-        public static void FreshBook(RealmAgent ag, string request) => Writes.Add("fresh book of " + (ag?.Realm ?? "?"), BookSteps(ag, request, null, null));
+        public static void FreshBook(RealmAgent ag, string request) => Writes.Add("fresh book of " + (ag?.Realm ?? "?"), BookSteps(ag, request, null, null), first: true);   // Dec 7 (KNOWN-FAULTS 22): ahead of any briefing
 
         /// <summary>A book built within this many in-game hours of the newest is used again for a new request (0.25.0, item 12).</summary>
         public const double BookFreshHours = 1;
@@ -661,6 +661,19 @@ namespace BannerlordAgents
                 if (request != null) ag.Channel.BookStamp(request, fresh, null);
                 yield break;
             }
+            // Dec 7 (KNOWN-FAULTS 22): the war room told this very book is under way (book\started.txt names its request), so it keeps waiting for it instead of giving up at 8 s
+            if (request != null) BookStarted(ag, request, v.Hours);
+            // and between the steps: a request withdrawn after all is dropped at once (61 of a run's 97 withdrawn books were built whole, a median 5 s each, and thrown away); a book
+            // of this hour or newer written meanwhile by the other job (a briefing's, or a request's that went ahead of it) answers it, and this one is not built
+            bool Stop()
+            {
+                if (request != null && ag.Channel.Withdrawn(request)) { Diag.Count("writes:withdrawn, skipped"); return true; }
+                double done = ag.FreshBookHours;
+                if (double.IsNaN(done) || done < v.Hours - 1e-6) return false;
+                if (request != null) ag.Channel.BookStamp(request, done, null);
+                Diag.Count("writes:fresh book answered by another");
+                return true;
+            }
             long began = Stopwatch.GetTimestamp();
             Memory m = Get(v.Watched);
             Tools.World w = Tools.Runner.WorldFor(v);
@@ -669,24 +682,35 @@ namespace BannerlordAgents
             {
                 view = Views.Build(v, v.Watched, v.WatchedSees, v.HostileToWatched, m);
                 yield return null;
+                if (Stop()) yield break;
             }
             var extras = new ReportExtras { InForce = Tools.Runner.InForce(w), Lookups = false, Chances = Views.ChanceLines(view, (own, foe) => MarchHours(w, own, foe)) };
             yield return null;
+            if (Stop()) yield break;
             List<Views.Area> areas = Views.Areas(view);
             yield return null;
+            if (Stop()) yield break;
             var pages = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            foreach (object step in Facts.LookupsSteps(w, m.LastSeen, m.Trails, pages)) yield return step;
+            foreach (object step in Facts.LookupsSteps(w, m.LastSeen, m.Trails, pages))
+            {
+                yield return step;
+                if (Stop()) yield break;
+            }
             yield return null;
+            if (Stop()) yield break;
             foreach (KeyValuePair<string, string> kv in Facts.EnemyHoldings(w, view)) pages[kv.Key] = kv.Value;
             pages.Remove("README");
             yield return null;
+            if (Stop()) yield break;
             string book = Json.Line(Views.Book(view, extras, -1, areas, pages));
             yield return null;
+            if (Stop()) yield break;
             string bookText = Views.BookText(view, extras, areas, pages);
             yield return null;
+            if (Stop()) yield break;
             Audit.CheckReport(view, bookText, v.WatchedSees, v.InspectedByWatched, "question book on the war room's asking", Known(v, v.Watched, v.WatchedSees, m, w).ToList());
             yield return null;
-            if (request != null && ag.Channel.Withdrawn(request)) { Diag.Count("writes:withdrawn, skipped"); yield break; }
+            if (Stop()) yield break;
             ag.Channel.WriteBook("now", book);
             yield return null;
             ag.Channel.Shows(bookText);
@@ -697,6 +721,17 @@ namespace BannerlordAgents
             Diag.Sample("helper:fresh book ms", took);
             Diag.Event("agent", "fresh book written", new { realm = ag.Realm, hours = v.Hours, date = Text.When(v.Hours), wall_ms = Math.Round(took, 1), chars = book.Length, for_briefing = v0 != null });
             if (request != null) ag.Channel.BookStamp(request, v.Hours, null);
+        }
+
+        /// <summary>
+        /// The mark that a fresh book of this request is under way (Dec 7, KNOWN-FAULTS 22): book\started.txt, the request's name and the hour, beside the stamp (book\now.txt) the war
+        /// room waits for; the war room keeps waiting for a book its game has started. Overwritten by the next request; written only when the channel is on.
+        /// </summary>
+        private static void BookStarted(RealmAgent ag, string request, double hours)
+        {
+            if (ag?.Channel == null || !ag.Channel.On) return;
+            try { Files.Overwrite(Path.Combine(ag.Channel.Dir, "book", "started.txt"), request + "\n" + hours.ToString("R", Text.Inv) + "\n"); }
+            catch (Exception e) { Diag.Swallowed("marking a fresh book as started", e); }
         }
 
         private static void Guarded(string what, Action a)
@@ -866,6 +901,12 @@ namespace BannerlordAgents
             if (!first) triggers.AddRange(LowFood(s, m, sees, hostile, own));
             // module 0.27.7: strong lords staying in the heartland (a realm an agent serves; the player's own realm has no such call)
             if (!isPlayer) triggers.AddRange(Heartland.Look(s, fid, m));
+            // Dec 7: lords left with no order wake a self-waking agent (KNOWN-FAULTS 17); the realm's measured order delay kept for its votes, which the game's thread reads (49)
+            if (!isPlayer)
+            {
+                triggers.AddRange(FreeLords.Look(s, fid, first));
+                VoteTiming.NoteLag(fid, Agents.Of(fid)?.Channel);
+            }
 
             m.SeenLastHour = new HashSet<string>(sees.Keys);
             foreach (KeyValuePair<string, Sighting> kv in sees)
