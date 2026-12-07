@@ -585,6 +585,12 @@ namespace BannerlordAgents.Tools
         public static double ReliefSpare(double hoursLeft) => Math.Max(1, 0.2 * hoursLeft);
 
         /// <summary>
+        /// The general safety rule's come-out (Dec 7, KNOWN-FAULTS 41, as the guard order's own: defend.json's shelter comes out after 6 hours under 0.6 of its bar): a
+        /// sheltering lord comes out once the danger near him is under this share of his caution bar and he went aside at least this many hours ago (Runner.Safety).
+        /// </summary>
+        public const double ComeOutShare = 0.6, ComeOutHours = 6;
+
+        /// <summary>
         /// The relief rule's winning margin (0.13.17): the lords in a fight win alone at this many times the enemy with every enemy who could
         /// join it, and lords sent from orders other than defend, patrol, hold, recruiting and rest bring our side up to it, nearest first. On
         /// Winter 4-5 (Nov 1) Dol Guldur's Dramthak, about 7,000 strong and gathering for Sirannon, rode 17 hours to relieve Vugra (2,731)
@@ -704,6 +710,8 @@ namespace BannerlordAgents.Tools
             sb.AppendLine();
             sb.AppendLine("Every move and tool also takes caution (default " + ToolDef.Num(Caution.Default) + "), danger_radius (default " + ToolDef.Num(DangerRadius.Default)
                           + ") and danger_hours (default " + ToolDef.Num(DangerHours.Default) + "): " + Caution.About + "; how close counts: " + DangerHours.About + ". Lords holding your orders do not flee by themselves, so keep caution on unless you mean them to stand.");
+            sb.AppendLine("A lord who took shelter or fell back by his caution comes out no sooner than " + ToolDef.Num(ComeOutHours) + " hours after he went, once the danger near him is under "
+                          + ToolDef.Num(ComeOutShare * 10) + " tenths of his caution bar; while he is still outside walls, only once that danger also could not reach where his order sends him next by the time he could.");
             sb.AppendLine("Food: a lord holding your orders who runs low, once his food would last less than the trip and a day and a half, rides to the market he reaches soonest by road that has food for sale "
                           + "(a town not under siege, or a village not raided, of a realm not at war with yours; never one he has no way to), buys there at its gate as the game's lords buy food, keeping half his gold, "
                           + "and then takes up his order again. The game also buys food for a lord by itself when he enters or stands at a village or town, so a trip counts by his food before and after, whoever bought it. "

@@ -225,19 +225,20 @@ namespace SmokeTest
             Brain.OnHour(World(h0 + 23, army));
             Check(Since(before).Any(m => m.Verb == "enter" || m.Verb == "near" || m.Verb == "toward"), "an army far too strong comes: the safety rule takes the lord out of its way, as for every order (" + Last() + ")");
             before = moves.Count;
-            for (int h = 24; h <= 28; h++) Brain.OnHour(World(h0 + h));
+            // Dec 7 (KNOWN-FAULTS 41): the safety rule lets him out only after ComeOutHours (6) aside, so the loop runs to h0 + 30 (it was 28, after 2 hours)
+            for (int h = 24; h <= 30; h++) Brain.OnHour(World(h0 + h));
             Move? firstStop = Since(before).Where(m => m.Verb == "sell" || m.Verb == "recruit").Select(m => (Move?)m).FirstOrDefault();
             Check(firstStop?.Verb == "recruit" && firstStop?.Place == "town_orc", "once the danger has passed and a day is out, it goes round again, the town first (" + firstStop + ")");
             lord.X = 120; lord.Y = 130; lord.InSettlement = "town_orc";
-            Brain.OnHour(World(h0 + 29));
+            Brain.OnHour(World(h0 + 31));
             Check(Last()?.Verb == "recruit" && Last()?.Place == "village_orc", "then its places again, the nearest due first (" + Last() + ")");
             lord.InSettlement = null; lord.X = 110; lord.Y = 104; lord.Loot = 3600;
-            Brain.OnHour(World(h0 + 30));
+            Brain.OnHour(World(h0 + 32));
             Check(Last()?.Verb == "recruit" && Last()?.Place == "town_orc", "with loot worth more than its bar, it goes back to the town at once to sell it there, though it was there today (" + Last() + ")");
             lord.X = 120; lord.Y = 130; lord.InSettlement = "town_orc"; lord.Loot = 0;
-            Brain.OnHour(World(h0 + 31));
+            Brain.OnHour(World(h0 + 33));
             Check(Last()?.Verb == "recruit" && Last()?.Place == "castle_two", "the loot sold as it rode in, it goes on to the next of its places (" + Last() + ")");
-            Snapshot lost = World(h0 + 32);
+            Snapshot lost = World(h0 + 34);
             lost.SettlementById["castle_two"].Faction = "player_k";
             lord.InSettlement = null; lord.X = 125; lord.Y = 100;
             Brain.OnHour(lost);

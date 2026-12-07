@@ -1914,7 +1914,7 @@ namespace BannerlordAgents.Tools
                                        || (ride != null && (World.SideIn(ride, e.Id) != null || World.SideIn(ride, w.Lead(e)?.Id) != null));
             // the danger counted as a group (0.12.2): everything in view within reach of the lord and the hosts those lords march
             // with, together (World.DangerAround); the strongest of them stands for where it is and how fast it comes
-            Danger Find(double hours, double near)
+            Danger Find(double hours, double near, double share = 1)
             {
                 List<PartyRow> g = w.DangerWithin(me.Id, hours, near, JoinHoursOf(t), Spared);
                 double sum = g.Sum(World.StrengthOf);
@@ -1922,7 +1922,7 @@ namespace BannerlordAgents.Tools
                 // this one (3, the game's own) would fight beside him, not those who could come within join_hours
                 bool inPerson = g.Any(x => w.InPerson(x.Id));
                 double side = inPerson ? w.RingSide(me) : mine;
-                if (g.Count == 0 || sum < caution * Math.Max(1, side)) return null;
+                if (g.Count == 0 || sum < share * caution * Math.Max(1, side)) return null;
                 string sideText = inPerson ? t.Order.LordName + "'s " + Text.N((int)World.StrengthOf(me)) + (side > World.StrengthOf(me) + 0.5 ? ", " + Text.N((int)side) + " with your lords within " + ToolDef.Num(World.Ring) + " of him (a battle with the human player is fought on the spot)" : " (a battle with the human player is fought on the spot, and none of your lords is within " + ToolDef.Num(World.Ring) + " of him)") : ours;
                 return new Danger { Lead = g.OrderByDescending(World.StrengthOf).First(), Strength = sum, Count = g.Count, Ids = new HashSet<string>(g.Select(x => x.Id)), Ours = sideText };
             }
@@ -1938,8 +1938,16 @@ namespace BannerlordAgents.Tools
                 // the danger range he had when he went in is kept until he comes out; inside, the nearest castle is the one he is in, so the range shrank to 2 hours
                 double keptReach = double.IsNaN(t.ShelterReach) ? reach : t.ShelterReach, keptFloor = double.IsNaN(t.ShelterFloor) ? floor : t.ShelterFloor;
                 Danger still = caution > 0 ? Find(keptReach * 1.5, keptFloor * 1.5) : null;
+                // Dec 7 (KNOWN-FAULTS 41; doctrine run days 192-196: Oropherion, on his way to Westoft 32 away, was let out 23 times once the raiders were out of
+                // range, turned back toward his post and their reach, and never got to either): he comes out only with a margin, as the guard order's own shelter
+                // does (the danger near him under ComeOutShare of his bar for ComeOutHours since he went aside), and outside the walls only once the danger could
+                // not reach where his order sends him next; inside a castle or town he comes out once it is quiet near him. Caution 0 lets him go as before.
+                bool calm = still == null && (caution <= 0 || Find(keptReach * 1.5, keptFloor * 1.5, ComeOutShare) == null);
+                bool behindWalls = me.InSettlement != null && World.IsFort(w.Holding(me.InSettlement));
+                bool comeOut = caution <= 0 ? w.Hours - t.AsideSince >= 2
+                             : calm && w.Hours - t.AsideSince >= ComeOutHours - 1e-6 && (behindWalls || !DangerAtNext(t, me, w, scope, keptReach, keptFloor * 1.5, Spared, ComeOutShare * caution * Math.Max(1, mine)));
                 // a reserve whose lord is fighting comes out at once when nothing but that fight is near (0.19): he has a fight to ride to
-                if (still == null && (w.Hours - t.AsideSince >= 2 || (IsReserve(t) && ride != null)))
+                if (still == null && (comeOut || (IsReserve(t) && ride != null)))
                 {
                     string was = t.Shelter;
                     t.Shelter = t.ShelterFrom = null;
@@ -1969,6 +1977,39 @@ namespace BannerlordAgents.Tools
             t.ShelterReach = reach;
             t.ShelterFloor = floor;
             return Shelter(t, me, w, danger, mine, alwaysOwn ? own : null, preferred, again: false);
+        }
+
+        /// <summary>The general safety rule's come-out (Dec 7, KNOWN-FAULTS 41): Library.ComeOutShare of the caution bar, Library.ComeOutHours since he went aside.</summary>
+        public const double ComeOutShare = Library.ComeOutShare, ComeOutHours = Library.ComeOutHours;
+
+        /// <summary>
+        /// Could the danger reach where the order sends the lord next (Dec 7, KNOWN-FAULTS 41)? The place, party or point of the move his order's state gives (a state
+        /// whose move goes nowhere, a hold or a choice still to make, sends him to the order's own place or target), and the enemy lords and armies in view that could be
+        /// there by the time he could (his march there and his danger range, reach), or the bands of bandits that could, the worse of the two (no lord joins a band's
+        /// fight), at least bar. False when the order names no place to go (a plain hold: where he stands, already weighed).
+        /// </summary>
+        private static bool DangerAtNext(ToolInstance t, PartyRow me, World w, Scope scope, double reach, double floor, Func<PartyRow, bool> spared, double bar)
+        {
+            if (t.Finished || t.State == null || !t.Def.States.TryGetValue(t.State, out StateDef st)) return false;
+            Move m = st.Do != null ? Resolve(t, st.Do, scope, w) : new Move { Verb = "hold" };
+            float x, y;
+            if (m.Verb == "toward" || m.Verb == "post" || m.Verb == "shadow") { x = m.X; y = m.Y; }
+            else if (m.Place != null && w.Where(m.Place, out x, out y)) { }
+            else if (m.Party != null && w.Where(m.Party, out x, out y)) { }
+            else if (t.Order.At != null && w.Where(t.Order.At, out x, out y)) { }
+            else if (t.Order.Target != null && w.Where(t.Order.Target, out x, out y)) { }
+            else return false;
+            double mine = w.HoursTo(me, x, y);
+            double hours = (double.IsNaN(mine) || double.IsInfinity(mine) ? 0 : mine) + Math.Max(0, reach);
+            double lords = 0, bands = 0;
+            foreach (PartyRow e in w.Joiners(x, y, hours)) if (!spared(e)) lords += World.StrengthOf(e);
+            foreach (PartyRow b in w.BanditsNear(Spots.Id(x, y), floor + 8 * hours))
+            {
+                if (spared(b)) continue;
+                double d = Math.Sqrt((b.X - x) * (b.X - x) + (b.Y - y) * (b.Y - y));
+                if (d <= floor || w.CanReachWithin(w.SeenOf(b), x, y, hours, out _)) bands += World.StrengthOf(b);
+            }
+            return Math.Max(lords, bands) >= bar;
         }
 
         // the plain names each state's rules and move read (0.25.0), worked out once a state
