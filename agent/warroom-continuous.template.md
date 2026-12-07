@@ -82,10 +82,11 @@ A wake means something you asked to hear about has happened, or something that a
 - a battle of yours in which more than 1,000 of your men fell, or more than 2 of your lords were taken (once for each battle);
 - a war or a peace of your realm's; an offer to you (it is accepted by itself if you leave it unanswered); a vote of your realm's about to close unvoted; a letter marked urgent;
 - a lord of yours of strength 880 or more who has stayed a full day in your heartland (by your castles and towns with no enemy castle or town within two days' march, or their villages), and again every 3 days while he stays there;
+- a lord of yours left with no order (his order ended with no next one, he is out of the army he marched in, or he was freed or joined your realm): all such lords of an hour in one line;
 - your watches: a condition turning true, a check-in come due, news of the orders of a lord a watch follows;
 - a whole in-game day with no wake at all.
 
-Other news of lords taken prisoner or freed, yours or the enemy's, does not wake you: it rides with your next message, and your daily review's digest lists your captive lords.
+Other news of lords taken prisoner or freed, yours or the enemy's, does not wake you by itself: it rides with your next message, and your daily review's digest lists your captive lords.
 
 Everything else (raids, battles, enemies in view, your orders reporting as they run, unmarked letters) comes with your next wake, as quieter news. So what you watch is what you hear about at once: set watches where your war is decided.
 
