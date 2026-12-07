@@ -339,6 +339,9 @@ namespace BannerlordAgents
                 r.Spread = SpreadOf(party);
                 r.Traits = TraitsOf(p);
             }
+            // Dec 7 (KNOWN-FAULTS 15: the realm's lists showed the enemy's caravans, villagers and patrols at "strength 0"): their strength too, the game's own estimate,
+            // which it keeps until the party's roster changes (PartyBase.EstimatedStrength checks the roster's version), so a read costs next to nothing on the game's thread
+            else if (r.Kind == "caravan" || r.Kind == "villager" || r.Kind == "other") r.Strength = (float)Math.Round(party.EstimatedStrength);
             if (p.IsLordParty) r.Speed = Text.R1(p.LastCalculatedBaseSpeed);   // the speed the game last worked out: a field, not a new sum
             Hero leader = p.LeaderHero;
             if (own && p.IsLordParty)

@@ -1086,7 +1086,7 @@ namespace BannerlordAgents
             Diag.Event("poke", "#" + number, new
             {
                 number, faction = fid, triggers = triggers.Select(t => t.Kind).ToList(), digest = digest?.Count ?? 0, notices = triggers.Where(t => t.Notice.HasValue).Select(t => t.Notice.Value).ToList(),
-                tokens, sections = sizes, seen = v.Seen.Count, not_listed = v.SeenNotListed, last_seen = v.LastSeen.Count,
+                tokens, sections = sizes, seen = v.Seen.Count - v.SeenNotListed, not_listed = v.SeenNotListed, last_seen = v.LastSeen.Count,
                 written_ms_after_the_hour = Math.Round(lagMs, 1), to_agent = ch.On, sent = ch.On && !ch.IsLieutenant,
                 news_mode = newsMode, recipe = theatre?.Recipe, full_tokens = report.Length / 4, news_tokens = news != null ? news.Length / 4 : (int?)null,
                 focuses = theatre?.Focuses.Count, lords_shown = theatre?.Lords.Count, others_shown = theatre?.Others.Count

@@ -15,8 +15,12 @@ namespace BannerlordAgents
         public List<string> Allies = new List<string>();
         public List<ViewParty> Forces = new List<ViewParty>();
         public List<ViewHolding> Holdings = new List<ViewHolding>();
+        /// <summary>Every party in view that is an enemy or a lord, in the printed list's order (KNOWN-FAULTS 15: all of them, since Dec 7; it was cut at the cap).</summary>
         public List<ViewParty> Seen = new List<ViewParty>();
+        /// <summary>How many of Seen, from its end, the printed list leaves out ("and N more further off").</summary>
         public int SeenNotListed;
+        /// <summary>The parties the printed list shows: Seen without the last SeenNotListed (a method, so the view's JSON does not carry it twice).</summary>
+        public List<ViewParty> Listed() => Seen.Take(Math.Max(0, Seen.Count - SeenNotListed)).ToList();
         public List<ViewParty> LastSeen = new List<ViewParty>();
         /// <summary>Who the human player is and how his battles are fought, with his record in a line (0.17.3, InPerson.Lines).</summary>
         public List<string> HumanPlayer = new List<string>();
@@ -62,6 +66,12 @@ namespace BannerlordAgents
         /// <summary>The realm's own holding (a siege of it, a battle at it) or its own lords in it.</summary>
         public bool Ours;
         public List<string> Parties = new List<string>();
+        /// <summary>
+        /// A battle (Dec 7, KNOWN-FAULTS 46): the parties of the side its clock says wins (null when it does not end within the clock), and the share of that side's men
+        /// now still standing at its end (0 to 1): an enemy lord fighting a battle near another can join that one once his own is won, with what he has left.
+        /// </summary>
+        public List<string> Winners;
+        public double WinnerShare = double.NaN;
     }
 
     internal sealed class ViewCaptive
@@ -241,12 +251,9 @@ namespace BannerlordAgents
             // what the cap of 40 cuts first: bandits and others before any enemy lord, and an enemy army never (Oct 16: 15 to 24
             // bands near the villages pushed Aragorn's army of 5,532 out of the list for days, though the realm saw it)
             v.Seen = v.Seen.OrderBy(SeenRank).ThenBy(Reach).ToList();
-            if (v.Seen.Count > 40)
-            {
-                int keep = Math.Max(40, v.Seen.Count(x => SeenRank(x) == 0));
-                v.SeenNotListed = v.Seen.Count - keep;
-                v.Seen = v.Seen.Take(keep).ToList();
-            }
+            // Dec 7 (KNOWN-FAULTS 15): the cap is the printed list's only (View.Listed); every party seen stays in the view, which the tools, the view file and the
+            // question book read (battle_odds answered "your realm has seen no enemy by that id" for a lord in sight at strength 564, cut from the list)
+            if (v.Seen.Count > SeenCap) v.SeenNotListed = v.Seen.Count - Math.Max(SeenCap, v.Seen.Count(x => SeenRank(x) == 0));
             // the lords marching to join an army, with how far they are from it (0.12.3): only toward an army the realm can see
             foreach (ViewParty p in v.Forces.Concat(v.Seen))
             {
@@ -325,12 +332,17 @@ namespace BannerlordAgents
 
             if (own.Count > 0)
             {
+                // Dec 7 (KNOWN-FAULTS 14, Stranding: Aragorn's 31 lords besieged it for 15 days 64.3 from the nearest holding of the realm's, and look_up and battle_odds called its
+                // garrison out of sight): an enemy castle or town the realm besieges, or can see into, is always listed, beyond the 60 and the nearest 20
+                var always = new HashSet<string>(StringComparer.Ordinal);
                 foreach (SettlementRow h in s.Settlements)
                 {
                     if (h.Kind == "village" || h.Kind == "other" || h.Faction == null || !hostile.Contains(h.Faction)) continue;
                     float d = own.Min(o => Dist(o.X, o.Y, h.X, h.Y));
-                    if (d > 60f) continue;
                     bool counted = s.InspectedByWatched != null && fid == s.Watched && s.InspectedByWatched.Contains(h.Id);
+                    bool ours = h.BesiegedBy != null && h.BesiegedBy == fid;
+                    if (counted || ours) always.Add(h.Id);
+                    if (d > 60f && !counted && !ours) continue;
                     ViewHolding fh = Holding(s, h, counted);
                     if (counted && fh.WallLevel > 0)
                     {
@@ -351,7 +363,8 @@ namespace BannerlordAgents
                     }
                     v.Frontier.Add(fh);
                 }
-                v.Frontier = v.Frontier.OrderBy(h => own.Min(o => Dist(o.X, o.Y, h.X, h.Y))).Take(20).ToList();
+                List<ViewHolding> nearest = v.Frontier.OrderBy(h => own.Min(o => Dist(o.X, o.Y, h.X, h.Y))).ToList();
+                v.Frontier = nearest.Where((h, i) => i < 20 || always.Contains(h.Id)).ToList();
             }
             if (fid == s.Watched)
             {
@@ -518,6 +531,14 @@ namespace BannerlordAgents
                 lines.Add(sb.ToString());
                 Item("battle", at?.Id, at != null ? at.X : b.X, at != null ? at.Y : b.Y, att || def || mineIn || (at != null && at.Faction == fid), c.EndsAt, "the battle ends",
                      b.Attackers.Parties.Concat(b.Defenders.Parties));
+                // KNOWN-FAULTS 46: who comes out of it, and with what share of his men, for a battle question about another fight near it
+                if (items != null && items.Count > 0 && c.Winner != null && !double.IsNaN(c.EndsAt))
+                {
+                    BattleSideRow won = c.Winner == "attackers" ? b.Attackers : b.Defenders;
+                    ClockItem it = items[items.Count - 1];
+                    it.Winners = new List<string>(won.Parties);
+                    it.WinnerShare = won.Healthy > 0 ? Math.Max(0, Math.Min(1, (c.Winner == "attackers" ? c.AttackersLeft : c.DefendersLeft) / (double)won.Healthy)) : 0;
+                }
             }
             return lines;
         }
@@ -721,9 +742,10 @@ namespace BannerlordAgents
                 foreach (string c in v.Clocks) sb.AppendLine("- " + c);
             }
 
-            sb.AppendLine().AppendLine("IN VIEW (" + v.Seen.Count + (v.SeenNotListed > 0 ? ", and " + v.SeenNotListed + " more further off" : "") + ")");
-            if (v.Seen.Count == 0) sb.AppendLine("- No lords or enemies in view.");
-            foreach (ViewParty p in v.Seen)
+            List<ViewParty> listed = v.Listed();
+            sb.AppendLine().AppendLine("IN VIEW (" + listed.Count + (v.SeenNotListed > 0 ? ", and " + v.SeenNotListed + " more further off" : "") + ")");
+            if (listed.Count == 0) sb.AppendLine("- No lords or enemies in view.");
+            foreach (ViewParty p in listed)
             {
                 sb.AppendLine(SeenLine(p));
                 JoinerLines(sb, v, p);
@@ -845,7 +867,9 @@ namespace BannerlordAgents
             string size = p.ArmyMen > 0 ? "army of " + Text.N(p.ArmyMen) + " men" : Text.N(p.Men) + " men";
             string where = p.NearestHolding == null ? Where(p)
                          : Roads.Both(p.HoldingDistance, p.HoldingRoad) + " from your " + p.NearestHolding + (p.Near != p.NearestHolding ? "; " + Where(p) : "");
-            return "- " + p.Relation.ToUpperInvariant() + " " + p.Name + Tag(p) + " (" + p.FactionName + "): " + size + ", strength " + Text.N((int)p.Strength)
+            // KNOWN-FAULTS 15: a party whose strength the hourly copy did not measure says so (it read "strength 0")
+            string strength = p.Strength > 0 || p.Kind == "lord" || p.Kind == "bandit" ? "strength " + Text.N((int)p.Strength) : "strength not measured";
+            return "- " + p.Relation.ToUpperInvariant() + " " + p.Name + Tag(p) + " (" + p.FactionName + "): " + size + ", " + strength
                    + "; " + where + "; " + p.Doing + JoiningText(p) + (p.Arrives != null ? ", " + p.Arrives : "") + "; seen by " + p.SeenBy + ".";
         }
 
@@ -957,8 +981,14 @@ namespace BannerlordAgents
                               + (double.IsNaN(x.JoiningHours) ? "" : ", about " + Forecast.HoursText(x.JoiningHours) + " at its pace while the army holds where it is") + ".");
         }
 
-        /// <summary>The order of the IN VIEW list: enemy armies, enemy lords, bandits, then allies and neutrals.</summary>
-        private static int SeenRank(ViewParty x) => x.Relation != "enemy" ? 3 : x.Kind == "bandit" ? 2 : x.ArmyMen > 0 ? 0 : 1;
+        /// <summary>
+        /// The order of the IN VIEW list: enemy armies, enemy lords, then bandits and the enemy's caravans, villagers and patrols, then allies and neutrals. Dec 7 (KNOWN-FAULTS
+        /// 15): caravans, villagers and patrols ranked with the enemy lords, nearest first, so the nearer of them kept their places while lords further off were cut.
+        /// </summary>
+        private static int SeenRank(ViewParty x) => x.Relation != "enemy" ? 3 : x.Kind == "bandit" ? 2 : x.ArmyMen > 0 ? 0 : x.Kind == "lord" ? 1 : 2;
+
+        /// <summary>The most parties the printed IN VIEW list shows (never cutting an enemy army); the rest are counted, "and N more further off".</summary>
+        public const int SeenCap = 40;
 
         public static ViewParty Party(Snapshot s, PartyRow r, Sighting seen, string relation, List<SettlementRow> own, string viewer = null)
         {

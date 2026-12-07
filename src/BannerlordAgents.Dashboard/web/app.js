@@ -156,8 +156,10 @@ function buildModel() {
       if (p.faction !== R || p.kind !== 'lord' || p.attached || p.in_settlement) continue;
       add(fromRow(p, { rel: 'own' })); shown.add(p.id);
     }
+    // Dec 7 (KNOWN-FAULTS 15): the view keeps every party seen; those its report's list left out are in rf.cut and drawn as cut below
+    const cutIds = new Set(rf.cut || []);
     for (const vp of rf.view.seen || []) {
-      if (shown.has(vp.id)) continue;
+      if (shown.has(vp.id) || cutIds.has(vp.id)) continue;
       const row = S.idx.parties.get(vp.id);
       if (row && row.in_settlement) continue;
       add(fromView(vp)); shown.add(vp.id);
