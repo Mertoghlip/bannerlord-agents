@@ -1685,7 +1685,7 @@ namespace BannerlordAgents
                     if (At(p, o.Place) || !Supply.SellsFood(p, o.Place))
                     {
                         int bought = At(p, o.Place) ? Supply.BuyOwn(p, o.Place) : 0;
-                        FoodTripDone(o, bought, bought > 0 ? "bought " + bought + " food at " + Names.Settlement(o.Place) : At(p, o.Place) ? "could buy no food at " + Names.Settlement(o.Place) : Names.Settlement(o.Place) + " no longer sells food", now);
+                        FoodTripDone(o, bought, bought > 0 ? "bought " + bought + " food at " + Names.Settlement(o.Place) : At(p, o.Place) ? "bought no food at " + Names.Settlement(o.Place) : Names.Settlement(o.Place) + " no longer sells food", now);
                         changed = true;
                         continue;
                     }

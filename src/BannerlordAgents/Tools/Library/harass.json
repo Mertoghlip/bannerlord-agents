@@ -52,7 +52,7 @@
           "poke": "Strength {threat_near(me, pace * hs)} could reach {me} near {at} within {round(hs)} hours, against your side's {side_strength(me)}, and no castle or town he could reach first would hold with him inside: he falls back toward {haven} and stays outside." },
         { "if": "gath > 0 and now >= gath + withdraw_hours and withdraw_at > 0 and could_reach(at, reach_hours) >= (mates_strength(at, radius * 2) + pick(within(at, radius * 2), 0, strength)) * withdraw_at", "go": "withdraw", "set": { "home": "pick(count(places) > 0, first(places), nearest_fort())" },
           "poke": "Enemy strength {round(could_reach(at, reach_hours))} could reach {at} within {reach_hours} hours, against {round((mates_strength(at, radius * 2) + pick(within(at, radius * 2), 0, strength)))} of {me}'s harassing group there: he goes back to his post at {home}." },
-        { "if": "gath == 0 and withdraw_at > 0 and could_reach(at, reach_hours) >= (mates_strength(at, radius * 2) + pick(within(at, radius * 2), 0, strength)) * withdraw_at", "go": "round", "set": { "gath": "now" } },
+        { "if": "gath == 0 and (told > 0 or within(at, radius)) and withdraw_at > 0 and could_reach(at, reach_hours) >= (mates_strength(at, radius * 2) + pick(within(at, radius * 2), 0, strength)) * withdraw_at", "go": "round", "set": { "gath": "now" } },
         { "if": "gath > 0 and not (withdraw_at > 0 and could_reach(at, reach_hours) >= (mates_strength(at, radius * 2) + pick(within(at, radius * 2), 0, strength)) * withdraw_at)", "go": "round", "set": { "gath": "0" } },
         { "if": "min_ranks > 0 and ranks < min_ranks and now >= refit_after and can_recruit and (nearest_town_of_realm() != none or nearest_fort() != none)", "go": "refit",
           "set": { "town": "pick(nearest_town_of_realm() != none, nearest_town_of_realm(), nearest_fort())" },
@@ -119,7 +119,7 @@
       "when": [
         { "if": "ours(at)", "go": "done", "poke": "{at} has fallen to your realm, so {me}'s harassing of it is done." },
         { "if": "not hostile(at)", "go": "done", "poke": "{at} is no longer an enemy holding, so {me} stops harassing it." },
-        { "if": "hours_in_state >= withdraw_hours and withdraw_at > 0 and could_reach(at, reach_hours) >= (mates_strength(at, radius * 2) + pick(within(at, radius * 2), 0, strength)) * withdraw_at", "go": "withdraw", "set": { "home": "pick(count(places) > 0, first(places), nearest_fort())" },
+        { "if": "told > 0 and hours_in_state >= withdraw_hours and withdraw_at > 0 and could_reach(at, reach_hours) >= (mates_strength(at, radius * 2) + pick(within(at, radius * 2), 0, strength)) * withdraw_at", "go": "withdraw", "set": { "home": "pick(count(places) > 0, first(places), nearest_fort())" },
           "poke": "Enemy strength {round(could_reach(at, reach_hours))} could reach {at} within {reach_hours} hours, against {round((mates_strength(at, radius * 2) + pick(within(at, radius * 2), 0, strength)))} of {me}'s harassing group there: he goes back to his post at {home}." },
         { "if": "hours_in_state >= 3 and threat_near(me, pace * hs) < side_strength(me) * shelter_at * 0.8", "go": "back",
           "poke": "{me} comes out of {haven}: the danger near him has passed. Back to harassing {at}." },
@@ -130,7 +130,7 @@
       "when": [
         { "if": "ours(at)", "go": "done", "poke": "{at} has fallen to your realm, so {me}'s harassing of it is done." },
         { "if": "not hostile(at)", "go": "done", "poke": "{at} is no longer an enemy holding, so {me} stops harassing it." },
-        { "if": "hours_in_state >= withdraw_hours and withdraw_at > 0 and could_reach(at, reach_hours) >= (mates_strength(at, radius * 2) + pick(within(at, radius * 2), 0, strength)) * withdraw_at", "go": "withdraw", "set": { "home": "pick(count(places) > 0, first(places), nearest_fort())" },
+        { "if": "told > 0 and hours_in_state >= withdraw_hours and withdraw_at > 0 and could_reach(at, reach_hours) >= (mates_strength(at, radius * 2) + pick(within(at, radius * 2), 0, strength)) * withdraw_at", "go": "withdraw", "set": { "home": "pick(count(places) > 0, first(places), nearest_fort())" },
           "poke": "Enemy strength {round(could_reach(at, reach_hours))} could reach {at} within {reach_hours} hours, against {round((mates_strength(at, radius * 2) + pick(within(at, radius * 2), 0, strength)))} of {me}'s harassing group there: he goes back to his post at {home}." },
         { "if": "hours_in_state >= 3 and threat_near(me, pace * hs) < side_strength(me) * shelter_at * 0.8", "go": "back",
           "poke": "{me} turns back toward {at}: the danger near him has passed." },

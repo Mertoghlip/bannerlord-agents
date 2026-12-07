@@ -526,6 +526,59 @@ namespace BannerlordAgents
         }
 
         /// <summary>
+        /// The hours of the whole rounds the game fought in a battle between two of its hours (Dec 7, KNOWN-FAULTS 13): it fights a round every half hour of map time
+        /// from the battle's start, every hour in a storm (MapEvent: the first round 30 or 60 minutes after it begins, DefaultCombatSimulationModel.GetSimulationTickInterval),
+        /// so the rounds between two hours are those whose time falls after the first and by the second. The measure ran the rules over the hours between two hourly
+        /// copies as they stood, and the copies come 0.97 to 1.04 hours apart: an hour of 1.02 counted three rounds where the game had fought two, so the rules' expected
+        /// losses came out about a fifth too high, the measured blows a fifth too weak, and every battle under way was forecast to last longer than it did (doctrine run
+        /// 20261205-2232-C2: fights with no one joining ended at a median 0.63 of the measured forecast).
+        /// </summary>
+        internal static double RoundsBetween(double start, double from, double to, string kind)
+        {
+            double per = kind == "siege" ? 1 : 2;
+            double n = Math.Floor((to - start) * per + 1e-6) - Math.Floor((from - start) * per + 1e-6);
+            return n > 0 ? n / per : 0;
+        }
+
+        /// <summary>
+        /// How much sooner than a full round from now the game fights its next round of a battle under way (Dec 7, KNOWN-FAULTS 13): its rounds fall every half hour (a
+        /// storm's every hour) from the battle's start, so the next is due part of a round from now, while a run ahead starts its first a full round later; a battle run
+        /// ahead from an hour copied mid-round ended that much later than the game's. 0 for no battle.
+        /// </summary>
+        internal static double NextRoundLag(BattleRow b, double now)
+        {
+            if (b == null || double.IsNaN(b.StartHours) || now < b.StartHours) return 0;
+            double per = b.Kind == "siege" ? 1 : 2, x = (now - b.StartHours) * per;
+            return (x - Math.Floor(x + 1e-6)) / per;
+        }
+
+        /// <summary>
+        /// The morale a realm takes for a battle side whose morale it cannot see (Dec 7, KNOWN-FAULTS 13), by its parties' kinds, weighted by their men: a lord's party at
+        /// the headline (GameBattle.UnseenMorale[1], 100: lords' parties start their battles at 100 in the records), a band of bandits at 43, any other party with no lord
+        /// (a caravan, villagers) at 50; a side led by a holding, or with no parties known, at the headline. The frames of doctrine run 20261205-2232-C2's field battles:
+        /// lords' parties at 100 (quartiles 100 to 100), bandits at a median 42.6 (39.8 to 46.0), caravans and villagers at 49. Taking bandits at 100 made the rules' blows
+        /// on them land a quarter softer than the game's and put off their rout by 19 lost rounds.
+        /// </summary>
+        internal static float UnseenMoraleOf(BattleSideRow r)
+        {
+            float head = GameBattle.UnseenMorale[1];
+            if (r == null || r.SettlementLed || r.Forces == null || r.Forces.Count == 0) return head;
+            double men = 0, sum = 0;
+            foreach (ForceRow f in r.Forces)
+            {
+                float[] t = f?.T;
+                if (t == null || t.Length <= ForceTraits.Bandit) continue;
+                double n = Math.Max(0, t[ForceTraits.Men]);
+                sum += n * (t[ForceTraits.Bandit] > 0 ? BanditMorale : t[ForceTraits.Led] > 0 ? head : UnledMorale);
+                men += n;
+            }
+            return men > 0 ? (float)(sum / men) : head;
+        }
+
+        /// <summary>The morale taken for a band of bandits, and for any other party with no lord, whose morale the realm cannot see (UnseenMoraleOf).</summary>
+        public const float BanditMorale = 43f, UnledMorale = 50f;
+
+        /// <summary>
         /// A battle under way run ahead at the rates measured in it (0.7.4, after Hollin Gate: by the rules' expectation the
         /// orcs would lose 16 men an hour and break in 3.4 days; over the first 22 hours they lost about 7 an hour, kept their
         /// morale and wore the defenders from 197 down to 65). Each side's blows are scaled by what it actually knocked down against what
@@ -563,7 +616,8 @@ namespace BannerlordAgents
                 // out, since its losses came from a side bigger than the one run; so is every hour of another kind than the battle's now (a storm's hours once a relief
                 // has turned it into a battle outside the walls), and an hour across which the kind changed
                 if (m0.Kind != b.Kind || m1.Kind != m0.Kind || Joined(m0.A, m1.A) || Joined(m0.D, m1.D)) { dropped++; continue; }
-                BattleOutcome step = GameBattle.Run(m0.Kind, b.Town, b.SettlementAdvantage, SideOf(m0.A, mA, false, seer), SideOf(m0.D, mD, m0.D.SettlementLed, seer), null, dt);
+                double fought = RoundsBetween(b.StartHours, m0.Hours, m1.Hours, m0.Kind);
+                BattleOutcome step = GameBattle.Run(m0.Kind, b.Town, b.SettlementAdvantage, SideOf(m0.A, mA, false, seer), SideOf(m0.D, mD, m0.D.SettlementLed, seer), null, fought);
                 hexpA += m0.A.Healthy - step.AttackersLeft;
                 hexpD += m0.D.Healthy - step.DefendersLeft;
                 hobsA += Math.Max(0, m1.A.Casualties - m0.A.Casualties);
@@ -578,7 +632,7 @@ namespace BannerlordAgents
                 if (storm) { ha.HitOutside = 1; hd.HitOutside = 1; }
                 BattleOutcome ho = GameBattle.Run(b.Kind, b.Town, b.SettlementAdvantage, ha, hd, Joiners(joiners, now), horizon, mass);
                 var hc = new BattleClock { Now = now, Storm = b.Kind == "siege", Measured = true, MeasuredHours = over, HitAttackers = ha.Hit, HitDefenders = hd.Hit };
-                Fill(hc, ho, now);
+                Fill(hc, ho, now, b);
                 return hc;
             }
             // module 0.27.0: no measure from the start for a battle that may have been a storm until a relief or a sally came (it would judge storm hours by the
@@ -589,7 +643,7 @@ namespace BannerlordAgents
             BattleSide a0 = SideOf(b.Attackers, mA, false, seer), d0 = SideOf(b.Defenders, mD, b.Defenders.SettlementLed, seer);
             a0.Men = b.Attackers.StartHealthy;
             d0.Men = b.Defenders.StartHealthy;
-            BattleOutcome past = GameBattle.Run(b.Kind, b.Town, b.SettlementAdvantage, a0, d0, null, ran);
+            BattleOutcome past = GameBattle.Run(b.Kind, b.Town, b.SettlementAdvantage, a0, d0, null, RoundsBetween(b.StartHours, b.StartHours, now, b.Kind));
             double expA = b.Attackers.StartHealthy - past.AttackersLeft, expD = b.Defenders.StartHealthy - past.DefendersLeft;
             double obsA = b.Attackers.Casualties, obsD = b.Defenders.Casualties;
             if (expA < 2 || expD < 2 || obsA + obsD < 5) return null;
@@ -599,7 +653,7 @@ namespace BannerlordAgents
             if (storm) { a.HitOutside = 1; d.HitOutside = 1; }
             BattleOutcome o = GameBattle.Run(b.Kind, b.Town, b.SettlementAdvantage, a, d, Joiners(joiners, now), horizon, mass);
             var c = new BattleClock { Now = now, Storm = b.Kind == "siege", Measured = true, MeasuredHours = ran, HitAttackers = a.Hit, HitDefenders = d.Hit };
-            Fill(c, o, now);
+            Fill(c, o, now, b);
             return c;
         }
 
@@ -613,7 +667,7 @@ namespace BannerlordAgents
             var c = new BattleClock { Now = now, Storm = b.Kind == "siege" };
             BattleOutcome o = GameBattle.Run(b.Kind, b.Town, b.SettlementAdvantage, SideOf(b.Attackers, attackerMorale, false, seer), SideOf(b.Defenders, defenderMorale, b.Defenders.SettlementLed, seer),
                                              Joiners(joiners, now), horizon, mass);
-            Fill(c, o, now);
+            Fill(c, o, now, b);
             return c;
         }
 
@@ -624,7 +678,7 @@ namespace BannerlordAgents
             BattleOutcome[] runs = GameBattle.ByUnseenMorale(b.Kind, b.Town, b.SettlementAdvantage, SideOf(b.Attackers, null, false, seer), SideOf(b.Defenders, null, b.Defenders.SettlementLed, seer),
                                                               attackersUnseen, Joiners(joiners, now), horizon, attackersUnseen ? Massing.Attackers : Massing.Defenders);
             var c = new BattleClock { Now = now, Storm = b.Kind == "siege" };
-            Fill(c, runs[1], now);
+            Fill(c, runs[1], now, b);
             hours = GameBattle.HoursRange(runs);
             return c;
         }
@@ -687,9 +741,10 @@ namespace BannerlordAgents
         private static List<BattleJoiner> Joiners(IEnumerable<Tuple<bool, int, double>> joiners, double now) =>
             (joiners ?? Enumerable.Empty<Tuple<bool, int, double>>()).Select(j => new BattleJoiner { Attackers = j.Item1, Men = j.Item2, At = Math.Max(0, j.Item3 - now) }).ToList();
 
-        private static void Fill(BattleClock c, BattleOutcome o, double now)
+        private static void Fill(BattleClock c, BattleOutcome o, double now, BattleRow b = null)
         {
-            c.EndsAt = double.IsNaN(o.Hours) ? double.NaN : now + o.Hours;
+            // Dec 7 (KNOWN-FAULTS 13): the run's first round comes a full round after now, the game's next one when its half hour from the battle's start is due (NextRoundLag)
+            c.EndsAt = double.IsNaN(o.Hours) ? double.NaN : now + Math.Max(0, o.Hours - NextRoundLag(b, now));
             c.Winner = o.Winner;
             c.How = o.How;
             c.AttackerLossPerHour = o.AttackerLossPerHour;

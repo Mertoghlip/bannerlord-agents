@@ -599,8 +599,14 @@ namespace BannerlordAgents.Tools
         public static double ReliefSpare(double hoursLeft) => Math.Max(1, 0.2 * hoursLeft);
 
         /// <summary>
+        /// The general safety rule's come-out (Dec 7, KNOWN-FAULTS 41, as the guard order's own: defend.json's shelter comes out after 6 hours under 0.6 of its bar): a
+        /// sheltering lord comes out once the danger near him is under this share of his caution bar and he went aside at least this many hours ago (Runner.Safety).
+        /// </summary>
+        public const double ComeOutShare = 0.6, ComeOutHours = 6;
+
+        /// <summary>
         /// The relief rule's winning margin (0.13.17): the lords in a fight win alone at this many times the enemy with every enemy who could
-        /// join it, and lords sent from orders other than defend, patrol, hold, recruiting and rest bring our side up to it, nearest first. On
+        /// join it, and lords sent from orders other than defend, patrol, hold and recruiting bring our side up to it, nearest first (rest and garrison never ride, Dec 7). On
         /// Winter 4-5 (Nov 1) Dol Guldur's Dramthak, about 7,000 strong and gathering for Sirannon, rode 17 hours to relieve Vugra (2,731)
         /// against Kisha (about 450).
         /// </summary>
@@ -719,21 +725,27 @@ namespace BannerlordAgents.Tools
             sb.AppendLine();
             sb.AppendLine("Every move and tool also takes caution (default " + ToolDef.Num(Caution.Default) + "), danger_radius (default " + ToolDef.Num(DangerRadius.Default)
                           + ") and danger_hours (default " + ToolDef.Num(DangerHours.Default) + "): " + Caution.About + "; how close counts: " + DangerHours.About + ". Lords holding your orders do not flee by themselves, so keep caution on unless you mean them to stand.");
+            sb.AppendLine("A lord who took shelter or fell back by his caution comes out no sooner than " + ToolDef.Num(ComeOutHours) + " hours after he went, once the danger near him is under "
+                          + ToolDef.Num(ComeOutShare * 10) + " tenths of his caution bar; while he is still outside walls, only once that danger also could not reach where his order sends him next by the time he could.");
             sb.AppendLine("Food: a lord holding your orders who runs low, once his food would last less than the trip and a day and a half, rides to the market he reaches soonest by road that has food for sale "
                           + "(a town not under siege, or a village not raided, of a realm not at war with yours; never one he has no way to), buys there at its gate as the game's lords buy food, keeping half his gold, "
-                          + "and then takes up his order again. A trip that gets no closer for " + ToolDef.Num(FoodGiveUpHours) + " hours, or a market where he could buy nothing, is given up, and that market is left out for three days.");
+                          + "and then takes up his order again. The game also buys food for a lord by itself when he enters or stands at a village or town, so a trip counts by his food before and after, whoever bought it. "
+                          + "A trip that gets no closer for " + ToolDef.Num(FoodGiveUpHours) + " hours, or that ends at a market without his food having risen, is given up, and that market is left out for three days.");
             sb.AppendLine("And join_hours (default " + ToolDef.Num(JoinHours.Default) + "): " + JoinHours.About + ".");
             sb.AppendLine("And garrison_floor (default " + ToolDef.Num(GarrisonFloor.Default) + "): " + GarrisonFloor.About + ".");
             sb.AppendLine("Every lord holding your orders, out of an army or leading one, also rides with all haste to relieve a lord of yours or an ally's fighting in the field (or at a siege camp, or over a raid), "
                           + "when he can get there with time to spare (a fifth of the fight's hours left, at least an hour) before it ends by the game's battle rules (at most " + ToolDef.Num(MaxReliefHours) + " hours ahead), "
                           + "the fight run ahead with the enemies who could join it coming in, and your side there, with every lord of yours who can get there in time, "
                           + "outweighs the enemies in the fight and every enemy lord and army in view who could join it by then (and every band of bandits of the same kind, when it is bandits fighting). "
-                          + "Lords on defend, patrol, hold, recruit or rest, or on one of your own recruiting tools, ride to such a fight however it goes, nearest first, but only until your side there is "
+                          + "Lords on defend, patrol, hold or recruit, or on one of your own recruiting tools, ride to such a fight however it goes, nearest first, but only until your side there is "
                           + ToolDef.Num(ReliefEnough) + " times the enemy with those who could join (a bigger win costs fewer men), and never to a fight against bandits alone that your lords there would win anyway. "
-                          + "A lord on any other order rides only when your lords in the fight would not win alone (under " + ToolDef.Num(ReliefWinBar) + " times the enemy with those who could join), "
+                          + "A lord on any other order rides only when your lords in the fight are under " + ToolDef.Num(ReliefWinBar) + " times the enemy with those who could join, "
                           + "and only as many of them as it takes, nearest first, to bring your side there to " + ToolDef.Num(ReliefWinBar) + " times the enemy. "
+                          + "No new rider goes when the fight, run ahead with each of the riders and each enemy who could join coming in at the hour he could get there, would be lost, or would be over before he gets there; "
+                          + "and a lord sheltering from a danger rides only once that danger, weighed as when he may come out of shelter, is under his caution bar. "
                           + "He strikes the enemy side's leader, and keeps riding until the fight is over or he can no longer get there before it ends; then his order resumes. "
-                          + "An army goes whole. Lords marching in another's army, camped in a siege, inside a besieged castle or town, waiting to strike an enemy their order names, or on their way to buy food do not ride. "
+                          + "An army goes whole. Lords marching in another's army, camped in a siege, inside a besieged castle or town, waiting to strike an enemy their order names, or on their way to buy food do not ride, "
+                          + "nor do lords on rest or garrison, or a lord with fewer healthy men than half his party's size limit (an army's leader goes by his army). "
                           + "A lord on reserve rides to no other fight: only to the fights of the lord he backs, by his own order, whatever the odds, and he counts on your side there.");
             return sb.ToString();
         }

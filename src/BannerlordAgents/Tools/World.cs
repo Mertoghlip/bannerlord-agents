@@ -1732,10 +1732,23 @@ namespace BannerlordAgents.Tools
             double end = Math.Max(0, startIn) + res.Hours;
             var relief = new List<Common.BattleJoiner>();
             var counted = new HashSet<string>(StringComparer.Ordinal);
+            // Dec 7 (KNOWN-FAULTS 3; Imnagath, day 40: six lords worth 2,156 could reach the camp within the 92-hour storm, the gate only after it): each reliever by the
+            // sooner of his march to the walls and to the nearest lord of the camp, as the lift rule times him (ReliefComing, module 0.28.1)
+            List<PartyRow> camp = CampLords(place);
+            bool Reach(Common.ClockParty sp, float fromX, float fromY, out double at, out Common.MarchTime m)
+            {
+                bool walls = ReachFar(sp, px, py, end, out at, out m);
+                if (camp.Count == 0) return walls;
+                PartyRow near = camp.OrderBy(c => (c.X - fromX) * (c.X - fromX) + (c.Y - fromY) * (c.Y - fromY)).First();
+                if (!ReachFar(sp, near.X, near.Y, end, out double atCamp, out Common.MarchTime toCamp) || (walls && atCamp >= at)) return walls;
+                at = atCamp;
+                m = toCamp;
+                return true;
+            }
             foreach (PartyRow e in _enemies)
             {
                 if (e.InSettlement == place || !counted.Add(e.Id)) continue;
-                if (!ReachFar(SeenOf(e), px, py, end, out double at, out Common.MarchTime m)) continue;
+                if (!Reach(SeenOf(e), e.X, e.Y, out double at, out Common.MarchTime m)) continue;
                 int men = Math.Max(1, MenOf(e));
                 relief.Add(new Common.BattleJoiner { Attackers = false, Men = men, At = Math.Max(0, at - startIn), Power = (float)(StrengthOf(e) / men), Spread = SpreadOf(e), Forces = Forecast.Seen(S, Realm, e) });
                 res.ReliefStrength += StrengthOf(e);
@@ -1747,7 +1760,7 @@ namespace BannerlordAgents.Tools
                 if (v.Relation != "enemy" || v.Kind != "lord" || counted.Contains(kv.Key) || InView(kv.Key) || Gone(kv.Key)) continue;
                 PartyRow now = Party(kv.Key);
                 if (now != null && now.Attached) continue;
-                if (!ReachFar(SeenOf(v, TrustLastPace), px, py, end, out double at, out Common.MarchTime m)) continue;
+                if (!Reach(SeenOf(v, TrustLastPace), v.X, v.Y, out double at, out Common.MarchTime m)) continue;
                 counted.Add(kv.Key);
                 int men = Math.Max(1, v.ArmyMen > 0 ? v.ArmyMen : v.Men);
                 relief.Add(new Common.BattleJoiner { Attackers = false, Men = men, At = Math.Max(0, at - startIn), Power = v.Strength / men, Spread = v.Spread, Forces = v.Traits });

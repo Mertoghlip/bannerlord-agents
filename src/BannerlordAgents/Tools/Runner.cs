@@ -114,6 +114,8 @@ namespace BannerlordAgents.Tools
         /// <summary>0.25.0 (item 1): a food trip's best distance to its market and when it was last closer; the food the game's side bought at the gate (-1: not yet).</summary>
         public double SupplyBest = double.NaN, SupplyBestAt = double.NaN;
         public int FoodBought = -1;
+        /// <summary>Dec 7 (KNOWN-FAULTS 44): the lord's food when the trip began (items carried and days; -1 not known), to judge the trip by his food, whoever bought it.</summary>
+        public int FoodStartItems = -1, FoodStartDays = -1;
         /// <summary>0.25.0 (item 1): since when he has had no food, his men then, and whether his starving was told.</summary>
         public double HungrySince = double.NaN;
         public int HungryMen;
@@ -377,7 +379,8 @@ namespace BannerlordAgents.Tools
                 ["relief_of"] = t.ReliefOf, ["relief_target"] = t.ReliefTarget,
                 ["steps"] = t.Steps, ["last_step"] = t.LastStep, ["still_x"] = t.StillX, ["still_y"] = t.StillY, ["still_since"] = Num(t.StillSince), ["stall_told"] = Num(t.StallTold),
                 ["call_back_day"] = t.CallBackDay, ["day_call_backs"] = t.DayCallBacks, ["slow_hours"] = t.SlowHours, ["held"] = new JArray(t.Held),
-                ["idle_at"] = t.IdleAt, ["idle_since"] = Num(t.IdleSince)
+                ["idle_at"] = t.IdleAt, ["idle_since"] = Num(t.IdleSince),
+                ["food_start_items"] = t.FoodStartItems, ["food_start_days"] = t.FoodStartDays
             };
         }
 
@@ -434,7 +437,8 @@ namespace BannerlordAgents.Tools
                 AsideSince = Dbl(j["aside_since"]), Steps = (int?)j["steps"] ?? 0, LastStep = (string)j["last_step"],
                 StillX = (float?)j["still_x"] ?? 0, StillY = (float?)j["still_y"] ?? 0, StillSince = Dbl(j["still_since"]), StallTold = Dbl(j["stall_told"]),
                 CallBackDay = (long?)j["call_back_day"] ?? long.MinValue, DayCallBacks = (int?)j["day_call_backs"] ?? 0, SlowHours = (int?)j["slow_hours"] ?? 0,
-                IdleAt = (string)j["idle_at"], IdleSince = Dbl(j["idle_since"])
+                IdleAt = (string)j["idle_at"], IdleSince = Dbl(j["idle_since"]),
+                FoodStartItems = (int?)j["food_start_items"] ?? -1, FoodStartDays = (int?)j["food_start_days"] ?? -1
             };
             foreach (SettingDef s in def.Settings.Values)
                 t.Settings[s.Name] = j["settings"]?[s.Name] is JValue v && v.Type != JTokenType.Null ? (double)v : o.Settings.TryGetValue(s.Name, out double g) ? g : s.Default;
@@ -1462,6 +1466,12 @@ namespace BannerlordAgents.Tools
             public int Free, Busy;
             /// <summary>Would the lords in it on our side not win alone: under Library.ReliefWinBar times the enemy with its joiners (0.13.17)?</summary>
             public bool Needed;
+            /// <summary>Dec 7 (KNOWN-FAULTS 38): run ahead with the riders and the enemy's joiners each coming in as he arrives, the fight is lost, so no new rider was sent.</summary>
+            public bool Unwinnable;
+            /// <summary>Dec 7 (KNOWN-FAULTS 13): the hours left run ahead that way, with the riders (NaN: not run, or no rider; then EndsIn), at most Library.MaxReliefHours.</summary>
+            public double EndsWith = double.NaN;
+            /// <summary>What the riders are told the fight should last: with them when it was run so, else by the clock alone.</summary>
+            public double Lasts => double.IsNaN(EndsWith) ? EndsIn : EndsWith;
             public bool Outweighs => Ours > Theirs;
         }
 
@@ -1531,6 +1541,8 @@ namespace BannerlordAgents.Tools
                     double hours = w.HoursTo(r, b.X, b.Y);
                     // 0.25.0 (item 24): a rider already sent keeps going while he can still get there before it ends; a new one needs time to spare
                     if (hours > endsIn - (x.ReliefOf == b.Key ? 0 : Library.ReliefSpare(endsIn))) continue;
+                    // Dec 7 (KNOWN-FAULTS 38): a sheltering lord is not sent while the danger he sheltered from is still over his caution bar
+                    if (x.Shelter != null && x.ReliefOf != b.Key && StillSheltered(x, r, w, b)) continue;
                     can.Add(Tuple.Create(x, r, hours));
                 }
                 // who is sent (0.13.17, Nov 1; 0.25.0, item 24): none while our side there, with every one of them, would not outweigh the enemy. Riders already sent
@@ -1547,6 +1559,7 @@ namespace BannerlordAgents.Tools
                     p.Ours += World.StrengthOf(c.Item2);
                     if (FreeToRide(c.Item1)) p.Free++; else p.Busy++;
                 }
+                var sent = new List<Tuple<ToolInstance, PartyRow, double>>();
                 if (p.Ours + can.Where(c => c.Item1.ReliefOf != b.Key).Sum(c => World.StrengthOf(c.Item2)) > p.Theirs)
                 {
                     if (!bandits)
@@ -1556,6 +1569,7 @@ namespace BannerlordAgents.Tools
                             p.Riders[c.Item1.Id] = c.Item3;
                             p.Ours += World.StrengthOf(c.Item2);
                             p.Free++;
+                            sent.Add(c);
                         }
                     // to tip a fight the lords in it would not win alone, any lord who can ride may go, nearest first, a free one too (bandits or not)
                     foreach (Tuple<ToolInstance, PartyRow, double> c in can.Where(c => c.Item1.ReliefOf != b.Key && !p.Riders.ContainsKey(c.Item1.Id)).OrderBy(c => c.Item3))
@@ -1564,6 +1578,32 @@ namespace BannerlordAgents.Tools
                         p.Riders[c.Item1.Id] = c.Item3;
                         p.Ours += World.StrengthOf(c.Item2);
                         if (FreeToRide(c.Item1)) p.Free++; else p.Busy++;
+                        sent.Add(c);
+                    }
+                }
+                // Dec 7 (KNOWN-FAULTS 38; doctrine run day 43: Legolas rode out of Lasgalor, 2 hours from the fight, on a side of 27,102 that 37 riders made over 0 to 10
+                // hours, and Lorgath's host, there before most of them, took him): the sum counts every rider who arrives before the end, whenever he arrives; so the fight
+                // is also run ahead with each rider and each enemy joiner coming in at the hour he could arrive, and no new rider goes to one his side would lose that way
+                if (p.Riders.Count > 0)
+                {
+                    Forecast.BattleClock run = RidersRun(b, w, att, joiners, can.Where(c => p.Riders.ContainsKey(c.Item1.Id)).ToList());
+                    void Drop(Tuple<ToolInstance, PartyRow, double> c)
+                    {
+                        p.Riders.Remove(c.Item1.Id);
+                        p.Ours -= World.StrengthOf(c.Item2);
+                        if (FreeToRide(c.Item1)) p.Free--; else p.Busy--;
+                    }
+                    if (run.Winner != null && (run.Winner == "attackers") != att)
+                    {
+                        foreach (Tuple<ToolInstance, PartyRow, double> c in sent) Drop(c);
+                        p.Unwinnable = true;
+                    }
+                    else
+                    {
+                        // Dec 7 (KNOWN-FAULTS 13; a third of all relief rides reached a fight already over, most of them won by the lords there and the riders before them):
+                        // the fight is told as it should go with the riders coming in, and a new rider who would come only after it is over that way is not sent
+                        p.EndsWith = double.IsNaN(run.EndsAt) ? Library.MaxReliefHours : Math.Max(0, Math.Min(Library.MaxReliefHours, run.EndsAt - w.Hours));
+                        foreach (Tuple<ToolInstance, PartyRow, double> c in sent) if (c.Item3 > p.EndsWith + 1e-6) Drop(c);
                     }
                 }
                 _reliefPlans.Add(p);
@@ -1585,13 +1625,47 @@ namespace BannerlordAgents.Tools
             if (joiners != null || !w.BattleEnds.TryGetValue((b, own), out ends))
             {
                 System.Threading.Interlocked.Increment(ref _clockRuns);
+                // Dec 7 (KNOWN-FAULTS 13): by the rules, the realm's own side at the morale it sees, the other at the morale taken for its kind (Forecast.UnseenMoraleOf)
                 Forecast.BattleClock c = Forecast.Measured(b, w.Hours, own, joiners, double.NaN, w.Seer())
-                                         ?? Forecast.Battle(b, w.Hours, joiners, Common.GameBattle.UnseenMorale[1], Common.GameBattle.UnseenMorale[1], double.NaN,
+                                         ?? Forecast.Battle(b, w.Hours, joiners, own == true ? (float?)null : Forecast.UnseenMoraleOf(b.Attackers), own == false ? (float?)null : Forecast.UnseenMoraleOf(b.Defenders), double.NaN,
                                                             own == true ? Common.Massing.Defenders : own == false ? Common.Massing.Attackers : Common.Massing.None, w.Seer());
                 ends = c.EndsAt;
                 if (joiners == null) w.BattleEnds[(b, own)] = ends;
             }
             return double.IsNaN(ends) ? cap : Math.Min(cap, ends - w.Hours);
+        }
+
+        /// <summary>
+        /// The fight run ahead with these riders (Dec 7, KNOWN-FAULTS 38 and 13), by the relief rule's clock with every rider of ours and every enemy joiner coming in at
+        /// the hour each could arrive (the enemy's the worse of two ways, as the clock takes them): who wins (none when it would not end within the clock's five days),
+        /// and when it ends.
+        /// </summary>
+        private static Forecast.BattleClock RidersRun(BattleRow b, World w, bool ownAttackers, List<PartyRow> joiners, List<Tuple<ToolInstance, PartyRow, double>> riders)
+        {
+            var come = new List<Tuple<bool, int, double>>();
+            foreach (PartyRow e in joiners) come.Add(Tuple.Create(!ownAttackers, World.MenOf(e), w.Hours + w.HoursTo(e, b.X, b.Y)));
+            foreach (Tuple<ToolInstance, PartyRow, double> r in riders) come.Add(Tuple.Create(ownAttackers, World.MenOf(r.Item2), w.Hours + r.Item3));
+            Forecast.BattleClock c = Forecast.Measured(b, w.Hours, ownAttackers, come, double.NaN, w.Seer())
+                                     ?? Forecast.Battle(b, w.Hours, come, ownAttackers ? (float?)null : Forecast.UnseenMoraleOf(b.Attackers), ownAttackers ? Forecast.UnseenMoraleOf(b.Defenders) : (float?)null, double.NaN,
+                                                        ownAttackers ? Common.Massing.Defenders : Common.Massing.Attackers, w.Seer());
+            return c;
+        }
+
+        /// <summary>
+        /// Is a sheltering lord's danger still over his caution bar (Dec 7, KNOWN-FAULTS 38), weighed as the safety rule weighs whether he may come out: everything that
+        /// could reach him within one and a half times the range he went in at, against his side where he is; the parties of the fight he would ride to are left out,
+        /// since the relief plan weighs them. Doctrine run day 43: Legolas was sheltering in Lasgalor from Lorgath and 5 more (22,322 against his 554) when he was sent.
+        /// </summary>
+        private static bool StillSheltered(ToolInstance t, PartyRow me, World w, BattleRow b)
+        {
+            double caution = t.Def.Safety && t.Settings.TryGetValue("caution", out double c) ? c : 0;
+            if (caution <= 0) return false;
+            double reach = DangerHours(t, me, w, out double floor);
+            double keptReach = double.IsNaN(t.ShelterReach) ? reach : t.ShelterReach, keptFloor = double.IsNaN(t.ShelterFloor) ? floor : t.ShelterFloor;
+            double mine = w.SideStrength(me, me.X, me.Y, JoinHoursOf(t), me.Besieging ?? CampOf(t), Objectives(t));
+            bool InTheFight(PartyRow e) => World.SideIn(b, e.Id) != null || World.SideIn(b, w.Lead(e)?.Id) != null;
+            double danger = w.DangerWithin(me.Id, keptReach * 1.5, keptFloor * 1.5, JoinHoursOf(t), InTheFight).Sum(World.StrengthOf);
+            return danger > 0 && danger >= caution * Math.Max(1, mine);
         }
 
         private static long _clockRuns;
@@ -1659,15 +1733,32 @@ namespace BannerlordAgents.Tools
         /// <summary>
         /// Is a held lord free to ride to any fight his side can win, however it goes (0.13.17, Nov 1: lords that have a
         /// defend/patrol/recruit order (so lords that are basically not doing anything important) still go to relieve another lord regardless
-        /// of how the battle is going, since a crushing victory reduces losses compared to a close victory)? An order to defend, patrol, hold,
-        /// recruit or rest, or a realm's own recruiting tool (one with "recruit" in its name: recruit_round, home_recruit, safe_recruit). Any
-        /// other order rides only when the lords in the fight would not win alone (ReliefPlans).
+        /// of how the battle is going, since a crushing victory reduces losses compared to a close victory)? An order to defend, patrol, hold
+        /// or recruit, or a realm's own recruiting tool (one with "recruit" in its name: recruit_round, home_recruit, safe_recruit). Any
+        /// other order rides only when the lords in the fight are under Library.ReliefWinBar times the enemy (ReliefPlans).
+        /// Dec 7 (KNOWN-FAULTS 7): rest is off the list; a resting lord never rides (StaysPut).
         /// </summary>
         internal static bool FreeToRide(ToolInstance t)
         {
             string tool = (t?.Order?.Tool ?? "").Trim().ToLowerInvariant();
-            return tool == "defend" || tool == "patrol" || tool == "hold" || tool == "rest" || tool.Contains("recruit");
+            return tool == "defend" || tool == "patrol" || tool == "hold" || tool.Contains("recruit");
         }
+
+        /// <summary>
+        /// Dec 7 (KNOWN-FAULTS 7; run 20261205-1200-C2: 41 rides by resting lords, 40 under half their ranks, Amarië pulled out of Mount Gram with 92 of 647 men to a
+        /// fight his side "should win alone"; facts run 20261206-0712-C2: garrison lords rode out 56 times, 49 from inside): orders whose text keeps the lord where he
+        /// is (rest stays until healed and full, garrison goes inside and stays) never ride to a fight, and no lord under half his ranks rides (his healthy men under
+        /// half his party's size limit: wounded or weak); an army's leader is judged by his army, which rides whole.
+        /// </summary>
+        internal static bool StaysPut(ToolInstance t, PartyRow me)
+        {
+            string tool = (t?.Order?.Tool ?? "").Trim().ToLowerInvariant();
+            if (tool == "rest" || tool == "garrison") return true;
+            return me != null && me.ArmyLeader != me.Id && me.SizeLimit > 0 && me.Men < ReliefRanks * me.SizeLimit;
+        }
+
+        /// <summary>The share of his ranks under which a lord rides to no fight (Dec 7, KNOWN-FAULTS 7).</summary>
+        public const double ReliefRanks = 0.5;
 
         /// <summary>
         /// Can a held lord ride to a fight (0.13.15)? Out of an army or leading one (a lord marching in another's army goes where it goes, and
@@ -1679,6 +1770,8 @@ namespace BannerlordAgents.Tools
             if (me == null || me.Kind != "lord" || me.Attached || me.InBattle || me.Besieging != null || t.SupplyAt != null || t.Finished) return false;
             // a reserve (0.19) rides only to the fights of the lord he backs, by his own rule, never to others: he keeps his station for that lord
             if (!reserveToo && IsReserve(t)) return false;
+            // Dec 7 (KNOWN-FAULTS 7): rest and garrison stay where they are, and a lord under half his ranks rides to no fight
+            if (!reserveToo && StaysPut(t, me)) return false;
             // 0.25.0 (item 24, run 20261125-2341-C2: lords on camp-strike orders were pulled away 237 times): a lord whose order is waiting to strike an enemy it names,
             // or striking one now, never rides elsewhere; one already riding to a relief is on the relief's own attack
             if (!reserveToo && t.ReliefOf == null && StrikeWaiting(t, w)) return false;
@@ -1756,16 +1849,18 @@ namespace BannerlordAgents.Tools
             if (!first) return true;
             t.AsideSince = w.Hours;
             Diag.Count("tool:reliefs");
-            Diag.Event("tool", "relief", new { id = t.Id, lord = t.Order.Lord, battle = best.Battle.Key, enemy = best.Enemy, hours = Math.Round(bestHours, 1), ends_in = Math.Round(best.EndsIn, 1),
+            Diag.Event("tool", "relief", new { id = t.Id, lord = t.Order.Lord, battle = best.Battle.Key, enemy = best.Enemy, hours = Math.Round(bestHours, 1), ends_in = Math.Round(best.EndsIn, 1), lasts = Math.Round(best.Lasts, 1),
                                                ours = Math.Round(best.Ours), theirs = Math.Round(best.Theirs), riders = best.Riders.Count, joiners = best.Joiners,
                                                free = best.Free, busy = best.Busy, needed = best.Needed, free_to_ride = FreeToRide(t) });
             string where = best.Battle.Settlement != null ? "at " + w.Name(best.Battle.Settlement) : FightPlace(Spots.Describe(w.S, best.Battle.X, best.Battle.Y));
             // why he goes (0.13.17): a lord free to ride goes to a fight his side wins, to win it bigger; one from another order only to tip the balance
+            // Dec 7 (KNOWN-FAULTS 13): the reason says the bar it is (ReliefWinBar times the enemy), not a forecast of the fight ("would not win alone" read as a loss)
+            string bar = ToolDef.Num(Library.ReliefWinBar);
             string why = FreeToRide(t)
-                ? (best.Needed ? "" : " Your lords there should win alone; he goes so they win it bigger, with fewer losses.")
-                : " He leaves his order for it: your lords there would not win alone" + (best.Busy > 1 ? ", and he is one of the " + best.Busy + " nearest lords sent from other orders to tip the balance" : "") + ".";
+                ? (best.Needed ? "" : " Your lords in the fight are already at least " + bar + " times the enemy with those who could join it; he goes so they win it bigger, with fewer losses.")
+                : " He leaves his order for it: your lords in the fight are under " + bar + " times the enemy with those who could join it" + (best.Busy > 1 ? ", and he is one of the " + best.Busy + " nearest lords sent from other orders to tip the balance" : "") + ".";
             Poke(t, t.Order.LordName + " rides with all haste to relieve " + w.Name(best.Friend.Id) + ", fighting " + w.Name(best.Enemy) + " " + where
-                    + " (there in about " + Forecast.HoursText(bestHours) + "; the fight should last about " + Forecast.HoursText(best.EndsIn) + " more): your side there, with the "
+                    + " (there in about " + Forecast.HoursText(bestHours) + "; the fight should last about " + Forecast.HoursText(best.Lasts) + " more" + (double.IsNaN(best.EndsWith) ? "" : " with the riders coming in") + "): your side there, with the "
                     + best.Riders.Count + " of your lords riding to it, " + Text.N((int)best.Ours) + ", against " + Text.N((int)best.Theirs)
                     + (best.Joiners > 0 ? " with the " + best.Joiners + " enemy lords, armies or bands who could join it by then" : "") + "." + why + " The order resumes once the fight is over.", w);
             Log(t, t.State, "relieving", "a lord of ours fighting, and our side with every lord who can reach it before it ends outweighs the enemies there and those who could join it");
@@ -2000,7 +2095,7 @@ namespace BannerlordAgents.Tools
                                        || (ride != null && (World.SideIn(ride, e.Id) != null || World.SideIn(ride, w.Lead(e)?.Id) != null));
             // the danger counted as a group (0.12.2): everything in view within reach of the lord and the hosts those lords march
             // with, together (World.DangerAround); the strongest of them stands for where it is and how fast it comes
-            Danger Find(double hours, double near)
+            Danger Find(double hours, double near, double share = 1)
             {
                 List<PartyRow> g = w.DangerWithin(me.Id, hours, near, JoinHoursOf(t), Spared);
                 double sum = g.Sum(World.StrengthOf);
@@ -2008,7 +2103,7 @@ namespace BannerlordAgents.Tools
                 // this one (3, the game's own) would fight beside him, not those who could come within join_hours
                 bool inPerson = g.Any(x => w.InPerson(x.Id));
                 double side = inPerson ? w.RingSide(me) : mine;
-                if (g.Count == 0 || sum < caution * Math.Max(1, side)) return null;
+                if (g.Count == 0 || sum < share * caution * Math.Max(1, side)) return null;
                 string sideText = inPerson ? t.Order.LordName + "'s " + Text.N((int)World.StrengthOf(me)) + (side > World.StrengthOf(me) + 0.5 ? ", " + Text.N((int)side) + " with your lords within " + ToolDef.Num(World.Ring) + " of him (a battle with the human player is fought on the spot)" : " (a battle with the human player is fought on the spot, and none of your lords is within " + ToolDef.Num(World.Ring) + " of him)") : ours;
                 return new Danger { Lead = g.OrderByDescending(World.StrengthOf).First(), Strength = sum, Count = g.Count, Ids = new HashSet<string>(g.Select(x => x.Id)), Ours = sideText };
             }
@@ -2024,8 +2119,16 @@ namespace BannerlordAgents.Tools
                 // the danger range he had when he went in is kept until he comes out; inside, the nearest castle is the one he is in, so the range shrank to 2 hours
                 double keptReach = double.IsNaN(t.ShelterReach) ? reach : t.ShelterReach, keptFloor = double.IsNaN(t.ShelterFloor) ? floor : t.ShelterFloor;
                 Danger still = caution > 0 ? Find(keptReach * 1.5, keptFloor * 1.5) : null;
+                // Dec 7 (KNOWN-FAULTS 41; doctrine run days 192-196: Oropherion, on his way to Westoft 32 away, was let out 23 times once the raiders were out of
+                // range, turned back toward his post and their reach, and never got to either): he comes out only with a margin, as the guard order's own shelter
+                // does (the danger near him under ComeOutShare of his bar for ComeOutHours since he went aside), and outside the walls only once the danger could
+                // not reach where his order sends him next; inside a castle or town he comes out once it is quiet near him. Caution 0 lets him go as before.
+                bool calm = still == null && (caution <= 0 || Find(keptReach * 1.5, keptFloor * 1.5, ComeOutShare) == null);
+                bool behindWalls = me.InSettlement != null && World.IsFort(w.Holding(me.InSettlement));
+                bool comeOut = caution <= 0 ? w.Hours - t.AsideSince >= 2
+                             : calm && w.Hours - t.AsideSince >= ComeOutHours - 1e-6 && (behindWalls || !DangerAtNext(t, me, w, scope, keptReach, keptFloor * 1.5, Spared, ComeOutShare * caution * Math.Max(1, mine)));
                 // a reserve whose lord is fighting comes out at once when nothing but that fight is near (0.19): he has a fight to ride to
-                if (still == null && (w.Hours - t.AsideSince >= 2 || (IsReserve(t) && ride != null)))
+                if (still == null && (comeOut || (IsReserve(t) && ride != null)))
                 {
                     string was = t.Shelter;
                     t.Shelter = t.ShelterFrom = null;
@@ -2055,6 +2158,39 @@ namespace BannerlordAgents.Tools
             t.ShelterReach = reach;
             t.ShelterFloor = floor;
             return Shelter(t, me, w, danger, mine, alwaysOwn ? own : null, preferred, again: false);
+        }
+
+        /// <summary>The general safety rule's come-out (Dec 7, KNOWN-FAULTS 41): Library.ComeOutShare of the caution bar, Library.ComeOutHours since he went aside.</summary>
+        public const double ComeOutShare = Library.ComeOutShare, ComeOutHours = Library.ComeOutHours;
+
+        /// <summary>
+        /// Could the danger reach where the order sends the lord next (Dec 7, KNOWN-FAULTS 41)? The place, party or point of the move his order's state gives (a state
+        /// whose move goes nowhere, a hold or a choice still to make, sends him to the order's own place or target), and the enemy lords and armies in view that could be
+        /// there by the time he could (his march there and his danger range, reach), or the bands of bandits that could, the worse of the two (no lord joins a band's
+        /// fight), at least bar. False when the order names no place to go (a plain hold: where he stands, already weighed).
+        /// </summary>
+        private static bool DangerAtNext(ToolInstance t, PartyRow me, World w, Scope scope, double reach, double floor, Func<PartyRow, bool> spared, double bar)
+        {
+            if (t.Finished || t.State == null || !t.Def.States.TryGetValue(t.State, out StateDef st)) return false;
+            Move m = st.Do != null ? Resolve(t, st.Do, scope, w) : new Move { Verb = "hold" };
+            float x, y;
+            if (m.Verb == "toward" || m.Verb == "post" || m.Verb == "shadow") { x = m.X; y = m.Y; }
+            else if (m.Place != null && w.Where(m.Place, out x, out y)) { }
+            else if (m.Party != null && w.Where(m.Party, out x, out y)) { }
+            else if (t.Order.At != null && w.Where(t.Order.At, out x, out y)) { }
+            else if (t.Order.Target != null && w.Where(t.Order.Target, out x, out y)) { }
+            else return false;
+            double mine = w.HoursTo(me, x, y);
+            double hours = (double.IsNaN(mine) || double.IsInfinity(mine) ? 0 : mine) + Math.Max(0, reach);
+            double lords = 0, bands = 0;
+            foreach (PartyRow e in w.Joiners(x, y, hours)) if (!spared(e)) lords += World.StrengthOf(e);
+            foreach (PartyRow b in w.BanditsNear(Spots.Id(x, y), floor + 8 * hours))
+            {
+                if (spared(b)) continue;
+                double d = Math.Sqrt((b.X - x) * (b.X - x) + (b.Y - y) * (b.Y - y));
+                if (d <= floor || w.CanReachWithin(w.SeenOf(b), x, y, hours, out _)) bands += World.StrengthOf(b);
+            }
+            return Math.Max(lords, bands) >= bar;
         }
 
         // the plain names each state's rules and move read (0.25.0), worked out once a state
@@ -2286,6 +2422,17 @@ namespace BannerlordAgents.Tools
         }
 
         /// <summary>
+        /// Did the lord's food rise since his food trip began (Dec 7, KNOWN-FAULTS 44), whoever bought it: more food items carried than at the start, or more days of
+        /// it. False when the start is not known (a trip carried on from an older build's save), so the trip is judged by what our buying got, as before.
+        /// </summary>
+        internal static bool FoodRose(ToolInstance t, PartyRow me)
+        {
+            if (me == null) return false;
+            if (t.FoodStartItems >= 0 && me.FoodItems >= 0) return me.FoodItems > t.FoodStartItems;
+            return t.FoodStartDays >= 0 && me.FoodDays > t.FoodStartDays;
+        }
+
+        /// <summary>
         /// The food rule (0.25.0, item 1; run 20261125-2341-C2: 243 food trips, none bought food, about 2,070 men starved away from three lords). When his food would
         /// not last the trip and a day and a half, he rides to the market he reaches soonest by road that has food for sale (World.FoodMarket: a town not besieged, a
         /// village not raided, of a realm not at war with his; never one with no way to it, nor one he failed at in the last three days), and buys at its gate as the
@@ -2303,14 +2450,19 @@ namespace BannerlordAgents.Tools
                 if (!double.IsNaN(d) && (double.IsNaN(t.SupplyBest) || d < t.SupplyBest - 0.5)) { t.SupplyBest = d; t.SupplyBestAt = w.Hours; }
                 string end = null;
                 bool failed = false;
+                // Dec 7 (KNOWN-FAULTS 44; doctrine run day 19: "could buy no food at Bagmosh" with 15 days of food at the gate, 64 of 82 trips): the game buys food for
+                // lords at villages and towns on its own, so the trip is judged by his food before and after, whoever bought it; a market is barred only when it did not rise
+                bool rose = FoodRose(t, me);
                 if (t.MoveDone && t.HasCurrent && t.Current.Verb == "buy")
                 {
-                    failed = t.FoodBought <= 0;
-                    end = failed ? "bought no food at " + w.Name(t.SupplyAt) : "bought " + t.FoodBought + " food at " + w.Name(t.SupplyAt) + " (" + me.FoodDays + " days)";
+                    failed = t.FoodBought <= 0 && !rose;
+                    end = t.FoodBought > 0 ? "bought " + t.FoodBought + " food at " + w.Name(t.SupplyAt) + " (" + me.FoodDays + " days)"
+                        : rose ? "fed on the way to " + w.Name(t.SupplyAt) + " by the game's own buying (food for " + me.FoodDays + " days, from " + t.FoodStartDays + "); nothing more needed there"
+                        : "could buy no food at " + w.Name(t.SupplyAt) + " (food for " + me.FoodDays + " days)";
                 }
                 else if (me.FoodDays >= 0 && me.FoodDays >= FoodNeed(me, null, w) + 2) end = "food bought (" + me.FoodDays + " days)";
-                else if (market == null || !w.IsMarket(market)) { end = w.Name(t.SupplyAt) + " no longer sells food"; failed = true; }
-                else if (!double.IsNaN(t.SupplyBestAt) && w.Hours - t.SupplyBestAt >= FoodGiveUpHours && !me.InBattle) { end = "no closer to " + w.Name(t.SupplyAt) + " in " + ToolDef.Num(FoodGiveUpHours) + " hours"; failed = true; }
+                else if (market == null || !w.IsMarket(market)) { end = w.Name(t.SupplyAt) + " no longer sells food"; failed = !rose; }
+                else if (!double.IsNaN(t.SupplyBestAt) && w.Hours - t.SupplyBestAt >= FoodGiveUpHours && !me.InBattle) { end = "no closer to " + w.Name(t.SupplyAt) + " in " + ToolDef.Num(FoodGiveUpHours) + " hours"; failed = !rose; }
                 if (end == null) return true;
                 if (failed) FailedAt(t.Order.Party, t.SupplyAt, w.Hours);
                 Diag.Count(failed ? "tool:food runs failed" : "tool:food runs bought");
@@ -2318,6 +2470,7 @@ namespace BannerlordAgents.Tools
                 t.SupplyAt = null;
                 t.SupplyBest = t.SupplyBestAt = double.NaN;
                 t.FoodBought = -1;
+                t.FoodStartItems = t.FoodStartDays = -1;
                 Resume(t, scope, w);
                 return false;
             }
@@ -2331,6 +2484,8 @@ namespace BannerlordAgents.Tools
             t.SupplyBest = w.Near(me.Id, at.Id);
             t.SupplyBestAt = w.Hours;
             t.FoodBought = -1;
+            t.FoodStartItems = me.FoodItems;
+            t.FoodStartDays = me.FoodDays;
             t.Pending = new Move { Verb = "buy", Place = at.Id };
             t.HasPending = true;
             Diag.Count("tool:food runs");
@@ -2780,9 +2935,10 @@ namespace BannerlordAgents.Tools
                 if (Me != null) seen.Add(Me.Id);
                 foreach (PartyRow m in Mates())
                 {
-                    if (m.InBattle || m.Besieging == camp.Id || Close(m.Id, camp.Id, 6)) continue;
+                    // Dec 7: within 6 as mates_strength measures it (Within), so no lord counts in both or in neither
+                    if (m.InBattle || m.Besieging == camp.Id || Within(m.Id, camp.Id, 6)) continue;
                     PartyRow lead = m.Attached ? _w.Lead(m) : m;
-                    if (lead == null || lead.InBattle || !seen.Add(lead.Id) || Close(lead.Id, camp.Id, 6)) continue;
+                    if (lead == null || lead.InBattle || !seen.Add(lead.Id) || Within(lead.Id, camp.Id, 6)) continue;
                     if (!_w.CanReachWithin(_w.SeenOf(lead), gx, gy, hours, out _)) continue;
                     sum += World.StrengthOf(lead);
                 }
@@ -2915,6 +3071,14 @@ namespace BannerlordAgents.Tools
                 if (m == null) return _w.HoursFor(me, h.Id);
                 double there = _w.HoursFor(me, m.Id), pace = Math.Max(0.05, _w.PerHour(me));
                 return there + Math.Sqrt((m.X - h.X) * (m.X - h.X) + (m.Y - h.Y) * (m.Y - h.Y)) / pace;
+            }
+
+            /// <summary>Is a within r of b as the language's within() measures it: to a holding, the nearer of its centre and its gate (World.Near; Dec 7, KNOWN-FAULTS 39)?</summary>
+            private bool Within(string a, string b, double r)
+            {
+                if (a == null || b == null || double.IsNaN(r)) return false;
+                double d = _w.Near(a, b);
+                return !double.IsNaN(d) && d <= r;
             }
 
             private double GroupAt(string foe, PartyRow f, double hours)
@@ -3280,8 +3444,10 @@ namespace BannerlordAgents.Tools
                             string x = Id(a[0]);
                             double r = Expr.Number(a[1]);
                             var counted = new HashSet<string>(StringComparer.Ordinal);
-                            double sum = me != null && Close(me.Id, x, r) ? GroupShare(me, x, counted) : 0;
-                            foreach (PartyRow m in Mates()) if (Close(m.Id, x, r)) sum += GroupShare(m, x, counted);
+                            // Dec 7 (KNOWN-FAULTS 39; doctrine run day 97: "against 0 of Aragorn's harassing group there", Aragorn 24.6 from Dale's centre, within 24 of its
+                            // gate): measured as within() measures, to the nearer of a holding's centre and gate, so a lord within() counts here too
+                            double sum = me != null && Within(me.Id, x, r) ? GroupShare(me, x, counted) : 0;
+                            foreach (PartyRow m in Mates()) if (Within(m.Id, x, r)) sum += GroupShare(m, x, counted);
                             return sum;
                         }
                     case "could_reach": return _w.ReachWithin(Id(a[0]), Expr.Number(a[1]));
