@@ -474,7 +474,8 @@ namespace BannerlordAgents.WarRoom
             try { Directory.Delete(agent, true); } catch (DirectoryNotFoundException) { }
             Directory.CreateDirectory(Path.Combine(channel, "book"));
             File.WriteAllText(Path.Combine(agent, "warroom-system.md"), "# War council\n\n## How you are asked\n\nWakes.\n\n## Rules\n\nOnly your lords.\n");
-            var c = new Config { AgentDir = agent, Channel = "warroom", MemoryMode = "continuous", Context = "files", EveryLordOrdered = false, CompactHardTokens = 100_000, CompactAtTokens = 80_000 };
+            // Dec 7 (KNOWN-FAULTS 53): 60,000 of growth past the opening stands for compact_at_tokens (the new conversation opens at 20,000, so 90,000 is past it)
+            var c = new Config { AgentDir = agent, Channel = "warroom", MemoryMode = "continuous", Context = "files", EveryLordOrdered = false, CompactHardTokens = 100_000, CompactAtTokens = 80_000, CompactGrowthTokens = 60_000 };
             var room = new Room(c, Path.Combine(root, "fix022-calls-logs"));
             Memory mem = Memory.Open(c, "c6", _ => { });
             mem.LoadId = "L1";

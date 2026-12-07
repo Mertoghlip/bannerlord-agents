@@ -190,6 +190,7 @@ namespace BannerlordAgents.WarRoom
             ReviewFateTests(root);
             FilesTests(root);
             Fixes022Tests(root);
+            Fixes0290DTests(root);
 
             // the replay's view of what the bridge now keeps quiet
             Check(Program.Quiet(T("battle", "Battle: Bolg (Misty Mountain Orcs) against Looters (Looters); Bolg won.")), "replay: a fight with bandits is kept quiet");
@@ -424,14 +425,14 @@ namespace BannerlordAgents.WarRoom
             var wall = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase) { ["lord_frar"] = noOrd[0].AsOf.AddSeconds(5), ["lord_6_23_8"] = noOrd[1].AsOf.AddMinutes(-10) };
             string question = Room.ArmyQuestion(standView);
             Check(noOrd.Count == 2 && noOrd[0].Id == "lord_frar" && noOrd[0].Men == 271 && noOrd[1].Men == 1260
-                  && ordered.SetEquals(new[] { "lord_a", "lord_b", "lord_c", "lord_d" })
+                  && ordered.SetEquals(new[] { "lord_a", "lord_c" })   // Dec 7 (KNOWN-FAULTS 54): a guard's partners (lord_b, lord_d) hold no order of their own
                   && lordsAsk.StartsWith("LORDS WITH NO ORDER OF YOURS (after your answer to wake #41): 2 lords hold no order of yours, so the game's own AI leads them, and nobody else will order them:")
                   && lordsAsk.Contains("- Frar [lord_frar]: 271 men, strength 556; 7.9 from Angloss") && lordsAsk.Contains("or leave him to the game's AI") && lordsAsk.Contains("\"poke\": 41")
                   && Room.OrderedSince(noOrd[0], wall) && !Room.OrderedSince(noOrd[1], wall)
                   && question.Contains("THE QUESTION, at every review") && question.Contains("Lorgath [lord_lg] (Dol Guldur): 26 parties, 11,478 men, strength 25,271")
                   && question.Contains("within 24 hours strength 0 (2 lords and armies)") == false && question.Contains("(2 lords and armies)"),
                   "every lord under an order: the lords with no order read from the files, the lords an answer's orders name (group and follow-on orders too), the message that wakes "
-                  + "the agent about them (each with where he is, its choice to order or leave him), a lord ordered after the list was made not asked about, and the review's question "
+                  + "the agent about them (each with where he is, its choice to order or leave him), a lord ordered after the list was made not asked about (an order's partners are not ordered by it), and the review's question "
                   + "with each enemy army and what could gather against it: " + string.Join(", ", noOrd.Select(n => n.Id + "/" + n.Men)) + " | " + string.Join(",", ordered) + " | "
                   + lordsAsk.Replace("\n", " | ") + " | " + question.Replace("\n", " | "));
             File.WriteAllText(Path.Combine(live, "camp5", "view_orcs.json"), ownView);

@@ -49,9 +49,9 @@ namespace BannerlordAgents.WarRoom
             h.Checkpoint("w16", 16, "Autumn 6, 1087, 16:00", "A");
             h.Checkpoint("w18", 18, "Autumn 6, 1087, 18:00", "B");
             h.MarkHandover(18.5, "Autumn 6, 1087, 18:00", "B", "the human player's battle has begun");
-            h.Reset("your last conversation ended with the handover below");
+            h.Reset("your last conversation ended with your handover");
             var afterIt = new List<KeyValuePair<string, double>> { new KeyValuePair<string, double>("A", 18), new KeyValuePair<string, double>("B", 21) };
-            Check(!h.RollBack(afterIt, 21, out string hd) && h.AfterHandover && !h.Started && h.SessionId == null && (h.NextWhy ?? "").Contains("the handover below")
+            Check(!h.RollBack(afterIt, 21, out string hd) && h.AfterHandover && !h.Started && h.SessionId == null && (h.NextWhy ?? "").Contains("ended with your handover")
                   && (h.NextWhy ?? "").Contains("battle has begun") && hd == "Autumn 6, 1087, 18:00",
                   "a save made after a handover begins the conversation that follows it, from the handover, not the one it ended");
             var beforeIt = new List<KeyValuePair<string, double>> { new KeyValuePair<string, double>("A", 18) };

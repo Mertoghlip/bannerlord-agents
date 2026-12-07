@@ -81,7 +81,7 @@ namespace BannerlordAgents.WarRoom
             _realm = realm;
             string carried = EnsureTalk(memDir, chat, hours);
             CheckTranscript();
-            if (_talk.Started && _talk.Tokens >= _c.CompactHardTokens) Handover("this conversation is near the end of what one conversation can hold", n);
+            if (_talk.Started && Room.HandoverTokens(_talk, _c, _talk.Tokens) >= _c.CompactHardTokens) Handover("this conversation is near the end of what one conversation can hold", n);
             bool opening = !_talk.Started;
             if (opening) { _talk.Sent.Clear(); _talk.SentAt.Clear(); _talk.Static.Clear(); }
             object[] mark = _talk.Mark();
@@ -296,20 +296,26 @@ namespace BannerlordAgents.WarRoom
             bool fork = !fresh && _talk.ForkFrom != null && _talk.ForkAt != null;
             if (!fresh && !fork) { _talk.SinceCheckpoint = true; _talk.Save(); }   // 0.18.8: whatever this call leaves in the conversation is past the last checkpoint
             if (!fresh && _talkDir != null) KeptTalk.Ensure(_talkDir, fork ? _talk.ForkFrom : _talk.SessionId, _c.ChannelDir, Say);   // 0.18.10: put back if Claude Code deleted it
-            CallResult r = Claude.Run(_claude, _talk.SystemFile, prompt, _c.ContinuousModel, _c.ContinuousEffort, _c.ChannelDir, _c.Lookups, _c.ContinuousTimeoutSeconds, _c.ContinuousThinkingCap,
+            CallResult Call() => Claude.Run(_claude, _talk.SystemFile, prompt, _c.ContinuousModel, _c.ContinuousEffort, _c.ChannelDir, _c.Lookups, _c.ContinuousTimeoutSeconds, _c.ContinuousThinkingCap,
                                       fork ? _talk.ForkFrom : _talk.SessionId, !fresh, tools: routes, env: Room.ContinuousEnv, stallSeconds: kind.StartsWith("handover", StringComparison.Ordinal) ? Claude.HandoverStallSeconds : 0,
                                       forkAt: fork ? _talk.ForkAt : null, forkTo: fork ? _talk.SessionId : null);
-            if (!r.Ok && (r.Stalled || r.Runaway))
+            CallResult r = Call();
+            // a stall or a runaway asked once more (0.18); Dec 7 (KNOWN-FAULTS 20): a call that died or ended in Claude Code's own error asked again at once, twice at most, from just
+            // after the last message the conversation reached, its error output kept in the call's folder (Room.RetryWanted, RetryFrom, KeepFailure)
+            double lost = 0;
+            int attempt = 1;
+            for (; !r.Ok && Room.RetryWanted(r, attempt); attempt++)
             {
-                File.WriteAllText(Path.Combine(folder, "raw-stalled.jsonl"), r.Raw ?? "");
-                Say(kind + " #" + n + ": the call " + (r.Runaway ? "ran away" : "stalled") + " after " + r.Seconds.ToString("0", CultureInfo.InvariantCulture) + " s; asking again.");
-                double lost = r.Seconds;
-                if (fresh || fork) _talk.SessionId = Guid.NewGuid().ToString();   // a conversation's first call (or a taken-back one's) is begun again under a new id
-                r = Claude.Run(_claude, _talk.SystemFile, prompt, _c.ContinuousModel, _c.ContinuousEffort, _c.ChannelDir, _c.Lookups, _c.ContinuousTimeoutSeconds, _c.ContinuousThinkingCap,
-                               fork ? _talk.ForkFrom : _talk.SessionId, !fresh, tools: routes, env: Room.ContinuousEnv, stallSeconds: kind.StartsWith("handover", StringComparison.Ordinal) ? Claude.HandoverStallSeconds : 0,
-                               forkAt: fork ? _talk.ForkAt : null, forkTo: fork ? _talk.SessionId : null);
-                r.Seconds += lost;
+                Room.KeepFailure(folder, attempt, r);
+                Say(kind + " #" + n + ": the call " + (r.Runaway ? "ran away" : r.Stalled ? "stalled" : "failed (" + (r.Error ?? "").Split('\n')[0] + ")") + " after " + r.Seconds.ToString("0", CultureInfo.InvariantCulture) + " s; asking again.");
+                lost += r.Seconds;
+                Room.RetryFrom(_talk, fresh, ref fork, Say);
+                _talk.Save();
+                if (!r.Stalled && !r.Runaway && Room.RetryPauseMs > 0) Thread.Sleep(Room.RetryPauseMs);
+                r = Call();
             }
+            if (!r.Ok) Room.KeepFailure(folder, attempt, r);
+            r.Seconds += lost;
             File.WriteAllText(Path.Combine(folder, kind.EndsWith("retry", StringComparison.Ordinal) ? "raw-retry.jsonl" : "raw.jsonl"), r.Raw ?? "");
             Room.KeepThinking(folder, r);
             // a resumed session's cost as Claude Code reports it is the session's running total: this call's own is what it added
@@ -327,6 +333,7 @@ namespace BannerlordAgents.WarRoom
                 if (r.LastUuid != null && !kind.StartsWith("handover", StringComparison.Ordinal)) _lastUuid = r.LastUuid;
                 long size = r.LastContext > 0 ? r.LastContext : r.InTokens + r.CacheRead + r.CacheWrite + r.OutTokens;
                 if (size > 0) _talk.Tokens = size;
+                Room.NoteReached(_talk, r, fresh);
             }
             _talk.Save();
             if (_talkDir != null) KeptTalk.Keep(_talkDir, _talk.SessionId, Say);   // 0.18.10: the agent's own copy, brought up to date
@@ -483,8 +490,10 @@ namespace BannerlordAgents.WarRoom
             bool battle = SpareWord();
             bool closed = GameClosed();
             if (_talk == null || !_talk.Started) return;
-            if (battle && _talk.Tokens >= _c.CompactAtTokens) Handover("your ruler's battle has begun, and the clock stands still while it lasts", _talk.Number);
-            else if (closed && _talk.Tokens >= _c.CompactAtCloseTokens && (DateTime.Now - _lastCallEnded).TotalMinutes < 55) Handover("your ruler has closed the game", _talk.Number);
+            // Dec 7 (KNOWN-FAULTS 53): the conversation's growth past its opening, as the realm agents' (Room.HandoverTokens)
+            long size = Room.HandoverTokens(_talk, _c, _talk.Tokens);
+            if (battle && size >= _c.CompactAtTokens) Handover("your ruler's battle has begun, and the clock stands still while it lasts", _talk.Number);
+            else if (closed && size >= _c.CompactAtCloseTokens && (DateTime.Now - _lastCallEnded).TotalMinutes < 55) Handover("your ruler has closed the game", _talk.Number);
         }
 
         /// <summary>The game has just said the ruler's own battle began (spare.txt), once each time; a word older than two minutes is let go.</summary>
