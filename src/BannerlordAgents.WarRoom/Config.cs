@@ -88,6 +88,18 @@ namespace BannerlordAgents.WarRoom
         /// </summary>
         // war room 0.20.7 (Nov 25): handovers earlier (run 20261125-0020-C2 carried one conversation of about 670,000 tokens for 177 days, its answers emptier and emptier)
         public long CompactAtTokens = 250_000, CompactAtCloseTokens = 250_000, CompactHardTokens = 300_000;
+        /// <summary>
+        /// Dec 7 (KNOWN-FAULTS 53): the handover counts the conversation's growth since its opening, not its whole size, so long instructions do not hand over sooner: a conversation
+        /// is as far along as compact_at_tokens when it has grown this much past its opening's size (the three sizes above move with it; 0: the whole size, as before). 175,000 is
+        /// what the facts-only agent grew before its handovers at 250,000 (its openings a mean 75,600 tokens in runs 20261205-1200-C2 and 20261206-0712-C2, 20 and 17 handovers);
+        /// the doctrine agent's openings were a median 108,600, so it handed over at 142,000 of growth, 29 times.
+        /// </summary>
+        public long CompactGrowthTokens = 175_000;
+        /// <summary>
+        /// Dec 7 (KNOWN-FAULTS 24): the chronicler writes its day pages this many in-game days at a time (1: every day, as before). Its daily call cost a fifth of a run, and the
+        /// agent read one of its pages in 200 days.
+        /// </summary>
+        public int ChronicleEveryDays = 7;
         /// <summary>The wakes a day the agent is told it should keep to (told, not enforced).</summary>
         public int WakeBudget = 12;
         /// <summary>
@@ -177,6 +189,8 @@ namespace BannerlordAgents.WarRoom
                     case "compact_at_tokens": if (long.TryParse(v.Replace(",", "").Replace("_", ""), NumberStyles.Integer, CultureInfo.InvariantCulture, out long cat) && cat >= 50_000) c.CompactAtTokens = cat; break;
                     case "compact_at_close_tokens": if (long.TryParse(v.Replace(",", "").Replace("_", ""), NumberStyles.Integer, CultureInfo.InvariantCulture, out long cac) && cac >= 0) c.CompactAtCloseTokens = cac; break;
                     case "compact_hard_tokens": if (long.TryParse(v.Replace(",", "").Replace("_", ""), NumberStyles.Integer, CultureInfo.InvariantCulture, out long cht) && cht >= 100_000) c.CompactHardTokens = cht; break;
+                    case "compact_growth_tokens": if (long.TryParse(v.Replace(",", "").Replace("_", ""), NumberStyles.Integer, CultureInfo.InvariantCulture, out long cgt) && (cgt == 0 || cgt >= 20_000)) c.CompactGrowthTokens = cgt; break;
+                    case "chronicle_every_days": if (int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out int ced) && ced >= 1 && ced <= 30) c.ChronicleEveryDays = ced; break;
                     case "wake_budget": if (int.TryParse(v, out int wb) && wb > 0) c.WakeBudget = wb; break;
                     case "context": if (v == "report" || v == "files") c.Context = v; break;
                     case "human_player": c.HumanPlayer = !(v == "none" || v == "off" || v == "no" || v == "false"); break;
@@ -247,6 +261,8 @@ namespace BannerlordAgents.WarRoom
             sb.AppendLine("compact_at_tokens = " + CompactAtTokens.ToString(CultureInfo.InvariantCulture));
             sb.AppendLine("compact_at_close_tokens = " + CompactAtCloseTokens.ToString(CultureInfo.InvariantCulture));
             sb.AppendLine("compact_hard_tokens = " + CompactHardTokens.ToString(CultureInfo.InvariantCulture));
+            sb.AppendLine("# continuous only: the three sizes above count the conversation's growth past its opening's size, this much growth standing for compact_at_tokens (0: its whole size)");
+            sb.AppendLine("compact_growth_tokens = " + CompactGrowthTokens.ToString(CultureInfo.InvariantCulture));
             sb.AppendLine("# continuous only: the wakes a day the agent is told to keep to (told, not enforced); its strategy reviews follow the council settings below");
             sb.AppendLine("wake_budget = " + WakeBudget.ToString(CultureInfo.InvariantCulture));
             sb.AppendLine("# continuous only (0.20.7): every lord must hold an order of the agent's (on/off), and a strategy review sits at least every review_every_hours in-game hours (0: only when the agent sets one)");
@@ -259,6 +275,8 @@ namespace BannerlordAgents.WarRoom
             sb.AppendLine("story_model = " + StoryModel);
             sb.AppendLine("story_effort = " + StoryEffort);
             sb.AppendLine("story_thinking_cap = " + StoryThinkingCap.ToString(CultureInfo.InvariantCulture));
+            sb.AppendLine("# a files agent's chronicler writes its day pages this many in-game days at a time (1: every day)");
+            sb.AppendLine("chronicle_every_days = " + ChronicleEveryDays.ToString(CultureInfo.InvariantCulture));
             sb.AppendLine("# conversation memory only: past this many tokens, the next poke starts a new conversation from the notes");
             sb.AppendLine("conversation_limit = " + ConversationLimit.ToString(CultureInfo.InvariantCulture));
             sb.AppendLine("# the council of war: a slower call beside the answers that sees the whole realm and may reorder any lord; it sits after the first look,");

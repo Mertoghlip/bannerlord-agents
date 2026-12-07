@@ -26,7 +26,7 @@ namespace BannerlordAgents.WarRoom
         /// <summary>The order library's place in a files agent's instructions: a pointer to its Orders file.</summary>
         internal const string FilesOrdersPointer =
             "YOUR ORDERS\n\nEvery order you can give, ours and your own, with its settings, its rules and examples, is in your Orders file: files/orders/index.md lists them, one line each, and each has its page "
-            + "(files/orders/<name>.md; its whole definition is tools/<name>.json). The settings every order takes (caution, join_hours, garrison_floor, food, riding to relieve a fight) are on "
+            + "(files/orders/<name>.md, which gives the whole path of its definition when it has one). The settings every order takes (caution, join_hours, garrison_floor, food, riding to relieve a fight) are on "
             + "files/orders/common-settings.md, and how to write and check your own orders on files/orders/writing-your-own.md. Read an order's page before you first use it in a conversation, "
             + "or whenever you are unsure of a setting. You may keep as many orders of your own as you like.";
 
@@ -185,25 +185,93 @@ namespace BannerlordAgents.WarRoom
             BuildShelf(ReadMeta(-1), fresh, null);
         }
 
-        /// <summary>A files agent's wake: what woke it, word for word, and nothing else.</summary>
-        internal static string FilesWake(int number, string why)
+        /// <summary>
+        /// A files agent's wake: what woke it, word for word, and nothing else. Dec 7 (KNOWN-FAULTS 23): each lord at a siege holds his own order, and each order raises the same
+        /// message, so a wake listed one copy per lord (27 copies of "A relief is coming to Felegoth" in one wake; 12.7% of all text sent): lines that are the same, or differ only
+        /// in which of the realm's lords they name (lords), are told once, with how many said it.
+        /// </summary>
+        internal static string FilesWake(int number, string why, IEnumerable<string> lords = null)
         {
             var sb = new StringBuilder();
             sb.Append("WAKE #" + number + " (answer with one JSON object that says \"poke\": " + number + ")").Append('\n');
+            var lines = new List<string>();
             foreach (string l in (why ?? "").Replace("\r", "").Split('\n'))
             {
                 string t = l.TrimEnd();
                 if (t.Length == 0 || t.StartsWith("WHY YOU ARE ASKED NOW", StringComparison.Ordinal)) continue;
-                sb.Append(t.StartsWith("-", StringComparison.Ordinal) ? t : "- " + t).Append('\n');
+                lines.Add(t.StartsWith("-", StringComparison.Ordinal) ? t : "- " + t);
             }
+            foreach (string t in MergeRepeats(lines, lords)) sb.Append(t).Append('\n');
             return sb.ToString();
         }
 
-        /// <summary>A files agent's new conversation: that it begins, and why.</summary>
-        internal string FilesOpening()
+        /// <summary>
+        /// Lines that are the same, or the same but for the one lord of the realm they name, as one line each, in the order they first came (KNOWN-FAULTS 23): "... (The same for 2 more
+        /// lords of yours: Ugluk, Bolg.)" or "... (11 of your orders said the same.)". A line naming none of the realm's lords merges only with the same line.
+        /// </summary>
+        internal static List<string> MergeRepeats(List<string> lines, IEnumerable<string> lords)
+        {
+            List<string> names = (lords ?? Enumerable.Empty<string>()).Where(n => n != null && n.Trim().Length >= 3).Select(n => n.Trim()).Distinct(StringComparer.Ordinal).ToList();
+            var keys = new List<string>();
+            var groups = new Dictionary<string, (string first, List<string> lords, int count)>(StringComparer.Ordinal);
+            foreach (string line in lines ?? new List<string>())
+            {
+                // the earliest of the realm's lords the line names, as a whole word (the longest name where two begin at the same place)
+                int at = -1;
+                string lord = null;
+                foreach (string n in names)
+                {
+                    for (int i = line.IndexOf(n, StringComparison.Ordinal); i >= 0; i = line.IndexOf(n, i + 1, StringComparison.Ordinal))
+                    {
+                        bool before = i == 0 || !char.IsLetterOrDigit(line[i - 1]), after = i + n.Length >= line.Length || !char.IsLetterOrDigit(line[i + n.Length]);
+                        if (!before || !after) continue;
+                        if (at < 0 || i < at || (i == at && n.Length > lord.Length)) { at = i; lord = n; }
+                        break;
+                    }
+                }
+                string key = lord == null ? line : line.Substring(0, at) + "\u0001" + line.Substring(at + lord.Length);
+                if (!groups.TryGetValue(key, out var g))
+                {
+                    keys.Add(key);
+                    groups[key] = (line, lord != null ? new List<string> { lord } : new List<string>(), 1);
+                    continue;
+                }
+                if (lord != null && !g.lords.Contains(lord)) g.lords.Add(lord);
+                groups[key] = (g.first, g.lords, g.count + 1);
+            }
+            var output = new List<string>();
+            foreach (string k in keys)
+            {
+                (string first, List<string> who, int count) = groups[k];
+                if (count == 1) { output.Add(first); continue; }
+                string body = first.TrimEnd();
+                if (who.Count >= 2) body += " (The same for " + (who.Count - 1) + " more " + (who.Count == 2 ? "lord" : "lords") + " of yours: " + string.Join(", ", who.Skip(1)) + ".)";
+                else body += " (" + count + " of your orders said the same.)";
+                output.Add(body);
+            }
+            return output;
+        }
+
+        /// <summary>
+        /// A files agent's new conversation: that it begins, and why. Dec 7: where its handover is (KNOWN-FAULTS 34: it was told "the handover below", and there was none: it is
+        /// notes/handover) and the chronicler's war so far (KNOWN-FAULTS 24: those pages were never read). wakeFirst (KNOWN-FAULTS 19): a wake was waiting as it began, so that wake
+        /// is answered first, briefly, and the opening's strategy review follows in the next message.
+        /// </summary>
+        internal string FilesOpening(bool wakeFirst = false)
         {
             string why = string.IsNullOrWhiteSpace(_talk?.NextWhy) ? "the first of your realm's conversations" : _talk.NextWhy.Trim().TrimEnd('.');
-            return "A NEW CONVERSATION BEGINS: " + why + ". Answer this first message as a strategy review.\n\n";
+            var read = new List<string>();
+            if (_mem != null)
+            {
+                _mem.View(out string story, out _, out _, out _, out _);
+                if (story.StartsWith("HANDOVER", StringComparison.Ordinal)) read.Add("your last handover (notes/handover)");
+                Dictionary<string, PageRec> pages = _mem.PagesNow();
+                var war = new[] { "chronicle/the-war-so-far", "chronicle/turning-points" }.Where(pages.ContainsKey).ToList();
+                if (war.Count > 0) read.Add("the war so far as your chronicler keeps it (" + string.Join(" and ", war) + ")");
+            }
+            return "A NEW CONVERSATION BEGINS: " + why + "." + (read.Count > 0 ? " Read first " + string.Join(", and ", read) + "." : "")
+                   + (wakeFirst ? " A wake came as it began: answer that wake first, briefly (it is below); your opening strategy review follows in the next message." : " Answer this first message as a strategy review.")
+                   + "\n\n";
         }
 
         /// <summary>A files agent's strategy review: that it sits, and why.</summary>
@@ -335,16 +403,32 @@ namespace BannerlordAgents.WarRoom
             return file;
         }
 
-        /// <summary>The whole in-game days of the record the chronicler has not written yet (the last two only, the first time), oldest first, at most three; null when none is due.</summary>
+        /// <summary>
+        /// The whole in-game days of the record the chronicler has not written yet (the last two only, the first time), oldest first; null when none is due. Dec 7 (KNOWN-FAULTS 24):
+        /// due only once chronicle_every_days whole days have passed since the last day written (7: a week at a time, in one call; at most that many days a call, or three).
+        /// </summary>
         internal List<List<ChronicleLine>> DueChronicleDays(double nowHours)
         {
             if (_mem == null || double.IsNaN(nowHours)) return null;
             double through = _mem.ChronicleThrough();
             double today = Math.Floor(nowHours / 24) * 24;
+            int every = Math.Max(1, _c.ChronicleEveryDays);
             if (double.IsNaN(through)) through = today - 48;
+            else if (today < ChronicleDueAt(through, every) - 1e-6) return null;
             List<List<ChronicleLine>> days = Memory.ReadChronicle(_c.ChannelDir).Where(l => l.Hours > through + 1e-6 && l.Hours < today - 1e-6)
-                .GroupBy(l => Math.Floor(l.Hours / 24)).OrderBy(g => g.Key).Select(g => g.ToList()).Take(3).ToList();
+                .GroupBy(l => Math.Floor(l.Hours / 24)).OrderBy(g => g.Key).Select(g => g.ToList()).Take(Math.Max(3, every)).ToList();
             return days.Count > 0 ? days : null;
+        }
+
+        /// <summary>The in-game midnight from which the chronicler's next days are due: once every whole days have passed after the day written through (KNOWN-FAULTS 24).</summary>
+        internal static double ChronicleDueAt(double through, int every) => double.IsNaN(through) ? double.NaN : (Math.Floor(through / 24 + 1e-9) + 1 + Math.Max(1, every)) * 24;
+
+        /// <summary>The chronicler's next look, for the game's pace: the next midnight when nothing has been written yet, else the midnight its next days are due.</summary>
+        private double ChronicleNextLook(double nowHours)
+        {
+            double through = _mem?.ChronicleThrough() ?? double.NaN;
+            if (double.IsNaN(through) || double.IsNaN(nowHours)) return NextMidnight(nowHours);
+            return Math.Max(NextMidnight(nowHours), ChronicleDueAt(through, _c.ChronicleEveryDays));
         }
 
         private void ChronicleIfDue(CancellationToken stop)
@@ -358,7 +442,7 @@ namespace BannerlordAgents.WarRoom
             ReadClock();
             List<List<ChronicleLine>> due = DueChronicleDays(_pokeHours);
             // war room 0.22.5 (the game's pace): with no day to write, the next look that can find one is at the next in-game midnight
-            if (due == null) { ChronicleNext(NextMidnight(_pokeHours)); return; }
+            if (due == null) { ChronicleNext(ChronicleNextLook(_pokeHours)); return; }
             _storyStop = CancellationTokenSource.CreateLinkedTokenSource(stop);
             CancellationToken token = _storyStop.Token;
             Memory m = _mem;
@@ -370,7 +454,7 @@ namespace BannerlordAgents.WarRoom
                 try { return WriteChronicle(m, due, token); }
                 finally
                 {
-                    try { ChronicleNext(DueChronicleDays(_pokeHours) != null ? 0 : NextMidnight(_pokeHours)); }
+                    try { ChronicleNext(DueChronicleDays(_pokeHours) != null ? 0 : ChronicleNextLook(_pokeHours)); }
                     catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is InvalidOperationException || e is JsonException) { ChronicleNext(0); }
                     WriteDue();
                     BusyExit("chronicle");
