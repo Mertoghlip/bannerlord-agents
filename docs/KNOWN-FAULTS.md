@@ -64,6 +64,7 @@ Weight:
 | 43 | A join order to a lord who leads no army is accepted, then fails | Low | 0 | 11 lords; about 250 lord-hours | 0 |
 | 44 | Food trips counted as failed after the game fed the lord | Low | – | 64 of 82 trips | 64 of 83 |
 | 45 | A move to a looted village is given again every hour | Low | 66 | 174 | 62 |
+| 68 | Harassers go in and out of a castle every few hours | Medium | Not used | Irongap, day 150: 4 lords in and out for about 20 hours, 16 lines | Not used |
 | | **What the agent is told** | | | | |
 | 11 | A battle's measured rates take in the hour a relief joined | High | A winning battle at Stranding forecast as a loss; a false lesson written | 2 of 93 rates off; no verdict flipped | 1 of 79; none flipped |
 | 12 | battle_odds shows enemies seen days ago as "near it, in about 1 hours" | High | 77 of 78 holding questions held a false claim; the agent learned to distrust the tool | 99 of 100 holding answers false | 75 of 77; the agent never doubted them |
@@ -586,6 +587,29 @@ There is a second way to the same false notice. A lord away on a side trip (a re
 
 ---
 
+## 68. Harassers go in and out of a castle every few hours
+
+**Fixed in the play version (module 0.29.1, Dec 7).** The playerless test runs keep the frozen tools, so the fault stays in their records.
+
+**What happens.** Harassers who shelter from a strong force come out again 3 to 4 hours later, find the danger still there, and go back in, over and over, while the force stays by the place they harass. The order's own give-up (withdraw_at for withdraw_hours) never fires, since each come-out starts its clock again.
+
+**Example.** Doctrine run 20261205-2232-C2, day 150, at Irongap (Dol Guldur's castle). A swarm of 15 to 20 Dol Guldur lords of 200 to 650 each roamed 10 to 30 from Garthness all day. Four harassers of about 900 to 1,000 each went in and out:
+- Mazgûth fell back, turned back, fell back, turned back, sheltered in Garthness and came out (hours 2195974 to 2195996);
+- Balakhôr sheltered and came out twice; Girda fell back and turned back; Iridi sheltered and came out.
+- 16 lines to the agent in about 20 hours: "Strength 2,490 could reach Mazgûth near Irongap within 8 hours, against your side's 894 … he falls back toward Garthness", then "Mazgûth turns back toward Irongap: the danger near him has passed." 3.5 hours later.
+
+**Why.**
+- The danger window (the hours to the nearest castle or town and 2) was worked out again every hour while he sheltered or fell back (`harass.json`, the shelter and fallback states' `tally_at` rules), so at the walls it shrank to 2 hours and the swarm fell outside it.
+- He came back after 3 hours once the danger was under 0.8 of the bar: no margin like the guard order's (0.6 of the bar, 6 hours).
+- Inside a castle his side counted the harassers and guards sheltering with him; he came out alone.
+- The old danger rule's extra term (every enemy lord within join_hours counts, wherever) hid the first cause most of the time, which is why it showed only with a swarm just beyond join_hours of the castle. Moving harass to the march clock (entry 47) took that term away and made the loop show in a smoke check.
+
+**How often.** Harass was used only in the doctrine run (18 orders); this is its one swarm, about 20 hours of four lords' time.
+
+**Fix made (module 0.29.1).** The window he went in with stands while he shelters or falls back; he comes back no sooner than 6 hours after, at 6 tenths of the bar, once both the danger that could reach him within half as long again and the danger that could reach the place within the window have passed, against the side he will have outside; harassers and guards sheltering in one castle or town come out together (as guards since 0.29.0); a lord who shelters from inside his area counts as in position, and one who never reached it gives up after twice withdraw_hours; every danger test of harass is by the march clock.
+
+**How to check the fix.** The share of harass come-outs followed by a shelter or fall-back within 12 hours, and withdraw reached while a strong force stays by the place. The smoke test plays a small Irongap scene with the frozen harass and the new one (`Harass0291.cs`): the frozen one goes away and back 3 times in 16 hours; the new one goes away once and goes back to its post when withdraw's 12 hours are up, or comes back once, 7 hours after it went, when the swarm leaves.
+
 # What the agent is told
 
 ## 11. A battle's measured rates take in the hour a relief joined
@@ -785,7 +809,7 @@ There is a second way to the same false notice. A lord away on a side trip (a re
 
 ## 47. "Could reach him within N hours" counts enemies at the guard's own pace
 
-**Fixed in the play version (module 0.29.0, war room 0.24.0, Dec 7),** in defend; harass and raid still weigh danger by the distance the lord rides in the hours (`threat_near(me, pace * hs)`): moved to the march clock they fell into a fall-back and come-back loop in a smoke check, so they stay as they were, for a later fix with their own margins. The playerless test runs keep the frozen tools, so the fault stays in their records.
+**Fixed in the play version (module 0.29.0, war room 0.24.0, Dec 7),** in defend, and in harass since module 0.29.1 (Dec 7): moving harass to the march clock first showed an in-and-out loop already in the records, now fixed with it (entry 68). Raid still weighs danger the old way (every enemy lord within join_hours counts, beside the distance its lord rides in avoid_hours) until its window in hours is settled. The playerless test runs keep the frozen tools, so the fault stays in their records.
 
 **What happens.** The guard order's shelter rule and its notices count every enemy within the distance the guard himself would ride in N hours, in a straight line. A slow army two or three days away, or one sitting in a siege camp, is reported as able to reach him within hours. The setting `danger_hours` promises "at its own pace by the march clock".
 
