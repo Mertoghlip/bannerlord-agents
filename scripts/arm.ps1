@@ -52,6 +52,13 @@ if ($Arm -eq 'show') {
     exit 0
 }
 
+# Dec 7: the arm picks the tools (scripts\tooling.ps1): the playerless arms keep the frozen set (module 0.28.1, war room 0.23.5)
+# so their runs compare; the arms with a player get the fixed build. The war rooms are left stopped if the set changed: start
+# them after this (scripts\agents.ps1 start), since they read warroom.txt, which this changes below, only when they start.
+$toolSet = if ($Arm -in 'A', 'B') { 'fixed' } else { 'frozen' }
+& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'tooling.ps1') -Use $toolSet -NoRestart | ForEach-Object { "  tools: $_" }
+if ($LASTEXITCODE -ne 0) { Write-Host "Arm $Arm not set: the $toolSet tools could not be put in (see above)." -ForegroundColor Red; exit $LASTEXITCODE }
+
 $rival = if ($Arm -in 'A', 'C1') { 'live' } elseif ($RivalsOff) { 'off' } else { 'shadow' }
 $modes = [ordered]@{
     'Misty Mountain Orcs' = $rival

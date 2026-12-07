@@ -81,10 +81,10 @@ if (-not (Test-Path (Join-Path $stage 'SubModule.xml'))) {
 }
 $dest = Join-Path $game "Modules\$moduleId"
 
-# Mirror the staged module into the game. robocopy exit codes 0-7 mean success.
-robocopy $stage $dest /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
-if ($LASTEXITCODE -ge 8) { Write-Host "Copy failed (robocopy code $LASTEXITCODE)." -ForegroundColor Red; exit 1 }
-$global:LASTEXITCODE = 0
+# Dec 7: this build is the fixed set of tools; scripts\tooling.ps1 mirrors it into the game, names its war room in settings.txt
+# and notes the set in use (the playerless runs' autopilot puts the frozen set back before each run)
+& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'tooling.ps1') -Use fixed -NoRestart -GameDir $game | ForEach-Object { "  $_" }
+if ($LASTEXITCODE -ne 0) { Write-Host "Not installed (see above)." -ForegroundColor Red; exit $LASTEXITCODE }
 
 Write-Host "Installed $moduleId into $dest" -ForegroundColor Green
 Write-Host 'It stays off in the launcher until you tick it: below your usual mods for the recorder and the first tests,'

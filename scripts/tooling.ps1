@@ -1,0 +1,153 @@
+<#
+.SYNOPSIS
+  Switches between the frozen tools (playerless test runs) and the fixed tools (games I play), or says which set is in.
+
+.DESCRIPTION
+  Since Dec 7, 2026 two sets of tools live side by side:
+    frozen  module 0.28.1 and war room 0.23.5, kept as built in C:\BannerlordArchive\agents-tooling\frozen-0.28.1
+            (source: git tag frozen-0.28.1). Every playerless test run (arms C0, C1 and C2) uses it, so those runs stay
+            comparable with each other (docs/KNOWN-FAULTS.md, "The freeze").
+    fixed   this repository's build, with the faults in docs/KNOWN-FAULTS.md fixed. Games with a player (arms A and B) use it.
+  -Use copies that set's module into the game's Modules folder, names its war room in settings.txt (war_room, which the game
+  starts at a load when a war room is missing), and writes the choice to tooling.txt in the records folder. scripts\agents.ps1
+  reads tooling.txt to start the matching war rooms, dashboard and archive keeper.
+  It refuses while the game is open. When the set changes it stops the running war rooms first and starts them again with the
+  new set afterwards (unless -NoRestart).
+  arm.ps1 calls it (A and B: fixed; C0, C1 and C2: frozen), and autopilot.ps1 makes sure the frozen set is in before a run.
+  Never run scripts\setup-agent.ps1 on the kingdom's folder while the frozen set is in use: it would install the fixed
+  set's instructions and order texts there.
+
+.EXAMPLE
+  powershell -ExecutionPolicy Bypass -File scripts\tooling.ps1 -Use fixed
+
+.EXAMPLE
+  powershell -ExecutionPolicy Bypass -File scripts\tooling.ps1
+#>
+param(
+    [ValidateSet('frozen', 'fixed', 'show')][string]$Use = 'show',
+    [switch]$NoRestart,
+    [string]$GameDir = ''
+)
+$ErrorActionPreference = 'Stop'
+$repo = Split-Path -Parent $PSScriptRoot
+$utf8 = New-Object System.Text.UTF8Encoding $false
+$records = Join-Path $env:LOCALAPPDATA 'BannerlordAgents'
+$toolingFile = Join-Path $records 'tooling.txt'
+$settingsFile = Join-Path $records 'settings.txt'
+$frozenDir = 'C:\BannerlordArchive\agents-tooling\frozen-0.28.1'
+
+$sets = @{
+    frozen = @{
+        module    = Join-Path $frozenDir 'module-BannerlordAgents'
+        warroom   = Join-Path $frozenDir 'warroom\WarRoom.exe'
+        dashboard = Join-Path $frozenDir 'dashboard\Dashboard.exe'
+        runs      = Join-Path $frozenDir 'runs\Runs.exe'
+        what      = 'the frozen tools (module 0.28.1, war room 0.23.5) for playerless test runs'
+    }
+    fixed  = @{
+        module    = Join-Path $repo 'build\Modules\BannerlordAgents'
+        warroom   = Join-Path $repo 'src\BannerlordAgents.WarRoom\bin\Release\net8.0-windows\WarRoom.exe'
+        dashboard = Join-Path $repo 'src\BannerlordAgents.Dashboard\bin\Release\net8.0-windows\Dashboard.exe'
+        runs      = Join-Path $repo 'src\BannerlordAgents.Runs\bin\Release\net8.0\Runs.exe'
+        what      = 'the fixed tools (this repository''s build) for games with a player'
+    }
+}
+
+function Find-GameDir {
+    if ($GameDir) { return $GameDir }
+    $props = Join-Path $repo 'GamePath.props'
+    if (Test-Path $props) {
+        $x = [xml](Get-Content -Raw $props)
+        $d = $x.Project.PropertyGroup.BannerlordDir
+        if ($d) { return [string]$d }
+    }
+    if ($env:BANNERLORD_DIR) { return $env:BANNERLORD_DIR }
+    return 'C:\Program Files (x86)\Steam\steamapps\common\Mount & Blade II Bannerlord'
+}
+
+function Module-Version([string]$folder) {
+    $f = Join-Path $folder 'SubModule.xml'
+    if (-not (Test-Path $f)) { return '(none)' }
+    $t = [System.IO.File]::ReadAllText($f, $utf8)
+    if ($t -match '<Version value="([^"]+)"') { return $Matches[1] }
+    return '(no version)'
+}
+
+function Dll-Hash([string]$folder) {
+    $f = Join-Path $folder 'bin\Win64_Shipping_Client\BannerlordAgents.dll'
+    if (-not (Test-Path $f)) { return '' }
+    return (Get-FileHash -Algorithm SHA256 $f).Hash
+}
+
+function Get-Setting([string]$key) {
+    if (-not (Test-Path $settingsFile)) { return '' }
+    foreach ($l in [System.IO.File]::ReadAllLines($settingsFile, $utf8)) { if ($l -match ('^\s*' + [regex]::Escape($key) + '\s*=\s*(.*)$')) { return $Matches[1].Trim() } }
+    return ''
+}
+
+function Set-Setting([string]$key, [string]$value) {
+    $lines = [System.Collections.Generic.List[string]]::new([string[]][System.IO.File]::ReadAllLines($settingsFile, $utf8))
+    $done = $false
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        if ($lines[$i] -match ('^\s*' + [regex]::Escape($key) + '\s*=')) { $lines[$i] = "$key = $value"; $done = $true }
+    }
+    if (-not $done) { $lines.Add("$key = $value") }
+    [System.IO.File]::WriteAllLines($settingsFile, $lines, $utf8)
+}
+
+function Current-Set {
+    if (Test-Path $toolingFile) {
+        foreach ($l in [System.IO.File]::ReadAllLines($toolingFile, $utf8)) { if ($l -match '^\s*tooling\s*=\s*(frozen|fixed)\b') { return $Matches[1] } }
+    }
+    return ''
+}
+
+$game = Find-GameDir
+$dest = Join-Path $game 'Modules\BannerlordAgents'
+$installedHash = Dll-Hash $dest
+$named = Current-Set
+$fits = @($sets.Keys | Where-Object { $installedHash -and (Dll-Hash $sets[$_].module) -eq $installedHash })
+
+if ($Use -eq 'show') {
+    Write-Host ("In use:      {0}" -f $(if ($named) { $sets[$named].what } else { '(tooling.txt not written yet)' }))
+    Write-Host ("Installed:   module {0}, {1}" -f (Module-Version $dest), $(if ($fits.Count) { 'the ' + ($fits -join ' and ') + ' set''s build' } else { 'a build of neither set' }))
+    Write-Host ("War room:    {0}" -f (Get-Setting 'war_room'))
+    foreach ($k in 'frozen', 'fixed') { Write-Host ("{0,-12} module {1} at {2}" -f ($k + ':'), (Module-Version $sets[$k].module), $sets[$k].module) }
+    if ($named -and $fits -notcontains $named) { Write-Host "The installed module is not the $named set's build: run this with -Use $named." -ForegroundColor Yellow }
+    exit 0
+}
+
+$set = $sets[$Use]
+foreach ($k in 'module', 'warroom') {
+    $p = if ($k -eq 'module') { Join-Path $set.module 'SubModule.xml' } else { $set.warroom }
+    if (-not (Test-Path $p)) { Write-Host "The $Use set is incomplete: $p is missing$(if ($Use -eq 'fixed') { ' (build first: dotnet build -c Release, or scripts\deploy.ps1)' })." -ForegroundColor Red; exit 1 }
+}
+
+if ($named -eq $Use -and $fits -contains $Use -and (Get-Setting 'war_room') -eq $set.warroom) {
+    Write-Host "Already in use: $($set.what)." -ForegroundColor Green
+    exit 0
+}
+
+# Never touch game files while the game is open. Under BLSE the game itself runs as Bannerlord.BLSE.Launcher or .Standalone.
+$open = Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match '^(Bannerlord(\.Native)?|Bannerlord\.BLSE\.\w+|TaleWorlds\.MountAndBlade\.Launcher\w*)$' }
+if ($open) {
+    Write-Host "Bannerlord is open ($((($open.ProcessName | Sort-Object -Unique) -join ', '))). Close the game first, then switch to the $Use tools." -ForegroundColor Yellow
+    exit 2
+}
+
+# the war rooms of the other set lock nothing here, but they would answer with the other set's rules: stop them all first
+$agents = Join-Path $PSScriptRoot 'agents.ps1'
+$running = @(Get-CimInstance Win32_Process | Where-Object { $_.Name -in 'WarRoom.exe', 'Dashboard.exe' -or ($_.Name -eq 'Runs.exe' -and $_.CommandLine -match 'archive\s+--follow') })
+if ($running.Count) { & powershell -NoProfile -ExecutionPolicy Bypass -File $agents stop | ForEach-Object { "  $_" } }
+
+robocopy $set.module $dest /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
+if ($LASTEXITCODE -ge 8) { Write-Host "Copy failed (robocopy code $LASTEXITCODE)." -ForegroundColor Red; exit 1 }
+$global:LASTEXITCODE = 0
+Set-Setting 'war_room' $set.warroom
+[System.IO.File]::WriteAllText($toolingFile, "# which set of tools is in the game (scripts\tooling.ps1): frozen for playerless test runs, fixed for games with a player`r`ntooling = $Use`r`nsince = $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')`r`n", $utf8)
+$log = Join-Path $records 'runs\arms.log'
+New-Item -ItemType Directory -Force (Split-Path $log) | Out-Null
+[System.IO.File]::AppendAllText($log, (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + "  tooling: $(if ($named) { $named } else { '?' }) -> $Use (module $(Module-Version $dest))`r`n", $utf8)
+Write-Host "Now in use: $($set.what); module $(Module-Version $dest) installed." -ForegroundColor Green
+
+if ($running.Count -and -not $NoRestart) { & powershell -NoProfile -ExecutionPolicy Bypass -File $agents start | ForEach-Object { "  $_" } }

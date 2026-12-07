@@ -166,6 +166,8 @@ function Launch-Args {
 }
 
 function Start-Game {
+    # Dec 7 (KNOWN-FAULTS 37): a game just closed can linger a few seconds under another of its names; give it a minute to go
+    if (Game-Process) { Wait-NoGame 60 }
     if (Game-Process) { throw 'The game is already running.' }
     if (-not (Get-Process steam -ErrorAction SilentlyContinue)) {
         Say 'Steam is not running: starting it.'
@@ -195,6 +197,12 @@ function Prop($o, [string]$name) { if ($null -eq $o) { return $null }; $p = $o.P
 
 function Game-Alive { $script:GamePid -and (Get-Process -Id $script:GamePid -ErrorAction SilentlyContinue) }
 
+# Dec 7 (KNOWN-FAULTS 37): waits up to $seconds until no process with a game name is left (the one started here, or any other)
+function Wait-NoGame([int]$seconds) {
+    $until = (Get-Date).AddSeconds($seconds)
+    while ((Game-Process) -and (Get-Date) -lt $until) { Start-Sleep -Seconds 2 }
+}
+
 function Wait-Status([scriptblock]$test, [int]$seconds, [string]$what) {
     $until = (Get-Date).AddSeconds($seconds)
     while ((Get-Date) -lt $until) {
@@ -208,6 +216,7 @@ function Wait-Status([scriptblock]$test, [int]$seconds, [string]$what) {
 
 $script:Seq = 0
 $script:KeptDay = -1
+$script:MemHighAt = $null   # Dec 7 (KNOWN-FAULTS 62): when the memory first read over the limit
 function Send([string]$line, [int]$seconds = 120) {
     $script:Seq++
     $name = (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + $script:Seq.ToString('0000')
@@ -248,6 +257,9 @@ function Quit-Game([int]$seconds = 240) {
     $until = (Get-Date).AddSeconds($seconds)
     while ((Game-Alive) -and (Get-Date) -lt $until) { Start-Sleep -Seconds 2 }
     if (Game-Alive) { Say '  the game did not close; ending it.'; Stop-Process -Id $script:GamePid -Force; Start-Sleep -Seconds 3 }
+    # Dec 7 (KNOWN-FAULTS 37): the next start looks for any game process, not only this one, so wait for those too
+    Wait-NoGame 60
+    if (Game-Process) { Say "  a game process is still there a minute later: $((@(Game-Process) | ForEach-Object { $_.ProcessName + ' ' + $_.Id }) -join ', ')." }
     # the game's own shutdown leaves a crash dump of its exit (Nov 20 and 22, about 90 MB each); that one is not a crash of the run
     Get-ChildItem (Join-Path $env:LOCALAPPDATA 'CrashDumps') -Filter ("*." + $script:GamePid + ".dmp") -ErrorAction SilentlyContinue | ForEach-Object { Remove-Item $_.FullName -Force; Say "  removed the exit's dump $($_.Name)" }
     Say 'Game closed.'
@@ -282,6 +294,20 @@ function Wait-Warrooms([int]$maxSeconds, [int]$quietSeconds = 0) {
         Start-Sleep -Seconds 2
     }
     return $false
+}
+
+# Dec 7 (KNOWN-FAULTS 61): true when for $seconds no war room was in a call and the game's map pace named no agent awake on a poke
+# (a poke waiting for its answer, an answer waiting to be read, a war room at work). One look missed the gap between a handover's
+# two calls, and a restart then fell in the middle of the handover.
+function Agents-Quiet([int]$seconds = 15) {
+    $until = (Get-Date).AddSeconds($seconds)
+    while ((Get-Date) -lt $until) {
+        if (@(Warroom-Busy).Count -gt 0) { return $false }
+        $pace = [string](Prop (Read-Status) 'pace')
+        if ($pace -like 'steady: a poke waiting*' -or $pace -like 'steady: an answer waiting*' -or $pace -like 'steady: a war room at work*') { return $false }
+        Start-Sleep -Seconds 2
+    }
+    return $true
 }
 
 # Fault 36: at a run's end, the answers the game never read (poke-*.json still in an agent's orders folder) go into the run's records.
@@ -677,22 +703,33 @@ function Mind-Run {
             # Nov 25: read as a decimal (one reading of 13,440,071,089, in bytes, stopped the C0 run with an Int32 overflow); a reading that large is bytes
             $mem = [double](Prop $s 'memory_mb')
             if ($mem -gt 1000000) { $mem = [math]::Round($mem / 1MB) }
-            if ($mem -gt $MemoryRestartMb -and $run -and (Prop $run 'status') -eq 'running' -and -not (Prop $s 'busy') -and -not $script:LimitUntil) {
+            # Dec 7 (KNOWN-FAULTS 62): the daily save's own memory peak passed the limit and set off restarts; restart only on two readings
+            # over the limit a minute apart
+            if ($mem -le $MemoryRestartMb) { $script:MemHighAt = $null }
+            elseif (-not $script:MemHighAt) { $script:MemHighAt = Get-Date }
+            if ($mem -gt $MemoryRestartMb -and $script:MemHighAt -and ((Get-Date) - $script:MemHighAt).TotalSeconds -ge 60 -and $run -and (Prop $run 'status') -eq 'running' -and -not (Prop $s 'busy') -and -not $script:LimitUntil) {
+                $script:MemHighAt = $null
                 $memoryRestarts++
                 $name = 'TEST AUTO ' + $Arm
-                Say "MEMORY: the game holds $mem MB (limit $MemoryRestartMb): saving as $name and restarting ($memoryRestarts so far)."
+                Say "MEMORY: the game holds $mem MB (limit $MemoryRestartMb) for a minute or more: saving as $name and restarting ($memoryRestarts so far)."
                 # Nov 26 (fault 14): a restart in the middle of an agent's call lost its answer. Hold the game while a war room is in a call
                 # (10 minutes at most), then let it run a few seconds so it takes the answer and gives its orders, then save.
-                $busy = @(Warroom-Busy)
-                if ($busy.Count -gt 0) {
-                    try { [void](Send 'pause' 60) } catch { }
-                    Say "  a war room is in a call ($($busy -join ', ')): the game held until it answers (10 minutes at most)."
-                    $t0 = Get-Date
-                    $quiet = Wait-Warrooms 600 0
-                    try { [void](Send 'resume' 60) } catch { }
-                    Start-Sleep -Seconds 10
-                    Say "  $(if ($quiet) { 'answered' } else { 'still in a call' }) after $([int]((Get-Date) - $t0).TotalSeconds) s: saving now."
+                # Dec 7 (KNOWN-FAULTS 61): look for 15 s, not once, and wait too while a poke waits for its answer or an answer to be read.
+                $t0 = Get-Date
+                while (-not (Agents-Quiet 15)) {
+                    if (((Get-Date) - $t0).TotalSeconds -gt 600) { Say '  the agents were still awake after 10 minutes: saving anyway.'; break }
+                    $busy = @(Warroom-Busy)
+                    if ($busy.Count -gt 0) {
+                        try { [void](Send 'pause' 60) } catch { }
+                        Say "  a war room is in a call ($($busy -join ', ')): the game held until it answers (10 minutes at most)."
+                        $quiet = Wait-Warrooms 600 0
+                        try { [void](Send 'resume' 60) } catch { }
+                        Start-Sleep -Seconds 10
+                        Say "  $(if ($quiet) { 'answered' } else { 'still in a call' }) after $([int]((Get-Date) - $t0).TotalSeconds) s."
+                    }
+                    else { Start-Sleep -Seconds 5 }
                 }
+                Say "  the agents quiet for 15 s: saving now."
                 [void](Must ("save " + $name) 300)
                 Quit-Game
                 Begin-Run $name $false
@@ -722,6 +759,11 @@ function Mind-Run {
 # ---------------------------------------------------------------- go
 
 $code = 0
+# Dec 7: every playerless run keeps the frozen tools (module 0.28.1, war room 0.23.5; scripts\tooling.ps1), so the runs compare.
+# If the set had to change, the war rooms it stopped are started again below, once the arm has set their files.
+& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'tooling.ps1') -Use frozen -NoRestart | ForEach-Object { Say "  tools: $_" }
+if ($LASTEXITCODE -ne 0) { Say 'The frozen tools could not be put in (see above): not starting.'; exit 2 }
+function Start-Agents { & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'agents.ps1') start | ForEach-Object { Say "  agents: $_" } }
 Say ("autopilot.ps1 " + ($jobs -join ' ') + ', module ' + $(try { (Select-Xml -Path (Join-Path $Game 'Modules\BannerlordAgents\SubModule.xml') -XPath '//Version').Node.value } catch { '?' }))
 $free = [math]::Round((Get-PSDrive C).Free / 1GB, 1)
 if ($free -lt 3) { Say "Only $free GB free on C: (saves and the page file live there): not starting."; exit 2 }
@@ -736,6 +778,7 @@ try {
             # Nov 24: carry a running run on from its own save (after a stop, e.g. to give it more days); the arm stays as its start set it
             $from = if ($ResumeFrom) { $ResumeFrom } else { 'TEST AUTO ' + $Arm }
             if (-not (Save-Exists $from)) { throw "No save named '$from': no run of arm $Arm to carry on." }
+            Start-Agents
             Begin-Run $from $false
             Say "Run $Arm carried on from ${from}: the stand-in waits at normal speed. Minding it to its end."
         }
@@ -744,6 +787,7 @@ try {
             if (@(Run-Saves) -notcontains $Start) { throw "run_save does not name '$Start' (it is: $(Get-Setting 'run_save'))." }
             $armArgs = @('-Arm', $Arm); if ($RivalsOff) { $armArgs += '-RivalsOff' }
             & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'arm.ps1') @armArgs | ForEach-Object { Say "  arm: $_" }
+            Start-Agents
             Begin-Run $Start $true
             Say "Run $Arm begun: the stand-in waits at normal speed. Minding it to its end."
         }

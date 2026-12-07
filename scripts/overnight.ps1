@@ -63,6 +63,27 @@ function Stop-WarRoom([string]$folder) {
     if ($procs.Count -gt 0) { Say "  war room stopped (not used in this arm): $folder" }
 }
 
+# Dec 7 (KNOWN-FAULTS 61): a war room in a call (its busy mark in autopilot\busy, its process alive) is let finish before the
+# restart below; a hand -Resume once killed the opening review of a new conversation this way. 10 minutes at most.
+function Wait-WarRoomsQuiet {
+    $dir = Join-Path $env:LOCALAPPDATA 'BannerlordAgents\autopilot\busy'
+    $t0 = Get-Date; $said = $false
+    while (((Get-Date) - $t0).TotalSeconds -lt 600) {
+        $busy = @()
+        foreach ($f in @(Get-ChildItem -LiteralPath $dir -Filter '*.json' -ErrorAction SilentlyContinue)) {
+            try {
+                $j = [System.IO.File]::ReadAllText($f.FullName, $utf8) | ConvertFrom-Json
+                if ($j.pid -and (Get-Process -Id ([int]$j.pid) -ErrorAction SilentlyContinue)) { $busy += ($f.BaseName + ' (' + $j.kind + ')') }
+            }
+            catch { }
+        }
+        if ($busy.Count -eq 0) { return }
+        if (-not $said) { Say "  a war room is in a call ($($busy -join ', ')): waiting for it before the war rooms restart."; $said = $true }
+        Start-Sleep -Seconds 5
+    }
+    Say '  a war room was still in a call after 10 minutes: restarting anyway.'
+}
+
 $speed0 = Get-Setting 'map_speed'
 $days0 = Get-Setting 'run_days'
 Say "overnight.ps1: arms $($Arms -join ', '), $Days in-game days each, the control at map_speed $ControlMapSpeed (map_speed was $speed0, run_days $days0)"
@@ -76,6 +97,7 @@ try {
         $armArgs = @('-Arm', $arm); if ($rivalsOff) { $armArgs += '-RivalsOff' }
         Say "=== $arm : map_speed $(Get-Setting 'map_speed'), run_days $(Get-Setting 'run_days')"
         & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $here 'arm.ps1') @armArgs | ForEach-Object { Say "  arm: $_" }
+        Wait-WarRoomsQuiet
         & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $here 'agents.ps1') restart | ForEach-Object { Say "  agents: $_" }
         if ($rivalsOff) { Stop-WarRoom $Orcs; Stop-WarRoom $DolGuldur }
         if ($arm -eq 'C0') { Stop-WarRoom $Kingdom }

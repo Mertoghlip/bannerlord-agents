@@ -24,10 +24,23 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
-$warroom = Join-Path $repo 'src\BannerlordAgents.WarRoom\bin\Release\net8.0-windows\WarRoom.exe'
-$dashboard = Join-Path $repo 'src\BannerlordAgents.Dashboard\bin\Release\net8.0-windows\Dashboard.exe'
-$runs = Join-Path $repo 'src\BannerlordAgents.Runs\bin\Release\net8.0\Runs.exe'
 $utf8 = New-Object System.Text.UTF8Encoding $false
+# Dec 7: two sets of tools (scripts\tooling.ps1): the frozen set for playerless test runs, this repository's fixed build for
+# games with a player; tooling.txt in the records folder names the one in the game, and its programs are started here
+$frozenDir = 'C:\BannerlordArchive\agents-tooling\frozen-0.28.1'
+$fixedSet = @{ warroom = Join-Path $repo 'src\BannerlordAgents.WarRoom\bin\Release\net8.0-windows\WarRoom.exe'
+               dashboard = Join-Path $repo 'src\BannerlordAgents.Dashboard\bin\Release\net8.0-windows\Dashboard.exe'
+               runs = Join-Path $repo 'src\BannerlordAgents.Runs\bin\Release\net8.0\Runs.exe' }
+$frozenSet = @{ warroom = Join-Path $frozenDir 'warroom\WarRoom.exe'
+                dashboard = Join-Path $frozenDir 'dashboard\Dashboard.exe'
+                runs = Join-Path $frozenDir 'runs\Runs.exe' }
+$tooling = 'fixed'
+$toolingFile = Join-Path $env:LOCALAPPDATA 'BannerlordAgents\tooling.txt'
+if (Test-Path $toolingFile) { foreach ($l in [System.IO.File]::ReadAllLines($toolingFile, $utf8)) { if ($l -match '^\s*tooling\s*=\s*(frozen|fixed)\b') { $tooling = $Matches[1] } } }
+$set = if ($tooling -eq 'frozen') { $frozenSet } else { $fixedSet }
+$warroom = $set.warroom
+$dashboard = $set.dashboard
+$runs = $set.runs
 
 # the agents' folders: "agents" in settings.txt, else (0.8 and before) the folder above agent_dir and each agent_dir.<realm>
 function Get-AgentFolders {
@@ -48,8 +61,9 @@ function Get-AgentFolders {
 # our war rooms and dashboards (by their program's path), and the old windows that ran them
 function Get-Ours {
     Get-CimInstance Win32_Process | Where-Object {
-        ($_.Name -eq 'WarRoom.exe' -and $_.ExecutablePath -eq $warroom) -or ($_.Name -eq 'Dashboard.exe' -and $_.ExecutablePath -eq $dashboard) -or
-        ($_.Name -eq 'Runs.exe' -and $_.ExecutablePath -eq $runs -and $_.CommandLine -match 'archive\s+--follow') -or
+        ($_.Name -eq 'WarRoom.exe' -and $_.ExecutablePath -in $fixedSet.warroom, $frozenSet.warroom) -or
+        ($_.Name -eq 'Dashboard.exe' -and $_.ExecutablePath -in $fixedSet.dashboard, $frozenSet.dashboard) -or
+        ($_.Name -eq 'Runs.exe' -and $_.ExecutablePath -in $fixedSet.runs, $frozenSet.runs -and $_.CommandLine -match 'archive\s+--follow') -or
         ($_.Name -match '^(powershell|pwsh)\.exe$' -and $_.CommandLine -match 'scripts\\(warroom|dashboard)\.ps1')
     }
 }
@@ -63,6 +77,8 @@ function Start-Detached([string]$commandLine) {
 
 function Show-Status {
     $ours = @(Get-Ours)
+    Write-Host ("Tools in use: the $tooling set" + $(if ($tooling -eq 'frozen') { ' (playerless test runs)' } else { ' (games with a player)' }))
+    foreach ($p in $ours | Where-Object { $_.Name -eq 'WarRoom.exe' -and $_.ExecutablePath -ne $warroom }) { Write-Host "  pid $($p.ProcessId) runs the other set's war room: restart to switch it" -ForegroundColor Yellow }
     foreach ($folder in Get-AgentFolders) {
         $p = $ours | Where-Object { $_.Name -eq 'WarRoom.exe' -and $_.CommandLine -like "*--dir*$folder*" } | Select-Object -First 1
         $realm = '?'
