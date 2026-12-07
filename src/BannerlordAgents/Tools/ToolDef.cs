@@ -706,7 +706,8 @@ namespace BannerlordAgents.Tools
                           + ") and danger_hours (default " + ToolDef.Num(DangerHours.Default) + "): " + Caution.About + "; how close counts: " + DangerHours.About + ". Lords holding your orders do not flee by themselves, so keep caution on unless you mean them to stand.");
             sb.AppendLine("Food: a lord holding your orders who runs low, once his food would last less than the trip and a day and a half, rides to the market he reaches soonest by road that has food for sale "
                           + "(a town not under siege, or a village not raided, of a realm not at war with yours; never one he has no way to), buys there at its gate as the game's lords buy food, keeping half his gold, "
-                          + "and then takes up his order again. A trip that gets no closer for " + ToolDef.Num(FoodGiveUpHours) + " hours, or a market where he could buy nothing, is given up, and that market is left out for three days.");
+                          + "and then takes up his order again. The game also buys food for a lord by itself when he enters or stands at a village or town, so a trip counts by his food before and after, whoever bought it. "
+                          + "A trip that gets no closer for " + ToolDef.Num(FoodGiveUpHours) + " hours, or that ends at a market without his food having risen, is given up, and that market is left out for three days.");
             sb.AppendLine("And join_hours (default " + ToolDef.Num(JoinHours.Default) + "): " + JoinHours.About + ".");
             sb.AppendLine("And garrison_floor (default " + ToolDef.Num(GarrisonFloor.Default) + "): " + GarrisonFloor.About + ".");
             sb.AppendLine("Every lord holding your orders, out of an army or leading one, also rides with all haste to relieve a lord of yours or an ally's fighting in the field (or at a siege camp, or over a raid), "

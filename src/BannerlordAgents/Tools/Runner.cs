@@ -107,6 +107,8 @@ namespace BannerlordAgents.Tools
         /// <summary>0.25.0 (item 1): a food trip's best distance to its market and when it was last closer; the food the game's side bought at the gate (-1: not yet).</summary>
         public double SupplyBest = double.NaN, SupplyBestAt = double.NaN;
         public int FoodBought = -1;
+        /// <summary>Dec 7 (KNOWN-FAULTS 44): the lord's food when the trip began (items carried and days; -1 not known), to judge the trip by his food, whoever bought it.</summary>
+        public int FoodStartItems = -1, FoodStartDays = -1;
         /// <summary>0.25.0 (item 1): since when he has had no food, his men then, and whether his starving was told.</summary>
         public double HungrySince = double.NaN;
         public int HungryMen;
@@ -346,7 +348,8 @@ namespace BannerlordAgents.Tools
                 ["relief_of"] = t.ReliefOf, ["relief_target"] = t.ReliefTarget,
                 ["steps"] = t.Steps, ["last_step"] = t.LastStep, ["still_x"] = t.StillX, ["still_y"] = t.StillY, ["still_since"] = Num(t.StillSince), ["stall_told"] = Num(t.StallTold),
                 ["call_back_day"] = t.CallBackDay, ["day_call_backs"] = t.DayCallBacks, ["slow_hours"] = t.SlowHours, ["held"] = new JArray(t.Held),
-                ["idle_at"] = t.IdleAt, ["idle_since"] = Num(t.IdleSince)
+                ["idle_at"] = t.IdleAt, ["idle_since"] = Num(t.IdleSince),
+                ["food_start_items"] = t.FoodStartItems, ["food_start_days"] = t.FoodStartDays
             };
         }
 
@@ -401,7 +404,8 @@ namespace BannerlordAgents.Tools
                 AsideSince = Dbl(j["aside_since"]), Steps = (int?)j["steps"] ?? 0, LastStep = (string)j["last_step"],
                 StillX = (float?)j["still_x"] ?? 0, StillY = (float?)j["still_y"] ?? 0, StillSince = Dbl(j["still_since"]), StallTold = Dbl(j["stall_told"]),
                 CallBackDay = (long?)j["call_back_day"] ?? long.MinValue, DayCallBacks = (int?)j["day_call_backs"] ?? 0, SlowHours = (int?)j["slow_hours"] ?? 0,
-                IdleAt = (string)j["idle_at"], IdleSince = Dbl(j["idle_since"])
+                IdleAt = (string)j["idle_at"], IdleSince = Dbl(j["idle_since"]),
+                FoodStartItems = (int?)j["food_start_items"] ?? -1, FoodStartDays = (int?)j["food_start_days"] ?? -1
             };
             foreach (SettingDef s in def.Settings.Values)
                 t.Settings[s.Name] = j["settings"]?[s.Name] is JValue v && v.Type != JTokenType.Null ? (double)v : o.Settings.TryGetValue(s.Name, out double g) ? g : s.Default;
@@ -2196,6 +2200,17 @@ namespace BannerlordAgents.Tools
         }
 
         /// <summary>
+        /// Did the lord's food rise since his food trip began (Dec 7, KNOWN-FAULTS 44), whoever bought it: more food items carried than at the start, or more days of
+        /// it. False when the start is not known (a trip carried on from an older build's save), so the trip is judged by what our buying got, as before.
+        /// </summary>
+        internal static bool FoodRose(ToolInstance t, PartyRow me)
+        {
+            if (me == null) return false;
+            if (t.FoodStartItems >= 0 && me.FoodItems >= 0) return me.FoodItems > t.FoodStartItems;
+            return t.FoodStartDays >= 0 && me.FoodDays > t.FoodStartDays;
+        }
+
+        /// <summary>
         /// The food rule (0.25.0, item 1; run 20261125-2341-C2: 243 food trips, none bought food, about 2,070 men starved away from three lords). When his food would
         /// not last the trip and a day and a half, he rides to the market he reaches soonest by road that has food for sale (World.FoodMarket: a town not besieged, a
         /// village not raided, of a realm not at war with his; never one with no way to it, nor one he failed at in the last three days), and buys at its gate as the
@@ -2213,14 +2228,19 @@ namespace BannerlordAgents.Tools
                 if (!double.IsNaN(d) && (double.IsNaN(t.SupplyBest) || d < t.SupplyBest - 0.5)) { t.SupplyBest = d; t.SupplyBestAt = w.Hours; }
                 string end = null;
                 bool failed = false;
+                // Dec 7 (KNOWN-FAULTS 44; doctrine run day 19: "could buy no food at Bagmosh" with 15 days of food at the gate, 64 of 82 trips): the game buys food for
+                // lords at villages and towns on its own, so the trip is judged by his food before and after, whoever bought it; a market is barred only when it did not rise
+                bool rose = FoodRose(t, me);
                 if (t.MoveDone && t.HasCurrent && t.Current.Verb == "buy")
                 {
-                    failed = t.FoodBought <= 0;
-                    end = failed ? "bought no food at " + w.Name(t.SupplyAt) : "bought " + t.FoodBought + " food at " + w.Name(t.SupplyAt) + " (" + me.FoodDays + " days)";
+                    failed = t.FoodBought <= 0 && !rose;
+                    end = t.FoodBought > 0 ? "bought " + t.FoodBought + " food at " + w.Name(t.SupplyAt) + " (" + me.FoodDays + " days)"
+                        : rose ? "fed on the way to " + w.Name(t.SupplyAt) + " by the game's own buying (food for " + me.FoodDays + " days, from " + t.FoodStartDays + "); nothing more needed there"
+                        : "could buy no food at " + w.Name(t.SupplyAt) + " (food for " + me.FoodDays + " days)";
                 }
                 else if (me.FoodDays >= 0 && me.FoodDays >= FoodNeed(me, null, w) + 2) end = "food bought (" + me.FoodDays + " days)";
-                else if (market == null || !w.IsMarket(market)) { end = w.Name(t.SupplyAt) + " no longer sells food"; failed = true; }
-                else if (!double.IsNaN(t.SupplyBestAt) && w.Hours - t.SupplyBestAt >= FoodGiveUpHours && !me.InBattle) { end = "no closer to " + w.Name(t.SupplyAt) + " in " + ToolDef.Num(FoodGiveUpHours) + " hours"; failed = true; }
+                else if (market == null || !w.IsMarket(market)) { end = w.Name(t.SupplyAt) + " no longer sells food"; failed = !rose; }
+                else if (!double.IsNaN(t.SupplyBestAt) && w.Hours - t.SupplyBestAt >= FoodGiveUpHours && !me.InBattle) { end = "no closer to " + w.Name(t.SupplyAt) + " in " + ToolDef.Num(FoodGiveUpHours) + " hours"; failed = !rose; }
                 if (end == null) return true;
                 if (failed) FailedAt(t.Order.Party, t.SupplyAt, w.Hours);
                 Diag.Count(failed ? "tool:food runs failed" : "tool:food runs bought");
@@ -2228,6 +2248,7 @@ namespace BannerlordAgents.Tools
                 t.SupplyAt = null;
                 t.SupplyBest = t.SupplyBestAt = double.NaN;
                 t.FoodBought = -1;
+                t.FoodStartItems = t.FoodStartDays = -1;
                 Resume(t, scope, w);
                 return false;
             }
@@ -2241,6 +2262,8 @@ namespace BannerlordAgents.Tools
             t.SupplyBest = w.Near(me.Id, at.Id);
             t.SupplyBestAt = w.Hours;
             t.FoodBought = -1;
+            t.FoodStartItems = me.FoodItems;
+            t.FoodStartDays = me.FoodDays;
             t.Pending = new Move { Verb = "buy", Place = at.Id };
             t.HasPending = true;
             Diag.Count("tool:food runs");
