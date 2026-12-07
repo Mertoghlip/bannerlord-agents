@@ -83,6 +83,13 @@ namespace BannerlordAgents.Tools
         /// </summary>
         public string IdleAt;
         public double IdleSince = double.NaN;
+        /// <summary>
+        /// Dec 7 (KNOWN-FAULTS 1): the castle or town a guard or harasser last came out of after sheltering in it under his order's own rules, and when (NaN: none, or
+        /// he has gone into shelter since). The lords who came out of the same holding within an hour of each other count together outside (Runner.OutWith). Not saved:
+        /// after a load they count apart until they shelter and come out again.
+        /// </summary>
+        public string OutOf;
+        public double OutAt = double.NaN;
         public Move Current, Pending;
         public bool HasCurrent, HasPending;
         /// <summary>The move in force was a step that the game's side has finished (0.17.4, StepDone): "arrived" is true until the next move.</summary>
@@ -828,6 +835,63 @@ namespace BannerlordAgents.Tools
         }
 
         private static void Rules(ToolInstance t, Scope scope, World w)
+        {
+            // Dec 7 (KNOWN-FAULTS 1): a guard or harasser whose rules take him out of the castle or town he shelters in is noted, for the lords who come out with him
+            string shelteredIn = GuardOrHarass(t) ? ShelteredIn(t, w) : null;
+            FireRules(t, scope, w);
+            if (GuardOrHarass(t)) NoteExit(t, shelteredIn, w);
+        }
+
+        /// <summary>The move he is about to be given (the one a rule chose this hour), else the one in force; false for none.</summary>
+        private static bool MoveNow(ToolInstance t, out Move m)
+        {
+            m = t.HasPending ? t.Pending : t.Current;
+            return t.HasPending || t.HasCurrent;
+        }
+
+        /// <summary>
+        /// The castle or town a lord is sheltering in under his order's own rules (Dec 7, KNOWN-FAULTS 1): he is inside it and his move is to go into it (defend's and
+        /// harass's shelter); null otherwise. A lord sheltering under the safety rule (Shelter) comes out by that rule, not with his mates, so he is not counted.
+        /// </summary>
+        internal static string ShelteredIn(ToolInstance t, World w)
+        {
+            if (t == null || t.Finished || t.Shelter != null) return null;
+            string h = w.Party(t.Order.Party)?.InSettlement;
+            if (h == null || !World.IsFort(w.Holding(h))) return null;
+            return MoveNow(t, out Move m) && m.Verb == "enter" && m.Place == h ? h : null;
+        }
+
+        /// <summary>After a guard's or harasser's rules (Dec 7, KNOWN-FAULTS 1): he came out of the holding he sheltered in (his move now goes anywhere but into a holding), or he shelters again.</summary>
+        private static void NoteExit(ToolInstance t, string wasIn, World w)
+        {
+            if (MoveNow(t, out Move m) && m.Verb == "enter") { t.OutOf = null; t.OutAt = double.NaN; return; }
+            if (wasIn == null || t.Finished) return;
+            t.OutOf = wasIn;
+            t.OutAt = w.Hours;
+        }
+
+        /// <summary>Lords who came out of one castle or town within this many hours of each other came out together (Dec 7, KNOWN-FAULTS 1).</summary>
+        public const double OutTogetherHours = 1;
+
+        /// <summary>
+        /// The guards and harassers who came out with this lord (Dec 7, KNOWN-FAULTS 1): the lords holding a guard or harass order who came out of the castle or town he
+        /// came out of within OutTogetherHours of him, neither of them sheltering since; null when none (or he did not come out of one). World.Friends counts them at his
+        /// own place while they can reach him within join_hours, the same group his come-out counted (strength_out), so he is not sent back in alone an hour later.
+        /// </summary>
+        internal static HashSet<string> OutWith(string party, out string outOf)
+        {
+            outOf = null;
+            ToolInstance t = ForParty(party);
+            if (!GuardOrHarass(t) || t.OutOf == null || double.IsNaN(t.OutAt)) return null;
+            outOf = t.OutOf;
+            HashSet<string> set = null;
+            foreach (ToolInstance o in ById.Values)
+                if (o != t && o.OutOf == t.OutOf && !double.IsNaN(o.OutAt) && Math.Abs(o.OutAt - t.OutAt) <= OutTogetherHours + 1e-6 && GuardOrHarass(o) && o.Order.Party != null)
+                    (set ?? (set = new HashSet<string>(StringComparer.Ordinal))).Add(o.Order.Party);
+            return set;
+        }
+
+        private static void FireRules(ToolInstance t, Scope scope, World w)
         {
             var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { t.State };
             for (int hop = 0; hop < 3 && !t.Finished; hop++)
@@ -2576,7 +2640,31 @@ namespace BannerlordAgents.Tools
             /// their own strength. Against our side there: the side's strength, and for a siege of ours the defenders inside who would sally out. For a holding
             /// a camp of ours besieges, the relief that could reach the camp by the end of the battle it would bring, against our side in the siege.
             /// </summary>
+            // Dec 7: each fight weighed once a step (fight_hours, fight_odds and fight_side ask the same weighing in one hour's rules)
+            private readonly Dictionary<string, Fight> _fights = new Dictionary<string, Fight>(StringComparer.Ordinal);
+
+            // Dec 7: a target picked once a step (a rule names its pick several times: the test, the area, passed and spurned, and the set)
+            private Dictionary<string, object> _picks;
+
+            private object Picked(string key, Func<object> pick)
+            {
+                if (_picks == null) _picks = new Dictionary<string, object>(StringComparer.Ordinal);
+                if (_picks.TryGetValue(key, out object kept)) return kept;
+                object v = pick();
+                _picks[key] = v;
+                return v;
+            }
+
             private Fight Weigh(string foe)
+            {
+                if (foe == null) return null;
+                if (_fights.TryGetValue(foe, out Fight kept)) return kept;
+                Fight f = WeighNow(foe);
+                _fights[foe] = f;
+                return f;
+            }
+
+            private Fight WeighNow(string foe)
             {
                 PartyRow me = Me;
                 if (me == null || foe == null) return null;
@@ -2699,6 +2787,134 @@ namespace BannerlordAgents.Tools
                     sum += World.StrengthOf(lead);
                 }
                 return sum;
+            }
+
+            /// <summary>A lord of his group this near him, free on their loop, rides beside him (Dec 7, KNOWN-FAULTS 6): the loop's lords leave a stop together and wait for one another at the next.</summary>
+            private const double RidesWith = 6;
+
+            /// <summary>The moves of a lord free on his order's loop or round (not sheltering, buying food, relieving or on a strike of his own), as needed() counts guards free to go, and harass's post.</summary>
+            private static bool FreeOnLoop(string verb) => verb == "goto" || verb == "hold" || verb == "recruit" || verb == "patrol" || verb == "shadow" || verb == "post";
+
+            /// <summary>Does this enemy party (its army) besiege a holding of ours or an ally's? Every guard of it rides to break such a siege, so its weighing keeps the order's place.</summary>
+            private bool BesiegesOurs(PartyRow foe)
+            {
+                SettlementRow s = _w.Holding((_w.Lead(foe) ?? foe).Besieging ?? foe.Besieging);
+                return s != null && (s.Faction == _w.Realm || _w.Ally(s.Faction));
+            }
+
+            /// <summary>
+            /// Our side in a strike at an enemy party (Dec 7, KNOWN-FAULTS 6, run 20261205-1200-C2 day 164: "Silivren goes at Thrulza … 72% of your side" counted Táli and
+            /// Ulf of his guard group, who had gone at other bands one and three hours before; he fought alone, 563 against 1,470, and lost his whole party): he, the lords
+            /// of yours who could be there within join_hours and are aimed at that very enemy (striking it, their order or move on it), those marching with him (joining
+            /// his army, following him), and the lords of his group riding his loop beside him (within RidesWith of him, or for an order that keeps its group within
+            /// keep_hours, harass, within that many hours of his march, and free on it); not every lord holding an order for the same place. A siege of one of our holdings
+            /// is weighed with the order's place (BesiegesOurs), since all its guards ride to break it.
+            /// </summary>
+            private double StrikeSide(PartyRow me, PartyRow foe, float sx, float sy, string camp)
+            {
+                var with = new List<PartyRow>();
+                var aims = new HashSet<string>(StringComparer.Ordinal) { foe.Id, (_w.Lead(foe) ?? foe).Id };
+                double sum = _w.SideStrength(me, sx, sy, JoinHours, camp, aims, with);
+                var counted = new HashSet<string>(StringComparer.Ordinal) { (_w.Lead(me) ?? me).Id };
+                foreach (PartyRow r in with) counted.Add((_w.Lead(r) ?? r).Id);
+                double beside = _t.Settings.TryGetValue("keep_hours", out double kh) ? Math.Max(RidesWith, _w.PerHour(me) * kh) : RidesWith;
+                foreach (PartyRow m in Mates())
+                {
+                    if (m.InBattle || !Close(me.Id, m.Id, beside)) continue;
+                    ToolInstance o = ForParty(m.Id);
+                    if (o == null || o.Finished || !o.HasCurrent || o.Shelter != null || o.SupplyAt != null || o.ReliefOf != null || !FreeOnLoop(o.Current.Verb)) continue;
+                    PartyRow lead = _w.Lead(m) ?? m;
+                    if (counted.Add(lead.Id)) sum += World.StrengthOf(lead);
+                }
+                return sum;
+            }
+
+            /// <summary>
+            /// The enemies a fight with foe is weighed with (Dec 7, KNOWN-FAULTS 2): foe (its army), and the enemy lords and armies who could join it within join_hours
+            /// (World.Company), or for a band the bands that could join its fight within World.BanditFightHours; the chase's own danger check leaves them out, since the
+            /// strike's weighing already counted them and is weighed again as he chases.
+            /// </summary>
+            private HashSet<string> InFight(string foe)
+            {
+                var set = new HashSet<string>(StringComparer.Ordinal);
+                if (foe == null) return set;
+                set.Add(foe);
+                PartyRow f = _w.Party(foe), lead = _w.Lead(f);
+                if (lead != null) set.Add(lead.Id);
+                if (f != null && f.Kind == "bandit")
+                {
+                    foreach (PartyRow b in _w.BanditsNear(foe, 30))
+                        if (_w.CanReachWithin(_w.SeenOf(b), f.X, f.Y, World.BanditFightHours, out _)) set.Add(b.Id);
+                }
+                else foreach (PartyRow c in _w.Company(foe, JoinHours)) set.Add(c.Id);
+                return set;
+            }
+
+            /// <summary>
+            /// Dec 7 (KNOWN-FAULTS 4): of enemies already sorted easiest first (within the straight line he rides in hours), the first he can reach within hours by the march
+            /// clock and catch within them (World.CatchHours); so the march clock runs only for the easiest few, never for every enemy near.
+            /// </summary>
+            private object WithinReach(IEnumerable<PartyRow> sorted, double hours)
+            {
+                PartyRow me = Me;
+                if (me == null || double.IsNaN(hours)) return null;
+                foreach (PartyRow e in sorted)
+                    if (_w.HoursFor(me, e.Id) <= hours && _w.CatchHours(me, e.Id) <= hours) return e.Id;
+                return null;
+            }
+
+            /// <summary>
+            /// His side once out of the castle or town he is in (Dec 7, KNOWN-FAULTS 1, Gwígar, run 20261205-1200-C2: four guards inside counted each other, came out one by
+            /// one, and each, counted alone outside, went back within an hour or two, 16 times in 124 hours): he, the lords of yours in the field who would count for him
+            /// there (side_strength's count outside), the guards and harassers sheltering with him there, who come out with him (came_out_of), and those who came out of it
+            /// within the last hour. Outside, side_strength(me) counts the very same lords while they can reach him within join_hours (World.Friends, OutWith).
+            /// </summary>
+            private double StrengthOut()
+            {
+                PartyRow me = Me;
+                if (me == null) return 0.0;
+                var with = new List<PartyRow>();
+                double sum = _w.SideStrength(me, me.X, me.Y, JoinHours, me.Besieging, Objectives(_t), with, asOutside: true);
+                string here = me.InSettlement;
+                if (here == null || !World.IsFort(_w.Holding(here))) return sum;
+                var counted = new HashSet<string>(StringComparer.Ordinal) { (_w.Lead(me) ?? me).Id };
+                foreach (PartyRow r in with) counted.Add((_w.Lead(r) ?? r).Id);
+                foreach (ToolInstance o in ById.Values)
+                {
+                    if (o == _t || !GuardOrHarass(o)) continue;
+                    bool comes = ShelteredIn(o, _w) == here || (o.OutOf == here && !double.IsNaN(o.OutAt) && _w.Hours - o.OutAt <= OutTogetherHours + 1e-6);
+                    PartyRow r = comes ? _w.Party(o.Order.Party) : null;
+                    if (r == null || r.Faction != _w.Realm || r.InBattle) continue;
+                    PartyRow lead = _w.Lead(r) ?? r;
+                    if (counted.Add(lead.Id)) sum += World.StrengthOf(lead);
+                }
+                return sum;
+            }
+
+            /// <summary>A guard or harasser of yours who came out of h within the last hour (Dec 7, KNOWN-FAULTS 1): those sheltering there come out with him; none when none did.</summary>
+            private object CameOutOf(string h)
+            {
+                if (h == null) return null;
+                foreach (ToolInstance o in ById.Values)
+                    if (o != _t && o.OutOf == h && !double.IsNaN(o.OutAt) && _w.Hours - o.OutAt <= OutTogetherHours + 1e-6 && GuardOrHarass(o) && _w.Party(o.Order.Party)?.Faction == _w.Realm)
+                        return o.Order.Party;
+                return null;
+            }
+
+            /// <summary>
+            /// The hours a food trip of his to h would take (Dec 7, KNOWN-FAULTS 10: "Glad Thaw … is 171 hours from Alenon, who goes to feed it"; 73 hours later "done
+            /// feeding" though he never got there): by way of the market feed_gain counts (World.FeedMarket: to it by the march clock, on from it as that choice reckons
+            /// it), else straight to h by the march clock. NaN when no way is known.
+            /// </summary>
+            private double FeedHours(SettlementRow h)
+            {
+                PartyRow me = Me;
+                if (me == null || h == null || h.Faction != _w.Realm) return double.NaN;
+                double days = _t.Settings.TryGetValue("days", out double dd) ? dd : 10, keep = _t.Settings.TryGetValue("keep_days", out double kd) ? kd : 3;
+                SettlementRow m = h.Food >= 0 ? _w.FeedMarket(me, h, days, keep, out _) : null;
+                if (m == null) return _w.HoursFor(me, h.Id);
+                double there = _w.HoursFor(me, m.Id), pace = Math.Max(0.05, _w.PerHour(me));
+                return there + Math.Sqrt((m.X - h.X) * (m.X - h.X) + (m.Y - h.Y) * (m.Y - h.Y)) / pace;
             }
 
             private double GroupAt(string foe, PartyRow f, double hours)
@@ -2853,8 +3069,35 @@ namespace BannerlordAgents.Tools
                             SettlementRow sh = _w.Holding(id);
                             if (sh != null && (sh.Gx != 0 || sh.Gy != 0)) { sx = sh.Gx; sy = sh.Gy; }
                             string camp = sh != null && _w.HostileFaction(sh.Faction) ? sh.Id : me.Besieging;
+                            // Dec 7 (KNOWN-FAULTS 6): at an enemy party (a strike), only the lords aimed at it, marching with him or riding his loop beside him
+                            PartyRow foe = sh == null && id != me.Id ? _w.Party(id) : null;
+                            if (foe != null && (_w.HostileFaction(foe.Faction) || foe.Kind == "bandit") && !BesiegesOurs(foe)) return StrikeSide(me, foe, sx, sy, camp);
                             return _w.SideStrength(me, sx, sy, JoinHours, camp, Objectives(_t, id == me.Id ? null : id));
                         }
+                    // ---------- Dec 7: the guard order's faults 1, 2, 4, 10 and 47 (docs/KNOWN-FAULTS.md) ----------
+                    // the threat by the march clock, each enemy at its own pace (47), and leaving out a fight already weighed (2)
+                    case "threat_within": return _w.ThreatWithin(Id(a[0]), Expr.Number(a[1]), JoinHours);
+                    case "threat_besides": return me == null ? 0.0 : _w.ThreatWithin(me.Id, Expr.Number(a[1]), JoinHours, InFight(Id(a[0])));
+                    case "would_hold_within": { SettlementRow h = H(a[0]); return h != null && World.IsFort(h) && _w.Holds(h, _t.Order.Party, _w.ThreatWithin(h.Id, Expr.Number(a[1]), JoinHours)); }
+                    // our side in a fight with p, as fight_odds weighs it (2: the side a strike was decided with)
+                    case "fight_side": { Fight f = Weigh(Id(a[0])); return f == null ? null : (object)f.Ours; }
+                    // reach and catch (4)
+                    case "catch_hours": return Nan(_w.CatchHours(me, Id(a[0])));
+                    case "easiest_enemy_within":
+                        {
+                            double hours = Expr.Number(a[0]);
+                            return me == null ? null : Picked("e" + hours, () => WithinReach(_w.EnemiesNear(me.Id, _w.PerHour(me) * hours).OrderBy(e => _w.CompanyStrength(e.Id, JoinHours)), hours));
+                        }
+                    case "weakest_bandit_within":
+                        {
+                            double hours = Expr.Number(a[0]);
+                            return me == null ? null : Picked("b" + hours, () => WithinReach(_w.BanditsNear(me.Id, _w.PerHour(me) * hours).OrderBy(World.StrengthOf), hours));
+                        }
+                    // coming out of shelter together (1)
+                    case "strength_out": return StrengthOut();
+                    case "came_out_of": return CameOutOf(Id(a[0]));
+                    // a food trip's hours (10)
+                    case "feed_hours": return Nan(FeedHours(H(a[0])));
                     // module 0.24.3: the lords camped in our (or an ally's) siege of h now; those still on their way are not counted, since a sally from the walls
                     // or a relief's attack comes against the camp as it stands (Nov 24, run 20261124-1400-C2: Girda's camp of 1,600 was weighed as 5,900 with the lords due)
                     case "camp_strength":
