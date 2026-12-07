@@ -83,7 +83,7 @@ A lord moving along is not a change: his page always says where he is.
 |---|---|
 | Wake | `WAKE #N (answer with one JSON object that says "poke": N)` and its WHY lines, word for word |
 | Strategy review | `STRATEGY REVIEW (answer with one JSON object that says "poke": N): <why>.` |
-| New conversation | `A NEW CONVERSATION BEGINS: <why>. Answer this first message as a strategy review.` |
+| New conversation | `A NEW CONVERSATION BEGINS: <why>. Read first your last handover (notes/handover), and the war so far as your chronicler keeps it (...). Answer this first message as a strategy review.` Since Dec 7, when a wake is waiting as it begins: that wake first, to answer briefly (`A wake came as it began: answer that wake first, briefly ...`), and the opening review in the next message (`Room.OpeningReviewWhy`) |
 | Reload | the reload's note, as before |
 | Handover | bring the plan, notes and intelligence pages up to date, then a short handover of only what the files do not hold, as one JSON object `{"pages": [...], "handover": "HANDOVER ..."}` |
 | Instructions changed | as before |
@@ -114,8 +114,8 @@ There is no longer a limit on the realm's own orders. The 30 of 0.13 was lifted 
 
 ## The chronicler
 
-In quiet moments, once a whole in-game day has passed that it has not written, the chronicler (`Room.WriteChronicle`, a separate call) writes:
-- that day's page, at most three days a call;
+In quiet moments, once `chronicle_every_days` whole in-game days (warroom.txt, 7 since Dec 7; it was every day, a fifth of a run's cost for pages the agent read once in 200 days) have passed that it has not written, the chronicler (`Room.WriteChronicle`, a separate call) writes:
+- each day's page, at most that many days (or three) a call;
 - the war so far;
 - the turning points;
 - what worked and failed of the realm's orders.
