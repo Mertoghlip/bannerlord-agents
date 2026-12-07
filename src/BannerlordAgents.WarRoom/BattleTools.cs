@@ -1095,7 +1095,9 @@ namespace BannerlordAgents.WarRoom
                     bool wins = fight != null && (fight["winners"] as JsonArray ?? new JsonArray()).Any(p => Eq(Str(p), id));
                     if (fight == null || double.IsNaN(endsAt) || !wins)
                     {
-                        fightingOut.Add((name, men, dist, fight == null ? "his battle's end not known to your realm" : double.IsNaN(endsAt) ? "his battle not ending within 5 days by its clock" : "his side losing his battle by its clock"));
+                        // named only when close by: within a day's march (a lord losing a battle days away is no news of this one)
+                        if (march <= FightingCloseBy)
+                            fightingOut.Add((name, men, dist, fight == null ? "his battle's end not known to your realm" : double.IsNaN(endsAt) ? "his battle not ending within 5 days by its clock" : "his side losing his battle by its clock"));
                         if (id != null) seen.Add(id);
                         if (lord != null) seen.Add(lord);
                         continue;
@@ -1133,6 +1135,9 @@ namespace BannerlordAgents.WarRoom
         }
 
         private static string Dist(double d) => d.ToString(d < 10 ? "0.0" : "0", CultureInfo.InvariantCulture);
+
+        /// <summary>The march, in hours, within which an enemy lord fighting another battle is "close by" and named when a forecast leaves him out (KNOWN-FAULTS 46).</summary>
+        private const double FightingCloseBy = 24;
 
         private static bool Eq(string a, string b) => a != null && b != null && string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 

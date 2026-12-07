@@ -242,6 +242,7 @@ namespace BannerlordAgents
                 if (!must && p.Kind != "lord" && !bandit && !p.InPerson) continue;
                 Common.ClockParty bound = Tools.World.SeenOf(p);
                 double fastest = Math.Max(0.05, Common.MarchClock.FastestUnits(bound, Common.MarchClock.BasisAt(bound, v.Hours)));
+                if (p.March == null) fastest = Math.Max(fastest, Common.GamePace.PerHour(10f));   // a pace the view does not carry (bandits): no party marches faster than speed 10
                 double head = Math.Max(0, v.Hours - p.SeenHours);
                 Reach best = null;
                 foreach (Focus f in t.Focuses)
