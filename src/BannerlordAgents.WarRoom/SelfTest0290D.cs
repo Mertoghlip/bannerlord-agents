@@ -109,6 +109,17 @@ namespace BannerlordAgents.WarRoom
             Check(note.StartsWith("Your last message (your strategy review: the hour you set for it has come) got no answer: the call failed before you replied (no answer: ==========)") && note.EndsWith("so nothing of it was carried out."),
                   "KNOWN-FAULTS 20: the next message is told the review got no answer: " + note);
 
+            // 64: the instructions name the questions as the call offers them (Claude Code answers a bare "open" or "look_up" with "No such tool available": 8 times in each later run)
+            string agentDir = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "agent");
+            string filesTemplate = Path.Combine(agentDir, "warroom-files.template.md");
+            if (File.Exists(filesTemplate))
+            {
+                string lookUps = Room.NewsSections(File.ReadAllText(filesTemplate).Replace("\r", "")).FirstOrDefault(s => s.Key == "## Look-ups").Value ?? "";
+                string server = new RouteTool(Path.GetTempPath(), Path.GetTempPath(), "c", "orcs", 1, "wake").Server;
+                Check(lookUps.Contains("mcp__" + server + "__open") && lookUps.Contains("mcp__" + server + "__look_up") && lookUps.Contains("No such tool available"),
+                      "KNOWN-FAULTS 64: a files agent's Look-ups name its questions as its call offers them (mcp__" + server + "__open), and what a short name alone gets");
+            }
+
             // 24: the chronicler's next days are due a week after the day it last wrote
             double through = 99 * 24 + 24 - 1e-3;
             Check(Room.ChronicleDueAt(through, 7) == 107 * 24 && Room.ChronicleDueAt(through, 1) == 101 * 24 && double.IsNaN(Room.ChronicleDueAt(double.NaN, 7)) && new Config().ChronicleEveryDays == 7,
