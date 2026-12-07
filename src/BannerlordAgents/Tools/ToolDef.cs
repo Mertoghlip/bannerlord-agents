@@ -693,7 +693,8 @@ namespace BannerlordAgents.Tools
                           + "With lords, the same for those lords too. It does not pay anyone: each lord still pays his men from his own purse. Your cap stands until you change it or the campaign is loaded again.");
             sb.AppendLine("- **gift** (target, amount; keep): gives gold from this lord's own purse to another lord of your realm (target); any lord with gold can give, whether or not he leads a party (a clan's leader sitting in a holding can give too). "
                           + "A clan's gold is its leader's purse, which tops the clan's lords up and sets their wage caps each day: gold given to a poor clan's leader lets its lords recruit again, and gold given to a lord himself pays for his recruits now. "
-                          + "amount: how many denars; keep: what the giver keeps at least (" + ToolDef.GiftKeep.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) + " when you give none), giving only what is above it. Given before the other orders of the same answer.");
+                          + "amount: how many denars; keep: what the giver keeps at least (" + ToolDef.GiftKeep.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) + " when you give none), giving only what is above it. Given before the other orders of the same answer. "
+                          + "A gift is no order for the giver: he keeps the order he holds. A then on a gift is the giver's next order, started as soon as the gift is made.");
             sb.AppendLine("- **sell** (above, a tool): sends a lord to cash in his loot and prisoners.");
             sb.AppendLine();
             sb.AppendLine("Changing orders:");

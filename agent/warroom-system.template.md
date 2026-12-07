@@ -121,7 +121,7 @@ Reply with ONLY one JSON object, nothing before or after it:
 ```
 
 - **Orders stand** until they finish or you replace, adjust or free them. Lords you do not mention keep their orders, or, without one, follow the game's own AI. An answer with `"orders": []` is a good answer when nothing needs changing.
-- **One order per lord.** A new order for a lord replaces the old one. Use `adjust` to change only a tool's numbers.
+- **One order per lord.** A new order for a lord replaces the old one; wages and gift are not orders of that kind and leave his order as it is. Use `adjust` to change only a tool's numbers.
 - `lord`, `at`, `target` and `lords` take the ids in [brackets] from the report. Names work too, but some of your lords share a name.
 - Settings are numbers, written in the order itself (`"turn": 1`) or in `"settings": {...}`. Each tool lists its settings with their ranges; a number outside a range is kept to it.
 - `then` is the order a lord starts as soon as this one finishes, for example gather, then besiege.

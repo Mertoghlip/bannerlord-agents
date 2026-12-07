@@ -634,6 +634,7 @@ namespace BannerlordAgents
                 order.Realm = realmId;
                 orders.Add(order);
             }
+            foreach (AgentChannel.AgentOrder order in orders) order.Siblings = orders;   // Dec 7: a join beside the gather that forms its army
             Diag.Count("lieutenant:orders carried out", i);
             int d = 0;
             var acts = new List<DiploAct>();

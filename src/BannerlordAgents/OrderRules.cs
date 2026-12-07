@@ -1,0 +1,111 @@
+using System;
+
+namespace BannerlordAgents
+{
+    /// <summary>
+    /// The order door's and the hourly order checks' decisions on plain values (Dec 7, the frozen runs' faults), kept apart from Orders, which holds game objects,
+    /// so the smoke test runs the very rules the game's thread asks. Game-free; any thread.
+    /// </summary>
+    internal static class OrderRules
+    {
+        /// <summary>In-game hours without getting closer, and standing still, before "order stuck" (Orders.StuckHours).</summary>
+        public const double StuckHours = 6;
+
+        /// <summary>The "order fought" alarm comes at most once in this many in-game hours for one order (KNOWN-FAULTS 8).</summary>
+        public const double FightAlarmEveryHours = 24;
+
+        /// <summary>
+        /// A village stop is reached within this distance of its gate (KNOWN-FAULTS 45): a looted village cannot be entered, so the game leaves a lord standing at its
+        /// edge, 1.0 from the gate in the doctrine run's example; the tools' own "arrived" counts within 2 (Runner.Arrived).
+        /// </summary>
+        public const float VillageEdge = 2f;
+
+        /// <summary>
+        /// KNOWN-FAULTS 8 (Alenon, run 20261205-1200-C2, days 125-141: his hold given again 152 times "by the game's army logic"): a lord who leads an army and
+        /// whose order holds him takes the army's own move. The game's army logic moves its leader to gather and keep its parties together, and giving the hold again
+        /// every time it does fights it; his order still runs its rules each hour and gives him a new move when they call for one.
+        /// </summary>
+        public static bool TakesArmyMove(string verb, bool leadsArmy) => leadsArmy && verb == "hold";
+
+        /// <summary>
+        /// KNOWN-FAULTS 8: "something keeps turning him from the order" fires once for a move given again 3 times in StuckHours, and at most once a day for one order
+        /// (the once-only mark was cleared at every new move, so it fired every day for 16 days).
+        /// </summary>
+        public static bool FightAlarmDue(int givenAgainLately, bool alarmedThisMove, double lastAlarmAt, double now)
+            => givenAgainLately >= 3 && !alarmedThisMove && (double.IsNaN(lastAlarmAt) || now - lastAlarmAt >= FightAlarmEveryHours - 1e-6);
+
+        /// <summary>
+        /// KNOWN-FAULTS 27 and 58: the hours the stuck check must not count: the lord is in a battle, besieges a place his order does not, sits inside a holding under
+        /// siege, or is bound into a holding under siege (it cannot be entered while the siege lasts). Its clocks move forward over them.
+        /// </summary>
+        public static bool ClocksStand(bool inBattle, bool besiegingAnother, bool insideBesieged, bool boundIntoBesieged)
+            => inBattle || besiegingAnother || insideBesieged || boundIntoBesieged;
+
+        /// <summary>
+        /// One hour of the stuck check (Orders.Progress): true when the "order stuck" alarm is due now. No progress for StuckHours, away from the target (more than 4)
+        /// and standing still (within a unit) as long, is stuck; while the clocks stand (ClocksStand), both clocks and the best distance start again from this hour,
+        /// so a lord coming out of a battle of 10 hours is not "stuck" in his first hour out (Feren, day 121).
+        /// </summary>
+        public static bool StuckHour(float d, float x, float y, bool clocksStand, double now, ref float best, ref double lastProgressAt,
+                                     ref bool hasSpot, ref float spotX, ref float spotY, ref double lastMovedAt, ref bool alarmed)
+        {
+            if (clocksStand)
+            {
+                best = d;
+                lastProgressAt = now;
+                lastMovedAt = now;
+                hasSpot = true;
+                spotX = x;
+                spotY = y;
+                return false;
+            }
+            float dx = x - spotX, dy = y - spotY;
+            if (!hasSpot || Math.Sqrt(dx * dx + dy * dy) > 1f)
+            {
+                hasSpot = true;
+                spotX = x;
+                spotY = y;
+                lastMovedAt = now;
+            }
+            if (d < best - 0.5f)
+            {
+                best = d;
+                lastProgressAt = now;
+                alarmed = false;
+                return false;
+            }
+            if (d > 4f && now - lastProgressAt >= StuckHours && now - lastMovedAt >= StuckHours && !alarmed)
+            {
+                alarmed = true;
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>KNOWN-FAULTS 45: a lord outside a village and within VillageEdge of its gate stands at it: his stop there is reached (looted or not).</summary>
+        public static bool AtVillageEdge(bool isVillage, bool inside, float distanceToGate) => isVillage && !inside && distanceToGate <= VillageEdge;
+
+        /// <summary>
+        /// KNOWN-FAULTS 30: the recruit order's "too little gold" ending with the price that counts (day 34: "he has too little gold: 3,075, and the game keeps a lord
+        /// from recruiting below 3,050" read as gold above the floor; the game's test is his gold less the recruit's price against the floor). cheapest: the price of the
+        /// cheapest volunteer within reach his gold kept him from, -1 when not known.
+        /// </summary>
+        public static string TooLittleGold(int gold, int cheapest, int floor)
+            => "volunteers are within reach, but he has too little gold: " + Text.N(gold)
+               + (cheapest >= 0 ? ", and the cheapest of them costs " + Text.N(cheapest) + "; the game keeps a lord from recruiting when paying would leave him below " + Text.N(floor)
+                                : ", and the game keeps a lord from recruiting below " + Text.N(floor));
+
+        /// <summary>
+        /// KNOWN-FAULTS 36 and 43: why a join order is refused when given, or null. A ruler is never called into another lord's army (the game's rule), a lord who leads
+        /// an army of his own cannot join another, and a lord who leads no army has none to join unless a gather in the same answer forms one under him (it was taken
+        /// with 3 hours' grace and failed: 11 lords "marches to join Aragorn's army" on day 23 of the doctrine run, Aragorn leading none).
+        /// </summary>
+        public static string JoinRefusal(string lord, bool lordRules, bool lordLeadsArmy, string target, bool targetLeadsArmy, bool gatherInAnswer)
+        {
+            if (lordRules) return lord + " rules the realm, and the game never calls a ruler into another lord's army, so he cannot join one";
+            if (lordLeadsArmy) return lord + " leads an army of his own: break it up first (disband) before he joins another";
+            if (!targetLeadsArmy && !gatherInAnswer) return target + " leads no army, and this answer forms none under him (gather), so there is no army to join";
+            return null;
+        }
+    }
+}

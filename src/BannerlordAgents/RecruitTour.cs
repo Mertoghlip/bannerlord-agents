@@ -169,6 +169,7 @@ namespace BannerlordAgents
             }
             Settlement target = o.Place;
             Array.Clear(Unpaid, 0, Unpaid.Length);
+            _goldCheapest = int.MaxValue;
             if (target == null || target == here || SweptWithin(o.Id, target, SweepMemoryHours, now) || Threatened(o, p, target)
                 || !((MayRecruitHere(p, target) && AnyOffer(p, target, limit, lines)) || GarrisonGives(p, target, floor, lines)))
                 target = FindNext(o, p, now, limit, lines);
@@ -272,8 +273,7 @@ namespace BannerlordAgents
                            + (Wages.Has(p) ? " he may pay (the cap you set)" : " his clan lets him pay (the game sets that cap each day from the gold of his clan's leader)") + ranks;
                 case Bar.Gold:
                     key = "no gold";
-                    return "volunteers are within reach, but he has too little gold: " + (leader?.Gold ?? 0) + ", and the game keeps a lord from recruiting below "
-                           + (leader != null ? (int)HeroHelper.StartRecruitingMoneyLimit(leader) : 0) + ranks;
+                    return OrderRules.TooLittleGold(leader?.Gold ?? 0, _goldCheapest == int.MaxValue ? -1 : _goldCheapest, leader != null ? (int)HeroHelper.StartRecruitingMoneyLimit(leader) : 0) + ranks;
                 case Bar.ClanGold:
                     key = "no gold";
                     return "volunteers are within reach, but his clan's purse is too low: " + (leader?.Clan?.Gold ?? 0) + ", and the game keeps its lords from recruiting below "
@@ -398,9 +398,10 @@ namespace BannerlordAgents
                     if (raw == null) continue;
                     CharacterObject t = Offered(p, n, i, raw);
                     if (!fill && !lines(t)) continue;
-                    Bar bar = CanPay(p, leader, t);
+                    Bar bar = CanPay(p, leader, t, out int cost);
                     if (bar == Bar.None) return true;
                     Unpaid[(int)bar]++;
+                    if (bar == Bar.Gold && cost < _goldCheapest) _goldCheapest = cost;
                 }
             }
             return false;
@@ -426,7 +427,7 @@ namespace BannerlordAgents
                     CharacterObject t = Offered(p, n, i, raw);
                     int men = p.Party.NumberOfAllMembers;
                     if (men >= FillTo * limit && !lines(t)) continue;
-                    if (CanPay(p, leader, t) != Bar.None) continue;
+                    if (CanPay(p, leader, t, out _) != Bar.None) continue;
                     if (men >= limit)
                     {
                         if (!LetOneGo(p, lines)) { Report(p, s, got, let); return; }
@@ -472,11 +473,13 @@ namespace BannerlordAgents
 
         // the bars met by volunteers seen but not payable, for the decision being made now
         private static readonly int[] Unpaid = new int[4];
+        // Dec 7 (KNOWN-FAULTS 30): the price of the cheapest volunteer his gold kept him from, for the "too little gold" ending
+        private static int _goldCheapest = int.MaxValue;
 
         /// <summary>The game's own gates: gold above what an AI lord keeps in hand (and his clan's, for a lord who does not lead it), room in his wages.</summary>
-        private static Bar CanPay(MobileParty p, Hero leader, CharacterObject t)
+        private static Bar CanPay(MobileParty p, Hero leader, CharacterObject t, out int cost)
         {
-            int cost = Campaign.Current.Models.PartyWageModel.GetTroopRecruitmentCost(t, leader).RoundedResultNumber;
+            cost = Campaign.Current.Models.PartyWageModel.GetTroopRecruitmentCost(t, leader).RoundedResultNumber;
             if (leader.Gold <= cost) return Bar.Gold;
             if (leader.Clan != Clan.PlayerClan)
             {

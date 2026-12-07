@@ -70,6 +70,8 @@ namespace BannerlordAgents
             public float LastSpotX, LastSpotY;
             public double LastMovedAt;
             public bool StuckAlarmed, FightAlarmed;
+            /// <summary>When the "order fought" alarm last fired for this order (Dec 7, KNOWN-FAULTS 8: at most once a day; never cleared by a new move).</summary>
+            public double FightAlarmAt = double.NaN;
             /// <summary>A join order has seen its army (so an army missing later broke up, rather than not having formed yet).</summary>
             public bool JoinedSeen;
             public readonly List<double> ReissueTimes = new List<double>();
@@ -288,7 +290,7 @@ namespace BannerlordAgents
             if (string.Equals((a.Do ?? "").Trim(), "my_army", StringComparison.OrdinalIgnoreCase)) return RulersArmy(a, realm, source, forceLive, ref status);
             if (string.IsNullOrWhiteSpace(a.Lord)) return "the order names no lord";
             // gold from one lord's purse to another's (0.18.3): the giver need not lead a party (a clan's leader in a holding still has his purse)
-            if (string.Equals((a.Do ?? "").Trim(), "gift", StringComparison.OrdinalIgnoreCase)) return GiftOrder(a, realm, forceLive, ref status);
+            if (string.Equals((a.Do ?? "").Trim(), "gift", StringComparison.OrdinalIgnoreCase)) return GiftOrder(a, realm, source, forceLive, ref status);
             Hero lord = FindLord(realm, a.Lord, out string error);
             if (lord == null) return error;
             // the two guards the vassal door always had (Oct 22): never the player, never a lord on a Party AI Controls order; the
@@ -368,6 +370,16 @@ namespace BannerlordAgents
             }
             ToolOrder o = PrepareTool(lord, party, def, a, realm, out error, out List<string> notes);
             if (o == null) return error;
+            // Dec 7 (KNOWN-FAULTS 36, 43): a join the game would turn down in its first hours is refused when given, with why
+            if (def.Name == "join" && Library.Get("join") == def)
+            {
+                string noJoin = JoinRefusal(lord, party, o, a, realm);
+                if (noJoin != null)
+                {
+                    Diag.Count("order:join refused up front");
+                    return noJoin;
+                }
+            }
             // a recruiting order he cannot pay for is refused up front, with why (0.16; test A1: 47 of Dol Guldur's 64 recruit orders ended at the wage cap or the
             // gold floor, 29 lords again and again)
             string unpaid = RecruitRefusal(def, party);
@@ -439,6 +451,22 @@ namespace BannerlordAgents
         {
             string leader = Names.Party(party.Army?.LeaderParty);
             return name + " is called to " + leader + "'s army and will join it: release him from it (release, with the army's leader) or order " + leader;
+        }
+
+        /// <summary>
+        /// Why a join order is refused when given (Dec 7, KNOWN-FAULTS 36, 43; OrderRules.JoinRefusal), or null: the lord rules the realm or leads an army of his own, or
+        /// the lord to join leads no army and no gather of the same answer forms one under him.
+        /// </summary>
+        private static string JoinRefusal(Hero lord, MobileParty party, ToolOrder o, AgentChannel.AgentOrder a, Kingdom realm)
+        {
+            MobileParty t = o.Target != null ? FindPartyById(o.Target) : null;
+            if (t == null) return null;
+            bool leads = t.Army != null && t.Army.LeaderParty == t;
+            bool gather = false;
+            if (!leads && t.LeaderHero != null && a.Siblings != null)
+                foreach (AgentChannel.AgentOrder x in a.Siblings)
+                    if (x != a && string.Equals((x.Do ?? "").Trim(), "gather", StringComparison.OrdinalIgnoreCase) && FindLord(realm, x.Lord, out _) == t.LeaderHero) { gather = true; break; }
+            return OrderRules.JoinRefusal(Names.Hero(lord), lord == realm.Leader, party.Army != null && party.Army.LeaderParty == party, Names.Party(t), leads, gather);
         }
 
         /// <summary>Why a recruiting order (ToolDef.IsRecruiting) is refused up front: his wage cap, his gold or his clan's purse leaves him unable to pay for any recruit; null otherwise.</summary>
@@ -557,7 +585,7 @@ namespace BannerlordAgents
                         Hero gone = RealmHero(realm, w);
                         if (gone == null) return null;
                         error = null;
-                        notes.Add(Names.Hero(gone) + " was left out of \"lords\": " + (gone.IsPrisoner ? "he is a prisoner" + (gone.PartyBelongedToAsPrisoner != null ? " of " + Names.Party(gone.PartyBelongedToAsPrisoner.MobileParty) : "") : "he leads no party now"));
+                        notes.Add(Names.Hero(gone) + " was left out of \"lords\": " + (gone.IsPrisoner ? "he is a prisoner" + HeldBy(gone) : "he leads no party now"));
                         continue;
                     }
                     MobileParty p = h.PartyBelongedTo;
@@ -1163,9 +1191,10 @@ namespace BannerlordAgents
         /// The gift order (0.18.3; Nov 11: the player can move gold between the clans of his realm, so the agents may too): gold from one lord's own purse to another
         /// lord of the same realm. A clan's gold is its leader's purse, which tops the clan's lords up and sets their wage caps each day, so gold given to a poor clan's
         /// leader lets its lords recruit again; given to a lord himself, it pays his recruits now. The giver keeps at least "keep" (GiftKeep when none is given) and
-        /// gives only what is above it. Never the player, on either side.
+        /// gives only what is above it. Never the player, on either side. A gift is no order for the giver: he keeps the order he holds, and its next order (then) is
+        /// his, started as soon as the gift is made (Dec 7, KNOWN-FAULTS 42: the then was never read, on 30 of 30 gifts that had one in the doctrine run).
         /// </summary>
-        private static string GiftOrder(AgentChannel.AgentOrder a, Kingdom realm, bool forceLive, ref string status)
+        private static string GiftOrder(AgentChannel.AgentOrder a, Kingdom realm, string source, bool forceLive, ref string status)
         {
             Hero giver = FindHero(realm, a.Lord, out string error);
             if (giver == null) return error;
@@ -1192,7 +1221,32 @@ namespace BannerlordAgents
             status = "applied";
             // the receipt adds its own full stop (Nov 11: "reckoning.." in the first gifts' receipts)
             return text + ": " + Names.Hero(getter) + " now has " + Text.N(getter.Gold) + ", " + Names.Hero(giver) + " " + Text.N(giver.Gold)
-                   + (getter.Clan != null && getter.Clan.Leader == getter ? ". A clan's gold is its leader's purse: the game tops his clan's lords up from it and sets their wage caps from it at its next daily reckoning" : "");
+                   + (getter.Clan != null && getter.Clan.Leader == getter ? ". A clan's gold is its leader's purse: the game tops his clan's lords up from it and sets their wage caps from it at its next daily reckoning" : "")
+                   + GiftAfter(giver, a, realm, source, forceLive);
+        }
+
+        /// <summary>
+        /// What becomes of the giver's orders after a gift (Dec 7, KNOWN-FAULTS 42), for its receipt: he keeps the order he holds, or its next order (then) starts for him now,
+        /// checked as any order is (or refused, with why).
+        /// </summary>
+        private static string GiftAfter(Hero giver, AgentChannel.AgentOrder a, Kingdom realm, string source, bool forceLive)
+        {
+            string name = Names.Hero(giver);
+            if (a.Then == null)
+            {
+                HandOrder held = Active.FirstOrDefault(x => x.Lord == giver);
+                return held != null ? ". " + name + " keeps his order (" + (held.ToolText ?? Describe(held)) + "): a gift changes no lord's order" : "";
+            }
+            AgentChannel.AgentOrder next = AgentChannel.OrderFrom(a.Then, giver.StringId, a.Poke, "then");
+            next.Realm = realm.StringId;
+            string st = "refused", reason;
+            try { reason = Issue(next, realm, source, forceLive, ref st); }
+            catch (Exception e) { reason = "it could not be carried out (" + e.Message + ")"; Diag.Error("starting a gift's next order", e); }
+            Diag.Count("order:gift then " + st);
+            Diag.Event("order", "gift then", new { giver = giver.StringId, status = st, reason, next = a.Then.ToString(Newtonsoft.Json.Formatting.None) });
+            if (st == "applied" || st == "checked") return ". Then, his next order: " + (reason ?? "").TrimEnd('.');
+            if (st == "posted") return ". Then, his next order (" + ((string)a.Then["do"] ?? "?") + ") is answered in its own receipt";
+            return ". His next order (then) was not given: " + (reason ?? "refused").TrimEnd('.');
         }
 
         /// <summary>A lord of the realm by name or id for the gift order: one leading a party, else any living lord of its clans (a clan's leader in a holding, a prisoner).</summary>
@@ -1587,7 +1641,12 @@ namespace BannerlordAgents
                     changed = true;
                     continue;
                 }
-                if (p.MapEvent != null || (p.BesiegedSettlement != null && o.Verb != "besiege")) continue;   // busy fighting; look again next hour
+                if (p.MapEvent != null || (p.BesiegedSettlement != null && o.Verb != "besiege"))
+                {
+                    // busy fighting; look again next hour. Dec 7 (KNOWN-FAULTS 27): the stuck check's clocks move on with him, so his first hour out of a long battle is no "stuck"
+                    if (d.HasValue) StandClocks(o, d.Value, now);
+                    continue;
+                }
                 if (o.Verb == "supply")
                 {
                     // the supply order (0.13.19): buys at a market on the way when he carries too little, then hands the food over
@@ -1663,7 +1722,7 @@ namespace BannerlordAgents
                     if (o.Verb != "hold") { o.Verb = "hold"; Apply(o); }
                     continue;
                 }
-                if ((o.Verb == "garrison" || o.Verb == "goto" || o.Verb == "recruit" || o.Verb == "enter" || o.Verb == "tour" || o.Verb == "sell" || o.Verb == "supply") && At(p, o.Place))
+                if ((o.Verb == "garrison" || o.Verb == "goto" || o.Verb == "recruit" || o.Verb == "enter" || o.Verb == "tour" || o.Verb == "sell" || o.Verb == "supply") && AtOrEdge(p, o.Place))
                 {
                     if (o.Verb == "recruit") RecruitTour.SweepAt(o, now);   // a refill stop buys the same way as a tour (0.9.2)
                     if (!o.Arrived)
@@ -1702,7 +1761,15 @@ namespace BannerlordAgents
                     continue;
                 }
                 Progress(o, d, now);
-                if (!OnCourse(o))
+                bool onCourse = OnCourse(o);
+                if (!onCourse && OrderRules.TakesArmyMove(o.Verb, p.Army != null && p.Army.LeaderParty == p))
+                {
+                    // Dec 7 (KNOWN-FAULTS 8): a lord who leads an army and holds takes the army's own move (the game's army logic gathers its parties round
+                    // its leader); his order's rules still give him a new move when they call for one
+                    Diag.Count("order:army's own move taken");
+                    continue;
+                }
+                if (!onCourse)
                 {
                     string was = Doing(p);
                     o.Reissued++;
@@ -1713,9 +1780,10 @@ namespace BannerlordAgents
                     LastCulprit.TryGetValue(p.StringId, out string who);
                     Note(o, "reissued", "the game had " + Names.Hero(o.Lord) + " " + was + "; order given again (" + o.Reissued + ")" + (who != null ? "; last changed by " + who : ""),
                          new { was, who, took = OnCourse(o) }, quiet: o.ToolId > 0);
-                    if (o.ReissueTimes.Count >= 3 && !o.FightAlarmed)
+                    if (OrderRules.FightAlarmDue(o.ReissueTimes.Count, o.FightAlarmed, o.FightAlarmAt, now))
                     {
                         o.FightAlarmed = true;
+                        o.FightAlarmAt = now;
                         Diag.Count("order:fought");
                         Diag.Alarm("order_fought", "Something keeps turning " + Names.Hero(o.Lord) + " from the order (\"" + Describe(o) + "\"): given again "
                                                    + o.ReissueTimes.Count + " times in " + StuckHours + " in-game hours" + (who != null ? "; last changed by " + who : "") + ".",
@@ -1763,28 +1831,40 @@ namespace BannerlordAgents
             if (o.Verb == "besiege" && p.BesiegedSettlement == o.Place) return;
             if (o.Verb == "near" && d.Value < 12f) return;
             Vec2 at = p.Position.ToVec2();
-            if (!o.HasLastSpot || at.Distance(new Vec2(o.LastSpotX, o.LastSpotY)) > 1f)
+            // Dec 7 (KNOWN-FAULTS 27, 58): the clocks stand while he sits inside a holding under siege, or is bound into one (Thálfi at Felegoth, 1.5 minutes after
+            // its siege began: no way in while it lasts); the battle hours are stood in the hourly loop
+            bool insideBesieged = p.CurrentSettlement != null && p.CurrentSettlement.IsUnderSiege;
+            bool boundIntoBesieged = o.Place != null && o.Place.IsUnderSiege && Enters(o.Verb);
+            bool stand = OrderRules.ClocksStand(false, false, insideBesieged, boundIntoBesieged);
+            if (stand) Diag.Count("order:stuck clock stood, siege");
+            bool stuck = OrderRules.StuckHour(d.Value, at.x, at.y, stand, now, ref o.BestDistance, ref o.LastProgressAt,
+                                              ref o.HasLastSpot, ref o.LastSpotX, ref o.LastSpotY, ref o.LastMovedAt, ref o.StuckAlarmed);
+            if (stuck)
             {
-                o.HasLastSpot = true;
-                o.LastSpotX = at.x;
-                o.LastSpotY = at.y;
-                o.LastMovedAt = now;
-            }
-            if (d.Value < o.BestDistance - 0.5f)
-            {
-                o.BestDistance = d.Value;
-                o.LastProgressAt = now;
-                o.StuckAlarmed = false;
-                return;
-            }
-            if (d.Value > 4f && now - o.LastProgressAt >= StuckHours && now - o.LastMovedAt >= StuckHours && !o.StuckAlarmed)
-            {
-                o.StuckAlarmed = true;
                 Diag.Count("order:stuck");
                 Diag.Alarm("order_stuck", Names.Hero(o.Lord) + " has not got any closer to " + TargetName(o) + " for " + StuckHours + " in-game hours (" + Doing(o.Party) + ", "
                                           + Text.D(d.Value) + " away). The lord may be stuck on the map.", false, new { id = o.Id, distance = Math.Round(d.Value, 1) });
             }
         }
+
+        /// <summary>The stuck check's clocks start again from this hour (Dec 7, KNOWN-FAULTS 27: the hours of a battle or a siege are no hours of getting nowhere).</summary>
+        private static void StandClocks(HandOrder o, float d, double now)
+        {
+            Vec2 at = o.Party.Position.ToVec2();
+            OrderRules.StuckHour(d, at.x, at.y, true, now, ref o.BestDistance, ref o.LastProgressAt, ref o.HasLastSpot, ref o.LastSpotX, ref o.LastSpotY, ref o.LastMovedAt, ref o.StuckAlarmed);
+        }
+
+        /// <summary>Does this move end inside its holding (the moves a siege of that holding keeps out)?</summary>
+        private static bool Enters(string verb)
+            => verb == "goto" || verb == "garrison" || verb == "enter" || verb == "recruit" || verb == "sell" || verb == "supply" || verb == "buy" || verb == "tour" || verb == "defend";
+
+        /// <summary>
+        /// At his holding, or for a village standing at its edge (Dec 7, KNOWN-FAULTS 45: a looted village cannot be entered, so the game leaves a lord standing 1 from its
+        /// gate, and "goes to Rad-snar" was given again every hour; 169 of the doctrine run's 174 such re-gives were at looted villages).
+        /// </summary>
+        internal static bool AtOrEdge(MobileParty p, Settlement s)
+            => At(p, s) || (s != null && p != null && p.MapEvent == null
+                            && OrderRules.AtVillageEdge(s.IsVillage, p.CurrentSettlement != null, p.Position.ToVec2().Distance(s.GatePosition.ToVec2())));
 
         /// <summary>The first three in-game hours after a release: is he deciding for himself again?</summary>
         private static void CheckReleased(double now)
@@ -2320,11 +2400,11 @@ namespace BannerlordAgents
             // some lords share a name (the orcs have two Dushgars), so the game's id is shown too and is accepted
             if (found == null && pool.Count <= 1)
             {
-                // a lord the realm has but who leads no party (a prisoner, or in a holding): say so plainly
-                Hero h = Hero.Find((words ?? "").Trim().Trim('[', ']'));
+                // a lord the realm has but who leads no party (a prisoner, or in a holding): say so plainly; Dec 7 (KNOWN-FAULTS 67): by his name too, not only his id
+                Hero h = RealmHero(realm, words) ?? Hero.Find((words ?? "").Trim().Trim('[', ']'));
                 if (h != null && h.MapFaction == realm)
                 {
-                    error = Names.Hero(h) + (h.IsPrisoner ? " is a prisoner" : " is not leading a party right now") + ".";
+                    error = Names.Hero(h) + (h.IsPrisoner ? " is a prisoner" + HeldBy(h) : " is not leading a party right now") + ".";
                     Diag.Event("order", "lord lookup", new { words, found = (string)null, candidates = 0, why = error });
                     return null;
                 }
@@ -2335,6 +2415,15 @@ namespace BannerlordAgents
                 : "No lord of " + Names.Faction(realm) + " leading a party matches '" + words + "'.";
             Diag.Event("order", "lord lookup", new { words, found = found?.StringId, candidates = pool.Count });
             return found;
+        }
+
+        /// <summary>Who or where holds a prisoner, for a refusal (Dec 7): " of Thrazak", " in Dale", or nothing.</summary>
+        private static string HeldBy(Hero h)
+        {
+            PartyBase at = h?.PartyBelongedToAsPrisoner;
+            if (at?.MobileParty != null) return " of " + Names.Party(at.MobileParty);
+            if (at?.Settlement != null) return " in " + Names.Settlement(at.Settlement);
+            return "";
         }
 
         /// <summary>A lord of the realm by id or exact name who leads no party now (a prisoner, or one in a holding), for an order's partners (0.25.0, item 27); null when none.</summary>
