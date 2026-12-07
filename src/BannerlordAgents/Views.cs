@@ -283,7 +283,7 @@ namespace BannerlordAgents
                 {
                     vh.Threat = threat.Name;
                     vh.ThreatMen = threat.ArmyMen > 0 ? threat.ArmyMen : threat.Men;
-                    vh.ThreatDistance = Text.R1(Dist(threat.X, threat.Y, h.X, h.Y));
+                    vh.ThreatDistance = Text.R1(Roads.Crow(threat.X, threat.Y, h));   // KNOWN-FAULTS 31: to the gate, as the road
                     vh.ThreatRoad = R1(ThreatRoad(threat));
                 }
                 v.Holdings.Add(vh);
@@ -1013,7 +1013,8 @@ namespace BannerlordAgents
                 }
             }
             SettlementRow near = NearestSettlement(s, r.X, r.Y, out float nd);
-            if (near != null) { vp.Near = near.Name; vp.NearDistance = Text.R1(nd); vp.NearRoad = R1(Roads.To(s, r, near)); }
+            // Dec 7 (KNOWN-FAULTS 31): as the crow flies to the gate, where the road is measured to, so the road is never the shorter
+            if (near != null) { vp.Near = near.Name; vp.NearDistance = Text.R1(Roads.Crow(r.X, r.Y, near)); vp.NearRoad = R1(Roads.To(s, r, near)); }
             if (own != null && own.Count > 0 && relation != "own")
             {
                 // the realm's holding it can reach soonest: nearest by road where the game's table knows the way, else as the crow flies
@@ -1026,7 +1027,7 @@ namespace BannerlordAgents
                 }
                 SettlementRow h = byRoad ?? own.OrderBy(o => Dist(o.X, o.Y, r.X, r.Y)).First();
                 vp.NearestHolding = h.Name;
-                vp.HoldingDistance = Text.R1(Dist(h.X, h.Y, r.X, r.Y));
+                vp.HoldingDistance = Text.R1(Roads.Crow(r.X, r.Y, h));
                 vp.HoldingRoad = byRoad != null ? Text.R1(best) : float.NaN;
             }
             return vp;
