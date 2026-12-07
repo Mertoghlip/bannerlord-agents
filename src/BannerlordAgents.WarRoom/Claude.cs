@@ -468,11 +468,19 @@ namespace BannerlordAgents.WarRoom
         private static double Num(JsonElement e, string name)
             => e.TryGetProperty(name, out JsonElement v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : 0;
 
-        private static string First(string s)
+        /// <summary>The first line of an error output that says something: Claude Code frames a crash with lines of "=" (Dec 7), which told nothing.</summary>
+        internal static string First(string s)
         {
             s = (s ?? "").Trim();
-            int nl = s.IndexOf('\n');
-            if (nl > 0) s = s.Substring(0, nl);
+            string pick = null;
+            foreach (string raw in s.Split('\n'))
+            {
+                string line = raw.Trim();
+                if (line.Length == 0) continue;
+                if (pick == null) pick = line;
+                if (line.Any(char.IsLetter)) { pick = line; break; }
+            }
+            s = pick ?? "";
             return s.Length > 300 ? s.Substring(0, 300) + "..." : s;
         }
     }

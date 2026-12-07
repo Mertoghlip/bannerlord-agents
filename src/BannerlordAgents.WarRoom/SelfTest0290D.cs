@@ -105,6 +105,8 @@ namespace BannerlordAgents.WarRoom
             Check(Room.RetryWanted(died, 1) && Room.RetryWanted(died, 2) && !Room.RetryWanted(died, 3) && Room.RetryWanted(stalled, 1) && !Room.RetryWanted(stalled, 2) && !Room.RetryWanted(slow, 1)
                   && Room.RetryWanted(new CallResult { Reported = true, Error = "Claude Code reported an error: overloaded" }, 1),
                   "KNOWN-FAULTS 20: a call that died, or ended in Claude Code's own error, is asked again twice at most; a stall once, as before; one stopped for its time never");
+            Check(Claude.First("======\n\n======\nTypeError: cannot read properties of undefined\nat x") == "TypeError: cannot read properties of undefined" && Claude.First("=====") == "=====" && Claude.First("") == "",
+                  "KNOWN-FAULTS 20: a failed call's error is named by its first line that says something, not by Claude Code's frame of '=' lines");
             string note = Room.NoAnswerNote("your strategy review: the hour you set for it has come", "no answer: ==========\nmore");
             Check(note.StartsWith("Your last message (your strategy review: the hour you set for it has come) got no answer: the call failed before you replied (no answer: ==========)") && note.EndsWith("so nothing of it was carried out."),
                   "KNOWN-FAULTS 20: the next message is told the review got no answer: " + note);
