@@ -25,12 +25,13 @@ namespace SmokeTest
             Snapshot World(double h, bool fighting)
             {
                 Snapshot s = ToolWorld(h, friend, foe, guard, b1, b2, b3);
+                // Dec 7: our side at morale 100, as lords' parties fight in the records (it was 60): the relief clock now takes our own side's morale as it is, and the riders' run decides
                 if (fighting)
                     s.Battles.Add(new BattleRow
                     {
                         Key = "p_ki@" + (h - 1).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture), Kind = "field", X = 150, Y = 100, StartHours = h - 1,
                         Attackers = new BattleSideRow { Leader = "p_ki", Faction = "player_k", Healthy = 2000, StartHealthy = 2000, Power = 1f, Advantage = 1f, Morale = 60f, Parties = { "p_ki" } },
-                        Defenders = new BattleSideRow { Leader = "p_vu", Faction = "orcs", Healthy = 1500, StartHealthy = 1500, Power = 1f, Advantage = 1f, Morale = 60f, Parties = { "p_vu" } }
+                        Defenders = new BattleSideRow { Leader = "p_vu", Faction = "orcs", Healthy = 1500, StartHealthy = 1500, Power = 1f, Advantage = 1f, Morale = 100f, Parties = { "p_vu" } }
                     });
                 return s;
             }
@@ -56,7 +57,7 @@ namespace SmokeTest
             bool notNeeded = Engages(9860) && !Engages(9861) && !Engages(9862) && !Engages(9863);
             foreach (int id in new[] { 9860, 9861, 9862, 9863 }) Runner.Ended(id, "test over");
             Check(free && needed && notNeeded,
-                  "a lord on defend, patrol, hold, recruit or rest rides to every fight his side can win, however it goes; lords on other orders ride only while the lords there would not win alone, nearest first, until our side is 1.5 times the enemy ("
+                  "a lord on defend, patrol, hold or recruit rides to every fight his side can win, however it goes; lords on other orders ride only while the lords there would not win alone, nearest first, until our side is 1.5 times the enemy ("
                   + free + ", " + needed + ", " + notNeeded + ")");
         }
     }

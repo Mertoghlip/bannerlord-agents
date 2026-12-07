@@ -182,11 +182,12 @@ namespace SmokeTest
             var member = new PartyRow { Id = "p_mb", Leader = "lord_mb", Name = "Snaga", Faction = "orcs", Kind = "lord", Men = 200, Strength = 350, ArmyLeader = "p_hd", Attached = true, Speed = 4, FoodDays = 10, X = 135, Y = 96, Doing = "EscortParty", Spottable = true };
             var camped = new PartyRow { Id = "p_sg", Leader = "lord_sg", Name = "Gorbag", Faction = "orcs", Kind = "lord", Men = 300, Strength = 600, Speed = 5, FoodDays = 10, X = 168, Y = 108, Besieging = "castle_men", Doing = "BesiegeSettlement", Spottable = true };
             var far = new PartyRow { Id = "p_fa", Leader = "lord_fa", Name = "Shagrat", Faction = "orcs", Kind = "lord", Men = 300, Strength = 600, Speed = 5, FoodDays = 10, X = 10, Y = 100, Doing = "Hold", Spottable = true };
+            // Dec 7: our side at morale 100, as lords' parties fight in the records (it was 60): the relief clock now takes our own side's morale as it is, and the riders' run decides
             BattleRow Fight(double h, int foeMen) => new BattleRow
             {
                 Key = "p_en@" + (h - 1).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture), Kind = "field", X = 150, Y = 100, StartHours = h - 1,
                 Attackers = new BattleSideRow { Leader = "p_en", Faction = "player_k", Healthy = foeMen, StartHealthy = foeMen, Power = 1f, Advantage = 1f, Morale = 60f, Parties = { "p_en" } },
-                Defenders = new BattleSideRow { Leader = "p_fr", Faction = "orcs", Healthy = 1500, StartHealthy = 1500, Power = 1f, Advantage = 1f, Morale = 60f, Parties = { "p_fr" } }
+                Defenders = new BattleSideRow { Leader = "p_fr", Faction = "orcs", Healthy = 1500, StartHealthy = 1500, Power = 1f, Advantage = 1f, Morale = 100f, Parties = { "p_fr" } }
             };
             Snapshot World(double h, bool fighting, int foeMen = 2000)
             {
