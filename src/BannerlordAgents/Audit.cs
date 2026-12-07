@@ -81,10 +81,13 @@ namespace BannerlordAgents
             List<string> problems = Fog(v, report, sees, inspected, known);
             Diag.Count("fog:reports");
             if (problems.Count == 0) return;
+            // Dec 7 (KNOWN-FAULTS 26, 29): flagged lines and flagged reports are counted apart, and each flagged report raises one alarm (it raised up to three, so
+            // the alarm's count matched neither)
             Diag.Count("fog:leaks", problems.Count);
-            Diag.Event("fog", "leak", new { which, faction = v.Faction, problems = problems.Take(20).ToList() });
-            foreach (string p in problems.Take(3))
-                Diag.Alarm("fog_leak", "Fog check: the " + which + " for " + v.FactionName + " shows something the realm could not know: " + p + ".", true);
+            Diag.Count("fog:flagged reports");
+            Diag.Event("fog", "leak", new { which, faction = v.Faction, lines = problems.Count, problems = problems.Take(20).ToList() });
+            Diag.Alarm("fog_leak", "Fog check: the " + which + " for " + v.FactionName + " shows " + (problems.Count == 1 ? "something" : problems.Count + " things") + " the realm could not know"
+                                   + (problems.Count == 1 ? ": " : "; the first: ") + problems[0] + ".", true);
         }
 
         /// <summary>A report's size, in tokens (about four characters each), section by section.</summary>

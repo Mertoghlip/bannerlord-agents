@@ -189,6 +189,7 @@ namespace BannerlordAgents
                 snap.HostileToWatched = first.Hostile;
                 snap.Captives = first.Captives;
                 snap.Clans = first.Clans;
+                snap.Unled = first.Unled;
                 snap.Vision = first.Vision;
             }
             long t5 = Perf.Now();
@@ -284,6 +285,17 @@ namespace BannerlordAgents
             snap.CallRange = Campaign.Current.Models.ArmyManagementCalculationModel.MaximumDistanceToCallToArmy;
             foreach (Hero h in watched.AliveLords)
             {
+                if (h != null && !h.IsPrisoner && !h.IsChild && h != Hero.MainHero && (h.PartyBelongedTo == null || h.PartyBelongedTo.LeaderHero != h))
+                {
+                    // Dec 7 (KNOWN-FAULTS 67): a lord of the realm with no party of his own (lately freed, on the run, or in a holding): his look-up says so
+                    seat.Unled.Add(new UnledRow
+                    {
+                        Hero = h.StringId, Name = Names.Hero(h), Holding = h.CurrentSettlement?.StringId,
+                        With = h.PartyBelongedTo?.LeaderHero != null ? Names.Hero(h.PartyBelongedTo.LeaderHero) : null,
+                        State = h.HeroState == Hero.CharacterStates.Released ? "freed" : h.HeroState == Hero.CharacterStates.Fugitive ? "fugitive" : null
+                    });
+                    continue;
+                }
                 if (h == null || !h.IsPrisoner) continue;
                 var c = new CaptiveRow { Hero = h.StringId, Name = Names.Hero(h) };
                 PartyBase at = h.PartyBelongedToAsPrisoner;

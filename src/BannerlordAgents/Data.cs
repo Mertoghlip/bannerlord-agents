@@ -334,6 +334,21 @@ namespace BannerlordAgents
         public double Since = double.NaN;
     }
 
+    /// <summary>
+    /// One of the watched realm's lords who leads no party and is no prisoner (Dec 7, KNOWN-FAULTS 67: Níli, ransomed two hours before, was "not a lord of yours" to the
+    /// look-up): where he is, and whether the game marks him lately freed or on the run.
+    /// </summary>
+    internal sealed class UnledRow
+    {
+        public string Hero, Name;
+        /// <summary>The holding he is in, or null.</summary>
+        public string Holding;
+        /// <summary>The game's state for him: "freed" (released from captivity), "fugitive" (on the run), or null.</summary>
+        public string State;
+        /// <summary>The name of the lord whose party he rides in, or null.</summary>
+        public string With;
+    }
+
     /// <summary>One clan of the watched realm: its influence (the price of calling lords into an army), and its gold.</summary>
     internal sealed class ClanRow
     {
@@ -479,6 +494,8 @@ namespace BannerlordAgents
         /// <summary>The watched realm's lords held prisoner, and its clans.</summary>
         public List<CaptiveRow> Captives = new List<CaptiveRow>();
         public List<ClanRow> Clans = new List<ClanRow>();
+        /// <summary>The watched realm's lords who lead no party and are no prisoners (Dec 7, KNOWN-FAULTS 67).</summary>
+        public List<UnledRow> Unled = new List<UnledRow>();
         /// <summary>How far a lord may be from an army's leader and still be called into the army (the game's rule, in map units along the way).</summary>
         public float CallRange;
         /// <summary>
@@ -518,6 +535,7 @@ namespace BannerlordAgents
             v.HostileToWatched = seat.Hostile;
             v.Captives = seat.Captives;
             v.Clans = seat.Clans;
+            v.Unled = seat.Unled;
             v.Vision = seat.Vision;
             return v;
         }
@@ -541,6 +559,7 @@ namespace BannerlordAgents
         public HashSet<string> Hostile = new HashSet<string>();
         public List<CaptiveRow> Captives = new List<CaptiveRow>();
         public List<ClanRow> Clans = new List<ClanRow>();
+        public List<UnledRow> Unled = new List<UnledRow>();
         public VisionStats Vision;
     }
 

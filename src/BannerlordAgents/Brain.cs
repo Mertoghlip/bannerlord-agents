@@ -29,6 +29,12 @@ namespace BannerlordAgents
         internal sealed class Memory
         {
             public readonly Dictionary<string, ViewParty> LastSeen = new Dictionary<string, ViewParty>();
+            /// <summary>
+            /// Parties dropped from LastSeen lately (forgotten after ForgetHours, or destroyed), with the hour and their lord, kept ForgottenKeepHours for the fog check
+            /// (Dec 7, KNOWN-FAULTS 26: a question book built in steps from the memory was checked against it after the next hour's look had forgotten parties seen
+            /// 72 hours before; 236 of the run's 242 flagged lines said "last seen 70 to 72 hours ago").
+            /// </summary>
+            public readonly Dictionary<string, KeyValuePair<double, string>> Forgotten = new Dictionary<string, KeyValuePair<double, string>>();
             public HashSet<string> SeenLastHour = new HashSet<string>();
             /// <summary>The last hour each enemy lord or army was in view and close enough to poke for.</summary>
             public readonly Dictionary<string, double> LastClose = new Dictionary<string, double>();
@@ -70,6 +76,8 @@ namespace BannerlordAgents
 
         private const double OutOfSightHours = 12;
         private const double ForgetHours = 72;
+        /// <summary>How long a party dropped from the memory still counts as known to the fog check (Memory.Forgotten): longer than any book takes to build.</summary>
+        private const double ForgottenKeepHours = 3;
         private const int SmallestLordParty = 50;
 
         private static readonly Dictionary<string, Memory> Mem = new Dictionary<string, Memory>();
@@ -192,7 +200,8 @@ namespace BannerlordAgents
         /// about (triggers), which the game's own news named to it whether or not its eyes saw them (Oct 22: a raider of its
         /// village, gone before the hour's look).
         /// </summary>
-        internal static IEnumerable<string> Known(Snapshot s, string realm, Dictionary<string, Sighting> sees, Memory m, Tools.World w, List<Trigger> triggers = null)
+        internal static IEnumerable<string> Known(Snapshot s, string realm, Dictionary<string, Sighting> sees, Memory m, Tools.World w, List<Trigger> triggers = null,
+                                                  Dictionary<string, ViewParty> lastSeen = null, Dictionary<string, ViewTrail> trails = null)
         {
             // the human player's own party and hero (0.17.3, Nov 8: the agents are told which party is the human player's, in plain words)
             if (s.PlayerParty != null)
@@ -221,11 +230,40 @@ namespace BannerlordAgents
                 yield return id;
                 if (s.PartyById.TryGetValue(id, out PartyRow r) && r.Leader != null) yield return r.Leader;
             }
-            foreach (KeyValuePair<string, ViewParty> kv in m.LastSeen)
+            // Dec 7 (KNOWN-FAULTS 26): the copy of the memory the pages were built from when one is given, the trails (their ids were never known), the parties dropped
+            // from the memory in the last hours (a book built in steps may name them), the realm's own lords with no party, and the ids its agent itself named
+            foreach (KeyValuePair<string, ViewParty> kv in lastSeen ?? m.LastSeen)
             {
                 yield return kv.Key;
                 if (kv.Value.Lord != null) yield return kv.Value.Lord;
             }
+            foreach (KeyValuePair<string, ViewTrail> kv in trails ?? m.Trails)
+            {
+                yield return kv.Key;
+                if (kv.Value?.Lord != null) yield return kv.Value.Lord;
+            }
+            foreach (KeyValuePair<string, KeyValuePair<double, string>> kv in m.Forgotten)
+            {
+                yield return kv.Key;
+                if (kv.Value.Value != null) yield return kv.Value.Value;
+            }
+            if (s.Unled != null)
+                foreach (UnledRow u in s.Unled)
+                {
+                    yield return u.Hero;
+                    if (u.Holding != null) yield return u.Holding;
+                }
+            if (s.Captives != null)
+                foreach (CaptiveRow c in s.Captives)
+                {
+                    yield return c.Hero;
+                    if (c.Holding != null) yield return c.Holding;
+                    if (c.Party != null) yield return c.Party;
+                    if (c.PartyLord != null) yield return c.PartyLord;
+                }
+            if (s.Clans != null) foreach (ClanRow c in s.Clans) if (c.Leader != null) yield return c.Leader;
+            Channel named = realm != null ? Agents.Of(realm)?.Channel : null;
+            if (named != null) foreach (string id in named.NamedIds()) yield return id;
             if (w != null) foreach (string id in Tools.Runner.Ids(w)) if (id != null) yield return id;
             // the holding of a siege or a battle the realm sees (0.11.3: a siege seen by its camp, the walls just beyond sight, flagged the place's id)
             foreach (SiegeRow g in s.Sieges) if (g.Besieger != null && sees.ContainsKey(g.Besieger)) yield return g.Settlement;
@@ -239,6 +277,13 @@ namespace BannerlordAgents
                 yield return me.Id;
                 if (me.Leader != null) yield return me.Leader;
             }
+        }
+
+        /// <summary>A party about to leave the memory, kept a while for the fog check (Memory.Forgotten).</summary>
+        private static void Forget(Memory m, string id, double hours)
+        {
+            if (m == null || id == null || !m.LastSeen.TryGetValue(id, out ViewParty vp)) return;
+            m.Forgotten[id] = new KeyValuePair<double, string>(hours, vp?.Lord);
         }
 
         /// <summary>What a realm remembers: an agent's realm's is its agent's (RealmAgent.Memory); any other's (the player's) is kept here.</summary>
@@ -257,8 +302,8 @@ namespace BannerlordAgents
             if (n.Factions.Count == 0) Diag.Count("notice:for no realm we follow");
             if (n.Kind == "party_destroyed" && n.Party != null)
             {
-                foreach (Memory m in Mem.Values) m.LastSeen.Remove(n.Party);
-                foreach (RealmAgent a in Agents.All) a.Memory.LastSeen.Remove(n.Party);
+                foreach (Memory m in Mem.Values) { Forget(m, n.Party, n.Hours); m.LastSeen.Remove(n.Party); }
+                foreach (RealmAgent a in Agents.All) { Forget(a.Memory, n.Party, n.Hours); a.Memory.LastSeen.Remove(n.Party); }
             }
             Files.Append(Path.Combine(Dir, "notices.jsonl"), Json.Line(n));
             Chronicle.FromNotice(n);
@@ -479,7 +524,8 @@ namespace BannerlordAgents
             // whose agent is off gets no wake report, only its light map record for the dashboard; the news is still sorted, so nothing piles up for a later switch-on
             bool reportIt = ag.On || v.Watched == v.PlayerFaction;
             if ((triggers.Count > 0 && reportIt) || ag.On || Settings.Dashboard) Timed(ms, "view", () => view = Views.Build(v, v.Watched, v.WatchedSees, v.HostileToWatched, m));
-            if (triggers.Count > 0 && reportIt) Poke(v, v.Watched, v.WatchedSees, v.HostileToWatched, m, view, triggers, ms, files, digest);
+            // Dec 7 (KNOWN-FAULTS 25): a poke's look-up pages in steps of their own (a whole poke was one step of 7 to 17 seconds, and every urgent job waited behind it)
+            if (triggers.Count > 0 && reportIt) InSteps("the poke of " + realm, PokeSteps(v, v.Watched, v.WatchedSees, v.HostileToWatched, m, view, triggers, ms, files, digest));
             else if (triggers.Count > 0) Diag.Count("wake:not reported, agent off");
             if (ag.Config.WakeRule) ag.Channel.Clock(v.Hours);
             if (view != null && (ag.On || Settings.Dashboard)) RoundViews.Add(new KeyValuePair<Snapshot, View>(v, view));
@@ -493,10 +539,25 @@ namespace BannerlordAgents
                 Timed(ms, "report", () => report = Views.Report(view, null, new ReportExtras { InForce = Tools.Runner.InForce(w), Lookups = true, Ruler = Views.RulerLine(v) }));
                 Timed(ms, "fog check", () => Audit.CheckReport(view, report, v.WatchedSees, v.InspectedByWatched, "hourly report", Known(v, v.Watched, v.WatchedSees, m, w)));
                 Timed(ms, "files", () => ag.Channel.OnHour(v.Hours, report));
-                Dictionary<string, string> lookups = null;
-                Timed(ms, "look-ups", () => lookups = Facts.Lookups(w, m.LastSeen, m.Trails));
-                Timed(ms, "look-up files", () => files.Add(ag.Channel.WriteLookups(lookups)));
+                // Dec 7 (KNOWN-FAULTS 25): the lieutenant's hourly look-ups in steps too, from this hour's copy of the memory
+                InSteps("the lieutenant's look-ups", LookupSteps(ag, w, m, ms, files));
             }
+        }
+
+        /// <summary>The look-up files of a realm in steps (Dec 7, KNOWN-FAULTS 25): built a few pages at a time from a copy of its memory, then written.</summary>
+        private static IEnumerable LookupSteps(RealmAgent ag, Tools.World w, Memory m, Dictionary<string, double> ms, FileTally files)
+        {
+            var pages = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            IEnumerator built = Facts.LookupsSteps(w, new Dictionary<string, ViewParty>(m.LastSeen), new Dictionary<string, ViewTrail>(m.Trails), pages).GetEnumerator();
+            bool more = true;
+            while (more)
+            {
+                long t0 = Stopwatch.GetTimestamp();
+                more = built.MoveNext();
+                ms["look-ups"] = (ms.TryGetValue("look-ups", out double before) ? before : 0) + Took(t0);
+                if (more) yield return null;
+            }
+            Timed(ms, "look-up files", () => files.Add(ag.Channel.WriteLookups(pages)));
         }
 
         /// <summary>
@@ -550,7 +611,7 @@ namespace BannerlordAgents
             ag.Channel.BriefingWritten(v.Hours);
             string briefing = Facts.Council(w);
             int head = briefing.IndexOf('\n');
-            string delay = "\r\nYOUR ORDER DELAY\r\n- " + Views.LagLine(usualLag, lateLag, reviewUsual, reviewLate, reviewFirst: true) + " A review's delay counts from the hour of its briefing (" + Text.When(v.Hours) + ").\r\n";
+            string delay = "\r\nYOUR ORDER DELAY\r\n- " + Views.LagLine(usualLag, lateLag, reviewUsual, reviewLate, reviewFirst: true, wakeMeasured: ag.Channel.LagMeasured, reviewMeasured: ag.Channel.ReviewLagMeasured) + " A review's delay counts from the hour of its briefing (" + Text.When(v.Hours) + ").\r\n";
             briefing = head < 0 ? briefing + delay : briefing.Substring(0, head + 1) + delay + briefing.Substring(head + 1);
             ag.Channel.WriteCouncil(briefing + (ag.Config.WakeSelf ? "\r\n\r\n" + Watches.Section(ag.Watches, v) + "\r\n" : ""));
             yield return null;
@@ -641,6 +702,28 @@ namespace BannerlordAgents
         {
             try { a(); }
             catch (Exception e) { Diag.Error(what, e); }
+        }
+
+        /// <summary>
+        /// A long piece of a report round in steps of its own (Dec 7, KNOWN-FAULTS 25): the first now, in the step running, each next one at the front of the round's queue,
+        /// so it finishes before the round's other steps and an urgent job waits for one step at most.
+        /// </summary>
+        private static void InSteps(string what, IEnumerable steps)
+        {
+            IEnumerator e = steps.GetEnumerator();
+            Action step = null;
+            step = () =>
+            {
+                bool more;
+                try { more = e.MoveNext(); }
+                catch (Exception x) { more = false; Diag.Error(what, x); }
+                if (!more) return;
+                Action[] rest = Steps.ToArray();
+                Steps.Clear();
+                Steps.Enqueue(step);
+                foreach (Action r in rest) Steps.Enqueue(r);
+            };
+            step();
         }
 
         /// <summary>
@@ -791,7 +874,11 @@ namespace BannerlordAgents
                 m.LastSeen[r.Id] = Views.Party(s, r, kv.Value, hostile.Contains(r.Faction ?? "") ? "enemy" : "neutral", null, fid);
             }
             foreach (string id in m.LastSeen.Where(x => s.Hours - x.Value.SeenHours > ForgetHours).Select(x => x.Key).ToList())
+            {
+                Forget(m, id, s.Hours);
                 m.LastSeen.Remove(id);
+            }
+            foreach (string id in m.Forgotten.Where(x => s.Hours - x.Value.Key > ForgottenKeepHours).Select(x => x.Key).ToList()) m.Forgotten.Remove(id);
             if (!isPlayer) Trails(m, s, sees, hostile, own);
             if (!isPlayer)
             {
@@ -962,9 +1049,13 @@ namespace BannerlordAgents
             return wake;
         }
 
-        /// <summary>A watched realm's poke (reporting lane): its report, fog-checked, its look-ups, and the files the agent reads. digest: the news that did not call it, riding this poke (0.15).</summary>
-        private static void Poke(Snapshot s, string fid, Dictionary<string, Sighting> sees, HashSet<string> hostile, Memory m, View v, List<Trigger> triggers,
-                                 Dictionary<string, double> ms, FileTally files, List<Trigger> digest = null)
+        /// <summary>
+        /// A watched realm's poke (reporting lane): its report, fog-checked, its look-ups, and the files the agent reads. digest: the news that did not call it, riding this poke (0.15).
+        /// Since Dec 7 (KNOWN-FAULTS 25) in steps (InSteps): the report in the first, the look-up pages a few at a time (Facts.PagesAStep), as the fresh book builds them, then the
+        /// rest; the pages are built from a copy of the realm's memory taken at the poke, and fog-checked against the same copy (KNOWN-FAULTS 26).
+        /// </summary>
+        private static IEnumerable PokeSteps(Snapshot s, string fid, Dictionary<string, Sighting> sees, HashSet<string> hostile, Memory m, View v, List<Trigger> triggers,
+                                             Dictionary<string, double> ms, FileTally files, List<Trigger> digest = null)
         {
             // the record of the player's own play keeps its pokes when the player's realm has an agent of its own (the
             // lieutenant), which then takes the place of the player's pass above (Oct 22)
@@ -1016,30 +1107,43 @@ namespace BannerlordAgents
                     news = null;
                 }
             }
-            if (theatreMode && news != null)
+            if ((theatreMode && news != null) || ch.On)
             {
-                // the question book replaces the look-up files: the war room answers look_up, list and chronicle from it
-                try
+                // the look-up pages, a few at a time, from this hour's copy of what the realm remembers (Dec 7, KNOWN-FAULTS 25, 26)
+                var seen = new Dictionary<string, ViewParty>(m.LastSeen);
+                var trails = new Dictionary<string, ViewTrail>(m.Trails);
+                var pages = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                IEnumerator built = Facts.LookupsSteps(w, seen, trails, pages).GetEnumerator();
+                bool more = true, ok = true;
+                while (more)
                 {
-                    Dictionary<string, string> pages = null;
-                    string book = null, bookText = null;
-                    Timed(ms, "look-ups", () => { pages = Facts.Lookups(w, m.LastSeen, m.Trails); foreach (KeyValuePair<string, string> kv in Facts.EnemyHoldings(w, v)) pages[kv.Key] = kv.Value; pages.Remove("README"); });
-                    Timed(ms, "question book", () => { book = Json.Line(Views.Book(v, extras, number, areas, pages)); bookText = Views.BookText(v, extras, areas, pages); });
-                    Timed(ms, "fog check", () => Audit.CheckReport(v, bookText, sees, s.InspectedByWatched, "question book of poke #" + number, known));
-                    Timed(ms, "files", () => { ch.WriteBook("poke-" + number, book); ch.Shows(bookText); });
+                    long t0 = Stopwatch.GetTimestamp();
+                    try { more = built.MoveNext(); }
+                    catch (Exception e) { more = false; ok = false; Diag.Error("the look-ups of poke #" + number, e); }
+                    ms["look-ups"] = (ms.TryGetValue("look-ups", out double lb) ? lb : 0) + Took(t0);
+                    if (more) yield return null;
                 }
-                catch (Exception e) { Diag.Error("writing the question book", e); }
-            }
-            else if (ch.On)
-            {
-                // the look-ups go out before the poke, so they are there when the agent wakes
-                try
+                if (ok && theatreMode && news != null)
                 {
-                    Dictionary<string, string> lookups = null;
-                    Timed(ms, "look-ups", () => lookups = Facts.Lookups(w, m.LastSeen, m.Trails));
-                    Timed(ms, "look-up files", () => files.Add(ch.WriteLookups(lookups)));
+                    // the question book replaces the look-up files: the war room answers look_up, list and chronicle from it
+                    try
+                    {
+                        string book = null, bookText = null;
+                        Timed(ms, "look-ups", () => { foreach (KeyValuePair<string, string> kv in Facts.EnemyHoldings(w, v)) pages[kv.Key] = kv.Value; pages.Remove("README"); });
+                        Timed(ms, "question book", () => { book = Json.Line(Views.Book(v, extras, number, areas, pages)); bookText = Views.BookText(v, extras, areas, pages); });
+                        List<string> bookKnown = Known(s, fid, sees, m, w, digest != null ? triggers.Concat(digest).ToList() : triggers, seen, trails).ToList();
+                        Timed(ms, "fog check", () => Audit.CheckReport(v, bookText, sees, s.InspectedByWatched, "question book of poke #" + number, bookKnown));
+                        Timed(ms, "files", () => { ch.WriteBook("poke-" + number, book); ch.Shows(bookText); });
+                    }
+                    catch (Exception e) { Diag.Error("writing the question book", e); }
                 }
-                catch (Exception e) { Diag.Error("writing the look-up files", e); }
+                else if (ok)
+                {
+                    // the look-ups go out before the poke, so they are there when the agent wakes
+                    try { Timed(ms, "look-up files", () => files.Add(ch.WriteLookups(pages))); }
+                    catch (Exception e) { Diag.Error("writing the look-up files", e); }
+                }
+                yield return null;
             }
             // a report folded from hours the helper fell behind on says how old it is (0.12.0)
             double behind = Background.PostedHours - s.Hours;
@@ -1071,6 +1175,8 @@ namespace BannerlordAgents
                     LoadId = s.LoadId, LoadedAt = double.IsNaN(s.LoadedAt) ? (double?)null : s.LoadedAt,
                     LoadedAtDate = double.IsNaN(s.LoadedAt) ? null : Text.When(s.LoadedAt), ChronicleLines = Chronicle.For(fid).Count,
                     History = History.ForAgent(), Run = s.Run, Arm = s.Arm,
+                    // Dec 7 (KNOWN-FAULTS 55): the game's process that wrote the poke, so a war room started after the game has gone does not open on it
+                    Pid = GamePid,
                     // what the war room needs to answer it as a news wake (0.14): the mode, the theatre's recipe, and the names in it
                     News = theatreRecord ?? new { Mode = newsMode }
                 });
@@ -1140,10 +1246,21 @@ namespace BannerlordAgents
             Theatre t = Theatre.Build(v, triggers, own, other, place, usualLag, lateLag);
             // 0.25.0 (item 11): the review answers' delay is said beside the wake answers'
             ch.ReviewLag(out t.ReviewUsualLag, out t.ReviewLateLag);
+            t.LagMeasured = ch.LagMeasured;
+            t.ReviewLagMeasured = ch.ReviewLagMeasured;
             return t;
         }
 
         private static double UsualPaceOf(View v) => Theatre.UsualPace(v);
+
+        /// <summary>This game's process id, in poke.json (Dec 7, KNOWN-FAULTS 55).</summary>
+        private static readonly int GamePid = SafePid();
+
+        private static int SafePid()
+        {
+            try { using (Process p = Process.GetCurrentProcess()) return p.Id; }
+            catch (Exception e) { Diag.Swallowed("this game's process id", e); return 0; }
+        }
 
         /// <summary>A theatre in a few fields, for the poke's record and its poke.json (the war room filters the notes and the chronicle by its names).</summary>
         internal static object TheatreRecord(Theatre t, View v, string mode, string news, string report, string book)
