@@ -852,8 +852,9 @@ namespace SmokeTest
             Snapshot cs = ToolWorld(5060, crowd.ToArray());
             View cv = Views.Build(cs, "orcs", cs.WatchedSees, cs.HostileToWatched, null);
             string report = Views.Report(cv, null);
-            Check(cv.Seen.Count == 40 && cv.SeenNotListed == 6 && cv.Seen[0].Id == "p_aragorn" && report.Contains("army of 5,532 men, strength 14,695"),
-                  "the report lists an enemy army in view first, whatever the bandits near the holdings (" + cv.Seen.Count + " listed, " + cv.SeenNotListed + " not)");
+            // Dec 7 (KNOWN-FAULTS 15): the view keeps all 46; only the printed list stops at 40
+            Check(cv.Seen.Count == 46 && cv.Listed().Count == 40 && cv.SeenNotListed == 6 && cv.Seen[0].Id == "p_aragorn" && report.Contains("army of 5,532 men, strength 14,695") && report.Contains("IN VIEW (40, and 6 more further off)"),
+                  "the report lists an enemy army in view first, whatever the bandits near the holdings (" + cv.Listed().Count + " listed, " + cv.SeenNotListed + " not, " + cv.Seen.Count + " in the view)");
             // and what each castle would hold against: garrison 600 behind level-1 walls (worth 2.43) holds against up to 1,457
             Check(report.Contains("Orc Castle [castle_orc] (castle): garrison 450 (strength 600), militia 120; walls level 1; defenders' strength 600, so it holds against besiegers up to strength 1,457"),
                   "the report says what each castle or town would hold against");
@@ -1832,7 +1833,8 @@ namespace SmokeTest
             Check(hostRow != null && hostRow["route"] is JArray rr && rr.Count == 4 && (float)hostRow["final_speed"] == 2.4f && (float)hostRow["tx"] == 100,
                   "the frame carries each party with its planned way, its speed now and where it walks to");
             JObject realm = frame?["realms"]?["orcs"] as JObject;
-            Check(realm != null && realm["view"]?["seen"] is JArray seen && seen.Count == 40 && realm["cut"] is JArray cutIds && cutIds.Count == 6 && realm["in_sight"] is JArray sight && sight.Count == 46,
+            // Dec 7 (KNOWN-FAULTS 15): the view holds every party seen (46); the 6 its printed list of 40 left out are still marked cut
+            Check(realm != null && realm["view"]?["seen"] is JArray seen && seen.Count == 46 && realm["cut"] is JArray cutIds && cutIds.Count == 6 && realm["in_sight"] is JArray sight && sight.Count == 46,
                   "the realm's part holds the view its report was written from, and the 6 bands the report's list of 40 left out");
             JObject hostSeen = (realm?["view"]?["seen"] as JArray)?.OfType<JObject>().FirstOrDefault(p => (string)p["id"] == "p_host");
             Check(hostSeen != null && (string)hostSeen["toward"] == "castle_orc", "a seen party carries the holding it heads for (" + hostSeen?["toward"] + ")");

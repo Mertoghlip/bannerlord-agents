@@ -251,6 +251,24 @@ namespace BannerlordAgents.WarRoom
             JsonObject enemyPlace = atQ == null ? null : (view["frontier"] as JsonArray ?? new JsonArray()).OfType<JsonObject>().FirstOrDefault(h => Eq(Str(h["id"]), atQ));
             JsonObject ownPlace = atQ == null ? null : (view["holdings"] as JsonArray ?? new JsonArray()).OfType<JsonObject>().FirstOrDefault(h => Eq(Str(h["id"]), atQ));
             if (atQ != null && enemyPlace == null && ownPlace == null) lines.Add("(" + atQ + ": not a castle or town of yours, nor an enemy one near your lands; reckoned as a battle in the open.)");
+            // Dec 7 (KNOWN-FAULTS 16, Erebor under siege five times: "Name the enemies in theirs, or a castle or town in at." to an agent that had named one): one of your
+            // besieged castles or towns named alone takes its siege camp as theirs, the enemy lords and armies your realm sees besieging it
+            if (theirs.Count == 0 && theirsQ.Count == 0 && ownPlace != null)
+            {
+                foreach (JsonObject o in (view["seen"] as JsonArray ?? new JsonArray()).OfType<JsonObject>())
+                {
+                    if (Str(o["relation"]) != "enemy" || !Eq(Str(o["toward"]), atQ) || !(Str(o["doing"]) ?? "").StartsWith("besieging", StringComparison.OrdinalIgnoreCase)) continue;
+                    if ((Str(o["id"]) != null && counted.Contains(Str(o["id"]))) || (Str(o["lord"]) != null && counted.Contains(Str(o["lord"])))) continue;
+                    double men = I(o["army_men"]) > 0 ? I(o["army_men"]) : I(o["men"]);
+                    if (men <= 0) continue;
+                    theirs.Add(new Force { Id = Str(o["lord"]) ?? Str(o["id"]), Name = Str(o["name"]), Men = men, Strength = F(o["strength"]), X = F(o["x"]), Y = F(o["y"]), PartyId = Str(o["id"]), View = o, Spread = Sp(o["spread"]), Traits = Tr(o["traits"]) });
+                    if (Str(o["id"]) != null) counted.Add(Str(o["id"]));
+                    if (Str(o["lord"]) != null) counted.Add(Str(o["lord"]));
+                    if (InPerson(o)) human = true;
+                }
+                if (theirs.Count > 0)
+                    lines.Add("(theirs: the siege camp at " + Str(ownPlace["name"]) + ", as your realm sees it: " + string.Join(", ", theirs.Select(f => f.Name + " [" + f.Id + "]")) + ".)");
+            }
             float unseenEdge = UnseenEdge(view);
             // war room 0.20.10: the enemy's side gets its unseen leader's edge (UnseenEdge), and its morale is run at full and lower (GameBattle.ByUnseenMorale)
             BattleSide Side(List<Force> fs, bool known, Force lead = null)
@@ -304,7 +322,8 @@ namespace BannerlordAgents.WarRoom
                 foreach ((Comes c, bool enemy) in Marchers(view, atQ, now, counted)) { c.J.Attackers = !enemy; (enemy ? sMarch : sOurs).Add(c); Count(counted, c); }
                 // war room 0.23.2: everyone who could come within the run ahead's 5 days; each run decides who is in time, as its length follows them
                 var sCould = new List<Comes>(sMarch);
-                foreach (Comer c in DefendingComers(view, atQ, (float)px, (float)py, now, counted, GameBattle.BattleHorizon)) sCould.Add(FromComer(c, false));
+                var sFighting = new List<string>();
+                foreach (Comer c in DefendingComers(view, atQ, (float)px, (float)py, now, counted, GameBattle.BattleHorizon, sFighting)) sCould.Add(FromComer(c, false));
                 var sMine = new HashSet<string>(strikers.Concat(inside).SelectMany(f => new[] { f.Id, f.PartyId }).Where(x => x != null), StringComparer.OrdinalIgnoreCase);
                 foreach (Comes c in sOurs) Count(sMine, c);
                 List<Comes> sOwn = OwnCould(view, (float)px, (float)py, atQ, sMine, GameBattle.BattleHorizon, true, false);
@@ -320,6 +339,7 @@ namespace BannerlordAgents.WarRoom
                 lines.Add("- In the open: two rounds an hour, each side's blows growing with its own men: yours " + ssA + " a round, the camp's " + ssD + ". At first you lose about "
                           + Words.N(sFirst.AttackerLossPerHour) + " men an hour, the camp about " + Words.N(sFirst.DefenderLossPerHour) + ".");
                 lines.Add("- Led by " + first.Name + ", the first of yours to reach the camp (a side's leader is the party that begins its battle; his Tactics give your side its edge). The camp's leader is taken to be as skilled as your lords.");
+                lines.AddRange(sFighting);   // KNOWN-FAULTS 46
                 lines.AddRange(AllWays("siege_outside", false, 1f, us, camp, false, true, false, sOurs, sOwn, sMarch, sCould, "you", "the besiegers", "your", "the besiegers'", out Way sWorst, out Way sBest));
                 lines.Add("- In a battle outside the walls neither side can retreat: it ends when one side is down or breaks.");
                 string sEdge = EdgeLine(theirRealm, now, hit => LossShare("siege_outside", false, 1f, us, Hit(camp, hit), false, sWorst.Js, true, sWorst.ATot, sWorst.AWay, sWorst.DWay));
@@ -396,7 +416,8 @@ namespace BannerlordAgents.WarRoom
                 BattleOutcome alone0 = GameBattle.Run("siege", town, worth, Copy(besiegers), Copy(walls), wOurs.Select(c => c.J));
                 double comersCap = double.IsNaN(alone0.Hours) ? GameBattle.StormHorizon : Math.Max(24 * 5, alone0.Hours);
                 var wCould = new List<Comes>();
-                foreach (Comer c in DefendingComers(view, atQ, gate.X, gate.Y, now, counted, comersCap))
+                var wFighting = new List<string>();
+                foreach (Comer c in DefendingComers(view, atQ, gate.X, gate.Y, now, counted, comersCap, wFighting))
                 {
                     Comes cc = FromComer(c, !weStorm);
                     (c.Marching ? wMarch : wCould).Add(cc);
@@ -427,6 +448,7 @@ namespace BannerlordAgents.WarRoom
                 var wMine = new HashSet<string>(ours.SelectMany(f => new[] { f.Id, f.PartyId }).Where(x => x != null), StringComparer.OrdinalIgnoreCase);
                 foreach (Comes c in wOurs) Count(wMine, c);
                 List<Comes> wOwn = OwnCould(view, gate.X, gate.Y, atQ, wMine, comersCap, weStorm, !weStorm);
+                lines.AddRange(wFighting);   // KNOWN-FAULTS 46
                 lines.AddRange(AllWays("siege", town, worth, besiegers, walls, !weStorm, weStorm, false, wOurs, wOwn, wMarch, wCould, "the besiegers", "the defenders", "the besiegers'", "the defenders'", out Way wWorst, out Way wBest));
                 // war room 0.22.0 (item 9): the enemy realm's measured edge, once the realm has fought it enough (on the worst way)
                 string edgeRealm = weStorm ? Str(place["faction_name"]) ?? theirRealm : theirRealm;
@@ -466,7 +488,8 @@ namespace BannerlordAgents.WarRoom
                     Count(counted, c);
                 }
                 var fCould = new List<Comes>(fMarch);
-                foreach (Comer c in DefendingComers(view, null, (float)lead.X, (float)lead.Y, now, counted, GameBattle.BattleHorizon)) fCould.Add(FromComer(c, false));
+                var fFighting = new List<string>();
+                foreach (Comer c in DefendingComers(view, null, (float)lead.X, (float)lead.Y, now, counted, GameBattle.BattleHorizon, fFighting)) fCould.Add(FromComer(c, false));
                 var fMine = new HashSet<string>(ours.SelectMany(f => new[] { f.Id, f.PartyId }).Where(x => x != null), StringComparer.OrdinalIgnoreCase);
                 List<Comes> fOwn = OwnCould(view, (float)lead.X, (float)lead.Y, null, fMine, GameBattle.BattleHorizon, true, false);
                 BattleOutcome bare0 = GameBattle.ByUnseenMorale("field", false, 1f, mine, enemy, false)[1];
@@ -476,6 +499,7 @@ namespace BannerlordAgents.WarRoom
                           + Words.N(enemy.Men * enemy.Power) + ", morale not known to you; the fight where " + lead.Name + " stands.");
                 lines.Add("- In the open: two rounds an hour, each side's blows growing with its own men: yours " + sA + " a round, theirs " + sD + ". At first you lose about "
                           + Words.N(bare0.AttackerLossPerHour) + " men an hour, they about " + Words.N(bare0.DefenderLossPerHour) + ". A side whose morale falls to 20 after losing four rounds running may retreat.");
+                lines.AddRange(fFighting);   // KNOWN-FAULTS 46
                 lines.AddRange(AllWays("field", false, 1f, mine, enemy, false, true, false, new List<Comes>(), fOwn, fMarch, fCould, "you", "they", "your", "their", out Way fWorst, out Way fBest));
                 string edge = EdgeLine(theirRealm, now, hit => LossShare("field", false, 1f, mine, Hit(enemy, hit), false, fWorst.Js, true, fWorst.ATot, fWorst.AWay, fWorst.DWay));
                 if (edge != null) lines.Add(edge);
@@ -512,6 +536,8 @@ namespace BannerlordAgents.WarRoom
         {
             public BattleJoiner J;
             public string Name, Id, Lord;
+            /// <summary>Out of sight now (KNOWN-FAULTS 12): named in a line of its own, apart from those in view.</summary>
+            public bool Unseen;
         }
 
         private static string NamesCapped(List<Comes> cs, int most = 12)
@@ -580,15 +606,22 @@ namespace BannerlordAgents.WarRoom
                     else seen[key] = w;
                     cells.Add(w);
                 }
+            // Dec 7 (KNOWN-FAULTS 12): those out of sight are named in a line of their own, each with when and where he was last seen, timed from there
+            List<Comes> marchingSeen = marching.Where(c => !c.Unseen).ToList(), othersSeen = others.Where(c => !c.Unseen).ToList();
+            List<Comes> unseen = marching.Concat(others).Where(c => c.Unseen).ToList();
             var lines = new List<string>
             {
                 "- Who could join (by road, at each one's pace): on your side, named or marching there: " + (ours.Count == 0 ? "nobody" : NamesCapped(ours))
                 + "; other lords of yours who could reach it before it ends: " + (oursOthers.Count == 0 ? "nobody" : NamesCapped(oursOthers))
-                + "; on theirs, marching in: " + (marching.Count == 0 ? "nobody seen" : NamesCapped(marching)) + "; others in reach, not seen marching there: " + (others.Count == 0 ? "nobody" : NamesCapped(others)) + ".",
+                + "; on theirs, marching in: " + (marchingSeen.Count == 0 ? "nobody seen" : NamesCapped(marchingSeen)) + "; others in reach, not seen marching there: " + (othersSeen.Count == 0 ? "nobody" : NamesCapped(othersSeen))
+                + (unseen.Count > 0 ? "; and out of sight now, below." : "."),
                 "- Run ahead, every way it could go (" + (measured ? "at the rates measured in it" : "their leader as skilled as yours, their morale at full or lower") + "; each run goes on as its lords come, so its length follows their marches or their gathering; nobody can leave a battle once in it). "
                 + "Their side: 1 " + rowLabel[0] + "; 2 " + rowLabel[1] + "; 3 " + rowLabel[2] + "; 4 " + rowLabel[3] + "; 5 " + rowLabel[4] + ". "
                 + "Your side: A " + colLabel[0] + "; B " + colLabel[1] + "; C " + colLabel[2] + "; D " + colLabel[3] + "; E " + colLabel[4] + "."
             };
+            if (unseen.Count > 0)
+                lines.Insert(1, "- Out of sight now, so each is timed from where your realm last saw him, as if he set off from there now (he may be nearer or further by now), and counted among "
+                                + "those marching in or the others in reach as he was seen: " + NamesCapped(unseen) + ".");
             // cells that repeat an earlier one are named together, by the cell they repeat (row by row)
             var said = new HashSet<Way>();
             foreach (Way w in cells)
@@ -699,8 +732,13 @@ namespace BannerlordAgents.WarRoom
         private static Comes FromComer(Comer c, bool attackers) => new Comes
         {
             J = new BattleJoiner { Attackers = attackers, Men = c.Men, At = c.At, Power = c.Men > 0 ? (float)(c.Strength / c.Men) : 0, Spread = c.Spread, Forces = c.Traits },
-            Name = c.Name + " [" + (c.Lord ?? c.Id) + "] (" + Words.N(c.Men) + " men, " + (c.Marching ? "seen marching to it" : "near it") + ", in about " + Words.N(Math.Max(1, Math.Round(c.At))) + " hours)",
-            Id = c.Id, Lord = c.Lord
+            // Dec 7: one out of sight (KNOWN-FAULTS 12) says when and where he was seen, timed from there; one fighting close by (46) when his battle ends, then his march
+            Name = c.Name + " [" + (c.Lord ?? c.Id) + "] ("
+                   + (c.Unseen ? Words.N(c.Men) + " men, " + (c.Marching ? "seen marching to it, " : "") + c.Seen + "; could be here within " + Words.N(Math.Max(1, Math.Round(c.At))) + " hours of setting off from there"
+                      : !double.IsNaN(c.FreeIn) ? "about " + Words.N(c.Men) + " of his " + Words.N(c.AllMen) + " men left after the battle he is fighting close by, which his side wins in about "
+                                                  + Words.N(Math.Max(1, Math.Round(c.FreeIn))) + " hours by its clock; then here in about " + Words.N(Math.Max(1, Math.Round(c.At))) + " hours"
+                      : Words.N(c.Men) + " men, " + (c.Marching ? "seen marching to it" : "near it") + ", in about " + Words.N(Math.Max(1, Math.Round(c.At))) + " hours") + ")",
+            Id = c.Id, Lord = c.Lord, Unseen = c.Unseen
         };
 
         private static void Count(ISet<string> counted, Comes c) { if (c.Id != null) counted.Add(c.Id); if (c.Lord != null) counted.Add(c.Lord); }
@@ -874,7 +912,8 @@ namespace BannerlordAgents.WarRoom
                 Count(counted, c);
             }
             // war room 0.22.2 (Nov 27, Dale): a realm's lords go to defend a besieged holding of theirs, seen marching there or not; since 0.23.1 every battle counts who could come
-            foreach (Comer c in DefendingComers(view, theirs.LedByPlace ? Str(b["place"]) : null, bx, by, now, counted, cap))
+            var fightNotes = new List<string>();
+            foreach (Comer c in DefendingComers(view, theirs.LedByPlace ? Str(b["place"]) : null, bx, by, now, counted, cap, fightNotes))
             {
                 Comes cc = FromComer(c, !weAttack);
                 (c.Marching ? uMarch : uOthers).Add(cc);
@@ -885,8 +924,11 @@ namespace BannerlordAgents.WarRoom
                 if (counted.Contains(f.PartyId ?? "") || counted.Contains(f.Id ?? "") || themParties.Any(p => Eq(p, f.PartyId) || Eq(p, f.Id))) continue;
                 double at = f.View != null ? EnemyRoadHours(view, f.View, bx, by, double.NaN, out _) : double.NaN;
                 if (double.IsNaN(at)) { leftOut.Add(f.Name + " (theirs) has no way your realm knows to it"); continue; }
-                var c = new Comes { J = new BattleJoiner { Attackers = !weAttack, Men = f.Men, At = at, Power = f.Men > 0 ? (float)(f.Strength / f.Men) : 0, Spread = f.Spread, Forces = f.Traits }, Id = f.PartyId, Lord = f.Id,
-                                    Name = f.Name + " [" + f.Id + "] (named, from where your realm saw it, in about " + Words.N(Math.Max(1, Math.Round(at))) + " hours)" };
+                // KNOWN-FAULTS 12: one named who is out of sight says when and where he was seen, and is timed from there as if he set off now
+                bool gone = f.View != null && OutOfSight(view, f.View);
+                var c = new Comes { J = new BattleJoiner { Attackers = !weAttack, Men = f.Men, At = at, Power = f.Men > 0 ? (float)(f.Strength / f.Men) : 0, Spread = f.Spread, Forces = f.Traits }, Id = f.PartyId, Lord = f.Id, Unseen = gone,
+                                    Name = f.Name + " [" + f.Id + "] (named, " + (gone ? LastSeenWords(view, f.View) + "; could be here within " + Words.N(Math.Max(1, Math.Round(at))) + " hours of setting off from there"
+                                                                                         : "from where your realm sees it, in about " + Words.N(Math.Max(1, Math.Round(at))) + " hours") + ")" };
                 uOthers.Add(c);
                 Count(counted, c);
             }
@@ -909,6 +951,7 @@ namespace BannerlordAgents.WarRoom
                           + string.Join("; ", uOurs.OrderBy(c => c.J.At).Select(c => c.Name + " in about " + Words.N(Math.Max(1, Math.Round(c.J.At))) + " hours")) + "."
                           + (storm && !weAttack ? " The first to join turns the storm into a battle outside the walls; the place still leads your side." : ""));
             if (leftOut.Count > 0) lines.Add("- Left out, since they cannot come: " + string.Join("; ", leftOut) + ".");
+            lines.AddRange(fightNotes);   // KNOWN-FAULTS 46: enemy lords fighting close by and left out
             // a lord of yours who would find the enemy with all who could join more than 1.5 times his side as he arrives: an order's default caution would turn him back
             double usNow = mine.Men * mine.Power, themNow = theirs.Men * theirs.Power;
             double StrOf(Comes c) => c.J.Men * Math.Max(0.01, c.J.Power > 0 ? c.J.Power : (c.J.Attackers == weAttack ? mine.Power : theirs.Power));
@@ -1003,6 +1046,11 @@ namespace BannerlordAgents.WarRoom
             public bool Marching;
             public float[] Spread;
             public List<float[]> Traits;
+            /// <summary>Out of sight now (KNOWN-FAULTS 12): timed from where the realm last saw him, as if he set off from there now; Seen says when and where, in words.</summary>
+            public bool Unseen;
+            public string Seen;
+            /// <summary>In a battle close by now (KNOWN-FAULTS 46): its clock ends it this many hours from now, his side winning, and he comes on with AllMen's share left.</summary>
+            public double FreeIn = double.NaN, AllMen;
         }
 
         /// <summary>
@@ -1014,7 +1062,7 @@ namespace BannerlordAgents.WarRoom
         /// enemy lord and army in view or seen in the last three days that could reach it by road within five days, each joining as he arrives: not one inside it (its
         /// defenders already), shut in another holding the realm knows is besieged, fighting elsewhere, already counted, or a band that is no lord's.
         /// </summary>
-        private List<Comer> DefendingComers(JsonObject view, string placeId, float px, float py, double now, ISet<string> counted, double maxHours = 24 * 5)
+        private List<Comer> DefendingComers(JsonObject view, string placeId, float px, float py, double now, ISet<string> counted, double maxHours = 24 * 5, List<string> notes = null)
         {
             var list = new List<Comer>();
             // war room 0.23.1: also for a fight in the open (no place): every enemy lord and army who could reach the point before it ends
@@ -1022,6 +1070,7 @@ namespace BannerlordAgents.WarRoom
             foreach (JsonObject h in (view["holdings"] as JsonArray ?? new JsonArray()).Concat(view["frontier"] as JsonArray ?? new JsonArray()).OfType<JsonObject>())
                 if (Str(h["id"]) != null && (Str(h["status"]) ?? "").IndexOf("besieged", StringComparison.OrdinalIgnoreCase) >= 0) besieged.Add(Str(h["id"]));
             var seen = new HashSet<string>(counted ?? new HashSet<string>(), StringComparer.OrdinalIgnoreCase);
+            var fightingOut = new List<(string Name, double Men, double Dist, string Why)>();
             foreach (JsonObject s in (view["seen"] as JsonArray ?? new JsonArray()).Concat(view["last_seen"] as JsonArray ?? new JsonArray()).OfType<JsonObject>())
             {
                 if (Str(s["relation"]) != "enemy" || (Str(s["kind"]) ?? "lord") != "lord") continue;
@@ -1029,24 +1078,66 @@ namespace BannerlordAgents.WarRoom
                 if ((id != null && seen.Contains(id)) || (lord != null && seen.Contains(lord))) continue;
                 double seenAt = Num(s["seen_hours"]);
                 if (!double.IsNaN(seenAt) && now - seenAt > 72) continue;
+                bool unseen = OutOfSight(view, s);
                 string doing = Str(s["doing"]) ?? "";
-                if (doing.StartsWith("fighting", StringComparison.OrdinalIgnoreCase)) continue;
+                double men = I(s["army_men"]) > 0 ? I(s["army_men"]) : I(s["men"]);
+                if (men <= 0) continue;
+                // Dec 7 (KNOWN-FAULTS 46): an enemy lord in view fighting a battle close by comes once his own battle is over, if his side wins it by its clock, with what he
+                // has left; one whose battle the clock does not end in his favour is named apart (they were all dropped, unsaid: 26 lords so left out of a forecast joined it)
+                if (!unseen && doing.StartsWith("fighting", StringComparison.OrdinalIgnoreCase))
+                {
+                    double march = EnemyRoadHours(view, s, px, py, maxHours, out _);
+                    if (double.IsNaN(march) || march > maxHours) continue;
+                    string name = (Str(s["name"]) ?? lord ?? id) + " [" + (lord ?? id) + "]";
+                    double dist = Math.Sqrt((F(s["x"]) - px) * (F(s["x"]) - px) + (F(s["y"]) - py) * (F(s["y"]) - py));
+                    JsonObject fight = (view["fights"] as JsonArray ?? new JsonArray()).OfType<JsonObject>().FirstOrDefault(f => (f["parties"] as JsonArray ?? new JsonArray()).Any(p => Eq(Str(p), id)));
+                    double endsAt = Num(fight?["ends_at"]);
+                    bool wins = fight != null && (fight["winners"] as JsonArray ?? new JsonArray()).Any(p => Eq(Str(p), id));
+                    if (fight == null || double.IsNaN(endsAt) || !wins)
+                    {
+                        // named only when close by: within a day's march (a lord losing a battle days away is no news of this one)
+                        if (march <= FightingCloseBy)
+                            fightingOut.Add((name, men, dist, fight == null ? "his battle's end not known to your realm" : double.IsNaN(endsAt) ? "his battle not ending within 5 days by its clock" : "his side losing his battle by its clock"));
+                        if (id != null) seen.Add(id);
+                        if (lord != null) seen.Add(lord);
+                        continue;
+                    }
+                    double freeIn = Math.Max(0, endsAt - now), share = Num(fight["winner_share"]);
+                    double left = Math.Max(1, Math.Round(men * (double.IsNaN(share) ? 1 : Math.Max(0, Math.Min(1, share)))));
+                    if (freeIn + march > maxHours) continue;
+                    list.Add(new Comer { Id = id, Lord = lord, Name = Str(s["name"]) ?? lord ?? id, Men = left, AllMen = men, Strength = F(s["strength"]) * left / men, At = freeIn + march, FreeIn = freeIn,
+                                         Spread = Sp(s["spread"]), Traits = Tr(s["traits"]) });
+                    if (id != null) seen.Add(id);
+                    if (lord != null) seen.Add(lord);
+                    continue;
+                }
                 if (doing.StartsWith("inside ", StringComparison.OrdinalIgnoreCase))
                 {
                     string inPlace = Str(s["entrance"]);
                     if (Eq(inPlace, placeId) || (inPlace != null && besieged.Contains(inPlace))) continue;
                 }
                 bool marching = placeId != null && Eq(Str(s["toward"]), placeId);
-                double at = marching && s["arrives_at"] is JsonValue av && av.TryGetValue(out double ad) ? ad - now : EnemyRoadHours(view, s, px, py, double.NaN, out _);
+                // KNOWN-FAULTS 12: one out of sight is timed from where he was seen, setting off now, never by an arrival reckoned at the sighting
+                double at = marching && !unseen && s["arrives_at"] is JsonValue av && av.TryGetValue(out double ad) ? ad - now : EnemyRoadHours(view, s, px, py, double.NaN, out _);
                 if (double.IsNaN(at) || at > maxHours) continue;
-                double men = I(s["army_men"]) > 0 ? I(s["army_men"]) : I(s["men"]);
-                if (men <= 0) continue;
-                list.Add(new Comer { Id = id, Lord = lord, Name = Str(s["name"]) ?? lord ?? id, Men = men, Strength = F(s["strength"]), At = Math.Max(0, at), Marching = marching, Spread = Sp(s["spread"]), Traits = Tr(s["traits"]) });
+                list.Add(new Comer { Id = id, Lord = lord, Name = Str(s["name"]) ?? lord ?? id, Men = men, Strength = F(s["strength"]), At = Math.Max(0, at), Marching = marching, Spread = Sp(s["spread"]), Traits = Tr(s["traits"]),
+                                     Unseen = unseen, Seen = unseen ? LastSeenWords(view, s) : null });
                 if (id != null) seen.Add(id);
                 if (lord != null) seen.Add(lord);
             }
+            // KNOWN-FAULTS 46: at the least, those left out are said, in every forecast that leaves them out
+            if (notes != null && fightingOut.Count > 0)
+                notes.Add("- Enemy lords fighting another battle close by, left out of these numbers: " + fightingOut.Count + (fightingOut.Count == 1 ? " lord, " : " lords, ") + Words.N(fightingOut.Sum(f => f.Men)) + " men, "
+                          + Dist(fightingOut.Min(f => f.Dist)) + (fightingOut.Count > 1 ? " to " + Dist(fightingOut.Max(f => f.Dist)) : "") + " away: "
+                          + string.Join("; ", fightingOut.OrderBy(f => f.Dist).Take(12).Select(f => f.Name + " (" + Words.N(f.Men) + " men, " + Dist(f.Dist) + " away, " + f.Why + ")"))
+                          + (fightingOut.Count > 12 ? "; and " + (fightingOut.Count - 12) + " more" : "") + ".");
             return list.OrderBy(c => c.At).ToList();
         }
+
+        private static string Dist(double d) => d.ToString(d < 10 ? "0.0" : "0", CultureInfo.InvariantCulture);
+
+        /// <summary>The march, in hours, within which an enemy lord fighting another battle is "close by" and named when a forecast leaves him out (KNOWN-FAULTS 46).</summary>
+        private const double FightingCloseBy = 24;
 
         private static bool Eq(string a, string b) => a != null && b != null && string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 

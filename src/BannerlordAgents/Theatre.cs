@@ -233,19 +233,29 @@ namespace BannerlordAgents
             foreach (ViewParty p in v.Seen.Concat(v.LastSeen))
             {
                 if (!seen.Add(p.Id) || p.Relation == "own") continue;
+                bool focus = t.Focuses.Any(f => f.IsParty && f.Id == p.Id);
+                bool bandit = p.Kind == "bandit";
+                bool heading = !bandit && p.Relation == "enemy" && p.ArmyMen > 0 && p.Toward != null && t.Places.Contains(p.Toward);
+                if (p.Relation == "neutral" && !focus) continue;
+                // Dec 7 (KNOWN-FAULTS 15): the view holds every party in view now, no longer the 40 of the printed list, so a party is asked its march only where it could
+                // count: caravans, villagers and the like (which join no battle) only when the news is about them or they are in a clock here, and any other only where
+                // its fastest pace on the straight line could bring it within the clock (the march is never quicker; a holding's gate may lie up to 4 nearer than its middle)
+                bool must = focus || heading || inClocks.Contains(p.Id);
+                if (!must && p.Kind != "lord" && !bandit && !p.InPerson) continue;
+                Common.ClockParty bound = Tools.World.SeenOf(p);
+                double fastest = Math.Max(0.05, Common.MarchClock.FastestUnits(bound, Common.MarchClock.BasisAt(bound, v.Hours)));
+                if (p.March == null) fastest = Math.Max(fastest, Common.GamePace.PerHour(10f));   // a pace the view does not carry (bandits): no party marches faster than speed 10
+                double head = Math.Max(0, v.Hours - p.SeenHours);
                 Reach best = null;
                 foreach (Focus f in t.Focuses)
                 {
+                    if (!must && Math.Max(0, Views.Dist(p.X, p.Y, f.X, f.Y) - 4) / fastest - head > (bandit ? Math.Min(f.Horizon, Floor) : f.Horizon) + 0.01) continue;
                     double h = f.IsParty && f.Id == p.Id ? 0 : otherHours(p, f);
                     if (double.IsNaN(h)) continue;
                     if (best == null || h / f.Horizon < best.Hours / best.Focus.Horizon) best = new Reach { Party = p, Focus = f, Hours = h };
                 }
-                bool focus = t.Focuses.Any(f => f.IsParty && f.Id == p.Id);
-                bool bandit = p.Kind == "bandit";
                 double limit(Reach r) => bandit ? Math.Min(r.Focus.Horizon, Floor) : r.Focus.Horizon;
                 bool within = best != null && best.Hours <= limit(best) + 1e-6;
-                bool heading = !bandit && p.Relation == "enemy" && p.ArmyMen > 0 && p.Toward != null && t.Places.Contains(p.Toward);
-                if (p.Relation == "neutral" && !focus) continue;
                 if (!(focus || within || heading || inClocks.Contains(p.Id))) continue;
                 if (best == null) best = new Reach { Party = p, Focus = t.Focuses[0], Hours = double.NaN };
                 t.Others.Add(best);

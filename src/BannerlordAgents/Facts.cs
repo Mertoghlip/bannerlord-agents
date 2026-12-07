@@ -101,7 +101,7 @@ namespace BannerlordAgents
                 count++;
                 men += l.Men;
                 strength += l.Strength;
-                band.Add(l.Name + (AtOnce(w, l, place) ? "*" : "") + " [" + l.Tag + "] " + Text.N(l.Men) + " men, strength " + Text.N((int)l.Strength) + ", " + H(h)
+                band.Add(l.Name + (AtOnce(w, l, place) ? "*" : "") + " [" + l.Tag + "] " + Text.N(l.Men) + " men, strength " + Text.N((int)l.Strength) + ", " + HFor(w, l.Row, h)
                          + (l.Row.ArmyLeader == l.Row.Id ? ", leads an army" : l.Row.ArmyLeader != null ? (l.Row.Attached ? ", in an army" : ", called to an army") : "") + ", " + l.Order);
             }
             while (b < Bands.Length) Close(BandNames[b++]);
@@ -201,7 +201,8 @@ namespace BannerlordAgents
         /// <summary>"12 (14 by road)" between two things the realm knows of.</summary>
         private static string Far(World w, string a, string b)
         {
-            double d = w.Distance(a, b);
+            // Dec 7 (KNOWN-FAULTS 31): the straight line between the points the road is measured between (a holding's gate, not its middle)
+            double d = w.CrowDistance(a, b);
             return double.IsNaN(d) ? "?" : Roads.Both((float)d, (float)w.RoadDistance(a, b));
         }
 
@@ -214,8 +215,35 @@ namespace BannerlordAgents
 
         private static string H(double hours) => double.IsNaN(hours) ? "?" : hours < 1 ? "under an hour" : "about " + Math.Round(hours) + " h";
 
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<World, Dictionary<string, KeyValuePair<double, string>>> Fights =
+            new System.Runtime.CompilerServices.ConditionalWeakTable<World, Dictionary<string, KeyValuePair<double, string>>>();
+
+        /// <summary>
+        /// A lord's hours to a place, in words (Dec 7, KNOWN-FAULTS 63: a lord in a storm was listed "about 97 h" from Lasgalor with no word why, since his march starts once
+        /// his battle ends by its clock, at most five days on): one in a storm or a battle says so, until when, then his march.
+        /// </summary>
+        private static string HFor(World w, PartyRow lord, double hours)
+        {
+            if (double.IsNaN(hours) || lord == null) return H(hours);
+            PartyRow lead = w.Lead(lord) ?? lord;
+            if (!lead.InBattle) return H(hours);
+            // each fighting lord's battle and its hours left, once for the hour's view (a lord is on many pages)
+            Dictionary<string, KeyValuePair<double, string>> kept = Fights.GetValue(w, _ => new Dictionary<string, KeyValuePair<double, string>>(StringComparer.Ordinal));
+            if (!kept.TryGetValue(lead.Id, out KeyValuePair<double, string> fightOf))
+            {
+                BattleRow b = w.BattleOf(lead.Id);
+                kept[lead.Id] = fightOf = new KeyValuePair<double, string>(b == null ? double.NaN : Runner.HoursLeftAlone(b, w), b?.Kind);
+            }
+            double left = fightOf.Key;
+            if (fightOf.Value == null || double.IsNaN(left) || left <= 0) return H(hours);
+            string fight = fightOf.Value == "siege" ? "in the storm" : "in a battle";
+            string march = Math.Max(0, hours - left) < 1 ? "under an hour" : "about " + Math.Round(hours - left) + " h";
+            return left >= Runner.MostHoursLeft - 0.01 ? fight + " past " + Text.When(w.Hours + left) + " by its clock, then " + march
+                                                        : fight + " until about " + Text.When(w.Hours + left) + ", then " + march;
+        }
+
         private static string LordLine(World w, Lord l, string place)
-            => l.Name + " [" + l.Tag + "] (strength " + Text.N((int)l.Strength) + ", " + H(Hours(w, l.Row, place)) + ", " + l.Order + ")";
+            => l.Name + " [" + l.Tag + "] (strength " + Text.N((int)l.Strength) + ", " + HFor(w, l.Row, Hours(w, l.Row, place)) + ", " + l.Order + ")";
 
         private static string EnemyLine(World w, PartyRow e, string place)
         {
@@ -381,10 +409,10 @@ namespace BannerlordAgents
                 if (purse != null)
                     sb.AppendLine("Purse: " + purse + "." + (!double.IsNaN(r.SaleHours) && r.SaleText != null ? " Last sale, " + Math.Round(w.Hours - r.SaleHours) + " hours ago: " + r.SaleText + "." : ""));
                 sb.AppendLine("Hours to your holdings, nearest first:");
-                foreach (SettlementRow h in NearestHoldings(w, r, own, 15)) sb.AppendLine("- " + h.Name + " [" + h.Id + "]: " + H(Hours(w, r, h.Id)));
+                foreach (SettlementRow h in NearestHoldings(w, r, own, 15)) sb.AppendLine("- " + h.Name + " [" + h.Id + "]: " + HFor(w, r, Hours(w, r, h.Id)));
                 List<PartyRow> foes = w.EnemiesNear(r.Id, 60);
                 sb.AppendLine(foes.Count > 0 ? "Enemies in view within 60 of this lord:" : "No enemy in view within 60 of this lord.");
-                foreach (PartyRow e in foes.Take(10)) sb.AppendLine("- " + EnemyLine(w, e, r.Id) + ", " + H(Hours(w, r, e.Id)) + " to reach");
+                foreach (PartyRow e in foes.Take(10)) sb.AppendLine("- " + EnemyLine(w, e, r.Id) + ", " + HFor(w, r, Hours(w, r, e.Id)) + " to reach");
                 files[l.Tag] = sb.ToString();
                 if (++made % PagesAStep == 0) yield return null;
             }

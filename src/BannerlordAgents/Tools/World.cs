@@ -115,6 +115,16 @@ namespace BannerlordAgents.Tools
             return Roads.Between(S, ax, ay, ea, bx, by, eb);
         }
 
+        /// <summary>
+        /// As the crow flies between the very points RoadDistance measures (a holding at its gate), for the two side by side (Dec 7, KNOWN-FAULTS 31: Distance takes a holding's
+        /// middle, so "6.2 (2.0 by road)"). NaN when either is unknown.
+        /// </summary>
+        public double CrowDistance(string a, string b)
+        {
+            if (!Locate(a, out float ax, out float ay, out _, out _) || !Locate(b, out float bx, out float by, out _, out _)) return double.NaN;
+            return Math.Sqrt((ax - bx) * (ax - bx) + (ay - by) * (ay - by));
+        }
+
         /// <summary>What a party is doing, as the realm knows it: in view (or its own) now, else as last seen; null if never seen.</summary>
         public string DoingOf(string id)
         {
@@ -199,7 +209,7 @@ namespace BannerlordAgents.Tools
         {
             PartyRow r = Lead(Party(id));
             if (r != null && Visible(r)) return StrengthOf(r);
-            if (r != null && _lastSeen.TryGetValue(r.Id, out ViewParty lv)) return lv.Strength;
+            // Dec 7 (KNOWN-FAULTS 51): out of sight, its own sighting only, never the army the live party has joined since
             if (id != null && _lastSeen.TryGetValue(id, out ViewParty v)) return v.Strength;
             return null;
         }
@@ -209,8 +219,7 @@ namespace BannerlordAgents.Tools
         {
             PartyRow r = Lead(Party(id));
             if (r != null && Visible(r)) return Forecast.Seen(S, Realm, r);
-            if (r != null && _lastSeen.TryGetValue(r.Id, out ViewParty lv)) return lv.Traits;
-            if (id != null && _lastSeen.TryGetValue(id, out ViewParty v)) return v.Traits;
+            if (id != null && _lastSeen.TryGetValue(id, out ViewParty v)) return v.Traits;   // KNOWN-FAULTS 51: as KnownStrength
             return null;
         }
 
@@ -222,8 +231,7 @@ namespace BannerlordAgents.Tools
         {
             PartyRow r = Lead(Party(id));
             if (r != null && Visible(r)) return SpreadOf(r);
-            if (r != null && _lastSeen.TryGetValue(r.Id, out ViewParty lv)) return lv.Spread;
-            if (id != null && _lastSeen.TryGetValue(id, out ViewParty v)) return v.Spread;
+            if (id != null && _lastSeen.TryGetValue(id, out ViewParty v)) return v.Spread;   // KNOWN-FAULTS 51: as KnownStrength
             return null;
         }
 
@@ -875,8 +883,10 @@ namespace BannerlordAgents.Tools
         {
             List<Comer> list = ReliefComing(place, r);
             if (list.Count == 0) return "none in sight";
+            // KNOWN-FAULTS 31: the straight line to the point the road is measured to (a holding's gate)
+            double Crow(Comer c) { double d = CrowDistance(c.Id, place); return double.IsNaN(d) ? c.Distance : d; }
             IEnumerable<string> lines = list.Take(most).Select(c => c.Name + ", strength " + Text.N((int)Math.Round(c.Strength)) + ", "
-                + Roads.Both((float)c.Distance, (float)c.Road) + " away" + (double.IsNaN(c.Eta) ? "" : double.IsInfinity(c.Eta) ? " (more than 30 days off at its pace)" : " (could be there in about " + Forecast.HoursText(c.Eta) + ")") + ", " + (c.Doing ?? "doing what is not known")
+                + Roads.Both((float)Crow(c), (float)c.Road) + " away" + (double.IsNaN(c.Eta) ? "" : double.IsInfinity(c.Eta) ? " (more than 30 days off at its pace)" : " (could be there in about " + Forecast.HoursText(c.Eta) + ")") + ", " + (c.Doing ?? "doing what is not known")
                 // 0.21.0: one seen earlier says what its time rests on (its pace then +10%, or no slower than speed 2.8 after a day)
                 + (c.SeenAgo > 0 && c.March != null ? " (" + Common.MarchClock.Basis(c.March) + ")" : c.SeenAgo > 0 ? " (seen " + Math.Round(c.SeenAgo) + " hours ago)" : ""));
             string text = string.Join("; ", lines);
@@ -1839,17 +1849,20 @@ namespace BannerlordAgents.Tools
             SettlementRow h = Holding(id);
             if (h != null) return h.Name ?? id;
             PartyRow r = Party(id);
-            if (r != null && !string.IsNullOrEmpty(r.Name)) return r.Name;
+            // Dec 7 (KNOWN-FAULTS 51: "Salurian's Party" was taken over and renamed out of sight, and its page named the new leader): a party out of sight goes by its
+            // sighting; the live party's name only for one in view or of the realm's own, or one it never saw (named in the news)
+            bool seenEarlier = !Visible(r) && _lastSeen.ContainsKey(id);
+            if (r != null && !seenEarlier && !string.IsNullOrEmpty(r.Name)) return r.Name;
             if (_lastSeen.TryGetValue(id, out ViewParty v) && !string.IsNullOrEmpty(v.Name)) return v.Name;
             return id;
         }
 
-        /// <summary>The id the agent's orders use for a party: its lord's, when it has one.</summary>
+        /// <summary>The id the agent's orders use for a party: its lord's, when it has one (out of sight: its lord when last seen, KNOWN-FAULTS 51).</summary>
         public string Tag(string id)
         {
             PartyRow r = Party(id);
+            if (id != null && !Visible(r) && _lastSeen.TryGetValue(id, out ViewParty v)) return v.Lord ?? id;
             if (r?.Leader != null) return r.Leader;
-            if (id != null && _lastSeen.TryGetValue(id, out ViewParty v) && v.Lord != null) return v.Lord;
             return id;
         }
     }

@@ -191,6 +191,7 @@ namespace BannerlordAgents.WarRoom
             FilesTests(root);
             Fixes022Tests(root);
             Fixes0290ETests(root);
+            Fixes0290CTests(root);
 
             // the replay's view of what the bridge now keeps quiet
             Check(Program.Quiet(T("battle", "Battle: Bolg (Misty Mountain Orcs) against Looters (Looters); Bolg won.")), "replay: a fight with bandits is kept quiet");
@@ -296,9 +297,11 @@ namespace BannerlordAgents.WarRoom
                   "a field battle won says what the win would bring in, by the realm's own battles: " + o3?.Replace("\n", " | "));
             // war room 0.23.1 (Nov 30): a fight in the open runs every way it could go: Ohtar (500 men, near Hirgon, not marching there) could join, so nobody else joining is
             // the best way and everyone who could reach it the worst
-            Check(o3 != null && o3.Contains("others in reach, not seen marching there: Ohtar [lord_oh] (500 men, near it") && o3.Contains("1A: you win")
-                  && o3.Contains("4A: they win in about 11 hours, you retreat") && o3.Contains("2A, 2B, 2C, 2D, 2E: as 1A") && o3.Contains("Best for you: 1A") && o3.Contains("Worst for you: 4A"),
-                  "a fight in the open runs every way it could go and names the best and the worst for you: " + o3?.Replace("\n", " | "));
+            // Dec 7 (KNOWN-FAULTS 12): Ohtar, last seen 30 hours ago, is timed from where he was seen as if he set off now, in a line of his own: 36 hours, so after the fight
+            // (the march clock from his sighting had him "near it, in about 6 hours", joining in 4A and turning it: "they win in about 11 hours, you retreat")
+            Check(o3 != null && o3.Contains("Out of sight now, so each is timed from where your realm last saw him") && o3.Contains("Ohtar [lord_oh] (500 men, last seen 30 hours ago; could be here within 36 hours of setting off from there)")
+                  && !o3.Contains("Ohtar [lord_oh] (500 men, near it") && o3.Contains("1A: you win") && o3.Contains("Every way is the same battle") && o3.Contains("Arriving after it ends, so not in these numbers: Aragorn"),
+                  "a fight in the open runs every way it could go; a lord out of sight 30 hours is timed from where he was seen, in a line of his own, and comes after it ends: " + o3?.Replace("\n", " | "));
             // 0.17.3: a battle of the human player's is fought on the spot, and he is worth more than the rules' odds give (0.19.3: about a quarter more)
             Check(o1 != null && o1.Contains("The human player fights this one in person") && o1.Contains("lookups/the_human_player.txt") && o3 != null && !o3.Contains("human player"),
                   "the battle odds say when the human player fights in a battle, and only then: " + o1?.Replace("\n", " | "));
@@ -308,8 +311,11 @@ namespace BannerlordAgents.WarRoom
                   "the run ahead says what the winner and the loser each have left of what they brought: " + o3?.Replace("\n", " | "));
             string o2 = Ask("battle_odds", "{\"ours\":[\"lord_bolg\"],\"at\":\"castle_e\"}");
             Check(o2 != null && o2.StartsWith("BATTLE ODDS: Bolg [lord_bolg] storming Edoras [castle_e]") && System.Text.RegularExpressions.Regex.IsMatch(o2, @"preparations, about \d+ hours for 300 men")
-                  && o2.Contains("grow only with the defenders' number") && o2.Contains("Run ahead, every way it could go") && o2.Contains("Best for you: 1A") && o2.Contains("Worst for you: 4A")
-                  && o2.Contains("5A: they win in about 20 hours, you break: 60 of your 300 left, 5,643 of their 5,680 (theirs together about 20 hours in)"),
+                  && o2.Contains("grow only with the defenders' number") && o2.Contains("Run ahead, every way it could go") && o2.Contains("Best for you: 4A") && o2.Contains("Worst for you: 5A")
+                  // Dec 7 (KNOWN-FAULTS 12): Ohtar, out of sight, now comes 26 hours from where he was seen, after it ends (it was 5,643 of 5,680 with him, and 4A the worst
+                  // way with him in it; without him 4A, Hirgon alone joining, is the best)
+                  && o2.Contains("5A: they win in about 20 hours, you break: 62 of your 300 left, 5,143 of their 5,180 (theirs together about 20 hours in)")
+                  && o2.Contains("Ohtar [lord_oh] (500 men, seen marching to it, last seen 30 hours ago; could be here within 26 hours of setting off from there)"),
                   "a storm by the game's rules, with the camp's preparation time first: " + o2?.Replace("\n", " | "));
             // war room 0.20.4: a relief that joins a storm turns it into a battle outside the walls (the game's MapEvent.AddInvolvedParty), for everyone
             var wallsOnly = GameBattle.Run("siege", false, 3f, new BattleSide { Men = 2000, Power = 2f, Advantage = 0.9f, Morale = 70 }, new BattleSide { Men = 300, Power = 2f, Morale = 50, Walls = true });

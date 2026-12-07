@@ -494,6 +494,8 @@ namespace BannerlordAgents
         {
             public string T, Area;
             public List<string> Ids = new List<string>();
+            /// <summary>A party in view (Dec 7, KNOWN-FAULTS 15): its kind (lord, bandit, caravan, villager, other), so the files can tell a caravan from a lord; null for other items.</summary>
+            public string K;
         }
 
         /// <summary>
@@ -522,7 +524,9 @@ namespace BannerlordAgents
             {
                 var sb = new StringBuilder(SeenLine(p)).AppendLine();
                 JoinerLines(sb, v, p);
-                L("enemies").Add(Item(sb.ToString().TrimEnd(), AreaOf(p.X, p.Y)));
+                BookItem seenItem = Item(sb.ToString().TrimEnd(), AreaOf(p.X, p.Y));
+                seenItem.K = p.Kind;
+                L("enemies").Add(seenItem);
             }
             foreach (ViewParty p in v.LastSeen) L("enemies").Add(Item("- SEEN EARLIER " + LastSeenLine(p, v.Hours).Substring(2), AreaOf(p.X, p.Y)));
             foreach (ViewTrail tr in v.Trails)
@@ -581,7 +585,7 @@ namespace BannerlordAgents
                 Poke = poke, Hours = v.Hours, Date = Text.When(v.Hours), Realm = v.Faction, RealmName = v.FactionName,
                 Areas = areas.Select(a => new { a.Name, a.Anchor, Holdings = a.Holdings }).ToList(),
                 Heads = heads, Notes = notes.Where(kv => kv.Value != null).ToDictionary(kv => kv.Key, kv => kv.Value),
-                Lists = lists.ToDictionary(kv => kv.Key, kv => kv.Value.Select(i => new { i.T, i.Area, i.Ids }).ToList()),
+                Lists = lists.ToDictionary(kv => kv.Key, kv => kv.Value.Select(i => i.K == null ? (object)new { i.T, i.Area, i.Ids } : new { i.T, i.Area, i.Ids, i.K }).ToList()),
                 Pages = pages ?? new Dictionary<string, string>()
             };
         }

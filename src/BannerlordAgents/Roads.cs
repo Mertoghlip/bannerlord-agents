@@ -40,6 +40,13 @@ namespace BannerlordAgents
         public static float Between(Snapshot s, PartyRow a, PartyRow b)
             => a == null || b == null ? float.NaN : Between(s, a.X, a.Y, a.InSettlement ?? a.Entrance, b.X, b.Y, b.InSettlement ?? b.Entrance);
 
+        /// <summary>
+        /// As the crow flies from a point to a holding's gate, the very point To measures the road to (Dec 7, KNOWN-FAULTS 31: the straight line was measured to the holding's
+        /// middle and the road to its gate, which on a mountain castle lie over 3 apart, so lines read "Kazrag, strength 564, 6.2 (2.0 by road) away"). A road is never
+        /// shorter than this.
+        /// </summary>
+        public static float Crow(float x, float y, SettlementRow h) => h == null ? float.NaN : Dist(x, y, GateX(h), GateY(h));
+
         /// <summary>The game's table was copied for this hour (Brain sets it); without one (a test world) distances are told as the crow flies only.</summary>
         public static bool Known;
 

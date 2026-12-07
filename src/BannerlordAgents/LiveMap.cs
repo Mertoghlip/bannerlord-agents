@@ -61,7 +61,7 @@ namespace BannerlordAgents
         public static RealmFrame Realm(Snapshot s, string fid, View v, Dictionary<string, Sighting> sees, HashSet<string> hostile, Brain.Memory m, bool agent, bool player)
         {
             var rf = new RealmFrame { Name = v.FactionName, Agent = agent, Player = player, View = v };
-            var listed = new HashSet<string>(v.Seen.Select(x => x.Id));
+            var listed = new HashSet<string>(v.Listed().Select(x => x.Id));   // KNOWN-FAULTS 15: what the printed list showed
             foreach (string id in sees.Keys)
             {
                 rf.InSight.Add(id);
@@ -165,7 +165,15 @@ namespace BannerlordAgents
                 Takings = Takings.For(fid), TakingsEnough = Takings.Enough,
                 // 0.24.7 (Nov 25): the realm's own battles under way, with what was measured in them, for the "battle odds" question (run 20261125-1457-C2:
                 // the question re-reckoned a fresh battle for lords two days into one and kept saying they would win as they lost)
-                Battles = OwnBattles(s, fid)
+                Battles = OwnBattles(s, fid),
+                // Dec 7 (KNOWN-FAULTS 46, doctrine run day 146: 26 Dol Guldur lords fighting two battles 0.1 to 7 away, both about to end, were left out of a forecast and
+                // joined it within 10 hours): every battle the realm sees, with when its clock ends it, who wins and what share of the winners' men is left, for the battle
+                // questions to count enemy lords fighting close by as joiners once their own battle is over
+                Fights = v.ClockItems.Where(c => c.Kind == "battle").Select(c => new
+                {
+                    c.Place, c.X, c.Y, c.Parties, EndsAt = double.IsNaN(c.DecidedAt) ? (double?)null : Math.Round(c.DecidedAt, 2), c.Winners,
+                    WinnerShare = double.IsNaN(c.WinnerShare) ? (double?)null : Math.Round(c.WinnerShare, 3)
+                }).ToList()
             }));
         }
 

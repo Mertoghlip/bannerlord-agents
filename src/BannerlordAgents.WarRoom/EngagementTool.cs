@@ -143,6 +143,20 @@ namespace BannerlordAgents.WarRoom
             List<Comes> eCould = eMarch.Concat(theirs.Where(x => !x.Marching).Select(x => Of(x, false))).ToList();
 
             lines.Insert(0, "ENGAGEMENT: " + string.Join(", ", ours.Select(x => x.Name + " [" + x.Id + "]")) + " against " + Head(q));
+            // Dec 7 (KNOWN-FAULTS 52, doctrine run day 41: against Vrâkmug, fighting Svedorn's 10 lords, "The fight begins when Dagnir gets there"): a target already in a
+            // battle is said so, and the question that runs that battle on is named
+            if ((Str(qo["doing"]) ?? "").StartsWith("fighting", StringComparison.OrdinalIgnoreCase))
+            {
+                JsonObject theirBattle = (view["battles"] as JsonArray ?? new JsonArray()).OfType<JsonObject>()
+                    .FirstOrDefault(b => ((b["them"] as JsonObject)?["parties"] as JsonArray ?? new JsonArray()).Any(p => Eq(Str(p), q.Id)));
+                string where = theirBattle == null ? null : Str(theirBattle["place_name"]);
+                lines.Insert(1, theirBattle != null
+                    ? "- " + q.Name + " is already in a battle with your lords" + (where != null ? " at " + where : "") + ", led on your side by " + (Str((theirBattle["us"] as JsonObject)?["led_by"]) ?? "?")
+                      + ". This question reckons a fresh fight that begins when your first lord gets there, not that battle: ask battle_odds with " + (Str(qo["lord"]) ?? q.Id) + " in theirs (and the lords you would send in ours), "
+                      + "which runs the battle under way on from now at its measured rates, your lords joining as each arrives."
+                    : "- " + q.Name + " is already in a battle, not with your lords. This question reckons a fresh fight that begins when your first lord gets there, as if that battle were over by then and "
+                      + q.Name + " still had all the men he has now; battle_odds reckons a battle in the open with him the same way.");
+            }
             lines.Add("- " + q.Name + ": " + Words.N(targetMen) + " men, strength " + Words.N(F(qo["strength"])) + ", " + (Str(qo["doing"]) ?? "doing what is not known") + "."
                       + (q.Toward != null ? " It is marching somewhere, so the fight may come later and elsewhere than reckoned here (can_catch says whether and when it can be caught)." : ""));
             lines.Add("- Your lords reach where it is now, by the way the game would march at each one's pace: "

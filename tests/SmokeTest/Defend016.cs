@@ -185,6 +185,7 @@ namespace SmokeTest
             Cohesion0280Tests();
             Siege0281Tests();
             Fixes0290ETests(root);
+            Fixes0290CTests();
             InPersonTests();
             HarassTests();
             LieutenantChatsTests(root);
