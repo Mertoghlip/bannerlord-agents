@@ -393,7 +393,9 @@ namespace BannerlordAgents.Tools
             def.Hash = (string)dj["hash"];
             // an intervention at this load (0.17.4, Intervention): a tool of ours named for it takes the library's version now, keeping its state,
             // settings and memory (the state when the new version has it, else its first)
-            if (UpgradeAtLoad.Contains(def.Name ?? "") && def.Author == "ours" && (bool?)dj["given_with"] != true
+            // Dec 7 (KNOWN-FAULTS 8): in_army no longer counts an army's own leader, so our gather carried from an older save (its "army broke up" rule read not in_army) takes the library's version
+            bool armyWord = string.Equals(def.Name, "gather", StringComparison.OrdinalIgnoreCase) && (def.Json ?? "").Contains("not in_army");
+            if ((UpgradeAtLoad.Contains(def.Name ?? "") || armyWord) && def.Author == "ours" && (bool?)dj["given_with"] != true
                 && Library.Get(def.Name) is ToolDef now && now.Json != def.Json)
             {
                 string kept = state != null && now.States.ContainsKey(state) ? state : now.Start;
@@ -2502,7 +2504,9 @@ namespace BannerlordAgents.Tools
                     case "pace": return me != null ? _w.PerHour(me) : (object)null;
                     case "hours_in_state": return _w.Hours - _t.StateSince;
                     case "hours_running": return _w.Hours - _t.Started;
-                    case "in_army": return me?.ArmyLeader != null;
+                    // Dec 7 (KNOWN-FAULTS 8, run 20261205-1200-C2: Alenon led an army of about 1,750 under a guard order for 16 days and never weighed an enemy):
+                    // marching in another lord's army (or called into it, on his way); an army's own leader is not in_army (leads_army says he leads one)
+                    case "in_army": return me?.ArmyLeader != null && me.ArmyLeader != me.Id;
                     case "leads_army": return me != null && me.ArmyLeader == me.Id;
                     case "army_lords": return ArmyCount(false);
                     case "army_coming": return ArmyCount(true);
