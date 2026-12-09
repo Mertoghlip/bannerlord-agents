@@ -4,7 +4,11 @@
 
 .DESCRIPTION
   An agent is a folder (since 0.9; docs/WARROOM.md). The war room (WarRoom.exe, one fresh Claude Code call per poke) runs
-  from it, and the game's bridge finds it in its settings ("agents = <folder>; <folder>"). The folder holds:
+  from it, and the game's bridge finds it in its settings ("agents = <folder>; <folder>"). As of Dec 2026 every agent in use is
+  continuous instead (0.18, -Continuous: one conversation per realm), and the realm agents read their realm's files
+  (war room 0.20, docs/FILES.md). -Instructions doctrine|facts picks the instruction set (docs/FACTS-ONLY.md). Never run this
+  on the kingdom's folder while the frozen set of tools is in use (scripts\tooling.ps1): it would put the fixed set's texts there.
+  The folder holds:
   - agent.txt: the realm it commands, its mode (off, shadow or live), who obeys it, and its channel folder;
   - warroom-system.md and chronicler-system.md: its instructions, and the chronicler's (who writes the story so far);
   - warroom-news.md: the sections of its instructions a news wake reads in their place when agent.txt says news = theatre (0.14);

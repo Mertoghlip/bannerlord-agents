@@ -152,7 +152,7 @@ These are the only two pieces that hook into the game's code instead of reading 
   - the background helper: all writing, checks and formatting, at low priority in efficiency mode, except its urgent work (orders and each hour's order rules), which runs at normal priority out of efficiency mode (since 0.12.0, [below](#the-helper-on-time-since-0120));
   - the watchdog, at low priority.
 - **The freeze probe** is a separate program, started only when the game freezes.
-- **The graphics card** is not used: logging is small branching work, and moving it there and back would cost more than doing it. The card's spare room is kept for the small model in November.
+- **The graphics card** is not used: logging is small branching work, and moving it there and back would cost more than doing it. The card's spare room is kept for the small model in November. (Dec 2026: that model was not built; only the research into which open models would fit beside the game was done, and it is a next step.)
 - **Folder watching:** the agent's orders folder is watched by Windows (no polling); a slow check every 10 seconds is the safety net.
 
 ## The helper on time (since 0.12.0)
@@ -199,7 +199,7 @@ Each summary reports what the logging itself cost on the game's thread.
 
 ## The training record (since 0.13)
 
-What each side saw, what it did and what came of it, linked by ids and tagged by run, for the training sets of November ([PLAN-0.13.md](PLAN-0.13.md) Part C). Everything is written on the helper; the game's thread only copies. In the campaign's folder (`data\<campaign>\`) unless said:
+What each side saw, what it did and what came of it, linked by ids and tagged by run, for the training sets of November ([PLAN-0.13.md](PLAN-0.13.md) Part C). As of Dec 2026 the training sets and the small model are not built (a next step); the record is kept all the same and serves the run reports. Everything is written on the helper; the game's thread only copies. In the campaign's folder (`data\<campaign>\`) unless said:
 - **Run tags** (`RunTags`): every poke line, `poke.json`, answer, receipt, order record, notice, tool step, diplomatic act, letter and the war room's call lines carry the run and its arm (none outside a run).
 - **`episodes.jsonl`**: one line per poke (its number, reasons, its report's fingerprint and file), answer (the kind of call and its folder, counts of orders, tools, diplomatic acts and letters), receipt (with the tool run it started), order's outcome, tool of an answer (`tool`), diplomatic act (`diplomacy`), letter (`letter`), and each realm's numbers at each in-game day's start (`day`).
 - **`toolbook.jsonl`** (`Outcomes`, `OwnLibrary`): every tool run's start (who wrote the tool and its version, the lord, settings, places, poke), its steps and call-backs (held ones marked), and its end with the outcome (the lord's numbers at start and end, battles fought and won and men lost each way, lords taken and lost, holdings gained and lost at its places, how it ended, its states with their hours); every tool written in an answer with its whole definition, its check and what became of it; every try of "check a tool".
@@ -208,7 +208,7 @@ What each side saw, what it did and what came of it, linked by ids and tagged by
 - **Your moves** (`record\`): `decisions.jsonl` only while you rule your realm yourself (`RecordRules.Yours`); its new kinds (recruits at a stop, trade, prisoners sold or put in a dungeon, troops left in or taken from a garrison or a clan party, wages, storms and sallies, fights declined, escapes, stays, armies called and sent away, votes and your choice as ruler, fiefs given, mercenaries, your answers to offers, what you say to the lieutenant and do with its proposals); each with your realm's report of that hour (`record\reports\h<hour>.txt.gz`, the text an agent of your realm reads, and its fingerprint), the run, the arm, the load and its details; in a run of yours (A, B) the report every hour too (`record\hours.jsonl`). Party AI Controls' own refills are events, not your orders. `Runs.exe marks` marks the records made inside the agent runs before 0.13 as not yours (`record\marks.jsonl`), deleting nothing.
 - **The agents' library** (in each channel folder, `library\`): `index.json` and each kept tool's versions as written, carried over between campaigns and runs; `tools\<name>.json` every tool's whole definition.
 - **The war room** ([WARROOM.md](WARROOM.md#logs-localappdatabannerlordagentslogswarroom)): `calls.jsonl` with run, arm, realm, the instructions' and the library's fingerprints, the thinking's length and the answer's counts; `thinking.txt` in each call's folder; every `check_tool` in `routes.jsonl`.
-- **The run's bundle** (`Runs.exe bundle [run]`, and by itself when a run reaches day 60): everything of a run in `runs\<run>\bundle.zip` with `bundle-manifest.json` (each file's lines, bytes, fingerprint and span) and a check of what is missing (an answer's call folder, a poke the index names, a move's report). Lines are chosen by the run's tag; for older runs by the run's loads and hours, or its wall-clock windows. `Runs.exe report` has "The training record".
+- **The run's bundle** (`Runs.exe bundle [run]`, and by itself when a run reaches its last day: day 60 then, `run_days` in settings.txt, 200 for the runs since Nov 25): everything of a run in `runs\<run>\bundle.zip` with `bundle-manifest.json` (each file's lines, bytes, fingerprint and span) and a check of what is missing (an answer's call folder, a poke the index names, a move's report). Lines are chosen by the run's tag; for older runs by the run's loads and hours, or its wall-clock windows. `Runs.exe report` has "The training record".
 
 ### The backup (since 0.13.1)
 
@@ -226,7 +226,7 @@ On my laptop the records folder has lived on the second disk since Oct 28 (the r
 `%LOCALAPPDATA%\BannerlordAgents\logs\`:
 - `bridge.log`: the readable story, across launches;
 - `sessions\(date-time)\`: one folder per game launch. The newest 30 are kept, 2 GB at most in all;
-- `warroom\`: the war room's calls ([WARROOM.md](WARROOM.md)), and `routes.jsonl`, every question to the agent's "ask the way" tool (0.7);
+- `warroom\`: the war room's calls ([WARROOM.md](WARROOM.md)), and `routes.jsonl`, every question to the agent's "ask the way" tool (0.7); since 0.9 each agent's war room logs to its own folder (its `warroom.txt`'s `log_dir`): `warroom\` is the Orcs', beside `warroom-dolguldur\`, `warroom-new_kingdom\` and `warroom-lieutenant\`;
 - `dashboard\`: the dashboard's own log, and `accuracy.jsonl`, our way-finder against the game's planned ways (0.7, [DASHBOARD.md](DASHBOARD.md), [ROUTES.md](ROUTES.md)).
 
 | File in a session folder | What it holds |
@@ -251,10 +251,10 @@ The agent cannot read any of this: a war room call can read only the channel fol
 | `agents.detail full` or `everyday` | the detail level |
 | `agents.hooks on` or `off`; `agents.hooks witness` or `reasons on` or `off` | the two game hooks |
 | `agents.alarms on` or `off` | red alarms on screen |
-
-**What reaches the game's message log** (since 0.13.7; Oct 29: in-game I only want to see what comes from my lieutenant and the normal game logs and updates; the dashboard stays the same): the game's own messages; the lieutenant's answers and what became of its orders (when its window is closed); the lines of your own orders (the console's `agents.order`, your vassal orders) as they start, arrive and end; the test run's lines (readied, carried on, day 60); and the red alarms (above). The other agents' pokes and orders no longer go there; they are in the logs, the run's events and on the dashboard as before.
 | `agents.recruits` | why the watched realm's parties do or do not refill, as of now and for the last whole day |
 | `agents.map` or `agents.map again` | where the copy of the walking map stands, and the dashboard's frames this session; again: copy the map anew (0.7) |
+
+**What reaches the game's message log** (since 0.13.7; Oct 29: in-game I only want to see what comes from my lieutenant and the normal game logs and updates; the dashboard stays the same): the game's own messages; the lieutenant's answers and what became of its orders (when its window is closed); the lines of your own orders (the console's `agents.order`, your vassal orders) as they start, arrive and end; the test run's lines (readied, carried on, its last day: day 60 then, `run_days` now); and the red alarms (above). The other agents' pokes and orders no longer go there; they are in the logs, the run's events and on the dashboard as before.
 
 Outside the game, `scripts\probe.ps1` runs the probe on the running game, for example during a loading-screen hang before the mod is up.
 

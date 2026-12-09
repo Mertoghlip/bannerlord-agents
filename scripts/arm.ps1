@@ -4,7 +4,8 @@
 
 .DESCRIPTION
   Every agent stays listed in the bridge's settings; an arm only switches their modes, in each folder's agent.txt, which the
-  bridge reads at every load (so no restart is needed: load TEST START after this):
+  bridge reads at every load (so no restart is needed: load TEST START after this; as of Dec 2026 the test start is
+  TEST START DGG MERGE for A and B, and TEST START DGG MERGE PLAYERLESS for the C arms):
     A   you against the agents:                 the rival realms live, your lieutenant live, the kingdom's agent off
     B   you against the game's AI:              the rival realms shadow (they answer, give no order), lieutenant live, kingdom off
     C1  an agent ruling your kingdom vs agents: the rival realms live, the kingdom's agent live, lieutenant off
@@ -12,6 +13,8 @@
     C0  the control, every realm by the game's AI: the rival realms shadow, the kingdom's agent off (shadow with
         -KingdomWatches), lieutenant off; you switched to a wanderer as in C1 and C2
   The rival realms are the Misty Mountain Orcs and Dol Guldur. Rhun and Gundabad get agents in the last test (docs/RUNS.md).
+  (Dec 2026: their folders were made but never switched on.)
+  Since Dec 7 the arm also picks the set of tools (scripts\tooling.ps1): fixed for A and B, frozen for C0, C1 and C2.
   -RivalsOff switches the rivals' agents fully off in B, C2 and C0 instead of shadow (Oct 23: they stay on
   so long as usage is fine).
   Each change is logged in %LOCALAPPDATA%\BannerlordAgents\runs\arms.log, and the run itself records every agent's mode.

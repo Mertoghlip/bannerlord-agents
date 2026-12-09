@@ -10,6 +10,8 @@
   Since Nov 11 it also starts the archive keeper (Runs.exe archive --follow, docs/RUNS.md#the-archive): each test's calls, questions,
   conversations, memory and records kept in archive\(run) (test)\ in the records folder, brought up to date while the game runs.
   The war room, the dashboard and the archive keeper lock their own program files while they run: stop them before building, start them after.
+  Since Dec 7 it starts the set of tools that tooling.txt in the records folder names (scripts\tooling.ps1): the frozen set's programs
+  for the playerless test runs, this repository's builds (the fixed set) for games with a player.
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File scripts\agents.ps1 start

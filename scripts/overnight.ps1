@@ -12,6 +12,7 @@
   The chain goes on only when a run finished (the autopilot's code 0); any other ending stops it and says why. stop.txt in the autopilot folder
   stops the run under way (it saves and closes the game) and the chain with it. Everything is logged in runs\overnight.log. At the end
   map_speed and run_days are put back as they were.
+  Since Dec 7 every run of the chain has the frozen set of tools (arm.ps1 and autopilot.ps1 put it in; scripts\tooling.ps1).
 
 .EXAMPLE
   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\overnight.ps1

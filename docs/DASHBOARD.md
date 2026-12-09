@@ -2,6 +2,8 @@
 
 Version 0.7 (Oct 16). The aim is to make watching and diagnosing the agents much easier: a dashboard with a live map of the game. I want to be able to see exactly what each agent sees, have everything it sees depicted by icons with a legend, switch between agents, and have a log on the side depicting the moves of the agent I am following. When I click on a given icon on the map, I should be able to see where it is moving.
 
+**As of Dec 2026:** dashboard 0.10.2. It follows each agent's realm and the player's own (since 0.8 there is more than one agent), and since 0.10 (Nov 20) it plays whole test runs back ("Recordings", below).
+
 ## Starting it
 
 ```
@@ -15,7 +17,7 @@ It opens http://localhost:7329/ in the browser. The page is served on this lapto
 ## What the page shows
 
 - **The map.** The game's own walking map, one pixel per map unit, coloured by ground. The ground no party can cross is a little darker, and the land's relief is shaded from the north-west. North is up. It is copied once per map by the bridge (`MapExport`, [ROUTES.md](ROUTES.md)). Until then, the page draws the holdings on a plain ground.
-- **Following.** The realm whose eyes the map shows: the agent's realm (now the Misty Mountain Orcs), and the player's own.
+- **Following.** The realm whose eyes the map shows: the agent's realm (on Oct 16 the Misty Mountain Orcs; since 0.8 each agent's), and the player's own.
   - **What it sees** is built from the same view the realm's report was written from that hour, not a second copy:
     - its own lords;
     - what its report lists IN VIEW;
@@ -87,7 +89,7 @@ For demos. A test run (docs/RUNS.md) is played from its first hour to its last, 
 - **The bridge, every in-game hour, on its worker thread** (`LiveMap`, after the hour's views):
   - It writes one frame: `live\<campaign>\<load>\frames\h<hour>.json.gz`. A frame holds every party and holding as the hourly copy has it. For each realm followed (the agent's, and the player's from the game's own sight flags), it holds the view its report was built from, what is in sight, what the report cut or only counts, what is remembered but cut, and the agent's orders in force.
   - It updates `live\current.json`, which says where the newest frame is, and gives the calendar.
-  - About 1.5 KB a frame in the smoke test. A real frame is expected around 100 to 200 KB, so a long session costs tens of MB. Older loads are deleted past `keep_loads`.
+  - About 1.5 KB a frame in the smoke test. A real frame is expected around 100 to 200 KB, so a long session costs tens of MB. Older loads are deleted past `keep_loads`. Measured since: about 0.45 MB a frame gzipped (about 2.7 MB of JSON), so some 650 MB for 60 days ("Recordings" above).
 - **The bridge's hourly copy (the game's thread)** now also copies, for each lord and caravan on the march, the corners still ahead of the way the game planned (`MobileParty.Path` from `PathBegin`, while `_pathMode` is on, at most 48). For every party it copies where it walks to (`MoveTargetPoint`), and for lords their speed with ground and night counted (`_lastCalculatedSpeed`). Plain copies only. The two private fields are found by name once (`Capture.WayFieldsProblem`; self-check "planned ways").
 - **Loads apart.** A campaign reloaded from the same save repeats its hours. At each load, `data\<campaign>\loads.jsonl` notes where each record file stood (pokes, orders, notices, the war room's calls and routes). The log reads one load's lines alone.
 - **The dashboard program** (`src/BannerlordAgents.Dashboard`):
@@ -107,6 +109,8 @@ For demos. A test run (docs/RUNS.md) is played from its first hour to its last, 
 - Everything else runs on the worker or outside the game.
 
 ## Not yet seen in a game
+
+Seen since: the map copied on Oct 16 in 4 s, 272 ms of it on the game's thread ([ROUTES.md](ROUTES.md)); frames of about 0.45 MB each ("Recordings"); and the page has shown Middle-earth north up from the first copy. The list below is as it stood before that.
 
 - The map copy's time on the real map, and the frames' real size and writing time.
 - Whether our map's north matches the game's: map y is taken to grow to the north. The first copy will show it (Middle-earth's shape).

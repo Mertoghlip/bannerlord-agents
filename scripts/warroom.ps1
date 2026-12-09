@@ -6,6 +6,8 @@
   Builds it if needed, then runs WarRoom.exe in this window until Ctrl+C. With no pokes coming (the game closed or
   paused), it waits and uses nothing. Its settings are in <workspace>\warroom.txt (model, effort, thinking caps); every
   call is logged in %LOCALAPPDATA%\BannerlordAgents\logs\warroom.
+  As of Dec 2026 the agents are continuous (one conversation per realm, since 0.18), each logs to its warroom.txt's log_dir,
+  and scripts\agents.ps1 starts every agent's war room in the set of tools in use; this script runs one by hand.
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File scripts\warroom.ps1

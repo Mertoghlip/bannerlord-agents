@@ -1,5 +1,7 @@
 # Record formats (install 1, with the logs of version 0.3, the tools of 0.4, the memory of 0.5, the council of 0.6 and the dashboard of 0.7)
 
+**As of Dec 2026:** the formats below still hold in module 0.29.2 / war room 0.24.0, with fields added since, and the frozen set the playerless runs keep (module 0.28.1 / war room 0.23.5, `scripts\tooling.ps1`) writes the same files. Since 0.8 there is one channel per agent, so the per-realm files carry the realm's id. The files and folders added after 0.7 are listed one line each under [Added since 0.7](#added-since-07); their fields are in the docs named there.
+
 Everything the bridge writes is JSON, one object per line (JSON Lines). Names are snake_case, and empty fields are left out. `hours` is in-game hours since the calendar began. `date` is the game's own date text, and `wall` is the real clock.
 
 The agents' answers are under [Agent channel](#agent-channel) below. Tool definitions are in [docs/TOOLS.md](../docs/TOOLS.md), and the war room's own logs in [docs/WARROOM.md](../docs/WARROOM.md).
@@ -12,7 +14,7 @@ The agents' answers are under [Agent channel](#agent-channel) below. Tool defini
 |---|---|---|
 | `logs\bridge.log` | human-readable log | carries across launches; past 8 MB the old one becomes `bridge_prev.log`; alarms start with `!!` |
 | `logs\sessions\<date-time>\` | game launch | the detailed logs (below, and [docs/LOGGING.md](../docs/LOGGING.md)); the newest 30 launches are kept, 2 GB at most in all |
-| `logs\warroom\` | war room call | `calls.jsonl` (one line per call: the poke, model, effort, thinking cap, seconds, tokens, orders, retries and denied reads, and `ways_asked`, the questions to the "ask the way" tool), `routes.jsonl` (0.7, one line per question to that tool: `at`, `campaign`, `realm`, `poke`, `call` (answer or council), `hours`, `from` and `from_id`, `to` and `to_id`, `also`, `lines` (the answer) or `error`, `ms`; [docs/ROUTES.md](../docs/ROUTES.md)), `calls\<date>\<time>-poke-N\` (the prompt, Claude Code's event stream and the answer), `warroom-<date>.log`, `system-<hash>.md` ([docs/WARROOM.md](../docs/WARROOM.md)) |
+| `logs\warroom\` | war room call | the Orcs' war room; since 0.9 each agent's war room writes the same into its own `log_dir` (`logs\warroom-<realm>\`, `logs\warroom-lieutenant\`). `calls.jsonl` (one line per call: the poke, model, effort, thinking cap, seconds, tokens, orders, retries and denied reads, and `ways_asked`, the questions to the "ask the way" tool), `routes.jsonl` (0.7, one line per question to that tool: `at`, `campaign`, `realm`, `poke`, `call` (answer or council), `hours`, `from` and `from_id`, `to` and `to_id`, `also`, `lines` (the answer) or `error`, `ms`; [docs/ROUTES.md](../docs/ROUTES.md)), `calls\<date>\<time>-poke-N\` (the prompt, Claude Code's event stream and the answer), `warroom-<date>.log`, `system-<hash>.md` ([docs/WARROOM.md](../docs/WARROOM.md)) |
 | `settings.txt` | settings | `watch`, `bridge`, `record`, `perf`, `notify`, `agent`, `agent_lords`, `agent_dir`, `sighting_distance` (30: enemy lords further than this from all the realm's holdings poke only when heading for one or chasing its parties), `detail` (full or everyday), `witness`, `ai_reasons`, `screen_alarms`, `answer_alarm_minutes`, `freeze_probe`, `dashboard` (0.7: the walking map, the planned ways and the hourly frames), `keep_loads` (12: loads of a campaign whose frames are kept); the console commands change these |
 | `perf\perf_<yyyyMMdd>.csv` | second of campaign-map play | see the columns below |
 | `data\<campaign id>\pokes_<realm id>.jsonl` | poke of the watched realm | carries the full view and the report text |
@@ -26,9 +28,8 @@ The agents' answers are under [Agent channel](#agent-channel) below. Tool defini
 | `data\<campaign id>\record\clicks.jsonl` | change of the player's course | raw, before corrections are merged |
 | `data\<campaign id>\record\pokes_you.jsonl` | poke the player would have had | same rules as the agents' pokes, using the game's own view of the player |
 | `data\<campaign id>\handbacks.jsonl` | save made while lords held our orders | `save`, `saved`, `lords` (hero ids handed back), `clean` (all checked free before the game wrote); every load checks these lords |
-| `data\<campaign id>\ids_shown.txt` | id shown to the agent | every id in brackets the agent has been shown in this campaign; an order naming any other id raises an alarm |
+| `data\<campaign id>\ids_shown.txt` | id shown to the agent | every id in brackets the agent has been shown in this campaign; an order naming any other id raises an alarm. Since 0.8 one per realm, `ids_shown_<realm id>.txt` |
 | `data\<campaign id>\recruitment.jsonl` | day of the watched realm (0.6) | `type` "recruitment", `hours`, `date`, `realm`, `summary` (lords, average fill, below the party-gold bar, below the clan-gold bar, ranks full, starving, no wage room, recruiters, recruited, volunteers waiting, within the ruler's reach, places with volunteers, places), `hours_counted`, `hours_where_recruiting` (lord id: hours spent where it could recruit), `lords` (each: `lord`, `name`, `clan`, `leads_clan`, `men`, `limit`, `gold`, `gold_bar`, `clan_gold`, `clan_bar`, `wage`, `wage_limit`, `wage_room`, `starving`, `in_army`, `held`, `inside`, `may_recruit`, `recruited`, `recruited_at`), `places` (each town and village: `id`, `name`, `kind`, `culture`, `state`, `waiting`, `ruler_could_take`). Logs only ([docs/LOGGING.md](../docs/LOGGING.md#recruitment-since-06-oct-9-logs-only-never-shown-to-the-agent)). |
-
 | `data\<campaign id>\loads.jsonl` | load of the campaign (0.7) | `load_id`, `loaded_at` (the save's in-game hour), `realm`, `wall`, and `offsets`: the byte length of `pokes_<realm>.jsonl`, `orders.jsonl`, `notices.jsonl` and the war room's `calls.jsonl` and `routes.jsonl` when the load began, so one load's lines can be read alone (the dashboard's log) |
 | `live\current.json` | the newest hour (0.7) | `campaign`, `load_id` (the folder of its frames), `hours`, `date`, `dir`, `frame`, `map` (the walking map's checksum), `realms` (the realms in the frames), `agent`, `agent_on`, `written`, and `calendar` (`hours_in_day`, `days_in_season`, `seasons_in_year`, `season_names`) |
 | `live\<campaign id>\<load id>\frames\h<hour>.json.gz` | in-game hour (0.7) | the dashboard's frame, gzipped; see [Frame](#frame-07) below. Only the newest `keep_loads` loads keep theirs |
@@ -37,6 +38,45 @@ The agents' answers are under [Agent channel](#agent-channel) below. Tool defini
 | `logs\dashboard\` | the dashboard (0.7) | `dashboard-<date>.log`, and `accuracy.jsonl`: one line per lord checked, the game's planned length (`game`) and, for each guess (`shortest`, `forest counted twice`, `fords and bridges counted twice`), our `length`, `gap_pct`, `apart` (mean map units between the two ways) and `ms` |
 
 The campaign id is the game's own id for the campaign, so separate campaigns never mix.
+
+### Added since 0.7
+
+In the records folder, `%LOCALAPPDATA%\BannerlordAgents\`:
+
+| Path | What it holds |
+|---|---|
+| `data\<campaign id>\saves.jsonl` | a history note per save, found again at its load by name and hour (0.9.1, [docs/MEMORY.md](../docs/MEMORY.md)) |
+| `data\<campaign id>\orders\<save>.json` | the orders, wage caps and watches in force at that save, carried on at its load (0.13.5, `CarryOn`, [docs/TOOLS.md](../docs/TOOLS.md)) |
+| `data\<campaign id>\pokes_<realm id>.number` | the realm's newest poke number, so numbers carry on across loads |
+| `data\<campaign id>\wake_<realm id>.jsonl` | every line of news with how the wake rule sorted it, and each wake (0.15, [docs/WARROOM.md](../docs/WARROOM.md)) |
+| `data\<campaign id>\takings.jsonl` | each won battle's loot and prisoners by lord (0.9.4) |
+| `data\<campaign id>\in_person.jsonl` | the human player's battles, side by side (0.17.3) |
+| `data\<campaign id>\episodes.jsonl`, `toolbook.jsonl` | the training record and every tool run with its outcome (0.13, [docs/LOGGING.md](../docs/LOGGING.md#the-training-record-since-013)) |
+| `data\<campaign id>\diplomacy.jsonl`, `allies.jsonl` | diplomatic acts, votes, offers, letters and joint plans (0.13, [docs/DIPLOMACY.md](../docs/DIPLOMACY.md)) |
+| `data\<campaign id>\lieutenant\` | the lieutenant's whole chat (`chat.jsonl`) and its Party AI Controls orders (`party_ai.jsonl`) (0.10, 0.11.1, [docs/LIEUTENANT.md](../docs/LIEUTENANT.md)) |
+| `data\<campaign id>\intervention-at-next-load.txt` | a fix read once at a load, then renamed `intervention.done-<time>.txt` (0.17.4) |
+| `map\<checksum>\navmesh.bin` | the walking mesh copied out of the engine, for the copy of its way-finder (0.21, [docs/ROUTES.md](../docs/ROUTES.md)) |
+| `dashboard\slim\` | the dashboard's light copies of a run's hours (dashboard 0.10, [docs/DASHBOARD.md](../docs/DASHBOARD.md)) |
+| `runs\<run>\` | each test run: `run.json`, `setup.json`, `days.jsonl`, `events.jsonl`, and at its end `bundle.zip` with `bundle-manifest.json` (0.11, [docs/RUNS.md](../docs/RUNS.md)); beside them `current.txt` (the open run), `arms.log` and `overnight.log` |
+| `archive\<run> <test>\` | everything of each run, by game session and by agent: calls, questions, conversations, memory, instructions, records, game logs (Runs 0.14, `Runs.exe archive`, [docs/RUNS.md](../docs/RUNS.md)) |
+| `autopilot\` | the autopilot's command box (`in\`, `out\`, `status.json`, `events.jsonl`, `on.json`, `answers.txt`, `stop.txt`) and the war rooms' `busy\` and `due\` marks (0.23, 0.26, [docs/AUTOPILOT.md](../docs/AUTOPILOT.md)) |
+| `crashes\<time>-<pid>\` | the files `autopilot.ps1` gathers after a crash or freeze (0.23) |
+| `perf\snapshots\<campaign>-<load>\` | hourly copies of the world saved for the helper's speed test (0.12.0, [docs/LOGGING.md](../docs/LOGGING.md#the-helper-on-time-since-0120)) |
+| `tooling.txt` | which set of tools is in the game, frozen or fixed, and since when (Dec 7, `scripts\tooling.ps1`) |
+
+In each agent's folder (outside this repository; [docs/WARROOM.md](../docs/WARROOM.md)):
+
+| Path | What it holds |
+|---|---|
+| `agent.txt`, `warroom.txt` | the agent's realm, kind, mode and lords for the game; its war room's settings (0.9) |
+| `warroom\book\` | the question book the war room answers from: `poke-N.json` per wake, `now.json` and its stamp `now.txt` from the newest hour (0.14, 0.18.1) |
+| `warroom\files\` | the realm's files, built before each call (war room 0.20, [docs/FILES.md](../docs/FILES.md)) |
+| `warroom\library\`, `warroom\tools\` | the realm's own kept tools, and every tool's whole definition (0.13) |
+| `warroom\clock.txt`, `spare.txt`, `run-finished.json` | the newest hour copied; the hour my own battle began (the clock stands still, so a handover can be written); a finished run's mark, after which the war room makes no new call (0.15, 0.15.1, 0.25.0) |
+| `warroom\orders\book-request-*.json`, `toolcheck-request-*.json` | the war room asking the game for a fresh book, or for a tool's try (0.18.1, 0.13) |
+| `warroom\chat.json`, `warroom\orders\chat-N.json` | the lieutenant's channel: my words out, its answers in (0.10) |
+| `memory\<campaign id>\conversation.json`, `checkpoints.jsonl` | the realm's one conversation, and a checkpoint after each answer for reloads (war room 0.18, 0.18.7) |
+| `memory\<campaign id>\transcripts\`, `past\`, `handover-*.md` | the war room's copy of each Claude Code transcript, the ended conversations word for word, and the handovers (war room 0.18.9, 0.18.10) |
 
 ## Poke
 
@@ -134,7 +174,7 @@ A movement counts as a decision once it has held for a quarter of an in-game hou
 
 ## Agent channel
 
-The channel lives in the folder set by `agent_dir` in `settings.txt`, now `C:\Users\karab\Projects\orc-war-council\warroom` (the war room's; until Oct 8 the agent chat's `...\channel`). It is used when `agent` is `shadow` or `live`.
+The channel lives in the folder set by `agent_dir` in `settings.txt`, now `C:\Users\karab\Projects\orc-war-council\warroom` (the war room's; until Oct 8 the agent chat's `...\channel`). It is used when `agent` is `shadow` or `live`. Since 0.9 each agent is a folder listed in `agents` in `settings.txt` (as of Dec 2026 the Orcs', Dol Guldur's, the kingdom's and my lieutenant's), each with its channel in `<folder>\warroom` and its mode in its own `agent.txt`.
 
 | File | Written by | Contents |
 |---|---|---|
@@ -169,8 +209,9 @@ An answer file:
 ```
 
 - `lord`, `at` (a holding), `target` (a lord) and `lords` (a list) take the ids shown in [brackets], or names. `target` and `at` stand in for each other where a tool takes only one.
-- `do` is any order of the library in `tools.txt` (docs/TOOLS.md), or `free`, `release`, `add`, `disband`, `adjust`.
+- `do` is any order of the library in `tools.txt` (docs/TOOLS.md), or `free`, `release`, `add`, `disband`, `adjust`; later also `wages` (0.9.4), `gift` (0.18.3), `boost` (0.28.0) and, for the lieutenant only, `party_ai` (0.11.1).
 - A council's answer may also carry `"council_in"`: in-game hours until the next council (4 to 72); the war room reads it, the bridge ignores it.
+- Added later: `tools` (the agent's own tools, 0.13), `diplomacy` and `letters` (0.13, [docs/DIPLOMACY.md](../docs/DIPLOMACY.md)) and `watch` (a continuous agent's watches, 0.18) for the bridge; `review_in` (0.18) and `pages` (a files agent's own pages, war room 0.20) for the war room.
 - Settings are numbers: in `"settings": {...}`, or as any other number at the order's top level.
 - `then` is an order without a lord (it is the same lord's), checked against the game when it starts.
 - `"orders": []` is a valid answer: nothing changes.

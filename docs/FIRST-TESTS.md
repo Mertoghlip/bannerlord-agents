@@ -1,5 +1,7 @@
 # First tests: the Misty Mountain Orcs
 
+**Status (Dec 8, 2026):** a record of the first test plan of October. Phases 3, 4 and 6 were never run as phases of their own: phase 7 began on Oct 9, and from Oct 23 the testing moved to the measured runs ([RUNS.md](RUNS.md)). The coalition runs of week 3 never happened: the agents played the Misty Mountain Orcs, Dol Guldur, my own kingdom and my lieutenant instead. What happened is in [CHANGELOG.md](CHANGELOG.md).
+
 **Where:** your own campaign, while you play. You're at war with the Misty Mountain Orcs, TAOM's "Orc-Host of the Misty Mountains" led by their Warlord. Your own armies are what they see, so you can watch them react.
 
 **What the tests prove, in order:**

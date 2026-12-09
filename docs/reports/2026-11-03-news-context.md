@@ -1,6 +1,6 @@
 # A news wake's context: the first measures (Nov 3)
 
-The tests of [the plan](../PLAN-news.md) that need no game, on run 20261029-1903-A (arm A, 60 days). In-play tests are still to come.
+The tests of [the plan](../PLAN-news.md) that need no game, on run 20261029-1903-A (arm A, 60 days). In-play tests are still to come. (Dec 8, 2026: they were skipped; version 0.15.0 put every realm agent on the news report on Nov 6, after the [news wake study](2026-11-06-news-wake-study.md).)
 
 ## The coverage check
 

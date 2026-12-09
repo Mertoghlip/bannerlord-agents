@@ -1,5 +1,7 @@
 # Vassal orders without Party AI Controls (checked Oct 7, 2026)
 
+**As of Dec 2026:** `agents.vassal` stayed a console command, and the dialogue stayed with TFAOMFixes and Party AI Controls. Since 0.11.1 my lieutenant gives my lords' orders in tandem with Party AI Controls instead (`PacLink`, docs/LIEUTENANT.md); its `party_ai` order covers patrolling one's own lands (`patrol_lands`), so no patrol-own-lands tool was written. Castles do give recruits in this pack: TAOM adds castle recruiting (docs/ENGINE-NOTES.md, "Where volunteers are").
+
 **Question:** can orders to vassals go straight to the lord, through the same commands the agents and their tools use, instead of through another mod?
 
 **Answer: yes.** Five of the six dialogue orders map onto the bridge's own orders today. The sixth, patrolling one's own lands, is a multi-step behavior, which is a tool (week 2).
@@ -22,7 +24,7 @@
 
 - **The stop-deciding switch** is honoured in exactly one place: the hourly decision step, `AiPartyThinkBehavior.PartyHourlyAiTick`, which skips the party. The game's own quests use the same switch to script bandits and caravans. Nothing restricts it to one realm or another, so it works the same on the player's vassals and on orc lords.
 - **The move commands** (`SetPartyAiAction.*`, `MobileParty.SetMove*`) have no faction checks.
-- **Recruiting:** `RecruitmentCampaignBehavior.HourlyTickParty` recruits for any lord's party sitting in an unraided village or in a town not under siege, every hour, whatever the switch says. So "go to a town and wait" is enough. Castles never give recruits.
+- **Recruiting:** `RecruitmentCampaignBehavior.HourlyTickParty` recruits for any lord's party sitting in an unraided village or in a town not under siege, every hour, whatever the switch says. So "go to a town and wait" is enough. Castles never give recruits (in the base game; in TAOM they do, see the note at the top).
 - **Armies:** a lord holding an order can still be called into another lord's army. While the switch is on, he does not walk over, because walking over is part of the skipped decision step. Once he does join, the bridge ends his order, as Party AI Controls does (`OnPartyJoinedArmy`).
 - **One switch, one owner:** if Party AI Controls and the bridge both held an order for the same lord, they would fight every hour. `agents.vassal` refuses a lord who still holds a dialogue order.
 

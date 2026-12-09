@@ -1,13 +1,13 @@
 # The agent chat (retired Oct 8)
 
-> **Replaced by the war room** on Oct 8 ([WARROOM.md](WARROOM.md)): one fresh, short call per poke, from the same folder and through the same channel, with a median answer of 15 s instead of 53 s. The bridge now writes to `orc-war-council\warroom`, so the chat below would find nothing new in `channel\`. This page records how the first live session (Oct 8) was run.
+> **Replaced by the war room** on Oct 8 ([WARROOM.md](WARROOM.md)): one fresh, short call per poke, from the same folder and through the same channel, with a median answer of 15 s instead of 53 s. The bridge now writes to `orc-war-council\warroom`, so the chat below would find nothing new in `channel\`. This page records how the first live session (Oct 8) was run. The war room in turn moved to one conversation per realm in 0.18 (Nov 10, [WARROOM.md](WARROOM.md#continuous-agents-since-018)).
 
 For the first tests with Opus 5.5 (phase 5 on Oct 8), the orc agent was a separate Claude Code chat. It has:
 - its own folder outside this repository, so it cannot read the code;
 - its own instructions;
 - no memory of the chat that builds the mod.
 
-It sees only what the orcs see, and acts only through orders that the game checks. That makes it an independent test of the whole loop, from the report an agent reads to the orders the game accepts. The war room program takes over the same connection in week 3.
+It sees only what the orcs see, and acts only through orders that the game checks. That makes it an independent test of the whole loop, from the report an agent reads to the orders the game accepts. The war room program takes over the same connection in week 3. (It did on Oct 8, above.)
 
 ## Where things are
 

@@ -16,8 +16,8 @@
   Three jobs:
     -MakePlayerless   once: loads -From (TEST START DGG MERGE), makes the playerless switch with the clock stopped, saves it as -Start, quits, and adds
                       -Start to run_save so loading it readies a run. Every agent is switched off for it and switched back after (no model calls).
-    -Arm C1|C2        (-RivalsOff: the rivals' agents off, not shadow, in C2) a run: sets the arm, loads -Start, checks the run would be that arm, puts the stand-in to waiting at normal speed (the run begins),
-                      and minds it to day 60: the run's own save every in-game day (TEST AUTO <arm>), a restart at -MemoryRestartMb, a pause on the
+    -Arm C1|C2|C0     (-RivalsOff: the rivals' agents off, not shadow, in C2) a run: sets the arm, loads -Start, checks the run would be that arm, puts the stand-in to waiting at normal speed (the run begins),
+                      and minds it to its end (day 60 at first; the run's run_days, 200 since Nov 25): the run's own save every in-game day (TEST AUTO <arm>), a restart at -MemoryRestartMb, a pause on the
                       usage limit until it resets, a restart after a crash or freeze (twice at most), the TEST END save, the quit.
     -DryRun           proves the machinery without readying a run (run_save set aside for it, every agent off): loads -Start, the pop-up self-test,
                       waiting at normal speed for -DryMinutes, pause and resume, a move of the stand-in, a save, a restart from that save, the quit.
@@ -27,6 +27,7 @@
   To stop it cleanly: create %LOCALAPPDATA%\BannerlordAgents\autopilot\stop.txt (it saves the run, quits the game and ends).
   -Arm C1|C2 -Resume carries a running run on from its own save (TEST AUTO <arm>), e.g. after a stop to give it more days (run.json's "days", with the game closed);
   -ResumeFrom <save> (Nov 30) from another of the run's own saves instead, e.g. a kept one (TEST KEPT <arm> <run> d080): the hours after it are played again.
+  Since Dec 7 it puts in the frozen set of tools (module 0.28.1, war room 0.23.5; scripts\tooling.ps1) before any job, so every playerless run uses it.
 
 .EXAMPLE
   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\autopilot.ps1 -MakePlayerless

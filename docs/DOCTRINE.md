@@ -2,6 +2,8 @@
 
 Since version 0.6 (Oct 9), the war room's agent speaks as a medieval commander and carries a short doctrine: 29 principles (14 since Oct 9, the 15th since Oct 16, the 16th and 17th since Oct 17, the 18th since Oct 25, the 19th since Nov 1; the 7th corrected on Oct 29; all 19 checked against the game's rules and 20 to 29 added on Nov 13), each grounded in medieval military writing or a campaign. This page is the study behind them, with its sources. It stays in the repository: the agent never reads it, since the agent's folder stays outside the repo.
 
+**As of Dec 2026:** the doctrine has 33 principles: 30 came with YOUR BORDERS (module 0.19.4, Nov 13; firmed Nov 16, below), 32 and 33 on Nov 17 (below), and 31, breaking the walls before a storm, came with the siege drill (module 0.20.0, Nov 16). It is one of two instruction sets: the facts-only set (Nov 24, [FACTS-ONLY.md](FACTS-ONLY.md)) has no persona and no principles, and the C2 series ran both ([RUNS.md](RUNS.md)).
+
 ## Why, and the rule
 
 **Oct 9:** I want a better system prompt for the agent. It should act like a super intelligent military commander from the middle ages: for that, the study covers doctrines and military tactics from the middle ages, to really nail down the persona we want the agent to embody as well as its general strategy. It shouldn't "have to" defend castles it is going to lose if it is smarter for it to wait out, amass a huge force, and defeat a large enemy army AND take back what it has lost, plus maybe some more, in a counter-offensive. It is important that it stays aggressive but doesn't lose sight of the bigger picture and the long game.
@@ -441,7 +443,7 @@ In C2 run 20261124-1037-C2 the kingdom's agent watched Dol Guldur's main army (N
   - The doctrine states the general principles I now explicitly want available: no doomed castle needs a hopeless defence; overwhelming force where a win is open, with enough kept on every other front (since Oct 23, softened Oct 24); the enemy's main army first when it can be beaten, raiders left to small forces, and his places taken quickly after (since Oct 25, my own general rule, in the doctrine's words); raiders struck while they are cut off from their own, at work on a village or caught before they reach safety (since Oct 29, my correction, in the doctrine's words); win with the edge; exploit; retake.
   - Whether, when and against whom to do any of it is the agent's to decide.
 - **Freeing one's own captured lords by taking the place that holds them,** although the third research pass recommended it (Guy freed for Ascalon; Prince Leon's ransom paid in forts). It is part of the plan above. The agent sees where its captured lords are held, grouped by place; what it does with that is the test.
-- **Diplomacy maxims** (sow discord among allies, accept peace on good terms, Kekaumenos on paying tribute): the agent has no diplomatic orders yet. They come with the coalition (plan, week 3).
+- **Diplomacy maxims** (sow discord among allies, accept peace on good terms, Kekaumenos on paying tribute): the agent has no diplomatic orders yet. They come with the coalition (plan, week 3). (Dec 2026: the diplomatic acts came in 0.13, [DIPLOMACY.md](DIPLOMACY.md), with no maxims added to the doctrine; the coalition never came.)
 - **Battlefield tactics** (the feigned retreat, formations, the charge at Arsuf): the game fights the battles.
 - **Ransom and the killing of prisoners:** not in the agent's orders.
 

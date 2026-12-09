@@ -4,6 +4,8 @@ Since war room 0.20 and module 0.22.0 (Nov 20). A continuous agent whose `warroo
 
 The Orcs and Dol Guldur run on files since Nov 20, 20:32, and the kingdom's agent since Nov 24 (war room 0.20.3; it had been on fresh calls and reports), so every realm agent of a test runs the same way. In a test nobody plays in person (`human_player = none`, the C arms), the instructions' lines about the human player change (`Room.NoHumanEdits`) and the shelf keeps no human player's record.
 
+**Since war room 0.20.7 and 0.21.0 (Nov 25):** a review, and a conversation's first answer, open with a digest from these files, and the war room never orders a lord itself: the lords on lords/no-order are put to the agent after its answers ([WARROOM.md](WARROOM.md#every-lord-under-an-order-a-review-every-day-since-war-room-0207)). The lines below dated Dec 7 are in war room 0.24.0, the build for my own games; the playerless test runs keep the frozen 0.23.5 without them. My lieutenant keeps the reports.
+
 ## Why
 
 Until 0.20 each agent got two big things:

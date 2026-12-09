@@ -6,6 +6,8 @@ Two halves:
 - **The game side**, `src/BannerlordAgents/Autopilot.cs`: a command box and a set of keepers inside the module.
 - **The run script**, `scripts/autopilot.ps1`: it starts the game, sends the commands, and watches the run to its end.
 
+**As of Dec 2026:** every playerless run uses the frozen set of tools (module 0.28.1, war room 0.23.5): since Dec 7 `autopilot.ps1` puts that set in before it starts (`scripts\tooling.ps1`; docs/KNOWN-FAULTS.md), and my own games keep the fixed set. The runs are 200 in-game days (`run_days`, set by `overnight.ps1`).
+
 ## Running it
 
 ```
@@ -25,13 +27,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\overnight.ps1       
   4. restarts the game from that save, waits again, and quits.
 
   It puts `run_save` and the agents back as they were.
-- **`-Arm C1|C2`** sets the arm with `arm.ps1` and starts the game. It loads the playerless save, which readies the run, and checks the run would be that arm; anything else stops it before the clock runs. Then it puts the stand-in to waiting at normal speed, so the run begins, and minds the run to its end:
+- **`-Arm C1|C2|C0`** sets the arm with `arm.ps1` and starts the game. It loads the playerless save, which readies the run, and checks the run would be that arm; anything else stops it before the clock runs. Then it puts the stand-in to waiting at normal speed, so the run begins, and minds the run to its end:
   - the run's own save every in-game day (`TEST AUTO <arm>`, made by the module);
   - since Nov 25, a kept save every `-KeepEveryDays` (5) in-game days, `TEST KEPT <arm> <run> d<day>`, the newest `-KeepSaves` (4) of the run kept: a save of the game's own, so the run counts it as one of its saves and a load of it carries the run on (run 20261125-1457-C2 left nothing from before the battle I wanted to replay); named apart from `TEST AUTO` so a stop or a restart never writes over one;
   - a restart from that save when the game holds more than `-MemoryRestartMb` (20,000);
   - a pause on the usage limit until it resets;
   - the run's end: the module saves `TEST END <arm> <run>`, and the script quits the game.
-- **`-Arm C2 -Resume`** (Nov 24) loads the running run's own save (`TEST AUTO <arm>`) and minds it to its end, with no arm change and no new run; a run's length is its run.json's `days`, changed only with the game closed.
+- **`-Arm C2 -Resume`** (Nov 24) loads the running run's own save (`TEST AUTO <arm>`) and minds it to its end, with no arm change and no new run; a run's length is its run.json's `days`, changed only with the game closed. Since Nov 30 `-ResumeFrom <save>` carries it on from another of the run's own saves instead, such as a kept one (`TEST KEPT <arm> <run> d080`); the hours after it are played again. `overnight.ps1` takes `-Resume` and `-ResumeFrom` too.
 - **`-StormRepro`** (Nov 24, the storm-at-reload diagnosis): every agent off and `run_save` set aside; loads `-ReproFrom` (`TEST AUTO C2`), runs at fast-forward until a storm by `-ReproRealm` (any when empty) is under way (`agents.storms`), saves it as `AUTOPILOT STORM REPRO`, restarts, loads it and watches `-ReproWatchSeconds`, logging the storms; the module's AI probe writes each storming leader's decisions (kind `aiprobe`) to the session traces.
 - **`scripts\overnight.ps1`** (Nov 24) runs the playerless arms one after another (`-Arms`, default C2, C1, C0; `-Days`, default 200), each with its arm set, the war rooms restarted and those the arm does not use stopped, `run_days` set, and the control's `map_speed` at `-ControlMapSpeed` (1, double the usual 0.5). It goes on only when a run finished (code 0), logs to `runs\overnight.log`, and puts `map_speed` and `run_days` back at the end.
 - **Stopping it cleanly:** create `%LOCALAPPDATA%\BannerlordAgents\autopilot\stop.txt`. The script saves the run, quits the game and ends with code 4.
@@ -116,7 +118,7 @@ Nov 28: I want the facts-only C2 test faster without the agent losing pace: fast
   7. the hour a live agent's war room set for its next strategy review, or its chronicler's next look (the next in-game midnight), has come: `autopilot\due\<realm>.json` (`{"pid", "realm", "review", "chronicle"}`), written by the war room when the hours change and gone when there is none, the run has finished, or it stops.
 
   1 to 4 are read on the game's thread every frame; 5 to 7 by a watcher thread ten times a second. Only the marks of this load's live agents count (a war room of an agent switched off for the run keeps running, with its old review hours). The chronicler counts in 5 and 7 unless `chronicler_awake` is off (then the map may run fast while it writes, and its day pages may come later in in-game hours than at the steady pace).
-- **What it gains.** In the facts-only C2 run (20261127-1453-C2, 200 days in 9.6 hours) the kingdom's war room was at work 77.6% of the time (64.0% without the chronicler; 912 calls, the median gap between them 1 second), so a run like it should take about 7.8 hours (about 6.6 with `chronicler_awake = off`). A run with no live agent (C0) runs fast all the way, as fast as the game can go.
+- **What it gains.** In the facts-only C2 run (20261127-1453-C2, 200 days in 9.6 hours) the kingdom's war room was at work 77.6% of the time (64.0% without the chronicler; 912 calls, the median gap between them 1 second), so a run like it should take about 7.8 hours (about 6.6 with `chronicler_awake = off`). A run with no live agent (C0) runs fast all the way, as fast as the game can go. Measured since, start to finish by run.json: the facts-only C2 runs took 6.9 to 7.6 real hours (20261129-1125-C2, 20261205-1200-C2, 20261206-0712-C2), the doctrine ones 8.6 and 10.2 (20261205-2232-C2, 20261130-0840-C2).
 - **Records.** Each day line's `pace`: real seconds and in-game hours at each pace, the switches, and the real seconds held at the steady pace by each reason. `setup.json`'s `timing`; the status file's `pace` (fast, or steady and why).
 
 ## Crashes, freezes, memory and the usage limit (the script)

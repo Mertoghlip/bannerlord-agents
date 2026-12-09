@@ -53,7 +53,7 @@ I take landless clans of the free peoples into my kingdom by talking to their le
 - An offer another realm chose to make (peace, an alliance, a call to war, a trade agreement whose vote said yes) to a realm a live agent rules is held for up to 12 hours (`Diplomacy.OfferHours`; the game's own window for the player lasts a day) and poked: "Dale offers peace [o2]: they pay you 40 a day for 100 days. Answer by ...". Accepted, the game applies it as it would have (`ApplyChosenOutcome`); declined, it is dropped, as the player's decline drops it; with no answer it is accepted, as the game does between the realms it runs.
 - A peace the War of the Ring would block anyway is not offered: the game's own way follows, and the pack stops it.
 - A "no" to your kingdom while an agent rules it no longer opens the player's window.
-- A peace, alliance or call-to-war offer calls a council (the realm councils' `council_after`, since Oct 28).
+- A peace, alliance or call-to-war offer calls a council (the realm councils' `council_after`, since Oct 28); for a continuous agent (since 0.18), a strategy review at once.
 
 ## What the agent reads (`DiploRules.Diplomacy`, `DiploRules.Open`)
 
@@ -71,7 +71,7 @@ Copied hourly on the game's thread for each realm an agent serves (`Diplomacy.Ca
 
 ## Your lieutenant (A and B)
 
-Its proposals carry diplomatic acts and letters beside its orders, under its yes rule (on your words or your Approve). For your realm a proposal is added to your kingdom's votes and waits for your decision in the kingdom screen; the game's own windows bring you the offers made to your realm. Your allies' letters come into its window ([LIEUTENANT.md](LIEUTENANT.md)).
+Its proposals carry diplomatic acts and letters beside its orders, under its yes rule (on your words or your Approve; since 0.13.8 on your words alone, the button is gone). For your realm a proposal is added to your kingdom's votes and waits for your decision in the kingdom screen; the game's own windows bring you the offers made to your realm. Your allies' letters come into its window ([LIEUTENANT.md](LIEUTENANT.md)).
 
 ## The record
 

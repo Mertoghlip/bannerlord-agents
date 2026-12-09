@@ -1,5 +1,7 @@
 # Memory: how a realm remembers the war
 
+**As of Dec 2026:** the realm agents and my lieutenant keep one conversation each since 0.18 (Nov 10). The agent hands it over in its own words when it grows long, and its earlier conversations stay readable word for word ([WARROOM.md](WARROOM.md#continuous-agents-since-018)). The chronicle below still feeds them, and a new conversation opens from the handover and the notes (a files agent's pages). The fresh call per poke with the story so far, described below, is the `memory = written` design (still the default in code), which the agents used until then (the kingdom's agent until Nov 24).
+
 **Since war room 0.20 (Nov 20):** a files agent's plan, notes and intelligence are pages it writes (kept in `pages.json` and every snapshot, old versions in `history\`), and the chronicler writes the chronicle's day pages: [FILES.md](FILES.md).
 
 Since version 0.5 (Oct 9), each realm keeps a continuous memory of the game. Every answer is still a fresh call, which keeps answers short ([WARROOM.md](WARROOM.md)), so the memory is written down and handed to the agent with each poke.
@@ -7,7 +9,7 @@ Since version 0.5 (Oct 9), each realm keeps a continuous memory of the game. Eve
 **Why not one long conversation?** The agent chat of Oct 8 kept everything in one conversation. It grew from 66,000 to 193,000 tokens in 27 minutes, because every report stayed in it.
 - **It fills up.** Within an hour or two of play, Claude Code would squeeze it into a summary by itself, at a moment nobody chooses.
 - **It is mostly old reports.** The history that matters is buried among them.
-- **It cannot carry over.** The small model of November could not hold it.
+- **It cannot carry over.** The small model of November could not hold it (that small model was never built).
 
 The written memory is short, and the same size at every poke. The one-long-conversation memory is kept as a setting, so the two can be compared ([below](#comparing-the-two-memories)).
 
@@ -95,7 +97,7 @@ Then the poke itself, as before. The agent can also read the whole `chronicle.tx
   - so the realm never remembers what then did not happen, and switching between saves of different runs never mixes their histories.
 - **Another campaign** gets its own memory, and its own chronicle in its own folder.
 - **Measured runs** start from the same save, so each starts with the memory of that date: empty, apart from the game's own history.
-- **Each realm** keeps its own memory, of only what it could know. When Mordor, Harad and Rhûn play, each will have its own channel.
+- **Each realm** keeps its own memory, of only what it could know. When Mordor, Harad and Rhûn play, each will have its own channel. (Dec 2026: they never did. The agents ruled the Misty Mountain Orcs, Dol Guldur and my kingdom, each with its own folder, channel and memory.)
 
 ### What else carries over (since 0.13)
 
@@ -107,7 +109,7 @@ Then the poke itself, as before. The agent can also read the whole `chronicle.tx
 
 | Key | Default | What it does |
 |---|---|---|
-| `memory` | written | `written`: a fresh call each poke with the story, the notes and the chronicle. `conversation`: one long conversation, for comparison. |
+| `memory` | written | `written`: a fresh call each poke with the story, the notes and the chronicle. `conversation`: one long conversation, for comparison. `continuous` (since 0.18): one conversation per realm with the agent's own handovers ([WARROOM.md](WARROOM.md#continuous-agents-since-018)), what every agent ran at the end. |
 | `story_every` | 12 | new chronicle lines before the story is rewritten |
 | `story_words` | 450 | the story's length at most |
 | `story_model`, `story_effort`, `story_thinking_cap` | the agent's model, medium, 2,000 | the chronicler's call |
@@ -136,7 +138,7 @@ This is the experiment behind the choice: answer time, usage, and the quality of
 | Conversation | 11,800, 21,100, 30,500 | 10 to 12 s | (none) |
 
 - **Both work end to end:** the conversation is resumed each poke, the story is written, and the notes change with the answers.
-- **Not yet run:** the full comparison with Opus 5.5, which uses about 120 calls of the subscription.
+- **Not yet run:** the full comparison with Opus 5.5, which uses about 120 calls of the subscription. (Dec 2026: never run. From 0.18 the agents kept one conversation each instead.)
 
 ## Checks
 
@@ -158,6 +160,8 @@ This is the experiment behind the choice: answer time, usage, and the quality of
   - the cut back on loading an earlier save, in both copies.
 
 ## Not yet seen in a game
+
+(The list as it stood on Oct 9. The written memory then ran in every live session and test run until the agents became continuous, and the chronicle and the cut-back at loads stayed in use after; the items were not ticked off one by one here.)
 
 - The game's own history read at a real load: how many lines, and how they read.
 - The first story written from it.

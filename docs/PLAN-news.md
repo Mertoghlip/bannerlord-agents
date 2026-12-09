@@ -1,5 +1,7 @@
 # A news wake's context: pinpoint, by the clock of the news
 
+**Status (Dec 8, 2026):** the shadow session and the test run under "What is left" were skipped: after the [news wake study](reports/2026-11-06-news-wake-study.md), version 0.15.0 (Nov 6) put every realm agent on `news = theatre`, and a wake with a letter reads the whole report (decision 4 replaced). Since war room 0.20 (Nov 20) the realm agents read their realm's files instead of reports ([FILES.md](FILES.md)). The rest is in [CHANGELOG.md](CHANGELOG.md).
+
 Version 0.14. What I asked for (Nov 2): what is relevant to this specific piece of news should be given and the rest should be queryable, with the reach of each report set by the "clock" for the specific new development. This page is the plan as decided, what was built, and what the tests said.
 
 ## Why

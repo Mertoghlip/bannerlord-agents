@@ -1,5 +1,7 @@
 # One march clock and the game's own ways (Nov 18)
 
+**Status (Dec 8, 2026):** done as below, installed in modules 0.21.0 to 0.21.2 (Nov 19 and 20; [CHANGELOG.md](CHANGELOG.md)). The last step, a replay of recorded games before and after, was not made. The guard order's own shelter rule and harass still counted danger at the lord's own pace until the play set's modules 0.29.0 and 0.29.1, and raid still does ([KNOWN-FAULTS.md](KNOWN-FAULTS.md), entry 47).
+
 The job: every estimate of how fast a party moves and when it arrives (the rules inside the game, the reports, the war room's tools) goes through one march clock and one way-finder, and the way-finder becomes an exact copy of the game's own. No test runs until the whole job is done.
 
 Why: in run 20261117-2146-A the storm guard counted my army at speed 2.8 while it marched about a map unit an hour through forest, Dol Guldur switched the guard off, and its storm of Imnagath ran into my arrival (module 0.20.5 fixed the guard's pace and added the storm's clock). An audit then found that most rules inside the game use a party's exact pace but on open ground over a straight line, that nothing adds a margin for an enemy out of sight, that the rules forget an enemy 6 hours after losing sight, and that our way-finder is close to the game's but not exact (on 69,495 comparisons with the ways the game planned: half within 1%, 9 in 10 within 5%, 1 in 100 off by 14% or more).

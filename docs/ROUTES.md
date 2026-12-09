@@ -2,6 +2,8 @@
 
 Version 0.7 (Oct 16). The pathfinding for the game is also an important factor to consider. Sometimes there are only singular crossing points, mountain ranges blocking paths etc. that can lead to interesting strategies, like keeping an army close to a critical area perpetually to defend it. This means clicking on an icon should show how the army would pathfind its way to the place it is trying to go to, and the agent should also know how pathfinding works (though this knowledge should only be exposed to it after it specifically asks for it for a specific army, to not crowd the logs) so it can strategize accordingly.
 
+**As of Dec 2026:** since module 0.21.0 / 0.21.1 (Nov 19-20, docs/PLAN-ways.md) the shortest way comes from a copy of the game's own way-finder over its walking mesh (`src/Common/NavCopy.cs`, `navmesh.bin` beside the map), used once its proof in the game passes (2,000 of 2,000 pairs on Nov 20). The cells below still serve the atlas's detours, the other cost guesses and the picture, and every hour figure goes through one march clock (`src/Common/MarchClock.cs`). The tool is in every call of a continuous agent's conversation that began with it (since war room 0.18, docs/WARROOM.md), not only in fast answers and councils.
+
 **Test pollution.** The agent gets facts and mechanics only: how marching works, the way, its crossings and what closing each would cost. It never gets advice such as "hold the ford". No doctrine principle on crossings was added; I agreed to leave one out at first, to see whether the agent reaches the idea on its own.
 
 ## How the game finds its way (1.4.8, read in its code)
@@ -87,6 +89,8 @@ Version 0.7 (Oct 16). The pathfinding for the game is also an important factor t
 - **The speeds.** Each marching lord's speed now against its pace on open ground, by the ground under it, by day, plus open ground at night. They are normalised by open ground by day and written to `speed_factors.json` beside the map. Grounds seen 30 times or more replace the game's own numbers in the times and the rules.
 
 ## Not yet seen in a game
+
+Seen since (docs/CHANGELOG.md, Oct 16): the map copied in 4 s (272 ms of the game's thread over 68 frames), 1,638 x 1,550 cells; the atlas found 233 crossings once the map had learned; held out on 306 lords' ways, none of ours was more than 5% off the game's (median gap 0.4%) once the bridges were rebuilt and the map learned; and the agent asked the way 14 times in its first live session on 0.7.1. The list below is as it stood before that.
 
 - The map copy on the real map, and how many crossings the atlas finds there.
 - The accuracy check's numbers, and which guess wins.

@@ -7,6 +7,8 @@
   game is running. The game folder comes from -GameDir, else GamePath.props, else the BANNERLORD_DIR
   environment variable, else Steam's default folder. Only Modules\BannerlordAgents is written; nothing
   else in the game is touched. The module stays switched off in the launcher until you tick it.
+  Since Dec 7 this build is the fixed set of tools: it goes in through scripts\tooling.ps1 -Use fixed, which also names its
+  war room in settings.txt and writes tooling.txt (the playerless runs' autopilot.ps1 puts the frozen set back before a run).
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File scripts\deploy.ps1

@@ -1,5 +1,7 @@
 # The war room
 
+**As of Dec 2026:** every realm agent and my lieutenant keep one conversation each (continuous agents, since 0.18, Nov 10, [below](#continuous-agents-since-018)), not one fresh call per poke, and strategy reviews in that conversation took the council of war's place. Since war room 0.21.0 the war room never orders a lord itself: lords with no order wake the agent ([below](#every-lord-under-an-order-a-review-every-day-since-war-room-0207)). The realm agents run on one of two instruction sets, the doctrine ([DOCTRINE.md](DOCTRINE.md)) or facts only ([FACTS-ONLY.md](FACTS-ONLY.md)). Since Dec 7 there are two builds: the playerless test runs keep the frozen war room 0.23.5, and my own games use this repository's war room 0.24.0, with the faults of docs/KNOWN-FAULTS.md fixed (the lines below dated Dec 7 are in 0.24.0 only). The sections from "Why it is faster" to "The extra council as my battle begins" describe the fresh-call design, which still runs with `memory = written` (the default).
+
 **Since war room 0.20 (Nov 20):** a continuous agent with `context = files` in its `warroom.txt` reads its realm's files instead of reports, and each message says only what woke it: [FILES.md](FILES.md).
 
 The war room (`WarRoom.exe`, in `src/BannerlordAgents.WarRoom`) is the program beside the game where the agent decides. Since Oct 8 it replaces the agent chat. It makes one fresh, short Claude Code call per poke, on my subscription, with no API key (plan, decision 8). Since Oct 9 (0.5) each call also carries the realm's written memory of the war: the story so far, the agent's notes and its chronicle ([MEMORY.md](MEMORY.md)).
@@ -84,7 +86,7 @@ powershell -ExecutionPolicy Bypass -File scripts\agents.ps1 start
 | `route_tool` | on | offer the agent the "ask the way" tool in its answers and councils (0.7), and since 0.7.4 the "battle odds" and "roads in" questions beside it (since 0.9.3 "can catch" too, [TOOLS.md](TOOLS.md#the-chase-question-before-a-hunt-since-093)), once the walking map is copied ([ROUTES.md](ROUTES.md), [TOOLS.md](TOOLS.md#siege-control-the-storm-rule-the-relief-bars-and-battles-run-ahead-before-they-begin-since-074)) |
 | `max_lessons` | 12 | lessons kept in the notes; past it, the chronicler merges them |
 | `memory`, `story_every`, `story_words`, `story_model`, `story_effort`, `story_thinking_cap`, `conversation_limit` | written, 12, 450, (the agent's), medium, 2000, 180000 | the realm's memory and its chronicler ([MEMORY.md](MEMORY.md#settings-warroomtxt)) |
-| `council` | on | the council of war ([below](#the-council-of-war)); written memory only |
+| `council` | on | the council of war ([below](#the-council-of-war)); written memory only. Since 0.18 it also switches a continuous agent's strategy reviews on or off |
 | `council_every_hours`, `council_gap_hours` | 24, 6 | a council sits at least this often, and never sooner than this after the last (in-game hours; the first look excepted) |
 | `council_after` | First look since the campaign was loaded, passed from, declared war on, made peace, is besieged by, army has formed, offers peace, offers an alliance, offers a call to war (the last three since 0.13) | words in a poke's reasons (or in what changed since the last answer) that call a council |
 | `thinking_display` | summarized | how each call asks Claude Code for the model's thinking (0.13): summarized keeps its summary (`thinking.txt`), omitted leaves it out |
@@ -118,6 +120,8 @@ powershell -ExecutionPolicy Bypass -File scripts\agents.ps1 start
 
 ## The council of war
 
+*Dec 2026: the council belongs to the fresh-call design. Since 0.18 a continuous agent holds strategy reviews in its one conversation instead ([below](#continuous-agents-since-018)), one a day at least since war room 0.20.7.*
+
 Since 0.6 (Oct 9). A poke's answer is fast and local: it decides what that poke needs and leaves the rest standing, so the lords nobody orders stay with their own judgment (the game's AI) and the realm is never set on one course as a whole (second live session: 3 of 49 lords held orders). The council is the other half: a slower call, now and then, that sees the whole realm and may reorder any lord.
 
 - **When it sits** (`Room.CouncilDue`):
@@ -135,7 +139,7 @@ Since 0.6 (Oct 9). A poke's answer is fast and local: it decides what that poke 
   - Its instructions are the same system prompt as every poke (so it stays cached), whose section "The council of war" says what a council is for.
 - **Beside the answers, never in their way:** it runs on its own thread, like the chronicler. Pokes that come meanwhile are answered at once. A fast answer that orders a lord while the council sits saw a newer world, so **its order stands**: the council's order for that lord is dropped, and that lord is taken out of the council's gather and add lists (`Room.DropOrdered`). The next poke's message says which of the council's orders did not go out.
 - **Its answer** is the same JSON object as a poke's, with any number of orders, and an optional `"council_in"`: in how many in-game hours the next council should sit. The orders go to `orders\poke-N-council-<time>.json` (N: the newest poke), which the bridge reads like any answer; the plan, enemies and lessons go into the notes.
-- **It has no plan of ours** ([plan, decision 15](PLAN.md#decisions-for-the-build)): the instructions teach doctrine, not this war's moves ([DOCTRINE.md](DOCTRINE.md)).
+- **It has no plan of ours** ([plan, decision 15](PLAN.md#decisions-for-the-build)): the instructions teach doctrine, not this war's moves ([DOCTRINE.md](DOCTRINE.md)). The facts-only set (Nov 24) teaches no doctrine at all ([FACTS-ONLY.md](FACTS-ONLY.md)).
 - **By hand:** `WarRoom council` sits one now (the game must be running).
 
 ### The extra council as my battle begins (since 0.15.1)
@@ -272,7 +276,7 @@ After run 20261125-0020-C2 (reports/C2 run of Nov 25 collapse root causes.md: th
 ## Other commands
 
 - `WarRoom story`: the chronicler rewrites the story so far now, from every chronicle line it does not cover yet.
-- `WarRoom council`: a council of war sits now (the game must be running, and no `WarRoom run` for the folder: that one holds its own councils).
+- `WarRoom council`: a council of war sits now (the game must be running, and no `WarRoom run` for the folder: that one holds its own councils). It is the fresh-call council; a continuous agent's reviews sit in its conversation.
 - `WarRoom selftest`: the memory, the council and the "ask the way", "battle odds" and "roads in" tools checked in a scratch folder, without any call (50 checks in 0.7.4; `scripts\deploy.ps1` runs it before installing).
 - `WarRoom toolcheck --write [--model m]` (0.13): one real, short call (a small model) given the instructions' "Writing your own tools" and "Checking a tool", asked to write a two-state tool with one mistake in its first draft, check it with `check_tool`, fix it and answer with it; it passes when its last check passed and the tool it answers with passes the checker, and says whether a draft was refused and fixed (on Oct 28: refused, fixed, passed, in 8.8 s with claude-haiku-5-5).
 - `WarRoom toolcheck [--model m] [--big]`: one real, short call (a small model by default) on the self-test's made-up map, asked to use the "ask the way" tool once, then a plain call: the whole path the agent's tool takes. `--big` sends a message as long as a real poke: on Oct 16 that froze both sides (the message filled the pipe while Claude Code was busy with the tool's handshake, and the tool's answer queued behind it), so standard input now has a writer thread of its own and the message goes only after the handshake. Passed after the fix in about 4 s.

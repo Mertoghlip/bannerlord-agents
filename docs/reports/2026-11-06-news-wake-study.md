@@ -1,6 +1,6 @@
 # News wakes: which are needless, and what each kind needs (Nov 6)
 
-A study of every news wake in run 20261029-1903-A (arm A, 60 in-game days, both agents playing against me), and the new design that came out of it. Claude Code ran the analysis and the replays, read the wakes by hand and drafted this report. I set the questions and made the decisions, which are in [the new design](#3-the-new-design). Version 0.15.0 builds that design, except the agent editing its own rules, which is the second test. None of it has been played yet.
+A study of every news wake in run 20261029-1903-A (arm A, 60 in-game days, both agents playing against me), and the new design that came out of it. Claude Code ran the analysis and the replays, read the wakes by hand and drafted this report. I set the questions and made the decisions, which are in [the new design](#3-the-new-design). Version 0.15.0 builds that design, except the agent editing its own rules, which is the second test. None of it has been played yet. (Dec 8, 2026: it was played in test A1, from Nov 6 and again from a second start on Nov 8, until that test stopped at day 12 on Nov 10 and continuous agents, version 0.18, replaced the fresh call per wake; the agents editing their own rules was never built, and continuous agents set their own wakes instead.)
 
 **Words used here:**
 - A **wake** (or poke) is the game calling an agent because something happened. The war room answers only the newest one, and news from the ones it skips goes into its next report. Numbers like #6301 are wake numbers.
