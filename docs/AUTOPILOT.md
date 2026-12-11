@@ -6,7 +6,7 @@ Two halves:
 - **The game side**, `src/BannerlordAgents/Autopilot.cs`: a command box and a set of keepers inside the module.
 - **The run script**, `scripts/autopilot.ps1`: it starts the game, sends the commands, and watches the run to its end.
 
-**As of Dec 2026:** every playerless run uses the frozen set of tools (module 0.28.1, war room 0.23.5): since Dec 7 `autopilot.ps1` puts that set in before it starts (`scripts\tooling.ps1`; docs/KNOWN-FAULTS.md), and my own games keep the fixed set. The runs are 200 in-game days (`run_days`, set by `overnight.ps1`).
+**As of Dec 2026:** from Dec 7 to Dec 9 every playerless run used the frozen set of tools (module 0.28.1, war room 0.23.5), which `autopilot.ps1` put in before it started (`scripts\tooling.ps1`; docs/KNOWN-FAULTS.md), while my own games had the fixed set. Since Dec 10 it puts in the fixed set (this repository's build) unless given `-Tools frozen`, so the playerless runs use it too. The runs are 200 in-game days (`run_days`, set by `overnight.ps1`).
 
 ## Running it
 

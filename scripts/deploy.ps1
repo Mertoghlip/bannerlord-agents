@@ -8,7 +8,7 @@
   environment variable, else Steam's default folder. Only Modules\BannerlordAgents is written; nothing
   else in the game is touched. The module stays switched off in the launcher until you tick it.
   Since Dec 7 this build is the fixed set of tools: it goes in through scripts\tooling.ps1 -Use fixed, which also names its
-  war room in settings.txt and writes tooling.txt (the playerless runs' autopilot.ps1 puts the frozen set back before a run).
+  war room in settings.txt and writes tooling.txt (autopilot.ps1 puts in the set it is given before a run: fixed unless -Tools frozen).
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File scripts\deploy.ps1
@@ -84,7 +84,7 @@ if (-not (Test-Path (Join-Path $stage 'SubModule.xml'))) {
 $dest = Join-Path $game "Modules\$moduleId"
 
 # Dec 7: this build is the fixed set of tools; scripts\tooling.ps1 mirrors it into the game, names its war room in settings.txt
-# and notes the set in use (the playerless runs' autopilot puts the frozen set back before each run)
+# and notes the set in use (autopilot.ps1 puts in the set it is given before each run: fixed unless -Tools frozen)
 & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'tooling.ps1') -Use fixed -NoRestart -GameDir $game | ForEach-Object { "  $_" }
 if ($LASTEXITCODE -ne 0) { Write-Host "Not installed (see above)." -ForegroundColor Red; exit $LASTEXITCODE }
 

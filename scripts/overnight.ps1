@@ -12,7 +12,8 @@
   The chain goes on only when a run finished (the autopilot's code 0); any other ending stops it and says why. stop.txt in the autopilot folder
   stops the run under way (it saves and closes the game) and the chain with it. Everything is logged in runs\overnight.log. At the end
   map_speed and run_days are put back as they were.
-  Since Dec 7 every run of the chain has the frozen set of tools (arm.ps1 and autopilot.ps1 put it in; scripts\tooling.ps1).
+  Every run of the chain has the set of tools -Tools names (arm.ps1 and autopilot.ps1 put it in; scripts\tooling.ps1): fixed, this repository's
+  build (the default since Dec 10), or frozen, the 200-day series' Dec 5 tools (module 0.28.1, war room 0.23.5; every run from Dec 7 to Dec 9).
 
 .EXAMPLE
   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\overnight.ps1
@@ -27,7 +28,9 @@ param(
     # Nov 25: carry the first arm's running run on from its own save (TEST AUTO <arm>) instead of starting it anew
     [switch]$Resume,
     # Nov 30: with -Resume, the run's own save to carry it on from (default TEST AUTO <arm>), e.g. a kept one
-    [string]$ResumeFrom = ''
+    [string]$ResumeFrom = '',
+    # Dec 10: the set of tools for every run of the chain (scripts\tooling.ps1): fixed (the default since the freeze was lifted) or frozen
+    [ValidateSet('fixed', 'frozen')][string]$Tools = 'fixed'
 )
 $ErrorActionPreference = 'Stop'
 $utf8 = New-Object System.Text.UTF8Encoding $false
@@ -87,7 +90,7 @@ function Wait-WarRoomsQuiet {
 
 $speed0 = Get-Setting 'map_speed'
 $days0 = Get-Setting 'run_days'
-Say "overnight.ps1: arms $($Arms -join ', '), $Days in-game days each, the control at map_speed $ControlMapSpeed (map_speed was $speed0, run_days $days0)"
+Say "overnight.ps1: arms $($Arms -join ', '), $Days in-game days each, the $Tools tools, the control at map_speed $ControlMapSpeed (map_speed was $speed0, run_days $days0)"
 $code = 0
 try {
     Set-Setting 'run_days' ([string]$Days)
@@ -95,7 +98,7 @@ try {
         if (Test-Path $StopFile) { Say 'stop.txt found before the next run: the chain stops.'; Remove-Item $StopFile -Force; $code = 4; break }
         Set-Setting 'map_speed' $(if ($arm -eq 'C0') { $ControlMapSpeed } else { $speed0 })
         $rivalsOff = $arm -in 'C2', 'C0'
-        $armArgs = @('-Arm', $arm); if ($rivalsOff) { $armArgs += '-RivalsOff' }
+        $armArgs = @('-Arm', $arm, '-Tools', $Tools); if ($rivalsOff) { $armArgs += '-RivalsOff' }
         Say "=== $arm : map_speed $(Get-Setting 'map_speed'), run_days $(Get-Setting 'run_days')"
         & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $here 'arm.ps1') @armArgs | ForEach-Object { Say "  arm: $_" }
         Wait-WarRoomsQuiet

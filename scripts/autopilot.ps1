@@ -27,7 +27,8 @@
   To stop it cleanly: create %LOCALAPPDATA%\BannerlordAgents\autopilot\stop.txt (it saves the run, quits the game and ends).
   -Arm C1|C2 -Resume carries a running run on from its own save (TEST AUTO <arm>), e.g. after a stop to give it more days (run.json's "days", with the game closed);
   -ResumeFrom <save> (Nov 30) from another of the run's own saves instead, e.g. a kept one (TEST KEPT <arm> <run> d080): the hours after it are played again.
-  Since Dec 7 it puts in the frozen set of tools (module 0.28.1, war room 0.23.5; scripts\tooling.ps1) before any job, so every playerless run uses it.
+  It puts in a set of tools (scripts\tooling.ps1) before any job: -Tools fixed (this repository's build, the default since Dec 10) or -Tools frozen
+  (module 0.28.1, war room 0.23.5: the 200-day series' tools, which every playerless run used from Dec 7 to Dec 9).
 
 .EXAMPLE
   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\autopilot.ps1 -MakePlayerless
@@ -38,6 +39,8 @@ param(
     [ValidateSet('C0', 'C1', 'C2')][string]$Arm,
     # Nov 24: the rival realms' agents fully off for a C2 run, not shadow (their continuous conversations stay as the arm A run left them)
     [switch]$RivalsOff,
+    # Dec 10: the set of tools put in before any job (scripts\tooling.ps1): fixed (the default since the freeze was lifted) or frozen (the series' Dec 5 tools)
+    [ValidateSet('fixed', 'frozen')][string]$Tools = 'fixed',
     # Nov 24: with -Arm, carry the running run on from its own save (TEST AUTO <arm>) instead of starting a new one; no arm change
     [switch]$Resume,
     # Nov 30: with -Resume, another of the run's own saves to carry it on from (default TEST AUTO <arm>)
@@ -760,10 +763,11 @@ function Mind-Run {
 # ---------------------------------------------------------------- go
 
 $code = 0
-# Dec 7: every playerless run keeps the frozen tools (module 0.28.1, war room 0.23.5; scripts\tooling.ps1), so the runs compare.
-# If the set had to change, the war rooms it stopped are started again below, once the arm has set their files.
-& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'tooling.ps1') -Use frozen -NoRestart | ForEach-Object { Say "  tools: $_" }
-if ($LASTEXITCODE -ne 0) { Say 'The frozen tools could not be put in (see above): not starting.'; exit 2 }
+# The set of tools (scripts\tooling.ps1): Dec 7 to Dec 9 every playerless run kept the frozen tools (module 0.28.1, war room 0.23.5)
+# so the series compared; since Dec 10 the fixed build unless -Tools frozen. If the set had to change, the war rooms it stopped are
+# started again below, once the arm has set their files.
+& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'tooling.ps1') -Use $Tools -NoRestart | ForEach-Object { Say "  tools: $_" }
+if ($LASTEXITCODE -ne 0) { Say "The $Tools tools could not be put in (see above): not starting."; exit 2 }
 function Start-Agents { & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'agents.ps1') start | ForEach-Object { Say "  agents: $_" } }
 Say ("autopilot.ps1 " + ($jobs -join ' ') + ', module ' + $(try { (Select-Xml -Path (Join-Path $Game 'Modules\BannerlordAgents\SubModule.xml') -XPath '//Version').Node.value } catch { '?' }))
 $free = [math]::Round((Get-PSDrive C).Free / 1GB, 1)
@@ -786,7 +790,7 @@ try {
         else {
             if (-not (Save-Exists $Start)) { throw "No save named '$Start': make it first (-MakePlayerless)." }
             if (@(Run-Saves) -notcontains $Start) { throw "run_save does not name '$Start' (it is: $(Get-Setting 'run_save'))." }
-            $armArgs = @('-Arm', $Arm); if ($RivalsOff) { $armArgs += '-RivalsOff' }
+            $armArgs = @('-Arm', $Arm, '-Tools', $Tools); if ($RivalsOff) { $armArgs += '-RivalsOff' }
             & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'arm.ps1') @armArgs | ForEach-Object { Say "  arm: $_" }
             Start-Agents
             Begin-Run $Start $true

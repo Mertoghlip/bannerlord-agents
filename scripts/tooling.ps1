@@ -1,19 +1,21 @@
 <#
 .SYNOPSIS
-  Switches between the frozen tools (playerless test runs) and the fixed tools (games I play), or says which set is in.
+  Switches between the frozen tools (the 200-day series') and the fixed tools (this repository's build), or says which set is in.
 
 .DESCRIPTION
   Since Dec 7, 2026 two sets of tools live side by side:
     frozen  module 0.28.1 and war room 0.23.5, kept as built in C:\BannerlordArchive\agents-tooling\frozen-0.28.1
-            (source: git tag frozen-0.28.1). Every playerless test run (arms C0, C1 and C2) uses it, so those runs stay
-            comparable with each other (docs/KNOWN-FAULTS.md, "The freeze").
-    fixed   this repository's build, with the faults in docs/KNOWN-FAULTS.md fixed. Games with a player (arms A and B) use it.
+            (source: git tag frozen-0.28.1). Every playerless test run (arms C0, C1 and C2) used it from Dec 7 to Dec 9, so the
+            200-day series stayed comparable (docs/KNOWN-FAULTS.md, "The freeze"); now only to repeat one of its runs.
+    fixed   this repository's build, with the faults in docs/KNOWN-FAULTS.md fixed. Games with a player (arms A and B) from Dec 6,
+            and every arm since the freeze was lifted on Dec 10.
   -Use copies that set's module into the game's Modules folder, names its war room in settings.txt (war_room, which the game
   starts at a load when a war room is missing), and writes the choice to tooling.txt in the records folder. scripts\agents.ps1
   reads tooling.txt to start the matching war rooms, dashboard and archive keeper.
   It refuses while the game is open. When the set changes it stops the running war rooms first and starts them again with the
   new set afterwards (unless -NoRestart).
-  arm.ps1 calls it (A and B: fixed; C0, C1 and C2: frozen), and autopilot.ps1 makes sure the frozen set is in before a run.
+  arm.ps1 calls it and autopilot.ps1 makes sure of the set before a run (both -Tools fixed by default since Dec 10, -Tools frozen
+  to repeat a series run; from Dec 7 to Dec 9 the C arms always took the frozen set).
   Never run scripts\setup-agent.ps1 on the kingdom's folder while the frozen set is in use: it would install the fixed
   set's instructions and order texts there.
 
@@ -42,14 +44,14 @@ $sets = @{
         warroom   = Join-Path $frozenDir 'warroom\WarRoom.exe'
         dashboard = Join-Path $frozenDir 'dashboard\Dashboard.exe'
         runs      = Join-Path $frozenDir 'runs\Runs.exe'
-        what      = 'the frozen tools (module 0.28.1, war room 0.23.5) for playerless test runs'
+        what      = 'the frozen tools (module 0.28.1, war room 0.23.5) of the 200-day series'
     }
     fixed  = @{
         module    = Join-Path $repo 'build\Modules\BannerlordAgents'
         warroom   = Join-Path $repo 'src\BannerlordAgents.WarRoom\bin\Release\net8.0-windows\WarRoom.exe'
         dashboard = Join-Path $repo 'src\BannerlordAgents.Dashboard\bin\Release\net8.0-windows\Dashboard.exe'
         runs      = Join-Path $repo 'src\BannerlordAgents.Runs\bin\Release\net8.0\Runs.exe'
-        what      = 'the fixed tools (this repository''s build) for games with a player'
+        what      = 'the fixed tools (this repository''s build)'
     }
 }
 

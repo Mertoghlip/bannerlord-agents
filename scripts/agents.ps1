@@ -11,7 +11,7 @@
   conversations, memory and records kept in archive\(run) (test)\ in the records folder, brought up to date while the game runs.
   The war room, the dashboard and the archive keeper lock their own program files while they run: stop them before building, start them after.
   Since Dec 7 it starts the set of tools that tooling.txt in the records folder names (scripts\tooling.ps1): the frozen set's programs
-  for the playerless test runs, this repository's builds (the fixed set) for games with a player.
+  (the 200-day series' tools) or this repository's builds (the fixed set: games with a player, and every arm since Dec 10).
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File scripts\agents.ps1 start
@@ -27,8 +27,8 @@ param(
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $utf8 = New-Object System.Text.UTF8Encoding $false
-# Dec 7: two sets of tools (scripts\tooling.ps1): the frozen set for playerless test runs, this repository's fixed build for
-# games with a player; tooling.txt in the records folder names the one in the game, and its programs are started here
+# Dec 7: two sets of tools (scripts\tooling.ps1): the frozen set (the 200-day series'), this repository's fixed build (games with a
+# player, and every arm since Dec 10); tooling.txt in the records folder names the one in the game, and its programs are started here
 $frozenDir = 'C:\BannerlordArchive\agents-tooling\frozen-0.28.1'
 $fixedSet = @{ warroom = Join-Path $repo 'src\BannerlordAgents.WarRoom\bin\Release\net8.0-windows\WarRoom.exe'
                dashboard = Join-Path $repo 'src\BannerlordAgents.Dashboard\bin\Release\net8.0-windows\Dashboard.exe'
@@ -79,7 +79,7 @@ function Start-Detached([string]$commandLine) {
 
 function Show-Status {
     $ours = @(Get-Ours)
-    Write-Host ("Tools in use: the $tooling set" + $(if ($tooling -eq 'frozen') { ' (playerless test runs)' } else { ' (games with a player)' }))
+    Write-Host ("Tools in use: the $tooling set" + $(if ($tooling -eq 'frozen') { ' (the 200-day series'' tools)' } else { ' (this repository''s build)' }))
     foreach ($p in $ours | Where-Object { $_.Name -eq 'WarRoom.exe' -and $_.ExecutablePath -ne $warroom }) { Write-Host "  pid $($p.ProcessId) runs the other set's war room: restart to switch it" -ForegroundColor Yellow }
     foreach ($folder in Get-AgentFolders) {
         $p = $ours | Where-Object { $_.Name -eq 'WarRoom.exe' -and $_.CommandLine -like "*--dir*$folder*" } | Select-Object -First 1

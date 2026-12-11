@@ -14,7 +14,9 @@
         -KingdomWatches), lieutenant off; you switched to a wanderer as in C1 and C2
   The rival realms are the Misty Mountain Orcs and Dol Guldur. Rhun and Gundabad get agents in the last test (docs/RUNS.md).
   (Dec 2026: their folders were made but never switched on.)
-  Since Dec 7 the arm also picks the set of tools (scripts\tooling.ps1): fixed for A and B, frozen for C0, C1 and C2.
+  The arm also puts in a set of tools (scripts\tooling.ps1): -Tools fixed, this repository's build (every arm since Dec 10, the
+  default), or -Tools frozen, the Dec 5 tools of the 200-day series (module 0.28.1, war room 0.23.5), to repeat one of its runs.
+  From Dec 7 to Dec 9 the C arms always took the frozen set and A and B the fixed one.
   -RivalsOff switches the rivals' agents fully off in B, C2 and C0 instead of shadow (Oct 23: they stay on
   so long as usage is fine).
   Each change is logged in %LOCALAPPDATA%\BannerlordAgents\runs\arms.log, and the run itself records every agent's mode.
@@ -26,6 +28,8 @@ param(
     [Parameter(Mandatory = $true)][ValidateSet('A', 'B', 'C1', 'C2', 'C0', 'show')][string]$Arm,
     [switch]$RivalsOff,
     [switch]$KingdomWatches,
+    # Dec 10: the set of tools (scripts\tooling.ps1): fixed (this repository's build, every arm since the freeze was lifted) or frozen (the series' Dec 5 tools)
+    [ValidateSet('fixed', 'frozen')][string]$Tools = 'fixed',
     [string]$Orcs = 'C:\Users\karab\Projects\orc-war-council',
     [string]$DolGuldur = 'C:\Users\karab\Projects\dolguldur-war-council',
     [string]$Lieutenant = 'C:\Users\karab\Projects\lieutenant',
@@ -55,10 +59,11 @@ if ($Arm -eq 'show') {
     exit 0
 }
 
-# Dec 7: the arm picks the tools (scripts\tooling.ps1): the playerless arms keep the frozen set (module 0.28.1, war room 0.23.5)
-# so their runs compare; the arms with a player get the fixed build. The war rooms are left stopped if the set changed: start
-# them after this (scripts\agents.ps1 start), since they read warroom.txt, which this changes below, only when they start.
-$toolSet = if ($Arm -in 'A', 'B') { 'fixed' } else { 'frozen' }
+# The arm puts in the tools (scripts\tooling.ps1). Dec 7 to Dec 9 the playerless arms kept the frozen set (module 0.28.1, war room
+# 0.23.5) so the 200-day series compared; since Dec 10 every arm takes the fixed build unless -Tools frozen. The war rooms are left
+# stopped if the set changed: start them after this (scripts\agents.ps1 start), since they read warroom.txt, which this changes
+# below, only when they start.
+$toolSet = $Tools
 & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'tooling.ps1') -Use $toolSet -NoRestart | ForEach-Object { "  tools: $_" }
 if ($LASTEXITCODE -ne 0) { Write-Host "Arm $Arm not set: the $toolSet tools could not be put in (see above)." -ForegroundColor Red; exit $LASTEXITCODE }
 
