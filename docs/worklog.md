@@ -77,3 +77,4 @@ The proposal budgets about 90 hours over nine weeks (see [PLAN.md](PLAN.md)). Ad
 | Dec 10 | | The freeze lifted: every agent on the fixed tools (module 0.29.2, war room 0.24.0), `-Tools fixed\|frozen` on the run scripts, the three realms' agents on the facts-only instructions; the facts-only agent rules the kingdom against the game's AI on them (run 20261210-1827-C2) | |
 | Dec 10 | | C2 run 20261210-1827-C2 paused at day 40; arm A set (facts-only Orcs and Dol Guldur, memory set aside) | |
 | Dec 10 | | Dashboard 0.10.3: "Plans only" in the agent's log | |
+| Dec 10 | | My realm's conquests come to my clan (TFAOMFixes `realm` setting); A game carried on at day 5 | |
