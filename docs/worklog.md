@@ -75,3 +75,4 @@ The proposal budgets about 90 hours over nine weeks (see [PLAN.md](PLAN.md)). Ad
 | Dec 8 | | Whether my kingdom's lords recruited under the same rule as the rivals' in the old controls (they did, about 92% of lord-days); the control reruns started and stopped | |
 | Dec 8 | | The repository brought up to the project's end: README, plan, test runs, and the reference docs checked against the code | |
 | Dec 10 | | The freeze lifted: every agent on the fixed tools (module 0.29.2, war room 0.24.0), `-Tools fixed\|frozen` on the run scripts, the three realms' agents on the facts-only instructions; the facts-only agent rules the kingdom against the game's AI on them (run 20261210-1827-C2) | |
+| Dec 10 | | C2 run 20261210-1827-C2 paused at day 40; arm A set (facts-only Orcs and Dol Guldur, memory set aside) | |
