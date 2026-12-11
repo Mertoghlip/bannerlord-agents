@@ -87,7 +87,10 @@
     </div>
     <div class="log-tools">
       <div class="filters" id="filters"></div>
-      <label class="only"><input type="checkbox" id="only-selected"> Only the selected</label>
+      <div class="log-switches">
+        <button type="button" id="plans-only" class="plans-toggle" aria-pressed="false" title="Only the plans the agent wrote, newest first, each in full; the lines new since its plan before are marked">Plans only</button>
+        <label class="only"><input type="checkbox" id="only-selected"> Only the selected</label>
+      </div>
     </div>
     <ol class="log-list" id="log-list"></ol>
   </aside>

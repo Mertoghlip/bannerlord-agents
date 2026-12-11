@@ -18,6 +18,7 @@ const S = {
   model: null, prev: null, animStart: 0,
   selected: null, way: null, asked: null, picking: false,
   log: [], logKey: null, kinds: new Set(['woke', 'answer', 'council', 'no_answer', 'carried', 'refused', 'checked', 'ended', 'report', 'asked']),
+  plansOnly: false, plans: [],
   hover: null, dpr: 1,
 };
 
@@ -854,6 +855,57 @@ function buildFilters() {
 }
 $('only-selected').onchange = renderLog;
 
+// Plans only (0.10.3, Dec 10): the log shows just the plans the agent wrote, each in full
+function setPlansOnly(on) {
+  S.plansOnly = on;
+  $('plans-only').setAttribute('aria-pressed', on ? 'true' : 'false');
+  document.querySelector('.log').classList.toggle('plans-mode', on);
+  renderLog();
+  refreshLog();
+}
+$('plans-only').onclick = () => setPlansOnly(!S.plansOnly);
+
+// one plan after another, oldest first, each line the plan before did not have marked; shown newest first
+function renderPlans() {
+  const list = $('log-list');
+  const runs = typeof runMode === 'function' && runMode();
+  const fix = (t) => (typeof fixText === 'function' ? fixText(t) : t);
+  const src = (runs ? S.log : S.plans).filter((e) => e.plan).slice().sort((a, b) => a.hours - b.hours);
+  const ids = selectedIds();
+  const names = ids ? [...ids].map(nameOf).filter((n) => n && !ids.has(n)) : [];
+  const only = $('only-selected').checked && ids;
+  const items = [];
+  let prev = null;
+  for (const e of src) {
+    if (S.frame && !S.live && e.hours > S.frame.hours + 0.5) continue;
+    const text = String(fix(e.plan)).replace(/\r/g, '').trim();
+    const before = prev === null ? null : new Set(prev.split('\n').map((l) => l.trim()).filter(Boolean));
+    let added = 0;
+    const body = text.split('\n').map((l) => {
+      const fresh = before && l.trim() && !before.has(l.trim());
+      if (fresh) added++;
+      const h = /^#{1,6}\s+(.*)$/.exec(l.trim());   // the plan page's own headings, without their marks
+      const shown = h ? '<span class="plan-h">' + esc(h[1]) + '</span>' : esc(l);
+      return fresh ? '<span class="plan-new">' + shown + '</span>' : shown;
+    }).join('\n');
+    items.push({ e, text, body, added, same: prev !== null && text === prev, first: prev === null });
+    prev = text;
+  }
+  const rows = [];
+  for (let i = items.length - 1; i >= 0; i--) {
+    const it = items[i], e = it.e;
+    const hit = names.some((n) => it.text.includes(n));
+    if (only && !hit) continue;
+    const note = it.first ? 'The first plan of this session.' : it.same ? 'The same plan, written again.'
+      : it.added + (it.added === 1 ? ' line' : ' lines') + ' new or changed since the plan before (marked).';
+    rows.push('<li class="plan-item' + (hit ? ' hit' : '') + '"><span class="log-time">' + (e.hours ? when(e.hours, true) : '') + (e.poke >= 0 ? '<br>#' + e.poke : '') + '</span>'
+      + '<span class="log-kind k-' + e.kind + '">' + (KIND_LABEL[e.kind] || e.kind) + '</span><div class="log-text"><div class="plan-note">' + esc(note) + '</div>'
+      + (it.same ? '' : '<div class="plan-full">' + it.body + '</div>') + '</div></li>');
+  }
+  list.innerHTML = rows.join('') || '<li><span></span><div class="log-text muted">' + (only && items.length ? 'No plan names the selected.' : 'No plan written yet' + (runs ? ' at this hour of the run.' : ' in this session.')) + '</div></li>';
+  $('log-count').textContent = items.length ? items.length + (items.length === 1 ? ' plan' : ' plans') : '';
+}
+
 function selectedIds() {
   const sel = S.selected;
   if (!sel) return null;
@@ -863,6 +915,7 @@ function selectedIds() {
 }
 
 function renderLog() {
+  if (S.plansOnly) { renderPlans(); return; }
   const list = $('log-list');
   const ids = selectedIds();
   const only = $('only-selected').checked && ids;
@@ -896,10 +949,10 @@ async function refreshLog() {
   const rf = S.frame && S.frame.realms ? S.frame.realms[S.realm] : null;
   const realm = rf && rf.agent ? S.realm : (S.status && S.status.current && S.status.current.agent) || S.realm;
   try {
-    const d = await getJSON('/api/log?campaign=' + encodeURIComponent(S.campaign) + '&load=' + encodeURIComponent(S.load || '') + '&realm=' + encodeURIComponent(realm || ''));
-    S.log = d.entries || [];
+    const d = await getJSON('/api/log?campaign=' + encodeURIComponent(S.campaign) + '&load=' + encodeURIComponent(S.load || '') + '&realm=' + encodeURIComponent(realm || '') + (S.plansOnly ? '&plans=1' : ''));
+    if (d.plans) S.plans = d.entries || []; else S.log = d.entries || [];
     const realmName = S.frame && S.frame.realms && S.frame.realms[realm] ? S.frame.realms[realm].name : realm;
-    $('log-title').textContent = 'Moves of ' + (realmName || 'the agent');
+    $('log-title').textContent = (S.plansOnly ? 'Plans of ' : 'Moves of ') + (realmName || 'the agent');
     renderLog();
   } catch (e) { /* the next look tries again */ }
 }
@@ -1052,7 +1105,7 @@ async function poll() {
       S.cal = cur.calendar || S.cal;
       if (!S.campaign) { S.campaign = cur.campaign; S.load = cur.load_id; }
       if (!S.frame && !S.live && HASH.get('hour')) { await loadMap(st.map && st.map.ready ? st.map.crc : null); await refreshHours(); await loadFrame(+HASH.get('hour')); }
-      if (S.live && (cur.campaign !== S.campaign || cur.load_id !== S.load)) { S.campaign = cur.campaign; S.load = cur.load_id; S.view.fitted = false; S.log = []; }
+      if (S.live && (cur.campaign !== S.campaign || cur.load_id !== S.load)) { S.campaign = cur.campaign; S.load = cur.load_id; S.view.fitted = false; S.log = []; S.plans = []; }
       fillSources(st);
       await loadMap(st.map && st.map.ready ? st.map.crc : null);
       if (!S.map && st.map) $('date').title = st.map.progress || '';
@@ -1077,6 +1130,7 @@ if (HASH.get('realm')) S.realm = HASH.get('realm');
 if (HASH.get('hour')) S.live = false;
 for (const l of (HASH.get('layers') || '').split(',').filter(Boolean)) { S.layers[l] = true; const cb = document.querySelector('[data-layer="' + l + '"]'); if (cb) cb.checked = true; }
 let pendingSelect = HASH.get('select');
+if (HASH.get('plans') === '1') { S.plansOnly = true; $('plans-only').setAttribute('aria-pressed', 'true'); document.querySelector('.log').classList.add('plans-mode'); }
 
 // the legend stays as you left it (this browser only)
 try { if (localStorage.getItem('warmap.legend') === 'closed') $('legend').open = false; } catch (e) { /* private window: it opens */ }

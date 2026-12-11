@@ -435,7 +435,7 @@ async function refreshRunLog() {
   try {
     const d = await getJSON('/api/runlog?id=' + encodeURIComponent(R.run.id) + '&realm=' + encodeURIComponent(realm || ''));
     S.log = d.entries || [];
-    $('log-title').textContent = 'Moves of ' + (realmName(realm) || 'the agent') + ' in the run';
+    $('log-title').textContent = (S.plansOnly ? 'Plans of ' : 'Moves of ') + (realmName(realm) || 'the agent') + ' in the run';
     renderLog();
   } catch (e) { /* asked again at the next change */ }
 }

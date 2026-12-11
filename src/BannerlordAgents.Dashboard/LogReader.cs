@@ -96,6 +96,10 @@ namespace BannerlordAgents.Dashboard
             }
         }
 
+        /// <summary>Every answer or council of the load that wrote a plan (its plan line, or its plan page as a files agent), oldest first (dashboard 0.10.3).</summary>
+        public List<LogEntry> Plans(string campaign, LoadInfo load, string realm) =>
+            Read(campaign, load, realm, int.MaxValue).Where(e => !string.IsNullOrWhiteSpace(e.Plan)).ToList();
+
         private static int Rank(string kind) => kind == "woke" ? 0 : kind == "asked" ? 1 : kind == "answer" || kind == "council" || kind == "no_answer" ? 2 : 3;
 
         /// <summary>A file's lines from where this load began to where the next began, read on from where they were left.</summary>

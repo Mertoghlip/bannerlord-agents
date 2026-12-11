@@ -81,7 +81,7 @@ namespace BannerlordAgents.Dashboard
                     case "/api/atlas": AtlasJson(res, q.QueryString["crc"]); return;
                     case "/api/route": Route(res, q); return;
                     case "/api/way": Way(res, q); return;
-                    case "/api/log": LogJson(res, q.QueryString["campaign"], q.QueryString["load"], q.QueryString["realm"]); return;
+                    case "/api/log": LogJson(res, q.QueryString["campaign"], q.QueryString["load"], q.QueryString["realm"], q.QueryString["plans"] == "1"); return;
                     case "/api/checks": Json(res, _checks.Summary()); return;
                     case "/api/runs": Json(res, RunsJson()); return;
                     case "/api/run": RunJson(res, q.QueryString["id"]); return;
@@ -245,15 +245,16 @@ namespace BannerlordAgents.Dashboard
             };
         }
 
-        private void LogJson(HttpListenerResponse res, string campaign, string load, string realm)
+        /// <summary>The agent's log of a load; with plans (dashboard 0.10.3, Dec 10), only its answers that wrote a plan, all of them, not the newest 500 lines.</summary>
+        private void LogJson(HttpListenerResponse res, string campaign, string load, string realm, bool plans)
         {
             JsonObject cur = _store.Current();
             campaign ??= (string)cur?["campaign"];
             load ??= (string)cur?["load_id"];
             LoadInfo li = campaign == null ? null : _store.Load(campaign, load);
             realm ??= li?.Realm ?? (string)cur?["agent"];
-            List<LogEntry> entries = campaign == null ? new List<LogEntry>() : _log.Read(campaign, li, realm);
-            Json(res, new { campaign, load, realm, entries });
+            List<LogEntry> entries = campaign == null ? new List<LogEntry>() : plans ? _log.Plans(campaign, li, realm) : _log.Read(campaign, li, realm);
+            Json(res, new { campaign, load, realm, plans, entries });
         }
 
         // ---------- recordings: whole runs played back (since 0.10) ----------

@@ -132,6 +132,8 @@ namespace BannerlordAgents.Dashboard
             System.IO.File.AppendAllText(orders, "ied\",\"reason\":\"Yazneg rest\",\"hours\":92}\n");
             got = reader.Read("camp", l2, "orcs");
             Check(got.Count == 5 && got[4].Kind == "carried", "a line finished later is read on the next look (" + got.Count + ")");
+            List<LogEntry> plans = reader.Plans("camp", l2, "orcs");
+            Check(plans.Count == 1 && plans[0].Kind == "answer" && plans[0].Plan == "Send no relief.", "plans only: just the answers that wrote a plan (" + plans.Count + ")");
             LoadInfo l1 = store.Load("camp", "L1");
             Check(l1.Ends.TryGetValue("pokes_orcs.jsonl", out long e1) && e1 == p0, "a load's lines end where the next load's begin");
             // a files agent's council (war room 0.20): no orders and no plan line, its plan a page it wrote

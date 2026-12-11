@@ -2,7 +2,7 @@
 
 Version 0.7 (Oct 16). The aim is to make watching and diagnosing the agents much easier: a dashboard with a live map of the game. I want to be able to see exactly what each agent sees, have everything it sees depicted by icons with a legend, switch between agents, and have a log on the side depicting the moves of the agent I am following. When I click on a given icon on the map, I should be able to see where it is moving.
 
-**As of Dec 2026:** dashboard 0.10.2. It follows each agent's realm and the player's own (since 0.8 there is more than one agent), and since 0.10 (Nov 20) it plays whole test runs back ("Recordings", below).
+**As of Dec 2026:** dashboard 0.10.3. It follows each agent's realm and the player's own (since 0.8 there is more than one agent), and since 0.10 (Nov 20) it plays whole test runs back ("Recordings", below).
 
 ## Starting it
 
@@ -55,6 +55,7 @@ It opens http://localhost:7329/ in the browser. The page is served on this lapto
   - **Asked the way:** each question to the tool.
 
   Names are links: clicking one selects that lord or place on the map. The kinds can be filtered, and "Only the selected" keeps the lines naming what is selected. Those lines are highlighted anyway.
+  "Plans only" (0.10.3, Dec 10) shows instead every plan the agent wrote in this load (its plan line, or a files agent's plan page), newest first, each in full with its own headings, the in-game hour and the wake or council it came with. Each says how many of its lines the plan before it did not have, and marks them; a plan written again unchanged shows as one line. "Only the selected" then keeps the plans naming the selected lord or place. In a recording it shows the run's plans up to the hour shown. The link `#plans=1` opens the page on it; the reading is `/api/log?...&plans=1` (all of the load's plans, not the newest 500 lines).
 - **Rewind.**
   - The slider runs over every hour of this load; play steps through them, at the speed chosen.
   - The source list picks the live session, an earlier load of the campaign (the newest `keep_loads`, 12, plus every load of a test run), or a whole test run (below).
