@@ -783,6 +783,8 @@ namespace BannerlordAgents.WarRoom
                 PastMem = _talk.PastTool ? _mem.Dir : null, PastIds = _talk.Past,
                 // war room 0.22.0: the realm's measured enemy edge (item 9) and the usual order delay (item 4)
                 EdgeFile = EdgeFile(), LagHours = UsualLag,
+                // war room 0.25.1: the map question, offered with the way-finding ones (0.25.0 set it only on Room.Routes' tool, which a conversation's calls do not use)
+                MapsOn = _c.MapTool && _talk.Routes,
                 // a files agent's questions on its files (war room 0.20), offered from its conversation's start
                 Shelf = _c.Files ? _shelf ??= new Shelf(_c.ChannelDir) { NoHumanPlayer = !_c.HumanPlayer, NoChancesPage = !_c.ChancesPage } : null, ShelfRefresh = _c.Files ? FilesRefresh : null, HistoryMem = _c.Files ? _mem.Dir : null
             };
