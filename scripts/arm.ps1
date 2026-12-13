@@ -30,6 +30,10 @@ param(
     [switch]$KingdomWatches,
     # Dec 10: the set of tools (scripts\tooling.ps1): fixed (this repository's build, every arm since the freeze was lifted) or frozen (the series' Dec 5 tools)
     [ValidateSet('fixed', 'frozen')][string]$Tools = 'fixed',
+    # Dec 13 (war room 0.25.0, docs/MAPS.md): the maps for every realm agent: on (the pictures: maps_pages, map_tool and decision_maps), off, or keep as they are
+    [ValidateSet('on', 'off', 'keep')][string]$Maps = 'keep',
+    # Dec 13: the danger page in words (danger_page), apart from the pictures: on, off, or keep
+    [ValidateSet('on', 'off', 'keep')][string]$DangerPage = 'keep',
     [string]$Orcs = 'C:\Users\karab\Projects\orc-war-council',
     [string]$DolGuldur = 'C:\Users\karab\Projects\dolguldur-war-council',
     [string]$Lieutenant = 'C:\Users\karab\Projects\lieutenant',
@@ -89,6 +93,28 @@ function Set-HumanPlayer([string]$folder, [bool]$plays) {
 $humanPlays = $Arm -in 'A', 'B'
 foreach ($k in 'Misty Mountain Orcs', 'Dol Guldur', 'the kingdom''s agent') { Set-HumanPlayer $folders[$k] $humanPlays }
 
+# Dec 13 (war room 0.25.0, docs/MAPS.md): the maps and the danger page, set in each realm agent's warroom.txt (the war rooms read it when they start)
+function Set-WarRoomKey([string]$folder, [string]$key, [string]$value) {
+    $f = Join-Path $folder 'warroom.txt'
+    if (-not (Test-Path $f)) { return }
+    $text = [System.IO.File]::ReadAllText($f, $utf8)
+    if ($text -match "(?m)^\s*$key\s*=") { $new = [regex]::Replace($text, "(?m)^(\s*$key\s*=\s*)\S+", '${1}' + $value) }
+    else { $new = $text.TrimEnd() + "`r`n$key = $value`r`n" }
+    if ($new -ne $text) { [System.IO.File]::WriteAllText($f, $new, $utf8) }
+}
+function Get-WarRoomKey([string]$folder, [string]$key) {
+    $f = Join-Path $folder 'warroom.txt'
+    if (-not (Test-Path $f)) { return 'off' }
+    foreach ($l in [System.IO.File]::ReadAllLines($f, $utf8)) { if ($l -match "^\s*$key\s*=\s*(\S+)") { return $Matches[1] } }
+    return 'off'
+}
+foreach ($k in 'Misty Mountain Orcs', 'Dol Guldur', 'the kingdom''s agent') {
+    if ($Maps -ne 'keep') { foreach ($key in 'maps_pages', 'map_tool', 'decision_maps') { Set-WarRoomKey $folders[$k] $key $Maps }; Set-WarRoomKey $folders[$k] 'maps_placebo' 'off' }
+    if ($DangerPage -ne 'keep') { Set-WarRoomKey $folders[$k] 'danger_page' $DangerPage }
+}
+$mapsNow = Get-WarRoomKey $folders['the kingdom''s agent'] 'maps_pages'
+$dangerNow = Get-WarRoomKey $folders['the kingdom''s agent'] 'danger_page'
+
 $log = Join-Path $env:LOCALAPPDATA 'BannerlordAgents\runs\arms.log'
 New-Item -ItemType Directory -Force (Split-Path $log) | Out-Null
 $lines = @()
@@ -97,9 +123,10 @@ foreach ($k in $modes.Keys) {
     Set-Mode $folders[$k] $modes[$k]
     $lines += ("{0}: {1} -> {2}" -f $k, $was, $modes[$k])
 }
-[System.IO.File]::AppendAllText($log, (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + "  arm $Arm" + $(if ($RivalsOff) { ' (rivals off)' } else { '' }) + ": " + ($lines -join '; ') + "`r`n", $utf8)
+[System.IO.File]::AppendAllText($log, (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + "  arm $Arm" + $(if ($RivalsOff) { ' (rivals off)' } else { '' }) + ": " + ($lines -join '; ') + "; maps $mapsNow, danger page $dangerNow`r`n", $utf8)
 Write-Host "Arm $Arm set:" -ForegroundColor Green
 $lines | ForEach-Object { "  $_" }
+"  maps (pictures): $mapsNow; danger page: $dangerNow"
 "  the realms' agents: " + $(if ($humanPlays) { 'a human player in the game' } else { 'no human player in the game (human_player = none)' })
 Write-Host ''
 Write-Host 'In the game:' -ForegroundColor Cyan

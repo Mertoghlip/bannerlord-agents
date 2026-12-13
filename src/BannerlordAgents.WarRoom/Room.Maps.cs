@@ -1,0 +1,127 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.Json.Nodes;
+using BannerlordAgents.Routes;
+
+namespace BannerlordAgents.WarRoom
+{
+    /// <summary>
+    /// War room 0.25.0 (Dec 13, docs/MAPS.md): the maps in the room. The shelf's maps and danger page after each build (options 1 and 4), the map of a siege, a relief
+    /// or an army's gathering shown before the answer's orders go out (option 3), and the instructions' "## Maps", which says only what this call has: never a tool
+    /// or a picture it does not.
+    /// </summary>
+    internal sealed partial class Room
+    {
+        private MapShelf _mapShelf;
+
+        /// <summary>The orders that get their map before they go out (option 3): each names a holding in "at".</summary>
+        private static readonly HashSet<string> DecisionVerbs = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "besiege", "relieve", "gather", "siege_ambush" };
+
+        /// <summary>After a build of the shelf: its maps and danger page, from the same view (options 1 and 4).</summary>
+        private void ShelfMaps(JsonObject view)
+        {
+            if (view == null || _shelf == null || (!_c.MapsPages && !_c.DangerPage)) return;
+            try
+            {
+                _mapShelf ??= new MapShelf();
+                string said = _mapShelf.Write(_shelf.Dir, view.ToJsonString(), _c, RouteTool.DefaultRoot(), Say, _shelf);
+                if (said != null) Say(said);
+                string danger = Path.Combine(_shelf.Dir, MapShelf.DangerFile);
+                if (_c.DangerPage && File.Exists(danger)) _shelf.Pages["danger"] = File.ReadAllText(danger);
+                MarkShelfIndex();
+            }
+            catch (Exception e) { Say("The maps could not be drawn: " + e.GetType().Name + ": " + e.Message); }
+        }
+
+        /// <summary>The shelf's own contents page names the maps and the danger page (added again whenever the shelf writes its page afresh).</summary>
+        private void MarkShelfIndex()
+        {
+            string shelfMd = Path.Combine(_shelf.Dir, "shelf.md");
+            if (!File.Exists(shelfMd)) return;
+            string text = File.ReadAllText(shelfMd);
+            const string mark = "MAPS AND DANGER";
+            if (text.Contains(mark)) return;
+            var sb = new StringBuilder(text.TrimEnd()).AppendLine().AppendLine().AppendLine(mark);
+            if (_c.MapsPages) sb.AppendLine("- maps\\maps.md: the maps of your realm and its fronts (pictures, drawn at every wake; open one with the Read tool).");
+            if (_c.DangerPage) sb.AppendLine("- danger.md: the danger round your lords and armies, in words.");
+            File.WriteAllText(shelfMd, sb.ToString(), new UTF8Encoding(false));
+        }
+
+        /// <summary>
+        /// Option 3: an answer that besieges, relieves or gathers an army at a holding gets the map of each such order (two at most) before its orders go out, and the agent
+        /// answers again: the same orders or changed ones. Its second answer's orders go out, with whatever else the first held that the second left out.
+        /// </summary>
+        private JsonObject DecisionCheck(JsonObject answer, int number, PokeMeta meta, string kind, CallResult r)
+        {
+            if (!_c.DecisionMaps || answer?["orders"] is not JsonArray orders) return answer;
+            var picks = orders.OfType<JsonObject>().Where(o => DecisionVerbs.Contains((string)o["do"] ?? "") && o["at"] is JsonValue).Take(2).ToList();
+            if (picks.Count == 0) return answer;
+            var images = new List<byte[]>();
+            var words = new StringBuilder();
+            try
+            {
+                string root = RouteTool.DefaultRoot();
+                PokeMeta m = meta ?? ReadMeta(-1);
+                JsonObject view = ViewFor(m?.Campaign ?? _mem.Campaign, m?.Realm ?? "", m?.LoadId ?? _mem.LoadId, m?.Hours ?? double.NaN, out _) ?? _lastView;
+                MapFacts f = view == null ? null : MapShelf.Facts(view, root, Say);
+                if (f == null) return answer;
+                GameCalendar cal;
+                try { cal = GameCalendar.From(JsonNode.Parse(ReadShared(Path.Combine(root, "live", "current.json")) ?? "{}")?["calendar"]); } catch (Exception) { cal = new GameCalendar(); }
+                foreach (JsonObject o in picks)
+                {
+                    string lordId = (string)o["lord"], at = (string)o["at"], verb = ((string)o["do"] ?? "").ToLowerInvariant();
+                    MapParty lord = f.View.Own.FirstOrDefault(p => p.Lord == lordId || p.Id == lordId);
+                    MapPlace target = f.View.Places.FirstOrDefault(p => p.Id == at);
+                    if (lord == null || target == null) continue;
+                    MapDecision d = null;
+                    RouteTool.WithFinder(root, f.View.Map, finder => d = MapDecision.Work(f, finder, lord, target, verb, h => cal.When(h)));
+                    if (d == null) continue;
+                    MapMaker.Drawn drawn = MapMaker.Decision(f, d);
+                    images.Add(drawn.Png);
+                    words.AppendLine("MAP " + images.Count + ": " + drawn.Title).AppendLine(drawn.Words.TrimEnd()).AppendLine();
+                }
+            }
+            catch (Exception e) { Say("The decision map could not be drawn: " + e.GetType().Name + ": " + e.Message); return answer; }
+            if (images.Count == 0) return answer;
+            string prompt = "BEFORE YOUR ORDERS GO OUT (none of them has gone yet)\n\n" + words.ToString().TrimEnd()
+                            + "\n\nThe map" + (images.Count > 1 ? "s" : "") + " above show" + (images.Count > 1 ? "" : "s") + " this from what your realm sees. Reply again with ONLY the JSON object of your answer: "
+                            + "the same orders if they stand, or changed ones. Its orders are the ones that go out.";
+            CallResult r2 = Converse(prompt, kind + "-decision", number, _c.ContinuousTimeoutSeconds, meta, out _, out _, images);
+            r.Add(r2);
+            JsonObject again = null;
+            string problem = r2.Ok ? Extract(r2.Text, number, out again) : r2.Error;
+            if (again == null)
+            {
+                Say("Decision maps (" + images.Count + "): the second answer could not be read (" + problem + "); the first answer's orders go out.");
+                return answer;
+            }
+            // the second answer's orders; whatever else the first held that the second left out (its pages, watches, review hour) stays
+            foreach (KeyValuePair<string, JsonNode> kv in answer.ToList())
+                if (!again.ContainsKey(kv.Key)) again[kv.Key] = kv.Value?.DeepClone();
+            string Sig(JsonObject a) => string.Join("|", (a["orders"] as JsonArray ?? new JsonArray()).OfType<JsonObject>().Select(o => (string)o["lord"] + " " + (string)o["do"] + " " + (string)o["at"]));
+            bool same = Sig(again) == Sig(answer);
+            Say("Decision maps (" + images.Count + "): " + (same ? "the orders stand as they were." : "the orders changed: " + Sig(answer) + "  ->  " + Sig(again)));
+            Log(new { at = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"), kind = "decision_maps", number, maps = images.Count, same, before = Sig(answer), after = Sig(again) });
+            return again;
+        }
+
+        /// <summary>The instructions' "## Maps" for this call's settings: what it has, how to read it; nothing it has not. Null when no map is on.</summary>
+        internal string MapsSection(bool routes)
+        {
+            bool tool = _c.MapTool && routes;
+            if (!_c.MapsPages && !_c.DangerPage && !tool && !_c.DecisionMaps) return null;
+            var sb = new StringBuilder("## Maps\n\n");
+            if (_c.MapsPages) sb.AppendLine("Your files hold maps of your realm, drawn afresh at every wake from what your realm sees: files\\maps\\maps.md lists them (realm.png, the whole realm; front-1.png and on, one for each front). Open a picture with the Read tool to see it.\n");
+            if (_c.DangerPage) sb.AppendLine("files\\danger.md gives the danger round your lords and armies in words: the enemy lords that could reach each within one and two days, and your help that could be there within a day.\n");
+            if (tool) sb.AppendLine("show_map draws a map for you on asking: around one of your lords or armies, an enemy your realm knows, a holding, or the whole realm, at the size you ask, with the layers you ask for; or the way one of your lords would take to a holding, with every enemy lord your realm knows that could be there within 2, 4 and 8 days. The picture comes with its exact numbers in words.\n");
+            if (_c.DecisionMaps) sb.AppendLine("When an answer of yours besieges, relieves or gathers an army at a holding, you are shown the map of that order before any of the answer's orders go out: the lord's way there, and every enemy lord your realm knows that could be there within 2, 4 and 8 days. You then answer again, with the same orders or changed ones, and those go out.\n");
+            sb.AppendLine("How to read a map: light ground is walkable; dark is mountain or cliff, with no way through; blue is river or lake, crossed only at bridges and fords. Brown lines are the walkable ways between towns and castles; a black ✕ marks the narrowest place on a way, with its width in map units; bridges and fords have their own marks; each carries its spot name (pX_Y), as the way answers use. "
+                          + "The numbers along the edges are the map's own coordinates. Yours are blue; enemy lords are triangles, hollow when last seen rather than in sight; the numbers are men. "
+                          + "Hours on the maps are near enough, by the walkable ground at each one's own pace with day and night averaged; the way answers give the exact hours.");
+            return sb.ToString();
+        }
+    }
+}

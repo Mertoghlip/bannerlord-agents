@@ -104,6 +104,7 @@ namespace BannerlordAgents.WarRoom
                 Say("The realm's files could not be built: " + e.Message);
             }
             _lastShelfMs = _shelf.LastBuildMs;
+            ShelfMaps(view);   // 0.25.0: the maps and the danger page, from the same view (docs/MAPS.md)
             _lastWriteNotes.Clear();
             if (_shelf.LastBuildMs > 3000) Say("The realm's files took " + (_shelf.LastBuildMs / 1000).ToString("0.0", CultureInfo.InvariantCulture) + " s to build.");
             return _shelf;

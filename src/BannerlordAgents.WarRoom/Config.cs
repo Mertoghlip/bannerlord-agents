@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text;
 
 namespace BannerlordAgents.WarRoom
@@ -118,6 +118,14 @@ namespace BannerlordAgents.WarRoom
         /// picks out as easy prey), so an agent on facts-only instructions finds its targets itself.
         /// </summary>
         public bool ChancesPage = true;
+        /// <summary>
+        /// War room 0.25.0 (Dec 13, docs/MAPS.md): the maps. maps_pages: a files agent's shelf holds pictures of its realm and its fronts (maps\), drawn at every build;
+        /// map_tool: the "show me the map" question; decision_maps: an answer that besieges, gathers an army or relieves gets the map of that decision before its
+        /// orders go out, and may change them; danger_page: the shelf's "danger" page, the same danger facts in words. All off unless set (the test arms switch them).
+        /// maps_placebo (the test's check that the agent looks): blank (the ground only, no marks) or stale (the marks of the realm's view a day older), else off.
+        /// </summary>
+        public bool MapsPages, MapTool, DecisionMaps, DangerPage;
+        public string MapsPlacebo = "off";
         /// <summary>War room 0.20.7 (Nov 25): every lord must hold an order of the agent's (Room.Lords.cs): its reviews list the lords with none and ask until each has one; the war room gives any left its standing order.</summary>
         public bool EveryLordOrdered = true;
         /// <summary>War room 0.20.7 (Nov 25): a strategy review sits at least this often, in in-game hours, whatever review_in says (0: only when the agent sets one).</summary>
@@ -195,6 +203,11 @@ namespace BannerlordAgents.WarRoom
                     case "context": if (v == "report" || v == "files") c.Context = v; break;
                     case "human_player": c.HumanPlayer = !(v == "none" || v == "off" || v == "no" || v == "false"); break;
                     case "chances_page": c.ChancesPage = !(v == "none" || v == "off" || v == "no" || v == "false"); break;
+                    case "maps_pages": c.MapsPages = v == "on" || v == "true" || v == "yes"; break;
+                    case "map_tool": c.MapTool = v == "on" || v == "true" || v == "yes"; break;
+                    case "decision_maps": c.DecisionMaps = v == "on" || v == "true" || v == "yes"; break;
+                    case "danger_page": c.DangerPage = v == "on" || v == "true" || v == "yes"; break;
+                    case "maps_placebo": c.MapsPlacebo = v == "blank" || v == "stale" ? v : "off"; break;
                     case "every_lord_ordered": c.EveryLordOrdered = !(v == "none" || v == "off" || v == "no" || v == "false"); break;
                     case "review_every_hours": if (double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out double reh) && reh >= 0) c.ReviewEveryHours = reh; break;
                     case "story_every": if (int.TryParse(v, out int se) && se > 0) c.StoryEvery = se; break;

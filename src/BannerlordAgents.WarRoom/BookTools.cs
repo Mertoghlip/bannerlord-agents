@@ -52,6 +52,7 @@ namespace BannerlordAgents.WarRoom
             {
                 yield return ToolName; yield return OddsName; yield return RoadsName; yield return ChaseName; yield return EngageName; yield return MusterName;
                 if (!NoCheck) yield return CheckName;
+                if (MapsOn) yield return MapName;
             }
             if (BookPath != null) { yield return LookName; if (Shelf == null) yield return ListName; yield return ChronicleName; }
             if (PastMem != null) yield return PastTalk.ToolName;
@@ -65,6 +66,7 @@ namespace BannerlordAgents.WarRoom
             {
                 list.Add(Definition()); list.Add(OddsDefinition()); list.Add(RoadsDefinition()); list.Add(ChaseDefinition()); list.Add(EngageDefinition()); list.Add(MusterDefinition());
                 if (!NoCheck) list.Add(CheckDefinition());
+                if (MapsOn) list.Add(MapDefinition());
             }
             if (BookPath != null) { bool fresh = Refresh != null; list.Add(LookDefinition(fresh)); if (Shelf == null) list.Add(ListDefinition(fresh)); list.Add(ChronicleDefinition(fresh)); }
             if (PastMem != null) list.Add(PastTalk.Definition());

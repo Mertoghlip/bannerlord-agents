@@ -164,6 +164,7 @@ namespace BannerlordAgents.WarRoom
                         string fresh = Refresh();
                         if (fresh != null) { BookPath = fresh; _bookRead = false; }
                     }
+                    if (name == MapName && MapsOn && !BookOnly) { result = MapAnswer(args); break; }   // 0.25.0: a picture and its words
                     string text = name == ToolName ? Ask(args) : name == OddsName ? Safe(() => Odds(args)) : name == RoadsName ? Safe(() => RoadsIn(args))
                                   : name == ChaseName ? Safe(() => Chase(args)) : name == EngageName ? Safe(() => Engagement(args)) : name == MusterName ? Safe(() => Muster(args))
                                   : name == CheckName && !NoCheck ? Safe(() => CheckTool(args))

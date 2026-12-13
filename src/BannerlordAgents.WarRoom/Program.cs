@@ -68,6 +68,8 @@ namespace BannerlordAgents.WarRoom
             Console.OutputEncoding = Encoding.UTF8;
             Native.Self();
             string mode = args.Length > 0 && !args[0].StartsWith("--") ? args[0].ToLowerInvariant() : "run";
+            if (mode == "maps") return MapShelf.Command(args);
+            if (mode == "mapcheck") return MapCheckHost.Run(Arg(args, "--model") ?? "claude-haiku-5-5");   // 0.25.0: a real short call proving the pictures reach the model   // 0.25.0: the maps of a view or a kept frame, drawn once into a scratch folder
             if (mode == "selftest") return SelfTest.Run();   // its own scratch folder: the live agent folder is never read or written
             // war room 0.19.2: what a conversation that knows one instructions file would be told against another (both system-*.md files of a log folder)
             if (mode == "changes" && args.Length >= 3) { Console.WriteLine(Room.InstructionsDiff(File.ReadAllText(args[1]), File.ReadAllText(args[2]), out int n) ?? "(nothing changed)"); Console.WriteLine("(" + n + " lines)"); return 0; }

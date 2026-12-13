@@ -30,7 +30,10 @@ param(
     # Nov 30: with -Resume, the run's own save to carry it on from (default TEST AUTO <arm>), e.g. a kept one
     [string]$ResumeFrom = '',
     # Dec 10: the set of tools for every run of the chain (scripts\tooling.ps1): fixed (the default since the freeze was lifted) or frozen
-    [ValidateSet('fixed', 'frozen')][string]$Tools = 'fixed'
+    [ValidateSet('fixed', 'frozen')][string]$Tools = 'fixed',
+    # Dec 13 (war room 0.25.0, docs/MAPS.md): the maps for every run of the chain (arm.ps1 -Maps): on, off, or keep as they are
+    [ValidateSet('on', 'off', 'keep')][string]$Maps = 'keep',
+    [ValidateSet('on', 'off', 'keep')][string]$DangerPage = 'keep'
 )
 $ErrorActionPreference = 'Stop'
 $utf8 = New-Object System.Text.UTF8Encoding $false
@@ -98,7 +101,7 @@ try {
         if (Test-Path $StopFile) { Say 'stop.txt found before the next run: the chain stops.'; Remove-Item $StopFile -Force; $code = 4; break }
         Set-Setting 'map_speed' $(if ($arm -eq 'C0') { $ControlMapSpeed } else { $speed0 })
         $rivalsOff = $arm -in 'C2', 'C0'
-        $armArgs = @('-Arm', $arm, '-Tools', $Tools); if ($rivalsOff) { $armArgs += '-RivalsOff' }
+        $armArgs = @('-Arm', $arm, '-Tools', $Tools, '-Maps', $Maps, '-DangerPage', $DangerPage); if ($rivalsOff) { $armArgs += '-RivalsOff' }
         Say "=== $arm : map_speed $(Get-Setting 'map_speed'), run_days $(Get-Setting 'run_days')"
         & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $here 'arm.ps1') @armArgs | ForEach-Object { Say "  arm: $_" }
         Wait-WarRoomsQuiet

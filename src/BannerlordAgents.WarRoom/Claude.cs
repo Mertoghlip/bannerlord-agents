@@ -148,7 +148,7 @@ namespace BannerlordAgents.WarRoom
 
         public static CallResult Run(string exe, string systemFile, string prompt, string model, string effort, string cwd, bool read, int timeoutSeconds, int thinkingCap = 0,
                                      string sessionId = null, bool resume = false, CancellationToken cancel = default, IToolHost tools = null, IDictionary<string, string> env = null,
-                                     int stallSeconds = 0, string forkAt = null, string forkTo = null)
+                                     int stallSeconds = 0, string forkAt = null, string forkTo = null, IList<byte[]> images = null)
         {
             if (Fake != null) return Fake(prompt, sessionId) ?? new CallResult { Error = "no answer" };
             var r = new CallResult();
@@ -284,7 +284,17 @@ namespace BannerlordAgents.WarRoom
                     // tools' own handshake is never stuck behind it. Standard input stays open for the tools' answers.
                     Send(JsonSerializer.Serialize(new { type = "control_request", request_id = "warroom-init", request = new { subtype = "initialize", sdkMcpServers = new[] { tools.Server } } }));
                     if (!handshake.Wait(TimeSpan.FromSeconds(30), cancel) && !got.IsSet) r.HandshakeLate = true;
-                    Send(JsonSerializer.Serialize(new { type = "user", message = new { role = "user", content = prompt } }));
+                    if (images == null || images.Count == 0) Send(JsonSerializer.Serialize(new { type = "user", message = new { role = "user", content = prompt } }));
+                    else
+                    {
+                        // war room 0.25.0 (docs/MAPS.md): pictures before the words, as Anthropic advises; PNG, base64, in the message's content blocks
+                        var content = new System.Text.Json.Nodes.JsonArray();
+                        foreach (byte[] png in images)
+                            content.Add(new System.Text.Json.Nodes.JsonObject { ["type"] = "image", ["source"] = new System.Text.Json.Nodes.JsonObject { ["type"] = "base64", ["media_type"] = "image/png", ["data"] = Convert.ToBase64String(png) } });
+                        content.Add(new System.Text.Json.Nodes.JsonObject { ["type"] = "text", ["text"] = prompt });
+                        var msg = new System.Text.Json.Nodes.JsonObject { ["type"] = "user", ["message"] = new System.Text.Json.Nodes.JsonObject { ["role"] = "user", ["content"] = content } };
+                        Send(msg.ToJsonString());
+                    }
                 }
                 // the answer ends the call, not the program's exit: Claude Code sometimes lingers after answering
                 string stopped = null;

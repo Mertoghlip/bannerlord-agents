@@ -468,6 +468,7 @@ namespace BannerlordAgents.WarRoom
                 problem = r2.Ok ? Extract(r2.Text, number, out answer) : r2.Error;
                 r.Add(r2);
             }
+            if (answer != null) answer = DecisionCheck(answer, number, meta, "wake", r);   // 0.25.0, option 3 (docs/MAPS.md)
             string changed = "";
             int orders = answer?["orders"] is JsonArray arr ? arr.Count : 0;
             _lastAnswered = Math.Max(_lastAnswered, number);
@@ -599,7 +600,7 @@ namespace BannerlordAgents.WarRoom
         /// One call in the conversation: begun under a new session (the first) or resumed, with the system prompt and tools it began with, its one effort and thinking cap,
         /// the one-hour cache and Claude Code's compaction off. A call that stalls or runs away is asked once more. The conversation's size is kept after each.
         /// </summary>
-        private CallResult Converse(string prompt, string kind, int number, int timeout, PokeMeta meta, out string folder, out bool retriedStall)
+        private CallResult Converse(string prompt, string kind, int number, int timeout, PokeMeta meta, out string folder, out bool retriedStall, IList<byte[]> images = null)
         {
             retriedStall = false;
             bool fresh = !_talk.Started;
@@ -640,7 +641,7 @@ namespace BannerlordAgents.WarRoom
             if (!fresh) KeptTalk.Ensure(_mem.Dir, fork ? _talk.ForkFrom : _talk.SessionId, _c.ChannelDir, Say);   // 0.18.10: put back if Claude Code deleted it
             CallResult Call() => Guarded(kind, () => Claude.Run(_claude, _talk.SystemFile, prompt, _c.ContinuousModel, _c.ContinuousEffort, _c.ChannelDir, _c.Files, timeout, _c.ContinuousThinkingCap,
                                       fork ? _talk.ForkFrom : _talk.SessionId, !fresh, tools: tools, env: ContinuousEnv, stallSeconds: kind.StartsWith("handover", StringComparison.Ordinal) ? Claude.HandoverStallSeconds : 0,
-                                      forkAt: fork ? _talk.ForkAt : null, forkTo: fork ? _talk.SessionId : null));
+                                      forkAt: fork ? _talk.ForkAt : null, forkTo: fork ? _talk.SessionId : null, images: images));
             CallResult r = Call();
             if (r.HandshakeLate) Say(kind + " #" + number + ": Claude Code took over 30 s to answer the tools' handshake; the message went anyway.");
             // a call that stalls or runs away is asked once more (0.18); Dec 7 (KNOWN-FAULTS 20): one that died without an answer, or that Claude Code ended in an error, is asked again
@@ -1459,6 +1460,7 @@ namespace BannerlordAgents.WarRoom
                 problem = r2.Ok ? Extract(r2.Text, number, out answer) : r2.Error;
                 r.Add(r2);
             }
+            if (answer != null) answer = DecisionCheck(answer, number, meta, "review", r);   // 0.25.0, option 3 (docs/MAPS.md)
             string changed = "";
             if (answer != null)
             {

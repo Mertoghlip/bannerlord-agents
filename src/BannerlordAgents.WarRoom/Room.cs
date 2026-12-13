@@ -1218,6 +1218,7 @@ namespace BannerlordAgents.WarRoom
             tool.Notes = NotesNow;
             tool.EdgeFile = EdgeFile();
             tool.LagHours = UsualLag;
+            tool.MapsOn = _c.MapTool;   // 0.25.0: "show me the map" (docs/MAPS.md)
             if (_routesWhy != "ready") { Say("The \"ask the way\" tool is offered in every answer and council."); _routesWhy = "ready"; }
             if ((DateTime.Now - _rulesWritten).TotalMinutes >= 10)
             {
@@ -1275,6 +1276,9 @@ namespace BannerlordAgents.WarRoom
                 template = ReplaceSection(template, "## Checking a tool", null);
             }
             if (_c.Conversation && !_c.Continuous) template = ReplaceSection(template, "## Your memory", ConversationMemory);
+            // 0.25.0 (docs/MAPS.md): the maps this call has, and how to read them; nothing about a map it has not
+            string mapsSection = MapsSection(routes);
+            if (mapsSection != null) template = template.TrimEnd() + "\n\n" + mapsSection.TrimEnd() + "\n";
             // nobody plays in person (the C runs, war room 0.20.2): no human player to study, fear or leave alone
             if (!_c.HumanPlayer) template = NoHumanPlayer(template);
             // a news wake's "## Look-ups" are its questions on the book; anyone else's, the Read tool's files
