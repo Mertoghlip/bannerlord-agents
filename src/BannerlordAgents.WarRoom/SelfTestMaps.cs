@@ -17,6 +17,7 @@ namespace BannerlordAgents.WarRoom
         private static void MapsTests(string root)
         {
             WalkMap m = Samples.SmallMap();
+            m.Places.Add(new Place { Id = "village_v", Name = "Vale", Kind = "village", X = 30, Y = 20, Gx = 30, Gy = 20 });   // 0.25.3: a village to march to
             m.Dir = Path.Combine(root, "maps-map");
             Directory.CreateDirectory(m.Dir);
             MapShelf.TestMap = m;
@@ -60,6 +61,10 @@ namespace BannerlordAgents.WarRoom
                 MapMaker.Drawn dd = MapMaker.Decision(f, dec);
                 Check(dec.Enemies.Any(e => e.who.Name == "Urzok") && dd.Words.Contains("Urzok"), "maps: the decision names the enemy army that could be at the holding");
                 Check(!double.IsNaN(dec.Hours), "maps: the decision finds the lord's way to the holding");
+                MapPlace vale = f.View.PlaceOf("[VILLAGE_V]");
+                MapDecision toVale = vale == null ? null : MapDecision.Work(f, new Finder(m), f.View.Own.First(o => o.Id == "pk"), vale, "march", null);
+                Check(vale != null && vale.Kind == "village" && toVale != null && !double.IsNaN(toVale.Hours) && MapMaker.Decision(f, toVale).Png.Length > 1000,
+                      "maps: a march map may end at a village (0.25.3), its id in brackets or any case");
                 // the shelf
                 string files = Path.Combine(root, "maps-shelf", "files");
                 Directory.CreateDirectory(files);

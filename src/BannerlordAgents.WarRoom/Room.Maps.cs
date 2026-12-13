@@ -117,7 +117,7 @@ namespace BannerlordAgents.WarRoom
                     string at = pick.At, verb = pick.Verb;
                     var given = pick.Lords.Select(id => f.View.Own.FirstOrDefault(p => p.Lord == id || p.Id == id)).Where(p => p != null).Distinct().ToList();
                     MapParty lord = given.OrderByDescending(p => p.Strength).FirstOrDefault();
-                    MapPlace target = f.View.Places.FirstOrDefault(p => p.Id == at);
+                    MapPlace target = f.View.PlaceOf(at);
                     if (lord == null || target == null) continue;
                     MapDecision d = null;
                     RouteTool.WithFinder(root, f.View.Map, finder => d = MapDecision.Work(f, finder, lord, target, verb, h => cal.When(h)));
@@ -165,7 +165,7 @@ namespace BannerlordAgents.WarRoom
             var sb = new StringBuilder("## Maps\n\n");
             if (_c.MapsPages) sb.AppendLine("Your files hold maps of your realm, drawn afresh at every wake from what your realm sees: files\\maps\\maps.md lists them (realm.png, the whole realm; front-1.png and on, one for each front). Open a picture with the Read tool to see it.\n");
             if (_c.DangerPage) sb.AppendLine("files\\danger.md gives the danger round your lords and armies in words: the enemy lords that could reach each within one and two days, and your help that could be there within a day.\n");
-            if (tool) sb.AppendLine("show_map draws a map for you on asking: around one of your lords or armies, an enemy your realm knows, a holding, or the whole realm, at the size you ask, with the layers you ask for; or the way one of your lords would take to a holding, with every enemy lord your realm knows that could be there within 2, 4 and 8 days. The picture comes with its exact numbers in words.\n");
+            if (tool) sb.AppendLine("show_map draws a map for you on asking: around one of your lords or armies, an enemy your realm knows, a town, castle or village, or the whole realm, at the size you ask, with the layers you ask for; or the way one of your lords would take to a town, castle or village, with every enemy lord your realm knows that could be there within 2, 4 and 8 days. The picture comes with its exact numbers in words.\n");
             if (_c.DecisionMaps) sb.AppendLine("When an answer of yours besieges, relieves or gathers an army at a holding, at once or after a first step such as a muster, you are shown the map of that order before any of the answer's orders go out: the lord's way there, and every enemy lord your realm knows that could be there within 2, 4 and 8 days. You then answer again, with the same orders or changed ones, and those go out.\n");
             sb.AppendLine("How to read a map: light ground is walkable; dark is mountain or cliff, with no way through; blue is river or lake, crossed only at bridges and fords. Brown lines are the walkable ways between towns and castles; a black ✕ marks the narrowest place on a way, with its width in map units; bridges and fords have their own marks; each carries its spot name (pX_Y), as the way answers use. "
                           + "The numbers along the edges are the map's own coordinates. Yours are blue; enemy lords are triangles, hollow when last seen rather than in sight; the numbers are men. "

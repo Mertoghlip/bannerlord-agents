@@ -22,15 +22,15 @@ namespace BannerlordAgents.WarRoom
         {
             ["name"] = MapName,
             ["description"] = "Draws a map of part of the war from what your realm sees, as a picture, with its exact numbers in words. Either an area: around one of your lords "
-                              + "or armies, an enemy your realm knows, or a holding (its id in [brackets]), or \"realm\" for the whole realm; at the size asked; with the layers asked. "
-                              + "Or a march: march_lord's way to the holding march_to, and every enemy lord your realm knows that could be there within 2, 4 and 8 days. "
+                              + "or armies, an enemy your realm knows, or a town, castle or village (its id in [brackets]), or \"realm\" for the whole realm; at the size asked; with the layers asked. "
+                              + "Or a march: march_lord's way to the town, castle or village march_to, and every enemy lord your realm knows that could be there within 2, 4 and 8 days. "
                               + "Every map shows the walkable ground, the ways between towns and castles, and their narrow passes, bridges and fords.",
             ["inputSchema"] = new JsonObject
             {
                 ["type"] = "object",
                 ["properties"] = new JsonObject
                 {
-                    ["around"] = new JsonObject { ["type"] = "string", ["description"] = "The id in [brackets] of a lord, army or holding, or \"realm\". Leave out with march_lord." },
+                    ["around"] = new JsonObject { ["type"] = "string", ["description"] = "The id in [brackets] of a lord, army, town, castle or village, or \"realm\". Leave out with march_lord." },
                     ["size"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("close", "front", "wide"), ["description"] = "close: about 60 map units each way; front (the default): about 110; wide: about 200." },
                     ["layers"] = new JsonObject
                     {
@@ -39,7 +39,7 @@ namespace BannerlordAgents.WarRoom
                                           + "reach: shading where enemy lords could be within one and two days; trails: where enemies were seen going. Default: all three."
                     },
                     ["march_lord"] = new JsonObject { ["type"] = "string", ["description"] = "Optional: the id of one of your lords or armies, for a march map." },
-                    ["march_to"] = new JsonObject { ["type"] = "string", ["description"] = "With march_lord: the id of the holding it would march to." }
+                    ["march_to"] = new JsonObject { ["type"] = "string", ["description"] = "With march_lord: the id of the town, castle or village it would march to." }
                 }
             }
         };
@@ -59,9 +59,9 @@ namespace BannerlordAgents.WarRoom
             if (!string.IsNullOrEmpty(ml))
             {
                 MapParty lord = f.View.Own.FirstOrDefault(o => string.Equals(o.Lord, ml, StringComparison.OrdinalIgnoreCase) || string.Equals(o.Id, ml, StringComparison.OrdinalIgnoreCase));
-                MapPlace target = f.View.Places.FirstOrDefault(p => string.Equals(p.Id, mt, StringComparison.OrdinalIgnoreCase));
+                MapPlace target = f.View.PlaceOf(mt);
                 if (lord == null) return ("Your realm has no lord or army " + Show(ml) + ". Use an id in [brackets] from your pages.", null);
-                if (target == null) return ("There is no town or castle " + Show(mt) + ". Use a holding's id in [brackets].", null);
+                if (target == null) return ("There is no town, castle or village " + Show(mt) + ". Use its id in [brackets].", null);
                 MapDecision dec = null;
                 if (!WithFinder(_root, f.View.Map, finder => dec = MapDecision.Work(f, finder, lord, target, "march", h => Calendar().When(h)))) return ("The map is not ready yet.", null);
                 d = MapMaker.Decision(f, dec);
@@ -84,8 +84,8 @@ namespace BannerlordAgents.WarRoom
             {
                 MapParty p = f.View.Own.Concat(f.View.Enemies).Concat(f.View.Allies)
                               .FirstOrDefault(o => string.Equals(o.Lord, around, StringComparison.OrdinalIgnoreCase) || string.Equals(o.Id, around, StringComparison.OrdinalIgnoreCase));
-                MapPlace pl = p == null ? f.View.Places.FirstOrDefault(q => string.Equals(q.Id, around, StringComparison.OrdinalIgnoreCase)) : null;
-                if (p == null && pl == null) return ("Your realm knows no lord, army or holding " + Show(around) + ". Use an id in [brackets] from your pages, or \"realm\".", null);
+                MapPlace pl = p == null ? f.View.PlaceOf(around) : null;
+                if (p == null && pl == null) return ("Your realm knows no lord, army, town, castle or village " + Show(around) + ". Use an id in [brackets] from your pages, or \"realm\".", null);
                 d = MapMaker.Area(f, p?.X ?? pl.X, p?.Y ?? pl.Y, radius, p != null ? p.Title : pl.Name, layers);
             }
             var words = new StringBuilder();

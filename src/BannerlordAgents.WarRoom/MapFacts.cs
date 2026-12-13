@@ -56,6 +56,23 @@ namespace BannerlordAgents.WarRoom
         /// <summary>The enemy realms by how many of their lords the realm knows, most first: their colours on the maps.</summary>
         public List<string> EnemyRealms = new List<string>();
         public Pace Usual = Pace.FromSpeed(3.4f);
+        /// <summary>Each place's owner (a realm's name) as the realm knows it, and the walking map's places (war room 0.25.3: villages too, by PlaceOf).</summary>
+        public Dictionary<string, string> Owners = new Dictionary<string, string>(StringComparer.Ordinal);
+        private WalkMap _m;
+
+        /// <summary>A town, castle or village by its id, any case (war room 0.25.3: the agent asked for a march to a village), or null; hideouts are none.</summary>
+        public MapPlace PlaceOf(string id)
+        {
+            if (string.IsNullOrWhiteSpace(id)) return null;
+            id = id.Trim().Trim('[', ']').Trim();
+            MapPlace p = Places.FirstOrDefault(q => string.Equals(q.Id, id, StringComparison.OrdinalIgnoreCase));
+            if (p != null || _m == null) return p;
+            Place v = _m.Places.FirstOrDefault(q => string.Equals(q.Id, id, StringComparison.OrdinalIgnoreCase) && q.Kind != "hideout");
+            if (v == null) return null;
+            Owners.TryGetValue(v.Id, out string owner);
+            bool gate = v.Gx != 0 || v.Gy != 0;
+            return new MapPlace { Id = v.Id, Name = v.Name, Kind = v.Kind, Owner = owner ?? "", X = v.X, Y = v.Y, Gx = gate ? v.Gx : v.X, Gy = gate ? v.Gy : v.Y, Own = !string.IsNullOrEmpty(owner) && owner == RealmName };
+        }
 
         public static MapView FromView(JsonObject view, WalkMap m)
         {
@@ -105,6 +122,8 @@ namespace BannerlordAgents.WarRoom
 
         private void ReadPlaces(WalkMap m, Dictionary<string, string> owners, IEnumerable<JsonObject> seenHoldings)
         {
+            _m = m;
+            Owners = owners;
             var garrison = new Dictionary<string, int>(StringComparer.Ordinal);
             var own = new HashSet<string>(StringComparer.Ordinal);
             foreach (JsonObject h in seenHoldings)

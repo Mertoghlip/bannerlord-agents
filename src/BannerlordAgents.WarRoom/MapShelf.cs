@@ -159,7 +159,7 @@ namespace BannerlordAgents.WarRoom
             if (around != null)
             {
                 MapParty p = f.View.Own.Concat(f.View.Enemies).FirstOrDefault(q => q.Id == around || q.Lord == around);
-                MapPlace pl = f.View.Places.FirstOrDefault(q => q.Id == around);
+                MapPlace pl = f.View.PlaceOf(around);
                 if (p != null || pl != null)
                     Save("around.png", MapMaker.Area(f, p?.X ?? pl.X, p?.Y ?? pl.Y, 110, p?.Title ?? pl.Name, new MapMaker.Layers { Danger = true, Reach = true }));
             }
@@ -168,7 +168,7 @@ namespace BannerlordAgents.WarRoom
             {
                 string[] parts = decision.Split(':');
                 MapParty lord = f.View.Own.FirstOrDefault(q => q.Lord == parts[0] || q.Id == parts[0]);
-                MapPlace target = f.View.Places.FirstOrDefault(q => q.Id == (parts.Length > 1 ? parts[1] : ""));
+                MapPlace target = f.View.PlaceOf(parts.Length > 1 ? parts[1] : "");
                 if (lord == null || target == null) Console.WriteLine("--decision: no such lord or holding (" + decision + ")");
                 else
                 {
