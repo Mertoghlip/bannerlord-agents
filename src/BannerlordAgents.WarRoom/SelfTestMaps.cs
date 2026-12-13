@@ -78,6 +78,14 @@ namespace BannerlordAgents.WarRoom
                 string sec = on.MapsSection(false);
                 Check(sec != null && !sec.Contains("show_map") && sec.Contains("before any of the answer's orders go out"), "maps: without the way-finding tools the map question is not promised; the decision maps are told");
                 Check(on.MapsSection(true).Contains("show_map"), "maps: with them, the map question is told");
+                // 0.25.2: a decision given after a first step (a muster, then a relief) is caught, once for all its lords; a plain one too; a defend is none
+                var orders = (JsonArray)JsonNode.Parse("[{\"lord\":\"lord_a\",\"do\":\"muster_at\",\"at\":\"village_x\",\"then\":{\"do\":\"relieve\",\"at\":\"castle_e\"}},"
+                    + "{\"lord\":\"lord_b\",\"do\":\"muster_at\",\"at\":\"village_x\",\"then\":{\"do\":\"relieve\",\"at\":\"castle_e\"}},"
+                    + "{\"lord\":\"lord_k\",\"do\":\"besiege\",\"at\":\"castle_d\"},{\"lord\":\"lord_c\",\"do\":\"defend\",\"at\":\"town_a\"}]");
+                var picks = Room.DecisionPicks(orders);
+                Check(picks.Count == 2 && picks[0].Verb == "relieve" && picks[0].At == "castle_e" && picks[0].Lords.Count == 2 && picks[0].After && picks[0].FirstAt == "village_x",
+                      "maps: a muster followed by a relief is one decision, with both its lords (" + string.Join("; ", picks.Select(x => x.Verb + " " + x.At + " " + string.Join(",", x.Lords) + (x.After ? " after " + x.FirstDo : ""))) + ")");
+                Check(picks.Count == 2 && picks[1].Verb == "besiege" && !picks[1].After, "maps: a siege given at once is a decision; a defend is none");
             }
             finally { MapShelf.TestMap = null; }
         }

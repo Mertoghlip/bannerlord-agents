@@ -50,14 +50,56 @@ namespace BannerlordAgents.WarRoom
             File.WriteAllText(shelfMd, sb.ToString(), new UTF8Encoding(false));
         }
 
+        /// <summary>One decision an answer holds (option 3): what is to be done at which holding, by which lords, and what they do first when it comes after another step.</summary>
+        internal sealed class DecisionPick
+        {
+            public string Verb, At, FirstDo, FirstAt;
+            public List<string> Lords = new List<string>();
+            public bool After => FirstDo != null;
+        }
+
         /// <summary>
-        /// Option 3: an answer that besieges, relieves or gathers an army at a holding gets the map of each such order (two at most) before its orders go out, and the agent
-        /// answers again: the same orders or changed ones. Its second answer's orders go out, with whatever else the first held that the second left out.
+        /// The decisions an answer's orders hold, one per what and where, two at most: an order that besieges, relieves, gathers an army or sets a siege ambush at a holding,
+        /// or does so in its "then" after a first step, such as mustering, marching or waiting (war room 0.25.2: the agent gave its reliefs as "muster first, then relieve",
+        /// which 0.25.0 did not catch). Every lord given the same decision is kept with it.
+        /// </summary>
+        internal static List<DecisionPick> DecisionPicks(JsonArray orders)
+        {
+            var picks = new List<DecisionPick>();
+            foreach (JsonObject o in (orders ?? new JsonArray()).OfType<JsonObject>())
+            {
+                string lord = (string)o["lord"];
+                JsonObject step = o;
+                for (int depth = 0; step != null && depth < 6; depth++)
+                {
+                    string verb = ((string)step["do"] ?? "").ToLowerInvariant();
+                    if (DecisionVerbs.Contains(verb) && step["at"] is JsonValue av && av.TryGetValue(out string at) && !string.IsNullOrEmpty(at))
+                    {
+                        DecisionPick pick = picks.FirstOrDefault(x => x.Verb == verb && x.At == at);
+                        if (pick == null)
+                        {
+                            pick = new DecisionPick { Verb = verb, At = at };
+                            if (depth > 0) { pick.FirstDo = (string)o["do"]; pick.FirstAt = o["at"] is JsonValue fv && fv.TryGetValue(out string fa) ? fa : null; }
+                            picks.Add(pick);
+                        }
+                        if (lord != null && !pick.Lords.Contains(lord)) pick.Lords.Add(lord);
+                        break;
+                    }
+                    step = step["then"] as JsonObject;
+                }
+            }
+            return picks.Take(2).ToList();
+        }
+
+        /// <summary>
+        /// Option 3: an answer that besieges, relieves or gathers an army at a holding (at once, or after a first step such as a muster) gets the map of each such order (two at
+        /// most) before its orders go out, and the agent answers again: the same orders or changed ones. Its second answer's orders go out, with whatever else the first held that
+        /// the second left out. With several lords given the same decision, the strongest's way is drawn and the words name them all.
         /// </summary>
         private JsonObject DecisionCheck(JsonObject answer, int number, PokeMeta meta, string kind, CallResult r)
         {
             if (!_c.DecisionMaps || answer?["orders"] is not JsonArray orders) return answer;
-            var picks = orders.OfType<JsonObject>().Where(o => DecisionVerbs.Contains((string)o["do"] ?? "") && o["at"] is JsonValue).Take(2).ToList();
+            List<DecisionPick> picks = DecisionPicks(orders);
             if (picks.Count == 0) return answer;
             var images = new List<byte[]>();
             var words = new StringBuilder();
@@ -70,10 +112,11 @@ namespace BannerlordAgents.WarRoom
                 if (f == null) return answer;
                 GameCalendar cal;
                 try { cal = GameCalendar.From(JsonNode.Parse(ReadShared(Path.Combine(root, "live", "current.json")) ?? "{}")?["calendar"]); } catch (Exception) { cal = new GameCalendar(); }
-                foreach (JsonObject o in picks)
+                foreach (DecisionPick pick in picks)
                 {
-                    string lordId = (string)o["lord"], at = (string)o["at"], verb = ((string)o["do"] ?? "").ToLowerInvariant();
-                    MapParty lord = f.View.Own.FirstOrDefault(p => p.Lord == lordId || p.Id == lordId);
+                    string at = pick.At, verb = pick.Verb;
+                    var given = pick.Lords.Select(id => f.View.Own.FirstOrDefault(p => p.Lord == id || p.Id == id)).Where(p => p != null).Distinct().ToList();
+                    MapParty lord = given.OrderByDescending(p => p.Strength).FirstOrDefault();
                     MapPlace target = f.View.Places.FirstOrDefault(p => p.Id == at);
                     if (lord == null || target == null) continue;
                     MapDecision d = null;
@@ -81,7 +124,13 @@ namespace BannerlordAgents.WarRoom
                     if (d == null) continue;
                     MapMaker.Drawn drawn = MapMaker.Decision(f, d);
                     images.Add(drawn.Png);
-                    words.AppendLine("MAP " + images.Count + ": " + drawn.Title).AppendLine(drawn.Words.TrimEnd()).AppendLine();
+                    words.AppendLine("MAP " + images.Count + ": " + drawn.Title);
+                    if (given.Count > 1 || pick.After)
+                    {
+                        string first = pick.After ? ", after they " + (pick.FirstDo ?? "first step").Replace('_', ' ') + (pick.FirstAt != null ? " " + (f.Map.Places.FirstOrDefault(q => q.Id == pick.FirstAt)?.Name ?? pick.FirstAt) + " [" + pick.FirstAt + "]" : "") : "";
+                        words.AppendLine("Given this order" + first + ": " + string.Join(", ", given.Select(g => g.Ref)) + " (" + given.Count + " of your lords, " + MapFacts.W(given.Sum(g => g.AllMen)) + " men, strength " + MapFacts.W(given.Sum(g => g.Strength)) + "); the map draws " + lord.Title + "'s way.");
+                    }
+                    words.AppendLine(drawn.Words.TrimEnd()).AppendLine();
                 }
             }
             catch (Exception e) { Say("The decision map could not be drawn: " + e.GetType().Name + ": " + e.Message); return answer; }
@@ -117,7 +166,7 @@ namespace BannerlordAgents.WarRoom
             if (_c.MapsPages) sb.AppendLine("Your files hold maps of your realm, drawn afresh at every wake from what your realm sees: files\\maps\\maps.md lists them (realm.png, the whole realm; front-1.png and on, one for each front). Open a picture with the Read tool to see it.\n");
             if (_c.DangerPage) sb.AppendLine("files\\danger.md gives the danger round your lords and armies in words: the enemy lords that could reach each within one and two days, and your help that could be there within a day.\n");
             if (tool) sb.AppendLine("show_map draws a map for you on asking: around one of your lords or armies, an enemy your realm knows, a holding, or the whole realm, at the size you ask, with the layers you ask for; or the way one of your lords would take to a holding, with every enemy lord your realm knows that could be there within 2, 4 and 8 days. The picture comes with its exact numbers in words.\n");
-            if (_c.DecisionMaps) sb.AppendLine("When an answer of yours besieges, relieves or gathers an army at a holding, you are shown the map of that order before any of the answer's orders go out: the lord's way there, and every enemy lord your realm knows that could be there within 2, 4 and 8 days. You then answer again, with the same orders or changed ones, and those go out.\n");
+            if (_c.DecisionMaps) sb.AppendLine("When an answer of yours besieges, relieves or gathers an army at a holding, at once or after a first step such as a muster, you are shown the map of that order before any of the answer's orders go out: the lord's way there, and every enemy lord your realm knows that could be there within 2, 4 and 8 days. You then answer again, with the same orders or changed ones, and those go out.\n");
             sb.AppendLine("How to read a map: light ground is walkable; dark is mountain or cliff, with no way through; blue is river or lake, crossed only at bridges and fords. Brown lines are the walkable ways between towns and castles; a black ✕ marks the narrowest place on a way, with its width in map units; bridges and fords have their own marks; each carries its spot name (pX_Y), as the way answers use. "
                           + "The numbers along the edges are the map's own coordinates. Yours are blue; enemy lords are triangles, hollow when last seen rather than in sight; the numbers are men. "
                           + "Hours on the maps are near enough, by the walkable ground at each one's own pace with day and night averaged; the way answers give the exact hours.");
