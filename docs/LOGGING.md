@@ -186,6 +186,27 @@ These are the only two pieces that hook into the game's code instead of reading 
   - `helper_reports_late`: the reports 6 or more;
   - `helper_backlog`: over 1,000 jobs waiting;
   - `helper_dropped`: work dropped because the queue was full.
+- **Catching up when I fast-forward (0.29.4, Dec 14, `CatchUp`).**
+  - **Why:** in my A game against three agents (run 20261214-0528-A, days 5 to 9) the reports fell up to 11 in-game hours behind the game once I fast-forwarded, so the agents read an old map.
+  - **What was found:**
+    - At fast-forward an in-game hour passed every 1.7 s; at play speed (map_speed 0.5), every 6.8 s.
+    - A report round took a median 3.5 s of work (largest 8 s) and 7 to 15 s of wall time while behind. Rounds already report only the newest hour and fold the rest, but each one took too long to keep up.
+    - Two thirds of a quiet round (median 2.2 s) was the lieutenant's look-up files, rebuilt every hour though it reads them only when I speak to it.
+    - A round in which a realm agent was woken took a median 4.7 s, of which about 2 s was that agent's own look-up pages for its question book.
+  - **The rule, in a game somebody plays** (never in a run nobody plays, which keeps its brakes; `MapPace.Brakes`):
+    - A round is **light** while the clock runs at fast-forward, or while the reports are an in-game hour or more behind the hour the round began with.
+    - A light round leaves the lieutenant's look-ups for later. It also leaves the dashboard's picture for later, unless that picture is 6 in-game hours old.
+    - A realm agent's poke never waits. Its question books and briefings were already written from the newest hour on asking.
+  - **Catching up:**
+    - As soon as the clock stops (paused, a menu, a battle, the lieutenant's window) and the newest hour is reported, what light rounds left is written from that hour, once for each hour (`Brain.BeginCatchUp`).
+    - Before my words go to the lieutenant, its report and look-ups are brought up to the newest hour where they are older (`Brain.LieutenantPapersNow`, on the regular lane just ahead of the chat; the clock is held while its window is open).
+    - Neither ever writes over a paper of a newer hour.
+  - **Expected, from that game's own timings:** a quiet round from about 3.0 s to 0.3 s of work, and a round with a realm agent's poke from about 4.7 s to 2.4 s. At fast-forward, quiet rounds keep up and a poke round lags about an hour and a half.
+  - **What it records:**
+    - The `reports` event's `waited` (what the light round left).
+    - A `catch-up` event for each catch-up (`with the clock stopped`, `the lieutenant's papers before your words`), with its parts in ms.
+    - Counters `catch-up:*` in the summary.
+  - **What it does not change:** an agent woken while I fast-forward still thinks for its usual 20 s to 1.5 min of real time, which is 12 to 50 in-game hours at fast-forward. Only the map's pace can shorten that.
 - **The speed test** (`tests\SmokeTest\bin\Release\SmokeTest.exe --perf [folder] [--budget ms]`): the helper's whole hour, its orders and look and then its report round, with a watching agent per watched realm, on the helper's own cores and priority, timed by part. It fails when the 95th slowest hour in a hundred takes more than the budget (1,000 ms, a third of a game hour). With no folder it uses a big made-up world (nine realms, three watched, 828 holdings, about 2,950 parties): on 0.12.0, median 62 ms an hour, 95th 67 ms, most 615 ms (the first look). The real test is hours the game saved: each launch saves `perf_record_hours` (12) consecutive hourly copies of the world from `perf_record_after` (24) in-game hours into a load, to `perf\snapshots\<campaign>-<load>\` (`PerfRecord`, on the regular lane).
 
 ## Detail levels

@@ -126,6 +126,11 @@ namespace BannerlordAgents
             SeatsReported.Clear();
             _publishedOf = null;
             _publishedHours = double.NaN;
+            LtReportHours.Clear();
+            LtLookupsHours.Clear();
+            _dashboardHours = double.NaN;
+            _caughtUpOf = null;
+            RoundWaited.Clear();
             DecisionsWritten = PokesWatched = PokesPlayer = 0;
             _dir = Paths.Data(campaign);
             MarkLoad(loadedAt, agents);
@@ -411,6 +416,13 @@ namespace BannerlordAgents
         private static readonly Dictionary<string, Snapshot> SeatsReported = new Dictionary<string, Snapshot>();
         private static Snapshot _publishedOf;
         private static double _publishedHours = double.NaN;
+        // 0.29.4 (CatchUp): the hour of the lieutenant's report and look-ups last written, by realm; of the dashboard's last picture; the newest hour a catch-up was
+        // last weighed for; and what the round now running left waiting
+        private static readonly Dictionary<string, double> LtReportHours = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+        private static readonly Dictionary<string, double> LtLookupsHours = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+        private static double _dashboardHours = double.NaN;
+        private static Snapshot _caughtUpOf;
+        private static readonly List<string> RoundWaited = new List<string>();
         /// <summary>The parts of the latest hour's orders and look, and of the latest report round, in ms (the speed test reads them).</summary>
         public static Dictionary<string, double> LastOrdersMs = new Dictionary<string, double>(), LastRoundMs = new Dictionary<string, double>();
 
@@ -418,14 +430,17 @@ namespace BannerlordAgents
         /// The next report step, or null when the newest hour is reported (Background's reporting lane). A round reports the
         /// newest hour only: the checks, then each agent in a step of its own (its view, its poke with everything waiting since
         /// its last one, its look-ups), then the dashboard's picture. Hours that came while a round ran are folded into the next.
+        /// Since 0.29.4 (CatchUp), with the newest hour reported and the clock stopped in a game somebody plays, what light rounds
+        /// left waiting is written from the newest hour.
         /// </summary>
         public static Action NextStep()
         {
             if (Steps.Count == 0)
             {
                 Snapshot s = Latest;
-                if (s == null || ReferenceEquals(s, _publishedOf)) return null;
-                BeginRound(s);
+                if (s == null) return null;
+                if (!ReferenceEquals(s, _publishedOf)) BeginRound(s);
+                else if (!BeginCatchUp(s)) return null;
             }
             return Steps.Count > 0 ? Steps.Dequeue() : null;
         }
@@ -434,6 +449,7 @@ namespace BannerlordAgents
         {
             _publishedOf = s;
             RoundViews.Clear();
+            RoundWaited.Clear();
             int folded = double.IsNaN(_publishedHours) ? 0 : Math.Max(0, (int)Math.Round(s.Hours - _publishedHours) - 1);
             var ms = new Dictionary<string, double>();
             var files = new FileTally();
@@ -442,12 +458,115 @@ namespace BannerlordAgents
             foreach (string realm in SeatsNewest.Keys.ToList())
             {
                 string r = realm;
-                Steps.Enqueue(() => Guarded("the report of " + r, () => PublishSeat(r, ms, files)));
+                Steps.Enqueue(() => Guarded("the report of " + r, () => PublishSeat(r, ms, files, s.Hours)));
             }
             // your realm's report every hour while you play a test run of yours (A, B): the training record's quiet hours (0.13, C2)
             if (s.RecordHourly && s.PlayerFaction != null) Steps.Enqueue(() => Guarded("your realm's hourly record", () => Timed(ms, "record", () => RecordHour(s))));
-            if (Settings.Dashboard) Steps.Enqueue(() => Guarded("writing the dashboard's hourly picture", () => Timed(ms, "dashboard", () => DashboardHour(s, RoundViews.ToList()))));
+            if (Settings.Dashboard) Steps.Enqueue(() => Guarded("writing the dashboard's hourly picture", () =>
+            {
+                // 0.29.4 (CatchUp): a light round draws it only once the last picture is DashboardMostHours old; the clock's stopping catches it up
+                if (!CatchUp.DrawDashboard(CatchUp.Light(MapPace.Brakes, Watchdog.Speed, Background.PostedHours, s.Hours), _dashboardHours, s.Hours))
+                {
+                    RoundWaited.Add("dashboard");
+                    Diag.Count("catch-up:the dashboard's picture waited");
+                    return;
+                }
+                Timed(ms, "dashboard", () => DashboardHour(s, RoundViews.ToList()));
+                _dashboardHours = s.Hours;
+            }));
             Steps.Enqueue(() => EndRound(s, folded, ms, files, began));
+        }
+
+        private static double HourOf(Dictionary<string, double> hours, string realm) => realm != null && hours.TryGetValue(realm, out double h) ? h : double.NaN;
+
+        /// <summary>
+        /// 0.29.4 (CatchUp): the newest hour is reported and nothing else waits. In a game somebody plays with the clock stopped, what light rounds left waiting is
+        /// written from that hour: the lieutenant's report and look-ups where they are older, and the dashboard's picture. Weighed once for each newest hour (a step
+        /// that fails is not tried again until the next hour). False when there is nothing to do.
+        /// </summary>
+        private static bool BeginCatchUp(Snapshot s)
+        {
+            if (ReferenceEquals(s, _caughtUpOf) || !CatchUp.MayCatchUp(MapPace.Brakes, Watchdog.ClockRunning)) return false;
+            _caughtUpOf = s;
+            var ms = new Dictionary<string, double>();
+            var files = new FileTally();
+            var what = new List<string>();
+            long began = Stopwatch.GetTimestamp();
+            foreach (KeyValuePair<string, KeyValuePair<RealmAgent, Snapshot>> kv in SeatsNewest.ToList())
+            {
+                RealmAgent ag = kv.Value.Key;
+                Snapshot v = kv.Value.Value;
+                if (ag == null || !ag.On || !ag.Config.IsLieutenant || v == null || v.Watched == null || v.WatchedSees == null) continue;
+                string realm = kv.Key;
+                bool report = CatchUp.Behind(HourOf(LtReportHours, realm), v.Hours), look = CatchUp.Behind(HourOf(LtLookupsHours, realm), v.Hours);
+                if (!report && !look) continue;
+                what.Add("the lieutenant's " + (report && look ? "report and look-ups" : report ? "report" : "look-ups"));
+                Steps.Enqueue(() => InSteps("the lieutenant's papers, caught up", LieutenantPapers(ag, v, realm, report, look, ms, files)));
+            }
+            if (Settings.Dashboard && CatchUp.Behind(_dashboardHours, s.Hours) && RoundViews.Count > 0)
+            {
+                what.Add("the dashboard's picture");
+                List<KeyValuePair<Snapshot, View>> views = RoundViews.ToList();
+                Steps.Enqueue(() => Guarded("the dashboard's picture, caught up", () =>
+                {
+                    Timed(ms, "dashboard", () => DashboardHour(s, views));
+                    _dashboardHours = s.Hours;
+                }));
+            }
+            if (what.Count == 0) return false;
+            Steps.Enqueue(() =>
+            {
+                Diag.Count("catch-up:with the clock stopped");
+                Diag.Event("catch-up", "with the clock stopped", new { hours = s.Hours, date = Text.When(s.Hours), what, ms = Round(ms), wall_ms = Math.Round(Took(began), 1), files_written = files.Written });
+            });
+            return true;
+        }
+
+        /// <summary>
+        /// 0.29.4 (CatchUp): before my words go to the lieutenant (helper, regular lane, just ahead of the chat), its report and look-ups from the newest hour copied,
+        /// where those it has are older. The clock is held while its window is open, so this is the catch-up the lieutenant reads.
+        /// </summary>
+        public static void LieutenantPapersNow(RealmAgent ag)
+        {
+            Snapshot v = ag?.Latest;
+            if (v == null || !ag.On || !ag.Config.IsLieutenant || v.Watched == null || v.WatchedSees == null) return;
+            string realm = v.Watched;
+            bool report = CatchUp.Behind(HourOf(LtReportHours, realm), v.Hours), look = CatchUp.Behind(HourOf(LtLookupsHours, realm), v.Hours);
+            if (!report && !look)
+            {
+                Diag.Count("catch-up:the lieutenant's papers already current");
+                return;
+            }
+            long began = Stopwatch.GetTimestamp();
+            var ms = new Dictionary<string, double>();
+            var files = new FileTally();
+            foreach (object step in LieutenantPapers(ag, v, realm, report, look, ms, files)) { }
+            Diag.Count("catch-up:the lieutenant's papers before your words");
+            Diag.Event("catch-up", "the lieutenant's papers before your words", new { hours = v.Hours, date = Text.When(v.Hours), report, lookups = look, ms = Round(ms), wall_ms = Math.Round(Took(began), 1) });
+        }
+
+        /// <summary>0.29.4 (CatchUp): the lieutenant's report (report) and look-ups (look) of one hour, in steps.</summary>
+        private static IEnumerable LieutenantPapers(RealmAgent ag, Snapshot v, string realm, bool report, bool look, Dictionary<string, double> ms, FileTally files)
+        {
+            Memory m = Get(v.Watched);
+            Tools.World w = Tools.Runner.WorldFor(v);
+            if (report)
+            {
+                View view = null;
+                string text = null;
+                Timed(ms, "view", () => view = Views.Build(v, v.Watched, v.WatchedSees, v.HostileToWatched, m));
+                Timed(ms, "report", () => text = Views.Report(view, null, new ReportExtras { InForce = Tools.Runner.InForce(w), Lookups = true, Ruler = Views.RulerLine(v) }));
+                Timed(ms, "fog check", () => Audit.CheckReport(view, text, v.WatchedSees, v.InspectedByWatched, "hourly report", Known(v, v.Watched, v.WatchedSees, m, w)));
+                if (!(HourOf(LtReportHours, realm) > v.Hours + 1e-6))
+                {
+                    Timed(ms, "files", () => ag.Channel.OnHour(v.Hours, text));
+                    LtReportHours[realm] = v.Hours;
+                }
+                yield return null;
+            }
+            if (look)
+                foreach (object step in LookupSteps(ag, realm, w, m, ms, files, v.Hours))
+                    yield return step;
         }
 
         private static void EndRound(Snapshot s, int folded, Dictionary<string, double> ms, FileTally files, long began)
@@ -462,7 +581,9 @@ namespace BannerlordAgents
             Diag.Event("reports", Text.When(s.Hours), new
             {
                 folded, behind_hours = Math.Round(Background.ReportsBehind, 1), ms = Round(ms), work_ms = Math.Round(work, 1), wall_ms = Math.Round(Took(began), 1),
-                files_written = files.Written, files_unchanged = files.Unchanged
+                files_written = files.Written, files_unchanged = files.Unchanged,
+                // 0.29.4 (CatchUp): what this light round left for the clock's stopping
+                waited = RoundWaited.Count > 0 ? RoundWaited.ToList() : null
             });
         }
 
@@ -490,8 +611,8 @@ namespace BannerlordAgents
             }
         }
 
-        /// <summary>One watched realm's report of its newest hour: its view, its poke if anything waits, the lieutenant's hourly report.</summary>
-        private static void PublishSeat(string realm, Dictionary<string, double> ms, FileTally files)
+        /// <summary>One watched realm's report of its newest hour: its view, its poke if anything waits, the lieutenant's hourly report. roundHours: the hour the round began with (0.29.4: the reports' lag counts from it).</summary>
+        private static void PublishSeat(string realm, Dictionary<string, double> ms, FileTally files, double roundHours = double.NaN)
         {
             if (!SeatsNewest.TryGetValue(realm, out KeyValuePair<RealmAgent, Snapshot> seat)) return;
             RealmAgent ag = seat.Key;
@@ -539,14 +660,29 @@ namespace BannerlordAgents
                 string report = null;
                 Timed(ms, "report", () => report = Views.Report(view, null, new ReportExtras { InForce = Tools.Runner.InForce(w), Lookups = true, Ruler = Views.RulerLine(v) }));
                 Timed(ms, "fog check", () => Audit.CheckReport(view, report, v.WatchedSees, v.InspectedByWatched, "hourly report", Known(v, v.Watched, v.WatchedSees, m, w)));
-                Timed(ms, "files", () => ag.Channel.OnHour(v.Hours, report));
+                // 0.29.4: never over a newer report (the one written before my words, from a newer hour)
+                if (!(HourOf(LtReportHours, realm) > v.Hours + 1e-6))
+                {
+                    Timed(ms, "files", () => ag.Channel.OnHour(v.Hours, report));
+                    LtReportHours[realm] = v.Hours;
+                }
+                // 0.29.4 (CatchUp): the look-ups wait while the clock runs at fast-forward or the reports are behind (they are read only when I speak to the lieutenant,
+                // and are written from the newest hour when the clock stops and before my words go to it)
+                if (CatchUp.Light(MapPace.Brakes, Watchdog.Speed, Background.PostedHours, double.IsNaN(roundHours) ? v.Hours : Math.Min(roundHours, v.Hours)))
+                {
+                    RoundWaited.Add("the lieutenant's look-ups");
+                    Diag.Count("catch-up:the lieutenant's look-ups waited");
+                }
                 // Dec 7 (KNOWN-FAULTS 25): the lieutenant's hourly look-ups in steps too, from this hour's copy of the memory
-                InSteps("the lieutenant's look-ups", LookupSteps(ag, w, m, ms, files));
+                else InSteps("the lieutenant's look-ups", LookupSteps(ag, realm, w, m, ms, files, v.Hours));
             }
         }
 
-        /// <summary>The look-up files of a realm in steps (Dec 7, KNOWN-FAULTS 25): built a few pages at a time from a copy of its memory, then written.</summary>
-        private static IEnumerable LookupSteps(RealmAgent ag, Tools.World w, Memory m, Dictionary<string, double> ms, FileTally files)
+        /// <summary>
+        /// The lieutenant's look-up files in steps (Dec 7, KNOWN-FAULTS 25): built a few pages at a time from a copy of its memory, then written. Since 0.29.4 the
+        /// hour they are of is kept (CatchUp), and they are never written over look-ups of a newer hour.
+        /// </summary>
+        private static IEnumerable LookupSteps(RealmAgent ag, string realm, Tools.World w, Memory m, Dictionary<string, double> ms, FileTally files, double hours)
         {
             var pages = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             IEnumerator built = Facts.LookupsSteps(w, new Dictionary<string, ViewParty>(m.LastSeen), new Dictionary<string, ViewTrail>(m.Trails), pages).GetEnumerator();
@@ -558,7 +694,13 @@ namespace BannerlordAgents
                 ms["look-ups"] = (ms.TryGetValue("look-ups", out double before) ? before : 0) + Took(t0);
                 if (more) yield return null;
             }
+            if (HourOf(LtLookupsHours, realm) > hours + 1e-6)
+            {
+                Diag.Count("catch-up:older look-ups not written");
+                yield break;
+            }
             Timed(ms, "look-up files", () => files.Add(ag.Channel.WriteLookups(pages)));
+            LtLookupsHours[realm] = hours;
         }
 
         /// <summary>

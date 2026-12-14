@@ -348,6 +348,9 @@ namespace BannerlordAgents
                 }
                 catch (Exception e) { Diag.Error("copying the hour for the lieutenant's report", e); }
             }
+            // 0.29.4 (CatchUp): its report and look-ups brought up to the newest hour copied first, where a light round left them older (same lane, so before the words)
+            RealmAgent lt = ag;
+            Background.Post("the lieutenant's papers before your words", () => Brain.LieutenantPapersNow(lt));
             Background.Post("lieutenant chat", () => ch.WriteChat(n, chat, text, whole));
             Diag.Count("lieutenant:said");
             Diag.Event("lieutenant", "said", new { chat = n, text, pending = _pending?.Chat });
