@@ -620,7 +620,7 @@ namespace BannerlordAgents
         {
             var s = new RunSetup
             {
-                ModuleVersion = SubModule.Version, Modules = SubModule.Modules.ToList(), Speed = Watchdog.Speed, Timing = MapPace.SetupText(), RecruitAllReachable = Settings.RecruitAllReachable, Detail = Settings.Detail, LieutenantPause = Settings.LieutenantPause,
+                ModuleVersion = SubModule.Version, Modules = SubModule.Modules.ToList(), Speed = Watchdog.Speed, Timing = MapPace.SetupText(), RecruitAllReachable = Settings.RecruitAllReachable, FallenJoin = Settings.FallenJoin, Detail = Settings.Detail, LieutenantPause = Settings.LieutenantPause,
                 TrueSight = Campaign.Current.TrueSight, Save = new RunSaveInfo { Name = _run.Save, Path = RunFiles.SavePath(_run.Save) }
             };
             foreach (AgentConfig c in Bridge.Configs)
@@ -1151,6 +1151,8 @@ namespace BannerlordAgents
         public string Timing;
         /// <summary>0.26.1: your realm's lords and those our orders hold sweep every volunteer they can reach and pay for where they stand (RecruitTour.Standing).</summary>
         public bool RecruitAllReachable;
+        /// <summary>0.29.3: a fallen evil realm's houses join the nearest evil realm (FallenJoin, settings.txt fallen_join).</summary>
+        public bool FallenJoin;
         public bool LieutenantPause, TrueSight, CheatMode;
         public List<string> Modules = new List<string>();
         public List<RunAgentInfo> Agents = new List<RunAgentInfo>();

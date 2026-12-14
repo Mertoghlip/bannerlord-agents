@@ -637,6 +637,8 @@ namespace BannerlordAgents
         public static void OnClanChangedKingdom(Clan clan, Kingdom from, Kingdom to)
         {
             if (clan == null || to != null) return;
+            // 0.29.3: a fallen evil realm's house joins the nearest evil realm on the next frame (FallenJoin), so it is no free house to take in
+            if (FallenJoin.Takes(clan)) return;
             foreach (RealmAgent agent in Agents.All)
             {
                 if (agent?.Config == null || agent.Config.TakeIn.Count == 0 || !agent.Config.On || !Landless(clan, agent.Config.TakeIn)) continue;

@@ -53,6 +53,7 @@ namespace BannerlordAgents
             LordTours.Reset();
             Votes.Reset();
             Diplomacy.Reset();
+            FallenJoin.Reset();
             SallyGate.Reset();
             Vision.Reset();
             LordWatch.Reset();
@@ -251,6 +252,7 @@ namespace BannerlordAgents
             CampaignEvents.OnSessionLaunchedEvent.AddNonSerializedListener(this, OnSessionLaunched);
             // 0.24.5: the realms' lists of enemies rebuilt once the load has finished (WarLists): a stale one left an army storming at the save with no target
             CampaignEvents.OnGameLoadFinishedEvent.AddNonSerializedListener(this, () => Guard("enemy lists at load", WarLists.AtLoad));
+            CampaignEvents.OnGameLoadFinishedEvent.AddNonSerializedListener(this, () => Guard("fallen realms' houses at load", FallenJoin.AtLoad));
             CampaignEvents.HourlyTickEvent.AddNonSerializedListener(this, OnHourlyTick);
             // 0.26.1: your realm's lords and those our orders hold take every volunteer they can reach and pay for where they stand (RecruitTour.Standing)
             CampaignEvents.HourlyTickPartyEvent.AddNonSerializedListener(this, RecruitTour.StandingHourly);
@@ -385,6 +387,8 @@ namespace BannerlordAgents
             try
             {
                 Background.DrainToMain();
+                // 0.29.3: a fallen evil realm's houses join on the frame after the game ended it (a rule of the game, so whatever the bridge's switch)
+                if (FallenJoin.Due) Guard("fallen realms' houses", FallenJoin.Drain);
                 if (!Bridge.Running || !Settings.Bridge) return;
                 Notices.Flush();
                 Recorder.Poll();
@@ -402,6 +406,7 @@ namespace BannerlordAgents
         private void OnDailyTick()
         {
             Guard("enemy lists", WarLists.Daily);
+            Guard("fallen realms' houses", FallenJoin.Daily);
             Guard("daily line", () =>
             {
                 DateTime now = DateTime.Now;
@@ -539,7 +544,7 @@ namespace BannerlordAgents
         private void OnBattleStarted(MapEvent me, PartyBase attacker, PartyBase defender) => Guard("battle", () => { Notices.OnBattleStarted(me, attacker, defender); Recorder.OnBattleStarted(me, attacker, defender); Run.OnBattleStarted(me); PlayerBattles.OnStarted(me); });
         private void OnBattleEnded(MapEvent me) => Guard("battle notice", () => { Notices.OnBattleEnded(me); Run.OnBattleEnded(me); BattleForOutcomes(me); PlayerBattles.OnEnded(me); BattleEnds.OnEnded(me); });
         private void OnClanChangedKingdom(Clan clan, Kingdom from, Kingdom to, TaleWorlds.CampaignSystem.Actions.ChangeKingdomAction.ChangeKingdomActionDetail detail, bool notify)
-            => Guard("clan moved", () => { Run.OnClanChangedKingdom(clan, from, to); Recorder.OnClanChangedKingdom(clan, from, to, detail); Diplomacy.OnClanChangedKingdom(clan, from, to); });
+            => Guard("clan moved", () => { Run.OnClanChangedKingdom(clan, from, to); Recorder.OnClanChangedKingdom(clan, from, to, detail); FallenJoin.OnClanChangedKingdom(clan, from, to, detail); Diplomacy.OnClanChangedKingdom(clan, from, to); });
         private void OnPrisonerTaken(PartyBase capturer, Hero h) => Guard("prisoner notice", () =>
         {
             Notices.OnPrisonerTaken(capturer, h);

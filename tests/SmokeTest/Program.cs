@@ -253,6 +253,7 @@ namespace SmokeTest
             DefendTests(root, agentDir);
             Fixes0250Tests(root);
             EngageJoin0251Tests();
+            FallenJoinTests();
             ZoneTests(root);
 
             // whole-file writes are swapped in

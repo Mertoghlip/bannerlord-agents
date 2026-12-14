@@ -12,8 +12,11 @@
     C2  an agent ruling your kingdom vs AI:     the rival realms shadow, the kingdom's agent live, lieutenant off
     C0  the control, every realm by the game's AI: the rival realms shadow, the kingdom's agent off (shadow with
         -KingdomWatches), lieutenant off; you switched to a wanderer as in C1 and C2
-  The rival realms are the Misty Mountain Orcs and Dol Guldur. Rhun and Gundabad get agents in the last test (docs/RUNS.md).
-  (Dec 2026: their folders were made but never switched on.)
+  The rival realms are the Misty Mountain Orcs, Dol Guldur and (since Dec 14, my A games only) Rhun: -Rhun on puts Rhun's agent in
+  with the others (live in A and C1, else as the others), off keeps it off whatever the arm (the default, as in every run before Dec 14).
+  Gundabad's folder was made but never switched on (Gundabad was folded into Dol Guldur on Nov 16).
+  The arm also sets settings.txt's fallen_join (module 0.29.3: a fallen evil realm's houses join the nearest evil realm): on in A and B,
+  my games; off in the C arms, so the playerless runs compare with those before it; -FallenJoin on|off overrides.
   The arm also puts in a set of tools (scripts\tooling.ps1): -Tools fixed, this repository's build (every arm since Dec 10, the
   default), or -Tools frozen, the Dec 5 tools of the 200-day series (module 0.28.1, war room 0.23.5), to repeat one of its runs.
   From Dec 7 to Dec 9 the C arms always took the frozen set and A and B the fixed one.
@@ -34,8 +37,13 @@ param(
     [ValidateSet('on', 'off', 'keep')][string]$Maps = 'keep',
     # Dec 13: the danger page in words (danger_page), apart from the pictures: on, off, or keep
     [ValidateSet('on', 'off', 'keep')][string]$DangerPage = 'keep',
+    # Dec 14: Rhun's agent (on: switched with the other rivals; off: off whatever the arm)
+    [ValidateSet('on', 'off')][string]$Rhun = 'off',
+    # Dec 14 (module 0.29.3): settings.txt fallen_join; arm: on in A and B, off in the C arms
+    [ValidateSet('on', 'off', 'arm')][string]$FallenJoin = 'arm',
     [string]$Orcs = 'C:\Users\karab\Projects\orc-war-council',
     [string]$DolGuldur = 'C:\Users\karab\Projects\dolguldur-war-council',
+    [string]$RhunFolder = 'C:\Users\karab\Projects\rhun-war-council',
     [string]$Lieutenant = 'C:\Users\karab\Projects\lieutenant',
     [string]$Kingdom = 'C:\Users\karab\Projects\kingdom-war-council'
 )
@@ -57,7 +65,7 @@ function Set-Mode([string]$folder, [string]$mode) {
     if ($new -ne $text) { [System.IO.File]::WriteAllText($f, $new, $utf8) }
 }
 
-$folders = [ordered]@{ 'Misty Mountain Orcs' = $Orcs; 'Dol Guldur' = $DolGuldur; 'your lieutenant' = $Lieutenant; 'the kingdom''s agent' = $Kingdom }
+$folders = [ordered]@{ 'Misty Mountain Orcs' = $Orcs; 'Dol Guldur' = $DolGuldur; 'Rhun' = $RhunFolder; 'your lieutenant' = $Lieutenant; 'the kingdom''s agent' = $Kingdom }
 if ($Arm -eq 'show') {
     foreach ($k in $folders.Keys) { "{0,-22} {1}" -f $k, (Get-Mode $folders[$k]) }
     exit 0
@@ -75,6 +83,7 @@ $rival = if ($Arm -in 'A', 'C1') { 'live' } elseif ($RivalsOff) { 'off' } else {
 $modes = [ordered]@{
     'Misty Mountain Orcs' = $rival
     'Dol Guldur'          = $rival
+    'Rhun'                = $(if ($Rhun -eq 'on') { $rival } else { 'off' })
     'your lieutenant'     = $(if ($Arm -in 'A', 'B') { 'live' } else { 'off' })
     'the kingdom''s agent' = $(if ($Arm -in 'C1', 'C2') { 'live' } elseif ($Arm -eq 'C0' -and $KingdomWatches) { 'shadow' } else { 'off' })
 }
@@ -91,7 +100,7 @@ function Set-HumanPlayer([string]$folder, [bool]$plays) {
     if ($new -ne $text) { [System.IO.File]::WriteAllText($f, $new, $utf8) }
 }
 $humanPlays = $Arm -in 'A', 'B'
-foreach ($k in 'Misty Mountain Orcs', 'Dol Guldur', 'the kingdom''s agent') { Set-HumanPlayer $folders[$k] $humanPlays }
+foreach ($k in 'Misty Mountain Orcs', 'Dol Guldur', 'Rhun', 'the kingdom''s agent') { Set-HumanPlayer $folders[$k] $humanPlays }
 
 # Dec 13 (war room 0.25.0, docs/MAPS.md): the maps and the danger page, set in each realm agent's warroom.txt (the war rooms read it when they start)
 function Set-WarRoomKey([string]$folder, [string]$key, [string]$value) {
@@ -108,9 +117,21 @@ function Get-WarRoomKey([string]$folder, [string]$key) {
     foreach ($l in [System.IO.File]::ReadAllLines($f, $utf8)) { if ($l -match "^\s*$key\s*=\s*(\S+)") { return $Matches[1] } }
     return 'off'
 }
-foreach ($k in 'Misty Mountain Orcs', 'Dol Guldur', 'the kingdom''s agent') {
+foreach ($k in 'Misty Mountain Orcs', 'Dol Guldur', 'Rhun', 'the kingdom''s agent') {
     if ($Maps -ne 'keep') { foreach ($key in 'maps_pages', 'map_tool', 'decision_maps') { Set-WarRoomKey $folders[$k] $key $Maps }; Set-WarRoomKey $folders[$k] 'maps_placebo' 'off' }
     if ($DangerPage -ne 'keep') { Set-WarRoomKey $folders[$k] 'danger_page' $DangerPage }
+}
+# Dec 14 (module 0.29.3): the fallen houses' rule in the bridge's settings (read when the game starts)
+$fallen = if ($FallenJoin -ne 'arm') { $FallenJoin } elseif ($Arm -in 'A', 'B') { 'on' } else { 'off' }
+$settingsFile = Join-Path $env:LOCALAPPDATA 'BannerlordAgents\settings.txt'
+if (Test-Path $settingsFile) {
+    $st = [System.IO.File]::ReadAllText($settingsFile, $utf8)
+    if ($st -match '(?m)^\s*fallen_join\s*=') { $nst = [regex]::Replace($st, '(?m)^(\s*fallen_join\s*=\s*)\S+', '${1}' + $fallen) }
+    else { $nst = $st.TrimEnd() + "`r`n# 0.29.3: a fallen evil realm's houses join the evil realm with a castle or town nearest their home (arm.ps1: on for A and B, off for the C arms)`r`nfallen_join = $fallen`r`n" }
+    # the run's rival realms (run_rivals, read when a run is readied; the arm a run is named by needs every rival's ruler alike): Rhun with the others only when its agent is in
+    $rivals = if ($Rhun -eq 'on') { 'mistymountainorcs; dolguldur; khuzait' } else { 'mistymountainorcs; dolguldur' }
+    if ($nst -match '(?m)^\s*run_rivals\s*=') { $nst = [regex]::Replace($nst, '(?m)^(\s*run_rivals\s*=\s*)[^\r\n]*', '${1}' + $rivals) }
+    if ($nst -ne $st) { [System.IO.File]::WriteAllText($settingsFile, $nst, $utf8) }
 }
 $mapsNow = Get-WarRoomKey $folders['the kingdom''s agent'] 'maps_pages'
 $dangerNow = Get-WarRoomKey $folders['the kingdom''s agent'] 'danger_page'
@@ -123,10 +144,10 @@ foreach ($k in $modes.Keys) {
     Set-Mode $folders[$k] $modes[$k]
     $lines += ("{0}: {1} -> {2}" -f $k, $was, $modes[$k])
 }
-[System.IO.File]::AppendAllText($log, (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + "  arm $Arm" + $(if ($RivalsOff) { ' (rivals off)' } else { '' }) + ": " + ($lines -join '; ') + "; maps $mapsNow, danger page $dangerNow`r`n", $utf8)
+[System.IO.File]::AppendAllText($log, (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + "  arm $Arm" + $(if ($RivalsOff) { ' (rivals off)' } else { '' }) + ": " + ($lines -join '; ') + "; maps $mapsNow, danger page $dangerNow, fallen houses join $fallen`r`n", $utf8)
 Write-Host "Arm $Arm set:" -ForegroundColor Green
 $lines | ForEach-Object { "  $_" }
-"  maps (pictures): $mapsNow; danger page: $dangerNow"
+"  maps (pictures): $mapsNow; danger page: $dangerNow; a fallen evil realm's houses join the nearest evil realm: $fallen"
 "  the realms' agents: " + $(if ($humanPlays) { 'a human player in the game' } else { 'no human player in the game (human_player = none)' })
 Write-Host ''
 Write-Host 'In the game:' -ForegroundColor Cyan
