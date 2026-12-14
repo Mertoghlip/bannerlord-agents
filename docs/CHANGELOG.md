@@ -3707,3 +3707,17 @@ avmesh.bin`):
 - **Install:** game closed; war rooms, dashboard and archive keeper stopped with `agents.ps1 stop` (19:13), then `deploy.ps1` (module v0.30.0, war room 0.26.0).
   - A slip: `WarRoom.exe --version` started an Orcs war room at 19:38. I stopped it at once; it changed no file in the Orcs' folder.
 - **Outside the repo:** the lieutenant's `warroom-system.md` (`C:\Users\karab\Projects\lieutenant`) has the same new sentence as the template; the old one is kept as `warroom-system.md.bak-20261214-before-0.30.0`.
+
+### 19:47 (Dec 14, Turkey time) · Run 20261213-2129-C2 carried on from day 172 on module 0.30.0 and war room 0.26.0; my A game set aside at day 10
+- **Why:** I asked to carry on the test where the agent rules my kingdom against the game, with the fixes in, fast-forwarding while the agent sleeps.
+  - The fast pace while every agent sleeps was already on for the playerless runs (map_speed_asleep 4).
+  - Over the run's first 172 days the map ran fast only 17 of 330 real minutes. It held the steady pace 175 minutes for wakes waiting on an answer, 70 for the hour's report and 23 for writes for the war room. The last two are the work the 0.30.0 fix cuts.
+- **Set aside, game closed (19:50):**
+  - `runs\current.txt` (my A game, 20261214-0528-A) kept as `current.txt.bak-20261214-1950-runA-start-paused-d10`, and `current.txt` set to `20261213-2129-C2` (its run.json: running, day 172).
+  - The Orcs', Dol Guldur's and Rhûn's memory of the A game kept as `memory\Ah2auppicLLJ.set-aside-20261214-1950-A-start-d10` in their folders. None of the three has an agent in C2.
+  - The kingdom's memory is untouched since the pause (05:08).
+  - My A game's save is `TEST A 20261210-2005 d55` (day 10). To carry it on: put that memory back, `current.txt` back to 20261214-0528-A, `arm.ps1 -Arm A -Rhun on`.
+- **Checks:** `WarRoom toolcheck` passed (the sign-in works). The sign-in guard (pause on three sign-in failures of the kingdom's calls) is running again.
+- **Started:** `overnight.ps1 -Arms C2 -Days 200 -Maps on -DangerPage off -Resume`.
+  - Its arm call put Rhûn off, fallen_join off and run_rivals back to the Orcs and Dol Guldur.
+  - The game loaded `TEST AUTO C2` at 19:47 (run 20261213-2129-C2 running, Autumn 5, 1089, 07:00), with module 0.30.0 (route_threads 6) and the kingdom's war room 0.26.0.
