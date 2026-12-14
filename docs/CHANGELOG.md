@@ -3667,7 +3667,7 @@ avmesh.bin`):
   - `arm.ps1 -Arm A -Rhun on`: the Orcs, Dol Guldur, Rhûn and my lieutenant live, the kingdom's agent off; `human_player = on` in the three rivals' warroom.txt; maps kept on for the three (as the overnight chain left them), danger page off; settings.txt `fallen_join = on`, `run_rivals = mistymountainorcs; dolguldur; khuzait`. The three rivals are on the facts-only instructions (`chances_page = off`); Dol Guldur keeps `take_in`.
   - War rooms, dashboard and archive keeper started (05:20); `WarRoom toolcheck` answered (the sign-in works). `TEST START DGG MERGE` is the Dec 7 rebuild, untouched since.
 
-### 18:50 (Dec 14, Turkey time) · Module 0.29.4: the agents' map catches up when I fast-forward · commit (below)
+### 18:50 (Dec 14, Turkey time) · Module 0.29.4: the agents' map catches up when I fast-forward · commit 2b532f7
 - **Why:** in my A game from the start (run 20261214-0528-A, played to day 10) the helper's reports to the agents fell up to 11 in-game hours behind the game from day 5 on (45 serious `helper_reports_late` alarms), mostly while I fast-forwarded, so the agents read an old map. I like to fast-forward, so the map the agents read has to catch up: by skipping hours to the present, by catching up while the clock is stopped, or both.
 - **What I found** (that session's trace):
   - At fast-forward an in-game hour passed every 1.7 s; at play speed every 6.8 s.
