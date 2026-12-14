@@ -3682,3 +3682,28 @@ avmesh.bin`):
 - **Checks:** smoke test all passed (827 passes, 4 new: the rule, a light round leaving the lieutenant's look-ups for the clock's stopping, the papers brought up before my words, and a run nobody plays untouched); war room and dashboard self-tests passed; RefCheck missing 0 (306 game types, 1,016 member references).
 - **Install:** game closed; war rooms, dashboard and archive keeper stopped with `agents.ps1 stop`, `deploy.ps1` (the fixed tools, module v0.29.4), then started again with `agents.ps1 start` (18:47). The A game's run (20261214-0528-A) is still open and carries on with it.
 - **A correction to the 05:30 entry:** I saved this A game twice (Autumn 8 and Autumn 10) under `TEST A 20261210-2005 d55`, so that save now holds this game at day 10. My day-55 game is still in `TEST A 20261210-2005` (day 55, saved 1.4 in-game hours earlier), which is the save to load to go back to it.
+
+### 19:45 (Dec 14, Turkey time) · Module 0.30.0 and war room 0.26.0: an enemy's look-up page made when asked, and ways worked out side by side · commit (below)
+- **Why:** I asked for the root cause of the agents' late reports and whether it can be fixed without losing anything.
+  - **The root cause:** every report round, rival wake, rival question (its fresh book) and review rebuilt the realm's whole set of look-up pages: one per holding, lord and enemy seen in the last three days. That was about 210 pages on day 0 of my A game and 650 to 760 by day 2.
+  - **The costly line:** each enemy page's "your lords who can reach it soonest", a way from up to every one of ~80 lords to each of hundreds of enemies. In a test with ~300 enemies remembered it took about 15,000 ways and 10 s an hour, 95% of the look-ups' time.
+  - **How little was read:** the agents read about 15 distinct pages a whole session, and about 70% of the helper's work in that session went into pages.
+  - **Not the cause:** the efficiency cores and efficiency mode (0.33 s against 0.28 s on any core).
+- **Pages made when asked** (docs/LOGGING.md "Pages made when asked, and ways side by side"; docs/WARROOM.md):
+  - An enemy's page in a question book, a council's look-up files and the lieutenant's look-up files is now its first line. The book names such pages in `onRequest`, and the lieutenant's files add a line on how to ask.
+  - When an agent looks one up, the war room puts a `page-request` in the orders folder. The game makes that one page from its newest hour, fog-checks it and answers in `book\pages` (`Brain.PageOnRequest`, `Facts.EnemyPageFor`, `GamePage.Ask`, `RouteTool.LookUpFiles`).
+  - The realm's own pages stay whole in the book: the realm files are built from them.
+  - The lieutenant gets a `look_up` question on its files, and its instructions say an enemy's file is its first line (`agent/lieutenant-system.template.md`).
+- **Ways side by side** (`WayPool`, settings.txt `route_threads`, 6 by default; 0 or off: none): six threads on the efficiency cores, placed as the helper is, work out ahead the ways a ranking or muster is about to ask for (`World.WarmWays`, `Ways.Prefetch`, three candidates a thread at a time); the rankings then run one by one as before.
+- **Measured** on my day-1 hours with every enemy on the map remembered, at the helper's placement (`SmokeTest --lookups <hours> --ways b8dc7db0 --compare 6`):
+  - every page: 9.6 s an hour, 4.2 s with the threads;
+  - the new hourly work (own pages and enemies' first lines): about 0.3 s;
+  - an enemy's page made when asked: 125 ms, 38 ms with the threads.
+- **Exactness:**
+  - Pages built both ways from the same state: 4,062 of 4,062 the same.
+  - The way-finder's copy gave the same 4,000 ways one by one, side by side and in reverse (`--ways-check`).
+  - Found on the way: two builds of one hour can differ a little when different hours were built before them, threads or not; the builds carry something over from hour to hour. The cause is not looked into yet.
+- **Checks:** smoke test all passed (830 passes, 3 new); war room self-test all passed (4 new); dashboard 32 passed; RefCheck missing 0 (306 game types, 1,016 member references).
+- **Install:** game closed; war rooms, dashboard and archive keeper stopped with `agents.ps1 stop` (19:13), then `deploy.ps1` (module v0.30.0, war room 0.26.0).
+  - A slip: `WarRoom.exe --version` started an Orcs war room at 19:38. I stopped it at once; it changed no file in the Orcs' folder.
+- **Outside the repo:** the lieutenant's `warroom-system.md` (`C:\Users\karab\Projects\lieutenant`) has the same new sentence as the template; the old one is kept as `warroom-system.md.bak-20261214-before-0.30.0`.

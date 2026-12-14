@@ -65,7 +65,9 @@ namespace BannerlordAgents
         /// </summary>
         public static string MusterLine(World w, string place)
         {
-            List<Lord> lords = OwnLords(w).Where(l => !double.IsNaN(Hours(w, l.Row, place))).ToList();
+            List<Lord> all = OwnLords(w);
+            WarmTo(w, all, place);
+            List<Lord> lords = all.Where(l => !double.IsNaN(Hours(w, l.Row, place))).ToList();
             var parts = new List<string>();
             for (int b = 0; b < Bands.Length; b++)
             {
@@ -84,7 +86,9 @@ namespace BannerlordAgents
         public static List<string> Muster(World w, string place)
         {
             var lines = new List<string>();
-            List<Lord> lords = OwnLords(w).Where(l => !double.IsNaN(Hours(w, l.Row, place))).OrderBy(l => Hours(w, l.Row, place)).ToList();
+            List<Lord> all = OwnLords(w);
+            WarmTo(w, all, place);
+            List<Lord> lords = all.Where(l => !double.IsNaN(Hours(w, l.Row, place))).OrderBy(l => Hours(w, l.Row, place)).ToList();
             int b = 0, count = 0, men = 0;
             double strength = 0;
             var band = new List<string>();
@@ -111,6 +115,18 @@ namespace BannerlordAgents
 
         /// <summary>Hours to march there by the march clock (0.21.0: the lord's exact pace, the ground and the hour stretch by stretch, stretched to the game's road length where its table knows the way; it was the road at his pace on open ground).</summary>
         private static double Hours(World w, PartyRow lord, string place) => w.HoursFor(lord, place);
+
+        /// <summary>Module 0.30.0 (WayPool): the ways of these lords to a place, worked out side by side before they are asked for one by one.</summary>
+        private static void WarmTo(World w, IList<Lord> lords, string place)
+        {
+            if (WayPool.Threads == 0 || lords.Count < 2 || !PointOf(w, place, out float x, out float y)) return;
+            w.WarmWays(lords.Select(l => new KeyValuePair<Common.ClockParty, float[]>(w.SeenOf(l.Row), new[] { x, y })).ToList());
+        }
+
+        /// <summary>Module 0.30.0: how many of the next candidates' ways a ranking works out side by side at once: those it still needs, and at least one for each thread.</summary>
+        private static int WarmBatch(int need) => Math.Max(need, WarmPerThread * (WayPool.Threads + 1));
+        /// <summary>How many candidates' ways each thread is handed at once in a ranking (the speed test tries others).</summary>
+        internal static int WarmPerThread = 3;
 
         /// <summary>
         /// The k lords who could reach a place soonest, soonest first, leaving out those who cannot (0.21.4): the same lords as ordering them all by Hours, but the
@@ -139,7 +155,8 @@ namespace BannerlordAgents
             var result = new List<Lord>();
             if (k <= 0 || lords.Count == 0 || !PointOf(w, place, out float x, out float y)) return result;
             Common.ClockParty[] sp = lords.Select(l => w.SeenOf(l.Row)).ToArray();
-            foreach (int i in TopK(lords.Count, i => Bound(w, sp[i], x, y), i => Hours(w, lords[i].Row, place), k)) result.Add(lords[i]);
+            Action<IList<int>> warm = WayPool.Threads == 0 ? null : (Action<IList<int>>)(batch => w.WarmWays(batch.Select(i => new KeyValuePair<Common.ClockParty, float[]>(sp[i], new[] { x, y })).ToList()));
+            foreach (int i in TopK(lords.Count, i => Bound(w, sp[i], x, y), i => Hours(w, lords[i].Row, place), k, warm)) result.Add(lords[i]);
             return result;
         }
 
@@ -147,8 +164,10 @@ namespace BannerlordAgents
         private static List<SettlementRow> NearestHoldings(World w, PartyRow r, List<SettlementRow> holdings, int k)
         {
             Common.ClockParty sp = w.SeenOf(r);
+            Action<IList<int>> warm = WayPool.Threads == 0 ? null : (Action<IList<int>>)(batch => w.WarmWays(batch.Where(i => PointOf(w, holdings[i].Id, out _, out _))
+                                                                                                          .Select(i => { PointOf(w, holdings[i].Id, out float hx, out float hy); return new KeyValuePair<Common.ClockParty, float[]>(sp, new[] { hx, hy }); }).ToList()));
             List<SettlementRow> found = TopK(holdings.Count, i => PointOf(w, holdings[i].Id, out float x, out float y) ? Bound(w, sp, x, y) : double.PositiveInfinity,
-                                             i => Hours(w, r, holdings[i].Id), k).Select(i => holdings[i]).ToList();
+                                             i => Hours(w, r, holdings[i].Id), k, warm).Select(i => holdings[i]).ToList();
             if (CheckSoonest)
             {
                 List<SettlementRow> all = holdings.Where(h => !double.IsNaN(Hours(w, r, h.Id))).OrderBy(h => Hours(w, r, h.Id)).Take(k).ToList();
@@ -182,14 +201,31 @@ namespace BannerlordAgents
         /// The k of n with the fewest hours, fewest first (ties in their own order, as OrderBy keeps them; NaN left out), working out the hours only while an
         /// item's bound could still bring it among the k.
         /// </summary>
-        private static List<int> TopK(int n, Func<int, double> bound, Func<int, double> hours, int k)
+        private static List<int> TopK(int n, Func<int, double> bound, Func<int, double> hours, int k, Action<IList<int>> warm = null)
         {
             var found = new List<KeyValuePair<int, double>>();
             if (k <= 0 || n == 0) return new List<int>();
             double kth = double.PositiveInfinity;
-            foreach (KeyValuePair<int, double> b in Enumerable.Range(0, n).Select(i => new KeyValuePair<int, double>(i, bound(i))).OrderBy(b => b.Value))
+            List<KeyValuePair<int, double>> order = Enumerable.Range(0, n).Select(i => new KeyValuePair<int, double>(i, bound(i))).OrderBy(b => b.Value).ToList();
+            int warmed = 0;
+            for (int j = 0; j < order.Count; j++)
             {
+                KeyValuePair<int, double> b = order[j];
                 if (found.Count >= k && b.Value > kth + 0.01) break;
+                // module 0.30.0 (WayPool): the next candidates that could still count, their ways side by side; the hours are then worked out one by one as before, so
+                // the lords or holdings chosen are the very same
+                if (warm != null && j >= warmed)
+                {
+                    var batch = new List<int>();
+                    int end = Math.Min(order.Count, j + WarmBatch(k - found.Count));
+                    for (int q = j; q < end; q++)
+                    {
+                        if (found.Count >= k && order[q].Value > kth + 0.01) break;
+                        batch.Add(order[q].Key);
+                    }
+                    warm(batch);
+                    warmed = j + Math.Max(1, batch.Count);
+                }
                 double t = hours(b.Key);
                 if (double.IsNaN(t)) continue;
                 found.Add(new KeyValuePair<int, double>(b.Key, t));
@@ -326,11 +362,11 @@ namespace BannerlordAgents
             return u.Name + " [" + u.Hero + "], your lord: " + state + where + with + ". He takes no order of yours until he leads a party. As of " + Text.When(w.Hours) + ".\n";
         }
 
-        /// <summary>The look-up files: one per holding of the realm, lord of the realm, and enemy it knows of.</summary>
-        public static Dictionary<string, string> Lookups(World w, Dictionary<string, ViewParty> lastSeen, Dictionary<string, ViewTrail> trails = null)
+        /// <summary>The look-up files: one per holding of the realm, lord of the realm, and enemy it knows of (onRequest, headNote: as LookupsSteps).</summary>
+        public static Dictionary<string, string> Lookups(World w, Dictionary<string, ViewParty> lastSeen, Dictionary<string, ViewTrail> trails = null, HashSet<string> onRequest = null, bool headNote = false)
         {
             var files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            foreach (object step in LookupsSteps(w, lastSeen, trails, files)) { }
+            foreach (object step in LookupsSteps(w, lastSeen, trails, files, onRequest, headNote)) { }
             return files;
         }
 
@@ -341,7 +377,14 @@ namespace BannerlordAgents
         /// The look-up pages made into files, a few at a time (0.25.0, item 12): it yields after every PagesAStep pages, so the war room's fresh book, written in steps
         /// between the helper's other jobs (Writes), never holds an order up for long.
         /// </summary>
-        internal static System.Collections.IEnumerable LookupsSteps(World w, Dictionary<string, ViewParty> lastSeen, Dictionary<string, ViewTrail> trails, Dictionary<string, string> files)
+        /// <remarks>
+        /// Module 0.30.0 (Dec 14, docs/LOGGING.md "Pages made when asked"): with onRequest given, an enemy's page is its first line only, and its tag goes into onRequest; the rest
+        /// (its trail, the realm's holdings nearest to it and its lords who can reach it soonest) is made when an agent asks (EnemyPageFor). In my A game those pages were
+        /// 95% of the look-ups' time (a way for each lord of the realm to each enemy it remembered, up to 15,000 ways an hour) and the agents read about a dozen a session.
+        /// headNote: the first line is followed by a line saying how to ask for the rest (the lieutenant's look-up files).
+        /// </remarks>
+        internal static System.Collections.IEnumerable LookupsSteps(World w, Dictionary<string, ViewParty> lastSeen, Dictionary<string, ViewTrail> trails, Dictionary<string, string> files,
+                                                                    HashSet<string> onRequest = null, bool headNote = false)
         {
             int made = 0;
             List<Lord> lords = OwnLords(w);
@@ -417,34 +460,21 @@ namespace BannerlordAgents
                 if (++made % PagesAStep == 0) yield return null;
             }
 
-            var known = new List<KeyValuePair<string, ViewParty>>();
-            foreach (PartyRow r in w.S.Parties)
-                if (r.Kind == "lord" && !r.Attached && w.HostileFaction(r.Faction) && w.InView(r.Id)) known.Add(new KeyValuePair<string, ViewParty>(r.Id, null));
-            if (lastSeen != null)
-                foreach (KeyValuePair<string, ViewParty> kv in lastSeen)
-                    if (kv.Value.Relation == "enemy" && !w.InView(kv.Key)) known.Add(kv);
-            foreach (KeyValuePair<string, ViewParty> kv in known)
+            int heads = 0;
+            foreach (KeyValuePair<string, ViewParty> kv in KnownEnemies(w, lastSeen))
             {
                 string id = kv.Key;
                 string tag = w.Tag(id);
                 if (files.ContainsKey(tag)) continue;
-                var sb = new StringBuilder();
-                PartyRow r = w.Party(id);
-                double? str = w.KnownStrength(id);
-                int? men = w.KnownMen(id);
-                string state = kv.Value == null ? "in view now, " + Views.Doing(w.S, r) : "last seen " + Math.Round(w.Hours - kv.Value.SeenHours) + " hours ago, " + kv.Value.Doing;
-                sb.AppendLine(w.Name(id) + " [" + tag + "] (" + (kv.Value?.FactionName ?? Views.FactionName(w.S, r?.Faction)) + "): " + (men.HasValue ? Text.N(men.Value) + " men, " : "")
-                              + "strength " + (str.HasValue ? Text.N((int)str.Value) : "?") + "; " + state + ". As of " + Text.When(w.Hours) + ".");
-                if (trails != null && trails.TryGetValue(id, out ViewTrail trail) && trail.Points.Count >= 2)
+                if (onRequest != null)
                 {
-                    sb.AppendLine("Its trail as your realm saw it, in the last two days, oldest first:");
-                    foreach (string step in Views.TrailSteps(trail)) sb.AppendLine("- " + step);
+                    // module 0.30.0: its first line here, the rest when an agent asks (EnemyPageFor)
+                    files[tag] = EnemyHead(w, id, kv.Value) + Environment.NewLine + (headNote ? OnRequestNote(tag) + Environment.NewLine : "");
+                    onRequest.Add(tag);
+                    if (++heads % (PagesAStep * 8) == 0) yield return null;
+                    continue;
                 }
-                sb.AppendLine("Your holdings nearest to it:");
-                foreach (SettlementRow h in own.OrderBy(h => Reach(w, id, h.Id)).Take(5)) sb.AppendLine("- " + h.Name + " [" + h.Id + "]: " + Far(w, id, h.Id) + " away");
-                sb.AppendLine("Your lords who can reach it soonest:");
-                foreach (Lord l in Soonest(w, lords, id, 8)) sb.AppendLine("- " + LordLine(w, l, id));
-                files[tag] = sb.ToString();
+                files[tag] = EnemyPage(w, id, kv.Value, trails, lords, own);
                 if (++made % PagesAStep == 0) yield return null;
             }
 
@@ -465,6 +495,82 @@ namespace BannerlordAgents
                 string text = InPerson.Lookup(w.S, w.Realm, seen);
                 if (text != null) files[InPerson.LookupName] = text;
             }
+        }
+
+        /// <summary>The enemy lords and armies a realm knows, in the order their pages are made: in view now (seen null), then seen earlier.</summary>
+        private static List<KeyValuePair<string, ViewParty>> KnownEnemies(World w, Dictionary<string, ViewParty> lastSeen)
+        {
+            var known = new List<KeyValuePair<string, ViewParty>>();
+            foreach (PartyRow r in w.S.Parties)
+                if (r.Kind == "lord" && !r.Attached && w.HostileFaction(r.Faction) && w.InView(r.Id)) known.Add(new KeyValuePair<string, ViewParty>(r.Id, null));
+            if (lastSeen != null)
+                foreach (KeyValuePair<string, ViewParty> kv in lastSeen)
+                    if (kv.Value.Relation == "enemy" && !w.InView(kv.Key)) known.Add(kv);
+            return known;
+        }
+
+        /// <summary>An enemy's page's first line: who, how strong, where it is or was last seen (seen null: in view now).</summary>
+        internal static string EnemyHead(World w, string id, ViewParty seen)
+        {
+            PartyRow r = w.Party(id);
+            double? str = w.KnownStrength(id);
+            int? men = w.KnownMen(id);
+            string state = seen == null ? "in view now, " + Views.Doing(w.S, r) : "last seen " + Math.Round(w.Hours - seen.SeenHours) + " hours ago, " + seen.Doing;
+            return w.Name(id) + " [" + w.Tag(id) + "] (" + (seen?.FactionName ?? Views.FactionName(w.S, r?.Faction)) + "): " + (men.HasValue ? Text.N(men.Value) + " men, " : "")
+                   + "strength " + (str.HasValue ? Text.N((int)str.Value) : "?") + "; " + state + ". As of " + Text.When(w.Hours) + ".";
+        }
+
+        /// <summary>An enemy's whole page: its first line, its trail in the last two days, the realm's holdings nearest to it, the realm's lords who can reach it soonest.</summary>
+        private static string EnemyPage(World w, string id, ViewParty seen, Dictionary<string, ViewTrail> trails, List<Lord> lords, List<SettlementRow> own)
+        {
+            var sb = new StringBuilder();
+            sb.AppendLine(EnemyHead(w, id, seen));
+            if (trails != null && trails.TryGetValue(id, out ViewTrail trail) && trail.Points.Count >= 2)
+            {
+                sb.AppendLine("Its trail as your realm saw it, in the last two days, oldest first:");
+                foreach (string step in Views.TrailSteps(trail)) sb.AppendLine("- " + step);
+            }
+            sb.AppendLine("Your holdings nearest to it:");
+            foreach (SettlementRow h in own.OrderBy(h => Reach(w, id, h.Id)).Take(5)) sb.AppendLine("- " + h.Name + " [" + h.Id + "]: " + Far(w, id, h.Id) + " away");
+            sb.AppendLine("Your lords who can reach it soonest:");
+            foreach (Lord l in Soonest(w, lords, id, 8)) sb.AppendLine("- " + LordLine(w, l, id));
+            return sb.ToString();
+        }
+
+        /// <summary>The line under an enemy's first line in a look-up file (the lieutenant's), saying how to have the rest (module 0.30.0).</summary>
+        internal static string OnRequestNote(string tag) =>
+            "The rest of this page (its trail, your holdings nearest to it and your lords who can reach it soonest) is made from the newest hour when you ask: look_up [" + tag + "].";
+
+        /// <summary>The page keys the realm's own pages take before any enemy's (LookupsSteps' order): its holdings, its captured lords, its lords with no party, its lords.</summary>
+        private static HashSet<string> OwnPageKeys(World w)
+        {
+            var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (SettlementRow h in w.S.Settlements) if (h.Faction == w.Realm) keys.Add(h.Id);
+            foreach (CaptiveRow c in w.S.Captives) if (c.Hero != null) keys.Add(c.Hero);
+            keys.Add("captured");
+            if (w.S.Unled != null) foreach (UnledRow u in w.S.Unled) if (u?.Hero != null) keys.Add(u.Hero);
+            foreach (Lord l in OwnLords(w)) keys.Add(l.Tag);
+            return keys;
+        }
+
+        /// <summary>
+        /// Module 0.30.0: one enemy's whole page, made when an agent asks, by its tag or its party's id; the very page the look-ups made for every enemy before, and of this
+        /// hour's World. Null when the realm knows no such enemy (or its key is one of the realm's own pages').
+        /// </summary>
+        public static string EnemyPageFor(World w, string key, Dictionary<string, ViewParty> lastSeen, Dictionary<string, ViewTrail> trails)
+        {
+            if (string.IsNullOrWhiteSpace(key)) return null;
+            key = key.Trim().Trim('[', ']').Trim();
+            HashSet<string> taken = OwnPageKeys(w);
+            var done = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (KeyValuePair<string, ViewParty> kv in KnownEnemies(w, lastSeen))
+            {
+                string tag = w.Tag(kv.Key);
+                if (taken.Contains(tag) || !done.Add(tag)) continue;
+                if (!string.Equals(tag, key, StringComparison.OrdinalIgnoreCase) && !string.Equals(kv.Key, key, StringComparison.OrdinalIgnoreCase)) continue;
+                return EnemyPage(w, kv.Key, kv.Value, trails, OwnLords(w), w.S.Settlements.Where(x => x.Faction == w.Realm).ToList());
+            }
+            return null;
         }
 
         /// <summary>

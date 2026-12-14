@@ -44,6 +44,31 @@ namespace BannerlordAgents.WarRoom
         private JsonObject _book;
         private bool _bookRead;
 
+        /// <summary>
+        /// War room 0.26.0 (module 0.30.0): asks the game for one page made from its newest hour (GamePage), for a page the book or the look-up files hold as its first line
+        /// only; null when it is not offered (a replay, a test) or the game made none. Returns the page, or null.
+        /// </summary>
+        public Func<string, string> PageRequest;
+        /// <summary>The lieutenant's look-up files (lookups\ in its channel): its look_up reads them, and asks the game for an enemy's whole page (war room 0.26.0).</summary>
+        public string LookupsDir;
+        /// <summary>Pages asked of the game in this call, and those it did not give.</summary>
+        public int AskedPages, PagesMissed;
+
+        /// <summary>The words a look-up file of the game's has under an enemy's first line when the rest is made on asking (module 0.30.0, Facts.OnRequestNote).</summary>
+        internal const string OnRequestMark = "is made from the newest hour when you ask: look_up [";
+
+        /// <summary>A page whose first line only the book or the files hold, made whole by the game now; the first line and why when it cannot be.</summary>
+        private string WholePage(string key, string head)
+        {
+            AskedPages++;
+            string full = PageRequest?.Invoke(key);
+            if (full != null) return full;
+            PagesMissed++;
+            string first = (head ?? "").Replace("\r", "").Split('\n')[0].TrimEnd();
+            return first + "\n(The rest of this page, its trail, your holdings nearest to it and your lords who can reach it soonest, is made by the game when asked, and it could not be "
+                   + "had just now. Ask again in a moment, or use ask_the_way.)";
+        }
+
         private static readonly string[] Kinds = { "lords", "holdings", "enemies", "sieges", "orders", "captives", "allies", "diplomacy", "votes", "purse", "realm", "history", "notes", "regions" };
 
         private IEnumerable<string> ToolNames()
@@ -55,6 +80,7 @@ namespace BannerlordAgents.WarRoom
                 if (MapsOn) yield return MapName;
             }
             if (BookPath != null) { yield return LookName; if (Shelf == null) yield return ListName; yield return ChronicleName; }
+            else if (LookupsDir != null) yield return LookName;   // war room 0.26.0: the lieutenant's look_up on its files
             if (PastMem != null) yield return PastTalk.ToolName;
             if (Shelf != null) { yield return OpenName; yield return FindName; yield return HistoryName; }
         }
@@ -69,6 +95,7 @@ namespace BannerlordAgents.WarRoom
                 if (MapsOn) list.Add(MapDefinition());
             }
             if (BookPath != null) { bool fresh = Refresh != null; list.Add(LookDefinition(fresh)); if (Shelf == null) list.Add(ListDefinition(fresh)); list.Add(ChronicleDefinition(fresh)); }
+            else if (LookupsDir != null) list.Add(LookFilesDefinition());
             if (PastMem != null) list.Add(PastTalk.Definition());
             if (Shelf != null) { list.Add(OpenDefinition()); list.Add(FindDefinition()); list.Add(HistoryDefinition()); }
             return list;
@@ -91,6 +118,59 @@ namespace BannerlordAgents.WarRoom
                 ["required"] = new JsonArray("id")
             }
         };
+
+        /// <summary>The lieutenant's look_up (war room 0.26.0): its look-up files, and an enemy's whole page made by the game when asked.</summary>
+        public static JsonObject LookFilesDefinition() => new JsonObject
+        {
+            ["name"] = LookName,
+            ["description"] = "One thing your realm knows, in full, from your look-up files: a lord of yours (men, ranks, wounded, food, speed, purse, the hours to each of your holdings, the enemies "
+                              + "near him), a holding of yours or an enemy castle or town near your lands (your lords by how soon they could be there, the muster there), a captured lord of "
+                              + "yours, or an enemy lord or army: its whole page (where it is or was last seen, its trail, your holdings nearest to it, your lords who can reach it soonest), "
+                              + "made by the game from its newest hour when you ask.",
+            ["inputSchema"] = new JsonObject
+            {
+                ["type"] = "object",
+                ["properties"] = new JsonObject { ["id"] = new JsonObject { ["type"] = "string", ["description"] = "An id in [brackets] from your report or an answer, or a name." } },
+                ["required"] = new JsonArray("id")
+            }
+        };
+
+        /// <summary>
+        /// The lieutenant's look_up (war room 0.26.0): the look-up file of the id (or the one whose first line begins with the name), and for an enemy whose file holds its first
+        /// line only, its whole page asked of the game.
+        /// </summary>
+        public string LookUpFiles(JsonObject args)
+        {
+            var sw = Stopwatch.StartNew();
+            string q = (Str(args["id"]) ?? "").Trim().Trim('[', ']').Trim();
+            string text;
+            if (q.Length == 0) text = "Name an id in [brackets] from your report, or a name.";
+            else
+            {
+                string file = null;
+                try
+                {
+                    if (Directory.Exists(LookupsDir))
+                    {
+                        string[] all = Directory.GetFiles(LookupsDir, "*.txt");
+                        file = all.FirstOrDefault(f => string.Equals(Path.GetFileNameWithoutExtension(f), q, StringComparison.OrdinalIgnoreCase))
+                               ?? all.FirstOrDefault(f => (Room.ReadShared(f) ?? "").StartsWith(q + " [", StringComparison.OrdinalIgnoreCase));
+                    }
+                }
+                catch (IOException) { file = null; }
+                string page = file != null ? Room.ReadShared(file) ?? "" : null;
+                if (page == null) text = "You have no look-up for " + Show(q) + ": it is not a lord of yours, a holding of yours, an enemy holding near your lands, nor a lord or army your realm sees or saw lately. Use an id in [brackets] from your report.";
+                else if (page.Contains(OnRequestMark)) text = WholePage(Path.GetFileNameWithoutExtension(file), page);
+                else text = page;
+            }
+            text = text.Replace("\r", "").TrimEnd();
+            Log(new
+            {
+                at = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture), campaign = _campaign, realm = _realm, poke = _poke, call = _call, tool = LookName,
+                args = args.ToJsonString(), chars = text.Length, ms = Math.Round(sw.Elapsed.TotalMilliseconds), files = true
+            });
+            return text;
+        }
 
         public static JsonObject ListDefinition(bool fresh = false) => new JsonObject
         {
@@ -187,7 +267,9 @@ namespace BannerlordAgents.WarRoom
                     if (key != null) break;
                 }
             var sb = new StringBuilder();
-            if (key != null) sb.Append((Str(pages[key]) ?? "").TrimEnd());
+            // war room 0.26.0: a page held as its first line only (the book's onRequest) is asked of the game whole
+            bool onRequest = key != null && (book["onRequest"] as JsonArray)?.Any(x => string.Equals(Str(x), key, StringComparison.OrdinalIgnoreCase)) == true;
+            if (key != null) sb.Append((onRequest ? WholePage(key, Str(pages[key])) : Str(pages[key]) ?? "").TrimEnd());
             else
             {
                 // no page: the lines of the book's lists that name it

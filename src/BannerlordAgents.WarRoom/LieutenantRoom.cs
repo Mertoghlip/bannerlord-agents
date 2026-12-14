@@ -399,10 +399,20 @@ namespace BannerlordAgents.WarRoom
             return lines.Skip(Math.Max(0, lines.Count - last)).ToList();
         }
 
+        /// <summary>War room 0.26.0: an enemy's whole page asked of the game (GamePage); null when the game is not running or made none.</summary>
+        private string PageNow(string key)
+        {
+            if (!Room.GameRunning()) return null;
+            string page = GamePage.Ask(_c.ChannelDir, key, out string problem);
+            if (page == null) Say("Page " + key + ": the game gave none (" + problem + ").");
+            return page;
+        }
+
         private RouteTool Routes(string campaign, string realm, int n)
         {
             if (!_c.RouteTool || campaign == null || realm == null) return null;
-            var tool = new RouteTool(RouteTool.DefaultRoot(), _logDir, campaign, realm, n, "chat") { ChannelDir = _c.ChannelDir };
+            // war room 0.26.0: its look_up reads its look-up files, and asks the game for an enemy's whole page
+            var tool = new RouteTool(RouteTool.DefaultRoot(), _logDir, campaign, realm, n, "chat") { ChannelDir = _c.ChannelDir, LookupsDir = Path.Combine(_c.ChannelDir, "lookups"), PageRequest = PageNow };
             if (!tool.Ready(out string why))
             {
                 if (_routesWhy != why) { Say("The questions (the way, battle odds, can catch, roads in) are not offered: " + why + "."); _routesWhy = why; }

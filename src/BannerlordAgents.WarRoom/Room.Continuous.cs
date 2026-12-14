@@ -779,7 +779,7 @@ namespace BannerlordAgents.WarRoom
             if (meta == null) return null;
             return new RouteTool(RouteTool.DefaultRoot(), _logDir, meta.Campaign, meta.Realm, number, call)
             {
-                ChannelDir = _c.ChannelDir, BookPath = NewestBook(meta, number), ChronicleDir = _c.ChannelDir, Notes = NotesNow, BookOnly = !_talk.Routes, Refresh = FreshNow,
+                ChannelDir = _c.ChannelDir, BookPath = NewestBook(meta, number), ChronicleDir = _c.ChannelDir, Notes = NotesNow, BookOnly = !_talk.Routes, Refresh = FreshNow, PageRequest = PageNow,
                 PastMem = _talk.PastTool ? _mem.Dir : null, PastIds = _talk.Past,
                 // war room 0.22.0: the realm's measured enemy edge (item 9) and the usual order delay (item 4)
                 EdgeFile = EdgeFile(), LagHours = UsualLag,
@@ -841,6 +841,18 @@ namespace BannerlordAgents.WarRoom
             Say("Fresh book: the game did not answer within " + (int)(started ? FreshStartedWait : FreshWait).TotalSeconds + " s" + (started ? " (it had started the book)" : "")
                 + "; this question and the rest of this call are answered from the book the call began with.");
             return null;
+        }
+
+        /// <summary>
+        /// War room 0.26.0 (module 0.30.0): an enemy's whole page asked of the game when the agent looks it up (GamePage); null when the game is not running or made none
+        /// (the look-up then gives the page's first line and says so).
+        /// </summary>
+        internal string PageNow(string key)
+        {
+            if (!GameRunning()) return null;
+            string page = GamePage.Ask(_c.ChannelDir, key, out string problem);
+            if (page == null) Say("Page " + key + ": the game gave none (" + problem + ").");
+            return page;
         }
 
         /// <summary>How long a question waits for a fresh book the game has said it started (KNOWN-FAULTS 22).</summary>

@@ -1202,7 +1202,7 @@ namespace BannerlordAgents.WarRoom
             // a news wake's questions on its book need no map (0.14): offered alone when the way-finding cannot be
             RouteTool BookOnly() => book == null ? null : new RouteTool(RouteTool.DefaultRoot(), live ? _logDir : Path.Combine(_logDir, "replays"), meta.Campaign, meta.Realm, number, call)
             {
-                BookOnly = true, BookPath = book, ChronicleDir = _c.ChannelDir, Notes = NotesNow
+                BookOnly = true, BookPath = book, ChronicleDir = _c.ChannelDir, Notes = NotesNow, PageRequest = live ? PageNow : null
             };
             if (!_c.RouteTool) return BookOnly();
             string root = RouteTool.DefaultRoot();
@@ -1216,6 +1216,7 @@ namespace BannerlordAgents.WarRoom
             tool.BookPath = book;
             tool.ChronicleDir = _c.ChannelDir;
             tool.Notes = NotesNow;
+            if (live) tool.PageRequest = PageNow;   // war room 0.26.0: an enemy's whole page asked of the game
             tool.EdgeFile = EdgeFile();
             tool.LagHours = UsualLag;
             tool.MapsOn = _c.MapTool;   // 0.25.0: "show me the map" (docs/MAPS.md)

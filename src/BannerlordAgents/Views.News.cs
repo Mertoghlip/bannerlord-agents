@@ -503,7 +503,7 @@ namespace BannerlordAgents
         /// the regions themselves, and the look-up pages (one per id, as the look-up files had them, and the enemy's holdings near the realm's
         /// lands too). Written as JSON for the war room's look_up, list and chronicle questions.
         /// </summary>
-        public static object Book(View v, ReportExtras x, int poke, List<Area> areas, Dictionary<string, string> pages)
+        public static object Book(View v, ReportExtras x, int poke, List<Area> areas, Dictionary<string, string> pages, ICollection<string> onRequest = null)
         {
             areas = areas ?? Areas(v);
             string AreaOf(float px, float py) => areas.Count == 0 ? null : Nearest(areas, px, py).Name;
@@ -586,7 +586,9 @@ namespace BannerlordAgents
                 Areas = areas.Select(a => new { a.Name, a.Anchor, Holdings = a.Holdings }).ToList(),
                 Heads = heads, Notes = notes.Where(kv => kv.Value != null).ToDictionary(kv => kv.Key, kv => kv.Value),
                 Lists = lists.ToDictionary(kv => kv.Key, kv => kv.Value.Select(i => i.K == null ? (object)new { i.T, i.Area, i.Ids } : new { i.T, i.Area, i.Ids, i.K }).ToList()),
-                Pages = pages ?? new Dictionary<string, string>()
+                Pages = pages ?? new Dictionary<string, string>(),
+                // module 0.30.0: the pages here as their first line only, whose rest the war room asks the game for when the agent looks one up (page-request)
+                OnRequest = onRequest != null && onRequest.Count > 0 ? onRequest.OrderBy(k => k, StringComparer.OrdinalIgnoreCase).ToList() : null
             };
         }
 

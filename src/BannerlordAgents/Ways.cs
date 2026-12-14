@@ -116,6 +116,53 @@ namespace BannerlordAgents
             return pts;
         }
 
+        /// <summary>Ways worked out ahead on the pool (module 0.30.0, Prefetch), and the milliseconds the batches took on the clock.</summary>
+        public static long Prefetched, PrefetchBatches;
+        public static double PrefetchMs;
+
+        /// <summary>
+        /// Module 0.30.0 (WayPool): the ways between these ends that are not kept yet, worked out side by side on the pool and kept, so the questions about to ask for
+        /// them one by one find them kept. A way depends only on its ends and the mesh, so nothing an answer says changes; only its wait does. Does nothing until the
+        /// copy of the game's way-finder is proven (the straight line needs no working out), and for fewer than two ways (one is worked out where it is asked).
+        /// </summary>
+        public static void Prefetch(IList<float[]> ends)
+        {
+            if (!Proven || Mesh == null || ends == null || ends.Count < 2 || WayPool.Threads == 0) return;
+            var todo = new List<WayEnds>();
+            var seen = new HashSet<WayEnds>();
+            lock (_keptLock)
+            {
+                foreach (float[] e in ends)
+                {
+                    if (e == null || e.Length < 4) continue;
+                    var k = new WayEnds(e[0], e[1], e[2], e[3]);
+                    if (seen.Add(k) && !_newer.ContainsKey(k) && !_older.ContainsKey(k)) todo.Add(k);
+                }
+            }
+            if (todo.Count < 2) return;
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            NavMesh mesh = Mesh;
+            NavQuery query = PartyQuery;
+            WayPool.Run(todo.Count, i =>
+            {
+                WayEnds k = todo[i];
+                long w0 = System.Diagnostics.Stopwatch.GetTimestamp();
+                List<float[]> p = NavCopy.Path(mesh, k.Sx, k.Sy, k.Ex, k.Ey, query);
+                float[][] pts = p?.ToArray();
+                double ms = (System.Diagnostics.Stopwatch.GetTimestamp() - w0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+                lock (_keptLock)
+                {
+                    Worked++; WorkedMs += ms; Prefetched++;
+                    if (!_newer.ContainsKey(k)) Keep(k, pts);
+                }
+            });
+            lock (_keptLock)
+            {
+                PrefetchBatches++;
+                PrefetchMs += (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+            }
+        }
+
         private static void Keep(WayEnds k, float[][] pts)
         {
             if (_newer.Count >= KeepWays) { _older = _newer; _newer = new Dictionary<WayEnds, float[][]>(); }
@@ -129,6 +176,10 @@ namespace BannerlordAgents
         {
             private readonly float _sx, _sy, _ex, _ey;
             public WayEnds(float sx, float sy, float ex, float ey) { _sx = sx; _sy = sy; _ex = ex; _ey = ey; }
+            public float Sx => _sx;
+            public float Sy => _sy;
+            public float Ex => _ex;
+            public float Ey => _ey;
             public bool Equals(WayEnds o) => _sx.Equals(o._sx) && _sy.Equals(o._sy) && _ex.Equals(o._ex) && _ey.Equals(o._ey);
             public override bool Equals(object obj) => obj is WayEnds o && Equals(o);
             public override int GetHashCode()

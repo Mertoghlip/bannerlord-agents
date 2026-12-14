@@ -180,6 +180,7 @@ namespace BannerlordAgents.WarRoom
             BriefingTests(c, Path.Combine(root, "logs"));
             RecordTests(root);
             NewsTests(root);
+            PagesOnRequestTests(root);
             ToolCheckTests(root);
             ContinuousTests(root);
             LieutenantContinuousTests(root);

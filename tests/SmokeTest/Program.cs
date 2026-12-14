@@ -255,6 +255,7 @@ namespace SmokeTest
             EngageJoin0251Tests();
             FallenJoinTests();
             CatchUpRuleTests();
+            PagesOnRequest0300Tests(root);
             ZoneTests(root);
 
             // whole-file writes are swapped in

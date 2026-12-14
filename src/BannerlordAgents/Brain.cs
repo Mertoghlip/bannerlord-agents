@@ -128,6 +128,7 @@ namespace BannerlordAgents
             _publishedHours = double.NaN;
             LtReportHours.Clear();
             LtLookupsHours.Clear();
+            PageViews.Clear();
             _dashboardHours = double.NaN;
             _caughtUpOf = null;
             RoundWaited.Clear();
@@ -605,7 +606,7 @@ namespace BannerlordAgents
                 string report = Views.Report(view, null, new ReportExtras { InForce = Tools.Runner.InForce(w), Lookups = true, Ruler = Views.RulerLine(v) });
                 Audit.CheckReport(view, report, v.WatchedSees, v.InspectedByWatched, "report written on the spot", Known(v, v.Watched, v.WatchedSees, m, w));
                 ag.Channel.OnHour(v.Hours, report);
-                ag.Channel.WriteLookups(Facts.Lookups(w, m.LastSeen, m.Trails));
+                ag.Channel.WriteLookups(Facts.Lookups(w, m.LastSeen, m.Trails, new HashSet<string>(StringComparer.OrdinalIgnoreCase), true));
                 Diag.Count("lieutenant:report on the spot");
                 Diag.Event("lieutenant", "report on the spot", new { hours = v.Hours, chars = report.Length });
             }
@@ -685,7 +686,9 @@ namespace BannerlordAgents
         private static IEnumerable LookupSteps(RealmAgent ag, string realm, Tools.World w, Memory m, Dictionary<string, double> ms, FileTally files, double hours)
         {
             var pages = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            IEnumerator built = Facts.LookupsSteps(w, new Dictionary<string, ViewParty>(m.LastSeen), new Dictionary<string, ViewTrail>(m.Trails), pages).GetEnumerator();
+            // module 0.30.0: an enemy's file is its first line and how to ask for the rest (its look_up makes it when asked)
+            IEnumerator built = Facts.LookupsSteps(w, new Dictionary<string, ViewParty>(m.LastSeen), new Dictionary<string, ViewTrail>(m.Trails), pages,
+                                                   new HashSet<string>(StringComparer.OrdinalIgnoreCase), true).GetEnumerator();
             bool more = true;
             while (more)
             {
@@ -763,7 +766,8 @@ namespace BannerlordAgents
                 // a news wake no longer writes the look-up files (its question book replaces them, 0.14), but a council, which keeps the whole
                 // picture as before, still reads them: written for it, from its own hour
                 var lookups = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                foreach (object step in Facts.LookupsSteps(w, m.LastSeen, m.Trails, lookups)) yield return step;
+                // module 0.30.0: an enemy's file is its first line and how to ask for the rest (look_up makes it when asked)
+                foreach (object step in Facts.LookupsSteps(w, m.LastSeen, m.Trails, lookups, new HashSet<string>(StringComparer.OrdinalIgnoreCase), true)) yield return step;
                 yield return null;
                 try { if (lookups != null) ag.Channel.WriteLookups(lookups); }
                 catch (Exception e) { Diag.Error("the council's look-up files", e); }
@@ -784,6 +788,53 @@ namespace BannerlordAgents
         /// stamp written, and a request the war room has withdrawn (book-request-ID.withdrawn beside it, contract (c)) is skipped and the mark taken away.
         /// </summary>
         public static void FreshBook(RealmAgent ag, string request) => Writes.Add("fresh book of " + (ag?.Realm ?? "?"), BookSteps(ag, request, null, null), first: true);   // Dec 7 (KNOWN-FAULTS 22): ahead of any briefing
+
+        /// <summary>
+        /// Module 0.30.0 (Dec 14): one enemy's whole page on the war room's asking (page-request in the orders folder: an agent looked up a page its book or its look-up files
+        /// hold as a first line), made from the newest hour copied, fog-checked as the book is, and written for the war room (Channel.WritePage). In the writes lane, ahead of
+        /// any book: a page takes milliseconds where a whole book's pages took seconds.
+        /// </summary>
+        public static void PageOnRequest(RealmAgent ag, string request, string key) => Writes.Add("page of " + (ag?.Realm ?? "?"), PageSteps(ag, request, key), first: true);
+
+        // the view and the ids known of the hour the last page asked for was made from, by realm: one view an hour for the fog check of the pages asked in it
+        private static readonly Dictionary<string, KeyValuePair<Snapshot, KeyValuePair<View, List<string>>>> PageViews = new Dictionary<string, KeyValuePair<Snapshot, KeyValuePair<View, List<string>>>>();
+
+        private static IEnumerable PageSteps(RealmAgent ag, string request, string key)
+        {
+            Snapshot v = ag?.Latest;
+            if (v == null || v.Watched == null || v.WatchedSees == null)
+            {
+                ag?.Channel.WritePage(request, null, "no hour of your realm has been copied yet");
+                yield break;
+            }
+            long began = Stopwatch.GetTimestamp();
+            Memory m = Get(v.Watched);
+            Tools.World w = Tools.Runner.WorldFor(v);
+            string page = Facts.EnemyPageFor(w, key, new Dictionary<string, ViewParty>(m.LastSeen), new Dictionary<string, ViewTrail>(m.Trails));
+            double pageMs = Took(began);
+            if (page == null)
+            {
+                ag.Channel.WritePage(request, null, "your realm knows no enemy lord or army " + key + " now (one unseen for three days is forgotten, and one destroyed is gone)");
+                Diag.Count("pages:not known");
+                Diag.Event("agent", "page asked, none", new { realm = ag.Realm, key, hours = v.Hours });
+                yield break;
+            }
+            yield return null;
+            if (!PageViews.TryGetValue(v.Watched, out KeyValuePair<Snapshot, KeyValuePair<View, List<string>>> kept) || !ReferenceEquals(kept.Key, v))
+            {
+                View view = Views.Build(v, v.Watched, v.WatchedSees, v.HostileToWatched, m);
+                kept = new KeyValuePair<Snapshot, KeyValuePair<View, List<string>>>(v, new KeyValuePair<View, List<string>>(view, Known(v, v.Watched, v.WatchedSees, m, w).ToList()));
+                PageViews[v.Watched] = kept;
+                yield return null;
+            }
+            Audit.CheckReport(kept.Value.Key, page, v.WatchedSees, v.InspectedByWatched, "page " + key + " on the war room's asking", kept.Value.Value);
+            ag.Channel.Shows(page);
+            ag.Channel.WritePage(request, page, null);
+            double took = Took(began);
+            Diag.Count("pages:made on asking");
+            Diag.Sample("helper:page ms", took);
+            Diag.Event("agent", "page made on asking", new { realm = ag.Realm, key, hours = v.Hours, page_ms = Math.Round(pageMs, 1), wall_ms = Math.Round(took, 1), chars = page.Length });
+        }
 
         /// <summary>A book built within this many in-game hours of the newest is used again for a new request (0.25.0, item 12).</summary>
         public const double BookFreshHours = 1;
@@ -833,7 +884,8 @@ namespace BannerlordAgents
             yield return null;
             if (Stop()) yield break;
             var pages = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            foreach (object step in Facts.LookupsSteps(w, m.LastSeen, m.Trails, pages))
+            var onRequest = new HashSet<string>(StringComparer.OrdinalIgnoreCase);   // module 0.30.0: enemy pages as first lines, the rest on asking
+            foreach (object step in Facts.LookupsSteps(w, m.LastSeen, m.Trails, pages, onRequest))
             {
                 yield return step;
                 if (Stop()) yield break;
@@ -844,7 +896,7 @@ namespace BannerlordAgents
             pages.Remove("README");
             yield return null;
             if (Stop()) yield break;
-            string book = Json.Line(Views.Book(view, extras, -1, areas, pages));
+            string book = Json.Line(Views.Book(view, extras, -1, areas, pages, onRequest));
             yield return null;
             if (Stop()) yield break;
             string bookText = Views.BookText(view, extras, areas, pages);
@@ -1297,7 +1349,9 @@ namespace BannerlordAgents
                 var seen = new Dictionary<string, ViewParty>(m.LastSeen);
                 var trails = new Dictionary<string, ViewTrail>(m.Trails);
                 var pages = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                IEnumerator built = Facts.LookupsSteps(w, seen, trails, pages).GetEnumerator();
+                // module 0.30.0: a question book's enemy pages are their first lines; the war room asks for the rest when the agent looks one up (PageOnRequest)
+                HashSet<string> onRequest = theatreMode && news != null ? new HashSet<string>(StringComparer.OrdinalIgnoreCase) : null;
+                IEnumerator built = Facts.LookupsSteps(w, seen, trails, pages, onRequest).GetEnumerator();
                 bool more = true, ok = true;
                 while (more)
                 {
@@ -1314,7 +1368,7 @@ namespace BannerlordAgents
                     {
                         string book = null, bookText = null;
                         Timed(ms, "look-ups", () => { foreach (KeyValuePair<string, string> kv in Facts.EnemyHoldings(w, v)) pages[kv.Key] = kv.Value; pages.Remove("README"); });
-                        Timed(ms, "question book", () => { book = Json.Line(Views.Book(v, extras, number, areas, pages)); bookText = Views.BookText(v, extras, areas, pages); });
+                        Timed(ms, "question book", () => { book = Json.Line(Views.Book(v, extras, number, areas, pages, onRequest)); bookText = Views.BookText(v, extras, areas, pages); });
                         List<string> bookKnown = Known(s, fid, sees, m, w, digest != null ? triggers.Concat(digest).ToList() : triggers, seen, trails).ToList();
                         Timed(ms, "fog check", () => Audit.CheckReport(v, bookText, sees, s.InspectedByWatched, "question book of poke #" + number, bookKnown));
                         Timed(ms, "files", () => { ch.WriteBook("poke-" + number, book); ch.Shows(bookText); });

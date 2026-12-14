@@ -455,9 +455,32 @@ namespace BannerlordAgents.Tools
         /// than speed 2.8 after a day), forgotten after three days. The way: the one the game planned for it when it marches to that very point, else a straight
         /// line with the ground read along it, until the copy of the game's own way-finder takes its place (docs/PLAN-ways.md).
         /// </summary>
+        private static string MarchKey(Common.ClockParty sp, float x, float y) =>
+            (sp.Id ?? "?") + (sp.InView ? "|v|" : sp.Trust ? "|t|" : "|s|") + Math.Round(x, 1).ToString(System.Globalization.CultureInfo.InvariantCulture) + "|" + Math.Round(y, 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        /// <summary>
+        /// Module 0.30.0 (WayPool): the ways these marches will ask for, worked out side by side ahead of them (Ways.Prefetch), so the marches then asked one by one
+        /// find them kept. Leaves out the marches already reckoned this hour and those on the way the game planned for the party (WayFor). Nothing an answer says
+        /// changes; only how long it takes.
+        /// </summary>
+        public void WarmWays(IEnumerable<KeyValuePair<Common.ClockParty, float[]>> marches)
+        {
+            if (!Ways.Proven || WayPool.Threads == 0 || marches == null) return;
+            var ends = new List<float[]>();
+            foreach (KeyValuePair<Common.ClockParty, float[]> m in marches)
+            {
+                Common.ClockParty sp = m.Key;
+                float[] to = m.Value;
+                if (sp == null || to == null || to.Length < 2) continue;
+                if (_marches.ContainsKey(MarchKey(sp, to[0], to[1])) || PlannedWayTo(sp, to[0], to[1])) continue;
+                ends.Add(new[] { sp.X, sp.Y, to[0], to[1] });
+            }
+            Ways.Prefetch(ends);
+        }
+
         public Common.MarchTime MarchTo(Common.ClockParty sp, float x, float y)
         {
-            string key = (sp.Id ?? "?") + (sp.InView ? "|v|" : sp.Trust ? "|t|" : "|s|") + Math.Round(x, 1).ToString(System.Globalization.CultureInfo.InvariantCulture) + "|" + Math.Round(y, 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            string key = MarchKey(sp, x, y);
             if (_marches.TryGetValue(key, out Common.MarchTime kept)) return kept;
             MapGround g = MapGround.For(S?.MapCrc);
             Common.MarchTime m = Common.MarchClock.Reach(sp, WayFor(sp, x, y), g != null ? (Func<float, float, int>)g.TerrainAt : null, Hours);
@@ -542,11 +565,14 @@ namespace BannerlordAgents.Tools
         /// </summary>
         private IList<float[]> WayFor(Common.ClockParty sp, float x, float y)
         {
-            if (sp.InView && sp.Id != null && Party(sp.Id) is PartyRow e && Lead(e) is PartyRow lead && Forecast.Marching(lead) && (lead.Tx != 0 || lead.Ty != 0)
-                && (lead.Tx - x) * (lead.Tx - x) + (lead.Ty - y) * (lead.Ty - y) <= 25f)
-                return Forecast.WayOf(lead);
+            if (PlannedWayTo(sp, x, y)) return Forecast.WayOf(Lead(Party(sp.Id)));
             return Ways.Between(sp.X, sp.Y, x, y, out _);
         }
+
+        /// <summary>A party in view marching to this very point (within 5 of its end): its way is the one the game planned for it (WayFor).</summary>
+        private bool PlannedWayTo(Common.ClockParty sp, float x, float y) =>
+            sp.InView && sp.Id != null && Party(sp.Id) is PartyRow e && Lead(e) is PartyRow lead && Forecast.Marching(lead) && (lead.Tx != 0 || lead.Ty != 0)
+            && (lead.Tx - x) * (lead.Tx - x) + (lead.Ty - y) * (lead.Ty - y) <= 25f;
 
         /// <summary>
         /// Could the party reach a point within so many hours? Answered without marching when even its fastest pace on the straight line could not (most

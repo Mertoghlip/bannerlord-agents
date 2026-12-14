@@ -843,6 +843,29 @@ namespace BannerlordAgents
         public const string BookRequest = "book-request";
 
         /// <summary>
+        /// Module 0.30.0: the war room's request for one page made on asking (an enemy's page whose first line only its book or look-up files hold), in the orders folder:
+        /// page-request*.json, {"page": its tag}. Answered in book\pages\(request).txt: "ok" or "none: why" on the first line, then the page.
+        /// </summary>
+        public const string PageRequest = "page-request";
+
+        /// <summary>The answer to a page request (module 0.30.0): written beside and moved in whole, so the war room never reads half of it; answers older than five minutes go.</summary>
+        public void WritePage(string request, string page, string problem)
+        {
+            if (!On || string.IsNullOrEmpty(request)) return;
+            try
+            {
+                string dir = Paths.Ensure(Path.Combine(Dir, "book", "pages"));
+                string to = Path.Combine(dir, request + ".txt"), tmp = to + ".part";
+                System.IO.File.WriteAllText(tmp, (page != null ? "ok" : "none: " + (problem ?? "not made")) + "\n" + (page ?? ""), new UTF8Encoding(false));
+                if (System.IO.File.Exists(to)) System.IO.File.Delete(to);
+                System.IO.File.Move(tmp, to);
+                foreach (string f in Directory.GetFiles(dir))
+                    if ((DateTime.UtcNow - System.IO.File.GetLastWriteTimeUtc(f)).TotalMinutes > 5) System.IO.File.Delete(f);
+            }
+            catch (Exception e) { Diag.Swallowed("writing a page made on asking", e); }
+        }
+
+        /// <summary>
         /// Has the war room given up on this request for the newest hour (0.25.0, item 12, contract (c): an empty book-request-ID.withdrawn beside where the request was)? The
         /// mark is taken away when it is found; the request itself went when it was read. Worker.
         /// </summary>
@@ -994,6 +1017,25 @@ namespace BannerlordAgents
                     catch (Exception e) { Diag.Swallowed("removing the war room's request for a fresh book", e); }
                     try { Brain.FreshBook(_agent, request); }
                     catch (Exception e) { Diag.Error("writing the question book on the war room's asking", e); BookStamp(request, double.NaN, "it could not be written (" + e.Message + ")"); }
+                    continue;
+                }
+                // module 0.30.0: the war room asks for one page made on asking (an agent's look_up of an enemy whose first line only it holds); the request is moved in whole
+                if (Path.GetFileName(f).StartsWith(PageRequest, StringComparison.OrdinalIgnoreCase))
+                {
+                    string request = Path.GetFileNameWithoutExtension(f), key = null;
+                    try { key = (string)Newtonsoft.Json.Linq.JObject.Parse(System.IO.File.ReadAllText(f))["page"]; }
+                    catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+                    {
+                        Unreadable.TryGetValue(f, out int pageTries);
+                        if (pageTries + 1 < 5) { Unreadable[f] = pageTries + 1; fresh = true; continue; }
+                    }
+                    catch (Exception e) { Diag.Swallowed("reading the war room's request for a page", e); }
+                    Unreadable.Remove(f);
+                    try { System.IO.File.Delete(f); }
+                    catch (Exception e) { Diag.Swallowed("removing the war room's request for a page", e); }
+                    if (string.IsNullOrWhiteSpace(key)) { WritePage(request, null, "the request named no page"); continue; }
+                    try { Brain.PageOnRequest(_agent, request, key); }
+                    catch (Exception e) { Diag.Error("making a page on the war room's asking", e); WritePage(request, null, "it could not be made (" + e.Message + ")"); }
                     continue;
                 }
                 // the war room's "check a tool" asks for a try on the newest hour (0.13): answered at once (it moves the request in whole)

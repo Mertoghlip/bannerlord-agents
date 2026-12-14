@@ -207,6 +207,34 @@ These are the only two pieces that hook into the game's code instead of reading 
     - A `catch-up` event for each catch-up (`with the clock stopped`, `the lieutenant's papers before your words`), with its parts in ms.
     - Counters `catch-up:*` in the summary.
   - **What it does not change:** an agent woken while I fast-forward still thinks for its usual 20 s to 1.5 min of real time, which is 12 to 50 in-game hours at fast-forward. Only the map's pace can shorten that.
+- **Pages made when asked, and ways side by side (module 0.30.0, war room 0.26.0, Dec 14).**
+  - **The root cause of the late reports:**
+    - Every report round, every rival's wake, every question a rival asked (its fresh book) and every review rebuilt the realm's whole set of look-up pages. That meant one page for each holding, each lord and each enemy the realm had seen in the last three days: about 210 pages on day 0 of my A game, and 650 to 760 by day 2.
+    - Each enemy page lists "your lords who can reach it soonest", a way from up to every one of the realm's ~80 lords to each of hundreds of enemies. Lords move every hour, so the kept ways barely help.
+    - With 300 enemies remembered (my day-1 hours with every enemy on the map seen earlier: `SmokeTest --lookups <hours> --ways <map> --compare`), building the pages took 9.6 to 10.5 s an hour on the efficiency cores, about 15,000 ways, 95% of it that one line.
+    - The agents read about 15 distinct pages a session (Dol Guldur 15, the Orcs 14, Rhûn 5). About 70% of the helper's whole work in that session went into pages.
+    - The efficiency cores and Windows' efficiency mode were not the cause: the same pages took 0.33 s there against 0.28 s on any core.
+  - **Pages made when asked:**
+    - An enemy's page in the question books, the look-up files of a council and the lieutenant's look-up files is its first line only (`Facts.LookupsSteps` with onRequest). The book names such pages (`onRequest`), and the lieutenant's files add a line on how to ask.
+    - When an agent looks one up, the game makes that one page from its newest hour (docs/WARROOM.md, "An enemy's page made when looked up").
+    - The realm's own pages stay whole in the book, since the realm files are built from them: a lord's hours to the holdings, a settlement's lords within a day, the enemy holdings' nearest lords. No realm agent read the old look-up files (every read in the three rivals' and the kingdom's conversations was of the realm files).
+  - **Ways side by side (`WayPool`, settings.txt `route_threads`, 6 by default; 0 or off: none):**
+    - Six threads on the efficiency cores, placed as the helper is, work out ahead the ways a ranking or a muster is about to ask for (`World.WarmWays`, `Ways.Prefetch`, three candidates a thread at a time). The rankings then run one by one as before and find the ways kept.
+    - The copy of the game's way-finder gave the same 4,000 ways one by one, side by side and in reverse order (`--ways-check`).
+    - The pages built both ways from the same state were the same, 4,062 of 4,062 (`--compare 6`).
+    - Two builds of one hour can differ a little when different hours were built before them, threads or not: the builds carry something over from hour to hour. So the comparison starts both runs from the same state.
+  - **Measured on my day-1 hours, every enemy on the map remembered, at the helper's placement:**
+
+    | Work | One way at a time | With the way threads |
+    |---|---|---|
+    | Every page (the old way) | 9.6 s an hour | 4.2 s |
+    | The own pages and the enemies' first lines (the new hourly work) | about 0.3 s | about 0.3 s |
+    | An enemy's page made when asked | 125 ms | 38 ms |
+
+  - **What it records:**
+    - `agent` / `page made on asking` (realm, key, page_ms, wall_ms) and `page asked, none`.
+    - Counters `pages:made on asking`, `pages:not known`, sample `helper:page ms`.
+    - The war room logs each look-up with its wait, and says when the game gave no page.
 - **The speed test** (`tests\SmokeTest\bin\Release\SmokeTest.exe --perf [folder] [--budget ms]`): the helper's whole hour, its orders and look and then its report round, with a watching agent per watched realm, on the helper's own cores and priority, timed by part. It fails when the 95th slowest hour in a hundred takes more than the budget (1,000 ms, a third of a game hour). With no folder it uses a big made-up world (nine realms, three watched, 828 holdings, about 2,950 parties): on 0.12.0, median 62 ms an hour, 95th 67 ms, most 615 ms (the first look). The real test is hours the game saved: each launch saves `perf_record_hours` (12) consecutive hourly copies of the world from `perf_record_after` (24) in-game hours into a load, to `perf\snapshots\<campaign>-<load>\` (`PerfRecord`, on the regular lane).
 
 ## Detail levels

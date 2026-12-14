@@ -119,6 +119,11 @@ namespace BannerlordAgents
         /// </summary>
         public static bool FallenJoin = false;
         /// <summary>
+        /// 0.30.0 (WayPool): threads of the helper's own, on the efficiency cores, that work out the ways a page or a muster needs side by side (0: none, every way on the
+        /// helper's one thread as before). The answers are the same either way; only their wait changes.
+        /// </summary>
+        public static int RouteThreads = 6;
+        /// <summary>
         /// The memory tidy on the campaign map (0.22.1, MemoryTidy): the game's own letting-go of unused engine resources and pictures, which it does only at screen
         /// changes, made on the map once its reserved memory has grown this many MB since its lowest point (while the clock stands; the second while it runs).
         /// </summary>
@@ -229,6 +234,11 @@ namespace BannerlordAgents
                         case "chronicler_awake": ChroniclerAwake = On(value, ChroniclerAwake); break;
                         case "recruit_all_reachable": RecruitAllReachable = On(value, RecruitAllReachable); break;
                         case "fallen_join": FallenJoin = On(value, FallenJoin); break;
+                        case "route_threads":
+                            if (value.Trim().Equals("off", StringComparison.OrdinalIgnoreCase)) RouteThreads = 0;
+                            else if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int rt) && rt >= 0 && rt <= 14) RouteThreads = rt;
+                            else Unknown.Add(line);
+                            break;
                         case "memory_tidy": MemoryTidy = On(value, MemoryTidy); break;
                         case "memory_tidy_mb":
                             if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int tm) && tm >= 200) MemoryTidyMb = tm;
@@ -263,7 +273,7 @@ namespace BannerlordAgents
                     }
                 }
                 // a file from an older version gets the new keys written in, so they can be found and changed
-                foreach (string k in new[] { "sighting_distance", "detail", "witness", "ai_reasons", "screen_alarms", "answer_alarm_minutes", "freeze_probe", "dashboard", "keep_loads", "lieutenant_pause", "siege_food", "ruling_clan_upkeep", "siege_drill", "map_speed", "map_speed_asleep", "chronicler_awake", "recruit_all_reachable", "fallen_join", "memory_tidy", "memory_tidy_mb", "memory_tidy_running_mb",
+                foreach (string k in new[] { "sighting_distance", "detail", "witness", "ai_reasons", "screen_alarms", "answer_alarm_minutes", "freeze_probe", "dashboard", "keep_loads", "lieutenant_pause", "siege_food", "ruling_clan_upkeep", "siege_drill", "map_speed", "map_speed_asleep", "chronicler_awake", "recruit_all_reachable", "fallen_join", "route_threads", "memory_tidy", "memory_tidy_mb", "memory_tidy_running_mb",
                                              "perf_record_hours", "perf_record_after", "run_save", "run_days", "run_rivals", "run_kingdom", "backup", "war_room" })
                     if (!seen.Contains(k)) missing = true;
                 if (missing) Save();
@@ -319,6 +329,8 @@ namespace BannerlordAgents
                 sb.AppendLine("recruit_all_reachable = " + (RecruitAllReachable ? "on" : "off"));
                 sb.AppendLine("# 0.29.3: a fallen evil realm's houses join the evil realm with a castle or town nearest their home, and once a day any landless house of an evil people with no realm does the same (off: the game's own way; arm.ps1 sets it on for A and B, off for the C arms)");
                 sb.AppendLine("fallen_join = " + (FallenJoin ? "on" : "off"));
+                sb.AppendLine("# 0.30.0: threads on the efficiency cores that work out the ways a look-up page or a muster needs side by side, beside the helper's own (0 or off: every way on the helper's one thread; the answers are the same either way)");
+                sb.AppendLine("route_threads = " + RouteThreads.ToString(CultureInfo.InvariantCulture));
                 sb.AppendLine("# the memory tidy (docs/ENGINE-NOTES.md): on the campaign map the game lets go of unused models and pictures only at screen changes; this does it on the map once the game's memory has grown memory_tidy_mb since its low point (memory_tidy_running_mb while the clock runs), at most every 3 minutes (off: only at screen changes, as the game does)");
                 sb.AppendLine("memory_tidy = " + (MemoryTidy ? "on" : "off"));
                 sb.AppendLine("memory_tidy_mb = " + MemoryTidyMb.ToString(CultureInfo.InvariantCulture));
