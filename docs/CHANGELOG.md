@@ -3683,7 +3683,7 @@ avmesh.bin`):
 - **Install:** game closed; war rooms, dashboard and archive keeper stopped with `agents.ps1 stop`, `deploy.ps1` (the fixed tools, module v0.29.4), then started again with `agents.ps1 start` (18:47). The A game's run (20261214-0528-A) is still open and carries on with it.
 - **A correction to the 05:30 entry:** I saved this A game twice (Autumn 8 and Autumn 10) under `TEST A 20261210-2005 d55`, so that save now holds this game at day 10. My day-55 game is still in `TEST A 20261210-2005` (day 55, saved 1.4 in-game hours earlier), which is the save to load to go back to it.
 
-### 19:45 (Dec 14, Turkey time) · Module 0.30.0 and war room 0.26.0: an enemy's look-up page made when asked, and ways worked out side by side · commit (below)
+### 19:45 (Dec 14, Turkey time) · Module 0.30.0 and war room 0.26.0: an enemy's look-up page made when asked, and ways worked out side by side · commit 74762b3
 - **Why:** I asked for the root cause of the agents' late reports and whether it can be fixed without losing anything.
   - **The root cause:** every report round, rival wake, rival question (its fresh book) and review rebuilt the realm's whole set of look-up pages: one per holding, lord and enemy seen in the last three days. That was about 210 pages on day 0 of my A game and 650 to 760 by day 2.
   - **The costly line:** each enemy page's "your lords who can reach it soonest", a way from up to every one of ~80 lords to each of hundreds of enemies. In a test with ~300 enemies remembered it took about 15,000 ways and 10 s an hour, 95% of the look-ups' time.
