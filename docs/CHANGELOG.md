@@ -3813,7 +3813,7 @@ avmesh.bin`):
   - The game at 08:06, with the launcher's 24 ticked modules; 22 loaded, our module 0.31.0, and no safe-mode question.
   - I load `TEST A 20261210-2005 d55` (my game from the start, day 10).
 
-### 10:16 (Dec 15, Turkey time) · Module 0.31.1 installed; my A game paused at day 29; a facts-only C2 with the maps on the newest tools
+### 10:16 (Dec 15, Turkey time) · Module 0.31.1 installed; my A game paused at day 29; a facts-only C2 with the maps on the newest tools (commit 468acc7)
 - **Why:** I stopped my A game and asked for a new test: the facts-only agent ruling my kingdom against the game's AI. It is the facts-only counterpart of last night's doctrine run 20261214-2242-C2 on the same tools, and by my rule the next maps run after a doctrine one is facts-only. Maps on and the danger page off, as in the four maps runs before it.
 - **Module 0.31.1 (the talks in my other saves):** at the load of my A game at 08:35 the helper spent 100 s on one job, writing `other_chats\` for 770 saves (mostly the test runs' own), and 1,475 pieces of work piled up behind it while I fast-forwarded.
   - `LieutenantChats` now reads each campaign's `chat.jsonl` once instead of once a save.
