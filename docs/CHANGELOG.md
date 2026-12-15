@@ -3775,7 +3775,7 @@ avmesh.bin`):
 - **The agent's calls over the whole run:** 420 wake answers, 225 reviews and councils, 68 decision-map rounds, 23 chronicles and 19 handovers. No call failed, and the agent answered within minutes after the 05:02 reload.
 - Left as they are: `runs\current.txt` still names this finished run; the kingdom's library and enemy-edge file are not reset (that is done when the next run is readied). OneDrive is still running (76 GB at 04:45).
 
-### 08:10 (Dec 15, Turkey time) · Module 0.31.0, war room 0.27.0: the lieutenant's maps and watches; my A game carried on
+### 08:10 (Dec 15, Turkey time) · Module 0.31.0, war room 0.27.0: the lieutenant's maps and watches; my A game carried on (commit 5e50ce0)
 - **Why:** I want my lieutenant to plan with the maps the realm agents have, and to tell me when something I am looking out for happens in a part of the map I cannot see (the Misty Mountains while I am in Mirkwood).
 - **The lieutenant's maps (war room 0.27.0):** with `map_tool = on` in its warroom.txt, its calls offer `show_map`, the realm agents' own question, drawn only from what my realm sees. Its instructions get a "## Maps" of their own (`Room.LieutenantMapsSection`: what it draws, when to ask, how to read a map, and to tell me in words). The map-reading paragraph is now one text shared with the realm agents' "## Maps" (`Room.MapReading`, unchanged words). The realm agents' other map options do not apply to it.
 - **The lieutenant's watches (module 0.31.0, war room 0.27.0):**
