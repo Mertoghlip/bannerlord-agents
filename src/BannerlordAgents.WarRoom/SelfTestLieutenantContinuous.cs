@@ -98,6 +98,41 @@ namespace BannerlordAgents.WarRoom
                   "past its hours a big list is whole again, its rule paragraph not repeated; no new chronicle lines or receipts say so");
             Check(LieutenantRoom.ReportDate(Report("", "", "")) == "Summer 20, 1087, 22:00" && LieutenantRoom.ReportDate("no date") == null, "the handover's date is read from the report's first line");
 
+            // war room 0.27.0: a message from its watches (no words from the ruler), their news, and YOUR WATCHES in a line once unchanged
+            JsonObject Watched(double hours, string section)
+            {
+                JsonObject w = Chat("L3", hours, said: "");
+                w["kind"] = "watch";
+                w["watch_news"] = new JsonArray("Your watch \"misty_road\": enemy strength 2,400 is within 60 of Goblin Town.");
+                w["watches"] = section;
+                return w;
+            }
+            string section = "YOUR WATCHES (1 of 12; read every in-game hour; a condition wakes you when it turns true)\r\n- misty_road (town = Goblin Town [town_G]): wakes you if enemy_strength_near(town, 60) > 1500 [true now]; ends Summer 25, 1087, 10:00.";
+            string fromWatch = room.Later(Watched(123, section), Report("- Dain at Erebor, 350 men.\n- Thorin at Dale, 500 men.", "- Orc band, 60 men, 4 hours away.", "- Summer 20 · Dain struck the band."), null, 123);
+            Check(fromWatch.Contains("WHAT YOUR WATCHES TURNED UP SINCE YOUR LAST ANSWER") && fromWatch.Contains("enemy strength 2,400 is within 60 of Goblin Town")
+                  && fromWatch.Contains("- misty_road (town = Goblin Town [town_G])") && fromWatch.Contains("NO WORDS FROM YOUR RULER: THIS MESSAGE IS FROM YOUR WATCHES")
+                  && !fromWatch.Contains("YOUR RULER SAYS") && fromWatch.Contains("waits for their yes"),
+                  "a message from the lieutenant's watches: what they turned up, its watches as they stand, and no words from the ruler; nothing it gives is carried out");
+            string nextMsg = room.Later(Chat("L3", 124, said: "Send Dain."), Report("- Dain at Erebor, 350 men.\n- Thorin at Dale, 500 men.", "- Orc band, 60 men, 4 hours away.", "- Summer 20 · Dain struck the band."), null, 124);
+            Check(!nextMsg.Contains("WHAT YOUR WATCHES TURNED UP") && nextMsg.TrimEnd().EndsWith("\"Send Dain.\"", StringComparison.Ordinal), "a message with no watch news has no such block");
+            JsonObject withWords = Watched(125, section);
+            withWords["kind"] = "words";
+            withWords["said"] = "And now?";
+            string sameWatches = room.Later(withWords, Report("- Dain at Erebor, 350 men.\n- Thorin at Dale, 500 men.", "- Orc band, 60 men, 4 hours away.", "- Summer 20 · Dain struck the band."), null, 125);
+            Check(sameWatches.Contains("YOUR WATCHES (1 of 12; read every in-game hour; a condition wakes you when it turns true): as in your last message that showed it.") && sameWatches.Contains("YOUR RULER SAYS"),
+                  "YOUR WATCHES exactly as the conversation last saw it is one line; the ruler's words with watch news are his words");
+            // its answer's watches go to the game; its map question and how to read a map are in its instructions only when offered
+            LieutenantRoom.WriteAnswer(channel, 77, new JsonObject { ["say"] = "Watching Goblin Town.", ["watch"] = new JsonArray(new JsonObject { ["name"] = "misty_road" }) }, -1);
+            Check(File.ReadAllText(Path.Combine(channel, "orders", "chat-77.json")).Contains("\"misty_road\""), "the lieutenant's answer file carries the watches it sets");
+            Check(Room.LieutenantMapsSection(false) == null && Room.LieutenantMapsSection(true).StartsWith("## Maps") && Room.LieutenantMapsSection(true).Contains("show_map")
+                  && Room.LieutenantMapsSection(true).Contains("How to read a map") && !Room.LieutenantMapsSection(true).Contains("files\\maps"),
+                  "the lieutenant's \"## Maps\" says only what it has: show_map and how to read a map");
+            if (File.Exists(sys))
+            {
+                string inst = File.ReadAllText(sys);
+                Check(inst.Contains("## Watches: telling your ruler") && inst.Contains("\"watch\": [watches]") && inst.Contains("wake_if"), "the lieutenant's instructions teach its watches and their place in the answer");
+            }
+
             // 0.18.7: the campaign's one conversation taken back with an earlier save, by the save's history the message carries (save_history, module 0.18.5)
             string rmem = Path.Combine(dir, "memory", "rollback");
             Directory.CreateDirectory(rmem);

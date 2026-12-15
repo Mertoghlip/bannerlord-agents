@@ -43,7 +43,7 @@ namespace BannerlordAgents
     internal static class Lieutenant
     {
         public const string Name = "Lieutenant";
-        private const uint Voice = 0xFFE6C36Au, You = 0xFFC8C8C8u, Aside = 0xFF8FB3D9u, Refused = 0xFFD98F8Fu, Post = 0xFFB8D98Fu;
+        private const uint Voice = 0xFFE6C36Au, You = 0xFFC8C8C8u, Aside = 0xFF8FB3D9u, Refused = 0xFFD98F8Fu, Post = 0xFFB8D98Fu, Alarm = 0xFFEFA25Au;
 
         internal sealed class Proposal
         {
@@ -68,6 +68,25 @@ namespace BannerlordAgents
         private static readonly List<JObject> Thread = new List<JObject>();
         private static int _unansweredFrom = -1;
         private static string _chatFile;
+
+        /// <summary>
+        /// 0.31.0: news from the lieutenant's watches for it (docs/LIEUTENANT.md "Watches"): a condition turned true, a check-in come due, a followed lord's order news,
+        /// a watch ended or refused. Each rides every message to the lieutenant until one holding it is answered (Chat: the first message it went in; -1 not sent yet).
+        /// Wakes: it is sent on its own when no message waits for an answer; the rest ride the next. Fix: a refusal of a watch, sent back once for the lieutenant to put right.
+        /// </summary>
+        private sealed class WatchNote
+        {
+            public string Text;
+            public int Chat = -1;
+            public bool Wakes, Fix;
+        }
+        private static readonly List<WatchNote> WatchNews = new List<WatchNote>();
+        // the messages written for the lieutenant by its watches, not the ruler (their answers' orders only wait for the ruler's yes), and whether one was a refusal sent back
+        private static readonly Dictionary<int, bool> WatchMessages = new Dictionary<int, bool>();
+        // the newest message written for the lieutenant and the newest it answered: a watch's message goes on its own only when none waits for an answer
+        private static int _lastWritten = -1, _lastAnswered = -1;
+        // where the watch news not yet answered begins in the conversation (not sent again among its earlier lines)
+        private static int _newsFrom = -1;
 
         /// <summary>The lines of the conversation the lieutenant gets with each message; the rest are in conversation.txt.</summary>
         public const int HistoryLines = 60;
@@ -103,6 +122,9 @@ namespace BannerlordAgents
             Thread.Clear();
             _unansweredFrom = -1;
             _chatFile = null;
+            WatchNews.Clear();
+            WatchMessages.Clear();
+            _lastWritten = _lastAnswered = _newsFrom = -1;
             LieutenantWindow.Reset();
         }
 
@@ -261,6 +283,9 @@ namespace BannerlordAgents
                 case "refused": return ShowLog ? new KeyValuePair<string, uint>("(" + t + ")", Refused) : (KeyValuePair<string, uint>?)null;
                 case "heard": return ShowLog ? new KeyValuePair<string, uint>(Name + ": " + t, Aside) : (KeyValuePair<string, uint>?)null;
                 case "letter": return new KeyValuePair<string, uint>(t, Post);
+                // 0.31.0: what its watches turned up, and the watches it set or ended
+                case "watch": return new KeyValuePair<string, uint>(t, Alarm);
+                case "watch_set": return new KeyValuePair<string, uint>("(" + t + ")", (string)l["say"] == "refused" ? Refused : Aside);
                 default: return null;
             }
         }
@@ -283,6 +308,8 @@ namespace BannerlordAgents
                 case "refused": return "  (an order was refused: " + t + ")";
                 case "heard": return "  (what became of an order: " + t + ")";
                 case "letter": return date + " · " + t;
+                case "watch": return date + " · (your watches: " + t + ")";
+                case "watch_set": return "  (" + t + ")";
                 default: return null;
             }
         }
@@ -308,16 +335,32 @@ namespace BannerlordAgents
             Unanswered.Add(text);
             Keep("you", text, n);
             Recorder.OnToLieutenant(n, text);
+            Send(ag, realm, n, text, false);
+            Diag.Count("lieutenant:said");
+            Diag.Event("lieutenant", "said", new { chat = n, text, pending = _pending?.Chat });
+        }
+
+        /// <summary>
+        /// One message for the lieutenant (game's thread): the ruler's words (said), or since 0.31.0 its watches' news alone (fromWatch, said empty). Either carries the watch news
+        /// not yet answered and the watches as they stand (YOUR WATCHES, read on the helper's thread).
+        /// </summary>
+        private static void Send(RealmAgent ag, Kingdom realm, int n, string text, bool fromWatch)
+        {
             double hours = CampaignTime.Now.ToHours;
-            // the conversation of this save before the words not yet answered (0.11.1): its latest lines go with the message, all of it into conversation.txt
-            List<string> before = Thread.Take(_unansweredFrom < 0 ? Thread.Count : _unansweredFrom).Select(l => ForLieutenant(l, false)).Where(x => x != null).ToList();
+            // the conversation of this save before the words and watch news not yet answered (0.11.1): its latest lines go with the message, all of it into conversation.txt
+            int cut = Thread.Count;
+            if (_unansweredFrom >= 0) cut = Math.Min(cut, _unansweredFrom);
+            if (_newsFrom >= 0) cut = Math.Min(cut, _newsFrom);
+            List<string> before = Thread.Take(cut).Select(l => ForLieutenant(l, false)).Where(x => x != null).ToList();
             string whole = string.Join("\n", Thread.Select(l => ForLieutenant(l, true)).Where(x => x != null));
             string pac = null;
             try { pac = PacLink.Overview(realm); }
             catch (Exception e) { Diag.Error("reading Party AI Controls for the lieutenant", e); }
+            foreach (WatchNote w in WatchNews) if (w.Chat < 0) w.Chat = n;
+            List<string> news = WatchNews.Select(w => w.Text).ToList();
             var chat = new
             {
-                Number = n, Said = text, Earlier = Unanswered.Take(Unanswered.Count - 1).ToList(), Notes = Notes.ToList(), Letters = Mail.ToList(), Hours = hours, Date = Text.When(hours),
+                Number = n, Said = text, Earlier = Unanswered.Take(Math.Max(0, Unanswered.Count - (fromWatch ? 0 : 1))).ToList(), Notes = Notes.ToList(), Letters = Mail.ToList(), Hours = hours, Date = Text.When(hours),
                 Campaign = Bridge.CampaignId, Realm = realm.StringId, RealmName = Names.Faction(realm), LoadId = Bridge.LoadId, Ruler = Names.Hero(Hero.MainHero),
                 // the in-game hour of the save this load came from (0.18.2): a continuous lieutenant begins a new conversation when an earlier save is loaded
                 LoadedAt = double.IsNaN(Bridge.LoadedAt) ? (double?)null : Bridge.LoadedAt,
@@ -327,12 +370,15 @@ namespace BannerlordAgents
                 History = before.Skip(Math.Max(0, before.Count - HistoryLines)).ToList(), HistoryTotal = before.Count, Save = Bridge.History?.Save, PartyAi = pac,
                 Run = RunTags.Id, Arm = RunTags.Arm, OrdersWaiting = WaitingOrders, AnswersWaiting = WaitingAnswers,
                 // the orders the loaded save did not hold (0.19.2), told once
-                NotInSave = _lostAtLoad > 0 ? new { Save = _lostSave, Orders = _lostAtLoad, Answers = _lostAnswersAtLoad } : null
+                NotInSave = _lostAtLoad > 0 ? new { Save = _lostSave, Orders = _lostAtLoad, Answers = _lostAnswersAtLoad } : null,
+                // 0.31.0: who wrote it (words: the ruler; watch: its watches alone, the ruler said nothing) and its watches' news not yet answered
+                Kind = fromWatch ? "watch" : "words", WatchNews = news
             };
             _lostAtLoad = 0;
             Notes.Clear();
             Mail.Clear();
             Thinking = true;
+            _lastWritten = Math.Max(_lastWritten, n);
             LieutenantWindow.Refresh();
             Channel ch = ag.Channel;
             // no hour copied since this load (the clock has not run since the save was loaded): copy one now and write the realm's report
@@ -351,9 +397,153 @@ namespace BannerlordAgents
             // 0.29.4 (CatchUp): its report and look-ups brought up to the newest hour copied first, where a light round left them older (same lane, so before the words)
             RealmAgent lt = ag;
             Background.Post("the lieutenant's papers before your words", () => Brain.LieutenantPapersNow(lt));
-            Background.Post("lieutenant chat", () => ch.WriteChat(n, chat, text, whole));
-            Diag.Count("lieutenant:said");
-            Diag.Event("lieutenant", "said", new { chat = n, text, pending = _pending?.Chat });
+            string logged = fromWatch ? "(its watches) " + string.Join(" | ", news) : text;
+            Background.Post("lieutenant chat", () => ch.WriteChat(n, chat, logged, whole, Watches.Section(lt.Watches, lt.Latest)));
+        }
+
+        // ---------- its watches (0.31.0) ----------
+
+        /// <summary>For the smoke test: takes what the watches turned up in place of the window.</summary>
+        internal static Action<List<KeyValuePair<string, string>>> AlertedForTest;
+
+        /// <summary>A watch's line as the ruler reads it (the war room's "Your watch" is the lieutenant's).</summary>
+        internal static string ForRuler(string text)
+        {
+            text = (text ?? "").Trim();
+            if (text.StartsWith("Your watch", StringComparison.Ordinal)) text = "Watch" + text.Substring("Your watch".Length);
+            return text.Replace("Check-in on your watch", "Check-in on the watch").Replace("on your watch", "on the watch");
+        }
+
+        /// <summary>
+        /// Worker (0.31.0): what the lieutenant's watches turned up this hour (kind, text): a condition turned true or a check-in come due ("watch", "check_in"), a followed
+        /// lord's order news ("follow"), a watch ended ("watch_ended"). Shown to the ruler at once on the frame's queue; the first three wake the lieutenant to report.
+        /// </summary>
+        public static void Alert(List<KeyValuePair<string, string>> found, string section)
+        {
+            if (found == null || found.Count == 0) return;
+            Diag.Count("lieutenant:watch news", found.Count);
+            if (AlertedForTest != null) { AlertedForTest(found); return; }
+            Background.ToUi.Enqueue(() => OnAlert(found));
+        }
+
+        private static void OnAlert(List<KeyValuePair<string, string>> found)
+        {
+            if (!Active || Campaign.Current == null) return;
+            bool wakes = false;
+            foreach (KeyValuePair<string, string> kv in found)
+            {
+                string shown = ForRuler(kv.Value);
+                bool ended = kv.Key == "watch_ended";
+                if (WatchNews.Count == 0 && _newsFrom < 0) _newsFrom = Thread.Count;
+                LieutenantWindow.Add(ended ? "(" + shown + ")" : shown, ended ? Aside : Alarm, true);
+                Keep("watch", shown);
+                WatchNews.Add(new WatchNote { Text = kv.Value, Wakes = !ended });
+                if (ended) continue;
+                wakes = true;
+                // at the top of the screen as well, while the window is shut: the ruler asked to be told
+                if (!LieutenantWindow.IsOpen)
+                {
+                    string banner = (Name + ": " + shown).Replace('{', '(').Replace('}', ')');
+                    if (banner.Length > 220) banner = banner.Substring(0, 217) + "...";
+                    try { TaleWorlds.Core.MBInformationManager.AddQuickInformation(new TaleWorlds.Localization.TextObject(banner), 2000); }
+                    catch (Exception e) { Diag.Swallowed("the lieutenant's watch at the top of the screen", e); }
+                }
+            }
+            Diag.Event("lieutenant", "watch news", new { lines = found.Select(f => f.Key + ": " + f.Value).ToList(), wakes, waiting = !Idle });
+            if (wakes) SendWatchNews(false);
+        }
+
+        /// <summary>No message for the lieutenant waits for its answer.</summary>
+        private static bool Idle => _lastWritten < 0 || _lastAnswered >= _lastWritten;
+
+        /// <summary>
+        /// The watch news not yet sent, as a message of its own (game's thread), when it holds something that wakes the lieutenant and no message waits for an answer; otherwise
+        /// it rides the next message (the ruler's words, or this once the answer comes). fix: it holds only a refusal of the lieutenant's own watches, sent back.
+        /// </summary>
+        private static void SendWatchNews(bool fix)
+        {
+            if (!Idle || !WatchNews.Any(w => w.Chat < 0 && w.Wakes)) return;
+            RealmAgent ag = Agent;
+            Kingdom realm = ag != null ? Bridge.SeatOf(ag.Realm) : null;
+            if (ag == null || realm == null) return;
+            if (_next < 0) _next = Math.Max(1, ag.Channel.LastChatNumber() + 1);
+            int n = _next++;
+            WatchMessages[n] = fix;
+            Send(ag, realm, n, "", true);
+            Diag.Count("lieutenant:woken by its watches");
+            Diag.Event("lieutenant", "woken by its watches", new { chat = n, fix, news = WatchNews.Count });
+        }
+
+        /// <summary>Worker, at the first hour after a load: the watches kept at the save that carry on, and those that do not (with why), told in the window and to the lieutenant.</summary>
+        public static void WatchesCarried(List<string> carried, List<string> not)
+        {
+            string text = (carried.Count > 0 ? "Your watches at the save carry on: " + string.Join(", ", carried) + "." : "")
+                          + (not.Count > 0 ? (carried.Count > 0 ? " " : "") + "Not carried on: " + string.Join("; ", not) + "." : "");
+            Background.ToUi.Enqueue(() =>
+            {
+                if (!Active || Campaign.Current == null) return;
+                LieutenantWindow.Add("(" + ForRuler(text) + ")", Aside, false);
+                Keep("watch_set", ForRuler(text), say: not.Count > 0 ? "refused" : "kept");
+                WatchNews.Add(new WatchNote { Text = text, Wakes = false });
+                if (_newsFrom < 0) _newsFrom = Thread.Count - 1;
+            });
+        }
+
+        /// <summary>
+        /// An answer's "watch" list (game's thread): each watch kept, changed, ended or refused on the helper's thread (Watches.Take, as an agent's), then told in the window.
+        /// A refused watch is sent back to the lieutenant at once to put right, unless the answer was itself to such a refusal: then it waits for the ruler's next words.
+        /// </summary>
+        private static void TakeWatches(JArray watch, int chat, bool afterFix)
+        {
+            RealmAgent ag = Agent;
+            if (ag == null || watch == null || watch.Count == 0) return;
+            string realm = ag.Realm;
+            Background.PostFirst("the lieutenant's watches", () =>
+            {
+                var taken = new List<Watches.Taken>();
+                foreach (JToken t in watch)
+                {
+                    Watches.Taken r;
+                    try { r = Watches.Take(ag.Watches, t as JObject, chat, ag.Latest, ag.Memory.LastSeen, realm); }
+                    catch (Exception e)
+                    {
+                        Diag.Error("taking a watch of the lieutenant's", e);
+                        r = new Watches.Taken { Name = (string)(t as JObject)?["name"], Status = "refused", Reason = "it could not be read (" + e.Message + ")" };
+                    }
+                    taken.Add(r);
+                }
+                Diag.Event("lieutenant", "watches", new { chat, taken = taken.Select(r => r.Name + ": " + r.Status).ToList(), now = ag.Watches.Count });
+                Background.ToUi.Enqueue(() => OnWatchesTaken(taken, chat, afterFix));
+            });
+        }
+
+        private static void OnWatchesTaken(List<Watches.Taken> taken, int chat, bool afterFix)
+        {
+            if (Campaign.Current == null) return;
+            bool sendBack = false;
+            foreach (Watches.Taken r in taken)
+            {
+                string name = r.Name ?? "(no name)";
+                if (r.Status == "refused")
+                {
+                    string shown = "Your lieutenant's watch \"" + name + "\" could not be set, so nothing is being watched for it yet: " + r.Reason;
+                    LieutenantWindow.Add("(" + shown + ")", Refused, true);
+                    Keep("watch_set", shown, chat, say: "refused");
+                    if (_newsFrom < 0) _newsFrom = Thread.Count - 1;
+                    WatchNews.Add(new WatchNote
+                    {
+                        Text = "Your watch \"" + name + "\" (from your answer to message #" + chat + ") was refused, so it is not watching: " + r.Reason
+                               + (afterFix ? "" : ". Give it again, put right, and tell your ruler in a few words that it now stands."),
+                        Wakes = !afterFix, Fix = true
+                    });
+                    sendBack |= !afterFix;
+                    continue;
+                }
+                string what = r.Status == "ended" ? "Your lieutenant ended its watch \"" + name + "\"." : "Your lieutenant " + (r.Status == "changed" ? "changed" : "set") + " the watch \"" + name + "\".";
+                LieutenantWindow.Add("(" + what + ")", Aside, false);
+                Keep("watch_set", what, chat, say: r.Status);
+            }
+            if (sendBack) SendWatchNews(true);
         }
 
         /// <summary>The Approve button: the proposal waiting is carried out as it stands, and the lieutenant is told with the next words.</summary>
@@ -419,15 +609,37 @@ namespace BannerlordAgents
             int n = (int?)a["chat"] ?? -1;
             string say = (string)a["say"], detail = (string)a["detail"];
             JArray orders = a["orders"] as JArray, propose = a["propose"] as JArray;
+            // 0.31.0: an answer to its watches' news alone, which the ruler did not write: whatever it would give waits for his yes, as a proposal
+            bool fromWatch = WatchMessages.TryGetValue(n, out bool wasFix);
+            WatchMessages.Remove(n);
+            if (fromWatch)
+            {
+                propose = LieutenantRules.WatchProposal(orders, propose, (bool?)a["carry_out"] == true);
+                orders = null;
+            }
             // since 0.13 (B5): tools it would write, diplomatic acts and letters to allies, under the same yes rule as its orders
             JArray tools = a["tools"] as JArray, diplomacy = a["diplomacy"] as JArray, letters = a["letters"] as JArray;
             int extras = (tools?.Count ?? 0) + (diplomacy?.Count ?? 0) + (letters?.Count ?? 0);
-            bool carry = (bool?)a["carry_out"] == true, drop = (bool?)a["drop"] == true;
+            bool carry = (bool?)a["carry_out"] == true && !fromWatch, drop = (bool?)a["drop"] == true;
             int answered = (int?)a["pending_chat"] ?? -1;
             Unanswered.Clear();
             _unansweredFrom = -1;
-            Thinking = false;
-            if (!string.IsNullOrWhiteSpace(say)) { LieutenantWindow.Add(Name + ": " + say.Trim(), Voice, true); Keep("lt", say.Trim(), n); }
+            // 0.31.0: still thinking while a newer message waits for its answer (a watch's news can go in while the ruler's words are answered, and the other way round)
+            _lastAnswered = Math.Max(_lastAnswered, n);
+            Thinking = !Idle;
+            if (!string.IsNullOrWhiteSpace(say))
+            {
+                LieutenantWindow.Add(Name + ": " + say.Trim(), Voice, true);
+                Keep("lt", say.Trim(), n);
+                // its report on what a watch turned up, at the top of the screen too while the window is shut
+                if (fromWatch && !LieutenantWindow.IsOpen)
+                {
+                    string banner = (Name + ": " + say.Trim()).Replace('{', '(').Replace('}', ')');
+                    if (banner.Length > 220) banner = banner.Substring(0, 217) + "...";
+                    try { TaleWorlds.Core.MBInformationManager.AddQuickInformation(new TaleWorlds.Localization.TextObject(banner), 3000); }
+                    catch (Exception e) { Diag.Swallowed("the lieutenant's report at the top of the screen", e); }
+                }
+            }
             if (!string.IsNullOrWhiteSpace(detail)) { LieutenantWindow.Add(detail.Trim(), Voice, false); Keep("detail", detail.Trim(), n); }
             double now = Campaign.Current != null ? CampaignTime.Now.ToHours : 0;
             string gate = LieutenantRules.Gate(carry, (orders?.Count ?? 0) + (carry ? extras : 0), (propose?.Count ?? 0) + (carry ? 0 : extras), drop);
@@ -452,9 +664,14 @@ namespace BannerlordAgents
                 if (_pending != null) Keep("dropped", "", _pending.Chat);
                 _pending = null;
             }
+            // 0.31.0: the watch news it has now answered; the watches it set, changed or ended; and news that came meanwhile, sent now that nothing waits
+            WatchNews.RemoveAll(w => w.Chat >= 0 && w.Chat <= n);
+            if (WatchNews.Count == 0) _newsFrom = -1;
+            if (a["watch"] is JArray watch && watch.Count > 0) TakeWatches(watch, n, fromWatch && wasFix);
+            SendWatchNews(false);
             LieutenantWindow.Refresh();
             Diag.Count("lieutenant:answers");
-            Diag.Event("lieutenant", "answered", new { chat = n, gate, pending = _pending?.Chat, said = say });
+            Diag.Event("lieutenant", "answered", new { chat = n, gate, pending = _pending?.Chat, said = say, from_watch = fromWatch, watches = (a["watch"] as JArray)?.Count });
         }
 
         private static Proposal Make(int chat, string say, JArray orders, double hours, JArray tools = null, JArray diplomacy = null, JArray letters = null)
@@ -734,6 +951,19 @@ namespace BannerlordAgents
                 string text = Name + ": " + t, heard = t;
                 Background.ToUi.Enqueue(() => { if (ShowLog) LieutenantWindow.Add(text, Aside, true); Keep("heard", heard); });
             }
+            // 0.31.0: the order news of a lord one of its watches follows goes to the ruler and the lieutenant, as a watch's condition does
+            RealmAgent ag = Agent;
+            if (ag == null || ag.Watches.Count == 0) return;
+            var news = new List<KeyValuePair<string, string>>();
+            foreach (Trigger t in triggers)
+            {
+                if (t.Party == null || string.IsNullOrWhiteSpace(t.Text) || !(t.Kind == "tool" || t.Kind == "order_ended" || t.Kind == "order_arrived")) continue;
+                Watch w = ag.Watches.FirstOrDefault(x => x.FollowParties.Contains(t.Party));
+                if (w == null) continue;
+                string line = "Your watch \"" + w.Name + "\" (following " + (w.Follow.FirstOrDefault() ?? "a lord") + "): " + t.Text.Trim();
+                if (!news.Any(kv => kv.Value == line)) news.Add(new KeyValuePair<string, string>("follow", line));
+            }
+            if (news.Count > 0) Alert(news.Take(4).ToList(), null);
         }
 
         /// <summary>Is this the lieutenant's realm (its orders' endings go to its window, not the corner)?</summary>
@@ -763,6 +993,18 @@ namespace BannerlordAgents
             if (give) return proposed > 0 ? "carry+propose" : "carry";
             if (proposed > 0) return "propose";
             return drop ? "drop" : "none";
+        }
+
+        /// <summary>
+        /// 0.31.0: an answer to its watches' news alone (the ruler wrote nothing) gives nothing: what it would give ("orders" with "carry_out") and what it proposes become one
+        /// proposal, its orders first, waiting for the ruler's next words. Null when there is none.
+        /// </summary>
+        public static JArray WatchProposal(JArray orders, JArray propose, bool carry)
+        {
+            var all = new JArray();
+            if (carry && orders != null) foreach (JToken o in orders) all.Add(o.DeepClone());
+            if (propose != null) foreach (JToken o in propose) all.Add(o.DeepClone());
+            return all.Count > 0 ? all : null;
         }
     }
 

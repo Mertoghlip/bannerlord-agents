@@ -16,6 +16,10 @@ What the research said, in short: a picture alone does worse than good text, and
 
 All are off unless set, so every agent plays as before until a test arm switches them on. The instructions get a "## Maps" section saying only what is on and how to read a map; with nothing on, they are unchanged. Turning one on changes the system prompt, so a carried-on conversation is told YOUR INSTRUCTIONS CHANGED; a new tool (map_tool) is best switched at a handover or a new run.
 
+## The lieutenant (war room 0.27.0, Dec 15)
+
+My lieutenant gets option 2 alone (`map_tool = on` in its own warroom.txt): `show_map` in its calls and a "## Maps" of its own saying what it draws, when to ask and how to read it (docs/LIEUTENANT.md, "Maps and watches"). It has no files, and its answers to me are never held for a decision map, so the other options are not its.
+
 ## What every map shows
 
 Drawn only from the realm's own view (the view file "ask the way" reads, or a kept frame's view of the realm) and the places everyone knows: never more than the realm has seen.

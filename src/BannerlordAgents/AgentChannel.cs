@@ -490,12 +490,20 @@ namespace BannerlordAgents
         /// The player's words for the lieutenant: the save's whole conversation so far (conversation.txt, which the lieutenant may
         /// read, 0.11.1), chat.json (swapped in whole), then a line in chats.log. Worker.
         /// </summary>
-        public void WriteChat(int n, object chat, string said, string conversation = null)
+        public void WriteChat(int n, object chat, string said, string conversation = null, string watches = null)
         {
             Paths.Ensure(OrdersDir);
             if (conversation != null)
                 Files.Overwrite(Path.Combine(Dir, "conversation.txt"), "THE WHOLE CONVERSATION WITH YOUR RULER IN THIS SAVE (oldest first)\n" + (conversation.Length > 0 ? conversation : "(nothing yet)") + "\n");
-            Files.Overwrite(Path.Combine(Dir, "chat.json"), Json.Line(chat));
+            string line = Json.Line(chat);
+            // 0.31.0: the lieutenant's watches as they stand on this hour (YOUR WATCHES), read here on the helper's thread, which owns them
+            if (watches != null)
+            {
+                Newtonsoft.Json.Linq.JObject o = Newtonsoft.Json.Linq.JObject.Parse(line);
+                o["watches"] = watches;
+                line = o.ToString(Newtonsoft.Json.Formatting.None);
+            }
+            Files.Overwrite(Path.Combine(Dir, "chat.json"), line);
             Files.Append(Path.Combine(Dir, "chats.log"), "#" + n + " | " + DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture) + " | you: " + said);
             Files.FlushAll();
         }

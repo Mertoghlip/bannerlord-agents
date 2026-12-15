@@ -3721,3 +3721,94 @@ avmesh.bin`):
 - **Started:** `overnight.ps1 -Arms C2 -Days 200 -Maps on -DangerPage off -Resume`.
   - Its arm call put Rhûn off, fallen_join off and run_rivals back to the Orcs and Dol Guldur.
   - The game loaded `TEST AUTO C2` at 19:47 (run 20261213-2129-C2 running, Autumn 5, 1089, 07:00), with module 0.30.0 (route_threads 6) and the kingdom's war room 0.26.0.
+
+### 21:13 (Dec 14, Turkey time) · Run 20261213-2129-C2 (the doctrine C2 with the maps) finished at day 200
+- **Finished** at 21:10 (day 200, Winter 11, 1089; `TEST END C2 20261213-2129-C2`). The chain ended with code 0 and put `map_speed` 0.5 and `run_days` 200 back (unchanged values).
+- **The kingdom:** 5 / 14 / 54, strength 38.2k, 72 lords (6 captive, 64 enemy lords held). Lord battles 266 won, 82 lost. Its peak in holdings was 6 / 18 / 65 around day 150; its peak strength 60.4k at day 51.
+  - Dol Guldur ended at 8 / 21 / 76, 42.5k; the Orcs at 5 / 9 / 34, 18.9k.
+  - The facts-only run with the maps before it (20261213-1323-C2) ended at 6 / 19 / 69, 42.3k. The doctrine runs without maps ended at 6 / 18 / 64, 61.7k (0840) and 5 / 21 / 70, 62.8k (2232).
+- **Days 172 to 200:**
+  - Lost Lasgalor (day 174), Glad Thaw (178), Imnagath (180) and Dúglarshun (192); took Torech Emel (176) and retook Lasgalor (199).
+  - The agent's trap at Torech Emel: about 20 lone lords waited on relieve orders near the castle and fell on each siege camp. Three Dol Guldur sieges were broken there: Vorzak's 3,399 men (day 181), Molghor's 2,977 (187) and Krozar's 793 (193), each destroyed to the last man.
+  - Throrgash's 2,536 men were destroyed in the field on day 180, and Olghûr's 996 at Framsburg on day 198.
+  - Aragorn's 23-party army broke up for inactivity on day 178 (waiting on a relieve order), and Silivren's 13-party army the same way on day 192.
+- **The agent's calls over the whole run:** 597 wakes, 326 strategy reviews, 19 lord councils, 87 decision-map rounds, 29 chronicles and 27 handovers. No call failed.
+- **Speed after the 0.30.0 fix:** days 172 to 200 took 83 real minutes, about 3 minutes a day with the game's two memory restarts (20.7 GB each). Days 190 to 200 took 2.2 minutes a day. The test as a whole ran no faster than before the fix, because the map holds its steady pace while a wake waits for the agent's answer.
+- Left as they are: `runs\current.txt` still names this finished run; the kingdom's library and enemy-edge file are not reset (done when the next run is readied).
+
+### 22:40 (Dec 14, Turkey time) · A new doctrine C2 with the maps, on module 0.30.0 and war room 0.26.0
+- **Why:** I asked for a test with the doctrine agent ruling my kingdom against the game's AI, on the newest version of everything. My rule would have made the next maps run facts-only; this one is doctrine again by my choice.
+  - Maps on and the danger page off, as in the two maps runs before it. The only change from run 20261213-2129-C2 is the tools: that run had module 0.29.2/0.29.3 and war room 0.25.3 until day 172.
+- **Outside the repo, before the run** (game closed, war rooms stopped with `agents.ps1 stop`):
+  - The kingdom's own-tool library was put back to its start copy (index.json alone, md5 0f4d18f7db8e, from run 20261213-2129-C2's first archive copy `earlier\20261213-215337`). That run wrote 24 tool files; its end state is kept as `warroom\library.bak-20261214-2239-run-20261213-2129-C2`.
+  - Its enemy-edge file was set aside (`.bak-20261214-2239-run-20261213-2129-C2`).
+  - `runs\current.txt` was set aside as `current.txt.bak-20261214-2239-20261213-2129-C2-finished`.
+  - Checked unchanged: the kingdom's warroom-system.md equals the doctrine template except for the realm's title and opening line; warroom-continuous.md and warroom-files.md equal their templates; the standard part of `tools.txt` equals the module's library (`SmokeTest --library`). Settings: `context = files`, `memory = continuous`, `wake = self`, `human_player = none`, `chances_page`, `maps_pages`, `map_tool` and `decision_maps` on, `maps_placebo` and `danger_page` off. Claude Code 2.1.345 (the newest in VS Code's folder).
+- **Checks:** `WarRoom toolcheck` passed (the sign-in works). The sign-in guard is running again.
+- **Started:** `overnight.ps1 -Arms C2 -Days 200 -Maps on -DangerPage off` at 22:40: run 20261214-2242-C2, armed 22:42 from TEST START DGG MERGE PLAYERLESS (Summer 21, 1087, 16:00). The kingdom's agent opened a new conversation; its opening answer (#25506, 185 s) gave 20 orders and 1 watch and wrote its plan page. It was shown two decision maps, and they changed its orders. The Orcs and Dol Guldur are on the game's AI.
+
+### 05:05 (Dec 15, Turkey time) · Run 20261214-2242-C2 ran out of memory at day 158 and carried on from day 157
+- **What happened:** at 04:43 the game threw an out-of-memory error during its daily save (`TEST AUTO C2`, Summer 12, 1089). The game held 19.6 GB, under the 20 GB restart line; earlier memory restarts had saved at 20.3 to 20.8 GB without trouble. It stopped answering, the autopilot wrote a full dump (25.9 GB, `D:\BannerlordAgents\crashes\20261215-044551-25528`) and restarted. The restart then sat 10 minutes at the game's own question "Game shut down unexpectedly on previous session. Would you like to enable safe mode?", so the autopilot stopped with code 2. The day-158 save never got written; `TEST AUTO C2` (day 157, 04:40) was whole.
+- **Why the memory ran out:** the computer's memory was nearly all promised elsewhere. Committed memory stood at 109 GB of a 130 GB limit while the stuck game held 0.4 GB. OneDrive held 76 GB of it, running since Dec 9: the game's saves (20 MB every few minutes all night, plus kept saves) go to Documents, which on this laptop is inside OneDrive. The C: drive had 6.7 GB free, so Windows could not grow its page file to raise the limit. My sign-in guard's shell also failed for want of memory ("paging file too small").
+- **The safe-mode question:** the autopilot's only earlier crash restart (Nov 24) never met it. It comes before our module loads, so the autopilot's keepers cannot answer it; "Yes" would start the game without its mods.
+- **Carried on at 05:02** (OneDrive left running):
+  - `autopilot.ps1 -Arm C2 -Tools fixed -RivalsOff -Resume -MemoryRestartMb 15000`. The memory restart line went from 20 GB to 15 GB for the rest of this run, so a save peaks near 16 GB in the 21 GB of room left. The game stands at about 8 GB after a load, about 12.7 GB twenty minutes later, then gains about 180 MB a minute.
+  - The arm, settings and war rooms are unchanged from 22:42, so I called the autopilot directly rather than through `overnight.ps1`, which does not pass the memory line on.
+  - A scratch watcher answers "No" to the safe-mode question by sending the dialog its own No command (no mouse, no focus); it answered once at 05:02:40.
+  - The sign-in guard runs again, now ending with the autopilot.
+  - Loaded `TEST AUTO C2` at 05:04:58 (Summer 11, 1089, 06:00); the stand-in waits in Damudûr at normal speed.
+- **To do:** answer the safe-mode question in `autopilot.ps1` itself, and keep the game's saves out of OneDrive's reach (or have OneDrive restarted before long runs).
+
+### 06:58 (Dec 15, Turkey time) · Run 20261214-2242-C2 (the doctrine C2 with the maps, module 0.30.0 / war room 0.26.0) finished at day 200
+- **Finished** at 06:52 (day 200; `TEST END C2 20261214-2242-C2`). The autopilot ended with code 0. Since the 05:02 restart it made one memory restart, at 06:08 (15.4 GB against the 15 GB line), with no trouble. The safe-mode watcher and the sign-in guard ended with it. Settings are unchanged (`map_speed` 0.5, `map_speed_asleep` 4, `run_days` 200).
+- **The kingdom:** it started at 4 / 14 / 50 (49.6k) and ended at 7 / 17 / 65, strength 44.0k, with 77 lords (8 captive). Lord battles: 198 won, 54 lost. It took 5 towns and 6 castles by siege and lost 2 towns and 3 castles. Its peak in holdings was 9 / 16 / 71 at day 163; its peak strength was 72.3k at day 151.
+  - Dol Guldur ended at 5 / 17 / 57 (29.2k), and the Orcs at 4 / 9 / 34 (17.7k).
+  - This is the best end of the four maps runs. The earlier ends were 5 / 14 / 54, 38.2k (doctrine, 20261213-2129-C2, on the older tools to day 172); 6 / 19 / 69, 42.3k (facts-only, 20261213-1323-C2); and 6 / 11 / 55, 28.0k (facts-only without maps, 20261213-0131-C2). The frozen-series doctrine runs without maps ended stronger in the field: 6 / 18 / 64, 61.7k (0840) and 5 / 21 / 70, 62.8k (2232).
+- **How it went:**
+  - It took Sirannon and Nanduhirion from the Orcs on days 15 and 16.
+  - From Dol Guldur it took Caras Laerolin (day 70), Glad Thaw (97), Gwígar (105) and Dale (132). It lost Glad Thaw (139) and Dale (142), took Erebor (143), retook Dale (163) and retook Glad Thaw on the last day. Torech Emel and Westoft were lost and retaken.
+  - On day 142, Murga's 8-lord Dol Guldur army of 1,496 men was destroyed to the last man.
+- **The late fall from the peak:**
+  - Rhûn's army besieged Erebor from day 161 and took it on day 166.
+  - On day 168 the Lugdush clan (8 lords, Gundabad) left the kingdom for Isengard with its holdings; 13 of the kingdom's lords were captive that day.
+  - Strength fell from 67.7k (day 167) to 44.0k (day 200).
+- **The agent's calls over the whole run:** 420 wake answers, 225 reviews and councils, 68 decision-map rounds, 23 chronicles and 19 handovers. No call failed, and the agent answered within minutes after the 05:02 reload.
+- Left as they are: `runs\current.txt` still names this finished run; the kingdom's library and enemy-edge file are not reset (that is done when the next run is readied). OneDrive is still running (76 GB at 04:45).
+
+### 08:10 (Dec 15, Turkey time) · Module 0.31.0, war room 0.27.0: the lieutenant's maps and watches; my A game carried on
+- **Why:** I want my lieutenant to plan with the maps the realm agents have, and to tell me when something I am looking out for happens in a part of the map I cannot see (the Misty Mountains while I am in Mirkwood).
+- **The lieutenant's maps (war room 0.27.0):** with `map_tool = on` in its warroom.txt, its calls offer `show_map`, the realm agents' own question, drawn only from what my realm sees. Its instructions get a "## Maps" of their own (`Room.LieutenantMapsSection`: what it draws, when to ask, how to read a map, and to tell me in words). The map-reading paragraph is now one text shared with the realm agents' "## Maps" (`Room.MapReading`, unchanged words). The realm agents' other map options do not apply to it.
+- **The lieutenant's watches (module 0.31.0, war room 0.27.0):**
+  - Its answer's `"watch"` list (the realm agents' form) is taken as an agent's: `Watches.Take` on the helper's thread, by `Lieutenant.TakeWatches`.
+  - Its watches are read every in-game hour on my realm's newest hour (`Brain.LieutenantWatches`, from the seat's `PublishSeat`). A watch kept at a save carries on at its load.
+  - What turns true, a check-in come due, or a followed lord's order news goes to me at once: the top of the screen, the message log and its window (`Lieutenant.Alert`).
+  - Then, when no message waits for its answer, it goes to the lieutenant as a message with no words of mine (chat.json `kind = watch`, `watch_news`), and its short report shows at the top of the screen too. Otherwise the news rides every message until one holding it is answered (`WatchNote`, `_lastWritten`/`_lastAnswered`), so neither my words nor the news are overwritten.
+  - An answer to a watch's news gives nothing: its orders and its proposal wait together for my words (`LieutenantRules.WatchProposal`).
+  - A refused watch is shown in red and sent back to it once to put right. A watch's end is shown and told with my next words.
+  - Every message carries WHAT YOUR WATCHES TURNED UP and YOUR WATCHES (chat.json `watches`, written on the helper's thread by `AgentChannel.WriteChat`). The war room's `WriteAnswer` passes `watch` through.
+  - The lieutenant's templates gain "## Watches: telling your ruler what happens out of their sight", the answer format's `"watch"`, and a word on watch messages in "How you are asked" (both templates). calls.jsonl lines say `from_watch`, `watch_news`, `watches_set`, `maps_asked`.
+  - Docs: docs/LIEUTENANT.md "Maps and watches (since 0.31.0)", docs/MAPS.md "The lieutenant".
+- **Checks:**
+  - Smoke test: ALL CHECKS PASSED, with 6 new checks (`LieutenantWatchTests`).
+  - `WarRoom selftest`: ALL CHECKS PASSED (383 passes, 6 new).
+  - RefCheck on the 0.31.0 DLL: 1,019 game member references, missing 0.
+  - `WarRoom toolcheck` from the lieutenant's folder passed (the sign-in works after the restart).
+- **The install:** with the game closed, `arm.ps1 -Arm A -Rhun on` switched to the fixed tools (`tooling.ps1`), which mirrored the freshly built and checked 0.31.0 into the game's Modules folder (arms.log 08:05:34: "tooling: fixed -> fixed (module v0.31.0)").
+- **After the computer's restart (Windows update, booted 07:30), checked:**
+  - Bannerlord is still on Steam's v1.4.8 branch (build 24573425, last updated Nov 12).
+  - The launcher's mod list is unchanged since Nov 24 (War Sails unticked).
+  - The data folder's link to D:\BannerlordAgents stands.
+  - Claude Code is 2.1.345, as in last night's runs.
+  - The C: drive now has 83 GB free (6.7 GB last night). Windows' memory limit is now 62.9 GB, with 18.8 GB in use and OneDrive not yet running.
+- **Outside the repo** (game closed, before any war room started):
+  - The lieutenant's folder:
+    - `warroom-system.md` and `warroom-continuous.md` replaced by the new templates (both had equalled the old templates byte for byte; kept as `.bak-20261215-0805-before-0.31`);
+    - `map_tool = on` added to `warroom.txt` (kept as `.bak-20261215-0805-before-maps`).
+  - My A game carried on:
+    - `runs\current.txt` set aside as `current.txt.bak-20261215-0805-20261214-2242-C2-finished` and pointed to `20261214-0528-A`;
+    - the Orcs', Dol Guldur's and Rhûn's `memory\Ah2auppicLLJ.set-aside-20261214-1950-A-start-d10` put back as `memory\Ah2auppicLLJ`;
+    - `arm.ps1 -Arm A -Rhun on`: the three rivals and the lieutenant live, the kingdom's agent off, the rivals' maps on, fallen houses join on.
+- **Started:**
+  - `agents.ps1 start` at 08:06: five war rooms, the dashboard and the archive keeper.
+  - The game at 08:06, with the launcher's 24 ticked modules; 22 loaded, our module 0.31.0, and no safe-mode question.
+  - I load `TEST A 20261210-2005 d55` (my game from the start, day 10).

@@ -612,6 +612,23 @@ namespace BannerlordAgents
             }
         }
 
+        /// <summary>
+        /// 0.31.0: the lieutenant's watches on its realm's newest hour (worker). At the first hour after a load, those kept at the save carry on; then each condition that turns
+        /// true and each check-in come due goes to the ruler and the lieutenant (Lieutenant.Alert), and a watch that ends is told in the window and with the ruler's next words.
+        /// </summary>
+        private static void LieutenantWatches(RealmAgent ag, Snapshot v, Memory m)
+        {
+            if (Watches.TakePending(ag.Realm, out Newtonsoft.Json.Linq.JArray saved))
+            {
+                List<string> no = Watches.Import(ag.Watches, saved, v, m.LastSeen, ag.Realm);
+                if (ag.Watches.Count > 0 || no.Count > 0) Lieutenant.WatchesCarried(ag.Watches.Select(w => w.Name).ToList(), no);
+            }
+            if (ag.Watches.Count == 0) return;
+            List<Trigger> found = Watches.Hour(ag.Watches, v);
+            if (found.Count == 0) return;
+            Lieutenant.Alert(found.Select(t => new KeyValuePair<string, string>(t.Kind, t.Text)).ToList(), Watches.Section(ag.Watches, v));
+        }
+
         /// <summary>One watched realm's report of its newest hour: its view, its poke if anything waits, the lieutenant's hourly report. roundHours: the hour the round began with (0.29.4: the reports' lag counts from it).</summary>
         private static void PublishSeat(string realm, Dictionary<string, double> ms, FileTally files, double roundHours = double.NaN)
         {
@@ -640,6 +657,9 @@ namespace BannerlordAgents
                     }
                     m.Waiting.AddRange(Watches.Hour(ag.Watches, v));
                 });
+            // 0.31.0 (docs/LIEUTENANT.md "Watches"): the lieutenant's watches, set when the ruler asks it to look out for something, read on this hour as an agent's are;
+            // what turns true is shown to the ruler at once and wakes the lieutenant to report it (Lieutenant.Alert)
+            if (ag.On && ag.Config.IsLieutenant) Timed(ms, "watches", () => LieutenantWatches(ag, v, m));
             List<Trigger> triggers = ag.Config.WakeRule ? TakeSorted(v, m, ag.Channel, out digest, ag.Config.WakeSelf ? ag : null) : TakeTriggers(v, m);
             if (ag.Config.WakeSelf && triggers.Count > 0) Watches.Woke(ag.Watches, v.Hours);
             View view = null;

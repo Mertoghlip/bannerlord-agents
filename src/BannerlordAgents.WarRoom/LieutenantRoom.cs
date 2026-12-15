@@ -154,7 +154,7 @@ namespace BannerlordAgents.WarRoom
         }
 
         /// <summary>The message: the conversation so far, what became of its orders, the waiting proposal, the realm now, the player's words.</summary>
-        internal static string Message(JsonObject chat, List<JsonObject> history, string report, List<string> receipts, string chronicle = null)
+        internal static string Message(JsonObject chat, List<JsonObject> history, string report, List<string> receipts, string chronicle = null, Talk talk = null)
         {
             var sb = new StringBuilder();
             if (chat["history"] is JsonArray lines)
@@ -189,6 +189,7 @@ namespace BannerlordAgents.WarRoom
                 sb.AppendLine(pac.Trim());
                 sb.AppendLine();
             }
+            WatchBlocks(sb, chat, talk, Hours(chat["hours"]));
             Words(sb, chat);
             return sb.ToString();
         }
@@ -196,10 +197,43 @@ namespace BannerlordAgents.WarRoom
         /// <summary>The ruler's words: any said just before that waited for an answer, then the newest.</summary>
         private static void Words(StringBuilder sb, JsonObject chat)
         {
+            // war room 0.27.0: a message the lieutenant's watches wrote, the ruler having said nothing
+            if (IsWatchMessage(chat))
+            {
+                sb.AppendLine("NO WORDS FROM YOUR RULER: THIS MESSAGE IS FROM YOUR WATCHES (message #" + (int)Num(chat["number"]) + ", " + Str(chat["date"]) + ")");
+                if (chat["earlier"] is JsonArray waiting && waiting.Count > 0)
+                    foreach (JsonNode e in waiting) sb.AppendLine("(your ruler said just before) \"" + Str(e) + "\"");
+                sb.AppendLine("Your ruler saw each line of WHAT YOUR WATCHES TURNED UP at the top of the screen as it happened. Report it to them now (Watches, in your instructions): what it means in a sentence or two, with the numbers that matter. "
+                              + "Nothing you give in this answer is carried out: anything you would have done goes in \"propose\" and waits for their yes. Mend or end your watches in \"watch\" if this calls for it.");
+                return;
+            }
             sb.AppendLine("YOUR RULER SAYS (message #" + (int)Num(chat["number"]) + ", " + Str(chat["date"]) + ")");
             if (chat["earlier"] is JsonArray earlier && earlier.Count > 0)
                 foreach (JsonNode e in earlier) sb.AppendLine("(said just before) \"" + Str(e) + "\"");
             sb.AppendLine("\"" + Str(chat["said"]) + "\"");
+        }
+
+        /// <summary>War room 0.27.0: the message was written by the lieutenant's watches, not the ruler.</summary>
+        internal static bool IsWatchMessage(JsonObject chat) => string.Equals(Str(chat["kind"]), "watch", StringComparison.Ordinal);
+
+        /// <summary>
+        /// War room 0.27.0: what the lieutenant's watches turned up since its last answer (each line as the game read it: a condition turned true, a check-in, a followed lord's
+        /// order news, a watch ended, carried on from the save or refused), and YOUR WATCHES as they stand (shortened to a line when exactly as this conversation last saw it).
+        /// </summary>
+        internal static void WatchBlocks(StringBuilder sb, JsonObject chat, Talk talk, double hours)
+        {
+            if (chat["watch_news"] is JsonArray news && news.Count > 0)
+            {
+                sb.AppendLine("WHAT YOUR WATCHES TURNED UP SINCE YOUR LAST ANSWER (oldest first; your ruler saw each as it happened)");
+                foreach (JsonNode l in news) sb.AppendLine("- " + Str(l));
+                sb.AppendLine();
+            }
+            string section = Str(chat["watches"]);
+            if (string.IsNullOrWhiteSpace(section)) return;
+            section = section.Replace("\r\n", "\n").Trim();
+            int nl = section.IndexOf('\n');
+            string head = nl < 0 ? section : section.Substring(0, nl), body = nl < 0 ? "" : section.Substring(nl + 1);
+            sb.AppendLine(talk != null ? Room.ShownIn(talk, head, body, hours, true) : section).AppendLine();
         }
 
         /// <summary>What became of the orders, the orders waiting for the clock, what the ruler did by the window's buttons, the allies' letters, and the proposal waiting.</summary>
@@ -338,7 +372,8 @@ namespace BannerlordAgents.WarRoom
             string dir = Path.Combine(channelDir, "orders");
             Directory.CreateDirectory(dir);
             var file = new JsonObject { ["chat"] = n, ["pending_chat"] = pending };
-            foreach (string k in new[] { "say", "propose", "carry_out", "orders", "drop", "detail", "tools", "diplomacy", "letters" })
+            // war room 0.27.0: "watch", the watches it sets, changes or ends (the game reads them as an agent's)
+            foreach (string k in new[] { "say", "propose", "carry_out", "orders", "drop", "detail", "tools", "diplomacy", "letters", "watch" })
                 if (answer[k] != null) file[k] = answer[k].DeepClone();
             string final = Path.Combine(dir, "chat-" + n + ".json"), temp = final + ".part";
             File.WriteAllText(temp, file.ToJsonString(new JsonSerializerOptions { WriteIndented = true }), new UTF8Encoding(false));
@@ -413,6 +448,7 @@ namespace BannerlordAgents.WarRoom
             if (!_c.RouteTool || campaign == null || realm == null) return null;
             // war room 0.26.0: its look_up reads its look-up files, and asks the game for an enemy's whole page
             var tool = new RouteTool(RouteTool.DefaultRoot(), _logDir, campaign, realm, n, "chat") { ChannelDir = _c.ChannelDir, LookupsDir = Path.Combine(_c.ChannelDir, "lookups"), PageRequest = PageNow };
+            tool.MapsOn = _c.MapTool;   // war room 0.27.0: "show me the map" for the lieutenant too (docs/MAPS.md, docs/LIEUTENANT.md)
             if (!tool.Ready(out string why))
             {
                 if (_routesWhy != why) { Say("The questions (the way, battle odds, can catch, roads in) are not offered: " + why + "."); _routesWhy = why; }
@@ -434,6 +470,9 @@ namespace BannerlordAgents.WarRoom
                 else Say("No warroom-continuous.md in " + _c.AgentDir + ": the instructions say nothing of the one conversation or the handover (scripts\\setup-agent.ps1 -Continuous installs it).");
             }
             if (!routes) template = Cut(Cut(template, "## Asking the way"), "## Checking a tool");
+            // war room 0.27.0: the map question and how to read a map, only when the call offers it
+            string maps = Room.LieutenantMapsSection(_c.MapTool && routes);
+            if (maps != null) template = template.TrimEnd() + "\n\n" + maps.TrimEnd() + "\n";
             if (!_c.Lookups) template = Cut(template, "## Look-ups").TrimEnd() + "\n\nYou have no tools in this call: answer from the message alone.\n";
             string tools = Room.ReadShared(Path.Combine(_c.ChannelDir, "tools.txt")) ?? "(the order library appears once the game has loaded a campaign)";
             string text = template.TrimEnd() + "\n\n" + tools.Trim() + "\n";

@@ -1986,6 +1986,12 @@ namespace SmokeTest
             ch.WriteChat(5, new { Number = 5, Said = "hold Goblin Town with dwarves", Pending = (object)null }, "hold Goblin Town with dwarves");
             Check(ReadIf(Path.Combine(channel, "chat.json")).Contains("\"said\":\"hold Goblin Town with dwarves\"") && ch.LastChatNumber() == 5,
                   "the player's words go into the lieutenant's channel (chat.json, chats.log), numbered on from the last");
+            LieutenantWatchTests(ch, channel, h => { Snapshot s = ToolWorld(h, me, vassal, orc); s.Seats = new List<SeatSight>
+                {
+                    new SeatSight { Realm = "orcs", Sees = s.WatchedSees, Inspected = s.InspectedByWatched, Hostile = s.HostileToWatched },
+                    new SeatSight { Realm = "player_k", Sees = new Dictionary<string, Sighting> { ["p_ug"] = new Sighting { Party = "p_ug", By = "Halbarad", Distance = 18f } },
+                                    Inspected = new HashSet<string> { "castle_men", "village_men" }, Hostile = new HashSet<string> { "orcs" } }
+                }; return s; });
             // 0.13.8 (Oct 29: approve in the chat only, some orders yes and others with comments): the orders the words asked for or
             // agreed to are given, and a changed proposal can wait beside them in the same answer; no buttons
             Check(LieutenantRules.Gate(true, 2, 0, false) == "carry" && LieutenantRules.Gate(true, 2, 3, false) == "carry+propose" && LieutenantRules.Gate(false, 0, 3, false) == "propose"
@@ -1994,6 +2000,51 @@ namespace SmokeTest
             CatchUpLieutenantTests(Seated, channel);
             Settings.AgentFolders.Clear();
             Settings.AgentDir = agentDir;
+        }
+
+        /// <summary>
+        /// 0.31.0 (docs/LIEUTENANT.md "Watches"): the lieutenant's watches. One it sets is read on its realm's hour like an agent's; a condition that turns true goes to
+        /// Lieutenant.Alert with the watch's words; its YOUR WATCHES rides chat.json; an answer to a watch's news gives nothing (its orders wait as a proposal); and the
+        /// war room's "Your watch" reads "Watch" for the ruler.
+        /// </summary>
+        private static void LieutenantWatchTests(Channel ch, string channel, Func<double, Snapshot> world)
+        {
+            RealmAgent lag = Agents.Of("player_k");
+            var alerts = new List<KeyValuePair<string, string>>();
+            Lieutenant.AlertedForTest = found => alerts.AddRange(found);
+            try
+            {
+                lag.Watches.Clear();
+                var w = Newtonsoft.Json.Linq.JObject.Parse("{\"name\": \"misty_road\", \"why\": \"the ruler wants to know of the orcs near Fornost\", \"names\": {\"keep\": \"castle_men\"},"
+                                                         + " \"wake_if\": [{\"if\": \"now >= 9003\", \"say\": \"the hour has come at {keep}\"}], \"until\": 48}");
+                Watches.Taken t = Watches.Take(lag.Watches, w, 5, lag.Latest, lag.Memory.LastSeen, "player_k");
+                Check(t.Status == "kept" && lag.Watches.Count == 1, "a watch the lieutenant sets for its ruler is kept, checked as an agent's is (" + t.Status + ": " + t.Reason + ")");
+                Brain.OnHour(world(9002));
+                Check(alerts.Count == 0, "the lieutenant's watch says nothing while its condition stays false");
+                Brain.OnHour(world(9003));
+                Check(alerts.Count == 1 && alerts[0].Key == "watch" && alerts[0].Value.Contains("misty_road") && alerts[0].Value.Contains("the hour has come"),
+                      "the hour its condition turns true, the lieutenant's watch goes to the ruler and the lieutenant with its words (" + string.Join(" | ", alerts.Select(a => a.Key + ": " + a.Value)) + ")");
+                Brain.OnHour(world(9004));
+                Check(alerts.Count == 1, "a condition that stays true is not told again");
+                ch.WriteChat(6, new { Number = 6, Said = "", Kind = "watch", WatchNews = new[] { "Your watch \"misty_road\": the hour has come." } }, "(its watches)", null, Watches.Section(lag.Watches, lag.Latest));
+                string chat = ReadIf(Path.Combine(channel, "chat.json"));
+                Check(chat.Contains("\"kind\":\"watch\"") && chat.Contains("\"watch_news\"") && chat.Contains("\"watches\":\"YOUR WATCHES (1 of 12") && chat.Contains("misty_road"),
+                      "a message from the lieutenant's watches carries their news and YOUR WATCHES in chat.json");
+                Check(Lieutenant.ForRuler("Your watch \"misty_road\": the orcs are near.") == "Watch \"misty_road\": the orcs are near."
+                      && Lieutenant.ForRuler("Check-in on your watch \"x\" (every 12 hours): none of its conditions has turned true.").StartsWith("Check-in on the watch \"x\""),
+                      "the ruler reads a watch's line as the ruler's, not the lieutenant's");
+                var orders = Newtonsoft.Json.Linq.JArray.Parse("[{\"lord\": \"lord_vas\", \"do\": \"relieve\", \"at\": \"castle_men\"}]");
+                var propose = Newtonsoft.Json.Linq.JArray.Parse("[{\"lord\": \"lord_b\", \"do\": \"garrison\", \"at\": \"castle_men\"}]");
+                Newtonsoft.Json.Linq.JArray merged = LieutenantRules.WatchProposal(orders, propose, true);
+                Check(merged != null && merged.Count == 2 && (string)merged[0]["do"] == "relieve" && LieutenantRules.WatchProposal(orders, null, false) == null
+                      && LieutenantRules.WatchProposal(null, propose, true).Count == 1,
+                      "an answer to its watches' news gives nothing: what it would give and what it proposes wait together for the ruler's yes");
+            }
+            finally
+            {
+                Lieutenant.AlertedForTest = null;
+                lag.Watches.Clear();
+            }
         }
 
         /// <summary>

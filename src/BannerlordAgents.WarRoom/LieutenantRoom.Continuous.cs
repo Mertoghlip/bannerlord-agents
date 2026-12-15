@@ -25,6 +25,8 @@ namespace BannerlordAgents.WarRoom
         private bool _gameSeen;
         /// <summary>The last message id a call of this message reached (0.18.7), checkpointed once it is answered.</summary>
         private string _lastUuid;
+        /// <summary>War room 0.27.0: the maps the last call drew (show_map).</summary>
+        private int _lastMaps;
 
         /// <summary>The handovers written in a campaign, one line each (hours, date, file, void), so a reload of an earlier save takes the one of its day.</summary>
         internal const string HandoverList = "lieutenant-handovers.jsonl";
@@ -87,7 +89,7 @@ namespace BannerlordAgents.WarRoom
             object[] mark = _talk.Mark();
             string report = Room.ReadShared(Path.Combine(_c.ChannelDir, "report.txt")) ?? "(The realm's report is not written yet: the game writes it every in-game hour.)";
             string prompt = (opening ? Opening(chat, memDir, report, hours) : Later(chat, report, carried, hours)).Replace("\r\n", "\n");
-            Say("Message #" + n + ": \"" + Short(said, 80) + "\": " + (opening ? "a new conversation" : "in the conversation (" + _talk.Tokens.ToString("N0", CultureInfo.InvariantCulture) + " tokens)") + "...");
+            Say("Message #" + n + ": " + (IsWatchMessage(chat) ? "(from its watches)" : "\"" + Short(said, 80) + "\"") + ": " + (opening ? "a new conversation" : "in the conversation (" + _talk.Tokens.ToString("N0", CultureInfo.InvariantCulture) + " tokens)") + "...");
             CallResult r = Converse(prompt, opening ? "opening" : "chat", n, hours, out string folder);
             if (!Reached(r)) _talk.Restore(mark);
             JsonObject answer = null;
@@ -119,7 +121,9 @@ namespace BannerlordAgents.WarRoom
                 call_seconds = Math.Round(r.Seconds, 2), tokens_in = r.InTokens, tokens_out = r.OutTokens, thinking = r.Thinking, cache_read = r.CacheRead, cache_write = r.CacheWrite,
                 cache_write_1h = r.CacheWrite1h, cost_usd_list = r.Cost, turns = r.Turns, proposed, carried = given, pending, memory = "continuous", context_tokens = r.LastContext,
                 conversation_tokens = _talk.Tokens, conversation_messages = _talk.Messages, new_conversation = opening, session = _talk.SessionId, message_chars = prompt.Length,
-                folder, run = Str(chat["run"]), arm = Str(chat["arm"]), system_hash = _talk.SystemHash, thinking_chars = r.ThinkingText.Length
+                folder, run = Str(chat["run"]), arm = Str(chat["arm"]), system_hash = _talk.SystemHash, thinking_chars = r.ThinkingText.Length,
+                // war room 0.27.0: written by its watches (no words from the ruler), the watch news it carried, the watches it set, and the maps it drew
+                from_watch = IsWatchMessage(chat), watch_news = (chat["watch_news"] as JsonArray)?.Count ?? 0, watches_set = (answer["watch"] as JsonArray)?.Count ?? 0, maps_asked = _lastMaps
             });
             Say("Message #" + n + (opening ? " (a new conversation)" : "") + ": answered in " + seconds.ToString("0.0", CultureInfo.InvariantCulture) + " s" + (proposed > 0 ? ", proposing " + proposed + " orders" : "")
                 + (given > 0 ? ", carrying out " + given + " orders" : "") + "; the conversation holds " + _talk.Tokens.ToString("N0", CultureInfo.InvariantCulture) + " tokens" + (problem != null ? " (" + problem + ")" : "") + ".");
@@ -154,7 +158,7 @@ namespace BannerlordAgents.WarRoom
             string chronicle = string.Join("\n\n", new[] { ChronicleIndex(_c.ChannelDir), OtherTalksNote(_c.ChannelDir) }.Where(x => x != null));
             string pac = Str(chat["party_ai"]);
             if (pac != null && pac.Trim().Length > 0) Room.ShownIn(_talk, "PARTY AI CONTROLS NOW", pac.Trim(), hours, false);
-            sb.Append(Message(chat, ReadHistory(Path.Combine(memDir, "chat.jsonl"), HistoryLines), OpeningReport(_talk, report, hours), receipts, chronicle));
+            sb.Append(Message(chat, ReadHistory(Path.Combine(memDir, "chat.jsonl"), HistoryLines), OpeningReport(_talk, report, hours), receipts, chronicle, _talk));
             return sb.ToString();
         }
 
@@ -181,6 +185,7 @@ namespace BannerlordAgents.WarRoom
             if (index != null) sb.AppendLine(index).AppendLine();
             string pac = Str(chat["party_ai"]);
             if (pac != null && pac.Trim().Length > 0) sb.AppendLine(Room.ShownIn(_talk, "PARTY AI CONTROLS NOW", pac.Trim(), hours, true)).AppendLine();
+            WatchBlocks(sb, chat, _talk, hours);   // war room 0.27.0
             Words(sb, chat);
             return sb.ToString();
         }
@@ -316,6 +321,7 @@ namespace BannerlordAgents.WarRoom
             }
             if (!r.Ok) Room.KeepFailure(folder, attempt, r);
             r.Seconds += lost;
+            _lastMaps = routes?.MapsAsked ?? 0;   // war room 0.27.0
             File.WriteAllText(Path.Combine(folder, kind.EndsWith("retry", StringComparison.Ordinal) ? "raw-retry.jsonl" : "raw.jsonl"), r.Raw ?? "");
             Room.KeepThinking(folder, r);
             // a resumed session's cost as Claude Code reports it is the session's running total: this call's own is what it added
