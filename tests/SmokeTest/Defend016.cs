@@ -193,6 +193,7 @@ namespace SmokeTest
             InPersonTests();
             HarassTests();
             LieutenantChatsTests(root);
+            LieutenantChatsSharedTests(root);
         }
 
         /// <summary>The lieutenant's talks in the ruler's other saves (0.16): one file a save, the save played now left out, an index, old files taken away.</summary>
@@ -224,6 +225,67 @@ namespace SmokeTest
                   && !File.Exists(Path.Combine(folder, "TEST TWO.txt")) && !File.Exists(Path.Combine(folder, "QUIET.txt")) && !File.Exists(Path.Combine(folder, "OLD SAVE.txt"))
                   && index.Contains("- 'TEST ONE': saved at Summer 1, 1087, 04:00") && index.Contains("1 message from him") && index.Contains(LieutenantChats.Folder + "/TEST ONE.txt"),
                   "the lieutenant gets each other save's whole talk as it was saved (not the save played now, none where nothing was said, old files gone), and an index: " + index.Replace("\n", " | "));
+        }
+
+        /// <summary>
+        /// 0.31.1 (Dec 15: 770 saves, one job of 100 s at a load): saves holding the very same conversation share one file (under the newest) and one line of the index naming
+        /// the others; the lines each save holds are the very ones LabelledLines.Read finds for it; and the work comes in several steps.
+        /// </summary>
+        private static void LieutenantChatsSharedTests(string root)
+        {
+            string data = Path.Combine(root, "chats-shared-data"), camp = Path.Combine(data, "camp1"), channel = Path.Combine(root, "chats-shared-channel");
+            Directory.CreateDirectory(Path.Combine(camp, "lieutenant"));
+            string L1 = "{\"load\":\"L1\",\"until\":100,\"wall\":\"2026-11-01 10:00:00\"}";
+            File.WriteAllLines(Path.Combine(camp, "saves.jsonl"), new[]
+            {
+                "{\"type\":\"save\",\"save\":\"PLAYED\",\"load\":\"L1\",\"hours\":100,\"date\":\"Summer 1, 1087, 04:00\",\"before\":[],\"wall\":\"2026-11-01 10:00:00\"}",
+                // two test-run saves played on from PLAYED with nothing said: the very same conversation
+                "{\"type\":\"save\",\"save\":\"TEST AUTO C2\",\"load\":\"L5\",\"hours\":300,\"date\":\"Summer 9, 1087, 12:00\",\"before\":[" + L1 + "],\"wall\":\"2026-11-03 10:00:00\"}",
+                "{\"type\":\"save\",\"save\":\"TEST END C2\",\"load\":\"L6\",\"hours\":900,\"date\":\"Autumn 9, 1087, 12:00\",\"before\":[" + L1 + ",{\"load\":\"L5\",\"until\":300,\"wall\":\"2026-11-03 10:00:00\"}],\"wall\":\"2026-11-04 10:00:00\"}",
+                // a save where more was said, and the save played now
+                "{\"type\":\"save\",\"save\":\"MORE\",\"load\":\"L2\",\"hours\":200,\"date\":\"Summer 5, 1087, 08:00\",\"before\":[" + L1 + "],\"wall\":\"2026-11-02 10:00:00\"}",
+                "{\"type\":\"save\",\"save\":\"NOW\",\"load\":\"L7\",\"hours\":250,\"date\":\"Summer 7, 1087, 08:00\",\"before\":[" + L1 + "],\"wall\":\"2026-11-05 10:00:00\"}"
+            });
+            string chat = Path.Combine(camp, "lieutenant", "chat.jsonl");
+            File.WriteAllLines(chat, new[]
+            {
+                "{\"load\":\"L1\",\"h\":90,\"w\":\"2026-11-01 09:00:00\",\"k\":\"you\",\"t\":\"Guard Lasgalor in pairs.\",\"n\":1}",
+                "{\"load\":\"L1\",\"h\":90,\"w\":\"2026-11-01 09:01:00\",\"k\":\"lt\",\"t\":\"Done: four pairs.\"}",
+                "{\"load\":\"L1\",\"h\":120,\"w\":\"2026-11-01 11:00:00\",\"k\":\"you\",\"t\":\"Said after PLAYED was saved.\",\"n\":2}",
+                "{\"load\":\"L2\",\"h\":150,\"w\":\"2026-11-02 09:00:00\",\"k\":\"you\",\"t\":\"Now to Torech Emel.\",\"n\":3}",
+                "{\"load\":\"L7\",\"h\":240,\"w\":\"2026-11-05 09:00:00\",\"k\":\"you\",\"t\":\"Said in the save played now.\",\"n\":4}"
+            });
+            Directory.CreateDirectory(Path.Combine(channel, LieutenantChats.Folder));
+            for (int i = 0; i < 3; i++) File.WriteAllText(Path.Combine(channel, LieutenantChats.Folder, "OLD " + i + ".txt"), "left from an earlier load");
+            List<LieutenantChats.Talk> talks = null;
+            int steps = 0;
+            foreach (object st in LieutenantChats.Steps(channel, data, "camp1", "NOW", t => talks = t)) steps++;
+            string folder = Path.Combine(channel, LieutenantChats.Folder);
+            string index = File.Exists(Path.Combine(folder, "index.txt")) ? File.ReadAllText(Path.Combine(folder, "index.txt")) : "";
+            LieutenantChats.Talk shared = talks?.FirstOrDefault(t => t.Also.Count > 0);
+            Check(talks != null && talks.Count == 2 && shared != null && shared.Save == "TEST END C2" && shared.Also.SequenceEqual(new[] { "TEST AUTO C2", "PLAYED" })
+                  && File.Exists(Path.Combine(folder, "TEST END C2.txt")) && File.Exists(Path.Combine(folder, "MORE.txt")) && !File.Exists(Path.Combine(folder, "PLAYED.txt"))
+                  && !File.Exists(Path.Combine(folder, "TEST AUTO C2.txt")) && !File.Exists(Path.Combine(folder, "NOW.txt")) && !File.Exists(Path.Combine(folder, "OLD 0.txt"))
+                  && index.Contains("- 'TEST END C2': saved at Autumn 9, 1087, 12:00") && index.Contains("the very same conversation is in 2 other saves: 'TEST AUTO C2', 'PLAYED'")
+                  && index.Contains("- 'MORE': saved at Summer 5, 1087, 08:00") && !index.Contains("- 'PLAYED'") && steps > 1,
+                  "saves holding the very same conversation share one file, under the newest, and one line of the index naming the others; in " + steps + " steps: " + index.Replace("\n", " | "));
+            string sharedText = File.Exists(Path.Combine(folder, "TEST END C2.txt")) ? File.ReadAllText(Path.Combine(folder, "TEST END C2.txt")) : "";
+            Check(sharedText.Contains("Ruler: Guard Lasgalor in pairs.") && !sharedText.Contains("Said after PLAYED") && !sharedText.Contains("Torech Emel") && !sharedText.Contains("played now")
+                  && talks.First(t => t.Save == "MORE").Text.Contains("Torech Emel"),
+                  "each conversation holds just the lines its saves lived through");
+            // the very lines the old reading finds, for every save
+            var all = new List<JObject>();
+            foreach (string l in File.ReadAllLines(chat)) all.Add(Json.Raw(l));
+            var byLoad = new Dictionary<string, List<int>>(StringComparer.Ordinal);
+            for (int i = 0; i < all.Count; i++) { string ld = (string)all[i]["load"] ?? ""; if (!byLoad.TryGetValue(ld, out List<int> li)) byLoad[ld] = li = new List<int>(); li.Add(i); }
+            bool same = History.LatestNotes(camp).All(kv =>
+            {
+                History h = History.FromNote(kv.Value);
+                string oldWay = string.Join("\n", LabelledLines.Read(chat, h).Select(o => o.ToString(Newtonsoft.Json.Formatting.None)));
+                string newWay = string.Join("\n", LieutenantChats.Held(all, byLoad, h).Select(i => all[i].ToString(Newtonsoft.Json.Formatting.None)));
+                return oldWay == newWay;
+            });
+            Check(same, "the lines each save holds, read once for all, are the very ones the old reading of the whole file found for it");
         }
     }
 }

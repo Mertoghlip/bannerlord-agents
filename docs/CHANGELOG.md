@@ -3812,3 +3812,27 @@ avmesh.bin`):
   - `agents.ps1 start` at 08:06: five war rooms, the dashboard and the archive keeper.
   - The game at 08:06, with the launcher's 24 ticked modules; 22 loaded, our module 0.31.0, and no safe-mode question.
   - I load `TEST A 20261210-2005 d55` (my game from the start, day 10).
+
+### 10:16 (Dec 15, Turkey time) · Module 0.31.1 installed; my A game paused at day 29; a facts-only C2 with the maps on the newest tools
+- **Why:** I stopped my A game and asked for a new test: the facts-only agent ruling my kingdom against the game's AI. It is the facts-only counterpart of last night's doctrine run 20261214-2242-C2 on the same tools, and by my rule the next maps run after a doctrine one is facts-only. Maps on and the danger page off, as in the four maps runs before it.
+- **Module 0.31.1 (the talks in my other saves):** at the load of my A game at 08:35 the helper spent 100 s on one job, writing `other_chats\` for 770 saves (mostly the test runs' own), and 1,475 pieces of work piled up behind it while I fast-forwarded.
+  - `LieutenantChats` now reads each campaign's `chat.jsonl` once instead of once a save.
+  - It works out a save's lines once for every save whose history has the same steps where something was said, by the very rule as before.
+  - Saves holding the very same conversation share one file, named after the newest, and the index names the others.
+  - The work goes in steps of its own (`LieutenantChats.Steps`), each a job behind whatever came meanwhile (`Lieutenant.AfterLoad`).
+  - On the real records: all 780 saves came out line for line the same as before; 9 conversations, 10 files and 2.2 MB instead of 771 files and 20.5 MB; 1.3 s in 14 steps instead of 65 s in one job.
+  - `SmokeTest --otherchats <campaign data folder> [save]` compares the two readings on real records and times the writing; `LieutenantChatsSharedTests` (4 checks).
+  - Checks: smoke test ALL CHECKS PASSED (840 passes), war room and dashboard self-tests passed, RefCheck 1,019 game member references, missing 0. Installed with `deploy.ps1` at 10:06, game closed. The war room is unchanged (0.27.0).
+  - It touches only the lieutenant, which is off in the C arms: for the kingdom's agent this run has the same tools as 20261214-2242-C2 (module 0.30.0's look-up pages and way threads; war room 0.27.0's shared map-reading paragraph has unchanged words).
+- **My A game paused** at day 29 (Winter 8, 1087), saved by me as `TEST A 20261210-2005 d55` at 10:03 (the name is old; the game in it is my game from the start). Set aside at 10:08:
+  - `runs\current.txt` as `current.txt.bak-20261215-1008-runA-paused-d29` (the A run 20261214-0528-A stays "running");
+  - the Orcs', Dol Guldur's and Rhûn's `memory\Ah2auppicLLJ` as `memory\Ah2auppicLLJ.set-aside-20261215-1008-A-d29`;
+  - the kingdom's own-tool library, kept whole as `kingdom-war-council\warroom\library.bak-20261215-1008-runA-d29-after-run-20261214-2242-C2`. My realm's library lives in the kingdom's folder whoever writes in it: it holds run 2242-C2's end state plus `hold_and_feed`, which my lieutenant wrote at 08:54 in my game.
+  - To carry my game on (game closed): `current.txt` back to `20261214-0528-A`, the three memory folders and the library folder renamed back, `arm.ps1 -Arm A -Rhun on`, `agents.ps1 restart`, then load `TEST A 20261210-2005 d55`.
+- **Outside the repo, before the run** (game closed, war rooms stopped with `agents.ps1 stop`):
+  - The kingdom's library: a new folder holding only the start copy's `index.json` (md5 0f4d18f7db8e, from run 20261214-2242-C2's archive, `agents\new_kingdom\instructions\library`).
+  - Its enemy-edge file set aside (`.bak-20261215-1008-run-20261214-2242-C2`).
+  - `setup-agent.ps1 -Instructions facts` on the kingdom's folder: the doctrine files kept as `.bak-20261215-1008-before-facts`, `chances_page = off`, `tools.txt` written again (23 orders). Checked: `warroom-system.md` (71,696 characters) equals the facts-only template except the realm's title and opening line, and is word for word the file the facts-only maps run 20261213-1323-C2 had; `warroom-continuous.md` and `warroom-files.md` equal their templates.
+  - Settings: `context = files`, `memory = continuous`, `wake = self`, `maps_pages`, `map_tool` and `decision_maps` on, `maps_placebo`, `danger_page` and `chances_page` off; `human_player = none` (set by `arm.ps1` for the C arm). Model claude-opus-5-5, effort high, thinking up to 6,000 tokens; Claude Code 2.1.345.
+- **Checks:** `WarRoom toolcheck` from the kingdom's folder passed (the sign-in works). The computer: OneDrive at 0.6 GB (restarted with Windows at 07:31; it held 76 GB last night), 40 GB of the 62.9 GB memory limit free, 82.9 GB free on C:.
+- **Started:** `overnight.ps1 -Arms C2 -Days 200 -Maps on -DangerPage off` at 10:09: run 20261215-1011-C2, armed 10:11 from `TEST START DGG MERGE PLAYERLESS` (Summer 21, 1087, 16:00). The kingdom's agent opened a new conversation; its opening answer (#26239, 151 s) gave 34 orders and 1 watch and wrote its plan page, and the decision maps changed its orders. The Orcs, Dol Guldur and Rhûn are on the game's AI. The safe-mode watcher (now up to 14 hours) and the sign-in guard run beside it.

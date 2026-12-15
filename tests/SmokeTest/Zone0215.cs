@@ -89,6 +89,56 @@ namespace SmokeTest
             return ChatAtLoadRun(args[1], args[2]);
         }
 
+        /// <summary>
+        /// "SmokeTest --otherchats (campaign data folder) [save]" (0.31.1): for every save of the campaign, the lines its talk holds by the old reading (the whole chat.jsonl
+        /// read again for each save) against the new (read once for all); then the new writing, timed, into a scratch folder. Only reads the records.
+        /// </summary>
+        private static int OtherChatsCheck(string[] args)
+        {
+            Environment.SetEnvironmentVariable("BANNERLORD_AGENTS_ROOT", Path.Combine(Path.GetTempPath(), "BannerlordAgents-chatcheck"));
+            return OtherChatsCheckRun(args[1], args.Length > 2 ? args[2] : null);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static int OtherChatsCheckRun(string dir, string save)
+        {
+            dir = Path.GetFullPath(dir).TrimEnd('\\', '/');
+            string chat = Path.Combine(dir, "lieutenant", "chat.jsonl");
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            var all = new List<JObject>();
+            using (var fs = new FileStream(chat, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            using (var sr = new StreamReader(fs, System.Text.Encoding.UTF8))
+            {
+                // the game may be writing it now: read it as the module does, sharing it
+                string l;
+                while ((l = sr.ReadLine()) != null) { if (l.Trim().Length == 0) continue; try { all.Add(Json.Raw(l)); } catch (Newtonsoft.Json.JsonException) { } }
+            }
+            var byLoad = new Dictionary<string, List<int>>(StringComparer.Ordinal);
+            for (int i = 0; i < all.Count; i++) { string ld = (string)all[i]["load"] ?? ""; if (!byLoad.TryGetValue(ld, out List<int> li)) byLoad[ld] = li = new List<int>(); li.Add(i); }
+            int saves = 0, differ = 0;
+            double oldMs = 0, newMs = 0;
+            foreach (KeyValuePair<string, JObject> kv in History.LatestNotes(dir))
+            {
+                History h = History.FromNote(kv.Value);
+                var t = System.Diagnostics.Stopwatch.StartNew();
+                string oldWay = string.Join("\n", LabelledLines.Read(chat, h).Select(o => o.ToString(Newtonsoft.Json.Formatting.None)));
+                oldMs += t.Elapsed.TotalMilliseconds;
+                t.Restart();
+                string newWay = string.Join("\n", LieutenantChats.Held(all, byLoad, h).Select(i => all[i].ToString(Newtonsoft.Json.Formatting.None)));
+                newMs += t.Elapsed.TotalMilliseconds;
+                saves++;
+                if (oldWay != newWay) { differ++; if (differ <= 5) Console.WriteLine("DIFFERS: " + kv.Key); }
+            }
+            Console.WriteLine("Saves compared: " + saves + ", lines differing in " + differ + " (old reading " + Math.Round(oldMs / 1000, 1) + " s, new " + Math.Round(newMs / 1000, 1) + " s, " + all.Count + " chat lines)");
+            sw.Restart();
+            int steps = 0;
+            List<LieutenantChats.Talk> talks = null;
+            foreach (object st in LieutenantChats.Steps(Path.Combine(Paths.Root, "otherchats-check-channel"), Path.GetDirectoryName(dir), Path.GetFileName(dir), save, x => talks = x)) steps++;
+            Console.WriteLine("Written: " + talks.Count + " conversations for " + talks.Sum(x => 1 + x.Also.Count) + " saves, " + talks.Sum(x => x.Lines) + " lines, in " + Math.Round(sw.Elapsed.TotalSeconds, 2) + " s and " + steps + " steps");
+            foreach (LieutenantChats.Talk x in talks.Take(12)) Console.WriteLine("  " + x.Save + ": " + x.Words + " messages, " + x.Lines + " lines" + (x.Also.Count > 0 ? ", and " + x.Also.Count + " other saves holding the same" : ""));
+            return differ == 0 ? 0 : 3;
+        }
+
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static int ChatAtLoadRun(string dir, string save)
         {

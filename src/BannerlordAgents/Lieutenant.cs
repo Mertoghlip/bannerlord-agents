@@ -209,15 +209,23 @@ namespace BannerlordAgents
             }
             _afterLoad = false;
             string campaign = _loadCampaign, save = _wordsSave;
-            Background.Post("lieutenant's talks in other saves", () =>
-            {
-                try
+            // 0.31.1 (Dec 15: at a load of my A game this was one job of 100 s, with 770 saves, and everything else of ours waited behind it): in small steps, each a job
+            // of its own posted behind whatever came meanwhile, so the agents' answers, the orders and the reports go on between them
+            var began = System.Diagnostics.Stopwatch.StartNew();
+            int stepsRun = 0;
+            System.Collections.IEnumerator steps = LieutenantChats.Steps(dir, Path.Combine(Paths.Root, "data"), campaign, save, talks =>
+                Diag.Event("lieutenant", "other saves' talks written", new
                 {
-                    List<LieutenantChats.Talk> talks = LieutenantChats.Write(dir, Path.Combine(Paths.Root, "data"), campaign, save);
-                    Diag.Event("lieutenant", "other saves' talks written", new { saves = talks.Count, lines = talks.Sum(t => t.Lines) });
-                }
-                catch (Exception e) { Diag.Error("writing the lieutenant's talks in other saves", e); }
-            });
+                    conversations = talks.Count, saves = talks.Sum(t => 1 + t.Also.Count), lines = talks.Sum(t => t.Lines), steps = stepsRun, wall_ms = Math.Round(began.Elapsed.TotalMilliseconds, 1)
+                })).GetEnumerator();
+            void Next()
+            {
+                bool more;
+                try { more = steps.MoveNext(); stepsRun++; }
+                catch (Exception e) { more = false; Diag.Error("writing the lieutenant's talks in other saves", e); }
+                if (more) Background.Post("lieutenant's talks in other saves", Next);
+            }
+            Background.Post("lieutenant's talks in other saves", Next);
             try
             {
                 string file = Path.Combine(dir, WordsFile);
