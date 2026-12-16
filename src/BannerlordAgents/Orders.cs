@@ -1637,8 +1637,14 @@ namespace BannerlordAgents
                 foreach (HandOrder o in Active.Where(x => x.Party == p).ToList())
                 {
                     if (p == MobileParty.MainParty || !p.IsActive || p.MapEvent != null) continue;
+                    // module 0.31.4 (Dec 16, my A game, 19:10:59): the move kept from before the switch may be gone with the battle the player just fought
+                    // (Oryon's bridge guard was put back on "attacks Dûlmash's party", destroyed by him 25 s before; six seconds later the game's own
+                    // speed reckoning for the map's name plates read that party's realm, null, and stopped on it): such a lord holds and his order decides
+                    // at its next look, as the hourly look does for any move that can no longer be made
+                    bool gone = !Possible(o);
+                    if (gone) o.Verb = "hold";
                     Apply(o);
-                    Diag.Event("order", "resumed after switch", new { id = o.Id, lord = o.Lord?.StringId, made = Describe(o) });
+                    Diag.Event("order", "resumed after switch", new { id = o.Id, lord = o.Lord?.StringId, made = Describe(o), move_gone = gone });
                     Log.Line("order #" + o.Id + " [" + o.Source + "] goes on now the player has left " + Names.Hero(o.Lord) + ": " + Describe(o));
                 }
         }
@@ -2096,6 +2102,16 @@ namespace BannerlordAgents
             Witness.Ours = true;
             try
             {
+                // module 0.31.4: never steer a lord at a party that is gone (destroyed, or no realm left): the game reads its realm every frame
+                // while he chases it (DefaultPartySpeedCalculatingModel.CalculateFinalSpeed, the Tracker perk) and stops on a null one
+                if ((o.Verb == "engage" || o.Verb == "follow" || o.Verb == "join") && (o.Target == null || !o.Target.IsActive || o.Target.MapFaction == null))
+                {
+                    p.SetMoveModeHold();
+                    p.Ai.SetDoNotMakeNewDecisions(true);
+                    Toggled.Add(p);
+                    Diag.Event("order", "target gone", new { id = o.Id, lord = o.Lord?.StringId, verb = o.Verb, target = o.Target?.StringId });
+                    return;
+                }
                 switch (o.Verb)
                 {
                     case "goto":
