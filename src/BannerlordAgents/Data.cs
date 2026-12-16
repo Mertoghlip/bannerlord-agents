@@ -253,6 +253,12 @@ namespace BannerlordAgents
         public float Cohesion = -1f, CohesionPerDay;
         /// <summary>A storm is being fought now.</summary>
         public bool Storming;
+        /// <summary>
+        /// Module 0.31.3 (Dec 16, run 20261216-0808-C2, Erebor): the battle being fought at the siege now, whatever the game calls it: "storm", "outside" (a relief's
+        /// attack on the camp, or a storm a relief joined, which the game turns into a battle outside the walls: MapEvent.AddInvolvedParty), "sally"; null for none.
+        /// Storming stays the storm alone; nobody leaves any of them once in it.
+        /// </summary>
+        public string CampBattle;
         /// <summary>Each wall stretch's standing share (two in every castle and town), and one stretch's hit points (0.20.0).</summary>
         public List<float> WallSections = new List<float>();
         public float WallSectionHp;

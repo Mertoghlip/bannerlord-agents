@@ -1024,7 +1024,8 @@ namespace BannerlordAgents.Tools
         {
             double h = PrepHours(place);
             if (double.IsNaN(h)) return "No siege of it is known.";
-            if (Siege(place)?.Storming == true) return "A storm of it is being fought now: nobody leaves it until it ends.";
+            string fight = CampBattleText(Siege(place), "it");
+            if (fight != null) return fight;
             return h <= 0.05 ? "The camp may storm now." : "The camp's preparations are done in about " + Forecast.HoursText(h) + " (" + Text.When(Hours + h) + "); it cannot storm before.";
         }
 
@@ -1624,6 +1625,23 @@ namespace BannerlordAgents.Tools
         /// <summary>Is a storm of the place being fought now (a siege the realm can know of)?</summary>
         public bool Storming(string place) => Siege(place)?.Storming == true;
 
+        /// <summary>
+        /// Module 0.31.3 (Dec 16, run 20261216-0808-C2, day 172: Rhûn's army and Dol Guldur's lords joined the defenders of Erebor during our storm, which the game turns
+        /// into a battle outside the walls; the storm guard then read the camp as in no fight, held "a storm begun now" and cleared it three hours before the loss):
+        /// is any battle being fought at the siege of the place now, a storm, a relief's attack on the camp (or a storm a relief joined), or a sally?
+        /// </summary>
+        public bool CampBattle(string place) => Siege(place)?.CampBattle != null;
+
+        /// <summary>The fight at a siege in words for the agent (null for none): "it" or the place's name as its subject.</summary>
+        internal static string CampBattleText(SiegeRow g, string name)
+        {
+            if (g == null) return null;
+            if (g.Storming || g.CampBattle == "storm") return "A storm of " + name + " is being fought now: nobody leaves it until it ends.";
+            if (g.CampBattle == "sally") return "The defenders of " + name + " came out against the camp, and that battle is being fought now: nobody leaves it until it ends.";
+            if (g.CampBattle != null) return "A battle outside the walls of " + name + " is being fought at the camp now (a relief struck the camp, or joined a storm, which the game turns into a battle outside the walls, where the walls count for nobody): nobody leaves it until it ends.";
+            return null;
+        }
+
         // ---------- the storm guard (0.19.1) ----------
 
         /// <summary>
@@ -1660,6 +1678,13 @@ namespace BannerlordAgents.Tools
             public bool WholeRealm;
             public double RealmReach = double.NaN;
             public string Realm, Farthest;
+            /// <summary>
+            /// Module 0.31.3 (Dec 16, run 20261216-0808-C2: the kingdom stormed Erebor for ten days; Rhûn's army, never seen in that run, and Dol Guldur's lords joined
+            /// the defenders and took all 31 lords): the other realms whose lords would fight beside the defenders (at war with the besiegers' realm and at peace with
+            /// the place's: a party joins a battle on the side whose enemy it is at war with) and every lord of which could reach the camp before a storm begun then
+            /// would end, by the same reckoning as RealmReach: each realm's name, its farthest castle or town and its hours.
+            /// </summary>
+            public readonly List<(string Realm, string Farthest, double Reach)> Others = new List<(string, string, double)>();
             /// <summary>Clear to storm: no relief could come in time, or with it the storm is still won keeping at least keep of the besiegers' men.</summary>
             public bool Clear(double keep) => ReliefCount == 0 || (Won && LeftShare >= keep - 1e-9);
             /// <summary>The relief one by one (the storm's clock, 0.20.5): its id, strength, hours from now to the camp, and its march by the clock (0.21.0: what that rests on).</summary>
@@ -1694,7 +1719,8 @@ namespace BannerlordAgents.Tools
             SiegeRow g = OurSiege(h) ? Siege(place) : null;
             if (g == null) return null;
             string name = h.Name ?? place;
-            if (g.Storming) return "A storm of " + name + " is being fought now: nobody leaves it until it ends.";
+            string fight = CampBattleText(g, name);
+            if (fight != null) return fight;
             double prep = PrepHours(place);
             bool prepKnown = !double.IsNaN(prep);
             double start = prepKnown ? Math.Max(0, prep) : 0;
@@ -1707,6 +1733,11 @@ namespace BannerlordAgents.Tools
             bool endless = c.Hours >= Common.GameBattle.StormHorizon - 0.01;
             sb.Append(endless ? "a storm begun then would not end within " + Common.GameBattle.HorizonWords(Common.GameBattle.StormHorizon) + "."
                               : "a storm begun then, if nobody came, should last about " + Forecast.HoursText(c.Hours) + ", ending about " + Text.When(Hours + start + c.Hours) + ".");
+            // 0.31.3: the realms whose every lord could come before it ends, the place's and those that would fight beside its defenders
+            string realms = (c.WholeRealm ? "every lord of " + c.Realm + " (its farthest castle or town " + c.Farthest + ", about " + Math.Round(c.RealmReach) + " hours off)" : null);
+            string others = OthersText(c);
+            if (others != null) realms = (realms != null ? realms + ", and " : "") + "every lord of " + others + ", realms whose lords would fight beside its defenders";
+            if (realms != null) sb.Append(" That is long enough for " + realms + " to reach it.");
             if (c.Comers.Count == 0) return sb.Append(" No enemy lord or army in view or seen in the last three days could reach the camp before then.").ToString();
             sb.Append(" Enemy lords and armies that could reach the camp before then: ");
             sb.Append(string.Join("; ", c.Comers.OrderBy(x => x.At).Take(6).Select(x => Name(x.Id) + " (strength " + Text.N((int)Math.Round(x.Strength)) + ") about " + Text.When(Hours + x.At)
@@ -1744,15 +1775,24 @@ namespace BannerlordAgents.Tools
             res.LeftShare = res.Won ? alone.AttackersLeft / (double)Math.Max(1, g.AttackerMen) : 0;
             if (!Where(place, out float px, out float py)) return res;
             // 0.27.2: how far the defending realm's farthest castle or town is; a storm that would last longer lets the whole realm come
-            double reach = -1;
+            // 0.31.3: and every other realm's, for the realms whose lords would fight beside the defenders
+            var far = new Dictionary<string, (double Hours, string Name)>(StringComparer.Ordinal);
             foreach (SettlementRow s in S.Settlements)
             {
-                if (s == null || s.Faction != h.Faction || s.Id == place || (s.Kind != "castle" && s.Kind != "town")) continue;
+                if (s == null || s.Faction == null || s.Id == place || (s.Kind != "castle" && s.Kind != "town")) continue;
                 double hrs = Math.Sqrt((s.X - px) * (s.X - px) + (s.Y - py) * (s.Y - py)) * FarRoadFactor / ReliefFloorSpeed;
-                if (hrs > reach) { reach = hrs; res.Farthest = s.Name ?? s.Id; }
+                if (!far.TryGetValue(s.Faction, out var f) || hrs > f.Hours) far[s.Faction] = (hrs, s.Name ?? s.Id);
             }
             res.Realm = h.Faction != null && S.Factions.TryGetValue(h.Faction, out FactionRow fr) ? fr.Name ?? h.Faction : h.Faction;
-            if (reach >= 0) { res.RealmReach = reach; res.WholeRealm = Math.Max(0, startIn) + res.Hours >= reach; }
+            double end0 = Math.Max(0, startIn) + res.Hours;
+            if (h.Faction != null && far.TryGetValue(h.Faction, out var own)) { res.Farthest = own.Name; res.RealmReach = own.Hours; res.WholeRealm = end0 >= own.Hours; }
+            foreach (KeyValuePair<string, (double Hours, string Name)> kv in far.OrderBy(x => x.Value.Hours))
+            {
+                if (kv.Key == h.Faction || kv.Key == g.BesiegerFaction || kv.Value.Hours > end0) continue;
+                if (!FactionsAtWar(kv.Key, g.BesiegerFaction) || FactionsAtWar(kv.Key, h.Faction)) continue;
+                string realmName = S.Factions.TryGetValue(kv.Key, out FactionRow of) ? of.Name ?? kv.Key : kv.Key;
+                res.Others.Add((realmName, kv.Value.Name, kv.Value.Hours));
+            }
             // the relief: every enemy lord and army in view, and those seen in the last three days from where they were seen, that could reach the camp before the
             // storm would end, by the march clock (0.21.0); lords inside the place are its defenders already, lords shut in another siege cannot come
             double end = Math.Max(0, startIn) + res.Hours;
@@ -1820,6 +1860,24 @@ namespace BannerlordAgents.Tools
             if (a.Faction == Realm) return HostileFaction(b.Faction);
             if (b.Faction == Realm) return HostileFaction(a.Faction);
             return (S.Factions.TryGetValue(a.Faction, out FactionRow fa) && fa.AtWar.Contains(b.Faction)) || (S.Factions.TryGetValue(b.Faction, out FactionRow fb) && fb.AtWar.Contains(a.Faction));
+        }
+
+        /// <summary>Are two realms at war, as far as the realm knows (its own wars, else the diplomacy copy)? 0.31.3, for the storm's whole-realm reckoning.</summary>
+        private bool FactionsAtWar(string a, string b)
+        {
+            if (a == null || b == null || a == b) return false;
+            if (a == Realm) return HostileFaction(b);
+            if (b == Realm) return HostileFaction(a);
+            return (S.Factions.TryGetValue(a, out FactionRow fa) && fa.AtWar.Contains(b)) || (S.Factions.TryGetValue(b, out FactionRow fb) && fb.AtWar.Contains(a));
+        }
+
+        /// <summary>
+        /// The other realms of a storm's reckoning in words (0.31.3): "Rhûn (its farthest castle or town Eldby, about 120 hours off); Mordor (...)"; null for none.
+        /// </summary>
+        internal static string OthersText(StormCheckResult c)
+        {
+            if (c == null || c.Others.Count == 0) return null;
+            return string.Join("; ", c.Others.Select(o => o.Realm + " (its farthest castle or town " + o.Farthest + ", about " + Math.Round(o.Reach) + " hours off)"));
         }
 
         private static double Aggr(PartyRow r) => r == null ? 0 : r.Aggressiveness >= 0 ? r.Aggressiveness : r.Kind == "lord" || r.Kind == "bandit" ? 0.9 : 0;

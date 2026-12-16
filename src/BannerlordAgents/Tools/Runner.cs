@@ -808,15 +808,26 @@ namespace BannerlordAgents.Tools
                 }
             }
             // module 0.27.2 (Nov 30): a storm long enough for the whole defending realm to come is held until the agent decides (storm_whole_realm 1 storms anyway);
-            // an order begun before this version (no such setting) goes on as it was
-            if (!rule.Hold && (now || rule.Mode != 2) && w != null && t.Order.At != null && t.Settings.ContainsKey("storm_whole_realm") && Num("storm_whole_realm") <= 0)
+            // an order begun before this version (no such setting) goes on as it was.
+            // 0.31.3 (Dec 16, run 20261216-0808-C2, Erebor): and long enough for every lord of another realm that would fight beside the defenders (at war with the
+            // besiegers, at peace with the place's realm) to come: held at 0 and 1, stormed at 2. Never while a battle is fought at the camp (nobody leaves it).
+            double whole = Num("storm_whole_realm");
+            if (!rule.Hold && (now || rule.Mode != 2) && w != null && t.Order.At != null && t.Settings.ContainsKey("storm_whole_realm") && whole < 2 && !w.CampBattle(t.Order.At))
             {
                 World.StormCheckResult wc = w.StormCheck(t.Order.At);
-                if (wc != null && wc.WholeRealm)
+                if (wc != null && whole <= 0 && wc.WholeRealm)
                 {
                     rule.Hold = true;
                     rule.HoldWhy = "a storm begun now would last about " + Math.Round(wc.Hours) + " hours if nobody came, long enough for every lord of " + wc.Realm + " to reach it, even from its farthest castle or town ("
-                                   + wc.Farthest + ", about " + Math.Round(wc.RealmReach) + " hours off): the camp holds until you decide (storm_whole_realm 1 storms anyway)";
+                                   + wc.Farthest + ", about " + Math.Round(wc.RealmReach) + " hours off)"
+                                   + (wc.Others.Count > 0 ? ", and of " + World.OthersText(wc) + ", whose lords would fight beside the defenders" : "")
+                                   + ": the camp holds until you decide (storm_whole_realm " + (wc.Others.Count > 0 ? "2" : "1") + " storms anyway)";
+                }
+                else if (wc != null && wc.Others.Count > 0)
+                {
+                    rule.Hold = true;
+                    rule.HoldWhy = "a storm begun now would last about " + Math.Round(wc.Hours) + " hours if nobody came, long enough for every lord of " + World.OthersText(wc)
+                                   + " to reach it, realms at war with you and at peace with " + wc.Realm + ", whose lords would fight beside the defenders: the camp holds until you decide (storm_whole_realm 2 storms anyway)";
                 }
             }
             return rule;
@@ -3468,6 +3479,8 @@ namespace BannerlordAgents.Tools
                     case "walls_down_in": return Nan(_w.WallsDownIn(Id(a[0])));
                     case "enemy_engines": { int? n = _w.EnemyEngines(Id(a[0])); return n.HasValue ? (object)(double)n.Value : null; }
                     case "storming": return _w.Storming(Id(a[0]));
+                    case "camp_battle": return _w.CampBattle(Id(a[0]));
+                    case "storm_others": { World.StormCheckResult c = _w.StormCheck(Id(a[0])); return World.OthersText(c); }
                     case "storm_hours": { World.StormCheckResult c = _w.StormCheck(Id(a[0])); return c != null ? (object)Math.Round(c.Hours, 1) : null; }
                     case "storm_whole": { World.StormCheckResult c = _w.StormCheck(Id(a[0])); return c != null ? (object)c.WholeRealm : null; }
                     case "storm_reach": { World.StormCheckResult c = _w.StormCheck(Id(a[0])); return c != null && !double.IsNaN(c.RealmReach) ? (object)Math.Round(c.RealmReach) : null; }

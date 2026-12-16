@@ -181,6 +181,8 @@ namespace BannerlordAgents.Tools
             ["walls_left"] = 1, ["walls_down_in"] = 1, ["enemy_engines"] = 1,
             // 0.19.1, the storm guard: a storm run ahead, alone and with the relief that could reach the camp before it ends
             ["storm_hours"] = 1, ["storm_relief"] = 1, ["storm_clear"] = 2, ["storm_whole"] = 1, ["storm_reach"] = 1, ["storm_realm"] = 1, ["storm_far"] = 1,
+            // 0.31.3: a battle at a siege whatever the game calls it, and the other realms that would fight beside the defenders
+            ["camp_battle"] = 1, ["storm_others"] = 1,
             // 0.25.0: an enemy that keeps marching on a holding (item 7), a food trip's worth to a holding (item 20), a group counted by road (item 8)
             ["marched_on"] = 2, ["feed_gain"] = 1, ["group_within"] = 2,
             // Dec 7 (docs/KNOWN-FAULTS.md 1, 2, 4, 10, 47): the threat by the march clock, a chase's own danger, reach and catch, coming out of shelter together, a food trip's hours
@@ -246,6 +248,7 @@ namespace BannerlordAgents.Tools
             ["storm_need"] = "storm_need(h): the besiegers' strength the game's assault test asks for now at h (its defenders times the walls' worth, which weigh less after the fourth day of the siege and more while no ram or tower is built); only for a siege of yours or an ally's",
             ["storm_odds"] = "storm_odds(h): your or your ally's camp's strength at h over storm_need(h): above 1 the game's commander may storm once the preparations are done (the likelier each hour the higher it is); 99 when no defender is left; none for no siege of yours",
             ["storming"] = "storming(h): whether a storm of h is being fought now (a siege you can know of)",
+            ["camp_battle"] = "camp_battle(h): whether any battle is being fought at the siege of h now (a siege you can know of): its storm, a relief's attack on the camp or a storm a relief joined (the game turns that into a battle outside the walls, where the walls count for nobody), or the defenders' sally; nobody leaves any of them once in it",
             ["walls_left"] = "walls_left(h): how much of h's walls still stands, 0 to 1, its two stretches together (the walls count a quarter in a storm only once both are down); only for a siege of yours or an ally's, or at your own or an ally's holding",
             ["walls_down_in"] = "walls_down_in(h): hours until both of h's wall stretches are down, run ahead with the engines the camp builds and the defenders' engines shooting back (0: down now); none when not within 10 days; only for a siege of yours or an ally's, or at your own or an ally's holding",
             ["enemy_engines"] = "enemy_engines(h): the other side's throwing engines in place and working at h's siege: the defenders' at a siege of yours or an ally's, the besiegers' at your own or an ally's holding",
@@ -254,6 +257,7 @@ namespace BannerlordAgents.Tools
             ["storm_reach"] = "storm_reach(h): about how many hours from h's realm's farthest castle or town to h (by the straight line, a road a third longer, at speed 2.8); only for a siege of yours or an ally's",
             ["storm_realm"] = "storm_realm(h): the name of the realm that holds h; only for a siege of yours or an ally's",
             ["storm_far"] = "storm_far(h): the name of h's realm's farthest castle or town from h; only for a siege of yours or an ally's",
+            ["storm_others"] = "storm_others(h): the other realms whose lords would fight beside h's defenders (at war with you and at peace with h's realm) and every lord of which could reach your camp before a storm of h begun now would end, if nobody came, from its farthest castle or town (by the straight line, a road a third longer, at speed 2.8): each with that place and its hours; none when there is no such realm; only for a siege of yours or an ally's",
             ["storm_relief"] = "storm_relief(h): the strength of the enemy lords and armies that could reach your camp at h before a storm begun now would end, each by the march clock (in view at its own pace for each stretch of ground and hour; seen earlier from where it was seen, at its pace then and a tenth faster, after a day no slower than speed 2.8 unless the order's unseen_floor is 0; not after three days); only for a siege of yours or an ally's",
             ["storm_clear"] = "storm_clear(h, keep): whether a storm of h begun now is clear: no relief could reach your camp before it ends, or, with every lord and army of that relief joining the defenders as each arrives, the besiegers would still win keeping at least keep (a share, 0 to 1) of their men; false when that relief would turn the storm; only for a siege of yours or an ally's"
         };

@@ -244,6 +244,7 @@ namespace SmokeTest
             ReserveTests(moves, released);
             BattleFactsTests();
             StormGuardTests();
+            Storm0313Tests();
             BordersTests();
             SiegeFoodTests();
             SiegeDrillTests();

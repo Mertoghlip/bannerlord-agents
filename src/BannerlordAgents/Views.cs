@@ -451,7 +451,8 @@ namespace BannerlordAgents
                 List<Tuple<bool, int, double>> joiners = Joiners(s, fid, sees, g.Settlement, g.BesiegerFaction, h.Faction);
                 // a siege seen only by its camp: what is inside the walls (the defenders, the food, so when a storm comes) is not seen (0.11.3)
                 bool known = ours || theirs || inspected;
-                string stormNow = g.Storming || !known ? null : Forecast.StormNow(s, g, theirs, joiners, double.NaN, "A storm begun now", fid);
+                bool fight = g.Storming || g.CampBattle != null;   // 0.31.3: a storm a relief joined is fought on as a battle outside the walls
+                string stormNow = fight || !known ? null : Forecast.StormNow(s, g, theirs, joiners, double.NaN, "A storm begun now", fid);
                 // 0.20.0: and one begun once both wall stretches are down, when the clock sees them fall (the walls then count a quarter)
                 if (stormNow != null && !g.WallsDown && !double.IsNaN(c.WallsDownAt) && !double.IsNaN(c.AdvDown) && c.WallsDownAt > s.Hours + 0.5)
                 {
@@ -460,11 +461,11 @@ namespace BannerlordAgents
                 }
                 lines.Add(h.Name + " [" + h.Id + "] (" + h.Kind + ", " + FactionName(s, h.Faction) + "), besieged by " + PartyName(g.Besieger) + LordTag(g.Besieger)
                           + " (" + FactionName(s, g.BesiegerFaction) + ") since " + Text.When(g.StartHours) + " (" + Math.Round(s.Hours - g.StartHours) + " hours)"
-                          + (g.Storming ? "; a storm is being fought now (below)" : "") + ": " + Forecast.SiegeText(s, g, c, ours, stormNow, known));
+                          + (g.Storming || g.CampBattle == "storm" ? "; a storm is being fought now (below)" : g.CampBattle == "sally" ? "; its defenders' sally against the camp is being fought now (below)" : g.CampBattle != null ? "; a battle outside its walls is being fought at the camp now (below)" : "") + ": " + Forecast.SiegeText(s, g, c, ours, stormNow, known));
                 // decided: by the storm (the agent's own rule, when it leads the siege, else the likeliest hour) or by hunger, whichever comes first;
                 // a siege seen only from outside its walls has no clock the realm can read
                 double storm = c.Rule != null ? c.RuleStormAt : c.MedianAt;
-                double decided = g.Storming || !known ? double.NaN : Soonest(storm, c.FoodOutAt);
+                double decided = fight || !known ? double.NaN : Soonest(storm, c.FoodOutAt);
                 string why = double.IsNaN(decided) ? null : !double.IsNaN(c.FoodOutAt) && Math.Abs(decided - c.FoodOutAt) < 1e-6 ? "its food runs out" : "a storm is likeliest by then";
                 Item("siege", h.Id, h.X, h.Y, ours || theirs, decided, why, new[] { g.Besieger });
             }

@@ -651,6 +651,9 @@ namespace BannerlordAgents
                     Army army = camp.LeaderParty?.Army;
                     if (army != null) { g.Cohesion = (float)Math.Round(army.Cohesion, 2); g.CohesionPerDay = (float)Math.Round(army.DailyCohesionChange, 2); }
                     g.Storming = s.Party?.MapEvent != null && s.Party.MapEvent.IsSiegeAssault;
+                    // 0.31.3: any battle at the siege, the camp's leader's too (a relief's attack on the camp need not take in the place's party)
+                    MapEvent atCamp = s.Party?.MapEvent ?? camp.LeaderParty?.MapEvent;
+                    g.CampBattle = atCamp == null ? null : atCamp.IsSiegeAssault ? "storm" : atCamp.IsSallyOut ? "sally" : "outside";
                     // 0.20.0: the wall stretches, the defenders' engines, every throwing engine's numbers, and how the camp chooses its engines (SiegeDrill)
                     if (walls != null) foreach (float w in walls) g.WallSections.Add((float)Math.Round(w, 4));
                     g.WallSectionHp = (float)Math.Round(s.MaxHitPointsOfOneWallSection);
