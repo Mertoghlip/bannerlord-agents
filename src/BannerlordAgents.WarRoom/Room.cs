@@ -1282,6 +1282,8 @@ namespace BannerlordAgents.WarRoom
             if (mapsSection != null) template = template.TrimEnd() + "\n\n" + mapsSection.TrimEnd() + "\n";
             // nobody plays in person (the C runs, war room 0.20.2): no human player to study, fear or leave alone
             if (!_c.HumanPlayer) template = NoHumanPlayer(template);
+            // war room 0.27.1: the ground of his field battles is the map's only in a game with the generated battlefields
+            else if (!_c.MapBattlefields) template = NoMapBattlefields(template);
             // a news wake's "## Look-ups" are its questions on the book; anyone else's, the Read tool's files
             if (news || _c.Continuous ? !book : !read) template = ReplaceSection(template, "## Look-ups", null);
             // never promise a tool the call does not have: the model would type tool calls as text instead
@@ -1410,6 +1412,18 @@ namespace BannerlordAgents.WarRoom
         /// The instructions for a game nobody plays in person (war room 0.20.2, Nov 24: in a C2 run the kingdom's agent took its own ruler, Aragorn, for the human
         /// player and left his army unordered): "## The human player" gives way to "## No human player", and the lines that point at him lose those words.
         /// </summary>
+        /// <summary>War room 0.27.1 (Dec 16): the line of "## The human player" on the ground of his field battles (made from the campaign map), kept only with human_battlefields = map.</summary>
+        internal const string MapBattlefieldsLine = "- When he fights a field battle out on the battlefield himself";
+
+        /// <summary>The instructions without the line on the ground of his field battles, the rest untouched.</summary>
+        internal static string NoMapBattlefields(string template)
+        {
+            int i = template.IndexOf("\n" + MapBattlefieldsLine, StringComparison.Ordinal);
+            if (i < 0) return template;
+            int end = template.IndexOf('\n', i + 1);
+            return end < 0 ? template.Substring(0, i) : template.Remove(i, end - i);
+        }
+
         internal static string NoHumanPlayer(string template)
         {
             template = ReplaceSection(template, "## The human player", NoHumanSection);

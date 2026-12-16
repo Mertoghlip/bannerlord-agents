@@ -24,6 +24,17 @@ namespace BannerlordAgents
     {
         private static readonly string[] Behaviours = Enum.GetNames(typeof(AiBehavior));
 
+        /// <summary>
+        /// Dec 16 (module 0.31.2): the player has switched into a lord of his own clan (the player switch mod) in a game he plays: he is
+        /// still the human player, in that lord's party. Never in the playerless runs (the C arms), whose stand-in is a wanderer anyway.
+        /// </summary>
+        private static bool PlaysClanLord()
+        {
+            Hero h = Hero.MainHero;
+            string arm = Run.Current?.Arm;
+            return h != null && Clan.PlayerClan != null && h.Clan == Clan.PlayerClan && h.IsLord && !(arm != null && arm.StartsWith("C", StringComparison.Ordinal));
+        }
+
         public static Snapshot Take(Kingdom watched, bool withVision) => Take(watched != null ? new List<Kingdom> { watched } : new List<Kingdom>(), withVision);
 
         /// <summary>The hour for every watched realm (since 0.8): one copy of the world, each realm's own part in Snapshot.Seats, the first's also in the fields.</summary>
@@ -44,7 +55,7 @@ namespace BannerlordAgents
                 PlayerParty = MobileParty.MainParty?.StringId,
                 // the playerless switch (C runs): the stand-in is a companion of the player's clan, never its leader (0.24.1, Nov 24: the kingdom's agent read
                 // "You, Marzuk ibn-Zayak, are the human player" and took its own ruler Aragorn for one, leaving his army unordered)
-                HumanPlays = Hero.MainHero == null || Clan.PlayerClan?.Leader == null || Clan.PlayerClan.Leader == Hero.MainHero,
+                HumanPlays = Hero.MainHero == null || Clan.PlayerClan?.Leader == null || Clan.PlayerClan.Leader == Hero.MainHero || PlaysClanLord(),
                 Watched = watched?.StringId,
                 Wall = DateTime.UtcNow.Ticks,
                 LoadId = Bridge.LoadId,

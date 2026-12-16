@@ -282,6 +282,9 @@ namespace BannerlordAgents
             CampaignEvents.MapEventStarted.AddNonSerializedListener(this, OnBattleStarted);
             CampaignEvents.OnClanChangedKingdomEvent.AddNonSerializedListener(this, OnClanChangedKingdom);
             CampaignEvents.MapEventEnded.AddNonSerializedListener(this, OnBattleEnded);
+            // Dec 16 (module 0.31.2): the player switch mod swaps the player into a lord of his clan; that lord's order waits, the one he left goes on
+            CampaignEvents.OnPlayerCharacterChangedEvent.AddNonSerializedListener(this, (Hero oldPlayer, Hero newPlayer, MobileParty newMain, bool changed) =>
+                Guard("orders at a player switch", () => Orders.PlayerSwitched(oldPlayer, newPlayer)));
             CampaignEvents.HeroPrisonerTaken.AddNonSerializedListener(this, OnPrisonerTaken);
             CampaignEvents.KingdomDecisionAdded.AddNonSerializedListener(this, OnDecisionAdded);
             CampaignEvents.KingdomDecisionConcluded.AddNonSerializedListener(this, OnDecisionConcluded);
@@ -390,6 +393,7 @@ namespace BannerlordAgents
                 // 0.29.3: a fallen evil realm's houses join on the frame after the game ended it (a rule of the game, so whatever the bridge's switch)
                 if (FallenJoin.Due) Guard("fallen realms' houses", FallenJoin.Drain);
                 if (!Bridge.Running || !Settings.Bridge) return;
+                if (Orders.SwitchDue) Guard("orders after a player switch", Orders.ResumeSwitched);
                 Notices.Flush();
                 Recorder.Poll();
                 LordWatch.Tick();

@@ -80,3 +80,4 @@ The proposal budgets about 90 hours over nine weeks (see [PLAN.md](PLAN.md)). Ad
 | Dec 10 | | My realm's conquests come to my clan (TFAOMFixes `realm` setting); A game carried on at day 5 | |
 | Dec 15 | | Module 0.31.0, war room 0.27.0: my lieutenant draws maps (show_map) and keeps watches that tell me at once, and through it, what happens out of my sight; my A game carried on at day 10 | |
 | Dec 15 | | Module 0.31.1: the talks in my other saves read once and shared between saves holding the same, in small steps (a load's 100 s job is now 1.3 s); my A game paused at day 29 for a facts-only C2 with the maps | |
+| Dec 16 | | War room 0.27.1 (built): the rivals told that my field battles are fought on ground made from the campaign map (rivers crossed only at bridges and fords), only in games with those battlefields; doctrine C2 with maps 20261215-2208-C2 finished at 6/16/63; my A game carried on at day 40 | |

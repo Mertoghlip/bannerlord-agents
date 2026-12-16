@@ -950,13 +950,13 @@ namespace BannerlordAgents
                 Supply.Started(o);
             }
             if (!Possible(o)) o.Verb = "hold";
-            Apply(o);
+            if (o.Party != MobileParty.MainParty) Apply(o);   // Dec 16: kept for when the player switches away from him
             o.BestDistance = Distance(o) ?? float.MaxValue;
             o.LastProgressAt = CampaignTime.Now.ToHours;
             Diag.Event("order", "moved", new { id = o.Id, tool = o.Tool, lord = o.Lord?.StringId, move = m.ToString(), made = Describe(o), took = OnCourse(o) });
             Log.Line("order #" + o.Id + " [" + o.Source + "] " + o.Tool + ": " + Describe(o));
             // a lord already close enough joins at once, rather than at the next hour
-            if (o.Verb == "join" && TryJoin(o))
+            if (o.Verb == "join" && o.Party != MobileParty.MainParty && TryJoin(o))
             {
                 Active.Remove(o);
                 Changed();
@@ -1610,6 +1610,39 @@ namespace BannerlordAgents
 
         // ---------- every in-game hour ----------
 
+        /// <summary>
+        /// Dec 16 (module 0.31.2): the lords the player has just switched away from (the player switch mod, which fires the game's
+        /// player-character-changed event), whose orders steer them again on the next frame, after the switch mod has handed the party back to its own AI.
+        /// </summary>
+        private static readonly List<MobileParty> SwitchedAway = new List<MobileParty>();
+        public static bool SwitchDue => SwitchedAway.Count > 0;
+
+        /// <summary>Game's thread, at the game's player-character-changed event: notes the lord the player left, if an order of ours holds him.</summary>
+        public static void PlayerSwitched(Hero oldPlayer, Hero newPlayer)
+        {
+            MobileParty p = oldPlayer?.PartyBelongedTo;
+            bool held = p != null && p.LeaderHero == oldPlayer && Active.Any(o => o.Party == p);
+            if (held) SwitchedAway.Add(p);
+            int waiting = Active.Count(o => o.Party != null && o.Party == newPlayer?.PartyBelongedTo);
+            Diag.Event("order", "player switched", new { from = oldPlayer?.StringId, to = newPlayer?.StringId, left_held = held, now_waiting = waiting });
+            if (waiting > 0) Log.Line("the player plays " + Names.Hero(newPlayer) + " now: his " + (waiting == 1 ? "order waits" : waiting + " orders wait") + " until the player switches away");
+        }
+
+        /// <summary>The frame after a switch: each order whose lord the player has just left steers him again at once (its move, his AI off).</summary>
+        public static void ResumeSwitched()
+        {
+            List<MobileParty> left = SwitchedAway.ToList();
+            SwitchedAway.Clear();
+            foreach (MobileParty p in left)
+                foreach (HandOrder o in Active.Where(x => x.Party == p).ToList())
+                {
+                    if (p == MobileParty.MainParty || !p.IsActive || p.MapEvent != null) continue;
+                    Apply(o);
+                    Diag.Event("order", "resumed after switch", new { id = o.Id, lord = o.Lord?.StringId, made = Describe(o) });
+                    Log.Line("order #" + o.Id + " [" + o.Source + "] goes on now the player has left " + Names.Hero(o.Lord) + ": " + Describe(o));
+                }
+        }
+
         public static void Hourly()
         {
             double now = CampaignTime.Now.ToHours;
@@ -1635,6 +1668,13 @@ namespace BannerlordAgents
                 MobileParty p = o.Party;
                 float? d = Distance(o);
                 Diag.Event("order", "hour", new { id = o.Id, lord = o.Lord?.StringId, tool = o.Tool, verb = o.Verb, arrived = o.Arrived, reissued = o.Reissued, state = State(p, o) });
+                if (p == MobileParty.MainParty)
+                {
+                    // Dec 16 (module 0.31.2): the player has switched into this lord (the player switch mod): his order waits, keeping its
+                    // place and its clocks, and never steers the player's party; it goes on the frame after the player switches away (ResumeSwitched)
+                    if (d.HasValue) StandClocks(o, d.Value, now);
+                    continue;
+                }
                 if (o.Verb == "join" && TryJoin(o))
                 {
                     Active.RemoveAt(i);
@@ -1800,7 +1840,7 @@ namespace BannerlordAgents
 
         private static void Hold(MobileParty p)
         {
-            if (p.Ai.DoNotMakeNewDecisions) return;
+            if (p == MobileParty.MainParty || p.Ai.DoNotMakeNewDecisions) return;
             p.Ai.SetDoNotMakeNewDecisions(true);
             Toggled.Add(p);
         }
@@ -1813,7 +1853,7 @@ namespace BannerlordAgents
         /// </summary>
         public static void KeepHeld(MobileParty p)
         {
-            if (p == null || p.Ai.DoNotMakeNewDecisions || !Active.Any(o => o.Party == p)) return;
+            if (p == null || p == MobileParty.MainParty || p.Ai.DoNotMakeNewDecisions || !Active.Any(o => o.Party == p)) return;
             p.Ai.SetDoNotMakeNewDecisions(true);
             Diag.Count("order:kept held against Party AI Controls");
         }

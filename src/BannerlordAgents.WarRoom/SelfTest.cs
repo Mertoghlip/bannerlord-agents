@@ -488,11 +488,31 @@ namespace BannerlordAgents.WarRoom
                 var still = gone.Where(g => facts.IndexOf(g, StringComparison.OrdinalIgnoreCase) >= 0).ToList();
                 Check(still.Count == 0 && facts.Contains("## What the game does") && facts.Contains("more than twice the camp's strength") && facts.Contains("Your notes carry over between conversations; what you keep in them is up to you.")
                       && facts.Contains("## Your goal") && facts.Contains("## How battles are joined") && facts.Contains("orders/writing-your-own") && !facts.Contains("\"circuit\"")
-                      && ft[0].Contains("\"circuit\"") && facts.Length < 52000,   // module 0.27.6: 50,000 to 52,000 (the rest and garrison line in Recruiting, 50,256)
+                      && ft[0].Contains("\"circuit\"") && facts.Length < 53000,   // module 0.27.6: 50,000 to 52,000 (the rest and garrison line in Recruiting, 50,256); war room 0.27.1: to 53,000 (the ground of the human player's field battles, 52,528)
                       "the facts-only instructions hold the game's facts and the interface, with no persona, principle, priority or advice, the tools manual on its Orders page, " + facts.Length.ToString("N0") + " characters"
                       + (still.Count > 0 ? ": still there " + string.Join(" / ", still) : ""));
                 Check(factsNone.Contains("## No human player") && !factsNone.Contains("## The human player") && !factsNone.Contains("human-player-record") && facts.Contains("a quarter stronger than his own"),
                       "with nobody playing in person the facts-only instructions say so, and with the human player they keep only his measured facts");
+                // war room 0.27.1: the ground of the human player's field battles, said only in a game with the generated battlefields
+                string doctrine = Room.Overlay(Room.Overlay(File.ReadAllText(Path.Combine(agentDir, layers[0])).Replace("\r", ""), File.ReadAllText(Path.Combine(agentDir, layers[1])).Replace("\r", "")),
+                                               File.ReadAllText(Path.Combine(agentDir, layers[2])).Replace("\r", ""));
+                bool groundOk = true;
+                foreach ((string set, string text, string next) in new[] { ("facts-only", facts, "- Your lords sent at him"), ("doctrine", doctrine, "- Lords who reach him one by one") })
+                {
+                    string line = text.Split('\n').FirstOrDefault(l => l.StartsWith(Room.MapBattlefieldsLine, StringComparison.Ordinal));
+                    string game = Room.NoMapBattlefields(text);
+                    groundOk &= line != null && line.Contains("about a kilometre across") && line.Contains("Fords of Isen") && !game.Contains("kilometre")
+                                && game.Length == text.Length - line.Length - 1 && game.Contains("take in lords as they arrive.\n" + next)
+                                && !Room.NoHumanPlayer(text).Contains("kilometre") && Room.NoMapBattlefields(game) == game;
+                }
+                string bfDir = Path.Combine(root, "battlefields-agent");
+                Directory.CreateDirectory(bfDir);
+                File.WriteAllText(Path.Combine(bfDir, "warroom.txt"), "human_battlefields = map\n");
+                bool bfMap = Config.Load(bfDir).MapBattlefields;
+                File.WriteAllText(Path.Combine(bfDir, "warroom.txt"), "human_player = on\n");
+                bool bfDefault = Config.Load(bfDir).MapBattlefields;
+                Check(groundOk && bfMap && !bfDefault,
+                      "the ground of the human player's field battles is one line of his section in both instruction sets, said only with human_battlefields = map (off by default) and gone with him");
             }
             RouteTool.WriteRules(data, c.ChannelDir);
             Check(File.Exists(Path.Combine(c.ChannelDir, "marching.txt")) && File.ReadAllText(Path.Combine(c.ChannelDir, "marching.txt")).StartsWith("HOW MARCHING WORKS"), "marching.txt is written for the agent to read");

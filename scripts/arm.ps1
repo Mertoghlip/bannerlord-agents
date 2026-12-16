@@ -37,6 +37,9 @@ param(
     [ValidateSet('on', 'off', 'keep')][string]$Maps = 'keep',
     # Dec 13: the danger page in words (danger_page), apart from the pictures: on, off, or keep
     [ValidateSet('on', 'off', 'keep')][string]$DangerPage = 'keep',
+    # Dec 16 (war room 0.27.1): the ground of the human player's field battles (human_battlefields): map when the game runs with battlefields made from the
+    # campaign map (my own games, started with the generated battlefields), game for the game's own battlefields, or keep; a war room reads it when it starts
+    [ValidateSet('map', 'game', 'keep')][string]$Battlefields = 'keep',
     # Dec 14: Rhun's agent (on: switched with the other rivals; off: off whatever the arm)
     [ValidateSet('on', 'off')][string]$Rhun = 'off',
     # Dec 14 (module 0.29.3): settings.txt fallen_join; arm: on in A and B, off in the C arms
@@ -120,6 +123,7 @@ function Get-WarRoomKey([string]$folder, [string]$key) {
 foreach ($k in 'Misty Mountain Orcs', 'Dol Guldur', 'Rhun', 'the kingdom''s agent') {
     if ($Maps -ne 'keep') { foreach ($key in 'maps_pages', 'map_tool', 'decision_maps') { Set-WarRoomKey $folders[$k] $key $Maps }; Set-WarRoomKey $folders[$k] 'maps_placebo' 'off' }
     if ($DangerPage -ne 'keep') { Set-WarRoomKey $folders[$k] 'danger_page' $DangerPage }
+    if ($Battlefields -ne 'keep') { Set-WarRoomKey $folders[$k] 'human_battlefields' $Battlefields }
 }
 # Dec 14 (module 0.29.3): the fallen houses' rule in the bridge's settings (read when the game starts)
 $fallen = if ($FallenJoin -ne 'arm') { $FallenJoin } elseif ($Arm -in 'A', 'B') { 'on' } else { 'off' }
@@ -135,6 +139,8 @@ if (Test-Path $settingsFile) {
 }
 $mapsNow = Get-WarRoomKey $folders['the kingdom''s agent'] 'maps_pages'
 $dangerNow = Get-WarRoomKey $folders['the kingdom''s agent'] 'danger_page'
+$fieldsNow = Get-WarRoomKey $folders['Dol Guldur'] 'human_battlefields'
+if ($fieldsNow -eq 'off') { $fieldsNow = 'game' }
 
 $log = Join-Path $env:LOCALAPPDATA 'BannerlordAgents\runs\arms.log'
 New-Item -ItemType Directory -Force (Split-Path $log) | Out-Null
@@ -144,11 +150,12 @@ foreach ($k in $modes.Keys) {
     Set-Mode $folders[$k] $modes[$k]
     $lines += ("{0}: {1} -> {2}" -f $k, $was, $modes[$k])
 }
-[System.IO.File]::AppendAllText($log, (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + "  arm $Arm" + $(if ($RivalsOff) { ' (rivals off)' } else { '' }) + ": " + ($lines -join '; ') + "; maps $mapsNow, danger page $dangerNow, fallen houses join $fallen`r`n", $utf8)
+[System.IO.File]::AppendAllText($log, (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + "  arm $Arm" + $(if ($RivalsOff) { ' (rivals off)' } else { '' }) + ": " + ($lines -join '; ') + "; maps $mapsNow, danger page $dangerNow, fallen houses join $fallen, his battlefields $fieldsNow`r`n", $utf8)
 Write-Host "Arm $Arm set:" -ForegroundColor Green
 $lines | ForEach-Object { "  $_" }
 "  maps (pictures): $mapsNow; danger page: $dangerNow; a fallen evil realm's houses join the nearest evil realm: $fallen"
 "  the realms' agents: " + $(if ($humanPlays) { 'a human player in the game' } else { 'no human player in the game (human_player = none)' })
+if ($humanPlays) { "  the human player's field battles: " + $(if ($fieldsNow -eq 'map') { "on ground made from the campaign map (the agents are told so)" } else { "on the game's own battlefields" }) }
 Write-Host ''
 Write-Host 'In the game:' -ForegroundColor Cyan
 "  1. Load TEST START. The message log says 'Test run ready'; the run begins on the first in-game hour the clock runs."

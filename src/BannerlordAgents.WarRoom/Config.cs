@@ -114,6 +114,12 @@ namespace BannerlordAgents.WarRoom
         /// </summary>
         public bool HumanPlayer = true;
         /// <summary>
+        /// War room 0.27.1 (Dec 16): the human player's field battles are fought on ground made from the campaign map (warroom.txt human_battlefields = map, set by
+        /// arm.ps1 -Battlefields for my own games started with the generated battlefields). Without it the instructions' line on that ground goes (Room.NoMapBattlefields),
+        /// so the test runs and a game on the game's own battlefields read them as before.
+        /// </summary>
+        public bool MapBattlefields;
+        /// <summary>
         /// War room 0.20.5 (Nov 24, the facts-only test): with chances_page = off the files keep no "chances to strike" page (lone enemy lords our doctrine's rule
         /// picks out as easy prey), so an agent on facts-only instructions finds its targets itself.
         /// </summary>
@@ -202,6 +208,7 @@ namespace BannerlordAgents.WarRoom
                     case "wake_budget": if (int.TryParse(v, out int wb) && wb > 0) c.WakeBudget = wb; break;
                     case "context": if (v == "report" || v == "files") c.Context = v; break;
                     case "human_player": c.HumanPlayer = !(v == "none" || v == "off" || v == "no" || v == "false"); break;
+                    case "human_battlefields": c.MapBattlefields = v == "map" || v == "on" || v == "true" || v == "yes"; break;
                     case "chances_page": c.ChancesPage = !(v == "none" || v == "off" || v == "no" || v == "false"); break;
                     case "maps_pages": c.MapsPages = v == "on" || v == "true" || v == "yes"; break;
                     case "map_tool": c.MapTool = v == "on" || v == "true" || v == "yes"; break;
