@@ -3994,7 +3994,7 @@ avmesh.bin`):
   - The food fix I noted at 21:16: each line gives the game's own day's change with the food sold in the market, beside the change without it; the page gives both, then the size target's count.
 - **The lieutenant's instructions** (`agent/lieutenant-system.template.md`): the dismissal order, a "Dismissing" part with both settings, `list_only`'s new words.
 - **Checks:** smoke test ALL CHECKS PASSED (873 passes, 12 new in `Garrisons0321.cs`); war room and dashboard self-tests passed; RefCheck 313 game types, 1,058 member references, missing 0.
-- **Installed 22:45:**
+- **Installed 22:45** (commit e493f6d):
   - Game already closed: my own save `TEST A 20261210-2005 d55` of 22:31 (Winter 14, 1088, 01:00), its garrison plans written beside it.
   - `agents.ps1 stop` (the programs of 21:10), then `scripts/deploy.ps1`: build, smoke test and self-tests passed; module v0.32.1 installed (DLL md5 2fbc48749efd).
   - The lieutenant's `warroom-system.md` from the new template; the old one, the 0.32.0 template, kept as `warroom-system.md.bak-20261218-2245-before-0.32.1`. Its conversation is told YOUR INSTRUCTIONS CHANGED with its next message.
