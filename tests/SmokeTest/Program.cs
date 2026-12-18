@@ -257,6 +257,7 @@ namespace SmokeTest
             FallenJoinTests();
             CatchUpRuleTests();
             Garrisons0320Tests();
+            Garrisons0321Tests();
             PagesOnRequest0300Tests(root);
             ZoneTests(root);
 

@@ -16,7 +16,8 @@ namespace BannerlordAgents.Garrisons
     /// - garrison_template: a named template's settings set, cleared or the template dropped;
     /// - garrison_defaults: the template every vassal's holding takes, and the one every holding of the ruler's clan takes;
     /// - garrison_plan: a holding's own plan: the template it takes, its own settings over it, or no plan at all here;
-    /// - garrison_party: a guard party out (patrol or escort), sent another way or home; a recruiter out or home; a transfer of men to another holding;
+    /// - garrison_party: a guard party out (patrol or escort), sent another way or home; a recruiter out or home; a transfer of men to another holding; men
+    ///   dismissed now, by a dismiss rule or by the troops named (0.32.1);
     /// - projects: the ruler's own clan's holdings only: the building queue, the daily project, the gold kept for building (Projects).
     /// Game's thread.
     /// </summary>
@@ -315,8 +316,31 @@ namespace BannerlordAgents.Garrisons
                     GarrisonFacts.Publish();
                     return moved + " men of " + name + " are on their way to " + Names.Settlement(to) + " (a transfer party; they join its garrison when they get there).";
                 }
+                case "dismiss":
+                {
+                    // 0.32.1: men dismissed now, once: by a rule in the tool language (as a plan's dismiss) or the troops named; never below "floor"
+                    string rule = Str(o["rule"]);
+                    Dictionary<string, int> troops = null;
+                    if (o["troops"] is JObject tj)
+                    {
+                        troops = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+                        foreach (JProperty p in tj.Properties()) if (Num(p.Value) is double d && d > 0) troops[p.Name.Trim().Trim('[', ']')] = (int)Math.Round(d);
+                    }
+                    if (rule == null && (troops == null || troops.Count == 0)) return "a dismissal needs \"rule\" (a rule in the tool language, as \"misfit\") or \"troops\" ({\"<troop id>\": n})";
+                    if (rule != null && troops != null && troops.Count > 0) return "a dismissal takes \"rule\" or \"troops\", not both";
+                    if (rule != null && DismissRule.Check(rule, out _) is string bad) return "the rule \"" + rule + "\": " + bad;
+                    double floor = Num(o["floor"]) ?? GarrisonKeeper.PlanAt(s)?.Plan.Number("dismiss_floor") ?? 0;
+                    if (floor < 0) return "floor: a number of men, 0 or more";
+                    if (shadow) { status = "checked"; return "valid: men of " + name + "'s garrison would be dismissed (shadow mode: not carried out)"; }
+                    string what = GarrisonKeeper.Dismiss(s, rule, floor, troops, out int gone);
+                    if (gone <= 0) return name + ": " + what;
+                    status = "applied";
+                    GarrisonKeeper.Note(name + " dismissed " + what + " on the ruler's word");
+                    GarrisonFacts.Publish();
+                    return name + " dismissed " + what + ".";
+                }
             }
-            return "garrison_party needs \"party\": guards, recruiter or transfer";
+            return "garrison_party needs \"party\": guards, recruiter, transfer or dismiss";
         }
 
         /// <summary>A garrison order in words, for the proposal box (game's thread).</summary>
@@ -344,6 +368,8 @@ namespace BannerlordAgents.Garrisons
                 case "garrison_party":
                     string party = Str(o["party"]) ?? "?", action = Str(o["action"]) ?? "out";
                     if (party == "transfer") return where + ": send " + (Num(o["men"]) is double m ? m + " men" : "troops") + " to " + HoldingName(Str(o["to"]) ?? "?");
+                    if (party == "dismiss")
+                        return where + ": dismiss " + (Str(o["rule"]) is string r ? "by the rule \"" + r + "\"" : o["troops"] is JObject dj ? Short(dj) : "?") + (Num(o["floor"]) is double fl ? ", keeping at least " + fl + " men" : "");
                     return where + ": " + party + " " + action + (Num(o["men"]) is double gm ? " (" + gm + " men)" : "") + (Str(o["escort"]) is string e ? ", escorting " + (Hero.Find(e) is Hero eh ? Names.Hero(eh) : e) : "");
                 case "projects":
                     return where + ": " + Projects.Words(o);

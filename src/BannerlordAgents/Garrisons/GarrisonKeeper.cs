@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using BannerlordAgents.Tools;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.ComponentInterfaces;
 using TaleWorlds.CampaignSystem.Party;
@@ -54,6 +55,7 @@ namespace BannerlordAgents.Garrisons
         internal static readonly List<string> Recent = new List<string>();
         private static readonly Dictionary<string, int> DrawnToday = new Dictionary<string, int>(StringComparer.Ordinal);
         private static readonly Dictionary<string, int> TakenToday = new Dictionary<string, int>(StringComparer.Ordinal);
+        private static readonly Dictionary<string, int> DismissedToday = new Dictionary<string, int>(StringComparer.Ordinal);
         private static int _day = -1;
 
         /// <summary>The realm whose garrisons the keeper runs: my lieutenant's, while it is switched on live (null: none).</summary>
@@ -193,7 +195,7 @@ namespace BannerlordAgents.Garrisons
         {
             CheckActive();
             int day = (int)Math.Floor(CampaignTime.Now.ToDays);
-            if (day != _day) { _day = day; DrawnToday.Clear(); TakenToday.Clear(); }
+            if (day != _day) { _day = day; DrawnToday.Clear(); TakenToday.Clear(); DismissedToday.Clear(); }
             if (_realm == null) { GarrisonFacts.Publish(); return; }
             Keep(null);
             DailyDraw();
@@ -201,8 +203,8 @@ namespace BannerlordAgents.Garrisons
         }
 
         /// <summary>
-        /// The plans kept now (ids: only these holdings; null: every one): each holding's size target found and written, its settings written, and with act its men
-        /// above its target sent on and a vassal's guards sent out at the plan's numbers. Returns what it did, in words.
+        /// The plans kept now (ids: only these holdings; null: every one): each holding's size target found and written, its settings written, and with act the men
+        /// its dismiss rule names dismissed (0.32.1), its men above its target sent on and a vassal's guards sent out at the plan's numbers. Returns what it did, in words.
         /// </summary>
         public static List<string> Keep(ICollection<string> ids, bool act = true)
         {
@@ -222,6 +224,11 @@ namespace BannerlordAgents.Garrisons
                     }
                     object ig = p.OwnClan ? IgLink.SettingsOf(s.Town) : VassalObjects.TryGetValue(s.Town, out object o) ? o : null;
                     if (p.Target.HasValue && ig != null) IgLink.Set(ig, "MaxRecruitThreshold", p.Target.Value);
+                    if (act && p.Plan.Rule("dismiss") is string rule)
+                    {
+                        string d = Dismiss(s, rule, p.Plan.Number("dismiss_floor") ?? 0, null, out int gone);
+                        if (gone > 0) did.Add(Names.Settlement(s) + " dismissed " + d + " by its rule \"" + rule + "\"");
+                    }
                     if (act && !p.OwnClan) { string g = VassalGuards(p); if (g != null) did.Add(g); }
                 }
                 catch (Exception e) { Diag.Error("keeping the garrison plan of " + p.Settlement?.StringId, e); }
@@ -373,6 +380,106 @@ namespace BannerlordAgents.Garrisons
         internal static object SettingsFor(Settlement s)
             => s?.Town == null ? null : !IsOwnClan(s) && VassalObjects.TryGetValue(s.Town, out object o) ? o : IgLink.SettingsOf(s.Town);
 
+        // ---------- dismissing (0.32.1, DismissRule) ----------
+
+        /// <summary>The ids of the troops a troop is trained into (the game's upgrade lines).</summary>
+        private static IEnumerable<string> UpgradesOf(string id)
+        {
+            CharacterObject c = TaleWorlds.ObjectSystem.MBObjectManager.Instance.GetObject<CharacterObject>(id);
+            CharacterObject[] up = c?.UpgradeTargets;
+            return up == null ? Enumerable.Empty<string>() : up.Where(x => x != null).Select(x => x.StringId);
+        }
+
+        /// <summary>Each kind of troop in a holding's garrison as a dismiss rule sees it, and the holding's own facts.</summary>
+        internal static List<TroopFacts> FactsOf(Settlement s, out HoldFacts h)
+        {
+            var troops = new List<TroopFacts>();
+            Town t = s.Town;
+            MobileParty g = t?.GarrisonParty;
+            Planned p = PlanAt(s);
+            h = new HoldFacts
+            {
+                Garrison = g?.Party.NumberOfAllMembers ?? 0, Target = p?.Target, Besieged = s.IsUnderSiege, Day = (int)Math.Floor(CampaignTime.Now.ToDays),
+                FoodStores = t?.FoodStocks ?? 0, FoodChange = t != null ? t.FoodChange : 0
+            };
+            if (g == null) return troops;
+            Dictionary<string, int> list = IgLink.TroopList(SettingsFor(s));
+            CultureObject holdingPeople = s.Culture, clanPeople = s.OwnerClan?.Culture;
+            foreach (TroopRosterElement e in g.MemberRoster.GetTroopRoster())
+            {
+                CharacterObject c = e.Character;
+                if (c == null || c.IsHero || e.Number <= 0) continue;
+                bool onList = list.ContainsKey(c.StringId);
+                troops.Add(new TroopFacts
+                {
+                    Id = c.StringId, Tier = c.Tier, Men = e.Number, Wounded = Math.Min(e.Number, e.WoundedNumber), Mounted = c.IsMounted, Ranged = c.IsRanged,
+                    TopOfLine = c.UpgradeTargets == null || c.UpgradeTargets.Length == 0, OnList = onList, ListMen = onList ? list[c.StringId] : 0,
+                    ToList = list.Count == 0 ? (bool?)null : onList || DismissRule.Reaches(c.StringId, list.Keys, UpgradesOf),
+                    HoldingPeople = holdingPeople != null && c.Culture == holdingPeople, ClanPeople = clanPeople != null && c.Culture == clanPeople
+                });
+            }
+            return troops;
+        }
+
+        /// <summary>
+        /// Men of a holding's garrison dismissed now, by a dismiss rule (or the troops named: id to men), never below the floor. They are gone. Returns the men
+        /// dismissed in words ("120 men: 80 tk_a, 40 tk_b") or, with none dismissed, why not; gone: how many.
+        /// </summary>
+        internal static string Dismiss(Settlement s, string ruleText, double floor, Dictionary<string, int> named, out int gone)
+        {
+            gone = 0;
+            MobileParty g = s.Town?.GarrisonParty;
+            if (g == null || g.MemberRoster.TotalRegulars <= 0) return Names.Settlement(s) + " has no garrison troops";
+            List<TroopFacts> troops = FactsOf(s, out HoldFacts h);
+            List<KeyValuePair<string, int>> picks;
+            string error = null;
+            if (named != null && named.Count > 0)
+            {
+                var wanted = new List<KeyValuePair<string, int>>();
+                foreach (KeyValuePair<string, int> kv in named)
+                {
+                    TroopFacts t = troops.FirstOrDefault(x => string.Equals(x.Id, kv.Key, StringComparison.OrdinalIgnoreCase));
+                    if (t == null) return Names.Settlement(s) + "'s garrison holds no " + kv.Key;
+                    wanted.Add(new KeyValuePair<string, int>(t.Id, Math.Min(t.Men, Math.Max(0, kv.Value))));
+                }
+                // the troops named, cut by the floor in the same order a rule's are
+                var asRule = troops.Where(t => wanted.Any(w => w.Key == t.Id)).Select(t => new TroopFacts { Id = t.Id, Tier = t.Tier, Men = wanted.First(w => w.Key == t.Id).Value }).ToList();
+                picks = DismissRule.Dismissals(asRule, Expr.Parse("true"), h, floor, out error);
+            }
+            else
+            {
+                string why = DismissRule.Check(ruleText, out Expr rule);
+                if (why != null) return "the dismiss rule \"" + ruleText + "\": " + why;
+                picks = DismissRule.Dismissals(troops, rule, h, floor, out error);
+            }
+            if (error != null) Log.Line("garrison keeper: the dismiss rule at " + s.StringId + " failed on " + error);
+            if (picks.Count == 0) return "nothing to dismiss" + (floor > 0 && h.Garrison <= floor ? " (the garrison is at its floor of " + PlanFields.Plain(floor) + ")" : "");
+            TroopRoster roster = g.MemberRoster;
+            var done = new List<KeyValuePair<string, int>>();
+            foreach (KeyValuePair<string, int> kv in picks)
+            {
+                CharacterObject c = TaleWorlds.ObjectSystem.MBObjectManager.Instance.GetObject<CharacterObject>(kv.Key);
+                if (c == null) continue;
+                int idx = roster.FindIndexOfTroop(c);
+                if (idx < 0) continue;
+                TroopRosterElement e = roster.GetElementCopyAtIndex(idx);
+                int n = Math.Min(kv.Value, e.Number);
+                if (n <= 0) continue;
+                int w = Math.Min(n, e.WoundedNumber);   // the wounded first
+                roster.AddToCounts(c, -n, false, -w);
+                done.Add(new KeyValuePair<string, int>(c.StringId, n));
+                gone += n;
+            }
+            if (gone <= 0) return "nothing to dismiss";
+            DismissedToday[s.StringId] = (DismissedToday.TryGetValue(s.StringId, out int had) ? had : 0) + gone;
+            Diag.Event("garrison", "dismissed", new { holding = s.StringId, men = gone, kinds = done.Count, rule = named != null && named.Count > 0 ? null : ruleText, garrison = roster.TotalManCount });
+            List<KeyValuePair<string, int>> most = done.OrderByDescending(kv => kv.Value).ToList();
+            return gone + " men of " + done.Count + (done.Count == 1 ? " kind (" : " kinds (") + string.Join(", ", most.Take(8).Select(kv => kv.Value + " " + kv.Key))
+                   + (most.Count > 8 ? ", and " + most.Skip(8).Sum(kv => kv.Value) + " more of " + (most.Count - 8) + " kinds" : "") + "), leaving " + roster.TotalManCount;
+        }
+
+        public static int DismissedAt(string holding) => DismissedToday.TryGetValue(holding, out int n) ? n : 0;
+
         // ---------- guard parties ----------
 
         /// <summary>
@@ -516,6 +623,7 @@ namespace BannerlordAgents.Garrisons
             Recent.Clear();
             DrawnToday.Clear();
             TakenToday.Clear();
+            DismissedToday.Clear();
             PlansById.Clear();
             VassalObjects.Clear();
             VassalMadeFrom.Clear();

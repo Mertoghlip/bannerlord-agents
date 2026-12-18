@@ -8,7 +8,7 @@ using Newtonsoft.Json.Linq;
 namespace BannerlordAgents.Garrisons
 {
     /// <summary>What kind of value one setting of a garrison plan takes.</summary>
-    internal enum FieldKind { Number, Share, Switch, Word, Troops, Holdings }
+    internal enum FieldKind { Number, Share, Switch, Word, Troops, Holdings, Rule }
 
     /// <summary>
     /// One setting of a holding's garrison plan (module 0.32.0, docs/GARRISONS.md): its name in the lieutenant's orders, its kind, the part of the plan it
@@ -30,7 +30,7 @@ namespace BannerlordAgents.Garrisons
     /// <summary>Every setting a garrison plan may hold, in the order the instructions and pages list them.</summary>
     internal static class PlanFields
     {
-        public static readonly string[] Parts = { "size", "recruits", "training", "lords", "sending", "guards", "recruiter" };
+        public static readonly string[] Parts = { "size", "recruits", "training", "dismissing", "lords", "sending", "guards", "recruiter" };
 
         public static readonly IReadOnlyList<PlanField> All = new List<PlanField>
         {
@@ -67,8 +67,15 @@ namespace BannerlordAgents.Garrisons
             T("troops", "training", "Template",
               "the troop list: troop ids with how many of each the garrison should hold, for example {\"tk_men_spear_gondor_26\": 60}. An empty list {} clears it."),
             S("list_only", "training", "AutoRemoveNonTemplateTroops", null,
-              "every day the troops beyond what the troop list needs are dismissed from the garrison (they are gone, not sent anywhere)."),
+              "the garrison mod's own clean-out: every day it dismisses the troops beyond what the troop list needs (they are gone, not sent anywhere). It counts the men below the listed troops against the list's numbers, so men still on their way up to a listed troop go too: a garrison of 460 with none of its 22 listed tier-10 troops kept 24. dismiss (below) dismisses only what its rule says."),
             S("game_train", "training", "VanillaTraining", null, "the game's own daily training of garrison troops runs too."),
+
+            // ---- dismissing: the keeper's dismiss rule (0.32.1, DismissRule) ----
+            R("dismiss", "dismissing",
+              "worked out every day for each kind of troop in the garrison, and at once when the order is given: true dismisses every man of that kind, a number dismisses that many, false, none or 0 none. Dismissed men are gone, not sent anywhere. It may use these names: "
+              + DismissRule.NamesWords() + ". \"misfit\" dismisses every troop that can never be trained into one on the troop list; \"misfit and not besieged\" waits while the holding is besieged; \"misfit and tier < 4\" keeps the misfits of tier 4 and up. Left out, or null: nothing is dismissed."),
+            N("dismiss_floor", "dismissing", null, 0, 100000, 0,
+              "dismiss never takes the garrison below this many men, wounded counted; when it would, the lowest tiers go first (default 0)."),
 
             // ---- lords: who may take troops out of the garrison, and how many ----
             S("draw", "lords", null, null,
@@ -132,6 +139,8 @@ namespace BannerlordAgents.Garrisons
             => new PlanField { Name = name, Part = part, Ig = ig, Kind = FieldKind.Troops, Meaning = meaning };
         private static PlanField H(string name, string part, string meaning)
             => new PlanField { Name = name, Part = part, Kind = FieldKind.Holdings, Meaning = meaning };
+        private static PlanField R(string name, string part, string meaning)
+            => new PlanField { Name = name, Part = part, Kind = FieldKind.Rule, Meaning = meaning };
 
         /// <summary>The settings in plain words, one line each, by part (the lieutenant's instructions hold the same list).</summary>
         public static string Help()
@@ -155,6 +164,7 @@ namespace BannerlordAgents.Garrisons
                 case FieldKind.Word: return f.Words != null ? string.Join(", ", f.Words) : "a word";
                 case FieldKind.Troops: return "troop ids with numbers";
                 case FieldKind.Holdings: return "a list of holding ids";
+                case FieldKind.Rule: return "a rule in the tool language";
                 default: return "a value";
             }
         }
@@ -220,6 +230,13 @@ namespace BannerlordAgents.Garrisons
             foreach (JProperty p in o.Properties())
                 if (p.Value.Type == JTokenType.Integer || p.Value.Type == JTokenType.Float) d[p.Name] = Math.Max(0, (int)Math.Round((double)p.Value));
             return d;
+        }
+
+        /// <summary>A rule setting as written (null: none).</summary>
+        public string Rule(string name)
+        {
+            JToken t = Raw(name);
+            return t != null && t.Type == JTokenType.String && ((string)t).Trim().Length > 0 ? ((string)t).Trim() : null;
         }
 
         public List<string> Holdings(string name)
@@ -324,6 +341,13 @@ namespace BannerlordAgents.Garrisons
                     else return "needs a list of holding ids";
                     value = list;
                     return null;
+                case FieldKind.Rule:
+                    if (t.Type != JTokenType.String) return "needs a rule written as text, as \"misfit\"";
+                    string rule = ((string)t).Trim();
+                    string why = DismissRule.Check(rule, out _);
+                    if (why != null) return why;
+                    value = new JValue(rule);
+                    return null;
             }
             return "cannot be set";
         }
@@ -373,6 +397,7 @@ namespace BannerlordAgents.Garrisons
                 case FieldKind.Holdings:
                     var a = (JArray)t;
                     return a.Count == 0 ? "(none)" : string.Join(" and ", a.Select(x => holdingName != null ? holdingName((string)x) : (string)x));
+                case FieldKind.Rule: return "\"" + (string)t + "\"";
                 default: return (string)t;
             }
         }

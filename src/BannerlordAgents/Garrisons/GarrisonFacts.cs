@@ -58,6 +58,9 @@ namespace BannerlordAgents.Garrisons
             catch (Exception e) { Diag.Error("the garrison facts", e); }
         }
 
+        /// <summary>The most troop kinds a holding's page lists one by one.</summary>
+        private const int MaxKinds = 250;
+
         private static string Signed(double v) => (v >= 0 ? "+" : "") + v.ToString("0.0", Text.Inv);
         private static string SignedN(double v) => (v >= 0 ? "+" : "") + Text.N((int)Math.Round(v));
 
@@ -73,8 +76,9 @@ namespace BannerlordAgents.Garrisons
             parts.Add("garrison " + Text.N(n.Garrison) + (p?.Target != null ? " of target " + Text.N(p.Target.Value) : ""));
             if (p != null) parts.Add((p.Plan.Word("role") is string role ? role + ", " : "") + "plan: " + p.Source);
             else parts.Add("no plan");
-            double foodNow = n.FoodBefore - n.Garrison / n.MenPerFood;
-            parts.Add(Signed(foodNow) + " food (stores " + Text.N((int)t.FoodStocks) + " of " + Text.N(t.FoodStocksUpperLimit()) + (t.FoodStocks <= 0 && foodNow < 0 ? ", STARVING" : "") + ")");
+            // 0.32.1: the game's own day's change, its market's food included, beside the change without it (0.32.0 showed only the plan's count, market left out)
+            double foodNow = t.FoodChange, noMarket = t.FoodChangeWithoutMarketStocks;
+            parts.Add(Signed(foodNow) + " food (" + Signed(noMarket) + " without its market; stores " + Text.N((int)t.FoodStocks) + " of " + Text.N(t.FoodStocksUpperLimit()) + (t.FoodStocks <= 0 && foodNow < 0 ? ", STARVING" : "") + ")");
             int wages = t.GarrisonParty?.TotalWage ?? 0;
             parts.Add(SignedN(n.Income - n.OtherCosts - wages) + " gold after its garrison (" + Text.N(wages) + " wages)");
             if (p != null)
@@ -87,6 +91,13 @@ namespace BannerlordAgents.Garrisons
             }
             int drawn = GarrisonKeeper.DrawnAt(s.StringId);
             if (drawn > 0) parts.Add("lords took " + drawn + " today");
+            // 0.32.1: the misfits (only where the holding has a troop list) and what its dismiss rule took today
+            List<TroopFacts> facts = GarrisonKeeper.FactsOf(s, out _);
+            int misfits = facts.Where(x => x.Misfit == true).Sum(x => x.Men);
+            if (misfits > 0) parts.Add(Text.N(misfits) + " misfits (troops never trained into one on its troop list)");
+            if (p?.Plan.Rule("dismiss") is string rule) parts.Add("dismisses by \"" + rule + "\"");
+            int dismissed = GarrisonKeeper.DismissedAt(s.StringId);
+            if (dismissed > 0) parts.Add("dismissed " + Text.N(dismissed) + " today");
             MobileParty guards = IgLink.GuardsOf(s);
             if (guards != null) parts.Add("guard party " + (IgLink.GuardsDoing(s) ?? "out") + " (" + guards.MemberRoster.TotalManCount + " men)");
             MobileParty rec = IgLink.RecruiterOf(s);
@@ -119,7 +130,8 @@ namespace BannerlordAgents.Garrisons
             }
             double garrisonEats = n.Garrison / n.MenPerFood;
             sb.AppendLine("- Garrison " + Text.N(n.Garrison) + (g != null ? " (" + Text.N(g.MemberRoster.TotalHealthyCount) + " fit, " + Text.N(g.MemberRoster.TotalWounded) + " wounded)" : "") + ", militia " + Text.N((int)t.Militia) + ".");
-            sb.AppendLine("- Food a day: " + Signed(n.FoodBefore) + " before the garrison eats" + (p?.Plan.Switch("food_market") == true ? " (market food counted)" : " (market food not counted)") + ", the garrison eats " + garrisonEats.ToString("0.0", Text.Inv)
+            sb.AppendLine("- Food a day by the game's count: " + Signed(t.FoodChange) + " with the food sold in its market, " + Signed(t.FoodChangeWithoutMarketStocks) + " without it.");
+            sb.AppendLine("- Food a day for the size target: " + Signed(n.FoodBefore) + " before the garrison eats" + (p?.Plan.Switch("food_market") == true ? " (market food counted)" : " (market food not counted)") + ", the garrison eats " + garrisonEats.ToString("0.0", Text.Inv)
                           + " (1 a day for every " + PlanFields.Plain(n.MenPerFood) + " men), so " + Signed(n.FoodBefore - garrisonEats) + ". Stores " + Text.N((int)t.FoodStocks) + " of " + Text.N(t.FoodStocksUpperLimit()) + ". Prosperity " + Text.N((int)t.Prosperity) + " (" + Signed(t.ProsperityChange) + " a day), loyalty " + Text.N((int)t.Loyalty) + " (" + Signed(t.LoyaltyChange) + " a day).");
             int wages = g?.TotalWage ?? 0;
             sb.AppendLine("- Gold a day to " + (s.OwnerClan?.Name?.ToString() ?? "its clan") + ": " + SignedN(n.Income) + " from it and its villages (tax, tariffs, projects, villages), its garrison's wages " + Text.N(wages)
@@ -135,7 +147,28 @@ namespace BannerlordAgents.Garrisons
                     int all = Math.Max(1, troops.Sum(x => x.Number));
                     sb.AppendLine("- Its troops by tier: " + string.Join(", ", byTier) + "; mounted " + Math.Round(100.0 * troops.Where(x => x.Mounted).Sum(x => x.Number) / all) + "%, ranged "
                                   + Math.Round(100.0 * troops.Where(x => x.Ranged && !x.Mounted).Sum(x => x.Number) / all) + "%.");
-                    sb.AppendLine("- Its troops (id: men): " + string.Join(", ", troops.OrderByDescending(x => x.Number).Take(25).Select(x => x.Id + ": " + x.Number)) + (troops.Count > 25 ? ", and " + (troops.Count - 25) + " kinds more" : "") + ".");
+                    // 0.32.1: every kind (the misfits marked), not the largest 25
+                    Dictionary<string, TroopFacts> facts = GarrisonKeeper.FactsOf(s, out HoldFacts hold).ToDictionary(x => x.Id, StringComparer.Ordinal);
+                    bool hasList = facts.Values.Any(x => x.ToList.HasValue);
+                    sb.AppendLine("- Its troops, every kind (id: men" + (hasList ? "; * marks a misfit: not on its troop list and never trained into a troop on it" : "") + "): "
+                                  + string.Join(", ", troops.OrderByDescending(x => x.Number).ThenBy(x => x.Id, StringComparer.Ordinal).Take(MaxKinds)
+                                                            .Select(x => x.Id + ": " + x.Number + (facts.TryGetValue(x.Id, out TroopFacts f) && f.Misfit == true ? "*" : "")))
+                                  + (troops.Count > MaxKinds ? ", and " + (troops.Count - MaxKinds) + " kinds more (" + Text.N(troops.OrderByDescending(x => x.Number).ThenBy(x => x.Id, StringComparer.Ordinal).Skip(MaxKinds).Sum(x => x.Number)) + " men)" : "") + ".");
+                    if (hasList)
+                    {
+                        List<TroopFacts> mis = facts.Values.Where(x => x.Misfit == true).ToList();
+                        sb.AppendLine("- Misfits: " + (mis.Count > 0 ? Text.N(mis.Sum(x => x.Men)) + " men of " + mis.Count + " kinds (" + Text.N(mis.Sum(x => x.Wounded)) + " wounded), tiers "
+                                                                       + string.Join(", ", mis.GroupBy(x => x.Tier).OrderBy(x => x.Key).Select(x => x.Key + ": " + x.Sum(y => y.Men))) : "none") + ".");
+                    }
+                    else sb.AppendLine("- Misfits: not known (it has no troop list to measure them by).");
+                    string rule = p?.Plan.Rule("dismiss");
+                    if (rule != null && DismissRule.Check(rule, out BannerlordAgents.Tools.Expr e) == null)
+                    {
+                        double floor = p.Plan.Number("dismiss_floor") ?? 0;
+                        List<KeyValuePair<string, int>> would = DismissRule.Dismissals(facts.Values.ToList(), e, hold, floor, out string err);
+                        sb.AppendLine("- Its dismiss rule \"" + rule + "\" (floor " + PlanFields.Plain(floor) + "): " + (would.Count > 0 ? "would dismiss " + Text.N(would.Sum(kv => kv.Value)) + " men of " + would.Count + " kinds now" : "dismisses no one now")
+                                      + (GarrisonKeeper.DismissedAt(s.StringId) is int today && today > 0 ? "; dismissed " + Text.N(today) + " today" : "") + (err != null ? "; it fails on " + err : "") + ".");
+                    }
                 }
             }
             object ig = GarrisonKeeper.SettingsFor(s);
