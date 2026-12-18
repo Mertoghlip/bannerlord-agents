@@ -156,6 +156,9 @@ namespace BannerlordAgents
             // the orders written down at this save carried on (0.13.5, CarryOn; after the reset, which clears the tools in force)
             try { CarryOn.AtLoad(save, loadedAt); }
             catch (Exception e) { Diag.Error("carrying on the orders written at the save", e); }
+            // the lieutenant's garrison plans written down at this save taken back (0.32.0, Garrisons)
+            try { Garrisons.GarrisonKeeper.AtLoad(save, loadedAt); }
+            catch (Exception e) { Diag.Error("taking back the garrison plans at the load", e); }
             // every agent switched on has its war room (0.13.5), started now when it was not running
             try { WarRooms.Check(configs); }
             catch (Exception e) { Diag.Error("checking the war rooms", e); }
@@ -378,6 +381,8 @@ namespace BannerlordAgents
                 Diag.Took(HourlyHook, t);
                 HourlyCopyRules.Note(Perf.CaptureLastMs);
             }
+            // the garrison keeper (0.32.0): whether the lieutenant is live, and every few hours the garrison facts it reads; outside the hourly copy's time
+            Guard("garrison keeper's hour", Garrisons.GarrisonKeeper.Hourly);
         }
 
         private void OnTick(float dt)
@@ -430,6 +435,7 @@ namespace BannerlordAgents
             Guard("hourly copy's day", HourlyCopyDay);
             if (Bridge.Running) Guard("daily sweep", Orders.DailySweep);
             if (Bridge.Running && Settings.Bridge) Guard("recruitment check", () => Recruitment.Daily());
+            if (Bridge.Running) Guard("garrison keeper", Garrisons.GarrisonKeeper.Daily);
         }
 
         /// <summary>
@@ -506,6 +512,8 @@ namespace BannerlordAgents
             if (saved) Run.OnSaved(name);
             // the orders in force written down for this save, so a load of it carries them on (0.13.5, CarryOn)
             if (saved) CarryOn.OnSaved(name);
+            // the lieutenant's garrison plans written down beside it too (0.32.0)
+            if (saved) Garrisons.GarrisonKeeper.OnSaved(name);
             // the save's history note (History): which records its world has lived through, so loading it later finds exactly those
             if (!saved || Bridge.History == null || string.IsNullOrEmpty(name)) return;
             object note = Bridge.History.NoteFor(name, CampaignTime.Now.ToHours);
@@ -535,6 +543,7 @@ namespace BannerlordAgents
                 Notices.OnOwnerChanged(s, open, newOwner, oldOwner, capturer, d);
                 Run.OnOwnerChanged(s, newOwner, oldOwner, d);
                 Recorder.OnOwnerChanged(s, newOwner, oldOwner, d);
+                Garrisons.GarrisonKeeper.OnOwnerChanged(s);
                 // the orders' outcomes (0.13): holdings won and lost at their places
                 string id = s?.StringId, from = oldOwner?.MapFaction?.StringId, to = newOwner?.MapFaction?.StringId;
                 if (id != null && from != to) Background.Post("outcomes: holding", () => Outcomes.OnHolding(id, from, to));
@@ -585,7 +594,7 @@ namespace BannerlordAgents
         private void OnDecisionConcluded(KingdomDecision d, DecisionOutcome o, bool involved) => Guard("realm vote", () => { Notices.OnDecisionConcluded(d, o, involved); Recorder.OnDecisionConcluded(d, o, involved); Diplomacy.OnConcluded(d, o); });
         private void OnPeaceOffered(IFaction f, int amount, int days) => Guard("peace offer", () => { Notices.OnPeaceOfferedToPlayer(f, amount, days); Recorder.OnPeaceOffered(f, amount, days); });
 
-        private void OnSettlementEntered(MobileParty p, Settlement s, Hero h) => Guard("settlement", () => Recorder.OnSettlementEntered(p, s, h));
+        private void OnSettlementEntered(MobileParty p, Settlement s, Hero h) => Guard("settlement", () => { Recorder.OnSettlementEntered(p, s, h); Garrisons.GarrisonKeeper.OnEntered(p, s); });
         private void OnSettlementLeft(MobileParty p, Settlement s) => Guard("settlement", () => Recorder.OnSettlementLeft(p, s));
         private void OnConversationEnded(IEnumerable<CharacterObject> chars) => Guard("conversation", () => Recorder.OnConversationEnded(chars));
     }

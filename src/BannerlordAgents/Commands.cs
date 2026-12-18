@@ -113,6 +113,31 @@ namespace BannerlordAgents
             }
         });
 
+        // 0.32.0 (Garrisons): the garrison keeper as it stands, a holding's page, or the plans kept now
+        [CommandLineFunctionality.CommandLineArgumentFunction("garrisons", "agents")]
+        public static string GarrisonsCmd(List<string> args) => Cmd("garrisons", args, () =>
+        {
+            string head = "Garrison keeper: " + (Garrisons.GarrisonKeeper.Active ? "keeps the plans of " + Names.Faction(Garrisons.GarrisonKeeper.Realm) : "off (it runs while your lieutenant is live, Improved Garrisons is found and settings.txt's garrisons is on)")
+                          + ". Improved Garrisons: " + Garrisons.IgLink.Why + ". Hooks: settings " + Garrisons.GarrisonHooks.SettingsInstalled + ", the game's take " + Garrisons.GarrisonHooks.TakeInstalled
+                          + ", its leave " + Garrisons.GarrisonHooks.LeaveInstalled + ", TFAOMFixes' draw " + Garrisons.GarrisonHooks.FixesInstalled
+                          + ". Vassals' holdings handed our settings: " + (Garrisons.GarrisonKeeper.PostfixWorks() is bool ok ? (ok ? "yes, checked" : "NO (the lookup does not return ours)") : "none to check") + ".\n";
+            if (args != null && args.Count > 0 && args[0] == "keep")
+            {
+                List<string> did = Garrisons.GarrisonKeeper.Keep(null);
+                Garrisons.GarrisonFacts.Publish();
+                return head + "Kept now: " + (did.Count > 0 ? string.Join("; ", did) : "nothing to do") + ".";
+            }
+            if (!Garrisons.GarrisonKeeper.Active) return head;
+            Garrisons.GarrisonFacts.Publish();
+            if (args != null && args.Count > 0)
+            {
+                TaleWorlds.CampaignSystem.Settlements.Settlement s = TaleWorlds.CampaignSystem.Settlements.Settlement.Find(args[0]) ?? Orders.SettlementFor(string.Join(" ", args), out _);
+                if (s == null) return head + "No holding '" + string.Join(" ", args) + "'.";
+                return head + (Garrisons.GarrisonFacts.PageFor(Garrisons.GarrisonKeeper.Realm.StringId, s.StringId) ?? Garrisons.GarrisonFacts.LineFor(s));
+            }
+            return head + Garrisons.GarrisonFacts.SectionFor(Garrisons.GarrisonKeeper.Realm.StringId);
+        });
+
         // Nov 24: the sieges and storms under way, for the storm-at-reload diagnosis (AiProbe)
         [CommandLineFunctionality.CommandLineArgumentFunction("storms", "agents")]
         public static string StormsCmd(List<string> args) => Cmd("storms", args, AiProbe.Storms);

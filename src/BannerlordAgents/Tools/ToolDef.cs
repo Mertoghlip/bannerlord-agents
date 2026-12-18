@@ -80,7 +80,7 @@ namespace BannerlordAgents.Tools
         /// <summary>What a giver keeps at least when a gift order names no "keep" (0.18.3).</summary>
         public const int GiftKeep = 10000;
 
-        public static readonly HashSet<string> Reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "free", "release", "adjust", "add", "disband", "boost", "wages", "gift", "party_ai", "then" };
+        public static readonly HashSet<string> Reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "free", "release", "adjust", "add", "disband", "boost", "wages", "gift", "party_ai", "then", "garrison_plan", "garrison_template", "garrison_defaults", "garrison_party", "projects" };
         /// <summary>What each thing the tool takes is, in the writer's words ("takes"), shown in the library beside its kind.</summary>
         public readonly Dictionary<string, string> TakesAbout = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         /// <summary>The tool as written (an agent's own, kept whole in the library and the toolbook).</summary>

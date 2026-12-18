@@ -408,9 +408,12 @@ namespace BannerlordAgents
                     sb.AppendLine("Muster here: every lord of yours by how soon they could be here, with running totals. * = a leader here could call them into an army at once; the others march first (gather and add send them to join by themselves):");
                     foreach (string line in Muster(w, h.Id)) sb.AppendLine("- " + line);
                 }
+                // the lieutenant's realm (0.32.0, Garrisons): the castle's or town's garrison plan and numbers in full, and the ruler's clan's buildings
+                if (World.IsFort(h) && BannerlordAgents.Garrisons.GarrisonFacts.PageFor(w.Realm, h.Id) is string garrison) sb.Append(garrison);
                 files[h.Id] = sb.ToString();
                 if (++made % PagesAStep == 0) yield return null;
             }
+            if (BannerlordAgents.Garrisons.GarrisonFacts.BookPageFor(w.Realm) is string plans) files["garrisons"] = plans;
 
             // the realm's lords held prisoner: one file each, and all of them by where they are held
             List<ViewCaptive> captives = w.S.Captives.Select(c => Views.Captive(w.S, c)).ToList();
@@ -486,6 +489,7 @@ namespace BannerlordAgents
                               + "- a lord of yours with no party of his own: where he is;\n"
                               + "- an enemy: where it is or was last seen, its strength, for an army its trail over the last two days, your holdings near it, your lords who can reach it soonest.\n"
                               + "lookups/captured.txt lists all your lords held prisoner, by where they are held.\n"
+                              + (BannerlordAgents.Garrisons.GarrisonFacts.BookPageFor(w.Realm) != null ? "lookups/garrisons.txt has the realm's garrison plans: the templates, the defaults, each holding's own plan, what the keeper did lately and what each setting means; each castle's or town's page has its garrison plan and numbers in full.\n" : "")
                               + (Ways.Proven ? "Travel hours follow the way the game itself would plan for the march, round mountains and water," : "Travel hours are by road where the game knows the way (else as the crow flies),")
                               + " at the lord's own pace by the game's rules (its speed / 1.2 map units an hour on open ground, night counted); forest, fords and bridges on the way slow it further.\n";
             // the human player (0.17.3): who he is, how his battles are fought, every battle of his the realm knows of, and what it saw him do

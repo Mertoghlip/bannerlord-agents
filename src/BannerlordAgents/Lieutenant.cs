@@ -712,6 +712,12 @@ namespace BannerlordAgents
                     lines.Add("- " + (h != null ? Names.Hero(h) : lord) + ": " + PartyAiWords(o));
                     continue;
                 }
+                // the realm's garrisons and the ruler's clan's buildings (0.32.0): orders that name a holding
+                if (Garrisons.GarrisonOrders.IsVerb(what))
+                {
+                    lines.Add("- " + Garrisons.GarrisonOrders.Words(o));
+                    continue;
+                }
                 // the ruler's own army (0.13.9)
                 if (string.Equals(what, "my_army", StringComparison.OrdinalIgnoreCase))
                 {

@@ -195,6 +195,8 @@ namespace BannerlordAgents
         public List<string> Chances;
         /// <summary>A council's report: the news the wake rule held back, which it reads instead of being woken for it (0.15).</summary>
         public string Held;
+        /// <summary>The lieutenant's report only (0.32.0, Garrisons): YOUR GARRISONS, a line a castle or town of the realm with its garrison plan.</summary>
+        public string GarrisonLines;
     }
 
     /// <summary>Builds views and reports on the worker, from a snapshot. No game objects here.</summary>
@@ -699,6 +701,7 @@ namespace BannerlordAgents
             if (v.Holdings.Any(h => h.WallLevel > 0)) sb.AppendLine(WallsNote);
             if (v.Holdings.Any(h => h.Food >= 0)) sb.AppendLine(FoodNote);
             foreach (ViewHolding h in v.Holdings) sb.AppendLine(HoldingLine(h));
+            if (!string.IsNullOrEmpty(x?.GarrisonLines)) sb.AppendLine().AppendLine("YOUR GARRISONS").AppendLine(x.GarrisonLines);
 
             HumanPlayerSection(sb, v);
             if (v.EnemyRealms.Count > 0)

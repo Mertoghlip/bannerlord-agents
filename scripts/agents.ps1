@@ -36,6 +36,12 @@ $fixedSet = @{ warroom = Join-Path $repo 'src\BannerlordAgents.WarRoom\bin\Relea
 $frozenSet = @{ warroom = Join-Path $frozenDir 'warroom\WarRoom.exe'
                 dashboard = Join-Path $frozenDir 'dashboard\Dashboard.exe'
                 runs = Join-Path $frozenDir 'runs\Runs.exe' }
+# Dec 18: the post-submission series' own copy of this repository (module 0.31.4, war room 0.27.1; scripts\series.ps1 runs the series from it). Its
+# programs are never started here, but stop stops them too and start stops them first, so the two copies' war rooms never answer side by side.
+$seriesDir = 'C:\BannerlordArchive\agents-tooling\series-0.31.4'
+$seriesSet = @{ warroom = Join-Path $seriesDir 'src\BannerlordAgents.WarRoom\bin\Release\net8.0-windows\WarRoom.exe'
+                dashboard = Join-Path $seriesDir 'src\BannerlordAgents.Dashboard\bin\Release\net8.0-windows\Dashboard.exe'
+                runs = Join-Path $seriesDir 'src\BannerlordAgents.Runs\bin\Release\net8.0\Runs.exe' }
 $tooling = 'fixed'
 $toolingFile = Join-Path $env:LOCALAPPDATA 'BannerlordAgents\tooling.txt'
 if (Test-Path $toolingFile) { foreach ($l in [System.IO.File]::ReadAllLines($toolingFile, $utf8)) { if ($l -match '^\s*tooling\s*=\s*(frozen|fixed)\b') { $tooling = $Matches[1] } } }
@@ -104,7 +110,25 @@ function Show-Status {
     Write-Host ("{0,-29} {1}" -f '', $lastArchive)
 }
 
+# the series copy's war rooms, dashboard and archive keeper (Dec 18)
+function Get-Series {
+    Get-CimInstance Win32_Process | Where-Object {
+        ($_.Name -eq 'WarRoom.exe' -and $_.ExecutablePath -eq $seriesSet.warroom) -or
+        ($_.Name -eq 'Dashboard.exe' -and $_.ExecutablePath -eq $seriesSet.dashboard) -or
+        ($_.Name -eq 'Runs.exe' -and $_.ExecutablePath -eq $seriesSet.runs -and $_.CommandLine -match 'archive\s+--follow')
+    }
+}
+
+function Stop-Series {
+    $theirs = @(Get-Series)
+    if ($theirs.Count -eq 0) { return }
+    foreach ($p in $theirs) { try { Stop-Process -Id $p.ProcessId -Force -Confirm:$false -ErrorAction Stop } catch { } }
+    Start-Sleep -Milliseconds 800
+    Write-Host "Stopped $($theirs.Count) process(es) of the series copy." -ForegroundColor Green
+}
+
 function Stop-All {
+    Stop-Series
     $ours = @(Get-Ours)
     foreach ($p in $ours) { try { Stop-Process -Id $p.ProcessId -Force -Confirm:$false -ErrorAction Stop } catch { } }
     Start-Sleep -Milliseconds 800
@@ -112,6 +136,7 @@ function Stop-All {
 }
 
 function Start-All {
+    Stop-Series
     foreach ($exe in @($warroom) + $(if (-not $NoDashboard) { @($dashboard) } else { @() })) {
         if (-not (Test-Path $exe)) { Write-Host "Build first: $exe is missing (dotnet build -c Release)." -ForegroundColor Red; exit 1 }
     }

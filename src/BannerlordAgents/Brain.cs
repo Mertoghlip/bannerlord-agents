@@ -556,7 +556,7 @@ namespace BannerlordAgents
                 View view = null;
                 string text = null;
                 Timed(ms, "view", () => view = Views.Build(v, v.Watched, v.WatchedSees, v.HostileToWatched, m));
-                Timed(ms, "report", () => text = Views.Report(view, null, new ReportExtras { InForce = Tools.Runner.InForce(w), Lookups = true, Ruler = Views.RulerLine(v) }));
+                Timed(ms, "report", () => text = Views.Report(view, null, new ReportExtras { InForce = Tools.Runner.InForce(w), Lookups = true, Ruler = Views.RulerLine(v), GarrisonLines = BannerlordAgents.Garrisons.GarrisonFacts.SectionFor(v.Watched) }));
                 Timed(ms, "fog check", () => Audit.CheckReport(view, text, v.WatchedSees, v.InspectedByWatched, "hourly report", Known(v, v.Watched, v.WatchedSees, m, w)));
                 if (!(HourOf(LtReportHours, realm) > v.Hours + 1e-6))
                 {
@@ -603,7 +603,7 @@ namespace BannerlordAgents
                 Memory m = Get(v.Watched);
                 View view = Views.Build(v, v.Watched, v.WatchedSees, v.HostileToWatched, m);
                 Tools.World w = Tools.Runner.WorldFor(v);
-                string report = Views.Report(view, null, new ReportExtras { InForce = Tools.Runner.InForce(w), Lookups = true, Ruler = Views.RulerLine(v) });
+                string report = Views.Report(view, null, new ReportExtras { InForce = Tools.Runner.InForce(w), Lookups = true, Ruler = Views.RulerLine(v), GarrisonLines = BannerlordAgents.Garrisons.GarrisonFacts.SectionFor(v.Watched) });
                 Audit.CheckReport(view, report, v.WatchedSees, v.InspectedByWatched, "report written on the spot", Known(v, v.Watched, v.WatchedSees, m, w));
                 ag.Channel.OnHour(v.Hours, report);
                 ag.Channel.WriteLookups(Facts.Lookups(w, m.LastSeen, m.Trails, new HashSet<string>(StringComparer.OrdinalIgnoreCase), true));
@@ -679,7 +679,7 @@ namespace BannerlordAgents
             {
                 Tools.World w = Tools.Runner.WorldFor(v);
                 string report = null;
-                Timed(ms, "report", () => report = Views.Report(view, null, new ReportExtras { InForce = Tools.Runner.InForce(w), Lookups = true, Ruler = Views.RulerLine(v) }));
+                Timed(ms, "report", () => report = Views.Report(view, null, new ReportExtras { InForce = Tools.Runner.InForce(w), Lookups = true, Ruler = Views.RulerLine(v), GarrisonLines = BannerlordAgents.Garrisons.GarrisonFacts.SectionFor(v.Watched) }));
                 Timed(ms, "fog check", () => Audit.CheckReport(view, report, v.WatchedSees, v.InspectedByWatched, "hourly report", Known(v, v.Watched, v.WatchedSees, m, w)));
                 // 0.29.4: never over a newer report (the one written before my words, from a newer hour)
                 if (!(HourOf(LtReportHours, realm) > v.Hours + 1e-6))

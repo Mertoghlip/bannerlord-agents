@@ -581,6 +581,12 @@ namespace BannerlordAgents.WarRoom
             string army = LieutenantRoom.ExtractAnswer("{\"say\":\"Your army forms.\",\"carry_out\":true,\"orders\":[{\"do\":\"my_army\",\"lords\":[\"lord_a\",\"lord_b\"]}]}", out JsonObject armyOk);
             string noLord = LieutenantRoom.ExtractAnswer("{\"say\":\"ok\",\"orders\":[{\"do\":\"defend\",\"at\":\"town_gt\"}]}", out JsonObject noLordAnswer);
             Check(army == null && armyOk != null && noLord != null && noLordAnswer == null, "the ruler's own army (my_army) needs no lord, and every other order still does (" + army + ")");
+            // war room 0.28.0: the garrison and building orders name a holding, not a lord; a template or the defaults name neither
+            string plan = LieutenantRoom.ExtractAnswer("{\"say\":\"Set.\",\"carry_out\":true,\"orders\":[{\"do\":\"garrison_plan\",\"at\":\"town_gt\",\"set\":{\"food_surplus\":5}},"
+                                                       + "{\"do\":\"garrison_template\",\"name\":\"front\",\"set\":{\"recruit\":true}},{\"do\":\"garrison_defaults\",\"vassals\":\"front\"},{\"do\":\"projects\",\"at\":\"town_gt\",\"daily\":\"irrigation\"}]}", out JsonObject planOk);
+            string planNowhere = LieutenantRoom.ExtractAnswer("{\"say\":\"ok\",\"orders\":[{\"do\":\"garrison_party\",\"party\":\"guards\",\"men\":50}]}", out JsonObject planNowhereAnswer);
+            Check(plan == null && planOk != null && planNowhere != null && planNowhereAnswer == null,
+                  "the garrison and building orders need no lord; a holding's order needs its holding (\"at\"), a template or the defaults do not (" + plan + "; " + planNowhere + ")");
             LieutenantRoom.WriteAnswer(channel, 7, ok, 6);
             var written = (JsonObject)JsonNode.Parse(File.ReadAllText(Path.Combine(channel, "orders", "chat-7.json")));
             Check((int)written["pending_chat"] == 6 && (int)written["chat"] == 7 && (bool)written["carry_out"] && LieutenantRoom.LastAnsweredOnDisk(channel) == 7,

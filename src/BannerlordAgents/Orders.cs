@@ -288,6 +288,14 @@ namespace BannerlordAgents
         {
             // the ruler's own army, formed or added to by the lieutenant (0.13.9): the order needs no lord of its own
             if (string.Equals((a.Do ?? "").Trim(), "my_army", StringComparison.OrdinalIgnoreCase)) return RulersArmy(a, realm, source, forceLive, ref status);
+            // the realm's garrisons and the ruler's clan's buildings (0.32.0, Garrisons): orders that name a holding, the ruler's lieutenant's only
+            if (Garrisons.GarrisonOrders.IsVerb(a.Do))
+            {
+                if (!forceLive && !(source == "agent" && Lieutenant.IsRealm(realm.StringId))) return (a.Do ?? "").Trim() + " is only for the ruler's lieutenant";
+                bool gShadow = !forceLive && ModeOf(realm) == "shadow";
+                bool gLive = forceLive || ModeOf(realm) == "live";
+                return Garrisons.GarrisonOrders.Issue(a, realm, gShadow, gLive, ref status);
+            }
             if (string.IsNullOrWhiteSpace(a.Lord)) return "the order names no lord";
             // gold from one lord's purse to another's (0.18.3): the giver need not lead a party (a clan's leader in a holding still has his purse)
             if (string.Equals((a.Do ?? "").Trim(), "gift", StringComparison.OrdinalIgnoreCase)) return GiftOrder(a, realm, source, forceLive, ref status);

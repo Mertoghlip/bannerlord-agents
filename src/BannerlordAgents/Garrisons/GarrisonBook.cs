@@ -1,0 +1,262 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Newtonsoft.Json.Linq;
+
+namespace BannerlordAgents.Garrisons
+{
+    /// <summary>A holding's own plan: the template it takes (null: its kind's default; "none": no template) and its own settings laid over it.</summary>
+    internal sealed class HoldingPlan
+    {
+        public string Use;
+        /// <summary>Off: no plan at all here, the defaults included (the holding is left to the game and the garrison mod as they are).</summary>
+        public bool Off;
+        public GarrisonPlan Own = new GarrisonPlan();
+    }
+
+    /// <summary>
+    /// The realm's garrison plans (module 0.32.0, docs/GARRISONS.md): named templates, the template every vassal's holding takes and the one every holding of
+    /// the ruler's own clan takes (both optional), and each holding's own plan. Kept by the lieutenant's orders, written down at each save beside it (never in
+    /// it) and taken back at a load of that save, as the orders in force are (GarrisonKeeper). Game-free; the game's thread alone changes it.
+    /// </summary>
+    internal sealed class GarrisonBook
+    {
+        public readonly Dictionary<string, GarrisonPlan> Templates = new Dictionary<string, GarrisonPlan>(StringComparer.OrdinalIgnoreCase);
+        /// <summary>The template every holding of a vassal clan takes unless it has its own (null: none).</summary>
+        public string ForVassals;
+        /// <summary>The template every holding of the ruler's own clan takes unless it has its own (null: none).</summary>
+        public string ForClan;
+        public readonly Dictionary<string, HoldingPlan> Holdings = new Dictionary<string, HoldingPlan>(StringComparer.OrdinalIgnoreCase);
+
+        public bool Empty => Templates.Count == 0 && ForVassals == null && ForClan == null && Holdings.Count == 0;
+
+        /// <summary>
+        /// The plan in force at a holding: its template (its own "use", else its kind's default) with its own settings over it. Null: no plan applies (none
+        /// was set, or the holding's plan is off). source says where it came from, in words.
+        /// </summary>
+        public GarrisonPlan Effective(string holding, bool ownClan, out string source)
+        {
+            source = null;
+            Holdings.TryGetValue(holding ?? "", out HoldingPlan h);
+            if (h != null && h.Off) { source = "switched off here"; return null; }
+            string use = h?.Use;
+            bool none = string.Equals(use, "none", StringComparison.OrdinalIgnoreCase);
+            if (use == null) use = ownClan ? ForClan : ForVassals;
+            GarrisonPlan basePlan = null;
+            if (!none && use != null && Templates.TryGetValue(use, out GarrisonPlan t)) basePlan = t;
+            if (basePlan == null && (h == null || h.Own.Count == 0)) return null;
+            GarrisonPlan p = (basePlan ?? new GarrisonPlan()).Over(h?.Own);
+            var from = new List<string>();
+            if (basePlan != null) from.Add("template '" + use + "'" + (h?.Use == null ? " (the default for " + (ownClan ? "your clan's" : "vassals'") + " holdings)" : ""));
+            if (h != null && h.Own.Count > 0) from.Add("its own settings (" + h.Own.Count + ")");
+            source = string.Join(" with ", from);
+            return p;
+        }
+
+        /// <summary>Where each setting of the plan in force comes from: "template" or "own" (for the look-up page).</summary>
+        public string SourceOf(string holding, bool ownClan, string field)
+        {
+            if (Holdings.TryGetValue(holding ?? "", out HoldingPlan h) && h.Own.Has(field)) return "own";
+            return "template";
+        }
+
+        /// <summary>The holdings whose plan names the template (or that take it as a default, among the ids given).</summary>
+        public List<string> TakersOf(string template, IEnumerable<KeyValuePair<string, bool>> holdingsAndOwnClan)
+        {
+            var list = new List<string>();
+            foreach (KeyValuePair<string, bool> kv in holdingsAndOwnClan)
+            {
+                Holdings.TryGetValue(kv.Key, out HoldingPlan h);
+                if (h != null && h.Off) continue;
+                string use = h?.Use ?? (kv.Value ? ForClan : ForVassals);
+                if (string.Equals(use, template, StringComparison.OrdinalIgnoreCase)) list.Add(kv.Key);
+            }
+            return list;
+        }
+
+        public GarrisonBook Clone() => FromJson(ToJson());
+
+        public JObject ToJson()
+        {
+            var t = new JObject();
+            foreach (KeyValuePair<string, GarrisonPlan> kv in Templates.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase)) t[kv.Key] = kv.Value.ToJson();
+            var h = new JObject();
+            foreach (KeyValuePair<string, HoldingPlan> kv in Holdings.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase))
+            {
+                var o = new JObject();
+                if (kv.Value.Use != null) o["use"] = kv.Value.Use;
+                if (kv.Value.Off) o["off"] = true;
+                o["set"] = kv.Value.Own.ToJson();
+                h[kv.Key] = o;
+            }
+            var j = new JObject { ["templates"] = t, ["holdings"] = h };
+            if (ForVassals != null) j["vassals"] = ForVassals;
+            if (ForClan != null) j["clan"] = ForClan;
+            return j;
+        }
+
+        public static GarrisonBook FromJson(JObject o)
+        {
+            var b = new GarrisonBook();
+            if (o == null) return b;
+            if (o["templates"] is JObject t) foreach (JProperty p in t.Properties()) b.Templates[p.Name] = GarrisonPlan.FromJson(p.Value as JObject);
+            if (o["holdings"] is JObject h)
+                foreach (JProperty p in h.Properties())
+                {
+                    if (!(p.Value is JObject ho)) continue;
+                    b.Holdings[p.Name] = new HoldingPlan { Use = (string)ho["use"], Off = (bool?)ho["off"] ?? false, Own = GarrisonPlan.FromJson(ho["set"] as JObject) };
+                }
+            b.ForVassals = (string)o["vassals"];
+            b.ForClan = (string)o["clan"];
+            return b;
+        }
+    }
+
+    /// <summary>One kind of troop in a garrison, as the keeper and the lords' draw rule pick from it (game-free).</summary>
+    internal sealed class TroopCount
+    {
+        public string Id;
+        public int Tier, Number, Healthy;
+        public bool OnList, Mounted, Ranged;
+    }
+
+    /// <summary>A holding's numbers for its size target, read from the game's own models (GarrisonKeeper).</summary>
+    internal sealed class HoldingNumbers
+    {
+        /// <summary>Food a day the holding has before its garrison eats (made, bought in its market if counted, less what its people and buildings eat).</summary>
+        public double FoodBefore;
+        /// <summary>Men of a garrison who eat one food a day (the game's model: 20).</summary>
+        public double MenPerFood = 20;
+        /// <summary>Gold a day the holding and its villages bring their clan, and the garrison mod's recruiting and training costs a day.</summary>
+        public double Income, OtherCosts;
+        /// <summary>The garrison's wages a day for each man (its wages over its men); 0 when it holds nobody.</summary>
+        public double WagePerMan;
+        public int Garrison;
+        public bool Besieged;
+    }
+
+    /// <summary>The size target and troop picking (module 0.32.0): game-free, so the smoke test checks them.</summary>
+    internal static class GarrisonMath
+    {
+        /// <summary>The largest garrison that leaves the holding this much food a day.</summary>
+        public static int FoodCap(double foodBefore, double surplus, double menPerFood)
+            => (int)Math.Floor(Math.Max(0, (foodBefore - surplus) * Math.Max(1, menPerFood)));
+
+        /// <summary>The largest garrison whose wages leave the holding this much gold a day (null: its wage a man is not known).</summary>
+        public static int? MoneyCap(double income, double otherCosts, double floor, double wagePerMan)
+            => wagePerMan > 0 ? (int?)(int)Math.Floor(Math.Max(0, (income - otherCosts - floor) / wagePerMan)) : null;
+
+        /// <summary>The garrison's size target by the plan, and how it was found (null: the plan sets none).</summary>
+        public static int? Target(GarrisonPlan p, HoldingNumbers n, out string why)
+        {
+            why = null;
+            if (p == null) return null;
+            int? target = null;
+            var reasons = new List<string>();
+            double? size = p.Number("size"), surplus = p.Number("food_surplus"), floor = p.Number("money_floor");
+            if (size.HasValue)
+            {
+                target = (int)Math.Round(size.Value);
+                reasons.Add("size " + target);
+            }
+            else
+            {
+                if (surplus.HasValue && n != null)
+                {
+                    int food = FoodCap(n.FoodBefore, surplus.Value, n.MenPerFood);
+                    target = food;
+                    reasons.Add("food " + (surplus.Value >= 0 ? "+" : "") + PlanFields.Plain(surplus.Value) + " a day allows " + food);
+                }
+                if (floor.HasValue && n != null)
+                {
+                    int? money = MoneyCap(n.Income, n.OtherCosts, floor.Value, n.WagePerMan);
+                    if (money.HasValue)
+                    {
+                        reasons.Add("money " + (floor.Value >= 0 ? "+" : "") + PlanFields.Plain(floor.Value) + " a day allows " + money.Value);
+                        target = target.HasValue ? Math.Min(target.Value, money.Value) : money;
+                    }
+                    else reasons.Add("money: the garrison is empty, so its wage a man is not known yet");
+                }
+            }
+            double? min = p.Number("min_size"), max = p.Number("max_size");
+            if (target.HasValue || min.HasValue)
+            {
+                int t = target ?? (int)Math.Round(min.Value);
+                if (max.HasValue && t > max.Value) { t = (int)Math.Round(max.Value); reasons.Add("at most " + t); }
+                if (min.HasValue && t < min.Value) { t = (int)Math.Round(min.Value); reasons.Add("at least " + t); }
+                target = t;
+            }
+            else if (max.HasValue) { target = (int)Math.Round(max.Value); reasons.Add("at most " + target); }
+            why = reasons.Count > 0 ? string.Join("; ", reasons) : null;
+            return target;
+        }
+
+        /// <summary>
+        /// Up to count healthy men out of the troops, by the rule: mix (in proportion to what is there), best (highest tier first), worst (lowest first),
+        /// list (those on the troop list first, then mix), off_list (those not on it first, then mix), infantry / ranged / cavalry (that kind first, then mix).
+        /// Deterministic. Returns (troop id, men) pairs.
+        /// </summary>
+        public static List<KeyValuePair<string, int>> Pick(IList<TroopCount> troops, int count, string rule)
+        {
+            var taken = new Dictionary<string, int>(StringComparer.Ordinal);
+            var left = troops.Where(t => t != null && t.Healthy > 0).ToDictionary(t => t.Id, t => t.Healthy, StringComparer.Ordinal);
+            int want = Math.Max(0, Math.Min(count, left.Values.Sum()));
+            void Take(string id, int n)
+            {
+                if (n <= 0) return;
+                n = Math.Min(n, left[id]);
+                left[id] -= n;
+                taken[id] = (taken.TryGetValue(id, out int had) ? had : 0) + n;
+                want -= n;
+            }
+            void InOrder(IEnumerable<TroopCount> order) { foreach (TroopCount t in order) { if (want <= 0) return; Take(t.Id, Math.Min(want, left[t.Id])); } }
+            void Mix(IEnumerable<TroopCount> pool)
+            {
+                List<TroopCount> list = pool.Where(t => left[t.Id] > 0).ToList();
+                int total = list.Sum(t => left[t.Id]);
+                if (total <= 0 || want <= 0) return;
+                int n = Math.Min(want, total);
+                // largest remainder: each kind's share of n, the remainders by size
+                var shares = list.Select(t => new { t, exact = (double)n * left[t.Id] / total }).ToList();
+                var whole = shares.ToDictionary(s => s.t.Id, s => (int)Math.Floor(s.exact), StringComparer.Ordinal);
+                int rest = n - whole.Values.Sum();
+                foreach (var s in shares.OrderByDescending(s => s.exact - Math.Floor(s.exact)).ThenByDescending(s => s.t.Tier).ThenBy(s => s.t.Id, StringComparer.Ordinal))
+                {
+                    if (rest <= 0) break;
+                    whole[s.t.Id]++;
+                    rest--;
+                }
+                foreach (var s in shares) Take(s.t.Id, whole[s.t.Id]);
+            }
+            List<TroopCount> live = troops.Where(t => t != null && t.Healthy > 0).ToList();
+            switch ((rule ?? "mix").Trim().ToLowerInvariant())
+            {
+                case "best": InOrder(live.OrderByDescending(t => t.Tier).ThenByDescending(t => t.Healthy).ThenBy(t => t.Id, StringComparer.Ordinal)); break;
+                case "worst": InOrder(live.OrderBy(t => t.Tier).ThenByDescending(t => t.Healthy).ThenBy(t => t.Id, StringComparer.Ordinal)); break;
+                case "list": Mix(live.Where(t => t.OnList)); Mix(live); break;
+                case "off_list": Mix(live.Where(t => !t.OnList)); Mix(live); break;
+                case "infantry": Mix(live.Where(t => !t.Mounted && !t.Ranged)); Mix(live); break;
+                case "ranged": Mix(live.Where(t => t.Ranged && !t.Mounted)); Mix(live); break;
+                case "cavalry": Mix(live.Where(t => t.Mounted)); Mix(live); break;
+                default: Mix(live); break;
+            }
+            if (want > 0) Mix(live);
+            return troops.Where(t => t != null && taken.ContainsKey(t.Id)).Select(t => new KeyValuePair<string, int>(t.Id, taken[t.Id])).ToList();
+        }
+
+        /// <summary>
+        /// The lords' draw rule: how many men a lord may take now. room: places left in his party; garrison: men in it, wounded counted; healthy: its men fit to
+        /// march; floor and most from the plan (most 0: no limit); takenToday: what he took here already this day.
+        /// </summary>
+        public static int DrawCount(int room, int garrison, int healthy, double floor, double most, int takenToday)
+        {
+            int n = Math.Min(room, Math.Min(garrison - (int)Math.Ceiling(Math.Max(0, floor)), healthy));
+            if (most > 0) n = Math.Min(n, (int)Math.Floor(most) - Math.Max(0, takenToday));
+            return Math.Max(0, n);
+        }
+
+        /// <summary>Which of the holdings a garrison sends to first: the one furthest below its size target (short: target less garrison less men on the way).</summary>
+        public static string SendTarget(IEnumerable<KeyValuePair<string, int>> shortBy)
+            => shortBy.Where(kv => kv.Value > 0).OrderByDescending(kv => kv.Value).ThenBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => kv.Key).FirstOrDefault();
+    }
+}

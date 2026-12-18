@@ -335,6 +335,9 @@ namespace BannerlordAgents.WarRoom
         }
 
         /// <summary>The answer object: the last JSON object in the text with "say"; its order lists checked (each order names a lord and an order).</summary>
+        /// <summary>The orders that name a holding, not a lord (war room 0.28.0; the module's GarrisonOrders, 0.32.0): the realm's garrisons and the ruler's clan's buildings.</summary>
+        internal static readonly HashSet<string> HoldingOrders = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "garrison_plan", "garrison_template", "garrison_defaults", "garrison_party", "projects" };
+
         internal static string ExtractAnswer(string text, out JsonObject answer)
         {
             answer = null;
@@ -357,10 +360,14 @@ namespace BannerlordAgents.WarRoom
                 foreach (JsonNode n in a)
                 {
                     i++;
-                    // the ruler's own army (my_army, 0.13.9) names no lord of its own: the ruler leads it
+                    // the ruler's own army (my_army, 0.13.9) names no lord of its own: the ruler leads it; nor do the garrison and building orders (war room 0.28.0),
+                    // which name a holding ("at")
                     JsonObject ord = n as JsonObject;
-                    bool myArmy = ord?["do"] is JsonValue dv && dv.TryGetValue(out string verb) && string.Equals(verb.Trim(), "my_army", StringComparison.OrdinalIgnoreCase);
-                    if (ord == null || ord["do"] == null || (ord["lord"] == null && !myArmy)) { answer = null; return "order " + i + " of \"" + list + "\" needs \"lord\" and \"do\""; }
+                    string verb = ord?["do"] is JsonValue dv && dv.TryGetValue(out string vv) ? vv.Trim() : null;
+                    bool noLord = verb != null && (string.Equals(verb, "my_army", StringComparison.OrdinalIgnoreCase) || HoldingOrders.Contains(verb));
+                    if (ord == null || ord["do"] == null || (ord["lord"] == null && !noLord)) { answer = null; return "order " + i + " of \"" + list + "\" needs \"lord\" and \"do\""; }
+                    if (verb != null && HoldingOrders.Contains(verb) && !string.Equals(verb, "garrison_template", StringComparison.OrdinalIgnoreCase) && !string.Equals(verb, "garrison_defaults", StringComparison.OrdinalIgnoreCase)
+                        && ord["at"] == null && ord["holding"] == null) { answer = null; return "order " + i + " of \"" + list + "\" (" + verb + ") needs \"at\": the holding it is for"; }
                 }
             }
             return null;

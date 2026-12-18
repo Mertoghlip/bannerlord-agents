@@ -87,7 +87,7 @@ namespace BannerlordAgents
 
         /// <summary>The lieutenant's key (ChatHook): Enter on the campaign map opens its window instead of the game's chat box.</summary>
         public static bool ChatInstalled;
-        private static bool _keepHeldTried, _stormTried, _moneyTried, _chatTried, _sallyTried, _recordTried, _diplomacyTried, _siegeFoodTried, _drillTried, _mapSpeedTried;
+        private static bool _keepHeldTried, _stormTried, _moneyTried, _chatTried, _sallyTried, _recordTried, _diplomacyTried, _siegeFoodTried, _drillTried, _mapSpeedTried, _garrisonsTried;
         /// <summary>The siege food rule (0.19.5, SiegeFood): a besieged place's day draws on its lords' food once its own store would run out.</summary>
         public static bool SiegeFoodInstalled;
         /// <summary>The siege drill (0.20.0, SiegeDrill): which siege engines the computer's camps and the defenders against the player build, hold back and roll out.</summary>
@@ -174,6 +174,22 @@ namespace BannerlordAgents
                     Parts["map speed"] = "the map's pace could not attach (" + e.GetType().Name + ": " + e.Message + "), so the game keeps its own pace";
                     Diag.Swallowed("the map speed hook", e);
                 }
+            }
+            // the garrison keeper's hooks (0.32.0, Garrisons): only once a lieutenant is in the agents' settings, apart from the others; they act only while it is live
+            if (!_garrisonsTried && Bridge.Configs.Any(c => c.IsLieutenant))
+            {
+                _garrisonsTried = true;
+                try
+                {
+                    var h = (HarmonyLib.Harmony)(_harmony ?? (_harmony = new HarmonyLib.Harmony(Owner)));
+                    Parts["garrisons"] = Garrisons.GarrisonHooks.Install(h);
+                }
+                catch (Exception e)
+                {
+                    Parts["garrisons"] = "the garrison keeper's hooks could not attach (" + e.GetType().Name + ": " + e.Message + "), so it changes no holding's settings and no lord's draw";
+                    Diag.Swallowed("the garrison keeper's hooks", e);
+                }
+                Log.Line("game hooks: " + Status);
             }
             // the chat box's hooks only once a lieutenant is in the agents' settings, apart from the others
             if (wantChat)
