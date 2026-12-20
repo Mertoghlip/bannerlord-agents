@@ -4000,7 +4000,7 @@ avmesh.bin`):
   - The lieutenant's `warroom-system.md` from the new template; the old one, the 0.32.0 template, kept as `warroom-system.md.bak-20261218-2245-before-0.32.1`. Its conversation is told YOUR INSTRUCTIONS CHANGED with its next message.
   - War room unchanged (0.28.0). The series' copy (module 0.31.4) untouched.
 
-### 23:10 (Dec 20, Turkey time) · Module 0.33.0 / war room 0.28.1: guards attack bandit hideouts (installed 23:09)
+### 23:10 (Dec 20, Turkey time) · Module 0.33.0 / war room 0.28.1: guards attack bandit hideouts (installed 23:09; commit 2479b4b)
 - **Why:** lords guarding a holding should clear the bandit hideouts round it, so fewer raiders roam there. My choices: every guard order in every realm; only sure wins near the guard's loop, only hideouts its own lords have seen, never while an enemy lord is near; and the garrison plan's guard parties too.
 - **What the realm knows** (module): the hourly copy takes every hideout and the bands inside (`Capture.Hideouts`, `HideoutRow`); a realm sees one when its gate is within an eye's sight (`Vision`); `Brain.NoteHideouts` remembers those seen with bands inside (72 hours; seen empty, dropped as clear); the fog check knows their ids.
 - **The guard order:** `World.KnownHideouts` makes a known hideout a party of kind `hideout` that never moves; `weakest_hideout_within(hours)` (new in the tool language, in both instruction templates and the lieutenant's); a fight with it weighed as a band's (`Runner.WeighNow`, `side_strength`, `InFight`). `defend` gets a round rule after the bands' (no enemy lord in view within twice its reach of the holding, none marching on it, not besieged), and its `about` and `calls_back` say so.
