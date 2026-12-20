@@ -60,6 +60,11 @@ namespace BannerlordAgents
             /// every battle of its with more than 500 of its men lost, oldest first, in plain words; poke.json carries them as since_last and they are cleared then.
             /// </summary>
             public readonly List<string> SinceLast = new List<string>();
+            /// <summary>
+            /// The bandit hideouts the realm has seen with bands inside (module 0.33.0), as it last saw them: the hour, and what it held then. One seen empty is
+            /// dropped (it is clear); one not seen for ForgetHours is forgotten. The tools strike only hideouts here (World.KnownHideouts).
+            /// </summary>
+            public readonly Dictionary<string, KeyValuePair<double, HideoutRow>> Hideouts = new Dictionary<string, KeyValuePair<double, HideoutRow>>(StringComparer.Ordinal);
         }
 
         /// <summary>
@@ -76,6 +81,23 @@ namespace BannerlordAgents
 
         private const double OutOfSightHours = 12;
         private const double ForgetHours = 72;
+
+        /// <summary>
+        /// The bandit hideouts the realm sees this hour into its memory (module 0.33.0): one with bands inside as it is now, one seen empty dropped as clear; any
+        /// not seen for ForgetHours forgotten. Worker thread, in the hourly look.
+        /// </summary>
+        internal static void NoteHideouts(Memory m, Snapshot s)
+        {
+            if (m == null || s == null) return;
+            if (s.WatchedHideouts != null)
+                foreach (KeyValuePair<string, string> kv in s.WatchedHideouts)
+                {
+                    if (!s.HideoutById.TryGetValue(kv.Key, out HideoutRow h)) continue;
+                    if (h.Bands > 0) m.Hideouts[h.Id] = new KeyValuePair<double, HideoutRow>(s.Hours, h);
+                    else m.Hideouts.Remove(h.Id);
+                }
+            foreach (string id in m.Hideouts.Where(x => s.Hours - x.Value.Key > ForgetHours).Select(x => x.Key).ToList()) m.Hideouts.Remove(id);
+        }
         /// <summary>How long a party dropped from the memory still counts as known to the fog check (Memory.Forgotten): longer than any book takes to build.</summary>
         private const double ForgottenKeepHours = 3;
         private const int SmallestLordParty = 50;
@@ -254,6 +276,9 @@ namespace BannerlordAgents
                 yield return kv.Key;
                 if (kv.Value.Value != null) yield return kv.Value.Value;
             }
+            // module 0.33.0: the bandit hideouts it has seen (a guard's strike on one names it), and those it sees now
+            foreach (string id in m.Hideouts.Keys) yield return id;
+            if (s.WatchedHideouts != null) foreach (string id in s.WatchedHideouts.Keys) yield return id;
             if (s.Unled != null)
                 foreach (UnledRow u in s.Unled)
                 {
@@ -1135,6 +1160,7 @@ namespace BannerlordAgents
                 m.LastSeen.Remove(id);
             }
             foreach (string id in m.Forgotten.Where(x => s.Hours - x.Value.Key > ForgottenKeepHours).Select(x => x.Key).ToList()) m.Forgotten.Remove(id);
+            NoteHideouts(m, s);
             if (!isPlayer) Trails(m, s, sees, hostile, own);
             if (!isPlayer)
             {
@@ -1657,7 +1683,7 @@ namespace BannerlordAgents
             Dictionary<string, Sighting> sees = mine?.WatchedSees ?? PlayerSees(s);
             Snapshot from = mine ?? s;
             View v = Views.Build(from, s.PlayerFaction, sees, mine != null ? mine.HostileToWatched : s.HostileToPlayer, Get(s.PlayerFaction));
-            Tools.World w = mine != null ? Tools.Runner.WorldFor(mine) : new Tools.World(s, s.PlayerFaction, sees, Get(s.PlayerFaction).LastSeen);
+            Tools.World w = mine != null ? Tools.Runner.WorldFor(mine) : new Tools.World(s, s.PlayerFaction, sees, Get(s.PlayerFaction).LastSeen).KnownHideouts(Get(s.PlayerFaction).Hideouts);
             string report = Views.Report(v, null, new ReportExtras { InForce = Tools.Runner.InForce(w) });
             hash = RecordFiles.Hash(report);
             if (RecordedReports.Add(key) && !RecordFiles.WriteGz(Path.Combine(Dir, "record", "reports", key + ".txt.gz"), report))

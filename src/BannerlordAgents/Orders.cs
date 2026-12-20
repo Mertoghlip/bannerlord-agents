@@ -942,6 +942,8 @@ namespace BannerlordAgents
             o.Step = m.Step;
             o.Place = m.Place != null ? Settlement.Find(m.Place) : null;
             o.Target = m.Party != null ? FindPartyById(m.Party) : null;
+            // module 0.33.0: a strike on a bandit hideout (the tools know a hideout as a party that never moves); the hideout is its place (HideoutStrike)
+            if (o.Target == null && m.Party != null && o.Verb == "engage" && Settlement.Find(m.Party) is Settlement hs && hs.IsHideout) o.Place = hs;
             o.X = m.X;
             o.Y = m.Y;
             o.Radius = m.R;
@@ -1043,7 +1045,9 @@ namespace BannerlordAgents
             Kingdom realm = o.Realm;
             switch (o.Verb)
             {
-                case "engage": return o.Target != null && o.Target.IsActive && realm != null && FactionManager.IsAtWarAgainstFaction(o.Target.MapFaction, realm);
+                case "engage":
+                    if (HideoutStrike.IsTarget(o)) return HideoutStrike.HasBands(o.Place);
+                    return o.Target != null && o.Target.IsActive && realm != null && FactionManager.IsAtWarAgainstFaction(o.Target.MapFaction, realm);
                 case "follow":
                 case "join": return o.Target != null && o.Target.IsActive && o.Target != o.Party;
                 case "shadow": return o.Target != null && o.Target.IsActive;
@@ -2112,7 +2116,7 @@ namespace BannerlordAgents
             {
                 // module 0.31.4: never steer a lord at a party that is gone (destroyed, or no realm left): the game reads its realm every frame
                 // while he chases it (DefaultPartySpeedCalculatingModel.CalculateFinalSpeed, the Tracker perk) and stops on a null one
-                if ((o.Verb == "engage" || o.Verb == "follow" || o.Verb == "join") && (o.Target == null || !o.Target.IsActive || o.Target.MapFaction == null))
+                if ((o.Verb == "engage" || o.Verb == "follow" || o.Verb == "join") && !HideoutStrike.IsTarget(o) && (o.Target == null || !o.Target.IsActive || o.Target.MapFaction == null))
                 {
                     p.SetMoveModeHold();
                     p.Ai.SetDoNotMakeNewDecisions(true);
@@ -2159,7 +2163,10 @@ namespace BannerlordAgents
                         else SetPartyAiAction.GetActionForPatrollingAroundSettlement(p, o.Place, nav, false, false);
                         break;
                     case "defend": SetPartyAiAction.GetActionForDefendingSettlement(p, o.Place, nav, false, false); break;
-                    case "engage": SetPartyAiAction.GetActionForEngagingParty(p, o.Target, nav, false); break;
+                    case "engage":
+                        if (HideoutStrike.IsTarget(o)) HideoutStrike.Apply(p, o.Place, nav, o.Id);
+                        else SetPartyAiAction.GetActionForEngagingParty(p, o.Target, nav, false);
+                        break;
                     case "follow": SetPartyAiAction.GetActionForEscortingParty(p, o.Target, nav, false, false); break;
                     case "join": SetPartyAiAction.GetActionForEscortingParty(p, o.Target?.Army?.LeaderParty ?? o.Target, nav, false, false); break;
                     case "besiege": SetPartyAiAction.GetActionForBesiegingSettlement(p, o.Place, nav, false); break;
@@ -2213,7 +2220,7 @@ namespace BannerlordAgents
                 case "leave": return p.CurrentSettlement == null;
                 case "patrol": return o.Radius > 0f ? b == AiBehavior.GoToPoint || b == AiBehavior.Hold : b == AiBehavior.PatrolAroundPoint && p.TargetSettlement == o.Place;
                 case "defend": return (b == AiBehavior.DefendSettlement && p.TargetSettlement == o.Place) || At(p, o.Place);
-                case "engage": return b == AiBehavior.EngageParty && p.TargetParty == o.Target;
+                case "engage": return HideoutStrike.IsTarget(o) ? HideoutStrike.OnCourse(p, o.Place) : b == AiBehavior.EngageParty && p.TargetParty == o.Target;
                 case "follow": return b == AiBehavior.EscortParty && p.TargetParty == o.Target;
                 case "join": return b == AiBehavior.EscortParty && (p.TargetParty == o.Target || p.TargetParty == o.Target?.Army?.LeaderParty);
                 case "besiege": return p.BesiegedSettlement == o.Place || (b == AiBehavior.BesiegeSettlement && p.TargetSettlement == o.Place);
@@ -2582,7 +2589,7 @@ namespace BannerlordAgents
                 case "leave": return lord + " leaves the holding";
                 case "patrol": return lord + " patrols around " + Names.Settlement(o.Place);
                 case "defend": return lord + " defends " + Names.Settlement(o.Place);
-                case "engage": return lord + " attacks " + Names.Party(o.Target);
+                case "engage": return lord + " attacks " + (HideoutStrike.IsTarget(o) ? "the bandit hideout " + Names.Settlement(o.Place) : Names.Party(o.Target));
                 case "follow": return lord + " follows " + Names.Party(o.Target);
                 case "besiege": return lord + " besieges " + Names.Settlement(o.Place);
                 case "raid": return lord + " raids " + Names.Settlement(o.Place);

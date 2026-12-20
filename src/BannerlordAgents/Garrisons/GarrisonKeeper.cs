@@ -184,6 +184,7 @@ namespace BannerlordAgents.Garrisons
         public static void Hourly()
         {
             CheckActive();
+            if (_realm != null) GuardHideouts.Hourly();
             if (++_hours % FactsEveryHours == 0) GarrisonFacts.Publish();
         }
 
@@ -626,6 +627,7 @@ namespace BannerlordAgents.Garrisons
             DismissedToday.Clear();
             PlansById.Clear();
             VassalObjects.Clear();
+            GuardHideouts.Reset();
             VassalMadeFrom.Clear();
             _realm = null;
             _day = -1;

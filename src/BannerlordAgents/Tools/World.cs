@@ -50,11 +50,48 @@ namespace BannerlordAgents.Tools
         /// <summary>The hostile lords and armies in view (not those shut inside a besieged castle or town), as the rules count them.</summary>
         public IReadOnlyList<PartyRow> Enemies => _enemies;
 
-        public PartyRow Party(string id) => id != null && S.PartyById.TryGetValue(id, out PartyRow r) ? r : null;
+        // ---------- bandit hideouts (module 0.33.0) ----------
+
+        /// <summary>
+        /// The bandit hideouts the realm knows to hold bands (Brain's memory: seen with bands inside within ForgetHours, and not seen empty since), each as a party
+        /// of kind "hideout" that never moves: at its gate, the bands inside it as its men and strength (as seen now when in sight, else as last seen). A guard's
+        /// strike on one marches to the gate and attacks it there (the game's own hideout battle, every band inside on its side).
+        /// </summary>
+        private readonly Dictionary<string, PartyRow> _hideouts = new Dictionary<string, PartyRow>(StringComparer.Ordinal);
+
+        /// <summary>Sets the hideouts the realm knows (Runner.WorldFor, from Brain's memory of the realm).</summary>
+        public World KnownHideouts(Dictionary<string, KeyValuePair<double, HideoutRow>> known)
+        {
+            _hideouts.Clear();
+            if (known == null) return this;
+            foreach (KeyValuePair<string, KeyValuePair<double, HideoutRow>> kv in known)
+            {
+                HideoutRow h = kv.Value.Value;
+                if (h == null) continue;
+                if (S.WatchedHideouts != null && S.WatchedHideouts.ContainsKey(h.Id) && S.HideoutById.TryGetValue(h.Id, out HideoutRow now)) h = now;
+                if (h.Bands <= 0) continue;
+                _hideouts[h.Id] = new PartyRow { Id = h.Id, Name = h.Name, Kind = "hideout", Faction = h.Faction, X = h.X, Y = h.Y, Men = h.Men, Strength = h.Strength, ArmyParties = h.Bands };
+            }
+            return this;
+        }
+
+        /// <summary>A bandit hideout the realm knows to hold bands, or null.</summary>
+        public PartyRow Hideout(string id) => id != null && _hideouts.TryGetValue(id, out PartyRow h) ? h : null;
+
+        /// <summary>The bandit hideouts the realm knows to hold bands within r of a place, nearest first.</summary>
+        public List<PartyRow> HideoutsNear(string place, double r)
+        {
+            if (_hideouts.Count == 0 || !Where(place, out float px, out float py)) return new List<PartyRow>();
+            return _hideouts.Values.Where(h => Math.Sqrt((h.X - px) * (h.X - px) + (h.Y - py) * (h.Y - py)) <= r)
+                                   .OrderBy(h => (h.X - px) * (h.X - px) + (h.Y - py) * (h.Y - py)).ToList();
+        }
+
+        public PartyRow Party(string id) => id == null ? null : S.PartyById.TryGetValue(id, out PartyRow r) ? r : _hideouts.TryGetValue(id, out PartyRow h) ? h : null;
         public SettlementRow Holding(string id) => id != null && S.SettlementById.TryGetValue(id, out SettlementRow h) ? h : null;
 
         public bool Own(PartyRow r) => r != null && r.Faction == Realm;
-        public bool Visible(PartyRow r) => r != null && (Own(r) || _sees.ContainsKey(r.Id));
+        /// <summary>In view: its own, or seen this hour; a known bandit hideout counts as in view (it never moves, and the realm knows what it held).</summary>
+        public bool Visible(PartyRow r) => r != null && (Own(r) || _sees.ContainsKey(r.Id) || (r.Kind == "hideout" && _hideouts.ContainsKey(r.Id)));
         public bool HostileFaction(string f) => f != null && _hostile.Contains(f);
         public bool Ally(string f) => f != null && _allies.Contains(f);
 

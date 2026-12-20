@@ -187,7 +187,7 @@ namespace BannerlordAgents.Tools
             ["marched_on"] = 2, ["feed_gain"] = 1, ["group_within"] = 2,
             // Dec 7 (docs/KNOWN-FAULTS.md 1, 2, 4, 10, 47): the threat by the march clock, a chase's own danger, reach and catch, coming out of shelter together, a food trip's hours
             ["threat_within"] = 2, ["threat_besides"] = 2, ["would_hold_within"] = 2, ["fight_side"] = 1, ["catch_hours"] = 1,
-            ["easiest_enemy_within"] = 1, ["weakest_bandit_within"] = 1, ["strength_out"] = 0, ["came_out_of"] = 1, ["feed_hours"] = 1
+            ["easiest_enemy_within"] = 1, ["weakest_bandit_within"] = 1, ["weakest_hideout_within"] = 1, ["strength_out"] = 0, ["came_out_of"] = 1, ["feed_hours"] = 1
         };
 
         /// <summary>The functions in words, with what they take, for the instructions' and the library's account of the language (0.13).</summary>
@@ -224,6 +224,7 @@ namespace BannerlordAgents.Tools
             ["catch_hours"] = "catch_hours(p): about how many hours he needs to catch p, a lord, army or band in view, by the straight line at both paces, p held to where it marches and stopping there; none when it cannot be caught (it gets behind walls first, or is out of view)",
             ["easiest_enemy_within"] = "easiest_enemy_within(hours): of the enemy lords and armies in view he can reach and catch within that many hours of his march (by the march clock, and catch_hours), the one whose fight, with those who could join it within join_hours, is the weakest; none when none",
             ["weakest_bandit_within"] = "weakest_bandit_within(hours): the weakest band of bandits in view he can reach and catch within that many hours of his march; none when none",
+            ["weakest_hideout_within"] = "weakest_hideout_within(hours): the weakest bandit hideout your lords have seen with bands inside (in the last 3 days, and not seen empty since) that he can reach within that many hours of his march; none when none. A hideout is a target that never moves: engage at it marches him to its gate and attacks every band inside it there",
             ["strength_out"] = "strength_out(): his side's strength once out of the castle or town he is in: he, your lords in the field who would count for him there, the guards and harassers sheltering with him, who come out with him, and those who came out of it within the last hour; outside, side_strength(me) counts these same lords while they can reach him within join_hours and none of them has sheltered again",
             ["came_out_of"] = "came_out_of(h): a guard or harasser of yours who came out of the castle or town h within the last hour (none when none did)",
             ["feed_hours"] = "feed_hours(h): about how many hours a food trip of his to your castle or town h would take: by way of the market feed_gain counts, else straight there by the march clock",

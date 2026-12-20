@@ -186,6 +186,13 @@ namespace BannerlordAgents.Garrisons
 
         public static bool IsGuards(MobileParty p) => p != null && _isGuards != null && (bool)_isGuards.Invoke(Manager(_guardsField), new object[] { p });
 
+        /// <summary>The holding's guard party's order object now (the mod's OrderPatrol while it patrols), or null (module 0.33.0, GuardHideouts).</summary>
+        public static object GuardsCurrentOrder(Settlement s)
+        {
+            object ai = GuardsAi(s);
+            return ai?.GetType().GetProperty("CurrentOrder", Any)?.GetValue(ai, null);
+        }
+
         /// <summary>What the holding's guard party is doing (patrol, escort, returning, ...) by its order's kind, or null.</summary>
         public static string GuardsDoing(Settlement s)
         {

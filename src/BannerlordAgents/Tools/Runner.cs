@@ -686,7 +686,7 @@ namespace BannerlordAgents.Tools
         /// <summary>The orders in force of the agent whose realm's view this world is (none for a realm without an agent).</summary>
         private static IEnumerable<ToolInstance> InForceOf(World w) => Agents.Serving(w.Realm)?.Tools.Values ?? Enumerable.Empty<ToolInstance>();
 
-        public static World WorldFor(Snapshot s) => new World(s, s.Watched, s.WatchedSees, Brain.Get(s.Watched).LastSeen);
+        public static World WorldFor(Snapshot s) => new World(s, s.Watched, s.WatchedSees, Brain.Get(s.Watched).LastSeen).KnownHideouts(Brain.Get(s.Watched).Hideouts);
 
         /// <summary>A tool's hour. Returns the time (Stopwatch ticks) of the tool's own part: its starting values, its rules and the moves they choose (0.24.7).</summary>
         private static long Step(ToolInstance t, World w)
@@ -2886,7 +2886,8 @@ namespace BannerlordAgents.Tools
                 }
                 double pace = _w.PerHour(me), d = _w.Distance(me.Id, foe);
                 double reach = double.IsNaN(d) || !(pace > 0) ? 0 : d / pace;
-                bool bandit = f?.Kind == "bandit";
+                // module 0.33.0: a bandit hideout is fought as a band is (World.KnownHideouts): every band inside it on its side, and the bands that could reach it
+                bool bandit = f?.Kind == "bandit" || f?.Kind == "hideout";
                 // the besiegers of a holding of ours (or an ally's), else a party at the place it heads for: the enemies due there count too
                 SettlementRow sieged = f?.Besieging != null ? _w.Holding(f.Besieging) : null;
                 bool relief = sieged != null && (sieged.Faction == _w.Realm || _w.Ally(sieged.Faction));
@@ -3008,7 +3009,7 @@ namespace BannerlordAgents.Tools
                 set.Add(foe);
                 PartyRow f = _w.Party(foe), lead = _w.Lead(f);
                 if (lead != null) set.Add(lead.Id);
-                if (f != null && f.Kind == "bandit")
+                if (f != null && (f.Kind == "bandit" || f.Kind == "hideout"))
                 {
                     foreach (PartyRow b in _w.BanditsNear(foe, 30))
                         if (_w.CanReachWithin(_w.SeenOf(b), f.X, f.Y, World.BanditFightHours, out _)) set.Add(b.Id);
@@ -3246,7 +3247,7 @@ namespace BannerlordAgents.Tools
                             string camp = sh != null && _w.HostileFaction(sh.Faction) ? sh.Id : me.Besieging;
                             // Dec 7 (KNOWN-FAULTS 6): at an enemy party (a strike), only the lords aimed at it, marching with him or riding his loop beside him
                             PartyRow foe = sh == null && id != me.Id ? _w.Party(id) : null;
-                            if (foe != null && (_w.HostileFaction(foe.Faction) || foe.Kind == "bandit") && !BesiegesOurs(foe)) return StrikeSide(me, foe, sx, sy, camp);
+                            if (foe != null && (_w.HostileFaction(foe.Faction) || foe.Kind == "bandit" || foe.Kind == "hideout") && !BesiegesOurs(foe)) return StrikeSide(me, foe, sx, sy, camp);
                             return _w.SideStrength(me, sx, sy, JoinHours, camp, Objectives(_t, id == me.Id ? null : id));
                         }
                     // ---------- Dec 7: the guard order's faults 1, 2, 4, 10 and 47 (docs/KNOWN-FAULTS.md) ----------
@@ -3267,6 +3268,12 @@ namespace BannerlordAgents.Tools
                         {
                             double hours = Expr.Number(a[0]);
                             return me == null ? null : Picked("b" + hours, () => WithinReach(_w.BanditsNear(me.Id, _w.PerHour(me) * hours).OrderBy(World.StrengthOf), hours));
+                        }
+                    // module 0.33.0: the weakest bandit hideout the realm knows to hold bands (seen with them, World.KnownHideouts) that he can reach within hours of his march
+                    case "weakest_hideout_within":
+                        {
+                            double hours = Expr.Number(a[0]);
+                            return me == null ? null : Picked("h" + hours, () => WithinReach(_w.HideoutsNear(me.Id, _w.PerHour(me) * hours).OrderBy(World.StrengthOf), hours));
                         }
                     // coming out of shelter together (1)
                     case "strength_out": return StrengthOut();

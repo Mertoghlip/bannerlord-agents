@@ -398,6 +398,22 @@ namespace BannerlordAgents
         public float Distance;
     }
 
+    /// <summary>
+    /// A bandit hideout (module 0.33.0): where it stands (its gate, where a lord who attacks it stands) and the bands inside it this hour. Every hideout is
+    /// copied, empty ones with no bands, so a realm that looks at an empty one knows it is clear. Game-free.
+    /// </summary>
+    internal sealed class HideoutRow
+    {
+        public string Id;
+        /// <summary>"the bandit hideout near Tharbad": the game's own name, with the nearest town, castle or village, since the game names many alike.</summary>
+        public string Name;
+        public float X, Y;
+        /// <summary>The bandit faction of the bands inside (the first's), null when empty.</summary>
+        public string Faction;
+        public int Bands, Men;
+        public float Strength;
+    }
+
     /// <summary>Notice numbers, shared by the game's thread (events) and the worker (the tools' call-backs). Game-free.</summary>
     internal static class NoticeIds
     {
@@ -515,6 +531,10 @@ namespace BannerlordAgents
         /// <summary>Every siege now, and every battle with a lord or a holding in it (Capture.Sieges, Capture.Battles; 0.7.3).</summary>
         public List<SiegeRow> Sieges = new List<SiegeRow>();
         public List<BattleRow> Battles = new List<BattleRow>();
+        /// <summary>Every bandit hideout and the bands inside it (module 0.33.0, Capture.Hideouts); WatchedHideouts, those the watched realm sees this hour (id: by whom).</summary>
+        public List<HideoutRow> Hideouts = new List<HideoutRow>();
+        public Dictionary<string, HideoutRow> HideoutById = new Dictionary<string, HideoutRow>();
+        public Dictionary<string, string> WatchedHideouts;
 
         // for the logs (docs/LOGGING.md)
         /// <summary>When the copy began (UTC ticks), so the logs can say how long the worker took after it.</summary>
@@ -543,6 +563,7 @@ namespace BannerlordAgents
             v.Clans = seat.Clans;
             v.Unled = seat.Unled;
             v.Vision = seat.Vision;
+            v.WatchedHideouts = seat.Hideouts;
             return v;
         }
 
@@ -567,6 +588,8 @@ namespace BannerlordAgents
         public List<ClanRow> Clans = new List<ClanRow>();
         public List<UnledRow> Unled = new List<UnledRow>();
         public VisionStats Vision;
+        /// <summary>The bandit hideouts this realm sees this hour, empty or not (module 0.33.0): id, and the eye that sees it.</summary>
+        public Dictionary<string, string> Hideouts;
     }
 
     internal sealed class VisionStats

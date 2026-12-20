@@ -92,9 +92,11 @@ namespace BannerlordAgents
             if (watched != null) foreach (Kingdom a in watched.AlliedKingdoms) if (a != null) allies.Add(a);
 
             var besieged = new List<Settlement>();
+            var hideouts = new List<Settlement>();
             foreach (Settlement s in Settlement.All)
             {
-                if (s == null || s.IsHideout) continue;
+                if (s == null) continue;
+                if (s.IsHideout) { hideouts.Add(s); continue; }
                 IFaction f = s.MapFaction;
                 if (s.SiegeEvent != null) besieged.Add(s);
                 var r = new SettlementRow
@@ -163,6 +165,7 @@ namespace BannerlordAgents
                 if (f != null && !factions.ContainsKey(f.StringId)) factions[f.StringId] = f;
             }
             long t2a = Perf.Now();
+            Hideouts(snap, hideouts);
             MarchRules(snap);
             Sieges(snap, besieged);
             long t2b = Perf.Now();
@@ -191,6 +194,7 @@ namespace BannerlordAgents
                     snap.Seats[i].Sees = into.WatchedSees;
                     snap.Seats[i].Inspected = into.InspectedByWatched;
                     snap.Seats[i].Vision = into.Vision;
+                    snap.Seats[i].Hideouts = into.WatchedHideouts;
                 }
             if (snap.Seats.Count > 0)
             {
@@ -202,6 +206,7 @@ namespace BannerlordAgents
                 snap.Clans = first.Clans;
                 snap.Unled = first.Unled;
                 snap.Vision = first.Vision;
+                snap.WatchedHideouts = first.Hideouts;
             }
             long t5 = Perf.Now();
 
@@ -571,6 +576,54 @@ namespace BannerlordAgents
         /// the game's storm test (StartingAssaultOnBesiegedSettlementIsLogical: the defenders inside it counts, the besiegers,
         /// the walls' worth now, the engines built, the most advanced unfinished one), and the place's food.
         /// </summary>
+        /// <summary>A hideout's name in words, worked out once per hideout: the game names many alike ("Hideout"), so with the nearest town, castle or village.</summary>
+        private static readonly Dictionary<string, string> HideoutNames = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        /// <summary>
+        /// Every bandit hideout and the bands inside it this hour (module 0.33.0): the bands' rows are already copied (every active party is), so this only adds them
+        /// up by the hideout they sit in. An empty hideout is copied too, with no bands, so a realm that looks at it knows it is clear.
+        /// </summary>
+        private static void Hideouts(Snapshot snap, List<Settlement> hideouts)
+        {
+            foreach (Settlement s in hideouts)
+            {
+                if (!HideoutNames.TryGetValue(s.StringId, out string name))
+                {
+                    Settlement near = null;
+                    float best = float.MaxValue;
+                    foreach (Settlement o in Settlement.All)
+                    {
+                        if (o == null || o.IsHideout || !(o.IsTown || o.IsCastle || o.IsVillage)) continue;
+                        float d = o.Position.DistanceSquared(s.Position);
+                        if (d < best) { best = d; near = o; }
+                    }
+                    string own = Names.Settlement(s);
+                    if (string.IsNullOrEmpty(own)) own = "bandit hideout";
+                    if (own.IndexOf("hideout", StringComparison.OrdinalIgnoreCase) < 0 && own.IndexOf("camp", StringComparison.OrdinalIgnoreCase) < 0) own += " (a bandit hideout)";
+                    name = near != null ? "the " + own + " near " + Names.Settlement(near) : "the " + own;
+                    if (name.StartsWith("the the ", StringComparison.OrdinalIgnoreCase)) name = name.Substring(4);
+                    HideoutNames[s.StringId] = name;
+                }
+                var row = new HideoutRow
+                {
+                    Id = s.StringId,
+                    Name = name,
+                    X = Text.R1(s.GatePosition.X != 0 || s.GatePosition.Y != 0 ? s.GatePosition.X : s.Position.X),
+                    Y = Text.R1(s.GatePosition.X != 0 || s.GatePosition.Y != 0 ? s.GatePosition.Y : s.Position.Y)
+                };
+                foreach (MobileParty p in s.Parties)
+                {
+                    if (p == null || !p.IsActive || !(p.IsBandit || p.IsBanditBossParty) || !snap.PartyById.TryGetValue(p.StringId, out PartyRow b)) continue;
+                    row.Bands++;
+                    row.Men += b.Men;
+                    row.Strength += b.Strength > 0 ? b.Strength : (float)Math.Round(p.Party.EstimatedStrength);
+                    if (row.Faction == null) row.Faction = b.Faction;
+                }
+                snap.Hideouts.Add(row);
+                snap.HideoutById[row.Id] = row;
+            }
+        }
+
         private static void Sieges(Snapshot snap, List<Settlement> besieged)
         {
             if (besieged.Count == 0) return;

@@ -17,10 +17,11 @@ namespace BannerlordAgents.Garrisons
     /// - the game's garrison exchange (GarrisonTroopsCampaignBehavior): its take (TakeTroopsFromGarrison) stands aside where a plan sets "draw" (our DrawRule
     ///   takes instead), and its leave (LeaveTroopsToGarrison) where a plan sets lords_leave off;
     /// - TFAOMFixes' garrison draw (GarrisonDraw.Draw, my clan's lords from my clan's garrisons) stands aside where a plan sets "draw".
+    /// - Improved Garrisons' patrol order (OrderPatrol.ExecuteOrder), a prefix acting only on the orders GuardHideouts sent at a bandit hideout (module 0.33.0).
     /// </summary>
     internal static class GarrisonHooks
     {
-        internal static bool SettingsInstalled, TakeInstalled, LeaveInstalled, FixesInstalled;
+        internal static bool SettingsInstalled, TakeInstalled, LeaveInstalled, FixesInstalled, HideoutsInstalled;
 
         internal static void SettingsPostfix(Town __0, ref object __result)
         {
@@ -80,6 +81,15 @@ namespace BannerlordAgents.Garrisons
                 h.Patch(draw, prefix: new HarmonyLib.HarmonyMethod(typeof(GarrisonHooks).GetMethod(nameof(FixesDrawPrefix), any)));
                 FixesInstalled = true;
                 said.Add("TFAOMFixes' garrison draw attached");
+            }
+            // module 0.33.0: the garrison mod's patrol order, for its hideout mode (GuardHideouts)
+            MethodInfo patrol = GuardHideouts.ExecuteOrder;
+            if (patrol == null) said.Add("the garrison mod's patrol order: not found (" + GuardHideouts.Why + "), so guard parties do not clear bandit hideouts");
+            else
+            {
+                h.Patch(patrol, prefix: new HarmonyLib.HarmonyMethod(typeof(GuardHideouts).GetMethod(nameof(GuardHideouts.ExecutePrefix), any)));
+                HideoutsInstalled = true;
+                said.Add("the garrison mod's patrol order attached (guard parties clear bandit hideouts where a plan says so)");
             }
             return string.Join("; ", said);
         }

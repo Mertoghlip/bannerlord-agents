@@ -104,7 +104,7 @@ namespace BannerlordAgents.Garrisons
             S("guards_defend", "guards", "GuardsAutoSpawnToDefend", null,
               "a guard party goes out when one of the holding's villages is raided, strong enough to beat the raiders when the garrison can spare it."),
             Sh("guards_return", "guards", "GuardReturnPercentage", "a guard party comes home once it is down to this share of the men it set out with (0.35 = 35%)."),
-            S("guards_hideouts", "guards", "EnableHideoutClear", null, "a patrolling guard party clears bandit hideouts near the holding."),
+            S("guards_hideouts", "guards", "EnableHideoutClear", null, "a patrolling guard party attacks a bandit hideout it sees inside its patrol area when its strength is at least twice the bands' there, and no enemy lord is within its sight; the game's own hideout battle, then back to its patrol (the garrison mod has this switch but never acted on it; our keeper does)."),
             S("guards_sell", "guards", "EnablePrisonerSell", null, "a guard party sells its prisoners and loot."),
             S("guards_horses", "guards", "EnableHorseBuy", null, "a guard party buys horses."),
             S("guards_upgrade", "guards", "GuardEnableUpgradeTroops", null, "a guard party's troops are trained up."),

@@ -108,8 +108,16 @@ namespace BannerlordAgents
                 sees[r.Id] = new Sighting { Party = r.Id, By = lead.By, Distance = lead.Distance };
             }
 
+            // module 0.33.0: a bandit hideout is seen, with what it holds, when it stands within an eye's sight (its gate), as a holding is looked over; an empty
+            // one is seen too, so the realm learns it is clear
+            var hideouts = new Dictionary<string, string>();
+            if (snap.Hideouts != null)
+                foreach (HideoutRow h in snap.Hideouts)
+                    if (Nearest(eyes, grid, h.X, h.Y, out int heye) < 1f && heye >= 0) hideouts[h.Id] = eyes[heye].Name;
+
             snap.WatchedSees = sees;
             snap.InspectedByWatched = inspected;
+            snap.WatchedHideouts = hideouts;
             _stats.Eyes = eyes.Count;
             _stats.Inspected = inspected.Count;
             _stats.Seen = sees.Count;
