@@ -315,6 +315,20 @@ The first recording is a field battle on generated ground, which I fought and wo
 - **Generals' Tactics of 330 on both sides** gave the enemy every attacker tactic. This is probably the TFAOMFixes parity command, and it matters for any comparison.
 - **The sight stand-in** found enemy formations hidden more often than seen (21,793 against 18,000 tests). That needs a check before a design leans on it.
 
+The second recording is a siege: my storm of Tham Aeldir, won on Dec 21. The report is [docs/reports/2026-12-21-second-battle-recording-siege.md](reports/2026-12-21-second-battle-recording-siege.md), with its replay and pictures in [docs/battle-discovery/second-recording/](battle-discovery/second-recording/). I had 2,148 men against a garrison of 853 with no general; 5.6 minutes of battle time; I lost 31 men and the garrison all of them.
+
+- **The recording is complete again.**
+  - My 85 order events after the start are there, including the order to push the battering ram (the siege-object path, with the object's type).
+  - The only unmatched changes are the game's own: Charge became Stop when no enemy was left.
+  - The game's siege set-up gives both sides the same defaults at the start.
+- **In a siege the team AI never changes its one tactic.** Its reactions show elsewhere:
+  - in its formations' behaviours, among them a new group made at 210 s to kill attackers inside the castle (`BehaviorEliminateEnemyInsideCastle`);
+  - in 10 unit transfers between formations through its own controller, thickening the points under attack.
+  - The tactic's internal state (`TacticDefendCastle.CurrentTacticState`, public) is not yet recorded, and should be.
+- **What a siege commander would need that the recorder lacks:** the siege engines' state (built, moving, destroyed), the gate and the walls. The ground's heights alone show the castle only as a hill.
+- **The end line said "battle ended", not "won".** The game had not filled in the siege's result when the recorder ended, so the result must come from the game's announcement of it.
+- **The cost matched the field battle:** a median 1.03 ms per frame written with 3,000 men on the field.
+
 ## Levers and constraints a design must respect
 
 - **Hooks:** a `MissionLogic` added in `OnMissionBehaviorInitialize`, started in `EarlyStart` and ended once, on whichever of `OnEndMission`, `OnMissionStateFinalized` and `OnRemoveBehavior` comes first.

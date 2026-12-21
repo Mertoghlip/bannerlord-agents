@@ -4031,3 +4031,20 @@ avmesh.bin`):
   - 3,821 frames, 584 events (165 order events through my controller, every change to my formations' orders matched by one), 8 tactic changes, 339 behaviour changes.
   - The recorder took a median 0.96 ms (95th 1.77 ms) per frame written; 176 frames or ticks were over budget; no error.
 - **Not merged:** the branch is for reading; the design comes after.
+
+### 19:45 (Dec 21, Turkey time) · Branch `battle-discovery`: the second battle recording, a siege
+- **What:**
+  - docs/reports/2026-12-21-second-battle-recording-siege.md.
+  - Its thinned recording (one frame every 2 s, every event), replay page and five pictures in docs/battle-discovery/second-recording/ (3.8 MB).
+  - docs/BATTLE-DISCOVERY.md's findings with the siege added.
+- **The recording:** my storm of Tham Aeldir, Summer 18, 1089 (19:28-19:36): 2,148 of mine against Dol Guldur's garrison of 853, no general; won, 31 men lost against 853.
+  - 657 frames, 155 events; my 85 orders after the start all matched, the only unmatched changes the game's own Charge-to-Stop at the end.
+  - Each side's one tactic (BreachWalls, DefendCastle) never changed; the garrison's reactions were behaviours and 10 unit transfers, among them a group made to kill attackers inside the castle.
+  - The recorder took a median 1.03 ms (95th 1.54 ms) per frame written; 16 frames or ticks were over budget; no error.
+  - The end line said "battle ended", because the game had not filled in the result yet.
+- **To improve in the recorder:**
+  - the siege tactic's state (`TacticDefendCastle.CurrentTacticState`);
+  - the siege engines', gate's and walls' state;
+  - the result taken from the game's announcement of it;
+  - battle times without float noise;
+  - `rout` telling an ordered retreat from a panic.
