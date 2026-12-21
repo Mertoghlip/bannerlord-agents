@@ -2,7 +2,7 @@
 
 I want to explore letting the agents command battle strategy and troop movements inside a battle scene I fight against them. This is the discovery before any design: what Bannerlord 1.4.8 (with TAOM 2.0.26 and my mods) exposes during a battle, read from the decompiled code, and a read-only recorder that captures one battle I play so a design can be written from data. Nothing here designs the feature, and nothing changes how a battle plays.
 
-- **Module 0.34.0** adds the recorder (`BattleRecorder`, `BattleRecord.cs`), off unless `settings.txt` has `battle_record = on`. Its format is in [protocol/README.md](../protocol/README.md#battle-recording-034); the replay tool is `scripts/battle-replay.py`.
+- **Module 0.34.0** adds the recorder (`BattleRecorder`, `BattleRecord.cs`), off unless `settings.txt` has `battle_record = on`. **Module 0.34.1** adds the survey of the ground (`BattleGroundSurvey`), the castle's and siege's objects, the siege tactics' stages, the announced result, and a retreat told apart from a rout. Its format is in [protocol/README.md](../protocol/README.md#battle-recording-034); the replay tool is `scripts/battle-replay.py`.
 - The detailed reading notes, with file paths, line numbers and short quotes, each point marked as read in the code or inferred, are in [docs/battle-discovery/notes/](battle-discovery/notes/). Paths there such as `TWMB\Mission.cs` are in the 1.4.8 decompile (`C:\BannerlordArchive\refsrc\TW148`).
 - The first recording and its replay: [docs/reports/](reports/) (see "What the recording showed" below).
 
@@ -202,6 +202,27 @@ Three layers: the **team AI** picks a tactic; the tactic sets **weights** on eac
     - forests probably hide no one;
     - a ray from my formation's centre is not what my soldiers on its edge see.
 
+### The ground
+
+The recorder's first version saw only bare terrain heights on a coarse grid. The game exposes much more of the ground, and since module 0.34.1 the recorder surveys all of it:
+
+- **Heights:** `Scene.GetTerrainHeight`. The terrain's own grid is also there, node by node: `GetTerrainData`, `GetTerrainNodeData`, `GetTerrainHeightData`.
+- **What stands on the ground:** `Scene.GetHeightAtPoint(point, BodyFlags, ref height)` gives the top of the highest solid body at a point. Its difference from the terrain shows walls, buildings, rocks and trees' trunks, but not leaves, which have no body.
+- **Where soldiers can walk:** the walking map, `Scene.GetNavMeshFaceIndex(ref PathFaceRecord, Vec3, bool)`: a point without a face is ground no soldier can stand on (cliffs, deep water, walls' sides, rocks). Also `IsLineToPointClear` and `DoesPathExistBetweenFaces` for whether one place can be reached from another.
+- **Water:** `Scene.GetWaterLevelAtPosition(position, useWaterRenderer, checkWaterBodyEntities)` against the terrain gives the depth.
+- **What the ground is made of:** `GetTerrainPhysicsMaterialIndexData(node)` and `PhysicsMaterial.GetNameAtIndex`. The recorder checks its placing of that grid against the heights and reports the check.
+- **The places the map's maker marked for the game's AI:** scene objects of the classes `TacticalPosition` (HighGround, ChokePoint, Cliff, Regional, SpecialMissionPosition, with facing, width, slope and whether it can be climbed) and `TacticalRegion` (Forest, DifficultTerrain, Opening, with a radius). These are the places DefensiveLine, DefensiveRing and HoldChokePoint need. Generated ground may have none.
+- **A castle's and a siege's objects:** `CastleGate` (Open, Closed, destroyed), `WallSegment` (`IsBreachedWall`), `BatteringRam`, `SiegeTower`, `SiegeLadder` (each with its own stage), the catapults and ballistas (`SiegeWeapon`), with hit points (`UsableMachine.DestructionComponent`). All are in `Mission.MissionObjects`.
+- **A siege tactic's stage:** `TacticDefendCastle.CurrentTacticState` (public: ProperDefense, DesperateDefense, RetreatToKeep, SallyOut) and `TacticBreachWalls._tacticState` (private, read by field).
+
+**How the recorder surveys it.**
+- The grid has about 150 points along the battle's longer side, never closer than 4 m: about 5.6 m and 22,500 points on a field like the first recording's, 4 m on a castle's.
+- It is surveyed a little each frame from the battle's start: at most 0.3 ms a frame, kept apart from the recorder's own budget. It is usually done during deployment.
+- It is written once whole as the `ground` line. The castle's objects are then followed every frame written, and a change of state, a destruction, or a tenth of hit points lost is an `object` event.
+- The replay draws the survey: shaded relief with contours, the ground's material as a tint, water, what stands on the ground, the ground soldiers cannot walk on, the marked places, and the castle's objects with their state at each moment.
+
+**Still blind.** It cannot see leaves and undergrowth, which have no body (a wood shows only where the map's maker marked a forest region, or by its trunks), or roads.
+
 ### Time
 
 - **Slowing.** `Mission.AddTimeSpeedRequest(new Mission.TimeSpeedRequest(speed, id))` / `RemoveTimeSpeedRequest(id)`.
@@ -324,8 +345,8 @@ The second recording is a siege: my storm of Tham Aeldir, won on Dec 21. The rep
 - **In a siege the team AI never changes its one tactic.** Its reactions show elsewhere:
   - in its formations' behaviours, among them a new group made at 210 s to kill attackers inside the castle (`BehaviorEliminateEnemyInsideCastle`);
   - in 10 unit transfers between formations through its own controller, thickening the points under attack.
-  - The tactic's internal state (`TacticDefendCastle.CurrentTacticState`, public) is not yet recorded, and should be.
-- **What a siege commander would need that the recorder lacks:** the siege engines' state (built, moving, destroyed), the gate and the walls. The ground's heights alone show the castle only as a hill.
+  - The tactic's internal state (`TacticDefendCastle.CurrentTacticState`, public) was not yet recorded; module 0.34.1 records it each frame and as a `stage` event.
+- **What a siege commander would need that the recorder lacked:** the siege engines' state (built, moving, destroyed), the gate and the walls; the ground's heights alone showed the castle only as a hill. Module 0.34.1 adds them (see "The ground").
 - **The end line said "battle ended", not "won".** The game had not filled in the siege's result when the recorder ended, so the result must come from the game's announcement of it.
 - **The cost matched the field battle:** a median 1.03 ms per frame written with 3,000 men on the field.
 

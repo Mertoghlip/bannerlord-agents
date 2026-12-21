@@ -81,26 +81,43 @@ In each agent's folder (outside this repository; [docs/WARROOM.md](../docs/WARRO
 
 ## Battle recording (0.34)
 
-One battle I fight in a scene, written by the read-only battle recorder (`BattleRecorder` on the game's thread, `BattleLog` on the helper) only while `settings.txt` has `battle_record = on`, into `data\<campaign id>\battle-<yyyyMMdd-HHmmss>.jsonl`. JSON Lines, snake_case, empty fields left out (a missing number is 0, a missing flag false). Every line has `k`: `header` first, then `frame` and `event` lines in the order they happened, `end` last. Positions are the battle scene's metres (x east, y north); times `t` are seconds of battle time (`Mission.CurrentTime`). A formation's id is `t<team>f<slot>` (slot: the game's FormationClass index, 0-7 the eight regular slots, 8 General, 9 Bodyguard). `scripts/battle-replay.py` turns a file into a replay page and pictures.
+One battle I fight in a scene, written by the read-only battle recorder (`BattleRecorder` on the game's thread, `BattleLog` on the helper) only while `settings.txt` has `battle_record = on`, into `data\<campaign id>\battle-<yyyyMMdd-HHmmss>.jsonl`. JSON Lines, snake_case, empty fields left out (a missing number is 0, a missing flag false). Every line has `k`: `header` first, then `frame` and `event` lines in the order they happened, (0.34.1) one `ground` line among them once the ground's survey is whole, `end` last. Positions are the battle scene's metres (x east, y north); times `t` are seconds of battle time (`Mission.CurrentTime`). A formation's id is `t<team>f<slot>` (slot: the game's FormationClass index, 0-7 the eight regular slots, 8 General, 9 Bodyguard). `scripts/battle-replay.py` turns a file into a replay page and pictures.
 
 **header**
 
 | Field | Meaning |
 |---|---|
-| `version` | 1 |
+| `version` | 1 (0.34.0: the ground's heights in `ground` here); 2 (0.34.1: no ground here; the whole survey is the `ground` line) |
 | `wall`, `hours`, `date`, `load`, `run` | when (the computer's clock; the campaign's hour and date), the save's history label, the test run if one is open |
 | `kind`, `place`, `scene`, `generated`, `siege` | field, storm, sally, siege outside, raid or hideout; the holding fought over; the scene's name; `generated`: ground made from the campaign map (`scn_generated...`); a siege battle |
 | `hz` | frames a second (`battle_record_hz`) |
 | `teams` | each team: `team` (its index), `side` (attacker, defender), `role` (player: my own team; ally: the separate allied team, run by the game's AI; enemy), `realm`, `general` and his `tactics` skill, `men` at the start, `ai` (the team AI's class, TeamAIGeneral in field battles), `tactic_options` (the tactics it may choose from) |
 | `boundary`, `boundary_name` | the battle's edge as x, y pairs |
-| `ground` | terrain heights on a grid over the edge: `x0`, `y0`, `step`, `nx`, `ny`, `heights` (row by row, y outer) |
+| `ground` | version 1 only: terrain heights on a coarse grid over the edge: `x0`, `y0`, `step`, `nx`, `ny`, `heights` (row by row, y outer) |
+
+**ground** (0.34.1)
+
+The survey of the battle's ground, taken a little each frame from the battle's start (at most 0.3 ms of the game's thread a frame, apart from the recorder's own budget) and written once whole, usually during deployment. A grid over the edge, about 150 points along its longer side and never closer than 4 m; each list has one value a point, row by row (y outer).
+
+| Field | Meaning |
+|---|---|
+| `x0`, `y0`, `step`, `nx`, `ny`, `points` | the grid |
+| `heights` | the terrain's height (m) |
+| `surface` | how far anything standing on the ground rises above it (m): walls, buildings, rocks, trees' trunks (`Scene.GetHeightAtPoint`); 0 for none |
+| `walk` | one character a point: `1` soldiers can walk there (the walking map has a face there, at the top of whatever stands on it), `0` not (cliffs, deep water, walls' sides, rocks) |
+| `water` | the water's depth (m), 0 for none; left out when there is no water at all |
+| `materials`, `material` | the ground's physics materials by name, and one index into them a point (-1 unknown): read from the terrain's own node grid |
+| `material_check` | how the material grid was checked: the terrain's own node heights against the heights read at the same points |
+| `places` | the places the map's maker marked for the game's AI: `what` position (`kind` Regional, HighGround, ChokePoint, Cliff, SpecialMissionPosition; `region` it belongs to; `x`, `y`, `dx`, `dy` facing, `width`, `slope`, `insurmountable`) or region (`kind` Forest, DifficultTerrain, Opening; `x`, `y`, `radius`) |
+| `objects` | the castle's and the siege's objects as they stood: `id`, `kind` (gate, wall, ram, tower, ladder, and the catapults and ballistas by class), `side`, `x`, `y`, `z`, `state` (the game's own: a gate Open or Closed, a ram's or tower's or ladder's stage, a wall whole or breached; destroyed), `hp`, `max_hp`, `destroyed` |
+| `t`, `ms`, `frames` | the battle time it was whole, its cost on the game's thread in all (ms), and over how many frames |
 
 **frame**
 
 | Field | Meaning |
 |---|---|
 | `n`, `t` | frame number, battle time |
-| `teams` | each team's `tactic` (the team AI's current tactic class) and `men` |
+| `teams` | each team's `tactic` (the team AI's current tactic class), (0.34.1) `stage` (the tactic's own stage where the game keeps one: a siege's DefendCastle ProperDefense, DesperateDefense, RetreatToKeep, SallyOut; BreachWalls AssaultUnderRangedCover, TotalAttack, Retreating) and `men` |
 | `f` | each formation with men: `id`, `team`, `slot`, `class`, `men`; `x`, `y` (average position), `dx`, `dy` (the facing it holds), `w`, `d` (width, depth); its orders: `move` (Move, Charge, ChargeToTarget, Stop, Advance, FallBack, Retreat, Follow, FollowEntity, AttackEntity), `tx`, `ty` (where a Move points), `target` (the formation it targets), `arrangement` (Line, ShieldWall, Loose, Circle, Square, Skein, Column, Scatter), `facing` (LookAtEnemy, LookAtDirection), `firing` (FireAtWill, HoldYourFire), `form` (Deep, Wide, Wider, Custom); `ai` (its orders come from the game's AI); `behavior` and `behavior_weight` (the formation AI's active behaviour and the weight its tactic gave it), `weights` (every behaviour the tactic switched on, with its weight); `morale` (its men's average, 0-100), `routing` (men running away), `killed`, `wounded`, `fled` (since the frame before), `captain`. A formation emptied since the frame before appears with `slot` -1 and only its losses. |
 | `a` | a thin sample of soldiers, flattened as x, y, team (every one when 300 or fewer, else an even share) |
 | `sight` | each team's `seen` and `hidden` enemy formation ids by the recorder's stand-in (within 40 m, or a ray from its nearest formation at eye height to the enemy's centre meets nothing first; at most 48 rays a frame, pairs past that in neither list) |
@@ -111,18 +128,21 @@ One battle I fight in a scene, written by the read-only battle recorder (`Battle
 | Field | Meaning |
 |---|---|
 | `t`, `n` | battle time, and the frame it came after |
-| `what` | `order`, `tactic`, `behavior`, `contact`, `rout`, `deployment_end` |
+| `what` | `order`, `tactic`, `behavior`, `contact`, `rout`, `deployment_end`; (0.34.1) `stage`, `retreat`, `object`, `result` |
 | `team`, `formations` | whose, and which formation ids |
 | `order`, `path`, `x`, `y`, `x2`, `y2`, `dx`, `dy`, `width`, `count`, `target` | an order (the game's OrderType) as the game announced it (`Team.OnOrderIssued`, after the formations hold it): `path` player (my order controller, with me as its owner), master (the game's own controller: the AI's unit transfers and splits); a place (one or two points), a facing, a width, a number of men, or the formation, soldier or object it aims at. A drag order comes as one Move, LookAtDirection and FormCustom per formation, then the MoveToLineSegment for all. |
 | `from`, `to`, `text`, `weights` | a tactic or behaviour change: the old and new class names; for a tactic the team's own power ratios then, for a behaviour `ai` or `player` (who gives the formation its orders) and the tactic's weights |
 | `x`, `y` | `contact`: where two enemy formations met (centres within their half-depths and 15 m) |
-| `count`, `text` | `rout`: men running when a quarter of a formation runs |
+| `count`, `text` | `rout`: men running when a quarter of a formation runs; (0.34.1) `retreat` instead when they run on an order (a Retreat order, or the retreat behaviour of a tactic's run for the border); the text gives the share and the morale |
+| `target`, `from`, `to`, `x`, `y`, `text` | (0.34.1) `object`: a gate's, wall's or siege engine's change of state, its destruction, or a tenth of its hit points lost (`target` its id in the ground's `objects`) |
+| `from`, `to`, `text` | (0.34.1) `stage`: a tactic's stage changed (`text` the tactic) |
+| `text` | (0.34.1) `result`: the battle's result as the game announced it (`OnMissionResultReady`) |
 
 **end**
 
 | Field | Meaning |
 |---|---|
-| `t`, `result`, `wall` | battle time at the end; player won, player lost, enemy retreated, or how the recording ended |
+| `t`, `result`, `wall` | battle time at the end; player won, player lost, enemy retreated (since 0.34.1 as the game announced it), or how the recording ended |
 | `frames`, `events`, `orders`, `tactic_changes`, `behavior_changes`, `rays` | totals |
 | `frame_ms_median`, `frame_ms_p95`, `frame_ms_max`, `tick_ms_max`, `over_budget` | the recorder's time on the game's thread: per frame written, and the worst game frame between; frames over budget (2 ms a frame written, 0.5 ms between; each also raises the `battle_recorder_slow` alarm) |
 

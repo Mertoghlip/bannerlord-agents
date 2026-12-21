@@ -29,7 +29,8 @@ namespace BannerlordAgents
     internal sealed class BattleHeader
     {
         public string K = "header";
-        public int Version = 1;
+        /// <summary>1 (0.34.0): the ground's heights in the header. 2 (0.34.1): the header has none; the whole survey comes as a "ground" record once taken.</summary>
+        public int Version = 2;
         public string Wall, Date, Kind, Place, Scene, Load, Run;
         public double Hours;
         /// <summary>The ground was made from the campaign map by the generated-battlefields mod (scene scn_generated...).</summary>
@@ -40,8 +41,54 @@ namespace BannerlordAgents
         /// <summary>The battle's edge (the game's boundary named in BoundaryName), as x, y pairs in metres.</summary>
         public List<float> Boundary;
         public string BoundaryName;
-        /// <summary>Terrain heights on a grid over the edge: the grid's corner (x0, y0), its step and size, heights row by row (y outer), metres.</summary>
+        /// <summary>Version 1 only: terrain heights on a coarse grid over the edge (since version 2 the "ground" record).</summary>
         public BattleGround Ground;
+    }
+
+    /// <summary>
+    /// The survey of the battle's ground (0.34.1), taken over the first frames a little at a time and written once whole (a "ground" line): on a grid over
+    /// the edge, row by row (y outer), each point's terrain height, the height of anything standing on it (walls, buildings, rocks, trees' trunks; 0 for
+    /// none), whether soldiers can walk there (the walking map), the depth of any water, and what the ground is made of; then the places the map's maker
+    /// marked for the game's AI (high ground, choke points, cliffs, forests, difficult ground) and the castle's and the siege's objects as they stood.
+    /// </summary>
+    internal sealed class BattleGroundScan
+    {
+        public string K = "ground";
+        public float X0, Y0, Step;
+        public int Nx, Ny;
+        public List<float> Heights, Surface, Water;
+        /// <summary>One character a point: 1 soldiers can walk there, 0 not.</summary>
+        public string Walk;
+        /// <summary>The ground's materials by name, and one index into them a point (-1 unknown).</summary>
+        public List<string> Materials;
+        public List<int> Material;
+        /// <summary>How the material grid was checked: the terrain's own node heights against the height read at the same points (mean difference, m).</summary>
+        public string MaterialCheck;
+        public List<BattlePlace> Places;
+        public List<BattleObjectRow> Objects;
+        /// <summary>When it was whole (battle time), its cost on the game's thread in all (ms), over how many frames, and its points.</summary>
+        public double T, Ms;
+        public int Frames, Points;
+    }
+
+    /// <summary>A place the map's maker marked for the game's AI: a tactical position (Regional, HighGround, ChokePoint, Cliff, SpecialMissionPosition) or region (Forest, DifficultTerrain, Opening).</summary>
+    internal sealed class BattlePlace
+    {
+        /// <summary>position or region.</summary>
+        public string What;
+        public string Kind, Region;
+        public float X, Y;
+        public float? Dx, Dy, Width, Radius, Slope;
+        public bool Insurmountable;
+    }
+
+    /// <summary>A castle's or a siege's object: gate, wall section, ram, tower, ladder, catapult, ballista.</summary>
+    internal sealed class BattleObjectRow
+    {
+        public string Id, Kind, Side, State;
+        public float X, Y, Z;
+        public float? Hp, MaxHp;
+        public bool Destroyed;
     }
 
     internal sealed class BattleGround
@@ -83,6 +130,8 @@ namespace BannerlordAgents
     {
         public int Team;
         public string Tactic;
+        /// <summary>The tactic's own stage where the game keeps one (0.34.1: a siege's DefendCastle and BreachWalls).</summary>
+        public string Stage;
         public int Men;
     }
 
@@ -120,7 +169,7 @@ namespace BannerlordAgents
         public double T;
         /// <summary>The frame it came after.</summary>
         public int N;
-        /// <summary>order, tactic, behavior, contact, rout, deployment_end, end, note.</summary>
+        /// <summary>order, tactic, stage (0.34.1), behavior, contact, rout, retreat (0.34.1: men running on an order, not in panic), object (0.34.1: a gate, wall or siege engine changed), deployment_end, result (0.34.1), note.</summary>
         public string What;
         public int? Team;
         public List<string> Formations;

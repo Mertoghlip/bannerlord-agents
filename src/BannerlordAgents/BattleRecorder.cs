@@ -48,6 +48,14 @@ namespace BannerlordAgents
         private readonly List<Formation> _live = new List<Formation>();
         private bool _started, _finished, _subscribed;
         private double _nextFrame, _tickMax;
+        // 0.34.1: the ground's survey (a little a frame), the castle's and siege's objects as last seen, each team's tactic stage, the game's announced result
+        private BattleGroundSurvey _survey;
+        private readonly List<MissionObject> _objects = new List<MissionObject>();
+        private readonly Dictionary<MissionObject, BattleObjectRow> _objectWas = new Dictionary<MissionObject, BattleObjectRow>();
+        private readonly Dictionary<Team, string> _stageWas = new Dictionary<Team, string>();
+        private string _result;
+        /// <summary>The survey's time a game frame (ms): kept apart from the recorder's own budget, and reported in the ground record.</summary>
+        public const double SurveyBudgetMs = 0.3;
         private int _frames, _eventsWritten, _orders, _tacticChanges, _behaviorChanges, _overBudget, _rays;
 
         /// <summary>From SubModule.OnMissionBehaviorInitialize: a recorder for a campaign battle the player is in, when battle_record is on.</summary>
@@ -92,6 +100,20 @@ namespace BannerlordAgents
                 {
                     if (!AnySoldiers()) return;
                     Start();
+                }
+                if (_survey != null && !_survey.Done)
+                {
+                    if (_survey.Step(SurveyBudgetMs))
+                    {
+                        BattleGroundScan g = _survey.Result;
+                        _survey = null;
+                        if (g != null)
+                        {
+                            Background.Post("the battle recorder's ground", () => BattleLog.Add(g));
+                            Diag.Event("battle", "ground surveyed", new { points = g.Points, ms = g.Ms, frames = g.Frames, places = g.Places?.Count ?? 0, objects = g.Objects?.Count ?? 0, materials = g.Materials?.Count ?? 0, check = g.MaterialCheck });
+                        }
+                    }
+                    t0 = Stopwatch.GetTimestamp();   // the survey's time is its own (SurveyBudgetMs), not the recorder's budget
                 }
                 PollChanges();
                 if (Mission.CurrentTime >= _nextFrame)
@@ -139,6 +161,20 @@ namespace BannerlordAgents
             }
             catch (Exception e) { Diag.Swallowed("the battle recorder's losses", e); }
         }
+
+        /// <summary>The game announces the battle's result (0.34.1: the result is taken here, not from what the mission holds when it ends).</summary>
+        public override void OnMissionResultReady(MissionResult missionResult)
+        {
+            try
+            {
+                _result = Describe(missionResult);
+                if (_result != null) Queue(new BattleEvent { What = "result", Text = _result });
+            }
+            catch (Exception e) { Diag.Swallowed("the battle recorder's result", e); }
+        }
+
+        private static string Describe(MissionResult r)
+            => r == null ? null : r.PlayerVictory ? "player won" : r.PlayerDefeated ? "player lost" : r.EnemyRetreated ? "enemy retreated" : r.BattleState.ToString();
 
         protected override void OnEndMission() => Finish("battle ended");
         public override void OnMissionStateFinalized() => Finish("battle closed");
@@ -206,7 +242,10 @@ namespace BannerlordAgents
                 }
                 h.Teams.Add(row);
             }
-            Ground(h);
+            Edge(h, out float minX, out float minY, out float maxX, out float maxY);
+            if (h.Boundary != null && Mission.Scene != null) _survey = new BattleGroundSurvey(Mission, minX, minY, maxX, maxY);
+            foreach (MissionObject o in Mission.MissionObjects)
+                if (o is CastleGate || o is WallSegment || o is SiegeWeapon) _objects.Add(o);
             string dir = Paths.Data(Bridge.CampaignId);
             DateTime wall = DateTime.Now;
             Background.Post("the battle recorder's start", () =>
@@ -216,12 +255,12 @@ namespace BannerlordAgents
             });
         }
 
-        /// <summary>The battle's edge and a coarse height grid over it (once, at the start; native height reads).</summary>
-        private void Ground(BattleHeader h)
+        /// <summary>The battle's edge (the game's boundary), and its corners for the ground's survey.</summary>
+        private void Edge(BattleHeader h, out float minX, out float minY, out float maxX, out float maxY)
         {
+            minX = minY = float.MaxValue; maxX = maxY = float.MinValue;
             try
             {
-                float minX = float.MaxValue, minY = float.MaxValue, maxX = float.MinValue, maxY = float.MinValue;
                 foreach (KeyValuePair<string, ICollection<Vec2>> b in Mission.Boundaries)
                 {
                     if (b.Value == null || b.Value.Count < 3) continue;
@@ -234,17 +273,8 @@ namespace BannerlordAgents
                     }
                     break;
                 }
-                if (h.Boundary == null || Mission.Scene == null) return;
-                float span = Math.Max(maxX - minX, maxY - minY);
-                float step = Math.Max(5f, span / 48f);
-                int nx = (int)Math.Ceiling((maxX - minX) / step) + 1, ny = (int)Math.Ceiling((maxY - minY) / step) + 1;
-                var g = new BattleGround { X0 = R1(minX), Y0 = R1(minY), Step = R1(step), Nx = nx, Ny = ny, Heights = new List<float>(nx * ny) };
-                for (int j = 0; j < ny; j++)
-                    for (int i = 0; i < nx; i++)
-                        g.Heights.Add(R1(Mission.Scene.GetTerrainHeight(new Vec2(minX + i * step, minY + j * step))));
-                h.Ground = g;
             }
-            catch (Exception e) { Diag.Swallowed("the battle recorder's ground", e); }
+            catch (Exception e) { h.Boundary = null; Diag.Swallowed("the battle recorder's edge", e); }
         }
 
         // ---------------------------------------------------------------- every frame: what changed
@@ -294,7 +324,7 @@ namespace BannerlordAgents
 
         private double WriteFrame(long t0)
         {
-            var fr = new BattleFrame { N = ++_frames, T = R2(Mission.CurrentTime) };
+            var fr = new BattleFrame { N = ++_frames, T = Tm() };
             // one pass over the soldiers: morale and runners by formation, and a thin sample of positions
             _men.Clear();
             var agents = Mission.Agents;
@@ -323,7 +353,14 @@ namespace BannerlordAgents
             {
                 int ti = _teamIndex[t];
                 _lastTactic.TryGetValue(t, out TacticComponent tac);
-                fr.Teams.Add(new BattleTeamState { Team = ti, Tactic = tac?.GetType().Name, Men = t.ActiveAgents.Count });
+                string stage = tac == null ? null : BattleGroundSurvey.Stage(tac);
+                fr.Teams.Add(new BattleTeamState { Team = ti, Tactic = tac?.GetType().Name, Stage = stage, Men = t.ActiveAgents.Count });
+                _stageWas.TryGetValue(t, out string stageWas);
+                if (stage != stageWas)
+                {
+                    _stageWas[t] = stage;
+                    if (stage != null) Queue(new BattleEvent { What = "stage", Team = ti, From = stageWas, To = stage, Text = tac.GetType().Name });
+                }
                 foreach (Formation f in t.FormationsIncludingSpecialAndEmpty)
                 {
                     if (f.CountOfUnits == 0) continue;
@@ -341,6 +378,7 @@ namespace BannerlordAgents
             }
             _losses.Clear();
             Contacts(fr);
+            Objects();
             fr.Sight = Sight(fr, out int rays);
             fr.Rays = rays;
             _rays += rays;
@@ -379,7 +417,12 @@ namespace BannerlordAgents
             if (r.Men > 0)
             {
                 float share = r.Routing / (float)r.Men;
-                if (share >= 0.25f && _routing.Add(id)) Queue(new BattleEvent { What = "rout", Team = ti, Formations = new List<string> { id }, Count = r.Routing, Text = (share * 100).ToString("0") + "% of its men running" });
+                if (share >= 0.25f && _routing.Add(id))
+                {
+                    // 0.34.1: men running on an order (a Retreat order, or the retreat behaviour of a tactic's run for the border) are a retreat, not a rout
+                    bool ordered = mo.OrderEnum == MovementOrder.MovementOrderEnum.Retreat || b is BehaviorRetreat;
+                    Queue(new BattleEvent { What = ordered ? "retreat" : "rout", Team = ti, Formations = new List<string> { id }, Count = r.Routing, Text = (share * 100).ToString("0") + "% of its men running" + (ordered ? ", on an order" : "") + ", morale " + r.Morale.ToString("0") });
+                }
                 else if (share < 0.1f) _routing.Remove(id);
             }
             return r;
@@ -455,6 +498,27 @@ namespace BannerlordAgents
             return rows;
         }
 
+        /// <summary>The castle's and siege's objects (0.34.1): a change of state, a destruction or a tenth of hit points lost is an event.</summary>
+        private void Objects()
+        {
+            for (int k = 0; k < _objects.Count; k++)
+            {
+                MissionObject o = _objects[k];
+                BattleObjectRow now = BattleGroundSurvey.Describe(o, k);
+                if (now == null) continue;
+                _objectWas.TryGetValue(o, out BattleObjectRow was);
+                int tenth(BattleObjectRow r) => r?.Hp == null || r.MaxHp == null || r.MaxHp <= 0 ? -1 : (int)(r.Hp.Value * 10 / r.MaxHp.Value);
+                if (was != null && was.State == now.State && was.Destroyed == now.Destroyed && tenth(was) == tenth(now)) continue;
+                _objectWas[o] = now;
+                if (was == null) continue;   // the first look is the survey's
+                Queue(new BattleEvent
+                {
+                    What = "object", Target = now.Id, From = was.State, To = now.State, X = now.X, Y = now.Y,
+                    Text = now.Kind + (now.Side != null ? " (" + now.Side + ")" : "") + (now.Hp != null ? ", hit points " + now.Hp + " of " + now.MaxHp : "")
+                });
+            }
+        }
+
         // ---------------------------------------------------------------- orders (the game's own event; any thread)
 
         /// <summary>
@@ -512,7 +576,7 @@ namespace BannerlordAgents
         private void Queue(BattleEvent e)
         {
             if (_finished) return;
-            e.T = R2(Mission?.CurrentTime ?? 0);
+            e.T = Tm();
             e.N = _frames;
             _events.Enqueue(e);
         }
@@ -541,8 +605,8 @@ namespace BannerlordAgents
                 MissionResult res = Mission?.MissionResult;
                 var end = new BattleRecordEnd
                 {
-                    T = R2(Mission?.CurrentTime ?? 0), Frames = _frames, Events = _eventsWritten, Orders = _orders, TacticChanges = _tacticChanges, BehaviorChanges = _behaviorChanges,
-                    Result = res == null ? why : res.PlayerVictory ? "player won" : res.PlayerDefeated ? "player lost" : res.EnemyRetreated ? "enemy retreated" : why,
+                    T = Tm(), Frames = _frames, Events = _eventsWritten, Orders = _orders, TacticChanges = _tacticChanges, BehaviorChanges = _behaviorChanges,
+                    Result = _result ?? Describe(res) ?? why,
                     FrameMsMedian = R2(med), FrameMsP95 = R2(p95), FrameMsMax = R2(max), TickMsMax = R2(_tickMax), OverBudget = _overBudget, Rays = _rays,
                     Wall = DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss.fffzzz")
                 };
@@ -565,6 +629,9 @@ namespace BannerlordAgents
             int f = id.IndexOf('f');
             return f > 1 && int.TryParse(id.Substring(1, f - 1), out int t) ? t : -1;
         }
+
+        /// <summary>Battle time to the hundredth, without a float's noise (0.34.1).</summary>
+        private double Tm() => Math.Round((double)(Mission?.CurrentTime ?? 0f), 2);
 
         private static double Ms(long t0) => (Stopwatch.GetTimestamp() - t0) * 1000.0 / Stopwatch.Frequency;
         private static float R1(float v) => (float)Math.Round(v, 1);

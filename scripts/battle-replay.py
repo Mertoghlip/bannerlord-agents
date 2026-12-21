@@ -24,7 +24,7 @@ from pathlib import Path
 
 
 def load(path):
-    header, frames, events, end = None, [], [], None
+    header, frames, events, end, ground = None, [], [], None, None
     with open(path, encoding="utf-8") as f:
         for line in f:
             line = line.strip()
@@ -40,9 +40,11 @@ def load(path):
                 events.append(r)
             elif k == "end":
                 end = r
+            elif k == "ground":
+                ground = r
     if header is None or not frames:
         raise SystemExit(f"{path}: no header or no frames")
-    return header, frames, events, end
+    return header, frames, events, end, ground
 
 
 def key_frames(header, frames, events):
@@ -93,7 +95,7 @@ PAGE = r"""<!doctype html>
 <aside><div id="teams"></div><h2>Tactics now</h2><div id="tactics"></div><h2>This frame</h2><div id="frame"></div><div class="evs"><h2>Events</h2><div id="events"></div></div></aside></main>
 <script>
 const REC = __DATA__;
-const H = REC.header, F = REC.frames, E = REC.events;
+const H = REC.header, F = REC.frames, E = REC.events, G = REC.ground || H.ground || null;
 const ROLE = {}; (H.teams||[]).forEach(t => ROLE[t.team] = t.role);
 const COL = r => getComputedStyle(document.documentElement).getPropertyValue('--' + (r||'enemy')).trim();
 const c = document.getElementById('c'), g = c.getContext('2d');
@@ -107,15 +109,84 @@ if (H.boundary) { const bx = [], by = []; for (let k = 0; k < H.boundary.length;
 const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
 const pad = 20, sc = Math.min((c.width - 2*pad) / Math.max(1, maxX - minX), (c.height - 2*pad) / Math.max(1, maxY - minY));
 const X = x => pad + (x - minX) * sc, Y = y => c.height - pad - (y - minY) * sc;   // north up
-function ground() {
-  const gr = H.ground; if (!gr || !gr.heights) return;
-  const hs = gr.heights, lo = Math.min(...hs), hi = Math.max(...hs), span = Math.max(1, hi - lo);
-  for (let j = 0; j < gr.ny; j++) for (let k = 0; k < gr.nx; k++) {
-    const h = (hs[j*gr.nx + k] - lo) / span, v = Math.round(222 - 70*h);
-    g.fillStyle = `rgb(${v+8},${v+6},${v-10})`;
-    const x0 = gr.x0 + k*gr.step - gr.step/2, y0 = gr.y0 + j*gr.step - gr.step/2;
-    g.fillRect(X(x0), Y(y0 + gr.step), gr.step*sc + 1, gr.step*sc + 1);
+// the ground, drawn once into a picture of its own: shaded relief from the heights, the ground's material as a light tint, water, ground soldiers
+// cannot walk on, and what stands on the ground (walls, buildings, rocks); v1 files have heights only
+let groundPic = null;
+function matColour(name) {
+  const n = (name||'').toLowerCase();
+  if (/stone|rock|cobble|brick|wood_floor|plank/.test(n)) return [150,150,150];
+  if (/mud|dirt|soil|earth/.test(n)) return [140,110,80];
+  if (/sand|beach|desert/.test(n)) return [215,195,140];
+  if (/snow|ice/.test(n)) return [240,240,245];
+  if (/forest|leaf|moss/.test(n)) return [90,125,75];
+  if (/grass/.test(n)) return [150,180,110];
+  return null;
+}
+function buildGround() {
+  if (!G || !G.heights) return null;
+  const pc = document.createElement('canvas'); pc.width = c.width; pc.height = c.height; const q = pc.getContext('2d');
+  const hs = G.heights, nx = G.nx, ny = G.ny, st = G.step, lo = Math.min(...hs), hi = Math.max(...hs), span = Math.max(1, hi - lo);
+  const at = (i, j) => hs[Math.max(0, Math.min(ny-1, j))*nx + Math.max(0, Math.min(nx-1, i))];
+  const mats = (G.materials||[]).map(matColour);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const k = j*nx + i;
+    // light from the north-west: the slope towards it brightens
+    const dzx = (at(i+1,j) - at(i-1,j)) / (2*st), dzy = (at(i,j+1) - at(i,j-1)) / (2*st);
+    const shade = Math.max(0.55, Math.min(1.25, 1 + (-dzx*0.7 + dzy*0.7) * 1.4));
+    const base = 225 - 55*(hs[k] - lo)/span;
+    let rgb = [base+6, base+4, base-12];
+    const m = G.material ? mats[G.material[k]] : null;
+    if (m) rgb = rgb.map((v, x) => v*0.7 + m[x]*0.3);
+    rgb = rgb.map(v => v*shade);
+    const water = G.water ? G.water[k] : 0, surf = G.surface ? G.surface[k] : 0, walk = G.walk ? G.walk[k] : '1';
+    if (water > 0) rgb = [90, 140, 190 - Math.min(60, water*15)];
+    else if (surf > 1.5) rgb = [95, 75, 60];
+    else if (walk === '0') rgb = rgb.map(v => v*0.55 + 40);
+    q.fillStyle = `rgb(${rgb.map(v => Math.round(Math.max(0, Math.min(255, v)))).join(',')})`;
+    const x0 = G.x0 + i*st - st/2, y0 = G.y0 + j*st - st/2;
+    q.fillRect(X(x0), Y(y0 + st), st*sc + 1, st*sc + 1);
   }
+  // contour lines every 2 m (5 m on steep or tall ground), by the marching squares' edges
+  const ci = span > 60 ? 5 : 2; q.strokeStyle = 'rgba(70,60,40,.28)'; q.lineWidth = 1; q.beginPath();
+  for (let j = 0; j < ny-1; j++) for (let i = 0; i < nx-1; i++) {
+    const a = at(i,j), b = at(i+1,j), d = at(i,j+1);
+    for (const [v1, v2, dx, dy] of [[a, b, 1, 0], [a, d, 0, 1]]) {
+      const l1 = Math.floor(v1/ci), l2 = Math.floor(v2/ci); if (l1 === l2) continue;
+      const lvl = Math.max(l1, l2)*ci, f = (lvl - v1)/(v2 - v1), px = G.x0 + (i + f*dx)*st, py = G.y0 + (j + f*dy)*st;
+      q.moveTo(X(px) - 0.8, Y(py) - 0.8); q.lineTo(X(px) + 0.8, Y(py) + 0.8);
+    }
+  }
+  q.stroke();
+  // the places marked for the game's AI
+  (G.places||[]).forEach(p => {
+    if (p.what === 'region') {
+      q.beginPath(); q.arc(X(p.x), Y(p.y), Math.max(4, (p.radius||5)*sc), 0, 2*Math.PI);
+      q.fillStyle = p.kind === 'Forest' ? 'rgba(60,120,60,.25)' : p.kind === 'DifficultTerrain' ? 'rgba(140,100,60,.22)' : 'rgba(200,200,120,.15)'; q.fill();
+      q.fillStyle = '#2d4d2d'; q.font = '10px Segoe UI, sans-serif'; q.fillText(p.kind, X(p.x) + 3, Y(p.y));
+    } else {
+      const w = (p.width||10)/2, dx = p.dx||0, dy = p.dy||1, px = -dy, py = dx;
+      q.strokeStyle = p.kind === 'Cliff' ? '#5a2b1a' : p.kind === 'ChokePoint' ? '#7a3fa0' : '#c07a10'; q.lineWidth = 2.5;
+      q.beginPath(); q.moveTo(X(p.x - px*w), Y(p.y - py*w)); q.lineTo(X(p.x + px*w), Y(p.y + py*w)); q.stroke();
+      q.fillStyle = q.strokeStyle; q.font = '10px Segoe UI, sans-serif'; q.fillText(p.kind.replace('SpecialMissionPosition','special'), X(p.x) + 4, Y(p.y) - 4);
+    }
+  });
+  return pc;
+}
+function objects(f) {
+  if (!G || !G.objects) return;
+  const state = {}; G.objects.forEach(o => state[o.id] = o.state);
+  E.filter(e => e.what === 'object' && e.t <= f.t).forEach(e => state[e.target] = e.to);
+  G.objects.forEach(o => {
+    const s = state[o.id] || '', down = /destroyed|breached|open/i.test(s);
+    g.fillStyle = o.side === 'attacker' ? '#264f80' : '#6b2a22'; g.strokeStyle = '#111'; g.lineWidth = 1;
+    const x = X(o.x), y = Y(o.y), r = o.kind === 'wall' ? 3 : 5;
+    g.globalAlpha = down ? 0.45 : 1; g.fillRect(x - r, y - r, 2*r, 2*r); g.strokeRect(x - r, y - r, 2*r, 2*r); g.globalAlpha = 1;
+    if (o.kind !== 'wall' || down) { g.fillStyle = '#111'; g.font = '10px Segoe UI, sans-serif'; g.fillText(`${o.kind} ${s}`, x + 6, y + 3); }
+  });
+}
+function ground() {
+  if (groundPic === null) groundPic = buildGround() || false;
+  if (groundPic) g.drawImage(groundPic, 0, 0);
 }
 function edge() {
   if (!H.boundary) return; g.beginPath();
@@ -145,6 +216,7 @@ function formation(r) {
 function draw() {
   const f = F[i]; g.clearRect(0, 0, c.width, c.height); ground(); edge();
   const A = f.a || []; for (let k = 0; k < A.length; k += 3) { g.fillStyle = COL(ROLE[A[k+2]]); g.globalAlpha = .55; g.fillRect(X(A[k]) - 1, Y(A[k+1]) - 1, 2.2, 2.2); } g.globalAlpha = 1;
+  objects(f);
   (f.f||[]).forEach(formation);
   // my orders in the last 20 seconds of battle as arrows (from the formation's place when given)
   E.filter(e => e.what === 'order' && e.t <= f.t && e.t > f.t - 20 && e.x !== undefined).forEach(e => {
@@ -154,16 +226,16 @@ function draw() {
     (e.formations||[]).forEach(id => { const r = (before.f||[]).find(q => q.id === id); if (r && r.x !== undefined) arrow(X(r.x), Y(r.y), X(e.x2 !== undefined ? (e.x+e.x2)/2 : e.x), Y(e.y2 !== undefined ? (e.y+e.y2)/2 : e.y), col, 2); });
   });
   // the AI's tactic changes as captions
-  const recent = E.filter(e => e.what === 'tactic' && e.t <= f.t && e.t > f.t - 15);
+  const recent = E.filter(e => (e.what === 'tactic' || e.what === 'stage') && e.t <= f.t && e.t > f.t - 15);
   recent.forEach((e, k) => { g.fillStyle = 'rgba(255,255,255,.85)'; g.fillRect(12, 12 + k*26, 520, 22); g.fillStyle = COL(ROLE[e.team]);
-    g.font = '600 13px Segoe UI, sans-serif'; g.fillText(`${ROLE[e.team]} team AI: ${(e.from||'none').replace('Tactic','')} \u2192 ${(e.to||'none').replace('Tactic','')}  (t ${e.t.toFixed(0)} s)`, 20, 28 + k*26); });
+    g.font = '600 13px Segoe UI, sans-serif'; g.fillText(`${ROLE[e.team]} team AI${e.what === 'stage' ? ' stage' : ''}: ${(e.from||'none').replace('Tactic','')} \u2192 ${(e.to||'none').replace('Tactic','')}  (t ${e.t.toFixed(0)} s)`, 20, 28 + k*26); });
   document.getElementById('clock').textContent = `frame ${f.n} \u00b7 ${f.t.toFixed(1)} s`;
   document.getElementById('slider').value = i;
   side(f);
 }
 function side(f) {
   const tac = {}; E.filter(e => e.what === 'tactic' && e.t <= f.t).forEach(e => tac[e.team] = e.to);
-  document.getElementById('tactics').innerHTML = (f.teams||[]).map(t => `<div><span class="k" style="background:${COL(ROLE[t.team])}"></span>${ROLE[t.team]}: ${(t.tactic||tac[t.team]||'none').replace('Tactic','')} \u00b7 ${t.men} men</div>`).join('');
+  document.getElementById('tactics').innerHTML = (f.teams||[]).map(t => `<div><span class="k" style="background:${COL(ROLE[t.team])}"></span>${ROLE[t.team]}: ${(t.tactic||tac[t.team]||'none').replace('Tactic','')}${t.stage ? ' (' + t.stage + ')' : ''} \u00b7 ${t.men} men</div>`).join('');
   document.getElementById('frame').innerHTML = '<table>' + (f.f||[]).filter(r => r.men).map(r => `<tr><td><span class="k" style="background:${COL(ROLE[r.team])}"></span>${r.id}</td><td>${r.class}</td><td>${r.men}</td><td>${r.move||''}</td><td>${(r.behavior||'').replace('Behavior','')}</td><td>${r.morale||''}</td></tr>`).join('') + '</table>'
     + `<div class="t">recorder ${f.ms} ms, ${f.rays||0} rays</div>`;
   document.getElementById('events').innerHTML = E.map(e => `<div class="ev${Math.abs(e.t - f.t) < 1 ? ' now' : ''}"><span class="t">${e.t.toFixed(1)}s</span> ${describe(e)}</div>`).join('');
@@ -176,12 +248,17 @@ function describe(e) {
     case 'behavior': return `${who}${fs}: ${(e.from||'none').replace('Behavior','')} \u2192 ${(e.to||'none').replace('Behavior','')}`;
     case 'contact': return `<b>contact</b> ${fs}`;
     case 'rout': return `<b>${who}rout</b> ${fs}: ${e.text||''}`;
+    case 'retreat': return `<b>${who}retreat</b> ${fs}: ${e.text||''}`;
+    case 'stage': return `<b>${who}tactic stage</b> ${e.from||'none'} \u2192 ${e.to} <span class="t">${e.text||''}</span>`;
+    case 'object': return `<b>${e.target}</b> ${e.from||''} \u2192 ${e.to} <span class="t">${e.text||''}</span>`;
+    case 'result': return `<b>result</b> ${e.text||''}`;
     default: return `<b>${e.what}</b> ${e.text||''}`;
   }
 }
 document.getElementById('title').textContent = `${H.kind||'battle'}${H.place ? ' at ' + H.place : ''} \u00b7 ${H.date||''}`;
 document.getElementById('sub').textContent = `${H.scene}${H.generated ? ' (generated ground)' : ''} \u00b7 ${F.length} frames shown (recorded at ${H.hz} a second) \u00b7 ` + (REC.end ? `${REC.end.result}; recorder median ${REC.end.frame_ms_median} ms, worst ${REC.end.frame_ms_max} ms` : 'no end line');
-document.getElementById('teams').innerHTML = '<h2>Teams</h2>' + (H.teams||[]).map(t => `<div><span class="k" style="background:${COL(t.role)}"></span><b>${t.role}</b> ${t.realm||''}: ${t.general||'no general'} (Tactics ${t.tactics}), ${t.men} men; may choose ${(t.tactic_options||[]).map(s => s.replace('Tactic','')).join(', ')}</div>`).join('');
+const groundInfo = G && G.points ? `<h2>Ground</h2><div>${G.points} points every ${G.step} m; surveyed in ${G.ms} ms over ${G.frames} frames${G.materials && G.materials.length ? '; ground: ' + G.materials.join(', ') : ''}${G.objects && G.objects.length ? '; ' + G.objects.length + ' castle or siege objects' : ''}${G.places && G.places.length ? '; ' + G.places.length + ' marked places' : ''}.</div><div class="t">blue water \u00b7 dark brown walls, buildings, rocks \u00b7 greyed: soldiers cannot walk there \u00b7 lines: contours \u00b7 orange: high ground, purple: choke point, brown: cliff \u00b7 green circles: forest</div>` : '';
+document.getElementById('teams').innerHTML = groundInfo + '<h2>Teams</h2>' + (H.teams||[]).map(t => `<div><span class="k" style="background:${COL(t.role)}"></span><b>${t.role}</b> ${t.realm||''}: ${t.general||'no general'} (Tactics ${t.tactics}), ${t.men} men; may choose ${(t.tactic_options||[]).map(s => s.replace('Tactic','')).join(', ')}</div>`).join('');
 const slider = document.getElementById('slider'); slider.max = F.length - 1; slider.oninput = () => { i = +slider.value; draw(); };
 document.getElementById('play').onclick = () => { playing = !playing; document.getElementById('play').textContent = playing ? 'Pause' : 'Play'; last = performance.now(); if (playing) requestAnimationFrame(tick); };
 function tick(now) { if (!playing) return; const sp = +document.getElementById('speed').value; const dt = (now - last) / 1000 * sp; const target = F[i].t + dt;
@@ -193,8 +270,8 @@ draw();
 """
 
 
-def page(header, frames, events, end, title):
-    data = json.dumps({"header": header, "frames": frames, "events": events, "end": end}, separators=(",", ":"))
+def page(header, frames, events, end, ground, title):
+    data = json.dumps({"header": header, "frames": frames, "events": events, "end": end, "ground": ground}, separators=(",", ":"))
     return PAGE.replace("__TITLE__", title).replace("__DATA__", data.replace("</", "<\\/"))
 
 
@@ -218,7 +295,7 @@ def main():
     ap.add_argument("--trim-out", help="also write the thinned recording to this file (JSON Lines, same format)")
     a = ap.parse_args()
     rec = Path(a.recording)
-    header, frames, events, end = load(rec)
+    header, frames, events, end, ground = load(rec)
     if a.every > 1:
         frames = [f for i, f in enumerate(frames) if i % a.every == 0 or i == len(frames) - 1]
     if a.agents > 0:
@@ -230,14 +307,14 @@ def main():
                 f["a"] = [v for k in range(a.agents) for v in s[int(k * step) * 3:int(k * step) * 3 + 3]]
     if a.trim_out:
         with open(a.trim_out, "w", encoding="utf-8", newline="\n") as w:
-            for r in [header] + sorted(frames + events, key=lambda r: (r["t"], 0 if r["k"] == "frame" else 1)) + ([end] if end else []):
+            for r in [header] + ([ground] if ground else []) + sorted(frames + events, key=lambda r: (r["t"], 0 if r["k"] == "frame" else 1)) + ([end] if end else []):
                 w.write(json.dumps(r, separators=(",", ":")) + "\n")
         print(f"thinned recording: {a.trim_out}")
     out = Path(a.out) if a.out else rec.parent
     out.mkdir(parents=True, exist_ok=True)
     name = rec.stem
     html = out / (name + ".html")
-    html.write_text(page(header, frames, events, end, name), encoding="utf-8")
+    html.write_text(page(header, frames, events, end, ground, name), encoding="utf-8")
     keys = key_frames(header, frames, events)
     orders = sum(1 for e in events if e.get("what") == "order")
     print(f"{html}  ({len(frames)} frames, {len(events)} events, {orders} orders)")

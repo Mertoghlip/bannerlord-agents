@@ -59,7 +59,7 @@ namespace SmokeTest
             string[] lines = File.ReadAllLines(path);
             JObject first = JObject.Parse(lines[0]), last = JObject.Parse(lines[lines.Length - 1]);
             var kinds = lines.Select(l => (string)JObject.Parse(l)["k"]).ToList();
-            Check((string)first["k"] == "header" && (int)first["version"] == 1 && (bool)first["generated"] && first["teams"].Count() == 2 && (string)first["teams"][1]["tactic_options"][2] == "TacticDefensiveLine"
+            Check((string)first["k"] == "header" && (int)first["version"] >= 1 && (bool)first["generated"] && first["teams"].Count() == 2 && (string)first["teams"][1]["tactic_options"][2] == "TacticDefensiveLine"
                   && first["ground"]["heights"].Count() == 20 && first["boundary"].Count() == 8,
                   "0.34.0: the header first: kind, scene, generated ground, the teams with their generals' Tactics and the AI's tactic options, the edge and the height grid");
             Check(kinds.Count(k => k == "frame") == frames && kinds.Count(k => k == "event") == 5 && (string)last["k"] == "end" && (int)last["frames"] == frames,

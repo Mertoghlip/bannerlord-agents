@@ -4048,3 +4048,23 @@ avmesh.bin`):
   - the result taken from the game's announcement of it;
   - battle times without float noise;
   - `rout` telling an ordered retreat from a panic.
+
+### 20:46 (Dec 21, Turkey time) · Module 0.34.1 installed: the battle recorder sees the ground (branch `battle-discovery`)
+- **Why:** the recorder saw only bare terrain heights on a coarse grid (about 17 m apart), so its pictures showed neither water nor woods nor walls, and a siege's castle only as a hill. A commander needs the shape of the ground in field battles and sieges.
+- **What:**
+  - `BattleGroundSurvey` surveys the ground on a grid over the battle's edge (about 150 points along its longer side, at least 4 m apart). Each point records:
+    - the terrain's height;
+    - anything standing on it (`Scene.GetHeightAtPoint`: walls, buildings, rocks, trunks);
+    - whether soldiers can walk there (the walking map);
+    - the water's depth;
+    - the ground's physics material, from the terrain's own grid, with a check of its placing.
+  - Then the places the map's maker marked for the game's AI (`TacticalPosition`, `TacticalRegion`), and the castle's and siege's objects: gates, walls, rams, towers, ladders, engines, with state and hit points.
+  - It works a little each frame (at most 0.3 ms, apart from the recorder's budget) and is written once whole as a `ground` line; the header (version 2) carries no ground.
+  - The objects are followed in each frame written: a change of state, a destruction or a tenth of hit points lost is an `object` event.
+  - A siege tactic's stage (`TacticDefendCastle.CurrentTacticState`, `TacticBreachWalls._tacticState`) is in each frame and a `stage` event.
+  - The result comes from the game's announcement (`OnMissionResultReady`).
+  - Battle times are rounded without float noise.
+  - Men running on an order are a `retreat`, not a `rout`.
+  - `scripts/battle-replay.py` draws the survey: shaded relief with contours, material tint, water, what stands on the ground, ground no soldier can walk, marked places, the objects' state at each moment.
+- **Checks:** smoke test all passed (4 new in `Battle0341.cs`), war room and dashboard self-tests passed; RefCheck 1,182 game member references, missing 0. The replay drew a made-up siege (wall with its gate, stream, wood, high ground) correctly. DLL md5 8568c0dc634d.
+- **Installed:** my game closed (my save `TEST A 20261210-2005 d55` of 20:01); `agents.ps1 stop`, `scripts\deploy.ps1`, `agents.ps1 start` at 20:46; the game started again on that save. `battle_record` is still on.
