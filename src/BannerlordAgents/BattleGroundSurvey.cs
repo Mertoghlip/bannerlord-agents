@@ -12,8 +12,9 @@ namespace BannerlordAgents
     /// <summary>
     /// The battle recorder's survey of the ground (0.34.1, docs/BATTLE-DISCOVERY.md "The ground"): on a grid over the battle's edge, one point every 4 m or
     /// more (about 150 points along the longer side), each point's terrain height, the height of anything standing on it (Scene.GetHeightAtPoint: walls,
-    /// buildings, rocks, trunks), whether soldiers can walk there (the walking map, Scene.GetNavMeshFaceIndex), the depth of any water
-    /// (Scene.GetWaterLevelAtPosition) and what the ground is made of (the terrain's own physics material grid); then the places the map's maker marked
+    /// buildings, rocks, trunks), whether soldiers can walk there (the walking map, Scene.GetNavMeshFaceIndex) and the depth of any water
+    /// (Scene.GetWaterLevelAtPosition), each with the arguments the game's own battle code uses (0.34.2; not the ground's material, whose calls are the
+    /// editor's and aborted the game in 0.34.1); then the places the map's maker marked
     /// for the game's AI (TacticalPosition, TacticalRegion) and the castle's and siege's objects. Read only, on the game's thread, a little a frame
     /// (Step with a time budget), so a battle never hitches for it. Game-only: the smoke test never loads it.
     /// </summary>
@@ -26,17 +27,6 @@ namespace BannerlordAgents
         private readonly int _total;
         private int _next, _frames;
         private long _ticks;
-
-        // the terrain's own grid, for its materials (read node by node, kept)
-        private bool _terrain;
-        private float _nodeSize;
-        private Vec2i _nodes;
-        private readonly Dictionary<int, short[]> _nodeMaterial = new Dictionary<int, short[]>();
-        private readonly Dictionary<int, int> _nodeVerts = new Dictionary<int, int>();
-        private readonly Dictionary<int, float> _nodeQuad = new Dictionary<int, float>();
-        private readonly Dictionary<int, int> _materialIndex = new Dictionary<int, int>();
-        private double _checkSum;
-        private int _checkCount;
 
         public bool Done { get; private set; }
         public BattleGroundScan Result => Done ? _g : null;
@@ -52,16 +42,9 @@ namespace BannerlordAgents
             _g = new BattleGroundScan
             {
                 X0 = R1(minX), Y0 = R1(minY), Step = R1(step), Nx = nx, Ny = ny,
-                Heights = new List<float>(_total), Surface = new List<float>(_total), Water = new List<float>(_total),
-                Materials = new List<string>(), Material = new List<int>(_total)
+                Heights = new List<float>(_total), Surface = new List<float>(_total), Water = new List<float>(_total)
             };
             _walk = new StringBuilder(_total);
-            try
-            {
-                _scene.GetTerrainData(out _nodes, out _nodeSize, out int layers, out int version);
-                _terrain = _nodeSize > 0 && _nodes.X > 0 && _nodes.Y > 0;
-            }
-            catch (Exception e) { Diag.Swallowed("the battle ground survey's terrain grid", e); _terrain = false; }
         }
 
         /// <summary>Surveys points until budgetMs is spent; true once the whole grid is done (then Result holds it, places and objects included).</summary>
@@ -95,65 +78,24 @@ namespace BannerlordAgents
             var p = new Vec2(x, y);
             float h = _scene.GetTerrainHeight(p);
             float top = h, hh = h;
-            if (_scene.GetHeightAtPoint(p, BodyFlags.CommonFocusRayCastExcludeFlags, ref hh) && hh > top) top = hh;
+            // 0.34.2: only calls the game's own battle code makes, with its arguments (BoundaryWallView, AlarmedBehaviorGroup, MissionAgentHandler)
+            if (_scene.GetHeightAtPoint(p, BodyFlags.CommonCollisionExcludeFlagsForCombat, ref hh) && hh > top) top = hh;
             _g.Heights.Add(R1(h));
             _g.Surface.Add(top - h > 0.5f ? R1(top - h) : 0f);
             var rec = PathFaceRecord.NullFaceRecord;
             _scene.GetNavMeshFaceIndex(ref rec, new Vec3(x, y, top + 0.5f), false);
             _walk.Append(rec.IsValid() ? '1' : '0');
-            float wl = _scene.GetWaterLevelAtPosition(p, false, true);
+            float wl = _scene.GetWaterLevelAtPosition(p, true, true);
             _g.Water.Add(wl > h + 0.2f && wl < h + 50f ? R1(wl - h) : 0f);
-            _g.Material.Add(MaterialAt(x, y, h, i));
-        }
-
-        /// <summary>The terrain's physics material at a point, from its node's grid (assumes the terrain's corner at the scene's origin; Finish reports the check).</summary>
-        private int MaterialAt(float x, float y, float height, int i)
-        {
-            if (!_terrain || x < 0 || y < 0) return -1;
-            int nx = (int)(x / _nodeSize), ny = (int)(y / _nodeSize);
-            if (nx >= _nodes.X || ny >= _nodes.Y) return -1;
-            int key = ny * _nodes.X + nx;
-            if (!_nodeMaterial.TryGetValue(key, out short[] mats))
-            {
-                _scene.GetTerrainNodeData(nx, ny, out int verts, out float quad, out float min, out float max);
-                mats = _scene.GetTerrainPhysicsMaterialIndexData(nx, ny);
-                _nodeMaterial[key] = mats;
-                _nodeVerts[key] = verts;
-                _nodeQuad[key] = quad;
-            }
-            int vc = _nodeVerts[key];
-            float q = _nodeQuad[key];
-            if (mats == null || vc <= 0 || q <= 0) return -1;
-            int vx = (int)Math.Round((x - nx * _nodeSize) / q), vy = (int)Math.Round((y - ny * _nodeSize) / q);
-            vx = Math.Max(0, Math.Min(vc - 1, vx)); vy = Math.Max(0, Math.Min(vc - 1, vy));
-            int idx = vy * vc + vx;
-            if (idx >= mats.Length) return -1;
-            // now and then, the node's own height there against the height read at the point: tells whether the grid is placed right
-            if (i % 997 == 0)
-            {
-                float[] hs = _scene.GetTerrainHeightData(nx, ny);
-                if (hs != null && idx < hs.Length) { _checkSum += Math.Abs(hs[idx] - height); _checkCount++; }
-            }
-            int value = mats[idx];
-            if (!_materialIndex.TryGetValue(value, out int m))
-            {
-                string name;
-                try { name = PhysicsMaterial.GetNameAtIndex(value); }
-                catch (Exception) { name = "material " + value; }
-                m = _g.Materials.Count;
-                _g.Materials.Add(string.IsNullOrEmpty(name) ? "material " + value : name);
-                _materialIndex[value] = m;
-            }
-            return m;
         }
 
         private void Finish()
         {
             _g.Walk = _walk.ToString();
             _g.Points = _total;
-            _g.MaterialCheck = !_terrain ? "no terrain grid"
-                : _checkCount == 0 ? "not checked"
-                : "the terrain's node heights at " + _checkCount + " points differ from the heights read there by " + (_checkSum / _checkCount).ToString("0.00") + " m on average (near 0: the material grid is placed right)";
+            // 0.34.2: the ground's material is not read: the terrain grid's calls (GetTerrainNodeData, GetTerrainPhysicsMaterialIndexData) are the editor's,
+            // never made by the game in a battle, and 0.34.1's use of them aborted the game as a siege loaded (Dec 21, 20:51)
+            _g.MaterialCheck = "not read (the terrain grid's calls are the editor's; module 0.34.1's use of them aborted the game)";
             if (_g.Water.TrueForAll(w => w == 0)) _g.Water = null;
             _g.Places = Places(_mission);
             _g.Objects = new List<BattleObjectRow>();

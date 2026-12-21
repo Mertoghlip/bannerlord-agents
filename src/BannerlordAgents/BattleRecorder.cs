@@ -243,7 +243,7 @@ namespace BannerlordAgents
                 h.Teams.Add(row);
             }
             Edge(h, out float minX, out float minY, out float maxX, out float maxY);
-            if (h.Boundary != null && Mission.Scene != null) _survey = new BattleGroundSurvey(Mission, minX, minY, maxX, maxY);
+            if (Settings.BattleGround && h.Boundary != null && Mission.Scene != null) _survey = new BattleGroundSurvey(Mission, minX, minY, maxX, maxY);
             foreach (MissionObject o in Mission.MissionObjects)
                 if (o is CastleGate || o is WallSegment || o is SiegeWeapon) _objects.Add(o);
             string dir = Paths.Data(Bridge.CampaignId);

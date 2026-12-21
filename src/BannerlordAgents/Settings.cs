@@ -138,6 +138,8 @@ namespace BannerlordAgents
         public static bool BattleRecord = false;
         /// <summary>How many frames a second of battle time the battle recorder writes (0.5 to 10).</summary>
         public static double BattleRecordHz = 2;
+        /// <summary>The battle recorder's survey of the ground (0.34.2, BattleGroundSurvey): off, the recording goes on without the "ground" line.</summary>
+        public static bool BattleGround = true;
         /// <summary>How many loads of a campaign keep their hourly pictures (for rewinding on the dashboard).</summary>
         public static int KeepLoads = 12;
         /// <summary>
@@ -251,6 +253,7 @@ namespace BannerlordAgents
                             break;
                         case "memory_tidy": MemoryTidy = On(value, MemoryTidy); break;
                         case "battle_record": BattleRecord = On(value, BattleRecord); break;
+                        case "battle_ground": BattleGround = On(value, BattleGround); break;
                         case "battle_record_hz":
                             if (double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double bh) && bh >= 0.5 && bh <= 10) BattleRecordHz = bh;
                             else Unknown.Add(line);
@@ -288,7 +291,7 @@ namespace BannerlordAgents
                     }
                 }
                 // a file from an older version gets the new keys written in, so they can be found and changed
-                foreach (string k in new[] { "sighting_distance", "detail", "witness", "ai_reasons", "screen_alarms", "answer_alarm_minutes", "freeze_probe", "dashboard", "keep_loads", "lieutenant_pause", "siege_food", "garrisons", "ruling_clan_upkeep", "siege_drill", "map_speed", "map_speed_asleep", "chronicler_awake", "recruit_all_reachable", "fallen_join", "route_threads", "memory_tidy", "memory_tidy_mb", "memory_tidy_running_mb", "battle_record", "battle_record_hz",
+                foreach (string k in new[] { "sighting_distance", "detail", "witness", "ai_reasons", "screen_alarms", "answer_alarm_minutes", "freeze_probe", "dashboard", "keep_loads", "lieutenant_pause", "siege_food", "garrisons", "ruling_clan_upkeep", "siege_drill", "map_speed", "map_speed_asleep", "chronicler_awake", "recruit_all_reachable", "fallen_join", "route_threads", "memory_tidy", "memory_tidy_mb", "memory_tidy_running_mb", "battle_record", "battle_record_hz", "battle_ground",
                                              "perf_record_hours", "perf_record_after", "run_save", "run_days", "run_rivals", "run_kingdom", "backup", "war_room" })
                     if (!seen.Contains(k)) missing = true;
                 if (missing) Save();
@@ -355,6 +358,8 @@ namespace BannerlordAgents
                 sb.AppendLine("# 0.34.0: the battle recorder (docs/BATTLE-DISCOVERY.md): a read-only record of each battle you fight in a scene (formations, your orders, the game's battle AI, sight) as battle-(time).jsonl in the campaign's data folder, battle_record_hz frames a second (off: nothing recorded; it never gives an order or changes the AI)");
                 sb.AppendLine("battle_record = " + (BattleRecord ? "on" : "off"));
                 sb.AppendLine("battle_record_hz = " + BattleRecordHz.ToString(CultureInfo.InvariantCulture));
+                sb.AppendLine("# 0.34.2: the battle recorder's survey of the ground (heights, what stands on it, where soldiers can walk, water, marked places, a castle's objects), a little each frame from the battle's start (off: the recording goes on without it)");
+                sb.AppendLine("battle_ground = " + (BattleGround ? "on" : "off"));
                 sb.AppendLine("# the helper's speed test (docs/LOGGING.md): hourly copies of the world each launch saves for SmokeTest --perf, from this many in-game hours into a load (0 hours: none)");
                 sb.AppendLine("perf_record_hours = " + PerfRecordHours.ToString(CultureInfo.InvariantCulture));
                 sb.AppendLine("perf_record_after = " + PerfRecordAfter.ToString(CultureInfo.InvariantCulture));

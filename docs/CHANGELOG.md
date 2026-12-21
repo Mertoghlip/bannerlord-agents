@@ -4068,3 +4068,21 @@ avmesh.bin`):
   - `scripts/battle-replay.py` draws the survey: shaded relief with contours, material tint, water, what stands on the ground, ground no soldier can walk, marked places, the objects' state at each moment.
 - **Checks:** smoke test all passed (4 new in `Battle0341.cs`), war room and dashboard self-tests passed; RefCheck 1,182 game member references, missing 0. The replay drew a made-up siege (wall with its gate, stream, wood, high ground) correctly. DLL md5 8568c0dc634d.
 - **Installed:** my game closed (my save `TEST A 20261210-2005 d55` of 20:01); `agents.ps1 stop`, `scripts\deploy.ps1`, `agents.ps1 start` at 20:46; the game started again on that save. `battle_record` is still on.
+
+### 20:57 (Dec 21, Turkey time) · Module 0.34.2 installed: the ground survey without the editor's terrain calls (0.34.1 aborted the game)
+- **What happened:** with 0.34.1 my game aborted as a siege at Tham Aeldir loaded.
+  - The recorder attached at 20:51:27; the engine's log ends at 20:51:40 in the siege's deployment set-up; Windows logged `ucrtbase.dll` exception 0xc0000409 (a fail-fast) at 20:51:42.
+  - There is no crash report, and no error of ours.
+  - The moment is when soldiers appear and the ground survey starts.
+- **Cause, most likely:** the survey's reading of the ground's material.
+  - `Scene.GetTerrainNodeData`, `GetTerrainPhysicsMaterialIndexData` and `GetTerrainHeightData` are never called by the game's own code (editor calls), and `GetTerrainData` only on the campaign map. Arrays sized by the game, and raw values turned into names, can overrun.
+  - Not proven: the other calls were also new in that place.
+- **Done at once:** `battle_record = off` in settings.txt (game closed), so no battle would crash.
+- **The fix:**
+  - The material reading is dropped.
+  - `GetHeightAtPoint` now uses `BodyFlags.CommonCollisionExcludeFlagsForCombat` (as `BoundaryWallView`), and `GetWaterLevelAtPosition` `(position, true, true)` (as `AlarmedBehaviorGroup` in single player).
+  - `GetNavMeshFaceIndex(ref, Vec3, false)` and `GetTerrainHeight` are as before (both used by the game in battles).
+  - `battle_ground = on|off` (default on) switches the survey off on its own.
+- **Checks:** smoke test all passed; war room and dashboard self-tests passed; RefCheck 1,175 references, missing 0. DLL md5 1637a45c9bd7.
+- **Installed:** `agents.ps1 stop`, `deploy.ps1` at about 20:56, `battle_record = on` again (my choice: the fix with the recorder on; save before each battle), `agents.ps1 start` at 20:57, my game started on `TEST A 20261210-2005 d55` (20:01).
+- **Also:** a byte-order mark that PowerShell's `Set-Content -Encoding UTF8` put on settings.txt was taken off again. The first line was a comment, so nothing was misread.
