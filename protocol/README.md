@@ -97,7 +97,7 @@ One battle I fight in a scene, written by the read-only battle recorder (`Battle
 
 **ground** (0.34.1)
 
-The survey of the battle's ground, taken a little each frame from the battle's start (at most 0.3 ms of the game's thread a frame, apart from the recorder's own budget) and written once whole, usually during deployment. A grid over the edge, about 150 points along its longer side and never closer than 4 m; each list has one value a point, row by row (y outer).
+The survey of the battle's ground (off with `battle_ground = off`, 0.34.2), taken a little each frame from the battle's start (at most 0.3 ms of the game's thread a frame, apart from the recorder's own budget) and written once whole, usually during deployment. A grid over the edge, about 150 points along its longer side and never closer than 4 m; each list has one value a point, row by row (y outer).
 
 | Field | Meaning |
 |---|---|
@@ -106,8 +106,8 @@ The survey of the battle's ground, taken a little each frame from the battle's s
 | `surface` | how far anything standing on the ground rises above it (m): walls, buildings, rocks, trees' trunks (`Scene.GetHeightAtPoint`); 0 for none |
 | `walk` | one character a point: `1` soldiers can walk there (the walking map has a face there, at the top of whatever stands on it), `0` not (cliffs, deep water, walls' sides, rocks) |
 | `water` | the water's depth (m), 0 for none; left out when there is no water at all |
-| `materials`, `material` | the ground's physics materials by name, and one index into them a point (-1 unknown): read from the terrain's own node grid |
-| `material_check` | how the material grid was checked: the terrain's own node heights against the heights read at the same points |
+| `materials`, `material` | 0.34.1 only: the ground's physics materials by name, and one index into them a point, read from the terrain's own node grid. Since 0.34.2 left out: those calls are the editor's and aborted the game in a siege. |
+| `material_check` | 0.34.1: how the material grid was checked; since 0.34.2 a note that the material is not read |
 | `places` | the places the map's maker marked for the game's AI: `what` position (`kind` Regional, HighGround, ChokePoint, Cliff, SpecialMissionPosition; `region` it belongs to; `x`, `y`, `dx`, `dy` facing, `width`, `slope`, `insurmountable`) or region (`kind` Forest, DifficultTerrain, Opening; `x`, `y`, `radius`) |
 | `objects` | the castle's and the siege's objects as they stood: `id`, `kind` (gate, wall, ram, tower, ladder, and the catapults and ballistas by class), `side`, `x`, `y`, `z`, `state` (the game's own: a gate Open or Closed, a ram's or tower's or ladder's stage, a wall whole or breached; destroyed), `hp`, `max_hp`, `destroyed` |
 | `t`, `ms`, `frames` | the battle time it was whole, its cost on the game's thread in all (ms), and over how many frames |

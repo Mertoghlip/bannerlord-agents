@@ -2,7 +2,7 @@
 
 I want to explore letting the agents command battle strategy and troop movements inside a battle scene I fight against them. This is the discovery before any design: what Bannerlord 1.4.8 (with TAOM 2.0.26 and my mods) exposes during a battle, read from the decompiled code, and a read-only recorder that captures one battle I play so a design can be written from data. Nothing here designs the feature, and nothing changes how a battle plays.
 
-- **Module 0.34.0** adds the recorder (`BattleRecorder`, `BattleRecord.cs`), off unless `settings.txt` has `battle_record = on`. **Module 0.34.1** adds the survey of the ground (`BattleGroundSurvey`), the castle's and siege's objects, the siege tactics' stages, the announced result, and a retreat told apart from a rout. Its format is in [protocol/README.md](../protocol/README.md#battle-recording-034); the replay tool is `scripts/battle-replay.py`.
+- **Module 0.34.0** adds the recorder (`BattleRecorder`, `BattleRecord.cs`), off unless `settings.txt` has `battle_record = on`. **Module 0.34.1** adds the survey of the ground (`BattleGroundSurvey`), the castle's and siege's objects, the siege tactics' stages, the announced result, and a retreat told apart from a rout. Its format is in [protocol/README.md](../protocol/README.md#battle-recording-034); the replay tool is `scripts/battle-replay.py`. **Module 0.34.2** drops the ground's material, whose editor-only calls aborted the game as a siege loaded, and adds the `battle_ground` switch.
 - The detailed reading notes, with file paths, line numbers and short quotes, each point marked as read in the code or inferred, are in [docs/battle-discovery/notes/](battle-discovery/notes/). Paths there such as `TWMB\Mission.cs` are in the 1.4.8 decompile (`C:\BannerlordArchive\refsrc\TW148`).
 - The first recording and its replay: [docs/reports/](reports/) (see "What the recording showed" below).
 
@@ -210,18 +210,24 @@ The recorder's first version saw only bare terrain heights on a coarse grid. The
 - **What stands on the ground:** `Scene.GetHeightAtPoint(point, BodyFlags, ref height)` gives the top of the highest solid body at a point. Its difference from the terrain shows walls, buildings, rocks and trees' trunks, but not leaves, which have no body.
 - **Where soldiers can walk:** the walking map, `Scene.GetNavMeshFaceIndex(ref PathFaceRecord, Vec3, bool)`: a point without a face is ground no soldier can stand on (cliffs, deep water, walls' sides, rocks). Also `IsLineToPointClear` and `DoesPathExistBetweenFaces` for whether one place can be reached from another.
 - **Water:** `Scene.GetWaterLevelAtPosition(position, useWaterRenderer, checkWaterBodyEntities)` against the terrain gives the depth.
-- **What the ground is made of:** `GetTerrainPhysicsMaterialIndexData(node)` and `PhysicsMaterial.GetNameAtIndex`. The recorder checks its placing of that grid against the heights and reports the check.
+- **What the ground is made of:** the terrain's own grid (`GetTerrainData`, `GetTerrainNodeData`, `GetTerrainPhysicsMaterialIndexData`, `PhysicsMaterial.GetNameAtIndex`).
+  - **Not usable in a battle.** The game calls these only on the campaign map or never; they are the editor's.
+  - Module 0.34.1 read them in a siege, and the game aborted as the battle loaded: Dec 21, 20:51, `ucrtbase.dll` fail-fast 0xc0000409, no crash report.
+  - 0.34.2 dropped them. Since then the survey makes only calls the game's own battle code makes, with the same arguments.
 - **The places the map's maker marked for the game's AI:** scene objects of the classes `TacticalPosition` (HighGround, ChokePoint, Cliff, Regional, SpecialMissionPosition, with facing, width, slope and whether it can be climbed) and `TacticalRegion` (Forest, DifficultTerrain, Opening, with a radius). These are the places DefensiveLine, DefensiveRing and HoldChokePoint need. Generated ground may have none.
 - **A castle's and a siege's objects:** `CastleGate` (Open, Closed, destroyed), `WallSegment` (`IsBreachedWall`), `BatteringRam`, `SiegeTower`, `SiegeLadder` (each with its own stage), the catapults and ballistas (`SiegeWeapon`), with hit points (`UsableMachine.DestructionComponent`). All are in `Mission.MissionObjects`.
 - **A siege tactic's stage:** `TacticDefendCastle.CurrentTacticState` (public: ProperDefense, DesperateDefense, RetreatToKeep, SallyOut) and `TacticBreachWalls._tacticState` (private, read by field).
+
+- **The lesson for any design:** inside a battle, call only what the game's own battle code calls, the way it calls it. A native call the game never makes there can abort the game, and no error handler can catch that.
 
 **How the recorder surveys it.**
 - The grid has about 150 points along the battle's longer side, never closer than 4 m: about 5.6 m and 22,500 points on a field like the first recording's, 4 m on a castle's.
 - It is surveyed a little each frame from the battle's start: at most 0.3 ms a frame, kept apart from the recorder's own budget. It is usually done during deployment.
 - It is written once whole as the `ground` line. The castle's objects are then followed every frame written, and a change of state, a destruction, or a tenth of hit points lost is an `object` event.
-- The replay draws the survey: shaded relief with contours, the ground's material as a tint, water, what stands on the ground, the ground soldiers cannot walk on, the marked places, and the castle's objects with their state at each moment.
+- The replay draws the survey: shaded relief with contours, water, what stands on the ground, the ground soldiers cannot walk on, the marked places, and the castle's objects with their state at each moment.
+- It can be switched off on its own with `battle_ground = off`; the recording goes on without it.
 
-**Still blind.** It cannot see leaves and undergrowth, which have no body (a wood shows only where the map's maker marked a forest region, or by its trunks), or roads.
+**Still blind.** It cannot see what the ground is made of (since 0.34.2), leaves and undergrowth, which have no body (a wood shows only where the map's maker marked a forest region, or by its trunks), or roads.
 
 ### Time
 
