@@ -356,6 +356,19 @@ The second recording is a siege: my storm of Tham Aeldir, won on Dec 21. The rep
 - **The end line said "battle ended", not "won".** The game had not filled in the siege's result when the recorder ended, so the result must come from the game's announcement of it.
 - **The cost matched the field battle:** a median 1.03 ms per frame written with 3,000 men on the field.
 
+The third recording is the first with the ground surveyed: my defence of Tham Aeldir against Rhûn, which I left before its end. The report is [docs/reports/2026-12-21-third-battle-recording-siege-defence.md](reports/2026-12-21-third-battle-recording-siege-defence.md), with its replay and pictures in [docs/battle-discovery/third-recording/](battle-discovery/third-recording/).
+
+- **The survey:** 14,043 points, one every 4.1 m. It was whole 3.3 s after the soldiers appeared, at a cost of 34 ms of the game's thread over 103 frames.
+- **What it found:**
+  - the castle's walls and buildings (982 points);
+  - the water along the north edge (2,817);
+  - 24 plain marked positions, none of them high ground or a choke point;
+  - 87 castle and siege objects.
+- **The walking map's test has some false spots.** 93% of the soldiers sampled stood on ground it marks walkable; 7% stood where it says they cannot.
+- **The siege as events:** Rhûn's tower was destroyed before it reached the walls (108-176 s). Its ram broke the outer gate (15,000 hit points) in 28 s and the inner gate by 214 s. Its BreachWalls went to total attack at 824 s.
+- **The cost:** a median 1.35 ms per frame written.
+- **A mod moves my men between formations.** 2,662 unit transfers on my side, about two a second, came through the game's own controller, between my archer groups and slot 6 (the Bodyguards mod's guard, likely). They are 92% of the events.
+
 ## Levers and constraints a design must respect
 
 - **Hooks:** a `MissionLogic` added in `OnMissionBehaviorInitialize`, started in `EarlyStart` and ended once, on whichever of `OnEndMission`, `OnMissionStateFinalized` and `OnRemoveBehavior` comes first.

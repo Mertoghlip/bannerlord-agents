@@ -165,21 +165,22 @@ function buildGround() {
       q.fillStyle = '#2d4d2d'; q.font = '10px Segoe UI, sans-serif'; q.fillText(p.kind, X(p.x) + 3, Y(p.y));
     } else {
       const w = (p.width||10)/2, dx = p.dx||0, dy = p.dy||1, px = -dy, py = dx;
-      q.strokeStyle = p.kind === 'Cliff' ? '#5a2b1a' : p.kind === 'ChokePoint' ? '#7a3fa0' : '#c07a10'; q.lineWidth = 2.5;
+      q.strokeStyle = p.kind === 'Cliff' ? '#5a2b1a' : p.kind === 'ChokePoint' ? '#7a3fa0' : p.kind === 'Regional' ? 'rgba(192,122,16,.55)' : '#c07a10'; q.lineWidth = p.kind === 'Regional' ? 1.5 : 2.5;
       q.beginPath(); q.moveTo(X(p.x - px*w), Y(p.y - py*w)); q.lineTo(X(p.x + px*w), Y(p.y + py*w)); q.stroke();
-      q.fillStyle = q.strokeStyle; q.font = '10px Segoe UI, sans-serif'; q.fillText(p.kind.replace('SpecialMissionPosition','special'), X(p.x) + 4, Y(p.y) - 4);
+      if (p.kind !== 'Regional') { q.fillStyle = q.strokeStyle; q.font = '10px Segoe UI, sans-serif'; q.fillText(p.kind.replace('SpecialMissionPosition','special'), X(p.x) + 4, Y(p.y) - 4); }
     }
   });
   return pc;
 }
 function objects(f) {
   if (!G || !G.objects) return;
-  const state = {}; G.objects.forEach(o => state[o.id] = o.state);
-  E.filter(e => e.what === 'object' && e.t <= f.t).forEach(e => state[e.target] = e.to);
+  const state = {}, at = {}; G.objects.forEach(o => { state[o.id] = o.state; at[o.id] = [o.x, o.y]; });
+  E.filter(e => e.what === 'object' && e.t <= f.t).forEach(e => { state[e.target] = e.to; if (e.x !== undefined) at[e.target] = [e.x, e.y]; });
   G.objects.forEach(o => {
     const s = state[o.id] || '', down = /destroyed|breached|open/i.test(s);
+    if (/inactive/i.test(s)) return;   // the scene's spare engine places, never set up
     g.fillStyle = o.side === 'attacker' ? '#264f80' : '#6b2a22'; g.strokeStyle = '#111'; g.lineWidth = 1;
-    const x = X(o.x), y = Y(o.y), r = o.kind === 'wall' ? 3 : 5;
+    const x = X(at[o.id][0]), y = Y(at[o.id][1]), r = o.kind === 'wall' ? 3 : 5;
     g.globalAlpha = down ? 0.45 : 1; g.fillRect(x - r, y - r, 2*r, 2*r); g.strokeRect(x - r, y - r, 2*r, 2*r); g.globalAlpha = 1;
     if (o.kind !== 'wall' || down) { g.fillStyle = '#111'; g.font = '10px Segoe UI, sans-serif'; g.fillText(`${o.kind} ${s}`, x + 6, y + 3); }
   });
@@ -257,7 +258,7 @@ function describe(e) {
 }
 document.getElementById('title').textContent = `${H.kind||'battle'}${H.place ? ' at ' + H.place : ''} \u00b7 ${H.date||''}`;
 document.getElementById('sub').textContent = `${H.scene}${H.generated ? ' (generated ground)' : ''} \u00b7 ${F.length} frames shown (recorded at ${H.hz} a second) \u00b7 ` + (REC.end ? `${REC.end.result}; recorder median ${REC.end.frame_ms_median} ms, worst ${REC.end.frame_ms_max} ms` : 'no end line');
-const groundInfo = G && G.points ? `<h2>Ground</h2><div>${G.points} points every ${G.step} m; surveyed in ${G.ms} ms over ${G.frames} frames${G.materials && G.materials.length ? '; ground: ' + G.materials.join(', ') : ''}${G.objects && G.objects.length ? '; ' + G.objects.length + ' castle or siege objects' : ''}${G.places && G.places.length ? '; ' + G.places.length + ' marked places' : ''}.</div><div class="t">blue water \u00b7 dark brown walls, buildings, rocks \u00b7 greyed: soldiers cannot walk there \u00b7 lines: contours \u00b7 orange: high ground, purple: choke point, brown: cliff \u00b7 green circles: forest</div>` : '';
+const groundInfo = G && G.points ? `<h2>Ground</h2><div>${G.points} points every ${G.step} m; surveyed in ${G.ms} ms over ${G.frames} frames${G.materials && G.materials.length ? '; ground: ' + G.materials.join(', ') : ''}${G.objects && G.objects.length ? '; ' + G.objects.length + ' castle or siege objects' : ''}${G.places && G.places.length ? '; ' + G.places.length + ' marked places' : ''}.</div><div class="t">blue water \u00b7 dark brown walls, buildings, rocks \u00b7 greyed: soldiers cannot walk there \u00b7 lines: contours \u00b7 orange: high ground (faint: other marked positions), purple: choke point, brown: cliff \u00b7 green circles: forest</div>` : '';
 document.getElementById('teams').innerHTML = groundInfo + '<h2>Teams</h2>' + (H.teams||[]).map(t => `<div><span class="k" style="background:${COL(t.role)}"></span><b>${t.role}</b> ${t.realm||''}: ${t.general||'no general'} (Tactics ${t.tactics}), ${t.men} men; may choose ${(t.tactic_options||[]).map(s => s.replace('Tactic','')).join(', ')}</div>`).join('');
 const slider = document.getElementById('slider'); slider.max = F.length - 1; slider.oninput = () => { i = +slider.value; draw(); };
 document.getElementById('play').onclick = () => { playing = !playing; document.getElementById('play').textContent = playing ? 'Pause' : 'Play'; last = performance.now(); if (playing) requestAnimationFrame(tick); };

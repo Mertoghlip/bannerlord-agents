@@ -4086,3 +4086,16 @@ avmesh.bin`):
 - **Checks:** smoke test all passed; war room and dashboard self-tests passed; RefCheck 1,175 references, missing 0. DLL md5 1637a45c9bd7.
 - **Installed:** `agents.ps1 stop`, `deploy.ps1` at about 20:56, `battle_record = on` again (my choice: the fix with the recorder on; save before each battle), `agents.ps1 start` at 20:57, my game started on `TEST A 20261210-2005 d55` (20:01).
 - **Also:** a byte-order mark that PowerShell's `Set-Content -Encoding UTF8` put on settings.txt was taken off again. The first line was a comment, so nothing was misread.
+
+### 21:35 (Dec 21, Turkey time) · Branch `battle-discovery`: the third battle recording, a castle's defence with the ground surveyed
+- **What:**
+  - docs/reports/2026-12-21-third-battle-recording-siege-defence.md.
+  - Its thinned recording (one frame every 10 s, with the ground and every event), replay page and five pictures in docs/battle-discovery/third-recording/ (5.1 MB).
+  - docs/BATTLE-DISCOVERY.md's findings with the third recording.
+  - `scripts/battle-replay.py`: siege objects drawn where they last were, the scene's spare engine places hidden, plain marked positions faint.
+- **The recording:** my defence of Tham Aeldir against Rhûn (Autumn 2, 1089; 20:59-21:25), left before its end; 2,287 frames.
+  - The first ground survey in a real battle: 14,043 points in 34 ms over 103 frames; walls, water, 24 marked positions, 87 objects.
+  - Walkability matches where 93% of soldiers stood.
+  - The siege as events: the tower destroyed before the walls, the ram through both gates in 42 s, Rhûn to total attack at 824 s.
+  - 2,662 unit transfers on my side by a mod (likely Bodyguards' slot 6).
+  - Recorder median 1.35 ms; no error.
