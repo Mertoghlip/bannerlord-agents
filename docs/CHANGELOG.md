@@ -4032,7 +4032,7 @@ avmesh.bin`):
   - The recorder took a median 0.96 ms (95th 1.77 ms) per frame written; 176 frames or ticks were over budget; no error.
 - **Not merged:** the branch is for reading; the design comes after.
 
-### 19:45 (Dec 21, Turkey time) · Branch `battle-discovery`: the second battle recording, a siege
+### 19:45 (Dec 21, Turkey time) · Branch `battle-discovery`: the second battle recording, a siege · commit 54a19ef
 - **What:**
   - docs/reports/2026-12-21-second-battle-recording-siege.md.
   - Its thinned recording (one frame every 2 s, every event), replay page and five pictures in docs/battle-discovery/second-recording/ (3.8 MB).
