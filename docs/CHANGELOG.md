@@ -4012,7 +4012,7 @@ avmesh.bin`):
   - The function line in the installed `warroom-system.md` of the Orcs, Dol Guldur, Rhûn and my lieutenant, and the lieutenant's `guards_hideouts` line, the templates' new text; each file kept as `.bak-20261220-2309-before-0.33.0`. The kingdom's folder (the series') untouched. Their conversations are told YOUR INSTRUCTIONS CHANGED at their next call; the order library with the new `defend` reaches them at the game's next load.
   - `agents.ps1 start` at 23:09; `WarRoom toolcheck` from the lieutenant's folder passed; my A game relaunched (`play.ps1` with the generated battlefields).
 
-### 18:20 (Dec 21, Turkey time) · Module 0.34.0 installed: the read-only battle recorder (branch `battle-discovery`)
+### 18:20 (Dec 21, Turkey time) · Module 0.34.0 installed: the read-only battle recorder (branch `battle-discovery`) · commit dad696f
 - **Why:** the discovery before letting the agents command troops inside a battle I fight (docs/BATTLE-DISCOVERY.md): what the game exposes in a battle, read from the 1.4.8 decompile, and a recording of one battle I play, at the code level and as pictures. Nothing in it designs the feature or changes how a battle plays.
 - **What:** `BattleRecorder` (a `MissionLogic` attached in `SubModule.OnMissionBehaviorInitialize`, started in `EarlyStart`) and `BattleRecord.cs` (the records and `BattleLog`, the helper's writer). Only with `battle_record = on` (off by default; `battle_record_hz`, default 2), in a campaign battle I am in. It reads, in `OnMissionTick`: each team's tactic (`TeamAIComponent._currentTactic`, by field, nothing patched) and each formation's behaviour every frame; at 2 Hz every formation's state, orders, behaviour and the tactic's weights, morale and runners, losses, a soldiers' sample, contacts, routs and a sight stand-in (at most 48 rays). It listens to every team's `OnOrderIssued`. It writes `data\<campaign id>\battle-<time>.jsonl` (protocol/README.md "Battle recording"), times itself on the game's thread and raises `battle_recorder_slow` over 2 ms a frame (0.5 ms between). `scripts/battle-replay.py` makes a replay page and PNGs from a recording.
 - **Checks:** smoke test all passed (8 new in `Battle0340.cs`), war room and dashboard self-tests passed; RefCheck 1,141 game member references, missing 0. DLL md5 4086537d384b.
@@ -4020,7 +4020,7 @@ avmesh.bin`):
 - **Outside the repository:** `%LOCALAPPDATA%\BannerlordAgents\settings.txt` given `battle_record = on` and `battle_record_hz = 2` for the first recording. The series copy (series-0.31.4) is untouched; its module drops unknown keys when it rewrites settings.txt, so the recorder stays off in series runs.
 - **Then:** my A game started on that save (`play.ps1 -With 'ProceduralScenes','TAOMProceduralScenes' -Load 'TEST A 20261210-2005 d55'`) to record one field battle on generated ground.
 
-### 19:10 (Dec 21, Turkey time) · Branch `battle-discovery` pushed: the battle discovery and the first battle recording
+### 19:10 (Dec 21, Turkey time) · Branch `battle-discovery` pushed: the battle discovery and the first battle recording · commit dad696f
 - **What:**
   - docs/BATTLE-DISCOVERY.md: what Bannerlord 1.4.8 exposes inside a battle, with type and method names; the recorder; what the recording showed; the levers and constraints a design must respect; the risks; open questions for me.
   - The reading notes in docs/battle-discovery/notes/.
