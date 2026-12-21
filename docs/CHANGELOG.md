@@ -4087,7 +4087,7 @@ avmesh.bin`):
 - **Installed:** `agents.ps1 stop`, `deploy.ps1` at about 20:56, `battle_record = on` again (my choice: the fix with the recorder on; save before each battle), `agents.ps1 start` at 20:57, my game started on `TEST A 20261210-2005 d55` (20:01).
 - **Also:** a byte-order mark that PowerShell's `Set-Content -Encoding UTF8` put on settings.txt was taken off again. The first line was a comment, so nothing was misread.
 
-### 21:35 (Dec 21, Turkey time) · Branch `battle-discovery`: the third battle recording, a castle's defence with the ground surveyed
+### 21:35 (Dec 21, Turkey time) · Branch `battle-discovery`: the third battle recording, a castle's defence with the ground surveyed · commit 74b4d6c
 - **What:**
   - docs/reports/2026-12-21-third-battle-recording-siege-defence.md.
   - Its thinned recording (one frame every 10 s, with the ground and every event), replay page and five pictures in docs/battle-discovery/third-recording/ (5.1 MB).
