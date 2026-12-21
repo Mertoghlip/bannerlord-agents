@@ -4049,7 +4049,7 @@ avmesh.bin`):
   - battle times without float noise;
   - `rout` telling an ordered retreat from a panic.
 
-### 20:46 (Dec 21, Turkey time) · Module 0.34.1 installed: the battle recorder sees the ground (branch `battle-discovery`)
+### 20:46 (Dec 21, Turkey time) · Module 0.34.1 installed: the battle recorder sees the ground (branch `battle-discovery`) · commit 089278a
 - **Why:** the recorder saw only bare terrain heights on a coarse grid (about 17 m apart), so its pictures showed neither water nor woods nor walls, and a siege's castle only as a hill. A commander needs the shape of the ground in field battles and sieges.
 - **What:**
   - `BattleGroundSurvey` surveys the ground on a grid over the battle's edge (about 150 points along its longer side, at least 4 m apart). Each point records:
