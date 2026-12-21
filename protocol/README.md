@@ -51,6 +51,7 @@ In the records folder, `%LOCALAPPDATA%\BannerlordAgents\`:
 | `data\<campaign id>\wake_<realm id>.jsonl` | every line of news with how the wake rule sorted it, and each wake (0.15, [docs/WARROOM.md](../docs/WARROOM.md)) |
 | `data\<campaign id>\takings.jsonl` | each won battle's loot and prisoners by lord (0.9.4) |
 | `data\<campaign id>\in_person.jsonl` | the human player's battles, side by side (0.17.3) |
+| `data\<campaign id>\battle-<yyyyMMdd-HHmmss>.jsonl` | one battle I fought in a scene, frame by frame: formations, my orders, the game's battle AI, sight (0.34.0, off unless `battle_record = on`; [Battle recording](#battle-recording-034), [docs/BATTLE-DISCOVERY.md](../docs/BATTLE-DISCOVERY.md)) |
 | `data\<campaign id>\episodes.jsonl`, `toolbook.jsonl` | the training record and every tool run with its outcome (0.13, [docs/LOGGING.md](../docs/LOGGING.md#the-training-record-since-013)) |
 | `data\<campaign id>\diplomacy.jsonl`, `allies.jsonl` | diplomatic acts, votes, offers, letters and joint plans (0.13, [docs/DIPLOMACY.md](../docs/DIPLOMACY.md)) |
 | `data\<campaign id>\lieutenant\` | the lieutenant's whole chat (`chat.jsonl`) and its Party AI Controls orders (`party_ai.jsonl`) (0.10, 0.11.1, [docs/LIEUTENANT.md](../docs/LIEUTENANT.md)) |
@@ -77,6 +78,53 @@ In each agent's folder (outside this repository; [docs/WARROOM.md](../docs/WARRO
 | `warroom\chat.json`, `warroom\orders\chat-N.json` | the lieutenant's channel: my words out, its answers in (0.10) |
 | `memory\<campaign id>\conversation.json`, `checkpoints.jsonl` | the realm's one conversation, and a checkpoint after each answer for reloads (war room 0.18, 0.18.7) |
 | `memory\<campaign id>\transcripts\`, `past\`, `handover-*.md` | the war room's copy of each Claude Code transcript, the ended conversations word for word, and the handovers (war room 0.18.9, 0.18.10) |
+
+## Battle recording (0.34)
+
+One battle I fight in a scene, written by the read-only battle recorder (`BattleRecorder` on the game's thread, `BattleLog` on the helper) only while `settings.txt` has `battle_record = on`, into `data\<campaign id>\battle-<yyyyMMdd-HHmmss>.jsonl`. JSON Lines, snake_case, empty fields left out (a missing number is 0, a missing flag false). Every line has `k`: `header` first, then `frame` and `event` lines in the order they happened, `end` last. Positions are the battle scene's metres (x east, y north); times `t` are seconds of battle time (`Mission.CurrentTime`). A formation's id is `t<team>f<slot>` (slot: the game's FormationClass index, 0-7 the eight regular slots, 8 General, 9 Bodyguard). `scripts/battle-replay.py` turns a file into a replay page and pictures.
+
+**header**
+
+| Field | Meaning |
+|---|---|
+| `version` | 1 |
+| `wall`, `hours`, `date`, `load`, `run` | when (the computer's clock; the campaign's hour and date), the save's history label, the test run if one is open |
+| `kind`, `place`, `scene`, `generated`, `siege` | field, storm, sally, siege outside, raid or hideout; the holding fought over; the scene's name; `generated`: ground made from the campaign map (`scn_generated...`); a siege battle |
+| `hz` | frames a second (`battle_record_hz`) |
+| `teams` | each team: `team` (its index), `side` (attacker, defender), `role` (player: my own team; ally: the separate allied team, run by the game's AI; enemy), `realm`, `general` and his `tactics` skill, `men` at the start, `ai` (the team AI's class, TeamAIGeneral in field battles), `tactic_options` (the tactics it may choose from) |
+| `boundary`, `boundary_name` | the battle's edge as x, y pairs |
+| `ground` | terrain heights on a grid over the edge: `x0`, `y0`, `step`, `nx`, `ny`, `heights` (row by row, y outer) |
+
+**frame**
+
+| Field | Meaning |
+|---|---|
+| `n`, `t` | frame number, battle time |
+| `teams` | each team's `tactic` (the team AI's current tactic class) and `men` |
+| `f` | each formation with men: `id`, `team`, `slot`, `class`, `men`; `x`, `y` (average position), `dx`, `dy` (the facing it holds), `w`, `d` (width, depth); its orders: `move` (Move, Charge, ChargeToTarget, Stop, Advance, FallBack, Retreat, Follow, FollowEntity, AttackEntity), `tx`, `ty` (where a Move points), `target` (the formation it targets), `arrangement` (Line, ShieldWall, Loose, Circle, Square, Skein, Column, Scatter), `facing` (LookAtEnemy, LookAtDirection), `firing` (FireAtWill, HoldYourFire), `form` (Deep, Wide, Wider, Custom); `ai` (its orders come from the game's AI); `behavior` and `behavior_weight` (the formation AI's active behaviour and the weight its tactic gave it), `weights` (every behaviour the tactic switched on, with its weight); `morale` (its men's average, 0-100), `routing` (men running away), `killed`, `wounded`, `fled` (since the frame before), `captain`. A formation emptied since the frame before appears with `slot` -1 and only its losses. |
+| `a` | a thin sample of soldiers, flattened as x, y, team (every one when 300 or fewer, else an even share) |
+| `sight` | each team's `seen` and `hidden` enemy formation ids by the recorder's stand-in (within 40 m, or a ray from its nearest formation at eye height to the enemy's centre meets nothing first; at most 48 rays a frame, pairs past that in neither list) |
+| `ms`, `rays` | the recorder's own time on the game's thread for this frame, and the rays it cast |
+
+**event**
+
+| Field | Meaning |
+|---|---|
+| `t`, `n` | battle time, and the frame it came after |
+| `what` | `order`, `tactic`, `behavior`, `contact`, `rout`, `deployment_end` |
+| `team`, `formations` | whose, and which formation ids |
+| `order`, `path`, `x`, `y`, `x2`, `y2`, `dx`, `dy`, `width`, `count`, `target` | an order (the game's OrderType) as the game announced it (`Team.OnOrderIssued`, after the formations hold it): `path` player (my order controller, with me as its owner), master (the game's own controller: the AI's unit transfers and splits); a place (one or two points), a facing, a width, a number of men, or the formation, soldier or object it aims at. A drag order comes as one Move, LookAtDirection and FormCustom per formation, then the MoveToLineSegment for all. |
+| `from`, `to`, `text`, `weights` | a tactic or behaviour change: the old and new class names; for a tactic the team's own power ratios then, for a behaviour `ai` or `player` (who gives the formation its orders) and the tactic's weights |
+| `x`, `y` | `contact`: where two enemy formations met (centres within their half-depths and 15 m) |
+| `count`, `text` | `rout`: men running when a quarter of a formation runs |
+
+**end**
+
+| Field | Meaning |
+|---|---|
+| `t`, `result`, `wall` | battle time at the end; player won, player lost, enemy retreated, or how the recording ended |
+| `frames`, `events`, `orders`, `tactic_changes`, `behavior_changes`, `rays` | totals |
+| `frame_ms_median`, `frame_ms_p95`, `frame_ms_max`, `tick_ms_max`, `over_budget` | the recorder's time on the game's thread: per frame written, and the worst game frame between; frames over budget (2 ms a frame written, 0.5 ms between; each also raises the `battle_recorder_slow` alarm) |
 
 ## Poke
 

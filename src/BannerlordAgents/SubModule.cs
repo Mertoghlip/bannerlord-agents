@@ -100,6 +100,16 @@ namespace BannerlordAgents
             Autopilot.Frame();
         }
 
+        /// <summary>
+        /// A battle's behaviours are being set up (0.34.0): the read-only battle recorder joins a campaign battle the player is in, only with
+        /// battle_record = on (docs/BATTLE-DISCOVERY.md). Nothing else of this module acts inside a battle.
+        /// </summary>
+        public override void OnMissionBehaviorInitialize(Mission mission)
+        {
+            base.OnMissionBehaviorInitialize(mission);
+            if (Settings.BattleRecord) BattleRecorder.Attach(mission);
+        }
+
         protected override void OnGameStart(Game game, IGameStarter gameStarterObject)
         {
             base.OnGameStart(game, gameStarterObject);

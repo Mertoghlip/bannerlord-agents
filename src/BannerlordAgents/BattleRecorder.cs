@@ -1,0 +1,580 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Threading;
+using HarmonyLib;
+using TaleWorlds.CampaignSystem;
+using TaleWorlds.CampaignSystem.MapEvents;
+using TaleWorlds.Core;
+using TaleWorlds.Engine;
+using TaleWorlds.Library;
+using TaleWorlds.MountAndBlade;
+
+namespace BannerlordAgents
+{
+    /// <summary>
+    /// The battle recorder (0.34.0, docs/BATTLE-DISCOVERY.md): a read-only record of a battle the player fights in a scene, for the discovery of
+    /// in-battle command. Attached by SubModule.OnMissionBehaviorInitialize only when settings.txt has battle_record = on, in a campaign battle the
+    /// player is in. It never gives an order, never changes the AI and never touches the campaign: it reads formations, the team AI's tactic and the
+    /// formations' behaviours in the safe moment of each frame (OnMissionTick, when the soldiers' parallel update is not running), listens to the
+    /// order events the game raises, and hands plain records to the helper, which writes battle-(time).jsonl into the campaign's data folder.
+    /// Started in EarlyStart (in 1.4.8 a behaviour added in OnMissionBehaviorInitialize never gets OnBehaviorInitialize).
+    /// </summary>
+    internal sealed class BattleRecorder : MissionLogic
+    {
+        // the team AI's current tactic and its options are private in 1.4.8 (TeamAIComponent._currentTactic, _availableTactics): read by field, never patched
+        private static readonly AccessTools.FieldRef<TeamAIComponent, TacticComponent> CurrentTacticRef = TryRef<TacticComponent>("_currentTactic");
+        private static readonly AccessTools.FieldRef<TeamAIComponent, List<TacticComponent>> OptionsRef = TryRef<List<TacticComponent>>("_availableTactics");
+
+        /// <summary>The recorder's budget on the game's thread: a frame written, and any game frame between (ms). Over it: an alarm and a count.</summary>
+        public const double FrameBudgetMs = 2.0, TickBudgetMs = 0.5;
+        /// <summary>Most soldiers in a frame's sample, rays a frame, and the distance under which an enemy formation counts as seen without a ray (m).</summary>
+        private const int AgentSample = 300, RayBudget = 48;
+        private const float SeenNear = 40f, EyeHeight = 1.7f, BodyHeight = 1.2f, ContactGap = 15f, ContactRearm = 40f;
+
+        private readonly int _mainThread = Thread.CurrentThread.ManagedThreadId;
+        private readonly Stopwatch _sw = new Stopwatch();
+        private readonly ConcurrentQueue<BattleEvent> _events = new ConcurrentQueue<BattleEvent>();
+        private readonly List<Team> _teams = new List<Team>();
+        private readonly Dictionary<Team, int> _teamIndex = new Dictionary<Team, int>();
+        private readonly Dictionary<Team, TacticComponent> _lastTactic = new Dictionary<Team, TacticComponent>();
+        private readonly Dictionary<Formation, BehaviorComponent> _lastBehavior = new Dictionary<Formation, BehaviorComponent>();
+        private readonly Dictionary<string, int[]> _losses = new Dictionary<string, int[]>();
+        private readonly Dictionary<Formation, float[]> _men = new Dictionary<Formation, float[]>();
+        private readonly HashSet<string> _routing = new HashSet<string>();
+        private readonly HashSet<string> _contact = new HashSet<string>();
+        private readonly List<double> _frameMs = new List<double>();
+        private readonly List<Formation> _live = new List<Formation>();
+        private bool _started, _finished, _subscribed;
+        private double _nextFrame, _tickMax;
+        private int _frames, _eventsWritten, _orders, _tacticChanges, _behaviorChanges, _overBudget, _rays;
+
+        /// <summary>From SubModule.OnMissionBehaviorInitialize: a recorder for a campaign battle the player is in, when battle_record is on.</summary>
+        public static void Attach(Mission mission)
+        {
+            try
+            {
+                if (!Settings.BattleRecord || mission == null || Campaign.Current == null || MapEvent.PlayerMapEvent == null) return;
+                if (mission.CombatType != Mission.MissionCombatType.Combat) return;
+                mission.AddMissionBehavior(new BattleRecorder());
+                Diag.Event("battle", "recorder attached", new { scene = mission.SceneName });
+            }
+            catch (Exception e) { Diag.Error("attaching the battle recorder", e); }
+        }
+
+        public override MissionBehaviorType BehaviorType => MissionBehaviorType.Other;
+
+        public override void EarlyStart()
+        {
+            try
+            {
+                // teams exist (MissionCombatantsLogic.OnBehaviorInitialize) and have their team AI (its EarlyStart ran before ours); soldiers come later
+                foreach (Team t in Mission.Teams)
+                {
+                    if (t.Side == BattleSideEnum.None) continue;
+                    _teamIndex[t] = _teams.Count;
+                    _teams.Add(t);
+                    t.OnOrderIssued += OnOrderIssued;
+                }
+                _subscribed = true;
+            }
+            catch (Exception e) { Diag.Error("starting the battle recorder", e); }
+        }
+
+        public override void OnMissionTick(float dt)
+        {
+            if (_finished) return;
+            long t0 = Stopwatch.GetTimestamp();
+            try
+            {
+                if (!_started)
+                {
+                    if (!AnySoldiers()) return;
+                    Start();
+                }
+                PollChanges();
+                if (Mission.CurrentTime >= _nextFrame)
+                {
+                    _nextFrame = Mission.CurrentTime + 1.0 / Settings.BattleRecordHz;
+                    double ms = WriteFrame(t0);
+                    _frameMs.Add(ms);
+                    Diag.Sample("battle recorder frame ms", ms);
+                    if (ms > FrameBudgetMs)
+                    {
+                        _overBudget++;
+                        Diag.Alarm("battle_recorder_slow", "The battle recorder took " + ms.ToString("0.00") + " ms on the game's thread for one frame (budget " + FrameBudgetMs + " ms).", false, new { ms });
+                    }
+                }
+                else
+                {
+                    double ms = Ms(t0);
+                    if (ms > _tickMax) _tickMax = ms;
+                    if (ms > TickBudgetMs)
+                    {
+                        _overBudget++;
+                        Diag.Alarm("battle_recorder_slow", "The battle recorder took " + ms.ToString("0.00") + " ms on the game's thread between frames (budget " + TickBudgetMs + " ms).", false, new { ms });
+                    }
+                }
+                FlushEvents();
+            }
+            catch (Exception e) { Diag.Error("the battle recorder", e); }
+        }
+
+        public override void OnDeploymentFinished()
+        {
+            Queue(new BattleEvent { What = "deployment_end", Text = "the player's deployment ended; the AI is ticking" });
+        }
+
+        public override void OnAgentRemoved(Agent affected, Agent affector, AgentState state, KillingBlow blow)
+        {
+            try
+            {
+                if (affected == null || !affected.IsHuman || affected.Team == null || !_teamIndex.TryGetValue(affected.Team, out int team)) return;
+                string id = affected.Formation != null ? Id(team, affected.Formation) : "t" + team + "fx";
+                if (!_losses.TryGetValue(id, out int[] l)) _losses[id] = l = new int[3];
+                if (state == AgentState.Killed) l[0]++;
+                else if (state == AgentState.Unconscious) l[1]++;
+                else l[2]++;
+            }
+            catch (Exception e) { Diag.Swallowed("the battle recorder's losses", e); }
+        }
+
+        protected override void OnEndMission() => Finish("battle ended");
+        public override void OnMissionStateFinalized() => Finish("battle closed");
+        public override void OnRemoveBehavior() { Finish("recorder removed"); base.OnRemoveBehavior(); }
+
+        // ---------------------------------------------------------------- start
+
+        private bool AnySoldiers()
+        {
+            foreach (Team t in _teams) if (t.ActiveAgents.Count > 0) return true;
+            return false;
+        }
+
+        private void Start()
+        {
+            _started = true;
+            MapEvent me = MapEvent.PlayerMapEvent;
+            var h = new BattleHeader
+            {
+                Wall = DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss.fffzzz"),
+                Hours = CampaignTime.Now.ToHours,
+                Date = Text.When(CampaignTime.Now.ToHours),
+                Scene = Mission.SceneName,
+                Generated = Mission.SceneName != null && Mission.SceneName.StartsWith("scn_generated", StringComparison.OrdinalIgnoreCase),
+                Siege = Mission.IsSiegeBattle,
+                Hz = Settings.BattleRecordHz,
+                Load = Bridge.History?.Label,
+                Run = Run.Current?.Id
+            };
+            if (me != null)
+            {
+                h.Kind = me.IsSiegeAssault ? "storm" : me.IsSallyOut ? "sally" : me.IsRaid ? "raid" : me.IsSiegeOutside ? "siege outside" : me.IsHideoutBattle ? "hideout" : "field";
+                h.Place = me.MapEventSettlement != null ? Names.Settlement(me.MapEventSettlement) : null;
+            }
+            foreach (Team t in _teams)
+            {
+                var row = new BattleTeamRow
+                {
+                    Team = _teamIndex[t],
+                    Side = t.Side == BattleSideEnum.Attacker ? "attacker" : "defender",
+                    Role = t == Mission.PlayerTeam ? "player" : t == Mission.PlayerAllyTeam ? "ally" : "enemy",
+                    Men = t.ActiveAgents.Count,
+                    Ai = t.TeamAI?.GetType().Name
+                };
+                try
+                {
+                    var side = me?.GetMapEventSide(t.Side);
+                    row.Realm = side?.LeaderParty?.MapFaction?.Name?.ToString();
+                }
+                catch (Exception e) { Diag.Swallowed("the battle recorder's realm of a side", e); }
+                Agent g = t.GeneralAgent;
+                if (g != null)
+                {
+                    row.General = g.Name;
+                    row.Tactics = g.Character?.GetSkillValue(DefaultSkills.Tactics) ?? -1;
+                }
+                if (t.TeamAI != null && OptionsRef != null)
+                {
+                    List<TacticComponent> options = OptionsRef(t.TeamAI);
+                    if (options != null)
+                    {
+                        row.TacticOptions = new List<string>();
+                        foreach (TacticComponent o in options) row.TacticOptions.Add(o.GetType().Name);
+                    }
+                }
+                h.Teams.Add(row);
+            }
+            Ground(h);
+            string dir = Paths.Data(Bridge.CampaignId);
+            DateTime wall = DateTime.Now;
+            Background.Post("the battle recorder's start", () =>
+            {
+                string path = BattleLog.Start(dir, h, wall);
+                Diag.Event("battle", "recording", new { file = System.IO.Path.GetFileName(path), scene = h.Scene, kind = h.Kind, generated = h.Generated });
+            });
+        }
+
+        /// <summary>The battle's edge and a coarse height grid over it (once, at the start; native height reads).</summary>
+        private void Ground(BattleHeader h)
+        {
+            try
+            {
+                float minX = float.MaxValue, minY = float.MaxValue, maxX = float.MinValue, maxY = float.MinValue;
+                foreach (KeyValuePair<string, ICollection<Vec2>> b in Mission.Boundaries)
+                {
+                    if (b.Value == null || b.Value.Count < 3) continue;
+                    h.BoundaryName = b.Key;
+                    h.Boundary = new List<float>();
+                    foreach (Vec2 p in b.Value)
+                    {
+                        h.Boundary.Add(R1(p.x)); h.Boundary.Add(R1(p.y));
+                        minX = Math.Min(minX, p.x); minY = Math.Min(minY, p.y); maxX = Math.Max(maxX, p.x); maxY = Math.Max(maxY, p.y);
+                    }
+                    break;
+                }
+                if (h.Boundary == null || Mission.Scene == null) return;
+                float span = Math.Max(maxX - minX, maxY - minY);
+                float step = Math.Max(5f, span / 48f);
+                int nx = (int)Math.Ceiling((maxX - minX) / step) + 1, ny = (int)Math.Ceiling((maxY - minY) / step) + 1;
+                var g = new BattleGround { X0 = R1(minX), Y0 = R1(minY), Step = R1(step), Nx = nx, Ny = ny, Heights = new List<float>(nx * ny) };
+                for (int j = 0; j < ny; j++)
+                    for (int i = 0; i < nx; i++)
+                        g.Heights.Add(R1(Mission.Scene.GetTerrainHeight(new Vec2(minX + i * step, minY + j * step))));
+                h.Ground = g;
+            }
+            catch (Exception e) { Diag.Swallowed("the battle recorder's ground", e); }
+        }
+
+        // ---------------------------------------------------------------- every frame: what changed
+
+        /// <summary>The team AI's tactic and each formation's behaviour, every frame (cheap: a field and a property each); a change is an event.</summary>
+        private void PollChanges()
+        {
+            foreach (Team t in _teams)
+            {
+                int ti = _teamIndex[t];
+                if (t.TeamAI != null && CurrentTacticRef != null)
+                {
+                    TacticComponent now = CurrentTacticRef(t.TeamAI);
+                    _lastTactic.TryGetValue(t, out TacticComponent was);
+                    if (!ReferenceEquals(now, was))
+                    {
+                        _lastTactic[t] = now;
+                        _tacticChanges++;
+                        var e = new BattleEvent { What = "tactic", Team = ti, From = was?.GetType().Name, To = now?.GetType().Name };
+                        try
+                        {
+                            // what the team AI weighs (its own cached figures, read only if still fresh)
+                            e.Text = "remaining power ratio " + t.QuerySystem.RemainingPowerRatio.ToString("0.00") + ", total power ratio " + t.QuerySystem.TotalPowerRatio.ToString("0.00");
+                        }
+                        catch (Exception x) { Diag.Swallowed("the battle recorder's tactic context", x); }
+                        Queue(e);
+                    }
+                }
+                foreach (Formation f in t.FormationsIncludingSpecialAndEmpty)
+                {
+                    if (f.CountOfUnits == 0) continue;
+                    BehaviorComponent now = f.AI?.ActiveBehavior;
+                    _lastBehavior.TryGetValue(f, out BehaviorComponent was);
+                    if (ReferenceEquals(now, was)) continue;
+                    _lastBehavior[f] = now;
+                    _behaviorChanges++;
+                    Queue(new BattleEvent
+                    {
+                        What = "behavior", Team = ti, Formations = new List<string> { Id(ti, f) },
+                        From = was?.GetType().Name, To = now?.GetType().Name, Weights = Weights(f), Text = f.IsAIControlled ? "ai" : "player"
+                    });
+                }
+            }
+        }
+
+        // ---------------------------------------------------------------- a frame
+
+        private double WriteFrame(long t0)
+        {
+            var fr = new BattleFrame { N = ++_frames, T = R2(Mission.CurrentTime) };
+            // one pass over the soldiers: morale and runners by formation, and a thin sample of positions
+            _men.Clear();
+            var agents = Mission.Agents;
+            int humans = 0;
+            foreach (Agent a in agents) if (a.IsHuman) humans++;
+            int every = Math.Max(1, humans / AgentSample), k = 0;
+            fr.A = new List<float>(Math.Min(humans, AgentSample + 8) * 3);
+            foreach (Agent a in agents)
+            {
+                if (!a.IsHuman || a.Team == null || !_teamIndex.TryGetValue(a.Team, out int ti)) continue;
+                Formation f = a.Formation;
+                if (f != null)
+                {
+                    if (!_men.TryGetValue(f, out float[] m)) _men[f] = m = new float[3];
+                    m[0] += a.GetMorale(); m[1]++;
+                    if (a.IsRunningAway) m[2]++;
+                }
+                if (k++ % every == 0)
+                {
+                    Vec3 p = a.Position;
+                    fr.A.Add(R1(p.x)); fr.A.Add(R1(p.y)); fr.A.Add(ti);
+                }
+            }
+            _live.Clear();
+            foreach (Team t in _teams)
+            {
+                int ti = _teamIndex[t];
+                _lastTactic.TryGetValue(t, out TacticComponent tac);
+                fr.Teams.Add(new BattleTeamState { Team = ti, Tactic = tac?.GetType().Name, Men = t.ActiveAgents.Count });
+                foreach (Formation f in t.FormationsIncludingSpecialAndEmpty)
+                {
+                    if (f.CountOfUnits == 0) continue;
+                    _live.Add(f);
+                    fr.F.Add(Row(ti, f));
+                }
+            }
+            // losses of formations now empty still go out, under their id
+            foreach (KeyValuePair<string, int[]> l in _losses)
+            {
+                bool found = false;
+                foreach (BattleFormationRow r in fr.F) if (r.Id == l.Key) { found = true; break; }
+                if (!found && (l.Value[0] + l.Value[1] + l.Value[2]) > 0)
+                    fr.F.Add(new BattleFormationRow { Id = l.Key, Team = TeamOf(l.Key), Slot = -1, Killed = l.Value[0], Wounded = l.Value[1], Fled = l.Value[2] });
+            }
+            _losses.Clear();
+            Contacts(fr);
+            fr.Sight = Sight(fr, out int rays);
+            fr.Rays = rays;
+            _rays += rays;
+            double ms = Ms(t0);
+            fr.Ms = R2(ms);
+            Background.Post("the battle recorder's frame", () => BattleLog.Add(fr));
+            return ms;
+        }
+
+        private BattleFormationRow Row(int ti, Formation f)
+        {
+            string id = Id(ti, f);
+            Vec2 pos = f.CachedAveragePosition, dir = f.Direction;
+            ref readonly MovementOrder mo = ref f.GetReadonlyMovementOrderReference();
+            var r = new BattleFormationRow
+            {
+                Id = id, Team = ti, Slot = (int)f.FormationIndex, Class = f.RepresentativeClass.ToString(), Men = f.CountOfUnits,
+                X = R1(pos.x), Y = R1(pos.y), Dx = R2(dir.x), Dy = R2(dir.y), W = R1(f.Width), D = R1(f.Depth),
+                Arrangement = f.ArrangementOrder.OrderEnum.ToString(), Move = mo.OrderEnum.ToString(), Facing = f.FacingOrder.OrderEnum.ToString(),
+                Firing = f.FiringOrder.OrderEnum.ToString(), Form = f.FormOrder.OrderEnum.ToString(), Ai = f.IsAIControlled,
+                Captain = f.Captain?.Name
+            };
+            if (mo.OrderEnum == MovementOrder.MovementOrderEnum.Move)
+            {
+                Vec2 o = f.OrderPosition;
+                r.Tx = R1(o.x); r.Ty = R1(o.y);
+            }
+            Formation target = mo.TargetFormation ?? f.TargetFormation;
+            if (target != null && target.Team != null && _teamIndex.TryGetValue(target.Team, out int tt)) r.Target = Id(tt, target);
+            BehaviorComponent b = f.AI?.ActiveBehavior;
+            if (b != null) { r.Behavior = b.GetType().Name; r.BehaviorWeight = R2(b.WeightFactor); }
+            r.Weights = Weights(f);
+            if (_men.TryGetValue(f, out float[] m) && m[1] > 0) { r.Morale = R1(m[0] / m[1]); r.Routing = (int)m[2]; }
+            if (_losses.TryGetValue(id, out int[] l)) { r.Killed = l[0]; r.Wounded = l[1]; r.Fled = l[2]; _losses.Remove(id); }
+            // a formation routing: a quarter of its men running away (once, until it rallies under a tenth)
+            if (r.Men > 0)
+            {
+                float share = r.Routing / (float)r.Men;
+                if (share >= 0.25f && _routing.Add(id)) Queue(new BattleEvent { What = "rout", Team = ti, Formations = new List<string> { id }, Count = r.Routing, Text = (share * 100).ToString("0") + "% of its men running" });
+                else if (share < 0.1f) _routing.Remove(id);
+            }
+            return r;
+        }
+
+        /// <summary>The tactic's dials on this formation's behaviours (WeightFactor above zero), as the game set them; nothing is asked of the AI.</summary>
+        private static Dictionary<string, float> Weights(Formation f)
+        {
+            FormationAI ai = f.AI;
+            if (ai == null) return null;
+            Dictionary<string, float> w = null;
+            for (int i = 0; i < ai.BehaviorCount; i++)
+            {
+                BehaviorComponent b = ai.GetBehaviorAtIndex(i);
+                if (b == null || !(b.WeightFactor > 1e-7f)) continue;
+                (w ?? (w = new Dictionary<string, float>()))[b.GetType().Name] = R2(b.WeightFactor);
+            }
+            return w;
+        }
+
+        /// <summary>Two enemy formations meeting: their centres closer than their half-depths and ContactGap (once, until ContactRearm apart again).</summary>
+        private void Contacts(BattleFrame fr)
+        {
+            for (int i = 0; i < _live.Count; i++)
+                for (int j = i + 1; j < _live.Count; j++)
+                {
+                    Formation a = _live[i], b = _live[j];
+                    if (!a.Team.IsEnemyOf(b.Team)) continue;
+                    float d = a.CachedAveragePosition.Distance(b.CachedAveragePosition) - (a.Depth + b.Depth) / 2f;
+                    string key = Id(_teamIndex[a.Team], a) + "|" + Id(_teamIndex[b.Team], b);
+                    if (d < ContactGap && _contact.Add(key))
+                        Queue(new BattleEvent { What = "contact", Formations = new List<string> { Id(_teamIndex[a.Team], a), Id(_teamIndex[b.Team], b) }, X = R1((a.CachedAveragePosition.x + b.CachedAveragePosition.x) / 2), Y = R1((a.CachedAveragePosition.y + b.CachedAveragePosition.y) / 2) });
+                    else if (d > ContactRearm) _contact.Remove(key);
+                }
+        }
+
+        /// <summary>
+        /// The sight stand-in (docs/BATTLE-DISCOVERY.md "Sight"): the game's battle AI sees everything, so this is the recorder's own: an enemy formation is
+        /// seen by a team when one of its formations is within SeenNear of it, else when a ray from the nearest of its formations (eye height over the ground)
+        /// to the enemy's centre (body height) meets no terrain or object first. At most RayBudget rays a frame; pairs past it are left out (neither list).
+        /// </summary>
+        private List<BattleSightRow> Sight(BattleFrame fr, out int rays)
+        {
+            rays = 0;
+            var rows = new List<BattleSightRow>();
+            Scene scene = Mission.Scene;
+            foreach (Team t in _teams)
+            {
+                var row = new BattleSightRow { Team = _teamIndex[t], Seen = new List<string>(), Hidden = new List<string>() };
+                foreach (Formation e in _live)
+                {
+                    if (!e.Team.IsEnemyOf(t)) continue;
+                    Formation near = null; float best = float.MaxValue;
+                    foreach (Formation f in _live)
+                    {
+                        if (f.Team != t) continue;
+                        float d = f.CachedAveragePosition.Distance(e.CachedAveragePosition);
+                        if (d < best) { best = d; near = f; }
+                    }
+                    if (near == null) continue;
+                    string id = Id(_teamIndex[e.Team], e);
+                    if (best <= SeenNear) { row.Seen.Add(id); continue; }
+                    if (scene == null || rays >= RayBudget) continue;
+                    Vec2 a2 = near.CachedAveragePosition, b2 = e.CachedAveragePosition;
+                    var from = new Vec3(a2.x, a2.y, scene.GetTerrainHeight(a2) + EyeHeight);
+                    var to = new Vec3(b2.x, b2.y, scene.GetTerrainHeight(b2) + BodyHeight);
+                    rays++;
+                    bool hit = scene.RayCastForClosestEntityOrTerrain(from, to, out float dist, 0.01f, BodyFlags.CommonFocusRayCastExcludeFlags);
+                    if (!hit || dist >= from.Distance(to) - 3f) row.Seen.Add(id); else row.Hidden.Add(id);
+                }
+                rows.Add(row);
+            }
+            return rows;
+        }
+
+        // ---------------------------------------------------------------- orders (the game's own event; any thread)
+
+        /// <summary>
+        /// Team.OnOrderIssued: every order given through a team's order controllers, after the formations already hold it (OrderController.FireOnOrderIssued).
+        /// The player's orders come on the game's thread; the AI's unit transfers may come inside the soldiers' parallel update, so this only builds a record
+        /// and queues it. The formation list is the controller's live selection: copied here.
+        /// </summary>
+        private void OnOrderIssued(OrderType orderType, MBReadOnlyList<Formation> formations, OrderController controller, params object[] p)
+        {
+            try
+            {
+                Team team = null;
+                var ids = new List<string>();
+                if (formations != null)
+                    foreach (Formation f in formations)
+                    {
+                        if (f?.Team == null || !_teamIndex.TryGetValue(f.Team, out int ti)) continue;
+                        team = f.Team;
+                        ids.Add(Id(ti, f));
+                    }
+                var e = new BattleEvent { What = "order", Order = orderType.ToString(), Formations = ids };
+                if (team != null) e.Team = _teamIndex[team];
+                e.Path = team == null ? "unknown"
+                    : controller == team.PlayerOrderController ? (controller.Owner != null ? "player" : "player controller (no owner)")
+                    : controller == team.MasterOrderController ? "master (the game's own)" : "other controller";
+                int positions = 0;
+                if (p != null)
+                    foreach (object o in p)
+                    {
+                        switch (o)
+                        {
+                            case WorldPosition wp:
+                                Vec2 v = wp.AsVec2;
+                                if (positions++ == 0) { e.X = R1(v.x); e.Y = R1(v.y); } else { e.X2 = R1(v.x); e.Y2 = R1(v.y); }
+                                break;
+                            case Vec2 d: e.Dx = R2(d.x); e.Dy = R2(d.y); break;
+                            case float w: e.Width = R1(w); break;
+                            case int n: e.Count = n; break;
+                            case Formation tf:
+                                if (tf.Team != null && _teamIndex.TryGetValue(tf.Team, out int tti)) e.Target = Id(tti, tf);
+                                break;
+                            case Agent ag: e.Target = "agent " + ag.Name; break;
+                            case null: break;
+                            default: e.Target = e.Target ?? o.GetType().Name; break;
+                        }
+                    }
+                Interlocked.Increment(ref _orders);
+                Queue(e);
+            }
+            catch (Exception x) { Diag.Swallowed("the battle recorder's order", x); }
+        }
+
+        // ---------------------------------------------------------------- events and the end
+
+        private void Queue(BattleEvent e)
+        {
+            if (_finished) return;
+            e.T = R2(Mission?.CurrentTime ?? 0);
+            e.N = _frames;
+            _events.Enqueue(e);
+        }
+
+        /// <summary>The queued events to the helper (game thread, once the header is out, so they land after it).</summary>
+        private void FlushEvents()
+        {
+            if (!_started || Thread.CurrentThread.ManagedThreadId != _mainThread) return;
+            while (_events.TryDequeue(out BattleEvent e))
+            {
+                _eventsWritten++;
+                Background.Post("the battle recorder's event", () => BattleLog.Add(e));
+            }
+        }
+
+        private void Finish(string why)
+        {
+            if (_finished) return;
+            try
+            {
+                if (_subscribed) foreach (Team t in _teams) t.OnOrderIssued -= OnOrderIssued;
+                if (!_started) { _finished = true; return; }
+                FlushEvents();
+                _finished = true;
+                BattleLog.Spread(_frameMs, out double med, out double p95, out double max);
+                MissionResult res = Mission?.MissionResult;
+                var end = new BattleRecordEnd
+                {
+                    T = R2(Mission?.CurrentTime ?? 0), Frames = _frames, Events = _eventsWritten, Orders = _orders, TacticChanges = _tacticChanges, BehaviorChanges = _behaviorChanges,
+                    Result = res == null ? why : res.PlayerVictory ? "player won" : res.PlayerDefeated ? "player lost" : res.EnemyRetreated ? "enemy retreated" : why,
+                    FrameMsMedian = R2(med), FrameMsP95 = R2(p95), FrameMsMax = R2(max), TickMsMax = R2(_tickMax), OverBudget = _overBudget, Rays = _rays,
+                    Wall = DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss.fffzzz")
+                };
+                Background.Post("the battle recorder's end", () =>
+                {
+                    string file = BattleLog.File;
+                    BattleLog.Finish(end);
+                    Diag.Event("battle", "recorded", new { file = file == null ? null : System.IO.Path.GetFileName(file), frames = end.Frames, orders = end.Orders, tactic_changes = end.TacticChanges, frame_ms_p95 = end.FrameMsP95, over_budget = end.OverBudget });
+                });
+            }
+            catch (Exception e) { _finished = true; Diag.Error("finishing the battle recorder", e); }
+        }
+
+        // ---------------------------------------------------------------- small helpers
+
+        private static string Id(int team, Formation f) => "t" + team + "f" + (int)f.FormationIndex;
+
+        private static int TeamOf(string id)
+        {
+            int f = id.IndexOf('f');
+            return f > 1 && int.TryParse(id.Substring(1, f - 1), out int t) ? t : -1;
+        }
+
+        private static double Ms(long t0) => (Stopwatch.GetTimestamp() - t0) * 1000.0 / Stopwatch.Frequency;
+        private static float R1(float v) => (float)Math.Round(v, 1);
+        private static float R2(float v) => (float)Math.Round(v, 2);
+        private static double R2(double v) => Math.Round(v, 2);
+
+        private static AccessTools.FieldRef<TeamAIComponent, T> TryRef<T>(string field)
+        {
+            try { return AccessTools.FieldRefAccess<TeamAIComponent, T>(field); }
+            catch (Exception e) { Diag.Swallowed("the battle recorder's reach into the team AI (" + field + ")", e); return null; }
+        }
+    }
+}

@@ -310,5 +310,5 @@ Outside the game, `scripts\probe.ps1` runs the probe on the running game, for ex
 ## What the logs cannot see
 
 - **What the agent chat read outside its folder:** for the first session this shows only in Claude Code's own record of the chat. Since Oct 8 the war room keeps every call's event stream, so each read the agent tries, and each one refused, is in its logs.
-- **Inside battles:** by design. Battle results arrive as notices.
+- **Inside battles:** by design. Battle results arrive as notices. Since module 0.34.0 the read-only battle recorder can record a battle I fight in a scene (`battle_record = on`, off by default): formations, my orders, the game's battle AI and sight, in `battle-<time>.jsonl` ([docs/BATTLE-DISCOVERY.md](BATTLE-DISCOVERY.md)); its cost shows as `battle recorder frame ms` in the summary and the `battle_recorder_slow` alarm.
 - **The engine's own reasons:** the probe names where in the engine a thread is, as an address; what that code does needs the disassembly tools from the battle work.
