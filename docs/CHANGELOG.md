@@ -4109,7 +4109,7 @@ avmesh.bin`):
 - **Checks:** the TFAOMFixes build succeeded; installed with the game closed; my game started on `TEST A 20261210-2005 d55` (20:01). The first battle's `%LOCALAPPDATA%\TFAOMFixes\boot_log.txt` should say "ballista arrows armed".
   - **Seen working (Dec 22, 00:05):** `boot_log.txt` said "bow of the north: ballista arrows armed on TAOM.Features.CombatMechanics.Models.TaomCombatMechanicsModel.DecideMissileWeaponFlags" at 00:05:04, as the fourth recording's battle loaded (docs/reports/2026-12-22-battle-recordings-four-to-six.md).
 
-### 09:30 (Dec 22, Turkey time) · Branch `battle-discovery`: battle recordings four to six, and every recording kept whole · commit PENDING
+### 09:30 (Dec 22, Turkey time) · Branch `battle-discovery`: battle recordings four to six, and every recording kept whole · commit 99e7f79
 - **What:**
   - docs/reports/2026-12-22-battle-recordings-four-to-six.md: the three new battles, and a table of all eight recordings.
   - Every recording whole and gzipped, in its folder under docs/battle-discovery/: 20 MB for 193 MB of recordings.
