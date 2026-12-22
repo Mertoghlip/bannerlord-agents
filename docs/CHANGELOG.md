@@ -4099,3 +4099,28 @@ avmesh.bin`):
   - The siege as events: the tower destroyed before the walls, the ram through both gates in 42 s, Rhûn to total attack at 824 s.
   - 2,662 unit transfers on my side by a mod (likely Bodyguards' slot 6).
   - Recorder median 1.35 ms; no error.
+
+### 22:10 (Dec 21, Turkey time) · Outside the repository: the Bow of the North's arrows hit like ballista bolts (TFAOMFixes, TFAOMHost)
+- **Why:** my wish for my own play: arrows from my Bow of the North should hit like ballista projectiles. I chose the full ballista and had it made here, not by the TFAOMFixes session (which had not touched that mod since Dec 11).
+- **What:**
+  - **Damage:** TFAOMHost's `tk_items.xml` (the live module and `C:\BannerlordArchive\staged-TFAOMHost`, identical) gives `tk_bow_north` `thrust_damage` 2000 (was 115), the ballista bolt's damage (Native `mpitems.xml` `ballista_projectile`). An arrow's damage is worked out from its bow's when it is shot.
+  - **Piercing:** TFAOMFixes `MyBow.cs`: `ArmBolts`, called from `SubModule.OnMissionBehaviorInitialize`, puts a postfix on the live damage model's own `DecideMissileWeaponFlags`, resolved at each battle's start and patched once per method. The game asks that method for every missile that hits (`Mission.MissileHitCallback`); the postfix adds the bolt's `MultiplePenetration` (on through every man it hits) and `CanPenetrateShield` when the shooter holds the bow. `tfaomfix.my_bow status` says whether it is armed and how many hits it has given.
+- **Backups:** `tk_items.xml.bak-20261221-2208-before-ballista-bow` beside both copies; `C:\BannerlordArchive\MyBow.cs.bak-*-before-bolts` and `SubModule.cs.bak-*-before-bolts`; the old DLL as `C:\BannerlordArchive\TFAOMFixes.dll.148-before-20261221-2208` (`deploy_fix_dll.ps1`).
+- **Checks:** the TFAOMFixes build succeeded; installed with the game closed; my game started on `TEST A 20261210-2005 d55` (20:01). The first battle's `%LOCALAPPDATA%\TFAOMFixes\boot_log.txt` should say "ballista arrows armed".
+  - **Seen working (Dec 22, 00:05):** `boot_log.txt` said "bow of the north: ballista arrows armed on TAOM.Features.CombatMechanics.Models.TaomCombatMechanicsModel.DecideMissileWeaponFlags" at 00:05:04, as the fourth recording's battle loaded (docs/reports/2026-12-22-battle-recordings-four-to-six.md).
+
+### 09:30 (Dec 22, Turkey time) · Branch `battle-discovery`: battle recordings four to six, and every recording kept whole · commit PENDING
+- **What:**
+  - docs/reports/2026-12-22-battle-recordings-four-to-six.md: the three new battles, and a table of all eight recordings.
+  - Every recording whole and gzipped, in its folder under docs/battle-discovery/: 20 MB for 193 MB of recordings.
+    - The first three's sit beside their thinned copies; the two short tries of Dec 21 are in `partial-recordings/`.
+    - `.gitignore` still keeps `*.jsonl.gz` out, except `docs/battle-discovery/**/battle-*.jsonl.gz`.
+  - Replay pages for the five new recordings, and pictures for recordings four to six.
+  - `scripts/battle-replay.py` reads a gzipped recording as it is.
+  - docs/BATTLE-DISCOVERY.md: the findings of recordings four to six, open question 9 (whose blows they were), and how to keep a recording.
+- **The recordings** (module 0.34.2, my A game, run 20261214-0528-A):
+  - **Fourth** (00:05-00:38): the Autumn 2 defence of Tham Aeldir against Rhûn again, with my bow's ballista arrows. Won; 209 of mine lost against 6,064 (the third recording, from the same start: 1,945 against 3,175, left).
+  - **Fifth** (00:41-01:14): Rhûn's second storm (Autumn 3). Won; 232 against 6,197. Both gates were whole again at the start.
+  - **Sixth** (01:33-01:38): a field battle on generated ground against Dol Guldur (Autumn 7). Won in 298 s; 172 against 1,986.
+  - Rhûn's storms ended by its tactic's ordered retreat (morale 93 to 100), never a rout.
+  - Recorder median 1.29 to 1.54 ms a frame; no error in the five new recordings.

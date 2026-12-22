@@ -3,7 +3,9 @@
 Battle replay (module 0.34.0, docs/BATTLE-DISCOVERY.md): turns a battle recording (battle-<time>.jsonl, written by the module's
 battle recorder; format in protocol/README.md) into a top-down replay page and a few still pictures.
 
-    python scripts/battle-replay.py <battle-....jsonl> [--out <folder>] [--no-png] [--browser <chrome.exe>] [--check]
+    python scripts/battle-replay.py <battle-....jsonl[.gz]> [--out <folder>] [--no-png] [--browser <chrome.exe>] [--check]
+
+A recording may be gzipped (battle-<time>.jsonl.gz, as the full recordings kept in docs/battle-discovery are); it is read as it is.
 
 The page (<name>.html) holds the whole recording and draws it on a canvas, with no libraries and no server: the ground's heights and
 the battle's edge, each formation as a box of its width and depth turned to its facing, the soldiers' sample as dots, my orders as
@@ -15,6 +17,7 @@ makes the page and lists those frames without a browser (the smoke test's sample
 --every N keeps every Nth frame, --agents N caps the soldiers' sample, --trim-out writes the thinned recording.
 """
 import argparse
+import gzip
 import json
 import os
 import shutil
@@ -25,7 +28,8 @@ from pathlib import Path
 
 def load(path):
     header, frames, events, end, ground = None, [], [], None, None
-    with open(path, encoding="utf-8") as f:
+    opener = gzip.open if str(path).endswith(".gz") else open
+    with opener(path, "rt", encoding="utf-8") as f:
         for line in f:
             line = line.strip()
             if not line:
@@ -313,7 +317,7 @@ def main():
         print(f"thinned recording: {a.trim_out}")
     out = Path(a.out) if a.out else rec.parent
     out.mkdir(parents=True, exist_ok=True)
-    name = rec.stem
+    name = rec.name.removesuffix(".gz").removesuffix(".jsonl")
     html = out / (name + ".html")
     html.write_text(page(header, frames, events, end, ground, name), encoding="utf-8")
     keys = key_frames(header, frames, events)

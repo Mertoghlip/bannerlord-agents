@@ -18,6 +18,8 @@ models/
 *.gguf
 *.safetensors
 *.jsonl.gz
+# but the battle recordings of the battle discovery are kept whole, gzipped (docs/BATTLE-DISCOVERY.md, "Running it")
+!docs/battle-discovery/**/battle-*.jsonl.gz
 
 # Python (phase 2)
 __pycache__/

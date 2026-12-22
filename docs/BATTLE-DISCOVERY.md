@@ -369,6 +369,16 @@ The third recording is the first with the ground surveyed: my defence of Tham Ae
 - **The cost:** a median 1.35 ms per frame written.
 - **A mod moves my men between formations.** 2,662 unit transfers on my side, about two a second, came through the game's own controller, between my archer groups and slot 6 (the Bodyguards mod's guard, likely). They are 92% of the events.
 
+Recordings four to six are two defences of Tham Aeldir against Rhûn that I won, and a field battle on generated ground. They are written up in [docs/reports/2026-12-22-battle-recordings-four-to-six.md](reports/2026-12-22-battle-recordings-four-to-six.md), with all eight recordings in one table. Each is in its folder under [docs/battle-discovery/](battle-discovery/). Since then every recording is kept whole there, gzipped, and the two short tries that were not written up are in `partial-recordings/`.
+
+- **Rhûn's storms ended by its own tactic, not by its men's morale.**
+  - Twice BreachWalls went from total attack to Retreating, and its men ran on an order at morale 93 to 100.
+  - No formation of Rhûn's routed in either battle.
+- **The same defence played twice from one save** went from 1,945 lost against 3,175 (third recording, left after 20 minutes) to 209 against 6,064 (fourth, won). My bow's arrows were ballista bolts in the fourth. The recorder cannot say how much of that is the bow (open question 9).
+- **The game mends a castle's gates between storms of one siege.**
+- **Generated ground marks places a commander could use:** 4 of high ground and 4 openings in the sixth recording. The castle's map had only plain ones.
+- **The recorder held as before:** a median 1.29 to 1.54 ms per frame, each survey 31 to 38 ms spread over 100 to 125 frames, and no error.
+
 ## Levers and constraints a design must respect
 
 - **Hooks:** a `MissionLogic` added in `OnMissionBehaviorInitialize`, started in `EarlyStart` and ended once, on whichever of `OnEndMission`, `OnMissionStateFinalized` and `OnRemoveBehavior` comes first.
@@ -434,9 +444,14 @@ None of these is decided here; each has my reading of the trade-off.
    - The same battle (same save, same armies, same ground) fought by me against the game's AI and against the agent, several times each. Compare losses, the result, and the time to break.
    - The recorder's files give the frames for both. Generated ground varies, so the same scene seed matters.
 8. **How much of the enemy to hand over.** All formations, or only some (e.g. the cavalry) with the rest on the game's AI, which keeps re-picking tactics for the formations it still holds.
+9. **Whether the recorder should note whose blows they were.**
+   - The game hands the recorder the striker with each man it takes off the field, so the striker's formation (or me in person) costs one more field per loss.
+   - A siege object's hits would need a hook on the object's own hits, which the recorder does not have.
+   - Without them, a change of weapon, mine or the enemy's, can be judged only by the totals, as with my bow in recordings three and four.
 
 ## Running it
 
 1. Close the game. Then `scripts\deploy.ps1` (it refuses while the game runs), and set `battle_record = on` in `%LOCALAPPDATA%\BannerlordAgents\settings.txt` (and `battle_record_hz` if wanted).
 2. Play a battle. The file appears in `%LOCALAPPDATA%\BannerlordAgents\data\<campaign id>\` as `battle-<time>.jsonl`; the session's trace has `battle` lines ("recording", "recorded") and any `battle_recorder_slow` alarm.
 3. Run `python scripts\battle-replay.py <file> --out <folder>`: the page and five PNGs (start, first contact, the turning point, the first rout, the end). For a long battle add `--every 2` (one frame a second); for a copy to keep, `--every 20 --agents 100 --trim-out <file>`.
+4. To keep a recording, gzip it into its folder under `docs/battle-discovery/` (`battle-<time>.jsonl.gz`, about a tenth of its size). The replay script reads a gzipped recording as it is.
