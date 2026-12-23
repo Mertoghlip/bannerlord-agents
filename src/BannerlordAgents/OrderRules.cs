@@ -96,6 +96,14 @@ namespace BannerlordAgents
                                 : ", and the game keeps a lord from recruiting below " + Text.N(floor));
 
         /// <summary>
+        /// Dec 23 (the series runs: 10 sieges lifted by the siege order given again to the very lord who had laid them): does a new order leave its lord besieging until
+        /// its run gives its own first move? Every new order first holds its lord, and the game throws a besieger whose standing move is not to besiege out of his camp at
+        /// its next siege tick (1.4.8, BesiegerCamp.CheckBesiegerPartiesAndMakeThemLeave). Only our siege order for the very place he is camped at keeps him there; any
+        /// other order takes him out of the camp, as it is meant to. at: the order's place; besieging: the place he is camped at as the game has it now, null for none.
+        /// </summary>
+        public static bool StaysInCamp(bool ourSiegeOrder, string at, string besieging) => ourSiegeOrder && at != null && at == besieging;
+
+        /// <summary>
         /// KNOWN-FAULTS 36 and 43: why a join order is refused when given, or null. A ruler is never called into another lord's army (the game's rule), a lord who leads
         /// an army of his own cannot join another, and a lord who leads no army has none to join unless a gather in the same answer forms one under him (it was taken
         /// with 3 hours' grace and failed: 11 lords "marches to join Aragorn's army" on day 23 of the doctrine run, Aragorn leading none).

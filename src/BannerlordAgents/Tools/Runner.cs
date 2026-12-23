@@ -49,6 +49,8 @@ namespace BannerlordAgents.Tools
         public ToolDef Def;
         /// <summary>The tool run's id, once the game's thread started it (the receipt names it).</summary>
         public int Id;
+        /// <summary>Our siege order for the very place its lord is camped at as it is given, by the game itself (OrderRules.StaysInCamp): he stays in the camp.</summary>
+        public bool InCamp;
 
         /// <summary>The order's every part (its tool, place, target, lords, settings and next order), to tell the same order given again (0.12.0).</summary>
         public string Signature()
@@ -618,12 +620,48 @@ namespace BannerlordAgents.Tools
         }
 
         /// <summary>
+        /// The step a tool begins with: its own first, but our siege order's siege step for a lord who already stands in his camp there (Dec 23, ToolOrder.InCamp). Its
+        /// first steps march close to the walls and wait there for partners, and either takes him out of the camp: the siege order given again to Dáin at Glad Thaw
+        /// lifted the siege he had laid four hours before (run 20261217-0759-C2), and 9 more in the 12 series runs.
+        /// </summary>
+        private static string StartState(ToolInstance t) => t.Order.InCamp && OurSiege(t) && t.Def.States.ContainsKey("siege") ? "siege" : t.Def.Start;
+
+        /// <summary>Our siege order (0.17.5; not an agent's own tool of that kind).</summary>
+        private static bool OurSiege(ToolInstance t) => t.Def.Author == "ours" && string.Equals(t.Def.Name, "besiege", StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>Has our siege order lifted its siege by its withdraw bar: on his way into the refuge, or stopped there?</summary>
+        private static bool Lifted(ToolInstance t) => OurSiege(t) && (string.Equals(t.State, "withdraw", StringComparison.OrdinalIgnoreCase) || string.Equals(t.State, "out", StringComparison.OrdinalIgnoreCase));
+
+        /// <summary>
         /// A siege order given again for the place the run already besieges or marches on (0.17.5, Orders.Issue): the run keeps its state and
         /// memory and takes the new order's numbers (the tool's defaults for those left out), partners, next order and words.
+        /// Dec 23: a run whose withdraw bar had lifted the siege starts again from its beginning, under the same id. It was kept in its last step, so the order was "applied"
+        /// and its lord stood in his refuge: 50 orders in 9 of the 12 series runs, nine lords for up to 142 hours. It never starts again but by such an order. What came of
+        /// it goes into the order's receipt.
         /// </summary>
         public static void GivenAgain(int id, ToolOrder o)
         {
-            if (!ById.TryGetValue(id, out ToolInstance t)) { Diag.Event("tool", "given again, but it had ended", new { id, tool = o.Tool, lord = o.Lord }); return; }
+            string who = o.LordName ?? o.Lord;
+            if (!ById.TryGetValue(id, out ToolInstance t) || (t.Finished && !Lifted(t)))
+            {
+                NoteForReceipt(id, who + "'s siege order from before ended in the same moment, so this one was not carried out: give it again");
+                Diag.Event("tool", "given again, but it had ended", new { id, tool = o.Tool, lord = o.Lord });
+                return;
+            }
+            if (Lifted(t))
+            {
+                string was = t.State;
+                // the order door leaves the realm to a run's start, and an order with none would run on the first agent listed
+                o.Realm = o.Realm ?? t.Order.Realm;
+                o.Id = id;
+                Outcomes.End(id, "stopped", "it had lifted the siege; ordered again", RowOf(t), Diag.Hours);
+                Diag.Count("tool:siege started again after its lift");
+                Diag.Event("tool", "given again", new { id, tool = t.Def.Name, lord = o.Lord, state = was, started_again = true, in_camp = o.InCamp });
+                Start(id, o);
+                string more = TakeReceiptNote(id);
+                NoteForReceipt(id, who + " had lifted that siege by its withdraw bar, so the order starts again from its beginning" + NowDoing(id) + (more != null ? ". " + more : ""));
+                return;
+            }
             t.Order.Settings.Clear();
             foreach (KeyValuePair<string, double> kv in o.Settings) t.Order.Settings[kv.Key] = kv.Value;
             foreach (SettingDef sd in t.Def.Settings.Values)
@@ -636,6 +674,17 @@ namespace BannerlordAgents.Tools
             t.Order.Why = o.Why;
             t.Order.Poke = o.Poke;
             Diag.Event("tool", "given again", new { id, tool = t.Def.Name, lord = t.Order.Lord, state = t.State, lords = t.Order.Lords, settings = new Dictionary<string, double>(t.Settings) });
+            NoteForReceipt(id, "that siege order goes on where it stands, not started over" + NowDoing(id));
+        }
+
+        /// <summary>": he is now marching on Fornost", for a receipt; empty with no hour of the realm's to read it from.</summary>
+        private static string NowDoing(int id)
+        {
+            if (!ById.TryGetValue(id, out ToolInstance t)) return "";
+            Snapshot s = t.Owner?.Latest ?? Brain.LatestFor(t.Order.Realm);
+            if (s?.Watched == null) return "";
+            World w = WorldFor(s);
+            return ": he is now " + Doing(t, new Scope(t, w), w);
         }
 
         private static string SettingNames(ToolDef d) => string.Join(", ", d.Settings.Keys);
@@ -711,9 +760,10 @@ namespace BannerlordAgents.Tools
             {
                 mark = Stopwatch.GetTimestamp();
                 foreach (var kv in t.Def.Init) t.Memory[kv.Key] = kv.Value.Eval(scope);
-                Enter(t, t.Def.Start, scope, w);
+                string first = StartState(t);
+                Enter(t, first, scope, w);
                 own += Stopwatch.GetTimestamp() - mark;
-                Log(t, "start", t.Def.Start, null);
+                Log(t, "start", first, null);
             }
             else if (t.FillInit)
             {
@@ -2634,15 +2684,21 @@ namespace BannerlordAgents.Tools
             return d;
         }
 
+        /// <summary>What an order's lord is doing now, in words: riding to relieve, sheltering or buying food (the rules every order carries), else what his order's step says.</summary>
+        private static string Doing(ToolInstance t, Scope scope, World w)
+        {
+            StateDef st = t.State != null && t.Def.States.TryGetValue(t.State, out StateDef s) ? s : null;
+            return t.ReliefOf != null ? "riding to relieve a fight against " + w.Name(t.ReliefTarget) + " (resumes once it is over)"
+                 : t.Shelter != null ? (t.Shelter == Away ? "falling back, away from " + w.Name(t.ShelterFrom) : (t.Running ? "falling back toward " : "sheltering in ") + w.Name(t.Shelter) + " from " + w.Name(t.ShelterFrom)) + " (resumes once it has passed)"
+                 : t.SupplyAt != null ? "buying food at " + w.Name(t.SupplyAt) + " (resumes after)"
+                 : st?.About != null ? Template.Fill(st.About, scope, v => Show(v, w)) : (t.State ?? "starting");
+        }
+
         /// <summary>One order in force: who, what, what it is doing now and since when, its settings and what comes after.</summary>
         private static string Describe(ToolInstance t, World w)
         {
             var scope = new Scope(t, w);
-            StateDef st = t.State != null && t.Def.States.TryGetValue(t.State, out StateDef s) ? s : null;
-            string doing = t.ReliefOf != null ? "riding to relieve a fight against " + w.Name(t.ReliefTarget) + " (resumes once it is over)"
-                         : t.Shelter != null ? (t.Shelter == Away ? "falling back, away from " + w.Name(t.ShelterFrom) : (t.Running ? "falling back toward " : "sheltering in ") + w.Name(t.Shelter) + " from " + w.Name(t.ShelterFrom)) + " (resumes once it has passed)"
-                         : t.SupplyAt != null ? "buying food at " + w.Name(t.SupplyAt) + " (resumes after)"
-                         : st?.About != null ? Template.Fill(st.About, scope, v => Show(v, w)) : (t.State ?? "starting");
+            string doing = Doing(t, scope, w);
             var what = new StringBuilder(t.Def.Name);
             if (t.Order.At != null) what.Append(" " + w.Name(t.Order.At) + " [" + t.Order.At + "]");
             if (t.Order.Target != null) what.Append(" " + PartyText(t.Order.Target, w));
