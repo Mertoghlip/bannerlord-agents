@@ -194,7 +194,7 @@ namespace SmokeTest
                 id = Order(_parties[2]);
                 told = Told();
                 Check(!Strikes(id) && Stays(id), "relieve.strikes: 400 outside: those inside wouldn't come out, so he waits (" + Did(id) + ")");
-                Check(SaysWeak(told), "relieve.first-word: and the agent is told at once that he is too weak (" + told + ")");
+                Check(SaysWeak(told) && Has(told, 400), "relieve.first-word: and the agent is told at once that he is too weak, counting his 400 alone (" + told + ")");
 
                 // the numbers told, with one more enemy lord near the camp, so that the camp isn't all of their side
                 PartyRow r = Siege(713);
