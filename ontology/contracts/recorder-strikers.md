@@ -35,7 +35,7 @@ public Dictionary<string, int> By;
 
 - `Name` gives `unknown` when `known` is false, whatever else it is told, and when neither `me` nor `engine` is true and `formation` is null or empty. It never gives null or an empty name. The caller passes `t1fx` for a man in no formation.
 
-Men who fall after the last frame and before the battle closes are written in one last frame that holds only such losses, so that nobody is missing. It takes the numbers the recorder already has and asks the game nothing.
+Men who fall after the last frame and before the battle closes are written in one last frame that holds only such losses, so that nobody is missing. It takes the numbers the recorder already has and asks the game nothing. Its `teams` is an empty list, and its rows have no men and no position. The replay counts its losses and otherwise passes over it: the start, first contact, turning point, first rout and end are the frames they would be without it.
 
 `BattleRecorder.cs` fills them from the game's own calls. That part needs a battle, so no test covers it and a reader checks it.
 
