@@ -58,6 +58,11 @@
   says: If the place isn't besieged when the order starts, the agent is told so at once, and the lord waits for a siege no longer than the full waiting time.
   uses: [relieve.wait-hours]
   note: "New on Dec 23, 2026: before, he waited with no time limit and nobody was told. Refusing such an order was the other choice."
+- id: relieve.no-siege-came
+  kind: rule
+  says: If no siege has begun when the waiting time is up, the order ends and the agent is told.
+  uses: [relieve.wait-hours]
+  note: "Asked by the tester and by the clean rebuild, Dec 23, 2026: both guessed it."
 - id: relieve.wait-starts-again
   kind: rule
   says: When the siege begins only after the order, his waiting time for enough strength starts again from that hour.

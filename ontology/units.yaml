@@ -3,14 +3,14 @@
 - id: recorder-strikers
   what: The battle recorder and its replay name whose blow took each man off the field.
   owner: battle agent
-  entries: [recorder.striker, recorder.loss-names-striker, recorder.me-apart, recorder.engines-apart, recorder.horse-is-its-rider, recorder.own-side-too, recorder.sums-agree, recorder.only-reads, recorder.keeps-its-time, recorder.old-recordings, recorder.replay-shows-strikers]
+  entries: [recorder.striker, recorder.loss-names-striker, recorder.me-apart, recorder.engines-apart, recorder.horse-is-its-rider, recorder.own-side-too, recorder.sums-agree, recorder.last-losses, recorder.thinning-loses-no-one, recorder.only-reads, recorder.keeps-its-time, recorder.old-recordings, recorder.replay-shows-strikers]
   outputs: ["src/BannerlordAgents/BattleRecorder.cs#recorder-strikers", "src/BannerlordAgents/BattleRecord.cs#recorder-strikers", "scripts/battle-replay.py#recorder-strikers"]
   tests: [tests/SmokeTest/RecorderStrikers.cs, tests/ontology/recorder_strikers_test.py]
   references: [ontology/contracts/recorder-strikers.md, "protocol/README.md (Battle recording)"]
 - id: order-relieve
   what: The relieve order, as the file the module runs.
   owner: campaign agents
-  entries: [relieve.where, relieve.waits-in-place, relieve.strikes, relieve.first-word, relieve.told-numbers, relieve.no-turning-back, relieve.gives-up, relieve.ends, relieve.afterwards, relieve.no-siege-yet, relieve.wait-starts-again, relieve.told-when-striking, relieve.new-camp-leader, relieve.told-beforehand]
+  entries: [relieve.where, relieve.waits-in-place, relieve.strikes, relieve.first-word, relieve.told-numbers, relieve.no-turning-back, relieve.gives-up, relieve.ends, relieve.afterwards, relieve.no-siege-yet, relieve.no-siege-came, relieve.wait-starts-again, relieve.told-when-striking, relieve.new-camp-leader, relieve.told-beforehand]
   outputs: ["src/BannerlordAgents/Tools/Library/relieve.json"]
   tests: [tests/SmokeTest/RelieveOrder.cs]
-  references: ["docs/TOOLS.md (The language)"]
+  references: [ontology/contracts/order-relieve.md, "docs/TOOLS.md (The language)", "src/BannerlordAgents/Tools/ToolDef.cs (what each function counts)", "agent/warroom-system.template.md (the functions ToolDef.cs does not describe)"]

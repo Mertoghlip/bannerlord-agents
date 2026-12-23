@@ -69,6 +69,11 @@
   "on": "2026-12-23",
   "text": "ef65694541dedabe"
  },
+ "recorder.last-losses": {
+  "by": "owner",
+  "on": "2026-12-23",
+  "text": "0ba1881b4d6fb39c"
+ },
  "recorder.loss-names-striker": {
   "by": "owner",
   "on": "2026-12-23",
@@ -102,12 +107,17 @@
  "recorder.striker": {
   "by": "command-center",
   "on": "2026-12-23",
-  "text": "b0cd0d9bb1582c07"
+  "text": "74813c4e56335a2f"
  },
  "recorder.sums-agree": {
   "by": "owner",
   "on": "2026-12-23",
   "text": "7fe300c87bf93673"
+ },
+ "recorder.thinning-loses-no-one": {
+  "by": "owner",
+  "on": "2026-12-23",
+  "text": "55897e5f639f741e"
  },
  "relieve.afterwards": {
   "by": "owner",
@@ -128,6 +138,16 @@
   "by": "owner",
   "on": "2026-12-23",
   "text": "0536db6a0f06d58c"
+ },
+ "relieve.new-camp-leader": {
+  "by": "owner",
+  "on": "2026-12-23",
+  "text": "0ced3251d5532127"
+ },
+ "relieve.no-siege-came": {
+  "by": "owner",
+  "on": "2026-12-23",
+  "text": "6460f5a6efa67d47"
  },
  "relieve.no-siege-yet": {
   "by": "owner",
@@ -169,10 +189,20 @@
   "on": "2026-12-23",
   "text": "ef52507c09e524c3"
  },
+ "relieve.told-when-striking": {
+  "by": "owner",
+  "on": "2026-12-23",
+  "text": "4c881164d0898097"
+ },
  "relieve.wait-hours": {
   "by": "command-center",
   "on": "2026-12-23",
   "text": "aab89ff9fe0bf838"
+ },
+ "relieve.wait-starts-again": {
+  "by": "owner",
+  "on": "2026-12-23",
+  "text": "f98f78286381669b"
  },
  "relieve.waits-in-place": {
   "by": "owner",
