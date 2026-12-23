@@ -259,10 +259,10 @@ namespace SmokeTest
             Garrisons0320Tests();
             Garrisons0321Tests();
             Hideouts0330Tests();
-            ChancesTests(root);
             BattleRecord0340Tests(root);
             BattleRecord0341Tests(root);
             PagesOnRequest0300Tests(root);
+            ChancesTests(root);
             ZoneTests(root);
 
             // whole-file writes are swapped in
