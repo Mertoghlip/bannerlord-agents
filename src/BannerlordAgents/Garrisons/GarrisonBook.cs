@@ -28,6 +28,41 @@ namespace BannerlordAgents.Garrisons
         public string ForClan;
         public readonly Dictionary<string, HoldingPlan> Holdings = new Dictionary<string, HoldingPlan>(StringComparer.OrdinalIgnoreCase);
 
+        /// <summary>
+        /// Holdings whose own dismiss setting was cleared while their template's rule dismisses men: that rule does not work there until the next day's keeping (NewDay), whatever is
+        /// ordered meanwhile, so the plan in force holds none (Effective), and the keeper dismisses only by the plan in force. Written down with the plans.
+        /// </summary>
+        private readonly HashSet<string> _waiting = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>The template's dismiss rule this holding is spared until the next day's keeping (null: none, or it has a rule of its own).</summary>
+        public string WaitingRule(string holding, bool ownClan)
+        {
+            if (holding == null || !_waiting.Contains(holding)) return null;
+            Holdings.TryGetValue(holding, out HoldingPlan h);
+            if (h != null && (h.Off || h.Own.Has("dismiss"))) return null;
+            string rule = TemplateAt(h, ownClan, out _)?.Rule("dismiss");
+            return DismissRule.Nobody(rule) ? null : rule;
+        }
+
+        /// <summary>The day's keeping begins: every template's rule works again where it waited.</summary>
+        public void NewDay() => _waiting.Clear();
+
+        /// <summary>A holding's own plan kept, the settings an order cleared in it named (AfterClearing's words back, or null). A dismiss rule of its own ends the wait.</summary>
+        public string PutPlan(string holding, bool ownClan, HoldingPlan plan, IEnumerable<string> cleared, Func<string, string> holdingName)
+        {
+            Holdings[holding] = plan;
+            if (plan.Own.Has("dismiss")) _waiting.Remove(holding);
+            return AfterClearing(holding, ownClan, cleared, holdingName, out _);
+        }
+
+        /// <summary>A holding's own plan forgotten; its own dismiss setting goes with it, as if cleared.</summary>
+        public string DropPlan(string holding, bool ownClan, Func<string, string> holdingName)
+        {
+            bool ruled = Holdings.TryGetValue(holding, out HoldingPlan had) && had.Own.Has("dismiss");
+            Holdings.Remove(holding);
+            return AfterClearing(holding, ownClan, ruled ? new[] { "dismiss" } : null, holdingName, out _);
+        }
+
         public bool Empty => Templates.Count == 0 && ForVassals == null && ForClan == null && Holdings.Count == 0;
 
         /// <summary>
@@ -39,18 +74,41 @@ namespace BannerlordAgents.Garrisons
             source = null;
             Holdings.TryGetValue(holding ?? "", out HoldingPlan h);
             if (h != null && h.Off) { source = "switched off here"; return null; }
-            string use = h?.Use;
-            bool none = string.Equals(use, "none", StringComparison.OrdinalIgnoreCase);
-            if (use == null) use = ownClan ? ForClan : ForVassals;
-            GarrisonPlan basePlan = null;
-            if (!none && use != null && Templates.TryGetValue(use, out GarrisonPlan t)) basePlan = t;
+            GarrisonPlan basePlan = TemplateAt(h, ownClan, out string use);
             if (basePlan == null && (h == null || h.Own.Count == 0)) return null;
             GarrisonPlan p = (basePlan ?? new GarrisonPlan()).Over(h?.Own);
+            if (WaitingRule(holding, ownClan) != null) p.Values.Remove("dismiss");
             var from = new List<string>();
             if (basePlan != null) from.Add("template '" + use + "'" + (h?.Use == null ? " (the default for " + (ownClan ? "your clan's" : "vassals'") + " holdings)" : ""));
             if (h != null && h.Own.Count > 0) from.Add("its own settings (" + h.Own.Count + ")");
             source = string.Join(" with ", from);
             return p;
+        }
+
+        /// <summary>The template a holding takes: its own "use", else its kind's default (null: none); use: its name.</summary>
+        private GarrisonPlan TemplateAt(HoldingPlan h, bool ownClan, out string use)
+        {
+            use = h?.Use ?? (ownClan ? ForClan : ForVassals);
+            return use != null && !string.Equals(use, "none", StringComparison.OrdinalIgnoreCase) && Templates.TryGetValue(use, out GarrisonPlan t) ? t : null;
+        }
+
+        /// <summary>
+        /// What settings cleared at a holding leave there, in words: each goes back to its template's (null: the template sets none of them, so they are simply gone). dismisses: the
+        /// template's dismiss rule is among them and dismisses men, so the holding is not rid of dismissing (Dec 22: Dannenglor's cleared to stop it, and the template's went on). Men
+        /// dismissed are gone, so it then waits there until the next day's keeping: there is time to say otherwise.
+        /// </summary>
+        public string AfterClearing(string holding, bool ownClan, IEnumerable<string> cleared, Func<string, string> holdingName, out bool dismisses)
+        {
+            dismisses = false;
+            Holdings.TryGetValue(holding ?? "", out HoldingPlan h);
+            if (h != null && h.Off) return null;
+            GarrisonPlan t = TemplateAt(h, ownClan, out string use);
+            List<PlanField> back = (cleared ?? Enumerable.Empty<string>()).Select(PlanFields.Find).Where(f => f != null && t != null && t.Has(f.Name) && h?.Own.Has(f.Name) != true).Distinct().ToList();
+            if (back.Count == 0) return null;
+            dismisses = back.Any(f => f.Name == "dismiss") && !DismissRule.Nobody(t.Rule("dismiss"));
+            if (dismisses) _waiting.Add(holding);
+            return "Cleared here, so template '" + use + "' decides again: " + string.Join(", ", back.Select(f => f.Name + " " + GarrisonPlan.ValueWords(f, t.Values[f.Name], holdingName))) + "."
+                   + (dismisses ? " That rule dismisses men here too, from the next day's keeping on, not at once. To dismiss nobody here, set dismiss to \"false\"." : "");
         }
 
         /// <summary>Where each setting of the plan in force comes from: "template" or "own" (for the look-up page).</summary>
@@ -92,6 +150,7 @@ namespace BannerlordAgents.Garrisons
             var j = new JObject { ["templates"] = t, ["holdings"] = h };
             if (ForVassals != null) j["vassals"] = ForVassals;
             if (ForClan != null) j["clan"] = ForClan;
+            if (_waiting.Count > 0) j["dismiss_waits"] = new JArray(_waiting.OrderBy(x => x, StringComparer.OrdinalIgnoreCase).Cast<object>().ToArray());
             return j;
         }
 
@@ -108,6 +167,7 @@ namespace BannerlordAgents.Garrisons
                 }
             b.ForVassals = (string)o["vassals"];
             b.ForClan = (string)o["clan"];
+            foreach (JToken w in o["dismiss_waits"] as JArray ?? new JArray()) if (w.Type == JTokenType.String) b._waiting.Add((string)w);
             return b;
         }
     }
@@ -133,6 +193,8 @@ namespace BannerlordAgents.Garrisons
         public double WagePerMan;
         public int Garrison;
         public bool Besieged;
+        /// <summary>Food a day the holding's market sells, whether FoodBefore counts it or not.</summary>
+        public double MarketFood;
     }
 
     /// <summary>The size target and troop picking (module 0.32.0): game-free, so the smoke test checks them.</summary>
@@ -187,8 +249,27 @@ namespace BannerlordAgents.Garrisons
                 target = t;
             }
             else if (max.HasValue) { target = (int)Math.Round(max.Value); reasons.Add("at most " + target); }
+            if (target == 0 && NoRecruits(p, n) is string nobody) reasons.Add("so it takes no recruits from its villages: " + nobody);
             why = reasons.Count > 0 ? string.Join("; ", reasons) : null;
             return target;
+        }
+
+        /// <summary>
+        /// Why a plan's food surplus or money floor leaves no room for a single man of a garrison, in plain words. Null when they do leave room, and when the plan wants it so: a size or
+        /// a max_size of 0 written in it, or recruiting switched off.
+        /// </summary>
+        public static string NoRecruits(GarrisonPlan p, HoldingNumbers n)
+        {
+            if (p == null || n == null || p.Number("size").HasValue || p.Number("max_size") <= 0 || p.Switch("recruit") == false) return null;
+            string N(double v) => v.ToString("#,0.#", System.Globalization.CultureInfo.InvariantCulture);
+            var why = new List<string>();
+            if (p.Number("food_surplus") is double keep && FoodCap(n.FoodBefore, keep, n.MenPerFood) == 0)
+                why.Add((n.FoodBefore < 0 ? "its own food is " + N(-n.FoodBefore) + " a day short before its garrison eats" : "its own food leaves " + N(n.FoodBefore) + " a day before its garrison eats")
+                        + (keep > 0 ? ", and its plan keeps " + N(keep) : "")
+                        + (p.Switch("food_market") != true && n.MarketFood >= 0.05 ? " (the " + N(n.MarketFood) + " a day its market sells is not counted)" : ""));
+            if (p.Number("money_floor") is double floor && MoneyCap(n.Income, n.OtherCosts, floor, n.WagePerMan) == 0)
+                why.Add("it brings its clan " + N(n.Income - n.OtherCosts) + " gold a day before wages, and its plan keeps " + N(floor));
+            return why.Count > 0 ? string.Join("; ", why) : null;
         }
 
         /// <summary>

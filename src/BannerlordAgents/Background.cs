@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using System.Threading;
 
 namespace BannerlordAgents
@@ -116,10 +118,54 @@ namespace BannerlordAgents
         /// <summary>The slowest job since the health row last read it.</summary>
         public static long MaxJobTicks;
 
-        /// <summary>Work sent back to the game's thread, such as agent orders; drained on each campaign tick (only while the clock runs).</summary>
-        public static readonly ConcurrentQueue<Action> ToMain = new ConcurrentQueue<Action>();
+        /// <summary>
+        /// Work sent back to the game's thread, such as agent orders; drained on each campaign tick (only while the clock runs). Each piece belongs to the game it was begun for
+        /// (GameQueue): a load leaves the others behind.
+        /// </summary>
+        public static readonly GameQueue ToMain = new GameQueue();
         /// <summary>On-screen messages; drained every frame in any state, so alarms show even while paused or in a menu.</summary>
         public static readonly ConcurrentQueue<Action> ToUi = new ConcurrentQueue<Action>();
+
+        // ---------- which game the work is for (Dec 23) ----------
+
+        /// <summary>
+        /// Loads so far, and the one the helper is at. The game's thread turns to a loaded game at once; the helper comes to it when it has done the work queued before the load
+        /// and runs that load's reset. Until then what it does is still the work of the game that was left.
+        /// </summary>
+        private static int _game, _helperGame;
+        internal static int Game => Volatile.Read(ref _game);
+        /// <summary>The game the calling thread is working for.</summary>
+        internal static int WorkingFor => _isWorker ? Volatile.Read(ref _helperGame) : Volatile.Read(ref _game);
+        /// <summary>A game was loaded and the helper has not come to it yet: its agents, their channels and the tools in force are still those of the game that was left.</summary>
+        public static bool HelperBehind => Volatile.Read(ref _helperGame) != Volatile.Read(ref _game);
+
+        /// <summary>Game's thread, first thing at a load (Bridge.Start): what still waits for the clock belongs to the game that was left and goes with it. Returns this game's number.</summary>
+        public static int NewGame()
+        {
+            int game = Interlocked.Increment(ref _game);
+            int left = ToMain.LeaveBehind();
+            if (left > 0) Diag.Event("session", "work left with the game before", new { pieces = left });
+            return game;
+        }
+
+        /// <summary>
+        /// The load's reset for the helper, in its turn after the work queued before it (PostSure: on the loading screen, a full queue is waited for). The hours it has decided and
+        /// reported were the game's it left, so from here they are not known (Behind: 0): with a later save loaded in the same session and its first hour come before this,
+        /// the helper stood "801 hours behind" and the map was held for it (MapPace), so that no further hour could come and let it go.
+        /// </summary>
+        public static void PostNewGame(int game, Action reset) => PostSure("new campaign", () =>
+        {
+            Volatile.Write(ref _helperGame, game);
+            DecidedHours = PublishedHours = double.NaN;
+            reset();
+        });
+
+        /// <summary>Game's thread: a job that must not be lost, in its turn. Post drops one when the queue is full; this waits until the helper has made room (never call it from the helper).</summary>
+        public static void PostSure(string name, Action job)
+        {
+            if (_thread == null) Start();
+            Jobs.Add(new Job { Name = name, Run = job });
+        }
 
         public static bool Running => _thread != null;
         public static bool IsWorker => _isWorker;
@@ -267,6 +313,70 @@ namespace BannerlordAgents
             Interlocked.Exchange(ref JobStarted, 0);
             CurrentJob = null;
             if (d > Interlocked.Read(ref MaxJobTicks)) Interlocked.Exchange(ref MaxJobTicks, d);
+        }
+    }
+
+    /// <summary>
+    /// The work waiting for the game's thread, each piece with the game (the load) it was begun for (Dec 23). Until then nothing cleared this queue at a load: the orders and
+    /// diplomatic acts an agent had given while the clock stood still, and the moves, ends and next orders of the runs then in force, were carried out in whatever game was loaded
+    /// next; the runs' by number, which an order carried on from the save has too. Now a piece of a game that was left is never handed out, and one of an agent's answer
+    /// (its order or act named as "of") is answered in its receipts and told in its first look. Any thread.
+    /// </summary>
+    internal sealed class GameQueue
+    {
+        private struct Piece
+        {
+            public int Game;
+            public Action Run;
+            public object Of;
+        }
+
+        private readonly ConcurrentQueue<Piece> _pieces = new ConcurrentQueue<Piece>();
+
+        public int Count => _pieces.Count;
+        public bool IsEmpty => _pieces.IsEmpty;
+
+        /// <summary>Work for the game the calling thread is working for; of: the agent's order or diplomatic act it carries out (AgentOrder, DiploAct), null for any other work.</summary>
+        public void Enqueue(Action run, object of = null)
+        {
+            var p = new Piece { Game = Background.WorkingFor, Run = run, Of = of };
+            if (p.Game == Background.Game) _pieces.Enqueue(p);
+            else Left(p);
+        }
+
+        /// <summary>The next piece of the game now running.</summary>
+        public bool TryDequeue(out Action run)
+        {
+            while (_pieces.TryDequeue(out Piece p))
+            {
+                if (p.Game == Background.Game) { run = p.Run; return true; }
+                Left(p);
+            }
+            run = null;
+            return false;
+        }
+
+        /// <summary>The agents' orders and acts waiting now, for the save made meanwhile, which does not hold them (CarryOn.OnSaved).</summary>
+        public List<object> OfAgents() => _pieces.Where(p => p.Of != null && p.Game == Background.Game).Select(p => p.Of).ToList();
+
+        /// <summary>At a load: every piece of the games before it goes; returns how many.</summary>
+        internal int LeaveBehind()
+        {
+            int left = 0;
+            for (int n = _pieces.Count; n > 0 && _pieces.TryDequeue(out Piece p); n--)
+            {
+                if (p.Game == Background.Game) { _pieces.Enqueue(p); continue; }
+                left++;
+                Left(p);
+            }
+            return left;
+        }
+
+        private static void Left(Piece p)
+        {
+            Diag.Count("work left with its game");
+            try { if (p.Of != null) AgentChannel.LeftBehind(p.Of); }
+            catch (Exception e) { Diag.Error("telling an agent of work left with its game", e); }
         }
     }
 

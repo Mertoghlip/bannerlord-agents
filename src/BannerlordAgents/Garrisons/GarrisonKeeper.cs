@@ -185,7 +185,34 @@ namespace BannerlordAgents.Garrisons
         {
             CheckActive();
             if (_realm != null) GuardHideouts.Hourly();
+            if (_realm != null) TellZeroTargets();
             if (++_hours % FactsEveryHours == 0) GarrisonFacts.Publish();
+        }
+
+        /// <summary>The holdings whose size target of 0 was told, each once (ZeroTargets).</summary>
+        private static readonly ZeroTargets Zeros = new ZeroTargets();
+
+        /// <summary>
+        /// A holding whose size target came out at 0 takes no recruits: told once, to the ruler in the lieutenant's window (or the message log) and to the lieutenant with his next words.
+        /// Not while it is besieged, nor from a target worked out under siege: its food is cut off then.
+        /// </summary>
+        private static void TellZeroTargets()
+        {
+            var now = new List<ZeroTarget>();
+            foreach (Planned p in PlansById.Values)
+            {
+                if (p.Target != 0 || p.Numbers == null || p.Numbers.Besieged || p.Settlement.IsUnderSiege || PlanAt(p.Settlement) != p) continue;
+                if (!(GarrisonMath.NoRecruits(p.Plan, p.Numbers) is string why)) continue;
+                string settings = string.Join(", ", new[] { "food_surplus", "food_market", "money_floor", "min_size" }.Where(f => p.Plan.Raw(f) != null)
+                                                        .Select(f => f + " " + GarrisonPlan.ValueWords(PlanFields.Find(f), p.Plan.Raw(f))));
+                now.Add(new ZeroTarget { Id = p.Settlement.StringId, Name = Names.Settlement(p.Settlement), Why = why, Settings = settings });
+            }
+            List<ZeroTarget> fresh = Zeros.New(now);
+            if (fresh.Count == 0) return;
+            string line = ZeroTargets.ForLieutenant(fresh), realm = _realm.StringId;
+            LieutenantWindow.Add(ZeroTargets.ForRuler(fresh), 0xFFEFA25Au, true);
+            Background.Post("a size target of 0 told", () => AgentChannel.Event(realm, line));
+            Diag.Event("garrison", "zero target told", new { holdings = fresh.Select(z => z.Id).ToList() });
         }
 
         /// <summary>The facts are written again this often (hours); also after each order and each day's keeping.</summary>
@@ -198,6 +225,7 @@ namespace BannerlordAgents.Garrisons
             int day = (int)Math.Floor(CampaignTime.Now.ToDays);
             if (day != _day) { _day = day; DrawnToday.Clear(); TakenToday.Clear(); DismissedToday.Clear(); }
             if (_realm == null) { GarrisonFacts.Publish(); return; }
+            Book.NewDay();
             Keep(null);
             DailyDraw();
             GarrisonFacts.Publish();
@@ -205,7 +233,7 @@ namespace BannerlordAgents.Garrisons
 
         /// <summary>
         /// The plans kept now (ids: only these holdings; null: every one): each holding's size target found and written, its settings written, and with act the men
-        /// its dismiss rule names dismissed (0.32.1), its men above its target sent on and a vassal's guards sent out at the plan's numbers. Returns what it did, in words.
+        /// its dismiss rule names dismissed (0.32.1), its men above its target sent on and a vassal's guards sent out at the plan's numbers. A rule that waits for the next day's keeping is not in the plan in force (GarrisonBook). Returns what it did, in words.
         /// </summary>
         public static List<string> Keep(ICollection<string> ids, bool act = true)
         {
@@ -252,6 +280,7 @@ namespace BannerlordAgents.Garrisons
             MobileParty g = t.GarrisonParty;
             n.Garrison = g?.Party.NumberOfAllMembers ?? 0;
             n.Besieged = s.IsUnderSiege;
+            n.MarketFood = t.FoodChange - t.FoodChangeWithoutMarketStocks;
             SettlementFoodModel food = Campaign.Current.Models.SettlementFoodModel;
             n.MenPerFood = Math.Max(1, food.NumberOfMenOnGarrisonToEatOneFood);
             n.FoodBefore = food.CalculateTownFoodStocksChange(t, countMarket, false).ResultNumber + n.Garrison / n.MenPerFood;
@@ -611,7 +640,7 @@ namespace BannerlordAgents.Garrisons
             var o = new JObject
             {
                 ["type"] = "garrisons_at_save", ["save"] = save, ["hours"] = CampaignTime.Now.ToHours, ["date"] = Text.When(CampaignTime.Now.ToHours),
-                ["book"] = Book.ToJson(), ["recent"] = new JArray(Recent.Cast<object>().ToArray())
+                ["book"] = Book.ToJson(), ["recent"] = new JArray(Recent.Cast<object>().ToArray()), ["zero_told"] = Zeros.ToJson()
             };
             string file = FileFor(save), text = o.ToString(Formatting.Indented);
             CarryOn.PostSaveWrite("garrison plans kept for the save", () => Files.Overwrite(file, text));
@@ -628,6 +657,7 @@ namespace BannerlordAgents.Garrisons
             PlansById.Clear();
             VassalObjects.Clear();
             GuardHideouts.Reset();
+            Zeros.Reset(null);
             VassalMadeFrom.Clear();
             _realm = null;
             _day = -1;
@@ -644,6 +674,7 @@ namespace BannerlordAgents.Garrisons
                         {
                             Book = GarrisonBook.FromJson(o["book"] as JObject);
                             foreach (JToken l in (o["recent"] as JArray ?? new JArray())) Recent.Add((string)l);
+                            Zeros.Reset(o["zero_told"] as JArray);
                             Log.Line("garrison keeper: " + Book.Templates.Count + " templates and " + Book.Holdings.Count + " holdings' plans taken back from " + save);
                         }
                         else Log.Line("garrison keeper: the plans written for " + save + " are of " + Text.When(h) + ", not this save's hour: none taken back");

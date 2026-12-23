@@ -30,6 +30,7 @@ namespace SmokeTest
         {
             if (args.Length > 0 && args[0] == "--spin") return Spin();
             if (args.Length > 1 && args[0] == "--library") return ExportLibrary(args[1]);
+            if (args.Length > 0 && args[0] == "--left-at-load") return LeftAtLoadAlone();   // what waits at a load, its checks alone, in seconds
             if (args.Length > 0 && args[0] == "--perf") return Perf(args);
             if (args.Length > 1 && args[0] == "--lookups") return LookupsTime(args);
             if (args.Length > 2 && args[0] == "--waysdump") return WaysDump(args);
@@ -39,6 +40,7 @@ namespace SmokeTest
             if (args.Length > 2 && args[0] == "--chat") return ChatAtLoad(args);
             if (args.Length > 1 && args[0] == "--otherchats") return OtherChatsCheck(args);   // 0.31.1: the talks in other saves, old reading against new, on real records
             string root = Path.Combine(Path.GetTempPath(), "BannerlordAgents-smoketest");
+            if (args.Length > 0 && args[0] == "--siege-order") return SiegeOrderAlone(root + "-siege", args.Length > 1 ? args[1] : null);   // the siege order's checks alone, in seconds
             try { Directory.Delete(root, true); } catch { /* first run */ }
             Environment.SetEnvironmentVariable("BANNERLORD_AGENTS_ROOT", root);
             return Run(root);   // a separate method, so nothing of the module is touched before the folder is set
@@ -258,11 +260,16 @@ namespace SmokeTest
             CatchUpRuleTests();
             Garrisons0320Tests();
             Garrisons0321Tests();
+            GarrisonsClearZeroTests();
             Hideouts0330Tests();
+            SiegeOrderTests();
+            SiegeDoorTests(root);
             BattleRecord0340Tests(root);
             BattleRecord0341Tests(root);
             PagesOnRequest0300Tests(root);
+            ChancesTests(root);
             ZoneTests(root);
+            LeftAtLoadTests(root);
 
             // whole-file writes are swapped in
             string swap = Path.Combine(root, "swap.txt");

@@ -173,6 +173,35 @@ namespace BannerlordAgents
         /// <summary>What became of a diplomatic act (0.13), in the channel it came by.</summary>
         public static void DiploReceipt(DiploAct a, string status, string reason, double hours) => For(a?.Realm).DiploReceipt(a, status, reason, hours);
 
+        /// <summary>In every receipt that refuses an answer for the game it was written for.</summary>
+        private const string BeforeLoad = ", from before the game was loaded again";
+        /// <summary>Why an answer to a poke of the game before is refused.</summary>
+        internal static string AnswersBefore(int poke) => "it answers poke #" + poke + BeforeLoad;
+        /// <summary>Is this refusal such a one? No matter of this game's, so the chronicle leaves it out.</summary>
+        internal static bool IsFromBefore(string status, string reason) => status == "refused" && reason != null && reason.Contains(BeforeLoad);
+        /// <summary>How the receipt of an order or act begins: its poke and its answer's file; the file alone for one left with its game that answers no poke (the lieutenant's).</summary>
+        internal static string ReceiptOf(int poke, string file, bool before) => before && poke < 0 && file != null ? file : "poke #" + poke + ", " + file;
+
+        /// <summary>
+        /// An agent's order or diplomatic act that still waited for the clock when another game was loaded (Dec 23, GameQueue): not carried out, answered in its receipts, and
+        /// counted for the realm's first look at the loaded game (CarryOn.LeftNote). Any thread.
+        /// </summary>
+        internal static void LeftBehind(object of)
+        {
+            var o = of as AgentOrder;
+            var d = of as DiploAct;
+            if (o == null && d == null) return;
+            int poke = o?.Poke ?? d.Poke;
+            CarryOn.NoteLeft(o != null ? o.Realm : d.Realm, poke, o != null);
+            double hours = Diag.Hours;
+            string file = o != null ? o.File : d.File;
+            string why = (poke >= 0 || file == null ? AnswersBefore(poke) : "it is of " + file + BeforeLoad) + ", and was still waiting for the game's clock then, so it was not carried out";
+            void Tell() { if (o != null) Receipt(o, "refused", why, hours); else DiploReceipt(d, "refused", why, hours); }
+            // the helper answers at once, in the channel of the game that was left; from the game's thread it is the helper's next job, before the load's reset
+            if (Background.IsWorker) Tell();
+            else Background.Post("an answer left with its game", Tell);
+        }
+
         /// <summary>What became of an agent's order later (arrived, given again, ended), in the first realm's channel.</summary>
         public static void Event(string text) => Primary.Event(text);
 
@@ -430,7 +459,7 @@ namespace BannerlordAgents
         private bool _leftoversChecked;
         private DateTime _waitingSince = DateTime.MinValue;
         private int _waitingFor = -1;
-        private bool _silenceAlarmed, _scanAlarmed;
+        private bool _silenceAlarmed, _scanAlarmed, _closed;
         /// <summary>The newest poke the agent has answered this session, and what happened since, for the next poke.</summary>
         private int _lastAnswered = -1;
         private readonly List<KeyValuePair<int, List<string>>> PokeReasons = new List<KeyValuePair<int, List<string>>>();
@@ -514,9 +543,10 @@ namespace BannerlordAgents
         /// <summary>Seconds since the oldest poke still waiting for any answer, for the health row.</summary>
         public double WaitingSeconds => _waitingSince == DateTime.MinValue ? 0 : (DateTime.Now - _waitingSince).TotalSeconds;
 
-        /// <summary>The channel is replaced (a new campaign): its folder is no longer watched.</summary>
+        /// <summary>The channel is replaced (a new campaign): its folder is no longer watched, and it reads no more answers (a look at the folder may still be queued).</summary>
         public void Close()
         {
+            _closed = true;
             try { _watcher?.Dispose(); } catch { }
             _watcher = null;
             try { _recheck?.Dispose(); } catch { }
@@ -1000,6 +1030,8 @@ namespace BannerlordAgents
         {
             LastScan = System.Diagnostics.Stopwatch.GetTimestamp();
             _scanAlarmed = false;
+            // a game was loaded and this is still the channel of the one that was left (Dec 23): what lies in the folder waits for the loaded game's channel, which knows what it may take
+            if (_closed || Background.HelperBehind) return;
             if (!Directory.Exists(OrdersDir)) { Paths.Ensure(OrdersDir); return; }
             if (!_leftoversChecked) SetAsideLeftovers();
             TidyWithdrawn();
@@ -1142,7 +1174,7 @@ namespace BannerlordAgents
             {
                 Diag.Count("agent:before load", orders.Count);
                 foreach (AgentChannel.AgentOrder o in orders)
-                    Receipt(o, "refused", "it answers poke #" + poke + ", from before the game was loaded again; the situation has changed, so nothing in it was carried out", Diag.Hours);
+                    Receipt(o, "refused", AgentChannel.AnswersBefore(poke) + "; the situation has changed, so nothing in it was carried out", Diag.Hours);
                 if (orders.Count == 0 || ans?.Tools > 0) Line("file " + name + " (poke #" + poke + "): answers a poke from before the game was loaded again; nothing changes" + (ans?.Tools > 0 ? ", its tools included" : ""));
                 return;
             }
@@ -1177,7 +1209,7 @@ namespace BannerlordAgents
             foreach (AgentChannel.AgentOrder o in orders)
             {
                 AgentChannel.AgentOrder order = o;
-                Background.ToMain.Enqueue(() => Orders.FromAgent(order));
+                Background.ToMain.Enqueue(() => Orders.FromAgent(order), order);
             }
         }
 
@@ -1233,7 +1265,7 @@ namespace BannerlordAgents
                 if (why != null) { DiploReceipt(a, "refused", why, Diag.Hours); continue; }
                 if (Mode == "shadow") { DiploReceipt(a, "checked", "valid: " + a + " (shadow mode: not carried out)", Diag.Hours); continue; }
                 DiploAct act = a;
-                Background.ToMain.Enqueue(() => Diplomacy.FromAgent(act));
+                Background.ToMain.Enqueue(() => Diplomacy.FromAgent(act), act);
             }
         }
 
@@ -1300,7 +1332,7 @@ namespace BannerlordAgents
         public void DiploReceipt(DiploAct a, string status, string reason, double hours)
         {
             Diag.Count("agent:diplomacy " + status);
-            Line("poke #" + a.Poke + ", " + a.File + " diplomacy " + a.Index + " (" + a + "): " + status.ToUpperInvariant() + ". " + reason.TrimEnd('.') + ".");
+            Line(AgentChannel.ReceiptOf(a.Poke, a.File, AgentChannel.IsFromBefore(status, reason)) + " diplomacy " + a.Index + " (" + a + "): " + status.ToUpperInvariant() + ". " + reason.TrimEnd('.') + ".");
             Diag.Event("answer", "diplomacy", new { realm = Realm, poke = a.Poke, file = a.File, index = a.Index, act = a.Act, with = a.With, status, reason });
             Brain.WriteOrder(new
             {
@@ -1311,7 +1343,7 @@ namespace BannerlordAgents
             DiploBook.Write(new { Type = "act", Realm, Run = RunTags.Id, Arm = RunTags.Arm, Hours = hours, a.Poke, a.File, a.Index, a.Act, a.With, a.Against, a.Clan, a.Policy, a.Vote, a.Option, a.Offer, a.Tribute, a.Days, a.Overrule, a.Why, Status = status, Reason = reason });
             string why = string.IsNullOrWhiteSpace(a.Why) ? "" : " Why: " + a.Why.Trim().TrimEnd('.') + ".";
             if (status == "applied") _agent.Chronicle.Line(hours, "diplomacy", "Your diplomacy: " + reason.TrimEnd('.') + "." + why);
-            else if (status == "refused") _agent.Chronicle.Line(hours, "refused", "Your diplomatic act (" + a + ") was refused: " + reason.TrimEnd('.') + "." + why);
+            else if (status == "refused" && !AgentChannel.IsFromBefore(status, reason)) _agent.Chronicle.Line(hours, "refused", "Your diplomatic act (" + a + ") was refused: " + reason.TrimEnd('.') + "." + why);
         }
 
         /// <summary>An order naming a tool of its answer runs that very tool, else the realm's kept tool of that name; a next order (then) naming one carries its fingerprint.</summary>
@@ -1406,11 +1438,13 @@ namespace BannerlordAgents
 
         /// <summary>
         /// What the first look after a load says of the agent's last answer (0.25.0, item 14): whether an answer written after the save was taken or set aside, or that the last
-        /// answer before the save had reached the game. Empty when nothing is known.
+        /// answer before the save had reached the game; and which of its orders and acts still waited for the clock, so that they are not in this game (Dec 23).
+        /// Empty when nothing is known.
         /// </summary>
         public string LoadAnswerNote()
         {
-            if (_loadAnswerNotes.Count > 0) return " " + string.Join(" ", _loadAnswerNotes);
+            List<string> notes = _loadAnswerNotes.Concat(CarryOn.LeftNotes(Realm)).ToList();
+            if (notes.Count > 0) return " " + string.Join(" ", notes);
             int answered = CarryOn.AnsweredAtSave(Realm);
             return answered >= 0 ? " Your last answer before the save (to #" + answered + ") had reached the game, and no answer of yours was waiting at the load." : "";
         }
@@ -1508,6 +1542,7 @@ namespace BannerlordAgents
             else if (status == "checked") { Checked++; Diag.Count("agent:checked"); }
             else { Refused++; Diag.Count("agent:refused"); }
             string delay = "";
+            bool before = AgentChannel.IsFromBefore(status, reason);
             double seconds = -1, gameHours = -1;
             if (a.Poke >= 0 && Pokes.TryGetValue(a.Poke, out PokeInfo t))
             {
@@ -1537,20 +1572,20 @@ namespace BannerlordAgents
                     ? " A next order (then), started when the order before it ended; it follows from poke #" + a.Poke + "."
                     : " Answered " + seconds.ToString("0", Text.Inv) + " s after poke #" + a.Poke + " (" + gameHours.ToString("0.0", Text.Inv) + " in-game hours).";
             }
-            else if (a.Poke < 0) delay = " (The file gave no poke number, so the answer time is unknown.)";
+            else if (a.Poke < 0 && !before) delay = " (The file gave no poke number, so the answer time is unknown.)";
             double waited = (DateTime.Now - a.Received).TotalSeconds;
-            if (waited >= 2)
+            if (waited >= 2 && !before)
             {
                 Diag.Sample("agent:wait seconds", waited);
                 delay += " Carried out " + waited.ToString("0", Text.Inv) + " s after it was read, when the game's clock ran again.";
             }
             string what = (a.Lord ?? "?") + " " + (a.Do ?? "?") + (string.IsNullOrEmpty(a.Target) ? "" : " " + a.Target);
-            Line("poke #" + a.Poke + ", " + a.File + " order " + a.Index + " (" + what + "): " + status.ToUpperInvariant() + ". " + reason + "." + delay);
+            Line(AgentChannel.ReceiptOf(a.Poke, a.File, before) + " order " + a.Index + " (" + what + "): " + status.ToUpperInvariant() + ". " + reason + "." + delay);
             // the chronicle keeps what was ordered, and what was refused and why (shadow mode's checks are not history)
             string why = string.IsNullOrWhiteSpace(a.Why) ? "" : " Why: " + a.Why.Trim().TrimEnd('.') + ".";
             ChronicleBook book = _agent.Chronicle;
             if (status == "applied") book.Line(hours, "order", "You ordered: " + reason.TrimEnd('.') + "." + why, a.At, a.Lord);
-            else if (status == "refused" && !reason.StartsWith("it answers poke #", StringComparison.Ordinal))
+            else if (status == "refused" && !before)
                 book.Line(hours, "refused", "Your order (" + (a.Lord ?? "?") + " " + (a.Do ?? "?") + (string.IsNullOrEmpty(a.At ?? a.Target) ? "" : " " + (a.At ?? a.Target))
                                             + ") was refused: " + reason.TrimEnd('.') + "." + why, a.At, a.Lord);
             Diag.Event("answer", "receipt", new { realm = Realm, poke = a.Poke, file = a.File, index = a.Index, lord = a.Lord, @do = a.Do, target = a.Target, status, reason,

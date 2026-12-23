@@ -4124,3 +4124,39 @@ avmesh.bin`):
   - **Sixth** (01:33-01:38): a field battle on generated ground against Dol Guldur (Autumn 7). Won in 298 s; 172 against 1,986.
   - Rhûn's storms ended by its tactic's ordered retreat (morale 93 to 100), never a rout.
   - Recorder median 1.29 to 1.54 ms a frame; no error in the five new recordings.
+
+### 13:46 (Dec 23, Central European time) · Branch `battle-discovery`: the siege order and the chances list repaired, merged and not yet installed · commits 442b750, 816ecf6, a770797 (merge 0561652), a0839d0, 1df0a70 (merge de20b62)
+- **Why, the siege order:** counted in the 12 series runs of Dec 15 to 23:
+  - 14 of 28 "The siege was broken" notices came within about an hour before the camp went up: a big army walks its last 6 units in about 7 hours, and the order gave up after 6;
+  - 10 of the kingdom's 120 lifted sieges were lifted by the siege order given again to the lord camped there;
+  - 50 siege orders given again after a lift were "applied" and did nothing, with nine lords standing for up to 142 hours.
+- **What, the siege order:**
+  - "broken" needs a camp of ours or an ally's to have stood; a day with none is told once;
+  - our siege order for the place its lord is camped at keeps him besieging (`OrderRules.StaysInCamp`, `Runner.StartState`);
+  - given again after its withdraw bar lifted the siege, it starts again (`Runner.GivenAgain`), never by itself, and the receipt says which;
+  - given again within the hour of a lift, it waits for a picture as new as itself, so it keeps its hold-off bar (`Runner.PictureBehind`);
+  - the same order again keeps the settings adjusted since;
+  - the storm guard holds from the moment the order is given, changed or started again, and in the hour a relief meets the storm bar. It was off until the next hour whenever another rule had only noted something that hour (`Runner.GuardRuleHolds`).
+- **Why and what, the chances list (KNOWN-FAULTS 73):** an enemy group of no strength with none of our lords near threw away the wake or the book being built: a wake on Dec 21 (run 20261221-0452-C2), a review's fresh book on Dec 22 (run 20261222-1730-C2). With none of ours within reach a group is no chance now, whatever its strength (`Views.ChanceLines`).
+- **Checks:** a second reader found four faults in the siege repair before the merge, all repaired with a check each. On the merged code: smoke test 930 passed, war room self-test 385 passed. The order door is checked on the game's own types (`SiegeDoor.cs`). Not yet seen in a game: a besiege order for a lord already camped there, alone, leading an army and under an ally's siege, is the first thing to try.
+- **For the series:** its frozen tools keep all of these faults.
+
+### 14:04 (Dec 23, Central European time) · Branch `battle-discovery`: my lieutenant's repeated orders and garrison words repaired, merged and not yet installed · commits 566ecc2, 4fb0071, f4d22d6, fb50e72, 59bdb5f (merge ba714fb)
+- **Why, the repeated orders:** a message I sent while an answer was still being written reached the lieutenant without that answer. In 6 cases since Nov 11 it took its orders for lost and gave them again; on Dec 21 Thranduil's gifts went out twice, 293,973 gold too much.
+- **What, the repeated orders:** the game writes which answer it took last into chat.json (`answer_taken`), and only that decides. A message sent before the last answer had arrived now says what that answer gave and what became of each order, tool, letter and act by the game's receipts, keeps its unread proposal apart from the one I had before me, and no longer shows the words it answered as just said (`LieutenantRoom.LastAnswer.cs`; docs/LIEUTENANT.md, "Two messages close together").
+- **Why, the garrisons:** on Dec 22 my lieutenant cleared Dannenglor's dismiss rule to stop the clean-out, and the template's rule went on; on Dec 23 eight holdings had a size target of 0, so they took no recruits, and nobody had said so.
+- **What, the garrisons:** the words for `dismiss`, the lieutenant's instructions and the order's receipt say that a cleared setting goes back to its template's, and how to stop the template's rule at one holding; after a clearing no order dismisses there by the template's rule until the next day's keeping, through a save and load too; a size target of 0 is told once a holding, to me and to my lieutenant, with the reason (docs/GARRISONS.md, "Clearing a setting, and a size target of 0"). How the target is worked out is unchanged.
+- **Checks:** a second reader proved a serious fault in the first version of each before the merge: ordinary messages taken for early ones (11 of the real record since Nov 11, one of them my yes to a proposal), and a second order the same day that still dismissed at once. Both are repaired, with checks; on the real record all 19 early messages are caught and none is wrongly flagged. On the merged code: smoke test 953 passed, war room self-test 413 passed. Not yet seen in a game.
+- **Known and left:** clearing `dismiss` while no template applies, then turning the template on the same day, still dismisses at once.
+- **At the install:** the lieutenant's instructions need refreshing (`setup-agent.ps1`).
+
+### 14:12 (Dec 23, Central European time) · Branch `battle-discovery`: work still waiting for the clock stays with the game I left, merged and not yet installed · commits affba2f, 31a897f (merge 1de53cf)
+- **Why:** with the clock stopped, an answer's orders and diplomatic acts wait in one queue, and nothing cleared it when I loaded another save: the loaded game carried them out. The moves and endings of orders in force waited there too, by order number, and an order carried on from the save has the same number.
+- **What:**
+  - each piece in the queue carries the load it was begun for, and a load drops the rest; until the helper has come to the loaded game it reads no answers and decides no hour;
+  - each dropped order and act of a realm's agent is refused in receipts.log, and its first look says how many of which answer were waiting; a save made while some wait counts them in its orders file;
+  - a save made right after a load can't lose its orders file when the helper's queue is full;
+  - a later save loaded in the same session no longer leaves the map held for the hours between the two games, which could have stopped an unattended run for good.
+- **A change to know:** saving with orders still waiting and loading that same save used to carry them out by luck. They are dropped now, and the agent is told to give again what still stands.
+- **Checks:** reproduced first on the code before; `SmokeTest --left-at-load`; a second reader's three small finds repaired. In 377 real loads the helper had switched after 0.9 s (median), 2.4 s at most. On the merged code: smoke test 979 passed, war room self-test 413, dashboard self-test passed. Not yet seen in a game.
+- **Open until the next merge:** the lieutenant's waiting orders are dropped too, but nothing tells it or me yet.

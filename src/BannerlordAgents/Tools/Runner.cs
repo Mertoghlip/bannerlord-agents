@@ -49,6 +49,10 @@ namespace BannerlordAgents.Tools
         public ToolDef Def;
         /// <summary>The tool run's id, once the game's thread started it (the receipt names it).</summary>
         public int Id;
+        /// <summary>Our siege order for the very place its lord is camped at as it is given, by the game itself (OrderRules.StaysInCamp): he stays in the camp.</summary>
+        public bool InCamp;
+        /// <summary>The in-game hour at which the game was asked so (NaN: it was not). The realm's last hourly picture may be older and show otherwise (Runner.PictureBehind).</summary>
+        public double CampAsOf = double.NaN;
 
         /// <summary>The order's every part (its tool, place, target, lords, settings and next order), to tell the same order given again (0.12.0).</summary>
         public string Signature()
@@ -291,7 +295,7 @@ namespace BannerlordAgents.Tools
             Snapshot s0 = owner.Latest ?? Brain.LatestFor(o.Realm);
             if (s0 != null && s0.Watched != null)
             {
-                World w = WorldFor(s0);
+                World w = WorldFor(s0, t);
                 Step(t, w);
                 // 0.25.0 (item 8): caution on with its target already within his danger range is said once, with what the safety rule spares
                 if (!cautionOff && def.Safety && t.Settings.TryGetValue("caution", out double cOn) && cOn > 0) TargetInDanger(t, w);
@@ -618,12 +622,68 @@ namespace BannerlordAgents.Tools
         }
 
         /// <summary>
+        /// The step a tool begins with: its own first, but our siege order's siege step for a lord who already stands in his camp there (Dec 23, ToolOrder.InCamp). Its
+        /// first steps march close to the walls and wait there for partners, and either takes him out of the camp: the siege order given again to Dáin at Glad Thaw
+        /// lifted the siege he had laid four hours before (run 20261217-0759-C2), and 9 more in the 12 series runs.
+        /// </summary>
+        private static string StartState(ToolInstance t) => t.Order.InCamp && OurSiege(t) && t.Def.States.ContainsKey("siege") ? "siege" : t.Def.Start;
+
+        /// <summary>
+        /// Is the realm's picture older than our siege order, and wrong about the lord's camp (Dec 23)? The picture is an hour old at most, or more when the helper is behind.
+        /// Ordered again within the hour of a lift, a lord the game had already taken out of his camp still besieged in it: the order skipped its hold-off bar, besieged under the
+        /// relief and lifted again two hours later (19 of the series runs' 249 siege orders repeated after a lift came within that hour). So the order's rules wait for the next
+        /// picture, its first move given meanwhile; where the two agree they run at once, as every order's do.
+        /// </summary>
+        private static bool PictureBehind(ToolInstance t, PartyRow me, World w)
+            => OurSiege(t) && !double.IsNaN(t.Order.CampAsOf) && w.Hours < t.Order.CampAsOf && (me.Besieging != null && me.Besieging == t.Order.At) != t.Order.InCamp;
+
+        /// <summary>Our siege order (0.17.5; not an agent's own tool of that kind).</summary>
+        private static bool OurSiege(ToolInstance t) => t.Def.Author == "ours" && string.Equals(t.Def.Name, "besiege", StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>Has our siege order lifted its siege by its withdraw bar: on his way into the refuge, or stopped there?</summary>
+        private static bool Lifted(ToolInstance t) => OurSiege(t) && (string.Equals(t.State, "withdraw", StringComparison.OrdinalIgnoreCase) || string.Equals(t.State, "out", StringComparison.OrdinalIgnoreCase));
+
+        /// <summary>
         /// A siege order given again for the place the run already besieges or marches on (0.17.5, Orders.Issue): the run keeps its state and
         /// memory and takes the new order's numbers (the tool's defaults for those left out), partners, next order and words.
+        /// Dec 23: a run whose withdraw bar had lifted the siege starts again from its beginning, under the same id. It was kept in its last step, so the order was "applied"
+        /// and its lord stood in his refuge: 50 orders in 9 of the 12 series runs, nine lords for up to 142 hours. It never starts again but by such an order. What came of
+        /// it goes into the order's receipt. The very same order again changes nothing of a run that goes on, the settings adjusted since included; any other order takes the
+        /// adjusted settings it leaves out back to their defaults, and the receipt names each.
         /// </summary>
         public static void GivenAgain(int id, ToolOrder o)
         {
-            if (!ById.TryGetValue(id, out ToolInstance t)) { Diag.Event("tool", "given again, but it had ended", new { id, tool = o.Tool, lord = o.Lord }); return; }
+            string who = o.LordName ?? o.Lord;
+            if (!ById.TryGetValue(id, out ToolInstance t) || (t.Finished && !Lifted(t)))
+            {
+                NoteForReceipt(id, who + "'s siege order from before ended in the same moment, so this one was not carried out: give it again");
+                Diag.Event("tool", "given again, but it had ended", new { id, tool = o.Tool, lord = o.Lord });
+                return;
+            }
+            if (Lifted(t))
+            {
+                string was = t.State;
+                var before = new Dictionary<string, double>(t.Settings, StringComparer.OrdinalIgnoreCase);
+                // the order door leaves the realm to a run's start, and an order with none would run on the first agent listed
+                o.Realm = o.Realm ?? t.Order.Realm;
+                o.Id = id;
+                Outcomes.End(id, "stopped", "it had lifted the siege; ordered again", RowOf(t), Diag.Hours);
+                Diag.Count("tool:siege started again after its lift");
+                Diag.Event("tool", "given again", new { id, tool = t.Def.Name, lord = o.Lord, state = was, started_again = true, in_camp = o.InCamp });
+                Start(id, o);
+                string more = TakeReceiptNote(id);
+                NoteForReceipt(id, who + " had lifted that siege by its withdraw bar, so the order starts again from its beginning" + NowDoing(id) + WentBack(before, id, o) + (more != null ? ". " + more : ""));
+                return;
+            }
+            if (o.Signature() == t.Order.Signature())
+            {
+                List<string> adjusted = t.Def.Settings.Values.Where(sd => t.Settings.TryGetValue(sd.Name, out double now) && Math.Abs(now - Given(o, sd)) > 1e-9)
+                                         .Select(sd => sd.Name + " " + ToolDef.Num(t.Settings[sd.Name])).ToList();
+                Diag.Event("tool", "given again", new { id, tool = t.Def.Name, lord = t.Order.Lord, state = t.State, same = true, adjusted });
+                NoteForReceipt(id, "that siege order goes on where it stands, not started over" + (adjusted.Count > 0 ? ", with what was adjusted since (" + string.Join(", ", adjusted) + ")" : "") + NowDoing(id));
+                return;
+            }
+            var had = new Dictionary<string, double>(t.Settings, StringComparer.OrdinalIgnoreCase);
             t.Order.Settings.Clear();
             foreach (KeyValuePair<string, double> kv in o.Settings) t.Order.Settings[kv.Key] = kv.Value;
             foreach (SettingDef sd in t.Def.Settings.Values)
@@ -636,6 +696,30 @@ namespace BannerlordAgents.Tools
             t.Order.Why = o.Why;
             t.Order.Poke = o.Poke;
             Diag.Event("tool", "given again", new { id, tool = t.Def.Name, lord = t.Order.Lord, state = t.State, lords = t.Order.Lords, settings = new Dictionary<string, double>(t.Settings) });
+            NoteForReceipt(id, "that siege order goes on where it stands, not started over" + NowDoing(id) + WentBack(had, id, o));
+            StormRuleNow(t);
+        }
+
+        /// <summary>A setting as an order gives it: its number within the range, or the default where the order leaves it out.</summary>
+        private static double Given(ToolOrder o, SettingDef sd) => o.Settings.TryGetValue(sd.Name, out double v) ? Math.Max(sd.Min, Math.Min(sd.Max, v)) : sd.Default;
+
+        /// <summary>For a receipt: the settings the new order leaves out that were not at their defaults before it, so they went back; empty for none.</summary>
+        private static string WentBack(Dictionary<string, double> before, int id, ToolOrder o)
+        {
+            if (!ById.TryGetValue(id, out ToolInstance t)) return "";
+            List<string> back = t.Def.Settings.Values.Where(sd => !o.Settings.ContainsKey(sd.Name) && before.TryGetValue(sd.Name, out double b) && t.Settings.TryGetValue(sd.Name, out double now) && Math.Abs(b - now) > 1e-9)
+                                 .Select(sd => sd.Name + " " + ToolDef.Num(t.Settings[sd.Name]) + " (it was " + ToolDef.Num(before[sd.Name]) + ")").ToList();
+            return back.Count > 0 ? ". Left out of this order, so back at the default: " + string.Join(", ", back) : "";
+        }
+
+        /// <summary>": he is now marching on Fornost", for a receipt; empty with no hour of the realm's to read it from.</summary>
+        private static string NowDoing(int id)
+        {
+            if (!ById.TryGetValue(id, out ToolInstance t)) return "";
+            Snapshot s = t.Owner?.Latest ?? Brain.LatestFor(t.Order.Realm);
+            if (s?.Watched == null) return "";
+            World w = WorldFor(s);
+            return ": he is now " + Doing(t, new Scope(t, w), w);
         }
 
         private static string SettingNames(ToolDef d) => string.Join(", ", d.Settings.Keys);
@@ -688,6 +772,14 @@ namespace BannerlordAgents.Tools
 
         public static World WorldFor(Snapshot s) => new World(s, s.Watched, s.WatchedSees, Brain.Get(s.Watched).LastSeen).KnownHideouts(Brain.Get(s.Watched).Hideouts);
 
+        /// <summary>The same as an order's hour weighs it: by its own unseen_floor.</summary>
+        private static World WorldFor(Snapshot s, ToolInstance t)
+        {
+            World w = WorldFor(s);
+            w.TrustLastPace = t.Settings.TryGetValue("unseen_floor", out double uf) && uf <= 0;
+            return w;
+        }
+
         /// <summary>A tool's hour. Returns the time (Stopwatch ticks) of the tool's own part: its starting values, its rules and the moves they choose (0.24.7).</summary>
         private static long Step(ToolInstance t, World w)
         {
@@ -711,9 +803,12 @@ namespace BannerlordAgents.Tools
             {
                 mark = Stopwatch.GetTimestamp();
                 foreach (var kv in t.Def.Init) t.Memory[kv.Key] = kv.Value.Eval(scope);
-                Enter(t, t.Def.Start, scope, w);
+                string first = StartState(t);
+                Enter(t, first, scope, w);
+                // the game itself says his camp stands, so one beaten before the realm's next picture is still a siege broken, never one that did not begin
+                if (first != t.Def.Start && t.Memory.ContainsKey("stood")) t.Memory["stood"] = 1.0;
                 own += Stopwatch.GetTimestamp() - mark;
-                Log(t, "start", t.Def.Start, null);
+                Log(t, "start", first, null);
             }
             else if (t.FillInit)
             {
@@ -723,9 +818,13 @@ namespace BannerlordAgents.Tools
                 foreach (var kv in t.Def.Init) if (!t.Memory.ContainsKey(kv.Key)) t.Memory[kv.Key] = kv.Value.Eval(scope);
             }
             Idle(t, me, w);
+            bool behind = PictureBehind(t, me, w);
+            // a camp the game has and the picture does not show yet (Dec 23): nothing sends him out of it, as nothing does once the picture shows it (relief, safety and food all
+            // leave a besieger be; his relief bars decide)
+            bool camped = behind && t.Order.InCamp;
             // the rules run in the hour a tool starts too, so a first step that decides at once (go in, or stop close) does;
             // riding to relieve a lord in a fight comes before both (0.13.15)
-            if (!Relief(t, me, w, scope) && !Safety(t, me, w, scope) && !Supply(t, me, w, scope) && !t.Finished)
+            if (!camped && !Relief(t, me, w, scope) && !Safety(t, me, w, scope) && !Supply(t, me, w, scope) && !t.Finished && !behind)
             {
                 mark = Stopwatch.GetTimestamp();
                 Rules(t, scope, w);
@@ -778,6 +877,27 @@ namespace BannerlordAgents.Tools
             return t != null && t.Settings.ContainsKey("storm") ? StormRuleOf(t) : null;
         }
 
+        /// <summary>Is the rule by which the order's own guard takes hold (it sets "held" in the step it is in) true now, whether or not this hour came to it?</summary>
+        private static bool GuardRuleHolds(ToolInstance t, StateDef st, World w)
+        {
+            var scope = new Scope(t, w);
+            foreach (TransitionDef tr in st.When)
+            {
+                if (tr.If == null || !string.Equals(tr.Go, st.Name, StringComparison.OrdinalIgnoreCase)) continue;
+                int i = tr.Set.FindIndex(x => string.Equals(x.Key, "held", StringComparison.OrdinalIgnoreCase));
+                if (i >= 0 && tr.SetAt[i] == null && Expr.Number(tr.Set[i].Value?.Eval(scope)) > 0 && Expr.Truthy(tr.If.Eval(scope))) return true;
+            }
+            return false;
+        }
+
+        /// <summary>A siege order's storm rule handed to the game now, not at the next hour's step: its numbers were just changed by a new order (Dec 23).</summary>
+        private static void StormRuleNow(ToolInstance t)
+        {
+            Snapshot s = t.Owner?.Latest ?? Brain.LatestFor(t.Order.Realm);
+            if (s?.Watched == null || !t.Entered || !t.Settings.ContainsKey("storm")) return;
+            StormSink(t.Order.Party, StormRuleOf(t, WorldFor(s, t)));
+        }
+
         private static StormRule StormRuleOf(ToolInstance t, World w = null)
         {
             if (t.Finished || t.Shelter != null || t.State == null || !t.Def.States.TryGetValue(t.State, out StateDef st) || st.Do?.Verb != "besiege") return null;
@@ -795,6 +915,9 @@ namespace BannerlordAgents.Tools
                 // hold ("held", our siege order, which keeps a hold or a clear for 2 hours unless a new force comes within reach) is held exactly while they hold it
                 bool kept = t.Def.Init.Exists(kv => string.Equals(kv.Key, "held", StringComparison.OrdinalIgnoreCase));
                 bool hold = kept && t.Memory.TryGetValue("held", out object hv) && Expr.Number(hv) > 0;
+                // Dec 23: an hour fires one remembering rule, so in the hour an earlier one did (a new order noting the camp it stands in, a relief bar met) the guard's own rule was not
+                // reached and the storm went unguarded until the next: that rule is asked here, and holds this hour; it fires, and tells the agent, in the next
+                if (kept && !hold) hold = GuardRuleHolds(t, st, w);
                 World.StormCheckResult c = !kept || hold ? w.StormCheck(t.Order.At) : null;
                 if (!kept) hold = c != null && !c.Clear(guard);
                 else if (c != null && c.Clear(guard)) c = null;   // still held for its 2 hours, though this hour's weighing is clear
@@ -2634,15 +2757,21 @@ namespace BannerlordAgents.Tools
             return d;
         }
 
+        /// <summary>What an order's lord is doing now, in words: riding to relieve, sheltering or buying food (the rules every order carries), else what his order's step says.</summary>
+        private static string Doing(ToolInstance t, Scope scope, World w)
+        {
+            StateDef st = t.State != null && t.Def.States.TryGetValue(t.State, out StateDef s) ? s : null;
+            return t.ReliefOf != null ? "riding to relieve a fight against " + w.Name(t.ReliefTarget) + " (resumes once it is over)"
+                 : t.Shelter != null ? (t.Shelter == Away ? "falling back, away from " + w.Name(t.ShelterFrom) : (t.Running ? "falling back toward " : "sheltering in ") + w.Name(t.Shelter) + " from " + w.Name(t.ShelterFrom)) + " (resumes once it has passed)"
+                 : t.SupplyAt != null ? "buying food at " + w.Name(t.SupplyAt) + " (resumes after)"
+                 : st?.About != null ? Template.Fill(st.About, scope, v => Show(v, w)) : (t.State ?? "starting");
+        }
+
         /// <summary>One order in force: who, what, what it is doing now and since when, its settings and what comes after.</summary>
         private static string Describe(ToolInstance t, World w)
         {
             var scope = new Scope(t, w);
-            StateDef st = t.State != null && t.Def.States.TryGetValue(t.State, out StateDef s) ? s : null;
-            string doing = t.ReliefOf != null ? "riding to relieve a fight against " + w.Name(t.ReliefTarget) + " (resumes once it is over)"
-                         : t.Shelter != null ? (t.Shelter == Away ? "falling back, away from " + w.Name(t.ShelterFrom) : (t.Running ? "falling back toward " : "sheltering in ") + w.Name(t.Shelter) + " from " + w.Name(t.ShelterFrom)) + " (resumes once it has passed)"
-                         : t.SupplyAt != null ? "buying food at " + w.Name(t.SupplyAt) + " (resumes after)"
-                         : st?.About != null ? Template.Fill(st.About, scope, v => Show(v, w)) : (t.State ?? "starting");
+            string doing = Doing(t, scope, w);
             var what = new StringBuilder(t.Def.Name);
             if (t.Order.At != null) what.Append(" " + w.Name(t.Order.At) + " [" + t.Order.At + "]");
             if (t.Order.Target != null) what.Append(" " + PartyText(t.Order.Target, w));

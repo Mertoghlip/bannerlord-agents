@@ -126,7 +126,7 @@ These are the only two pieces that hook into the game's code instead of reading 
 
 ### Saves
 - At every save: which lords were handed back, checked free before the game wrote, and taken back after. `handbacks.jsonl` keeps the list.
-- At every save (since 0.13.5): the orders in force, written down beside the save's history note (`data\<campaign>\orders\<save>.json`, one file per save name, overwritten with it): each tool run with the definition it runs, its settings, state, remembered values, move in force and its record so far, and the agents' wage caps. A load of that save at that hour carries them on (`CarryOn`; "orders carried on" and each "order carried on" or "not carried on" in the trace and the run's events; `run_resumed` in the toolbook). The test run's `run.json` is written at every save and when the game closes, with the hour it stands at.
+- At every save (since 0.13.5): the orders in force, written down beside the save's history note (`data\<campaign>\orders\<save>.json`, one file per save name, overwritten with it): each tool run with the definition it runs, its settings, state, remembered values, move in force and its record so far, and the agents' wage caps; since Dec 23 also `waiting`, the orders and diplomatic acts of each realm's answers that still waited for the game's clock (`{realm: [{poke, orders, acts}]}`), which the save does not hold. A load of that save at that hour carries them on (`CarryOn`; "orders carried on" and each "order carried on" or "not carried on" in the trace and the run's events; `run_resumed` in the toolbook). What still waited for the clock at a load goes with the game that was left: "work left with the game before" in the trace, and the count "work left with its game". The test run's `run.json` is written at every save and when the game closes, with the hour it stands at.
 - At every load: every party in the game whose AI is switched off, by realm, and a check that every lord we ever handed back is free.
 - Once a day: lords whose AI is switched off by anyone but us (Party AI Controls is named).
 
@@ -173,7 +173,7 @@ These are the only two pieces that hook into the game's code instead of reading 
   - swaps no longer sleep: one more try at once, then the file is written in place;
   - one view per realm and hour serves both its poke and the dashboard;
   - a realm agent's situation report and council briefing are written when its war room asks (`Brain.Briefing`, [WARROOM.md](WARROOM.md#the-council-of-war));
-  - the very same order given again keeps the one already running ("already holds this very order ... not started again").
+  - the very same order given again keeps the one already running ("already holds this very order ... not started again"). Our siege order is the exception (Dec 23): its receipt says whether it goes on where it stands or, its bar having lifted that siege, starts again (docs/TOOLS.md, "The siege order's camp").
 - **What it records:**
   - **Each hour's `hour` event:** `behind_hours` (how far the order rules were behind the game), `orders_ms` (calibrate, orders, look, recruitment) and `orders_total_ms`.
   - **Each report round's `reports` event:** `folded` hours, `behind_hours`, `ms` by part (checks, sight, view, facts, report, fog check, look-ups, look-up files, files, dashboard), and look-up files written and left unchanged.
