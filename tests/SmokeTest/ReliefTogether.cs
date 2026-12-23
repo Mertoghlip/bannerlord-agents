@@ -87,7 +87,9 @@ namespace SmokeTest
             bool agree = Agree(ia, s1, 1700) && Agree(ib, s1, 1700);
             Brain.OnHour(Siege(900, camp, a, b));
             Check(aloneWaits && second && Strikes(ia) && agree, "relief together: two lords of 400 with 900 inside strike a camp of 1,000 together, though either alone waits (" + aloneWaits + ", " + second + ", " + Strikes(ia) + "; " + Told(ia, s1) + ")");
-            Check(Notices().Contains("Ugluk is striking the besiegers of Orc Castle: strength 1,700 with the defenders inside who would sally out (Ugluk's own 400) against 1,000"), "relief together: the word to the agent gives the strength it was decided with, and the lord's own");
+            // the numbers, not the words: those are the order's own
+            string word = Notices().Split('\n').LastOrDefault(l => l.Contains("Ugluk") && l.Contains("1,700")) ?? "";
+            Check(word.Contains("400") && word.Contains("1,000"), "relief together: the word to the agent gives the strength it was decided with, the lord's own and the camp's (" + (word.Length > 0 ? (string)JObject.Parse(word)["text"] ?? word : "not said") + ")");
             Done();
 
             // 2. just under the bar the defenders stay in: 299 and 300 with 900 are 1,499
