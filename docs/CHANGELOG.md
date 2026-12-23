@@ -4149,3 +4149,14 @@ avmesh.bin`):
 - **Checks:** a second reader proved a serious fault in the first version of each before the merge: ordinary messages taken for early ones (11 of the real record since Nov 11, one of them my yes to a proposal), and a second order the same day that still dismissed at once. Both are repaired, with checks; on the real record all 19 early messages are caught and none is wrongly flagged. On the merged code: smoke test 953 passed, war room self-test 413 passed. Not yet seen in a game.
 - **Known and left:** clearing `dismiss` while no template applies, then turning the template on the same day, still dismisses at once.
 - **At the install:** the lieutenant's instructions need refreshing (`setup-agent.ps1`).
+
+### 14:12 (Dec 23, Central European time) · Branch `battle-discovery`: work still waiting for the clock stays with the game I left, merged and not yet installed · commits affba2f, 31a897f (merge 1de53cf)
+- **Why:** with the clock stopped, an answer's orders and diplomatic acts wait in one queue, and nothing cleared it when I loaded another save: the loaded game carried them out. The moves and endings of orders in force waited there too, by order number, and an order carried on from the save has the same number.
+- **What:**
+  - each piece in the queue carries the load it was begun for, and a load drops the rest; until the helper has come to the loaded game it reads no answers and decides no hour;
+  - each dropped order and act of a realm's agent is refused in receipts.log, and its first look says how many of which answer were waiting; a save made while some wait counts them in its orders file;
+  - a save made right after a load can't lose its orders file when the helper's queue is full;
+  - a later save loaded in the same session no longer leaves the map held for the hours between the two games, which could have stopped an unattended run for good.
+- **A change to know:** saving with orders still waiting and loading that same save used to carry them out by luck. They are dropped now, and the agent is told to give again what still stands.
+- **Checks:** reproduced first on the code before; `SmokeTest --left-at-load`; a second reader's three small finds repaired. In 377 real loads the helper had switched after 0.9 s (median), 2.4 s at most. On the merged code: smoke test 979 passed, war room self-test 413, dashboard self-test passed. Not yet seen in a game.
+- **Open until the next merge:** the lieutenant's waiting orders are dropped too, but nothing tells it or me yet.
