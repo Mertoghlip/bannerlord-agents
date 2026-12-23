@@ -783,7 +783,7 @@ namespace BannerlordAgents.Tools
         }
 
         /// <summary>Does r march with me (0.13.14): joining my army, escorting me in the game, or holding our order to follow me?</summary>
-        private bool MarchesWith(PartyRow r, PartyRow me)
+        internal bool MarchesWith(PartyRow r, PartyRow me)
             => Views.JoiningHead(S, r)?.Id == me.Id
                || (Runner.ForParty(r.Id) is ToolInstance ti && string.Equals(ti.Order.Tool, "follow", StringComparison.OrdinalIgnoreCase) && ti.Order.Target == me.Id);
 

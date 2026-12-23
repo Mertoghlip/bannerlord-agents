@@ -28,6 +28,7 @@ namespace SmokeTest
 
         private static int Main(string[] args)
         {
+            if (args.Length > 0 && args[0] == "--relief-together") return ReliefTogetherAlone();   // lords relieving one place together, their checks alone
             if (args.Length > 0 && args[0] == "--spin") return Spin();
             if (args.Length > 1 && args[0] == "--library") return ExportLibrary(args[1]);
             if (args.Length > 0 && args[0] == "--left-at-load") return LeftAtLoadAlone();   // what waits at a load, its checks alone, in seconds
@@ -262,6 +263,7 @@ namespace SmokeTest
             Garrisons0321Tests();
             GarrisonsClearZeroTests();
             Hideouts0330Tests();
+            ReliefTogetherTests();
             SiegeOrderTests();
             SiegeDoorTests(root);
             BattleRecord0340Tests(root);

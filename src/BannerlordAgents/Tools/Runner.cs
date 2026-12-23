@@ -3036,7 +3036,9 @@ namespace BannerlordAgents.Tools
                 // himself; the agent wrote "engage weighs each lord ALONE" and took to "never break off, no caution"): the lords holding an order against the
                 // same foe count if they can be at him by the time this lord is there and the join hours on top, the window the foe's own joiners are counted in
                 // (to the battle's middle and end); before, only those within join_hours of him now counted
-                double group = GroupAt(foe, f, reach + JoinHours);
+                // (Dec 23: a lord who still waits for the strength to relieve a place weighs them by when they are there instead, below: waiting costs him nothing)
+                bool waiting = relief && BreaksSiegeOf(_t, sieged.Id) && !(_t.HasCurrent && _t.Current.Verb == "engage");
+                double group = waiting ? 0 : GroupAt(foe, f, reach + JoinHours);
                 if (group > 0) ours = Math.Max(ours, World.StrengthOf(me) + group);
                 // 0.25.1 (Nov 26, run 20261126-1838-C2, day 32): a foe already fighting our side or an ally's: the lord comes into that very battle, so our side is
                 // the side fighting it now with him, and the foe's side is at least what fights for it now. Three small lords sent at Lorgath while 53 of ours fought
@@ -3054,9 +3056,68 @@ namespace BannerlordAgents.Tools
                         theirsNow = SideNow(themSide);
                     }
                 }
+                if (relief)
+                {
+                    // Dec 23: the lords sent at one siege camp are weighed together. Until then "would the defenders come out" was asked for him alone, and those beside him were counted
+                    // without the defenders: two lords of 400, 900 inside, 1,000 in the camp counted 800 and both waited, though together they are 1,700. And one still waiting for
+                    // strength, as he does, counted only within join_hours of the camp now: 607 and 611 side by side, half a day from a camp of 1,013, each waited for the other
+                    double myHours = _w.HoursFor(me, foe), there = double.IsNaN(myHours) ? reach : Math.Max(reach, myHours);
+                    List<KeyValuePair<double, double>> beside = BesideAtCamp(sieged, f, there, waiting);
+                    // our side by an hour from now: he, those beside him who are there by then, and the defenders once all of that and they are over 1.5 times the camp
+                    double Side(double t) => Math.Max(ours, _w.ReliefStrength(sieged, World.StrengthOf(me) + beside.Where(x => x.Key <= Math.Max(JoinHours, there + t)).Sum(x => x.Value), me.Id));
+                    double e0 = Math.Max(At(reach), theirsNow), hours = BattleHours(e0, Side(0)), oMid = Side(hours / 2), oEnd = Side(hours);
+                    double mid = Math.Max(At(reach + hours / 2), theirsNow), end = Math.Max(At(reach + hours), theirsNow);
+                    // the worse of the battle's middle and its end, each against our side there by then, as a siege of ours weighs a relief (above)
+                    bool byMid = mid / Math.Max(1, oMid) >= end / Math.Max(1, oEnd);
+                    return new Fight { Reach = reach, Hours = hours, Mid = mid, End = end, Ours = byMid ? oMid : oEnd, Odds = Math.Max(mid / Math.Max(1, oMid), end / Math.Max(1, oEnd)) };
+                }
                 double e = Math.Max(At(reach), theirsNow), b = BattleHours(e, ours), m = Math.Max(At(reach + b / 2), theirsNow), last = Math.Max(At(reach + b), theirsNow);
                 return new Fight { Reach = reach, Hours = b, Mid = m, End = last, Ours = ours, Odds = Math.Max(m, last) / Math.Max(1, ours) };
             }
+
+            /// <summary>
+            /// The lords who fight beside this one at the siege of a holding of ours (Dec 23): each one's strength (his army's once, by its leader) by the hours from now until he counts.
+            /// At once: those his side counts anyway (World.Friends: marching with him or bound for the place, within join_hours of the camp), and, once he is on his way himself, those on
+            /// theirs at a party of that camp who can be there by the time he is and the join hours on top (as GroupAt counts them: none is turned back because another is behind). From the
+            /// hour they can be there themselves: the same while he still waits, those whose order at this place is to break its siege and who wait for the strength as he does, inside
+            /// another castle or town too, and those marching with him; so one much farther off, or slower, is not counted as if he were there. Not a lord sheltering, buying food or in a
+            /// battle, nor one inside the besieged place: he is one of its defenders.
+            /// </summary>
+            private List<KeyValuePair<double, double>> BesideAtCamp(SettlementRow sieged, PartyRow foe, double there, bool waiting)
+            {
+                var list = new List<KeyValuePair<double, double>>();
+                PartyRow me = Me;
+                var seen = new HashSet<string>(StringComparer.Ordinal) { me.Id, (_w.Lead(me) ?? me).Id };
+                void Add(PartyRow lead, double by) { if (seen.Add(lead.Id)) list.Add(new KeyValuePair<double, double>(by, World.StrengthOf(lead))); }
+                foreach (PartyRow r in _w.Friends(me, foe.X, foe.Y, JoinHours, me.Besieging, Objectives(_t, foe.Id)))
+                    if (r.InSettlement != sieged.Id) Add(_w.Lead(r) ?? r, 0);
+                bool OfTheCamp(string id) => id != null && _w.Party(id) is PartyRow p && (p.Id == foe.Id || (_w.Lead(p) ?? p).Besieging == sieged.Id);
+                foreach (ToolInstance o in ById.Values)
+                {
+                    if (o == _t || o.Finished || !o.HasCurrent || o.Shelter != null) continue;
+                    PartyRow r = _w.Party(o.Order.Party);
+                    if (r == null || r.Faction != _w.Realm || r.InBattle) continue;
+                    PartyRow lead = r.Attached ? _w.Lead(r) : r;
+                    if (lead == null || seen.Contains(lead.Id) || lead.InBattle) continue;
+                    bool aimed = OfTheCamp(o.Order.Target) || OfTheCamp(o.Current.Party) || (o.Memory.TryGetValue("target", out object mt) && OfTheCamp(mt as string));
+                    bool waits = !aimed && o.SupplyAt == null && o.ReliefOf == null && (BreaksSiegeOf(o, sieged.Id) || _w.MarchesWith(r, me));
+                    if (!aimed && !waits) continue;
+                    // inside: he rides out of a castle or town that is not itself under siege (as the relieved one is)
+                    if (lead.InSettlement != null && (aimed || _w.Besieged(_w.Holding(lead.InSettlement)))) continue;
+                    bool atOnce = aimed && !waiting;
+                    if (!_w.CanReachWithin(_w.SeenOf(lead), foe.X, foe.Y, atOnce ? there + JoinHours : Math.Max(JoinHours, there + LongestBattle), out Common.MarchTime m)) continue;
+                    Add(lead, atOnce ? 0 : m.Hours);
+                }
+                return list;
+            }
+
+            /// <summary>The longest battle BattleHours reckons.</summary>
+            private const double LongestBattle = 1 + 0.67 * 24;
+
+            /// <summary>Is this order there to break a siege of that place of ours (relieve, or an agent's own that attacks its besieger)? A guard's or harasser's has its own bar for it, so he counts only near it.</summary>
+            private static bool BreaksSiegeOf(ToolInstance o, string place)
+                => o.Order.At == place && o.Def?.Json != null && !GuardOrHarass(o) && o.Def.Json.IndexOf("besieger(", StringComparison.OrdinalIgnoreCase) >= 0
+                   && o.Def.States.Values.Any(s => string.Equals(s.Do?.Verb, "engage", StringComparison.OrdinalIgnoreCase));
 
             /// <summary>
             /// The strength of the realm's other lords whose orders are aimed at this foe (its target, or the party their current move goes at) and who can be at
@@ -3324,7 +3385,14 @@ namespace BannerlordAgents.Tools
                     case "besieged": return _w.Besieged(H(a[0]));
                     case "siege_strength": return _w.SiegeStrength(H(a[0]));
                     case "inside_strength": return _w.InsideStrength(H(a[0]), me?.Id);
-                    case "relief_strength": return _w.ReliefStrength(H(a[0]), World.StrengthOf(me), me?.Id);
+                    // our side in a strike at the besiegers of h, the very number fight_side and fight_odds have for it (Dec 23); with no besieger to weigh, he alone with the defenders
+                    case "relief_strength":
+                        {
+                            SettlementRow h = H(a[0]);
+                            bool sieged = me != null && h?.Besieger != null && (h.Faction == _w.Realm || _w.Ally(h.Faction)) && _w.Party(h.Besieger)?.Besieging == h.Id;
+                            Fight f = sieged ? Weigh(h.Besieger) : null;
+                            return f != null ? f.Ours : _w.ReliefStrength(h, World.StrengthOf(me), me?.Id);
+                        }
                     case "besieger":
                         {
                             SettlementRow h = H(a[0]);
