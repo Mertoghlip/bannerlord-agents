@@ -21,6 +21,8 @@ I want to see how that changes the work. It covers one unit after another. Code 
 - An approval holds for one wording. A changed entry waits for approval again.
 - `open` is a question for me. An entry with one can't be approved, so nothing is built from it.
 - Facts are in my own words, never copied game code.
+- A unit's contract holds only names and shapes. What must happen is an entry, so that it gets approved.
+- **Question the entries.** An entry can be wrong, and then all that is built from it is wrong the same way. Whoever finds one that doesn't hold says so before building on.
 - The files keep to a small part of YAML: `- key: value`, then `  key: value`; a text with `: ` in it goes in double quotes; a list stands on one line in `[ ]`.
 
 ## A change
