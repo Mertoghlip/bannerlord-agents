@@ -469,7 +469,7 @@ namespace BannerlordAgents.WarRoom
         /// <summary>In a quiet moment: the conversation's state, when its last save was refused, written again (every five seconds at most).</summary>
         private void SaveAgain()
         {
-            if (_talk?.Unsaved != true || (DateTime.Now - _savedAgain).TotalSeconds < 5) return;
+            if (_talk?.Unsaved != true || (DateTime.Now - _savedAgain).TotalMilliseconds < Disk.SaveAgainMs) return;
             _savedAgain = DateTime.Now;
             if (_talk.Save()) Say("What could not be written before is written now.");
         }

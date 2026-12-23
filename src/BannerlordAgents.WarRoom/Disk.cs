@@ -74,6 +74,26 @@ namespace BannerlordAgents.WarRoom
             }
         }
 
+        /// <summary>
+        /// Can a file be put into this folder now? The very steps an answer goes through (written beside, moved into place, with the same tries), under a name nobody reads, and taken away
+        /// again. Null when it can, else why not.
+        /// </summary>
+        public static string CannotWriteIn(string folder)
+        {
+            string test = Path.Combine(folder, "write-test");
+            try
+            {
+                Directory.CreateDirectory(folder);
+                Replace(test, "");
+            }
+            catch (Exception e) when (Refused(e)) { return e.Message; }
+            try { File.Delete(test); } catch (Exception e) when (Refused(e)) { }
+            return null;
+        }
+
+        /// <summary>How often, at most, what could not be saved is written again in a quiet moment (ms).</summary>
+        internal static int SaveAgainMs = 5000;
+
         /// <summary>What is kept beside the work (the memory, a record, a log): when it cannot be written the log says so and the work goes on. True when it was written.</summary>
         public static bool Keep(string what, Action write)
         {

@@ -14,7 +14,7 @@ namespace BannerlordAgents.WarRoom
         {
             string oldRootEnv = Environment.GetEnvironmentVariable("BANNERLORD_AGENTS_ROOT"), oldRoot = Room.RootOverride, oldProjects = PastTalk.ProjectsRoot;
             int oldWait = LieutenantRoom.ReceiptWaitMs, oldReview = Room.ReviewWaitMs;
-            TimeSpan oldBriefing = Room.BriefingWait;
+            TimeSpan oldBriefing = Room.BriefingWait, oldFresh = Room.FreshWait;
             bool? oldGame = Room.GameRunningForTest;
             string data = Path.Combine(root, "refused-data");
             Environment.SetEnvironmentVariable("BANNERLORD_AGENTS_ROOT", data);
@@ -22,11 +22,15 @@ namespace BannerlordAgents.WarRoom
             PastTalk.ProjectsRoot = Path.Combine(root, "refused-projects");
             LieutenantRoom.ReceiptWaitMs = 100;
             Room.ReviewWaitMs = 100;
-            Room.BriefingWait = TimeSpan.FromMilliseconds(100);
+            Room.BriefingWait = Room.FreshWait = TimeSpan.FromMilliseconds(100);
             Room.GameRunningForTest = true;
+            // what could not be saved is written again after half a second here, not five (a version without that setting keeps its five)
+            System.Reflection.FieldInfo saveAgain = typeof(Room).Assembly.GetType("BannerlordAgents.WarRoom.Disk")?.GetField("SaveAgainMs", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+            object oldSaveAgain = saveAgain?.GetValue(null);
+            saveAgain?.SetValue(null, 500);
             try
             {
-                foreach (Action<string> t in new Action<string>[] { RefusedWriteTests, RefusedLieutenantAnswers, RefusedLieutenantMemory, RefusedLieutenantHandover, RefusedWakes, RefusedReviews, RefusedHandover, RefusedOlderRoom })
+                foreach (Action<string> t in new Action<string>[] { RefusedWriteTests, RefusedLieutenantAnswers, RefusedLieutenantMemory, RefusedLieutenantHandover, RefusedWakes, RefusedReviews, RefusedOpenings, RefusedConversation, RefusedHandover, RefusedPaying, RefusedMarks, RefusedOlderRoom })
                 {
                     try { t(root); }
                     catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { Check(false, "refused files: " + t.Method.Name + " broke off: " + e.Message); }
@@ -40,7 +44,9 @@ namespace BannerlordAgents.WarRoom
                 LieutenantRoom.ReceiptWaitMs = oldWait;
                 Room.ReviewWaitMs = oldReview;
                 Room.BriefingWait = oldBriefing;
+                Room.FreshWait = oldFresh;
                 Room.GameRunningForTest = oldGame;
+                saveAgain?.SetValue(null, oldSaveAgain);
                 Claude.Fake = null;
             }
         }
@@ -244,8 +250,11 @@ namespace BannerlordAgents.WarRoom
             public Action<string> Meanwhile;
             public Func<string, string> Reply;
 
-            public RefusedRealm(string root, string name, bool continuous = true)
+            private readonly bool _files;
+
+            public RefusedRealm(string root, string name, bool continuous = true, bool files = false)
             {
+                _files = files;
                 string agent = Path.Combine(root, name);
                 Channel = Path.Combine(agent, "warroom");
                 Logs = Path.Combine(agent, "logs");
@@ -253,7 +262,7 @@ namespace BannerlordAgents.WarRoom
                 File.WriteAllText(Path.Combine(agent, "warroom-system.md"), "# War council\n\n## How you are asked\n\nWakes.\n\n## Rules\n\nOnly your lords.\n");
                 File.WriteAllText(Path.Combine(Channel, "council.txt"), "COUNCIL BRIEFING FOR ORCS, Summer 1, 1087, 17:00\n");
                 File.WriteAllText(Path.Combine(Channel, "report.txt"), "SITUATION\n");
-                C = new Config { AgentDir = agent, Channel = "warroom", MemoryMode = continuous ? "continuous" : "written", RouteTool = false };
+                C = new Config { AgentDir = agent, Channel = "warroom", MemoryMode = continuous ? "continuous" : "written", RouteTool = false, Context = files ? "files" : "report", EveryLordOrdered = false };
                 Room = new Room(C, Logs);
                 string projects = Path.Combine(PastTalk.ProjectsRoot, name);
                 Directory.CreateDirectory(projects);
@@ -267,12 +276,17 @@ namespace BannerlordAgents.WarRoom
                 };
             }
 
-            public void Poke(int n, double hours)
+            public void Poke(int n, double hours, string why = "Lasgalor is quiet.", string campaign = "cr")
             {
                 Now = n;
                 string date = "Summer 1, 1087, " + (n % 24).ToString("00", CultureInfo.InvariantCulture) + ":00";
-                File.WriteAllText(Path.Combine(Channel, "poke.json"), "{\"number\":" + n + ",\"hours\":" + hours.ToString(CultureInfo.InvariantCulture) + ",\"date\":\"" + date + "\",\"campaign\":\"cr\",\"realm\":\"orcs\",\"load_id\":\"L1\",\"loaded_at\":990}");
-                File.WriteAllText(Path.Combine(Channel, "poke.txt"), "POKE #" + n + ", " + date + "\nAnswer.\n\nWHY YOU ARE ASKED NOW\n- Lasgalor is quiet.\n");
+                File.WriteAllText(Path.Combine(Channel, "poke.json"), "{\"number\":" + n + ",\"hours\":" + hours.ToString(CultureInfo.InvariantCulture) + ",\"date\":\"" + date + "\",\"campaign\":\"" + campaign + "\",\"realm\":\"orcs\",\"load_id\":\"L1\",\"loaded_at\":990}");
+                File.WriteAllText(Path.Combine(Channel, "poke.txt"), "POKE #" + n + ", " + date + "\nAnswer.\n\nWHY YOU ARE ASKED NOW\n- " + why + "\n");
+                if (_files)
+                {
+                    Directory.CreateDirectory(Path.Combine(Channel, "book"));
+                    File.WriteAllText(Path.Combine(Channel, "book", "poke-" + n + ".json"), "{\"poke\":" + n + ",\"hours\":" + hours.ToString(CultureInfo.InvariantCulture) + ",\"date\":\"" + date + "\",\"realm\":\"orcs\",\"lists\":{\"lords\":[]},\"pages\":{}}");
+                }
                 File.AppendAllText(Path.Combine(Channel, "pokes.log"), "#" + n + " | " + date + " | news\n");
             }
 
@@ -355,6 +369,91 @@ namespace BannerlordAgents.WarRoom
                   "refused files: a review whose answer could not be written has not sat: the agent is told, and it sits again (" + (broke ?? "sat " + sat) + ", due: " + (again ?? "no") + ")");
         }
 
+        /// <summary>A private field of a war room, set for a check (nothing when this version has no such field).</summary>
+        private static void SetField(Room room, string field, object value) => typeof(Room).GetField(field, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.SetValue(room, value);
+
+        private static object FieldOf(Room room, string field) => typeof(Room).GetField(field, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.GetValue(room);
+
+        /// <summary>A new conversation's opening answer refused: it has no hour of a review yet, so nothing had it sit again, though the agent was told so.</summary>
+        private static void RefusedOpenings(string root)
+        {
+            // after a hand-over, the new conversation begins with a review
+            var b = new RefusedRealm(root, "refused-opening", files: true);
+            b.Reply = p => p.Contains("WRITE YOUR HANDOVER NOW") ? "{\"pages\": [], \"handover\": \"HANDOVER, Orcs, Summer 1 (" + new string('w', 400) + ")\"}" : null;
+            b.Poke(1, 1001);
+            b.Room.Wake(1, "Summer 1", b.Text);
+            var held = new List<FileStream>();
+            b.Meanwhile = p => { if (held.Count == 0 && b.Prompts.Count > 0 && !p.Contains("WRITE YOUR HANDOVER NOW")) held.AddRange(HoldNames(b, "poke-1-council-")); };
+            bool over = b.Room.HandoverThenOpen("a test", null);
+            foreach (FileStream f in held) f.Dispose();
+            b.Meanwhile = null;
+            string now = b.Room.ReviewDue(1001), later = b.Room.ReviewDue(1001 + 96);
+            int calls = b.Prompts.Count;
+            bool sat = now != null && b.Room.Review(now);
+            Check(over && held.Count > 0 && b.Room.TalkNow.Started && now != null && later != null && sat && b.Prompts.Count == calls + 1 && b.Prompts[calls].Contains("The review sits again.") && b.Room.ReviewDue(1002) == null,
+                  "refused files: a new conversation's opening review whose answer could not be written after a handover sits again (due at once: " + (now ?? "no") + "; four days later: " + (later ?? "no") + ")");
+
+            // on a first look, whose one message is the opening and the review in one
+            b = new RefusedRealm(root, "refused-first-look", files: true);
+            FileStream first = null;
+            b.Meanwhile = p => first ??= HoldOpen(b.Orders("poke-1.json"));
+            b.Poke(1, 1001, "First look since the campaign was loaded.");
+            b.Room.Wake(1, "Summer 1", b.Text);
+            first?.Dispose();
+            b.Meanwhile = null;
+            now = b.Room.ReviewDue(1001);
+            later = b.Room.ReviewDue(1001 + 96);
+            sat = now != null && b.Room.Review(now);
+            Check(b.Room.TalkNow.Started && now != null && later != null && sat && b.Room.ReviewDue(1002) == null, "refused files: and so does a first look's (due at once: " + (now ?? "no") + "; four days later: " + (later ?? "no") + ")");
+        }
+
+        /// <summary>conversation.json that cannot be read, not even that: as the war room starts, at its first wakes, and when another campaign is loaded.</summary>
+        private static void RefusedConversation(string root)
+        {
+            var b = new RefusedRealm(root, "refused-conversation");
+            b.Poke(1, 1001);
+            b.Room.Wake(1, "Summer 1", b.Text);
+            string session = (string)JsonOf(b.MemoryFile("conversation.json"))?["SessionId"];
+            var again = new Room(b.C, b.Logs);
+            using var stop = new CancellationTokenSource();
+            Task run;
+            bool second, third;
+            using (new FileStream(b.MemoryFile("conversation.json"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                run = Task.Run(() => again.RunContinuous(stop.Token));
+                // a war room just started passes by what was there: this wake comes to it
+                Until(() => LogOf(b.Logs).Contains("Waiting for the next wake (last answered #1"), run, 5000);
+                b.Poke(2, 1002);
+                second = b.Answered(2, run);
+                b.Poke(3, 1003);
+                third = b.Answered(3, run);
+            }
+            // its next review falls due an hour and a half on: in the other campaign's game, were this conversation still up
+            b.Reply = p => b.Now == 4 ? "{\"poke\": 4, \"orders\": [], \"review_in\": 1.5}" : null;
+            b.Poke(4, 1004);
+            bool fourth = b.Answered(4, run) && JsonOf(b.Orders("poke-4.json")) != null;
+            Check(second && third && fourth && !run.IsCompleted && b.Prompts.Count == 2 && !b.Prompts[1].Contains("A NEW CONVERSATION") && (string)JsonOf(b.MemoryFile("conversation.json"))?["SessionId"] == session,
+                  "refused files: a conversation that cannot be read ends no war room, at its start or at a wake, and is carried on once it can be (" + Ended(run) + ", " + b.Prompts.Count + " calls)");
+
+            // another campaign loaded, whose conversation cannot be read
+            string other = Path.Combine(b.C.MemoryDir, "cother");
+            Directory.CreateDirectory(other);
+            File.WriteAllText(Path.Combine(other, "notes.md"), "## Plan\nThe other campaign's.\n");
+            File.WriteAllText(Path.Combine(other, "conversation.json"), "{\"SessionId\": \"s-other\", \"Number\": 77}");
+            using (new FileStream(Path.Combine(other, "conversation.json"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                b.Poke(5, 1005, campaign: "cother");
+                b.Answered(5, run);
+                b.Poke(6, 1006, campaign: "cother");
+                b.Answered(6, run);
+                Thread.Sleep(600);   // a quiet moment or two, with the hour of the other campaign's game
+                StopRoom(stop, run);
+            }
+            JsonObject before = JsonOf(b.MemoryFile("conversation.json"));
+            Check((string)before?["SessionId"] == session && (int?)before["Number"] == 4 && (int?)before["Messages"] == 2 && b.Prompts.Count == 2 && (int?)JsonOf(Path.Combine(other, "conversation.json"))?["Number"] == 77,
+                  "refused files: nor is the campaign's before written over, or asked in its place, when the loaded one's cannot be read (its last wake #" + before?["Number"] + ", " + before?["Messages"] + " messages)");
+        }
+
         private static void RefusedHandover(string root)
         {
             var b = new RefusedRealm(root, "refused-realm-handover");
@@ -369,6 +468,119 @@ namespace BannerlordAgents.WarRoom
             bool later = b.Room.Handover("a test", null);
             Check(broke == null && !kept && goesOn && later && !b.Room.TalkNow.Started && (Room.ReadShared(b.MemoryFile("story.md")) ?? "").StartsWith("HANDOVER"),
                   "refused files: a realm's handover that cannot be written ends neither its war room nor its conversation, and is written when it can be (" + (broke ?? kept + ", " + goesOn + ", " + later) + ")");
+        }
+
+        /// <summary>No call is paid for again and again whose result cannot be kept: handovers past the size limit, reviews, and every wake or poke.</summary>
+        private static void RefusedPaying(string root)
+        {
+            // a conversation past its ceiling is handed over after every wake until it is
+            var b = new RefusedRealm(root, "refused-ceiling");
+            b.C.CompactAtTokens = b.C.CompactHardTokens = 50_000;
+            b.C.CompactGrowthTokens = 0;
+            b.Reply = p => p.Contains("WRITE YOUR HANDOVER NOW") ? "HANDOVER, Orcs, Summer 1. " + string.Join("\n\n", Enumerable.Range(1, 8).Select(i => i + ". " + new string('w', 120))) : null;
+            int Handovers() => b.Prompts.Count(p => p.Contains("WRITE YOUR HANDOVER NOW"));
+            FileStream story = null;
+            // held from the first handover's call on: that one is paid for before anyone can know
+            b.Meanwhile = p => { if (p.Contains("WRITE YOUR HANDOVER NOW")) story ??= HoldOpen(b.MemoryFile("story.md")); };
+            for (int n = 1; n <= 4; n++)
+            {
+                b.Poke(n, 1000 + n);
+                b.Room.Wake(n, "Summer 1", b.Text);
+                SetField(b.Room, "_handoverFailedAt", DateTime.MinValue);   // as if five minutes had passed
+            }
+            int paid = Handovers();
+            string log = LogOf(b.Logs);
+            story?.Dispose();
+            b.Meanwhile = null;
+            b.Poke(5, 1005);
+            b.Room.Wake(5, "Summer 1", b.Text);
+            Check(paid == 1 && log.Contains("Handover: put off, NOT ASKED for") && Handovers() == 2 && !b.Room.TalkNow.Started,
+                  "refused files: a handover that could not be kept is not asked for until it can be (4 wakes past the size limit, " + paid + " paid for; then it is written)");
+            // and between two that failed there are five minutes, as in a quiet moment
+            b.Reply = p => p.Contains("WRITE YOUR HANDOVER NOW") ? "No." : null;
+            int had = Handovers();
+            for (int n = 6; n <= 9; n++) { b.Poke(n, 1000 + n); b.Room.Wake(n, "Summer 1", b.Text); }
+            Check(Handovers() - had <= 2, "refused files: nor is a failed one asked for again at every wake (" + (Handovers() - had) + " calls in 4 wakes, a handover and its one repeat)");
+
+            // a review whose own file is always refused, though the folder can be written
+            b = new RefusedRealm(root, "refused-review-paid");
+            b.Poke(1, 1001);
+            b.Room.Wake(1, "Summer 1", b.Text);
+            int before = b.Prompts.Count;
+            for (int k = 0; k < 6; k++)
+            {
+                var held = new List<FileStream>();
+                b.Meanwhile = p => held.AddRange(HoldNames(b, "poke-1-council-"));
+                b.Room.Review("a test");
+                foreach (FileStream f in held) f.Dispose();
+            }
+            b.Meanwhile = null;
+            paid = b.Prompts.Count - before;
+            log = LogOf(b.Logs);
+            SetField(b.Room, "_askAgainAt", DateTime.MinValue);   // the pause is over
+            bool sat = b.Room.Review("a test"), more = b.Room.Review("a test");
+            Check(paid == 3 && log.Contains("NOT ASKING: 3 answers in a row were paid for") && sat && more && LogOf(b.Logs).Contains("ASKING AGAIN"),
+                  "refused files: after three answers lost in a row no call is made for a while, and the log says so (" + paid + " of 6 reviews paid for); one handed over ends it");
+
+            // nothing at all can be written into the orders folder: no wake, poke or review is paid for, and the newest is answered once it can
+            foreach (bool continuous in new[] { true, false })
+            {
+                b = new RefusedRealm(root, "refused-folder-" + (continuous ? "continuous" : "older"), continuous);
+                b.C.Council = continuous;   // the older one's council sits on its own, beside the pokes counted here
+                using var stop = new CancellationTokenSource();
+                Task run = Task.Run(() => continuous ? b.Room.RunContinuous(stop.Token) : b.Room.Run(stop.Token));
+                b.Poke(1, 1001);
+                b.Answered(1, run);
+                before = b.Prompts.Count;
+                string orders = Path.Combine(b.Channel, "orders");
+                Directory.Delete(orders, true);
+                File.WriteAllText(orders, "a file where the folder should be");
+                for (int n = 2; n <= 5; n++) { b.Poke(n, 1000 + n); Thread.Sleep(400); }
+                Until(() => LogOf(b.Logs).Contains("NOT ASKING"), run, 3000);
+                paid = b.Prompts.Count - before;
+                int said = System.Text.RegularExpressions.Regex.Matches(LogOf(b.Logs), "NOT ASKING").Count;
+                bool review = false;
+                if (continuous) try { review = b.Room.Review("a test"); } catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { review = true; }
+                int paidReview = b.Prompts.Count - before - paid;
+                File.Delete(orders);
+                bool answered = Until(() => JsonOf(b.Orders("poke-5.json")) != null, run, 12000);
+                Check(paid == 0 && !review && paidReview == 0 && said == 1 && answered && !run.IsCompleted && LogOf(b.Logs).Contains("ASKING AGAIN"),
+                      "refused files: while nothing can be written into the orders folder the " + (continuous ? "realm's war room" : "one that keeps no conversation") + " asks for nothing, says so once, and answers the newest wake when it can ("
+                      + paid + " calls for 4 wakes, said " + said + " times, " + (answered ? "answered" : "not answered") + "; " + Ended(run) + ")");
+                StopRoom(stop, run);
+            }
+        }
+
+        /// <summary>What a wake passes on its way: the busy mark, tried for a tenth of a second only; and what is asked or saved again.</summary>
+        private static void RefusedMarks(string root)
+        {
+            var b = new RefusedRealm(root, "refused-marks");
+            b.Poke(1, 1001);
+            b.Room.Wake(1, "Summer 1", b.Text);
+            string mark = Path.Combine(Room.BusyDir, "orcs.json");
+            var sw = new System.Diagnostics.Stopwatch();
+            using (HoldOpen(mark))
+            {
+                sw.Start();
+                b.Room.BusyEnter("wake");
+                sw.Stop();
+            }
+            b.Room.BusyExit("wake");
+            Check(LogOf(b.Logs).Contains("The busy mark could not be written") && sw.ElapsedMilliseconds >= 60 && sw.ElapsedMilliseconds < 600,
+                  "refused files: the busy mark, which a wake waits behind, is tried for about a tenth of a second and then let be (" + sw.ElapsedMilliseconds + " ms)");
+
+            // the question about lords with no order, its answer lost: they are not taken for asked about
+            var held = new List<FileStream>();
+            b.Meanwhile = p => { if (held.Count == 0) held.AddRange(HoldNames(b, "poke-1-lords-")); };
+            var lords = new List<Room.Unordered> { new Room.Unordered { Id = "lord_lek", Name = "Lek", Men = 300 } };
+            var meta = new PokeMeta { Number = 1, Hours = 1001, Date = "Summer 1", Campaign = "cr", LoadId = "L1" };
+            var asked = (System.Collections.IDictionary)FieldOf(b.Room, "_askedAt");
+            b.Room.AskAboutLordsForTest(1, lords, meta);
+            bool lost = asked.Contains("lord_lek");
+            foreach (FileStream f in held) f.Dispose();
+            b.Meanwhile = null;
+            b.Room.AskAboutLordsForTest(1, lords, meta);
+            Check(!lost && asked.Contains("lord_lek"), "refused files: lords asked about in vain are asked about again, not first a day later");
         }
 
         private static void RefusedOlderRoom(string root)
@@ -391,6 +603,7 @@ namespace BannerlordAgents.WarRoom
                 bool given = b.Answered(3, run);
                 Check(given && !run.IsCompleted && JsonOf(b.Orders("poke-3.json")) != null && LogOf(b.Logs).Contains("The memory could not be written"), "refused files: nor does its memory refused after an answer (" + Ended(run) + ")");
             }
+            Check(Until(() => (Room.ReadShared(b.MemoryFile("notes.md")) ?? "").Contains("Plan 3."), run, 7000), "refused files: and the memory is written once it can be, with no new poke");
             StopRoom(stop, run);
 
             // its council: sat once its orders are out, whatever is refused after them
@@ -403,6 +616,14 @@ namespace BannerlordAgents.WarRoom
                 try { sat = b.Room.SitCouncil("a test"); } catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { broke = e.Message; }
             Check(due != null && broke == null && sat && Councils().Length == already + 1 && b.Room.CouncilDue(1101) == null,
                   "refused files: nor is its council held twice for the memory refused after its orders went out (" + (broke ?? "sat " + sat) + ", " + (Councils().Length - already) + " given, due again: " + (b.Room.CouncilDue(1101) ?? "no") + ")");
+            // and in the pause after answers lost in a row none is called, though it is due
+            SetField(b.Room, "_askAgainAt", DateTime.Now.AddHours(1));
+            File.WriteAllText(Path.Combine(b.Channel, "clock.txt"), "1400\nSummer 18, 1087, 08:00");
+            int calls = b.Prompts.Count;
+            typeof(Room).GetMethod("CouncilIfDue", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(b.Room, new object[] { CancellationToken.None });
+            string dueNow = b.Room.CouncilDue(1400);
+            Until(() => b.Prompts.Count > calls, null, 700);
+            Check(dueNow != null && b.Prompts.Count == calls, "refused files: a council due in the pause after answers lost in a row waits too (due: " + (dueNow ?? "no") + ", " + (b.Prompts.Count - calls) + " calls)");
         }
     }
 }

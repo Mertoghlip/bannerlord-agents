@@ -136,7 +136,7 @@ namespace BannerlordAgents.WarRoom
                         stop.WaitHandle.WaitOne(1000);
                         continue;
                     }
-                    if (newest > _lastAnswered && text != null)
+                    if (newest > _lastAnswered && text != null && MayAsk())
                     {
                         try { Answer(newest, when, text); }
                         catch (Exception e) when (Disk.Refused(e) || e is InvalidOperationException || e is JsonException) { SayFailed("Poke #" + newest, newest, e); }
@@ -182,13 +182,59 @@ namespace BannerlordAgents.WarRoom
             stop.WaitHandle.WaitOne(1000);
         }
 
+        // ---------- no call is paid for whose answer could not be handed over (Dec 23) ----------
+
+        private readonly object _askGate = new object();
+        private int _lostInRow;
+        private bool _notAsking;
+        private DateTime _askAgainAt = DateTime.MinValue;
+        /// <summary>Answers lost in a row before the pauses begin, and the longest pause (minutes); the first is a minute, and each further loss doubles it.</summary>
+        private const int LostBeforePause = 3, LongestPause = 60;
+
+        /// <summary>
+        /// May a call be made whose answer goes to the game? Not while nothing can be written into the orders folder (looked at again every five seconds: the wake or review waits,
+        /// and the newest is answered once it can), nor in the pause after answers lost in a row although the folder could be written. Said in the log as it stops and as it goes on.
+        /// </summary>
+        internal bool MayAsk()
+        {
+            lock (_askGate)
+            {
+                if (DateTime.Now < _askAgainAt) return false;
+                string why = Disk.CannotWriteIn(Path.Combine(_c.ChannelDir, "orders"));
+                if (why == null)
+                {
+                    if (_notAsking) Say("ASKING AGAIN: answers can be handed to the game again, as far as a test shows.");
+                    _notAsking = false;
+                    return true;
+                }
+                if (!_notAsking) Say("NOT ASKING: nothing can be written into the orders folder (" + why.TrimEnd('.') + "), so no answer would reach the game. The agent is not asked, and nothing is paid for, until it can be written.");
+                _notAsking = true;
+                _askAgainAt = DateTime.Now.AddSeconds(5);
+                return false;
+            }
+        }
+
+        /// <summary>An answer was handed over, or could not be: after LostBeforePause lost in a row the next call waits, twice as long after each further one.</summary>
+        private void NoteHanded(bool handed)
+        {
+            lock (_askGate)
+            {
+                if (handed) { _lostInRow = 0; return; }
+                if (++_lostInRow < LostBeforePause) return;
+                int minutes = Math.Min(LongestPause, 1 << Math.Min(6, _lostInRow - LostBeforePause));
+                _askAgainAt = DateTime.Now.AddMinutes(minutes);
+                _notAsking = true;
+                Say("NOT ASKING: " + _lostInRow + " answers in a row were paid for and could not be handed to the game. The agent is asked again in " + minutes + (minutes == 1 ? " minute" : " minutes") + " at the earliest.");
+            }
+        }
+
         private DateTime _savedAgain = DateTime.MinValue;
 
         /// <summary>In a quiet moment: the memory and the conversation's state, when their last save was refused, written again (every five seconds at most).</summary>
         private void SaveAgain()
         {
             bool memory = _mem?.Unsaved == true, talk = _talk?.Unsaved == true;
-            if ((!memory && !talk) || (DateTime.Now - _savedAgain).TotalSeconds < 5) return;
+            if ((!memory && !talk) || (DateTime.Now - _savedAgain).TotalMilliseconds < Disk.SaveAgainMs) return;
             _savedAgain = DateTime.Now;
             if ((!memory || _mem.Save()) && (!talk || _talk.Save())) Say("What could not be written before is written now.");
         }
@@ -761,7 +807,7 @@ namespace BannerlordAgents.WarRoom
             string why = CouncilDue(_pokeHours);
             // a regular council due sits as itself; only otherwise is this one extra
             bool extra = why == null && offered && (why = SpareDue(_pokeHours)) != null;
-            if (why == null || !Fresh(out _)) return;
+            if (why == null || !Fresh(out _) || !MayAsk()) return;
             _councilStop = CancellationTokenSource.CreateLinkedTokenSource(stop);
             CancellationToken token = _councilStop.Token;
             lock (_councilGate) BeginSitting();
@@ -1737,9 +1783,15 @@ namespace BannerlordAgents.WarRoom
         private bool Give(int number, JsonObject answer, string what, string suffix, string call, ref string problem, out string lost)
         {
             lost = null;
-            try { WriteOrders(number, answer, suffix, call); return true; }
+            try
+            {
+                WriteOrders(number, answer, suffix, call);
+                NoteHanded(true);
+                return true;
+            }
             catch (Exception e) when (Disk.Refused(e))
             {
+                NoteHanded(false);
                 problem = "its answer could not be handed to the game: " + e.Message;
                 lost = NotGivenNote(what, e.Message);
                 return false;

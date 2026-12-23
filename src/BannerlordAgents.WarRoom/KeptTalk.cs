@@ -144,7 +144,11 @@ namespace BannerlordAgents.WarRoom
             foreach (string dir in Directory.GetDirectories(memoryRoot))
             {
                 if (!File.Exists(Path.Combine(dir, "conversation.json")) && !File.Exists(Path.Combine(dir, Talk.CheckpointFile))) continue;
-                int grew = KeepAll(dir, Talk.Load(dir), out List<string> missing, say);
+                Talk talk;
+                // before the war room's first look (Dec 23): a conversation that cannot be read now is looked at again when its wake comes
+                try { talk = Talk.Load(dir); }
+                catch (Exception e) when (Disk.Refused(e)) { say?.Invoke("Campaign " + Path.GetFileName(dir) + ": its conversation could not be read now (" + e.Message + "), so its copies are not brought up to date."); continue; }
+                int grew = KeepAll(dir, talk, out List<string> missing, say);
                 if (grew > 0) say?.Invoke("Campaign " + Path.GetFileName(dir) + ": the agent's own copies of its conversations brought up to date (" + grew + " of them), in " + Path.Combine(dir, FolderName) + ".");
                 if (missing.Count > 0) say?.Invoke("Campaign " + Path.GetFileName(dir) + ": " + missing.Count + " conversation" + (missing.Count == 1 ? "" : "s") + " named in its memory "
                                                    + (missing.Count == 1 ? "has" : "have") + " no transcript left, in Claude Code or copied (" + string.Join(", ", missing) + ").");
