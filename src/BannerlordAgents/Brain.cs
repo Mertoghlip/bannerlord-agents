@@ -1100,6 +1100,7 @@ namespace BannerlordAgents
                 Channel loadCh = Agents.Of(fid)?.Channel;
                 loadCh?.CheckLeftovers();
                 triggers.Add(new Trigger { Hours = s.Hours, Kind = "first_look", Text = "First look since the campaign was loaded." + CarryOn.NoteFor(fid) + (loadCh?.LoadAnswerNote() ?? "") });
+                CarryOn.LeftTold(fid);
             }
 
             var close = new HashSet<string>();

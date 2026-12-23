@@ -173,8 +173,14 @@ namespace BannerlordAgents
         /// <summary>What became of a diplomatic act (0.13), in the channel it came by.</summary>
         public static void DiploReceipt(DiploAct a, string status, string reason, double hours) => For(a?.Realm).DiploReceipt(a, status, reason, hours);
 
-        /// <summary>How a receipt begins that refuses an answer for the game it was written for: no matter of this game's, so the chronicle leaves it out.</summary>
-        internal const string FromBefore = "it answers poke #";
+        /// <summary>In every receipt that refuses an answer for the game it was written for.</summary>
+        private const string BeforeLoad = ", from before the game was loaded again";
+        /// <summary>Why an answer to a poke of the game before is refused.</summary>
+        internal static string AnswersBefore(int poke) => "it answers poke #" + poke + BeforeLoad;
+        /// <summary>Is this refusal such a one? No matter of this game's, so the chronicle leaves it out.</summary>
+        internal static bool IsFromBefore(string status, string reason) => status == "refused" && reason != null && reason.Contains(BeforeLoad);
+        /// <summary>How the receipt of an order or act begins: its poke and its answer's file; the file alone for one left with its game that answers no poke (the lieutenant's).</summary>
+        internal static string ReceiptOf(int poke, string file, bool before) => before && poke < 0 && file != null ? file : "poke #" + poke + ", " + file;
 
         /// <summary>
         /// An agent's order or diplomatic act that still waited for the clock when another game was loaded (Dec 23, GameQueue): not carried out, answered in its receipts, and
@@ -188,7 +194,8 @@ namespace BannerlordAgents
             int poke = o?.Poke ?? d.Poke;
             CarryOn.NoteLeft(o != null ? o.Realm : d.Realm, poke, o != null);
             double hours = Diag.Hours;
-            string why = FromBefore + poke + ", from before the game was loaded again, and was still waiting for the game's clock then, so it was not carried out";
+            string file = o != null ? o.File : d.File;
+            string why = (poke >= 0 || file == null ? AnswersBefore(poke) : "it is of " + file + BeforeLoad) + ", and was still waiting for the game's clock then, so it was not carried out";
             void Tell() { if (o != null) Receipt(o, "refused", why, hours); else DiploReceipt(d, "refused", why, hours); }
             // the helper answers at once, in the channel of the game that was left; from the game's thread it is the helper's next job, before the load's reset
             if (Background.IsWorker) Tell();
@@ -1167,7 +1174,7 @@ namespace BannerlordAgents
             {
                 Diag.Count("agent:before load", orders.Count);
                 foreach (AgentChannel.AgentOrder o in orders)
-                    Receipt(o, "refused", AgentChannel.FromBefore + poke + ", from before the game was loaded again; the situation has changed, so nothing in it was carried out", Diag.Hours);
+                    Receipt(o, "refused", AgentChannel.AnswersBefore(poke) + "; the situation has changed, so nothing in it was carried out", Diag.Hours);
                 if (orders.Count == 0 || ans?.Tools > 0) Line("file " + name + " (poke #" + poke + "): answers a poke from before the game was loaded again; nothing changes" + (ans?.Tools > 0 ? ", its tools included" : ""));
                 return;
             }
@@ -1325,7 +1332,7 @@ namespace BannerlordAgents
         public void DiploReceipt(DiploAct a, string status, string reason, double hours)
         {
             Diag.Count("agent:diplomacy " + status);
-            Line("poke #" + a.Poke + ", " + a.File + " diplomacy " + a.Index + " (" + a + "): " + status.ToUpperInvariant() + ". " + reason.TrimEnd('.') + ".");
+            Line(AgentChannel.ReceiptOf(a.Poke, a.File, AgentChannel.IsFromBefore(status, reason)) + " diplomacy " + a.Index + " (" + a + "): " + status.ToUpperInvariant() + ". " + reason.TrimEnd('.') + ".");
             Diag.Event("answer", "diplomacy", new { realm = Realm, poke = a.Poke, file = a.File, index = a.Index, act = a.Act, with = a.With, status, reason });
             Brain.WriteOrder(new
             {
@@ -1336,7 +1343,7 @@ namespace BannerlordAgents
             DiploBook.Write(new { Type = "act", Realm, Run = RunTags.Id, Arm = RunTags.Arm, Hours = hours, a.Poke, a.File, a.Index, a.Act, a.With, a.Against, a.Clan, a.Policy, a.Vote, a.Option, a.Offer, a.Tribute, a.Days, a.Overrule, a.Why, Status = status, Reason = reason });
             string why = string.IsNullOrWhiteSpace(a.Why) ? "" : " Why: " + a.Why.Trim().TrimEnd('.') + ".";
             if (status == "applied") _agent.Chronicle.Line(hours, "diplomacy", "Your diplomacy: " + reason.TrimEnd('.') + "." + why);
-            else if (status == "refused" && !reason.StartsWith(AgentChannel.FromBefore, StringComparison.Ordinal)) _agent.Chronicle.Line(hours, "refused", "Your diplomatic act (" + a + ") was refused: " + reason.TrimEnd('.') + "." + why);
+            else if (status == "refused" && !AgentChannel.IsFromBefore(status, reason)) _agent.Chronicle.Line(hours, "refused", "Your diplomatic act (" + a + ") was refused: " + reason.TrimEnd('.') + "." + why);
         }
 
         /// <summary>An order naming a tool of its answer runs that very tool, else the realm's kept tool of that name; a next order (then) naming one carries its fingerprint.</summary>
@@ -1535,6 +1542,7 @@ namespace BannerlordAgents
             else if (status == "checked") { Checked++; Diag.Count("agent:checked"); }
             else { Refused++; Diag.Count("agent:refused"); }
             string delay = "";
+            bool before = AgentChannel.IsFromBefore(status, reason);
             double seconds = -1, gameHours = -1;
             if (a.Poke >= 0 && Pokes.TryGetValue(a.Poke, out PokeInfo t))
             {
@@ -1564,20 +1572,20 @@ namespace BannerlordAgents
                     ? " A next order (then), started when the order before it ended; it follows from poke #" + a.Poke + "."
                     : " Answered " + seconds.ToString("0", Text.Inv) + " s after poke #" + a.Poke + " (" + gameHours.ToString("0.0", Text.Inv) + " in-game hours).";
             }
-            else if (a.Poke < 0) delay = " (The file gave no poke number, so the answer time is unknown.)";
+            else if (a.Poke < 0 && !before) delay = " (The file gave no poke number, so the answer time is unknown.)";
             double waited = (DateTime.Now - a.Received).TotalSeconds;
-            if (waited >= 2 && !(status == "refused" && reason.StartsWith(AgentChannel.FromBefore, StringComparison.Ordinal)))
+            if (waited >= 2 && !before)
             {
                 Diag.Sample("agent:wait seconds", waited);
                 delay += " Carried out " + waited.ToString("0", Text.Inv) + " s after it was read, when the game's clock ran again.";
             }
             string what = (a.Lord ?? "?") + " " + (a.Do ?? "?") + (string.IsNullOrEmpty(a.Target) ? "" : " " + a.Target);
-            Line("poke #" + a.Poke + ", " + a.File + " order " + a.Index + " (" + what + "): " + status.ToUpperInvariant() + ". " + reason + "." + delay);
+            Line(AgentChannel.ReceiptOf(a.Poke, a.File, before) + " order " + a.Index + " (" + what + "): " + status.ToUpperInvariant() + ". " + reason + "." + delay);
             // the chronicle keeps what was ordered, and what was refused and why (shadow mode's checks are not history)
             string why = string.IsNullOrWhiteSpace(a.Why) ? "" : " Why: " + a.Why.Trim().TrimEnd('.') + ".";
             ChronicleBook book = _agent.Chronicle;
             if (status == "applied") book.Line(hours, "order", "You ordered: " + reason.TrimEnd('.') + "." + why, a.At, a.Lord);
-            else if (status == "refused" && !reason.StartsWith(AgentChannel.FromBefore, StringComparison.Ordinal))
+            else if (status == "refused" && !before)
                 book.Line(hours, "refused", "Your order (" + (a.Lord ?? "?") + " " + (a.Do ?? "?") + (string.IsNullOrEmpty(a.At ?? a.Target) ? "" : " " + (a.At ?? a.Target))
                                             + ") was refused: " + reason.TrimEnd('.') + "." + why, a.At, a.Lord);
             Diag.Event("answer", "receipt", new { realm = Realm, poke = a.Poke, file = a.File, index = a.Index, lord = a.Lord, @do = a.Do, target = a.Target, status, reason,

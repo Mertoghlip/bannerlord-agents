@@ -142,18 +142,29 @@ namespace BannerlordAgents
         /// <summary>Game's thread, first thing at a load (Bridge.Start): what still waits for the clock belongs to the game that was left and goes with it. Returns this game's number.</summary>
         public static int NewGame()
         {
-            CarryOn.ForgetLeft();
             int game = Interlocked.Increment(ref _game);
             int left = ToMain.LeaveBehind();
             if (left > 0) Diag.Event("session", "work left with the game before", new { pieces = left });
             return game;
         }
 
-        /// <summary>The load's reset for the helper, in its turn after the work queued before it. Never dropped: with the queue full the game waits for room, on its loading screen.</summary>
-        public static void PostNewGame(int game, Action reset)
+        /// <summary>
+        /// The load's reset for the helper, in its turn after the work queued before it (PostSure: on the loading screen, a full queue is waited for). The hours it has decided and
+        /// reported were the game's it left, so from here they are not known (Behind: 0): with a later save loaded in the same session and its first hour come before this,
+        /// the helper stood "801 hours behind" and the map was held for it (MapPace), so that no further hour could come and let it go.
+        /// </summary>
+        public static void PostNewGame(int game, Action reset) => PostSure("new campaign", () =>
+        {
+            Volatile.Write(ref _helperGame, game);
+            DecidedHours = PublishedHours = double.NaN;
+            reset();
+        });
+
+        /// <summary>Game's thread: a job that must not be lost, in its turn. Post drops one when the queue is full; this waits until the helper has made room (never call it from the helper).</summary>
+        public static void PostSure(string name, Action job)
         {
             if (_thread == null) Start();
-            Jobs.Add(new Job { Name = "new campaign", Run = () => { Volatile.Write(ref _helperGame, game); reset(); } });
+            Jobs.Add(new Job { Name = name, Run = job });
         }
 
         public static bool Running => _thread != null;

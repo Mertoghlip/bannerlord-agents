@@ -76,6 +76,31 @@ namespace SmokeTest
                 string told = "Of your answer to #" + poke + ", 2 orders and 1 diplomatic act were still waiting for the game's clock when the game was loaded, so they are not in force in this game. Give again any that still stands.";
                 Check(first.Contains(told), "left at load: the agent's first look at the loaded game tells it: " + (first.Contains("Of your answer") ? first.Substring(first.IndexOf("Of your answer", StringComparison.Ordinal), 120) : first.Substring(0, Math.Min(200, first.Length))));
 
+                // two saves loaded one after the other, before the agent has looked: told once, at its first look
+                ch = Now();
+                poke = ch.LastPoke;
+                Write("poke-" + poke + ".json", poke, two);
+                Helper(ch.Scan);
+                Load(149000, null);
+                Load(148500, null);
+                Hour(148500);
+                first = ReadIf(Path.Combine(dir, "poke.txt"));
+                bool kept = first.Contains("Of your answer to #" + poke + ", 2 orders and 1 diplomatic act were still waiting");
+                Load(149000, null);
+                Hour(149000);
+                first = ReadIf(Path.Combine(dir, "poke.txt"));
+                Check(kept && first.Contains("First look since the campaign was loaded") && !first.Contains("Of your answer to #" + poke), "left at load: with a second save loaded before the agent's first look it is still told, and once (" + kept + ")");
+
+                // the lieutenant's orders and acts answer no poke: named by its answer's file
+                Background.ToMain.Enqueue(() => landed.Add("order"), new AgentChannel.AgentOrder { Realm = "orcs", File = "chat-12.json", Index = 1, Lord = "lord_bolg", Do = "hold", Received = DateTime.Now });
+                Background.ToMain.Enqueue(() => landed.Add("act"), new DiploAct { Realm = "orcs", File = "chat-12.json", Index = 1, Act = "hire_mercenary", Clan = "clan_hill" });
+                Load(149000, null);
+                string[] his = Receipts().Split('\n').Where(l => l.Contains("chat-12.json")).Select(l => l.Trim()).ToArray();
+                Check(his.Length == 2 && his[0].EndsWith("  chat-12.json order 1 (lord_bolg hold): REFUSED. it is of chat-12.json, from before the game was loaded again, and was still waiting for the game's clock then, so it was not carried out.")
+                      && his[1].Contains("  chat-12.json diplomacy 1 (") && his[1].Contains("REFUSED. it is of chat-12.json, from before") && !his.Any(l => l.Contains("#-1")) && Take() == 0,
+                      "left at load: work that answers no poke is named by its answer's file: " + string.Join(" | ", his));
+                Hour(149000);
+
                 // ---------- an answer still being written at the load ----------
                 ch = Now();
                 poke = ch.LastPoke;
@@ -114,7 +139,7 @@ namespace SmokeTest
                       "left at load: an order the helper was just handing over at the load is answered too, and one that had waited three minutes is not said to be carried out");
                 Helper(Files.FlushAll);
                 string books = string.Join("\n", new[] { dir, Brain.Dir }.SelectMany(d => Directory.GetFiles(d, "chronicle*", SearchOption.AllDirectories)).Select(ReadIf));
-                Check(books.Length > 0 && !books.Contains("it answers poke #"), "left at load: the realm's chronicle, which is this game's, says nothing of them");
+                Check(books.Length > 0 && !books.Contains("from before the game was loaded again"), "left at load: the realm's chronicle, which is this game's, says nothing of them");
                 Check(newest == 149001, "left at load: an hour of the loaded game is not decided with the agents and runs of the game before (newest " + newest + ")");
                 Channel after = Now();
                 Helper(after.Scan);
@@ -198,15 +223,19 @@ namespace SmokeTest
                     Helper(() => { });
                     Check(order.SequenceEqual(new[] { "save", "work" }), "left at load: any other save's file is still written first: " + string.Join(", ", order));
                 }
-                long dropped = Background.Dropped;
+                long dropped = Background.Dropped, droppedBefore = dropped;
+                bool reset = false, written = false;
                 using (var gate = new ManualResetEventSlim(false))
                 {
-                    bool reset = false;
                     Background.Post("test: busy, the queue full", () => gate.Wait(20000));
                     for (int i = 0; i < 6000 && Background.Dropped == dropped; i++) Background.Post("test: filler", () => { });
                     bool full = Background.Dropped > dropped;
                     int game = Background.NewGame();
-                    Task post = Task.Run(() => Background.PostNewGame(game, () => reset = true));
+                    Task post = Task.Run(() =>
+                    {
+                        Background.PostNewGame(game, () => reset = true);
+                        CarryOn.PostSaveWrite("test: a save's file, the queue full", () => written = reset);
+                    });
                     bool waits = !post.Wait(100);
                     gate.Set();
                     bool posted = post.Wait(20000);
@@ -214,7 +243,46 @@ namespace SmokeTest
                     Helper(() => { });
                     Check(full && waits && posted && reset && !Background.HelperBehind, "left at load: with the helper's queue full the load's reset waits for room and is not dropped");
                 }
-                Background.Dropped = dropped;
+                using (var gate = new ManualResetEventSlim(false))
+                {
+                    // the reset has its place, then the queue fills, and the save comes before the helper has got to it
+                    written = false;
+                    dropped = Background.Dropped;
+                    Background.Post("test: busy, the queue full", () => gate.Wait(20000));
+                    Background.PostNewGame(Background.NewGame(), () => reset = true);
+                    for (int i = 0; i < 6000 && Background.Dropped == dropped; i++) Background.Post("test: filler", () => { });
+                    bool full = Background.Dropped > dropped;
+                    Task save = Task.Run(() => CarryOn.PostSaveWrite("test: a save's file, the queue full", () => written = true));
+                    bool waits = !save.Wait(100);
+                    gate.Set();
+                    bool posted = save.Wait(20000);
+                    SpinWait.SpinUntil(() => Background.Queued == 0, 20000);
+                    Helper(() => { });
+                    Check(full && waits && posted && written && !CarryOn.SaveWritesPending, "left at load: nor is a save's file, which would count as pending until the game closes (" + written + ", pending " + CarryOn.SaveWritesPending + ")");
+                }
+
+                // ---------- a later save loaded in the same session, its first hour come before the helper: the map is not held for the hours between the two games ----------
+                using (var gate = new ManualResetEventSlim(false))
+                {
+                    Background.PostHour(150200, () => { });
+                    Background.DecidedHours = Background.PublishedHours = 150200;
+                    Background.Post("test: busy at a load", () => gate.Wait(20000));
+                    Background.PostNewGame(Background.NewGame(), () => Brain.Reset("smoketest-left", 151000, cfg, null));
+                    Background.PostHour(151001, () => Brain.Decide(World(151001)));
+                    double behindThen = Math.Max(Background.OrdersBehind, Background.ReportsBehind);
+                    gate.Set();
+                    Helper(() => { });
+                    double behindNow = Math.Max(Background.OrdersBehind, Background.ReportsBehind);
+                    Check(behindThen == 801 && MapPace.HoldFor(false, behindThen) && behindNow == 0 && !MapPace.HoldFor(true, behindNow), "left at load: once the helper has come to a later save it is not behind by the hours between the two games, and the map goes on ("
+                          + behindThen + " before, " + behindNow + " after)");
+                    // an earlier save the same: the last hour posted is still the left game's
+                    Background.PostHour(151500, () => { });
+                    Background.PostNewGame(Background.NewGame(), () => Brain.Reset("smoketest-left", 149000, cfg, null));
+                    Helper(() => { });
+                    Check(Background.OrdersBehind == 0 && Background.ReportsBehind == 0, "left at load: nor with an earlier save, before its first hour has come");
+                    Background.PostHour(double.NaN, () => { });
+                }
+                Background.Dropped = droppedBefore;
 
                 // ---------- the bridge itself: a load begins by leaving the game before, and hands the helper its reset by that number ----------
                 AppDomain own = AppDomain.CreateDomain("the bridge at a load", null, AppDomain.CurrentDomain.SetupInformation);

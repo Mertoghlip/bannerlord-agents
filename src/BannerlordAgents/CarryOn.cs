@@ -89,8 +89,9 @@ namespace BannerlordAgents
                     try { write(); }
                     finally { Interlocked.Decrement(ref _saveWrites); }
                 }
-                // Dec 23: a save made before the helper has come to the loaded game waits its turn behind that load's reset; first in line it would write down the left game's runs
-                if (Background.HelperBehind) Background.Post(name, Job);
+                // Dec 23: a save made before the helper has come to the loaded game waits its turn behind that load's reset; first in line it would write down the left game's runs.
+                // Never dropped: it would count as pending until the game closes, and every later save or quit of the autopilot would wait for it
+                if (Background.HelperBehind) Background.PostSure(name, Job);
                 else Background.PostFirst(name, Job);
             }
             catch
@@ -329,11 +330,14 @@ namespace BannerlordAgents
 
         // ---------- Dec 23: the agents' orders and acts that still waited for the game's clock at a save or a load ----------
 
-        // by realm and poke: how many orders and diplomatic acts; those a save was made over (its own file says), and those of the game left at this load (GameQueue)
+        // by realm and poke: how many orders and diplomatic acts; those a save was made over (its own file says), and those left with their game at a load and not told yet (GameQueue)
         private static readonly Dictionary<(string Realm, int Poke), (int Orders, int Acts)> WaitingAtSave = new Dictionary<(string, int), (int, int)>(), LeftNow = new Dictionary<(string, int), (int, int)>();
 
-        /// <summary>Game's thread, first thing at a load.</summary>
-        internal static void ForgetLeft() { lock (MarkGate) LeftNow.Clear(); }
+        /// <summary>The realm's first look since a load has said it. Kept until then: with a second save loaded before that look, the first load's were told to nobody.</summary>
+        internal static void LeftTold(string realm)
+        {
+            lock (MarkGate) foreach ((string Realm, int Poke) k in LeftNow.Keys.Where(k => k.Realm == realm).ToList()) LeftNow.Remove(k);
+        }
 
         /// <summary>One order or act of an agent's answer went with the game that was left (AgentChannel.LeftBehind).</summary>
         internal static void NoteLeft(string realm, int poke, bool order)
