@@ -4170,3 +4170,14 @@ avmesh.bin`):
   - when the save was made before my last words were answered, the window says so;
   - an order or act that can't be read is refused by itself, and the rest of the answer goes on. docs/LIEUTENANT.md, "A save loaded while it is still answering".
 - **Checks:** each fault reproduced in a check before its repair; two rounds with a second reader, whose finds are repaired or noted. On the merged code: smoke test 1,001 passed, war room self-test 421 passed. Not yet seen in a game: pause, save, have a letter sent, load that save and ask about it; load while it answers, then send two quick messages.
+
+### 16:13 (Dec 23, Central European time) · Branch `battle-discovery`: a file Windows refuses no longer ends a war room or repeats an answer, merged and not yet installed · commits a56f684, cfdb793 (merge 58c0b04)
+- **Why:** "Access to the path is denied" is in the war rooms' logs of at least ten days since Nov 29, so far only on the harmless busy mark. By the code it could end my lieutenant's war room in the middle of an answer, write "I could not answer that" over a good answer, and count a strategy review as failed after its orders had gone out, so that they would have been given twice.
+- **What:**
+  - one way to write, replace, move and append (`Disk.cs`): six tries over about a second, then the error; the busy and due marks try for about 0.1 s;
+  - an answer counts once its file is there. Not written: nothing of it is kept, and the agent's next message tells it to give again what still stands; a review, a council or the question about lords with no order is asked again, a new conversation's opening review too. Written: it stands, and is never written over or given twice;
+  - a refused memory or conversation is written again later, and one that can't be read ends no war room;
+  - the war room no longer pays for answers it can't keep: a test file goes into the orders folder before each call, and after three lost answers in a row the next call waits 1 minute, doubling to at most 60. The log says NOT ASKING and ASKING AGAIN.
+- **Checks:** 21 checks fail on the code before; a second reader twice, whose three finds were repaired. The game's side never sees the test file (500 rounds). On the merged code: war room self-test 455 passed, smoke test 1,001 passed. No real war room has run it with a real call yet.
+- **Known and left:** notes or story unreadable at a war room's first wake are taken as empty and written over; a pause runs its full length after the trouble ends (a restart clears it); the lieutenant still pays for a handover at every message while its handover list is held.
+- **At the install:** the war rooms must be stopped and started.
