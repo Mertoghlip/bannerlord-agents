@@ -87,7 +87,7 @@ One battle I fight in a scene, written by the read-only battle recorder (`Battle
 
 | Field | Meaning |
 |---|---|
-| `version` | 1 (0.34.0: the ground's heights in `ground` here); 2 (0.34.1: no ground here; the whole survey is the `ground` line) |
+| `version` | 1 (0.34.0: the ground's heights in `ground` here); 2 (0.34.1: no ground here; the whole survey is the `ground` line); 3 (a formation's row names who struck its men down, `by`) |
 | `wall`, `hours`, `date`, `load`, `run` | when (the computer's clock; the campaign's hour and date), the save's history label, the test run if one is open |
 | `kind`, `place`, `scene`, `generated`, `siege` | field, storm, sally, siege outside, raid or hideout; the holding fought over; the scene's name; `generated`: ground made from the campaign map (`scn_generated...`); a siege battle |
 | `hz` | frames a second (`battle_record_hz`) |
@@ -118,10 +118,23 @@ The survey of the battle's ground (off with `battle_ground = off`, 0.34.2), take
 |---|---|
 | `n`, `t` | frame number, battle time |
 | `teams` | each team's `tactic` (the team AI's current tactic class), (0.34.1) `stage` (the tactic's own stage where the game keeps one: a siege's DefendCastle ProperDefense, DesperateDefense, RetreatToKeep, SallyOut; BreachWalls AssaultUnderRangedCover, TotalAttack, Retreating) and `men` |
-| `f` | each formation with men: `id`, `team`, `slot`, `class`, `men`; `x`, `y` (average position), `dx`, `dy` (the facing it holds), `w`, `d` (width, depth); its orders: `move` (Move, Charge, ChargeToTarget, Stop, Advance, FallBack, Retreat, Follow, FollowEntity, AttackEntity), `tx`, `ty` (where a Move points), `target` (the formation it targets), `arrangement` (Line, ShieldWall, Loose, Circle, Square, Skein, Column, Scatter), `facing` (LookAtEnemy, LookAtDirection), `firing` (FireAtWill, HoldYourFire), `form` (Deep, Wide, Wider, Custom); `ai` (its orders come from the game's AI); `behavior` and `behavior_weight` (the formation AI's active behaviour and the weight its tactic gave it), `weights` (every behaviour the tactic switched on, with its weight); `morale` (its men's average, 0-100), `routing` (men running away), `killed`, `wounded`, `fled` (since the frame before), `captain`. A formation emptied since the frame before appears with `slot` -1 and only its losses. |
+| `f` | each formation with men: `id`, `team`, `slot`, `class`, `men`; `x`, `y` (average position), `dx`, `dy` (the facing it holds), `w`, `d` (width, depth); its orders: `move` (Move, Charge, ChargeToTarget, Stop, Advance, FallBack, Retreat, Follow, FollowEntity, AttackEntity), `tx`, `ty` (where a Move points), `target` (the formation it targets), `arrangement` (Line, ShieldWall, Loose, Circle, Square, Skein, Column, Scatter), `facing` (LookAtEnemy, LookAtDirection), `firing` (FireAtWill, HoldYourFire), `form` (Deep, Wide, Wider, Custom); `ai` (its orders come from the game's AI); `behavior` and `behavior_weight` (the formation AI's active behaviour and the weight its tactic gave it), `weights` (every behaviour the tactic switched on, with its weight); `morale` (its men's average, 0-100), `routing` (men running away), `killed`, `wounded`, `fled` (since the frame before), `captain`; (version 3) `by`: its killed and knocked out since the frame before by striker, as striker name to number of men, adding up to `killed` and `wounded` (left out when there are none; those who fled have no striker). A formation emptied since the frame before appears with `slot` -1 and only its losses; men in no formation are under `t<team>fx`. |
 | `a` | a thin sample of soldiers, flattened as x, y, team (every one when 300 or fewer, else an even share) |
 | `sight` | each team's `seen` and `hidden` enemy formation ids by the recorder's stand-in (within 40 m, or a ray from its nearest formation at eye height to the enemy's centre meets nothing first; at most 48 rays a frame, pairs past that in neither list) |
 | `ms`, `rays` | the recorder's own time on the game's thread for this frame, and the rays it cast |
+
+Striker names in `by` (version 3):
+
+| Name | Who |
+|---|---|
+| `t1f0`, `t1fx` | the men of that formation, or of that team in no formation (an archer who fell before his arrow landed is in none). A horse's charge counts for its rider. A side's own men appear like any other. |
+| `me` | the player's own soldier, as the game's kill count has it; a shot of mine that lands after I fall is still mine |
+| `engines:attacker`, `engines:defender` | that side's catapults and ballistas, their fire and blasts, by the game's own mark on the hit; also an engine I work myself. Stones dropped by hand count for the man's formation. The men lost with a siege tower an engine destroys count for the shooter's formation, since the game doesn't mark them. |
+| `unknown` | the game named nobody, or the fallen man himself (a fall, drowning), or a horse with no rider left |
+
+Men lost after the last frame and before the battle closes come in one last frame (version 3) that holds only their rows, as an emptied formation's: `teams` is empty, and there are no men or positions. `t` is when the last of them fell.
+
+`battle-replay.py` shows each side's losses by striker, up to the moment shown and for the whole battle, or says that a recording doesn't name strikers (versions 1 and 2). With `--every N`, a kept frame carries the losses of the frames left out before it, in the page and in the `--trim-out` file.
 
 **event**
 

@@ -29,8 +29,13 @@ namespace BannerlordAgents
     internal sealed class BattleHeader
     {
         public string K = "header";
-        /// <summary>1 (0.34.0): the ground's heights in the header. 2 (0.34.1): the header has none; the whole survey comes as a "ground" record once taken.</summary>
-        public int Version = 2;
+        // ontology:begin recorder-strikers
+        /// <summary>
+        /// 1 (0.34.0): the ground's heights in the header. 2 (0.34.1): the header has none; the whole survey comes as a "ground" record once taken.
+        /// 3: a formation's row names whose blows took its men off the field (By).
+        /// </summary>
+        public int Version = 3;
+        // ontology:end recorder-strikers
         public string Wall, Date, Kind, Place, Scene, Load, Run;
         public double Hours;
         /// <summary>The ground was made from the campaign map by the generated-battlefields mod (scene scn_generated...).</summary>
@@ -122,8 +127,55 @@ namespace BannerlordAgents
         /// <summary>Average morale of its men (0-100), the men running away, and its losses since the frame before (killed, knocked out, fled).</summary>
         public float Morale;
         public int Routing, Killed, Wounded, Fled;
+        // ontology:begin recorder-strikers
+        /// <summary>Its killed and knocked out since the frame before by striker (BattleStrikers.Name), adding up to Killed and Wounded; null for none.</summary>
+        public Dictionary<string, int> By;
+        // ontology:end recorder-strikers
         public string Captain;
     }
+
+    // ontology:begin recorder-strikers
+    /// <summary>The names the recording gives to whoever struck a man down.</summary>
+    internal static class BattleStrikers
+    {
+        public const string Me = "me", Unknown = "unknown", Engines = "engines:";
+
+        /// <summary>
+        /// The striker's name. known: the game named someone; me: he is the player in person; engine: the blow was a siege engine's shot, which goes
+        /// before me, so an engine I work myself counts as the engines; side: "attacker" or "defender", the striker's; formation: his formation's id.
+        /// Never null or empty: "unknown" when nobody was named, or when what was named leads to no one.
+        /// </summary>
+        internal static string Name(bool known, bool me, bool engine, string side, string formation)
+        {
+            if (!known) return Unknown;
+            if (engine) return string.IsNullOrEmpty(side) ? Unknown : Engines + side;
+            if (me) return Me;
+            return string.IsNullOrEmpty(formation) ? Unknown : formation;
+        }
+    }
+
+    /// <summary>One battle's losses by striker, between one frame and the next. Game thread only.</summary>
+    internal sealed class BattleStrikerCount
+    {
+        private readonly Dictionary<string, Dictionary<string, int>> _fell = new Dictionary<string, Dictionary<string, int>>();
+
+        /// <summary>One man of this formation killed or knocked out.</summary>
+        internal void Fell(string formation, string striker)
+        {
+            if (!_fell.TryGetValue(formation, out Dictionary<string, int> by)) _fell[formation] = by = new Dictionary<string, int>();
+            by.TryGetValue(striker, out int men);
+            by[striker] = men + 1;
+        }
+
+        /// <summary>This formation's losses by striker since the last Take, then forgotten; null for none.</summary>
+        internal Dictionary<string, int> Take(string formation)
+        {
+            if (!_fell.TryGetValue(formation, out Dictionary<string, int> by)) return null;
+            _fell.Remove(formation);
+            return by;
+        }
+    }
+    // ontology:end recorder-strikers
 
     /// <summary>One team in a frame: the tactic its AI is on.</summary>
     internal sealed class BattleTeamState

@@ -66,8 +66,8 @@ namespace SmokeTest
             string[] lines = File.ReadAllLines(path);
             JObject ground = JObject.Parse(lines.First(l => l.Contains("\"k\":\"ground\"")));
             JObject head = JObject.Parse(lines[0]);
-            Check((int)head["version"] == 2 && head["ground"] == null && (string)JObject.Parse(lines[1])["k"] == "frame",
-                  "0.34.1: the header (version 2) carries no ground: the survey comes later as its own line, so the battle's first frame never waits for it");
+            Check((int)head["version"] == 3 && head["ground"] == null && (string)JObject.Parse(lines[1])["k"] == "frame",
+                  "0.34.1: the header (version 3) carries no ground: the survey comes later as its own line, so the battle's first frame never waits for it");
             Check((int)ground["nx"] * (int)ground["ny"] == ground["heights"].Count() && ((string)ground["walk"]).Length == n * n && ground["surface"].Count() == n * n
                   && ground["material"].Count() == n * n && (string)ground["materials"][1] == "stone" && ground["water"].Count() == n * n,
                   "0.34.1: the ground's survey: heights, what stands on the ground, where soldiers can walk, water and material, one each a point of the grid");

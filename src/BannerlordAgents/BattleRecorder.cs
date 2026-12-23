@@ -57,6 +57,15 @@ namespace BannerlordAgents
         /// <summary>The survey's time a game frame (ms): kept apart from the recorder's own budget, and reported in the ground record.</summary>
         public const double SurveyBudgetMs = 0.3;
         private int _frames, _eventsWritten, _orders, _tacticChanges, _behaviorChanges, _overBudget, _rays;
+        // ontology:begin recorder-strikers
+        // the losses by striker since the last frame; the men whose last hit from another was a siege engine's shot; the soldiers I fell as (my shots may still
+        // land); the time spent hearing of hits and losses since the last tick (Stopwatch ticks), and the battle time of the last loss
+        private readonly BattleStrikerCount _by = new BattleStrikerCount();
+        private readonly HashSet<Agent> _engineHit = new HashSet<Agent>();
+        private readonly HashSet<Agent> _fellAsMe = new HashSet<Agent>();
+        private long _heard;
+        private double _fellAt;
+        // ontology:end recorder-strikers
 
         /// <summary>From SubModule.OnMissionBehaviorInitialize: a recorder for a campaign battle the player is in, when battle_record is on.</summary>
         public static void Attach(Mission mission)
@@ -115,18 +124,17 @@ namespace BannerlordAgents
                     }
                     t0 = Stopwatch.GetTimestamp();   // the survey's time is its own (SurveyBudgetMs), not the recorder's budget
                 }
+                // ontology:begin recorder-strikers
+                t0 -= _heard;   // what hearing of hits and losses took since the last tick counts towards this one's time
+                _heard = 0;
+                // ontology:end recorder-strikers
                 PollChanges();
                 if (Mission.CurrentTime >= _nextFrame)
                 {
                     _nextFrame = Mission.CurrentTime + 1.0 / Settings.BattleRecordHz;
-                    double ms = WriteFrame(t0);
-                    _frameMs.Add(ms);
-                    Diag.Sample("battle recorder frame ms", ms);
-                    if (ms > FrameBudgetMs)
-                    {
-                        _overBudget++;
-                        Diag.Alarm("battle_recorder_slow", "The battle recorder took " + ms.ToString("0.00") + " ms on the game's thread for one frame (budget " + FrameBudgetMs + " ms).", false, new { ms });
-                    }
+                    // ontology:begin recorder-strikers
+                    FrameTook(WriteFrame(t0));
+                    // ontology:end recorder-strikers
                 }
                 else
                 {
@@ -150,17 +158,72 @@ namespace BannerlordAgents
 
         public override void OnAgentRemoved(Agent affected, Agent affector, AgentState state, KillingBlow blow)
         {
+            // ontology:begin recorder-strikers
+            long t0 = Stopwatch.GetTimestamp();
+            bool engine = affected != null && _engineHit.Remove(affected);   // first of all: whoever is gone is not kept
+            // ontology:end recorder-strikers
             try
             {
                 if (affected == null || !affected.IsHuman || affected.Team == null || !_teamIndex.TryGetValue(affected.Team, out int team)) return;
                 string id = affected.Formation != null ? Id(team, affected.Formation) : "t" + team + "fx";
                 if (!_losses.TryGetValue(id, out int[] l)) _losses[id] = l = new int[3];
+                // ontology:begin recorder-strikers
+                _fellAt = Tm();
+                if (state == AgentState.Killed || state == AgentState.Unconscious) _by.Fell(id, Striker(affected, affector, engine));
+                // ontology:end recorder-strikers
                 if (state == AgentState.Killed) l[0]++;
                 else if (state == AgentState.Unconscious) l[1]++;
                 else l[2]++;
             }
             catch (Exception e) { Diag.Swallowed("the battle recorder's losses", e); }
+            // ontology:begin recorder-strikers
+            finally { _heard += Stopwatch.GetTimestamp() - t0; }
+            // ontology:end recorder-strikers
         }
+
+        // ontology:begin recorder-strikers
+        /// <summary>
+        /// The game's first word of a loss, before any behaviour hears OnAgentRemoved: there a camera mod may already have made another soldier the player's.
+        /// Only a soldier I fall as is remembered; one I left alive fights on by himself, and the men he strikes down are his formation's.
+        /// </summary>
+        public override void OnEarlyAgentRemoved(Agent affectedAgent, Agent affectorAgent, AgentState agentState, KillingBlow blow)
+        {
+            if (affectedAgent != null && affectedAgent == Mission.MainAgent) _fellAsMe.Add(affectedAgent);
+        }
+
+        /// <summary>
+        /// Every hit, as the game announces it just before it takes a man off: only here does it say whether a siege engine's shot dealt it. A man's last hit
+        /// from another counts, as in the game's own rule for a man who then dies of a fall; a horse with no rider is nobody there.
+        /// </summary>
+        public override void OnScoreHit(Agent affectedAgent, Agent affectorAgent, WeaponComponentData attackerWeapon, bool isBlocked, bool isSiegeEngineHit, in Blow blow, in AttackCollisionData collisionData, float damagedHp, float hitDistance, float shotDifficulty)
+        {
+            long t0 = Stopwatch.GetTimestamp();
+            if (!isBlocked && affectedAgent != null && affectorAgent != null && affectorAgent != affectedAgent)
+            {
+                if (isSiegeEngineHit) { if (affectedAgent.IsHuman) _engineHit.Add(affectedAgent); }
+                else if (_engineHit.Contains(affectedAgent) && Person(affectorAgent) != null) _engineHit.Remove(affectedAgent);
+            }
+            _heard += Stopwatch.GetTimestamp() - t0;
+        }
+
+        /// <summary>The man behind a blow: a horse stands for its rider, and is nobody when it has none.</summary>
+        private static Agent Person(Agent affector) => affector.IsHuman ? affector : affector.IsMount ? affector.RiderAgent : null;
+
+        /// <summary>Who struck this man down, by the recording's names. A man the game names as his own striker (a fall) has none.</summary>
+        private string Striker(Agent affected, Agent affector, bool engine)
+        {
+            try
+            {
+                Agent by = affector == null ? null : Person(affector);
+                int team = -1;
+                bool known = by != null && by != affected && by.Team != null && _teamIndex.TryGetValue(by.Team, out team);
+                bool me = known && (by == Mission.MainAgent || _fellAsMe.Contains(by));
+                return BattleStrikers.Name(known, me, engine, !known ? null : by.Team.Side == BattleSideEnum.Attacker ? "attacker" : "defender",
+                    !known ? null : by.Formation != null ? Id(team, by.Formation) : "t" + team + "fx");
+            }
+            catch (Exception e) { Diag.Swallowed("the battle recorder's striker", e); return BattleStrikers.Unknown; }
+        }
+        // ontology:end recorder-strikers
 
         /// <summary>The game announces the battle's result (0.34.1: the result is taken here, not from what the mission holds when it ends).</summary>
         public override void OnMissionResultReady(MissionResult missionResult)
@@ -368,15 +431,9 @@ namespace BannerlordAgents
                     fr.F.Add(Row(ti, f));
                 }
             }
-            // losses of formations now empty still go out, under their id
-            foreach (KeyValuePair<string, int[]> l in _losses)
-            {
-                bool found = false;
-                foreach (BattleFormationRow r in fr.F) if (r.Id == l.Key) { found = true; break; }
-                if (!found && (l.Value[0] + l.Value[1] + l.Value[2]) > 0)
-                    fr.F.Add(new BattleFormationRow { Id = l.Key, Team = TeamOf(l.Key), Slot = -1, Killed = l.Value[0], Wounded = l.Value[1], Fled = l.Value[2] });
-            }
-            _losses.Clear();
+            // ontology:begin recorder-strikers
+            LossesLeft(fr);   // losses of formations now empty still go out, under their id
+            // ontology:end recorder-strikers
             Contacts(fr);
             Objects();
             fr.Sight = Sight(fr, out int rays);
@@ -387,6 +444,43 @@ namespace BannerlordAgents
             Background.Post("the battle recorder's frame", () => BattleLog.Add(fr));
             return ms;
         }
+
+        // ontology:begin recorder-strikers
+        /// <summary>The losses no row has taken yet (a formation now empty, men in no formation), each under its id with slot -1.</summary>
+        private void LossesLeft(BattleFrame fr)
+        {
+            foreach (KeyValuePair<string, int[]> l in _losses)
+                fr.F.Add(new BattleFormationRow { Id = l.Key, Team = TeamOf(l.Key), Slot = -1, Killed = l.Value[0], Wounded = l.Value[1], Fled = l.Value[2], By = _by.Take(l.Key) });
+            _losses.Clear();
+        }
+
+        /// <summary>
+        /// As the battle closes: the men lost after the last frame, in one last frame that holds nothing else. From the recorder's own numbers; the game is
+        /// asked nothing (its behaviours hear of the end before it clears the soldiers away, and it announces none of the survivors as removed).
+        /// </summary>
+        private void WriteLastLosses()
+        {
+            if (_losses.Count == 0) return;
+            long t0 = Stopwatch.GetTimestamp() - _heard;
+            _heard = 0;
+            var fr = new BattleFrame { N = ++_frames, T = _fellAt };
+            LossesLeft(fr);
+            double ms = Ms(t0);
+            fr.Ms = R2(ms);
+            Background.Post("the battle recorder's last losses", () => BattleLog.Add(fr));
+            FrameTook(ms);
+        }
+
+        /// <summary>A written frame's time on the game's thread: kept for the end's figures, and an alarm when over the limit.</summary>
+        private void FrameTook(double ms)
+        {
+            _frameMs.Add(ms);
+            Diag.Sample("battle recorder frame ms", ms);
+            if (ms <= FrameBudgetMs) return;
+            _overBudget++;
+            Diag.Alarm("battle_recorder_slow", "The battle recorder took " + ms.ToString("0.00") + " ms on the game's thread for one frame (budget " + FrameBudgetMs + " ms).", false, new { ms });
+        }
+        // ontology:end recorder-strikers
 
         private BattleFormationRow Row(int ti, Formation f)
         {
@@ -412,7 +506,9 @@ namespace BannerlordAgents
             if (b != null) { r.Behavior = b.GetType().Name; r.BehaviorWeight = R2(b.WeightFactor); }
             r.Weights = Weights(f);
             if (_men.TryGetValue(f, out float[] m) && m[1] > 0) { r.Morale = R1(m[0] / m[1]); r.Routing = (int)m[2]; }
-            if (_losses.TryGetValue(id, out int[] l)) { r.Killed = l[0]; r.Wounded = l[1]; r.Fled = l[2]; _losses.Remove(id); }
+            // ontology:begin recorder-strikers
+            if (_losses.TryGetValue(id, out int[] l)) { r.Killed = l[0]; r.Wounded = l[1]; r.Fled = l[2]; r.By = _by.Take(id); _losses.Remove(id); }
+            // ontology:end recorder-strikers
             // a formation routing: a quarter of its men running away (once, until it rallies under a tenth)
             if (r.Men > 0)
             {
@@ -600,6 +696,9 @@ namespace BannerlordAgents
                 if (_subscribed) foreach (Team t in _teams) t.OnOrderIssued -= OnOrderIssued;
                 if (!_started) { _finished = true; return; }
                 FlushEvents();
+                // ontology:begin recorder-strikers
+                WriteLastLosses();
+                // ontology:end recorder-strikers
                 _finished = true;
                 BattleLog.Spread(_frameMs, out double med, out double p95, out double max);
                 MissionResult res = Mission?.MissionResult;
