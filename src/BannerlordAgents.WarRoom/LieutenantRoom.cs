@@ -385,6 +385,9 @@ namespace BannerlordAgents.WarRoom
             return null;
         }
 
+        /// <summary>How the words begin that stand in for an answer when the call failed.</summary>
+        internal const string CouldNot = "(I could not answer that";
+
         /// <summary>The answer for the bridge, orders\chat-N.json, swapped in whole; pending_chat is the war room's, never the model's.</summary>
         internal static void WriteAnswer(string channelDir, int n, JsonObject answer, int pending)
         {
@@ -394,6 +397,8 @@ namespace BannerlordAgents.WarRoom
             // war room 0.27.0: "watch", the watches it sets, changes or ends (the game reads them as an agent's)
             foreach (string k in new[] { "say", "propose", "carry_out", "orders", "drop", "detail", "tools", "diplomacy", "letters", "watch" })
                 if (answer[k] != null) file[k] = answer[k].DeepClone();
+            // no answer at all, only the word that the call failed: what the message was to tell of a load still waits (the module's LoadTold)
+            if (Str(answer["say"])?.StartsWith(CouldNot, StringComparison.Ordinal) == true) file["failed"] = true;
             string final = Path.Combine(dir, "chat-" + n + ".json"), temp = final + ".part";
             File.WriteAllText(temp, file.ToJsonString(new JsonSerializerOptions { WriteIndented = true }), new UTF8Encoding(false));
             File.Move(temp, final, true);

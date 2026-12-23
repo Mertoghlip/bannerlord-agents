@@ -225,6 +225,20 @@ namespace SmokeTest
             bool done = Lieutenant.LoadNotes().Count == 0;
             Check(firstNote.Contains("#20") && secondNote.Contains("#20") && early && done, "what the lieutenant must hear of a load goes with every message until one that carried it is answered (" + secondNote + ")");
 
+            // a call that failed ("I could not answer that") is no answer: the note stays until a real one
+            Lieutenant.Sent(28);
+            Load();
+            Lieutenant.Sent(29);
+            Lieutenant.NotesFor(29);
+            Given(29, "\"failed\": true");
+            Settle();
+            bool kept = Lieutenant.LoadNotes().Count == 1;
+            Lieutenant.Sent(30);
+            Lieutenant.NotesFor(30);
+            Given(30, "\"drop\": false");
+            Settle();
+            Check(kept && Lieutenant.LoadNotes().Count == 0, "a failed call leaves what must be told of a load untold; a real answer ends it (" + kept + ", " + Lieutenant.LoadNotes().Count + ")");
+
             // an act and a letter wait for the clock as orders do, are counted at a save, and are told at a load
             Load();
             Tell();

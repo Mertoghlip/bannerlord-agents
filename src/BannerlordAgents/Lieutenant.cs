@@ -756,7 +756,7 @@ namespace BannerlordAgents
             _unansweredFrom = -1;
             // 0.31.0: still thinking while a newer message waits for its answer (a watch's news can go in while the ruler's words are answered, and the other way round)
             _lastAnswered = Math.Max(_lastAnswered, n);
-            LoadTold(n);
+            if ((bool?)a["failed"] != true) LoadTold(n);   // a call that failed read nothing
             Thinking = !Idle;
             if (!string.IsNullOrWhiteSpace(say))
             {

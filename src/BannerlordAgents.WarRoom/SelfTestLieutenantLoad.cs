@@ -55,6 +55,7 @@ namespace BannerlordAgents.WarRoom
                       && prompts.Skip(1).All(p => !p.Contains("A NEW CONVERSATION WITH YOUR RULER BEGINS")) && !after.Contains("start by themselves") && !after.Contains("STANDS") && !after.Contains("besiege castle_S5"),
                       "two close messages, then a load at the same hour: the lieutenant hears that the orders will not start here, and nothing tells it any more that they start by themselves");
                 Check(after.Contains("THE GAME WAS LOADED AGAIN"), "the conversation that gave those orders carries on over such a load");
+                LoadNoteOnceTests(root);
             }
             finally
             {
@@ -63,6 +64,50 @@ namespace BannerlordAgents.WarRoom
                 PastTalk.ProjectsRoot = oldProjects;
                 Claude.Fake = null;
             }
+        }
+
+        /// <summary>
+        /// What a load leaves to tell goes with every message until the game has taken an answer to one that carried it. So a message sent while the lieutenant answers "give them again"
+        /// carries it too, and told twice the second telling asks for the same gifts once more: what an answered message carried is left out, and only that.
+        /// </summary>
+        private static void LoadNoteOnceTests(string root)
+        {
+            const string note = "Your ruler loaded a save while you were still answering message #0.", newer = "The ruler declined your proposal of message #1 with the button; nothing was given.";
+            // what the game adds to a message after such a load
+            void Carry(OverlapBench b, params string[] notes)
+            {
+                JsonObject chat = LieutenantRoom.ReadChat(b.Channel);
+                chat["not_in_save"] = new JsonObject { ["save"] = "TEST A", ["orders"] = 2, ["answers"] = 1 };
+                chat["notes"] = new JsonArray(notes.Select(x => (JsonNode)x).ToArray());
+                File.WriteAllText(Path.Combine(b.Channel, "chat.json"), chat.ToJsonString());
+            }
+            var bench = new OverlapBench(root, "note-once");
+            bench.Write(1, "Give them again.", taken: -1);
+            Carry(bench, note);
+            string first = bench.Answer(OverlapGifts, () => { bench.Write(2, "And Elrohir?", earlier: new[] { "Give them again." }, taken: -1); Carry(bench, note, newer); });
+            string second = bench.Answer(OverlapTalk);
+            Check(first.Contains("ORDERS THE SAVE DID NOT HOLD") && first.Contains(note) && second.Contains("Do not give any of these again") && !second.Contains("ORDERS THE SAVE DID NOT HOLD") && !second.Contains(note),
+                  "lost orders given again are not asked for a second time by the next message");
+            Check(second.Contains(newer), "a note no answered message has carried still comes");
+
+            // three in a row, the game slow to take the first answer: the third still leaves out what the first carried
+            bench = new OverlapBench(root, "note-three");
+            bench.Write(1, "Give them again.", taken: -1);
+            Carry(bench, note);
+            bench.Answer(OverlapGifts, () => { bench.Write(2, "And Elrohir?", earlier: new[] { "Give them again." }, taken: -1); Carry(bench, note); });
+            bench.Answer(OverlapTalk, () => { bench.Write(3, "Well?", earlier: new[] { "Give them again.", "And Elrohir?" }, taken: -1); Carry(bench, note); });
+            string third = bench.Answer(OverlapTalk);
+            Check(third.Contains("TO MESSAGE #2, STANDS") && !third.Contains("ORDERS THE SAVE DID NOT HOLD") && !third.Contains(note), "nor by the one after it");
+
+            // a call that failed answered nothing: the next message tells it all, and the game is told that this was no answer
+            bench = new OverlapBench(root, "note-failed");
+            bench.Write(1, "Give them again.", taken: -1);
+            Carry(bench, note);
+            bench.Answer("no JSON here", () => { bench.Write(2, "Well?", earlier: new[] { "Give them again." }, taken: -1); Carry(bench, note); });
+            string file = File.ReadAllText(Path.Combine(bench.Channel, "orders", "chat-1.json"));
+            string again = bench.Answer(OverlapTalk);
+            Check(again.Contains("ORDERS THE SAVE DID NOT HOLD") && again.Contains(note), "after a call that failed the next message still tells it");
+            Check(JsonNode.Parse(file)["failed"]?.GetValue<bool>() == true && JsonNode.Parse(File.ReadAllText(Path.Combine(bench.Channel, "orders", "chat-2.json")))["failed"] == null, "an answer file says when the call failed, and only then");
         }
     }
 }
