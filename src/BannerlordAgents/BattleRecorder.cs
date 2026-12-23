@@ -58,11 +58,11 @@ namespace BannerlordAgents
         public const double SurveyBudgetMs = 0.3;
         private int _frames, _eventsWritten, _orders, _tacticChanges, _behaviorChanges, _overBudget, _rays;
         // ontology:begin recorder-strikers
-        // the losses by striker since the last frame; the men whose last hit from another was a siege engine's shot; the player's soldier, kept after he falls;
-        // the time spent hearing of hits and losses since the last tick (Stopwatch ticks), and the battle time of the last loss
+        // the losses by striker since the last frame; the men whose last hit from another was a siege engine's shot; the soldiers I fell as (my shots may still
+        // land); the time spent hearing of hits and losses since the last tick (Stopwatch ticks), and the battle time of the last loss
         private readonly BattleStrikerCount _by = new BattleStrikerCount();
         private readonly HashSet<Agent> _engineHit = new HashSet<Agent>();
-        private Agent _me;
+        private readonly HashSet<Agent> _fellAsMe = new HashSet<Agent>();
         private long _heard;
         private double _fellAt;
         // ontology:end recorder-strikers
@@ -160,6 +160,7 @@ namespace BannerlordAgents
         {
             // ontology:begin recorder-strikers
             long t0 = Stopwatch.GetTimestamp();
+            bool engine = affected != null && _engineHit.Remove(affected);   // first of all: whoever is gone is not kept
             // ontology:end recorder-strikers
             try
             {
@@ -168,7 +169,6 @@ namespace BannerlordAgents
                 if (!_losses.TryGetValue(id, out int[] l)) _losses[id] = l = new int[3];
                 // ontology:begin recorder-strikers
                 _fellAt = Tm();
-                bool engine = _engineHit.Remove(affected);
                 if (state == AgentState.Killed || state == AgentState.Unconscious) _by.Fell(id, Striker(affected, affector, engine));
                 // ontology:end recorder-strikers
                 if (state == AgentState.Killed) l[0]++;
@@ -183,30 +183,42 @@ namespace BannerlordAgents
 
         // ontology:begin recorder-strikers
         /// <summary>
+        /// The game's first word of a loss, before any behaviour hears OnAgentRemoved: there a camera mod may already have made another soldier the player's.
+        /// Only a soldier I fall as is remembered; one I left alive fights on by himself, and the men he strikes down are his formation's.
+        /// </summary>
+        public override void OnEarlyAgentRemoved(Agent affectedAgent, Agent affectorAgent, AgentState agentState, KillingBlow blow)
+        {
+            if (affectedAgent != null && affectedAgent == Mission.MainAgent) _fellAsMe.Add(affectedAgent);
+        }
+
+        /// <summary>
         /// Every hit, as the game announces it just before it takes a man off: only here does it say whether a siege engine's shot dealt it. A man's last hit
-        /// from another counts, as in the game's own rule for a man who then dies of a fall.
+        /// from another counts, as in the game's own rule for a man who then dies of a fall; a horse with no rider is nobody there.
         /// </summary>
         public override void OnScoreHit(Agent affectedAgent, Agent affectorAgent, WeaponComponentData attackerWeapon, bool isBlocked, bool isSiegeEngineHit, in Blow blow, in AttackCollisionData collisionData, float damagedHp, float hitDistance, float shotDifficulty)
         {
             long t0 = Stopwatch.GetTimestamp();
             if (!isBlocked && affectedAgent != null && affectorAgent != null && affectorAgent != affectedAgent)
             {
-                if (isSiegeEngineHit) _engineHit.Add(affectedAgent);
-                else if (_engineHit.Count > 0) _engineHit.Remove(affectedAgent);
+                if (isSiegeEngineHit) { if (affectedAgent.IsHuman) _engineHit.Add(affectedAgent); }
+                else if (_engineHit.Contains(affectedAgent) && Person(affectorAgent) != null) _engineHit.Remove(affectedAgent);
             }
             _heard += Stopwatch.GetTimestamp() - t0;
         }
 
-        /// <summary>Who struck this man down, by the recording's names. A horse stands for its rider; a man the game names as his own striker (a fall) has none.</summary>
+        /// <summary>The man behind a blow: a horse stands for its rider, and is nobody when it has none.</summary>
+        private static Agent Person(Agent affector) => affector.IsHuman ? affector : affector.IsMount ? affector.RiderAgent : null;
+
+        /// <summary>Who struck this man down, by the recording's names. A man the game names as his own striker (a fall) has none.</summary>
         private string Striker(Agent affected, Agent affector, bool engine)
         {
             try
             {
-                if (Mission.MainAgent != null) _me = Mission.MainAgent;   // still set while the game announces my own fall
-                Agent by = affector == null || affector.IsHuman ? affector : affector.IsMount ? affector.RiderAgent : null;
+                Agent by = affector == null ? null : Person(affector);
                 int team = -1;
                 bool known = by != null && by != affected && by.Team != null && _teamIndex.TryGetValue(by.Team, out team);
-                return BattleStrikers.Name(known, known && by == _me, engine, !known ? null : by.Team.Side == BattleSideEnum.Attacker ? "attacker" : "defender",
+                bool me = known && (by == Mission.MainAgent || _fellAsMe.Contains(by));
+                return BattleStrikers.Name(known, me, engine, !known ? null : by.Team.Side == BattleSideEnum.Attacker ? "attacker" : "defender",
                     !known ? null : by.Formation != null ? Id(team, by.Formation) : "t" + team + "fx");
             }
             catch (Exception e) { Diag.Swallowed("the battle recorder's striker", e); return BattleStrikers.Unknown; }
