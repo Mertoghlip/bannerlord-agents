@@ -26,6 +26,7 @@ namespace BannerlordAgents.WarRoom
                 OverlapLoadTests(root);
                 OverlapWhenTests(root);
                 OverlapProposalTests(root);
+                OverlapTakenTests(root);
             }
             finally
             {
@@ -65,7 +66,7 @@ namespace BannerlordAgents.WarRoom
             }
 
             /// <summary>The game writes a message (chat.json), as the module does when the ruler sends his words.</summary>
-            public void Write(int n, string said, string[] earlier = null, string load = "L1", int ordersWaiting = 0, int answersWaiting = 0, string pending = null, string[] history = null, string kind = "words", double hours = 100)
+            public void Write(int n, string said, string[] earlier = null, string load = "L1", int ordersWaiting = 0, int answersWaiting = 0, string pending = null, string[] history = null, string kind = "words", double hours = 100, int? taken = null)
             {
                 var chat = new JsonObject
                 {
@@ -74,6 +75,7 @@ namespace BannerlordAgents.WarRoom
                     ["history_total"] = (history ?? new string[0]).Length, ["orders_waiting"] = ordersWaiting, ["answers_waiting"] = answersWaiting, ["kind"] = kind,
                     ["pending"] = pending == null ? null : JsonNode.Parse(pending)
                 };
+                if (taken != null) chat["answer_taken"] = taken.Value;
                 File.WriteAllText(Path.Combine(Channel, "chat.json"), chat.ToJsonString());
             }
 
@@ -235,10 +237,10 @@ namespace BannerlordAgents.WarRoom
             b = new OverlapBench(root, "late-file");
             b.Write(1, "Take Torndal.");
             b.Answer(OverlapGifts);
-            b.Write(2, "Three.", history: new[] { "Summer 4, 1089, 09:00 · Ruler: Take Torndal." });
+            b.Write(2, "Three.", history: new[] { "Summer 4, 1089, 09:00 · Ruler: Take Torndal." }, taken: -1);
             File.SetLastWriteTimeUtc(Path.Combine(b.Channel, "chat.json"), DateTime.UtcNow.AddSeconds(5));
             next = b.Answer(OverlapTalk);
-            Check(next.Contains("YOUR LAST ANSWER, TO MESSAGE #1, STANDS"), "a message composed before the answer and written to disk after it is known by its conversation");
+            Check(next.Contains("YOUR LAST ANSWER, TO MESSAGE #1, STANDS"), "a message composed before the answer and written to disk after it is known by the last answer the game had taken");
 
             // a fresh call per message (memory not continuous) has the answer in its conversation so far
             b = new OverlapBench(root, "fresh", continuous: false);
@@ -248,6 +250,47 @@ namespace BannerlordAgents.WarRoom
             int said = next.IndexOf(" · Ruler: Take Torndal.", StringComparison.Ordinal), told = next.IndexOf("  You: Given: Thranduil pays both.", StringComparison.Ordinal);
             Check(said > next.IndexOf("  You: My lord.", StringComparison.Ordinal) && told > said && next.Contains("YOUR LAST ANSWER, TO MESSAGE #1, STANDS"),
                   "a call with the whole conversation in its message has the missed words and answer at its end");
+        }
+
+        /// <summary>
+        /// The game says which answer it took last, and only that decides (Dec 23, the first repair). Watch news that comes while an answer is awaited cuts the conversation a message
+        /// carries at the news, so it holds the words before and not their answer, though the ruler has read it: on Dec 21 his yes to #429's proposal, #430, would have been lost so.
+        /// </summary>
+        private static void OverlapTakenTests(string root)
+        {
+            string answer = "{\"say\": \"They meet at Gwigar. Shall I call them into your army?\", \"carry_out\": true, \"orders\": [{\"lord\": \"lord_M6_5\", \"do\": \"garrison\", \"at\": \"castle_M2\"}], "
+                            + "\"propose\": [{\"do\": \"my_army\", \"lords\": [\"lord_M6_5\"]}]}";
+            const string his = "{\"chat\": 1, \"say\": \"They meet at Gwigar. Shall I call them into your army?\", \"orders\": [{\"do\": \"my_army\", \"lords\": [\"lord_M6_5\"]}]}";
+            foreach (int? taken in new int?[] { 1, null })
+            {
+                string which = taken != null ? "" : ", from a game that does not say which answer it took";
+                var b = new OverlapBench(root, "news-" + (taken ?? 0));
+                b.Write(1, "Merge the forces.", taken: taken != null ? 0 : null);
+                b.Answer(answer);
+                // the game took the answer, then he wrote; watch news had come in between, so the conversation is cut before the answer
+                b.Write(2, "Yes, do it.", ordersWaiting: 1, answersWaiting: 1, pending: his, history: new[] { "Summer 4, 1089, 09:00 · Ruler: Merge the forces." }, taken: taken);
+                File.SetLastWriteTimeUtc(Path.Combine(b.Channel, "chat.json"), DateTime.UtcNow.AddSeconds(5));
+                string next = b.Answer(OverlapTalk);
+                Check(!next.Contains("YOUR LAST ANSWER, TO MESSAGE") && next.Contains("YOUR PROPOSAL WAITING FOR YOUR RULER'S ANSWER (from message #1)") && !next.Contains("is a yes to it"),
+                      "an answer he has read is not taken for missed when watch news cut the conversation, so his yes answers its proposal" + which);
+                Check(next.Contains("so 1 order of your last answer has not started"), "and its waiting orders are its own, not an older answer's" + which);
+            }
+
+            // the game's word decides against the other signs too: it had taken the answer, whatever the file's time
+            var c = new OverlapBench(root, "taken");
+            c.Write(1, "Take Torndal.", taken: 0);
+            c.Answer(OverlapGifts, () => c.Write(2, "And Elrohir?", earlier: new[] { "Take Torndal." }, taken: 0));
+            Check(c.Answer(OverlapTalk).Contains("YOUR LAST ANSWER, TO MESSAGE #1, STANDS"), "an answer the game had not taken is missed, by its word");
+
+            // an answer of tools, letters or acts alone: waited for, and its refusals told
+            c = new OverlapBench(root, "tools");
+            c.Write(1, "Write to Rohan, and keep that sweep.", taken: 0);
+            c.Answer("{\"say\": \"Done.\", \"carry_out\": true, \"tools\": [{\"name\": \"broken_sweep\", \"keep\": true}], \"letters\": [{\"to\": \"rohan\", \"text\": \"Hold.\"}], \"diplomacy\": [{\"act\": \"peace\", \"with\": \"rhun\"}]}",
+                     () => c.Write(2, "Good.", earlier: new[] { "Write to Rohan, and keep that sweep." }, taken: 0));
+            File.AppendAllText(Path.Combine(c.Channel, "receipts.log"), "09:00:05  poke #-1, chat-1.json tool 1 (broken_sweep): REFUSED. its start names no state.\n09:00:05  poke #-1, chat-1.json letter 1 (to rohan): SENT. it goes to Theoden.\n");
+            string told = c.Answer(OverlapTalk);
+            Check(told.Contains("- the tool broken_sweep: refused: its start names no state.") && told.Contains("- the letter to rohan: taken.") && told.Contains("- the diplomatic act peace rhun: no word from the game yet."),
+                  "an answer's tools, letters and diplomatic acts are told with what became of each");
         }
 
         /// <summary>The proposals: the one he had before him, and the one he had not read.</summary>
@@ -262,7 +305,7 @@ namespace BannerlordAgents.WarRoom
             b.Answer(answer, () => b.Write(2, "Yes, do it.", earlier: new[] { "Yes, he can sell." }, pending: older));
             string next = b.Answer(OverlapTalk);
             Check(next.Contains("THE PROPOSAL YOUR RULER HAD BEFORE HIM WHEN HE WROTE (from message #0; your answer to #1 has since dealt with it)") && !next.Contains("YOUR PROPOSAL WAITING FOR YOUR RULER'S ANSWER")
-                  && next.Contains("nothing in his words is a yes to it") && next.Contains("\"lord_S9_2\"") && next.Contains("It also held 1 letter."),
+                  && next.Contains("nothing in his words is a yes to it") && next.Contains("\"lord_S9_2\"") && next.Contains("- the letter to rohan: no word from the game yet."),
                   "the older proposal is the one his words can answer; the new one, which he had not read, is told apart");
 
             // an answer of words alone changes nothing: the proposal waits as before
