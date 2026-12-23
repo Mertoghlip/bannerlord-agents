@@ -499,6 +499,8 @@ A tool is a JSON file:
   - `about`: what the orders in force say it is doing;
   - `do`: the move made when the state is entered;
   - `when`: ordered rules (`if`, `go`, optional `poke` and `set`). The first rule that holds fires.
+- A state's `do` is worked out once, when the state is entered. **A rule that leads back to its own state only remembers something (`set`) and may call back:** the state is not entered again, so its move is not given again and `hours_in_state` runs on. To give a move again, at another target for example, go to a different state (relieve has two twin states for it).
+- In one hour at most three changes of state follow one another, never back into a state left that hour. A call-back is worked out after the rule's `set`.
 - A state with `end` finishes the tool: `free` hands the lord back to the game's AI, `hold` keeps the lord standing, and `fail` says the tool could not be done: the lord is set free and its next order does not start (since 0.5.1); `stop` (0.7.4) keeps the lord standing where it is and its next order does not start (besiege's withdrawal, once inside its refuge). Otherwise a `then` order starts instead, if there is one.
 
 The defend tool, shortened:
