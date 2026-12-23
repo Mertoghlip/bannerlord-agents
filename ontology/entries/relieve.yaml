@@ -57,7 +57,7 @@
   kind: rule
   says: If the place isn't besieged when the order starts, the agent is told so at once, and the lord waits for a siege no longer than the full waiting time.
   uses: [relieve.wait-hours]
-  open: "Today he waits with no time limit and nobody is told. Is this wording right, or should such an order be refused at once?"
+  note: "New on Dec 23, 2026: before, he waited with no time limit and nobody was told. Refusing such an order was the other choice."
 - id: relieve.told-beforehand
   kind: rule
   says: The order's description tells the agent how a relief's battle works, before it orders one.

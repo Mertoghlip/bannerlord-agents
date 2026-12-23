@@ -1,8 +1,18 @@
 {
+ "decision.builder-and-tester-apart": {
+  "by": "owner",
+  "on": "2026-12-23",
+  "text": "f391694b5681b58c"
+ },
  "decision.entries-are-the-source": {
   "by": "owner",
   "on": "2026-12-23",
   "text": "51cbe80ef80a2a9d"
+ },
+ "decision.striker-before-the-test-fights": {
+  "by": "owner",
+  "on": "2026-12-23",
+  "text": "dcbc728ff57173c7"
  },
  "game.charging-horse": {
   "by": "command-center",
@@ -39,15 +49,95 @@
   "on": "2026-12-23",
   "text": "0a4a1c5ab479e153"
  },
+ "recorder.engines-apart": {
+  "by": "owner",
+  "on": "2026-12-23",
+  "text": "fa8a4adf4bded3e5"
+ },
  "recorder.frame-time": {
   "by": "command-center",
   "on": "2026-12-23",
   "text": "d438199add8f76bc"
  },
+ "recorder.horse-is-its-rider": {
+  "by": "owner",
+  "on": "2026-12-23",
+  "text": "33be2115d0f579ce"
+ },
+ "recorder.keeps-its-time": {
+  "by": "owner",
+  "on": "2026-12-23",
+  "text": "ef65694541dedabe"
+ },
+ "recorder.loss-names-striker": {
+  "by": "owner",
+  "on": "2026-12-23",
+  "text": "5b5a33341b78a6fd"
+ },
+ "recorder.me-apart": {
+  "by": "owner",
+  "on": "2026-12-23",
+  "text": "2ee4b6f5d67484a8"
+ },
+ "recorder.old-recordings": {
+  "by": "owner",
+  "on": "2026-12-23",
+  "text": "d41a5063b92bc585"
+ },
+ "recorder.only-reads": {
+  "by": "owner",
+  "on": "2026-12-23",
+  "text": "b8b839714e7c7633"
+ },
+ "recorder.own-side-too": {
+  "by": "owner",
+  "on": "2026-12-23",
+  "text": "7bc09fb9236c9e43"
+ },
+ "recorder.replay-shows-strikers": {
+  "by": "owner",
+  "on": "2026-12-23",
+  "text": "bba4934ca5883948"
+ },
  "recorder.striker": {
   "by": "command-center",
   "on": "2026-12-23",
   "text": "181949693a0ba978"
+ },
+ "recorder.sums-agree": {
+  "by": "owner",
+  "on": "2026-12-23",
+  "text": "7fe300c87bf93673"
+ },
+ "relieve.afterwards": {
+  "by": "owner",
+  "on": "2026-12-23",
+  "text": "4af72fe51d505859"
+ },
+ "relieve.ends": {
+  "by": "owner",
+  "on": "2026-12-23",
+  "text": "f5ae331a82e8a45f"
+ },
+ "relieve.first-word": {
+  "by": "owner",
+  "on": "2026-12-23",
+  "text": "d0e0aba143403951"
+ },
+ "relieve.gives-up": {
+  "by": "owner",
+  "on": "2026-12-23",
+  "text": "0536db6a0f06d58c"
+ },
+ "relieve.no-siege-yet": {
+  "by": "owner",
+  "on": "2026-12-23",
+  "text": "482eade91eb56dfa"
+ },
+ "relieve.no-turning-back": {
+  "by": "owner",
+  "on": "2026-12-23",
+  "text": "918f9c74cd8423a4"
  },
  "relieve.our-side": {
   "by": "command-center",
@@ -59,14 +149,39 @@
   "on": "2026-12-23",
   "text": "83b2593ea583fd9c"
  },
+ "relieve.strikes": {
+  "by": "owner",
+  "on": "2026-12-23",
+  "text": "d16fc6ee1f0b7f2d"
+ },
  "relieve.their-side": {
   "by": "command-center",
   "on": "2026-12-23",
   "text": "05742b2cb0177ed3"
  },
+ "relieve.told-beforehand": {
+  "by": "owner",
+  "on": "2026-12-23",
+  "text": "c6591a882f28add4"
+ },
+ "relieve.told-numbers": {
+  "by": "owner",
+  "on": "2026-12-23",
+  "text": "ef52507c09e524c3"
+ },
  "relieve.wait-hours": {
   "by": "command-center",
   "on": "2026-12-23",
   "text": "aab89ff9fe0bf838"
+ },
+ "relieve.waits-in-place": {
+  "by": "owner",
+  "on": "2026-12-23",
+  "text": "8a5ecf2ae579827b"
+ },
+ "relieve.where": {
+  "by": "owner",
+  "on": "2026-12-23",
+  "text": "d8e5dfc83c000089"
  }
 }
