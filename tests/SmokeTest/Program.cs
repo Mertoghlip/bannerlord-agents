@@ -268,6 +268,7 @@ namespace SmokeTest
             BattleRecord0341Tests(root);
             PagesOnRequest0300Tests(root);
             ChancesTests(root);
+            RecorderStrikersTests(root);
             ZoneTests(root);
             LeftAtLoadTests(root);
 
