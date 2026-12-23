@@ -141,7 +141,7 @@ namespace BannerlordAgents.WarRoom
                 int n = (int)Num(lost["orders"]);
                 sb.AppendLine("ORDERS THE SAVE DID NOT HOLD");
                 sb.AppendLine("This game was loaded from the save " + (Str(lost["save"]) ?? "") + ". When it was made, " + n + " of your orders had not started yet (the game gives orders only while its clock runs), "
-                              + "so the save does not hold " + (n == 1 ? "it" : "them") + " and " + (n == 1 ? "it is" : "they are") + " not in force now, whatever this conversation says was given. "
+                              + "so the save does not hold " + (n == 1 ? "it" : "them") + " and " + (n == 1 ? "it is" : "they are") + " not in force now, whatever this conversation says was given. Diplomatic acts and letters are counted with the orders. "
                               + "Look at what your ruler asked for and at the orders in force in the report, and give again what he still wants.");
                 sb.AppendLine();
             }
@@ -152,7 +152,7 @@ namespace BannerlordAgents.WarRoom
             string which = orders + " order" + (orders == 1 ? "" : "s") + (unseen ? " you gave before that answer" : " of your last " + (answers > 1 ? answers + " answers" : "answer"))
                            + (unseen ? " had" : orders == 1 ? " has" : " have");
             sb.AppendLine("ORDERS WAITING FOR THE CLOCK");
-            sb.AppendLine("The game gives orders a few at a time, and only while its clock runs; it stopped before reaching them, so " + (unseen ? "when your ruler sent the words below " : "") + which + " not started, and any tools written in those answers may not be kept yet. That is why they are not in force, in the receipts or among your tools. Nothing is wrong with them. "
+            sb.AppendLine("The game gives orders a few at a time, and only while its clock runs; it stopped before reaching them, so " + (unseen ? "when your ruler sent the words below " : "") + which + " not started. Diplomatic acts and letters are counted with the orders. That is why they are not in force or in the receipts. Nothing is wrong with them. "
                           + "When the clock runs they start in the order you gave them, a later order for a lord replacing an earlier one. Do not give them again: give only what your ruler wants changed. "
                           + "A save made before they start does not hold them: if your ruler means to save, tell him to let the clock run until they are carried out.");
             sb.AppendLine();
@@ -385,6 +385,9 @@ namespace BannerlordAgents.WarRoom
             return null;
         }
 
+        /// <summary>How the words begin that stand in for an answer when the call failed.</summary>
+        internal const string CouldNot = "(I could not answer that";
+
         /// <summary>The answer for the bridge, orders\chat-N.json, swapped in whole; pending_chat is the war room's, never the model's.</summary>
         internal static void WriteAnswer(string channelDir, int n, JsonObject answer, int pending)
         {
@@ -394,6 +397,8 @@ namespace BannerlordAgents.WarRoom
             // war room 0.27.0: "watch", the watches it sets, changes or ends (the game reads them as an agent's)
             foreach (string k in new[] { "say", "propose", "carry_out", "orders", "drop", "detail", "tools", "diplomacy", "letters", "watch" })
                 if (answer[k] != null) file[k] = answer[k].DeepClone();
+            // no answer at all, only the word that the call failed: what the message was to tell of a load still waits (the module's LoadTold)
+            if (Str(answer["say"])?.StartsWith(CouldNot, StringComparison.Ordinal) == true) file["failed"] = true;
             string final = Path.Combine(dir, "chat-" + n + ".json"), temp = final + ".part";
             File.WriteAllText(temp, file.ToJsonString(new JsonSerializerOptions { WriteIndented = true }), new UTF8Encoding(false));
             File.Move(temp, final, true);

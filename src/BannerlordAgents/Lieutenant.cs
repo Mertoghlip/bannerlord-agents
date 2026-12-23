@@ -110,6 +110,20 @@ namespace BannerlordAgents
 
         public static void Reset()
         {
+            _loads++;
+            // what the game that is left still owed: the answer awaited, and what was agreed to and waited for the clock. Kept until told, through a second load too; when the game that is
+            // left was another campaign's, none of it is told here
+            if (Bridge.CampaignId != _campaign) { LeftAwaited.Clear(); LeftWaiting.Clear(); }
+            else
+            {
+                if (!Idle) LeftAwaited.Add(_lastWritten);
+                lock (WaitLock) foreach (KeyValuePair<int, int[]> w in Waiting) LeftWaiting[w.Key] = w.Value;
+            }
+            _campaign = Bridge.CampaignId;
+            _loadToldIn = -1;
+            WordsOpen.Clear();
+            _highest = Math.Max(_highest, _lastWritten);
+            _firstHere = -1;
             ForgetWaiting();
             _lostAtLoad = _lostAnswersAtLoad = 0;
             _lostSave = null;
@@ -133,6 +147,111 @@ namespace BannerlordAgents
         /// and its proposal still waiting, if one was.
         /// </summary>
         public static void Restore(History history)
+        {
+            try { RestoreTalk(history); }
+            finally { TellUnanswered(history?.Save); }
+        }
+
+        // ---------- an answer, and the game it was written for (Dec 23) ----------
+
+        /// <summary>
+        /// Loads so far, and the first message sent in this one. An answer belongs to the game its words were said in. Until Dec 23 a save loaded while the lieutenant was still answering
+        /// had the answer's orders carried out in it, and orders already agreed to and waiting for the clock came along too.
+        /// </summary>
+        private static volatile int _loads;
+        private static int _firstHere = -1;
+        /// <summary>The highest number sent before this load: a number is never used twice, even when the load came before chats.log was written.</summary>
+        private static int _highest = -1;
+        /// <summary>
+        /// What the lieutenant must hear with my next words about the game that was left at a load: the messages it was still answering, and the orders, acts and letters of its answers
+        /// that waited for the clock (answer: how many of each), which its conversation takes for given.
+        /// </summary>
+        private static readonly SortedSet<int> LeftAwaited = new SortedSet<int>();
+        private static readonly SortedDictionary<int, int[]> LeftWaiting = new SortedDictionary<int, int[]>();
+        /// <summary>The campaign of the game being played, so that a load knows whose game is left.</summary>
+        private static string _campaign;
+        /// <summary>
+        /// The first message of this load that carried what must be told of it (-1: none). It goes with every message until an answer to one that carried it is taken: the war room reads
+        /// only the newest message, so two sent before an answer would lose it with the first.
+        /// </summary>
+        private static int _loadToldIn = -1;
+        /// <summary>The words this save holds with no answer to them, and the save's name.</summary>
+        private static readonly List<JObject> WordsOpen = new List<JObject>();
+        private static string _wordsOpenSave;
+
+        /// <summary>A message goes out in this game (its answer is then this game's).</summary>
+        internal static void Sent(int n)
+        {
+            if (_firstHere < 0) _firstHere = n;
+            _lastWritten = Math.Max(_lastWritten, n);
+        }
+
+        /// <summary>Is message n one of this game's? One sent before the load is not, nor one from a game session before.</summary>
+        private static bool SentHere(int n) => _firstHere >= 0 && n >= _firstHere;
+
+        private static int NextNumber(RealmAgent ag) => Math.Max(Math.Max(1, ag.Channel.LastChatNumber() + 1), _highest + 1);
+
+        /// <summary>An answer to words said before this load: nothing in it is taken. The lieutenant reads so in receipts.log.</summary>
+        private static void LeaveBehind(JObject a, int n, string realmId)
+        {
+            int orders = (a["orders"] as JArray)?.Count ?? 0;
+            bool carry = (bool?)a["carry_out"] == true;
+            string line = "file chat-" + n + ".json: NOT TAKEN. It answers message #" + n + ", from before this game was loaded, so nothing in it was carried out" + (carry && orders > 0 ? " (" + orders + " order" + (orders == 1 ? "" : "s") + ")" : "") + ".";
+            Background.Post("an answer from before the load", () => AgentChannel.Event(realmId, line));
+            Diag.Count("lieutenant:answers from before a load");
+            Diag.Event("lieutenant", "answer from before the load", new { chat = n, first_here = _firstHere, carry_out = carry, orders });
+        }
+
+        /// <summary>
+        /// At a load: the words this save holds with no answer. I am told in the window (they stand there with nothing under them), the lieutenant with my next words, together with what
+        /// the game that was left still owed (LoadNotes).
+        /// </summary>
+        private static void TellUnanswered(string save)
+        {
+            WordsOpen.Clear();
+            WordsOpen.AddRange(LieutenantRules.Unanswered(Thread));
+            _wordsOpenSave = save;
+            string window = LieutenantRules.UnansweredForRuler(WordsOpen);
+            if (window != null) LieutenantWindow.Add(window, Refused, true);
+            if (LoadNotes().Count > 0) Diag.Event("lieutenant", "left behind at the load", new { save, words = WordsOpen.Count, awaited = LeftAwaited.ToList(), waiting = LeftWaiting.Values.Sum(w => w.Sum()) });
+        }
+
+        /// <summary>What the lieutenant is told of the load with my next words.</summary>
+        internal static List<string> LoadNotes()
+        {
+            // the words the save itself holds say it already for their own message
+            List<int> awaited = LeftAwaited.Where(n => !WordsOpen.Any(w => (int)w["n"] == n)).ToList();
+            return new[] { LieutenantRules.UnansweredForLieutenant(WordsOpen, _wordsOpenSave), LieutenantRules.LeftAnswering(awaited), LieutenantRules.LeftWaiting(LeftWaiting) }.Where(x => x != null).ToList();
+        }
+
+        /// <summary>What message n tells the lieutenant of what I did since its last answer, the load first: that again with every message until it is answered (LoadTold).</summary>
+        internal static List<string> NotesFor(int n)
+        {
+            List<string> load = LoadNotes(), all = load.Concat(Notes).ToList();
+            Notes.Clear();
+            if (_loadToldIn < 0 && (load.Count > 0 || _lostAtLoad > 0)) _loadToldIn = n;
+            return all;
+        }
+
+        /// <summary>The answer to message n is taken: what was to be told of the load is told, when that message carried it.</summary>
+        internal static void LoadTold(int n)
+        {
+            if (_loadToldIn < 0 || n < _loadToldIn) return;
+            _loadToldIn = -1;
+            WordsOpen.Clear();
+            LeftWaiting.Clear();
+            LeftAwaited.Clear();
+            _lostAtLoad = 0;
+        }
+
+        /// <summary>
+        /// A line made on the helper's thread from an hour of some load (watch news, what became of an order), shown on the next frame, unless another save has been loaded since: it is
+        /// news of the game that was left. load: the load its hour was copied in (null: not known, shown).
+        /// </summary>
+        internal static void ShowIfSameGame(string load, Action show)
+            => Background.ToUi.Enqueue(() => { if (load == null || load == Bridge.LoadId) show(); else Diag.Count("lieutenant:lines from before a load"); });
+
+        private static void RestoreTalk(History history)
         {
             Thread.Clear();
             _chatFile = Path.Combine(Paths.Data(Bridge.CampaignId), "lieutenant", "chat.jsonl");
@@ -337,7 +456,7 @@ namespace BannerlordAgents
                 LieutenantWindow.Add("(No lieutenant serves your realm in this game.)", Aside, true);
                 return;
             }
-            if (_next < 0) _next = Math.Max(1, ag.Channel.LastChatNumber() + 1);
+            if (_next < 0) _next = NextNumber(ag);
             int n = _next++;
             if (Unanswered.Count == 0) _unansweredFrom = Thread.Count;
             Unanswered.Add(text);
@@ -368,7 +487,7 @@ namespace BannerlordAgents
             List<string> news = WatchNews.Select(w => w.Text).ToList();
             var chat = new
             {
-                Number = n, Said = text, Earlier = Unanswered.Take(Math.Max(0, Unanswered.Count - (fromWatch ? 0 : 1))).ToList(), Notes = Notes.ToList(), Letters = Mail.ToList(), Hours = hours, Date = Text.When(hours),
+                Number = n, Said = text, Earlier = Unanswered.Take(Math.Max(0, Unanswered.Count - (fromWatch ? 0 : 1))).ToList(), Notes = NotesFor(n), Letters = Mail.ToList(), Hours = hours, Date = Text.When(hours),
                 Campaign = Bridge.CampaignId, Realm = realm.StringId, RealmName = Names.Faction(realm), LoadId = Bridge.LoadId, Ruler = Names.Hero(Hero.MainHero),
                 // the in-game hour of the save this load came from (0.18.2): a continuous lieutenant begins a new conversation when an earlier save is loaded
                 LoadedAt = double.IsNaN(Bridge.LoadedAt) ? (double?)null : Bridge.LoadedAt,
@@ -379,16 +498,14 @@ namespace BannerlordAgents
                 Run = RunTags.Id, Arm = RunTags.Arm, OrdersWaiting = WaitingOrders, AnswersWaiting = WaitingAnswers,
                 // Dec 23: the last answer of the lieutenant's taken before these words (-1: none in this load); the war room tells it what an answer taken since gave
                 AnswerTaken = _lastAnswered,
-                // the orders the loaded save did not hold (0.19.2), told once
+                // the orders the loaded save did not hold (0.19.2), until an answer to a message that said so is taken (LoadTold)
                 NotInSave = _lostAtLoad > 0 ? new { Save = _lostSave, Orders = _lostAtLoad, Answers = _lostAnswersAtLoad } : null,
                 // 0.31.0: who wrote it (words: the ruler; watch: its watches alone, the ruler said nothing) and its watches' news not yet answered
                 Kind = fromWatch ? "watch" : "words", WatchNews = news
             };
-            _lostAtLoad = 0;
-            Notes.Clear();
             Mail.Clear();
             Thinking = true;
-            _lastWritten = Math.Max(_lastWritten, n);
+            Sent(n);
             LieutenantWindow.Refresh();
             Channel ch = ag.Channel;
             // no hour copied since this load (the clock has not run since the save was loaded): copy one now and write the realm's report
@@ -433,7 +550,7 @@ namespace BannerlordAgents
             if (found == null || found.Count == 0) return;
             Diag.Count("lieutenant:watch news", found.Count);
             if (AlertedForTest != null) { AlertedForTest(found); return; }
-            Background.ToUi.Enqueue(() => OnAlert(found));
+            ShowIfSameGame(Agent?.Latest?.LoadId, () => OnAlert(found));
         }
 
         private static void OnAlert(List<KeyValuePair<string, string>> found)
@@ -476,7 +593,7 @@ namespace BannerlordAgents
             RealmAgent ag = Agent;
             Kingdom realm = ag != null ? Bridge.SeatOf(ag.Realm) : null;
             if (ag == null || realm == null) return;
-            if (_next < 0) _next = Math.Max(1, ag.Channel.LastChatNumber() + 1);
+            if (_next < 0) _next = NextNumber(ag);
             int n = _next++;
             WatchMessages[n] = fix;
             Send(ag, realm, n, "", true);
@@ -489,7 +606,7 @@ namespace BannerlordAgents
         {
             string text = (carried.Count > 0 ? "Your watches at the save carry on: " + string.Join(", ", carried) + "." : "")
                           + (not.Count > 0 ? (carried.Count > 0 ? " " : "") + "Not carried on: " + string.Join("; ", not) + "." : "");
-            Background.ToUi.Enqueue(() =>
+            ShowIfSameGame(Agent?.Latest?.LoadId, () =>
             {
                 if (!Active || Campaign.Current == null) return;
                 LieutenantWindow.Add("(" + ForRuler(text) + ")", Aside, false);
@@ -508,8 +625,10 @@ namespace BannerlordAgents
             RealmAgent ag = Agent;
             if (ag == null || watch == null || watch.Count == 0) return;
             string realm = ag.Realm;
+            int load = _loads;
             Background.PostFirst("the lieutenant's watches", () =>
             {
+                if (load != _loads) return;   // a save was loaded since
                 var taken = new List<Watches.Taken>();
                 foreach (JToken t in watch)
                 {
@@ -523,7 +642,7 @@ namespace BannerlordAgents
                     taken.Add(r);
                 }
                 Diag.Event("lieutenant", "watches", new { chat, taken = taken.Select(r => r.Name + ": " + r.Status).ToList(), now = ag.Watches.Count });
-                Background.ToUi.Enqueue(() => OnWatchesTaken(taken, chat, afterFix));
+                Background.ToUi.Enqueue(() => { if (load == _loads) OnWatchesTaken(taken, chat, afterFix); });
             });
         }
 
@@ -568,7 +687,7 @@ namespace BannerlordAgents
             Keep("approved", p.List, p.Chat);
             Recorder.OnLieutenantAnswered(p.Chat, true, p.List);
             Notes.Add("The ruler approved your proposal of message #" + p.Chat + " with the button, and its orders were given.");
-            if (ag != null) { string realm = ag.Realm; NoteCarried(p.Chat, p.Orders?.Count ?? 0); Background.ToMain.Enqueue(() => Carry(p, p.Chat, realm)); }
+            if (ag != null) { NoteCarried(p.Chat, Objects(p.Orders), Objects(p.Diplomacy), Objects(p.Letters)); Carry(p, p.Chat, ag.Realm); }
             LieutenantWindow.Refresh();
             Diag.Event("lieutenant", "approved", new { chat = p.Chat, orders = p.Orders?.Count, tools = p.Tools?.Count, diplomacy = p.Diplomacy?.Count, letters = p.Letters?.Count });
         }
@@ -617,6 +736,7 @@ namespace BannerlordAgents
         private static void OnAnswer(JObject a, string realmId)
         {
             int n = (int?)a["chat"] ?? -1;
+            if (!SentHere(n)) { LeaveBehind(a, n, realmId); return; }
             string say = (string)a["say"], detail = (string)a["detail"];
             JArray orders = a["orders"] as JArray, propose = a["propose"] as JArray;
             // 0.31.0: an answer to its watches' news alone, which the ruler did not write: whatever it would give waits for his yes, as a proposal
@@ -636,6 +756,7 @@ namespace BannerlordAgents
             _unansweredFrom = -1;
             // 0.31.0: still thinking while a newer message waits for its answer (a watch's news can go in while the ruler's words are answered, and the other way round)
             _lastAnswered = Math.Max(_lastAnswered, n);
+            if ((bool?)a["failed"] != true) LoadTold(n);   // a call that failed read nothing
             Thinking = !Idle;
             if (!string.IsNullOrWhiteSpace(say))
             {
@@ -657,8 +778,8 @@ namespace BannerlordAgents
             if (gate == "carry" || gate == "carry+propose")
             {
                 Proposal agreed = Make(n, say, orders ?? new JArray(), now, tools, diplomacy, letters);
-                NoteCarried(n, agreed.Orders?.Count ?? 0);
-                Background.ToMain.Enqueue(() => Carry(agreed, n, realmId));
+                NoteCarried(n, Objects(agreed.Orders), Objects(agreed.Diplomacy), Objects(agreed.Letters));
+                Carry(agreed, n, realmId);
                 Keep("carried", agreed.List, n);
                 Recorder.OnLieutenantAgreed(n, agreed.List);
                 _pending = null;
@@ -699,7 +820,7 @@ namespace BannerlordAgents
                 lines.Add("- " + ((bool?)t["keep"] == true ? "Keep" : "Use once") + " a tool of your own: " + d.Describe().TrimStart('-', ' ')
                           + (d.Valid ? " The checker: it passes." : " The checker: " + d.Problems.Count + " problem" + (d.Problems.Count == 1 ? "" : "s") + ", so it would be refused (" + string.Join("; ", d.Problems.Take(3)) + ")."));
             }
-            foreach (JObject o in (diplomacy ?? new JArray()).OfType<JObject>()) lines.Add("- Diplomacy: " + DiploAct.From(o, -1, "chat-" + chat + ".json", 0) + (Str(o["why"]) != null ? " (" + Str(o["why"]) + ")" : "") + ".");
+            foreach (JObject o in (diplomacy ?? new JArray()).OfType<JObject>()) lines.Add("- Diplomacy: " + ActFrom(o, "chat-" + chat + ".json", 0, out _) + (Str(o["why"]) != null ? " (" + Str(o["why"]) + ")" : "") + ".");
             foreach (JObject o in (letters ?? new JArray()).OfType<JObject>())
             {
                 string text = Str(o["text"]) ?? "";
@@ -774,38 +895,49 @@ namespace BannerlordAgents
         // few ticks forgot them all: Nov 13, chat-119's 85 orders were read at 12:08:13, the clock ran for about a second (gold, wage caps, Górli's army broken up) and
         // stopped, the lieutenant was told nothing waited, the ruler saved at 12:14:45, and the other 78 started at 12:16:29, after the save, which held none of them.
         private static readonly object WaitLock = new object();
-        private static readonly Dictionary<int, int> Waiting = new Dictionary<int, int>();
+        // by kind since Dec 23: orders, diplomatic acts, letters, each counted until the clock has run and it is done
+        private static readonly Dictionary<int, int[]> Waiting = new Dictionary<int, int[]>();
+        internal const int AnOrder = 0, AnAct = 1, ALetter = 2;
+
+        /// <summary>The parts of a list that can be read at all (each is an object).</summary>
+        private static int Objects(JArray list) => (list ?? new JArray()).OfType<JObject>().Count();
 
         internal static void ForgetWaiting()
         {
             lock (WaitLock) Waiting.Clear();
         }
 
-        /// <summary>Orders of answer chat agreed to (UI thread): they wait until each is given.</summary>
-        internal static void NoteCarried(int chat, int orders)
+        /// <summary>Orders, acts and letters of answer chat agreed to (UI thread): they wait until each is given.</summary>
+        internal static void NoteCarried(int chat, int orders, int acts = 0, int letters = 0)
         {
-            if (orders <= 0) return;
+            if (orders + acts + letters <= 0) return;
             lock (WaitLock)
             {
-                Waiting.TryGetValue(chat, out int n);
-                Waiting[chat] = n + orders;
+                if (!Waiting.TryGetValue(chat, out int[] n)) Waiting[chat] = n = new int[3];
+                n[AnOrder] += orders;
+                n[AnAct] += acts;
+                n[ALetter] += letters;
             }
         }
 
-        /// <summary>n orders of answer chat given or refused (game's thread or the helper's): no longer waiting.</summary>
-        internal static void Started(int chat, int n = 1)
+        /// <summary>n orders of answer chat (or its acts or letters: kind) given or refused (game's thread or the helper's): no longer waiting.</summary>
+        internal static void Started(int chat, int n = 1, int kind = AnOrder)
         {
             if (n <= 0) return;
             lock (WaitLock)
             {
-                if (!Waiting.TryGetValue(chat, out int left)) return;
-                if (left - n > 0) Waiting[chat] = left - n;
-                else Waiting.Remove(chat);
+                if (!Waiting.TryGetValue(chat, out int[] left)) return;
+                left[kind] = Math.Max(0, left[kind] - n);
+                if (left.Sum() == 0) Waiting.Remove(chat);
             }
         }
 
-        internal static int WaitingOrders { get { lock (WaitLock) return Waiting.Values.Sum(); } }
+        /// <summary>All that waits for the clock, its diplomatic acts and letters counted.</summary>
+        internal static int WaitingOrders { get { lock (WaitLock) return Waiting.Values.Sum(w => w.Sum()); } }
         internal static int WaitingAnswers { get { lock (WaitLock) return Waiting.Count; } }
+
+        /// <summary>The answers with orders waiting when each save was made, by its name (this game session's saves).</summary>
+        private static readonly Dictionary<string, List<int>> WaitedAtSave = new Dictionary<string, List<int>>(StringComparer.Ordinal);
 
         // what a save left out (0.19.2): the orders still waiting when the save loaded was made, told once to the lieutenant with the ruler's next words
         private static int _lostAtLoad, _lostAnswersAtLoad;
@@ -818,10 +950,16 @@ namespace BannerlordAgents
         internal static void SavedWhileWaiting(string save, int orders, int answers)
         {
             if (orders <= 0) return;
-            string text = "(" + orders + " of your lieutenant's orders " + (orders == 1 ? "has" : "have") + " not started yet: the game gives orders a few at a time, and only while its clock runs. "
-                          + "The save " + save + " does not hold " + (orders == 1 ? "it" : "them") + ". Let the clock run until your lieutenant's orders are carried out, then save again.)";
+            string what;
+            lock (WaitLock)
+            {
+                WaitedAtSave[save ?? ""] = Waiting.Keys.ToList();
+                what = LieutenantRules.HowMany(Waiting.Values);
+            }
+            string text = "(" + what + " of your lieutenant's still wait" + (orders == 1 ? "s" : "") + " for the clock: the game carries these out a few at a time, and only while it runs. "
+                          + "The save " + save + " does not hold " + (orders == 1 ? "it" : "them") + ". Let the clock run until " + (orders == 1 ? "it is" : "they are") + " carried out, then save again.)";
             LieutenantWindow.Add(text, Refused, true);
-            Diag.Alarm("save_lieutenant_waiting", "The save " + save + " was made while " + orders + " of the lieutenant's orders (from " + answers + " answer" + (answers == 1 ? "" : "s")
+            Diag.Alarm("save_lieutenant_waiting", "The save " + save + " was made while " + orders + " of the lieutenant's orders, diplomatic acts and letters counted (from " + answers + " answer" + (answers == 1 ? "" : "s")
                                                   + ") had not started, so it does not hold them: a load of it finds them gone. The player was told to let the clock run and save again.");
         }
 
@@ -835,9 +973,23 @@ namespace BannerlordAgents
             _lostAtLoad = orders;
             _lostAnswersAtLoad = Math.Max(1, answers);
             _lostSave = save;
-            LieutenantWindow.Add("(When the save " + save + " was made, " + orders + " of your lieutenant's orders had not started yet, so they are not in force now. "
+            // those the game that was left still had waiting are the same orders: told here, not a second time (LoadNotes)
+            if (WaitedAtSave.TryGetValue(save ?? "", out List<int> same)) foreach (int answer in same) LeftWaiting.Remove(answer);
+            LieutenantWindow.Add("(When the save " + save + " was made, " + orders + " of your lieutenant's orders (diplomatic acts and letters counted) had not started yet, so they are not in force now. "
                                  + "Your lieutenant is told with your next words; ask it to give them again if you still want them.)", Refused, true);
             Diag.Event("lieutenant", "orders not in the save", new { save, orders, answers });
+        }
+
+        /// <summary>A diplomatic act as written; one that cannot be read comes back bare, with why.</summary>
+        private static DiploAct ActFrom(JObject o, string file, int index, out string why)
+        {
+            why = null;
+            try { return DiploAct.From(o, -1, file, index); }
+            catch (Exception e) when (e is ArgumentException || e is FormatException || e is InvalidCastException || e is OverflowException)
+            {
+                why = "it could not be read (" + e.Message.TrimEnd('.') + ")";
+                return new DiploAct { File = file, Index = index, Poke = -1, Raw = o, Act = Str(o["act"]) ?? Str(o["do"]) ?? "?" };
+            }
         }
 
         /// <summary>For the smoke test: takes an order in place of the game.</summary>
@@ -846,7 +998,11 @@ namespace BannerlordAgents
         internal static void Carry(Proposal p, int chat, string realmId)
         {
             string file = "chat-" + chat + ".json";
-            void Say(string text, uint colour) => Background.ToUi.Enqueue(() => { if (ShowLog) LieutenantWindow.Add(text, colour, true); Keep(colour == Refused ? "refused" : "heard", text.Trim('(', ')'), chat); });
+            // At once, even while the clock stands still (Dec 23): its tools are the helper's, as every agent's are, and each order and act then waits for the clock by name, so that a
+            // load leaves each with its game and says so in receipts.log (Background.GameQueue). Until then the whole answer waited as one. Its letters wait too: one sent while the clock
+            // stood still would be gone after a load, and the last word on it would be that it was sent.
+            int load = _loads;   // its lines in the window are this game's
+            void Say(string text, uint colour) => Background.ToUi.Enqueue(() => { if (load != _loads) return; if (ShowLog) LieutenantWindow.Add(text, colour, true); Keep(colour == Refused ? "refused" : "heard", text.Trim('(', ')'), chat); });
             void Give(AgentChannel.AgentOrder order)
             {
                 if (GivenForTest != null) { GivenForTest(order); return; }
@@ -863,24 +1019,34 @@ namespace BannerlordAgents
             // its orders ahead of chat-76 and 77, whose orders waited for their tools, so the NOLDOR template 78 took off four lords came back on.
             int i = 0;
             var orders = new List<AgentChannel.AgentOrder>();
+            var unread = new List<KeyValuePair<AgentChannel.AgentOrder, string>>();
             foreach (JObject o in (p.Orders ?? new JArray()).OfType<JObject>())
             {
-                AgentChannel.AgentOrder order = AgentChannel.OrderFrom(o, null, -1, file);
+                // one that cannot be read ("why" written as a list, say) is refused by itself: thrown here, it would leave the rest of the answer half taken
+                AgentChannel.AgentOrder order;
+                string why = null;
+                try { order = AgentChannel.OrderFrom(o, null, -1, file); }
+                catch (Exception e) when (e is ArgumentException || e is FormatException || e is InvalidCastException || e is OverflowException)
+                {
+                    order = new AgentChannel.AgentOrder { File = file, Poke = -1, Received = DateTime.Now, Lord = Str(o["lord"]), Do = Str(o["do"]), Raw = o };
+                    why = "it could not be read (" + e.Message.TrimEnd('.') + ")";
+                }
                 order.Index = ++i;
                 order.Realm = realmId;
-                orders.Add(order);
+                if (why == null) orders.Add(order);
+                else unread.Add(new KeyValuePair<AgentChannel.AgentOrder, string>(order, why));
             }
             foreach (AgentChannel.AgentOrder order in orders) order.Siblings = orders;   // Dec 7: a join beside the gather that forms its army
             Diag.Count("lieutenant:orders carried out", i);
             int d = 0;
-            var acts = new List<DiploAct>();
+            var acts = new List<KeyValuePair<DiploAct, string>>();
             foreach (JObject o in (p.Diplomacy ?? new JArray()).OfType<JObject>())
             {
-                DiploAct act = DiploAct.From(o, -1, file, ++d);
+                DiploAct act = ActFrom(o, file, ++d, out string why);
                 act.Realm = realmId;
-                acts.Add(act);
+                acts.Add(new KeyValuePair<DiploAct, string>(act, why));
             }
-            // tools and letters are the helper's: the realm's library and the allied channel live there. First in the helper's queue, one answer after another, so the
+            // tools and letters are the helper's: the realm's library and the allied channel live there. Its tools first in the helper's queue, one answer after another, so the
             // order they came in holds and no backlog of reports holds them up
             JArray tools = p.Tools, letters = p.Letters;
             Background.PostFirst("lieutenant's answer", () =>
@@ -903,18 +1069,47 @@ namespace BannerlordAgents
                     else if (r.Status == "refused") refused[r.Name] = r.Reason;
                 }
                 // then its diplomatic acts and the orders that waited for its tools (0.13.13), to the game's thread
-                foreach (DiploAct act in acts)
-                    Background.ToMain.Enqueue(() => Diplomacy.FromAgent(act, (status, reason) => Say((status == "refused" ? "(Refused: " : "(") + act + ": " + reason + ")", status == "refused" ? Refused : Aside)));
+                foreach (KeyValuePair<DiploAct, string> x in acts)
+                {
+                    DiploAct act = x.Key;
+                    if (x.Value != null)
+                    {
+                        AgentChannel.DiploReceipt(act, "refused", x.Value, Diag.Hours);
+                        Say("(Refused: a diplomatic act: " + x.Value + ")", Refused);
+                        Started(chat, 1, AnAct);
+                        continue;
+                    }
+                    Background.ToMain.Enqueue(() =>
+                    {
+                        try { Diplomacy.FromAgent(act, (status, reason) => Say((status == "refused" ? "(Refused: " : "(") + act + ": " + reason + ")", status == "refused" ? Refused : Aside)); }
+                        finally { Started(chat, 1, AnAct); }
+                    }, act);
+                }
+                foreach (KeyValuePair<AgentChannel.AgentOrder, string> x in unread)
+                {
+                    AgentChannel.Receipt(x.Key, "refused", x.Value, Diag.Hours);
+                    Say("(An order was not given: " + x.Value + ")", Refused);
+                    Started(chat);
+                }
                 // each order no longer waits once given, or refused with its tool (0.19.2)
-                int given = GiveAfterTools(orders, written, refused, ag?.Channel, o => Background.ToMain.Enqueue(() => { try { Give(o); } finally { Started(chat); } }), s => Say(s, Refused));
+                int given = GiveAfterTools(orders, written, refused, ag?.Channel, o => Background.ToMain.Enqueue(() => { try { Give(o); } finally { Started(chat); } }, o), s => Say(s, Refused));
                 Started(chat, orders.Count - given);
                 int l = 0;
                 foreach (JToken letter in letters ?? new JArray())
                 {
-                    l++;
-                    string reason = Allies.Send(ag?.Latest, realmId, letter as JObject, "lieutenant", -1, out string status);
-                    ag?.Channel.LetterReceipt(-1, file, l, (string)(letter as JObject)?["to"], status, reason, Diag.Hours);
-                    Say("(" + (status == "sent" ? "Sent: " : "Not sent: ") + reason + ")", status == "sent" ? Aside : Refused);
+                    int index = ++l;
+                    // it waits for the clock on the game's thread, and is written on the helper's
+                    Background.ToMain.Enqueue(() => Background.PostFirst("lieutenant's letter", () =>
+                    {
+                        try
+                        {
+                            RealmAgent from = Agents.Of(realmId);
+                            string reason = Allies.Send(from?.Latest, realmId, letter as JObject, "lieutenant", -1, out string status);
+                            from?.Channel.LetterReceipt(-1, file, index, Str((letter as JObject)?["to"]), status, reason, Diag.Hours);
+                            Say("(" + (status == "sent" ? "Sent: " : "Not sent: ") + reason + ")", status == "sent" ? Aside : Refused);
+                        }
+                        finally { if (letter is JObject) Started(chat, 1, ALetter); }
+                    }));
                 }
             });
         }
@@ -965,7 +1160,7 @@ namespace BannerlordAgents
             foreach (string t in said)
             {
                 string text = Name + ": " + t, heard = t;
-                Background.ToUi.Enqueue(() => { if (ShowLog) LieutenantWindow.Add(text, Aside, true); Keep("heard", heard); });
+                ShowIfSameGame(Agent?.Latest?.LoadId, () => { if (ShowLog) LieutenantWindow.Add(text, Aside, true); Keep("heard", heard); });
             }
             // 0.31.0: the order news of a lord one of its watches follows goes to the ruler and the lieutenant, as a watch's condition does
             RealmAgent ag = Agent;
@@ -1009,6 +1204,61 @@ namespace BannerlordAgents
             if (give) return proposed > 0 ? "carry+propose" : "carry";
             if (proposed > 0) return "propose";
             return drop ? "drop" : "none";
+        }
+
+        /// <summary>The ruler's words among a conversation's lines that no answer has come to: those numbered after the last one answered (an answer answers all before it too).</summary>
+        public static List<JObject> Unanswered(IEnumerable<JObject> lines)
+        {
+            List<JObject> all = lines.Where(l => l["n"] != null).ToList();
+            int answered = all.Where(l => (string)l["k"] == "lt").Select(l => (int)l["n"]).DefaultIfEmpty(int.MinValue).Max();
+            return all.Where(l => (string)l["k"] == "you" && (int)l["n"] > answered).ToList();
+        }
+
+        private static string Quoted(JObject words)
+        {
+            string t = ((string)words["t"] ?? "").Replace('\n', ' ').Trim();
+            return "\"" + (t.Length > 80 ? t.Substring(0, 80).TrimEnd() + "..." : t) + "\"";
+        }
+
+        /// <summary>For the ruler, in the window: the save was made before his last words were answered (null: they were).</summary>
+        public static string UnansweredForRuler(List<JObject> words) => words.Count == 0 ? null
+            : "(This save was made before your lieutenant had answered " + string.Join(" and ", words.Select(Quoted)) + ". Any answer it gave after that does not count here, and nothing in it is in force. Say it again if you still want it.)";
+
+        /// <summary>For the lieutenant, with the ruler's next words: what it was still answering at a load (null: nothing).</summary>
+        public static string LeftAnswering(ICollection<int> awaited) => awaited.Count == 0 ? null
+            : "Your ruler loaded a save while you were still answering message" + (awaited.Count == 1 ? "" : "s") + " " + string.Join(" and ", awaited.Select(n => "#" + n)) + ". "
+              + (awaited.Count == 1 ? "That answer belongs to the game he left: nothing in it is" : "Those answers belong to the games he left: nothing in them is") + " in force here, no order, tool, letter or watch.";
+
+        /// <summary>How many orders, diplomatic acts and letters, in words: "2 orders, 1 diplomatic act and 1 letter" (each entry: the three counts).</summary>
+        public static string HowMany(IEnumerable<int[]> waiting)
+        {
+            List<int[]> all = waiting.ToList();
+            string[] one = { "order", "diplomatic act", "letter" };
+            List<string> parts = Enumerable.Range(0, one.Length).Select(k => new { k, n = all.Sum(w => w[k]) }).Where(x => x.n > 0).Select(x => x.n + " " + one[x.k] + (x.n == 1 ? "" : "s")).ToList();
+            return parts.Count <= 1 ? string.Concat(parts) : string.Join(", ", parts.Take(parts.Count - 1)) + " and " + parts[parts.Count - 1];
+        }
+
+        /// <summary>
+        /// For the lieutenant: what of its answers waited for the clock when a save was loaded (answer: orders, acts, letters; null: none). Its answer was read and its conversation may
+        /// well hold it, so without this it would go on waiting for them to start, or take a letter for sent.
+        /// </summary>
+        public static string LeftWaiting(IDictionary<int, int[]> waiting)
+        {
+            int all = waiting.Values.Sum(w => w.Sum());
+            if (all <= 0) return null;
+            bool one = all == 1;
+            return HowMany(waiting.Values) + " of your answer" + (waiting.Count == 1 ? "" : "s") + " to message" + (waiting.Count == 1 ? "" : "s") + " " + string.Join(" and ", waiting.Keys.Select(n => "#" + n))
+                   + " still waited for the clock when your ruler loaded a save. " + (one ? "It belongs" : "They belong") + " to the game he left and will not be carried out here, whatever this conversation says of "
+                   + (one ? "it" : "them") + ". The report has the orders in force; he may have loaded to undo " + (one ? "it" : "them") + ", so give " + (one ? "it" : "them") + " again only if he asks.";
+        }
+
+        /// <summary>For the lieutenant, with the ruler's next words: the words this save holds that it had not answered yet when it was made (null: none).</summary>
+        public static string UnansweredForLieutenant(List<JObject> words, string save)
+        {
+            if (words.Count > 0)
+                return "Your ruler loaded a save" + (string.IsNullOrEmpty(save) ? "" : " (" + save + ")") + " made before you had answered " + string.Join(" and ", words.Select(w => "message #" + (int)w["n"] + ", " + Quoted(w)))
+                       + ". Whatever you answered to that after the save, it is not in force in this game: no order, diplomatic act, letter or watch. A tool it kept is still in your library.";
+            return null;
         }
 
         /// <summary>

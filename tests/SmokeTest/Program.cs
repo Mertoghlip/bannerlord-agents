@@ -2010,6 +2010,7 @@ namespace SmokeTest
             Check(LieutenantRules.Gate(true, 2, 0, false) == "carry" && LieutenantRules.Gate(true, 2, 3, false) == "carry+propose" && LieutenantRules.Gate(false, 0, 3, false) == "propose"
                   && LieutenantRules.Gate(true, 0, 3, false) == "propose" && LieutenantRules.Gate(false, 0, 0, true) == "drop" && LieutenantRules.Gate(false, 0, 0, false) == "none",
                   "the lieutenant gives the orders the player's words agreed to, and what he wanted changed waits beside them as the new proposal");
+            LieutenantLoadTests(channel);
             CatchUpLieutenantTests(Seated, channel);
             Settings.AgentFolders.Clear();
             Settings.AgentDir = agentDir;

@@ -31,6 +31,16 @@ namespace BannerlordAgents.WarRoom
         private LastAnswer _last;
 
         /// <summary>
+        /// What the messages answered in this load of the game told of the load: the game's notes, and the orders the save did not hold (OfTheLoad). The game sends these with every
+        /// message until it has taken an answer to one that carried them, so a message sent before that carries them again.
+        /// </summary>
+        private readonly HashSet<string> _told = new HashSet<string>(StringComparer.Ordinal);
+        private string _toldLoad;
+
+        private static IEnumerable<string> OfTheLoad(JsonObject chat)
+            => ((chat["notes"] as JsonArray)?.Select(Str).Where(x => x != null) ?? Enumerable.Empty<string>()).Concat(chat["not_in_save"] is JsonObject lost ? new[] { lost.ToJsonString() } : new string[0]);
+
+        /// <summary>
         /// How long after an answer the next message waits, at most, for the game to say what became of its orders. The game leaves an answer file alone for 0.3 s and writes its
         /// receipts once a second; with its clock standing still none come, and the message says the orders have not started.
         /// </summary>
@@ -40,6 +50,9 @@ namespace BannerlordAgents.WarRoom
         private void KeepLast(JsonObject chat, JsonObject answer)
         {
             if (answer == null) { _last = null; return; }
+            if (_toldLoad != Str(chat["load_id"])) _told.Clear();
+            _toldLoad = Str(chat["load_id"]);
+            _told.UnionWith(OfTheLoad(chat));
             var words = (chat["earlier"] as JsonArray)?.Select(Str).Where(w => !string.IsNullOrWhiteSpace(w)).ToList() ?? new List<string>();
             if (!string.IsNullOrWhiteSpace(Str(chat["said"]))) words.Add(Str(chat["said"]));
             var receipts = new FileInfo(Path.Combine(_c.ChannelDir, "receipts.log"));
@@ -82,6 +95,10 @@ namespace BannerlordAgents.WarRoom
         {
             LastAnswer a = _last;
             if (!Missed(chat, written, a)) return;
+            // what an answered message has told already is not told again: "give again what he still wants", read a second time, asks once more for what that answer gave
+            if (chat["not_in_save"] is JsonObject lost && _told.Contains(lost.ToJsonString())) chat.Remove("not_in_save");
+            if (chat["notes"] is JsonArray notes)
+                for (int i = notes.Count - 1; i >= 0; i--) if (Str(notes[i]) is string note && _told.Contains(note)) notes.RemoveAt(i);
             JsonObject answer = a.Answer;
             JsonArray List(string key) => answer[key] as JsonArray ?? new JsonArray();
             // the game's own rule (LieutenantRules.Gate, WatchProposal): an answer to the watches gives nothing, and what it would give waits as a proposal
