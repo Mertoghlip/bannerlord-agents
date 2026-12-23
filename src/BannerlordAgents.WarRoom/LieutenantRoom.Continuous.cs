@@ -71,7 +71,7 @@ namespace BannerlordAgents.WarRoom
         /// <summary>One message of the ruler's, answered in the conversation (begun with the opening when there is none yet, or it was handed over).</summary>
         public void AnswerContinuous(JsonObject chat)
         {
-            DateTime began = DateTime.Now;
+            DateTime began = DateTime.Now, written = ChatWritten();
             _lastUuid = null;
             int n = (int)Num(chat["number"]);
             string campaign = Str(chat["campaign"]), realm = Str(chat["realm"]), said = Str(chat["said"]) ?? "";
@@ -87,6 +87,7 @@ namespace BannerlordAgents.WarRoom
             bool opening = !_talk.Started;
             if (opening) { _talk.Sent.Clear(); _talk.SentAt.Clear(); _talk.Static.Clear(); }
             object[] mark = _talk.Mark();
+            CatchUp(chat, written);   // a message sent before the last answer had reached the game
             string report = Room.ReadShared(Path.Combine(_c.ChannelDir, "report.txt")) ?? "(The realm's report is not written yet: the game writes it every in-game hour.)";
             string prompt = (opening ? Opening(chat, memDir, report, hours) : Later(chat, report, carried, hours)).Replace("\r\n", "\n");
             Say("Message #" + n + ": " + (IsWatchMessage(chat) ? "(from its watches)" : "\"" + Short(said, 80) + "\"") + ": " + (opening ? "a new conversation" : "in the conversation (" + _talk.Tokens.ToString("N0", CultureInfo.InvariantCulture) + " tokens)") + "...");
@@ -104,6 +105,7 @@ namespace BannerlordAgents.WarRoom
                 r.OutTokens += r2.OutTokens;
                 r.Cost += r2.Cost;
             }
+            KeepLast(chat, answer);
             answer ??= new JsonObject { ["say"] = "(I could not answer that: " + (problem ?? "no answer") + ")" };
             WriteAnswer(_c.ChannelDir, n, answer, pending);
             File.WriteAllText(Path.Combine(folder, "answer.json"), answer.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
@@ -122,6 +124,8 @@ namespace BannerlordAgents.WarRoom
                 cache_write_1h = r.CacheWrite1h, cost_usd_list = r.Cost, turns = r.Turns, proposed, carried = given, pending, memory = "continuous", context_tokens = r.LastContext,
                 conversation_tokens = _talk.Tokens, conversation_messages = _talk.Messages, new_conversation = opening, session = _talk.SessionId, message_chars = prompt.Length,
                 folder, run = Str(chat["run"]), arm = Str(chat["arm"]), system_hash = _talk.SystemHash, thinking_chars = r.ThinkingText.Length,
+                // the answer this message was sent before, told in it (LastAnswer)
+                unseen_answer = chat["unseen"] is JsonObject un ? (int?)Num(un["chat"]) : null,
                 // war room 0.27.0: written by its watches (no words from the ruler), the watch news it carried, the watches it set, and the maps it drew
                 from_watch = IsWatchMessage(chat), watch_news = (chat["watch_news"] as JsonArray)?.Count ?? 0, watches_set = (answer["watch"] as JsonArray)?.Count ?? 0, maps_asked = _lastMaps
             });
