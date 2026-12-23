@@ -35,9 +35,11 @@ namespace SmokeTest
             Check(LieutenantRules.Unanswered(answered).Count == 0 && LieutenantRules.Unanswered(open).Select(l => (int)l["n"]).SequenceEqual(new[] { 323, 324 }) && LieutenantRules.Unanswered(both).Count == 0
                   && LieutenantRules.Unanswered(second).Select(l => (int)l["n"]).SequenceEqual(new[] { 324 }) && LieutenantRules.Unanswered(new List<JObject>()).Count == 0,
                   "the words with no answer in a save's conversation: those after the last one answered");
-            string mine = LieutenantRules.UnansweredForRuler(LieutenantRules.Unanswered(open)), its = LieutenantRules.UnansweredForLieutenant(LieutenantRules.Unanswered(open), 324, "TEST A");
+            string mine = LieutenantRules.UnansweredForRuler(LieutenantRules.Unanswered(open)), its = LieutenantRules.UnansweredForLieutenant(LieutenantRules.Unanswered(open), "TEST A");
             Check(mine.Contains("\"Strengthen Garjan's army.\" and \"More lords freed") && mine.Contains("...\"") && mine.Contains("Say it again if you still want it") && its.Contains("(TEST A) made before you had answered message #323")
-                  && its.Contains("message #324") && !its.Contains("still answering") && LieutenantRules.UnansweredForRuler(new List<JObject>()) == null && LieutenantRules.UnansweredForLieutenant(new List<JObject>(), -1, null) == null,
+                  && its.Contains("message #324") && !its.Contains("still answering") && LieutenantRules.UnansweredForRuler(new List<JObject>()) == null && LieutenantRules.UnansweredForLieutenant(new List<JObject>(), null) == null
+                  && LieutenantRules.LeftAnswering(-1) == null && LieutenantRules.LeftWaiting(new Dictionary<int, int>()) == null
+                  && LieutenantRules.LeftWaiting(new SortedDictionary<int, int> { [7] = 25, [8] = 3 }).StartsWith("28 orders of your answers to messages #7 and #8 had not started"),
                   "a save made before an answer says so to me and to the lieutenant, and one with every word answered says nothing");
         }
     }
@@ -80,8 +82,25 @@ namespace SmokeTest
             Directory.CreateDirectory(dir);
             var given = new List<string>();
             Lieutenant.GivenForTest = o => given.Add(o.File);
-            // the frames and ticks of a game whose clock runs
-            void Settle() { for (int w = 0; w < 30; w++) { Background.DrainToUi(50); Background.DrainToMain(50); Thread.Sleep(10); } }
+            // the frames of a game, and its ticks while its clock runs, until something has come to pass (ten seconds at most, on a busy machine)
+            bool Until(Func<bool> done, bool clock = true)
+            {
+                for (int w = 0; w < 2000; w++)
+                {
+                    Background.DrainToUi(50);
+                    if (clock) Background.DrainToMain(50);
+                    if (done()) return true;
+                    Thread.Sleep(5);
+                }
+                return false;
+            }
+            // whatever went before has run its course: a marker follows it the whole way an answer goes (frame, tick, helper, tick), each queue in order
+            void Settle()
+            {
+                bool through = false;
+                Background.ToUi.Enqueue(() => Background.ToMain.Enqueue(() => Background.PostFirst("marker", () => Background.ToMain.Enqueue(() => through = true))));
+                if (!Until(() => through)) lines.Add("-the marker came through the queues within ten seconds");
+            }
             void Answer(int n)
             {
                 string f = Path.Combine(dir, "chat-" + n + ".json");
@@ -99,7 +118,7 @@ namespace SmokeTest
             Lieutenant.Sent(2);
             Lieutenant.Reset();
             Lieutenant.Restore(null);
-            string note = string.Join(" | ", Lieutenant.NotesForTest);
+            string note = string.Join(" | ", Lieutenant.LoadNotes());
             Answer(2);
             Settle();
             Check(given.Count == 0, "an answer still being written when a save was loaded gives nothing in the loaded game (" + string.Join(", ", given) + ")");
@@ -111,19 +130,52 @@ namespace SmokeTest
             Answer(3);
             Settle();
             Check(given.SequenceEqual(new[] { "chat-3.json" }), "after the load, only the answer to words said there is carried out (" + string.Join(", ", given) + ")");
+            // told with my next words, once
+            int told = Lieutenant.TakeNotes().Count;
             Lieutenant.Reset();
             Lieutenant.Restore(null);
-            Check(Lieutenant.NotesForTest.Count == 0, "a load with nothing awaited tells nothing");
+            Check(told == 1 && Lieutenant.LoadNotes().Count == 0, "it is told once, and a load with nothing awaited tells nothing (" + told + ")");
 
             // an answer read, its orders waiting for the clock, and then a save loaded
             given.Clear();
             Lieutenant.Reset();
             Lieutenant.Carry(new Lieutenant.Proposal { Chat = 3, Orders = JArray.Parse("[{\"do\": \"garrison_defaults\", \"vassals\": \"front\"}]") }, 3, "player_k");
-            for (int w = 0; w < 200 && Background.ToMain.IsEmpty; w++) Thread.Sleep(10);
-            bool waited = !Background.ToMain.IsEmpty && given.Count == 0;
+            bool waited = Until(() => !Background.ToMain.IsEmpty, false) && given.Count == 0;
             Lieutenant.Reset();
             Settle();
             Check(waited && given.Count == 0, "orders waiting for the clock when a save was loaded are not given in the loaded game (" + string.Join(", ", given) + ")");
+
+            // the clock stopped, words said, the answer read and its order waiting, and then a save from before the words loaded: nobody else would tell the lieutenant
+            given.Clear();
+            Lieutenant.Reset();
+            Lieutenant.Sent(4);
+            Answer(4);
+            bool agreed = Until(() => Lieutenant.WaitingOrders == 1, false);
+            Lieutenant.Reset();
+            Lieutenant.Restore(null);
+            string dropped = string.Join(" | ", Lieutenant.LoadNotes());
+            Settle();
+            Check(agreed && given.Count == 0 && dropped.Contains("1 order of your answer to message #4") && dropped.Contains("will not start here"), "orders dropped while they waited for the clock are told to the lieutenant (" + dropped + ")");
+
+            Lieutenant.TakeNotes();
+            // two loads before I speak: still told, once
+            Lieutenant.Sent(5);
+            Lieutenant.Reset();
+            Lieutenant.Restore(null);
+            Lieutenant.Reset();
+            Lieutenant.Restore(null);
+            string twice = string.Join(" | ", Lieutenant.LoadNotes());
+            Check(twice.Contains("still answering message #5"), "a second load before my next words does not lose what the lieutenant must be told (" + twice + ")");
+            Lieutenant.TakeNotes();
+
+            // news made on the helper's thread from an hour of the game that was left
+            var shown = new List<string>();
+            string here = Bridge.LoadId;
+            Lieutenant.ShowIfSameGame("before", () => shown.Add("before"));
+            Lieutenant.ShowIfSameGame(here, () => shown.Add("here"));
+            Lieutenant.ShowIfSameGame(null, () => shown.Add("unknown"));
+            Settle();
+            Check(shown.SequenceEqual(new[] { "here", "unknown" }), "watch news and order news from an hour before the load are not shown in the loaded game (" + string.Join(", ", shown) + ")");
             return lines.ToArray();
         }
     }
