@@ -4187,3 +4187,14 @@ avmesh.bin`):
 - **Why:** an experiment: the entries are the source and the code is built from them, to see how the work changes. The study behind it is in my notes; the measurements of Dec 23 before it began are the baseline.
 - **Found while writing the entries:** a relieve order for a place that isn't besieged waits with no time limit and tells nobody. The new rule tells the agent at once and ends after the order's own waiting time.
 - **Checks:** the tool's own 25 tests pass, and `onto.py check` passes. Every rule and decision approved.
+
+### 18:35 (Dec 23, Central European time) · Branch `battle-discovery`: the first two units built from the ontology, merged and not yet installed · commits 5d78a9b, cfefb4e, 5e56e59 (merge c640caf), 8518ba0, 23dd6dd, fc5e8b3 (merge a714f72), e99dea6
+- **How they were made:** the entries came first; one chat built from them and another wrote the tests from them, neither seeing the other's work. The relieve order was built by a builder who had only the entries and the language's page, never the old order.
+- **The recorder names who struck each man down** (unit `recorder-strikers`):
+  - each formation's losses in a battle recording name their striker: a formation, me in person, a side's siege engines, or unknown (header version 3; protocol/README.md);
+  - the men lost after the last frame are recorded too;
+  - the replay shows each side's losses by striker, up to the moment shown and for the whole battle; older recordings still play and say that they don't name strikers;
+  - a thinned replay no longer loses the men of the frames left out (one recording's 1,825 killed showed as 120 at every 10 seconds).
+- **The relieve order** (unit `order-relieve`): where there is no siege yet, the agent is told at once and the lord waits for one no longer than `wait_hours` (he waited for ever and nobody was told); a siege that begins late starts the waiting anew; he turns on the camp's new leader; the agent is told our side's whole strength as the order weighs it (it was told 607 where the order struck on 1,218).
+- **Checks:** 23 checks of the module and 93 of the replay for the first unit, 68 for the second; both testers' stand-ins broken on purpose, 45 and 41 ways, each caught. On the first meeting 4 of the first unit's and 3 of the second's failed: one fault of the build, one gap in the language's page. A reader went through the recorder's calls from the game. On the merged code: smoke test 1092 passed, war room self-test 455, dashboard passed, `onto.py check` passed. Not yet seen in a game or a battle.
+- **Left:** two lords relieving together are still weighed alone when the defenders' coming out is asked (ticket C15; the test for it waits); the recorder never hears the game announce the result (ticket B4).
