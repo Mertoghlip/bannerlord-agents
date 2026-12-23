@@ -73,7 +73,7 @@ namespace BannerlordAgents.Garrisons
             bool own = GarrisonKeeper.IsOwnClan(s);
             var parts = new List<string>();
             parts.Add(Names.Settlement(s) + " [" + s.StringId + "], " + (own ? "your clan's" : (s.OwnerClan?.Name?.ToString() ?? "?") + "'s") + (s.IsUnderSiege ? ", UNDER SIEGE" : ""));
-            parts.Add("garrison " + Text.N(n.Garrison) + (p?.Target != null ? " of target " + Text.N(p.Target.Value) : ""));
+            parts.Add("garrison " + Text.N(n.Garrison) + (p?.Target != null ? " of target " + Text.N(p.Target.Value) + (p.Target == 0 && GarrisonMath.NoRecruits(p.Plan, n) != null ? " (takes no recruits from its villages)" : "") : ""));
             if (p != null) parts.Add((p.Plan.Word("role") is string role ? role + ", " : "") + "plan: " + p.Source);
             else parts.Add("no plan");
             // 0.32.1: the game's own day's change, its market's food included, beside the change without it (0.32.0 showed only the plan's count, market left out)
@@ -95,7 +95,8 @@ namespace BannerlordAgents.Garrisons
             List<TroopFacts> facts = GarrisonKeeper.FactsOf(s, out _);
             int misfits = facts.Where(x => x.Misfit == true).Sum(x => x.Men);
             if (misfits > 0) parts.Add(Text.N(misfits) + " misfits (troops never trained into one on its troop list)");
-            if (p?.Plan.Rule("dismiss") is string rule) parts.Add("dismisses by \"" + rule + "\"");
+            if (p?.Plan.Rule("dismiss") is string rule) parts.Add(DismissRule.Nobody(rule) ? "dismisses nobody" : "dismisses by \"" + rule + "\"");
+            if (GarrisonKeeper.Book.WaitingRule(s.StringId, own) is string waits) parts.Add("its template's rule \"" + waits + "\" dismisses men here from the next day's keeping");
             int dismissed = GarrisonKeeper.DismissedAt(s.StringId);
             if (dismissed > 0) parts.Add("dismissed " + Text.N(dismissed) + " today");
             MobileParty guards = IgLink.GuardsOf(s);
@@ -128,6 +129,7 @@ namespace BannerlordAgents.Garrisons
                 sb.AppendLine("- Its settings: " + string.Join("; ", PlanFields.All.Where(f => p.Plan.Has(f.Name)).Select(f => f.Name + " " + GarrisonPlan.ValueWords(f, p.Plan.Values[f.Name], GarrisonOrders.HoldingName)
                                                                                                     + (GarrisonKeeper.Book.SourceOf(s.StringId, own, f.Name) == "own" ? " (its own)" : ""))) + ".");
             }
+            if (p != null && GarrisonKeeper.Book.WaitingRule(s.StringId, own) is string waits) sb.AppendLine("- Dismissing: its own setting was cleared, so its template's rule \"" + waits + "\" dismisses men here from the next day's keeping on.");
             double garrisonEats = n.Garrison / n.MenPerFood;
             sb.AppendLine("- Garrison " + Text.N(n.Garrison) + (g != null ? " (" + Text.N(g.MemberRoster.TotalHealthyCount) + " fit, " + Text.N(g.MemberRoster.TotalWounded) + " wounded)" : "") + ", militia " + Text.N((int)t.Militia) + ".");
             sb.AppendLine("- Food a day by the game's count: " + Signed(t.FoodChange) + " with the food sold in its market, " + Signed(t.FoodChangeWithoutMarketStocks) + " without it.");

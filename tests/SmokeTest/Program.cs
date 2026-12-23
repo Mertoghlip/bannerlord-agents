@@ -259,6 +259,7 @@ namespace SmokeTest
             CatchUpRuleTests();
             Garrisons0320Tests();
             Garrisons0321Tests();
+            GarrisonsClearZeroTests();
             Hideouts0330Tests();
             SiegeOrderTests();
             SiegeDoorTests(root);

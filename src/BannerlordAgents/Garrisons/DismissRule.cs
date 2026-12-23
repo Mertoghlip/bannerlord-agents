@@ -72,6 +72,9 @@ namespace BannerlordAgents.Garrisons
         /// <summary>The names in words, for the setting's meaning: "misfit: ...; on_list: ...; ...".</summary>
         public static string NamesWords() => string.Join("; ", Names.Select(kv => kv.Key + ": " + kv.Value)) + "; and the functions min(a, b), max(a, b), round(x), pick(c, a, b)";
 
+        /// <summary>A rule written to dismiss nobody (false, none or 0), or none at all.</summary>
+        public static bool Nobody(string rule) => string.IsNullOrWhiteSpace(rule) || new[] { "false", "none", "0" }.Contains(rule.Trim(), StringComparer.OrdinalIgnoreCase);
+
         /// <summary>A rule as written checked: it parses, and uses only the names and functions above. Null when good (rule: the parsed rule), else what is wrong.</summary>
         public static string Check(string text, out Expr rule)
         {
