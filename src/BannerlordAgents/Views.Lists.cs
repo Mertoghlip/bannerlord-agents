@@ -57,7 +57,9 @@ namespace BannerlordAgents
                 if (strength >= ChanceStrength * (g.Count > 1 ? 2 : 1)) continue;
                 List<KeyValuePair<double, ViewParty>> near = v.Forces.Where(p => p.Men > 0 || p.ArmyMen > 0).Select(p => new KeyValuePair<double, ViewParty>(hours(p, lead), p))
                     .Where(kv => !double.IsNaN(kv.Key) && kv.Key <= ChanceHours).OrderBy(kv => kv.Key).ToList();
-                if (near.Sum(kv => (double)kv.Value.Strength) < ChanceMargin * strength) continue;
+                // Dec 23 (KNOWN-FAULTS 73): with none of ours near it is no chance, whatever its strength: against a group of none (its men all wounded, or gone that hour) an empty
+                // list passed the margin, 0 against 1.5 x 0, and naming its nearest lord threw away the wake, the review's briefing or the fresh book being built
+                if (near.Count == 0 || near.Sum(kv => (double)kv.Value.Strength) < ChanceMargin * strength) continue;
                 string yours = "Yours near: " + string.Join(", ", near.Take(NearLords).Select(kv =>
                 {
                     string order = OrderName(kv.Value);
