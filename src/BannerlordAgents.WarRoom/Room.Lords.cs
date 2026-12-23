@@ -192,24 +192,33 @@ namespace BannerlordAgents.WarRoom
             JsonObject more = null;
             string problem = r.Ok ? Extract(r.Text, number, out more) : r.Error;
             int given = 0;
+            string lost = null;
             HashSet<string> named = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             if (more != null)
             {
                 more["kind"] = "council";
                 CheckWatchNames(more);
-                WriteOrders(number, more, "lords", folder);
+                if (!Give(number, more, "the question about lords with no order", "lords", folder, ref problem, out lost)) more = null;
+            }
+            if (more != null)
+            {
                 Remember(more, number, meta?.Date, meta);
                 TakeLeaves(more, hours, meta?.Date ?? "");
-                File.WriteAllText(Path.Combine(folder, "answer.json"), more.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+                Disk.Record(Path.Combine(folder, "answer.json"), more.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
                 NoteOrdered(more, hours);
                 named = OrderedIn(more);
                 given = lords.Count(l => named.Contains(l.Id));
+            }
+            if (lost != null)
+            {
+                KeepUnsentNews(lost);
+                foreach (Unordered l in lords) _askedAt.Remove(l.Id);   // no order of its answer counts, so they are asked about again
             }
             _talk.Save();
             LogCall("council", call + "-lords", r, number, meta?.Date, meta, folder, more, problem, false, stall, (DateTime.Now - began).TotalSeconds, ask.Length, false, "lords with no order");
             // war room 0.22.0 (item 41): the lords left to the game's AI are only those the answer did not order (59 of 89 lines listed every lord asked)
             List<Unordered> rest = lords.Where(l => !named.Contains(l.Id)).ToList();
-            Say("Lords with no order put to the agent (" + when + "): " + lords.Count + "; it ordered " + given + (more == null ? " (its answer could not be read: " + problem + ")" : "")
+            Say("Lords with no order put to the agent (" + when + "): " + lords.Count + "; it ordered " + given + (more == null ? " (" + (lost != null ? "" : "its answer could not be read: ") + problem + ")" : "")
                 + (rest.Count == 0 ? "; none stays with the game's own AI." : ", the rest stay with the game's own AI: " + string.Join("; ", rest.Select(l => l.Name + " [" + l.Id + "]")) + "."));
         }
 
@@ -257,7 +266,7 @@ namespace BannerlordAgents.WarRoom
         private void SaveLeft()
         {
             if (LeftFile == null) return;
-            try { Memory.Write(LeftFile, JsonSerializer.Serialize(Left().Values.ToList(), LeftOpts)); } catch (IOException) { }
+            try { Memory.Write(LeftFile, JsonSerializer.Serialize(Left().Values.ToList(), LeftOpts)); } catch (Exception e) when (Disk.Refused(e)) { }
         }
 
         /// <summary>

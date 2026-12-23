@@ -445,7 +445,7 @@ namespace BannerlordAgents.WarRoom
                 Directory.CreateDirectory(_logDir);
                 lock (Gate) File.AppendAllText(Path.Combine(_logDir, "routes.jsonl"), JsonSerializer.Serialize(record) + "\n");
             }
-            catch (IOException) { }
+            catch (Exception e) when (Disk.Refused(e)) { }
         }
 
         private static string Str(JsonNode n) => n is JsonValue v && v.TryGetValue(out string s) ? s : null;

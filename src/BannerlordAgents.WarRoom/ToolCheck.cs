@@ -158,7 +158,7 @@ namespace BannerlordAgents.WarRoom
             string request = Path.Combine(orders, "toolcheck-request-" + id + ".json"), answer = Path.Combine(ChannelDir, "toolcheck-" + id + ".txt");
             string tmp = Path.Combine(ChannelDir, "toolcheck-request-" + id + ".json.part");
             File.WriteAllText(tmp, req.ToJsonString());
-            File.Move(tmp, request);
+            Disk.Move(tmp, request);
             var wait = Stopwatch.StartNew();
             while (wait.Elapsed < TryWait)
             {

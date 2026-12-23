@@ -37,7 +37,7 @@ namespace BannerlordAgents.WarRoom
                 Directory.CreateDirectory(orders);
                 string tmp = Path.Combine(channelDir, id + ".json.part");
                 File.WriteAllText(tmp, new JsonObject { ["page"] = key, ["asked"] = DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture) }.ToJsonString());
-                File.Move(tmp, request);
+                Disk.Move(tmp, request);
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
             {

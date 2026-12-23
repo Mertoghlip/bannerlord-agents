@@ -89,10 +89,13 @@ namespace BannerlordAgents.WarRoom
             object[] mark = _talk.Mark();
             CatchUp(chat, written);   // a message sent before the last answer had reached the game
             string report = Room.ReadShared(Path.Combine(_c.ChannelDir, "report.txt")) ?? "(The realm's report is not written yet: the game writes it every in-game hour.)";
+            string told = LostNote(chat);
+            if (told != null && !opening) carried = carried != null ? told + "\n\n" + carried : told;
             string prompt = (opening ? Opening(chat, memDir, report, hours) : Later(chat, report, carried, hours)).Replace("\r\n", "\n");
             Say("Message #" + n + ": " + (IsWatchMessage(chat) ? "(from its watches)" : "\"" + Short(said, 80) + "\"") + ": " + (opening ? "a new conversation" : "in the conversation (" + _talk.Tokens.ToString("N0", CultureInfo.InvariantCulture) + " tokens)") + "...");
             CallResult r = Converse(prompt, opening ? "opening" : "chat", n, hours, out string folder);
             if (!Reached(r)) _talk.Restore(mark);
+            else if (told != null) _lost = null;
             JsonObject answer = null;
             string problem = r.Ok ? ExtractAnswer(r.Text, out answer) : r.Error;
             bool retried = false;
@@ -105,23 +108,21 @@ namespace BannerlordAgents.WarRoom
                 r.OutTokens += r2.OutTokens;
                 r.Cost += r2.Cost;
             }
-            KeepLast(chat, answer);
-            answer ??= new JsonObject { ["say"] = "(I could not answer that: " + (problem ?? "no answer") + ")" };
-            WriteAnswer(_c.ChannelDir, n, answer, pending);
-            File.WriteAllText(Path.Combine(folder, "answer.json"), answer.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
-            Remember(Path.Combine(memDir, "chat.jsonl"), n, chat, answer);
+            bool given = Give(chat, n, ref answer, pending, ref problem);
+            Disk.Record(Path.Combine(folder, "answer.json"), answer.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+            if (given) Remember(Path.Combine(memDir, "chat.jsonl"), n, chat, answer);
             if (!double.IsNaN(hours)) _talk.LastHours = double.IsNaN(_talk.LastHours) ? hours : Math.Max(_talk.LastHours, hours);
             _talk.Number = n;
             _talk.Save();
             _talk.Checkpoint(_lastUuid, hours, Str(chat["date"]), Str(chat["load_id"]));
             double seconds = (DateTime.Now - began).TotalSeconds;
-            int proposed = (answer["propose"] as JsonArray)?.Count ?? 0, given = answer["carry_out"] is JsonValue cv && cv.TryGetValue(out bool cb) && cb ? (answer["orders"] as JsonArray)?.Count ?? 0 : 0;
+            int proposed = (answer["propose"] as JsonArray)?.Count ?? 0, carriedOut = answer["carry_out"] is JsonValue cv && cv.TryGetValue(out bool cb) && cb ? (answer["orders"] as JsonArray)?.Count ?? 0 : 0;
             Log(new
             {
                 kind = "chat", call = opening ? "opening" : "chat", continuous = true, at = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture), chat = n, campaign, realm, said,
                 model = _c.ContinuousModel, effort = _c.ContinuousEffort, thinking_cap = _c.ContinuousThinkingCap, ok = problem == null, problem, retried, seconds = Math.Round(seconds, 2),
                 call_seconds = Math.Round(r.Seconds, 2), tokens_in = r.InTokens, tokens_out = r.OutTokens, thinking = r.Thinking, cache_read = r.CacheRead, cache_write = r.CacheWrite,
-                cache_write_1h = r.CacheWrite1h, cost_usd_list = r.Cost, turns = r.Turns, proposed, carried = given, pending, memory = "continuous", context_tokens = r.LastContext,
+                cache_write_1h = r.CacheWrite1h, cost_usd_list = r.Cost, turns = r.Turns, proposed, carried = carriedOut, pending, memory = "continuous", context_tokens = r.LastContext,
                 conversation_tokens = _talk.Tokens, conversation_messages = _talk.Messages, new_conversation = opening, session = _talk.SessionId, message_chars = prompt.Length,
                 folder, run = Str(chat["run"]), arm = Str(chat["arm"]), system_hash = _talk.SystemHash, thinking_chars = r.ThinkingText.Length,
                 // the answer this message was sent before, told in it (LastAnswer)
@@ -130,7 +131,7 @@ namespace BannerlordAgents.WarRoom
                 from_watch = IsWatchMessage(chat), watch_news = (chat["watch_news"] as JsonArray)?.Count ?? 0, watches_set = (answer["watch"] as JsonArray)?.Count ?? 0, maps_asked = _lastMaps
             });
             Say("Message #" + n + (opening ? " (a new conversation)" : "") + ": answered in " + seconds.ToString("0.0", CultureInfo.InvariantCulture) + " s" + (proposed > 0 ? ", proposing " + proposed + " orders" : "")
-                + (given > 0 ? ", carrying out " + given + " orders" : "") + "; the conversation holds " + _talk.Tokens.ToString("N0", CultureInfo.InvariantCulture) + " tokens" + (problem != null ? " (" + problem + ")" : "") + ".");
+                + (carriedOut > 0 ? ", carrying out " + carriedOut + " orders" : "") + "; the conversation holds " + _talk.Tokens.ToString("N0", CultureInfo.InvariantCulture) + " tokens" + (problem != null ? " (" + problem + ")" : "") + ".");
         }
 
         // ---------- the messages ----------
@@ -300,7 +301,7 @@ namespace BannerlordAgents.WarRoom
             }
             folder = Path.Combine(_logDir, "calls", DateTime.Now.ToString("yyyyMMdd"), DateTime.Now.ToString("HHmmss") + "-" + kind + "-" + n);
             Directory.CreateDirectory(folder);
-            File.WriteAllText(Path.Combine(folder, "prompt.txt"), prompt);
+            Disk.Record(Path.Combine(folder, "prompt.txt"), prompt);
             // a conversation taken back to an earlier save (0.18.7) resumes the old session just after its checkpoint, as the new session
             bool fork = !fresh && _talk.ForkFrom != null && _talk.ForkAt != null;
             if (!fresh && !fork) { _talk.SinceCheckpoint = true; _talk.Save(); }   // 0.18.8: whatever this call leaves in the conversation is past the last checkpoint
@@ -326,7 +327,7 @@ namespace BannerlordAgents.WarRoom
             if (!r.Ok) Room.KeepFailure(folder, attempt, r);
             r.Seconds += lost;
             _lastMaps = routes?.MapsAsked ?? 0;   // war room 0.27.0
-            File.WriteAllText(Path.Combine(folder, kind.EndsWith("retry", StringComparison.Ordinal) ? "raw-retry.jsonl" : "raw.jsonl"), r.Raw ?? "");
+            Disk.Record(Path.Combine(folder, kind.EndsWith("retry", StringComparison.Ordinal) ? "raw-retry.jsonl" : "raw.jsonl"), r.Raw ?? "");
             Room.KeepThinking(folder, r);
             // a resumed session's cost as Claude Code reports it is the session's running total: this call's own is what it added
             if (r.Cost > 0)
@@ -469,9 +470,9 @@ namespace BannerlordAgents.WarRoom
         {
             string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture), name = "handover-" + stamp + ".md";
             for (int k = 2; File.Exists(Path.Combine(memDir, name)); k++) name = "handover-" + stamp + "-" + k + ".md";
-            File.WriteAllText(Path.Combine(memDir, name), text + "\n", new UTF8Encoding(false));
+            Disk.Write(Path.Combine(memDir, name), text + "\n");
             var line = new JsonObject { ["hours"] = double.IsNaN(hours) ? null : hours, ["date"] = date, ["file"] = name, ["written"] = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) };
-            File.AppendAllText(Path.Combine(memDir, HandoverList), line.ToJsonString() + "\n", new UTF8Encoding(false));
+            Disk.Append(Path.Combine(memDir, HandoverList), line.ToJsonString() + "\n");
             return name;
         }
 
@@ -591,11 +592,12 @@ namespace BannerlordAgents.WarRoom
                 r.OutTokens += r2.OutTokens;
                 r.Cost += r2.Cost;
             }
-            bool kept = text != null;
+            // the conversation ends only with its handover written (Dec 23): refused, it carries on
+            bool kept = text != null && Disk.Keep("The handover", () => KeepHandover(_talkDir, text, hours, date));
+            string refused = text != null && !kept ? "its file could not be written" : null;
             if (kept)
             {
-                KeepHandover(_talkDir, text, hours, date);
-                File.WriteAllText(Path.Combine(folder, "handover.md"), text + "\n", new UTF8Encoding(false));
+                Disk.Record(Path.Combine(folder, "handover.md"), text + "\n", new UTF8Encoding(false));
                 string ended = _talk.SessionId;
                 _talk.MarkHandover(hours, date, _talk.LoadId, why.TrimEnd('.'), ended);
                 PastTalk.KeepEnded(_talk, _talkDir, ended, hours, date, _talk.LoadId, why.TrimEnd('.'), Say);
@@ -607,10 +609,10 @@ namespace BannerlordAgents.WarRoom
                 kind = "handover", continuous = true, at = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture), chat = n, when = date, why, model = _c.ContinuousModel,
                 effort = _c.ContinuousEffort, thinking_cap = _c.ContinuousThinkingCap, ok = kept, retried, seconds = Math.Round(seconds, 2), call_seconds = Math.Round(r.Seconds, 2),
                 tokens_in = r.InTokens, tokens_out = r.OutTokens, thinking = r.Thinking, cache_read = r.CacheRead, cache_write = r.CacheWrite, cache_write_1h = r.CacheWrite1h, cost_usd_list = r.Cost,
-                conversation_tokens = before, handover_words = Room.Words(text), campaign = _campaign, folder, problem = kept ? null : r.Error ?? "no handover in its answer"
+                conversation_tokens = before, handover_words = Room.Words(text), campaign = _campaign, folder, problem = kept ? null : r.Error ?? refused ?? "no handover in its answer"
             });
             Say(kept ? "Handover written (" + Room.Words(text) + " words, " + seconds.ToString("0", CultureInfo.InvariantCulture) + " s); the ruler's next message begins a new conversation from it."
-                     : "Handover: NOT WRITTEN (" + (r.Error ?? "no handover in its answer") + "); the conversation carries on.");
+                     : "Handover: NOT WRITTEN (" + (r.Error ?? refused ?? "no handover in its answer") + "); the conversation carries on.");
             return kept;
         }
 

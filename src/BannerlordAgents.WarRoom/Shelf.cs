@@ -217,7 +217,7 @@ namespace BannerlordAgents.WarRoom
                 if (fresh)
                 {
                     _s = new ShelfState { Campaign = x.Campaign ?? "", LoadId = x.LoadId ?? "" };
-                    try { if (File.Exists(_changesFile)) File.Delete(_changesFile); } catch (IOException) { }
+                    try { if (File.Exists(_changesFile)) File.Delete(_changesFile); } catch (Exception e) when (Disk.Refused(e)) { }
                 }
                 // the view's facts were missing from the last build: this one starts them afresh rather than flag them all as changes
                 bool newStart = fresh || _s.NoView && x.View != null;
@@ -267,7 +267,7 @@ namespace BannerlordAgents.WarRoom
                 }
                 if (changes.Count > 0)
                 {
-                    try { File.AppendAllLines(_changesFile, changes.Select(c => JsonSerializer.Serialize(c, Opts)), new UTF8Encoding(false)); } catch (IOException) { }
+                    try { File.AppendAllLines(_changesFile, changes.Select(c => JsonSerializer.Serialize(c, Opts)), new UTF8Encoding(false)); } catch (Exception e) when (Disk.Refused(e)) { }
                 }
                 // the agent's own writes are not news to it
                 foreach (ShelfChange c in changes.Where(c => c.Text.StartsWith("you wrote", StringComparison.Ordinal) || c.Text.StartsWith("you removed", StringComparison.Ordinal)))
@@ -294,7 +294,7 @@ namespace BannerlordAgents.WarRoom
             List<ShelfChange> kept = all.Where(c => double.IsNaN(c.Hours) || hours - c.Hours <= 72 + 1e-6).ToList();
             if (kept.Count < all.Count && all.Count - kept.Count > 200)
             {
-                try { File.WriteAllLines(_changesFile, kept.Select(c => JsonSerializer.Serialize(c, Opts)), new UTF8Encoding(false)); } catch (IOException) { }
+                try { File.WriteAllLines(_changesFile, kept.Select(c => JsonSerializer.Serialize(c, Opts)), new UTF8Encoding(false)); } catch (Exception e) when (Disk.Refused(e)) { }
             }
             return kept;
         }
@@ -921,7 +921,7 @@ namespace BannerlordAgents.WarRoom
 
         private void SaveRings(string map)
         {
-            try { Memory.Write(_ringsFile, new JsonObject { ["map"] = map, ["rings"] = JsonNode.Parse(JsonSerializer.Serialize(_rings)) }.ToJsonString()); } catch (IOException) { }
+            try { Memory.Write(_ringsFile, new JsonObject { ["map"] = map, ["rings"] = JsonNode.Parse(JsonSerializer.Serialize(_rings)) }.ToJsonString()); } catch (Exception e) when (Disk.Refused(e)) { }
         }
 
         /// <summary>A place's surroundings: every castle and town within three days' march at speed 2 by a way over land, else the closest; worked out once per map (the ways never change).</summary>
@@ -1353,6 +1353,7 @@ namespace BannerlordAgents.WarRoom
             texts["shelf"] = sh.ToString();
             // write what changed; take away pages of the game's folders that are gone (a holding lost, a lord taken)
             var keep = new HashSet<string>(texts.Keys, StringComparer.Ordinal);
+            bool refused = false;   // a page refused for a whole second: the others of this build are tried once, or a folder held for good would hold up the wake a second a page
             foreach (KeyValuePair<string, string> kv in texts)
             {
                 string path = Path.Combine(Dir, kv.Key.Replace('/', Path.DirectorySeparatorChar) + ".md");
@@ -1361,14 +1362,11 @@ namespace BannerlordAgents.WarRoom
                 try
                 {
                     Directory.CreateDirectory(Path.GetDirectoryName(path));
-                    string tmp = path + ".part";
-                    File.WriteAllText(tmp, kv.Value, new UTF8Encoding(false));
-                    File.Move(tmp, path, true);
+                    Disk.Replace(path, kv.Value, refused ? Disk.Once : null);
                     _hashes[kv.Key] = h;
                     written++;
                 }
-                catch (IOException) { }
-                catch (UnauthorizedAccessException) { }
+                catch (Exception e) when (Disk.Refused(e)) { refused = true; }
             }
             foreach (string file in Files)
             {

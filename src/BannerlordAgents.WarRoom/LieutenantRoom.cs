@@ -37,6 +37,7 @@ namespace BannerlordAgents.WarRoom
             _claude = Claude.Find(c.ClaudePath);
             _logDir = logDir ?? (!string.IsNullOrWhiteSpace(c.LogDir) ? c.LogDir.Trim() : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BannerlordAgents", "logs", "warroom-lieutenant"));
             Directory.CreateDirectory(_logDir);
+            Disk.Say = Say;
         }
 
         public int Run(CancellationToken stop)
@@ -50,22 +51,40 @@ namespace BannerlordAgents.WarRoom
             int said = -2;
             while (!stop.IsCancellationRequested)
             {
-                JsonObject chat = ReadChat(_c.ChannelDir);
-                int n = chat != null ? (int)Num(chat["number"]) : -1;
-                if (chat != null && n > _lastAnswered)
+                try
                 {
-                    try { Answer(chat); }
-                    catch (Exception e) when (e is IOException || e is JsonException || e is InvalidOperationException) { Say("Message #" + n + ": could not be answered (" + e.Message + ")."); WriteAnswer(_c.ChannelDir, n, new JsonObject { ["say"] = "(I could not answer that: " + e.Message + ")" }, -1); }
-                    _lastAnswered = n;
-                    continue;
+                    JsonObject chat = ReadChat(_c.ChannelDir);
+                    int n = chat != null ? (int)Num(chat["number"]) : -1;
+                    if (chat != null && n > _lastAnswered)
+                    {
+                        try { Answer(chat); }
+                        catch (Exception e) when (Disk.Refused(e) || e is JsonException || e is InvalidOperationException)
+                        {
+                            // an answer already out stands: a second file for the same message would take its place, or be read after it
+                            if (_given == n) Say("Message #" + n + ": its answer reached the game, but not all that follows it was done (" + e.Message + ").");
+                            else
+                            {
+                                Say("Message #" + n + ": could not be answered (" + e.Message + ").");
+                                Tell(n, new JsonObject { ["say"] = "(I could not answer that: " + e.Message + ")" });
+                            }
+                        }
+                        _lastAnswered = n;
+                        continue;
+                    }
+                    if (_c.Continuous)
+                    {
+                        try { HandoverIfDue(); }
+                        catch (Exception e) when (e is IOException || e is JsonException || e is InvalidOperationException || e is UnauthorizedAccessException) { Say("Continuous: " + e.Message + "."); }
+                    }
+                    if (said != _lastAnswered) { Say("Waiting for the player's next words (last answered #" + _lastAnswered + (_talk != null && _talk.Started ? "; the conversation holds " + _talk.Tokens.ToString("N0", CultureInfo.InvariantCulture) + " tokens" : "") + ")."); said = _lastAnswered; }
+                    SaveAgain();
+                    stop.WaitHandle.WaitOne(200);
                 }
-                if (_c.Continuous)
+                catch (Exception e) when (Disk.Refused(e))
                 {
-                    try { HandoverIfDue(); }
-                    catch (Exception e) when (e is IOException || e is JsonException || e is InvalidOperationException || e is UnauthorizedAccessException) { Say("Continuous: " + e.Message + "."); }
+                    Say("A file was refused (" + e.Message + "); the war room goes on.");
+                    stop.WaitHandle.WaitOne(1000);
                 }
-                if (said != _lastAnswered) { Say("Waiting for the player's next words (last answered #" + _lastAnswered + (_talk != null && _talk.Started ? "; the conversation holds " + _talk.Tokens.ToString("N0", CultureInfo.InvariantCulture) + " tokens" : "") + ")."); said = _lastAnswered; }
-                stop.WaitHandle.WaitOne(200);
             }
             Say("Stopped.");
             return 0;
@@ -91,7 +110,7 @@ namespace BannerlordAgents.WarRoom
             string prompt = Message(chat, history, report, receipts, string.Join("\n\n", new[] { ChronicleIndex(_c.ChannelDir), OtherTalksNote(_c.ChannelDir) }.Where(x => x != null)));
             string folder = Path.Combine(_logDir, "calls", DateTime.Now.ToString("yyyyMMdd"), DateTime.Now.ToString("HHmmss") + "-chat-" + n);
             Directory.CreateDirectory(folder);
-            File.WriteAllText(Path.Combine(folder, "prompt.txt"), prompt);
+            Disk.Record(Path.Combine(folder, "prompt.txt"), prompt);
             Say("Message #" + n + ": \"" + Short(said, 80) + "\": asking " + _c.Model + "...");
             CallResult r = Claude.Run(_claude, system, prompt, _c.Model, _c.Effort, _c.ChannelDir, _c.Lookups, _c.TimeoutSeconds, _c.ThinkingCap, tools: routes);
             if (!r.Ok && (r.Stalled || r.Runaway))
@@ -100,7 +119,7 @@ namespace BannerlordAgents.WarRoom
                 r = Claude.Run(_claude, system, prompt, _c.Model, _c.Effort, _c.ChannelDir, _c.Lookups, _c.TimeoutSeconds, _c.ThinkingCap, tools: routes);
                 r.Seconds += lost;
             }
-            File.WriteAllText(Path.Combine(folder, "raw.jsonl"), r.Raw ?? "");
+            Disk.Record(Path.Combine(folder, "raw.jsonl"), r.Raw ?? "");
             JsonObject answer = null;
             string problem = r.Ok ? ExtractAnswer(r.Text, out answer) : r.Error;
             if (answer == null && r.Ok)
@@ -110,12 +129,10 @@ namespace BannerlordAgents.WarRoom
                 problem = r2.Ok ? ExtractAnswer(r2.Text, out answer) : r2.Error;
                 r.Seconds += r2.Seconds;
             }
-            KeepLast(chat, answer);
-            answer ??= new JsonObject { ["say"] = "(I could not answer that: " + (problem ?? "no answer") + ")" };
-            WriteAnswer(_c.ChannelDir, n, answer, pending);
-            File.WriteAllText(Path.Combine(folder, "answer.json"), answer.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+            bool given = Give(chat, n, ref answer, pending, ref problem);
+            Disk.Record(Path.Combine(folder, "answer.json"), answer.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
             Room.KeepThinking(folder, r);
-            Remember(historyFile, n, chat, answer);
+            if (given) Remember(historyFile, n, chat, answer);
             double seconds = (DateTime.Now - began).TotalSeconds;
             int proposed = (answer["propose"] as JsonArray)?.Count ?? 0, carried = answer["carry_out"] is JsonValue cv && cv.TryGetValue(out bool cb) && cb ? (answer["orders"] as JsonArray)?.Count ?? 0 : 0;
             Log(new
@@ -316,7 +333,7 @@ namespace BannerlordAgents.WarRoom
                     starts.Add(new KeyValuePair<string, int>(day, n));
                 }
             }
-            catch (IOException) { return null; }
+            catch (Exception e) when (Disk.Refused(e)) { return null; }
             if (n == 0) return null;
             var where = starts.Skip(Math.Max(0, starts.Count - days)).Reverse().Select(s => s.Key + " at line " + s.Value.ToString("N0", CultureInfo.InvariantCulture));
             return "YOUR WHOLE CHRONICLE: chronicle.txt, " + n.ToString("N0", CultureInfo.InvariantCulture) + " lines, oldest first, every line dated. "
@@ -339,7 +356,7 @@ namespace BannerlordAgents.WarRoom
                 saves = sr.ReadToEnd().Split('\n').Where(l => l.StartsWith("- '", StringComparison.Ordinal))
                           .Select(l => l.IndexOf('\'', 3) is int close && close > 3 ? l.Substring(2, close - 1) : null).Where(x => x != null).ToList();
             }
-            catch (IOException) { return null; }
+            catch (Exception e) when (Disk.Refused(e)) { return null; }
             if (saves.Count == 0) return null;
             return "YOUR TALKS IN YOUR RULER'S OTHER SAVES: other_chats/index.txt lists the " + saves.Count + " other save" + (saves.Count == 1 ? "" : "s") + " he has talked with you in ("
                    + string.Join(", ", saves.Take(12)) + (saves.Count > 12 ? ", and " + (saves.Count - 12) + " more" : "") + "), each with the whole of that save's conversation in a file of its own. "
@@ -399,9 +416,62 @@ namespace BannerlordAgents.WarRoom
                 if (answer[k] != null) file[k] = answer[k].DeepClone();
             // no answer at all, only the word that the call failed: what the message was to tell of a load still waits (the module's LoadTold)
             if (Str(answer["say"])?.StartsWith(CouldNot, StringComparison.Ordinal) == true) file["failed"] = true;
-            string final = Path.Combine(dir, "chat-" + n + ".json"), temp = final + ".part";
-            File.WriteAllText(temp, file.ToJsonString(new JsonSerializerOptions { WriteIndented = true }), new UTF8Encoding(false));
-            File.Move(temp, final, true);
+            Disk.Replace(Path.Combine(dir, "chat-" + n + ".json"), file.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+        }
+
+        // ---------- a file refused (Dec 23, Disk): the war room does not end of it, and no answer is given twice ----------
+
+        /// <summary>The newest message whose answer is out (its file written).</summary>
+        private int _given = -1;
+        /// <summary>What the next message tells the lieutenant of an answer that never reached its ruler, and the load of the game it was for.</summary>
+        private string _lost, _lostLoad;
+
+        /// <summary>
+        /// The answer (null: the call gave none) given to the ruler: its file written. One that stays refused was not given: nothing of it counts, the ruler is told so where that much
+        /// can be written, and the lieutenant with his next message. False then; answer is what stands.
+        /// </summary>
+        private bool Give(JsonObject chat, int n, ref JsonObject answer, int pending, ref string problem)
+        {
+            KeepLast(chat, answer);
+            answer ??= new JsonObject { ["say"] = "(I could not answer that: " + (problem ?? "no answer") + ")" };
+            try
+            {
+                WriteAnswer(_c.ChannelDir, n, answer, pending);
+                _given = n;
+                return true;
+            }
+            catch (Exception e) when (Disk.Refused(e))
+            {
+                _last = null;
+                problem = "the answer could not be handed to the game: " + e.Message;
+                _lost = "YOUR ANSWER TO MESSAGE #" + n + " NEVER REACHED YOUR RULER: its file could not be written. Nothing of it was carried out: no order, proposal, tool, letter, diplomatic act or watch. He has not "
+                        + "read a word of it either. Give or propose again what still stands.";
+                _lostLoad = Str(chat["load_id"]);
+                Say("Message #" + n + ": " + problem + ". Nothing of it counts.");
+                // begun as a failed call's word, so the game marks it so: what the message told of a load still waits (WriteAnswer)
+                answer = new JsonObject { ["say"] = CouldNot + ": my answer could not be handed to the game, so nothing in it was carried out. Say it again, please.)" };
+                Tell(n, answer);
+                return false;
+            }
+        }
+
+        /// <summary>A word to the ruler in place of an answer; when that is refused too, the log says so and he is answered with his next message.</summary>
+        private void Tell(int n, JsonObject word)
+        {
+            if (Disk.Keep("A word to the ruler on message #" + n, () => WriteAnswer(_c.ChannelDir, n, word, -1))) _given = n;
+        }
+
+        /// <summary>What to tell the lieutenant of its lost answer, in this load of the game; forgotten once a message that tells it has reached it.</summary>
+        private string LostNote(JsonObject chat) => _lost != null && _lostLoad == Str(chat["load_id"]) ? _lost : null;
+
+        private DateTime _savedAgain = DateTime.MinValue;
+
+        /// <summary>In a quiet moment: the conversation's state, when its last save was refused, written again (every five seconds at most).</summary>
+        private void SaveAgain()
+        {
+            if (_talk?.Unsaved != true || (DateTime.Now - _savedAgain).TotalMilliseconds < Disk.SaveAgainMs) return;
+            _savedAgain = DateTime.Now;
+            if (_talk.Save()) Say("What could not be written before is written now.");
         }
 
         /// <summary>The player's newest words (chat.json), or null.</summary>
@@ -433,7 +503,7 @@ namespace BannerlordAgents.WarRoom
                 ["chat"] = n, ["date"] = Str(chat["date"]), ["said"] = Str(chat["said"]), ["say"] = Str(answer["say"]),
                 ["proposed"] = Orders(answer["propose"]), ["carried"] = carried ? Orders(answer["orders"]) : null
             };
-            File.AppendAllText(file, line.ToJsonString() + "\n", new UTF8Encoding(false));
+            Disk.Keep("The conversation's record", () => Disk.Append(file, line.ToJsonString() + "\n"));
         }
 
         private static List<JsonObject> ReadHistory(string file, int last)
@@ -504,7 +574,7 @@ namespace BannerlordAgents.WarRoom
             if (hash == _systemHash && _systemFile != null && File.Exists(_systemFile)) return _systemFile;
             _systemHash = hash;
             _systemFile = Path.Combine(_logDir, "system-" + hash + ".md");
-            File.WriteAllText(_systemFile, text);
+            Disk.Write(_systemFile, text);
             return _systemFile;
         }
 
@@ -559,7 +629,7 @@ namespace BannerlordAgents.WarRoom
         private void Log(object record)
         {
             string line = JsonSerializer.Serialize(record);
-            lock (LogGate) File.AppendAllText(Path.Combine(_logDir, "calls.jsonl"), line + "\n");
+            lock (LogGate) Disk.Keep("The calls' record", () => Disk.Append(Path.Combine(_logDir, "calls.jsonl"), line + "\n"));
         }
 
         public void Say(string text)
@@ -568,8 +638,8 @@ namespace BannerlordAgents.WarRoom
             lock (LogGate)
             {
                 Console.WriteLine(line);
-                try { File.AppendAllText(Path.Combine(_logDir, "warroom-" + DateTime.Now.ToString("yyyyMMdd") + ".log"), line + Environment.NewLine); }
-                catch (IOException) { }
+                try { Disk.Append(Path.Combine(_logDir, "warroom-" + DateTime.Now.ToString("yyyyMMdd") + ".log"), line + Environment.NewLine, Disk.Brief); }
+                catch (Exception e) when (Disk.Refused(e)) { }
             }
         }
     }

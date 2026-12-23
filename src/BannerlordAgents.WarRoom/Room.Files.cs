@@ -400,7 +400,7 @@ namespace BannerlordAgents.WarRoom
             string path = Path.Combine(_c.AgentDir, "chronicler-files.md");
             string text = File.Exists(path) ? File.ReadAllText(path) : DefaultChroniclerFiles;
             string file = Path.Combine(_logDir, "chronicler-files-" + Hash(text) + ".md");
-            if (_chroniclerFilesFile != file || !File.Exists(file)) { File.WriteAllText(file, text); _chroniclerFilesFile = file; }
+            if (_chroniclerFilesFile != file || !File.Exists(file)) { Disk.Write(file, text); _chroniclerFilesFile = file; }
             return file;
         }
 
@@ -535,10 +535,10 @@ namespace BannerlordAgents.WarRoom
             string model = string.IsNullOrWhiteSpace(_c.StoryModel) ? _c.Model : _c.StoryModel;
             string folder = Path.Combine(_logDir, "calls", DateTime.Now.ToString("yyyyMMdd"), DateTime.Now.ToString("HHmmss") + "-chronicle");
             Directory.CreateDirectory(folder);
-            File.WriteAllText(Path.Combine(folder, "prompt.txt"), sb.ToString());
+            Disk.Record(Path.Combine(folder, "prompt.txt"), sb.ToString());
             Say("Chronicle: the chronicler writes " + string.Join(", ", dayNames) + "...");
             CallResult r = Guarded("chronicle", () => Claude.Run(_claude, ChroniclerFilesFile(), sb.ToString(), model, _c.StoryEffort, _c.ChannelDir, false, Math.Max(_c.TimeoutSeconds, 300), _c.StoryThinkingCap, cancel: cancel));
-            File.WriteAllText(Path.Combine(folder, "raw.jsonl"), r.Raw ?? "");
+            Disk.Record(Path.Combine(folder, "raw.jsonl"), r.Raw ?? "");
             string problem = r.Ok ? null : r.Error;
             var written = new Dictionary<string, string>(StringComparer.Ordinal);
             if (r.Ok)

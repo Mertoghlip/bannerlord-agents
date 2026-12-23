@@ -86,7 +86,7 @@ namespace BannerlordAgents.WarRoom
                     string stamp = "journal-before-memory-" + DateTime.Now.ToString("yyyyMMdd-HHmm", CultureInfo.InvariantCulture);
                     string moved = Path.Combine(c.AgentDir, stamp + ".md");
                     for (int i = 2; File.Exists(moved); i++) moved = Path.Combine(c.AgentDir, stamp + "-" + i + ".md");
-                    File.Move(c.Journal, moved);
+                    Disk.Move(c.Journal, moved);
                     migrated = true;
                     say("Memory: the old journal became the notes of campaign " + m.Campaign + " (its plan and lessons); it is kept as " + Path.GetFileName(moved) + ".");
                 }
@@ -123,20 +123,33 @@ namespace BannerlordAgents.WarRoom
             catch (JsonException) { /* a state file cut short: the notes and the story are what matter */ }
         }
 
-        public void Save()
+        /// <summary>The last Save was refused: what is in memory is newer than its files (SaveAgain).</summary>
+        public bool Unsaved { get; private set; }
+
+        /// <summary>
+        /// The memory written to its files, state.json last, so that it never tells of more than the others hold. One that stays refused ends nothing (Dec 23): the log says so, the war
+        /// room goes on with what it has in memory, and it is written at the next save or in the next quiet moment. True when it was written.
+        /// </summary>
+        public bool Save()
         {
             lock (Gate)
             {
-                Write(NotesFile, Notes);
-                Write(StoryFile, Story);
-                Write(PagesFile, PagesJson().ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
-                var s = new JsonObject
+                int[] waits = Unsaved ? Disk.Once : null;   // a file that was just refused for a second is not waited for again and again
+                void Write(string path, string text) => Disk.Replace(path, text, waits);
+                Unsaved = !Disk.Keep("The memory", () =>
                 {
-                    ["campaign"] = Campaign, ["story_hours"] = double.IsNaN(StoryHours) ? null : StoryHours, ["story_date"] = StoryDate,
-                    ["last_hours"] = double.IsNaN(LastHours) ? null : LastHours, ["last_poke"] = LastPoke, ["load_id"] = LoadId,
-                    ["session_id"] = SessionId, ["session_tokens"] = SessionTokens, ["session_started"] = SessionStarted
-                };
-                Write(StateFile, s.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+                    Write(NotesFile, Notes);
+                    Write(StoryFile, Story);
+                    Write(PagesFile, PagesJson().ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+                    var s = new JsonObject
+                    {
+                        ["campaign"] = Campaign, ["story_hours"] = double.IsNaN(StoryHours) ? null : StoryHours, ["story_date"] = StoryDate,
+                        ["last_hours"] = double.IsNaN(LastHours) ? null : LastHours, ["last_poke"] = LastPoke, ["load_id"] = LoadId,
+                        ["session_id"] = SessionId, ["session_tokens"] = SessionTokens, ["session_started"] = SessionStarted
+                    };
+                    Write(StateFile, s.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+                });
+                return !Unsaved;
             }
         }
 
@@ -152,7 +165,7 @@ namespace BannerlordAgents.WarRoom
                     ["notes"] = Notes, ["story"] = Story, ["story_hours"] = double.IsNaN(StoryHours) ? null : StoryHours, ["story_date"] = StoryDate,
                     ["pages"] = Pages.Count > 0 ? PagesJson() : null
                 };
-                File.AppendAllText(SnapshotFile, o.ToJsonString() + "\n", new UTF8Encoding(false));
+                Disk.Keep("The memory's snapshot", () => Disk.Append(SnapshotFile, o.ToJsonString() + "\n"));
             }
         }
 
@@ -564,11 +577,10 @@ namespace BannerlordAgents.WarRoom
             catch (IOException) { return null; }
         }
 
+        /// <summary>A file of the memory (or of the war room) replaced in whole, with a few tries (Disk); throws when it stays refused.</summary>
         public static void Write(string path, string text)
         {
-            string tmp = path + ".part";
-            File.WriteAllText(tmp, text, new UTF8Encoding(false));
-            File.Move(tmp, path, true);
+            Disk.Replace(path, text);
         }
 
         private static string Safe(string id)

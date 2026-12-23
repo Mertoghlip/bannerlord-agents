@@ -68,8 +68,8 @@ namespace BannerlordAgents.WarRoom
                     from.Position = 0;
                     string part = dst + ".part";
                     using (var to = new FileStream(part, FileMode.Create, FileAccess.Write, FileShare.None)) Pump(from, to, len);
-                    if (have > 0) File.Move(dst, dst + "." + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + ".earlier");
-                    File.Move(part, dst, true);
+                    if (have > 0) Disk.Move(dst, dst + "." + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + ".earlier");
+                    Disk.Move(part, dst, true);
                     return true;
                 }
                 catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
@@ -98,7 +98,7 @@ namespace BannerlordAgents.WarRoom
                     Directory.CreateDirectory(dir);
                     string to = Path.Combine(dir, session + ".jsonl"), part = to + ".part";
                     File.Copy(kept, part, true);
-                    File.Move(part, to, true);
+                    Disk.Move(part, to, true);
                     say?.Invoke("Conversation " + session + ": Claude Code no longer had its transcript (it deletes conversations left unused for 30 days), so the agent's own copy ("
                                 + (new FileInfo(kept).Length / 1048576.0).ToString("0.0", CultureInfo.InvariantCulture) + " MB) was put back and it carries on.");
                     return State.Restored;
@@ -144,7 +144,11 @@ namespace BannerlordAgents.WarRoom
             foreach (string dir in Directory.GetDirectories(memoryRoot))
             {
                 if (!File.Exists(Path.Combine(dir, "conversation.json")) && !File.Exists(Path.Combine(dir, Talk.CheckpointFile))) continue;
-                int grew = KeepAll(dir, Talk.Load(dir), out List<string> missing, say);
+                Talk talk;
+                // before the war room's first look (Dec 23): a conversation that cannot be read now is looked at again when its wake comes
+                try { talk = Talk.Load(dir); }
+                catch (Exception e) when (Disk.Refused(e)) { say?.Invoke("Campaign " + Path.GetFileName(dir) + ": its conversation could not be read now (" + e.Message + "), so its copies are not brought up to date."); continue; }
+                int grew = KeepAll(dir, talk, out List<string> missing, say);
                 if (grew > 0) say?.Invoke("Campaign " + Path.GetFileName(dir) + ": the agent's own copies of its conversations brought up to date (" + grew + " of them), in " + Path.Combine(dir, FolderName) + ".");
                 if (missing.Count > 0) say?.Invoke("Campaign " + Path.GetFileName(dir) + ": " + missing.Count + " conversation" + (missing.Count == 1 ? "" : "s") + " named in its memory "
                                                    + (missing.Count == 1 ? "has" : "have") + " no transcript left, in Claude Code or copied (" + string.Join(", ", missing) + ").");

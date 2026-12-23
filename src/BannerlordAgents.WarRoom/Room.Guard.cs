@@ -84,9 +84,7 @@ namespace BannerlordAgents.WarRoom
                 var kinds = new JsonArray();
                 foreach (string k in _busyKinds) kinds.Add((JsonNode)k);
                 string text = new JsonObject { ["pid"] = Environment.ProcessId, ["since"] = DateTime.Now.ToString("o", CultureInfo.InvariantCulture), ["kind"] = kind, ["kinds"] = kinds }.ToJsonString();
-                string tmp = _busyFile + ".part";
-                File.WriteAllText(tmp, text, new UTF8Encoding(false));
-                File.Move(tmp, _busyFile, true);
+                Disk.Replace(_busyFile, text, Disk.Brief);   // a wake waits behind it
             }
             catch (IOException e) { Say("The busy mark could not be written (" + e.Message + ")."); }
             catch (UnauthorizedAccessException e) { Say("The busy mark could not be written (" + e.Message + ")."); }
@@ -156,9 +154,7 @@ namespace BannerlordAgents.WarRoom
                     else
                     {
                         Directory.CreateDirectory(DueDir);
-                        string tmp = _dueFile + ".part";
-                        File.WriteAllText(tmp, DueJson(review, chron, Environment.ProcessId, BusyRealm()), new UTF8Encoding(false));
-                        File.Move(tmp, _dueFile, true);
+                        Disk.Replace(_dueFile, DueJson(review, chron, Environment.ProcessId, BusyRealm()), Disk.Brief);
                     }
                     _dueText = key;
                 }
