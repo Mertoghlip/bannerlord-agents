@@ -97,6 +97,7 @@ namespace BannerlordAgents
             NavSetup.Frame();
             PlayerBattles.Frame();
             MemoryTidy.Frame();
+            CarryOn.Frame();
             Autopilot.Frame();
         }
 
@@ -140,6 +141,8 @@ namespace BannerlordAgents
 
         protected override void OnSubModuleUnloaded()
         {
+            // the helper's thread dies with the game: a save's files still in its queue are written first, a few seconds at most (Dec 23)
+            CarryOn.HoldForWrites(null);
             Diag.EndLaunch("the game closed");
             base.OnSubModuleUnloaded();
         }

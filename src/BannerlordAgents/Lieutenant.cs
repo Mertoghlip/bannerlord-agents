@@ -221,7 +221,7 @@ namespace BannerlordAgents
         {
             // the words the save itself holds say it already for their own message
             List<int> awaited = LeftAwaited.Where(n => !WordsOpen.Any(w => (int)w["n"] == n)).ToList();
-            return new[] { LieutenantRules.UnansweredForLieutenant(WordsOpen, _wordsOpenSave), LieutenantRules.LeftAnswering(awaited), LieutenantRules.LeftWaiting(LeftWaiting) }.Where(x => x != null).ToList();
+            return new[] { LieutenantRules.UnansweredForLieutenant(WordsOpen, _wordsOpenSave), LieutenantRules.LeftAnswering(awaited), LieutenantRules.LeftWaiting(LeftWaiting), CarryOn.LieutenantNote }.Where(x => x != null).ToList();
         }
 
         /// <summary>What message n tells the lieutenant of what I did since its last answer, the load first: that again with every message until it is answered (LoadTold).</summary>
@@ -242,6 +242,7 @@ namespace BannerlordAgents
             LeftWaiting.Clear();
             LeftAwaited.Clear();
             _lostAtLoad = 0;
+            CarryOn.LieutenantTold();
         }
 
         /// <summary>

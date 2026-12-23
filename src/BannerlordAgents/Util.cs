@@ -172,35 +172,48 @@ namespace BannerlordAgents
         /// <summary>
         /// Replaces a whole file at once: written as (name).new, then swapped in. A swap refused (a reader, or the virus scanner,
         /// holding the file) is tried once more at once, then the file is written in place: since 0.12.0 without the 15 ms
-        /// sleeps, up to four a file, that held the helper while the game ran on (run 20261025-1417-C2).
+        /// sleeps, up to four a file, that held the helper while the game ran on (run 20261025-1417-C2). Since Dec 23 a file not there yet is
+        /// swapped in too, so a write cut off by the game's end never leaves half of one; and a patient write (a save's orders) waits up to
+        /// 0.6 s for the swap before it writes in place. False when it could not be written at all.
         /// </summary>
-        public static void Overwrite(string path, string text)
+        public static bool Overwrite(string path, string text, bool patient = false)
         {
             string tmp = path + ".new";
+            int tries = patient ? Waits.Length : 1;
+            void Again(int i) { Diag.Count("files:swap tried again"); if (patient) Thread.Sleep(Waits[i]); else Thread.Yield(); }
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(path));
-                if (!File.Exists(path)) { File.WriteAllText(path, text, Utf8); return; }
                 File.WriteAllText(tmp, text, Utf8);
                 for (int i = 0; ; i++)
                 {
-                    try { File.Replace(tmp, path, null, true); return; }
-                    catch (IOException) when (i < 1) { Diag.Count("files:swap tried again"); Thread.Yield(); }
-                    catch (UnauthorizedAccessException) when (i < 1) { Diag.Count("files:swap tried again"); Thread.Yield(); }
+                    try
+                    {
+                        if (File.Exists(path)) File.Replace(tmp, path, null, true);
+                        else File.Move(tmp, path);
+                        return true;
+                    }
+                    catch (IOException) when (i < tries) { Again(i); }
+                    catch (UnauthorizedAccessException) when (i < tries) { Again(i); }
                 }
             }
             catch (Exception e)
             {
                 Diag.Swallowed("swapping in " + Path.GetFileName(path), e);
+                bool written = true;
                 try
                 {
                     File.WriteAllText(path, text, Utf8);
                     Diag.Count("files:rewritten in place");
                 }
-                catch (Exception e2) { Diag.Error("writing " + Path.GetFileName(path), e2); }
+                catch (Exception e2) { Diag.Error("writing " + Path.GetFileName(path), e2); written = false; }
                 try { if (File.Exists(tmp)) File.Delete(tmp); } catch (Exception e3) { Diag.Swallowed("removing " + Path.GetFileName(tmp), e3); }
+                return written;
             }
         }
+
+        /// <summary>A patient write's waits between its tries, in milliseconds.</summary>
+        private static readonly int[] Waits = { 40, 80, 160, 300 };
 
         // what each file written by WriteIfChanged last held, so an unchanged one is left alone
         private static readonly Dictionary<string, string> LastText = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
