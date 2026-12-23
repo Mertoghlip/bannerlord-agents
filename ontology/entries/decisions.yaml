@@ -1,0 +1,11 @@
+# Choices behind several rules.
+- id: decision.entries-are-the-source
+  kind: decision
+  says: The entries are the source and the code is built from them. It is an experiment, to see how the work changes.
+- id: decision.builder-and-tester-apart
+  kind: decision
+  says: One chat builds from the entries and another writes the tests from them. Neither sees the other's work before both are done, so that a misreading shows.
+  because: [decision.entries-are-the-source]
+- id: decision.striker-before-the-test-fights
+  kind: decision
+  says: The recorder names strikers before the test fights for the battle commander, so that what my bow does can be told from what my troops do.

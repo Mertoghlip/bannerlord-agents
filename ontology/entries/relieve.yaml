@@ -1,0 +1,64 @@
+# The relieve order: a lord breaks the siege of one of our castles or towns.
+- id: relieve.our-side
+  kind: term
+  says: At a siege of ours, our side is the relieving lord's party, plus the garrison and the lords inside, but only when these would come out to fight beside him.
+  uses: [game.defenders-come-out]
+- id: relieve.their-side
+  kind: term
+  says: At a siege of ours, their side is the whole siege camp plus every enemy who could reach the battle by its middle or its end.
+  uses: [game.relief-battle]
+- id: relieve.strike-at
+  kind: setting
+  says: How many times their side our side must be before the lord strikes.
+  value: 1
+  min: 0.3
+  max: 4
+  unit: times
+- id: relieve.wait-hours
+  kind: setting
+  says: How long the lord waits for enough strength before he gives up.
+  value: 72
+  min: 6
+  max: 240
+  unit: hours
+- id: relieve.where
+  kind: rule
+  says: A lord can be ordered to relieve only a castle or town of our own realm.
+- id: relieve.waits-in-place
+  kind: rule
+  says: Until our side is strong enough, the relieving lord stays where he is.
+  uses: [relieve.our-side, relieve.their-side, relieve.strike-at]
+- id: relieve.strikes
+  kind: rule
+  says: As soon as our side is strong enough against their side, he attacks the siege camp.
+  example: "Given 700 men's strength outside, 900 inside and 1,000 in the camp, he strikes at once, because those inside would come out. Given 400 outside, he waits."
+  uses: [relieve.our-side, relieve.their-side, relieve.strike-at]
+- id: relieve.first-word
+  kind: rule
+  says: When the order starts at a besieged place, the agent is told at once whether the lord strikes or is still too weak.
+- id: relieve.told-numbers
+  kind: rule
+  says: Word that he strikes or is too weak gives four numbers, namely our side's strength, his own, the camp's, and their side as a share of ours.
+  uses: [relieve.our-side, relieve.their-side]
+- id: relieve.no-turning-back
+  kind: rule
+  says: Once he sets out to strike, worse odds don't turn him back. Only the end of the siege or the loss of the place ends the attack.
+- id: relieve.gives-up
+  kind: rule
+  says: If he has waited the full time without enough strength, the order ends and the agent is told how long he waited.
+  uses: [relieve.wait-hours]
+- id: relieve.ends
+  kind: rule
+  says: The order ends when the place has fallen or the siege is over, and the agent is told which. A fallen place is looked for first.
+- id: relieve.afterwards
+  kind: rule
+  says: When the order ends, he stands where he is, and his next order starts if he carries one.
+- id: relieve.no-siege-yet
+  kind: rule
+  says: If the place isn't besieged when the order starts, the agent is told so at once, and the lord waits for a siege no longer than the full waiting time.
+  uses: [relieve.wait-hours]
+  open: "Today he waits with no time limit and nobody is told. Is this wording right, or should such an order be refused at once?"
+- id: relieve.told-beforehand
+  kind: rule
+  says: The order's description tells the agent how a relief's battle works, before it orders one.
+  uses: [game.relief-battle, game.defenders-come-out, game.relief-joins-storm]

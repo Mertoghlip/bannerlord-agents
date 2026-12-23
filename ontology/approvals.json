@@ -1,0 +1,72 @@
+{
+ "decision.entries-are-the-source": {
+  "by": "owner",
+  "on": "2026-12-23",
+  "text": "51cbe80ef80a2a9d"
+ },
+ "game.charging-horse": {
+  "by": "command-center",
+  "on": "2026-12-23",
+  "text": "718c62806b091788"
+ },
+ "game.defenders-come-out": {
+  "by": "command-center",
+  "on": "2026-12-23",
+  "text": "3daf7d13e9140a17"
+ },
+ "game.engine-shot-has-shooter": {
+  "by": "command-center",
+  "on": "2026-12-23",
+  "text": "1929c3ee0713a6c2"
+ },
+ "game.relief-battle": {
+  "by": "command-center",
+  "on": "2026-12-23",
+  "text": "242743485f41cfc1"
+ },
+ "game.relief-joins-storm": {
+  "by": "command-center",
+  "on": "2026-12-23",
+  "text": "2652b9187d4a6b39"
+ },
+ "game.striker-named": {
+  "by": "command-center",
+  "on": "2026-12-23",
+  "text": "6e6a1533de4cc964"
+ },
+ "recorder.between-time": {
+  "by": "command-center",
+  "on": "2026-12-23",
+  "text": "0a4a1c5ab479e153"
+ },
+ "recorder.frame-time": {
+  "by": "command-center",
+  "on": "2026-12-23",
+  "text": "d438199add8f76bc"
+ },
+ "recorder.striker": {
+  "by": "command-center",
+  "on": "2026-12-23",
+  "text": "181949693a0ba978"
+ },
+ "relieve.our-side": {
+  "by": "command-center",
+  "on": "2026-12-23",
+  "text": "386364a8003258d0"
+ },
+ "relieve.strike-at": {
+  "by": "command-center",
+  "on": "2026-12-23",
+  "text": "83b2593ea583fd9c"
+ },
+ "relieve.their-side": {
+  "by": "command-center",
+  "on": "2026-12-23",
+  "text": "05742b2cb0177ed3"
+ },
+ "relieve.wait-hours": {
+  "by": "command-center",
+  "on": "2026-12-23",
+  "text": "aab89ff9fe0bf838"
+ }
+}

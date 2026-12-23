@@ -1,0 +1,13 @@
+# Index
+
+Written by `onto.py index`; don't edit. If an entry and the code disagree, stop and report it: what the game does today is what the code says.
+
+**decisions:** decision.builder-and-tester-apart (decision), decision.entries-are-the-source (decision), decision.striker-before-the-test-fights (decision)
+
+**game:** game.charging-horse (fact), game.defenders-come-out (fact), game.engine-shot-has-shooter (fact), game.relief-battle (fact), game.relief-joins-storm (fact), game.striker-named (fact)
+
+**recorder:** recorder.between-time (setting), recorder.engines-apart (rule), recorder.frame-time (setting), recorder.horse-is-its-rider (rule), recorder.keeps-its-time (rule), recorder.loss-names-striker (rule), recorder.me-apart (rule), recorder.old-recordings (rule), recorder.only-reads (rule), recorder.own-side-too (rule), recorder.replay-shows-strikers (rule), recorder.striker (term), recorder.sums-agree (rule)
+
+**relieve:** relieve.afterwards (rule), relieve.ends (rule), relieve.first-word (rule), relieve.gives-up (rule), relieve.no-siege-yet (rule), relieve.no-turning-back (rule), relieve.our-side (term), relieve.strike-at (setting), relieve.strikes (rule), relieve.their-side (term), relieve.told-beforehand (rule), relieve.told-numbers (rule), relieve.wait-hours (setting), relieve.waits-in-place (rule), relieve.where (rule)
+
+**units:** order-relieve (not built yet), recorder-strikers (not built yet)
