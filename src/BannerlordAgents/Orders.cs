@@ -410,12 +410,26 @@ namespace BannerlordAgents
                 return "valid: " + text + Notes(notes) + " (shadow mode: not carried out)";
             }
             if (!live) return NotYours(lord);
+            return GiveTool(lord, party, def, o, a, realm, source, words, text, notes, ref status);
+        }
+
+        /// <summary>
+        /// The order door's last step, every check passed: the order the lord already holds goes on, or a new run starts. Apart from Issue so that the smoke test can take it
+        /// with the game's own types (SiegeDoor.cs).
+        /// </summary>
+        internal static string GiveTool(Hero lord, MobileParty party, ToolDef def, ToolOrder o, AgentChannel.AgentOrder a, Kingdom realm, string source, string words, string text, List<string> notes, ref string status)
+        {
+            string name = Names.Hero(lord);
             // the very same order again keeps the one already running (0.12.0, run 20261025-1417-C2: Beleg's attack was given four
             // times while the first waited to start, and each new copy started the wait over)
             string sig = o.Signature();
             // our siege order goes its own way below, the very same one too (Dec 23): one whose bar had lifted the siege "went on as it was", which was to stand in its refuge
             bool siege = def.Name == "besiege" && Library.Get(def.Name) == def;
-            o.InCamp = OrderRules.StaysInCamp(siege, o.At, party.BesiegedSettlement?.StringId);
+            if (siege)
+            {
+                o.InCamp = OrderRules.StaysInCamp(siege, o.At, party.BesiegedSettlement?.StringId);
+                o.CampAsOf = CampaignTime.Now.ToHours;
+            }
             HandOrder same = siege ? null : Active.FirstOrDefault(x => x.Party == party && x.ToolId > 0 && x.Signature == sig);
             if (same != null)
             {

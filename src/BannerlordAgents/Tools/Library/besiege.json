@@ -56,7 +56,7 @@
           "poke": "{me}'s storm of {at} is clear: a storm begun now should last about {round(storm_hours(at))} hours if nobody came, and no enemy lord or army in view, or seen in the last three days, that could reach the camp before then would turn it; those not seen in the last three days are not counted." },
         { "if": "our_siege(at) and relief_coming(at, relief_radius) >= pick(relief_told > 0, relief_told + max(camp_strength(at), mates_strength(at, 6)) * 0.5, max(camp_strength(at), mates_strength(at, 6)) * relief_ratio)", "go": "siege", "set": { "relief_told": "relief_coming(at, relief_radius)" },
           "poke": "A relief is coming to {at}: {relief_count(at, relief_radius)} enemy lords and armies within {relief_radius} of it or heading for it, strength {relief_coming(at, relief_radius)} together, against your side's {max(camp_strength(at), mates_strength(at, 6))} at the siege (the lords camped there, or this siege's lords within 6 of it if more; those farther off are not counted). Nearest first: {relief_of(at, relief_radius)}. {storm_text(at)}" },
-        { "if": "stood == 0 and our_siege(at)", "go": "siege", "set": { "stood": "1" } },
+        { "if": "stood == 0 and hours_running > 0 and our_siege(at)", "go": "siege", "set": { "stood": "1" } },
         { "if": "hours_in_state >= 24 and stood == 0 and slow_told == 0", "go": "siege", "set": { "slow_told": "1" },
           "poke": "{me} set out for the walls of {at} {round(hours_in_state)} hours ago and no siege camp of yours stands there yet (he is {round(distance(me, at))} from it). The order goes on." } ] },
     "withdraw": { "about": "withdrawing from {at} into {refuge}", "do": "enter refuge",

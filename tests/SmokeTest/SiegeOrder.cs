@@ -31,6 +31,8 @@ namespace SmokeTest
                 SlowCamp(moves, released);
                 OrderedInCamp(moves);
                 GivenAgainAfterLift(moves, released);
+                PictureBehindTheOrder(moves, released);
+                AdjustedAndGivenAgain();
                 SiegeOrderCarriedOn(moves, released);
             }
             finally
@@ -290,6 +292,104 @@ namespace SmokeTest
                   "siege order: given again in the moment its run ended, the receipt says it was not carried out (" + said + ")");
         }
 
+        // ---------- the realm's hourly picture, older than the order ----------
+
+        /// <summary>
+        /// The game is asked about the camp as the order is given; the realm's last picture is up to an hour older. A lord ordered to besiege again within the hour of his lift was
+        /// out of his camp for the game and still in it in the picture: the order skipped its hold-off bar, besieged under the relief and lifted again.
+        /// </summary>
+        private static void PictureBehindTheOrder(List<KeyValuePair<int, Move>> moves, List<KeyValuePair<int, string>> released)
+        {
+            Runner.Reset();
+            released.Clear();
+            var nar = Besieger("so10", "Nár", 2000, 170, 105.5f);
+            var relief = new PartyRow { Id = "p_srz", Leader = "lord_srz", Name = "Halbarad", Faction = "player_k", Kind = "lord", Men = 4500, Strength = 9000, Speed = 4, X = 182, Y = 100,
+                                        Doing = "DefendSettlement", TargetSettlement = "castle_men", Spottable = true };
+            double h = 111200;
+            SiegeHour(h, null, nar);
+            Runner.Start(34320, SiegeOf(nar, 1));
+            SiegeHour(h + 1, nar, nar);
+            SiegeHour(h + 2, nar, nar);
+            SiegeHour(h + 3, nar, nar, relief);
+            SiegeHour(h + 4, nar, nar, relief);
+            bool lifted = Run0290(34320)?.State == "withdraw";
+            // half an hour on, the game has him out of the camp, and the order comes again; the newest picture still has him in it
+            moves.Clear();
+            int mark = Notices0290().Length;
+            ToolOrder again = SiegeOf(nar, 1, null);
+            again.InCamp = OrderRules.StaysInCamp(true, again.At, null);
+            again.CampAsOf = h + 4.5;
+            Diag.Hours = h + 4.5;
+            Runner.GivenAgain(34320, again);
+            for (int k = 5; k <= 10; k++) SiegeHour(h + k, null, nar, relief);
+            List<string> verbs = moves.Where(m => m.Key == 34320).Select(m => m.Value.Verb).ToList();
+            string said = Notices0290().Substring(mark);
+            Check(lifted && Run0290(34320)?.State == "muster" && !verbs.Contains("besiege") && !verbs.Contains("enter") && said.Contains("holds off besieging Fornost") && !said.Contains("lifts the siege"),
+                  "siege order: ordered again within the hour of a lift, the picture still showing him in his camp, he waits near the place while the relief stands at his bar, and does not besiege and lift again ("
+                  + Run0290(34320)?.State + ", " + string.Join(",", verbs) + ")");
+            for (int k = 11; k <= 13; k++) SiegeHour(h + k, null, nar);
+            Check(Run0290(34320)?.State == "siege", "siege order: and besieges once the relief has gone (" + Run0290(34320)?.State + ")");
+            Runner.Ended(34320, "test over");
+
+            // the other way about: the game has him in a camp the picture does not show yet, and it is beaten before the next one
+            var gor = Besieger("so11", "Górli", 3000, 170, 105.5f);
+            h = 111300;
+            SiegeHour(h, null, gor);
+            mark = Notices0290().Length;
+            released.Clear();
+            ToolOrder fresh = SiegeOf(gor);
+            fresh.InCamp = true;
+            fresh.CampAsOf = h + 0.5;
+            Diag.Hours = h + 0.5;
+            Runner.Start(34321, fresh);
+            for (int k = 1; k <= 9; k++) SiegeHour(h + k, null, gor);
+            said = Notices0290().Substring(mark);
+            Check(said.Contains("The siege of Fornost was broken.") && !said.Contains("no siege camp of yours") && released.Any(r => r.Key == 34321),
+                  "siege order: a camp the game had and no picture ever showed, beaten within the hour, is told as a siege broken, not as one that never began (" + said.Contains("was broken") + ")");
+            Runner.Ended(34321, "test over");
+
+            // another lord's camp, lifted since the picture was taken: it never stood for this order, so a slow march to the walls is no siege broken
+            var mate = Besieger("so13", "Tíli", 800, 171, 105);
+            var dain = Besieger("so14", "Dáin", 6000, 170, 105.5f, 1);
+            h = 111350;
+            SiegeHour(h, mate, mate, dain);
+            mark = Notices0290().Length;
+            ToolOrder late = SiegeOf(dain);
+            late.CampAsOf = h + 0.5;
+            Diag.Hours = h + 0.5;
+            Runner.Start(34323, late);
+            for (int k = 1; k <= 9; k++) SiegeHour(h + k, null, dain);
+            Check(Run0290(34323)?.State == "siege" && !Notices0290().Substring(mark).Contains("was broken"),
+                  "siege order: another lord's camp that only the older picture still shows does not count as having stood for him (" + Run0290(34323)?.State + ")");
+            Runner.Ended(34323, "test over");
+        }
+
+        // ---------- the same order again after an adjust ----------
+
+        private static void AdjustedAndGivenAgain()
+        {
+            Runner.Reset();
+            var dain = Besieger("so12", "Dáin", 6000, 170, 105.5f);
+            double h = 111400;
+            ToolOrder Order(double storm = 2) { ToolOrder o = SiegeOf(dain); o.Settings.Remove("storm_whole_realm"); o.Settings["storm"] = storm; return o; }
+            SiegeHour(h, null, dain);
+            Runner.Start(34322, Order());
+            SiegeHour(h + 1, dain, dain);
+            SiegeHour(h + 2, dain, dain);
+            Runner.Adjust(34322, new Dictionary<string, double> { ["storm_whole_realm"] = 2 }, new AgentChannel.AgentOrder { Poke = -1, File = "poke-34322a", Lord = dain.Leader, Do = "adjust", Received = DateTime.Now });
+            Runner.GivenAgain(34322, Order());
+            double kept = Run0290(34322).Settings["storm_whole_realm"];
+            string said = SiegeReceipt(34322, "poke-34322");
+            Check(kept == 2 && said.Contains("goes on where it stands") && said.Contains("with what was adjusted since (storm_whole_realm 2)"),
+                  "siege order: the very same order again keeps what was adjusted since, and the receipt says so (storm_whole_realm " + ToolDef.Num(kept) + ", " + said + ")");
+            Runner.GivenAgain(34322, Order(3));
+            double back = Run0290(34322).Settings["storm_whole_realm"];
+            said = SiegeReceipt(34322, "poke-34323");
+            Check(back == 0 && Run0290(34322).Settings["storm"] == 3 && said.Contains("back at the default: storm_whole_realm 0 (it was 2)") && !said.Contains("with what was adjusted"),
+                  "siege order: a changed order that leaves an adjusted setting out takes it back to its default, and the receipt names it (" + said + ")");
+            Runner.Ended(34322, "test over");
+        }
+
         // ---------- a save with a siege order in force ----------
 
         private static void SiegeOrderCarriedOn(List<KeyValuePair<int, Move>> moves, List<KeyValuePair<int, string>> released)
@@ -409,6 +509,7 @@ namespace SmokeTest
             List<string> problems = Library.Problems();
             Check(problems.Count == 0, "the tool library passes its own checks" + (problems.Count > 0 ? ": " + string.Join("; ", problems) : ""));
             SiegeOrderTests();
+            SiegeDoorTests(root);
             if (orders != null) SavedSiegeOrders(orders);
             Console.WriteLine(_failures == 0 ? "\nALL SIEGE ORDER CHECKS PASSED" : "\n" + _failures + " CHECK(S) FAILED");
             return _failures == 0 ? 0 : 1;
