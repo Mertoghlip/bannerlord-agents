@@ -36,10 +36,11 @@ namespace SmokeTest
                   && LieutenantRules.Unanswered(second).Select(l => (int)l["n"]).SequenceEqual(new[] { 324 }) && LieutenantRules.Unanswered(new List<JObject>()).Count == 0,
                   "the words with no answer in a save's conversation: those after the last one answered");
             string mine = LieutenantRules.UnansweredForRuler(LieutenantRules.Unanswered(open)), its = LieutenantRules.UnansweredForLieutenant(LieutenantRules.Unanswered(open), "TEST A");
+            Check(its.Contains("no order, diplomatic act, letter or watch") && its.Contains("A tool it kept is still in your library"), "what the lieutenant hears of an answer given after the save is true of its tools too (" + its + ")");
             Check(mine.Contains("\"Strengthen Garjan's army.\" and \"More lords freed") && mine.Contains("...\"") && mine.Contains("Say it again if you still want it") && its.Contains("(TEST A) made before you had answered message #323")
                   && its.Contains("message #324") && !its.Contains("still answering") && LieutenantRules.UnansweredForRuler(new List<JObject>()) == null && LieutenantRules.UnansweredForLieutenant(new List<JObject>(), null) == null
-                  && LieutenantRules.LeftAnswering(-1) == null && LieutenantRules.LeftWaiting(new Dictionary<int, int>()) == null
-                  && LieutenantRules.LeftWaiting(new SortedDictionary<int, int> { [7] = 25, [8] = 3 }).StartsWith("28 orders of your answers to messages #7 and #8 had not started"),
+                  && LieutenantRules.LeftAnswering(new int[0]) == null && LieutenantRules.LeftWaiting(new Dictionary<int, int[]>()) == null
+                  && LieutenantRules.LeftWaiting(new SortedDictionary<int, int[]> { [7] = new[] { 25, 1, 0 }, [8] = new[] { 3, 0, 2 } }).StartsWith("28 orders, 1 diplomatic act and 2 letters of your answers to messages #7 and #8 still waited"),
                   "a save made before an answer says so to me and to the lieutenant, and one with every word answered says nothing");
         }
     }
@@ -113,6 +114,14 @@ namespace SmokeTest
                 if (!ran) lines.Add("-the helper came to the loaded game");
             }
             string Receipts() { Background.Ask(() => { Files.FlushAll(); return true; }, 20000, out _); string f = Path.Combine(dir, "channel", "receipts.log"); if (!File.Exists(f)) return ""; using (var fs = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) using (var sr = new StreamReader(fs)) return sr.ReadToEnd(); }
+            void Given(int n, string parts)
+            {
+                string f = Path.Combine(dir, "chat-" + n + ".json");
+                File.WriteAllText(f, "{\"chat\": " + n + ", \"pending_chat\": -1, \"say\": \"Done.\", " + parts + "}");
+                Lieutenant.ReadAnswer(f, "player_k", out _);
+            }
+            // the next message carries what must be told of the load, and its answer is taken: how many things it told
+            int Tell() { int n = Lieutenant.NotesFor(int.MaxValue).Count; Lieutenant.LoadTold(int.MaxValue); return n; }
             void Answer(int n)
             {
                 string f = Path.Combine(dir, "chat-" + n + ".json");
@@ -142,9 +151,9 @@ namespace SmokeTest
             Settle();
             Check(given.SequenceEqual(new[] { "chat-3.json" }), "after the load, only the answer to words said there is carried out (" + string.Join(", ", given) + ")");
             // told with my next words, once
-            int told = Lieutenant.TakeNotes().Count;
+            int told = Tell();
             Load();
-            Check(told == 1 && Lieutenant.LoadNotes().Count == 0, "it is told once, and a load with nothing awaited tells nothing (" + told + ")");
+            Check(told == 1 && Lieutenant.LoadNotes().Count == 0, "told and answered, it is not told again, and a load with nothing awaited tells nothing (" + told + ")");
 
             // an answer read, its orders waiting for the clock, and then a save loaded
             given.Clear();
@@ -166,9 +175,9 @@ namespace SmokeTest
             Settle();
             string refused = Receipts().Split('\n').LastOrDefault(l => l.Contains("chat-4.json"))?.Trim() ?? "";
             Check(refused.Contains("chat-4.json order 1 (") && refused.Contains(": REFUSED. it is of chat-4.json, from before the game was loaded again"), "each is answered in receipts.log by its answer and place (" + refused + ")");
-            Check(agreed && given.Count == 0 && dropped.Contains("1 order of your answer to message #4") && dropped.Contains("will not start here"), "orders dropped while they waited for the clock are told to the lieutenant (" + dropped + ")");
+            Check(agreed && given.Count == 0 && dropped.Contains("1 order of your answer to message #4") && dropped.Contains("will not be carried out here"), "orders dropped while they waited for the clock are told to the lieutenant (" + dropped + ")");
 
-            Lieutenant.TakeNotes();
+            Tell();
             // the save itself was made while an order waited: it says so by its own count (NotInSave), and what was given after it is told beside, each order once
             Lieutenant.Sent(6);
             Answer(6);
@@ -181,14 +190,14 @@ namespace SmokeTest
             Lieutenant.NotInSave("S", 1, 1);
             string beside = string.Join(" | ", Lieutenant.LoadNotes());
             Check(beside.Contains("1 order of your answer to message #7") && !beside.Contains("#6"), "orders the save's own count tells of are not told a second time (" + beside + ")");
-            Lieutenant.TakeNotes();
+            Tell();
             // two loads before I speak: still told, once
             Lieutenant.Sent(5);
             Load();
             Load();
             string twice = string.Join(" | ", Lieutenant.LoadNotes());
             Check(twice.Contains("still answering message #5"), "a second load before my next words does not lose what the lieutenant must be told (" + twice + ")");
-            Lieutenant.TakeNotes();
+            Tell();
 
             // news made on the helper's thread from an hour of the game that was left
             var shown = new List<string>();
@@ -198,6 +207,67 @@ namespace SmokeTest
             Lieutenant.ShowIfSameGame(null, () => shown.Add("unknown"));
             Settle();
             Check(shown.SequenceEqual(new[] { "here", "unknown" }), "watch news and order news from an hour before the load are not shown in the loaded game (" + string.Join(", ", shown) + ")");
+
+            // ---------- the second repair: the note kept until read, acts and letters told, campaigns apart, one bad order ----------
+
+            // two messages before the answer comes: the war room reads only the newest, so it must hold the note too
+            Load();
+            Tell();
+            Lieutenant.Sent(20);
+            Load();
+            Lieutenant.Sent(21);
+            string firstNote = string.Join(" | ", Lieutenant.NotesFor(21));
+            Lieutenant.Sent(22);
+            string secondNote = string.Join(" | ", Lieutenant.NotesFor(22));
+            Lieutenant.LoadTold(20);
+            bool early = Lieutenant.LoadNotes().Count > 0;
+            Lieutenant.LoadTold(22);
+            bool done = Lieutenant.LoadNotes().Count == 0;
+            Check(firstNote.Contains("#20") && secondNote.Contains("#20") && early && done, "what the lieutenant must hear of a load goes with every message until one that carried it is answered (" + secondNote + ")");
+
+            // an act and a letter wait for the clock as orders do, are counted at a save, and are told at a load
+            Load();
+            Tell();
+            given.Clear();
+            Lieutenant.Sent(23);
+            Given(23, "\"carry_out\": true, \"diplomacy\": [{\"act\": \"hire_mercenary\", \"clan\": \"clan_hill\"}], \"letters\": [{\"to\": \"rohan\", \"text\": \"Hold.\"}]");
+            Until(() => !Background.ToMain.IsEmpty, false);
+            int counted = Lieutenant.WaitingOrders;
+            Load();
+            string owed = string.Join(" | ", Lieutenant.LoadNotes());
+            Settle();
+            string act = Receipts().Split('\n').LastOrDefault(l => l.Contains("chat-23.json diplomacy"))?.Trim() ?? "";
+            Check(counted == 2, "a diplomatic act and a letter count as waiting while the clock stands still, so a save made then says so (" + counted + ")");
+            Check(owed.Contains("1 diplomatic act and 1 letter of your answer to message #23"), "and a load tells of them (" + owed + ")");
+            Check(act.Contains("chat-23.json diplomacy 1 (") && act.Contains(": REFUSED. it is of chat-23.json, from before the game was loaded again"), "the act is answered in receipts.log by its answer and place (" + act + ")");
+
+            // another campaign's leftovers are not told here
+            Load();
+            Tell();
+            string campaign = Bridge.CampaignId;
+            Lieutenant.Sent(24);
+            Answer(24);
+            Until(() => Lieutenant.WaitingOrders == 1, false);
+            Lieutenant.Sent(25);
+            Bridge.CampaignId = "another";
+            Load();
+            string other = string.Join(" | ", Lieutenant.LoadNotes());
+            Bridge.CampaignId = campaign;
+            Load();
+            Check(other.Length == 0, "what one campaign's game still owed is not told in another's (" + other + ")");
+
+            // one order that cannot be read: refused, the rest given, and the answer taken whole
+            Tell();
+            given.Clear();
+            Lieutenant.Sent(26);
+            Given(26, "\"propose\": [{\"do\": \"garrison_defaults\", \"clan\": \"front\"}]");
+            Until(() => Lieutenant.ProposalWords().Length > 0);
+            Lieutenant.Sent(27);
+            Given(27, "\"carry_out\": true, \"orders\": [{\"do\": \"garrison_defaults\", \"vassals\": \"front\", \"why\": [\"a\", \"list\"]}, {\"do\": \"garrison_defaults\", \"vassals\": \"front\"}]");
+            Settle();
+            string unread = Receipts().Split('\n').LastOrDefault(l => l.Contains("chat-27.json order 1"))?.Trim() ?? "";
+            Check(given.SequenceEqual(new[] { "chat-27.json" }) && unread.Contains(": REFUSED. it could not be read"), "an order that cannot be read is refused and the rest go on (" + string.Join(", ", given) + " | " + unread + ")");
+            Check(Lieutenant.ProposalWords().Length == 0 && Lieutenant.WaitingOrders == 0, "and the answer is taken whole: the older proposal is done with, and nothing is left waiting (" + Lieutenant.WaitingOrders + ")");
             return lines.ToArray();
         }
     }

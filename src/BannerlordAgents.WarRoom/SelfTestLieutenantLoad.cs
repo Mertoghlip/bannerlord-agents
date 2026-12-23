@@ -47,7 +47,7 @@ namespace BannerlordAgents.WarRoom
                 answer = "{\"say\": \"As you say.\"}";
                 room.Answer(LieutenantRoom.ReadChat(channel));
                 // the module's words (LieutenantRules.LeftWaiting), as it puts them in "notes" after the load
-                const string note = "1 order of your answer to message #1 had not started when your ruler loaded a save: the clock stood still. It belongs to the game he left and will not start here, whatever this conversation says of it.";
+                const string note = "1 order of your answer to message #1 still waited for the clock when your ruler loaded a save. It belongs to the game he left and will not be carried out here, whatever this conversation says of it.";
                 Write(3, "How goes Torndal?", "L2", -1, new string[0], new[] { note });
                 room.Answer(LieutenantRoom.ReadChat(channel));
                 string after = prompts[prompts.Count - 1];

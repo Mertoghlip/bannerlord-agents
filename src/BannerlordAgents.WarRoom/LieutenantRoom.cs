@@ -141,7 +141,7 @@ namespace BannerlordAgents.WarRoom
                 int n = (int)Num(lost["orders"]);
                 sb.AppendLine("ORDERS THE SAVE DID NOT HOLD");
                 sb.AppendLine("This game was loaded from the save " + (Str(lost["save"]) ?? "") + ". When it was made, " + n + " of your orders had not started yet (the game gives orders only while its clock runs), "
-                              + "so the save does not hold " + (n == 1 ? "it" : "them") + " and " + (n == 1 ? "it is" : "they are") + " not in force now, whatever this conversation says was given. "
+                              + "so the save does not hold " + (n == 1 ? "it" : "them") + " and " + (n == 1 ? "it is" : "they are") + " not in force now, whatever this conversation says was given. Diplomatic acts and letters are counted with the orders. "
                               + "Look at what your ruler asked for and at the orders in force in the report, and give again what he still wants.");
                 sb.AppendLine();
             }
@@ -152,7 +152,7 @@ namespace BannerlordAgents.WarRoom
             string which = orders + " order" + (orders == 1 ? "" : "s") + (unseen ? " you gave before that answer" : " of your last " + (answers > 1 ? answers + " answers" : "answer"))
                            + (unseen ? " had" : orders == 1 ? " has" : " have");
             sb.AppendLine("ORDERS WAITING FOR THE CLOCK");
-            sb.AppendLine("The game gives orders a few at a time, and only while its clock runs; it stopped before reaching them, so " + (unseen ? "when your ruler sent the words below " : "") + which + " not started. That is why they are not in force or in the receipts. Nothing is wrong with them. "
+            sb.AppendLine("The game gives orders a few at a time, and only while its clock runs; it stopped before reaching them, so " + (unseen ? "when your ruler sent the words below " : "") + which + " not started. Diplomatic acts and letters are counted with the orders. That is why they are not in force or in the receipts. Nothing is wrong with them. "
                           + "When the clock runs they start in the order you gave them, a later order for a lord replacing an earlier one. Do not give them again: give only what your ruler wants changed. "
                           + "A save made before they start does not hold them: if your ruler means to save, tell him to let the clock run until they are carried out.");
             sb.AppendLine();
