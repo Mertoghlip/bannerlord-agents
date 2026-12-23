@@ -1,0 +1,236 @@
+using System.Globalization;
+using System.Text;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+
+namespace BannerlordAgents.WarRoom
+{
+    /// <summary>
+    /// Two messages close together (Dec 23). The game writes a message when the ruler sends it, so one sent while an answer is still being written holds nothing of that answer: not
+    /// its orders, not its proposal, and the words it answered still stand there as unanswered. In my games since Nov 11 the lieutenant six times took such an answer for lost and gave
+    /// its orders again; on Dec 21 that paid 293,973 gold twice. So the war room keeps the last answer it wrote, and a message written without it says what it gave and what became of
+    /// it, from receipts.log. Only within one load of the game: after a load the ruler's words belong to another moment, and the save's own record holds.
+    /// </summary>
+    internal sealed partial class LieutenantRoom
+    {
+        /// <summary>The last answer written for the game, and the message it answered.</summary>
+        private sealed class LastAnswer
+        {
+            public int Chat;
+            public string Load, Date, Say;
+            /// <summary>The ruler's words it answered, oldest first (none when its watches wrote the message).</summary>
+            public List<string> Words;
+            public bool FromWatch;
+            /// <summary>Just before its file was written: a message written by then cannot count it.</summary>
+            public DateTime Written;
+            /// <summary>How long receipts.log was then: what became of its orders comes after.</summary>
+            public long ReceiptsFrom;
+            public JsonObject Answer;
+        }
+
+        private LastAnswer _last;
+
+        /// <summary>
+        /// How long after an answer the next message waits, at most, for the game to say what became of its orders. The game leaves an answer file alone for 0.3 s and writes its
+        /// receipts once a second; with its clock standing still none come, and the message says the orders have not started.
+        /// </summary>
+        internal static int ReceiptWaitMs = 3000;
+
+        /// <summary>Keeps the answer about to be written for the game; a call that failed (null) answered nothing, so its words still wait.</summary>
+        private void KeepLast(JsonObject chat, JsonObject answer)
+        {
+            if (answer == null) { _last = null; return; }
+            var words = (chat["earlier"] as JsonArray)?.Select(Str).Where(w => !string.IsNullOrWhiteSpace(w)).ToList() ?? new List<string>();
+            if (!string.IsNullOrWhiteSpace(Str(chat["said"]))) words.Add(Str(chat["said"]));
+            var receipts = new FileInfo(Path.Combine(_c.ChannelDir, "receipts.log"));
+            _last = new LastAnswer
+            {
+                Chat = (int)Num(chat["number"]), Load = Str(chat["load_id"]), Date = Str(chat["date"]), Say = (Str(answer["say"]) ?? "").Trim(), Words = words, FromWatch = IsWatchMessage(chat),
+                Written = DateTime.UtcNow, ReceiptsFrom = receipts.Exists ? receipts.Length : 0, Answer = answer
+            };
+        }
+
+        /// <summary>When chat.json was written (UTC); the far future when it is not there, so nothing is taken for missed.</summary>
+        private DateTime ChatWritten()
+        {
+            string file = Path.Combine(_c.ChannelDir, "chat.json");
+            return File.Exists(file) ? File.GetLastWriteTimeUtc(file) : DateTime.MaxValue;
+        }
+
+        /// <summary>
+        /// Whether the game wrote this message without the last answer. Its words still stand among the unanswered ones (every message between the two is the ruler's own, one word of
+        /// his each: watches write none while an answer is awaited); or the message was written before the answer was; or the conversation it carries has those words and not their answer.
+        /// </summary>
+        private static bool Missed(JsonObject chat, DateTime written, LastAnswer a)
+        {
+            int n = (int)Num(chat["number"]);
+            if (a == null || n <= a.Chat || Str(chat["load_id"]) != a.Load) return false;
+            if (chat["earlier"] is JsonArray earlier && earlier.Count >= n - a.Chat) return true;
+            if (written <= a.Written) return true;
+            if (a.Words.Count == 0 || a.Say.Length == 0 || chat["history"] is not JsonArray history) return false;
+            List<string> lines = history.Select(l => Str(l) ?? "").ToList();
+            int at = lines.FindLastIndex(l => l.EndsWith(RulerLine + a.Words[a.Words.Count - 1].Trim(), StringComparison.Ordinal));
+            return at >= 0 && !lines.Skip(at + 1).Any(l => l.Trim() == "You: " + a.Say);
+        }
+
+        /// <summary>How the conversation's lines show the ruler's words (the module's Lieutenant.ForLieutenant).</summary>
+        private const string RulerLine = " · Ruler: ";
+
+        /// <summary>
+        /// A message the game wrote without the last answer, put right before the lieutenant reads it: "unseen" says what that answer gave and what became of it; the words it answered
+        /// leave the unanswered ones and join the conversation so far, with the answer. Any other message is left as it is.
+        /// </summary>
+        private void CatchUp(JsonObject chat, DateTime written)
+        {
+            LastAnswer a = _last;
+            if (!Missed(chat, written, a)) return;
+            JsonObject answer = a.Answer;
+            JsonArray List(string key) => answer[key] as JsonArray ?? new JsonArray();
+            // the game's own rule (LieutenantRules.Gate, WatchProposal): an answer to the watches gives nothing, and what it would give waits as a proposal
+            bool agreed = answer["carry_out"] is JsonValue v && v.TryGetValue(out bool yes) && yes, carry = agreed && !a.FromWatch;
+            List<JsonObject> orders = carry ? List("orders").OfType<JsonObject>().ToList() : new List<JsonObject>();
+            List<JsonNode> proposed = (agreed && a.FromWatch ? List("orders") : new JsonArray()).Concat(List("propose")).ToList();
+            string[] parts = { "tools", "diplomacy", "letters" };
+            int extras = parts.Sum(k => List(k).Count);
+            bool gave = orders.Count + (carry ? extras : 0) > 0, proposes = proposed.Count + (carry ? 0 : extras) > 0;
+            bool drop = answer["drop"] is JsonValue d && d.TryGetValue(out bool off) && off;
+
+            var sb = new StringBuilder();
+            sb.AppendLine("YOUR LAST ANSWER, TO MESSAGE #" + a.Chat + ", STANDS");
+            sb.AppendLine("Your ruler sent the words below before that answer had reached the game. So he had not read it when he wrote, and what the game put in this message does not count it. "
+                          + "It is not lost: the game takes your answers one after another.");
+            string fate = null;
+            if (orders.Count > 0) fate = Fate(sb, a, orders);
+            if (carry && extras > 0)
+                sb.AppendLine("It also held " + string.Join(", ", parts.Where(k => List(k).Count > 0).Select(k => k == "tools"
+                                  ? "the tool" + (List(k).Count == 1 ? " " : "s ") + string.Join(" and ", List(k).Select(t => Str(t?["name"]) ?? "?")) : List(k).Count + (k == "letters" ? " letter" + (List(k).Count == 1 ? "" : "s") : " diplomatic act" + (List(k).Count == 1 ? "" : "s"))))
+                              + ". The game has " + (extras == 1 ? "it" : "them") + " too.");
+            if (gave) sb.AppendLine("Do not give any of these again: given twice, an order is carried out twice (a gift is paid twice). Give only what his words below add or change, and a refused order only put right.");
+            else sb.AppendLine("It gave no orders.");
+            if (proposes)
+            {
+                sb.AppendLine("It proposed what follows, which he had not read, so nothing in his words is a yes to it. Your next orders or proposal take its place, so put in \"propose\" again what still stands:");
+                sb.AppendLine(new JsonArray(proposed.Select(o => o?.DeepClone()).ToArray()).ToJsonString());
+                if (!carry) foreach (string k in parts) if (List(k).Count > 0) sb.AppendLine(k + ": " + List(k).ToJsonString());
+            }
+            chat["unseen"] = new JsonObject { ["chat"] = a.Chat, ["text"] = sb.ToString().TrimEnd(), ["settled"] = gave || proposes || drop, ["proposes"] = proposes };
+
+            // of the words said before these, the ones that answer has answered: all but those of the messages after it
+            int n = (int)Num(chat["number"]);
+            if (chat["earlier"] is JsonArray earlier)
+                for (int answered = earlier.Count - (n - a.Chat - 1); answered > 0; answered--) earlier.RemoveAt(0);
+            if (chat["history"] is JsonArray history)
+            {
+                int before = history.Count;
+                foreach (string w in a.Words)
+                {
+                    string line = a.Date + RulerLine + w.Trim();
+                    if (!history.Any(l => Str(l) == line)) history.Add(line);
+                }
+                if (a.Say.Length > 0) history.Add("  You: " + a.Say);
+                chat["history_total"] = (int)Num(chat["history_total"]) + history.Count - before;
+            }
+            Say("Message #" + n + ": sent before the answer to #" + a.Chat + " had reached the game; told what that answer gave" + (fate != null ? " (" + fate + ")" : "") + ".");
+        }
+
+        /// <summary>What became of the answer's orders, by the game's receipts: started (a gift is then done), refused with the reason, not started. Returns it in a few words for the log.</summary>
+        private string Fate(StringBuilder sb, LastAnswer a, List<JsonObject> orders)
+        {
+            Dictionary<int, string> refusals = Receipts(a, orders.Count, out HashSet<int> given);
+            var done = new List<JsonObject>();
+            var waiting = new List<JsonObject>();
+            var refused = new List<string>();
+            for (int i = 1; i <= orders.Count; i++)
+            {
+                if (refusals.TryGetValue(i, out string why)) refused.Add(InWords(new[] { orders[i - 1] }, orders) + ": " + why);
+                else (given.Contains(i) ? done : waiting).Add(orders[i - 1]);
+            }
+            string Of(int k) => k == orders.Count ? "(all " + k + ")" : "(" + k + " of " + orders.Count + ")";
+            sb.AppendLine("It gave " + orders.Count + " order" + (orders.Count == 1 ? "" : "s") + ". By the game's receipts so far (the report below may be older):");
+            if (done.Count > 0) sb.AppendLine("- Started " + Of(done.Count) + ": " + InWords(done, orders) + ".");
+            if (refused.Count > 0)
+            {
+                sb.AppendLine("- Refused " + Of(refused.Count) + ":");
+                foreach (string r in refused) sb.AppendLine("  - " + r);
+            }
+            if (waiting.Count > 0)
+                sb.AppendLine("- Not started yet " + Of(waiting.Count) + ": " + InWords(waiting, orders) + ". The game gives orders a few at a time, and only while its clock runs; these start by themselves when it does. "
+                              + "A save made before then does not hold them.");
+            return done.Count + " started, " + refused.Count + " refused, " + waiting.Count + " not started";
+        }
+
+        /// <summary>
+        /// Orders in few words, alike ones together: "besiege castle_S5: lord_M6_5, lord_R1_3; gift lord_E6_1 (50000): lord_M1_1". An order's other lords are named only when the answer
+        /// (all) gave them no such order of their own, as those called into an army.
+        /// </summary>
+        private static string InWords(IEnumerable<JsonObject> orders, List<JsonObject> all)
+        {
+            var groups = new List<KeyValuePair<string, List<string>>>();
+            foreach (JsonObject o in orders)
+            {
+                string what = What(o);
+                if (o["lords"] is JsonArray with)
+                {
+                    var own = new HashSet<string>(all.Where(x => What(x) == what).Select(x => Str(x["lord"])).Where(l => l != null), StringComparer.Ordinal);
+                    List<string> others = with.Select(Str).Where(l => l != null && !own.Contains(l)).ToList();
+                    if (others.Count > 0) what += " with " + string.Join(", ", others);
+                }
+                int g = groups.FindIndex(x => x.Key == what);
+                if (g < 0) { g = groups.Count; groups.Add(new KeyValuePair<string, List<string>>(what, new List<string>())); }
+                if (Str(o["lord"]) is string lord) groups[g].Value.Add(lord.Trim());
+            }
+            return string.Join("; ", groups.Select(x => x.Value.Count > 0 ? x.Key + ": " + string.Join(", ", x.Value) : x.Key));
+        }
+
+        /// <summary>What an order does, without its lord: the order, its place or target, a gift's amount, and what comes after it (then).</summary>
+        private static string What(JsonObject o)
+        {
+            string place = Str(o["at"]) ?? Str(o["target"]) ?? Str(o["holding"]) ?? Str(o["name"]) ?? Str(o["template"]);
+            IEnumerable<JsonObject> then = o["then"] is JsonObject one ? new[] { one } : o["then"] is JsonArray more ? more.OfType<JsonObject>() : Enumerable.Empty<JsonObject>();
+            return (Str(o["do"]) ?? "?").Trim() + (place != null ? " " + place.Trim() : "") + (o["amount"] != null ? " (" + o["amount"].ToJsonString() + ")" : "") + string.Concat(then.Select(x => ", then " + What(x)));
+        }
+
+        private static readonly Regex ReceiptLine = new Regex(@"chat-(\d+)\.json order (\d+) \(.*?\): (APPLIED|CHECKED|REFUSED)\. ?(.*)$", RegexOptions.CultureInvariant);
+
+        /// <summary>
+        /// The game's word on each of the answer's orders, by its place in the answer, from the lines receipts.log gained since: the refusals with their reasons, and those given.
+        /// Waits until every order has one, at most ReceiptWaitMs from the answer.
+        /// </summary>
+        private Dictionary<int, string> Receipts(LastAnswer a, int orders, out HashSet<int> given)
+        {
+            string file = Path.Combine(_c.ChannelDir, "receipts.log");
+            while (true)
+            {
+                var refused = new Dictionary<int, string>();
+                given = new HashSet<int>();
+                foreach (string l in Since(file, a.ReceiptsFrom).Split('\n'))
+                {
+                    Match m = ReceiptLine.Match(l.TrimEnd('\r'));
+                    if (!m.Success || m.Groups[1].Value != a.Chat.ToString(CultureInfo.InvariantCulture)) continue;
+                    int order = int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture);
+                    if (m.Groups[3].Value != "REFUSED") { given.Add(order); continue; }
+                    // the receipt's own words on the answer's delay are no part of the reason
+                    string why = m.Groups[4].Value;
+                    int tail = why.IndexOf(" (The file gave no poke number", StringComparison.Ordinal);
+                    refused[order] = Short((tail >= 0 ? why.Substring(0, tail) : why).Trim().TrimEnd('.'), 300) + ".";
+                }
+                if (given.Count + refused.Count >= orders || (DateTime.UtcNow - a.Written).TotalMilliseconds >= ReceiptWaitMs) return refused;
+                Thread.Sleep(100);
+            }
+        }
+
+        /// <summary>What a log gained after its first so many bytes (all of it when it is shorter now); empty when it cannot be read.</summary>
+        private static string Since(string file, long from)
+        {
+            try
+            {
+                using var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                if (from <= fs.Length) fs.Seek(from, SeekOrigin.Begin);
+                using var sr = new StreamReader(fs, Encoding.UTF8);
+                return sr.ReadToEnd();
+            }
+            catch (IOException) { return ""; }
+            catch (UnauthorizedAccessException) { return ""; }
+        }
+    }
+}

@@ -75,7 +75,7 @@ namespace BannerlordAgents.WarRoom
         public void Answer(JsonObject chat)
         {
             if (_c.Continuous) { AnswerContinuous(chat); return; }
-            DateTime began = DateTime.Now;
+            DateTime began = DateTime.Now, written = ChatWritten();
             int n = (int)Num(chat["number"]);
             string campaign = Str(chat["campaign"]), realm = Str(chat["realm"]), said = Str(chat["said"]) ?? "";
             int pending = chat["pending"] is JsonObject p ? (int)Num(p["chat"]) : -1;
@@ -84,6 +84,7 @@ namespace BannerlordAgents.WarRoom
             string historyFile = Path.Combine(memDir, "chat.jsonl");
             List<JsonObject> history = ReadHistory(historyFile, HistoryLines);
             string report = Room.ReadShared(Path.Combine(_c.ChannelDir, "report.txt")) ?? "(The realm's report is not written yet: the game writes it every in-game hour.)";
+            CatchUp(chat, written);   // a message sent before the last answer had reached the game
             List<string> receipts = Tail(Path.Combine(_c.ChannelDir, "receipts.log"), 12);
             RouteTool routes = Routes(campaign, realm, n);
             string system = SystemFile(routes != null);
@@ -109,6 +110,7 @@ namespace BannerlordAgents.WarRoom
                 problem = r2.Ok ? ExtractAnswer(r2.Text, out answer) : r2.Error;
                 r.Seconds += r2.Seconds;
             }
+            KeepLast(chat, answer);
             answer ??= new JsonObject { ["say"] = "(I could not answer that: " + (problem ?? "no answer") + ")" };
             WriteAnswer(_c.ChannelDir, n, answer, pending);
             File.WriteAllText(Path.Combine(folder, "answer.json"), answer.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
@@ -145,9 +147,12 @@ namespace BannerlordAgents.WarRoom
             }
             int orders = chat["orders_waiting"] != null ? (int)Num(chat["orders_waiting"]) : 0, answers = chat["answers_waiting"] != null ? (int)Num(chat["answers_waiting"]) : 0;
             if (orders <= 0) return;
-            string which = orders + " order" + (orders == 1 ? "" : "s") + " of your last " + (answers > 1 ? answers + " answers" : "answer") + (orders == 1 ? " has" : " have");
+            // a message sent before the last answer had reached the game counts only the orders of the answers before it, as they stood when it was sent; the last answer's have their own block
+            bool unseen = chat["unseen"] is JsonObject;
+            string which = orders + " order" + (orders == 1 ? "" : "s") + (unseen ? " you gave before that answer" : " of your last " + (answers > 1 ? answers + " answers" : "answer"))
+                           + (unseen ? " had" : orders == 1 ? " has" : " have");
             sb.AppendLine("ORDERS WAITING FOR THE CLOCK");
-            sb.AppendLine("The game gives orders a few at a time, and only while its clock runs; it stopped before reaching them, so " + which + " not started, and any tools written in those answers may not be kept yet. That is why they are not in force, in the receipts or among your tools. Nothing is wrong with them. "
+            sb.AppendLine("The game gives orders a few at a time, and only while its clock runs; it stopped before reaching them, so " + (unseen ? "when your ruler sent the words below " : "") + which + " not started, and any tools written in those answers may not be kept yet. That is why they are not in force, in the receipts or among your tools. Nothing is wrong with them. "
                           + "When the clock runs they start in the order you gave them, a later order for a lord replacing an earlier one. Do not give them again: give only what your ruler wants changed. "
                           + "A save made before they start does not hold them: if your ruler means to save, tell him to let the clock run until they are carried out.");
             sb.AppendLine();
@@ -243,6 +248,9 @@ namespace BannerlordAgents.WarRoom
             if (receipts.Count == 0) sb.AppendLine(noReceipts);
             foreach (string l in receipts) sb.AppendLine("- " + l);
             sb.AppendLine();
+            // the last answer, when this message was sent before it had reached the game (LastAnswer)
+            var unseen = chat["unseen"] as JsonObject;
+            if (unseen != null) sb.AppendLine(Str(unseen["text"])).AppendLine();
             WaitingForClock(sb, chat);
             // what the ruler did with a proposal by the window's buttons (0.10.1), since your last answer
             if (chat["notes"] is JsonArray notes && notes.Count > 0)
@@ -260,17 +268,21 @@ namespace BannerlordAgents.WarRoom
             }
             if (chat["pending"] is JsonObject p && p["orders"] is JsonArray po)
             {
-                sb.AppendLine("YOUR PROPOSAL WAITING FOR YOUR RULER'S ANSWER (from message #" + (int)Num(p["chat"]) + "): " + Str(p["say"]));
+                // an answer he had not seen when he wrote may have given this proposal's orders or put another in its place, but it is the one his words can answer
+                bool settled = unseen != null && unseen["settled"] is JsonValue sv && sv.TryGetValue(out bool st) && st;
+                sb.AppendLine((settled ? "THE PROPOSAL YOUR RULER HAD BEFORE HIM WHEN HE WROTE (from message #" + (int)Num(p["chat"]) + "; your answer to #" + (int)Num(unseen["chat"]) + " has since dealt with it): "
+                                       : "YOUR PROPOSAL WAITING FOR YOUR RULER'S ANSWER (from message #" + (int)Num(p["chat"]) + "): ") + Str(p["say"]));
                 sb.AppendLine(po.ToJsonString());
                 // its tools, diplomatic acts and letters wait for the same yes (0.13)
                 foreach (string part in new[] { "tools", "diplomacy", "letters" })
                     if (p[part] is JsonArray pa && pa.Count > 0) sb.AppendLine(part + ": " + pa.ToJsonString());
+                if (settled) sb.AppendLine("If his words below agree to any of it that your answer to #" + (int)Num(unseen["chat"]) + " did not already give, give that with \"carry_out\": true in \"orders\"; the rest of it is done with.");
                 // 0.13.8 (Oct 29): answered in words only, all of it, some of it, or some with changes
-                sb.AppendLine("If your ruler's words below agree to all or some of it, give what they agree to with \"carry_out\": true in \"orders\" (changed as they say),"
+                else sb.AppendLine("If your ruler's words below agree to all or some of it, give what they agree to with \"carry_out\": true in \"orders\" (changed as they say),"
                               + " with its tools, diplomacy and letters in \"tools\", \"diplomacy\" and \"letters\" if they agree to those; what they want changed goes, changed, in \"propose\""
                               + " in the same answer, for their next words; what they refuse is left out.");
             }
-            else sb.AppendLine("No proposal of yours is waiting. Orders your ruler's words below tell you to give go in \"orders\" with \"carry_out\": true; anything of your own idea goes in \"propose\" for their yes.");
+            else sb.AppendLine((unseen != null && unseen["proposes"] is JsonValue pv && pv.TryGetValue(out bool pr) && pr ? "No other" : "No") + " proposal of yours is waiting. Orders your ruler's words below tell you to give go in \"orders\" with \"carry_out\": true; anything of your own idea goes in \"propose\" for their yes.");
             sb.AppendLine();
         }
 
