@@ -33,6 +33,7 @@ namespace SmokeTest
                 GivenAgainAfterLift(moves, released);
                 PictureBehindTheOrder(moves, released);
                 AdjustedAndGivenAgain();
+                GuardFromTheStart(moves);
                 SiegeOrderCarriedOn(moves, released);
             }
             finally
@@ -49,6 +50,9 @@ namespace SmokeTest
             FoodDays = 20, FoodItems = 400, FoodEats = 10, X = x, Y = y, Doing = "Hold", Spottable = true, Gold = 5000
         };
 
+        /// <summary>How far the camp of SiegeHour has come with its preparations (1: it may storm).</summary>
+        private static float _campPrep = 0.3f;
+
         /// <summary>An hour of Fornost (castle_men) with these parties; camp: the one whose siege camp stands there (null: no siege).</summary>
         private static void SiegeHour(double h, PartyRow camp, params PartyRow[] parties)
         {
@@ -64,7 +68,7 @@ namespace SmokeTest
                 SettlementRow fornost = s.SettlementById["castle_men"];
                 fornost.BesiegedBy = "orcs";
                 fornost.Besieger = camp.Id;
-                s.Sieges.Add(new SiegeRow { Settlement = "castle_men", Besieger = camp.Id, BesiegerFaction = "orcs", StartHours = h - 3, Prep = 0.3f, PrepRate = 0.02f, WallLevel = 1, Advantage = 2f,
+                s.Sieges.Add(new SiegeRow { Settlement = "castle_men", Besieger = camp.Id, BesiegerFaction = "orcs", StartHours = h - 3, Prep = _campPrep, PrepRate = 0.02f, WallLevel = 1, Advantage = 2f,
                                             Defenders = 600, DefenderMen = 400, Attackers = camp.Strength, AttackerMen = camp.Men, AttackerMorale = 80f });
             }
             Diag.Hours = h;
@@ -388,6 +392,128 @@ namespace SmokeTest
             Check(back == 0 && Run0290(34322).Settings["storm"] == 3 && said.Contains("back at the default: storm_whole_realm 0 (it was 2)") && !said.Contains("with what was adjusted"),
                   "siege order: a changed order that leaves an adjusted setting out takes it back to its default, and the receipt names it (" + said + ")");
             Runner.Ended(34322, "test over");
+        }
+
+        // ---------- the storm guard, from the moment the order is given ----------
+
+        /// <summary>
+        /// The storm rule the game is handed holds a storm that a relief would turn in every hour of the order, the first one too: an hour fires one remembering rule, and a new
+        /// order's first notes the camp, so until the next hour the guard was off in a camp that could already storm.
+        /// </summary>
+        private static void GuardFromTheStart(List<KeyValuePair<int, Move>> moves)
+        {
+            Runner.Reset();
+            var rules = new List<StormRule>();
+            Action<string, StormRule> keptSink = Runner.StormSink;
+            Runner.StormSink = (party, r) => { if (party == "p_so15") rules.Add(r); };
+            _campPrep = 1;
+            try
+            {
+                var dain = Besieger("so15", "Dáin", 1500, 170, 105.5f);
+                var relief = new PartyRow { Id = "p_srz2", Leader = "lord_srz2", Name = "Halbarad", Faction = "player_k", Kind = "lord", Men = 4500, Strength = 9000, Speed = 4, X = 172, Y = 104,
+                                            Doing = "DefendSettlement", TargetSettlement = "castle_men", Spottable = true };
+                ToolOrder Storm(double h, bool inCamp = true, double storm = 1, double guard = 0.6, double withdraw = 0, double onRelief = 0)
+                {
+                    ToolOrder o = SiegeOf(dain, withdraw);
+                    o.Settings["storm"] = storm;
+                    o.Settings["storm_engines"] = 0;
+                    o.Settings["storm_guard"] = guard;
+                    if (onRelief > 0) { o.Settings["storm_on_relief"] = onRelief; o.Settings["relief_hours"] = 24; o.Settings["relief_radius"] = 30; }
+                    o.InCamp = inCamp;
+                    o.CampAsOf = h;
+                    return o;
+                }
+                string Holds() => string.Join(",", rules.Select(r => r == null ? "none" : r.Hold ? "yes" : "no"));
+
+                // a new order in a camp that stands ready
+                double at = 111500;
+                SiegeHour(at, dain, dain, relief);
+                int mark = Notices0290().Length;
+                rules.Clear();
+                Runner.Start(34330, Storm(at));
+                string given = Holds();
+                for (int k = 1; k <= 3; k++) SiegeHour(at + k, dain, dain, relief);
+                string said = Notices0290().Substring(mark);
+                Check(given == "yes" && !Holds().Contains("no") && rules.LastOrDefault()?.Mode == 1 && said.Split(new[] { "holds the storm of Fornost" }, StringSplitOptions.None).Length == 2,
+                      "siege order: a new order in a camp ready to storm has its storm guard from the moment it is given, and the agent is told once (hold when given: " + given + ", then by the hour: " + Holds() + ")");
+                Runner.Ended(34330, "test over");
+
+                // the same with nobody near: the guard is weighed, not simply on
+                at = 111550;
+                SiegeHour(at, dain, dain);
+                rules.Clear();
+                Runner.Start(34331, Storm(at));
+                SiegeHour(at + 1, dain, dain);
+                Check(Holds() == "no,no", "siege order: with no relief that could turn it, the new order's storm is free from the start (" + Holds() + ")");
+
+                // a changed order: the guard it switches on, and the storm it now allows, are weighed as it is given
+                Runner.GivenAgain(34331, Storm(at + 1, guard: 0));
+                SiegeHour(at + 2, dain, dain, relief);
+                bool off = rules.LastOrDefault()?.Hold == false;
+                rules.Clear();
+                Runner.GivenAgain(34331, Storm(at + 2));
+                string on = Holds();
+                Runner.GivenAgain(34331, Storm(at + 2, storm: 2));
+                bool never = rules.LastOrDefault()?.Mode == 2;
+                rules.Clear();
+                Runner.GivenAgain(34331, Storm(at + 2));
+                Check(off && on == "yes" && never && Holds() == "yes" && rules.LastOrDefault()?.Mode == 1, "siege order: a changed order has its guard weighed as it is given (guard switched on: " + on + "; storm allowed again: " + Holds() + ")");
+                Runner.Ended(34331, "test over");
+
+                // started again after a lift, his camp still standing
+                at = 111600;
+                SiegeHour(at, dain, dain);
+                Runner.Start(34332, Storm(at, withdraw: 1));
+                for (int k = 1; k <= 2; k++) SiegeHour(at + k, dain, dain);
+                for (int k = 3; k <= 4; k++) SiegeHour(at + k, dain, dain, relief);
+                bool lifted = Run0290(34332)?.State == "withdraw";
+                rules.Clear();
+                Runner.GivenAgain(34332, Storm(at + 4));
+                given = Holds();
+                SiegeHour(at + 5, dain, dain, relief);
+                Check(lifted && Run0290(34332)?.State == "siege" && given == "yes" && !Holds().Contains("no"), "siege order: started again after a lift, in a camp still standing, it has its guard at once (" + given + ", then " + Holds() + ")");
+                Runner.Ended(34332, "test over");
+
+                // a later hour in which an earlier rule speaks first: the relief comes into reach and meets the storm bar in the same hour
+                at = 111650;
+                SiegeHour(at, dain, dain);
+                Runner.Start(34333, Storm(at, onRelief: 1));
+                for (int k = 1; k <= 3; k++) SiegeHour(at + k, dain, dain);
+                rules.Clear();
+                SiegeHour(at + 4, dain, dain, relief);
+                Check(rules.Count == 1 && rules[0].Now && rules[0].Hold, "siege order: in the hour a relief meets the storm bar the guard holds that storm too (" + (rules.LastOrDefault()?.ToString() ?? "no rule") + ")");
+                Runner.Ended(34333, "test over");
+
+                // ---------- a camp laid within the hour, not in the picture yet, a much stronger enemy near: his caution does not take him out of it ----------
+                at = 111700;
+                var gor = Besieger("so16", "Górli", 2000, 170, 105.5f);
+                relief.X = 176; relief.Doing = "EngageParty"; relief.TargetParty = gor.Id;
+                string Verbs(int id, bool inCamp)
+                {
+                    SiegeHour(at, null, gor, relief);
+                    ToolOrder o = SiegeOf(gor);
+                    o.Settings["caution"] = 1.5;
+                    o.InCamp = inCamp;
+                    o.CampAsOf = at + 0.5;
+                    Diag.Hours = at + 0.5;
+                    moves.Clear();
+                    Runner.Start(id, o);
+                    if (inCamp) SiegeHour(at + 1, gor, gor, relief);
+                    string v = string.Join(",", moves.Where(m => m.Key == id).Select(m => m.Value.Verb));
+                    Runner.Ended(id, "test over");
+                    return v;
+                }
+                string stays = Verbs(34334, true);
+                at = 111750;
+                string goes = Verbs(34335, false);
+                Check(stays.Length > 0 && stays.Split(',').All(v => v == "besiege") && goes.Length > 0 && !goes.Contains("besiege"),
+                      "siege order: his caution does not take him out of a camp the game has and the picture does not show yet; with no camp it still sends him aside (" + stays + "; " + goes + ")");
+            }
+            finally
+            {
+                _campPrep = 0.3f;
+                Runner.StormSink = keptSink;
+            }
         }
 
         // ---------- a save with a siege order in force ----------

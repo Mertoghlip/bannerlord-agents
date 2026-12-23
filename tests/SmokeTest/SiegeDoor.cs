@@ -184,8 +184,9 @@ namespace SmokeTest
             string same = Give(dain, "besiege", "castle_gwigar", out ToolOrder o4, out AgentChannel.AgentOrder a4);
             string changed = Give(dain, "besiege", "castle_gwigar", out ToolOrder o5, out AgentChannel.AgentOrder a5, "1");
             check(a1.ToolRun > 0 && a4.ToolRun == a1.ToolRun && a5.ToolRun == a1.ToolRun && Stays(dain) && o4.InCamp && o5.InCamp && Math.Abs(o4.CampAsOf - 112000) < 0.1
-                  && !same.Contains("already holds this very order") && same.Contains("starts again if its bar had lifted that siege") && changed.Contains("starts again if its bar had lifted that siege"),
-                  "siege door: the same siege ordered again, word for word or changed, goes to the run he has, which starts it again if its bar had lifted it, and he stays in his camp (" + same + ")");
+                  && same.Contains("He already holds this very siege order: it goes on with its numbers as they stand") && !same.Contains("takes these numbers") && same.Contains("if its bar had lifted that siege")
+                  && changed.Contains("it takes these numbers, partners and next order, and starts again if its bar had lifted that siege"),
+                  "siege door: the same siege ordered again, word for word or changed, goes to the run he has, which starts it again if its bar had lifted it, he stays in his camp, and the answer says which numbers count (" + same + " | " + changed + ")");
             // another order, word for word, is still kept as it is
             MobileParty fin = Camped("p_fin", gwigar);
             Give(fin, "hold", null, out _, out AgentChannel.AgentOrder h1);

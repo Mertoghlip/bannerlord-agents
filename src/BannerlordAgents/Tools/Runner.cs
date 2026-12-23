@@ -295,7 +295,7 @@ namespace BannerlordAgents.Tools
             Snapshot s0 = owner.Latest ?? Brain.LatestFor(o.Realm);
             if (s0 != null && s0.Watched != null)
             {
-                World w = WorldFor(s0);
+                World w = WorldFor(s0, t);
                 Step(t, w);
                 // 0.25.0 (item 8): caution on with its target already within his danger range is said once, with what the safety rule spares
                 if (!cautionOff && def.Safety && t.Settings.TryGetValue("caution", out double cOn) && cOn > 0) TargetInDanger(t, w);
@@ -697,6 +697,7 @@ namespace BannerlordAgents.Tools
             t.Order.Poke = o.Poke;
             Diag.Event("tool", "given again", new { id, tool = t.Def.Name, lord = t.Order.Lord, state = t.State, lords = t.Order.Lords, settings = new Dictionary<string, double>(t.Settings) });
             NoteForReceipt(id, "that siege order goes on where it stands, not started over" + NowDoing(id) + WentBack(had, id, o));
+            StormRuleNow(t);
         }
 
         /// <summary>A setting as an order gives it: its number within the range, or the default where the order leaves it out.</summary>
@@ -771,6 +772,14 @@ namespace BannerlordAgents.Tools
 
         public static World WorldFor(Snapshot s) => new World(s, s.Watched, s.WatchedSees, Brain.Get(s.Watched).LastSeen).KnownHideouts(Brain.Get(s.Watched).Hideouts);
 
+        /// <summary>The same as an order's hour weighs it: by its own unseen_floor.</summary>
+        private static World WorldFor(Snapshot s, ToolInstance t)
+        {
+            World w = WorldFor(s);
+            w.TrustLastPace = t.Settings.TryGetValue("unseen_floor", out double uf) && uf <= 0;
+            return w;
+        }
+
         /// <summary>A tool's hour. Returns the time (Stopwatch ticks) of the tool's own part: its starting values, its rules and the moves they choose (0.24.7).</summary>
         private static long Step(ToolInstance t, World w)
         {
@@ -809,9 +818,13 @@ namespace BannerlordAgents.Tools
                 foreach (var kv in t.Def.Init) if (!t.Memory.ContainsKey(kv.Key)) t.Memory[kv.Key] = kv.Value.Eval(scope);
             }
             Idle(t, me, w);
+            bool behind = PictureBehind(t, me, w);
+            // a camp the game has and the picture does not show yet (Dec 23): nothing sends him out of it, as nothing does once the picture shows it (relief, safety and food all
+            // leave a besieger be; his relief bars decide)
+            bool camped = behind && t.Order.InCamp;
             // the rules run in the hour a tool starts too, so a first step that decides at once (go in, or stop close) does;
             // riding to relieve a lord in a fight comes before both (0.13.15)
-            if (!Relief(t, me, w, scope) && !Safety(t, me, w, scope) && !Supply(t, me, w, scope) && !t.Finished && !PictureBehind(t, me, w))
+            if (!camped && !Relief(t, me, w, scope) && !Safety(t, me, w, scope) && !Supply(t, me, w, scope) && !t.Finished && !behind)
             {
                 mark = Stopwatch.GetTimestamp();
                 Rules(t, scope, w);
@@ -864,6 +877,27 @@ namespace BannerlordAgents.Tools
             return t != null && t.Settings.ContainsKey("storm") ? StormRuleOf(t) : null;
         }
 
+        /// <summary>Is the rule by which the order's own guard takes hold (it sets "held" in the step it is in) true now, whether or not this hour came to it?</summary>
+        private static bool GuardRuleHolds(ToolInstance t, StateDef st, World w)
+        {
+            var scope = new Scope(t, w);
+            foreach (TransitionDef tr in st.When)
+            {
+                if (tr.If == null || !string.Equals(tr.Go, st.Name, StringComparison.OrdinalIgnoreCase)) continue;
+                int i = tr.Set.FindIndex(x => string.Equals(x.Key, "held", StringComparison.OrdinalIgnoreCase));
+                if (i >= 0 && tr.SetAt[i] == null && Expr.Number(tr.Set[i].Value?.Eval(scope)) > 0 && Expr.Truthy(tr.If.Eval(scope))) return true;
+            }
+            return false;
+        }
+
+        /// <summary>A siege order's storm rule handed to the game now, not at the next hour's step: its numbers were just changed by a new order (Dec 23).</summary>
+        private static void StormRuleNow(ToolInstance t)
+        {
+            Snapshot s = t.Owner?.Latest ?? Brain.LatestFor(t.Order.Realm);
+            if (s?.Watched == null || !t.Entered || !t.Settings.ContainsKey("storm")) return;
+            StormSink(t.Order.Party, StormRuleOf(t, WorldFor(s, t)));
+        }
+
         private static StormRule StormRuleOf(ToolInstance t, World w = null)
         {
             if (t.Finished || t.Shelter != null || t.State == null || !t.Def.States.TryGetValue(t.State, out StateDef st) || st.Do?.Verb != "besiege") return null;
@@ -881,6 +915,9 @@ namespace BannerlordAgents.Tools
                 // hold ("held", our siege order, which keeps a hold or a clear for 2 hours unless a new force comes within reach) is held exactly while they hold it
                 bool kept = t.Def.Init.Exists(kv => string.Equals(kv.Key, "held", StringComparison.OrdinalIgnoreCase));
                 bool hold = kept && t.Memory.TryGetValue("held", out object hv) && Expr.Number(hv) > 0;
+                // Dec 23: an hour fires one remembering rule, so in the hour an earlier one did (a new order noting the camp it stands in, a relief bar met) the guard's own rule was not
+                // reached and the storm went unguarded until the next: that rule is asked here, and holds this hour; it fires, and tells the agent, in the next
+                if (kept && !hold) hold = GuardRuleHolds(t, st, w);
                 World.StormCheckResult c = !kept || hold ? w.StormCheck(t.Order.At) : null;
                 if (!kept) hold = c != null && !c.Clear(guard);
                 else if (c != null && c.Clear(guard)) c = null;   // still held for its 2 hours, though this hour's weighing is clear

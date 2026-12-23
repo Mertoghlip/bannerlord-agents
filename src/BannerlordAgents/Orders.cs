@@ -448,6 +448,7 @@ namespace BannerlordAgents
                 HandOrder running = Active.FirstOrDefault(x => x.Party == party && x.ToolId > 0 && x.Tool == "besiege" && x.Stops != null && x.Stops.Length > 0 && x.Stops[0]?.StringId == o.At);
                 if (running != null)
                 {
+                    bool verySame = running.Signature == sig;
                     foreach (SettingDef sd in def.Settings.Values)
                         running.Settings[sd.Name] = o.Settings.TryGetValue(sd.Name, out double sv) ? Math.Max(sd.Min, Math.Min(sd.Max, sv)) : sd.Default;
                     running.Signature = sig;
@@ -461,7 +462,8 @@ namespace BannerlordAgents
                     Diag.Count("order:siege kept with the new order's numbers");
                     Note(running, "given again", text, new { words, lords = o.Lords, settings = o.Settings, then = o.Then?.ToString(Newtonsoft.Json.Formatting.None) }, quiet: true);
                     status = "applied";
-                    return text + Notes(notes) + ". He already holds a siege order for this place: it takes these numbers, partners and next order, and starts again if its bar had lifted that siege";
+                    return text + Notes(notes) + (verySame ? ". He already holds this very siege order: it goes on with its numbers as they stand, adjusted ones too, or starts again with this order's if its bar had lifted that siege"
+                                                             : ". He already holds a siege order for this place: it takes these numbers, partners and next order, and starts again if its bar had lifted that siege");
                 }
             }
             string shown = StartTool(lord, party, def, o, realm, words);
