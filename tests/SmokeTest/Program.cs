@@ -270,6 +270,8 @@ namespace SmokeTest
             BattleRecord0341Tests(root);
             PagesOnRequest0300Tests(root);
             ChancesTests(root);
+            RecorderStrikersTests(root);
+            RelieveOrderTests(root);
             ZoneTests(root);
             LeftAtLoadTests(root);
 
@@ -321,7 +323,9 @@ namespace SmokeTest
             List<string> problems = Library.Problems();
             Check(problems.Count == 0, "the tool library passes its own checks" + (problems.Count > 0 ? ": " + string.Join("; ", problems) : ""));
             Check(Library.All.Count == 23, "the library holds 23 orders (8 moves, 12 tools with harass and reserve since 0.19, 3 for armies), got " + Library.All.Count);
-            Check(Library.Text().Contains("**join** (target: one of your lords)") && Library.Text().Contains("more than 1.5 times the besiegers' strength"),
+            string relieveLine = Library.Text().Split('\n').FirstOrDefault(l => l.Contains("**relieve**")) ?? "";
+            bool Relieves(string fact) => System.Text.RegularExpressions.Regex.IsMatch(relieveLine, fact, System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            Check(Library.Text().Contains("**join** (target: one of your lords)") && Relieves(@"1\.5 ?(times|x)") && Relieves("garrison") && Relieves(@"\b(comes? out|sall(y|ies)|joins?)\b"),
                   "the library has the join order, and relieve says when the defenders inside sally out");
             var scope = new TestScope();
             Check(Expr.Truthy(Expr.Parse("2 + 3 * 4 == 14 and not false and twice(x) >= 4").Eval(scope)), "the language: sums, comparisons, and/not, names and functions");
@@ -491,14 +495,7 @@ namespace SmokeTest
             moves.Clear();
             Runner.Start(905, new ToolOrder { Tool = "relieve", Lord = "lord_rel", LordName = "Grishnakh", Party = "p_rel", At = "castle_orc" });
             Check(moves.Any(m => m.Key == 905 && m.Value.Verb == "engage" && m.Value.Party == "p_sieger"), "relieve strikes at once when the defenders inside would sally out beside it");
-            relief.Strength = 400;
-            Brain.OnHour(Siege(4001, sieger, inside, relief));
-            moves.Clear();
-            Runner.Start(906, new ToolOrder { Tool = "relieve", Lord = "lord_rel", LordName = "Grishnakh", Party = "p_rel", At = "castle_orc" });
-            Files.FlushAll();
-            Check(!moves.Any(m => m.Key == 906 && m.Value.Verb == "engage") && Read(Path.Combine(dir, "notices.jsonl")).Contains("too weak to strike the besiegers of Orc Castle yet: strength 400"),
-                  "a weaker relief waits, and says it is too weak, counting itself alone");
-            Runner.Ended(906, "test over");
+            Runner.Ended(905, "test over");   // the relief of 400 that waits, and what it tells the agent: RelieveOrder.cs
 
             // join: the far lord marches to the army's leader; gather waits for it even once the army is otherwise complete
             var leader = new PartyRow { Id = "p_ldr", Leader = "lord_ldr", Name = "Mauhur", Faction = "orcs", Kind = "lord", Men = 300, Strength = 400, ArmyLeader = "p_ldr", ArmyMen = 450, ArmyParties = 2, ArmyStrength = 600, Speed = 4, FoodDays = 9, X = 139, Y = 100, Doing = "GoToPoint", Spottable = true };

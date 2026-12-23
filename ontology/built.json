@@ -1,0 +1,62 @@
+{
+ "order-relieve": {
+  "by": "clean-rebuild",
+  "entries": {
+   "game.defenders-come-out": "3daf7d13e9140a17",
+   "game.relief-battle": "242743485f41cfc1",
+   "game.relief-joins-storm": "2652b9187d4a6b39",
+   "relieve.afterwards": "4af72fe51d505859",
+   "relieve.ends": "f5ae331a82e8a45f",
+   "relieve.first-word": "d0e0aba143403951",
+   "relieve.gives-up": "0536db6a0f06d58c",
+   "relieve.new-camp-leader": "0ced3251d5532127",
+   "relieve.no-siege-came": "6460f5a6efa67d47",
+   "relieve.no-siege-yet": "482eade91eb56dfa",
+   "relieve.no-turning-back": "918f9c74cd8423a4",
+   "relieve.our-side": "6a1e6124c97925ff",
+   "relieve.strike-at": "83b2593ea583fd9c",
+   "relieve.strikes": "d16fc6ee1f0b7f2d",
+   "relieve.their-side": "05742b2cb0177ed3",
+   "relieve.told-beforehand": "c6591a882f28add4",
+   "relieve.told-numbers": "ef52507c09e524c3",
+   "relieve.told-when-striking": "4c881164d0898097",
+   "relieve.wait-hours": "aab89ff9fe0bf838",
+   "relieve.wait-starts-again": "f98f78286381669b",
+   "relieve.waits-in-place": "8a5ecf2ae579827b",
+   "relieve.where": "d8e5dfc83c000089"
+  },
+  "on": "2026-12-23",
+  "outputs": {
+   "src/BannerlordAgents/Tools/Library/relieve.json": "e4c48890b878dab9"
+  }
+ },
+ "recorder-strikers": {
+  "by": "battle-agent",
+  "entries": {
+   "game.charging-horse": "718c62806b091788",
+   "game.engine-shot-has-shooter": "51296ee44a3285ae",
+   "game.striker-named": "6e6a1533de4cc964",
+   "recorder.between-time": "0a4a1c5ab479e153",
+   "recorder.engines-apart": "fa8a4adf4bded3e5",
+   "recorder.frame-time": "d438199add8f76bc",
+   "recorder.horse-is-its-rider": "33be2115d0f579ce",
+   "recorder.keeps-its-time": "ef65694541dedabe",
+   "recorder.last-losses": "0ba1881b4d6fb39c",
+   "recorder.loss-names-striker": "5b5a33341b78a6fd",
+   "recorder.me-apart": "2ee4b6f5d67484a8",
+   "recorder.old-recordings": "d41a5063b92bc585",
+   "recorder.only-reads": "b8b839714e7c7633",
+   "recorder.own-side-too": "7bc09fb9236c9e43",
+   "recorder.replay-shows-strikers": "bba4934ca5883948",
+   "recorder.striker": "74813c4e56335a2f",
+   "recorder.sums-agree": "7fe300c87bf93673",
+   "recorder.thinning-loses-no-one": "55897e5f639f741e"
+  },
+  "on": "2026-12-23",
+  "outputs": {
+   "scripts/battle-replay.py#recorder-strikers": "d59880e014400387",
+   "src/BannerlordAgents/BattleRecord.cs#recorder-strikers": "32a9e4fa5959d611",
+   "src/BannerlordAgents/BattleRecorder.cs#recorder-strikers": "ef11994e56b1160a"
+  }
+ }
+}
