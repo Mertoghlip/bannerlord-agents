@@ -339,8 +339,8 @@ function formation(r) {
 }
 function draw() {
   // ontology:begin recorder-strikers
-  // the last frame may hold only the losses since the one before: the field stays as it was then
-  const f = i && !(F[i].teams||[]).length && (F[i].f||[]).length && F[i].f.every(r => !r.men) ? F[i-1] : F[i];
+  // the last frame may hold only the losses since the one before: the field (f) stays as it was then, while the page names and counts the frame it is on (now)
+  const now = F[i], f = i && !(now.teams||[]).length && (now.f||[]).length && now.f.every(r => !r.men) ? F[i-1] : now;
   // ontology:end recorder-strikers
   g.clearRect(0, 0, c.width, c.height); ground(); edge();
   const A = f.a || []; for (let k = 0; k < A.length; k += 3) { g.fillStyle = COL(ROLE[A[k+2]]); g.globalAlpha = .55; g.fillRect(X(A[k]) - 1, Y(A[k+1]) - 1, 2.2, 2.2); } g.globalAlpha = 1;
@@ -357,7 +357,9 @@ function draw() {
   const recent = E.filter(e => (e.what === 'tactic' || e.what === 'stage') && e.t <= f.t && e.t > f.t - 15);
   recent.forEach((e, k) => { g.fillStyle = 'rgba(255,255,255,.85)'; g.fillRect(12, 12 + k*26, 520, 22); g.fillStyle = COL(ROLE[e.team]);
     g.font = '600 13px Segoe UI, sans-serif'; g.fillText(`${ROLE[e.team]} team AI${e.what === 'stage' ? ' stage' : ''}: ${(e.from||'none').replace('Tactic','')} \u2192 ${(e.to||'none').replace('Tactic','')}  (t ${e.t.toFixed(0)} s)`, 20, 28 + k*26); });
-  document.getElementById('clock').textContent = `frame ${f.n} \u00b7 ${f.t.toFixed(1)} s`;
+  // ontology:begin recorder-strikers
+  document.getElementById('clock').textContent = `frame ${now.n} \u00b7 ${now.t.toFixed(1)} s` + (f === now ? '' : ` (the field as at frame ${f.n})`);
+  // ontology:end recorder-strikers
   document.getElementById('slider').value = i;
   side(f);
   // ontology:begin recorder-strikers
@@ -381,7 +383,9 @@ function side(f) {
   document.getElementById('tactics').innerHTML = (f.teams||[]).map(t => `<div><span class="k" style="background:${COL(ROLE[t.team])}"></span>${ROLE[t.team]}: ${(t.tactic||tac[t.team]||'none').replace('Tactic','')}${t.stage ? ' (' + t.stage + ')' : ''} \u00b7 ${t.men} men</div>`).join('');
   document.getElementById('frame').innerHTML = '<table>' + (f.f||[]).filter(r => r.men).map(r => `<tr><td><span class="k" style="background:${COL(ROLE[r.team])}"></span>${r.id}</td><td>${r.class}</td><td>${r.men}</td><td>${r.move||''}</td><td>${(r.behavior||'').replace('Behavior','')}</td><td>${r.morale||''}</td></tr>`).join('') + '</table>'
     + `<div class="t">recorder ${f.ms} ms, ${f.rays||0} rays</div>`;
-  document.getElementById('events').innerHTML = E.map(e => `<div class="ev${Math.abs(e.t - f.t) < 1 ? ' now' : ''}"><span class="t">${e.t.toFixed(1)}s</span> ${describe(e)}</div>`).join('');
+  // ontology:begin recorder-strikers
+  document.getElementById('events').innerHTML = E.map(e => `<div class="ev${Math.abs(e.t - F[i].t) < 1 ? ' now' : ''}"><span class="t">${e.t.toFixed(1)}s</span> ${describe(e)}</div>`).join('');
+  // ontology:end recorder-strikers
 }
 function describe(e) {
   const who = e.team !== undefined ? ROLE[e.team] + ' ' : '', fs = (e.formations||[]).join(', ');
