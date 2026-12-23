@@ -30,6 +30,7 @@ namespace SmokeTest
         {
             if (args.Length > 0 && args[0] == "--spin") return Spin();
             if (args.Length > 1 && args[0] == "--library") return ExportLibrary(args[1]);
+            if (args.Length > 0 && args[0] == "--left-at-load") return LeftAtLoadAlone();   // what waits at a load, its checks alone, in seconds
             if (args.Length > 0 && args[0] == "--perf") return Perf(args);
             if (args.Length > 1 && args[0] == "--lookups") return LookupsTime(args);
             if (args.Length > 2 && args[0] == "--waysdump") return WaysDump(args);
@@ -268,6 +269,7 @@ namespace SmokeTest
             PagesOnRequest0300Tests(root);
             ChancesTests(root);
             ZoneTests(root);
+            LeftAtLoadTests(root);
 
             // whole-file writes are swapped in
             string swap = Path.Combine(root, "swap.txt");

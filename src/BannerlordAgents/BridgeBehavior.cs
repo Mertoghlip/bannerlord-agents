@@ -37,6 +37,7 @@ namespace BannerlordAgents
 
         public static void Start()
         {
+            int game = Background.NewGame();   // first of all: what still waits for the clock belongs to the game that was left (Dec 23)
             Running = true;
             Live.CampaignRunning = true;
             CampaignId = Campaign.Current?.UniqueGameId ?? "unknown";
@@ -146,7 +147,7 @@ namespace BannerlordAgents
             try { Run.OnLoad(save, loadedAt, LoadId); }
             catch (Exception e) { Diag.Error("the test run at the load", e); }
             SiegeDrillGame.Reset();   // 0.20.0: what the siege drill remembered belongs to the old campaign
-            Background.Post("new campaign", () => Brain.Reset(id, loadedAt, configs, histories, history));
+            Background.PostNewGame(game, () => Brain.Reset(id, loadedAt, configs, histories, history));
             // the lords whose game AI is off in the save as loaded, before any order of ours is carried on (0.13.10: after it, the sweep counted
             // the carried-on lords as caught by the save, and the past hand-backs' check raised load_frozen for 99 of them, Oct 29)
             string frozenAtLoad = Orders.FrozenAtLoad();
