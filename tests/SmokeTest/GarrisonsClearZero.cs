@@ -17,6 +17,7 @@ namespace SmokeTest
         private static void GarrisonsClearZeroTests()
         {
             GarrisonsClearTests();
+            GarrisonsWaitTests();
             GarrisonsZeroTests();
         }
 
@@ -75,6 +76,46 @@ namespace SmokeTest
             string root = FindRepo();
             string lt = root != null ? File.ReadAllText(Path.Combine(root, "agent", "lieutenant-system.template.md")) : "";
             Check(lt.Contains(words) && lt.Contains("goes back to the template's value"), "the lieutenant's instructions say the same of clearing, for dismiss and for every setting");
+        }
+
+        /// <summary>
+        /// "Not at once" holds until the next day's keeping, whatever is ordered meanwhile (the first repair): the keeper dismisses by the plan in force, so the plan in force holds no
+        /// dismiss rule there until then. Until this, a second order of the same answer or day dismissed the men the first had promised to leave.
+        /// </summary>
+        private static void GarrisonsWaitTests()
+        {
+            GarrisonBook book = ClearBook();
+            book.Holdings["castle_DG4"] = new HoldingPlan { Own = GarrisonPlan.FromJson(JObject.Parse("{\"dismiss\": \"false\"}")) };
+            string Now(GarrisonBook b, string id = "castle_DG4") => b.Effective(id, true, out _).Rule("dismiss");
+            // as the orders do it: the holding's plan changed, then kept
+            HoldingPlan Changed(Action<GarrisonPlan> change) { HoldingPlan had = book.Holdings.TryGetValue("castle_DG4", out HoldingPlan x) ? x : new HoldingPlan(); var n = new HoldingPlan { Use = had.Use, Own = had.Own.Clone() }; change(n.Own); return n; }
+            string said = book.PutPlan("castle_DG4", true, Changed(p => p.Clear(new[] { "dismiss" })), new[] { "dismiss" }, null);
+            Check(said != null && said.Contains("not at once") && book.WaitingRule("castle_DG4", true) == "misfit and not besieged", "the order that clears it says so (" + said + ")");
+            Check(Now(book) == null && Now(book, "castle_other") == "misfit and not besieged", "a dismiss rule cleared at a holding: the template's does not work there yet, and goes on elsewhere (" + Now(book) + ")");
+            // the orders that keep the plans again the same day
+            book.PutPlan("castle_DG4", true, Changed(p => p.Set(JObject.Parse("{\"max_size\": 300}"))), new string[0], null);
+            string own = Now(book);
+            book.Templates["telcontar_top"].Set(JObject.Parse("{\"max_size\": 250, \"dismiss\": \"misfit\"}"));
+            string template = Now(book);
+            book.Templates["other"] = GarrisonPlan.FromJson(JObject.Parse("{\"dismiss\": \"misfit\"}"));
+            book.ForClan = "other";
+            string defaults = Now(book);
+            Check(own == null && template == null && defaults == null, "nor after another order there, a change to its template or new defaults (" + own + " | " + template + " | " + defaults + ")");
+            GarrisonBook loaded = GarrisonBook.FromJson(JObject.Parse(book.ToJson().ToString()));
+            Check(Now(loaded) == null, "nor after a save and a load");
+            // the next day's keeping, and the ways out before it
+            loaded.NewDay();
+            Check(Now(loaded) == "misfit" && loaded.WaitingRule("castle_DG4", true) == null && GarrisonBook.FromJson(JObject.Parse(loaded.ToJson().ToString())).WaitingRule("castle_DG4", true) == null,
+                  "from the next day's keeping on the template's rule works there again, as said");
+            book.PutPlan("castle_DG4", true, Changed(p => p.Set(JObject.Parse("{\"dismiss\": \"misfit and tier < 3\"}"))), new string[0], null);
+            string ruled = Now(book);
+            string again = book.DropPlan("castle_DG4", true, null);
+            Check(ruled == "misfit and tier < 3" && again != null && Now(book) == null && book.WaitingRule("castle_DG4", true) == "misfit",
+                  "a rule given at the holding works at once and ends the wait; its plan dropped, rule and all, the template's waits again (" + ruled + " | " + again + ")");
+            book.PutPlan("castle_DG4", true, Changed(p => p.Set(JObject.Parse("{\"dismiss\": false}"))), new string[0], null);
+            book.NewDay();
+            Check(Now(book) == "false", "said otherwise in time, nobody is dismissed the next day either");
+            Check(book.DropPlan("castle_plain", true, null) == null && Now(book, "castle_plain") == "misfit", "a holding with no rule of its own has none to clear: its template's goes on");
         }
 
         private static void GarrisonsZeroTests()

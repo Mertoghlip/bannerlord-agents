@@ -225,6 +225,7 @@ namespace BannerlordAgents.Garrisons
             int day = (int)Math.Floor(CampaignTime.Now.ToDays);
             if (day != _day) { _day = day; DrawnToday.Clear(); TakenToday.Clear(); DismissedToday.Clear(); }
             if (_realm == null) { GarrisonFacts.Publish(); return; }
+            Book.NewDay();
             Keep(null);
             DailyDraw();
             GarrisonFacts.Publish();
@@ -232,9 +233,9 @@ namespace BannerlordAgents.Garrisons
 
         /// <summary>
         /// The plans kept now (ids: only these holdings; null: every one): each holding's size target found and written, its settings written, and with act the men
-        /// its dismiss rule names dismissed (0.32.1), its men above its target sent on and a vassal's guards sent out at the plan's numbers. dismiss off: no one is dismissed this time. Returns what it did, in words.
+        /// its dismiss rule names dismissed (0.32.1), its men above its target sent on and a vassal's guards sent out at the plan's numbers. A rule that waits for the next day's keeping is not in the plan in force (GarrisonBook). Returns what it did, in words.
         /// </summary>
-        public static List<string> Keep(ICollection<string> ids, bool act = true, bool dismiss = true)
+        public static List<string> Keep(ICollection<string> ids, bool act = true)
         {
             var did = new List<string>();
             if (_realm == null) return did;
@@ -252,7 +253,7 @@ namespace BannerlordAgents.Garrisons
                     }
                     object ig = p.OwnClan ? IgLink.SettingsOf(s.Town) : VassalObjects.TryGetValue(s.Town, out object o) ? o : null;
                     if (p.Target.HasValue && ig != null) IgLink.Set(ig, "MaxRecruitThreshold", p.Target.Value);
-                    if (act && dismiss && p.Plan.Rule("dismiss") is string rule)
+                    if (act && p.Plan.Rule("dismiss") is string rule)
                     {
                         string d = Dismiss(s, rule, p.Plan.Number("dismiss_floor") ?? 0, null, out int gone);
                         if (gone > 0) did.Add(Names.Settlement(s) + " dismissed " + d + " by its rule \"" + rule + "\"");

@@ -28,6 +28,41 @@ namespace BannerlordAgents.Garrisons
         public string ForClan;
         public readonly Dictionary<string, HoldingPlan> Holdings = new Dictionary<string, HoldingPlan>(StringComparer.OrdinalIgnoreCase);
 
+        /// <summary>
+        /// Holdings whose own dismiss setting was cleared while their template's rule dismisses men: that rule does not work there until the next day's keeping (NewDay), whatever is
+        /// ordered meanwhile, so the plan in force holds none (Effective), and the keeper dismisses only by the plan in force. Written down with the plans.
+        /// </summary>
+        private readonly HashSet<string> _waiting = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>The template's dismiss rule this holding is spared until the next day's keeping (null: none, or it has a rule of its own).</summary>
+        public string WaitingRule(string holding, bool ownClan)
+        {
+            if (holding == null || !_waiting.Contains(holding)) return null;
+            Holdings.TryGetValue(holding, out HoldingPlan h);
+            if (h != null && (h.Off || h.Own.Has("dismiss"))) return null;
+            string rule = TemplateAt(h, ownClan, out _)?.Rule("dismiss");
+            return DismissRule.Nobody(rule) ? null : rule;
+        }
+
+        /// <summary>The day's keeping begins: every template's rule works again where it waited.</summary>
+        public void NewDay() => _waiting.Clear();
+
+        /// <summary>A holding's own plan kept, the settings an order cleared in it named (AfterClearing's words back, or null). A dismiss rule of its own ends the wait.</summary>
+        public string PutPlan(string holding, bool ownClan, HoldingPlan plan, IEnumerable<string> cleared, Func<string, string> holdingName)
+        {
+            Holdings[holding] = plan;
+            if (plan.Own.Has("dismiss")) _waiting.Remove(holding);
+            return AfterClearing(holding, ownClan, cleared, holdingName, out _);
+        }
+
+        /// <summary>A holding's own plan forgotten; its own dismiss setting goes with it, as if cleared.</summary>
+        public string DropPlan(string holding, bool ownClan, Func<string, string> holdingName)
+        {
+            bool ruled = Holdings.TryGetValue(holding, out HoldingPlan had) && had.Own.Has("dismiss");
+            Holdings.Remove(holding);
+            return AfterClearing(holding, ownClan, ruled ? new[] { "dismiss" } : null, holdingName, out _);
+        }
+
         public bool Empty => Templates.Count == 0 && ForVassals == null && ForClan == null && Holdings.Count == 0;
 
         /// <summary>
@@ -42,6 +77,7 @@ namespace BannerlordAgents.Garrisons
             GarrisonPlan basePlan = TemplateAt(h, ownClan, out string use);
             if (basePlan == null && (h == null || h.Own.Count == 0)) return null;
             GarrisonPlan p = (basePlan ?? new GarrisonPlan()).Over(h?.Own);
+            if (WaitingRule(holding, ownClan) != null) p.Values.Remove("dismiss");
             var from = new List<string>();
             if (basePlan != null) from.Add("template '" + use + "'" + (h?.Use == null ? " (the default for " + (ownClan ? "your clan's" : "vassals'") + " holdings)" : ""));
             if (h != null && h.Own.Count > 0) from.Add("its own settings (" + h.Own.Count + ")");
@@ -58,7 +94,8 @@ namespace BannerlordAgents.Garrisons
 
         /// <summary>
         /// What settings cleared at a holding leave there, in words: each goes back to its template's (null: the template sets none of them, so they are simply gone). dismisses: the
-        /// template's dismiss rule is among them and dismisses men, so the holding is not rid of dismissing (Dec 22: Dannenglor's cleared to stop it, and the template's went on).
+        /// template's dismiss rule is among them and dismisses men, so the holding is not rid of dismissing (Dec 22: Dannenglor's cleared to stop it, and the template's went on). Men
+        /// dismissed are gone, so it then waits there until the next day's keeping: there is time to say otherwise.
         /// </summary>
         public string AfterClearing(string holding, bool ownClan, IEnumerable<string> cleared, Func<string, string> holdingName, out bool dismisses)
         {
@@ -69,6 +106,7 @@ namespace BannerlordAgents.Garrisons
             List<PlanField> back = (cleared ?? Enumerable.Empty<string>()).Select(PlanFields.Find).Where(f => f != null && t != null && t.Has(f.Name) && h?.Own.Has(f.Name) != true).Distinct().ToList();
             if (back.Count == 0) return null;
             dismisses = back.Any(f => f.Name == "dismiss") && !DismissRule.Nobody(t.Rule("dismiss"));
+            if (dismisses) _waiting.Add(holding);
             return "Cleared here, so template '" + use + "' decides again: " + string.Join(", ", back.Select(f => f.Name + " " + GarrisonPlan.ValueWords(f, t.Values[f.Name], holdingName))) + "."
                    + (dismisses ? " That rule dismisses men here too, from the next day's keeping on, not at once. To dismiss nobody here, set dismiss to \"false\"." : "");
         }
@@ -112,6 +150,7 @@ namespace BannerlordAgents.Garrisons
             var j = new JObject { ["templates"] = t, ["holdings"] = h };
             if (ForVassals != null) j["vassals"] = ForVassals;
             if (ForClan != null) j["clan"] = ForClan;
+            if (_waiting.Count > 0) j["dismiss_waits"] = new JArray(_waiting.OrderBy(x => x, StringComparer.OrdinalIgnoreCase).Cast<object>().ToArray());
             return j;
         }
 
@@ -128,6 +167,7 @@ namespace BannerlordAgents.Garrisons
                 }
             b.ForVassals = (string)o["vassals"];
             b.ForClan = (string)o["clan"];
+            foreach (JToken w in o["dismiss_waits"] as JArray ?? new JArray()) if (w.Type == JTokenType.String) b._waiting.Add((string)w);
             return b;
         }
     }

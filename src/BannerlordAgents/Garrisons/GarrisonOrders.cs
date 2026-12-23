@@ -177,11 +177,8 @@ namespace BannerlordAgents.Garrisons
             if (Bool(o["drop"]) == true)
             {
                 if (shadow) { status = "checked"; return "valid: " + name + "'s own plan would be dropped (shadow mode: not carried out)"; }
-                // its own dismiss setting goes with it, as if cleared
-                bool ruled = book.Holdings.TryGetValue(s.StringId, out HoldingPlan gone) && gone.Own.Has("dismiss");
-                book.Holdings.Remove(s.StringId);
-                string back0 = book.AfterClearing(s.StringId, GarrisonKeeper.IsOwnClan(s), ruled ? new[] { "dismiss" } : null, HoldingName, out bool dismisses0);
-                List<string> did0 = GarrisonKeeper.Keep(new[] { s.StringId }, dismiss: !dismisses0);
+                string back0 = book.DropPlan(s.StringId, GarrisonKeeper.IsOwnClan(s), HoldingName);
+                List<string> did0 = GarrisonKeeper.Keep(new[] { s.StringId });
                 GarrisonFacts.Publish();
                 status = "applied";
                 return name + "'s own plan dropped: " + GarrisonFacts.LineFor(s) + (back0 != null ? " " + back0 : "") + Did(did0);
@@ -200,10 +197,8 @@ namespace BannerlordAgents.Garrisons
             err = Change(h.Own, o);
             if (err != null) return name + ": " + err;
             if (shadow) { status = "checked"; return "valid: " + name + "'s plan would be " + (h.Off ? "off" : (h.Use != null ? "template '" + h.Use + "' with " : "") + h.Own.Short(HoldingName)) + " (shadow mode: not carried out)"; }
-            book.Holdings[s.StringId] = h;
-            // men dismissed are gone, so an order that clears the dismiss setting never dismisses by the template's rule at once: there is a day to say otherwise
-            string back = book.AfterClearing(s.StringId, GarrisonKeeper.IsOwnClan(s), Cleared(o), HoldingName, out bool dismisses);
-            List<string> did = GarrisonKeeper.Keep(new[] { s.StringId }, dismiss: !dismisses);
+            string back = book.PutPlan(s.StringId, GarrisonKeeper.IsOwnClan(s), h, Cleared(o), HoldingName);
+            List<string> did = GarrisonKeeper.Keep(new[] { s.StringId });
             GarrisonFacts.Publish();
             status = "applied";
             return name + ": " + GarrisonFacts.LineFor(s) + (back != null ? " " + back : "") + Did(did);
