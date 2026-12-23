@@ -632,14 +632,14 @@ namespace BannerlordAgents.Garrisons
             return Path.Combine(Paths.Data(Bridge.CampaignId), "garrisons", (safe.Length > 0 ? safe : "_") + ".json");
         }
 
-        /// <summary>Game's thread, after a save was written: the plans written down beside it (never in it).</summary>
-        public static void OnSaved(string save)
+        /// <summary>Game's thread, after a save was written: the plans written down beside it (never in it). hours: the save's own, since at "save and exit" the campaign and its clock are gone (Dec 23).</summary>
+        public static void OnSaved(string save, double hours)
         {
-            if (!Bridge.Running || string.IsNullOrEmpty(save)) return;
+            if (string.IsNullOrEmpty(save)) return;
             if (Book.Empty && Recent.Count == 0) return;
             var o = new JObject
             {
-                ["type"] = "garrisons_at_save", ["save"] = save, ["hours"] = CampaignTime.Now.ToHours, ["date"] = Text.When(CampaignTime.Now.ToHours),
+                ["type"] = "garrisons_at_save", ["save"] = save, ["hours"] = hours, ["date"] = Text.When(hours),
                 ["book"] = Book.ToJson(), ["recent"] = new JArray(Recent.Cast<object>().ToArray()), ["zero_told"] = Zeros.ToJson()
             };
             string file = FileFor(save), text = o.ToString(Formatting.Indented);

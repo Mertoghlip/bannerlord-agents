@@ -2008,11 +2008,12 @@ namespace BannerlordAgents
             }
         }
 
-        public static void TakeBackAfterSave(bool saved, string name)
+        /// <summary>After a save: every lord we hold taken back. gone: the campaign ended with the save ("save and exit"), so there is no one to take back; hours: the save's own.</summary>
+        public static void TakeBackAfterSave(bool saved, string name, bool gone, double? hours)
         {
-            PacLink.RestoreAfterSave();
+            if (!gone) PacLink.RestoreAfterSave();
             int taken = 0;
-            foreach (HandOrder o in Active)
+            if (!gone) foreach (HandOrder o in Active)
             {
                 try
                 {
@@ -2028,12 +2029,12 @@ namespace BannerlordAgents
             if (!_handBackClean) Diag.Count("save:failures");
             var lords = HandedBack.ToList();
             bool clean = _handBackClean;
-            Diag.Event("save", saved ? "saved" : "save failed", new { name, handed_back = lords, all_free_while_saving = clean, taken_back = taken });
+            Diag.Event("save", saved ? "saved" : "save failed", new { name, handed_back = lords, all_free_while_saving = clean, taken_back = taken, campaign_left = gone });
             if (lords.Count > 0)
             {
                 Log.Line("save" + (saved ? "" : " (failed)") + " '" + name + "': " + lords.Count + " ordered lords were handed back to the game for the save"
-                         + (clean ? ", each checked free," : ", NOT ALL FREE,") + " and " + taken + " taken back after");
-                var rec = new { Type = "handback", Wall = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"), Hours = CampaignTime.Now.ToHours, Save = name, Saved = saved, Lords = lords, Clean = clean };
+                         + (clean ? ", each checked free," : ", NOT ALL FREE,") + (gone ? " and the campaign was left with it" : " and " + taken + " taken back after"));
+                var rec = new { Type = "handback", Wall = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"), Hours = hours, Save = name, Saved = saved, Lords = lords, Clean = clean };
                 Background.Post("save record", () => Brain.WriteData("handbacks.jsonl", rec));
             }
             HandedBack.Clear();

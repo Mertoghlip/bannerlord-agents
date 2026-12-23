@@ -167,6 +167,19 @@ namespace BannerlordAgents
             Jobs.Add(new Job { Name = name, Run = job });
         }
 
+        /// <summary>
+        /// Game's thread, with the campaign left or the game closing (Dec 23): waits until the helper has done everything asked of it before this call, at most ms milliseconds, so that
+        /// nothing it does (a stuck disk) can keep the game from closing. False when it had not. (An urgent job is ahead of the marker too: PostFirst's wake-up stands before it in line.)
+        /// </summary>
+        public static bool Finish(int ms)
+        {
+            if (_thread == null || _isWorker) return true;
+            var clock = Stopwatch.StartNew();
+            var done = new ManualResetEventSlim(false);   // never disposed: the helper may come to it after we have given up
+            if (!Jobs.TryAdd(new Job { Name = "asked before the exit", Run = done.Set }, ms)) return false;
+            return done.Wait((int)Math.Max(0, ms - clock.ElapsedMilliseconds));
+        }
+
         public static bool Running => _thread != null;
         public static bool IsWorker => _isWorker;
         public static int Queued => Jobs.Count;

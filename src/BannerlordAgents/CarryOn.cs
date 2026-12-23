@@ -10,6 +10,7 @@ using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.Party;
+using TaleWorlds.Library;
 
 namespace BannerlordAgents
 {
@@ -47,14 +48,18 @@ namespace BannerlordAgents
 
         // ---------- at a save ----------
 
-        /// <summary>Game's thread, after a save was written (the orders taken back): the orders in force written down for it.</summary>
-        public static void OnSaved(string save)
+        /// <summary>
+        /// Game's thread, after a save was written: the orders in force written down for it, as they were taken down when it began (SaveMoment). It asks nothing of the campaign, which
+        /// "save and exit" has ended by now.
+        /// </summary>
+        public static void OnSaved(string save, SaveMoment at)
         {
-            if (!Bridge.Running || string.IsNullOrEmpty(save)) return;
-            double hours = CampaignTime.Now.ToHours;
-            List<JObject> held = Orders.KeepForSave();
-            List<JObject> caps = Wages.KeepForSave();
-            string file = FileFor(Paths.Data(Bridge.CampaignId), save), load = Bridge.LoadId;
+            if (at == null || string.IsNullOrEmpty(save)) return;
+            double hours = at.Hours;
+            // a list that could not be taken down then is tried once more: with none, no file is written, and a load says so
+            List<JObject> held = at.Orders ?? Orders.KeepForSave();
+            List<JObject> caps = at.Wages ?? Wages.KeepForSave();
+            string file = FileFor(Paths.Data(at.Campaign), save), load = at.Load;
             // the lieutenant's orders agreed to and not yet given (0.19.2): not in force, so not in the save; the ruler is told now, the lieutenant at a load of it
             int waiting = Lieutenant.WaitingOrders, answers = Lieutenant.WaitingAnswers;
             if (waiting > 0)
@@ -70,6 +75,8 @@ namespace BannerlordAgents
 
         // module 0.27.8: the save's own writes (its orders file here, its history note in BridgeBehavior) not done yet
         private static int _saveWrites;
+        // of those, the ones waiting their turn behind a load's reset (PostSure): while any does, the next waits behind it, so an older save's file never lands on a newer one's
+        private static int _inTurn;
 
         /// <summary>
         /// Module 0.27.8 (Nov 30, run 20261130-0840-C2: the helper was ten in-game hours behind with 1,165 jobs waiting when the autopilot saved TEST AUTO C2 and quit
@@ -78,20 +85,51 @@ namespace BannerlordAgents
         /// </summary>
         public static bool SaveWritesPending => Volatile.Read(ref _saveWrites) > 0;
 
+        /// <summary>The longest the game's thread is held for a save's files once the campaign is left or the game is closing.</summary>
+        internal static int ExitWaitMs = 8000;   // set only by the smoke test
+
+        /// <summary>
+        /// Game's thread, with the campaign left at "save and exit" (save: its name) or the game closing (null): held until the helper has written what it was asked to, the save's files
+        /// first (Dec 23, KNOWN-FAULTS 78: the helper's thread dies with the game, which may close a second after the save). At most ExitWaitMs, and the log says when that was not enough:
+        /// a stuck disk never keeps the game from closing. Idle, the helper answers at once.
+        /// </summary>
+        internal static void HoldForWrites(string save)
+        {
+            try
+            {
+                long t = System.Diagnostics.Stopwatch.GetTimestamp();
+                bool done = Background.Finish(ExitWaitMs);
+                double ms = Math.Round(Perf.Ms(t), 1);
+                Diag.Event("orders", "held for the save's files", new { save, done, ms, save_files_waiting = SaveWritesPending });
+                if (done) return;
+                string text = (save != null ? "The campaign was left with the save " + save : "The game is closing") + ", and after " + (ExitWaitMs / 1000) + " s the background helper had still not finished (busy with: "
+                              + (Background.CurrentJob ?? "nothing") + "). " + (SaveWritesPending ? "The save's orders file or history note is not written yet; without them a load of that save carries no order on." : "The save's orders file and history note are written.");
+                // straight to watchdog.log: the rest of the log is the helper's to write
+                Diag.Alarm("save_files_late", text, false, new { save, busy_with = Background.CurrentJob, waiting = Background.Queued }, direct: true);
+            }
+            catch (Exception e) { Diag.Error("holding the exit for the save's files", e); }
+        }
+
         /// <summary>One of a save's writes, on the urgent lane, counted until it is done (game's thread posts it).</summary>
         public static void PostSaveWrite(string name, Action write)
         {
             Interlocked.Increment(ref _saveWrites);
             try
             {
+                bool inTurn = Background.HelperBehind || Volatile.Read(ref _inTurn) > 0;
+                if (inTurn) Interlocked.Increment(ref _inTurn);
                 void Job()
                 {
                     try { write(); }
-                    finally { Interlocked.Decrement(ref _saveWrites); }
+                    finally
+                    {
+                        Interlocked.Decrement(ref _saveWrites);
+                        if (inTurn) Interlocked.Decrement(ref _inTurn);
+                    }
                 }
                 // Dec 23: a save made before the helper has come to the loaded game waits its turn behind that load's reset; first in line it would write down the left game's runs.
                 // Never dropped: it would count as pending until the game closes, and every later save or quit of the autopilot would wait for it
-                if (Background.HelperBehind) Background.PostSure(name, Job);
+                if (inTurn) Background.PostSure(name, Job);
                 else Background.PostFirst(name, Job);
             }
             catch
@@ -130,7 +168,11 @@ namespace BannerlordAgents
             };
             if (lieutenantWaiting > 0) o["lieutenant_waiting"] = new JObject { ["orders"] = lieutenantWaiting, ["answers"] = lieutenantAnswers };
             if (agentsWaiting != null) o["waiting"] = agentsWaiting;
-            Files.Overwrite(file, o.ToString(Formatting.None));
+            if (!Files.Overwrite(file, o.ToString(Formatting.None), patient: true))
+            {
+                Diag.Alarm("orders_file_not_written", "The orders file of the save " + save + " could not be written (" + file + "), so a load of that save carries no order on.", true, new { save, file });
+                return;
+            }
             Diag.Event("orders", "kept for the save", new { save, orders = orders.Count, wages = caps.Count, watches = watches.Properties().Sum(p => (p.Value as JArray)?.Count ?? 0), lieutenant_waiting = lieutenantWaiting, file });
         }
 
@@ -142,12 +184,21 @@ namespace BannerlordAgents
         /// </summary>
         public static void AtLoad(string save, double loadedAt)
         {
+            _onTheMap = _lieutenantNote = null;
             JObject o = Read(save, loadedAt, out string why);
             SetSaveMark(o);
             if (o == null)
             {
-                if (why != null) Log.Line("orders: " + why);
-                Background.Post("orders carried on", () => { Told.Clear(); Watches.SetPending(null); });
+                // Dec 23 (KNOWN-FAULTS 78): said plainly to me and to every agent. Until now a file of another hour was one line in the log, a missing one nothing at all, and the agents
+                // went on as if the orders they remember giving stood
+                if (why != null) TellNoFile(save, why);
+                List<string> realms = why == null ? new List<string>() : Bridge.Configs.Select(c => c.Realm).Where(r => r != null).Distinct().ToList();
+                Background.Post("orders carried on", () =>
+                {
+                    Told.Clear();
+                    Watches.SetPending(null);
+                    foreach (string realm in realms) Told[realm] = " " + NoFileForAgent(why);
+                });
                 return;
             }
             // the self-waking agents' watches (0.18): each realm's first hour takes its own up, checked again
@@ -196,7 +247,44 @@ namespace BannerlordAgents
             Background.Post("orders carried on", () => Resume(tools, refused));
         }
 
-        /// <summary>The save's file, when it is this save's at this hour; else null and why (null: no file, nothing to say).</summary>
+        // ---- a save loaded without an orders file of its own hour (Dec 23) ----
+
+        // for me, on the map once it has been up for a second (a line said on the loading screen may be gone before the map is there); and for the lieutenant, with my next words
+        private static string _onTheMap, _lieutenantNote;
+        private static int _onTheMapFrames;
+
+        /// <summary>What every agent is told: what is not in force, as a fact. why: the file's part of it.</summary>
+        internal static string NoFileForAgent(string why)
+            => "The game was loaded from a save, and " + why + ". So no order, wage cap or watch of yours from before this load is in force, whatever you remember giving.";
+
+        /// <summary>What I am told.</summary>
+        internal static string NoFileForRuler(string save, string why)
+            => "The save " + save + " was loaded, but " + why + ". So none of the agents' orders, wage caps and watches from before are in force: their lords decide for themselves until new orders are given. The agents are told.";
+
+        private static void TellNoFile(string save, string why)
+        {
+            string text = NoFileForRuler(save, why);
+            Diag.Alarm("orders_not_carried", text, false, new { save, why });
+            LieutenantWindow.Add("(" + text + ")", 0xFFD98F8Fu, false);   // as the window shows what was refused
+            _onTheMap = text;
+            _onTheMapFrames = 0;
+            if (Bridge.Configs.Any(c => c.IsLieutenant)) _lieutenantNote = NoFileForAgent(why);
+        }
+
+        /// <summary>For the lieutenant, with my next words until it has answered some that carried it (Lieutenant.LoadNotes, LoadTold); null: nothing to tell.</summary>
+        internal static string LieutenantNote => _lieutenantNote;
+        internal static void LieutenantTold() => _lieutenantNote = null;
+
+        /// <summary>Every frame (SubModule): what the load has to say on screen, once the map has been up for about a second. A null check otherwise.</summary>
+        internal static void Frame()
+        {
+            if (_onTheMap == null || Campaign.Current == null || !(TaleWorlds.Core.GameStateManager.Current?.ActiveState is TaleWorlds.CampaignSystem.GameState.MapState) || ++_onTheMapFrames < 60) return;
+            string text = _onTheMap;
+            _onTheMap = null;
+            Ui.Say(text, Colors.Red);
+        }
+
+        /// <summary>The save's file, when it is this save's at this hour; else null and why (null: no save was loaded, or it is not known which).</summary>
         private static JObject Read(string save, double loadedAt, out string why)
         {
             why = null;
@@ -204,12 +292,12 @@ namespace BannerlordAgents
             string file = FileFor(Paths.Data(Bridge.CampaignId), save);
             try
             {
-                if (!File.Exists(file)) return null;
+                if (!File.Exists(file)) { why = "it has no orders file"; return null; }
                 JObject o = JObject.Parse(File.ReadAllText(file));
                 double h = (double?)o["hours"] ?? double.NaN;
                 if ((string)o["save"] != save || double.IsNaN(h) || Math.Abs(h - loadedAt) > SameHour)
                 {
-                    why = "the orders written for " + save + " are from " + Text.When(h) + ", not this save's hour (" + Text.When(loadedAt) + "): none carried on";
+                    why = "its orders file is from another hour (" + (double.IsNaN(h) ? "it names none" : Text.When(h)) + "; the save is from " + Text.When(loadedAt) + ")";
                     return null;
                 }
                 return o;
@@ -217,7 +305,7 @@ namespace BannerlordAgents
             catch (Exception e)
             {
                 Diag.Error("reading the orders written for the save " + save, e);
-                why = "the orders written for " + save + " could not be read: none carried on";
+                why = "its orders file cannot be read";
                 return null;
             }
         }
@@ -400,6 +488,34 @@ namespace BannerlordAgents
 
         /// <summary>Was a save mark read at this load (a save made with 0.25.0 or later)?</summary>
         internal static bool HasSaveMark { get { lock (MarkGate) return _savedUtc != DateTime.MinValue; } }
+    }
+
+    /// <summary>
+    /// What the files beside a save need of the campaign, taken down on the game's thread as the save begins (Dec 23, KNOWN-FAULTS 78): the campaign may be gone by the time the save is
+    /// over ("save and exit"). The clock stands and no order starts or ends while the game saves (MapState.OnTick does nothing else then), so this is what the save holds. It belongs to
+    /// that one save: the next save throws it away as it begins, and so does this one's end, kept or failed (BridgeBehavior).
+    /// </summary>
+    internal sealed class SaveMoment
+    {
+        /// <summary>The campaign's id, this load of it, and the save's in-game hour.</summary>
+        public string Campaign, Load;
+        public double Hours;
+        /// <summary>Which records are this game's history (the bridge drops it when the campaign ends).</summary>
+        public History History;
+        /// <summary>The orders and wage caps in force, as rows for the save's file (null: could not be listed).</summary>
+        public List<JObject> Orders, Wages;
+
+        /// <summary>Game's thread, before the lords are handed back; null when the bridge serves no campaign.</summary>
+        public static SaveMoment Take()
+        {
+            if (!Bridge.Running || TaleWorlds.CampaignSystem.Campaign.Current == null) return null;
+            var m = new SaveMoment { Campaign = Bridge.CampaignId, Load = Bridge.LoadId, Hours = CampaignTime.Now.ToHours, History = Bridge.History };
+            try { m.Orders = BannerlordAgents.Orders.KeepForSave(); }
+            catch (Exception e) { Diag.Error("listing the orders for a save", e); }
+            try { m.Wages = BannerlordAgents.Wages.KeepForSave(); }
+            catch (Exception e) { Diag.Error("listing the wage caps for a save", e); }
+            return m;
+        }
     }
 
     /// <summary>

@@ -30,6 +30,7 @@ namespace SmokeTest
         {
             if (args.Length > 0 && args[0] == "--spin") return Spin();
             if (args.Length > 1 && args[0] == "--library") return ExportLibrary(args[1]);
+            if (args.Length > 0 && args[0] == "--save-exit") return SaveExitAlone();   // a save's files at "save and exit", its checks alone, in seconds
             if (args.Length > 0 && args[0] == "--left-at-load") return LeftAtLoadAlone();   // what waits at a load, its checks alone, in seconds
             if (args.Length > 0 && args[0] == "--perf") return Perf(args);
             if (args.Length > 1 && args[0] == "--lookups") return LookupsTime(args);
@@ -264,6 +265,7 @@ namespace SmokeTest
             Hideouts0330Tests();
             SiegeOrderTests();
             SiegeDoorTests(root);
+            SaveExitTests(root);
             BattleRecord0340Tests(root);
             BattleRecord0341Tests(root);
             PagesOnRequest0300Tests(root);

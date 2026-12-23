@@ -504,25 +504,58 @@ namespace BannerlordAgents
             if (id == "encounter") Guard("your encounter", () => Recorder.OnMenuOpened(id));
         }
 
-        private void OnBeforeSave() => Guard("save hand-back", () => { Autopilot.SaveBegins(); Orders.HandBackForSave(); Wages.HandBackForSave(); });
-        private void OnSaveOver(bool saved, string name) => Guard("save take-back", () =>
+        // what the files beside the save now being made need of the campaign (SaveMoment): that save's alone, and gone with this campaign's behaviour
+        private SaveMoment _save;
+
+        private void OnBeforeSave()
         {
-            Orders.TakeBackAfterSave(saved, name);
-            Autopilot.SaveOver(saved, name);
-            Wages.TakeBackAfterSave();
-            if (saved) Run.OnSaved(name);
-            // the orders in force written down for this save, so a load of it carries them on (0.13.5, CarryOn)
-            if (saved) CarryOn.OnSaved(name);
-            // the lieutenant's garrison plans written down beside it too (0.32.0)
-            if (saved) Garrisons.GarrisonKeeper.OnSaved(name);
-            // the save's history note (History): which records its world has lived through, so loading it later finds exactly those
-            if (!saved || Bridge.History == null || string.IsNullOrEmpty(name)) return;
-            object note = Bridge.History.NoteFor(name, CampaignTime.Now.ToHours);
-            string file = History.NotesFile(Paths.Data(Bridge.CampaignId));
+            _save = null;   // a save the game gave up on without a word leaves nothing for this one
+            Guard("save's hour and orders", () => _save = SaveMoment.Take());
+            Guard("save begins", Autopilot.SaveBegins);
+            Guard("save hand-back", Orders.HandBackForSave);
+            Guard("save hand-back, wages", Wages.HandBackForSave);
+        }
+
+        /// <summary>
+        /// After every save. Dec 23 (KNOWN-FAULTS 78): at "save and exit" the map screen hears of it first, since the game calls the newest listener first, and ends the campaign inside its
+        /// own call (MapScreen.OnSaveOver, MBGameManager.EndGame). When our turn comes there is no campaign, no clock, and the bridge has stopped. Until then all of this ran under one
+        /// guard and read the clock now, so the first step threw and the save was left without its orders file, wage caps, garrison plans, run record and history note. Now each step has
+        /// its own guard, the files are made from what was taken down as the save began, and only taking the lords and their caps back needs the campaign.
+        /// </summary>
+        private void OnSaveOver(bool saved, string name)
+        {
+            SaveMoment at = _save;
+            _save = null;
+            bool gone = Campaign.Current == null;
+            Guard("save take-back", () => Orders.TakeBackAfterSave(saved, name, gone, at?.Hours));
+            Guard("save over", () => Autopilot.SaveOver(saved, name));
+            if (!gone) Guard("save take-back, wages", Wages.TakeBackAfterSave);
+            if (saved)
+            {
+                Guard("save's run record", () => Run.OnSaved(name));
+                if (at != null)
+                {
+                    // the orders in force written down for this save, so a load of it carries them on (0.13.5, CarryOn)
+                    Guard("save's orders file", () => CarryOn.OnSaved(name, at));
+                    // the lieutenant's garrison plans written down beside it too (0.32.0)
+                    Guard("save's garrison plans", () => Garrisons.GarrisonKeeper.OnSaved(name, at.Hours));
+                    // the save's history note (History): which records its world has lived through, so loading it later finds exactly those
+                    Guard("save's history note", () => NoteHistory(name, at));
+                }
+            }
+            // the campaign is left and the game may close in a second: it goes on once the files are written, a few seconds at most
+            if (gone) CarryOn.HoldForWrites(name);
+        }
+
+        private static void NoteHistory(string name, SaveMoment at)
+        {
+            if (at.History == null || string.IsNullOrEmpty(name)) return;
+            object note = at.History.NoteFor(name, at.Hours);
+            string file = History.NotesFile(Paths.Data(at.Campaign));
             // 0.27.8: on the urgent lane and counted, so the autopilot's save is done and its quit goes ahead only once it is written (CarryOn.SaveWritesPending)
             CarryOn.PostSaveWrite("save history note", () => { Files.Append(file, Json.Line(note)); Files.FlushAll(); });
-            Diag.Event("history", "save noted", new { save = name, load = Bridge.History.Label });
-        });
+            Diag.Event("history", "save noted", new { save = name, load = at.History.Label });
+        }
 
         private void OnWarDeclared(IFaction a, IFaction b, DeclareWarAction.DeclareWarDetail d) => Guard("war notice", () => { Notices.OnWarDeclared(a, b, d); Run.OnStance(a, b, true); });
         private void OnPeace(IFaction a, IFaction b, MakePeaceAction.MakePeaceDetail d) => Guard("peace notice", () => { Notices.OnPeace(a, b, d); Run.OnStance(a, b, false); Recorder.OnAccepted("peace", a, b); });
