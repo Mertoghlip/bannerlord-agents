@@ -8,9 +8,9 @@ What the builder and the tester of this unit agree on: names and shapes only. Wh
 - A formation's row in a frame has `by`: striker name to the number of its men that striker killed or knocked out since the frame before. Left out when there are none.
 - Striker names:
   - a formation's id as frames write it, such as `t1f0`; `t1fx` for a striker of team 1 in no formation;
-  - `me`;
+  - `me`: whoever is the player's soldier at that moment, as the game's own kill count has it; a shot of mine that lands after I fall is still mine;
   - `engines:attacker` and `engines:defender`, by the side that fired;
-  - `unknown`: the game named nobody.
+  - `unknown`: the game named nobody, or the fallen man himself (a fall, drowning), or a horse with no rider left.
 
 ## In the module (`src/BannerlordAgents/BattleRecord.cs`, no game types, so that tests run without a battle)
 
@@ -34,6 +34,8 @@ public Dictionary<string, int> By;
 ```
 
 - `Name` gives `unknown` when `known` is false, whatever else it is told, and when neither `me` nor `engine` is true and `formation` is null or empty. It never gives null or an empty name. The caller passes `t1fx` for a man in no formation.
+
+Men who fall after the last frame and before the battle closes are written in one last frame that holds only such losses, so that nobody is missing. It takes the numbers the recorder already has and asks the game nothing.
 
 `BattleRecorder.cs` fills them from the game's own calls. That part needs a battle, so no test covers it and a reader checks it.
 

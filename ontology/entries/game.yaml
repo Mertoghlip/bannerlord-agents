@@ -31,8 +31,8 @@
   version: 1.4.8
 - id: game.engine-shot-has-shooter
   kind: fact
-  says: A shot from a catapult or ballista is named as its shooter's, the man working the engine. Only the weapon's class tells it from his own weapon.
+  says: For each hit the game says whether a siege engine's shot dealt it, just before it takes a killed man off. The shot carries the man working the engine, and its weapon's class doesn't tell it apart.
   known_from: read
-  where: "RangedSiegeWeapon (LastShooterAgent), WeaponClass (Boulder, BallistaBoulder, BallistaStone)"
+  where: "Mission.OnAgentHit and MissionBehavior.OnScoreHit (isSiegeEngineHit); RangedSiegeWeapon (LastShooterAgent)"
   version: 1.4.8
-  note: Not yet seen in a recording. The battle agent's chat confirms it in the first one.
+  note: Corrected Dec 23, 2026. A ballista's bolt has an arrow's class, and a stone dropped from a wall has a catapult's. The men on a siege tower an engine destroys are not marked, so they count for the shooter's formation. Not yet seen in a recording.

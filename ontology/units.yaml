@@ -10,7 +10,7 @@
 - id: order-relieve
   what: The relieve order, as the file the module runs.
   owner: campaign agents
-  entries: [relieve.where, relieve.waits-in-place, relieve.strikes, relieve.first-word, relieve.told-numbers, relieve.no-turning-back, relieve.gives-up, relieve.ends, relieve.afterwards, relieve.no-siege-yet, relieve.told-beforehand]
+  entries: [relieve.where, relieve.waits-in-place, relieve.strikes, relieve.first-word, relieve.told-numbers, relieve.no-turning-back, relieve.gives-up, relieve.ends, relieve.afterwards, relieve.no-siege-yet, relieve.wait-starts-again, relieve.told-when-striking, relieve.new-camp-leader, relieve.told-beforehand]
   outputs: ["src/BannerlordAgents/Tools/Library/relieve.json"]
   tests: [tests/SmokeTest/RelieveOrder.cs]
   references: ["docs/TOOLS.md (The language)"]

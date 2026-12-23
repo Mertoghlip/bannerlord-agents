@@ -1,7 +1,7 @@
 # The relieve order: a lord breaks the siege of one of our castles or towns.
 - id: relieve.our-side
   kind: term
-  says: At a siege of ours, our side is the relieving lord's party, plus the garrison and the lords inside, but only when these would come out to fight beside him.
+  says: At a siege of ours, our side is the relieving lord's party, our lords sent against the same camp who can be there in time, and the garrison and lords inside when these would come out to fight beside him.
   uses: [game.defenders-come-out]
 - id: relieve.their-side
   kind: term
@@ -58,6 +58,19 @@
   says: If the place isn't besieged when the order starts, the agent is told so at once, and the lord waits for a siege no longer than the full waiting time.
   uses: [relieve.wait-hours]
   note: "New on Dec 23, 2026: before, he waited with no time limit and nobody was told. Refusing such an order was the other choice."
+- id: relieve.wait-starts-again
+  kind: rule
+  says: When the siege begins only after the order, his waiting time for enough strength starts again from that hour.
+  uses: [relieve.wait-hours]
+  note: "Asked by the clean rebuild of Dec 23, 2026, which had to guess it."
+- id: relieve.told-when-striking
+  kind: rule
+  says: Whenever he sets out to strike, the agent is told, also when he had to wait first.
+  note: "Today's order does so, but no entry said it."
+- id: relieve.new-camp-leader
+  kind: rule
+  says: If the siege camp gets another leader while he attacks, he turns on the new one.
+  note: "Added by the clean rebuild of Dec 23, 2026. Today's order keeps the party it first set out for."
 - id: relieve.told-beforehand
   kind: rule
   says: The order's description tells the agent how a relief's battle works, before it orders one.
