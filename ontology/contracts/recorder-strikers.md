@@ -10,7 +10,7 @@ What the builder and the tester of this unit agree on: names and shapes only. Wh
   - a formation's id as frames write it, such as `t1f0`; `t1fx` for a striker of team 1 in no formation;
   - `me`;
   - `engines:attacker` and `engines:defender`, by the side that fired;
-  - `unknown`.
+  - `unknown`: the game named nobody.
 
 ## In the module (`src/BannerlordAgents/BattleRecord.cs`, no game types, so that tests run without a battle)
 
@@ -33,6 +33,8 @@ internal sealed class BattleStrikerCount
 public Dictionary<string, int> By;
 ```
 
+- `Name` gives `unknown` when `known` is false, whatever else it is told, and when neither `me` nor `engine` is true and `formation` is null or empty. It never gives null or an empty name. The caller passes `t1fx` for a man in no formation.
+
 `BattleRecorder.cs` fills them from the game's own calls. That part needs a battle, so no test covers it and a reader checks it.
 
 ## In the replay tool (`scripts/battle-replay.py`)
@@ -45,4 +47,6 @@ def losses_by_striker(header, frames, upto=None): ...         # {"attacker": {st
 - `header` and `frames` are as `load()` returns them.
 - The outer key is the side that lost the men. Both sides are always there, empty when nobody fell.
 - `upto` is a frame's `n`: count the frames up to and including it. `None` counts the whole battle.
+- For a recording that doesn't name strikers, both sides are there and both are empty: its men are not `unknown`, since nobody asked the game.
+- **Leaving frames out loses no one.** With `--every N`, in the page and in the file from `--trim-out`, a kept frame carries the losses of the frames left out before it: each formation's `killed`, `wounded`, `fled` and `by`. A formation that has only such losses and no men left gets a row as the recorder writes one. So the whole battle's numbers are the same however much it is thinned.
 - The page shows the numbers in an element with the id `strikers`. For a recording that doesn't name them, that element holds the sentence "This recording doesn't name strikers."
