@@ -380,6 +380,8 @@ namespace BannerlordAgents
         /// </summary>
         public static void Decide(Snapshot s)
         {
+            // an hour of the loaded game before the helper's own reset for it (urgent jobs go first): the agents and runs here are still the left game's; the next hour is decided
+            if (Background.HelperBehind) return;
             long began = Stopwatch.GetTimestamp();
             var ms = new Dictionary<string, double>();
             double lagMs = s.Wall > 0 ? (DateTime.UtcNow.Ticks - s.Wall) / 10000.0 : -1;

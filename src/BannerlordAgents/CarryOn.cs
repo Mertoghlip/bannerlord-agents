@@ -62,8 +62,10 @@ namespace BannerlordAgents
                 try { Lieutenant.SavedWhileWaiting(save, waiting, answers); }
                 catch (Exception e) { Diag.Error("telling the ruler his lieutenant's orders are not in the save", e); }
             }
+            // the agents' orders and acts still waiting for the clock (Dec 23): carried out after this moment or never, so not in the save; a load of it tells each agent
+            JObject agents = WaitingNow();
             // the urgent lane, as each hour's tool steps are: the tools are written as they stood at the hour the save was made in
-            PostSaveWrite("orders kept for the save", () => Write(file, save, hours, load, held, caps, waiting, answers));
+            PostSaveWrite("orders kept for the save", () => Write(file, save, hours, load, held, caps, waiting, answers, agents));
         }
 
         // module 0.27.8: the save's own writes (its orders file here, its history note in BridgeBehavior) not done yet
@@ -82,11 +84,14 @@ namespace BannerlordAgents
             Interlocked.Increment(ref _saveWrites);
             try
             {
-                Background.PostFirst(name, () =>
+                void Job()
                 {
                     try { write(); }
                     finally { Interlocked.Decrement(ref _saveWrites); }
-                });
+                }
+                // Dec 23: a save made before the helper has come to the loaded game waits its turn behind that load's reset; first in line it would write down the left game's runs
+                if (Background.HelperBehind) Background.Post(name, Job);
+                else Background.PostFirst(name, Job);
             }
             catch
             {
@@ -95,7 +100,7 @@ namespace BannerlordAgents
             }
         }
 
-        private static void Write(string file, string save, double hours, string load, List<JObject> held, List<JObject> caps, int lieutenantWaiting = 0, int lieutenantAnswers = 0)
+        internal static void Write(string file, string save, double hours, string load, List<JObject> held, List<JObject> caps, int lieutenantWaiting = 0, int lieutenantAnswers = 0, JObject agentsWaiting = null)
         {
             var orders = new JArray();
             foreach (JObject h in held)
@@ -123,6 +128,7 @@ namespace BannerlordAgents
                 ["orders"] = orders, ["wages"] = new JArray(caps), ["watches"] = watches, ["pokes"] = pokes, ["answered"] = answered
             };
             if (lieutenantWaiting > 0) o["lieutenant_waiting"] = new JObject { ["orders"] = lieutenantWaiting, ["answers"] = lieutenantAnswers };
+            if (agentsWaiting != null) o["waiting"] = agentsWaiting;
             Files.Overwrite(file, o.ToString(Formatting.None));
             Diag.Event("orders", "kept for the save", new { save, orders = orders.Count, wages = caps.Count, watches = watches.Properties().Sum(p => (p.Value as JArray)?.Count ?? 0), lieutenant_waiting = lieutenantWaiting, file });
         }
@@ -277,7 +283,12 @@ namespace BannerlordAgents
                 _savedUtc = DateTime.MinValue;
                 SavedPokes.Clear();
                 SavedAnswered.Clear();
+                WaitingAtSave.Clear();
                 if (o == null) return;
+                if (o["waiting"] is JObject w)
+                    foreach (JProperty x in w.Properties())
+                        foreach (JObject e in (x.Value as JArray ?? new JArray()).OfType<JObject>())
+                            WaitingAtSave[(x.Name, (int?)e["poke"] ?? -1)] = ((int?)e["orders"] ?? 0, (int?)e["acts"] ?? 0);
                 // Newtonsoft reads an ISO time as a date of its own (see Json.Raw): either way it is turned into UTC here
                 JToken wt = o["wall_utc"];
                 if (wt != null && wt.Type == JTokenType.Date) _savedUtc = ((DateTime)wt).ToUniversalTime();
@@ -314,6 +325,64 @@ namespace BannerlordAgents
                 if (_savedUtc == DateTime.MinValue || realm == null || poke < 0 || !SavedPokes.TryGetValue(realm, out int newest)) return false;
                 return poke <= newest;
             }
+        }
+
+        // ---------- Dec 23: the agents' orders and acts that still waited for the game's clock at a save or a load ----------
+
+        // by realm and poke: how many orders and diplomatic acts; those a save was made over (its own file says), and those of the game left at this load (GameQueue)
+        private static readonly Dictionary<(string Realm, int Poke), (int Orders, int Acts)> WaitingAtSave = new Dictionary<(string, int), (int, int)>(), LeftNow = new Dictionary<(string, int), (int, int)>();
+
+        /// <summary>Game's thread, first thing at a load.</summary>
+        internal static void ForgetLeft() { lock (MarkGate) LeftNow.Clear(); }
+
+        /// <summary>One order or act of an agent's answer went with the game that was left (AgentChannel.LeftBehind).</summary>
+        internal static void NoteLeft(string realm, int poke, bool order)
+        {
+            if (realm == null) return;
+            lock (MarkGate) Add(LeftNow, realm, poke, order);
+        }
+
+        private static void Add(Dictionary<(string Realm, int Poke), (int Orders, int Acts)> to, string realm, int poke, bool order)
+        {
+            to.TryGetValue((realm, poke), out (int Orders, int Acts) n);
+            to[(realm, poke)] = order ? (n.Orders + 1, n.Acts) : (n.Orders, n.Acts + 1);
+        }
+
+        /// <summary>Game's thread, at a save: what of the agents' answers waits for the clock now, for the save's file ({realm: [{poke, orders, acts}]}); null for nothing.</summary>
+        internal static JObject WaitingNow()
+        {
+            var by = new Dictionary<(string Realm, int Poke), (int Orders, int Acts)>();
+            foreach (object of in Background.ToMain.OfAgents())
+            {
+                if (of is AgentChannel.AgentOrder a && a.Realm != null) Add(by, a.Realm, a.Poke, true);
+                else if (of is DiploAct d && d.Realm != null) Add(by, d.Realm, d.Poke, false);
+            }
+            if (by.Count == 0) return null;
+            var o = new JObject();
+            foreach (IGrouping<string, KeyValuePair<(string Realm, int Poke), (int Orders, int Acts)>> g in by.GroupBy(x => x.Key.Realm))
+                o[g.Key] = new JArray(g.OrderBy(x => x.Key.Poke).Select(x => new JObject { ["poke"] = x.Key.Poke, ["orders"] = x.Value.Orders, ["acts"] = x.Value.Acts }));
+            return o;
+        }
+
+        /// <summary>For the realm's first look since the load: what of its answers is not in this game because it still waited for the clock, one sentence or two for each answer.</summary>
+        internal static List<string> LeftNotes(string realm)
+        {
+            var notes = new List<string>();
+            if (realm == null) return notes;
+            lock (MarkGate)
+            {
+                foreach (int poke in WaitingAtSave.Keys.Concat(LeftNow.Keys).Where(k => k.Realm == realm).Select(k => k.Poke).Distinct().OrderBy(p => p))
+                {
+                    bool atSave = WaitingAtSave.TryGetValue((realm, poke), out (int Orders, int Acts) n);
+                    if (!atSave) n = LeftNow[(realm, poke)];
+                    if (n.Orders + n.Acts <= 0) continue;
+                    string what = string.Join(" and ", new[] { n.Orders > 0 ? n.Orders + (n.Orders == 1 ? " order" : " orders") : null, n.Acts > 0 ? n.Acts + (n.Acts == 1 ? " diplomatic act" : " diplomatic acts") : null }.Where(x => x != null));
+                    bool one = n.Orders + n.Acts == 1;
+                    notes.Add("Of your answer" + (poke >= 0 ? " to #" + poke : "") + ", " + what + (one ? " was" : " were") + " still waiting for the game's clock when the game was " + (atSave ? "saved" : "loaded")
+                              + ", so " + (one ? "it is" : "they are") + " not in force in this game. Give again any that still stands.");
+                }
+            }
+            return notes;
         }
 
         /// <summary>When the save this session loaded from was made, by the wall in UTC (DateTime.MinValue when not known).</summary>
