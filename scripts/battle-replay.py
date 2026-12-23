@@ -23,6 +23,9 @@ import os
 import shutil
 import subprocess
 import sys
+# ontology:begin recorder-strikers
+from html import escape
+# ontology:end recorder-strikers
 from pathlib import Path
 
 
@@ -53,6 +56,9 @@ def load(path):
 
 def key_frames(header, frames, events):
     """The start, first contact, the turning point and the end, as frame numbers (n)."""
+    # ontology:begin recorder-strikers
+    frames = [f for f in frames if not only_losses(f)] or frames
+    # ontology:end recorder-strikers
     first_n, last_n = frames[0]["n"], frames[-1]["n"]
     dep = next((e for e in events if e.get("what") == "deployment_end"), None)
     start = next((f["n"] for f in frames if dep is None or f["t"] >= dep["t"]), first_n)
@@ -77,6 +83,115 @@ def key_frames(header, frames, events):
     return {k: min(max(v, first_n), last_n) for k, v in out.items() if v is not None}
 
 
+# ontology:begin recorder-strikers
+SIDES = ("attacker", "defender")
+
+
+def strikers_named(header):
+    """True when this recording names whose blow took each man off the field (since the header's version 3)."""
+    return header.get("version", 1) >= 3
+
+
+def losses_by_striker(header, frames, upto=None):
+    """The men each side lost by striker: {"attacker": {striker: men}, "defender": {...}}; up to and including the frame numbered upto, or all of them."""
+    lost = {side: {} for side in SIDES}
+    if not strikers_named(header):
+        return lost
+    side_of = {t.get("team", 0): t.get("side") for t in header.get("teams") or []}
+    for f in frames:
+        if upto is not None and f.get("n", 0) > upto:
+            continue
+        for r in f.get("f") or []:
+            mine = lost.get(side_of.get(r.get("team", 0)))
+            if mine is None:
+                continue
+            for striker, men in (r.get("by") or {}).items():
+                mine[striker] = mine.get(striker, 0) + men
+    return lost
+
+
+def thin(frames, every):
+    """Every Nth frame and the last. A kept frame carries the losses of the frames left out before it, so the battle's numbers stay whole."""
+    if every <= 1:
+        return frames
+    kept, owed = [], {}
+    last = len(frames) - 1
+    field = last - 1 if only_losses(frames[last]) else last   # the last look at the field is kept as well
+    for i, f in enumerate(frames):
+        if i % every and i not in (field, last):
+            for r in f.get("f") or []:
+                add_losses(owed.setdefault(r["id"], {"team": r.get("team", 0)}), r)
+            continue
+        kept.append(with_losses(f, owed))
+        owed = {}
+    return kept
+
+
+def only_losses(f):
+    """The recording's last frame may hold nothing but the men lost after the frame before it: no teams, no formation with men, no field to show."""
+    rows = f.get("f") or []
+    return bool(rows) and not f.get("teams") and not any(r.get("men") for r in rows)
+
+
+def add_losses(to, r):
+    for k in ("killed", "wounded", "fled"):
+        if r.get(k):
+            to[k] = to.get(k, 0) + r[k]
+    if r.get("by"):
+        by = to["by"] = dict(to.get("by") or {})
+        for striker, men in r["by"].items():
+            by[striker] = by.get(striker, 0) + men
+
+
+def with_losses(f, owed):
+    """The frame with these losses added, itself left as it was. A formation with no row in it any more gets one as the recorder writes it: slot -1, only its losses."""
+    owed = {k: v for k, v in owed.items() if len(v) > 1}   # more than its team: it lost someone
+    if not owed:
+        return f
+    rows = [dict(r) for r in f.get("f") or []]
+    here = {r["id"]: r for r in rows}
+    for fid, loss in owed.items():
+        if fid not in here:
+            here[fid] = {"id": fid, "team": loss["team"], "slot": -1, "men": 0, "x": 0.0, "y": 0.0, "dx": 0.0, "dy": 0.0, "w": 0.0, "d": 0.0,
+                         "ai": False, "morale": 0.0, "routing": 0, "killed": 0, "wounded": 0, "fled": 0}
+            rows.append(here[fid])
+        add_losses(here[fid], loss)
+    return dict(f, f=rows)
+
+
+def strikers_html(header, frames):
+    """What the page's "strikers" element holds: a table for each side's losses, the whole battle's numbers filled in here, those up to the moment shown by the page."""
+    if not strikers_named(header):
+        return "This recording doesn't name strikers."
+    roles = {side: [t.get("role") for t in header.get("teams") or [] if t.get("side") == side] for side in SIDES}
+    team = {f"t{t.get('team', 0)}": t for t in header.get("teams") or []}
+    kind = {r["id"]: r["class"] for f in frames for r in f.get("f") or [] if r.get("class")}
+    my_side = next((side for side in SIDES if "player" in roles[side]), None)
+
+    def about(striker, lost_by):
+        if striker == "me":
+            side, what = my_side, "in person"
+        elif striker.startswith("engines:"):
+            side, what = striker.split(":", 1)[1], "catapults and ballistas"
+        elif striker == "unknown":
+            side, what = None, "nobody, as the game has it"
+        else:
+            t = team.get(striker.split("f", 1)[0], {})
+            side, what = t.get("side"), f"{t.get('role') or ''} {kind.get(striker) or ('in no formation' if striker.endswith('fx') else '')}".strip()
+        return what + (", its own side" if side == lost_by else "")
+
+    out = []
+    for side, by in losses_by_striker(header, frames).items():
+        total = sum(by.values())
+        out.append(f'<table><tr><td><b>{side}</b> <span class="t">{escape(", ".join(r for r in roles[side] if r))}</span> lost</td><td class="t" style="white-space:nowrap">so far</td><td class="t" style="white-space:nowrap">in all</td></tr>')
+        for striker, men in sorted(by.items(), key=lambda x: (-x[1], x[0])):
+            out.append(f'<tr><td>{escape(striker)} <span class="t">{escape(about(striker, side))}</span></td>'
+                       f'<td data-by="{side} {escape(striker)}"></td><td>{men}</td></tr>')
+        out.append(f'<tr><td>killed or knocked out</td><td data-by="{side}"></td><td>{total}</td></tr></table>')
+    return "".join(out)
+# ontology:end recorder-strikers
+
+
 PAGE = r"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>__TITLE__</title>
 <style>
@@ -96,7 +211,11 @@ PAGE = r"""<!doctype html>
 <div class="bar"><button id="play">Play</button><input id="slider" type="range" min="0" value="0"><span id="clock" class="t"></span>
  <select id="speed"><option value="1">1x</option><option value="4" selected>4x</option><option value="10">10x</option></select></div>
 <main><canvas id="c" width="1100" height="860"></canvas>
-<aside><div id="teams"></div><h2>Tactics now</h2><div id="tactics"></div><h2>This frame</h2><div id="frame"></div><div class="evs"><h2>Events</h2><div id="events"></div></div></aside></main>
+<aside><div id="teams"></div><h2>Tactics now</h2><div id="tactics"></div>
+<!-- ontology:begin recorder-strikers -->
+<h2>Losses by striker</h2><div id="strikers">__STRIKERS__</div>
+<!-- ontology:end recorder-strikers -->
+<h2>This frame</h2><div id="frame"></div><div class="evs"><h2>Events</h2><div id="events"></div></div></aside></main>
 <script>
 const REC = __DATA__;
 const H = REC.header, F = REC.frames, E = REC.events, G = REC.ground || H.ground || null;
@@ -219,7 +338,11 @@ function formation(r) {
   if (r.behavior) { g.fillStyle = '#4a4d53'; g.fillText(r.behavior.replace('Behavior',''), cx + 8, cy + 7); }
 }
 function draw() {
-  const f = F[i]; g.clearRect(0, 0, c.width, c.height); ground(); edge();
+  // ontology:begin recorder-strikers
+  // the last frame may hold only the losses since the one before: the field stays as it was then
+  const f = i && !(F[i].teams||[]).length && (F[i].f||[]).length && F[i].f.every(r => !r.men) ? F[i-1] : F[i];
+  // ontology:end recorder-strikers
+  g.clearRect(0, 0, c.width, c.height); ground(); edge();
   const A = f.a || []; for (let k = 0; k < A.length; k += 3) { g.fillStyle = COL(ROLE[A[k+2]]); g.globalAlpha = .55; g.fillRect(X(A[k]) - 1, Y(A[k+1]) - 1, 2.2, 2.2); } g.globalAlpha = 1;
   objects(f);
   (f.f||[]).forEach(formation);
@@ -237,7 +360,22 @@ function draw() {
   document.getElementById('clock').textContent = `frame ${f.n} \u00b7 ${f.t.toFixed(1)} s`;
   document.getElementById('slider').value = i;
   side(f);
+  // ontology:begin recorder-strikers
+  strikers();
+  // ontology:end recorder-strikers
 }
+// ontology:begin recorder-strikers
+// each side's losses by striker up to the frame shown, summed as the frames go by (from the start again after a step back)
+const SIDE = {}; (H.teams||[]).forEach(t => SIDE[t.team||0] = t.side);
+let fell = {}, counted = -1;
+function strikers() {
+  const cells = document.querySelectorAll('#strikers [data-by]'); if (!cells.length) return;
+  if (i < counted) { fell = {}; counted = -1; }
+  while (counted < i) (F[++counted].f||[]).forEach(r => { const side = SIDE[r.team||0];
+    Object.entries(r.by||{}).forEach(([who, men]) => [side, side + ' ' + who].forEach(k => fell[k] = (fell[k]||0) + men)); });
+  cells.forEach(td => td.textContent = fell[td.dataset.by] || 0);
+}
+// ontology:end recorder-strikers
 function side(f) {
   const tac = {}; E.filter(e => e.what === 'tactic' && e.t <= f.t).forEach(e => tac[e.team] = e.to);
   document.getElementById('tactics').innerHTML = (f.teams||[]).map(t => `<div><span class="k" style="background:${COL(ROLE[t.team])}"></span>${ROLE[t.team]}: ${(t.tactic||tac[t.team]||'none').replace('Tactic','')}${t.stage ? ' (' + t.stage + ')' : ''} \u00b7 ${t.men} men</div>`).join('');
@@ -277,7 +415,10 @@ draw();
 
 def page(header, frames, events, end, ground, title):
     data = json.dumps({"header": header, "frames": frames, "events": events, "end": end, "ground": ground}, separators=(",", ":"))
-    return PAGE.replace("__TITLE__", title).replace("__DATA__", data.replace("</", "<\\/"))
+    # ontology:begin recorder-strikers
+    named = PAGE.replace("__STRIKERS__", strikers_html(header, frames))
+    return named.replace("__TITLE__", title).replace("__DATA__", data.replace("</", "<\\/"))
+    # ontology:end recorder-strikers
 
 
 def browser(given):
@@ -301,8 +442,9 @@ def main():
     a = ap.parse_args()
     rec = Path(a.recording)
     header, frames, events, end, ground = load(rec)
-    if a.every > 1:
-        frames = [f for i, f in enumerate(frames) if i % a.every == 0 or i == len(frames) - 1]
+    # ontology:begin recorder-strikers
+    frames = thin(frames, a.every)
+    # ontology:end recorder-strikers
     if a.agents > 0:
         for f in frames:
             s = f.get("a") or []
