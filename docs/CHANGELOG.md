@@ -4181,3 +4181,9 @@ avmesh.bin`):
 - **Checks:** 21 checks fail on the code before; a second reader twice, whose three finds were repaired. The game's side never sees the test file (500 rounds). On the merged code: war room self-test 455 passed, smoke test 1,001 passed. No real war room has run it with a real call yet.
 - **Known and left:** notes or story unreadable at a war room's first wake are taken as empty and written over; a pause runs its full length after the trouble ends (a restart clears it); the lieutenant still pays for a handover at every message while its handover list is held.
 - **At the install:** the war rooms must be stopped and started.
+
+### 17:34 (Dec 23, Central European time) · Branch `battle-discovery`: the ontology begun, entries as the source for two first units · commits 15cb67b, 42d0dd9 (merged)
+- **What:** `ontology/`: 37 entries (rules, decisions, terms, settings and facts about the game) for two units, whose blow took each man off the field (`recorder-strikers`) and the relieve order (`order-relieve`); `units.yaml` says which code each is built into; `onto.py` checks and hands out the entries and fails when an entry or an output changed without the other; `README.md` says how a change goes. Nothing is built from them yet, so no code changed.
+- **Why:** an experiment: the entries are the source and the code is built from them, to see how the work changes. The study behind it is in my notes; the measurements of Dec 23 before it began are the baseline.
+- **Found while writing the entries:** a relieve order for a place that isn't besieged waits with no time limit and tells nobody. The new rule tells the agent at once and ends after the order's own waiting time.
+- **Checks:** the tool's own 25 tests pass, and `onto.py check` passes. Every rule and decision approved.
