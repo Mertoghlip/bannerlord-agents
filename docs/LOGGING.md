@@ -173,7 +173,7 @@ These are the only two pieces that hook into the game's code instead of reading 
   - swaps no longer sleep: one more try at once, then the file is written in place;
   - one view per realm and hour serves both its poke and the dashboard;
   - a realm agent's situation report and council briefing are written when its war room asks (`Brain.Briefing`, [WARROOM.md](WARROOM.md#the-council-of-war));
-  - the very same order given again keeps the one already running ("already holds this very order ... not started again").
+  - the very same order given again keeps the one already running ("already holds this very order ... not started again"). Our siege order is the exception (Dec 23): its receipt says whether it goes on where it stands or, its bar having lifted that siege, starts again (docs/TOOLS.md, "The siege order's camp").
 - **What it records:**
   - **Each hour's `hour` event:** `behind_hours` (how far the order rules were behind the game), `orders_ms` (calibrate, orders, look, recruitment) and `orders_total_ms`.
   - **Each report round's `reports` event:** `folded` hours, `behind_hours`, `ms` by part (checks, sight, view, facts, report, fog check, look-ups, look-up files, files, dashboard), and look-up files written and left unchanged.

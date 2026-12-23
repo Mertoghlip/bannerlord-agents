@@ -410,10 +410,27 @@ namespace BannerlordAgents
                 return "valid: " + text + Notes(notes) + " (shadow mode: not carried out)";
             }
             if (!live) return NotYours(lord);
+            return GiveTool(lord, party, def, o, a, realm, source, words, text, notes, ref status);
+        }
+
+        /// <summary>
+        /// The order door's last step, every check passed: the order the lord already holds goes on, or a new run starts. Apart from Issue so that the smoke test can take it
+        /// with the game's own types (SiegeDoor.cs).
+        /// </summary>
+        internal static string GiveTool(Hero lord, MobileParty party, ToolDef def, ToolOrder o, AgentChannel.AgentOrder a, Kingdom realm, string source, string words, string text, List<string> notes, ref string status)
+        {
+            string name = Names.Hero(lord);
             // the very same order again keeps the one already running (0.12.0, run 20261025-1417-C2: Beleg's attack was given four
             // times while the first waited to start, and each new copy started the wait over)
             string sig = o.Signature();
-            HandOrder same = Active.FirstOrDefault(x => x.Party == party && x.ToolId > 0 && x.Signature == sig);
+            // our siege order goes its own way below, the very same one too (Dec 23): one whose bar had lifted the siege "went on as it was", which was to stand in its refuge
+            bool siege = def.Name == "besiege" && Library.Get(def.Name) == def;
+            if (siege)
+            {
+                o.InCamp = OrderRules.StaysInCamp(siege, o.At, party.BesiegedSettlement?.StringId);
+                o.CampAsOf = CampaignTime.Now.ToHours;
+            }
+            HandOrder same = siege ? null : Active.FirstOrDefault(x => x.Party == party && x.ToolId > 0 && x.Signature == sig);
             if (same != null)
             {
                 status = "applied";
@@ -424,12 +441,14 @@ namespace BannerlordAgents
             }
             // our siege order again for the place he already besieges or marches on, with new numbers, partners or next order (0.17.5, Nov 8, test A1:
             // Dol Guldur gave its siege orders again three times in forty minutes to change them, and each new order took the lords out of the camp,
-            // ending a siege just begun): the siege goes on where it stands and takes the new order's numbers, partners and next order
-            if (Library.Get(def.Name) == def && def.Name == "besiege")
+            // ending a siege just begun): the siege goes on where it stands and takes the new order's numbers, partners and next order. Dec 23: one its withdraw bar had
+            // lifted starts again (Runner.GivenAgain, which alone knows the run's step, and says in the receipt which of the two it was)
+            if (siege)
             {
                 HandOrder running = Active.FirstOrDefault(x => x.Party == party && x.ToolId > 0 && x.Tool == "besiege" && x.Stops != null && x.Stops.Length > 0 && x.Stops[0]?.StringId == o.At);
                 if (running != null)
                 {
+                    bool verySame = running.Signature == sig;
                     foreach (SettingDef sd in def.Settings.Values)
                         running.Settings[sd.Name] = o.Settings.TryGetValue(sd.Name, out double sv) ? Math.Max(sd.Min, Math.Min(sd.Max, sv)) : sd.Default;
                     running.Signature = sig;
@@ -443,7 +462,8 @@ namespace BannerlordAgents
                     Diag.Count("order:siege kept with the new order's numbers");
                     Note(running, "given again", text, new { words, lords = o.Lords, settings = o.Settings, then = o.Then?.ToString(Newtonsoft.Json.Formatting.None) }, quiet: true);
                     status = "applied";
-                    return text + Notes(notes) + ". He already holds a siege order for this place, so it goes on where it stands (not started over) with these numbers, partners and next order";
+                    return text + Notes(notes) + (verySame ? ". He already holds this very siege order: it goes on with its numbers as they stand, adjusted ones too, or starts again with this order's if its bar had lifted that siege"
+                                                             : ". He already holds a siege order for this place: it takes these numbers, partners and next order, and starts again if its bar had lifted that siege");
                 }
             }
             string shown = StartTool(lord, party, def, o, realm, words);
@@ -714,7 +734,10 @@ namespace BannerlordAgents
             o.Id = id;
             var h = new HandOrder
             {
-                Id = ++_nextId, Party = party, Lord = lord, Realm = realm, Source = o.Source, Poke = o.Poke, Verb = "hold",
+                Id = ++_nextId, Party = party, Lord = lord, Realm = realm, Source = o.Source, Poke = o.Poke,
+                // held until the run gives its first move, a moment later; a lord camped at the place our siege order names goes on besieging it, or the game takes him
+                // out of his camp in between (OrderRules.StaysInCamp)
+                Verb = o.InCamp ? "besiege" : "hold", Place = o.InCamp ? party.BesiegedSettlement : null,
                 ToolId = id, Tool = def.Name, ToolText = DescribeTool(def, o), Since = CampaignTime.Now.ToHours, Signature = o.Signature(), HasNext = o.Then != null,
                 Stops = StopsOf(o.At, o.Places)
             };
