@@ -48,7 +48,8 @@ namespace BannerlordAgents.WarRoom
             private string _answer;
             private Action _meanwhile;
 
-            public OverlapBench(string root, string name, bool continuous = true)
+            /// <summary>record: Claude Code's own record of the conversation is there, so it carries on; without it the war room begins a new one with each message.</summary>
+            public OverlapBench(string root, string name, bool continuous = true, bool record = true)
             {
                 string dir = Path.Combine(root, "overlap-" + name);
                 Channel = Path.Combine(dir, "warroom");
@@ -59,6 +60,11 @@ namespace BannerlordAgents.WarRoom
                 Claude.Fake = (prompt, session) =>
                 {
                     Prompts.Add(prompt);
+                    if (record && session != null)
+                    {
+                        Directory.CreateDirectory(KeptTalk.ProjectFolder(Channel));
+                        File.AppendAllText(Path.Combine(KeptTalk.ProjectFolder(Channel), session + ".jsonl"), "{\"type\":\"assistant\"}\n");
+                    }
                     _meanwhile?.Invoke();
                     _meanwhile = null;
                     return new CallResult { Ok = true, Text = _answer, Raw = "{\"type\":\"assistant\"}", LastUuid = "m" + Prompts.Count, LastContext = 1000 };
@@ -114,6 +120,7 @@ namespace BannerlordAgents.WarRoom
             Check(next.Contains("YOUR LAST ANSWER, TO MESSAGE #1, STANDS") && next.Contains("It gave 4 orders") && next.Contains("Started (all 4)")
                   && next.Contains("gift lord_E6_1 (50000): lord_M1_1") && next.Contains("besiege castle_S5: lord_M6_5, lord_R1_3") && next.Contains("Do not give any of these again"),
                   "two messages close together: the second says what the answer to the first gave, and that all of it has started");
+            Check(!next.Contains("A NEW CONVERSATION WITH YOUR RULER BEGINS") && !next.Contains("THE CONVERSATION IN THIS SAVE SO FAR"), "told in the conversation as it goes on");
             Check(!next.Contains("(said just before)") && next.TrimEnd().EndsWith("\"Also send Elrohir to Eastern Moria.\"", StringComparison.Ordinal),
                   "words that answer has already answered are not shown again as said just before");
 
@@ -241,6 +248,14 @@ namespace BannerlordAgents.WarRoom
             File.SetLastWriteTimeUtc(Path.Combine(b.Channel, "chat.json"), DateTime.UtcNow.AddSeconds(5));
             next = b.Answer(OverlapTalk);
             Check(next.Contains("YOUR LAST ANSWER, TO MESSAGE #1, STANDS"), "a message composed before the answer and written to disk after it is known by the last answer the game had taken");
+
+            // a conversation that begins anew between the two (its record lost, or a handover) opens with the missed words and answer too
+            b = new OverlapBench(root, "anew", record: false);
+            b.Write(1, "Take Torndal.");
+            b.Answer(OverlapGifts, () => b.Write(2, "And Elrohir?", earlier: new[] { "Take Torndal." }, history: new[] { "Summer 3, 1089, 09:00 · Ruler: Good morning.", "  You: My lord." }));
+            next = b.Answer(OverlapTalk);
+            Check(next.StartsWith("A NEW CONVERSATION WITH YOUR RULER BEGINS", StringComparison.Ordinal) && next.Contains(" · Ruler: Take Torndal.") && next.Contains("  You: Given: Thranduil pays both.") && next.Contains("YOUR LAST ANSWER, TO MESSAGE #1, STANDS"),
+                  "a conversation begun anew between the two holds the missed words, the answer, and what it gave");
 
             // a fresh call per message (memory not continuous) has the answer in its conversation so far
             b = new OverlapBench(root, "fresh", continuous: false);
