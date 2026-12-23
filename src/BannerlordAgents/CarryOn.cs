@@ -70,7 +70,9 @@ namespace BannerlordAgents
             // the agents' orders and acts still waiting for the clock (Dec 23): carried out after this moment or never, so not in the save; a load of it tells each agent
             JObject agents = WaitingNow();
             // the urgent lane, as each hour's tool steps are: the tools are written as they stood at the hour the save was made in
-            PostSaveWrite("orders kept for the save", () => Write(file, save, hours, load, held, caps, waiting, answers, agents));
+            // whether garrison plans stood then: their own file is beside this one, and a load without it can tell a loss from none set (Dec 23)
+            bool plans = !Garrisons.GarrisonKeeper.Book.Empty;
+            PostSaveWrite("orders kept for the save", () => Write(file, save, hours, load, held, caps, waiting, answers, agents, plans));
         }
 
         // module 0.27.8: the save's own writes (its orders file here, its history note in BridgeBehavior) not done yet
@@ -103,7 +105,7 @@ namespace BannerlordAgents
                 Diag.Event("orders", "held for the save's files", new { save, done, ms, save_files_waiting = SaveWritesPending });
                 if (done) return;
                 string text = (save != null ? "The campaign was left with the save " + save : "The game is closing") + ", and after " + (ExitWaitMs / 1000) + " s the background helper had still not finished (busy with: "
-                              + (Background.CurrentJob ?? "nothing") + "). " + (SaveWritesPending ? "The save's orders file or history note is not written yet; without them a load of that save carries no order on." : "The save's orders file and history note are written.");
+                              + (Background.CurrentJob ?? "nothing") + "). " + (SaveWritesPending ? "Not all of the save's own files (orders, garrison plans, run record, history note) are written yet; without its orders file a load of that save carries no order on." : "The save's own files are written.");
                 // straight to watchdog.log: the rest of the log is the helper's to write
                 Diag.Alarm("save_files_late", text, false, new { save, busy_with = Background.CurrentJob, waiting = Background.Queued }, direct: true);
             }
@@ -139,7 +141,7 @@ namespace BannerlordAgents
             }
         }
 
-        internal static void Write(string file, string save, double hours, string load, List<JObject> held, List<JObject> caps, int lieutenantWaiting = 0, int lieutenantAnswers = 0, JObject agentsWaiting = null)
+        internal static void Write(string file, string save, double hours, string load, List<JObject> held, List<JObject> caps, int lieutenantWaiting = 0, int lieutenantAnswers = 0, JObject agentsWaiting = null, bool? garrisonPlans = null)
         {
             var orders = new JArray();
             foreach (JObject h in held)
@@ -168,6 +170,7 @@ namespace BannerlordAgents
             };
             if (lieutenantWaiting > 0) o["lieutenant_waiting"] = new JObject { ["orders"] = lieutenantWaiting, ["answers"] = lieutenantAnswers };
             if (agentsWaiting != null) o["waiting"] = agentsWaiting;
+            if (garrisonPlans != null) o["garrison_plans"] = garrisonPlans.Value;
             if (!Files.Overwrite(file, o.ToString(Formatting.None), patient: true))
             {
                 Diag.Alarm("orders_file_not_written", "The orders file of the save " + save + " could not be written (" + file + "), so a load of that save carries no order on.", true, new { save, file });
@@ -186,11 +189,15 @@ namespace BannerlordAgents
         {
             _onTheMap = _lieutenantNote = null;
             JObject o = Read(save, loadedAt, out string why);
+            _ownFile = o != null;
+            _plansAtSave = (bool?)o?["garrison_plans"];
             SetSaveMark(o);
             if (o == null)
             {
                 // Dec 23 (KNOWN-FAULTS 78): said plainly to me and to every agent. Until now a file of another hour was one line in the log, a missing one nothing at all, and the agents
                 // went on as if the orders they remember giving stood
+                // with no agent switched on there is no order of theirs to miss (a save made without this module, played without agents): the log only
+                if (why != null && !Bridge.Configs.Any(c => c.On)) { Log.Line("orders: the save " + save + ": " + why + "; no agent is switched on, so nothing is carried on"); why = null; }
                 if (why != null) TellNoFile(save, why);
                 List<string> realms = why == null ? new List<string>() : Bridge.Configs.Select(c => c.Realm).Where(r => r != null).Distinct().ToList();
                 Background.Post("orders carried on", () =>
@@ -263,12 +270,56 @@ namespace BannerlordAgents
 
         private static void TellNoFile(string save, string why)
         {
-            string text = NoFileForRuler(save, why);
-            Diag.Alarm("orders_not_carried", text, false, new { save, why });
-            LieutenantWindow.Add("(" + text + ")", 0xFFD98F8Fu, false);   // as the window shows what was refused
-            _onTheMap = text;
+            Tell("orders_not_carried", save, why, NoFileForRuler(save, why), Bridge.Configs.Any(c => c.IsLieutenant) ? NoFileForAgent(why) : null);
+        }
+
+        /// <summary>A loss at a load, said to me in the window and on screen (with any other of this load), and to the lieutenant with my next words (null: nothing for it).</summary>
+        private static void Tell(string code, string save, string why, string ruler, string lieutenant)
+        {
+            Diag.Alarm(code, ruler, false, new { save, why });
+            LieutenantWindow.Add("(" + ruler + ")", 0xFFD98F8Fu, false);   // as the window shows what was refused
+            _onTheMap = _onTheMap == null ? ruler : _onTheMap + " " + ruler;
             _onTheMapFrames = 0;
-            if (Bridge.Configs.Any(c => c.IsLieutenant)) _lieutenantNote = NoFileForAgent(why);
+            if (lieutenant != null) _lieutenantNote = _lieutenantNote == null ? lieutenant : _lieutenantNote + " " + lieutenant;
+        }
+
+        // ---- the lieutenant's garrison plans of the save loaded (Dec 23; GarrisonKeeper has their file) ----
+
+        // what the save's orders file says: whether it is the save's own, and whether garrison plans stood when it was made (null: written before Dec 23, or not known)
+        private static bool _ownFile;
+        private static bool? _plansAtSave;
+
+        /// <summary>
+        /// Game's thread, at a load, after AtLoad: the save's garrison plans were not taken back. why: what is wrong with their file ("is from another hour ..."), or null: there is none.
+        /// Told to me and to the lieutenant, whose plans they are, when it is switched on live and there was something to lose. A save made with no plan set writes no file, and leaves an
+        /// older save's of the same name lying: since Dec 23 its orders file says which it was; for one from before, a missing file means none was set. A save with neither file may have
+        /// lost both, and what is said is true of it either way.
+        /// </summary>
+        internal static void PlansNotTaken(string save, string why)
+        {
+            if (string.IsNullOrEmpty(save) || _plansAtSave == false || (why == null && _ownFile && _plansAtSave == null)) return;
+            if (!Settings.Garrisons || !Bridge.Configs.Any(c => c.IsLieutenant && c.Mode == "live")) return;
+            string what = why != null ? "its garrison plans' file " + why : "it has no garrison plans' file";
+            Tell("garrison_plans_not_taken", save, what,
+                 "The save " + save + " was loaded, but " + what + ". So none of your lieutenant's garrison plans, templates and defaults from before are in force until it sets new ones. Your lieutenant is told.",
+                 "The game was loaded from a save, and " + what + ". So no garrison plan, template or default you set before this load is in force, whatever you remember setting.");
+        }
+
+        /// <summary>
+        /// What is wrong with a file kept beside a save, when it is not this save's at this hour: "is from another hour (...)"; null when it is. A copied or renamed file still names the
+        /// save it was written for, and two hours the date shows alike are told apart by the minutes between them (Dec 23: both read "is from another hour" with the same hour twice).
+        /// </summary>
+        internal static string NotOwn(JObject o, string save, double loadedAt)
+        {
+            string named = (string)o["save"];
+            double h = (double?)o["hours"] ?? double.NaN;
+            string other = named == save ? null : named == null ? "names no save" : "was written for the save " + named;
+            if (double.IsNaN(h)) return (other != null ? other + " and " : "") + "names no hour";
+            if (Math.Abs(h - loadedAt) <= SameHour) return other;
+            string from = Text.When(h), at = Text.When(loadedAt);
+            string hour = from != at ? "is from another hour (" + from + "; the save is from " + at + ")"
+                                     : "is from " + Math.Round(Math.Abs(h - loadedAt) * 60) + " minutes " + (h < loadedAt ? "before" : "after") + " the save, in the same hour (" + at + ")";
+            return other != null ? other + " and " + hour : hour;
         }
 
         /// <summary>For the lieutenant, with my next words until it has answered some that carried it (Lieutenant.LoadNotes, LoadTold); null: nothing to tell.</summary>
@@ -294,13 +345,10 @@ namespace BannerlordAgents
             {
                 if (!File.Exists(file)) { why = "it has no orders file"; return null; }
                 JObject o = JObject.Parse(File.ReadAllText(file));
-                double h = (double?)o["hours"] ?? double.NaN;
-                if ((string)o["save"] != save || double.IsNaN(h) || Math.Abs(h - loadedAt) > SameHour)
-                {
-                    why = "its orders file is from another hour (" + (double.IsNaN(h) ? "it names none" : Text.When(h)) + "; the save is from " + Text.When(loadedAt) + ")";
-                    return null;
-                }
-                return o;
+                string not = NotOwn(o, save, loadedAt);
+                if (not == null) return o;
+                why = "its orders file " + not;
+                return null;
             }
             catch (Exception e)
             {
