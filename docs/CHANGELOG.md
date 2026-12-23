@@ -4160,3 +4160,13 @@ avmesh.bin`):
 - **A change to know:** saving with orders still waiting and loading that same save used to carry them out by luck. They are dropped now, and the agent is told to give again what still stands.
 - **Checks:** reproduced first on the code before; `SmokeTest --left-at-load`; a second reader's three small finds repaired. In 377 real loads the helper had switched after 0.9 s (median), 2.4 s at most. On the merged code: smoke test 979 passed, war room self-test 413, dashboard self-test passed. Not yet seen in a game.
 - **Open until the next merge:** the lieutenant's waiting orders are dropped too, but nothing tells it or me yet.
+
+### 15:02 (Dec 23, Central European time) · Branch `battle-discovery`: an answer of my lieutenant's belongs to the game its words were said in, merged and not yet installed · commits 3910890, 21c7cc6, 6a1b03a, 317bb91, 14eb69e (merge b4670c4)
+- **Why:** an answer finished after I loaded a save had its orders carried out in the loaded game, orders still waiting for the clock came along, and the lieutenant was not told.
+- **What:**
+  - an answer to a message not sent in this load is not taken;
+  - its orders, acts and letters wait for the clock by name, so the shared guard (1de53cf) leaves them with the game I left and answers each as REFUSED; its tools are taken as soon as its answer is read; acts and letters are counted with the orders at a save and a load;
+  - with my next words the lieutenant hears what is not in force. The note goes with every message until one that carried it is answered, a failed call doesn't count as an answer (`failed` in the answer file), and what an answered message has told is not told again by the next, so lost orders are not asked for twice;
+  - when the save was made before my last words were answered, the window says so;
+  - an order or act that can't be read is refused by itself, and the rest of the answer goes on. docs/LIEUTENANT.md, "A save loaded while it is still answering".
+- **Checks:** each fault reproduced in a check before its repair; two rounds with a second reader, whose finds are repaired or noted. On the merged code: smoke test 1,001 passed, war room self-test 421 passed. Not yet seen in a game: pause, save, have a letter sent, load that save and ask about it; load while it answers, then send two quick messages.
