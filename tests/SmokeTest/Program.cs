@@ -258,6 +258,7 @@ namespace SmokeTest
             CatchUpRuleTests();
             Garrisons0320Tests();
             Garrisons0321Tests();
+            GarrisonsClearZeroTests();
             Hideouts0330Tests();
             BattleRecord0340Tests(root);
             BattleRecord0341Tests(root);

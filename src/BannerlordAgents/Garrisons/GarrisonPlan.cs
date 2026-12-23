@@ -73,7 +73,7 @@ namespace BannerlordAgents.Garrisons
             // ---- dismissing: the keeper's dismiss rule (0.32.1, DismissRule) ----
             R("dismiss", "dismissing",
               "worked out every day for each kind of troop in the garrison, and at once when the order is given: true dismisses every man of that kind, a number dismisses that many, false, none or 0 none. Dismissed men are gone, not sent anywhere. It may use these names: "
-              + DismissRule.NamesWords() + ". \"misfit\" dismisses every troop that can never be trained into one on the troop list; \"misfit and not besieged\" waits while the holding is besieged; \"misfit and tier < 4\" keeps the misfits of tier 4 and up. Left out, or null: nothing is dismissed."),
+              + DismissRule.NamesWords() + ". \"misfit\" dismisses every troop that can never be trained into one on the troop list; \"misfit and not besieged\" waits while the holding is besieged; \"misfit and tier < 4\" keeps the misfits of tier 4 and up. Left out here and in its template: nothing is dismissed. Cleared at a holding (or null), the template's rule applies there again; \"false\" dismisses nobody there, whatever its template says."),
             N("dismiss_floor", "dismissing", null, 0, 100000, 0,
               "dismiss never takes the garrison below this many men, wounded counted; when it would, the lowest tiers go first (default 0)."),
 
@@ -342,6 +342,8 @@ namespace BannerlordAgents.Garrisons
                     value = list;
                     return null;
                 case FieldKind.Rule:
+                    // a plain false stops it, as the words offer; a plain true (every man) must be written out as a rule
+                    if (t.Type == JTokenType.Boolean && !(bool)t) { value = new JValue("false"); return null; }
                     if (t.Type != JTokenType.String) return "needs a rule written as text, as \"misfit\"";
                     string rule = ((string)t).Trim();
                     string why = DismissRule.Check(rule, out _);

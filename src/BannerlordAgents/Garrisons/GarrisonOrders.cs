@@ -112,6 +112,10 @@ namespace BannerlordAgents.Garrisons
             return p.Set(set) ?? CheckInGame(p);
         }
 
+        /// <summary>The settings an order clears: named in "clear", or set to null.</summary>
+        internal static List<string> Cleared(JObject o)
+            => List(o["clear"]).Concat(((o["set"] as JObject) ?? o).Properties().Where(x => x.Value == null || x.Value.Type == JTokenType.Null).Select(x => x.Name).Where(x => PlanFields.Find(x) != null)).ToList();
+
         private static string Did(List<string> did) => did.Count > 0 ? " The keeper at once: " + string.Join("; ", did) + "." : "";
 
         private static string Template(JObject o, Kingdom realm, bool shadow, ref string status)
@@ -173,11 +177,14 @@ namespace BannerlordAgents.Garrisons
             if (Bool(o["drop"]) == true)
             {
                 if (shadow) { status = "checked"; return "valid: " + name + "'s own plan would be dropped (shadow mode: not carried out)"; }
+                // its own dismiss setting goes with it, as if cleared
+                bool ruled = book.Holdings.TryGetValue(s.StringId, out HoldingPlan gone) && gone.Own.Has("dismiss");
                 book.Holdings.Remove(s.StringId);
-                List<string> did0 = GarrisonKeeper.Keep(new[] { s.StringId });
+                string back0 = book.AfterClearing(s.StringId, GarrisonKeeper.IsOwnClan(s), ruled ? new[] { "dismiss" } : null, HoldingName, out bool dismisses0);
+                List<string> did0 = GarrisonKeeper.Keep(new[] { s.StringId }, dismiss: !dismisses0);
                 GarrisonFacts.Publish();
                 status = "applied";
-                return name + "'s own plan dropped: " + GarrisonFacts.LineFor(s) + Did(did0);
+                return name + "'s own plan dropped: " + GarrisonFacts.LineFor(s) + (back0 != null ? " " + back0 : "") + Did(did0);
             }
             HoldingPlan had = book.Holdings.TryGetValue(s.StringId, out HoldingPlan h0) ? h0 : null;
             var h = new HoldingPlan { Use = had?.Use, Off = had?.Off ?? false, Own = had?.Own.Clone() ?? new GarrisonPlan() };
@@ -194,10 +201,12 @@ namespace BannerlordAgents.Garrisons
             if (err != null) return name + ": " + err;
             if (shadow) { status = "checked"; return "valid: " + name + "'s plan would be " + (h.Off ? "off" : (h.Use != null ? "template '" + h.Use + "' with " : "") + h.Own.Short(HoldingName)) + " (shadow mode: not carried out)"; }
             book.Holdings[s.StringId] = h;
-            List<string> did = GarrisonKeeper.Keep(new[] { s.StringId });
+            // men dismissed are gone, so an order that clears the dismiss setting never dismisses by the template's rule at once: there is a day to say otherwise
+            string back = book.AfterClearing(s.StringId, GarrisonKeeper.IsOwnClan(s), Cleared(o), HoldingName, out bool dismisses);
+            List<string> did = GarrisonKeeper.Keep(new[] { s.StringId }, dismiss: !dismisses);
             GarrisonFacts.Publish();
             status = "applied";
-            return name + ": " + GarrisonFacts.LineFor(s) + Did(did);
+            return name + ": " + GarrisonFacts.LineFor(s) + (back != null ? " " + back : "") + Did(did);
         }
 
         internal static string HoldingName(string id) => Settlement.Find(id) is Settlement s ? Names.Settlement(s) : id;
