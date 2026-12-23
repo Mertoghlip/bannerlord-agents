@@ -80,6 +80,15 @@ w.write("code.cs", CODE.replace("x = 1", "x = 2"))
 test("a change inside them is caught", "code.cs#part was changed by hand" in w.onto("check")[1])
 w.write("code.cs", CODE.replace("// ontology:end part\n", ""))
 test("lost marks are caught", "is missing" in w.onto("check")[1])
+TWO = CODE + "// ontology:begin part\ny = 1;\n// ontology:end part\n"
+two = World()
+two.write("code.cs", TWO)
+two.build()
+sound = two.onto("check")[0] == 0
+two.write("code.cs", TWO.replace("y = 1", "y = 2"))
+changed = "code.cs#part was changed by hand" in two.onto("check")[1]
+two.write("code.cs", TWO[:TWO.rindex("// ontology:end")])
+test("a unit may have several stretches in one file, and each is watched", sound and changed and "is missing" in two.onto("check")[1])
 w.write("code.cs", CODE)
 w.write("ontology/entries/a.yaml", ENTRIES.replace("How long he waits.", "How long he may wait."))
 out = w.onto("check")[1]

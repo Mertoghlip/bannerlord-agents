@@ -1,0 +1,48 @@
+# Contract: recorder-strikers
+
+What the builder and the tester of this unit agree on: names and shapes only. What must happen is in the entries.
+
+## In the recording
+
+- The header's `version` is 3.
+- A formation's row in a frame has `by`: striker name to the number of its men that striker killed or knocked out since the frame before. Left out when there are none.
+- Striker names:
+  - a formation's id as frames write it, such as `t1f0`; `t1fx` for a striker of team 1 in no formation;
+  - `me`;
+  - `engines:attacker` and `engines:defender`, by the side that fired;
+  - `unknown`.
+
+## In the module (`src/BannerlordAgents/BattleRecord.cs`, no game types, so that tests run without a battle)
+
+```csharp
+internal static class BattleStrikers
+{
+    // known: the game named someone; me: he is the player in person; engine: the blow was a siege engine's shot;
+    // side: "attacker" or "defender", the striker's; formation: his formation's id
+    internal static string Name(bool known, bool me, bool engine, string side, string formation);
+}
+
+// one battle's losses by striker, between one frame and the next
+internal sealed class BattleStrikerCount
+{
+    internal void Fell(string formation, string striker);        // one man of this formation killed or knocked out
+    internal Dictionary<string, int> Take(string formation);     // since the last Take, then forgotten; null for none
+}
+
+// BattleFormationRow gets:
+public Dictionary<string, int> By;
+```
+
+`BattleRecorder.cs` fills them from the game's own calls. That part needs a battle, so no test covers it and a reader checks it.
+
+## In the replay tool (`scripts/battle-replay.py`)
+
+```python
+def strikers_named(header): ...                               # True when this recording names strikers
+def losses_by_striker(header, frames, upto=None): ...         # {"attacker": {striker: men}, "defender": {...}}
+```
+
+- `header` and `frames` are as `load()` returns them.
+- The outer key is the side that lost the men. Both sides are always there, empty when nobody fell.
+- `upto` is a frame's `n`: count the frames up to and including it. `None` counts the whole battle.
+- The page shows the numbers in an element with the id `strikers`. For a recording that doesn't name them, that element holds the sentence "This recording doesn't name strikers."

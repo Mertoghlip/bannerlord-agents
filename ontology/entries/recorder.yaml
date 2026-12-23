@@ -1,7 +1,7 @@
 # The battle recorder: whose blow took each man off the field.
 - id: recorder.striker
   kind: term
-  says: The striker of a loss is one of four, namely a formation, myself in person, a siege engine of one side, or unknown.
+  says: The striker of a loss is one of four, namely a formation, myself in person, the siege engines of one side, or unknown. An engine I work myself counts as the engines.
   uses: [game.striker-named]
 - id: recorder.loss-names-striker
   kind: rule

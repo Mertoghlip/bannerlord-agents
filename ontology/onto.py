@@ -162,7 +162,7 @@ def digest(entry):
 
 
 def output_text(spec):
-    """The text of an output: a whole file, or the lines between 'ontology:begin <name>' and 'ontology:end <name>' for file#name."""
+    """The text of an output: a whole file, or for file#name all the stretches between 'ontology:begin <name>' and 'ontology:end <name>', in their order."""
     path, _, region = spec.partition("#")
     full = os.path.join(REPO, *path.split("/"))
     if not os.path.isfile(full):
@@ -171,8 +171,11 @@ def output_text(spec):
         text = f.read().replace("\r\n", "\n")
     if not region:
         return text
-    m = re.search(r"ontology:begin %s\b[^\n]*\n(.*?)^[^\n]*ontology:end %s\b" % ((re.escape(region),) * 2), text, re.S | re.M)
-    return m.group(1) if m else None
+    name = re.escape(region)
+    parts = re.findall(r"ontology:begin %s\b[^\n]*\n(.*?)^[^\n]*ontology:end %s\b" % (name, name), text, re.S | re.M)
+    # a begin without its end, or the other way round, is no output at all
+    marks = [len(re.findall(r"ontology:%s %s\b" % (w, name), text)) for w in ("begin", "end")]
+    return "\n".join(parts) if parts and marks == [len(parts)] * 2 else None
 
 
 def missing_tests(u):
