@@ -98,7 +98,7 @@ namespace BannerlordAgents.WarRoom
                 var record = new { at = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff"), call = _call, poke = _poke, realm = _realm, tool, args = args.ToJsonString(), chars = text?.Length ?? 0, ms = Math.Round(ms, 1) };
                 lock (Gate) File.AppendAllText(Path.Combine(_logDir, "routes.jsonl"), JsonSerializer.Serialize(record) + "\n");
             }
-            catch (IOException) { }
+            catch (Exception e) when (Disk.Refused(e)) { }
         }
     }
 }

@@ -185,6 +185,7 @@ namespace BannerlordAgents.WarRoom
             ContinuousTests(root);
             LieutenantContinuousTests(root);
             LieutenantOverlapTests(root);
+            RefusedFileTests(root);
             InstructionsTests(root);
             RollbackTests(root);
             PastTests(root);

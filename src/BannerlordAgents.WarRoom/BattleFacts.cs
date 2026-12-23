@@ -250,7 +250,7 @@ namespace BannerlordAgents.WarRoom
                 }
                 if (!changed) return;
                 all["battles"] = kept.DeepClone();
-                try { Memory.Write(file, all.ToJsonString(new JsonSerializerOptions { WriteIndented = true })); } catch (IOException) { }
+                try { Memory.Write(file, all.ToJsonString(new JsonSerializerOptions { WriteIndented = true })); } catch (Exception e) when (Disk.Refused(e)) { }
             }
         }
 

@@ -403,9 +403,7 @@ namespace BannerlordAgents.WarRoom
         public static void WriteFile(string path, byte[] png)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            string tmp = path + ".tmp";
-            File.WriteAllBytes(tmp, png);
-            File.Move(tmp, path, true);   // never a half-written picture where the agent reads (a broken image file spoils a session)
+            Disk.Replace(path, tmp => File.WriteAllBytes(tmp, png));   // never a half-written picture where the agent reads (a broken image file spoils a session)
         }
 
         public int Tokens => (int)(Math.Ceiling(W / 28.0) * Math.Ceiling(H / 28.0));

@@ -304,7 +304,7 @@ namespace BannerlordAgents.WarRoom
             catch (JsonException) { }
             var sw = System.Diagnostics.Stopwatch.StartNew();
             var w = Build(m);
-            try { File.WriteAllText(file + ".tmp", JsonSerializer.Serialize(w, new JsonSerializerOptions { IncludeFields = true })); File.Move(file + ".tmp", file, true); } catch (IOException) { }
+            try { Disk.Replace(file, JsonSerializer.Serialize(w, new JsonSerializerOptions { IncludeFields = true })); } catch (Exception e) when (Disk.Refused(e)) { }
             say?.Invoke("Maps: the ways between towns and castles worked out once for this map (" + w.Ways.Count + " ways, " + w.Chokes.Count + " chokepoints, " + sw.Elapsed.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture) + " s).");
             return w;
         }

@@ -91,13 +91,12 @@ namespace BannerlordAgents.WarRoom
             if (file == null) { problem = "the transcript of conversation " + session + " was not found"; return null; }
             List<Exchange> all;
             try { all = Read(file); }
-            catch (IOException e) { problem = "its transcript could not be read: " + e.Message; return null; }
+            catch (Exception e) when (Disk.Refused(e)) { problem = "its transcript could not be read: " + e.Message; return null; }
             if (all.Count == 0) { problem = "its transcript holds no messages"; return null; }
             string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture), id = stamp;
             string root = Path.Combine(memDir, FolderName);
             for (int k = 2; Directory.Exists(Path.Combine(root, id)); k++) id = stamp + "-" + k;
             string dir = Path.Combine(root, id);
-            Directory.CreateDirectory(dir);
             var a = new About
             {
                 Id = id, Session = session, Hours = hours, Date = date ?? "", Load = string.IsNullOrEmpty(load) ? null : load, Why = why ?? "", Exchanges = all.Count,
@@ -105,10 +104,15 @@ namespace BannerlordAgents.WarRoom
                 Chars = all.Sum(e => (long)e.Text.Length), Written = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)
             };
             var utf8 = new UTF8Encoding(false);
-            File.WriteAllText(Path.Combine(dir, "exchanges.jsonl"), string.Join("\n", all.Select(e => JsonSerializer.Serialize(e, Options))) + "\n", utf8);
-            File.WriteAllText(Path.Combine(dir, "conversation.txt"), "A conversation of " + all.Count + " exchanges, " + a.From + " to " + a.To + ", ended by the handover of " + a.Date + " (" + a.Why + ").\n"
-                                                                     + "Claude Code's transcript: " + file + "\n\n" + string.Join("\n", all.Select(e => e.Text)), utf8);
-            File.WriteAllText(Path.Combine(dir, "about.json"), JsonSerializer.Serialize(a, new JsonSerializerOptions(Options) { WriteIndented = true }), utf8);
+            try
+            {
+                Directory.CreateDirectory(dir);
+                Disk.Write(Path.Combine(dir, "exchanges.jsonl"), string.Join("\n", all.Select(e => JsonSerializer.Serialize(e, Options))) + "\n", utf8);
+                Disk.Write(Path.Combine(dir, "conversation.txt"), "A conversation of " + all.Count + " exchanges, " + a.From + " to " + a.To + ", ended by the handover of " + a.Date + " (" + a.Why + ").\n"
+                                                                         + "Claude Code's transcript: " + file + "\n\n" + string.Join("\n", all.Select(e => e.Text)), utf8);
+                Disk.Write(Path.Combine(dir, "about.json"), JsonSerializer.Serialize(a, new JsonSerializerOptions(Options) { WriteIndented = true }), utf8);
+            }
+            catch (Exception e) when (Disk.Refused(e)) { problem = "it could not be written: " + e.Message; return null; }
             return a;
         }
 

@@ -107,6 +107,7 @@ namespace BannerlordAgents.WarRoom
             _claude = Claude.Find(c.ClaudePath);
             _logDir = logDir ?? (!string.IsNullOrWhiteSpace(c.LogDir) ? c.LogDir.Trim() : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BannerlordAgents", "logs", "warroom"));
             Directory.CreateDirectory(_logDir);
+            Disk.Say = Say;
         }
 
         public string ClaudePath => _claude;
@@ -125,27 +126,33 @@ namespace BannerlordAgents.WarRoom
             int waitingSaid = -2;
             while (!stop.IsCancellationRequested)
             {
-                int newest = NewestPoke(out string text, out string when);
-                // war room 0.22.0 (item 36): the run has ended: no call of any kind
-                if (RunFinished())
+                try
                 {
-                    if (newest > _lastAnswered) _lastAnswered = newest;
-                    stop.WaitHandle.WaitOne(1000);
-                    continue;
-                }
-                if (newest > _lastAnswered && text != null)
-                {
-                    Answer(newest, when, text);
-                    _lastAnswered = newest;
-                    // a council due sits now, beside the next answers: a realm whose pokes never stop never has a quiet moment
-                    // (0.11.4, run C2: the kingdom's council asked for in 12 hours sat 8.7 days later, after the victory at Lasgalor)
+                    int newest = NewestPoke(out string text, out string when);
+                    // war room 0.22.0 (item 36): the run has ended: no call of any kind
+                    if (RunFinished())
+                    {
+                        if (newest > _lastAnswered) _lastAnswered = newest;
+                        stop.WaitHandle.WaitOne(1000);
+                        continue;
+                    }
+                    if (newest > _lastAnswered && text != null)
+                    {
+                        try { Answer(newest, when, text); }
+                        catch (Exception e) when (Disk.Refused(e) || e is InvalidOperationException || e is JsonException) { SayFailed("Poke #" + newest, newest, e); }
+                        _lastAnswered = newest;
+                        // a council due sits now, beside the next answers: a realm whose pokes never stop never has a quiet moment
+                        // (0.11.4, run C2: the kingdom's council asked for in 12 hours sat 8.7 days later, after the victory at Lasgalor)
+                        CouncilIfDue(stop);
+                        continue;
+                    }
+                    StoryIfDue(stop);
                     CouncilIfDue(stop);
-                    continue;
+                    if (waitingSaid != _lastAnswered) { Say("Waiting for the next poke (last answered #" + _lastAnswered + ")."); waitingSaid = _lastAnswered; }
+                    SaveAgain();
+                    stop.WaitHandle.WaitOne(250);
                 }
-                StoryIfDue(stop);
-                CouncilIfDue(stop);
-                if (waitingSaid != _lastAnswered) { Say("Waiting for the next poke (last answered #" + _lastAnswered + ")."); waitingSaid = _lastAnswered; }
-                stop.WaitHandle.WaitOne(250);
+                catch (Exception e) when (Disk.Refused(e)) { GoOn(e, stop); }
             }
             _storyStop?.Cancel();
             _councilStop?.Cancel();
@@ -153,6 +160,37 @@ namespace BannerlordAgents.WarRoom
             try { _council?.Wait(5000); } catch (AggregateException) { }
             Say("Stopped.");
             return 0;
+        }
+
+        // ---------- a file refused (Dec 23, Disk): no war room ends of it ----------
+
+        /// <summary>The newest wake or poke whose answer is out (its orders file written).</summary>
+        private int _given = -1;
+
+        /// <summary>An answer broke off: whether it had reached the game or not. True when it had.</summary>
+        private bool SayFailed(string what, int number, Exception e)
+        {
+            bool given = _given == number;
+            Say(what + (given ? ": its answer reached the game, but not all that follows it was done (" : ": it could not be answered (") + e.Message + ").");
+            return given;
+        }
+
+        /// <summary>An error of the files outside any answer: said, and the loop goes on a second later.</summary>
+        private void GoOn(Exception e, CancellationToken stop)
+        {
+            Say("A file was refused (" + e.Message + "); the war room goes on.");
+            stop.WaitHandle.WaitOne(1000);
+        }
+
+        private DateTime _savedAgain = DateTime.MinValue;
+
+        /// <summary>In a quiet moment: the memory and the conversation's state, when their last save was refused, written again (every five seconds at most).</summary>
+        private void SaveAgain()
+        {
+            bool memory = _mem?.Unsaved == true, talk = _talk?.Unsaved == true;
+            if ((!memory && !talk) || (DateTime.Now - _savedAgain).TotalSeconds < 5) return;
+            _savedAgain = DateTime.Now;
+            if ((!memory || _mem.Save()) && (!talk || _talk.Save())) Say("What could not be written before is written now.");
         }
 
         /// <summary>Answers one poke now (the loop, "once" and the replays). write: the orders and the memory are kept.</summary>
@@ -184,7 +222,7 @@ namespace BannerlordAgents.WarRoom
             string prompt = Message(pokeText, meta, conversation, !resume, out int gapLines, out int storyWords, write ? Join(TakeCouncilNote(), TakeNewsNote()) : null);
             string folder = Path.Combine(_logDir, "calls", DateTime.Now.ToString("yyyyMMdd"), DateTime.Now.ToString("HHmmss") + "-poke-" + number + (tag != null ? "-" + tag : ""));
             Directory.CreateDirectory(folder);
-            File.WriteAllText(Path.Combine(folder, "prompt.txt"), prompt);
+            Disk.Record(Path.Combine(folder, "prompt.txt"), prompt);
 
             int cap = thinkingCap ?? (urgent ? _c.UrgentThinkingCap : _c.ThinkingCap);
             Say("Poke #" + number + " (" + when + ")" + (urgent ? ", urgent" : "") + ": asking " + _c.Model + " at effort " + effort + ", thinking up to " + cap + " tokens"
@@ -197,7 +235,7 @@ namespace BannerlordAgents.WarRoom
             if (!r.Ok && (r.Stalled || r.Runaway))
             {
                 // a call that goes quiet is asked once more; the time lost is counted
-                File.WriteAllText(Path.Combine(folder, "raw-stalled.jsonl"), r.Raw ?? "");
+                Disk.Record(Path.Combine(folder, "raw-stalled.jsonl"), r.Raw ?? "");
                 Say("Poke #" + number + ": the call " + (r.Runaway ? "ran away" : "stalled") + " after " + r.Seconds.ToString("0", CultureInfo.InvariantCulture) + " s; asking again.");
                 double lost = r.Seconds;
                 stallRetry = true;
@@ -210,7 +248,7 @@ namespace BannerlordAgents.WarRoom
                 _mem.SessionStarted = true;
                 _mem.SessionTokens = r.InTokens + r.CacheRead + r.CacheWrite + r.OutTokens;
             }
-            File.WriteAllText(Path.Combine(folder, "raw.jsonl"), r.Raw ?? "");
+            Disk.Record(Path.Combine(folder, "raw.jsonl"), r.Raw ?? "");
             JsonObject answer = null;
             string problem = r.Ok ? Extract(r.Text, number, out answer) : r.Error;
             bool retried = false;
@@ -221,7 +259,7 @@ namespace BannerlordAgents.WarRoom
                 string fix = "Your answer to poke #" + number + " could not be read: " + problem + ".\nHere it is:\n" + r.Text
                              + "\n\nReply again with ONLY the JSON object, nothing before or after it.";
                 CallResult r2 = Guarded("wake", () => Claude.Run(_claude, system, fix, _c.Model, "low", _c.ChannelDir, false, _c.TimeoutSeconds, 1000, tools: routes));
-                File.WriteAllText(Path.Combine(folder, "raw-retry.jsonl"), r2.Raw ?? "");
+                Disk.Record(Path.Combine(folder, "raw-retry.jsonl"), r2.Raw ?? "");
                 problem = r2.Ok ? Extract(r2.Text, number, out answer) : r2.Error;
                 r.Seconds += r2.Seconds;
                 r.OutTokens += r2.OutTokens;
@@ -244,9 +282,9 @@ namespace BannerlordAgents.WarRoom
                 }
             }
             string changed = "";
+            if (answer != null && write && !Give(number, answer, "poke #" + number, null, folder, ref problem, out _)) answer = null;
             if (answer != null && write)
             {
-                WriteOrders(number, answer, call: folder);
                 changed = Remember(answer, number, when, meta);
                 AfterAnswer(pokeText, answer);
             }
@@ -262,7 +300,7 @@ namespace BannerlordAgents.WarRoom
                 }
                 _mem.Save();
             }
-            if (answer != null) File.WriteAllText(Path.Combine(folder, "answer.json"), answer.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+            if (answer != null) Disk.Record(Path.Combine(folder, "answer.json"), answer.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
             double seconds = (DateTime.Now - noticed).TotalSeconds;
             Log(new
             {
@@ -475,7 +513,15 @@ namespace BannerlordAgents.WarRoom
             _storyStop = CancellationTokenSource.CreateLinkedTokenSource(stop);
             CancellationToken token = _storyStop.Token;
             Memory m = _mem;
-            _story = Task.Run(() => WriteStory(m, fresh, token));
+            _story = Task.Run(() =>
+            {
+                try { WriteStory(m, fresh, token); }
+                catch (Exception e) when (Disk.Refused(e) || e is InvalidOperationException || e is JsonException)
+                {
+                    _storyFailedAt = DateTime.Now;
+                    Say("Memory: the story so far was not rewritten (" + e.Message + "); it is tried again in five minutes.");
+                }
+            });
         }
 
         /// <summary>The chronicle lines for a new story so far, when one is due (nowHours: the newest poke's hour); else null.</summary>
@@ -512,10 +558,10 @@ namespace BannerlordAgents.WarRoom
             string model = string.IsNullOrWhiteSpace(_c.StoryModel) ? _c.Model : _c.StoryModel;
             string folder = Path.Combine(_logDir, "calls", DateTime.Now.ToString("yyyyMMdd"), DateTime.Now.ToString("HHmmss") + "-story" + (tag != null ? "-" + tag : ""));
             Directory.CreateDirectory(folder);
-            File.WriteAllText(Path.Combine(folder, "prompt.txt"), sb.ToString());
+            Disk.Record(Path.Combine(folder, "prompt.txt"), sb.ToString());
             Say("Memory: the chronicler is rewriting the story so far (" + fresh.Count + " new lines)...");
             CallResult r = Guarded("chronicle", () => Claude.Run(_claude, ChroniclerFile(), sb.ToString(), model, _c.StoryEffort, _c.ChannelDir, false, Math.Max(_c.TimeoutSeconds, 240), _c.StoryThinkingCap, cancel: cancel));
-            File.WriteAllText(Path.Combine(folder, "raw.jsonl"), r.Raw ?? "");
+            Disk.Record(Path.Combine(folder, "raw.jsonl"), r.Raw ?? "");
             string newStory = null;
             List<string> lessons = null;
             string problem = r.Ok ? null : r.Error;
@@ -547,7 +593,7 @@ namespace BannerlordAgents.WarRoom
                     if (merge && lessons != null && lessons.Count > 0) m.ReplaceLessons(given, lessons);
                     m.Save();
                     m.Snapshot(double.IsNaN(m.LastHours) ? last.Hours : Math.Max(m.LastHours, last.Hours), last.Date, m.LastPoke, "story");
-                    File.WriteAllText(Path.Combine(folder, "story.md"), newStory);
+                    Disk.Record(Path.Combine(folder, "story.md"), newStory);
                 }
                 else problem = "the memory was cut back while it wrote, so this story was thrown away";
             }
@@ -722,7 +768,7 @@ namespace BannerlordAgents.WarRoom
             _council = Task.Run(() =>
             {
                 try { SitCouncil(why, token, extra ? "extra" : null, true, extra); }
-                catch (Exception e) when (e is IOException || e is InvalidOperationException || e is JsonException)
+                catch (Exception e) when (Disk.Refused(e) || e is InvalidOperationException || e is JsonException)
                 {
                     if (extra) { Say("Extra council: it could not sit (" + e.Message + ")."); return; }   // it holds up no regular council
                     _councilFailedAt = DateTime.Now;
@@ -778,7 +824,7 @@ namespace BannerlordAgents.WarRoom
             string name = BriefingRequest + "-" + asked.ToString("HHmmssfff", CultureInfo.InvariantCulture) + ".json";
             string tmp = Path.Combine(_c.ChannelDir, name + ".part");
             File.WriteAllText(tmp, "{\"asked\":\"" + asked.ToString("o", CultureInfo.InvariantCulture) + "\"}");
-            File.Move(tmp, Path.Combine(orders, name));
+            Disk.Move(tmp, Path.Combine(orders, name));
             var wait = System.Diagnostics.Stopwatch.StartNew();
             while (wait.Elapsed < BriefingWait)
             {
@@ -827,11 +873,11 @@ namespace BannerlordAgents.WarRoom
             string prompt = Message(council, meta, false, true, out int gapLines, out int storyWords, write ? TakeToolsWanted() : null);
             string folder = Path.Combine(_logDir, "calls", DateTime.Now.ToString("yyyyMMdd"), DateTime.Now.ToString("HHmmss") + "-council-" + number + (tag != null ? "-" + tag : ""));
             Directory.CreateDirectory(folder);
-            File.WriteAllText(Path.Combine(folder, "prompt.txt"), prompt);
+            Disk.Record(Path.Combine(folder, "prompt.txt"), prompt);
             Say((extra ? "Extra council" : "Council of war") + " (after poke #" + number + ", " + meta.Date + "): " + why + ". Asking " + _c.Model + " at effort " + _c.CouncilEffort + ", thinking up to " + _c.CouncilThinkingCap + " tokens...");
             RouteTool routes = Routes(meta, number, "council", write);
             CallResult r = Guarded("review", () => Claude.Run(_claude, SystemFile(routes != null), prompt, _c.Model, _c.CouncilEffort, _c.ChannelDir, _c.Lookups, _c.CouncilTimeoutSeconds, _c.CouncilThinkingCap, cancel: cancel, tools: routes));
-            File.WriteAllText(Path.Combine(folder, "raw.jsonl"), r.Raw ?? "");
+            Disk.Record(Path.Combine(folder, "raw.jsonl"), r.Raw ?? "");
             JsonObject answer = null;
             string problem = r.Ok ? Extract(r.Text, number, out answer) : r.Error;
             var dropped = new List<string>();
@@ -848,19 +894,20 @@ namespace BannerlordAgents.WarRoom
                 orders = ((JsonArray)answer["orders"]).Count;
                 if (answer["council_in"] is JsonValue ci && ci.TryGetValue(out double h)) councilIn = Math.Max(4, Math.Min(72, h));
                 answer["kind"] = "council";
-                if (write)
-                {
-                    WriteOrders(number, answer, "council", folder);
-                    changed = Remember(answer, number, meta.Date, meta);
-                }
-                File.WriteAllText(Path.Combine(folder, "answer.json"), answer.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+                if (write && !Give(number, answer, "your council of war", "council", folder, ref problem, out _)) answer = null;
+            }
+            if (answer != null)
+            {
+                // it has sat from here on, whatever becomes of its records: until Dec 23 an error among them had it sit again in five minutes, and its orders given twice
+                if (extra) SpareSat(meta.Hours, councilIn);
+                else CouncilSat(meta.Hours, councilIn);
+                if (write) changed = Remember(answer, number, meta.Date, meta);
+                Disk.Record(Path.Combine(folder, "answer.json"), answer.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
             }
             KeepThinking(folder, r);
             double seconds = (DateTime.Now - began).TotalSeconds;
             if (answer != null)
             {
-                if (extra) SpareSat(meta.Hours, councilIn);
-                else CouncilSat(meta.Hours, councilIn);
                 if (dropped.Count > 0 && write)
                     lock (_councilGate)
                         _councilNote = "YOUR COUNCIL OF WAR (" + meta.Date + ") gave " + (orders + dropped.Count) + " orders; " + dropped.Count + " of them did not go out, because a faster answer of yours ordered those lords while it sat: "
@@ -1163,7 +1210,7 @@ namespace BannerlordAgents.WarRoom
                 using var sr = new StreamReader(fs, Encoding.UTF8);
                 return sr.ReadToEnd();
             }
-            catch (IOException) { return null; }
+            catch (Exception e) when (Disk.Refused(e)) { return null; }
         }
 
         /// <summary>
@@ -1294,7 +1341,7 @@ namespace BannerlordAgents.WarRoom
             _systemHash = hash;
             if (_systemFiles.TryGetValue(hash, out string known) && File.Exists(known)) return _systemFile = known;
             _systemFile = Path.Combine(_logDir, "system-" + hash + ".md");
-            File.WriteAllText(_systemFile, text);
+            Disk.Write(_systemFile, text);
             _systemFiles[hash] = _systemFile;
             Say("System prompt " + hash + (news ? " (news wakes)" : "") + ": " + text.Length.ToString("N0", CultureInfo.InvariantCulture) + " characters.");
             return _systemFile;
@@ -1395,7 +1442,7 @@ namespace BannerlordAgents.WarRoom
             if (hash == _chroniclerHash && _chroniclerFile != null && File.Exists(_chroniclerFile)) return _chroniclerFile;
             _chroniclerHash = hash;
             _chroniclerFile = Path.Combine(_logDir, "chronicler-" + hash + ".md");
-            File.WriteAllText(_chroniclerFile, text);
+            Disk.Write(_chroniclerFile, text);
             return _chroniclerFile;
         }
 
@@ -1674,15 +1721,35 @@ namespace BannerlordAgents.WarRoom
             else if (answer["plan"] != null) file["note"] = answer["plan"].DeepClone();
             string name = "poke-" + number + (suffix != null ? "-" + suffix + "-" + DateTime.Now.ToString("HHmmss", CultureInfo.InvariantCulture) : "");
             string final = Path.Combine(dir, name + ".json");
-            string temp = Path.Combine(dir, name + ".json.part");
             // 0.19: where the game's receipts stood as this answer went out, so a review right after it can find what became of it (AnswerFate)
             string receipts = Path.Combine(_c.ChannelDir, "receipts.log");
             try { _receiptsMark = File.Exists(receipts) ? new FileInfo(receipts).Length : 0; } catch (IOException) { _receiptsMark = 0; }
-            File.WriteAllText(temp, file.ToJsonString(new JsonSerializerOptions { WriteIndented = true }), new UTF8Encoding(false));
-            File.Move(temp, final, true);
+            Disk.Replace(final, file.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+            if (suffix == null) _given = number;
             _lastOrdersFile = name + ".json";
             _lastOrdersAt = DateTime.Now;
         }
+
+        /// <summary>
+        /// An answer given to the game: its file written (WriteOrders). One that stays refused was not given (Dec 23): nothing of it counts, not its orders nor what it changes in the
+        /// notes, the log says so, and lost holds what the conversation's next message tells the agent. what: the wake or review it answered.
+        /// </summary>
+        private bool Give(int number, JsonObject answer, string what, string suffix, string call, ref string problem, out string lost)
+        {
+            lost = null;
+            try { WriteOrders(number, answer, suffix, call); return true; }
+            catch (Exception e) when (Disk.Refused(e))
+            {
+                problem = "its answer could not be handed to the game: " + e.Message;
+                lost = NotGivenNote(what, e.Message);
+                return false;
+            }
+        }
+
+        /// <summary>What the agent is told of an answer whose file could not be written.</summary>
+        internal static string NotGivenNote(string what, string problem) =>
+            "Your answer to " + what + " never reached the game: its file could not be written (" + (problem ?? "").Trim().TrimEnd('.') + "). So nothing of it was carried out or kept: no order, tool, diplomatic act, letter or "
+            + "watch, and no change to your notes. Give again what still stands.";
 
         // the last answer written, when, and the receipts' length then (0.19)
         private string _lastOrdersFile;
@@ -1710,7 +1777,7 @@ namespace BannerlordAgents.WarRoom
                     using var sr = new StreamReader(fs, new UTF8Encoding(false));
                     return sr.ReadToEnd().Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Contains(needle) || l.Contains(needle2)).ToList();
                 }
-                catch (IOException) { return new List<string>(); }
+                catch (Exception e) when (Disk.Refused(e)) { return new List<string>(); }
             }
             var sw = System.Diagnostics.Stopwatch.StartNew();
             List<string> got = Lines();
@@ -1727,8 +1794,8 @@ namespace BannerlordAgents.WarRoom
         internal static void KeepThinking(string folder, CallResult r)
         {
             if (folder == null || r == null || string.IsNullOrWhiteSpace(r.ThinkingText)) return;
-            try { File.WriteAllText(Path.Combine(folder, "thinking.txt"), r.ThinkingText.Trim() + "\n", new UTF8Encoding(false)); }
-            catch (IOException) { }
+            try { Disk.Record(Path.Combine(folder, "thinking.txt"), r.ThinkingText.Trim() + "\n", new UTF8Encoding(false)); }
+            catch (Exception e) when (Disk.Refused(e)) { }
         }
 
         /// <summary>The order library's fingerprint as the call read it (tools.txt; 0.13: which tools a call had, the realm's own among them).</summary>
@@ -1755,7 +1822,7 @@ namespace BannerlordAgents.WarRoom
         private void Log(object record)
         {
             string line = JsonSerializer.Serialize(record);
-            lock (LogGate) File.AppendAllText(Path.Combine(_logDir, "calls.jsonl"), line + "\n");
+            lock (LogGate) Disk.Keep("The calls' record", () => Disk.Append(Path.Combine(_logDir, "calls.jsonl"), line + "\n"));
         }
 
         public void Say(string text)
@@ -1764,8 +1831,8 @@ namespace BannerlordAgents.WarRoom
             lock (LogGate)
             {
                 Console.WriteLine(line);
-                try { File.AppendAllText(Path.Combine(_logDir, "warroom-" + DateTime.Now.ToString("yyyyMMdd") + ".log"), line + Environment.NewLine); }
-                catch (IOException) { }
+                try { Disk.Append(Path.Combine(_logDir, "warroom-" + DateTime.Now.ToString("yyyyMMdd") + ".log"), line + Environment.NewLine, Disk.Brief); }
+                catch (Exception e) when (Disk.Refused(e)) { }
             }
         }
     }
