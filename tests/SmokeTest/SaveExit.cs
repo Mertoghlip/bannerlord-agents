@@ -313,8 +313,210 @@ namespace SmokeTest
             Settle();
             check(string.Join(", ", order) == "first, second" && !CarryOn.SaveWritesPending, "two saves made while the helper comes to a load are written in their order (" + string.Join(", ", order) + ")");
 
+            RunRecord(check);
             Loads(check);
+            PlansAtLoad(check);
             Closing(check);
+        }
+
+        /// <summary>The test run's own record (run.json): with a save's files at the exit, never an older one on a newer, whole at every moment, and the same through a pause and a restart.</summary>
+        private static void RunRecord(Action<bool, string> check)
+        {
+            string Folder(string id) => Path.Combine(Paths.Runs, id);
+            JObject Record(string id) => Json(Path.Combine(Folder(id), "run.json"));
+            void Regular(int jobs, int ms) { for (int i = 0; i < jobs; i++) Background.Post("a regular job", () => Thread.Sleep(ms)); }
+            void Hold(int ms) => Field(typeof(CarryOn), "ExitWaitMs").SetValue(null, ms);
+
+            // save and exit with a long queue of ordinary work before it, more than the exit is held for: the record is there all the same, and is still the newer one when the queue is done
+            // (the campaign's end asks for one too, just before the save's, without the save's name)
+            Open(112500);
+            ExitOnSaveOver();
+            Put(null, "_run", new RunState { Id = "run-queue", Status = "running", LastHours = 112500 }, typeof(Run));
+            Hold(400);
+            Regular(40, 40);
+            _events.OnBeforeSave();
+            _events.OnSaveOver(true, "QUEUE");
+            JObject atExit = Record("run-queue");
+            Hold(8000);
+            Settle();
+            JObject after = Record("run-queue");
+            check((atExit?["saves"] as JArray)?.Count == 1 && (after?["saves"] as JArray)?.Count == 1, "the test run's record is written with the save's own files, ahead of a long queue, and an older one still in that queue never lands on it ("
+                  + (atExit?["saves"]?.ToString(Newtonsoft.Json.Formatting.None) ?? "none at the exit") + ", then " + (after?["saves"]?.ToString(Newtonsoft.Json.Formatting.None) ?? "none") + ")");
+
+            // current.txt names the run though its own state came late
+            File.WriteAllText(Path.Combine(Paths.Runs, "current.txt"), "another-run");
+            var late = new RunState { Id = "run-late", Status = "running" };
+            Regular(1, 100);
+            RunFiles.Write(late, current: true);
+            late.Saves.Add("NEWER");
+            typeof(RunFiles).GetMethod("Write").Invoke(null, typeof(RunFiles).GetMethod("Write").GetParameters().Length == 3 ? new object[] { late, false, true } : new object[] { late, false });
+            Settle();
+            check(File.ReadAllText(Path.Combine(Paths.Runs, "current.txt")) == "run-late" && (Record("run-late")?["saves"] as JArray)?.Count == 1, "an older state passed over still names the open run in current.txt");
+
+            // read by another program all the while, as the archive keeper reads it (RunData.ReadShared)
+            var big = new RunState { Id = "run-read", Status = "running" };
+            for (int i = 0; i < 400; i++) big.Flag("2026-12-23 18:00:00", 112500 + i, "cheat mode", "A flag of the usual length, for a record of the usual size, number " + i + ".");
+            RunFiles.Write(big);
+            Settle();
+            string file = Path.Combine(Folder("run-read"), "run.json");
+            int reads = 0, broken = 0, missed = 0;
+            bool stop = false;
+            var reader = new Thread(() =>
+            {
+                while (!Volatile.Read(ref stop))
+                {
+                    try
+                    {
+                        using (var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                        using (var sr = new StreamReader(fs)) if ((string)JObject.Parse(sr.ReadToEnd())["id"] != "run-read") broken++;
+                    }
+                    catch (Newtonsoft.Json.JsonException) { broken++; }
+                    catch (IOException) { missed++; }   // the instant of the swap: the reader looks again
+                    catch (UnauthorizedAccessException) { missed++; }
+                    reads++;
+                }
+            }) { IsBackground = true };
+            reader.Start();
+            for (int i = 0; i < 150; i++) { big.LastHours = i; RunFiles.Write(big); }
+            Settle();
+            Volatile.Write(ref stop, true);
+            reader.Join(5000);
+            check(reads > 50 && broken == 0 && (double?)Record("run-read")?["last_hours"] == 149, "another program reading the record all the while never reads half of one (" + reads + " reads, " + broken + " broken, " + missed + " at the instant of a swap), and the last state is the one that stays");
+            var holder = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read);
+            new Thread(() => { Thread.Sleep(200); holder.Dispose(); }) { IsBackground = true }.Start();
+            big.LastHours = 500;
+            RunFiles.Write(big);
+            Settle();
+            check((double?)Record("run-read")?["last_hours"] == 500, "a record another program holds for a fifth of a second is still replaced");
+
+            // a run paused, restarted, taken back to an earlier save and ended: its record through all of it
+            const string id3 = "20261223-1805-C2";
+            Directory.CreateDirectory(Folder(id3));
+            File.WriteAllText(Path.Combine(Folder(id3), "run.json"), BannerlordAgents.Json.Line(new RunState { Id = id3, Arm = "C2", Status = "running", Save = "TEST START", Campaign = CampaignName, Kingdom = "orcs", H0 = 112600, LastHours = 112600, Days = 200, Saves = { "TEST AUTO C2" } }));
+            File.WriteAllText(Path.Combine(Paths.Runs, "current.txt"), id3);
+            void Start(string save, double at) { Put(null, "_run", null, typeof(Run)); Open(at); Run.OnLoad(save, at, "load-" + at); }
+            void SaveAt(double at, string name) { Clock(at); Run.Current.LastHours = at; _events.OnBeforeSave(); _events.OnSaveOver(true, name); }
+            Start("TEST AUTO C2", 112600);
+            SaveAt(112630, "TEST KEPT C2 d001");
+            Bridge.Stop();                              // the pause: saved, then left
+            Settle();
+            Start("TEST KEPT C2 d001", 112630);         // the restart
+            SaveAt(112650, "TEST AUTO C2");
+            Clock(112655); Run.Current.LastHours = 112655;
+            Bridge.Stop();
+            Settle();
+            Start("TEST AUTO C2", 112650);              // hours lost after the save, played again
+            ExitOnSaveOver();
+            SaveAt(112670, "TEST AUTO C2");             // and this time "save and exit"
+            Settle();
+            Start("TEST AUTO C2", 112670);
+            Clock(112700);
+            Run.Stop();
+            Settle();
+            JObject r = Record(id3);
+            string wall = "\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d";
+            string told = r == null ? "none" : System.Text.RegularExpressions.Regex.Replace(r.ToString(Newtonsoft.Json.Formatting.None), wall, "T");
+            string segments = string.Join("; ", (r?["segments"] as JArray ?? new JArray()).Select(s => s["from"] + "-" + s["to"]));
+            check((string)r?["status"] == "stopped" && segments == "112600-112630; 112630-112655; 112650-112670; 112670-112700" && r["saves"].Select(s => (string)s).SequenceEqual(new[] { "TEST KEPT C2 d001", "TEST AUTO C2" })
+                  && r["flags"].Select(f => (string)f["kind"]).SequenceEqual(new[] { "replayed", "stopped" }) && File.ReadAllText(Path.Combine(Paths.Runs, "current.txt")) == id3,
+                  "a run paused, restarted, played again from an earlier save and ended keeps one whole record: " + told);
+            Put(null, "_run", null, typeof(Run));
+        }
+
+        /// <summary>A load of a save whose garrison plans are not taken back: told to me and to the lieutenant when there was something to lose.</summary>
+        private static void PlansAtLoad(Action<bool, string> check)
+        {
+            const string Lost = "no garrison plan, template or default you set";
+            void Load(string save, double hour, Action<List<AgentConfig>> agents = null)
+            {
+                Open(hour);
+                agents?.Invoke(Bridge.Configs);
+                Lieutenant.Reset();
+                CarryOn.AtLoad(save, hour);
+                GarrisonKeeper.AtLoad(save, hour);
+                Settle();
+            }
+            string Window_() => string.Join(" | ", Window());
+            string Note() => string.Join(" | ", Lieutenant.LoadNotes());
+            bool Said(string save, string why) => Window_().Contains("The save " + save + " was loaded, but " + why) && Window_().Contains("none of your lieutenant's garrison plans, templates and defaults") && Note().Contains(why) && Note().Contains(Lost);
+            bool Silent() => !Window_().Contains("garrison") && !Note().Contains("garrison");
+            void Save(string name, double hour, bool plans)
+            {
+                Open(hour);
+                GarrisonKeeper.Book = new GarrisonBook();
+                GarrisonKeeper.Recent.Clear();
+                if (plans) GarrisonKeeper.Book.Templates["front"] = GarrisonPlan.FromJson(JObject.Parse("{\"max_size\": 200}"));
+                _events.OnBeforeSave();
+                _events.OnSaveOver(true, name);
+                Settle();
+            }
+            Save("PLANS", 112800, true);
+            Load("PLANS", 112800);
+            check(Silent() && GarrisonKeeper.Book.Templates.ContainsKey("front"), "a save's own garrison plans are taken back and nothing is said (" + Window_() + ")");
+            string whole = File.ReadAllText(Plans("PLANS"));
+
+            JObject older = JObject.Parse(whole);
+            older["hours"] = 112700.0;
+            File.WriteAllText(Plans("PLANS"), older.ToString());
+            Load("PLANS", 112800);
+            check(Said("PLANS", "its garrison plans' file is from another hour (") && Alarmed("garrison_plans_not_taken") && !CarryOn.NoteFor("orcs").Contains("garrison") && !Window_().Contains("orders file"),
+                  "garrison plans of another hour are told to me and to the lieutenant, not to a realm's agent, whose orders carry on (" + Window_() + " || " + Note() + ")");
+            File.WriteAllText(Plans("PLANS"), whole.Substring(0, whole.Length / 2));
+            Load("PLANS", 112800);
+            check(Said("PLANS", "its garrison plans' file cannot be read"), "and a file cut off half-way");
+            File.Delete(Plans("PLANS"));
+            Load("PLANS", 112800);
+            check(Said("PLANS", "it has no garrison plans' file"), "and a file that is gone, when the save was made with plans set");
+            Load("PLANS", 112800, c => c.RemoveAll(x => x.IsLieutenant));
+            bool noLieutenant = Silent();
+            Load("PLANS", 112800, c => c.First(x => x.IsLieutenant).Mode = "off");
+            bool off = Silent();
+            Settings.Garrisons = false;
+            Load("PLANS", 112800);
+            bool switchedOff = Silent();
+            Settings.Garrisons = true;
+            check(noLieutenant && off && switchedOff, "nothing with no lieutenant switched on, or its garrison plans switched off (" + noLieutenant + ", " + off + ", " + switchedOff + ")");
+
+            // no plan set at the save: nothing to lose, though an older save of that name left its file
+            Save("EMPTIED", 112810, true);
+            Save("EMPTIED", 112820, false);
+            Load("EMPTIED", 112820);
+            check(File.Exists(Plans("EMPTIED")) && Silent(), "a save made with no plan set loses none, though an older save of its name left a file (" + Window_() + ")");
+            // an orders file from before Dec 23 says nothing of plans: a missing file is then none set, one of another hour a loss
+            Save("BEFORE", 112830, true);
+            void Before() { JObject o = Json(Orders_("BEFORE")); o.Remove("garrison_plans"); File.WriteAllText(Orders_("BEFORE"), o.ToString()); }
+            Before();
+            JObject old = Json(Plans("BEFORE")); old["hours"] = 112700.0; File.WriteAllText(Plans("BEFORE"), old.ToString());
+            Load("BEFORE", 112830);
+            bool hourBefore = Said("BEFORE", "its garrison plans' file is from another hour (");
+            File.Delete(Plans("BEFORE"));
+            Load("BEFORE", 112830);
+            check(hourBefore && Silent(), "a save from before this change: plans of another hour are told, a missing file is not (" + hourBefore + ", " + Window_() + ")");
+            // neither file, as "save and exit" left a new save until now: both are said, on screen too
+            Load("NEITHER", 112840);
+            string screen = (string)Field(typeof(CarryOn), "_onTheMap")?.GetValue(null) ?? "";
+            check(Said("NEITHER", "it has no garrison plans' file") && Window_().Contains("it has no orders file") && Note().Contains("no order, wage cap or watch of yours") && screen.Contains("orders file") && screen.Contains("garrison plans' file"),
+                  "a save with neither file is told of both, in the window, on screen and to the lieutenant");
+            Lieutenant.NotesFor(9);
+            Lieutenant.LoadTold(9);
+            check(Note() == "", "and the lieutenant hears it until it answers, then no more");
+
+            // ---- the orders' notice: no agents, a copied save, and two moments of one hour ----
+            Load("NO MODULE", 112840, c => c.Clear());
+            bool none = Window().Count == 0 && CarryOn.NoteFor("orcs") == "";
+            Load("NO MODULE", 112840, c => c.ForEach(x => x.Mode = "off"));
+            check(none && Window().Count == 0 && CarryOn.NoteFor("orcs") == "" && Field(typeof(CarryOn), "_onTheMap")?.GetValue(null) == null, "a save made without this module, loaded with no agent switched on, brings no notice (" + Window_() + ")");
+            File.Copy(Orders_("EXIT"), Orders_("COPIED"), true);
+            Load("COPIED", 112040);
+            string copied = Window_();
+            Load("COPIED", 112060);
+            string both = Window_();
+            check(copied.Contains("its orders file was written for the save EXIT.") && !copied.Contains("another hour") && both.Contains("its orders file was written for the save EXIT and is from another hour ("),
+                  "a copied save's orders file is said to be another save's, with no hour named twice (" + copied + ")");
+            Load("EXIT", 112040.5);
+            string near = Window_();
+            Load("EXIT", 112039.8);
+            check(near.Contains("is from 30 minutes before the save, in the same hour (") && !near.Contains("another hour") && Window_().Contains("another hour (") , "two moments of one hour are told apart by the minutes (" + near + ")");
         }
 
         /// <summary>The game closing (SubModule.OnSubModuleUnloaded) with a save's file still in the helper's queue: last, since it ends this domain's logs.</summary>

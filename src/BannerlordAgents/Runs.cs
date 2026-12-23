@@ -326,7 +326,7 @@ namespace BannerlordAgents
             if (_run.SaveClock == null) _run.SaveClock = new Dictionary<string, RunClock>();
             _run.SaveClock[name] = new RunClock { Day = _run.LastDay, Played = Math.Round(_dayPlayed, 1), Held = Math.Round(_dayHeld, 1) };
             // written at every save (0.13.5), so the hour it stands at is on disk: a load of the save after hours played and lost says so
-            RunFiles.Write(_run);
+            RunFiles.Write(_run, forSave: true);
         }
 
         /// <summary>
@@ -866,15 +866,27 @@ namespace BannerlordAgents
             catch (Exception e) { Diag.Swallowed("reading the open run", e); return null; }
         }
 
-        /// <summary>Game's thread: the state as it stands goes to the worker to be written (and current.txt with it when asked).</summary>
-        public static void Write(RunState r, bool current = false)
+        // the number of the newest state asked for, and of the newest one written for each run (worker)
+        private static int _asked;
+        private static readonly Dictionary<string, int> Written = new Dictionary<string, int>(StringComparer.Ordinal);
+
+        /// <summary>
+        /// Game's thread: the state as it stands goes to the worker to be written (and current.txt with it when asked). forSave: with a save's own files (Dec 23, CarryOn.PostSaveWrite),
+        /// ahead of the regular jobs, so that leaving the game right after the save never loses it. Each state is numbered: an older one still waiting its turn (the one the campaign's end
+        /// asks for just before, at "save and exit") never lands on a newer. Swapped in whole: the archive keeper, the war rooms and the dashboard read it while the game runs.
+        /// </summary>
+        public static void Write(RunState r, bool current = false, bool forSave = false)
         {
             string json = Json.Line(r), id = r.Id;
-            Background.Post("run state", () =>
+            int n = System.Threading.Interlocked.Increment(ref _asked);
+            void Job()
             {
-                Files.Overwrite(Path.Combine(Dir(id), "run.json"), json);
+                Written.TryGetValue(id, out int newest);
+                if (n > newest && Files.Overwrite(Path.Combine(Dir(id), "run.json"), json, patient: true)) Written[id] = n;
                 if (current) Files.Overwrite(CurrentFile, id);
-            });
+            }
+            if (forSave) CarryOn.PostSaveWrite("run state", Job);
+            else Background.Post("run state", Job);
         }
 
         public static void WriteSetup(string id, RunSetup s)
