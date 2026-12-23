@@ -22,7 +22,7 @@
  "game.defenders-come-out": {
   "by": "command-center",
   "on": "2026-12-23",
-  "text": "3daf7d13e9140a17"
+  "text": "f5582119fe1c6896"
  },
  "game.engine-shot-has-shooter": {
   "by": "command-center",
@@ -213,5 +213,10 @@
   "by": "owner",
   "on": "2026-12-23",
   "text": "d8e5dfc83c000089"
+ },
+ "together.hours-behind": {
+  "by": "command-center",
+  "on": "2026-12-23",
+  "text": "525561297e35bc92"
  }
 }

@@ -1,0 +1,35 @@
+# Lords of ours sent against the same siege camp: who counts, and how they decide. The case behind it: two lords of 400, 900 inside, a camp of 1,000.
+- id: together.who-comes
+  kind: rule
+  says: At a siege, a lord counts another of our lords only if that one is sent against the same camp or waits to break that siege, and nothing else holds him, such as guarding, recruiting, buying food, sheltering or a battle.
+  example: "Given 400 outside, a friend of 400 who guards the place, 900 inside and 1,000 in the camp, he waits, because the friend isn't coming."
+- id: together.only-who-goes
+  kind: rule
+  says: A lord counts another only if that one would set out too, by the odds his own order asks for.
+  example: "Given two lords who together are 1.6 times the enemy, one asking for equal odds and one for double, the strict one waits, and the other goes only if he is strong enough without him."
+- id: together.same-battle
+  kind: rule
+  says: Lords who count each other weigh the same battle at the same hour, so that one doesn't set out while the other, seeing other enemies, stays.
+- id: together.in-time
+  kind: rule
+  says: A lord counts another only if that one would reach the camp no later than a set time after him.
+  uses: [together.hours-behind]
+- id: together.hours-behind
+  kind: setting
+  says: How many hours after him another lord may reach the camp and still count.
+  value: 6
+  min: 0
+  max: 12
+  unit: hours
+  note: "Dec 23, 2026: arrivals within 7 hours of each other were checked and still win. Agents had set the older join_hours to 12 to 30."
+- id: together.one-clock
+  kind: rule
+  says: Our lords and the enemy's are timed the same way, each at his own pace along the way he would really take.
+- id: together.defenders-asked-once
+  kind: rule
+  says: Whether the defenders come out is asked for all the lords who come together, not for each alone.
+  example: "Given two lords of 400 who both come, 900 inside and 1,000 in the camp, our side is 1,700 and both strike."
+  uses: [together.who-comes, game.defenders-come-out]
+- id: together.one-reckoning
+  kind: rule
+  says: The strength an agent is told and the strength an order decides by are the same number.

@@ -14,3 +14,10 @@
   outputs: ["src/BannerlordAgents/Tools/Library/relieve.json"]
   tests: [tests/SmokeTest/RelieveOrder.cs]
   references: [ontology/contracts/order-relieve.md, "docs/TOOLS.md (The language)", "src/BannerlordAgents/Tools/ToolDef.cs (what each function counts)", "agent/warroom-system.template.md (the functions ToolDef.cs does not describe)"]
+- id: relief-together
+  what: How our lords at a siege of ours count each other and decide, for every order that strikes a siege camp.
+  owner: campaign agents
+  entries: [together.who-comes, together.only-who-goes, together.same-battle, together.in-time, together.one-clock, together.defenders-asked-once, together.one-reckoning]
+  outputs: ["src/BannerlordAgents/Tools/Runner.cs#relief-together"]
+  tests: [tests/SmokeTest/ReliefTogetherUnit.cs]
+  references: ["docs/TOOLS.md (Breaking a siege)"]

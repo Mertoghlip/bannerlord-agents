@@ -10,4 +10,6 @@ Written by `onto.py index`; don't edit. If an entry and the code disagree, stop 
 
 **relieve:** relieve.afterwards (rule), relieve.ends (rule), relieve.first-word (rule), relieve.gives-up (rule), relieve.new-camp-leader (rule), relieve.no-siege-came (rule), relieve.no-siege-yet (rule), relieve.no-turning-back (rule), relieve.our-side (term), relieve.strike-at (setting), relieve.strikes (rule), relieve.their-side (term), relieve.told-beforehand (rule), relieve.told-numbers (rule), relieve.told-when-striking (rule), relieve.wait-hours (setting), relieve.wait-starts-again (rule), relieve.waits-in-place (rule), relieve.where (rule)
 
-**units:** order-relieve (built), recorder-strikers (built)
+**together:** together.defenders-asked-once (rule), together.hours-behind (setting), together.in-time (rule), together.one-clock (rule), together.one-reckoning (rule), together.only-who-goes (rule), together.same-battle (rule), together.who-comes (rule)
+
+**units:** order-relieve (built), recorder-strikers (built), relief-together (not built yet)

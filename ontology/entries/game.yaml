@@ -7,9 +7,10 @@
   version: 1.4.8
 - id: game.defenders-come-out
   kind: fact
-  says: The garrison and the lords inside join a relief's battle only when they and the friendly forces near the camp are together more than 1.5 times the enemies near it. The militia never come out.
+  says: The garrison and the lords inside join a relief's battle only when they and their own realm's forces near the camp are together more than 1.5 times the enemies near it. Allies don't count, and the militia never come out.
   known_from: read
-  where: "SallyOutsCampaignBehavior, Town.GetDefenderParties; docs/TOOLS.md, Breaking a siege"
+  where: "SallyOutsCampaignBehavior.CheckSallyOut, Town.GetDefenderParties; docs/TOOLS.md, Breaking a siege"
+  note: "Corrected Dec 23, 2026: it said friendly forces. The game asks again every hour while the relief's battle lasts."
   version: 1.4.8
 - id: game.relief-joins-storm
   kind: fact
