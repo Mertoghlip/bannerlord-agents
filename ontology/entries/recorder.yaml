@@ -1,0 +1,53 @@
+# The battle recorder: whose blow took each man off the field.
+- id: recorder.striker
+  kind: term
+  says: The striker of a loss is one of four, namely a formation, myself in person, a siege engine of one side, or unknown.
+  uses: [game.striker-named]
+- id: recorder.loss-names-striker
+  kind: rule
+  says: Every man killed or knocked out is recorded with his striker. Men who ran away have none.
+  uses: [recorder.striker]
+- id: recorder.me-apart
+  kind: rule
+  says: The men I strike down in person are counted apart from my formations' men.
+  example: "Given my bow kills 40 while my archers kill 60, the recording says me 40, the archers 60."
+  uses: [recorder.striker]
+- id: recorder.engines-apart
+  kind: rule
+  says: The men a catapult or ballista strikes down are counted as its side's engines, not as its crew's formation.
+  uses: [recorder.striker, game.engine-shot-has-shooter]
+- id: recorder.horse-is-its-rider
+  kind: rule
+  says: A man struck down by a horse's charge counts for its rider.
+  uses: [recorder.striker, game.charging-horse]
+- id: recorder.own-side-too
+  kind: rule
+  says: A man struck down by his own side is recorded like any other, so that such losses can be seen.
+  uses: [recorder.striker]
+- id: recorder.sums-agree
+  kind: rule
+  says: For each formation, the losses by striker add up to its killed and knocked out, in every snapshot and over the whole battle.
+- id: recorder.only-reads
+  kind: rule
+  says: The recorder gives no order, moves no man and never slows the battle. It calls only what the game's own battle code calls.
+- id: recorder.frame-time
+  kind: setting
+  says: The recorder's time limit for each snapshot it writes, on the game's thread.
+  value: 2
+  unit: ms
+- id: recorder.between-time
+  kind: setting
+  says: Its time limit in any game frame between two snapshots, while it only watches.
+  value: 0.5
+  unit: ms
+- id: recorder.keeps-its-time
+  kind: rule
+  says: The recorder keeps within its time on the game's thread, and raises an alarm in the log when it doesn't.
+  uses: [recorder.frame-time, recorder.between-time]
+- id: recorder.old-recordings
+  kind: rule
+  says: Recordings made before strikers were named still play, and the replay says that they don't name them.
+- id: recorder.replay-shows-strikers
+  kind: rule
+  says: The replay shows each side's losses by striker, up to the moment shown and for the whole battle.
+  uses: [recorder.striker]

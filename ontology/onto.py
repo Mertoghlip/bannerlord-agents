@@ -1,0 +1,440 @@
+#!/usr/bin/env python3
+"""The ontology's own tool: reads the entries, checks them, hands them out, and keeps code and entries from drifting apart.
+
+  python ontology/onto.py check                     every check; ends with code 1 if one fails
+  python ontology/onto.py show <id>                 one entry, what it uses and what uses it
+  python ontology/onto.py pack <unit> [--blind]     all a chat needs to build or test one unit (--blind: only the entries, for a clean rebuild)
+  python ontology/onto.py find <words>              entries that say something about these words
+  python ontology/onto.py for <file>                the units and entries a file is built from
+  python ontology/onto.py pending                   what waits for approval or for an answer
+  python ontology/onto.py approve <id>... --by owner|command-center
+  python ontology/onto.py built <unit> --by <who>   after a build whose tests passed: notes the entries and outputs as they are now
+  python ontology/onto.py index                     writes INDEX.md
+
+It needs nothing but Python 3.8 or later. The entries are YAML kept to a small part of it (see README.md), so any YAML reader can read them too.
+"""
+import datetime, hashlib, json, os, re, sys
+
+HERE = os.environ.get("ONTOLOGY_DIR") or os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(HERE)
+KINDS = {"term": "command-center", "setting": "command-center", "fact": "command-center", "rule": "owner", "decision": "owner"}
+FIELDS = {"id", "kind", "says", "example", "uses", "because", "value", "min", "max", "unit", "known_from", "where", "version", "replaces", "since", "faults", "open", "note"}
+NEEDS = {"setting": ("value",), "fact": ("known_from", "where", "version")}
+KNOWN = {"read", "seen", "tried", "disputed"}
+LONGEST, INDEX_MOST, PACK_MOST = 250, 8 * 1024, 12000
+LISTS = {"uses", "because", "entries", "outputs", "tests", "references", "faults"}
+UNIT_FIELDS = {"id", "what", "entries", "outputs", "tests", "references", "owner", "note"}
+
+
+class Bad(Exception):
+    pass
+
+
+# ---------- reading ----------
+
+def read_flat(path):
+    """A list of flat entries: '- key: value', then '  key: value'. Values: a bare or double-quoted text, or a [list] on one line."""
+    out, cur = [], None
+    with open(path, encoding="utf-8") as f:
+        for no, line in enumerate(f, 1):
+            line = line.rstrip("\r\n")
+            if not line.strip() or line.lstrip().startswith("#"):
+                continue
+            m = re.match(r"^(- |  )([a-z_]+):(?: (.*))?$", line)
+            at = "%s:%d" % (os.path.relpath(path, REPO).replace("\\", "/"), no)
+            if not m:
+                raise Bad(at + ": not '- key: value' or '  key: value': " + line[:80])
+            if m.group(1) == "- ":
+                cur = {"_at": at}
+                out.append(cur)
+            if cur is None:
+                raise Bad(at + ": a field before the first '- '")
+            key, raw = m.group(2), (m.group(3) or "").strip()
+            if key in cur:
+                raise Bad(at + ": '" + key + "' twice in one entry")
+            cur[key] = value(raw, key, at)
+    return out
+
+
+def value(raw, key, at):
+    if raw.startswith("["):
+        if not raw.endswith("]"):
+            raise Bad(at + ": a list must end on its own line")
+        return [scalar(x.strip(), at) for x in split(raw[1:-1])] if raw[1:-1].strip() else []
+    v = scalar(raw, at)
+    return [v] if key in LISTS else v
+
+
+def split(s):
+    parts, cur, quoted = [], "", False
+    for c in s:
+        if c == '"':
+            quoted = not quoted
+        if c == "," and not quoted:
+            parts.append(cur)
+            cur = ""
+        else:
+            cur += c
+    return parts + [cur]
+
+
+def scalar(raw, at):
+    if raw.startswith('"'):
+        try:
+            return json.loads(raw)
+        except ValueError:
+            raise Bad(at + ": a quoted text that doesn't read: " + raw[:60])
+    if not raw:
+        raise Bad(at + ": an empty value")
+    # what a real YAML reader would take for something else must be quoted, so both read the same
+    if ": " in raw or " #" in raw or raw[0] in "&*!|>'%@`{}#" or raw.endswith(":") or raw.lower() in ("yes", "no", "on", "off", "true", "false", "null", "~"):
+        raise Bad(at + ": put this value in double quotes: " + raw[:60])
+    return raw
+
+
+class Onto:
+    def __init__(self):
+        self.entries, self.units, self.problems = {}, {}, []
+        folder = os.path.join(HERE, "entries")
+        for name in sorted(os.listdir(folder)):
+            if name.endswith(".yaml"):
+                self.take(os.path.join(folder, name), self.entries, name[:-5])
+        units = os.path.join(HERE, "units.yaml")
+        if os.path.exists(units):
+            self.take(units, self.units, None)
+        self.approvals = load_json("approvals.json")
+        self.built = load_json("built.json")
+
+    def take(self, path, into, area):
+        try:
+            rows = read_flat(path)
+        except Bad as e:
+            self.problems.append(str(e))
+            return
+        for r in rows:
+            if "id" not in r:
+                self.problems.append(r["_at"] + ": no id")
+            elif r["id"] in into:
+                self.problems.append("%s: the id %s is taken (%s)" % (r["_at"], r["id"], into[r["id"]]["_at"]))
+            else:
+                r["_area"] = area
+                into[r["id"]] = r
+
+    def closure(self, ids):
+        """These entries and all they use, in a steady order: a build depends on them all."""
+        seen, todo = [], list(ids)
+        while todo:
+            i = todo.pop(0)
+            if i in seen or i not in self.entries:
+                continue
+            seen.append(i)
+            todo += self.entries[i].get("uses", [])
+        return sorted(seen)
+
+    def users(self, i):
+        return sorted(e["id"] for e in self.entries.values() if i in e.get("uses", []) + e.get("because", []))
+
+    def approved(self, i):
+        a = self.approvals.get(i)
+        return a if a and a["text"] == digest(self.entries[i]) else None
+
+
+def load_json(name):
+    p = os.path.join(HERE, name)
+    if not os.path.exists(p):
+        return {}
+    with open(p, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def save_json(name, data):
+    p = os.path.join(HERE, name)
+    with open(p + ".tmp", "w", encoding="utf-8", newline="\n") as f:
+        json.dump(data, f, indent=1, sort_keys=True, ensure_ascii=False)
+        f.write("\n")
+    os.replace(p + ".tmp", p)
+
+
+def digest(entry):
+    """What an entry means: every field but its note and its open question."""
+    keep = {k: v for k, v in entry.items() if not k.startswith("_") and k not in ("note", "open")}
+    return hashlib.sha256(json.dumps(keep, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()[:16]
+
+
+def output_text(spec):
+    """The text of an output: a whole file, or the lines between 'ontology:begin <name>' and 'ontology:end <name>' for file#name."""
+    path, _, region = spec.partition("#")
+    full = os.path.join(REPO, *path.split("/"))
+    if not os.path.isfile(full):
+        return None
+    with open(full, encoding="utf-8-sig") as f:
+        text = f.read().replace("\r\n", "\n")
+    if not region:
+        return text
+    m = re.search(r"ontology:begin %s\b[^\n]*\n(.*?)^[^\n]*ontology:end %s\b" % ((re.escape(region),) * 2), text, re.S | re.M)
+    return m.group(1) if m else None
+
+
+def missing_tests(u):
+    return [t for t in u.get("tests", []) if not os.path.isfile(os.path.join(REPO, *t.split("/")))]
+
+
+def fingerprint(text):
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+
+# ---------- checking ----------
+
+def words(s):
+    return set(re.findall(r"[a-z]{3,}", s.lower())) - {"the", "and", "that", "with", "for", "his", "are", "its", "not", "has", "was", "when", "they", "from", "than"}
+
+
+def check(o):
+    bad, later = list(o.problems), []
+    for e in o.entries.values():
+        at, kind = e["_at"] + " " + e["id"], e.get("kind")
+        if kind not in KINDS:
+            bad.append(at + ": kind must be one of " + ", ".join(KINDS))
+            continue
+        for k in e:
+            if not k.startswith("_") and k not in FIELDS:
+                bad.append(at + ": unknown field '" + k + "'")
+        if not re.match(r"^[a-z0-9-]+\.[a-z0-9-]+$", e["id"]):
+            bad.append(at + ": an id is area.name, in small letters, digits and dashes")
+        if not e.get("says"):
+            bad.append(at + ": says nothing")
+            continue
+        if len(e["says"]) > LONGEST:
+            bad.append("%s: %d characters; split it or shorten it (at most %d)" % (at, len(e["says"]), LONGEST))
+        for k in NEEDS.get(kind, ()):
+            if k not in e:
+                bad.append(at + ": a " + kind + " needs '" + k + "'")
+        if kind == "rule" and re.search(r"\d", e["says"]):
+            bad.append(at + ": a number in a rule; put it in a setting or a fact and use that")
+        if kind == "fact" and e.get("known_from") not in KNOWN:
+            bad.append(at + ": known_from must be " + ", ".join(sorted(KNOWN)))
+        if kind == "setting":
+            try:
+                v, lo, hi = (float(e[k]) if k in e else None for k in ("value", "min", "max"))
+                if v is not None and ((lo is not None and v < lo) or (hi is not None and v > hi)):
+                    bad.append(at + ": its value is outside its own limits")
+            except ValueError:
+                bad.append(at + ": value, min and max are numbers")
+        for k in ("uses", "because"):
+            for i in e.get(k, []):
+                if i not in o.entries:
+                    bad.append(at + ": " + k + " " + i + ", which doesn't exist")
+                elif k == "because" and o.entries[i].get("kind") not in ("decision", "fact"):
+                    bad.append(at + ": because must name a decision or a fact, not " + i)
+    # one thing in one place
+    rows = [e for e in o.entries.values() if e.get("says")]
+    for n, a in enumerate(rows):
+        for b in rows[n + 1:]:
+            x, y = words(a["says"]), words(b["says"])
+            if len(x) >= 5 and len(y) >= 5 and len(x & y) >= 0.8 * len(x | y):
+                bad.append("%s and %s say almost the same: keep one" % (a["id"], b["id"]))
+    covered = set()
+    for u in o.units.values():
+        at = u["_at"] + " " + u["id"]
+        for k in u:
+            if not k.startswith("_") and k not in UNIT_FIELDS:
+                bad.append(at + ": unknown field '" + k + "'")
+        for k in ("what", "entries", "outputs", "tests", "owner"):
+            if not u.get(k):
+                bad.append(at + ": a unit needs '" + k + "'")
+        missing = [i for i in u.get("entries", []) if i not in o.entries]
+        if missing:
+            bad.append(at + ": names entries that don't exist: " + ", ".join(missing))
+        ids = o.closure(u.get("entries", []))
+        covered.update(ids)
+        b = o.built.get(u["id"])
+        if not b:
+            later.append(u["id"] + ": not built from its entries yet")
+            continue
+        now = {i: digest(o.entries[i]) for i in ids}
+        for i in sorted(set(now) | set(b["entries"])):
+            if now.get(i) != b["entries"].get(i):
+                bad.append("%s: entry %s %s since the last build: build the unit again" % (u["id"], i, "is new" if i not in b["entries"] else "is gone" if i not in now else "changed"))
+        for spec in sorted(set(u.get("outputs", [])) | set(b["outputs"])):
+            text = output_text(spec)
+            if text is None:
+                bad.append("%s: its output %s is missing" % (u["id"], spec))
+            elif spec not in b["outputs"]:
+                bad.append("%s: its output %s was never built" % (u["id"], spec))
+            elif fingerprint(text) != b["outputs"][spec]:
+                bad.append("%s: %s was changed by hand; change the entries and build it again" % (u["id"], spec))
+        for t in missing_tests(u):
+            bad.append("%s: its test %s is missing" % (u["id"], t))
+        for i in ids:
+            if not o.approved(i):
+                bad.append("%s: built from %s, whose present wording nobody approved" % (u["id"], i))
+    for i in sorted(set(o.entries) - covered):
+        if o.entries[i].get("kind") != "decision":
+            later.append(i + ": no unit is built from it")
+    p = os.path.join(HERE, "INDEX.md")
+    text = index(o)
+    if len(text.encode("utf-8")) > INDEX_MOST:
+        bad.append("INDEX.md would be over %d bytes" % INDEX_MOST)
+    if not os.path.exists(p) or open(p, encoding="utf-8").read().replace("\r\n", "\n") != text:
+        bad.append("INDEX.md is out of date: run 'onto.py index'")
+    return bad, later
+
+
+# ---------- handing out ----------
+
+def full(o, e):
+    lines = ["%s  [%s%s]" % (e["id"], e["kind"], "" if o.approved(e["id"]) else ", NOT APPROVED"), "  " + e["says"]]
+    if "value" in e:
+        lines.append("  value: %s%s%s" % (e["value"], " " + e["unit"] if "unit" in e else "", " (from %s to %s)" % (e["min"], e["max"]) if "min" in e and "max" in e else ""))
+    for k in ("example", "known_from", "where", "version", "uses", "because", "replaces", "faults", "note", "open"):
+        if k in e:
+            v = e[k]
+            lines.append("  %s: %s" % ("OPEN QUESTION" if k == "open" else k.replace("_", " "), ", ".join(v) if isinstance(v, list) else v))
+    return "\n".join(lines)
+
+
+def pack(o, name, blind):
+    u = o.units.get(name) or die("no unit " + name + "; there are: " + ", ".join(sorted(o.units)))
+    ids = o.closure(u["entries"])
+    order = {"decision": 0, "term": 1, "fact": 2, "setting": 3, "rule": 4}
+    out = ["UNIT " + u["id"] + ": " + u["what"], ""]
+    for i in sorted(ids, key=lambda i: (order[o.entries[i]["kind"]], i)):
+        out += [full(o, o.entries[i]), ""]
+    if not blind:
+        why = sorted({b for i in ids for b in o.entries[i].get("because", [])} - set(ids))
+        if why:
+            out += ["BEHIND THEM"] + ["  %s: %s" % (i, o.entries[i]["says"]) for i in why] + [""]
+        out += ["OUTPUTS (built, never edited by hand): " + ", ".join(u["outputs"]), "TESTS: " + ", ".join(u["tests"])]
+    if u.get("references"):
+        out.append("ALSO READ: " + ", ".join(u["references"]))
+    text = "\n".join(out)
+    if len(text) > PACK_MOST:
+        text += "\n(%d characters: over %d, so this unit is too big; split it)" % (len(text), PACK_MOST)
+    return text
+
+
+def index(o):
+    out = ["# Index", "", "Written by `onto.py index`; don't edit. If an entry and the code disagree, stop and report it: what the game does today is what the code says.", ""]
+    for area in sorted({e["_area"] for e in o.entries.values()}):
+        out.append("**" + area + ":** " + ", ".join("%s (%s)" % (e["id"], e.get("kind", "?")) for e in sorted(o.entries.values(), key=lambda e: e["id"]) if e["_area"] == area))
+        out.append("")
+    if o.units:
+        out.append("**units:** " + ", ".join("%s (%s)" % (u, "built" if u in o.built else "not built yet") for u in sorted(o.units)))
+        out.append("")
+    return "\n".join(out).rstrip("\n") + "\n"
+
+
+def write_index(o):
+    with open(os.path.join(HERE, "INDEX.md"), "w", encoding="utf-8", newline="\n") as f:
+        f.write(index(o))
+
+
+def pending(o):
+    out = []
+    for who in ("owner", "command-center"):
+        rows = [e for e in o.entries.values() if KINDS.get(e.get("kind")) == who and not o.approved(e["id"])]
+        if rows:
+            out.append("Waits for the " + who.replace("-", " ") + " (%d):" % len(rows))
+            out += ["  %s: %s" % (e["id"], e["says"]) for e in sorted(rows, key=lambda e: e["id"])]
+    asks = [e for e in o.entries.values() if "open" in e]
+    if asks:
+        out.append("Open questions (%d):" % len(asks))
+        out += ["  %s: %s" % (e["id"], e["open"]) for e in sorted(asks, key=lambda e: e["id"])]
+    return "\n".join(out) or "Nothing waits."
+
+
+def die(why):
+    print(why)
+    sys.exit(1)
+
+
+def option(args, name):
+    if name not in args:
+        return None
+    i = args.index(name)
+    if i + 1 >= len(args):
+        die(name + " needs a value")
+    v = args[i + 1]
+    del args[i:i + 2]
+    return v
+
+
+def main(argv):
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+    if not argv or argv[0] in ("-h", "--help", "help"):
+        print(__doc__)
+        return 0
+    cmd, args = argv[0], argv[1:]
+    by = option(args, "--by")
+    o = Onto()
+    today = datetime.date.today().isoformat()
+    if cmd == "check":
+        bad, later = check(o)
+        for x in later:
+            print("  later: " + x)
+        for x in bad:
+            print("  FAIL: " + x)
+        print("%d entries, %d units, %d built. %s" % (len(o.entries), len(o.units), len(o.built), "ALL CHECKS PASSED" if not bad else "%d FAILED" % len(bad)))
+        return 1 if bad else 0
+    if o.problems and cmd != "find":
+        die("\n".join(o.problems))
+    if cmd == "show":
+        e = o.entries.get(args[0] if args else "") or die("no such entry; try 'find'")
+        print(full(o, e))
+        for i in e.get("uses", []) + e.get("because", []):
+            print("  -> %s: %s" % (i, o.entries[i]["says"] if i in o.entries else "missing"))
+        print("  used by: " + (", ".join(o.users(e["id"])) or "nothing"))
+        print("  built into: " + (", ".join(sorted(u["id"] for u in o.units.values() if e["id"] in o.closure(u["entries"]))) or "nothing"))
+    elif cmd == "pack":
+        blind = "--blind" in args
+        args = [a for a in args if a != "--blind"]
+        print(pack(o, args[0] if args else "", blind))
+    elif cmd == "find":
+        want = words(" ".join(args)) or die("say what to look for")
+        hits = sorted(((len(want & (words(e.get("says", "")) | words(e["id"].replace(".", " ").replace("-", " ")))), e["id"]) for e in o.entries.values()), key=lambda x: (-x[0], x[1]))
+        print("\n".join("%s: %s" % (i, o.entries[i]["says"]) for n, i in hits[:12] if n) or "Nothing says anything about that.")
+    elif cmd == "for":
+        path = (args[0] if args else die("which file?")).replace("\\", "/")
+        hit = [u for u in o.units.values() if any(path.endswith(s.partition("#")[0]) for s in u["outputs"])]
+        print("\n".join("%s: %s\n  from: %s" % (u["id"], u["what"], ", ".join(o.closure(u["entries"]))) for u in hit) or "No unit builds that file; it is still edited by hand.")
+    elif cmd == "pending":
+        print(pending(o))
+    elif cmd == "approve":
+        if by not in ("owner", "command-center"):
+            die("--by owner or --by command-center")
+        for i in args:
+            e = o.entries.get(i) or die("no such entry: " + i)
+            if "open" in e:
+                die(i + " has an open question; answer it first")
+            if KINDS[e["kind"]] == "owner" and by != "owner":
+                die(i + " is a " + e["kind"] + ": only the owner approves it")
+            o.approvals[i] = {"by": by, "on": today, "text": digest(e)}
+        save_json("approvals.json", o.approvals)
+        print("approved: " + ", ".join(args))
+    elif cmd == "built":
+        u = o.units.get(args[0] if args else "") or die("no such unit")
+        if not by:
+            die("--by <who built it>")
+        ids = o.closure(u["entries"])
+        no = [i for i in ids if not o.approved(i)]
+        if no:
+            die("not approved: " + ", ".join(no))
+        outs = {s: output_text(s) for s in u["outputs"]}
+        gone = [s for s, t in outs.items() if t is None] + missing_tests(u)
+        if gone:
+            die("no such output or test: " + ", ".join(gone))
+        o.built[u["id"]] = {"by": by, "on": today, "entries": {i: digest(o.entries[i]) for i in ids}, "outputs": {s: fingerprint(t) for s, t in outs.items()}}
+        save_json("built.json", o.built)
+        write_index(o)
+        print("noted: " + u["id"] + " from %d entries" % len(ids))
+    elif cmd == "index":
+        write_index(o)
+        print("INDEX.md written")
+    else:
+        die(__doc__)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
