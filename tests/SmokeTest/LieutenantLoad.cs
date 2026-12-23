@@ -80,6 +80,7 @@ namespace SmokeTest
             var lines = new List<string>();
             void Check(bool ok, string what) => lines.Add((ok ? "+" : "-") + what);
             Directory.CreateDirectory(dir);
+            Settings.AgentDir = Path.Combine(dir, "channel");   // the receipts of this domain, apart from the rest of the test's
             var given = new List<string>();
             Lieutenant.GivenForTest = o => given.Add(o.File);
             // the frames of a game, and its ticks while its clock runs, until something has come to pass (ten seconds at most, on a busy machine)
@@ -101,6 +102,17 @@ namespace SmokeTest
                 Background.ToUi.Enqueue(() => Background.ToMain.Enqueue(() => Background.PostFirst("marker", () => Background.ToMain.Enqueue(() => through = true))));
                 if (!Until(() => through)) lines.Add("-the marker came through the queues within ten seconds");
             }
+            // a load as Bridge.Start makes it: what waits stays with the game that was left, then the lieutenant's reset, then the helper's in its turn
+            void Load()
+            {
+                int game = Background.NewGame();
+                Lieutenant.Reset();
+                Lieutenant.Restore(null);
+                Background.PostNewGame(game, () => { });
+                Background.Ask(() => true, 20000, out bool ran);
+                if (!ran) lines.Add("-the helper came to the loaded game");
+            }
+            string Receipts() { Background.Ask(() => { Files.FlushAll(); return true; }, 20000, out _); string f = Path.Combine(dir, "channel", "receipts.log"); if (!File.Exists(f)) return ""; using (var fs = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) using (var sr = new StreamReader(fs)) return sr.ReadToEnd(); }
             void Answer(int n)
             {
                 string f = Path.Combine(dir, "chat-" + n + ".json");
@@ -116,8 +128,7 @@ namespace SmokeTest
             // words said, a save loaded, and only then the answer
             given.Clear();
             Lieutenant.Sent(2);
-            Lieutenant.Reset();
-            Lieutenant.Restore(null);
+            Load();
             string note = string.Join(" | ", Lieutenant.LoadNotes());
             Answer(2);
             Settle();
@@ -132,38 +143,49 @@ namespace SmokeTest
             Check(given.SequenceEqual(new[] { "chat-3.json" }), "after the load, only the answer to words said there is carried out (" + string.Join(", ", given) + ")");
             // told with my next words, once
             int told = Lieutenant.TakeNotes().Count;
-            Lieutenant.Reset();
-            Lieutenant.Restore(null);
+            Load();
             Check(told == 1 && Lieutenant.LoadNotes().Count == 0, "it is told once, and a load with nothing awaited tells nothing (" + told + ")");
 
             // an answer read, its orders waiting for the clock, and then a save loaded
             given.Clear();
-            Lieutenant.Reset();
+            Load();
             Lieutenant.Carry(new Lieutenant.Proposal { Chat = 3, Orders = JArray.Parse("[{\"do\": \"garrison_defaults\", \"vassals\": \"front\"}]") }, 3, "player_k");
             bool waited = Until(() => !Background.ToMain.IsEmpty, false) && given.Count == 0;
-            Lieutenant.Reset();
+            Load();
             Settle();
             Check(waited && given.Count == 0, "orders waiting for the clock when a save was loaded are not given in the loaded game (" + string.Join(", ", given) + ")");
 
             // the clock stopped, words said, the answer read and its order waiting, and then a save from before the words loaded: nobody else would tell the lieutenant
             given.Clear();
-            Lieutenant.Reset();
+            Load();
             Lieutenant.Sent(4);
             Answer(4);
             bool agreed = Until(() => Lieutenant.WaitingOrders == 1, false);
-            Lieutenant.Reset();
-            Lieutenant.Restore(null);
+            Load();
             string dropped = string.Join(" | ", Lieutenant.LoadNotes());
             Settle();
+            string refused = Receipts().Split('\n').LastOrDefault(l => l.Contains("chat-4.json"))?.Trim() ?? "";
+            Check(refused.Contains("chat-4.json order 1 (") && refused.Contains(": REFUSED. it is of chat-4.json, from before the game was loaded again"), "each is answered in receipts.log by its answer and place (" + refused + ")");
             Check(agreed && given.Count == 0 && dropped.Contains("1 order of your answer to message #4") && dropped.Contains("will not start here"), "orders dropped while they waited for the clock are told to the lieutenant (" + dropped + ")");
 
             Lieutenant.TakeNotes();
+            // the save itself was made while an order waited: it says so by its own count (NotInSave), and what was given after it is told beside, each order once
+            Lieutenant.Sent(6);
+            Answer(6);
+            Until(() => Lieutenant.WaitingOrders == 1, false);
+            Lieutenant.SavedWhileWaiting("S", Lieutenant.WaitingOrders, Lieutenant.WaitingAnswers);
+            Lieutenant.Sent(7);
+            Answer(7);
+            Until(() => Lieutenant.WaitingOrders == 2, false);
+            Load();
+            Lieutenant.NotInSave("S", 1, 1);
+            string beside = string.Join(" | ", Lieutenant.LoadNotes());
+            Check(beside.Contains("1 order of your answer to message #7") && !beside.Contains("#6"), "orders the save's own count tells of are not told a second time (" + beside + ")");
+            Lieutenant.TakeNotes();
             // two loads before I speak: still told, once
             Lieutenant.Sent(5);
-            Lieutenant.Reset();
-            Lieutenant.Restore(null);
-            Lieutenant.Reset();
-            Lieutenant.Restore(null);
+            Load();
+            Load();
             string twice = string.Join(" | ", Lieutenant.LoadNotes());
             Check(twice.Contains("still answering message #5"), "a second load before my next words does not lose what the lieutenant must be told (" + twice + ")");
             Lieutenant.TakeNotes();

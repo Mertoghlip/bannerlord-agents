@@ -297,6 +297,14 @@ namespace BannerlordAgents.WarRoom
             c.Answer(OverlapGifts, () => c.Write(2, "And Elrohir?", earlier: new[] { "Take Torndal." }, taken: 0));
             Check(c.Answer(OverlapTalk).Contains("YOUR LAST ANSWER, TO MESSAGE #1, STANDS"), "an answer the game had not taken is missed, by its word");
 
+            // a receipt the game writes at a load names the answer's file and no poke (Dec 23): read as the refusal it is
+            c = new OverlapBench(root, "left");
+            c.Write(1, "Take Torndal.", taken: 0);
+            c.Answer(OverlapGifts, () => c.Write(2, "And Elrohir?", earlier: new[] { "Take Torndal." }, taken: 0));
+            File.AppendAllText(Path.Combine(c.Channel, "receipts.log"), "09:00:05  chat-1.json order 2 (lord_M1_1 gift lord_E7_1): REFUSED. it is of chat-1.json, from before the game was loaded again, and was still waiting for the game's clock then, so it was not carried out.\n");
+            string left = c.Answer(OverlapTalk);
+            Check(left.Contains("Refused (1 of 4)") && left.Contains("gift lord_E7_1 (50000): lord_M1_1: it is of chat-1.json, from before the game was loaded again") && left.Contains("Not started yet (3 of 4)"), "a receipt without a poke number is read too");
+
             // an answer of tools, letters or acts alone: waited for, and its refusals told
             c = new OverlapBench(root, "tools");
             c.Write(1, "Write to Rohan, and keep that sweep.", taken: 0);

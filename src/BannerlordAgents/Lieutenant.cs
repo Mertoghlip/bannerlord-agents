@@ -667,7 +667,7 @@ namespace BannerlordAgents
             Keep("approved", p.List, p.Chat);
             Recorder.OnLieutenantAnswered(p.Chat, true, p.List);
             Notes.Add("The ruler approved your proposal of message #" + p.Chat + " with the button, and its orders were given.");
-            if (ag != null) { string realm = ag.Realm; int load = _loads; NoteCarried(p.Chat, p.Orders?.Count ?? 0); Background.ToMain.Enqueue(() => { if (load == _loads) Carry(p, p.Chat, realm); }); }
+            if (ag != null) { NoteCarried(p.Chat, p.Orders?.Count ?? 0); Carry(p, p.Chat, ag.Realm); }
             LieutenantWindow.Refresh();
             Diag.Event("lieutenant", "approved", new { chat = p.Chat, orders = p.Orders?.Count, tools = p.Tools?.Count, diplomacy = p.Diplomacy?.Count, letters = p.Letters?.Count });
         }
@@ -758,8 +758,7 @@ namespace BannerlordAgents
             {
                 Proposal agreed = Make(n, say, orders ?? new JArray(), now, tools, diplomacy, letters);
                 NoteCarried(n, agreed.Orders?.Count ?? 0);
-                int load = _loads;
-                Background.ToMain.Enqueue(() => { if (load == _loads) Carry(agreed, n, realmId); });
+                Carry(agreed, n, realmId);
                 Keep("carried", agreed.List, n);
                 Recorder.OnLieutenantAgreed(n, agreed.List);
                 _pending = null;
@@ -908,6 +907,9 @@ namespace BannerlordAgents
         internal static int WaitingOrders { get { lock (WaitLock) return Waiting.Values.Sum(); } }
         internal static int WaitingAnswers { get { lock (WaitLock) return Waiting.Count; } }
 
+        /// <summary>The answers with orders waiting when each save was made, by its name (this game session's saves).</summary>
+        private static readonly Dictionary<string, List<int>> WaitedAtSave = new Dictionary<string, List<int>>(StringComparer.Ordinal);
+
         // what a save left out (0.19.2): the orders still waiting when the save loaded was made, told once to the lieutenant with the ruler's next words
         private static int _lostAtLoad, _lostAnswersAtLoad;
         private static string _lostSave;
@@ -919,6 +921,7 @@ namespace BannerlordAgents
         internal static void SavedWhileWaiting(string save, int orders, int answers)
         {
             if (orders <= 0) return;
+            lock (WaitLock) WaitedAtSave[save ?? ""] = Waiting.Keys.ToList();
             string text = "(" + orders + " of your lieutenant's orders " + (orders == 1 ? "has" : "have") + " not started yet: the game gives orders a few at a time, and only while its clock runs. "
                           + "The save " + save + " does not hold " + (orders == 1 ? "it" : "them") + ". Let the clock run until your lieutenant's orders are carried out, then save again.)";
             LieutenantWindow.Add(text, Refused, true);
@@ -936,6 +939,8 @@ namespace BannerlordAgents
             _lostAtLoad = orders;
             _lostAnswersAtLoad = Math.Max(1, answers);
             _lostSave = save;
+            // those the game that was left still had waiting are the same orders: told here, not a second time (LoadNotes)
+            if (WaitedAtSave.TryGetValue(save ?? "", out List<int> same)) foreach (int answer in same) LeftWaiting.Remove(answer);
             LieutenantWindow.Add("(When the save " + save + " was made, " + orders + " of your lieutenant's orders had not started yet, so they are not in force now. "
                                  + "Your lieutenant is told with your next words; ask it to give them again if you still want them.)", Refused, true);
             Diag.Event("lieutenant", "orders not in the save", new { save, orders, answers });
@@ -947,11 +952,12 @@ namespace BannerlordAgents
         internal static void Carry(Proposal p, int chat, string realmId)
         {
             string file = "chat-" + chat + ".json";
-            int load = _loads;   // what waits here for the helper or the clock is this game's: a save loaded meanwhile ends it
+            // At once, even while the clock stands still (Dec 23): its tools and letters are the helper's, as every agent's are, and each order and act then waits for the clock by name,
+            // so that a save says what it does not hold and a load leaves each with its game and says so in receipts.log (Background.GameQueue). Until then the whole answer waited as one.
+            int load = _loads;   // its lines in the window are this game's
             void Say(string text, uint colour) => Background.ToUi.Enqueue(() => { if (load != _loads) return; if (ShowLog) LieutenantWindow.Add(text, colour, true); Keep(colour == Refused ? "refused" : "heard", text.Trim('(', ')'), chat); });
             void Give(AgentChannel.AgentOrder order)
             {
-                if (load != _loads) return;
                 if (GivenForTest != null) { GivenForTest(order); return; }
                 string lord = order.Lord;
                 Orders.FromAgent(order, (status, reason) =>
@@ -988,7 +994,6 @@ namespace BannerlordAgents
             JArray tools = p.Tools, letters = p.Letters;
             Background.PostFirst("lieutenant's answer", () =>
             {
-                if (load != _loads) return;
                 RealmAgent ag = Agents.Of(realmId);
                 var written = new Dictionary<string, Tools.ToolDef>(StringComparer.OrdinalIgnoreCase);
                 var refused = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -1008,9 +1013,9 @@ namespace BannerlordAgents
                 }
                 // then its diplomatic acts and the orders that waited for its tools (0.13.13), to the game's thread
                 foreach (DiploAct act in acts)
-                    Background.ToMain.Enqueue(() => { if (load == _loads) Diplomacy.FromAgent(act, (status, reason) => Say((status == "refused" ? "(Refused: " : "(") + act + ": " + reason + ")", status == "refused" ? Refused : Aside)); });
+                    Background.ToMain.Enqueue(() => Diplomacy.FromAgent(act, (status, reason) => Say((status == "refused" ? "(Refused: " : "(") + act + ": " + reason + ")", status == "refused" ? Refused : Aside)), act);
                 // each order no longer waits once given, or refused with its tool (0.19.2)
-                int given = GiveAfterTools(orders, written, refused, ag?.Channel, o => Background.ToMain.Enqueue(() => { try { Give(o); } finally { Started(chat); } }), s => Say(s, Refused));
+                int given = GiveAfterTools(orders, written, refused, ag?.Channel, o => Background.ToMain.Enqueue(() => { try { Give(o); } finally { Started(chat); } }, o), s => Say(s, Refused));
                 Started(chat, orders.Count - given);
                 int l = 0;
                 foreach (JToken letter in letters ?? new JArray())
