@@ -14,6 +14,11 @@
   "on": "2026-12-23",
   "text": "dcbc728ff57173c7"
  },
+ "game.at-the-camp": {
+  "by": "command-center",
+  "on": "2026-12-24",
+  "text": "8d00002be58855e3"
+ },
  "game.charging-horse": {
   "by": "command-center",
   "on": "2026-12-23",
@@ -21,8 +26,8 @@
  },
  "game.defenders-come-out": {
   "by": "command-center",
-  "on": "2026-12-23",
-  "text": "f5582119fe1c6896"
+  "on": "2026-12-24",
+  "text": "9c394d272d77ff91"
  },
  "game.engine-shot-has-shooter": {
   "by": "command-center",
@@ -124,10 +129,20 @@
   "on": "2026-12-23",
   "text": "4af72fe51d505859"
  },
+ "relieve.close-by": {
+  "by": "command-center",
+  "on": "2026-12-24",
+  "text": "07b563f820c05eb9"
+ },
  "relieve.ends": {
   "by": "owner",
   "on": "2026-12-23",
   "text": "f5ae331a82e8a45f"
+ },
+ "relieve.enemy-hours": {
+  "by": "command-center",
+  "on": "2026-12-24",
+  "text": "5b8ff99e5438fd2d"
  },
  "relieve.first-word": {
   "by": "owner",
@@ -176,8 +191,8 @@
  },
  "relieve.their-side": {
   "by": "command-center",
-  "on": "2026-12-23",
-  "text": "05742b2cb0177ed3"
+  "on": "2026-12-24",
+  "text": "bdd75c18a61d69bb"
  },
  "relieve.told-beforehand": {
   "by": "owner",
@@ -221,13 +236,23 @@
  },
  "together.hours-behind": {
   "by": "command-center",
-  "on": "2026-12-23",
-  "text": "525561297e35bc92"
+  "on": "2026-12-24",
+  "text": "5f2495909d8a3852"
  },
  "together.in-time": {
   "by": "owner",
   "on": "2026-12-24",
   "text": "31eb41e4c170a664"
+ },
+ "together.odds-asked": {
+  "by": "command-center",
+  "on": "2026-12-24",
+  "text": "45bac3d8c3522aba"
+ },
+ "together.one-battle": {
+  "by": "command-center",
+  "on": "2026-12-24",
+  "text": "22a408d316d1df81"
  },
  "together.one-clock": {
   "by": "owner",
@@ -248,6 +273,11 @@
   "by": "owner",
   "on": "2026-12-24",
   "text": "76d82d866d84ddbb"
+ },
+ "together.sent": {
+  "by": "command-center",
+  "on": "2026-12-24",
+  "text": "744aa7bb731f90d9"
  },
  "together.who-comes": {
   "by": "owner",

@@ -17,7 +17,7 @@
 - id: relief-together
   what: How our lords at a siege of ours count each other and decide, for every order that strikes a siege camp.
   owner: campaign agents
-  entries: [together.who-comes, together.only-who-goes, together.same-battle, together.in-time, together.one-clock, together.defenders-asked-once, together.one-reckoning]
+  entries: [together.sent, together.odds-asked, together.one-battle, relieve.their-side, together.who-comes, together.only-who-goes, together.same-battle, together.in-time, together.one-clock, together.defenders-asked-once, together.one-reckoning]
   outputs: [src/BannerlordAgents/Tools/Runner.cs#relief-together]
   tests: [tests/SmokeTest/ReliefTogetherUnit.cs]
   references: [ontology/contracts/relief-together.md, docs/TOOLS.md (Breaking a siege)]

@@ -18,10 +18,11 @@ A test asks them through the running order's scope, as the smoke test's `ScopeFo
 
 ## How the entries' words show in the orders
 
-- **Sent against the same camp:** his running order's target, or the party his present move goes at, belongs to the camp.
+- **Sent against the same camp** (together.sent): his running order's target, or the party his present move goes at, belongs to the camp; or he holds a `follow` or `join` order to such a lord, or marches in his army.
 - **Waits to break that siege:** a `relieve` order at the place, or an order an agent wrote itself that attacks the place's besieger, still waiting for its odds.
-- **The odds his own order asks for:** `strike_at` in `relieve` (our side at least that many times theirs); `strike_below` in `defend` and `harass` (their side at most that share of ours). `engage` asks for none before it sets out, and breaks off at `give_up_odds`.
-- **How many hours after him:** `Library.HoursBehind`, of the same type as `Library.DangerHours`, with the name `hours_behind` and the value and limits of together.hours-behind. It is not offered as an option of any order. The older `join_hours` no longer decides which of our lords count at such a siege.
+- **The odds his own order asks for** (together.odds-asked): `strike_at` in `relieve` (our side at least that many times theirs); `strike_below` in `defend` and `harass` (their side at most that share of ours). `engage` asks for none before it sets out, and breaks off at `give_up_odds`. Whether another lord would set out is asked for the same hour: a guard who has passed on the camp and looks again only later doesn't count until he looks.
+- **How many hours after him:** `Library.HoursBehind`, of the same type as `Library.DangerHours`, with the name `hours_behind` and the value and limits of together.hours-behind. It is not offered as an option of any order. The enemy's two settings, relieve.enemy-hours and relieve.close-by, are `Library.EnemyHours` (`enemy_hours`) and `Library.CloseBy` (`close_by`), made and kept off the orders' options in the same way. An order's own `join_hours` plays no part at such a siege.
+- **Several lords arriving one after another** (A, B and C, each within the hours of the next, A and C not): each counts only those within the hours of himself, so their numbers may differ. What must hold is that nobody sets out counting one who stays.
 
 ## Outputs
 

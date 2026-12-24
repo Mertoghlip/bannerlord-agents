@@ -7,11 +7,18 @@
   version: 1.4.8
 - id: game.defenders-come-out
   kind: fact
-  says: The garrison and the lords inside join a relief's battle only when they and their own realm's forces near the camp are together more than 1.5 times the enemies near it. Allies don't count, and the militia never come out.
+  says: The garrison and the lords inside join a relief's battle when they and their own realm's forces at the camp are over 1.5 times all enemies there, besieging or not. Allied lords count inside the walls, not outside. The militia never comes out.
+  uses: [game.at-the-camp]
   known_from: read
-  where: SallyOutsCampaignBehavior.CheckSallyOut, Town.GetDefenderParties; docs/TOOLS.md, Breaking a siege
+  where: SallyOutsCampaignBehavior.CheckSallyOut, Town.GetDefenderParties, DefaultEncounterModel.GetEncounterJoiningRadius; docs/TOOLS.md, Breaking a siege
   version: 1.4.8
-  note: "Corrected Dec 23, 2026: it said friendly forces. The game asks again every hour while the relief's battle lasts."
+  note: "Corrected twice. Dec 23, 2026: it said friendly forces. Dec 24, 2026: it left out enemies who stand at the camp without besieging, and allied lords inside, who do count. The game asks again every hour while the relief's battle lasts."
+- id: game.at-the-camp
+  kind: fact
+  says: At a siege camp the game counts every party within 3 map units of the camp's leader that isn't inside a castle or town.
+  known_from: read
+  where: SallyOutsCampaignBehavior.CheckSallyOut, DefaultEncounterModel.GetEncounterJoiningRadius
+  version: 1.4.8
 - id: game.relief-joins-storm
   kind: fact
   says: A relief that arrives while a storm is being fought joins the defenders, and the storm becomes a battle outside the walls, so the garrison loses its walls too.
