@@ -247,11 +247,11 @@ namespace SmokeTest
                     int first = sent ? Order(other) : 0;
                     bool alone = !Strikes(first);
                     int id = Order(r);
+                    Hours(1);   // at his first look he counts only a lord who is already on his way (ReliefTogetherUnit)
                     Check(alone && Strikes(id) == strikes, "relieve.our-side: 607 against 1,013: a lord of ours with 611 " + what + " (" + Did(id) + ")");
                     if (!strikes) continue;
                     string told = Told();
                     Check(Has(told, 1218) && Has(told, 607), "relieve.told-numbers: our side is both lords' 1,218, his own 607 (" + told + ")");
-                    Hours(1);
                     Check(Strikes(first), "relieve.strikes: and the lord who waited alone strikes with him within the hour (" + Did(first) + ")");
                 }
 
@@ -261,6 +261,7 @@ namespace SmokeTest
                 _parties.Add(beside);
                 Order(beside);
                 int together = Order(far);
+                Hours(1);
                 string heard = Told();
                 Hours(2);
                 Check(Strikes(together), "relieve.our-side: 607 and 611 side by side half a day's ride from a camp of 1,013: they strike together (" + Did(together) + "; " + heard + ")");
@@ -270,6 +271,7 @@ namespace SmokeTest
                 _parties.Add(two);
                 Order(two);
                 int both = Order(one);
+                Hours(1);
                 string words = Told();
                 Check(Strikes(both) && Has(words, 1731), "relieve.our-side: 413 and 411 outside and 907 inside: together they bring the defenders out, 1,731 in all (" + Did(both) + "; " + words + ")");
 
