@@ -12,9 +12,12 @@
   This script, with the game closed:
     1. stops every war room, dashboard and archive keeper of both copies (this repository's agents.ps1 stops the series copy's too);
     2. with -Instructions, puts the kingdom's folder on that set from the copy's templates (its setup-agent.ps1 -Instructions doctrine|facts);
-    3. puts the series' set of mod files in and compares everything with the list: one difference, and it names it and does not start (code 3);
+    3. puts the series' set of mod files in (what I changed while playing goes into my own set first) and compares everything with the list, the
+       kingdom's instructions included: one difference, and it names it and does not start (code 3);
     4. runs the copy's overnight.ps1 with the rest: its arm.ps1 and autopilot.ps1 put the copy's module into the game and start the copy's war rooms;
-       the set's fingerprint goes into the run's folder (modset.json) at the start and once more at the end.
+       the comparison goes into the run's folder (modset.json) at the start, and once more, made anew, at the end;
+    5. puts my own set back, however it ends: after the run, a pause or a refusal (not if this window is killed: then arm.ps1 -Arm A does it).
+  -Instructions is needed for every start and every resume; a resume with other instructions than the run began with is refused.
   -DryRun stops, starts and changes nothing: it says which files would change and whether the set would be right.
   To play my own game afterwards, this repository's arm.ps1 puts its own module and my own set of mod files back (tooling.ps1 sees a different build installed) and agents.ps1
   start stops the series copy's programs first.
@@ -23,7 +26,7 @@
   powershell -ExecutionPolicy Bypass -File scripts\series.ps1 -Instructions doctrine -Arms C2 -Days 200 -Maps on -DangerPage off
 
 .EXAMPLE
-  powershell -ExecutionPolicy Bypass -File scripts\series.ps1 -Arms C2 -Days 200 -Maps on -DangerPage off -Resume -ResumeFrom 'TEST KEPT C2 <run> d160'
+  powershell -ExecutionPolicy Bypass -File scripts\series.ps1 -Arms C2 -Days 200 -Maps on -DangerPage off -Resume -ResumeFrom 'TEST KEPT C2 <run> d160' -Instructions doctrine
 #>
 param(
     [ValidateSet('', 'doctrine', 'facts')][string]$Instructions = '',
@@ -34,56 +37,86 @@ param(
     [ValidateSet('on', 'off', 'keep')][string]$Maps = 'on',
     [ValidateSet('on', 'off', 'keep')][string]$DangerPage = 'off',
     [string]$Kingdom = 'C:\Users\karab\Projects\kingdom-war-council',
-    [switch]$DryRun
+    [switch]$DryRun,
+    # for the tests only (tests\modset): another copy of the series' tools, and other folders for modset.py
+    [string]$Copy = 'C:\BannerlordArchive\agents-tooling\series-0.31.4',
+    [string]$Roots = ''
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
-$copy = 'C:\BannerlordArchive\agents-tooling\series-0.31.4'
 
 foreach ($f in 'scripts\overnight.ps1', 'scripts\setup-agent.ps1', 'build\Modules\BannerlordAgents\bin\Win64_Shipping_Client\BannerlordAgents.dll', 'src\BannerlordAgents.WarRoom\bin\Release\net8.0-windows\WarRoom.exe') {
-    if (-not (Test-Path (Join-Path $copy $f))) { Write-Host "The series copy is incomplete: $f is missing in $copy." -ForegroundColor Red; exit 1 }
+    if (-not (Test-Path (Join-Path $Copy $f))) { Write-Host "The series copy is incomplete: $f is missing in $Copy." -ForegroundColor Red; exit 1 }
 }
-$head = (& git -C $copy rev-parse --short HEAD 2>$null)
-$version = if ((Get-Content -Raw (Join-Path $copy 'build\Modules\BannerlordAgents\SubModule.xml')) -match '<Version value="([^"]+)"') { $Matches[1] } else { '?' }
-Write-Host "The series copy: $copy at $head, module $version." -ForegroundColor Cyan
+$head = (& git -C $Copy rev-parse --short HEAD 2>$null)
+$version = if ((Get-Content -Raw (Join-Path $Copy 'build\Modules\BannerlordAgents\SubModule.xml')) -match '<Version value="([^"]+)"') { $Matches[1] } else { '?' }
+Write-Host "The series copy: $Copy at $head, module $version." -ForegroundColor Cyan
 $python = (Get-Command python -ErrorAction SilentlyContinue | Select-Object -First 1).Source
 if (-not $python) { Write-Host 'Python was not found: the mod files cannot be compared, not starting.' -ForegroundColor Red; exit 1 }
-$modset = Join-Path $PSScriptRoot 'modset.py'
+$modset = @('-I', (Join-Path $PSScriptRoot 'modset.py')); $closed = @()
+if ($Roots) { $modset += @('--roots', $Roots); $closed = @('--assume-closed') }
+if (-not $Instructions) { Write-Host 'Say which instructions the run has: -Instructions doctrine or -Instructions facts (a resume too).' -ForegroundColor Red; exit 1 }
+if (@($Arms | Where-Object { $_ -ne 'C2' }).Count) { Write-Host 'The series is arm C2: only the kingdom''s agent calls the kept Claude Code.' -ForegroundColor Red; exit 1 }
+$resumed = @(); if ($Resume) { $resumed = @('--resume') }
 if ($DryRun) {
-    & $python -I $modset use series --dry-run | Out-Host
-    & $python -I $modset check series --planned | Out-Host
+    & $python @modset use series --dry-run | Out-Host
     $planned = $LASTEXITCODE
+    & $python @modset check series --planned --instructions $Instructions @resumed | Out-Host
+    if ($LASTEXITCODE) { $planned = $LASTEXITCODE }
     Write-Host 'Dry run: nothing stopped, changed or started.'
     exit $(if ($planned) { 3 } else { 0 })
 }
 $open = Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match '^(Bannerlord(\.Native)?|Bannerlord\.BLSE\.\w+|TaleWorlds\.MountAndBlade\.Launcher\w*)$' }
 if ($open) { Write-Host 'The game is open: close it first.' -ForegroundColor Red; exit 2 }
 
-# 1. every agent program of both copies stopped
-& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'scripts\agents.ps1') stop | Out-Host
+# everything between the two switches; its answer is the exit code, all else goes straight to the screen
+function Invoke-Series {
+    # a resume is looked at before anything is touched: other instructions than the run began with never reach the kingdom's folder
+    if ($Resume) {
+        & $python @modset check series --planned --instructions $Instructions --resume | Out-Host
+        if ($LASTEXITCODE -ne 0) { Write-Host 'The run cannot go on like this (see above): nothing touched.' -ForegroundColor Red; return 3 }
+    }
 
-# 2. the kingdom's instructions from the copy's own templates
-if ($Instructions) {
-    & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $copy 'scripts\setup-agent.ps1') -Workspace $Kingdom -Instructions $Instructions | Out-Host
-    if ($LASTEXITCODE -ne 0) { Write-Host "setup-agent.ps1 failed (code $LASTEXITCODE): not starting." -ForegroundColor Red; exit 1 }
+    # 1. every agent program of both copies stopped
+    & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'scripts\agents.ps1') stop | Out-Host
+
+    # 2. the kingdom's instructions from the copy's own templates
+    & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Copy 'scripts\setup-agent.ps1') -Workspace $Kingdom -Instructions $Instructions | Out-Host
+    if ($LASTEXITCODE -ne 0) { Write-Host "setup-agent.ps1 failed (code $LASTEXITCODE): not starting." -ForegroundColor Red; return 1 }
+
+    # 3. the series' own mod files, and everything a run reads compared with the list
+    $script:switched = $true
+    & $python @modset use series @closed | Out-Host
+    if ($LASTEXITCODE -ne 0) { Write-Host "The series' mod files could not be put in (code $LASTEXITCODE): not starting." -ForegroundColor Red; return 3 }
+    $since = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() / 1000
+    & $python @modset check series --instructions $Instructions @resumed | Out-Host
+    if ($LASTEXITCODE -ne 0) { Write-Host 'What the run would load is not what the series was played with (see above): not starting.' -ForegroundColor Red; return 3 }
+
+    # 4. the run, by the copy's own scripts; a program of its own notes the comparison once the run has a folder
+    $when = if ($Resume) { 'resume' } else { 'start' }
+    $noteArgs = @($modset | ForEach-Object { '"' + $_ + '"' }) + @('note', $when, '--since', [int64][math]::Floor($since), '--checked-since', $since.ToString([Globalization.CultureInfo]::InvariantCulture), '--wait', 3600)
+    Start-Process $python -WindowStyle Hidden -ArgumentList ($noteArgs -join ' ') | Out-Null
+    $runArgs = @('-Arms') + $Arms + @('-Days', $Days, '-Maps', $Maps, '-DangerPage', $DangerPage)
+    if ($Resume) { $runArgs += '-Resume' }
+    if ($ResumeFrom) { $runArgs += @('-ResumeFrom', $ResumeFrom) }
+    & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Copy 'scripts\overnight.ps1') @runArgs | Out-Host
+    $ended = $LASTEXITCODE
+    # what changed under the run, if anything did: written down, no reason to stop now. Only a comparison made after the run counts
+    $since = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() / 1000
+    & $python @modset check series --instructions $Instructions | Out-Host
+    & $python @modset note end --checked-since $since.ToString([Globalization.CultureInfo]::InvariantCulture) | Out-Host
+    return $ended
 }
 
-# 3. the series' own mod files, and everything a run reads compared with the list
-& $python -I $modset use series | Out-Host
-if ($LASTEXITCODE -ne 0) { Write-Host "The series' mod files could not be put in (code $LASTEXITCODE): not starting." -ForegroundColor Red; exit 3 }
-& $python -I $modset check series | Out-Host
-if ($LASTEXITCODE -ne 0) { Write-Host 'What the run would load is not what the series was played with (see above): not starting.' -ForegroundColor Red; exit 3 }
-
-# 4. the run, by the copy's own scripts; a program of its own notes the fingerprint once the run has a folder
-$since = [DateTimeOffset]::Now.ToUnixTimeSeconds()
-$when = if ($Resume) { 'resume' } else { 'start' }
-Start-Process $python -WindowStyle Hidden -ArgumentList "-I `"$modset`" note $when --since $since --wait 3600" | Out-Null
-$runArgs = @('-Arms') + $Arms + @('-Days', $Days, '-Maps', $Maps, '-DangerPage', $DangerPage)
-if ($Resume) { $runArgs += '-Resume' }
-if ($ResumeFrom) { $runArgs += @('-ResumeFrom', $ResumeFrom) }
-& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $copy 'scripts\overnight.ps1') @runArgs
-$code = $LASTEXITCODE
-# what changed under the run, if anything did: written down, no reason to stop now
-& $python -I $modset check series | Out-Host
-& $python -I $modset note end | Out-Host
+$script:switched = $false
+$code = 1
+try { $code = Invoke-Series }
+catch { Write-Host "STOPPED: $($_.Exception.Message)" -ForegroundColor Red }
+finally {
+    # 5. my own set back, so the game started by hand is mine again
+    if ($script:switched) {
+        & $python @modset use own @closed | Out-Host
+        if ($LASTEXITCODE -ne 0) { Write-Host "My own mod files are NOT back (code $LASTEXITCODE): close the game and run  python -I scripts\modset.py use own  before I play." -ForegroundColor Red; if ($code -eq 0) { $code = 5 } }
+    }
+}
 exit $code

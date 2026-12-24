@@ -48,6 +48,8 @@ param(
     [ValidateSet('on', 'off', 'arm')][string]$FallenJoin = 'arm',
     # Dec 25: the set of the other mods' files (scripts\modset.py); arm: my own in A and B, kept as it is in the C arms
     [ValidateSet('own', 'series', 'keep', 'arm')][string]$ModSet = 'arm',
+    # for the tests only (tests\modset): other folders for modset.py
+    [string]$Roots = '',
     [string]$Orcs = 'C:\Users\karab\Projects\orc-war-council',
     [string]$DolGuldur = 'C:\Users\karab\Projects\dolguldur-war-council',
     [string]$RhunFolder = 'C:\Users\karab\Projects\rhun-war-council',
@@ -91,8 +93,11 @@ $mods = if ($ModSet -ne 'arm') { $ModSet } elseif ($Arm -in 'A', 'B') { 'own' } 
 if ($mods -ne 'keep') {
     $python = (Get-Command python -ErrorAction SilentlyContinue | Select-Object -First 1).Source
     if (-not $python) { Write-Host "Arm $Arm not set: Python was not found, and the $mods set of mod files needs it." -ForegroundColor Red; exit 1 }
+    $tool = @('-I', (Join-Path $PSScriptRoot 'modset.py')); $closed = @()   # not $modset: PowerShell takes it for -ModSet
+    if ($Roots) { $tool += @('--roots', $Roots); $closed = @('--assume-closed') }
     foreach ($job in 'use', 'check') {
-        & $python -I (Join-Path $PSScriptRoot 'modset.py') $job $mods | ForEach-Object { "  mods: $_" }
+        $jobArgs = @($job, $mods); if ($job -eq 'use') { $jobArgs += $closed }
+        & $python @tool @jobArgs | ForEach-Object { "  mods: $_" }
         if ($LASTEXITCODE -ne 0) { Write-Host "Arm $Arm not set: the $mods set of mod files is not in (see above)." -ForegroundColor Red; exit $LASTEXITCODE }
     }
 }
