@@ -79,9 +79,30 @@ The option `help_back_at` on every order, offered and kept like `caution`, with 
 - **"The enemy a lord goes at"** (orders.target-danger) is the one he goes at, those who ride with that one, and everybody who counts on their side in that fight. They work only through his order's own bar. Every other enemy is still a danger he may shelter from.
 - **Our side by a lord in danger:** the fight he would have where he stands, with every lord the rule for help would send to it in time.
 - **Coming out:** the hours, the look half as far ahead again and the share of the bar hold for any lord, the bar being his `caution`, and for one who keeps away in the open too. How far ahead he looks stays as today.
+- **"Wouldn't hold"** for a lord who leaves or gives up a place is asked against the enemy who marches on it (guard.marched-on), with those who march in his army. An army that stands near or marches elsewhere doesn't count, however strong. `would_hold_within` counts everyone near, so this needs a question of its own.
+- **A place whose defenders we can't see** (an ally's, out of sight) is never called weak, so nobody leaves it for that. Nor does it count as one that would hold when a lord looks for a shelter.
 - **Leaving a weak place** ends the order as `fail`. It holds for a lord inside under any order that isn't `defend` or `garrison`, also one left standing there by an order that has ended, but not for one who only shelters there or is still on his way. "In time" is the hour in which the enemy counts as marching on the place (guard.marched-on).
 
 **Endings and food**
 - **On guard:** villages count as holdings. "Would hold" is asked with him inside, and a village an enemy marches on never holds. The one message names why the order ended and the holding. When none will do, the message says so, he holds, and nothing goes to `ThenSink`.
 - **Food:** "a little longer" is a day and a half, as today. A lord inside a town isn't sent, since the game feeds him there, nor is one in shelter.
 - "Every few hours" for volunteers and "at most half his gold" happen on the game's side; a reader checks them.
+
+## Settled with the builder (Dec 25)
+
+**Counting in the open**
+- **An attack of ours that hasn't begun** (`fight_odds`, `fight_side`): our side is he, those with him, our lords going at the same enemy, and those the rule for help would send there once it begins, up to its two numbers, if they would be there in time, that is within his march and the battle's hours, less the time to spare.
+- **One place at a time:** a helper counts first in a battle already being fought, then in the attack under way that he would reach first, then for the lord in danger he would reach first. An order that only weighs an attack takes nobody away from these.
+- **A lord in danger** counts alone, with his riders and those in the same shelter, when he and all who could be sent aren't stronger than the danger, since then nobody would be sent. "In danger" for the line above is a lord whose danger reaches his own bar (`caution`, or `shelter_at` for a guard) when he counts only himself and his riders.
+
+**Who helps**
+- When a sheltering lord's own hidden enemies would tip a fight, he alone stays, and the others are weighed again without him.
+- An agent's own order counts as busy unless its name has "recruit" in it. A lord left standing by an order that has ended counts as holding, so he has nothing pressing.
+- A siege given up for a fight ends our lords' orders at that camp; an ally's lords there stay as they are. The agent gets one message for the siege, not one for each lord.
+
+**Danger**
+- "The enemy a lord goes at" is also the one his order waits to strike.
+
+**Endings**
+- Whatever ends on the game's side goes the same way: supply, recruit, a join that can't be carried out, a next order the game refuses, an order that can't be carried over a save, and an own order stopped for being too slow.
+- **A lord whose army breaks up,** whether a join or the agent's gather brought him into it, goes on guard then. This needs code on the game's side, so it comes last and in a commit of its own; a reader checks it.

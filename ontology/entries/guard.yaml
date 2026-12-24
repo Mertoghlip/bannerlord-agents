@@ -19,8 +19,9 @@
   uses: [guard.reach]
 - id: guard.marched-on
   kind: term
-  says: An enemy marches on the holding when the strongest army or the strongest enemy lord within twice a guard's reach of it has headed for it two hours running. It counts until six hours after he stopped.
+  says: An enemy marches on the holding when he is within twice a guard's reach of it and has headed for it two hours running. Of several who do, the strongest counts, army or lord. It counts until six hours after he stopped.
   uses: [guard.reach]
+  note: Until Dec 25, 2026 only the strongest army and the strongest lord near were looked at, so a strong one busy elsewhere hid a weaker one who really came. Found by a builder.
 - id: guard.danger
   kind: term
   says: The danger to a lord is the worse of two fights, never their sum. One is with the enemy lords and armies who could reach him before he is behind walls and those who could join them, the other with the strongest such band and those who could join it.
