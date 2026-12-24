@@ -2,7 +2,7 @@
   "tool": "shadow",
   "kind": "tool",
   "about": "Trails an enemy lord or army at a distance to keep it in sight, without attacking it: he keeps about keep map units from it and steps back when it comes closer. An enemy lord looks about 9 map units around itself; a lord sees about 12 by day and 6 by night. The enemy he trails counts as a danger to him only when it comes at him. Out of sight, he goes to where it was last seen and trails on once it is seen again; the order ends when nobody has seen it for lose_hours, or when it is gone. Then his next order (then) starts.",
-  "calls_back": "he first has the enemy in sight, and then every report_hours, each time with where it is and what it is doing; it turns to another place or stops heading for one; he loses sight of it or finds it again; it is gone (beaten, captured, dead or broken up), or nobody has seen it for lose_hours",
+  "calls_back": "he first has the enemy in sight, and then every report_hours, each time with where it is and what it is doing; it turns to another place or stops heading for one; he loses sight of it or finds it again; it is gone (beaten, captured, dead, broken up or no longer at war with you), or nobody has seen it for lose_hours",
   "target": "enemy_lord",
   "settings": {
     "keep": [10, 4, 20, "how far he stays from the enemy, in map units"],
@@ -14,7 +14,7 @@
   "states": {
     "trail": { "about": "shadowing {target} from about {keep}", "do": "shadow target",
       "when": [
-        { "if": "gone(target)", "go": "over", "poke": "{target} is gone (beaten, captured, dead or broken up), so {me} stopped shadowing it." },
+        { "if": "gone(target)", "go": "over", "poke": "{target} is gone (beaten, captured, dead, broken up or no longer at war with you), so {me} stopped shadowing it." },
         { "if": "started and not in_view(target)", "go": "search", "poke": "{me} lost sight of {target}, last seen {doing_of(target)}, {where_of(target)}; he goes to where it was last seen." },
         { "if": "not in_view(target)", "go": "search" },
         { "if": "not started", "go": "trail", "set": { "started": "true", "course": "toward_of(target)", "reported_at": "now" },
@@ -25,11 +25,11 @@
           "poke": "{me}, shadowing {target} ({men_of(target)} men, strength {strength_of(target)}): {doing_of(target)}; {where_of(target)}." } ] },
     "search": { "about": "looking for {target} where it was last seen", "do": "toward target",
       "when": [
-        { "if": "gone(target)", "go": "over", "poke": "{target} is gone (beaten, captured, dead or broken up), so {me} stopped shadowing it." },
+        { "if": "gone(target)", "go": "over", "poke": "{target} is gone (beaten, captured, dead, broken up or no longer at war with you), so {me} stopped shadowing it." },
         { "if": "started and in_view(target)", "go": "trail", "set": { "course": "toward_of(target)", "reported_at": "now" },
           "poke": "{me} has {target} in sight again: {doing_of(target)}; {where_of(target)}." },
         { "if": "in_view(target)", "go": "trail" },
-        { "if": "min(seen_ago(target), hours_running) >= lose_hours", "go": "over", "poke": "{me} lost track of {target} and stopped shadowing it: nobody of your realm has seen it for {round(seen_ago(target))} hours; last seen {doing_of(target)}, {where_of(target)}." } ] },
+        { "if": "min(seen_ago(target), hours_running) >= lose_hours", "go": "over", "poke": "{me} lost track of {target} and stopped shadowing it: nobody of your realm has seen it for {round(pick(seen_ago(target) < 9999, seen_ago(target), hours_running))} hours; last seen {doing_of(target)}, {where_of(target)}." } ] },
     "over": { "about": "done", "end": "free" }
   }
 }

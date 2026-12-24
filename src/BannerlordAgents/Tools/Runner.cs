@@ -4056,7 +4056,7 @@ namespace BannerlordAgents.Tools
                     case "men_of": { int? n = _w.KnownMen(Id(a[0])); return n.HasValue ? (object)(double)n.Value : null; }
                     case "in_view": return _w.InView(Id(a[0]));
                     case "seen_ago": return _w.SeenAgo(Id(a[0]));
-                    case "gone": return _w.Gone(Id(a[0]));
+                    case "gone": return _w.Gone(Id(a[0])) || NoEnemyNow(Id(a[0]));
                     case "nearest_fort": return _w.NearestFort(_t.Order.Party)?.Id;
                     case "nearest_supply": return _w.NearestSupply(_t.Order.Party)?.Id;
                     case "ruler_target": return _w.RulerTarget();
@@ -4422,6 +4422,20 @@ namespace BannerlordAgents.Tools
                 if (x is string sx && y is string sy) return string.Equals(sx, sy, StringComparison.OrdinalIgnoreCase);
                 double a = Expr.Number(x), b = Expr.Number(y);
                 return !double.IsNaN(a) && !double.IsNaN(b) ? Math.Abs(a - b) < 1e-9 : Equals(x, y);
+            }
+
+            /// <summary>
+            /// Is it an enemy no longer, his realm being no longer at war with ours (Dec 24, the entry orders.gone; a hunter whose enemy made peace stood still for good)? The enemy the
+            /// order was given for, whoever he is with now, or one of another realm its rules picked. Never a lord of ours or an ally's, nor bandits, who are at war with everyone. A watch may
+            /// name a lord of a realm we never fought, and no rule tells which he is, so for a watch only who has left the map is gone, as before. Not asked in the hour an order is given:
+            /// the order door has just seen the war in the game itself, and the realm's picture may be older than it.
+            /// </summary>
+            private bool NoEnemyNow(string id)
+            {
+                PartyRow r = _w.Party(id);
+                if (r == null || r.Kind == "bandit" || r.Kind == "hideout" || _w.HostileFaction(r.Faction) || _w.FirstLook || ReferenceEquals(_t.Def, WatchDef)) return false;
+                if (id == _t.Order.Target) return _t.Def.Target == "enemy_lord";
+                return !_w.Own(r) && !_w.Ally(r.Faction) && !_t.Order.Lords.Contains(id);
             }
 
             /// <summary>A distance to sort by, the unknown last.</summary>

@@ -1,71 +1,53 @@
 using System;
 using System.Collections.Generic;
-using System.Reflection;
-using System.Runtime.Serialization;
+using System.IO;
+using System.Linq;
 using BannerlordAgents;
 using BannerlordAgents.Tools;
-using TaleWorlds.CampaignSystem.Party;
-using TaleWorlds.CampaignSystem.Roster;
+using Newtonsoft.Json.Linq;
 
 namespace SmokeTest
 {
     internal static partial class Program
     {
         /// <summary>
-        /// Dec 24 (the entries recruit.ends and recruit.max-days): the recruit order's longest time, which ends on the game's side (RecruitTour.Step). The rule on plain numbers,
-        /// and the tour's own step on a bare party of the game's, in a domain that finds the installed game's DLLs, as SiegeDoorTests does.
+        /// Dec 24 (the entries recruit.ends and recruit.max-days): the recruit order's longest time stands in its own file and is counted from the hour the order was given, a load
+        /// in between included. Its other ends are the tour's own, on the game's side (RecruitTour).
         /// </summary>
         private static void RecruitDaysTests()
         {
-            Check(!OrderRules.RecruitDaysUp(1000, 1239, 10) && OrderRules.RecruitDaysUp(1000, 1240, 10) && !OrderRules.RecruitDaysUp(1000, 9000, 0),
-                  "recruit.max-days: a recruit order of 10 days is up after 240 hours, not after 239, and a tour with no longest time never is");
-            AppDomain own = AppDomain.CreateDomain("a recruit order's longest time", null, AppDomain.CurrentDomain.SetupInformation);
-            try
+            Action<int, Move> keptMove = Runner.MoveSink;
+            Action<int, string> keptRelease = Runner.ReleaseSink;
+            var moves = new List<KeyValuePair<int, Move>>();
+            var released = new List<KeyValuePair<int, string>>();
+            Runner.MoveSink = (id, m) => moves.Add(new KeyValuePair<int, Move>(id, m));
+            Runner.ReleaseSink = (id, why) => released.Add(new KeyValuePair<int, string>(id, why));
+            Brain.Reset("smoketest-days", double.NaN, new List<AgentConfig> { AgentConfig.FromSettings("orcs", Path.Combine(Path.GetTempPath(), "BannerlordAgents-smoketest", "days_orcs"), "live", "all") }, null);
+            Runner.Reset();
+            var lord = new PartyRow
             {
-                var bench = (RecruitDaysBench)own.CreateInstanceAndUnwrap(typeof(RecruitDaysBench).Assembly.FullName, typeof(RecruitDaysBench).FullName);
-                string line = bench.Run();
-                Check(line[0] == '+', line.Substring(1));
-            }
-            finally { AppDomain.Unload(own); }
-        }
-    }
-
-    internal sealed class RecruitDaysBench : MarshalByRefObject
-    {
-        public string Run()
-        {
-            InstalledGame.Find();
-            try { return Step(); }
-            catch (Exception e) { return "-recruit.max-days: the tour's step could not be tried on the game's own types: " + e.ToString().Replace("\r\n", " | "); }
-        }
-
-        private static void Put(object o, string name, object value)
-        {
-            const BindingFlags all = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
-            for (Type t = o.GetType(); t != null; t = t.BaseType)
-            {
-                FieldInfo f = t.GetField(name, all) ?? t.GetField("<" + name + ">k__BackingField", all);
-                if (f == null) continue;
-                f.SetValue(o, value);
-                return;
-            }
-            throw new MissingFieldException(o.GetType().Name, name);
-        }
-
-        private static string Step()
-        {
-            var p = (MobileParty)FormatterServices.GetUninitializedObject(typeof(MobileParty));
-            var party = (PartyBase)FormatterServices.GetUninitializedObject(typeof(PartyBase));
-            var men = (TroopRoster)FormatterServices.GetUninitializedObject(typeof(TroopRoster));
-            Put(men, "_totalRegulars", 63);
-            Put(party, "MemberRoster", men);
-            Put(party, "_cachedPartyMemberSizeLimit", 100);
-            Put(party, "_partyMemberSizeLastCheckVersion", men.VersionNo);
-            Put(p, "Party", party);
-            var o = new Orders.HandOrder { Id = 1, ToolId = 5100, Tool = "recruit", Verb = "tour", Party = p, Since = 1000 };
-            foreach (SettingDef s in Library.Get("recruit").Settings.Values) o.Settings[s.Name] = s.Default;   // as the order door fills them in
-            string why = RecruitTour.Step(o, 1240, out string key, out bool moved);
-            return (key == "days up" && !moved && why.Contains("10 days") && why.Contains("63%") ? "+" : "-") + "recruit.max-days: after 10 days the tour ends and says so, with the ranks he reached (" + key + ": " + why + ")";
+                Id = "p_days", Leader = "lord_days", Name = "Ufthak", Faction = "orcs", Kind = "lord", Men = 63, SizeLimit = 100, Strength = 90, Speed = 4, FoodDays = 30, X = 112, Y = 100, Doing = "Hold",
+                Spottable = true, Gold = 5000
+            };
+            void Hour(double h) { Diag.Hours = h; Brain.OnHour(ToolWorld(h, lord)); }
+            string Told() { Files.FlushAll(); return ReadIf(Path.Combine(Brain.Dir, "notices.jsonl")); }
+            double h0 = 185000;
+            Hour(h0);
+            Runner.Start(5100, new ToolOrder { Tool = "recruit", Lord = lord.Leader, LordName = lord.Name, Party = lord.Id, At = "castle_two", Realm = "orcs" });
+            for (int i = 1; i <= 100; i++) Hour(h0 + i);
+            JObject saved = Runner.Export(5100);
+            Runner.Ended(5100, "the game was loaded");
+            string why = saved == null ? "no record" : Runner.Resume(JObject.Parse(saved.ToString()), null);
+            for (int i = 101; i <= 239; i++) Hour(h0 + i);
+            bool going = released.Count == 0 && !Told().Contains("Ufthak has recruited") && moves.All(m => m.Value.Verb == "tour" && m.Value.Place == "castle_two");
+            Hour(h0 + 240);
+            string told = Told();
+            Check(why == null && going && released.Count == 1 && released[0].Key == 5100 && released[0].Value.Contains("is done") && told.Contains("Ufthak has recruited for 10 days") && told.Contains("ranks at 63%"),
+                  "recruit.max-days: a recruit order goes on for 10 days from the hour it was given, a load in between included, then ends as done and says so, with the ranks he reached ("
+                  + (why ?? "carried") + ", " + going + ", " + string.Join("; ", released.Select(r => r.Value)) + ")");
+            Runner.Reset();
+            Runner.MoveSink = keptMove;
+            Runner.ReleaseSink = keptRelease;
         }
     }
 }

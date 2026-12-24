@@ -309,7 +309,7 @@ namespace SmokeTest
             Runner.Start(9901, Reserve(far, lugdush));
             Hour(h0 + 11, Fight(h0 + 11, lugdush, foe), lugdush, far, foe);
             ToolInstance t1 = Runner.All().FirstOrDefault(t => t.Id == 9901);
-            bool keeps = StateOf(9901) == "station" && t1 != null && Expr.Number(t1.Memory["told"]) == 1 && !moves.Any(m => m.Key == 9901 && m.Value.Verb == "engage");
+            bool keeps = StateOf(9901) == "station" && t1 != null && t1.Memory.TryGetValue("told", out object once) && Expr.Number(once) == 1 && !moves.Any(m => m.Key == 9901 && m.Value.Verb == "engage");
             // the lord he backs gone: it ends
             lugdush.InBattle = foe.InBattle = false;
             Hour(h0 + 12, null, far, foe);

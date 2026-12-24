@@ -27,9 +27,9 @@ namespace BannerlordAgents
     ///   the clan's party recipe, what grows into them and what they grow into), and once he is full one man from outside
     ///   them goes for each one taken (lowest tier, wounded first);
     /// - each place at most once a day (Dec 24, the entry recruit.where; until then a lord still standing in a place swept it again every half hour);
-    /// - the order ends when his ranks are full and all of his clan's lines, after max_days (Dec 24), or when nothing within reach is left to recruit,
+    /// - the tour ends when his ranks are full and all of his clan's lines, or when nothing within reach is left to recruit,
     ///   and the agent hears why: no volunteers, or volunteers he cannot pay for (his gold, his clan's, his wage cap; since
-    ///   0.9.3). A new order replaces it, as any order.
+    ///   0.9.3). A new order replaces it, as any order. The order's longest time (max_days, Dec 24) is its own rule, in recruit.json.
     /// The single-stop "recruit at" move that defend and patrol use to refill stays one stop, but buys the same way there.
     /// Purchases go through the game's own (RecruitmentCampaignBehavior.GetRecruitVolunteerFromIndividual), so other mods see
     /// them as usual; when TFAOMFixes is loaded, what the lord is shown and gets is his own people's troop (its Offers), and
@@ -167,12 +167,6 @@ namespace BannerlordAgents
             {
                 key = "ranks full";
                 return "the ranks are full (" + men + " men), all of the clan's own troop lines";
-            }
-            double longest = o.Setting("max_days", 0);   // the recruit order's own; a tour in another tool, or one carried on from an older save, has none
-            if (OrderRules.RecruitDaysUp(o.Since, now, longest))
-            {
-                key = "days up";
-                return "he has recruited for " + Tools.ToolDef.Num(longest) + " days, the longest his order allows, ranks at " + (100 * men / limit) + "%";
             }
             Settlement target = o.Place;
             Array.Clear(Unpaid, 0, Unpaid.Length);

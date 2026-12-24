@@ -5,10 +5,13 @@
   "calls_back": "it ends, with why and the ranks it reached",
   "at": "friendly_holding",
   "settings": {
-    "max_days": [10, 1, 30, "the longest he recruits, in days"]
+    "max_days": [10, 1, 30, "the longest he recruits, in days from the hour the order is given"]
   },
   "start": "tour",
   "states": {
-    "tour": { "about": "recruiting place by place, from {at} onward", "do": "tour at" }
+    "tour": { "about": "recruiting place by place, from {at} onward", "do": "tour at",
+      "when": [
+        { "if": "min(hours_running, hours_in_state) >= max_days * 24", "go": "done", "poke": "{me} has recruited for {max_days} days, the longest his order allows, so it ends: {men} men, ranks at {round(ranks * 100)}%." } ] },
+    "done": { "about": "done", "end": "free" }
   }
 }
