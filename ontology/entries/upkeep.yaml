@@ -21,8 +21,10 @@
   kind: setting
   says: The longest he recruits.
   value: 10
+  min: 1
+  max: 30
   unit: days
-  note: "Dec 24, 2026: a guess of the command center."
+  note: The order's option max_days. A guess of the command center, Dec 24, 2026.
 - id: recruit.ends
   kind: rule
   says: The order ends when his ranks are full of his clan's own lines, when nothing within reach is left, when he can't pay, or after a set number of days. He is free and the agent is told which.

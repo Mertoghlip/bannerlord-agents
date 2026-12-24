@@ -41,3 +41,4 @@
   kind: rule
   says: When nothing is left to raid, the order ends and he goes on guard.
   uses: [orders.goes-on-guard]
+  note: If he carries a next order, that starts instead (orders.over). Dec 24, 2026.

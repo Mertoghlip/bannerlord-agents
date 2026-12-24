@@ -206,10 +206,13 @@
 - id: harass.after-siege
   kind: rule
   says: If the siege ends without the place's fall, he goes back to harassing it.
+  note: Also when the camp was given up to help elsewhere. Dec 24, 2026.
 - id: harass.tells
   kind: rule
   says: The agent is told only when his ranks run low, when he joins our siege camp, when he sits idle for days, and when the harassing ends.
+  note: Beside what the agent is told under any order, such as low food in a siege camp. Dec 24, 2026.
 - id: harass.ends
   kind: rule
   says: The order ends when the place is ours or no longer an enemy's. If it is ours, he goes on guard there, and otherwise at his post, or at our nearest holding if the order names none.
   uses: [orders.goes-on-guard, harass.post]
+  note: If he carries a next order, that starts instead (orders.over). Dec 24, 2026.

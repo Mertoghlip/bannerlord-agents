@@ -17,6 +17,7 @@ The endings an order's file can name stay as they are, since agents write them t
 | `fail`, `stop` | failed, or broken off | he goes on guard, and a next order doesn't start |
 | `hold` | leaves its lord standing | his next order starts; without one he stands |
 
+- **A place that is lost** (orders.place-lost) ends the order as `fail`, also in goto, rest and sell, which say `free` today. supply has its own rules for that.
 - **An order aimed at one lord:** an enemy who is gone ends it as `free`, a lord of ours who is gone as `fail`.
 - **He goes on guard** is `Runner.ThenSink(id, {"do": "defend", "at": <the holding's id>})` with nothing else set. From then on he is under that guard order like any other. If none of our holdings will do, he holds where he is and the agent is told that.
 - **An end can name the holding:** `"guard_at"`, an expression, beside `"end"`. It is taken when it is a holding of ours that orders.goes-on-guard allows; otherwise the nearest is. `ToolDef` checks it like any other expression.
@@ -27,7 +28,8 @@ The endings an order's file can name stay as they are, since agents write them t
 
 ## Each hour
 
-- Looked at in the order of orders.which-first. A test sees what a lord does by the move he is given: `engage` a party on the enemy's side of a fight (he helps), `enter` a place or `toward` a spot (he shelters or keeps away), `buy` (food); and by the messages.
+- What holds under any order is looked at before the order's own rules, a guard's too, and in the order of orders.which-first. A test sees what a lord does by the move he is given: `engage` a party on the enemy's side of a fight (he helps), `enter` a place or `toward` a spot (he shelters or keeps away), `buy` (food); and by the messages.
+- **"Set out together with others"** (orders.attack-together): his present move goes at that enemy, and at least one other lord of ours who isn't riding with him counts him there.
 - **"Half of the camp or more"** (orders.help-from-camp) goes by strength.
 - **Inside a place where he took shelter, and it is besieged:** "his bar" for going at the camp (guard.comes-out) is guard.strike-below for a lord whose order has none.
 - **An enemy marches on a place** (guard.marched-on) for a lord whose order has no reach of its own: with guard.reach as it stands in the settings.
@@ -45,10 +47,41 @@ The options every order takes stay too: `caution` (orders.caution), `join_hours`
 ## What comes with it
 
 - The relieve order is built again for relieve.afterwards. Its file changes only where the order ends.
-- The nine simple orders keep their files. A lord whom goto or leave left standing rides to help like any other and goes back afterwards.
+- The nine simple orders keep their files but for that ending. A lord whom goto or leave left standing rides to help like any other and goes back afterwards.
 - Every text that tells an agent what a lord does when his order ends, who rides to help, who is left out and what comes first: `Library.Text`, the instructions in `agent/` and `agent/facts-only/`, the messages, and docs/TOOLS.md. Facts only, no advice.
 - Checks that hold the older rules are listed in the report, each with the entry that changed it, and not touched.
 
 ## Outputs
 
 Stretches of `src/BannerlordAgents/Tools/Runner.cs` between `// ontology:begin any-order` and `// ontology:end any-order`. What must change outside them is part of the build and is listed in the report.
+
+## Turning back from a fight he rides to help in
+
+The option `help_back_at` on every order, offered and kept like `caution`, with the value and limits of orders.help-back. It is the odds of the fight he rides to (orders.odds); above it he turns back and his order goes on, and at 0 he never does. The option of the rider's own order counts, for an army its leader's, and the agent is told when he turns back.
+
+- Whatever its value, he sets out only when our side is the stronger, and not when his own bar would turn him back at once.
+- Above 1 he rides on until that bar. At 0 only the end of the fight, or being too late for it, stops him.
+- After turning back he may be sent again once the odds are better.
+
+## Settled between builder and tester (Dec 24)
+
+**Who helps**
+- **One bar for everybody.** A fight is helped only if those in it and all who could be sent are together stronger than every enemy who could reach it in time; for a lord who comes out of a shelter, the enemies he hides from are added. Then lords with nothing pressing go, nearest first, until orders.help-enough, and busy ones, nearest first, only while our side is under orders.help-busy.
+- **Nobody is too weak, too tired or too busy.** A lord under half his ranks, a resting one, one in garrison, in reserve, on his way to buy food, or alone on his way to strike may all be sent; orders.attack-together is the only exception for a strike. Those who rest or are in garrison are busy.
+- **Riders arriving one after another:** as today, no new rider goes if the fight, run ahead with everybody coming in at his own hour, would be lost or over before he arrives.
+- **A lord of ours who fights a band** is helped by the same rule. On the band's side only bands count that would join it.
+- **From a siege camp:** camp lords are busy and go after the lords outside the camp. If those needed to reach orders.help-busy, or to be the stronger where that can't be reached, are half of the camp's strength or more, all go, the leader too, the siege is given up, and each goes on guard after the fight.
+- **One fight at a time:** he counts in the fight he would reach first among those he would really be sent to. If he isn't needed there, he is free for the next.
+- **An army being gathered:** a lord still on his way to its leader may be sent like any busy lord, and rides on to the army afterwards.
+- A fight of the human player, and an ally's fight that nobody of ours can see, stay as they are today.
+
+**Danger and shelter**
+- **"The enemy a lord goes at"** (orders.target-danger) is the one he goes at, those who ride with that one, and everybody who counts on their side in that fight. They work only through his order's own bar. Every other enemy is still a danger he may shelter from.
+- **Our side by a lord in danger:** the fight he would have where he stands, with every lord the rule for help would send to it in time.
+- **Coming out:** the hours, the look half as far ahead again and the share of the bar hold for any lord, the bar being his `caution`, and for one who keeps away in the open too. How far ahead he looks stays as today.
+- **Leaving a weak place** ends the order as `fail`. It holds for a lord inside under any order that isn't `defend` or `garrison`, also one left standing there by an order that has ended, but not for one who only shelters there or is still on his way. "In time" is the hour in which the enemy counts as marching on the place (guard.marched-on).
+
+**Endings and food**
+- **On guard:** villages count as holdings. "Would hold" is asked with him inside, and a village an enemy marches on never holds. The one message names why the order ended and the holding. When none will do, the message says so, he holds, and nothing goes to `ThenSink`.
+- **Food:** "a little longer" is a day and a half, as today. A lord inside a town isn't sent, since the game feeds him there, nor is one in shelter.
+- "Every few hours" for volunteers and "at most half his gold" happen on the game's side; a reader checks them.
