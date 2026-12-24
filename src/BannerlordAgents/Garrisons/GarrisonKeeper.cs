@@ -623,8 +623,6 @@ namespace BannerlordAgents.Garrisons
 
         // ---------- at a load, at a save ----------
 
-        private const double SameHour = 0.05;
-
         private static string FileFor(string save)
         {
             char[] bad = Path.GetInvalidFileNameChars();
@@ -661,27 +659,36 @@ namespace BannerlordAgents.Garrisons
             VassalMadeFrom.Clear();
             _realm = null;
             _day = -1;
+            // a file that is not there, of another save or hour, or not readable: said to me and the lieutenant when there was something to lose (Dec 23, CarryOn.PlansNotTaken)
+            bool taken = string.IsNullOrEmpty(save) || double.IsNaN(loadedAt);
+            string why = null;
             try
             {
-                if (!string.IsNullOrEmpty(save) && !double.IsNaN(loadedAt))
+                if (!taken)
                 {
                     string file = FileFor(save);
                     if (File.Exists(file))
                     {
                         JObject o = JObject.Parse(File.ReadAllText(file));
-                        double h = (double?)o["hours"] ?? double.NaN;
-                        if ((string)o["save"] == save && Math.Abs(h - loadedAt) <= SameHour)
+                        why = CarryOn.NotOwn(o, save, loadedAt);
+                        if (why == null)
                         {
                             Book = GarrisonBook.FromJson(o["book"] as JObject);
                             foreach (JToken l in (o["recent"] as JArray ?? new JArray())) Recent.Add((string)l);
                             Zeros.Reset(o["zero_told"] as JArray);
+                            taken = true;
                             Log.Line("garrison keeper: " + Book.Templates.Count + " templates and " + Book.Holdings.Count + " holdings' plans taken back from " + save);
                         }
-                        else Log.Line("garrison keeper: the plans written for " + save + " are of " + Text.When(h) + ", not this save's hour: none taken back");
+                        else Log.Line("garrison keeper: the plans' file of the save " + save + " " + why + ": none taken back");
                     }
                 }
             }
-            catch (Exception e) { Diag.Error("taking back the garrison plans of the save " + save, e); }
+            catch (Exception e)
+            {
+                Diag.Error("taking back the garrison plans of the save " + save, e);
+                why = "cannot be read";
+            }
+            if (!taken) CarryOn.PlansNotTaken(save, why);
             CheckActive();
             GarrisonFacts.Publish();
         }
