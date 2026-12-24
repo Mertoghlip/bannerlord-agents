@@ -54,9 +54,10 @@ function drawAsks() {
   const w = live().filter(forYou), groups = new Map;
   for (const e of w) groups.set(e.area, [...(groups.get(e.area) || []), e]);
   const order = [...list(S.areas).map(a => a.id), ...groups.keys()].filter((a, i, all) => groups.has(a) && all.indexOf(a) === i);
-  if (!ui.groups && order.length) ui.groups = [order[0]];
+  // when the group being read is done, the next one opens by itself; a group closed by hand stays closed
+  if (order.length && (!ui.groups || (ui.groups.length && !ui.groups.some(g => order.includes(g))))) ui.groups = [order[0]];
   $('waithead').textContent = w.length ? `${n(w.length, 'entry waits', 'entries wait')} for you` : 'Nothing waits for you';
-  $('waitnote').textContent = w.length ? 'A rule is only built once you have approved its wording. If one is wrong or unclear, change it or leave a remark.' + (w.some(e => e.flag) ? ' A yellow note marks the ones to look at more closely; the others say what the orders do today.' : '') : 'Every rule and decision here has your approval.';
+  $('waitnote').textContent = w.length ? (order.length > 1 ? `They stand in ${order.length} groups. Press a group's name to open it; the next one opens when a group is done. ` : '') + 'A rule is only built once you have approved its wording. If one is wrong or unclear, change it or leave a remark.' + (w.some(e => e.flag) ? ' A yellow note marks the ones to look at more closely; the others say what the orders do today.' : '') : 'Every rule and decision here has your approval.';
   $('asks').innerHTML = order.map(a => {
     const es = groups.get(a), open = ui.groups.includes(a), marked = es.filter(e => e.flag || e.open).length, plain = es.filter(easy), id = esc(a);
     return `<section class="grp"><button class="grph" id="g-${id}" data-do="group" data-id="${id}" aria-expanded="${open}"><b>${esc(S.areas.get(a)?.title || a)}</b><span>${es.length} ${es.length === 1 ? 'waits' : 'wait'}${marked ? `, ${marked} to look at` : ''}</span></button>${open ? `${S.areas.get(a)?.about ? `<p class="small abt">${esc(S.areas.get(a).about)}</p>` : ''}${es.map(ask).join('')}

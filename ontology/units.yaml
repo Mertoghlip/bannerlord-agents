@@ -24,14 +24,14 @@
 - id: order-any
   what: Danger, food, help for others and volunteers, for a lord under any order.
   owner: campaign agents
-  entries: [orders.shelters, orders.not-danger, orders.food, orders.helps, orders.helps-enough, orders.stays-put, orders.volunteers]
+  entries: [orders.shelters, orders.food, orders.helps, orders.helps-enough, orders.volunteers, orders.target-danger, orders.all-help]
   outputs: [src/BannerlordAgents/Tools/Runner.cs#any-order]
   tests: [tests/SmokeTest/OrderAny.cs]
   references: [docs/TOOLS.md (Three rules every order carries)]
 - id: order-defend
   what: A lord guards a holding of ours and its villages (defend).
   owner: campaign agents
-  entries: [guard.first-things, guard.rides-loop, guard.takes-turns, guard.rides-on, guard.strikes, guard.whom-first, guard.ruler, guard.hideout, guard.enough-go, guard.weighs-again, guard.look-again, guard.chase-ends, guard.breaks-siege, guard.not-fit, guard.siege-shelter, guard.shelters, guard.shelter-where, guard.chase-danger, guard.comes-out, guard.out-together, guard.stands-siege, guard.not-shut-in, guard.cant-get-in, guard.feeds, guard.feed-not-worth, guard.tells, guard.ends, orders.idle, together.one-reckoning, guard.next-weakest, guard.loses-sight, guard.caught-inside]
+  entries: [guard.first-things, guard.rides-loop, guard.takes-turns, guard.rides-on, guard.strikes, guard.whom-first, guard.ruler, guard.hideout, guard.enough-go, guard.weighs-again, guard.look-again, guard.chase-ends, guard.breaks-siege, guard.not-fit, guard.siege-shelter, guard.shelters, guard.shelter-where, guard.comes-out, guard.out-together, guard.stands-siege, guard.not-shut-in, guard.cant-get-in, guard.feeds, guard.feed-not-worth, guard.tells, guard.ends, orders.idle, together.one-reckoning, guard.next-weakest, guard.loses-sight, guard.caught-inside]
   outputs: [src/BannerlordAgents/Tools/Library/defend.json]
   tests: [tests/SmokeTest/OrderDefend.cs]
   references: [docs/TOOLS.md (The language)]
@@ -150,7 +150,7 @@
 - id: order-shadow
   what: A lord trails an enemy and reports (shadow).
   owner: campaign agents
-  entries: [shadow.trails, shadow.reports, shadow.sight, shadow.lose-hours, orders.target-gone, orders.search, orders.lost-track]
+  entries: [shadow.trails, shadow.reports, shadow.sight, shadow.lose-hours, orders.target-gone, orders.search, orders.lost-track, shadow.turns-on-him]
   outputs: [src/BannerlordAgents/Tools/Library/shadow.json]
   tests: [tests/SmokeTest/OrderShadow.cs]
   references: [docs/TOOLS.md (The language)]
@@ -164,14 +164,14 @@
 - id: order-harass
   what: A group of lords harasses an enemy castle or town (harass).
   owner: campaign agents
-  entries: [harass.roams, harass.stays-close, harass.strikes, harass.chase-ends, harass.raids-villages, harass.raid-begun, harass.shelters, harass.falls-back, harass.comes-back, guard.out-together, harass.goes-home, harass.refits, harass.covers-siege, harass.joins-storm, harass.stays-in-camp, harass.after-siege, harass.tells, harass.ends, orders.idle, together.one-reckoning, harass.chase-danger, harass.stays-at-siege]
+  entries: [harass.roams, harass.stays-close, harass.strikes, harass.chase-ends, harass.raids-villages, harass.raid-begun, harass.shelters, harass.falls-back, harass.comes-back, guard.out-together, harass.goes-home, harass.refits, harass.covers-siege, harass.joins-storm, harass.stays-in-camp, harass.after-siege, harass.tells, harass.ends, orders.idle, together.one-reckoning, harass.stays-at-siege, harass.loses-sight]
   outputs: [src/BannerlordAgents/Tools/Library/harass.json]
   tests: [tests/SmokeTest/OrderHarass.cs]
   references: [docs/TOOLS.md (The language)]
 - id: order-reserve
   what: A lord waits to help another of ours (reserve).
   owner: campaign agents
-  entries: [reserve.station, reserve.rides-in, reserve.cant, reserve.only-him, reserve.goes-back, orders.target-gone]
+  entries: [reserve.station, reserve.rides-in, reserve.cant, reserve.goes-back, orders.target-gone]
   outputs: [src/BannerlordAgents/Tools/Library/reserve.json]
   tests: [tests/SmokeTest/OrderReserve.cs]
   references: [docs/TOOLS.md (The language)]

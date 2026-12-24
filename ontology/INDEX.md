@@ -18,9 +18,9 @@ Written by `onto.py index`; don't edit. An id is the bold word and a name after 
 
 **goto.** arrives, close (setting)
 
-**guard.** area (term), break-off (setting), breaks-siege, calm (setting), cant-get-in, caught-inside, chase-danger, chase-ends, chase-hours (setting), comes-out, danger (term), ends, enough (setting), enough-go, feed-not-worth, feeds, first-things, food-days (setting), food-enough (setting), food-mark (term), food-trip (setting), get-in-hours (setting), group (term), group-wait (setting), hideout, inside-hours (setting), least-men (setting), leg-hours (setting), look-again (setting), loop (term), loses-sight, marched-on (term), next-weakest, not-fit, not-shut-in, out-together, reach (setting), rest-after (setting), rides-loop, rides-on, ruler, shelter-at (setting), shelter-where, shelters, side (term), siege-shelter, stands-siege, start-stop (setting), stay-hours (setting), stay-inside (setting), strike-below (setting), strikes, takes-turns, tells, turn (setting), weigh-hours (setting), weighs-again, whom-first
+**guard.** area (term), break-off (setting), breaks-siege, calm (setting), cant-get-in, caught-inside, chase-ends, chase-hours (setting), comes-out, danger (term), ends, enough (setting), enough-go, feed-not-worth, feeds, first-things, food-days (setting), food-enough (setting), food-mark (term), food-trip (setting), get-in-hours (setting), group (term), group-wait (setting), hideout, inside-hours (setting), least-men (setting), leg-hours (setting), look-again (setting), loop (term), loses-sight, marched-on (term), next-weakest, not-fit, not-shut-in, out-together, reach (setting), rest-after (setting), rides-loop, rides-on, ruler, shelter-at (setting), shelter-where, shelters, side (term), siege-shelter, stands-siege, start-stop (setting), stay-hours (setting), stay-inside (setting), strike-below (setting), strikes, takes-turns, tells, turn (setting), weigh-hours (setting), weighs-again, whom-first
 
-**harass.** after-siege, chase-danger, chase-ends, chase-hours (setting), comes-back, covers-siege, ends, enough (setting), falls-back, goes-home, group (term), joins-storm, keep (setting), keep-hours (setting), leash (setting), min-ranks (setting), post (term), radius (setting), raid-begun, raid-below (setting), raids (setting), raids-villages, reach (setting), refit-again (setting), refit-full (setting), refits, roams, shelter-at (setting), shelters, standoff (setting), stays-at-siege, stays-close, stays-in-camp, storm-margin (setting), strike-area (setting), strike-below (setting), strikes, tells, withdraw-at (setting), withdraw-hours (setting)
+**harass.** after-siege, chase-ends, chase-hours (setting), comes-back, covers-siege, ends, enough (setting), falls-back, goes-home, group (term), joins-storm, keep (setting), keep-hours (setting), leash (setting), loses-sight, min-ranks (setting), post (term), radius (setting), raid-begun, raid-below (setting), raids (setting), raids-villages, reach (setting), refit-again (setting), refit-full (setting), refits, roams, shelter-at (setting), shelters, standoff (setting), stays-at-siege, stays-close, stays-in-camp, storm-margin (setting), strike-area (setting), strike-below (setting), strikes, tells, withdraw-at (setting), withdraw-hours (setting)
 
 **hold.** stands
 
@@ -30,7 +30,7 @@ Written by `onto.py index`; don't edit. An id is the bold word and a name after 
 
 **leave.** steps-out
 
-**orders.** bandit-fight (term), caution (setting), fails (term), food, free (term), friendly (term), gone (term), help-busy (setting), help-enough (setting), helps, helps-enough, idle, idle-days (setting), join-hours (setting), lost-track, not-danger, odds (term), our-side (term), place-lost, search, shelters, sight (term), stands (term), stays-put, target-gone, their-side (term), volunteers
+**orders.** all-help, bandit-fight (term), caution (setting), fails (term), food, free (term), friendly (term), gone (term), help-busy (setting), help-enough (setting), helps, helps-enough, idle, idle-days (setting), join-hours (setting), lost-track, odds (term), our-side (term), place-lost, search, shelters, sight (term), stands (term), target-danger, target-gone, their-side (term), time-to-spare (setting), volunteers
 
 **patrol.** radius (setting), rides
 
@@ -42,7 +42,7 @@ Written by `onto.py index`; don't edit. An id is the bold word and a name after 
 
 **relieve.** afterwards, close-by (setting), ends, enemy-hours (setting), first-word, gives-up, new-camp-leader, no-siege-came, no-siege-yet, no-turning-back, our-side (term), strike-at (setting), strikes, their-side (term), told-beforehand, told-numbers, told-when-striking, wait-hours (setting), wait-starts-again, waits-in-place, where
 
-**reserve.** away (setting), cant, goes-back, keep (setting), only-him, rides-in, spare (setting), station
+**reserve.** away (setting), cant, goes-back, keep (setting), rides-in, station
 
 **rest.** full (setting), healed (setting), max-days (setting), recruits-there, rests, tells-fit
 
@@ -50,7 +50,7 @@ Written by `onto.py index`; don't edit. An id is the bold word and a name after 
 
 **sell.** loot, on-the-way, prisoners, purse
 
-**shadow.** keep (setting), lose-hours (setting), report-hours (setting), reports, sight, trails
+**shadow.** keep (setting), lose-hours (setting), report-hours (setting), reports, sight, trails, turns-on-him
 
 **supply.** brings, buys, days (setting), ends, keep-days (setting), next
 

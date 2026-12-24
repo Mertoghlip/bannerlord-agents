@@ -337,7 +337,7 @@
  "guard.side": {
   "by": "command-center",
   "on": "2026-12-24",
-  "text": "94e6ac2d4fc55ca6"
+  "text": "b184fdfba5e8d7c9"
  },
  "guard.start-stop": {
   "by": "command-center",
@@ -499,6 +499,11 @@
   "on": "2026-12-24",
   "text": "a048b1bf6e3a177d"
  },
+ "orders.food": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "ab3de7400b0cbd82"
+ },
  "orders.free": {
   "by": "command-center",
   "on": "2026-12-24",
@@ -524,6 +529,21 @@
   "on": "2026-12-24",
   "text": "82654b42a1c6dd2e"
  },
+ "orders.helps": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "5b4ae57de9e76c11"
+ },
+ "orders.helps-enough": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "e70c5b7ef6b5d1c7"
+ },
+ "orders.idle": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "d041250dcd1ff823"
+ },
  "orders.idle-days": {
   "by": "command-center",
   "on": "2026-12-24",
@@ -534,6 +554,11 @@
   "on": "2026-12-24",
   "text": "0880a1e72a55da46"
  },
+ "orders.lost-track": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "750a230c29c20c24"
+ },
  "orders.odds": {
   "by": "command-center",
   "on": "2026-12-24",
@@ -542,7 +567,22 @@
  "orders.our-side": {
   "by": "command-center",
   "on": "2026-12-24",
-  "text": "556f99893c841940"
+  "text": "52c0b8353a81e789"
+ },
+ "orders.place-lost": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "4fabca9484aad053"
+ },
+ "orders.search": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "075440869bd2cff5"
+ },
+ "orders.shelters": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "8ca46262ea1f73c3"
  },
  "orders.sight": {
   "by": "command-center",
@@ -554,10 +594,25 @@
   "on": "2026-12-24",
   "text": "4b6a03c4ae8d7f8b"
  },
+ "orders.target-gone": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "d00c27566ad9d719"
+ },
  "orders.their-side": {
   "by": "command-center",
   "on": "2026-12-24",
   "text": "0454fdf873e6f9cd"
+ },
+ "orders.time-to-spare": {
+  "by": "command-center",
+  "on": "2026-12-24",
+  "text": "ca22f2935d436dc0"
+ },
+ "orders.volunteers": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "6672e2ad450b435c"
  },
  "patrol.radius": {
   "by": "command-center",
@@ -572,7 +627,7 @@
  "raid.avoid-ratio": {
   "by": "command-center",
   "on": "2026-12-24",
-  "text": "e2c3d97997de12c8"
+  "text": "6548d6acac4fb0dc"
  },
  "raid.back-after": {
   "by": "command-center",
@@ -778,11 +833,6 @@
   "by": "command-center",
   "on": "2026-12-24",
   "text": "4f37ce9efa6b7fe8"
- },
- "reserve.spare": {
-  "by": "command-center",
-  "on": "2026-12-24",
-  "text": "a9d5c3a21167148c"
  },
  "rest.full": {
   "by": "command-center",

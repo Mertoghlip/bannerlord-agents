@@ -74,8 +74,8 @@
   note: The order's option enough.
 - id: harass.strikes
   kind: rule
-  says: He strikes an enemy lord or army near the place and within his reach when the odds are at or under a set bar. Only as many of the group go as it takes, the nearest first. The free lords of his group close by count on our side.
-  uses: [harass.reach, harass.strike-area, orders.odds, harass.strike-below, harass.enough, harass.group, harass.keep-hours]
+  says: He strikes an enemy lord or army near the place and within his reach when the odds are at or under a set bar. Only as many of the group go as it takes, the nearest first.
+  uses: [harass.reach, harass.strike-area, orders.odds, harass.strike-below, harass.enough, harass.group]
 - id: harass.chase-hours
   kind: setting
   says: How long a chase may go on without getting closer.
@@ -85,9 +85,9 @@
   kind: rule
   says: He weighs a chase again every few hours, and gives it up when the odds are clearly worse, it leads too far from the place, or it hasn't got closer for a set time. He then leaves that enemy alone for as long.
   uses: [harass.chase-hours, harass.leash, guard.weigh-hours, guard.break-off, guard.look-again]
-- id: harass.chase-danger
+- id: harass.loses-sight
   kind: rule
-  says: While he chases an enemy, that enemy and those who could join their fight don't count as danger to him. When he loses sight of him, he goes back to his ground.
+  says: When a harasser loses sight of the enemy he chases, he goes back to his ground at once. The agent isn't told.
 - id: harass.raids
   kind: setting
   says: Whether he raids villages in his area (1 yes, 0 no).

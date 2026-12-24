@@ -24,24 +24,16 @@
   kind: rule
   says: He stays a set distance from the lord he backs, on the side away from the nearest enemy, so that enemies who weigh an attack on that lord don't count him.
   uses: [reserve.keep, reserve.away, game.enemy-looks]
-- id: reserve.spare
-  kind: setting
-  says: What share of the hours the fight should still last he must have to spare, and an hour at least.
-  value: 0.2
-  unit: of those hours
 - id: reserve.rides-in
   kind: rule
   says: When that lord is in a fight, he rides in at once and attacks the enemy's leader whatever the odds, if he can be there with time to spare. The agent is told.
-  uses: [reserve.spare]
+  uses: [orders.time-to-spare]
 - id: reserve.cant
   kind: rule
   says: If he can't be there in time, or the fight is behind walls or out of our view, he stays at his station and the agent is told once.
-- id: reserve.only-him
-  kind: rule
-  says: He rides to no other lord's fight.
 - id: reserve.goes-back
   kind: rule
-  says: When the fight is over he goes back to his station, and the agent is told.
+  says: When the fight is over he goes back to his station, and the agent is told. The same after he has helped another lord.
 - id: garrison.goes-in
   kind: rule
   says: He goes inside a friendly castle or town and stays there. He takes recruits only in that place, shared with every lord there.

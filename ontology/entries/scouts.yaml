@@ -74,6 +74,10 @@
   kind: rule
   says: He trails an enemy lord or army at a set distance to keep him in sight, steps back when that one comes closer, and doesn't attack.
   uses: [shadow.keep]
+- id: shadow.turns-on-him
+  kind: rule
+  says: The enemy he trails doesn't count as danger to him until that enemy turns on him.
+  uses: [guard.danger]
 - id: shadow.reports
   kind: rule
   says: The agent is told where that enemy is and what he does when he is first in sight, then at set times, and whenever he turns to another place or stops heading for one.

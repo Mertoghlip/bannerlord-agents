@@ -22,9 +22,15 @@
 - id: orders.sight
   kind: term
   says: An enemy is in sight when anyone of our realm sees him, not only the lord who is after him.
+- id: orders.time-to-spare
+  kind: setting
+  says: What share of the hours a fight should still last a lord must have to spare when he rides to it, and an hour at least.
+  value: 0.2
+  unit: of those hours
 - id: orders.our-side
   kind: term
-  says: In a fight in the open, our side is the lord, those who ride with him, and our lords sent at the same enemy who can be there in time. If that enemy is already fighting ours, those in that fight count too.
+  says: In a fight in the open, our side is the lord, those who ride with him and every other lord of ours, whatever his order, who would go at the same enemy or ride to help and can be there in time. Those already in that fight count too.
+  uses: [orders.helps, orders.helps-enough, orders.time-to-spare]
 - id: orders.their-side
   kind: term
   says: In a fight in the open, their side is the enemy fought and every enemy lord or army who could reach him within a set time. Close to the place he heads for, those due there by the fight's middle or end count instead, if they are stronger.
@@ -49,8 +55,8 @@
   uses: [orders.sight]
 - id: orders.lost-track
   kind: rule
-  says: If that enemy isn't seen again within a set time, the order ends, the lord is free and the agent is told.
-  uses: [orders.free]
+  says: If that enemy isn't seen again within a set time, the agent is told, and the lord goes on guard at our nearest castle, town or village until the agent gives him another order. If he carries a next order, that starts instead.
+  uses: [orders.sight]
 - id: orders.place-lost
   kind: rule
   says: An order to be at a friendly place ends when that place is no longer friendly, and the agent is told.
@@ -79,12 +85,13 @@
   kind: rule
   says: Under any order, a lord takes shelter when the danger to him is a set number of times our side by him, and goes on with his order once it has passed. A raid, a battle or a siege camp holds him where he is. The agent is told.
   uses: [orders.caution, guard.danger]
-- id: orders.not-danger
-  kind: rule
-  says: The enemy an order is after, and those marching with him, don't count as danger to its lord. One he only trails counts once he turns on the lord.
 - id: orders.food
   kind: rule
   says: When a lord's food won't last the ride to a market and a little longer, he rides to the market he reaches soonest, buys food with at most half his gold, and goes on with his order.
+- id: orders.target-danger
+  kind: rule
+  says: The enemy a lord is after, by his order or on a chase, counts as danger to him like any other. He and those who could join his fight are weighed against our side in that fight.
+  uses: [guard.danger, orders.our-side]
 - id: orders.help-busy
   kind: setting
   says: How many times the enemy our side in a fight must become for a busy lord to be sent to help.
@@ -102,9 +109,10 @@
   kind: rule
   says: Lords with nothing pressing are sent to help first, until our side is a set number of times the enemy. Busy ones go only as far as it takes to win.
   uses: [orders.help-busy, orders.help-enough]
-- id: orders.stays-put
-  kind: rule
-  says: Lords who rest, garrison a place, stand in reserve, camp at a siege or have less than half their ranks don't ride to help others.
 - id: orders.volunteers
   kind: rule
   says: Under any order, a lord who stands in a place he may recruit in takes the volunteers there when he arrives, and again every few hours while he stays.
+- id: orders.all-help
+  kind: rule
+  says: Every lord rides to help, also one who rests, is in a garrison, stands in reserve, camps at a siege or has few men left. Only a battle or a raid he is in, or a siege around him, holds him back.
+  uses: [orders.helps]

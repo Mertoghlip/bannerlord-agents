@@ -26,8 +26,8 @@
   says: The danger to a lord is the worse of two fights, never their sum. One is with the enemy lords and armies who could reach him before he is behind walls and those who could join them, the other with the strongest such band and those who could join it.
 - id: guard.side
   kind: term
-  says: Our side by a guard is he, the lords who ride with him, our lords on an order for the same holding who could reach him within a set time, and the guards and harassers in the same shelter. On a chase it is our side in that fight.
-  uses: [orders.join-hours, orders.our-side]
+  says: Our side by a lord is he, those who ride with him, every other lord of ours, whatever his order, who would ride to help him and can be there in time, and the guards and harassers in the same shelter. On a chase it is our side in that fight.
+  uses: [orders.helps, orders.time-to-spare, orders.our-side]
 - id: guard.first-things
   kind: rule
   says: A siege of the holding comes first, then an enemy marching on it, then danger to himself, then the holding's food, and only then enemies to strike and his loop.
@@ -187,10 +187,6 @@
 - id: guard.shelter-where
   kind: rule
   says: He shelters in the nearest castle or town of ours or an ally's that isn't besieged, lies within a day's march and would hold with him inside. If none would hold, he goes into the nearest one that isn't besieged all the same.
-- id: guard.chase-danger
-  kind: rule
-  says: While he chases an enemy, that enemy and those who could join their fight don't count as danger. All others do.
-  uses: [guard.danger]
 - id: guard.inside-hours
   kind: setting
   says: The shortest time a guard stays in shelter.
