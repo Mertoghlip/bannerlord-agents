@@ -48,3 +48,12 @@
 - id: together.one-reckoning
   kind: rule
   says: The strength an agent is told and the strength an order decides by are the same number.
+- id: together.guards-same-hours
+  kind: rule
+  says: The guards of a besieged place all look at the siege camp in the same hours, so that they can count each other.
+  uses: [together.who-comes]
+- id: together.without-the-late
+  kind: rule
+  says: If the others would go without one lord but not with him, because waiting for him lets more enemies arrive, they go and don't count him.
+  example: Given two lords of 1,000 one hour away who would go together, a small lord of 100 six hours behind doesn't keep them waiting until an enemy army is there.
+  uses: [together.one-battle, together.only-who-goes]

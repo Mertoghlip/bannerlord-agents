@@ -10,7 +10,7 @@
   python ontology/onto.py approve <id>... --by owner|command-center
   python ontology/onto.py built <unit> --by <who>   after a build whose tests passed: notes the entries and outputs as they are now
   python ontology/onto.py index                     writes INDEX.md
-  python ontology/onto.py page-in entries=<file> units=<file> areas=<file>
+  python ontology/onto.py page-in entries=<file> units=<file> areas=<file> packs=<file>
                                                     takes my page's saved documents over into the entries, the approvals and the units, and says what changed
   python ontology/onto.py page-out <folder> [--all] writes what the page needs to know from here (builds, what the files hold); --all: the entries too, for an empty page
 
@@ -24,7 +24,7 @@ KINDS = {"term": "command-center", "setting": "command-center", "fact": "command
 FIELDS = {"id", "kind", "says", "example", "uses", "because", "value", "min", "max", "unit", "known_from", "where", "version", "replaces", "since", "faults", "open", "note"}
 NEEDS = {"setting": ("value",), "fact": ("known_from", "where", "version")}
 KNOWN = {"read", "seen", "tried", "disputed"}
-LONGEST, INDEX_MOST, PACK_MOST = 250, 8 * 1024, 12000
+LONGEST, INDEX_MOST, PACK_MOST = 250, 8 * 1024, 16000
 LISTS = {"uses", "because", "entries", "outputs", "tests", "references", "faults"}
 UNIT_FIELDS = {"id", "what", "entries", "outputs", "tests", "references", "owner", "note"}
 
@@ -320,9 +320,10 @@ def pack(o, name, blind):
 
 
 def index(o):
-    out = ["# Index", "", "Written by `onto.py index`; don't edit. If an entry and the code disagree, stop and report it: what the game does today is what the code says.", ""]
-    for area in sorted({e["_area"] for e in o.entries.values()}):
-        out.append("**" + area + ":** " + ", ".join("%s (%s)" % (e["id"], e.get("kind", "?")) for e in sorted(o.entries.values(), key=lambda e: e["id"]) if e["_area"] == area))
+    out = ["# Index", "", "Written by `onto.py index`; don't edit. An id is the bold word and a name after it; a name without a kind is a rule. If an entry and the code disagree, stop and report it: what the game does today is what the code says.", ""]
+    first = lambda e: e["id"].partition(".")[0]
+    for name in sorted({first(e) for e in o.entries.values()}):
+        out.append("**" + name + ".** " + ", ".join(e["id"].partition(".")[2] + ("" if e.get("kind") == "rule" else " (%s)" % e.get("kind", "?")) for e in sorted(o.entries.values(), key=lambda e: e["id"]) if first(e) == name))
         out.append("")
     if o.units:
         out.append("**units:** " + ", ".join("%s (%s)" % (u, "built" if u in o.built else "not built yet") for u in sorted(o.units)))
@@ -398,13 +399,17 @@ def page_docs(args):
     out = {}
     for a in args:
         kind, _, path = a.partition("=")
-        if kind not in ("entries", "units", "areas") or not path:
-            die("say which is which: entries=<file> units=<file> areas=<file>")
+        if kind not in ("entries", "units", "areas", "packs") or not path:
+            die("say which is which: entries=<file> units=<file> areas=<file> packs=<file>")
         with open(path, encoding="utf-8-sig") as f:
             rows = [json.loads(x) for x in f if x.strip()]
         out[kind] = {r["id"]: r["data"] for r in rows if isinstance(r.get("data"), dict)}
         if len(out[kind]) != len(rows):
             die(path + ": some documents came without their content: nothing changed")
+    # a pack holds many new ones in one document; what has a document of its own counts before it
+    for pack in out.pop("packs", {}).values():
+        for kind in ("entries", "units", "areas"):
+            out[kind] = dict(pack.get(kind, {}), **out.get(kind, {}))
     return out
 
 
@@ -444,6 +449,10 @@ def page_in(o, paths):
         a = docs.get("areas", {}).get(area)
         head = [a["title"] + (": " + a["about"] if a.get("about") else "")] if a else heading(p) or [area.capitalize() + "."]
         write_text(p, "".join("# " + h + "\n" for h in head) + written([r[2] for r in sorted(rows[area], key=lambda r: r[:2])], ORDER))
+    for i, d in sorted(docs.get("units", {}).items(), key=lambda x: x[1].get("order", 10 ** 6)):
+        if i not in o.units and all(d.get(k) for k in ("what", "owner", "entries", "outputs", "tests")):
+            o.units[i] = dict({k: d[k] for k in UNIT_ORDER if d.get(k)}, id=i)
+            said.append("new unit: " + i)
     if o.units:
         for u in o.units.values():
             d = docs.get("units", {}).get(u["id"], {})

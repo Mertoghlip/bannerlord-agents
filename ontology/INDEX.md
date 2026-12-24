@@ -1,15 +1,61 @@
 # Index
 
-Written by `onto.py index`; don't edit. If an entry and the code disagree, stop and report it: what the game does today is what the code says.
+Written by `onto.py index`; don't edit. An id is the bold word and a name after it; a name without a kind is a rule. If an entry and the code disagree, stop and report it: what the game does today is what the code says.
 
-**decisions:** decision.builder-and-tester-apart (decision), decision.entries-are-the-source (decision), decision.striker-before-the-test-fights (decision)
+**besiege.** already-camped, asks-first, close (setting), ends, engine-days (setting), engine-drill, engines (setting), engines-hold, fire (setting), fire-onagers, gathers, guard-clears, guard-holds, guard-new (setting), guard-share (setting), guard-stands (setting), holds-off, leader-decides, no-leaving, no-storm, not-too-early, other-refuge, our-side (term), quick-storm, relief (term), relief-hours (setting), relief-odds (term), relief-radius (setting), settled-hours (setting), side-before (term), slow, storm (setting), storm-at (setting), storm-engines (setting), storm-ratio (setting), storms-at-bar, tell-at (setting), tells-relief, trebuchets (setting), wait-hours (setting), warned, who-storms, whole-realm (setting), withdraw-at (setting), withdraws
 
-**game:** game.at-the-camp (fact), game.charging-horse (fact), game.defenders-come-out (fact), game.engine-shot-has-shooter (fact), game.relief-battle (fact), game.relief-joins-storm (fact), game.striker-named (fact)
+**decision.** builder-and-tester-apart (decision), entries-are-the-source (decision), striker-before-the-test-fights (decision)
 
-**recorder:** recorder.between-time (setting), recorder.engines-apart (rule), recorder.frame-time (setting), recorder.horse-is-its-rider (rule), recorder.keeps-its-time (rule), recorder.last-losses (rule), recorder.loss-names-striker (rule), recorder.me-apart (rule), recorder.old-recordings (rule), recorder.only-reads (rule), recorder.own-side-too (rule), recorder.replay-shows-strikers (rule), recorder.striker (term), recorder.sums-agree (rule), recorder.thinning-loses-no-one (rule)
+**engage.** attacks, breaks-off, chase-hours (setting), give-up-odds (setting), gives-up, lose-hours (setting)
 
-**relieve:** relieve.afterwards (rule), relieve.close-by (setting), relieve.ends (rule), relieve.enemy-hours (setting), relieve.first-word (rule), relieve.gives-up (rule), relieve.new-camp-leader (rule), relieve.no-siege-came (rule), relieve.no-siege-yet (rule), relieve.no-turning-back (rule), relieve.our-side (term), relieve.strike-at (setting), relieve.strikes (rule), relieve.their-side (term), relieve.told-beforehand (rule), relieve.told-numbers (rule), relieve.told-when-striking (rule), relieve.wait-hours (setting), relieve.wait-starts-again (rule), relieve.waits-in-place (rule), relieve.where (rule)
+**follow.** escorts
 
-**together:** together.defenders-asked-once (rule), together.hours-behind (setting), together.in-time (rule), together.odds-asked (term), together.one-battle (term), together.one-clock (rule), together.one-reckoning (rule), together.only-who-goes (rule), together.same-battle (rule), together.sent (term), together.who-comes (rule)
+**game.** army-price (fact), at-the-camp (fact), charging-horse (fact), defenders-come-out (fact), enemy-looks (fact), engine-shot-has-shooter (fact), lord-ransom (fact), raid-holds (fact), ransom-together (fact), relief-battle (fact), relief-joins-storm (fact), storm-prepared (fact), striker-named (fact), wounded-slow (fact)
 
-**units:** order-relieve (built), recorder-strikers (built), relief-together (not built yet)
+**garrison.** goes-in, stay-inside (setting), stays, tells-siege
+
+**gather.** breaks-up, far, forms, left-out, next, ready, refused, wait-hours (setting)
+
+**goto.** arrives, close (setting)
+
+**guard.** area (term), break-off (setting), breaks-siege, calm (setting), cant-get-in, caught-inside, chase-ends, chase-hours (setting), comes-out, danger (term), ends, enough (setting), enough-go, feed-not-worth, feeds, first-things, food-days (setting), food-enough (setting), food-mark (term), food-trip (setting), get-in-hours (setting), group (term), group-wait (setting), hideout, inside-hours (setting), least-men (setting), leg-hours (setting), look-again (setting), loop (term), loses-sight, marched-on (term), moves-on, next-weakest, not-fit, nowhere-better, out-together, reach (setting), rest-after (setting), rides-loop, rides-on, ruler, shelter-at (setting), shelter-elsewhere, shelter-where, shelters, side (term), siege-shelter, stands-siege, start-stop (setting), stay-hours (setting), stay-inside (setting), strike-below (setting), strikes, takes-turns, tells, turn (setting), weigh-hours (setting), weighs-again, whom-first
+
+**harass.** after-siege, chase-ends, chase-hours (setting), comes-back, covers-siege, ends, enough (setting), falls-back, garrison-left (setting), goes-home, group (term), joins-storm, keep (setting), keep-hours (setting), leash (setting), loses-sight, min-ranks (setting), post (term), radius (setting), raid-begun, raid-below (setting), raids (setting), raids-villages, reach (setting), refit-again (setting), refit-full (setting), refits, roams, shelter-at (setting), shelter-ends, shelter-most (setting), shelters, standoff (setting), stays-at-siege, stays-close, stays-in-camp, storm-margin (setting), strike-area (setting), strike-below (setting), strikes, tells, withdraw-at (setting), withdraw-hours (setting)
+
+**hold.** stands
+
+**hunt.** bigger-ratio (setting), chases, lose-hours (setting), stops
+
+**join.** cant, marches
+
+**leave.** steps-out
+
+**orders.** all-help, army-helps, bandit-fight (term), camp-food, caution (setting), fails (term), food, free (term), free-hands (term), friendly (term), goes-on-guard (term), gone (term), help-busy (setting), help-enough (setting), help-from-camp, helps, helps-at-camps, helps-enough, idle, idle-days (setting), join-hours (setting), leaves-weak-place, lost-track, next-order, odds (term), one-fight, our-side (term), over, place-lost, search, shelter-where, shelters, sight (term), stands (term), target-danger, target-gone, their-side (term), time-to-spare (setting), volunteers, which-first
+
+**patrol.** radius (setting), rides
+
+**raid.** avoid-hours (setting), avoid-ratio (setting), ends, loots, pulls-back, reach (setting)
+
+**recorder.** between-time (setting), engines-apart, frame-time (setting), horse-is-its-rider, keeps-its-time, last-losses, loss-names-striker, me-apart, old-recordings, only-reads, own-side-too, replay-shows-strikers, striker (term), sums-agree, thinning-loses-no-one
+
+**recruit.** ends, fills, first-goal (setting), max-days (setting), own-lines, passes-by, where
+
+**relieve.** afterwards, close-by (setting), ends, enemy-hours (setting), first-word, gives-up, new-camp-leader, no-siege-came, no-siege-yet, no-turning-back, our-side (term), strike-at (setting), strikes, their-side (term), told-beforehand, told-numbers, told-when-striking, wait-hours (setting), wait-starts-again, waits-in-place, where
+
+**reserve.** away (setting), cant, goes-back, keep (setting), rides-in, station
+
+**rest.** full (setting), healed (setting), max-days (setting), recruits-there, rests, tells-fit
+
+**screen.** again (setting), patrols, reach (setting), tells
+
+**sell.** loot, on-the-way, prisoners, purse
+
+**shadow.** keep (setting), lose-hours (setting), report-hours (setting), reports, sight, trails, turns-on-him
+
+**supply.** brings, buys, days (setting), ends, keep-days (setting), next
+
+**together.** defenders-asked-once, guards-same-hours, hours-behind (setting), in-time, odds-asked (term), one-battle (term), one-clock, one-reckoning, only-who-goes, same-battle, sent (term), who-comes, without-the-late
+
+**watch.** also-lords (setting), post, radius (setting), tells, tells-gone
+
+**units:** order-any (not built yet), order-besiege (not built yet), order-defend (not built yet), order-engage (not built yet), order-follow (not built yet), order-garrison (not built yet), order-gather (not built yet), order-goto (not built yet), order-harass (not built yet), order-hold (not built yet), order-hunt (not built yet), order-join (not built yet), order-leave (not built yet), order-patrol (not built yet), order-raid (not built yet), order-recruit (not built yet), order-relieve (built), order-reserve (not built yet), order-rest (not built yet), order-screen (not built yet), order-sell (not built yet), order-shadow (not built yet), order-supply (not built yet), order-watch (not built yet), recorder-strikers (built), relief-together (not built yet)
