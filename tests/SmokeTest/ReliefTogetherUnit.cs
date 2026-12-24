@@ -367,8 +367,9 @@ namespace SmokeTest
                 b.InBattle = true;
                 foreach (PartyRow c in _parties.Where(p => p.Besieging == Castle)) c.InBattle = true;
                 BattleRow fight = Fight(_hour, b, _parties[0]);
+                (fight.Attackers, fight.Defenders) = (fight.Defenders, fight.Attackers);   // he is the one who attacked, and the whole camp defends
                 fight.Defenders.Parties.Add(Second);
-                (fight.Attackers, fight.Defenders) = (fight.Defenders, fight.Attackers);   // he is the one who attacked
+                fight.Defenders.Healthy = fight.Defenders.StartHealthy = _parties.Where(p => p.Besieging == Castle).Sum(p => p.Men);
                 _battles.Add(fight);
                 Hours(1);
                 int id = Relieve(a);
@@ -619,6 +620,7 @@ namespace SmokeTest
                 {
                     Siege(1013, garrison, inside);
                     _more = s => s.SettlementById[Castle].MilitiaStrength = militia;
+                    foreach (PartyRow p in _parties.Where(p => p.InSettlement == Castle)) p.Men = (int)p.Strength;   // every man on the walls has a strength of 1, so men and strength add up alike
                     var ids = new List<int>();
                     PartyRow a = Away(Lord("rel", "Grishnakh", "orcs", relief), 1.5, 0), b = second > 0 ? Away(Lord("fri", "Radbug", "orcs", second), 2, 50) : null;
                     Look();
@@ -630,7 +632,7 @@ namespace SmokeTest
                     // the storm begins: the camp against everyone on the walls
                     List<PartyRow> camp = _parties.Where(p => p.Besieging == Castle).ToList(), within = _parties.Where(p => p.InSettlement == Castle).ToList();
                     foreach (PartyRow p in camp.Concat(within)) p.InBattle = true;
-                    int men = (int)(garrison + militia + inside);
+                    int men = (int)(garrison + militia) + within.Sum(p => p.Men);
                     var storm = new BattleRow
                     {
                         Key = Leader + "@storm", Kind = "siege", Settlement = Castle, X = 100, Y = 100, StartHours = _hour, SettlementAdvantage = 2f,
