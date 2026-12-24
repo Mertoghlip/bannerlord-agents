@@ -160,18 +160,18 @@ function merge() {
 }
 
 // ---------- the plan ----------
-const partText = p => sha(`${p.title}\n${p.text}`).slice(0, 16), partOk = p => p.approval?.text === partText(p), partWaits = p => !partOk(p) && !p.remark && p.state !== 'done';
-const planHere = () => list(S.plan).filter(p => p.side === ui.tab);
+const partText = p => sha(`${p.title}\n${p.text}`).slice(0, 16), partOk = p => p.approval?.text === partText(p), partWaits = p => !p.removed && !partOk(p) && !p.remark && p.state !== 'done';
+const planHere = () => list(S.plan).filter(p => p.side === ui.tab && !p.removed);
 const paras = t => String(t || '').split(/\n\s*\n/).map(x => `<p>${esc(x)}</p>`).join('');
 const STATE = { done: 'Done', work: 'In work', next: 'Next', later: 'Later' };
 function part(p) {
   const id = esc(p.id), q = p.group === 'open', ok = partOk(p);
-  return `<article class="part ${p.group === 'steps' ? 'step st-' + (p.state || 'later') : ''}" id="p-${id}"><h4>${esc(p.title)}${p.group === 'steps' ? `<span class="tag ${p.state === 'next' ? 'y' : ''}">${STATE[p.state] || 'Later'}</span>` : ''}</h4>${paras(p.text)}
+  return `<article class="part ${p.group === 'steps' ? 'step st-' + (p.state || 'later') : ''}" id="p-${id}"><h4>${esc(p.title)}${p.group === 'steps' ? `<span class="tag ${p.state === 'next' ? 'y' : ''}">${STATE[p.state] || 'Later'}</span>` : ''}${p.fresh && !ok && !p.remark ? `<span class="tag">${p.fresh === 'new' ? 'New' : 'Changed'}</span>` : ''}</h4>${(p.you_wrote || []).map(t => `<details class="wrote"><summary>Answers your remark</summary><p>${esc(t)}</p></details>`).join('')}${paras(p.text)}
     ${p.needs ? `<p class="small"><b>Needs from you:</b> ${esc(p.needs)}</p>` : ''}${p.remark ? `<p class="flag"><b>Your ${q ? 'answer' : 'remark'}:</b> ${esc(p.remark.text)}</p>` : ''}
     <div class="acts">${ok ? `<span class="okd">${q ? 'You chose the recommendation' : 'Approved'}, ${day(p.approval.on)}</span>` : p.state === 'done' ? '' : `<button class="b go" id="pok-${id}" data-do="partok" data-id="${id}">${q ? 'Go with the recommendation' : 'Approve'}</button>`}<button class="b" id="pre-${id}" data-do="partremark" data-id="${id}">${p.remark ? 'Change your ' + (q ? 'answer' : 'remark') : q ? 'Answer it yourself' : 'Leave a remark'}</button><button class="b quiet" id="pch-${id}" data-do="partedit" data-id="${id}">Change the text</button></div></article>`;
 }
 function drawPlan() {
-  const ps = planHere(), m = S.meta.get('plan-' + ui.tab), of = g => ps.filter(p => p.group === g);
+  const ps = planHere(), m = S.meta.get('plan-' + ui.tab), of = g => { const x = ps.filter(p => p.group === g); return g === 'open' ? [...x.filter(partWaits), ...x.filter(p => !partWaits(p))] : x; };
   $('plan').hidden = $('to-plan').hidden = ui.tab !== 'battle' && !ps.length;
   $('planlead').textContent = m?.lead || (ps.length ? '' : 'The battle chat is working on the plan. Its parts will stand here for you to read, change and approve one by one.');
   $('plandate').textContent = m?.on ? `As of ${day(m.on)}` : '';
