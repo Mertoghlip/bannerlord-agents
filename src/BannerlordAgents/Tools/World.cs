@@ -468,6 +468,9 @@ namespace BannerlordAgents.Tools
         /// </summary>
         public bool TrustLastPace;
 
+        /// <summary>An order's first look, in the hour it is given (Runner.Start): the other orders look again only at the next hour.</summary>
+        internal bool FirstLook;
+
         /// <summary>
         /// Module 0.27.9 (Nov 30, run 20261130-0840-C2: the battle outside Glad Thaw, 21 parties of ours against 44, was run again blow by blow for every party in it each time
         /// an order weighed the strength near a lord (SeenOf, through Joiners and Company), thousands of times an hour, so the helper's hourly order step took 20 to 113 s and the
