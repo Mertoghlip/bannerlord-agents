@@ -1,0 +1,123 @@
+# Men, rest, loot and food (recruit, rest, sell, supply): a lord sees to his party or to a place's stores.
+- id: recruit.first-goal
+  kind: setting
+  says: How full his ranks must be before he gets choosy.
+  value: 0.8
+  unit: of full ranks
+- id: recruit.fills
+  kind: rule
+  says: He takes every volunteer he can pay for in a friendly place, then rides on to the nearest place he may recruit in, until his ranks are nearly full.
+  uses: [recruit.first-goal]
+- id: recruit.own-lines
+  kind: rule
+  says: After that he takes only men of his clan's own troop lines, and once his ranks are full he lets a man from outside them go for each.
+- id: recruit.where
+  kind: rule
+  says: He recruits in places of ours, of allies and of realms at peace with us, in as many as he can reach in a day, but in the same place at most once a day.
+- id: recruit.passes-by
+  kind: rule
+  says: He passes by a place where the enemies seen near it are too strong for him, and goes where another of our lords is riding to recruit only when nothing else is left.
+- id: recruit.max-days
+  kind: setting
+  says: The longest he recruits.
+  value: 10
+  unit: days
+  note: "Dec 24, 2026: a guess of the command center."
+- id: recruit.ends
+  kind: rule
+  says: The order ends when his ranks are full of his clan's own lines, when nothing within reach is left, when he can't pay, or after a set number of days. He is free and the agent is told which.
+  uses: [orders.free, recruit.max-days]
+- id: rest.full
+  kind: setting
+  says: How full his ranks must be to count as full.
+  value: 0.95
+  min: 0.3
+  max: 1
+  unit: of full ranks
+  note: The order's option full.
+- id: rest.healed
+  kind: setting
+  says: The most wounded he may have to count as healed.
+  value: 0.1
+  unit: of his men
+- id: rest.max-days
+  kind: setting
+  says: The longest he rests.
+  value: 5
+  min: 1
+  max: 15
+  unit: days
+  note: The order's option max_days.
+- id: rest.rests
+  kind: rule
+  says: He goes to a friendly place and stays until his ranks are full and his wounded healed, or for a set number of days. Then he is free and the agent is told. A village counts too.
+  uses: [rest.full, rest.healed, rest.max-days, orders.free, orders.friendly]
+- id: rest.recruits-there
+  kind: rule
+  says: While he rests he takes recruits only in that place, and shares them with every lord there.
+- id: game.wounded-slow
+  kind: fact
+  says: A party is slowed a little once more than a quarter of its men are wounded, and much more for some hours after a battle, or after it leaves a siege camp or an army.
+  known_from: read
+  where: DefaultPartySpeedCalculatingModel.cs, DisorganizedStateCampaignBehavior.cs
+  version: 1.4.8
+- id: rest.tells-fit
+  kind: rule
+  says: The agent is told once when he can march at full pace again. He rests on.
+  uses: [game.wounded-slow]
+- id: sell.loot
+  kind: rule
+  says: In a friendly town he sells his loot as far as the town's purse goes, but never food, animals, books or banners. A castle buys none.
+- id: sell.prisoners
+  kind: rule
+  says: In a friendly castle or town he hands over his captured soldiers for their ransom first, and only then his captured lords to the dungeon.
+  uses: [game.ransom-together, game.lord-ransom]
+- id: game.lord-ransom
+  kind: fact
+  says: Captured lords handed over in a holding of their captor's own realm bring no ransom, only a little influence. In an ally's holding they bring it if that ally is at war with their realm. Otherwise their captor keeps them.
+  known_from: read
+  where: PartiesSellPrisonerCampaignBehavior.cs
+  version: 1.4.8
+- id: game.ransom-together
+  kind: fact
+  says: When soldiers and captured lords are handed over together in a holding of their captor's own realm, the soldiers bring no ransom either.
+  known_from: read
+  where: SellPrisonersAction.cs
+  version: 1.4.8
+- id: sell.purse
+  kind: rule
+  says: The gold goes into his own purse. Then he is free and the agent is told what he got.
+  uses: [orders.free]
+- id: sell.on-the-way
+  kind: rule
+  says: A lord with any order of ours sells in the same way whenever his road leads him into a castle or town of a realm that isn't at war with us.
+- id: supply.days
+  kind: setting
+  says: How many days of siege the place's food should last.
+  value: 10
+  min: 1
+  max: 30
+  unit: days
+  note: The order's option days.
+- id: supply.keep-days
+  kind: setting
+  says: How many days of food he keeps for his own men.
+  value: 3
+  min: 0
+  max: 10
+  unit: days
+  note: The order's option keep_days.
+- id: supply.brings
+  kind: rule
+  says: He brings food into a friendly castle or town, up to what it needs for a set number of days of siege and what its stores can hold. He keeps a few days' food for his own men.
+  uses: [supply.days, supply.keep-days]
+- id: supply.buys
+  kind: rule
+  says: If he carries too little to spare, he first goes once to the market that gives him the most food for the least extra road, and buys what the place needs. He keeps half his gold and carries no more than he can without slowing down.
+- id: supply.ends
+  kind: rule
+  says: The order ends when the food is in, when the place needs none, when it is besieged or lost before he gets there, or when he has nothing to bring. He is free and the agent is told which.
+  uses: [orders.free]
+- id: supply.next
+  kind: rule
+  says: His next order starts only if the food is in or the place needs none.

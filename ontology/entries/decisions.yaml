@@ -1,4 +1,4 @@
-# Choices behind several rules.
+# Choices behind several rules
 - id: decision.entries-are-the-source
   kind: decision
   says: The entries are the source and the code is built from them. It is an experiment, to see how the work changes.

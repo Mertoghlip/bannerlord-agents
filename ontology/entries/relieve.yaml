@@ -5,8 +5,9 @@
   uses: [game.defenders-come-out]
 - id: relieve.their-side
   kind: term
-  says: At a siege of ours, their side is the whole siege camp plus every enemy who could reach the battle by its middle or its end.
-  uses: [game.relief-battle]
+  says: At a siege of ours, their side is the whole siege camp, every enemy who could join its battle within a set time, and every enemy heading for the place, or already close to it, who would be there by the battle's middle or its end.
+  uses: [game.relief-battle, relieve.enemy-hours, relieve.close-by]
+  note: "Dec 24, 2026: it said every enemy who could reach the battle by its middle or end, which is wider than the order has ever counted. Asked by the builder."
 - id: relieve.strike-at
   kind: setting
   says: How many times their side our side must be before the lord strikes.
@@ -21,6 +22,21 @@
   min: 6
   max: 240
   unit: hours
+- id: relieve.enemy-hours
+  kind: setting
+  says: How many hours' march from the siege camp an enemy may be and still count as joining its battle, whatever he is doing.
+  value: 8
+  min: 0
+  max: 24
+  unit: hours
+  note: The same for every lord at a siege of ours, whatever his order's own join_hours. 8 is that option's usual value.
+- id: relieve.close-by
+  kind: setting
+  says: How near the besieged place an enemy must stand to count as being there for its siege.
+  value: 5
+  min: 0
+  max: 15
+  unit: map units
 - id: relieve.where
   kind: rule
   says: A lord can be ordered to relieve only a castle or town of our own realm.
@@ -31,7 +47,7 @@
 - id: relieve.strikes
   kind: rule
   says: As soon as our side is strong enough against their side, he attacks the siege camp.
-  example: "Given 700 men's strength outside, 900 inside and 1,000 in the camp, he strikes at once, because those inside would come out. Given 400 outside, he waits."
+  example: Given 700 men's strength outside, 900 inside and 1,000 in the camp, he strikes at once, because those inside would come out. Given 400 outside, he waits.
   uses: [relieve.our-side, relieve.their-side, relieve.strike-at]
 - id: relieve.first-word
   kind: rule
@@ -67,15 +83,15 @@
   kind: rule
   says: When the siege begins only after the order, his waiting time for enough strength starts again from that hour.
   uses: [relieve.wait-hours]
-  note: "Asked by the clean rebuild of Dec 23, 2026, which had to guess it."
+  note: Asked by the clean rebuild of Dec 23, 2026, which had to guess it.
 - id: relieve.told-when-striking
   kind: rule
   says: Whenever he sets out to strike, the agent is told, also when he had to wait first.
-  note: "Today's order does so, but no entry said it."
+  note: Today's order does so, but no entry said it.
 - id: relieve.new-camp-leader
   kind: rule
   says: If the siege camp gets another leader while he attacks, he turns on the new one.
-  note: "Added by the clean rebuild of Dec 23, 2026. Today's order keeps the party it first set out for."
+  note: Added by the clean rebuild of Dec 23, 2026. Today's order keeps the party it first set out for.
 - id: relieve.told-beforehand
   kind: rule
   says: The order's description tells the agent how a relief's battle works, before it orders one.

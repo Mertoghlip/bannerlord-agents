@@ -1,0 +1,33 @@
+# Simple moves (goto, hold, leave, follow, patrol): one plain move, until it is done or another order comes.
+- id: goto.close
+  kind: setting
+  says: How near a place that isn't friendly he stops.
+  value: 6
+  unit: map units
+- id: goto.arrives
+  kind: rule
+  says: He rides to a place, goes inside if it is friendly, and otherwise stops close to it. There he stands and the agent is told. A village counts as reached once he has been in it.
+  uses: [goto.close, orders.stands, orders.friendly]
+- id: hold.stands
+  kind: rule
+  says: He stops where he is until he gets another order. Only what holds under any order moves him.
+  uses: [orders.shelters, orders.food, orders.helps]
+- id: leave.steps-out
+  kind: rule
+  says: Only when the agent orders him to leave, he leaves the place he is in and stands just outside. Otherwise a lord sent to a castle or town stays inside it.
+  uses: [orders.stands]
+- id: follow.escorts
+  kind: rule
+  says: Only when the agent orders it, he rides with another of our lords as his escort, until he gets another order.
+- id: patrol.radius
+  kind: setting
+  says: "How far from the place he patrols (0: as far as the game ranges)."
+  value: 40
+  min: 0
+  max: 80
+  unit: map units
+  note: The order's option radius. 0 until Dec 24, 2026.
+- id: patrol.rides
+  kind: rule
+  says: He patrols round a place until he gets another order, within a set distance or as far as the game ranges.
+  uses: [patrol.radius]

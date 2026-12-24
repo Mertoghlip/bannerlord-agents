@@ -1,0 +1,241 @@
+# Besieging a castle or town (besiege): a lord and those with him camp before an enemy castle or town, build engines, and storm it or starve it out.
+- id: besiege.close
+  kind: setting
+  says: How near the place a lord counts as being at the siege.
+  value: 6
+  unit: map units
+- id: besiege.our-side
+  kind: term
+  says: At our siege, our side is the lords camped there, or this siege's lords close to the place if they are stronger. Against a relief weighed by its odds, this siege's lords who could be there by the fight's middle or end count too.
+  uses: [besiege.close]
+- id: besiege.side-before
+  kind: term
+  says: Before our camp stands, our side at a siege is the lord and our lords bound for the same siege who could be at the place within a set time.
+  uses: [orders.join-hours]
+- id: besiege.relief-radius
+  kind: setting
+  says: How near the place an enemy counts as part of the relief. Those heading for it count from anywhere.
+  value: 15
+  min: 3
+  max: 50
+  unit: map units
+  note: The order's option relief_radius.
+- id: besiege.relief
+  kind: term
+  says: The relief is every enemy lord and army near the place or heading for it.
+  uses: [besiege.relief-radius]
+- id: besiege.relief-odds
+  kind: term
+  says: The relief's odds are its strength as a share of our side, at the worse of two ways it may come, one after another or all together once the last is there. The garrison and the lords inside count with it once they would come out.
+  uses: [besiege.relief, besiege.our-side, besiege.side-before, game.defenders-come-out]
+- id: besiege.relief-hours
+  kind: setting
+  says: "How the two bars count the relief (0: its odds as said, a number: only what could be there within so many hours)."
+  value: 0
+  min: 0
+  max: 96
+  unit: hours
+  note: The order's option relief_hours.
+- id: besiege.wait-hours
+  kind: setting
+  says: How long he waits near the place for the lords named in the order.
+  value: 24
+  min: 0
+  max: 96
+  unit: hours
+  note: The order's option wait_hours.
+- id: besiege.gathers
+  kind: rule
+  says: He marches to the place and waits near it for the lords named in the order, for a set time at most. Then he besieges with those who came, and the agent is told if some didn't.
+  uses: [besiege.close, besiege.wait-hours]
+- id: besiege.already-camped
+  kind: rule
+  says: Given to a lord who already stands in our camp there, the order goes on from there, without a march or a wait.
+- id: besiege.leader-decides
+  kind: rule
+  says: The leader of the camp decides on the engines and the storm by his own order. The order of any other lord there decides only when he himself withdraws.
+- id: besiege.withdraw-at
+  kind: setting
+  says: "The relief's odds at which he lifts the siege (0: never)."
+  value: 0
+  min: 0
+  max: 10
+  unit: of our side
+  note: The order's option withdraw_on_relief.
+- id: besiege.holds-off
+  kind: rule
+  says: While the relief already meets the bar for withdrawing, he doesn't begin the siege. He waits near the place, the agent is told once, and he besieges when the relief is under the bar.
+  uses: [besiege.relief-odds, besiege.withdraw-at]
+- id: besiege.warned
+  kind: rule
+  says: If the order has no bar for withdrawing and a relief as strong as our side is already coming, the agent is warned while he is still on the march.
+  uses: [besiege.relief, besiege.withdraw-at]
+- id: besiege.withdraws
+  kind: rule
+  says: When the relief reaches the bar for withdrawing, he lifts the siege, marches to our nearest castle or town that isn't besieged and goes on guard there once he arrives. The agent is told. A next order he carries doesn't start.
+  uses: [besiege.relief-odds, besiege.withdraw-at, besiege.relief-hours, orders.goes-on-guard]
+- id: besiege.other-refuge
+  kind: rule
+  says: If that castle or town falls or is besieged while he is on his way, he picks the next nearest. If there is none, he holds where he is and the agent is told.
+- id: besiege.settled-hours
+  kind: setting
+  says: How long a camp must stand before it may withdraw, unless half of our side is already in it.
+  value: 2
+  unit: hours
+- id: besiege.not-too-early
+  kind: rule
+  says: The bar for withdrawing counts only once the camp has stood for a set time or holds at least half of our side.
+  uses: [besiege.settled-hours, besiege.our-side]
+- id: besiege.storm-at
+  kind: setting
+  says: "The relief's odds at which the camp storms as soon as it may (0: never)."
+  value: 0
+  min: 0
+  max: 10
+  unit: of our side
+  note: The order's option storm_on_relief.
+- id: besiege.storms-at-bar
+  kind: rule
+  says: When the relief reaches the bar for storming, the camp storms as soon as it may, even if the relief then turns away, and the agent is told. Withdrawing is looked at first, and the storm guard and the question about whole realms still hold it.
+  uses: [besiege.relief-odds, besiege.storm-at, besiege.relief-hours, besiege.guard-holds, game.storm-prepared, besiege.asks-first]
+- id: besiege.no-leaving
+  kind: rule
+  says: Nobody leaves a battle at the camp once it has begun. The bars wait until it is over.
+  uses: [game.relief-battle]
+- id: game.storm-prepared
+  kind: fact
+  says: A siege camp can't storm before its preparations are done.
+  known_from: read
+  where: StormGate.cs, its first comment
+  version: 1.4.8
+- id: besiege.storm
+  kind: setting
+  says: Who decides the storm (3 the walls being down, 0 the game's commander, 1 a bar of engines and strength, 2 nobody).
+  value: 3
+  min: 0
+  max: 3
+  note: The order's option storm.
+- id: besiege.storm-engines
+  kind: setting
+  says: With a bar of engines and strength, how many engines must stand before the storm.
+  value: 1
+  min: 0
+  max: 7
+  unit: engines
+  note: The order's option storm_engines.
+- id: besiege.storm-ratio
+  kind: setting
+  says: "With a bar of engines and strength, how many times the defenders we must be before the storm (0: no bar)."
+  value: 0
+  min: 0
+  max: 20
+  unit: times
+  note: The order's option storm_ratio.
+- id: besiege.who-storms
+  kind: rule
+  says: Unless the order says otherwise, the camp storms once both stretches of wall are down. The order can leave it to the game's commander, to a bar of engines and strength, or to nobody.
+  uses: [besiege.storm, besiege.storm-engines, besiege.storm-ratio]
+- id: besiege.engines
+  kind: setting
+  says: How the camp chooses its engines (1 our drill, 0 the game's way, 2 only towers and ram).
+  value: 1
+  min: 0
+  max: 2
+  note: The order's option engines.
+- id: besiege.trebuchets
+  kind: setting
+  says: How many trebuchets wait in reserve before they roll out together.
+  value: 4
+  min: 1
+  max: 4
+  unit: trebuchets
+  note: The order's option trebuchets.
+- id: besiege.engine-drill
+  kind: rule
+  says: By our drill the camp builds trebuchets first, which wait in reserve and roll out together, and then both siege towers and the ram. A trebuchet that is destroyed is built again.
+  uses: [besiege.engines, besiege.trebuchets]
+- id: besiege.fire
+  kind: setting
+  says: Whether the camp turns to fire onagers against me in person (1 yes, 0 no).
+  value: 1
+  min: 0
+  max: 1
+  note: The order's option fire.
+- id: besiege.fire-onagers
+  kind: rule
+  says: When I defend the place in person, the camp also builds fire catapults in reserve. The trebuchets silence my engines and are rebuilt until they do. Then the catapults take their places, and the camp storms once all my engines are destroyed.
+  uses: [besiege.fire]
+- id: besiege.quick-storm
+  kind: rule
+  says: When the order wants only the towers and the ram, the camp storms once they are built, since nothing will bring the walls down.
+  uses: [besiege.engines]
+- id: besiege.no-storm
+  kind: rule
+  says: When the order says that nobody storms, no drill ends in a storm.
+  uses: [besiege.storm]
+- id: besiege.engine-days
+  kind: setting
+  says: How many days the camp fights my engines before the agent is asked.
+  value: 5
+  unit: days
+  note: "Dec 24, 2026: a guess of the command center."
+- id: besiege.engines-hold
+  kind: rule
+  says: If my engines aren't silenced within a set number of days, the agent is told and decides.
+  uses: [besiege.engine-days]
+- id: besiege.guard-share
+  kind: setting
+  says: "The smallest share of our men that must be left after a storm for the storm guard to allow it (0: guard off)."
+  value: 0.25
+  min: 0
+  max: 0.9
+  unit: of our men
+  note: The order's option storm_guard.
+- id: besiege.guard-holds
+  kind: rule
+  says: The storm guard holds a storm while enemies who could arrive before its end, from anywhere and in the worse of the two ways, would beat it or leave us fewer than a set share of our men. The agent is told.
+  uses: [besiege.guard-share]
+- id: besiege.guard-stands
+  kind: setting
+  says: How long a decision of the storm guard stands, unless new enemies come within reach.
+  value: 2
+  unit: hours
+- id: besiege.guard-new
+  kind: setting
+  says: How much the enemies within reach must have grown to count as new ones.
+  value: 1.25
+  unit: times
+- id: besiege.guard-clears
+  kind: rule
+  says: When the storm guard no longer holds the storm, the camp storms by its order's usual rule, and the agent is told. Each decision stands for a set time, but new enemies within reach bring the guard back at once.
+  uses: [besiege.guard-stands, besiege.guard-new]
+- id: besiege.whole-realm
+  kind: setting
+  says: What the camp does when whole realms could arrive before a storm ends (0 asks, 1 asks only about other realms, 2 storms).
+  value: 0
+  min: 0
+  max: 2
+  note: The order's option storm_whole_realm.
+- id: besiege.asks-first
+  kind: rule
+  says: If a storm would last long enough for every lord of the place's realm, or of another realm that would help it, to arrive, the camp holds it and asks the agent, once a day until it answers. A camp told not to storm asks nothing.
+  uses: [besiege.whole-realm, besiege.storm]
+- id: besiege.tell-at
+  kind: setting
+  says: How strong the relief must be, as a share of our side, for the agent to be told.
+  value: 1
+  min: 0.2
+  max: 5
+  unit: of our side
+  note: The order's option relief_ratio.
+- id: besiege.tells-relief
+  kind: rule
+  says: The agent is told when the relief is strong enough to matter, and again each time it has grown by half our side's strength.
+  uses: [besiege.relief, besiege.tell-at, besiege.our-side]
+- id: besiege.slow
+  kind: rule
+  says: If a day after he set out for the walls no camp of ours stands there, the agent is told once. The order goes on.
+- id: besiege.ends
+  kind: rule
+  says: The order ends when the place is taken, is no longer an enemy's, or a camp of ours stood there and is gone. The lord is free and the agent is told which.
+  uses: [orders.free]
