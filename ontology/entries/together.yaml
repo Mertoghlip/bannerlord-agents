@@ -6,8 +6,8 @@
   note: "Dec 24, 2026: the older wording left the place's guards out, so four of them who would break the siege together would each have waited alone. A guard still counts only if his own order would send him. Asked by the builder."
 - id: together.sent
   kind: term
-  says: A lord is sent against a siege camp when an order of ours takes him there to fight it, or to ride with one who does. One whom the game moves by itself is not. A lord already fighting that camp counts as sent, and as there now.
-  note: Asked by the tester and the builder, Dec 24, 2026.
+  says: A lord is sent against a siege camp when an order of ours takes him there to fight it, or to ride with one who does. One whom the game moves by itself is not. One already fighting it counts for those who are there before that fight should end.
+  note: Asked by the tester and the builder, Dec 24, 2026. The end of his fight added the same day, found by a reader.
 - id: together.odds-asked
   kind: term
   says: The odds an order asks for are those at which it sets out. If it sets out without asking, they are those at which it breaks off. An order an agent wrote has its own rules for them. A lord who rides with another goes when that one goes.

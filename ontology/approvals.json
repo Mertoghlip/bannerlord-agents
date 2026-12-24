@@ -932,7 +932,7 @@
  "orders.food": {
   "by": "owner",
   "on": "2026-12-24",
-  "text": "ab3de7400b0cbd82"
+  "text": "4bebeb939624bb89"
  },
  "orders.free": {
   "by": "command-center",
@@ -1022,7 +1022,7 @@
  "orders.shelters": {
   "by": "owner",
   "on": "2026-12-24",
-  "text": "8ca46262ea1f73c3"
+  "text": "54e82102489bd2a0"
  },
  "orders.sight": {
   "by": "command-center",
@@ -1359,6 +1359,11 @@
   "on": "2026-12-24",
   "text": "85bbe9b8289ce35a"
  },
+ "screen.one-message": {
+  "by": "command-center",
+  "on": "2026-12-24",
+  "text": "2033b731ce49d06d"
+ },
  "screen.patrols": {
   "by": "owner",
   "on": "2026-12-24",
@@ -1507,7 +1512,7 @@
  "together.sent": {
   "by": "command-center",
   "on": "2026-12-24",
-  "text": "744aa7bb731f90d9"
+  "text": "f47631f8096ba625"
  },
  "together.who-comes": {
   "by": "owner",
@@ -1518,6 +1523,16 @@
   "by": "command-center",
   "on": "2026-12-24",
   "text": "e155dc79747a60b5"
+ },
+ "watch.gone": {
+  "by": "command-center",
+  "on": "2026-12-24",
+  "text": "f6828aa663122288"
+ },
+ "watch.gone-hours": {
+  "by": "command-center",
+  "on": "2026-12-24",
+  "text": "aa4b1ae71cc82a7e"
  },
  "watch.post": {
   "by": "owner",
