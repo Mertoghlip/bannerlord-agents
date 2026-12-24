@@ -28,6 +28,11 @@ A test asks them through the running order's scope, as the smoke test's `ScopeFo
 - **A camp the human player leads** is weighed as before this unit, for every question and every lord. When he is only one of its lords, or nobody plays him, it is a camp like any other.
 - **How many hours after him:** `Library.HoursBehind`, of the same type as `Library.DangerHours`, with the name `hours_behind` and the value and limits of together.hours-behind. It is not offered as an option of any order. The enemy's two settings, relieve.enemy-hours and relieve.close-by, are `Library.EnemyHours` (`enemy_hours`) and `Library.CloseBy` (`close_by`), made and kept off the orders' options in the same way. An order's own `join_hours` plays no part at such a siege.
 - **Several lords arriving one after another** (A, B and C, each within the hours of the next, A and C not): each counts only those within the hours of himself, so their numbers may differ. What must hold is that nobody sets out counting one who stays.
+- **The late lord** (together.without-the-late):
+  - Several late ones count as one: all who would come after the others are left out together. Leaving out only one of two who come equally late changes nothing.
+  - He is left out only when that lets more enemies stay out of the battle and more of the others set out, and nobody stays home who would have gone with him. If the enemies who count are the same with him and without him, nobody is late.
+  - Those who ride with him (`follow`, `join`, his army) are left out with him. He himself counts them, since they go when he goes.
+  - He goes by his own reckoning, with those who set out and those who ride with him, but without any other late lord.
 
 ## Outputs
 
