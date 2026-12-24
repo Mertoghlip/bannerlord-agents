@@ -103,8 +103,8 @@
   says: When a lord's food won't last the ride to a market and a little longer, he rides to the market he reaches soonest, buys food with at most half his gold, and goes on with his order. A battle, a raid or a siege around him holds him back.
 - id: orders.target-danger
   kind: rule
-  says: The enemy a lord goes at counts as danger through his order's own bar for turning back, not through the rule for shelter. Without such a bar, as when he relieves a siege, he goes on. One who rides to help turns back when our side would no longer win.
-  uses: [orders.our-side]
+  says: The enemy a lord goes at counts as danger through his order's own bar for turning back, not through the rule for shelter. Without such a bar, as when he relieves a siege, he goes on. For one who rides to help, the agent can set the bar or say never.
+  uses: [orders.our-side, orders.odds, orders.help-back]
 - id: orders.help-busy
   kind: setting
   says: At how many times the enemy busy lords stop being sent to a fight.
@@ -133,6 +133,14 @@
   kind: rule
   says: "One exception to who may be sent to help: a lord who has set out to attack together with others isn't called away to another fight, so that they don't strike alone."
   uses: [orders.all-help, together.only-who-goes]
+- id: orders.help-back
+  kind: setting
+  says: "The odds at which a lord who rides to help turns back (0: never)."
+  value: 1
+  min: 0
+  max: 10
+  unit: of our side
+  note: The order's option help_back_at, on every order. The agent sets it as its plan needs. Dec 24, 2026.
 - id: orders.shelter-where
   kind: rule
   says: A lord on any order shelters in the nearest friendly castle or town that isn't besieged and would hold with him inside. If none would hold, he goes into the nearest that isn't besieged. Guards and harassers go by their own rules for shelter.

@@ -57,4 +57,4 @@ Stretches of `src/BannerlordAgents/Tools/Runner.cs` between `// ontology:begin a
 
 ## Rules that still wait
 
-Some entries of this unit are marked as not approved. Build the rest first and these last, each so that it can be taken out alone, and say in the report which they are.
+Only orders.target-danger, whose last sentence is new: the option `help_back_at` on every order, offered and kept like `caution`, with the value and limits of orders.help-back. It is the odds of the fight he rides to (orders.odds); above it he turns back and his order goes on, and at 0 he never does. The option of the rider's own order counts, and the agent is told when he turns back. Build it so that it can be taken out alone.

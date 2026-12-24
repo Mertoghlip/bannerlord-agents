@@ -30,7 +30,7 @@ Written by `onto.py index`; don't edit. An id is the bold word and a name after 
 
 **leave.** steps-out
 
-**orders.** all-help, army-helps, at-worst (term), attack-together, bandit-fight (term), camp-food, caution (setting), fails (term), food, free (term), free-hands (term), friendly (term), goes-on-guard (term), gone (term), help-busy (setting), help-enough (setting), help-from-camp, helps, helps-at-camps, helps-enough, idle, idle-days (setting), join-hours (setting), leaves-weak-place, lost-track, next-order, odds (term), one-fight, our-side (term), over, place-lost, search, shelter-where, shelters, sight (term), stands (term), target-danger, target-gone, their-side (term), time-to-spare (setting), volunteers, which-first
+**orders.** all-help, army-helps, at-worst (term), attack-together, bandit-fight (term), camp-food, caution (setting), fails (term), food, free (term), free-hands (term), friendly (term), goes-on-guard (term), gone (term), help-back (setting), help-busy (setting), help-enough (setting), help-from-camp, helps, helps-at-camps, helps-enough, idle, idle-days (setting), join-hours (setting), leaves-weak-place, lost-track, next-order, odds (term), one-fight, our-side (term), over, place-lost, search, shelter-where, shelters, sight (term), stands (term), target-danger, target-gone, their-side (term), time-to-spare (setting), volunteers, which-first
 
 **patrol.** radius (setting), rides
 
