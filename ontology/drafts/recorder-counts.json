@@ -1,0 +1,244 @@
+{
+ "areas": {},
+ "entries": {
+  "battle-game.men-to-come": {
+   "kind": "fact",
+   "area": "battle-game",
+   "order": 35,
+   "says": "The game keeps, for each side, the number of men it would still send into the battle, and lowers it with every man who arrives.",
+   "known_from": "read",
+   "where": "DefaultBattleMissionAgentSpawnLogic.NumberOfRemainingDefenderTroops, NumberOfRemainingAttackerTroops, CheckReinforcementSpawn",
+   "version": "1.4.8",
+   "note": "It is one number for a side. My allies' men stand in it together with mine."
+  },
+  "battle-game.arrows-by-man": {
+   "kind": "fact",
+   "area": "battle-game",
+   "order": 36,
+   "says": "The game knows of each man how many arrows or bolts he has left, but keeps no number for a formation.",
+   "known_from": "read",
+   "where": "Agent.Equipment, MissionWeapon.Amount",
+   "version": "1.4.8"
+  },
+  "battle-game.broken-shield": {
+   "kind": "fact",
+   "area": "battle-game",
+   "order": 37,
+   "says": "A shield that breaks is taken from its man at once. From then on he is a man without one.",
+   "known_from": "read",
+   "where": "Agent.OnShieldDamaged, Agent.RemoveEquippedWeapon",
+   "version": "1.4.8"
+  },
+  "recorder.counts-before-the-fights": {
+   "kind": "decision",
+   "area": "recorder",
+   "order": 16,
+   "says": "The recorder notes men still to come, arrows and shields before the comparison fights, so that these fights can later be used to try the battle agent's whole page and needn't be fought twice."
+  },
+  "recorder.men-to-come": {
+   "kind": "term",
+   "area": "recorder",
+   "order": 17,
+   "says": "Men still to come are the men of a side who are not on the field yet and whom the game would still send in.",
+   "because": [
+    "battle-game.men-to-come"
+   ]
+  },
+  "recorder.notes-men-to-come": {
+   "kind": "rule",
+   "area": "recorder",
+   "order": 18,
+   "says": "Every snapshot holds, for each side, how many men are still to come.",
+   "uses": [
+    "recorder.men-to-come"
+   ],
+   "because": [
+    "recorder.counts-before-the-fights"
+   ]
+  },
+  "recorder.arrows-left": {
+   "kind": "term",
+   "area": "recorder",
+   "order": 19,
+   "says": "A formation's arrows left are all arrows and bolts its men still carry, added up. Javelins and other thrown weapons are not among them.",
+   "because": [
+    "battle-game.arrows-by-man"
+   ]
+  },
+  "recorder.count": {
+   "kind": "term",
+   "area": "recorder",
+   "order": 20,
+   "says": "A count is one pass through the men on the field that adds up arrows and shields for each formation of both sides, the generals' and guards' formations too.",
+   "uses": [
+    "recorder.arrows-left"
+   ]
+  },
+  "recorder.counts-arrows": {
+   "kind": "rule",
+   "area": "recorder",
+   "order": 21,
+   "says": "A count gives for each formation its arrows left, how many of its men have a bow or crossbow, and how many of these have nothing left to shoot.",
+   "uses": [
+    "recorder.count",
+    "recorder.arrows-left"
+   ],
+   "because": [
+    "recorder.counts-before-the-fights"
+   ]
+  },
+  "recorder.counts-shields": {
+   "kind": "rule",
+   "area": "recorder",
+   "order": 22,
+   "says": "A count gives for each formation how many of its men still carry a shield.",
+   "uses": [
+    "recorder.count"
+   ],
+   "because": [
+    "recorder.counts-before-the-fights",
+    "battle-game.broken-shield"
+   ]
+  },
+  "recorder.count-every": {
+   "kind": "setting",
+   "area": "recorder",
+   "order": 23,
+   "says": "How long after the start of one count the next one is due.",
+   "value": 5,
+   "min": 1,
+   "max": 60,
+   "unit": "seconds",
+   "note": "Seconds of battle time."
+  },
+  "recorder.counts-on": {
+   "kind": "rule",
+   "area": "recorder",
+   "order": 24,
+   "says": "The first count begins as soon as both armies stand on the field, also while I still place my men. After that a new one begins whenever it is due, until the battle ends.",
+   "uses": [
+    "recorder.count",
+    "recorder.count-every"
+   ]
+  },
+  "recorder.count-time": {
+   "kind": "setting",
+   "area": "recorder",
+   "order": 25,
+   "says": "The time limit for counting arrows and shields, in each game frame that is used for it.",
+   "value": 0.3,
+   "min": 0.05,
+   "max": 0.5,
+   "unit": "ms",
+   "flag": "A first guess. What a count costs is not measured yet. The ground's survey has the same limit."
+  },
+  "recorder.count-spread": {
+   "kind": "rule",
+   "area": "recorder",
+   "order": 26,
+   "says": "A count that needs longer than its time in one frame of the game goes on in the next ones. It counts each man once, and rests in a frame in which a snapshot is taken.",
+   "uses": [
+    "recorder.count",
+    "recorder.count-time",
+    "recorder.keeps-its-time"
+   ]
+  },
+  "recorder.count-meanwhile": {
+   "kind": "rule",
+   "area": "recorder",
+   "order": 27,
+   "says": "A man is counted in the formation he is in when his turn comes. Men who fall, flee or arrive while a count runs may be missing from it, and it isn't made again for them.",
+   "uses": [
+    "recorder.count-spread"
+   ]
+  },
+  "recorder.count-dropped": {
+   "kind": "rule",
+   "area": "recorder",
+   "order": 28,
+   "says": "A count that isn't finished when the next one is due or the battle ends is left out as a whole, and its numbers are marked as not known. The next one begins afresh.",
+   "uses": [
+    "recorder.count-every",
+    "recorder.not-known"
+   ]
+  },
+  "recorder.not-known": {
+   "kind": "rule",
+   "area": "recorder",
+   "order": 29,
+   "says": "A number that couldn't be had is marked as not known. It is never left to look like none, and no older or guessed number takes its place."
+  },
+  "recorder.count-written": {
+   "kind": "rule",
+   "area": "recorder",
+   "order": 30,
+   "says": "A finished count is written once, with the next snapshot, and says when it began and when it ended. The snapshots until the next count carry no arrows and shields.",
+   "uses": [
+    "recorder.count"
+   ]
+  },
+  "recorder.thinning-keeps-counts": {
+   "kind": "rule",
+   "area": "recorder",
+   "order": 31,
+   "says": "In a replay or a copy made with snapshots left out, each snapshot that is kept brings along the latest count from those left out before it.",
+   "uses": [
+    "recorder.count-written"
+   ]
+  },
+  "recorder.replay-shows-counts": {
+   "kind": "rule",
+   "area": "recorder",
+   "order": 32,
+   "says": "For the moment shown, the replay gives each side's men still to come, and each formation's arrows and shields from the latest count, with the time of that count.",
+   "uses": [
+    "recorder.men-to-come",
+    "recorder.count-written",
+    "recorder.not-known"
+   ]
+  },
+  "recorder.old-without-counts": {
+   "kind": "rule",
+   "area": "recorder",
+   "order": 33,
+   "says": "Recordings from before these numbers were noted can still be replayed, and the replay says that they don't have them."
+  }
+ },
+ "units": {
+  "recorder-counts": {
+   "title": "Men still to come, arrows and shields",
+   "what": "The battle recorder and its replay show how many men are still to come and what arrows and shields are left.",
+   "owner": "battle agent",
+   "entries": [
+    "recorder.men-to-come",
+    "recorder.notes-men-to-come",
+    "recorder.arrows-left",
+    "recorder.count",
+    "recorder.counts-arrows",
+    "recorder.counts-shields",
+    "recorder.counts-on",
+    "recorder.count-spread",
+    "recorder.count-meanwhile",
+    "recorder.count-dropped",
+    "recorder.not-known",
+    "recorder.count-written",
+    "recorder.thinning-keeps-counts",
+    "recorder.replay-shows-counts",
+    "recorder.old-without-counts",
+    "recorder.only-reads",
+    "recorder.keeps-its-time"
+   ],
+   "outputs": [
+    "src/BannerlordAgents/BattleRecorder.cs#recorder-counts",
+    "src/BannerlordAgents/BattleRecord.cs#recorder-counts",
+    "scripts/battle-replay.py#recorder-counts"
+   ],
+   "tests": [
+    "tests/SmokeTest/RecorderCounts.cs",
+    "tests/ontology/recorder_counts_test.py"
+   ],
+   "order": 4,
+   "side": "battle"
+  }
+ }
+}
