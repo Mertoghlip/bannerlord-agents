@@ -62,6 +62,7 @@ namespace BannerlordAgents
             string file = FileFor(Paths.Data(at.Campaign), save), load = at.Load;
             // the lieutenant's orders agreed to and not yet given (0.19.2): not in force, so not in the save; the ruler is told now, the lieutenant at a load of it
             int waiting = Lieutenant.WaitingOrders, answers = Lieutenant.WaitingAnswers;
+            List<int> chats = Lieutenant.WaitingChats;
             if (waiting > 0)
             {
                 try { Lieutenant.SavedWhileWaiting(save, waiting, answers); }
@@ -72,7 +73,7 @@ namespace BannerlordAgents
             // the urgent lane, as each hour's tool steps are: the tools are written as they stood at the hour the save was made in
             // whether garrison plans stood then: their own file is beside this one, and a load without it can tell a loss from none set (Dec 23)
             bool plans = !Garrisons.GarrisonKeeper.Book.Empty;
-            PostSaveWrite("orders kept for the save", () => Write(file, save, hours, load, held, caps, waiting, answers, agents, plans));
+            PostSaveWrite("orders kept for the save", () => Write(file, save, hours, load, held, caps, waiting, answers, agents, plans, chats));
         }
 
         // module 0.27.8: the save's own writes (its orders file here, its history note in BridgeBehavior) not done yet
@@ -141,7 +142,7 @@ namespace BannerlordAgents
             }
         }
 
-        internal static void Write(string file, string save, double hours, string load, List<JObject> held, List<JObject> caps, int lieutenantWaiting = 0, int lieutenantAnswers = 0, JObject agentsWaiting = null, bool? garrisonPlans = null)
+        internal static void Write(string file, string save, double hours, string load, List<JObject> held, List<JObject> caps, int lieutenantWaiting = 0, int lieutenantAnswers = 0, JObject agentsWaiting = null, bool? garrisonPlans = null, List<int> lieutenantChats = null)
         {
             var orders = new JArray();
             foreach (JObject h in held)
@@ -168,7 +169,7 @@ namespace BannerlordAgents
                 ["wall"] = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff", Text.Inv), ["wall_utc"] = DateTime.UtcNow.ToString("o", Text.Inv),
                 ["orders"] = orders, ["wages"] = new JArray(caps), ["watches"] = watches, ["pokes"] = pokes, ["answered"] = answered
             };
-            if (lieutenantWaiting > 0) o["lieutenant_waiting"] = new JObject { ["orders"] = lieutenantWaiting, ["answers"] = lieutenantAnswers };
+            if (lieutenantWaiting > 0) o["lieutenant_waiting"] = new JObject { ["orders"] = lieutenantWaiting, ["answers"] = lieutenantAnswers, ["chats"] = new JArray(lieutenantChats ?? new List<int>()) };
             if (agentsWaiting != null) o["waiting"] = agentsWaiting;
             if (garrisonPlans != null) o["garrison_plans"] = garrisonPlans.Value;
             if (!Files.Overwrite(file, o.ToString(Formatting.None), patient: true))
@@ -247,7 +248,7 @@ namespace BannerlordAgents
             if (lost > 0)
             {
                 Log.Line("orders: " + lost + " of the lieutenant's orders had not started when " + save + " was made, so it does not hold them");
-                try { Lieutenant.NotInSave(save, lost, (int?)o["lieutenant_waiting"]?["answers"] ?? 1); }
+                try { Lieutenant.NotInSave(save, lost, (int?)o["lieutenant_waiting"]?["answers"] ?? 1, (o["lieutenant_waiting"]?["chats"] as JArray)?.Select(x => (int)x).ToList()); }
                 catch (Exception e) { Diag.Error("telling of the lieutenant's orders the save does not hold", e); }
             }
             Log.Line("orders: " + tools.Count + " carried on from " + save + " (" + Text.When((double?)o["hours"] ?? loadedAt) + "), " + refused.Values.Sum(l => l.Count) + " not, " + caps + " wage caps");

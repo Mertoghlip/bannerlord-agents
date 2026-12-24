@@ -2018,6 +2018,7 @@ namespace SmokeTest
                   && LieutenantRules.Gate(true, 0, 3, false) == "propose" && LieutenantRules.Gate(false, 0, 0, true) == "drop" && LieutenantRules.Gate(false, 0, 0, false) == "none",
                   "the lieutenant gives the orders the player's words agreed to, and what he wanted changed waits beside them as the new proposal");
             LieutenantLoadTests(channel);
+            LieutenantGoldTests(channel);
             CatchUpLieutenantTests(Seated, channel);
             Settings.AgentFolders.Clear();
             Settings.AgentDir = agentDir;

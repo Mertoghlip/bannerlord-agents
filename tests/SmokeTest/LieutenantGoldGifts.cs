@@ -1,0 +1,571 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.Serialization;
+using System.Threading;
+using BannerlordAgents;
+using Newtonsoft.Json.Linq;
+using TaleWorlds.CampaignSystem;
+using TaleWorlds.CampaignSystem.Party;
+using TaleWorlds.Core;
+using TaleWorlds.Library;
+
+namespace SmokeTest
+{
+    internal static partial class Program
+    {
+        /// <summary>
+        /// Dec 24: my lieutenant gives gold from my clan's treasury, my own purse, to the other clans of my realm. Only it can, only in an answer to my words, and never twice. The whole way
+        /// of an answer (its file, the frame, the helper, the clock, the order door, the game's own payment) is walked on the game's own heroes, clans and realm, bare, in an application
+        /// domain of its own that finds the game's DLLs in the install (read only, no game started), as SiegeDoorTests does.
+        /// </summary>
+        private static void LieutenantGoldTests(string channel)
+        {
+            AppDomain own = AppDomain.CreateDomain("gifts from the ruler's purse", null, AppDomain.CurrentDomain.SetupInformation);
+            try
+            {
+                var bench = (LieutenantGoldBench)own.CreateInstanceAndUnwrap(typeof(LieutenantGoldBench).Assembly.FullName, typeof(LieutenantGoldBench).FullName);
+                foreach (string line in bench.Run(Path.Combine(channel, "gold-test"))) Check(line[0] == '+', line.Substring(1));
+            }
+            finally { AppDomain.Unload(own); }
+            GoldAfterSaveTests();
+        }
+
+        /// <summary>
+        /// A save made when an answer's gold was given and the rest of its orders were not (Nov 13: 7 of 85 orders carried out in a second of the clock, the gold first, then the save): the
+        /// lieutenant is told only how many orders are gone, so the same gift is refused once, and once only.
+        /// </summary>
+        private static void GoldAfterSaveTests()
+        {
+            JObject Line(string kind, int n, double h, JObject gold = null) { var l = new JObject { ["k"] = kind, ["n"] = n, ["h"] = h, ["t"] = "x" }; if (gold != null) l["g"] = gold; return l; }
+            JObject Gold(string to, string clan, int amount) => new JObject { ["to"] = to, ["name"] = to, ["clan"] = clan, ["clan_name"] = clan, ["amount"] = amount };
+            var talk = new List<JObject>
+            {
+                Line("carried", 117, 900), Line("heard", 117, 901, Gold("lord_old", "clan_old", 9000)), Line("carried", 119, 1000), Line("heard", 119, 1001, Gold("lord_a", "clan_a", 50000)), Line("heard", 119, 1001),
+                Line("carried", 120, 1001)   // an answer with only a tool: nothing of it waits for the clock, so the save's file does not name it
+            };
+            string Ask(GoldBook b, int chat, int seen, double amount, double hours, string to = "lord_a")
+            {
+                var g = new GoldBook.Gift { Order = new object(), Target = to, Wanted = amount, Keep = 0 };
+                string Who(GoldBook.Gift x) { x.To = x.Name = x.Target; x.Clan = x.ClanName = "clan_" + x.Target.Substring(5); return null; }
+                b.Sent(chat, seen, false);
+                b.Agree(chat, false, new List<GoldBook.Gift> { g }, Who);
+                b.Turn(g, 1000000, hours, Who);
+                b.Settle(g, g.Refusal == null, hours);
+                return g.Refusal;
+            }
+            var book = new GoldBook();
+            int[] cut = { 119 };
+            List<GoldBook.Gift> paid = book.FromSave(talk, cut);
+            string again = Ask(book, 121, -1, 50000, 1003), overlap = Ask(book, 122, -1, 50000, 1003), wanted = Ask(book, 123, 122, 50000, 1004);
+            Check(paid.Count == 1 && paid[0].To == "lord_a" && paid[0].Amount == 50000 && paid[0].Of.Chat == 119, "gold: of a save that did not hold all of the last answer, the gold that answer had given is known (" + paid.Count + ")");
+            Check(again != null && again.Contains("50,000 has been given to lord_a by the answer to message #119, before the save") && overlap != null && wanted == null, "gold: the same gift given again after such a save is refused once, and passes once I have written again (" + again + ")");
+            var other = new GoldBook();
+            other.FromSave(talk, cut);
+            Check(Ask(other, 121, -1, 20000, 1003) == null && Ask(other, 122, 121, 9000, 1003, "lord_old") == null, "gold: another amount, or gold of an answer the save held whole, is no such gift");
+            var late = new GoldBook();
+            late.FromSave(talk, cut);
+            Check(Ask(late, 140, -1, 50000, 1001 + GoldBook.AfterSaveHours + 1) == null, "gold: nor is one asked for days later");
+        }
+    }
+
+    /// <summary>My lieutenant's gifts from my purse, in a domain that has the game's DLLs. Each line it returns is a check: "+" or "-", then its words.</summary>
+    internal sealed class LieutenantGoldBench : MarshalByRefObject
+    {
+        public string[] Run(string dir)
+        {
+            InstalledGame.Find();
+            return Checks(dir);
+        }
+
+        private const BindingFlags All = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+        private static T Bare<T>() => (T)FormatterServices.GetUninitializedObject(typeof(T));
+
+        private static FieldInfo Field(Type from, string name)
+        {
+            for (Type t = from; t != null; t = t.BaseType)
+            {
+                FieldInfo f = t.GetField(name, All) ?? t.GetField("<" + name + ">k__BackingField", All);
+                if (f != null) return f;
+            }
+            throw new MissingFieldException(from.Name, name);
+        }
+
+        private static void Put(object o, string name, object value, Type from = null)
+        {
+            FieldInfo f = Field(from ?? o.GetType(), name);
+            f.SetValue(f.IsStatic ? null : o, value);
+        }
+
+        private static string[] Checks(string dir)
+        {
+            var lines = new List<string>();
+            void Check(bool ok, string what) => lines.Add((ok ? "+" : "-") + "gold: " + what);
+            try { Gifts(dir, Check); }
+            catch (Exception e) { Check(false, "the gifts could not be tried on the game's own types: " + e.ToString().Replace("\r\n", " | ")); }
+            return lines.ToArray();
+        }
+
+        /// <summary>Another mod that listens to payments and fails.</summary>
+        private sealed class Fails : CampaignEventReceiver
+        {
+            public bool Now;
+            public override void OnHeroOrPartyTradedGold((Hero, PartyBase) giver, (Hero, PartyBase) recipient, (int, string) goldAmount, bool showNotification)
+            {
+                if (Now) throw new InvalidOperationException("a listener failed");
+            }
+        }
+
+        private static void Gifts(string dir, Action<bool, string> check)
+        {
+            Directory.CreateDirectory(dir);
+            Settings.AgentDir = Path.Combine(dir, "channel");
+            Settings.Agent = "live";
+
+            // a campaign with a clock, one realm of three clans, mine among them, and their lords; nobody leads a party
+            var campaign = Bare<Campaign>();
+            object time = FormatterServices.GetUninitializedObject(typeof(Campaign).Assembly.GetType("TaleWorlds.CampaignSystem.MapTimeTracker"));
+            Put(null, "TimeTicksPerHour", 1000L, typeof(CampaignTime));
+            Put(time, "_numTicks", Field(typeof(CampaignTime), "_numTicks").GetValue(CampaignTime.Hours(112000)));
+            Put(campaign, "MapTimeTracker", time);
+            var fails = new Fails();
+            Put(campaign, "CampaignEventDispatcher", Activator.CreateInstance(typeof(CampaignEventDispatcher), All, null, new object[] { new CampaignEventReceiver[] { fails } }, null));
+            var objects = Bare<CampaignObjectManager>();
+            var heroes = new MBList<Hero>();
+            Put(objects, "_mobileParties", new MBList<MobileParty>());
+            Put(objects, "_lordParties", new MBList<MobileParty>());
+            Type kinds = typeof(CampaignObjectManager).GetNestedType("CampaignObjectType`1", BindingFlags.NonPublic).MakeGenericType(typeof(Hero));
+            Array finders = Array.CreateInstance(typeof(CampaignObjectManager).GetNestedType("ICampaignObjectType", BindingFlags.NonPublic), 5);
+            finders.SetValue(Activator.CreateInstance(kinds, All, null, new object[] { heroes }, null), 1);
+            Put(objects, "_objects", finders);
+            Put(campaign, "CampaignObjectManager", objects);
+            Put(null, "Current", campaign, typeof(Campaign));
+
+            var realm = Bare<Kingdom>();
+            realm.StringId = "player_k";
+            var clans = new MBList<Clan>();
+            Put(realm, "_clans", clans);
+            Clan House(string id)
+            {
+                var c = Bare<Clan>();
+                c.StringId = id;
+                Put(c, "_kingdom", realm);
+                Put(c, "_heroesCache", new MBList<Hero>());
+                clans.Add(c);
+                return c;
+            }
+            Hero Lord(string id, Clan of, bool leads, int gold)
+            {
+                var h = Bare<Hero>();
+                h.StringId = id;
+                Put(h, "_clan", of);
+                if (leads) Put(of, "_leader", h);
+                ((MBList<Hero>)of.Heroes).Add(h);
+                heroes.Add(h);
+                h.Gold = gold;
+                return h;
+            }
+            Clan mine = House("clan_mine"), girion = House("clan_girion"), brand = House("clan_brand");
+            Hero me = Lord("main_hero", mine, true, 0), cousin = Lord("lord_cousin", mine, false, 0), g = Lord("lord_girion", girion, true, 0), son = Lord("lord_son", girion, false, 0), b = Lord("lord_brand", brand, true, 0);
+            // two lords of one name, in a third clan
+            Clan twins = House("clan_twins");
+            Hero one1 = Lord("lord_t1", twins, true, 0), two2 = Lord("lord_t2", twins, false, 0);
+            foreach (Hero twin in new[] { one1, two2 }) Put(twin, "_name", Activator.CreateInstance(Field(typeof(Hero), "_name").FieldType, "Dushgar", null));
+            Put(campaign, "PlayerDefaultFaction", mine);
+            var body = Bare<CharacterObject>();
+            Put(body, "_heroObject", me);
+            var game = Bare<Game>();
+            Put(game, "PlayerTroop", body);
+            Put(null, "_current", game, typeof(Game));
+            Bridge.Seats = new List<Kingdom> { realm };
+
+            // ---------- the way an answer goes ----------
+            bool Until(Func<bool> done, bool clock)
+            {
+                for (int w = 0; w < 2000; w++)
+                {
+                    Background.DrainToUi(50);
+                    if (clock) Background.DrainToMain(50);
+                    if (done()) return true;
+                    Thread.Sleep(5);
+                }
+                return false;
+            }
+            // whatever went before has run its course; clock: the game's clock runs meanwhile
+            void Settle(bool clock = true)
+            {
+                bool through = false;
+                Background.ToUi.Enqueue(() => { Background.PostFirst("marker", () => { if (clock) Background.ToMain.Enqueue(() => through = true); else through = true; }); });
+                if (!Until(() => through, clock)) check(false, "the marker came through the queues within ten seconds");
+            }
+            void Load()
+            {
+                int next = Background.NewGame();
+                Lieutenant.Reset();
+                Lieutenant.Restore(null);
+                Background.PostNewGame(next, () => { });
+                Background.Ask(() => true, 20000, out bool _);
+            }
+            string Receipts()
+            {
+                Background.Ask(() => { Files.FlushAll(); return true; }, 20000, out _);
+                string f = Path.Combine(dir, "channel", "receipts.log");
+                if (!File.Exists(f)) return "";
+                using (var fs = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) using (var sr = new StreamReader(fs)) return sr.ReadToEnd();
+            }
+            string Receipt(int n, int order = 1) => Receipts().Split('\n').LastOrDefault(l => l.Contains("chat-" + n + ".json order " + order + " ("))?.Trim() ?? "(no receipt)";
+            void Answer(int n, string orders, string rest = "\"carry_out\": true")
+            {
+                string f = Path.Combine(dir, "chat-" + n + ".json");
+                File.WriteAllText(f, "{\"chat\": " + n + ", \"pending_chat\": -1, \"say\": \"Done.\", " + rest + ", \"orders\": [" + orders + "]}");
+                Lieutenant.ReadAnswer(f, "player_k", out _);
+            }
+            string Gift(string to, int amount, string more = "", string from = "ruler") => "{\"lord\": \"" + from + "\", \"do\": \"gift\", \"target\": \"" + to + "\", \"amount\": " + amount + more + "}";
+            void Purses(int my) { me.Gold = my; g.Gold = son.Gold = b.Gold = cousin.Gold = 0; }
+            string Gold() => me.Gold + "/" + g.Gold + "/" + son.Gold + "/" + b.Gold;
+            int at = 0;
+            // my words, sent now; the number of the message
+            int Say(bool fromFile = false) { Lieutenant.Sent(++at, fromFile); return at; }
+
+            // ---------- given, once, by its answer only ----------
+            Load();
+            Purses(100000);
+            // nothing said yet in this session: a late answer can only be of one before
+            Answer(300, Gift("lord_girion", 50000));
+            Settle();
+            string older = Receipts().Split('\n').LastOrDefault(l => l.Contains("chat-300.json"))?.Trim() ?? "(nothing)";
+            check(Gold() == "100000/0/0/0" && older.Contains("NOT TAKEN. It answers message #300, from before this game was loaded"), "an answer left from the session before is not taken, and not called one to a message never sent (" + older + ")");
+            int n1 = Say();
+            Answer(n1, Gift("lord_girion", 50000));
+            Settle(false);
+            string before = Gold(), waits = LieutenantGold.WaitingWords();
+            Settle();
+            string first = Receipt(n1);
+            check(before == "100000/0/0/0" && waits == "50,000 to lord_girion [lord_girion]" && Gold() == "50000/50000/0/0" && LieutenantGold.WaitingWords() == null,
+                  "a gift I asked for waits for the clock, told as waiting, and is then paid from my purse into the clan leader's (" + before + ", " + waits + ", " + Gold() + ")");
+            check(first.Contains(": APPLIED. your ruler gave 50,000 to lord_girion [lord_girion], leader of clan_girion: lord_girion now has 50,000, and 50,000 is left in your ruler's purse"), "its receipt says what was given, to whom, and what is left (" + first + ")");
+
+            int n2 = Say();
+            Answer(n2, Gift("lord_son", 5000, from: "main_hero") + ", " + Gift("lord_brand", 6000));
+            Settle();
+            check(Gold() == "39000/50000/5000/6000", "a lord of another clan by name, and another clan beside, my own id naming me as well as \"ruler\" (" + Gold() + ")");
+
+            // ---------- two messages close together: the case of Dec 21 ----------
+            Purses(500000);
+            int a1 = Say(), a2 = Say();
+            Answer(a1, Gift("lord_girion", 50000));
+            Settle();
+            Answer(a2, Gift("lord_girion", 50000) + ", " + Gift("lord_son", 7000) + ", " + Gift("lord_brand", 20000));
+            Settle();
+            string twice = Receipt(a2);
+            check(Gold() == "430000/50000/0/20000", "two messages before the first answer: the clan that answer gave gold to gets none by the second, whoever of it is named, and another clan does (" + Gold() + ")");
+            check(twice.Contains(": REFUSED. no gold left your ruler's purse for lord_girion (50,000 asked): 50,000 has been given to lord_girion by the answer to message #" + a1 + ", which had not been read yet when message #" + a2 + " was written. Give more only if your ruler asks for more on top of that"),
+                  "and the receipt says why (" + twice + ")");
+            int a3 = Say();
+            Answer(a3, Gift("lord_girion", 50000));
+            Settle();
+            check(Gold() == "380000/100000/0/20000", "words written after I had read it can give as much again (" + Gold() + ")");
+
+            // ---------- the clock stands still while I write: a gift that waits can still be changed or taken back ----------
+            // my words, answered at once, the clock not running
+            int Asked(string orders) { int n = Say(); Answer(n, orders); Settle(false); return n; }
+            // the lieutenant takes the gift for lost and gives it again
+            Purses(500000);
+            int c1 = Asked(Gift("lord_brand", 40000));
+            Asked(Gift("lord_brand", 40000) + ", " + Gift("lord_girion", 1000));
+            Settle();
+            check(Gold() == "459000/1000/0/40000" && Receipt(c1).Contains("put 40,000 in its place before it was paid"), "the same gift again while the first waits for the clock is paid once (" + Gold() + " | " + Receipt(c1) + ")");
+            // "make it 30,000", then "20,000 more", said as the new whole; the other gift of the first answer stands
+            Purses(500000);
+            int k1 = Asked(Gift("lord_girion", 50000) + ", " + Gift("lord_brand", 5000)), k2 = Asked(Gift("lord_girion", 30000));
+            string now30 = LieutenantGold.WaitingWords();
+            int k3 = Asked(Gift("lord_girion", 50000));
+            Settle();
+            check(Gold() == "445000/50000/0/5000" && now30 == "5,000 to lord_brand [lord_brand]; 30,000 to lord_girion [lord_girion]" && Receipt(k1).Contains(": REFUSED. ") && Receipt(k2).Contains(": REFUSED. ")
+                  && Receipt(k3).Contains("your ruler gave 50,000 to lord_girion") && Receipt(k3).Contains("in place of the 30,000 of your answer to message #" + k2 + ", which was not paid"),
+                  "a new amount for a lord whose gift still waits takes its place, again and again, and only the last is paid (" + Gold() + " | " + now30 + " | " + Receipt(k3) + ")");
+            // "don't give it after all"
+            Purses(500000);
+            int t1 = Asked(Gift("lord_girion", 50000)), t2 = Asked(Gift("lord_girion", 0));
+            string none = LieutenantGold.WaitingWords();
+            Settle();
+            check(Gold() == "500000/0/0/0" && none == null && Receipt(t1).Contains("took it back before it was paid") && Receipt(t2).Contains(": APPLIED. the gift of 50,000 to lord_girion [lord_girion], leader of clan_girion, from your answer to message #" + t1 + ", was taken back"),
+                  "an amount of 0 takes back a gift that still waits (" + Gold() + " | " + Receipt(t1) + " | " + Receipt(t2) + ")");
+            // "no, Brand instead", in either order
+            int i1 = Asked(Gift("lord_girion", 50000));
+            Asked(Gift("lord_brand", 50000) + ", " + Gift("lord_girion", 0));
+            Settle();
+            check(Gold() == "450000/0/0/50000", "\"Brand instead\" is one gift taken back and one given (" + Gold() + " | " + Receipt(i1) + ")");
+            // the first answer not read yet, its gift still waiting: the correction counts, and one repeated by mistake too
+            Purses(500000);
+            int o1 = Say(), o2 = Say();
+            Answer(o1, Gift("lord_girion", 50000) + ", " + Gift("lord_brand", 8000));
+            Answer(o2, Gift("lord_girion", 30000) + ", " + Gift("lord_brand", 8000));
+            Settle();
+            check(Gold() == "462000/30000/0/8000", "so does one written before the first answer came, and what it repeats is paid once (" + Gold() + ")");
+
+            // the window closed before the answer came: the gift it was to change is paid by then
+            Purses(500000);
+            Asked(Gift("lord_girion", 50000));
+            int p2 = Say();
+            Settle();
+            Answer(p2, Gift("lord_girion", 30000));
+            Settle();
+            check(Gold() == "450000/50000/0/0" && Receipt(p2).Contains("which still waited for the clock when message #" + p2 + " was written, so this gift was meant in its place. Give more only if your ruler asks for more on top of that"),
+                  "a correction that comes after the gift was paid pays nothing on top (" + Gold() + " | " + Receipt(p2) + ")");
+            Asked(Gift("lord_son", 50000));
+            int q2 = Say();
+            Settle();
+            Answer(q2, Gift("lord_son", 0) + ", " + Gift("lord_brand", 50000));
+            Settle();
+            check(Gold() == "400000/50000/50000/0" && Receipt(q2).Contains("was not taken back: 50,000 has been given to lord_son") && Receipt(q2, 2).Contains("this one may have been meant in its place"),
+                  "nor does \"Brand instead\": with the first paid by then, Brand gets nothing until I say so again (" + Gold() + " | " + Receipt(q2) + " | " + Receipt(q2, 2) + ")");
+            check(Receipt(q2, 2).Contains("Tell your ruler what has been given, and give this only when your ruler says so"), "and the lieutenant is told to wait for my word on it");
+            int q3 = Asked(Gift("lord_brand", 50000));
+            Settle();
+            check(Gold() == "350000/50000/50000/50000", "and then it does (" + Gold() + " | " + Receipt(q3) + ")");
+
+            // "split it, 25,000 each with Brand": in time, too late, and with the first answer not read yet
+            string split = Gift("lord_girion", 25000) + ", " + Gift("lord_brand", 25000);
+            Purses(500000);
+            Asked(Gift("lord_girion", 50000));
+            Asked(split);
+            Settle();
+            string inTime = Gold();
+            Purses(500000);
+            Asked(Gift("lord_girion", 50000));
+            int z2 = Say();
+            Settle();
+            Answer(z2, split);
+            Settle();
+            string tooLate = Gold(), brands = Receipt(z2, 2);
+            // the other way round in the answer
+            Purses(500000);
+            Asked(Gift("lord_girion", 50000));
+            int z3 = Say();
+            Settle();
+            Answer(z3, Gift("lord_brand", 25000) + ", " + Gift("lord_girion", 25000));
+            Settle();
+            string turned = Gold();
+            check(inTime == "450000/25000/0/25000" && tooLate == "450000/50000/0/0" && turned == tooLate && brands.Contains("the same answer was to make smaller a gift to lord_girion, which could not be done, and this one may have been meant in its place")
+                  && brands.Contains("give this only when your ruler says so"), "a gift split with another lord pays the split in time, and nothing on top too late (" + inTime + " | " + tooLate + " | " + turned + " | " + brands + ")");
+            Purses(500000);
+            int j1 = Say(), j2 = Say();
+            Answer(j1, Gift("lord_girion", 50000));
+            Settle();
+            Answer(j2, split);
+            Settle();
+            string flightPaid = Gold();
+            Purses(500000);
+            int j3 = Say(), j4 = Say();
+            Answer(j3, Gift("lord_girion", 50000));
+            Answer(j4, split);
+            Settle();
+            check(flightPaid == "450000/50000/0/0" && Gold() == "450000/25000/0/25000", "so with two messages before the first answer, paid by then or not (" + flightPaid + " | " + Gold() + ")");
+            // a change to more, or to as much, is no split: another lord's gift beside it is made
+            Purses(500000);
+            Asked(Gift("lord_girion", 50000));
+            int z4 = Say();
+            Settle();
+            Answer(z4, Gift("lord_girion", 70000) + ", " + Gift("lord_brand", 6000));
+            Settle();
+            check(Gold() == "444000/50000/0/6000", "a change to more that comes too late is refused alone (" + Gold() + ")");
+
+            // two gifts to one clan in an answer not read yet, one of them changed: the change is not lost for the other's sake
+            Purses(500000);
+            int m1 = Say(), m2 = Say();
+            Answer(m1, Gift("lord_girion", 50000) + ", " + Gift("lord_son", 5000));
+            Answer(m2, Gift("lord_girion", 30000));
+            Settle();
+            string kept = Gold();
+            // but what took the place of a gift that would have been refused itself is refused too
+            Purses(500000);
+            int m3 = Say(), m4 = Say(), m5 = Say();
+            Answer(m3, Gift("lord_girion", 50000));
+            Settle();
+            Answer(m4, Gift("lord_girion", 30000));
+            Answer(m5, Gift("lord_girion", 20000));
+            Settle();
+            check(kept == "465000/30000/5000/0" && Gold() == "450000/50000/0/0", "one of two gifts to a clan can be changed before their answer is read, and a chain of changes pays nothing on top of a gift paid (" + kept + " | " + Gold() + ")");
+
+            // the same answer read twice, and the same lord twice in an answer
+            Purses(500000);
+            int d1 = Say();
+            Answer(d1, Gift("lord_girion", 10000) + ", " + Gift("lord_girion", 10000));
+            Settle();
+            string inOne = Gold();
+            Answer(d1, Gift("lord_brand", 10000));
+            Settle();
+            string second = Receipt(d1);
+            Answer(d1, Gift("lord_girion", 10000));
+            Settle();
+            check(inOne == "490000/10000/0/0" && Gold() == inOne && second.Contains("had been answered already; its gold is given once"), "a lord named twice in an answer gets it once, and a second answer to the same message gives nothing (" + inOne + ", " + Gold() + " | " + second + ")");
+            check(Receipt(d1).Contains("and 10,000 to lord_girion has been given by that answer; its gold is given once. Give more only if your ruler asks for more on top of that"), "its refusal says the gold has been given, not that it is still to give (" + Receipt(d1) + ")");
+
+            // ---------- a purse too small ----------
+            Purses(55000);
+            int e1 = Say();
+            Answer(e1, Gift("lord_girion", 30000) + ", " + Gift("lord_brand", 30000));
+            Settle();
+            string both = Gold(), little = Receipt(e1);
+            int e2 = Say();
+            Answer(e2, Gift("lord_girion", 50000));
+            Settle();
+            string one = Gold(), most = Receipt(e2);
+            int e3 = Say();
+            Answer(e3, Gift("lord_girion", 50000, ", \"keep\": 5000"));
+            Settle();
+            check(both == "55000/0/0/0" && little.Contains("the 2 gifts of this answer come to 60,000, and the purse holds 55,000 and keeps at least 10,000, so it can give 45,000 at most: none of them was made"),
+                  "gifts that together come to more than I can give are none of them made, with the numbers (" + both + " | " + little + ")");
+            check(one == "55000/0/0/0" && most.Contains("so it can give 45,000 at most") && Gold() == "5000/50000/0/0", "nor is one alone given in part; with another \"keep\" it is given (" + most + ", " + Gold() + ")");
+
+            // ---------- who never gets it, and who never gives it ----------
+            Purses(500000);
+            int f1 = Say();
+            Answer(f1, Gift("main_hero", 1000) + ", " + Gift("lord_cousin", 1000) + ", " + Gift("lord_nobody", 1000) + ", " + "{\"lord\": \"ruler\", \"do\": \"gift\", \"target\": \"lord_brand\"}" + ", "
+                       + "{\"lord\": \"lord_girion\", \"do\": \"gift\", \"target\": \"main_hero\", \"amount\": 1}");
+            Settle();
+            check(Gold() == "500000/0/0/0" && cousin.Gold == 0 && Enumerable.Range(1, 5).All(i => Receipt(f1, i).Contains(": REFUSED. ")),
+                  "nothing goes to me, my own clan, a stranger, or without an amount, nor from another lord to me (" + Gold() + " | " + string.Join(" | ", Enumerable.Range(1, 5).Select(i => Receipt(f1, i))) + ")");
+
+            // by an id or a whole name only
+            int h1 = Asked(Gift("girion", 1000) + ", " + Gift("lord_", 1000) + ", " + Gift("dushgar", 1000) + ", " + Gift("DUSH", 1000));
+            Settle();
+            check(Gold() == "500000/0/0/0" && one1.Gold + two2.Gold == 0 && Receipt(h1).Contains("no lord's whole name is girion, and gold goes only by an id or a whole name: lord_girion [lord_girion] of clan_girion")
+                  && Receipt(h1, 2).Contains("lord_brand [lord_brand]") && Receipt(h1, 3).Contains("several lords are called dushgar: Dushgar [lord_t1] of clan_twins, Dushgar [lord_t2] of clan_twins") && Receipt(h1, 4).Contains(": REFUSED. "),
+                  "a part of a name, or one that fits two lords, is refused with those it fits (" + Receipt(h1) + " | " + Receipt(h1, 3) + ")");
+            // a lord who cannot be looked up (he has no clan, and the game fails on the way to his home)
+            var beyond = Bare<Hero>();
+            beyond.StringId = "lord_beyond";
+            heroes.Add(beyond);
+            int v1 = Asked(Gift("lord_beyond", 3000) + ", " + Gift("lord_girion", 2000));
+            Settle();
+            heroes.Remove(beyond);
+            check(Gold() == "498000/2000/0/0" && Receipt(v1).Contains(": REFUSED. ") && Receipt(v1).Contains("looking up lord_beyond failed") && Receipt(v1, 2).Contains(": APPLIED. "),
+                  "a look-up that fails ends its own gift, and the next one reaches its lord (" + Gold() + " | " + Receipt(v1) + " | " + Receipt(v1, 2) + ")");
+            // however a gift comes to have nobody to go to, no gold leaves
+            Purses(500000);
+            int u1 = Asked(Gift("lord_girion", 2000));
+            GoldBook.Gift lost = LieutenantGold.Book.Standing[0];
+            lost.Of.Weighed = true;
+            lost.Hero = null;
+            Settle();
+            check(Gold() == "500000/0/0/0" && Receipt(u1).Contains("there is nobody to give it to"), "a gift with nobody to go to moves no gold (" + Gold() + " | " + Receipt(u1) + ")");
+
+            // a number never sent, and the lieutenant's own next answer after it
+            Answer(at + 50, Gift("lord_girion", 2000));
+            Settle();
+            string unsent = Gold(), left = Receipts().Split('\n').LastOrDefault(l => l.Contains("chat-" + (at + 50) + ".json"))?.Trim() ?? "(nothing)";
+            Asked(Gift("lord_girion", 2000));
+            Settle();
+            check(unsent == "500000/0/0/0" && left.Contains("NOT TAKEN") && left.Contains("which was never sent") && Gold() == "498000/2000/0/0", "an answer to a number never sent is not taken, and does not stand in the way of the next (" + unsent + " | " + left + " | " + Gold() + ")");
+            // the same file from the folder of another agent, one of my own realm
+            Purses(500000);
+            string Dropped(string kind)
+            {
+                int n = Say();
+                string folder = Path.Combine(dir, "folder-" + kind), file = Path.Combine(folder, "orders", "chat-" + n + ".json");
+                var agent = new RealmAgent(new AgentConfig { Realm = "player_k", Kind = kind, Mode = "live", ChannelDir = folder });
+                Directory.CreateDirectory(Path.GetDirectoryName(file));
+                Background.Ask(() => { agent.Channel.Scan(); return true; }, 20000, out _);   // the first look sets aside what is older than the session
+                File.WriteAllText(file, "{\"chat\": " + n + ", \"say\": \"Done.\", \"carry_out\": true, \"orders\": [" + Gift("lord_girion", 2000) + "]}");
+                File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddSeconds(-1));
+                Background.Ask(() => { agent.Channel.Scan(); return true; }, 20000, out _);
+                Settle();
+                Background.Ask(() => { agent.Channel.Close(); Files.FlushAll(); return true; }, 20000, out _);
+                return (File.Exists(file) ? "still there" : "read") + ", " + Gold();
+            }
+            string realmAgent = Dropped("realm"), lieutenants = Dropped("lieutenant");
+            check(realmAgent == "read, 500000/0/0/0" && lieutenants == "read, 498000/2000/0/0", "an answer to my words is taken from the lieutenant's folder only (another agent's: " + realmAgent + "; the lieutenant's: " + lieutenants + ")");
+
+            // words left in a file for a load go out as mine, but I did not type them
+            Purses(500000);
+            int y1 = Say(true);
+            Answer(y1, Gift("lord_girion", 2000) + ", " + "{\"lord\": \"lord_girion\", \"do\": \"gift\", \"target\": \"lord_nobody\", \"amount\": 1}");
+            Settle();
+            string fromFile = Gold() + " | " + Lieutenant.ProposalWords().Replace("\n", " ");
+            int y2 = Say(true), y3 = Say();
+            Answer(y3, Gift("lord_girion", 2000));
+            Settle();
+            string among = Gold();
+            int y4 = Say();
+            Answer(y4, Gift("lord_girion", 2000));
+            Settle();
+            check(fromFile == "500000/0/0/0 | Waiting for your answer: - 2,000 gold from your own purse to lord_girion (clan_girion), keeping at least 10,000" && !Receipt(y1).Contains("no receipt") && among == "500000/0/0/0" && Gold() == "498000/2000/0/0",
+                  "words from a file lead only to a proposal of my gold, their other orders are given, and so with words I typed before they were answered; my yes after it gives it (" + fromFile + " | " + among + " | " + Gold() + " | #" + y2 + ")");
+            Purses(500000);
+            Settle();
+
+            string Agent(string json)
+            {
+                AgentChannel.AgentOrder o = AgentChannel.OrderFrom(JObject.Parse(json), null, 7, "poke-7.json");
+                o.Realm = "player_k";
+                string got = null;
+                Orders.FromAgent(o, (status, reason) => got = status + ": " + reason);
+                return got;
+            }
+            g.Gold = 60000;
+            string byId = Agent(Gift("lord_brand", 1000, from: "main_hero")), byWord = Agent(Gift("lord_brand", 1000)),
+                   then = Agent("{\"lord\": \"lord_girion\", \"do\": \"gift\", \"target\": \"lord_brand\", \"amount\": 100, \"then\": " + Gift("lord_brand", 1000, from: "main_hero") + "}");
+            check(me.Gold == 500000 && byId.StartsWith("refused: the gift order never takes from", StringComparison.Ordinal) && byWord.StartsWith("refused: ", StringComparison.Ordinal)
+                  && then.StartsWith("applied: ", StringComparison.Ordinal) && then.Contains("His next order (then) was not given: the gift order never takes from") && b.Gold == 100,
+                  "an agent of my own realm cannot give my gold, by my id, as \"ruler\", or as a next order; its own lords' it can (" + byId + " | " + byWord + " | " + then + ")");
+
+            // the lieutenant woken by its watches: I said nothing
+            Purses(500000);
+            var fromWatches = (Dictionary<int, bool>)Field(typeof(Lieutenant), "WatchMessages").GetValue(null);
+            int w1 = Say();
+            fromWatches[w1] = false;
+            Answer(w1, Gift("lord_brand", 25000));
+            Settle();
+            check(Gold() == "500000/0/0/0" && Lieutenant.ProposalWords().Contains("25,000 gold from your own purse to lord_brand (clan_brand), keeping at least 10,000"),
+                  "an answer to its watches gives none of my gold: the gift waits for my yes, with its amount (" + Gold() + " | " + Lieutenant.ProposalWords().Replace("\n", " ") + ")");
+            Answer(w1, Gift("lord_brand", 25000));
+            Settle();
+            check(Gold() == "500000/0/0/0", "nor does a second answer to that message (" + Gold() + ")");
+
+            // ---------- a save loaded ----------
+            int l1 = Say();
+            Answer(l1, Gift("lord_brand", 25000));
+            Settle(false);
+            Load();
+            Settle();
+            int l2 = Say();
+            Load();
+            Answer(l2, Gift("lord_brand", 25000));
+            Settle();
+            check(Gold() == "500000/0/0/0" && LieutenantGold.WaitingWords() == null, "a gift still waiting when a save is loaded, or answered only after it, is not paid in the loaded game (" + Gold() + ")");
+
+            // a save made with the gold given and the rest of the answer not: the conversation it holds tells which gold
+            int s1 = Say();
+            Answer(s1, Gift("lord_brand", 25000) + ", {\"lord\": \"lord_brand\", \"do\": \"free\"}");
+            Until(() => Lieutenant.WaitingOrders == 2, false);
+            Background.DrainToMain(1);   // the clock runs for a moment: the gold, which goes first, and no more
+            List<int> chats = Lieutenant.WaitingChats;
+            string saveFile = Path.Combine(dir, "save.json");
+            Background.Ask(() => { CarryOn.Write(saveFile, "S", 112000, "load", new List<JObject>(), new List<JObject>(), Lieutenant.WaitingOrders, Lieutenant.WaitingAnswers, lieutenantChats: chats); Files.FlushAll(); return true; }, 20000, out _);
+            JToken inFile = JObject.Parse(File.ReadAllText(saveFile))["lieutenant_waiting"];
+            check(b.Gold == 25000 && (int)inFile["orders"] == 1 && inFile["chats"].Select(x => (int)x).SequenceEqual(new[] { s1 }), "a save's file names the answers it does not hold whole (" + inFile.ToString(Newtonsoft.Json.Formatting.None) + ")");
+            Settle();
+            Lieutenant.NotInSave("S", 1, 1, chats);
+            string told = string.Join(" | ", Lieutenant.LoadNotes());
+            int s2 = Say();
+            Answer(s2, Gift("lord_brand", 25000));
+            Settle();
+            string held = Gold();
+            check(told.Contains("Gold given from your ruler's purse just before that save was made is in this game") && told.Contains("25,000 to lord_brand [lord_brand] (your answer to message #" + s1 + ")") && held == "475000/0/0/25000",
+                  "after a load of a save that held an answer's gold and not all its orders, the lieutenant is told of that gold, and the same gift again is refused (" + told + " | " + held + " | " + Receipt(s2) + ")");
+
+            // ---------- something that listens to the payment fails after the gold has moved ----------
+            Purses(100000);
+            fails.Now = true;
+            int x1 = Say();
+            Answer(x1, Gift("lord_girion", 50000));
+            Settle();
+            fails.Now = false;
+            check(Gold() == "50000/50000/0/0" && Receipt(x1).Contains(": APPLIED. "), "gold that has moved is told as given even when something else fails on it (" + Gold() + " | " + Receipt(x1) + ")");
+        }
+    }
+}
