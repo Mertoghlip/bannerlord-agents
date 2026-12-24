@@ -352,7 +352,7 @@
  "garrison.stay-inside": {
   "by": "command-center",
   "on": "2026-12-24",
-  "text": "b1467b3fd841b5fe"
+  "text": "9a422e9f79f994fc"
  },
  "garrison.stays": {
   "by": "owner",
@@ -749,11 +749,6 @@
   "on": "2026-12-24",
   "text": "436a9acd74a2a285"
  },
- "harass.garrison-left": {
-  "by": "command-center",
-  "on": "2026-12-24",
-  "text": "f705d0e27075e2a9"
- },
  "harass.goes-home": {
   "by": "owner",
   "on": "2026-12-24",
@@ -792,7 +787,7 @@
  "harass.min-ranks": {
   "by": "command-center",
   "on": "2026-12-24",
-  "text": "d3228dc97ecab933"
+  "text": "49d4caef8f8de5bd"
  },
  "harass.post": {
   "by": "command-center",
@@ -828,21 +823,6 @@
   "by": "command-center",
   "on": "2026-12-24",
   "text": "bd200792a5b72403"
- },
- "harass.refit-again": {
-  "by": "command-center",
-  "on": "2026-12-24",
-  "text": "cfb14b65659ef613"
- },
- "harass.refit-full": {
-  "by": "command-center",
-  "on": "2026-12-24",
-  "text": "dd7288833296cdf0"
- },
- "harass.refits": {
-  "by": "owner",
-  "on": "2026-12-24",
-  "text": "137a13bb203e21c7"
  },
  "harass.roams": {
   "by": "owner",
@@ -974,6 +954,11 @@
   "on": "2026-12-24",
   "text": "55d2d335e6c53363"
  },
+ "orders.at-worst": {
+  "by": "command-center",
+  "on": "2026-12-24",
+  "text": "6716944ae028eded"
+ },
  "orders.bandit-fight": {
   "by": "command-center",
   "on": "2026-12-24",
@@ -1007,7 +992,7 @@
  "orders.free-hands": {
   "by": "command-center",
   "on": "2026-12-24",
-  "text": "21d5a41fdf4c8ebb"
+  "text": "c66944205ba6fad9"
  },
  "orders.friendly": {
   "by": "command-center",
@@ -1422,7 +1407,7 @@
  "reserve.away": {
   "by": "command-center",
   "on": "2026-12-24",
-  "text": "647bac27e704dcb0"
+  "text": "462878e5c2ce1557"
  },
  "reserve.cant": {
   "by": "owner",
@@ -1437,12 +1422,7 @@
  "reserve.keep": {
   "by": "command-center",
   "on": "2026-12-24",
-  "text": "4f37ce9efa6b7fe8"
- },
- "reserve.rides-in": {
-  "by": "owner",
-  "on": "2026-12-24",
-  "text": "89e8da47206d65a5"
+  "text": "9993e44dae332edd"
  },
  "rest.full": {
   "by": "command-center",

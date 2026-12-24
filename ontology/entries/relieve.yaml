@@ -68,7 +68,8 @@
   says: The order ends when the place has fallen or the siege is over, and the agent is told which. A fallen place is looked for first.
 - id: relieve.afterwards
   kind: rule
-  says: When the order ends, he stands where he is, and his next order starts if he carries one.
+  says: When the siege is over or never came, his next order starts if he carries one. When the place has fallen or he gives up, that order doesn't start. Without an order to start, he goes on guard.
+  uses: [orders.over, orders.next-order]
 - id: relieve.no-siege-yet
   kind: rule
   says: If the place isn't besieged when the order starts, the agent is told so at once, and the lord waits for a siege no longer than the full waiting time.

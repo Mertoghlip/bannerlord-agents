@@ -47,6 +47,11 @@
   kind: term
   says: The odds of a fight are their side's strength as a share of ours, at the worse of its middle and its end where that makes a difference.
   uses: [orders.our-side, orders.their-side, orders.bandit-fight]
+- id: orders.at-worst
+  kind: term
+  says: A fight at its worst counts on the enemy's side everyone who could reach it in time and, for one of our lords who comes out of a shelter to help, also the enemies he hides from.
+  uses: [orders.their-side, orders.odds]
+  note: Written after my remark on who helps. Dec 24, 2026.
 - id: orders.gone
   kind: term
   says: A lord is gone when he is beaten, captured or dead, or his party is broken up.
@@ -76,7 +81,7 @@
   note: "The order's option idle_days (0: never)."
 - id: orders.free-hands
   kind: term
-  says: Lords with nothing pressing are those who guard, patrol, hold or recruit. All others are busy.
+  says: Lords with nothing pressing are those who guard, patrol, hold, recruit or stand in reserve. All others are busy.
 - id: orders.idle
   kind: rule
   says: When a lord on guard, in garrison or sheltering while he harasses has stayed idle inside one place for a set number of days, the agent is told, and again after as many days more. The order goes on.
@@ -122,16 +127,16 @@
   says: Under any order, a lord who stands in a place he may recruit in takes the volunteers there when he arrives, and again every few hours while he stays. The guards of a group take turns instead.
 - id: orders.all-help
   kind: rule
-  says: Every lord rides to help, also one who rests, is in a garrison or in reserve, or has few men left. Only a battle, a raid, a siege around him, a danger he shelters from or an enemy marching on the place he guards holds him back.
-  uses: [orders.helps]
+  says: When our combined forces would win a fight even at its worst, any lord may be sent to help, also one who shelters or whose place an enemy marches on. Only a battle, a raid or a siege that holds him, or an order to stay no matter what, keeps him back.
+  uses: [orders.helps, orders.at-worst]
 - id: orders.shelter-where
   kind: rule
   says: A lord on any order shelters in the nearest friendly castle or town that isn't besieged and would hold with him inside. If none would hold, he goes into the nearest that isn't besieged. Guards and harassers go by their own rules for shelter.
   uses: [orders.friendly]
 - id: orders.which-first
   kind: rule
-  says: Of what holds under any order, shelter comes first, then food, then help.
-  uses: [orders.shelters, orders.food, orders.helps]
+  says: Of what holds under any order, help in a fight our combined forces would win comes first, then shelter, then food.
+  uses: [orders.all-help, orders.shelters, orders.food]
 - id: orders.camp-food
   kind: rule
   says: A lord in a siege camp of ours doesn't leave it for food. When his food runs low, the agent is told.
@@ -156,6 +161,7 @@
   kind: rule
   says: A lord's next order starts when his order was carried out. When it failed or was broken off, he goes on guard and the next order doesn't start.
   uses: [orders.goes-on-guard, orders.over]
+  note: "Losing sight of an enemy isn't a failure here: what happens then is told by its own rule, and his next order does start. Dec 24, 2026."
 - id: orders.over
   kind: rule
   says: When an order is over, its lord is never handed back to the game. He starts his next order if he carries one, and otherwise goes on guard.

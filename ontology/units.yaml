@@ -164,21 +164,21 @@
 - id: order-harass
   what: A group of lords harasses an enemy castle or town (harass).
   owner: campaign agents
-  entries: [harass.roams, harass.stays-close, harass.strikes, harass.chase-ends, harass.raids-villages, harass.raid-begun, harass.shelters, harass.falls-back, harass.comes-back, guard.out-together, harass.goes-home, harass.refits, harass.covers-siege, harass.joins-storm, harass.stays-in-camp, harass.after-siege, harass.tells, harass.ends, orders.idle, together.one-reckoning, harass.stays-at-siege, harass.loses-sight, harass.shelter-ends]
+  entries: [harass.roams, harass.stays-close, harass.strikes, harass.chase-ends, harass.raids-villages, harass.raid-begun, harass.shelters, harass.falls-back, harass.comes-back, guard.out-together, harass.goes-home, harass.ranks-low, harass.covers-siege, harass.joins-storm, harass.stays-in-camp, harass.after-siege, harass.tells, harass.ends, orders.idle, together.one-reckoning, harass.stays-at-siege, harass.loses-sight, harass.shelter-ends]
   outputs: [src/BannerlordAgents/Tools/Library/harass.json]
   tests: [tests/SmokeTest/OrderHarass.cs]
   references: [docs/TOOLS.md (The language)]
 - id: order-reserve
   what: A lord waits to help another of ours (reserve).
   owner: campaign agents
-  entries: [reserve.station, reserve.rides-in, reserve.cant, reserve.goes-back, orders.target-gone]
+  entries: [reserve.station, reserve.cant, reserve.goes-back, orders.target-gone]
   outputs: [src/BannerlordAgents/Tools/Library/reserve.json]
   tests: [tests/SmokeTest/OrderReserve.cs]
   references: [docs/TOOLS.md (The language)]
 - id: order-garrison
   what: A lord stays inside a friendly castle or town (garrison).
   owner: campaign agents
-  entries: [garrison.goes-in, garrison.stays, garrison.tells-siege, orders.idle, orders.place-lost]
+  entries: [garrison.goes-in, garrison.stays, garrison.tells-siege, orders.idle, orders.place-lost, garrison.no-matter-what]
   outputs: [src/BannerlordAgents/Tools/Library/garrison.json]
   tests: [tests/SmokeTest/OrderGarrison.cs]
   references: [docs/TOOLS.md (The language)]
