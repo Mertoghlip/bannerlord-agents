@@ -124,3 +124,7 @@
   kind: rule
   says: Lords in a siege camp of ours ride to help and then come back to the camp. Its leader stays, unless half of the camp or more has to go. Then he goes too, and the siege is given up.
   uses: [orders.helps]
+- id: orders.one-fight
+  kind: rule
+  says: A lord who would ride to help counts on our side in only one fight at a time, the one he would reach first.
+  uses: [orders.helps, orders.our-side]

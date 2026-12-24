@@ -20,8 +20,8 @@
   says: Lords who harass the same place are one group, with those the order names.
 - id: harass.post
   kind: term
-  says: A harasser's post is the castle or town of ours he was sent from, or the nearest one if the order names none.
-  note: Today an order that names none is refused, although its own description says the post may be left out.
+  says: A harasser's post is the castle or town of ours the order names for him to go back to. An order may leave it out.
+  note: Until Dec 24, 2026 an order that named none was refused, although its own description says the post may be left out.
 - id: harass.keep-hours
   kind: setting
   says: How far from the nearest of his group he may be, in hours of his own march.
@@ -88,6 +88,12 @@
 - id: harass.loses-sight
   kind: rule
   says: When a harasser loses sight of the enemy he chases, he goes back to his ground at once. The agent isn't told.
+- id: harass.garrison-left
+  kind: setting
+  says: What share of a garrison's men must stay when a lord fills his ranks from it.
+  value: 0.5
+  unit: of the garrison
+  note: "Dec 24, 2026: a guess of the command center, so that no town is left bare."
 - id: harass.raids
   kind: setting
   says: Whether he raids villages in his area (1 yes, 0 no).
@@ -125,7 +131,8 @@
   uses: [guard.danger, harass.shelter-at]
 - id: harass.falls-back
   kind: rule
-  says: If there is none, he falls back toward the nearest friendly castle or town that takes him farther from them, and stays outside it.
+  says: If there is none, he gives up the harassing and goes on guard.
+  uses: [orders.goes-on-guard]
 - id: harass.comes-back
   kind: rule
   says: He comes back after a set time at the earliest, and only when both the danger to him and the enemies who could reach the place are well under that bar.
@@ -148,8 +155,8 @@
   note: The order's option withdraw_hours.
 - id: harass.goes-home
   kind: rule
-  says: When the enemies who could reach the place stay stronger than his group by a set bar for a set time, he goes back to his post and the order is over. If he never got to the place, it takes twice as long. The agent is told.
-  uses: [harass.group, harass.post, harass.withdraw-at, harass.withdraw-hours, orders.stands]
+  says: When the enemies who could reach the place stay stronger than his group by a set bar for a set time, he gives up the harassing and goes on guard, at his post if the order names one. If he never got to the place, it takes twice as long.
+  uses: [harass.group, harass.post, harass.withdraw-at, harass.withdraw-hours, orders.goes-on-guard]
 - id: harass.min-ranks
   kind: setting
   says: "How empty his ranks may get before he rides off to recruit (0: never)."
@@ -170,8 +177,8 @@
   unit: hours
 - id: harass.refits
   kind: rule
-  says: When his ranks are under a set share and he can pay for men, he rides to our nearest town to recruit. He comes back once they are nearly full, or after a day there, and doesn't go again for a set time.
-  uses: [harass.min-ranks, harass.refit-full, harass.refit-again]
+  says: When his ranks are under a set share, he rides to the nearest town of his own clan and takes men from its garrison. If his clan has none, he recruits at our nearest town. He comes back once his ranks are nearly full, or after a day there.
+  uses: [harass.min-ranks, harass.refit-full, harass.refit-again, harass.garrison-left]
 - id: harass.keep
   kind: setting
   says: How far from our siege camp he takes his post.
@@ -207,8 +214,8 @@
   says: If the siege ends without the place's fall, he goes back to harassing it.
 - id: harass.tells
   kind: rule
-  says: The agent is told when he is in position, strikes, breaks off, raids, shelters, comes back, takes his post by our siege, joins or leaves the camp, goes home, or rides off to recruit.
+  says: "The agent is told only when his order changes or he goes far from where it sent him: when he rides off to recruit and is back, when he joins our siege camp, and when the harassing ends."
 - id: harass.ends
   kind: rule
-  says: The order ends when the place is ours or no longer an enemy's. He is free and the agent is told.
-  uses: [orders.free]
+  says: The order ends when the place is ours or no longer an enemy's. If it is ours, he goes on guard there, and otherwise at our nearest holding.
+  uses: [orders.goes-on-guard]
