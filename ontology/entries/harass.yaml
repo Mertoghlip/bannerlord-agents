@@ -36,7 +36,7 @@
   uses: [harass.radius, harass.standoff]
 - id: harass.stays-close
   kind: rule
-  says: He keeps within a set march of the nearest of his group. If he is farther off, he closes up before he strikes or raids.
+  says: He keeps within a set march of the nearest of his group who is at the place. If he is farther off, he closes up before he strikes or raids.
   uses: [harass.group, harass.keep-hours]
 - id: harass.reach
   kind: setting
@@ -83,8 +83,8 @@
   unit: hours
 - id: harass.chase-ends
   kind: rule
-  says: He weighs a chase again every few hours, and gives it up when the odds are clearly worse, it leads too far from the place, or it hasn't got closer for a set time. He then leaves that enemy alone for as long.
-  uses: [harass.chase-hours, harass.leash, guard.weigh-hours, guard.break-off, guard.look-again]
+  says: He weighs a chase again every few hours, and gives it up at the same odds as a guard, when it leads too far from the place, or when it hasn't got closer for a set time. He then leaves that enemy alone for as long.
+  uses: [harass.chase-hours, harass.leash, guard.weigh-hours, guard.break-off, harass.strike-below]
 - id: harass.loses-sight
   kind: rule
   says: When a harasser loses sight of the enemy he chases, he goes back to his ground at once. The agent isn't told.
@@ -131,12 +131,22 @@
   uses: [guard.danger, harass.shelter-at]
 - id: harass.falls-back
   kind: rule
-  says: If there is none, he gives up the harassing and goes on guard.
-  uses: [orders.goes-on-guard]
+  says: If there is none, he gives up the harassing and goes on guard, at his post if the order names one.
+  uses: [orders.goes-on-guard, harass.post]
 - id: harass.comes-back
   kind: rule
   says: He comes back after a set time at the earliest, and only when both the danger to him and the enemies who could reach the place are well under that bar.
   uses: [guard.inside-hours, guard.calm, harass.shelter-at]
+- id: harass.shelter-most
+  kind: setting
+  says: The longest a harasser stays in shelter before he gives up.
+  value: 48
+  unit: hours
+  note: "Dec 24, 2026: a guess of the command center."
+- id: harass.shelter-ends
+  kind: rule
+  says: A harasser who can't come back from his shelter for a set time gives up the harassing and goes on guard.
+  uses: [harass.shelter-most, orders.goes-on-guard]
 - id: harass.withdraw-at
   kind: setting
   says: "How many times his group's strength the enemies gathering round the place must be before he goes home (0: never)."
@@ -208,14 +218,14 @@
   uses: [harass.storm-margin]
 - id: harass.stays-in-camp
   kind: rule
-  says: In the camp he stays until the siege is over, unless the others have left him alone there.
+  says: In the camp he stays until the siege is over, except to help, unless the others have left him alone there.
 - id: harass.after-siege
   kind: rule
   says: If the siege ends without the place's fall, he goes back to harassing it.
 - id: harass.tells
   kind: rule
-  says: "The agent is told only when his order changes or he goes far from where it sent him: when he rides off to recruit and is back, when he joins our siege camp, and when the harassing ends."
+  says: "The agent is told only when his order changes or he goes far from where it sent him: when he rides off to recruit and is back, when he joins our siege camp, when he sits idle for days, and when the harassing ends."
 - id: harass.ends
   kind: rule
-  says: The order ends when the place is ours or no longer an enemy's. If it is ours, he goes on guard there, and otherwise at our nearest holding.
-  uses: [orders.goes-on-guard]
+  says: The order ends when the place is ours or no longer an enemy's. If it is ours, he goes on guard there, and otherwise at his post, or at our nearest holding if the order names none.
+  uses: [orders.goes-on-guard, harass.post]

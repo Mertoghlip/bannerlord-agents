@@ -50,18 +50,20 @@ function drawLines() {
 }
 const links = ids => ids.map(i => `<button class="link" data-do="jump" data-id="${esc(i)}">${esc(S.entries.get(i)?.says || i + ' (not there any more)')}</button>`).join('');
 const value = e => empty(e.value) ? '' : `${esc(e.value)}${e.unit ? ' ' + esc(e.unit) : ''}${empty(e.min) || empty(e.max) ? '' : `, from ${esc(e.min)} to ${esc(e.max)}`}`;
+const CLASH = 'clash', TITLE = a => a === CLASH ? 'Contradictions to settle' : S.areas.get(a)?.title || a, ABOUT = a => a === CLASH ? 'places where your approvals and remarks pull apart. Each rule below is a proposal that settles one. Approve it, change it, or leave a remark if you want the other way.' : S.areas.get(a)?.about;
 function drawAsks() {
   const w = live().filter(forYou), groups = new Map;
-  for (const e of w) groups.set(e.area, [...(groups.get(e.area) || []), e]);
-  const order = [...list(S.areas).map(a => a.id), ...groups.keys()].filter((a, i, all) => groups.has(a) && all.indexOf(a) === i);
+  // rules that pull apart with others stand together in a group of their own, first of all
+  for (const e of w) { const g = e.clash ? CLASH : e.area; groups.set(g, [...(groups.get(g) || []), e]); }
+  const order = [CLASH, ...list(S.areas).map(a => a.id), ...groups.keys()].filter((a, i, all) => groups.has(a) && all.indexOf(a) === i);
   // when the group being read is done, the next one opens by itself; a group closed by hand stays closed
   if (order.length && (!ui.groups || (ui.groups.length && !ui.groups.some(g => order.includes(g))))) ui.groups = [order[0]];
   $('waithead').textContent = w.length ? `${n(w.length, 'entry waits', 'entries wait')} for you` : 'Nothing waits for you';
   $('waitnote').textContent = w.length ? (order.length > 1 ? `They stand in ${order.length} groups. Press a group's name to open it; the next one opens when a group is done. ` : '') + 'A rule is only built once you have approved its wording. If one is wrong or unclear, change it or leave a remark.' + (w.some(e => e.flag) ? ' A yellow note marks the ones to look at more closely; the others say what the orders do today.' : '') : 'Every rule and decision here has your approval.';
   $('asks').innerHTML = order.map(a => {
     const es = groups.get(a), open = ui.groups.includes(a), marked = es.filter(e => e.flag || e.open).length, plain = es.filter(easy), id = esc(a);
-    return `<section class="grp"><button class="grph" id="g-${id}" data-do="group" data-id="${id}" aria-expanded="${open}"><b>${esc(S.areas.get(a)?.title || a)}</b><span>${es.length} ${es.length === 1 ? 'waits' : 'wait'}${marked ? `, ${marked} to look at` : ''}</span></button>${open ? `${S.areas.get(a)?.about ? `<p class="small abt">${esc(S.areas.get(a).about)}</p>` : ''}${es.map(ask).join('')}
-    ${plain.length > 1 ? `<div class="ask1"><div class="acts"><button class="b go" id="okall-${id}" data-do="approveall" data-id="${id}">Approve the ${plain.length}${plain.length < es.length ? ' without a yellow note' : ' above'}</button></div></div>` : ''}` : ''}</section>`;
+    return `<section class="grp"><button class="grph" id="g-${id}" data-do="group" data-id="${id}" aria-expanded="${open}"><b>${esc(TITLE(a))}</b><span>${es.length} ${es.length === 1 ? 'waits' : 'wait'}${marked ? `, ${marked} to look at` : ''}</span></button>${open ? `${ABOUT(a) ? `<p class="small abt">${esc(ABOUT(a))}</p>` : ''}${es.map(ask).join('')}
+    ${plain.length > 1 || (a !== CLASH && es.length > 1) ? `<div class="ask1"><div class="acts">${plain.length > 1 ? `<button class="b go" id="okall-${id}" data-do="approveall" data-id="${id}">Approve the ${plain.length}${plain.length < es.length ? ' without a yellow note' : ' above'}</button>` : ''}${a !== CLASH && es.length > 1 && plain.length < es.length ? `<button class="b" id="okevery-${id}" data-do="approveall" data-id="${id}" data-i="1">Approve all ${es.length}, yellow notes too</button>` : ''}</div></div>` : ''}` : ''}</section>`;
   }).join('');
 }
 const easy = e => empty(e.open) && !e.flag && !wrong(e, S.entries).length;
@@ -244,7 +246,7 @@ const DO = {
   new: () => openForm(ui.kept['+'] || { isNew: true, kind: 'rule', area: list(S.areas)[0]?.id || 'general', name: '', into: '', says: '', example: '', note: '', remark: '', value: '', min: '', max: '', unit: '', known_from: 'read', where: '', version: '', uses: [], because: [] }, 'f-name'),
   approve: id => { const e = S.entries.get(id), bad = wrong(e, S.entries); bad.length ? (edit(id), toast('Settle what the form shows in red first.')) : write(approveOps([e]), 'Approved.'); },
   group: id => { ui.groups = ui.groups.includes(id) ? ui.groups.filter(g => g !== id) : [...ui.groups, id]; drawAsks(); $('g-' + id)?.focus({ preventScroll: true }); },
-  approveall: id => { const es = live().filter(e => forYou(e) && e.area === id && easy(e)); write(approveOps(es), `Approved ${es.length}.`); },
+  approveall: (id, every) => { const es = live().filter(e => forYou(e) && !e.clash && e.area === id && (easy(e) || (every && empty(e.open) && !wrong(e, S.entries).length))); write(approveOps(es), `Approved ${es.length}.`); },
   remove: id => { const k = usedBy(id).length, { id: _, ...e } = S.entries.get(id); write([['entries', id, { ...e, removed: today() }]], 'Removed.' + (k ? ` ${n(k, 'entry still leans', 'entries still lean')} on it.` : '')); },
   restore: id => { const { id: _, removed, ...e } = S.entries.get(id); write([['entries', id, e]], 'Put back.'); },
   putback: (id, i) => { const e = S.entries.get(id), h = e.history[i], doc = next(e, { ...Object.fromEntries(Object.keys(wording(e)).map(k => [k, null])), ...h.entry }, false); if (h.approval && h.approval.text === digest({ ...doc, id })) doc.approval = h.approval; write([['entries', id, doc]], 'The earlier wording is back.'); }

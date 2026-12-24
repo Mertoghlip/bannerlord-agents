@@ -17,10 +17,16 @@
 - id: recruit.passes-by
   kind: rule
   says: He passes by a place where the enemies seen near it are too strong for him, and goes where another of our lords is riding to recruit only when nothing else is left.
+- id: recruit.max-days
+  kind: setting
+  says: The longest he recruits.
+  value: 10
+  unit: days
+  note: "Dec 24, 2026: a guess of the command center."
 - id: recruit.ends
   kind: rule
-  says: The order ends when his ranks are full of his clan's own lines, or when nothing within reach is left or he can't pay. He is free and the agent is told which.
-  uses: [orders.free]
+  says: The order ends when his ranks are full of his clan's own lines, when nothing within reach is left, when he can't pay, or after a set number of days. He is free and the agent is told which.
+  uses: [orders.free, recruit.max-days]
 - id: rest.full
   kind: setting
   says: How full his ranks must be to count as full.

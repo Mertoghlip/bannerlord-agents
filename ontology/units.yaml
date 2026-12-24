@@ -24,21 +24,21 @@
 - id: order-any
   what: Danger, food, help for others and volunteers, for a lord under any order.
   owner: campaign agents
-  entries: [orders.shelters, orders.food, orders.helps, orders.helps-enough, orders.volunteers, orders.target-danger, orders.all-help, orders.help-from-camp, orders.one-fight]
+  entries: [orders.shelters, orders.food, orders.helps, orders.helps-enough, orders.volunteers, orders.target-danger, orders.all-help, orders.help-from-camp, orders.one-fight, orders.shelter-where, orders.next-order, orders.over, orders.which-first, orders.army-helps, orders.camp-food, orders.leaves-weak-place, orders.helps-at-camps]
   outputs: [src/BannerlordAgents/Tools/Runner.cs#any-order]
   tests: [tests/SmokeTest/OrderAny.cs]
   references: [docs/TOOLS.md (Three rules every order carries)]
 - id: order-defend
   what: A lord guards a holding of ours and its villages (defend).
   owner: campaign agents
-  entries: [guard.first-things, guard.rides-loop, guard.takes-turns, guard.rides-on, guard.strikes, guard.whom-first, guard.ruler, guard.hideout, guard.enough-go, guard.weighs-again, guard.look-again, guard.chase-ends, guard.breaks-siege, guard.not-fit, guard.siege-shelter, guard.shelters, guard.shelter-where, guard.comes-out, guard.out-together, guard.stands-siege, guard.cant-get-in, guard.feeds, guard.feed-not-worth, guard.tells, guard.ends, orders.idle, together.one-reckoning, guard.next-weakest, guard.loses-sight, guard.caught-inside, guard.moves-on, guard.shelter-elsewhere]
+  entries: [guard.first-things, guard.rides-loop, guard.takes-turns, guard.rides-on, guard.strikes, guard.whom-first, guard.ruler, guard.hideout, guard.enough-go, guard.weighs-again, guard.look-again, guard.chase-ends, guard.breaks-siege, guard.not-fit, guard.siege-shelter, guard.shelters, guard.shelter-where, guard.comes-out, guard.out-together, guard.stands-siege, guard.cant-get-in, guard.feeds, guard.feed-not-worth, guard.tells, guard.ends, orders.idle, together.one-reckoning, guard.next-weakest, guard.loses-sight, guard.caught-inside, guard.moves-on, guard.shelter-elsewhere, guard.nowhere-better]
   outputs: [src/BannerlordAgents/Tools/Library/defend.json]
   tests: [tests/SmokeTest/OrderDefend.cs]
   references: [docs/TOOLS.md (The language)]
 - id: order-besiege
   what: A lord besieges an enemy castle or town (besiege).
   owner: campaign agents
-  entries: [besiege.gathers, besiege.already-camped, besiege.holds-off, besiege.warned, besiege.withdraws, besiege.not-too-early, besiege.storms-at-bar, besiege.no-leaving, besiege.who-storms, besiege.engine-drill, besiege.fire-onagers, besiege.guard-holds, besiege.guard-clears, besiege.asks-first, besiege.tells-relief, besiege.slow, besiege.ends, together.one-reckoning, besiege.leader-decides, besiege.other-refuge, besiege.quick-storm]
+  entries: [besiege.gathers, besiege.already-camped, besiege.holds-off, besiege.warned, besiege.withdraws, besiege.not-too-early, besiege.storms-at-bar, besiege.no-leaving, besiege.who-storms, besiege.engine-drill, besiege.fire-onagers, besiege.guard-holds, besiege.guard-clears, besiege.asks-first, besiege.tells-relief, besiege.slow, besiege.ends, together.one-reckoning, besiege.leader-decides, besiege.other-refuge, besiege.quick-storm, besiege.no-storm, besiege.engines-hold]
   outputs: [src/BannerlordAgents/Tools/Library/besiege.json]
   tests: [tests/SmokeTest/OrderBesiege.cs]
   references: [docs/TOOLS.md (The language)]
@@ -164,7 +164,7 @@
 - id: order-harass
   what: A group of lords harasses an enemy castle or town (harass).
   owner: campaign agents
-  entries: [harass.roams, harass.stays-close, harass.strikes, harass.chase-ends, harass.raids-villages, harass.raid-begun, harass.shelters, harass.falls-back, harass.comes-back, guard.out-together, harass.goes-home, harass.refits, harass.covers-siege, harass.joins-storm, harass.stays-in-camp, harass.after-siege, harass.tells, harass.ends, orders.idle, together.one-reckoning, harass.stays-at-siege, harass.loses-sight]
+  entries: [harass.roams, harass.stays-close, harass.strikes, harass.chase-ends, harass.raids-villages, harass.raid-begun, harass.shelters, harass.falls-back, harass.comes-back, guard.out-together, harass.goes-home, harass.refits, harass.covers-siege, harass.joins-storm, harass.stays-in-camp, harass.after-siege, harass.tells, harass.ends, orders.idle, together.one-reckoning, harass.stays-at-siege, harass.loses-sight, harass.shelter-ends]
   outputs: [src/BannerlordAgents/Tools/Library/harass.json]
   tests: [tests/SmokeTest/OrderHarass.cs]
   references: [docs/TOOLS.md (The language)]

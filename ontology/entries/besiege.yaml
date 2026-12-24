@@ -72,7 +72,7 @@
   uses: [besiege.relief, besiege.withdraw-at]
 - id: besiege.withdraws
   kind: rule
-  says: When the relief reaches the bar for withdrawing, he lifts the siege, marches to our nearest castle or town that isn't besieged and goes on guard there. The agent is told. A next order he carries doesn't start.
+  says: When the relief reaches the bar for withdrawing, he lifts the siege, marches to our nearest castle or town that isn't besieged and goes on guard there once he arrives. The agent is told. A next order he carries doesn't start.
   uses: [besiege.relief-odds, besiege.withdraw-at, besiege.relief-hours, orders.goes-on-guard]
 - id: besiege.other-refuge
   kind: rule
@@ -169,6 +169,20 @@
   kind: rule
   says: When the order wants only the towers and the ram, the camp storms once they are built, since nothing will bring the walls down.
   uses: [besiege.engines]
+- id: besiege.no-storm
+  kind: rule
+  says: When the order says that nobody storms, no drill ends in a storm.
+  uses: [besiege.storm]
+- id: besiege.engine-days
+  kind: setting
+  says: How many days the camp fights my engines before the agent is asked.
+  value: 5
+  unit: days
+  note: "Dec 24, 2026: a guess of the command center."
+- id: besiege.engines-hold
+  kind: rule
+  says: If my engines aren't silenced within a set number of days, the agent is told and decides.
+  uses: [besiege.engine-days]
 - id: besiege.guard-share
   kind: setting
   says: "The smallest share of our men that must be left after a storm for the storm guard to allow it (0: guard off)."
@@ -204,7 +218,7 @@
   note: The order's option storm_whole_realm.
 - id: besiege.asks-first
   kind: rule
-  says: If a storm would last long enough for every lord of the place's realm, or of another realm that would help it, to arrive, the camp holds it and asks the agent once. A camp told not to storm asks nothing.
+  says: If a storm would last long enough for every lord of the place's realm, or of another realm that would help it, to arrive, the camp holds it and asks the agent, once a day until it answers. A camp told not to storm asks nothing.
   uses: [besiege.whole-realm, besiege.storm]
 - id: besiege.tell-at
   kind: setting

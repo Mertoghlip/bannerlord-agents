@@ -19,6 +19,11 @@
   "on": "2026-12-24",
   "text": "16bf02a9e3a7466b"
  },
+ "besiege.engine-days": {
+  "by": "command-center",
+  "on": "2026-12-24",
+  "text": "169912b8de15e9fc"
+ },
  "besiege.engine-drill": {
   "by": "owner",
   "on": "2026-12-24",
@@ -311,8 +316,8 @@
  },
  "game.relief-joins-storm": {
   "by": "command-center",
-  "on": "2026-12-23",
-  "text": "2652b9187d4a6b39"
+  "on": "2026-12-24",
+  "text": "3dc4550a94d2da8d"
  },
  "game.storm-prepared": {
   "by": "command-center",
@@ -799,6 +804,11 @@
   "on": "2026-12-24",
   "text": "193a8b2ba53a9b14"
  },
+ "harass.shelter-most": {
+  "by": "command-center",
+  "on": "2026-12-24",
+  "text": "9f7bf8bbe07439c1"
+ },
  "harass.shelters": {
   "by": "owner",
   "on": "2026-12-24",
@@ -927,7 +937,12 @@
  "orders.free": {
   "by": "command-center",
   "on": "2026-12-24",
-  "text": "ba45e5126eaf5f2f"
+  "text": "20325ecbbf29700f"
+ },
+ "orders.free-hands": {
+  "by": "command-center",
+  "on": "2026-12-24",
+  "text": "21d5a41fdf4c8ebb"
  },
  "orders.friendly": {
   "by": "command-center",
@@ -937,7 +952,7 @@
  "orders.goes-on-guard": {
   "by": "command-center",
   "on": "2026-12-24",
-  "text": "07771b03bb531de9"
+  "text": "2c2c19336f3521d9"
  },
  "orders.gone": {
   "by": "command-center",
@@ -947,7 +962,7 @@
  "orders.help-busy": {
   "by": "command-center",
   "on": "2026-12-24",
-  "text": "e49b9eb95b75f564"
+  "text": "dc0deea9eba83820"
  },
  "orders.help-enough": {
   "by": "command-center",
@@ -1064,11 +1079,6 @@
   "on": "2026-12-24",
   "text": "6548d6acac4fb0dc"
  },
- "raid.back-after": {
-  "by": "command-center",
-  "on": "2026-12-24",
-  "text": "8caddbd102255020"
- },
  "raid.ends": {
   "by": "owner",
   "on": "2026-12-24",
@@ -1178,6 +1188,11 @@
   "by": "command-center",
   "on": "2026-12-24",
   "text": "0b352b6317008980"
+ },
+ "recruit.max-days": {
+  "by": "command-center",
+  "on": "2026-12-24",
+  "text": "6a03e7e3a9f1e1a5"
  },
  "recruit.own-lines": {
   "by": "owner",
@@ -1382,7 +1397,7 @@
  "shadow.keep": {
   "by": "command-center",
   "on": "2026-12-24",
-  "text": "f7caa86633a5baca"
+  "text": "b6aa8b79c2ccb518"
  },
  "shadow.lose-hours": {
   "by": "command-center",
