@@ -4224,3 +4224,15 @@ avmesh.bin`):
 - **Why:** I want to look at the ontology and edit it myself, not only through chats and files.
 - **Checks:** 25 checks that press the page's buttons on a local copy with a pretend database; `test_onto.py` 30 passed; `test_logic.js` finds the same fingerprint for all 51 entries on both sides; all entries went onto the page and came back unchanged. Not yet tried by hand on claude.ai.
 - **Not merged:** the branch also holds seven rules that wait for my approval, and the relieve order has to be built again there.
+
+### 22:27 · Lords going to a rescue together, and ten orders built from my written rules · merge 47c7c1f, not installed
+- **What:**
+  - **Lords at a siege of ours count each other** (`src/BannerlordAgents/Tools/`, one reckoning for relieve, defend and engage): whoever our orders send against the same camp and who can be there in time counts, an attack already under way included. The garrison and the lords inside count when the game would let them come out. Everyone counts once, for one camp. All guards of a besieged place look at the camp in the same hours.
+  - **What a lord would really do this hour comes first:** one who is held back from a storm, takes shelter or rides for food isn't counted by the others, and one riding to a fight by the help rule counts only for those who arrive before it should end.
+  - **The relieve order**, built again for the corrected fact about when defenders come out.
+  - **Nine simple orders** (goto, hold, patrol, join, rest, sell, supply, screen, watch): a lord goes back to his place after a shelter or a food trip; watch and screen send far fewer messages, with every army in reach in one; supply ends when the place is lost to anyone, or needs none.
+  - **The ontology** (`ontology/`): 26 orders and features in 338 entries, with a page of my own to read, edit and approve them, and a two-way copy between the page and the files (`onto.py page-in`, `page-out`). All of its rules are approved but two, which I sent back with remarks.
+- **Why:** strong lords stayed at home, each weighing the camp alone, while together they would have won; and orders are to do what my written rules say, no more and no less.
+- **Checks:** smoke test 1,639 passed, none failed, among them 281 for sieges and 198 for the nine orders, written apart from the build; war room, dashboard and ontology checks passed; every one of 1,176 references to the game found in its files. Two fresh readers went through the siege part, one through the orders.
+- **To know:** a guard needs up to two hours from weighing a camp to setting out. "One late lord doesn't hold the others back" is approved and comes next.
+- **At the install:** the lieutenant's instructions changed (`scripts/setup-agent.ps1`), and running orders of the nine kinds take the new text at the first load.
