@@ -61,15 +61,15 @@
   owner: campaign agents
   entries: [goto.arrives, orders.place-lost]
   outputs: [src/BannerlordAgents/Tools/Library/goto.json]
-  tests: [tests/SmokeTest/OrderGoto.cs]
-  references: [docs/TOOLS.md (The language)]
+  tests: [tests/SmokeTest/SimpleOrders.cs]
+  references: [ontology/contracts/simple-orders.md, docs/TOOLS.md (The language)]
 - id: order-hold
   what: A lord stops where he is (hold).
   owner: campaign agents
   entries: [hold.stands]
   outputs: [src/BannerlordAgents/Tools/Library/hold.json]
-  tests: [tests/SmokeTest/OrderHold.cs]
-  references: [docs/TOOLS.md (The language)]
+  tests: [tests/SmokeTest/SimpleOrders.cs]
+  references: [ontology/contracts/simple-orders.md, docs/TOOLS.md (The language)]
 - id: order-leave
   what: A lord leaves the place he is in (leave).
   owner: campaign agents
@@ -89,8 +89,8 @@
   owner: campaign agents
   entries: [patrol.rides]
   outputs: [src/BannerlordAgents/Tools/Library/patrol.json]
-  tests: [tests/SmokeTest/OrderPatrol.cs]
-  references: [docs/TOOLS.md (The language)]
+  tests: [tests/SmokeTest/SimpleOrders.cs]
+  references: [ontology/contracts/simple-orders.md, docs/TOOLS.md (The language)]
 - id: order-gather
   what: A lord forms an army (gather).
   owner: campaign agents
@@ -103,8 +103,8 @@
   owner: campaign agents
   entries: [join.marches, join.cant]
   outputs: [src/BannerlordAgents/Tools/Library/join.json]
-  tests: [tests/SmokeTest/OrderJoin.cs]
-  references: [docs/TOOLS.md (The language)]
+  tests: [tests/SmokeTest/SimpleOrders.cs]
+  references: [ontology/contracts/simple-orders.md, docs/TOOLS.md (The language)]
 - id: order-recruit
   what: A lord fills his ranks (recruit).
   owner: campaign agents
@@ -117,36 +117,36 @@
   owner: campaign agents
   entries: [rest.rests, rest.recruits-there, rest.tells-fit, orders.place-lost]
   outputs: [src/BannerlordAgents/Tools/Library/rest.json]
-  tests: [tests/SmokeTest/OrderRest.cs]
-  references: [docs/TOOLS.md (The language)]
+  tests: [tests/SmokeTest/SimpleOrders.cs]
+  references: [ontology/contracts/simple-orders.md, docs/TOOLS.md (The language)]
 - id: order-sell
   what: A lord cashes in (sell).
   owner: campaign agents
   entries: [sell.loot, sell.prisoners, sell.purse, sell.on-the-way, orders.place-lost]
   outputs: [src/BannerlordAgents/Tools/Library/sell.json]
-  tests: [tests/SmokeTest/OrderSell.cs]
-  references: [docs/TOOLS.md (The language)]
+  tests: [tests/SmokeTest/SimpleOrders.cs]
+  references: [ontology/contracts/simple-orders.md, docs/TOOLS.md (The language)]
 - id: order-supply
   what: A lord brings food into a castle or town (supply).
   owner: campaign agents
   entries: [supply.brings, supply.buys, supply.ends, supply.next]
   outputs: [src/BannerlordAgents/Tools/Library/supply.json]
-  tests: [tests/SmokeTest/OrderSupply.cs]
-  references: [docs/TOOLS.md (The language)]
+  tests: [tests/SmokeTest/SimpleOrders.cs]
+  references: [ontology/contracts/simple-orders.md, docs/TOOLS.md (The language)]
 - id: order-screen
   what: A lord patrols and tells of enemy armies (screen).
   owner: campaign agents
   entries: [screen.patrols, screen.tells]
   outputs: [src/BannerlordAgents/Tools/Library/screen.json]
-  tests: [tests/SmokeTest/OrderScreen.cs]
-  references: [docs/TOOLS.md (The language)]
+  tests: [tests/SmokeTest/SimpleOrders.cs]
+  references: [ontology/contracts/simple-orders.md, docs/TOOLS.md (The language)]
 - id: order-watch
   what: A lord keeps watch at one spot (watch).
   owner: campaign agents
   entries: [watch.post, watch.tells, watch.tells-gone]
   outputs: [src/BannerlordAgents/Tools/Library/watch.json]
-  tests: [tests/SmokeTest/OrderWatch.cs]
-  references: [docs/TOOLS.md (The language)]
+  tests: [tests/SmokeTest/SimpleOrders.cs]
+  references: [ontology/contracts/simple-orders.md, docs/TOOLS.md (The language)]
 - id: order-shadow
   what: A lord trails an enemy and reports (shadow).
   owner: campaign agents
