@@ -112,7 +112,7 @@
         { "if": "odds <= strike_below and ((rel > 0 and men_of(me) >= 100 and now - out_at >= 6) or (rel <= 0 and needed(foe, enough)))", "go": "strike",
           "set": { "chase_gap": "distance(me, foe)", "best_at": "now", "weigh_at": "now" },
           "poke": "{me} goes at {foe}: about {round(t0)} hours to reach it and {round(b)} of fighting; the enemies who could be in it by its middle or end are {round(odds * 100)}% of your side." },
-        { "if": "true", "go": "round", "set": { "passed[foe]": "now + pick(rel > 0, 1.5 - (hour_of_day - round((hour_of_day - 0.5) / 2) * 2), 2)", "rt": "0", "sodds": "pick(rel > 0, odds, 0)", "sside": "pick(rel > 0, sside, 0)" } } ] },
+        { "if": "true", "go": "round", "set": { "passed[foe]": "now + pick(rel > 0 and not in_person(foe), 1.5 - (hour_of_day - round((hour_of_day - 0.5) / 2) * 2), 2)", "rt": "0", "sodds": "pick(rel > 0, odds, 0)", "sside": "pick(rel > 0, pick(in_person(foe), max(side_strength(foe), relief_strength(at)), sside), 0)" } } ] },
     "strike": { "about": "striking {foe}", "do": "engage foe",
       "when": [
         { "if": "gone(foe) or not in_view(foe)", "go": "ride", "set": { "phase": "0", "leg": "now", "rt": "0" } },
