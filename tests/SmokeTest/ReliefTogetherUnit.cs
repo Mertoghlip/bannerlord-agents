@@ -1237,6 +1237,8 @@ namespace SmokeTest
                     Late("with hours_behind at 12, 400 and 413 outside, 907 inside, a camp of 1,013, one of 53 behind, and before he is there an enemy of 211, with whom the defenders wouldn't come out", 1013, 600, 307, new[] { R(400, 4, "relieve", 1), R(413, 4.2, "relieve", 1), R(53, 15, "relieve", 1) }, () => Marching(211, 13.4), 2, 1720, 1013));
 
                 LateHimself();
+                LateButTogether();
+                LateInTheMiddle();
                 LateOnTheWay();
                 LateInManySieges();
             }
@@ -1296,6 +1298,57 @@ namespace SmokeTest
                 Hours(4);
                 Check(Rides(three[0]) && Rides(three[1]) && (!counts || (Near(Side(three[0]), 1424) && Near(Side(three[1]), 1424))), "contract, the late lord (" + kind + "): 711 who ask for equal odds, 713 who ask for 1.7 times and 1,200 six hours behind, with an enemy of 811 on his way: with the last one only the first would go too, without him both do, so he is left out ("
                                                                                                                     + Did(three) + "; " + Numbers(three) + ")");
+            }
+
+            /// <summary>
+            /// A guard of 800 five hours from a camp of 513 is strong enough alone, before an army of 3,000 is there. Three others come five hours after him, strong enough together for all
+            /// of them. Leaving them out would send him, but nobody may stay home who would have gone: so it depends on whether each of the three would still go with the guard alone.
+            /// </summary>
+            private void LateButTogether()
+            {
+                foreach (var (asks, apart) in new[] { (0.55, false), (0.33, true) })
+                {
+                    string wrong = null;
+                    foreach (int[] turn in Turns(4))
+                    {
+                        Siege(513);
+                        Rider[] r = { R(800, 5, "defend", 1.0 / 0.75), R(500, 9, "relieve", asks), R(700, 9.5, "relieve", asks), R(1000, 10, "relieve", asks) };
+                        PartyRow[] p = r.Select(Of).ToArray();
+                        Marching(3000, 12.6);
+                        Look();
+                        int[] ids = new int[4];
+                        foreach (int i in turn) ids[i] = Send(p[i], r[i]);
+                        Hours(4);
+                        double Counts(int i) => i == 0 ? 800 : apart ? 800 + r[i].Strength : 2200;
+                        if (Rides(ids[0]) != apart || !ids.Skip(1).All(Rides) || Enumerable.Range(apart ? 0 : 1, apart ? 4 : 3).Any(i => !Near(Side(ids[i]), Counts(i))))
+                            wrong = wrong ?? "the orders given " + string.Join(", ", turn.Select(i => Names[i])) + ": " + Did(ids) + "; " + Numbers(ids);
+                    }
+                    Check(wrong == null, "contract, the late lord: a guard of 800 five hours from a camp of 513, 500, 700 and 1,000 five hours after him, and an army of 3,000 on its way: " + (apart
+                              ? "each of the three would go with the guard alone, so they are left out, he sets out with his 800, and each of them by his own reckoning"
+                              : "the three would go together, but none of them with the guard alone, so they aren't left out: they set out with 2,200, and the guard, who could have gone alone, stays") + " (" + (wrong ?? "whoever is sent first") + ")");
+                }
+            }
+
+            /// <summary>
+            /// 900, 100 and 3,000, five hours apart each: the first and the last are strong enough by themselves, but the one between them ties the first to a battle in which an enemy army is
+            /// there. He is the one who is left out, and goes all the same, since the others go.
+            /// </summary>
+            private void LateInTheMiddle()
+            {
+                string wrong = null;
+                foreach (int[] turn in Turns(3))
+                {
+                    Siege(513);
+                    Rider[] r = { R(900, 4, "engage"), R(100, 9), R(3000, 14) };
+                    PartyRow[] p = r.Select(Of).ToArray();
+                    Marching(611, 11.7);
+                    Look();
+                    int[] ids = new int[3];
+                    foreach (int i in turn) ids[i] = Send(p[i], r[i]);
+                    Hours(4);
+                    if (!ids.All(Rides) || !Near(Side(ids[0]), 900)) wrong = wrong ?? "the orders given " + string.Join(", ", turn.Select(i => Names[i])) + ": " + Did(ids) + "; " + Numbers(ids);
+                }
+                Check(wrong == null, "contract, the late lord: 900, 100 and 3,000, 4, 9 and 14 hours from a camp of 513, and an army of 611 there in 12: the one in the middle is left out, the first sets out with his 900, and all three go (" + (wrong ?? "whoever is sent first") + ")");
             }
 
             /// <summary>Hours later, when somebody is already on his way.</summary>
@@ -1411,6 +1464,8 @@ namespace SmokeTest
                     // would the first turn back for the late ones? A guard on his way does so only for odds clearly worse than his bar, the others never
                     bool turnBack = lords.Take(go).All(l => l.Kind == "defend") && first.Skip(go).All(w => w.Odds * asks > 1.3);
                     if (go > 0 && lords.Length - go > 1 && !turnBack && first.Last().Odds * less < 1.05) continue;   // as in LateHimself: then the late ones may find each other
+                    // late ones who would go together without the first may not be left out at the price of one of them (LateButTogether has that case)
+                    if (go > 0 && lords.Length - go > 1 && (!(Weighed(lords.Skip(go).Sum(l => l.Strength), lords.Last().Hours, less) is (double, double) late) || late.Item2 * less < 1.05)) continue;
                     var own = new List<(double Side, double Odds)>();
                     foreach (Rider l in lords.Skip(go))
                         if (go == 0) own.Add((0, 9)); else if (Weighed(lords.Take(go).Sum(x => x.Strength) + l.Strength, l.Hours, less) is (double, double) w) own.Add(w);
