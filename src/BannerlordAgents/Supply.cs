@@ -28,7 +28,8 @@ namespace BannerlordAgents
     ///   food sold to a market into stores (DefaultSettlementFoodModel, BonusToFoodStores), up to its most.
     /// It ends once he has handed it over, when the place is besieged or lost before he gets in (a besieged place is not supplied: the food
     /// would have to pass the besiegers; lost is any place no longer his realm's or an ally's, at war with it or not: Dec 24), when it needs
-    /// nothing, or when there is nothing he could bring. Game's thread only.
+    /// nothing, wherever he is by then, or when there is nothing he could bring. Shut in by a siege with the food on him, he still hands it over.
+    /// Game's thread only.
     /// </summary>
     internal static class Supply
     {
@@ -119,12 +120,16 @@ namespace BannerlordAgents
                                                                                   : Names.Settlement(h) + " is no longer yours or an ally's (it is " + Names.Faction(h.MapFaction) + "'s now)")
                        + " before he brought the food" + Bought(o);
             }
-            if (h.IsUnderSiege) { key = "besieged"; return Names.Settlement(h) + " is under siege: he cannot bring food in past the besiegers" + Bought(o); }
+            // a siege that began once he was inside (Dec 24): he hands over what he carries; nobody has to pass the besiegers for it
+            bool shutIn = h.IsUnderSiege && p.CurrentSettlement == h;
+            if (h.IsUnderSiege && !shutIn) { key = "besieged"; return Names.Settlement(h) + " is under siege: he cannot bring food in past the besiegers" + Bought(o); }
             Town town = h.Town;
             double days = o.Setting("days", 10), keep = o.Setting("keep_days", 3);
             int need = Need(town, days);
             Errand e = Of(o);
-            if (o.Place != null && o.Place != h)
+            // full by now, or enough for the days asked: it needs none, wherever he is and whatever he bought for it (Dec 24, my entries supply.ends and supply.next)
+            if (need <= 0 || Room(town) <= 0) { key = "stocked"; return Names.Settlement(h) + " needs no food" + (e.Bought > 0 ? " any more" : "") + ": it has " + Stocks(town) + Bought(o); }
+            if (o.Place != null && o.Place != h && !shutIn)
             {
                 // on the way to market: buy there, then on to the holding; a market that closed is chosen again
                 if (Orders.At(p, o.Place))
@@ -142,14 +147,11 @@ namespace BannerlordAgents
                 }
                 return null;
             }
-            if (need <= 0 && e.Bought == 0) { key = "stocked"; return Names.Settlement(h) + " needs no food: it has " + Stocks(town); }
             if (!Orders.At(p, h))
             {
                 if (Spare(p, keep) == 0 && !e.Shopped && BestMarket(p, h, need - Spare(p, keep)) == null) { key = "nothing to bring"; return "he has no food to spare and no market within reach to buy it"; }
                 return null;
             }
-            // Dec 24 (my entry supply.next): full by now, or enough for the days asked: the place needs none, whatever he bought for it on the way
-            if (need <= 0 || Room(town) <= 0) { key = "stocked"; return Names.Settlement(h) + " needs no food any more: it has " + Stocks(town) + Bought(o); }
             int given = Give(p, town, Math.Min(Spare(p, keep), need));
             if (given == 0) { key = "nothing to bring"; return "he reached " + Names.Settlement(h) + " with no food to spare" + Bought(o) + "; it has " + Stocks(town); }
             key = "supplied";

@@ -202,13 +202,33 @@ namespace SmokeTest
             Put(town, "_prosperity", 400f);
             a = Errand(ours, 100, 50, false, 30);
             said = Look(a, out key);
-            check(said == null && key == null, "with bought food and still on the road he rides on, as before" + Told(said, key));
+            check(key == "stocked" && Supply.Reached(key), "and it ends so while he is still on the road with the food he bought" + Told(said, key));
+            var market = Bare<Settlement>();
+            market.StringId = "town_market";
+            a = Errand(ours, 100, 5, false);
+            a.Place = market;
+            said = Look(a, out key);
+            check(key == "stocked", "and while he is still riding to market for it" + Told(said, key));
             a = Errand(ours, 100, 50, false);
             said = Look(a, out key);
             check(key == "stocked", "with none bought he learns on the road that it needs none, as before" + Told(said, key));
             a = Errand(ours, 20, 5, true, 30);
             said = Look(a, out key);
             check(key == "nothing to bring" && !Supply.Reached(key), "with nothing to spare at a castle in need his next order does not start, as before" + Told(said, key));
+
+            // a siege: from outside he can't bring food in; shut in by it he hands over what he carries
+            Put(castle, "SiegeEvent", Bare<TaleWorlds.CampaignSystem.Siege.SiegeEvent>());
+            a = Errand(ours, 20, 50, false);
+            said = Look(a, out key);
+            check(key == "besieged" && !Supply.Reached(key) && town.FoodStocks == 20, "besieged before he gets there it ends as before" + Told(said, key));
+            a = Errand(ours, 20, 50, true);
+            said = Look(a, out key);
+            check(key == "supplied" && Supply.Reached(key) && town.FoodStocks == 64, "a siege that began once he was inside: he hands the food over all the same" + Told(said, key));
+            a = Errand(ours, 20, 50, true);
+            a.Place = market;
+            said = Look(a, out key);
+            check(key == "supplied" && town.FoodStocks == 64, "also when he was about to ride to market" + Told(said, key));
+            Put(castle, "SiegeEvent", null);
 
             // a castle lost while he sheltered or bought his own food: the move given again must still end at the hour's look, and never send him on to the castle
             var active = (IList)Field(typeof(Orders), "Active").GetValue(null);

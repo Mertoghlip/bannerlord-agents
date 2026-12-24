@@ -1,8 +1,8 @@
 {
   "tool": "screen",
   "kind": "tool",
-  "about": "Patrols within reach_hours of its own march around a holding, which widens what your realm can see, and tells you of every enemy army that comes within that reach (each at most once a day), until you give another order.",
-  "calls_back": "enemy armies come within its reach of the holding, all that are new to it in one message: each with its men, its strength, how far from the holding it is, what it is doing and where; the same army again only after 24 hours, if it is within reach then",
+  "about": "Patrols within reach_hours of its own march around a holding, which widens what your realm can see, and tells you of the enemy armies within that reach that your realm can see, until you give another order. Sight is half as far by night. While he shelters from danger or rides for food he tells of none.",
+  "calls_back": "an enemy army comes within its reach of the holding that it has not told of in the last 24 hours; the message names every enemy army within reach then, each with its men, its strength, how far from the holding it is, what it is doing and where, and all of them count as told: so one message when another army comes, else one a day while any stays",
   "at": "any_holding",
   "settings": {
     "reach_hours": [6, 1, 24, "how far around the holding to patrol and watch, in hours of the lord's own march"]
@@ -12,7 +12,7 @@
   "states": {
     "watch": { "about": "screening around {at}", "do": "patrol at",
       "when": [
-        { "if": "count(all_due(enemy_armies(at, pace * reach_hours), told, 24)) > 0", "go": "watch", "set": { "fresh": "all_due(enemy_armies(at, pace * reach_hours), told, 24)", "told[fresh]": "now" },
-          "poke": "{me}'s screen near {at} sees {sight_text(fresh, at)}." } ] }
+        { "if": "count(all_due(enemy_armies(at, pace * reach_hours), told, 24)) > 0", "go": "watch", "set": { "near": "enemy_armies(at, pace * reach_hours)", "told[near]": "now" },
+          "poke": "{me}'s screen near {at} sees {sight_text(near, at)}." } ] }
   }
 }

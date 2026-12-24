@@ -135,6 +135,12 @@ namespace BannerlordAgents.Tools
         /// <summary>An attack on the human player (0.17.3, CloseIn): the party it closes in on, the one it has struck, and since when its lord has been in position.</summary>
         public string CloseOn, Struck;
         public double CloseSince = double.NaN;
+        /// <summary>
+        /// Dec 24: a run that ended with its lord standing at a place he was sent to (goto, gather's meeting place, harass's post): the move that took him there, and
+        /// whether he is on his way back to it after a shelter or a food trip, or because the same order was given again.
+        /// </summary>
+        public Move Stand;
+        public bool HasStand, GoingBack;
         public readonly List<string> Held = new List<string>();
     }
 
@@ -824,7 +830,9 @@ namespace BannerlordAgents.Tools
             bool camped = behind && t.Order.InCamp;
             // the rules run in the hour a tool starts too, so a first step that decides at once (go in, or stop close) does;
             // riding to relieve a lord in a fight comes before both (0.13.15)
-            if (!camped && !Relief(t, me, w, scope) && !Safety(t, me, w, scope) && !Supply(t, me, w, scope) && !t.Finished && !behind)
+            bool free = !camped && !Relief(t, me, w, scope) && !Safety(t, me, w, scope) && !Supply(t, me, w, scope) && !behind;
+            if (free && t.GoingBack) Back(t, me, w);
+            if (free && !t.Finished)
             {
                 mark = Stopwatch.GetTimestamp();
                 Rules(t, scope, w);
@@ -839,7 +847,7 @@ namespace BannerlordAgents.Tools
                 if (!t.Finished && t.Shelter == null && t.SupplyAt == null && t.ReliefOf == null) CloseIn(t, me, w, scope);
             }
             // 0.25.0 (item 2): standing still is counted across the whole order, its shelters and food trips too, and a stand's detour taken up or ended
-            if (!t.Finished && t.ReliefOf == null)
+            if ((!t.Finished || t.GoingBack) && t.ReliefOf == null)
             {
                 Detour(t, me, w, scope);
                 Stalled(t, me, w, scope);
@@ -1074,17 +1082,99 @@ namespace BannerlordAgents.Tools
 
         private static void Enter(ToolInstance t, string state, Scope scope, World w)
         {
+            StateDef left = t.Entered && t.State != null && t.Def.States.TryGetValue(t.State, out StateDef l) ? l : null;
             t.State = t.Def.States.ContainsKey(state) ? t.Def.States[state].Name : state;
             t.StateSince = w.Hours;
             t.MoveSince = w.Hours;   // a state's move begins when it is entered, even the same move again (a wait counts its hours anew)
             t.Entered = true;
             StateDef st = t.Def.States[t.State];
-            if (st.End != null) { Finish(t, st.End, w); return; }
+            if (st.End != null)
+            {
+                if (st.End == "hold") KeepStand(t, left, scope, w);
+                Finish(t, st.End, w);
+                return;
+            }
             // a state with no move only decides (0.13): the lord keeps the move he has (a tool's first state holds him); since 0.19 also the move a state entered
             // earlier in the same hour has just set, not yet given (harass's first hour: roam set the patrol, round decided, and the patrol became a hold)
             if (st.Do == null && (t.HasCurrent || t.HasPending)) return;
             t.Pending = Resolve(t, st.Do, scope, w);
             t.HasPending = true;
+        }
+
+        // ---------- standing where an order sent him (Dec 24) ----------
+
+        private static bool ToAPlace(string verb) => verb == "goto" || verb == "enter" || verb == "near" || verb == "post";
+
+        /// <summary>An order ends with its lord standing: where the step just left had sent him, if it was a place, is where he stands from now on.</summary>
+        private static void KeepStand(ToolInstance t, StateDef left, Scope scope, World w)
+        {
+            Move to = left?.Do == null ? (MoveNow(t, out Move now) ? now : default) : ToAPlace(left.Do.Verb) ? Resolve(t, left.Do, scope, w) : default;
+            t.HasStand = ToAPlace(to.Verb);
+            t.Stand = to;
+        }
+
+        /// <summary>Is he at the place he stands at: inside it (a village: at it, since it lets him in and straight out), close to it, or on his post?</summary>
+        private static bool AtStand(ToolInstance t, PartyRow me, World w)
+        {
+            if (t.Stand.Verb == "post") return Math.Sqrt((me.X - t.Stand.X) * (me.X - t.Stand.X) + (me.Y - t.Stand.Y) * (me.Y - t.Stand.Y)) <= 1.5;
+            double near = w.Near(me.Id, t.Stand.Place);
+            if (t.Stand.Verb == "near") return near <= StallNear;
+            return me.InSettlement == t.Stand.Place || (!World.IsFort(w.Holding(t.Stand.Place)) && near <= 1);
+        }
+
+        /// <summary>
+        /// Back to the place his order sent him to (the reader's find of Dec 24: after a shelter or a food trip he held wherever that left him). A place to be inside that
+        /// is no longer the realm's or an ally's ends the order (my entry orders.place-lost): the agent is told and he is let go.
+        /// </summary>
+        private static void GoBack(ToolInstance t, World w)
+        {
+            SettlementRow h = w.Holding(t.Stand.Place);
+            t.HasPending = false;
+            if ((t.Stand.Verb == "goto" || t.Stand.Verb == "enter") && !(h != null && (h.Faction == w.Realm || w.Ally(h.Faction))))
+            {
+                t.HasStand = t.GoingBack = false;
+                Tell(t, w.Name(t.Stand.Place) + " is no longer friendly, so " + t.Order.LordName + " does not go back there: his " + t.Def.Name + " order is over.", w);
+                ReleaseSink(t.Id, w.Name(t.Stand.Place) + " is no longer friendly");
+                return;
+            }
+            t.GoingBack = true;
+            t.Pending = t.Stand;
+            t.HasPending = true;
+        }
+
+        /// <summary>An hour of the way back: there, he stands again; the place lost meanwhile, his order is over.</summary>
+        private static void Back(ToolInstance t, PartyRow me, World w)
+        {
+            if (AtStand(t, me, w))
+            {
+                t.GoingBack = false;
+                t.Pending = new Move { Verb = "hold" };
+                t.HasPending = true;
+                Log(t, "going back", t.State, "back at the place he was sent to");
+                return;
+            }
+            SettlementRow h = w.Holding(t.Stand.Place);
+            if ((t.Stand.Verb == "goto" || t.Stand.Verb == "enter") && !(h != null && (h.Faction == w.Realm || w.Ally(h.Faction)))) GoBack(t, w);
+        }
+
+        /// <summary>
+        /// The very order its lord already holds, given again (Dec 24): when that order had ended with him standing at a place and he isn't there any more, nor on an
+        /// errand he comes back from, he goes back there, and the receipt says so.
+        /// </summary>
+        public static void SameAgain(int id)
+        {
+            if (!ById.TryGetValue(id, out ToolInstance t) || !t.Finished || !t.HasStand || t.GoingBack || t.Shelter != null || t.SupplyAt != null || t.ReliefOf != null) return;
+            Snapshot s = t.Owner?.Latest ?? Brain.LatestFor(t.Order.Realm);
+            if (s?.Watched == null) return;
+            World w = WorldFor(s, t);
+            PartyRow me = w.Party(t.Order.Party);
+            if (me == null || me.Attached || AtStand(t, me, w)) return;
+            t.HasCurrent = false;
+            GoBack(t, w);
+            Diag.Event("tool", "same order again", new { id, tool = t.Def.Name, lord = t.Order.Lord, place = t.Stand.Place, goes_back = t.GoingBack });
+            if (!t.GoingBack) return;
+            NoteForReceipt(id, t.Order.LordName + " is not at " + (t.Stand.Place != null ? w.Name(t.Stand.Place) : "his post") + " any more, so he goes back there");
+            Issue(t, w);
         }
 
         /// <summary>
@@ -1118,7 +1208,7 @@ namespace BannerlordAgents.Tools
         {
             if (party == null) return double.NaN;
             foreach (ToolInstance t in ById.Values)
-                if (t.Order.Party == party && !t.Finished && !double.IsNaN(t.StillSince) && now - t.StillSince >= StallHours - 1e-6) return now - t.StillSince;
+                if (t.Order.Party == party && (!t.Finished || t.GoingBack) && !double.IsNaN(t.StillSince) && now - t.StillSince >= StallHours - 1e-6) return now - t.StillSince;
             return double.NaN;
         }
 
@@ -2311,8 +2401,8 @@ namespace BannerlordAgents.Tools
         /// </summary>
         private static bool DangerAtNext(ToolInstance t, PartyRow me, World w, Scope scope, double reach, double floor, Func<PartyRow, bool> spared, double bar)
         {
-            if (t.Finished || t.State == null || !t.Def.States.TryGetValue(t.State, out StateDef st)) return false;
-            Move m = st.Do != null ? Resolve(t, st.Do, scope, w) : new Move { Verb = "hold" };
+            if (t.State == null || !t.Def.States.TryGetValue(t.State, out StateDef st) || (t.Finished && !t.HasStand)) return false;
+            Move m = t.Finished ? t.Stand : st.Do != null ? Resolve(t, st.Do, scope, w) : new Move { Verb = "hold" };
             float x, y;
             if (m.Verb == "toward" || m.Verb == "post" || m.Verb == "shadow") { x = m.X; y = m.Y; }
             else if (m.Place != null && w.Where(m.Place, out x, out y)) { }
@@ -2664,9 +2754,15 @@ namespace BannerlordAgents.Tools
             Diag.Event("tool", "food trip", new { id, tool = t.Def.Name, lord = t.Order.Lord, market = t.Current.Place, bought, why });
         }
 
-        /// <summary>Back to the order after a detour: the state's own move again (or holding, if the tool had finished).</summary>
+        /// <summary>Back to the order after a detour: the state's own move again; if the tool had finished, back to the place it left him standing at (Dec 24), or holding where he is.</summary>
         private static void Resume(ToolInstance t, Scope scope, World w)
         {
+            if (t.Finished && t.HasStand)
+            {
+                t.HasCurrent = false;
+                GoBack(t, w);
+                return;
+            }
             StateDef st = t.Def.States[t.State];
             t.Pending = t.Finished || st.Do == null ? new Move { Verb = "hold" } : Resolve(t, st.Do, scope, w);
             t.HasPending = true;
@@ -2770,6 +2866,7 @@ namespace BannerlordAgents.Tools
             return t.ReliefOf != null ? "riding to relieve a fight against " + w.Name(t.ReliefTarget) + " (resumes once it is over)"
                  : t.Shelter != null ? (t.Shelter == Away ? "falling back, away from " + w.Name(t.ShelterFrom) : (t.Running ? "falling back toward " : "sheltering in ") + w.Name(t.Shelter) + " from " + w.Name(t.ShelterFrom)) + " (resumes once it has passed)"
                  : t.SupplyAt != null ? "buying food at " + w.Name(t.SupplyAt) + " (resumes after)"
+                 : t.GoingBack ? "going back to " + (t.Stand.Place != null ? w.Name(t.Stand.Place) : "his post")
                  : st?.About != null ? Template.Fill(st.About, scope, v => Show(v, w)) : (t.State ?? "starting");
         }
 
@@ -3501,7 +3598,7 @@ namespace BannerlordAgents.Tools
                             }).OrderBy(x => Far(_w.Near(_t.Order.Party, (string)x))).FirstOrDefault();
                         }
                     // Dec 24, for orders that tell of every enemy and not only the strongest (screen, watch): the enemies near a place as lists, the ones not told of yet,
-                    // the ones gone out of sight, and a list of them in words
+                    // the ones nobody has seen for so long, and a list of them in words
                     case "enemy_armies": return EnemiesFrom(Id(a[0]), Expr.Number(a[1]), true);
                     case "enemy_lords": return EnemiesFrom(Id(a[0]), Expr.Number(a[1]), false);
                     case "all_due":
@@ -3515,12 +3612,12 @@ namespace BannerlordAgents.Tools
                                 return double.IsNaN(h) || _w.Hours - h >= hours - 1e-6;
                             }).ToList();
                         }
-                    case "out_of_view":
+                    case "out_of_sight":
                         {
-                            IEnumerable<string> ids = a[0] is List<object> vl ? vl.OfType<string>() : a[0] is Dictionary<string, object> vt ? vt.Where(kv => kv.Value != null).Select(kv => kv.Key) : null;
-                            return ids?.Where(x => !_w.InView(x)).Select(x => (object)x).ToList();
+                            double hours = Expr.Number(a[1]);
+                            return double.IsNaN(hours) ? null : IdsOf(a[0])?.Where(x => _w.Gone(x) || _w.SeenAgo(x) >= hours - 1e-6).Select(x => (object)x).ToList();
                         }
-                    case "sight_text": return SightText(a[0] as List<object> ?? new List<object> { a[0] }, Id(a[1]));
+                    case "sight_text": return SightText(a[0] is string one ? new List<string> { one } : IdsOf(a[0]), Id(a[1]));
                     case "hours_since": { double h = Expr.Number(a[0]); return double.IsNaN(h) ? null : (object)(_w.Hours - h); }
                     case "weakest_bandit_near": return _w.BanditsNear(Id(a[0]), Expr.Number(a[1])).OrderBy(World.StrengthOf).FirstOrDefault()?.Id;
                     case "bandits_near": return (double)_w.BanditsNear(Id(a[0]), Expr.Number(a[1])).Count;
@@ -3730,30 +3827,51 @@ namespace BannerlordAgents.Tools
 
             /// <summary>
             /// The enemy armies in view within r of a place (a holding at its gate, where a post stands and a patrol goes round), or the enemy lords there who are in no
-            /// army, nearest first (Dec 24). Their names are kept, so one told of is still named once its party is gone.
+            /// army, nearest first (Dec 24); none for a place not known or no r, so that no rule fires on it. Their names are kept, so one told of is still named once its
+            /// party is gone.
             /// </summary>
             private List<object> EnemiesFrom(string place, double r, bool armies)
             {
-                if (place == null || double.IsNaN(r) || !_w.Locate(place, out float px, out float py, out _, out _)) return new List<object>();
+                if (place == null || double.IsNaN(r) || !_w.Locate(place, out float px, out float py, out _, out _)) return null;
                 double Off(PartyRow e) => Math.Sqrt((e.X - px) * (e.X - px) + (e.Y - py) * (e.Y - py));
                 List<PartyRow> near = _w.Enemies.Where(e => e.ArmyMen > 0 == armies && Off(e) <= r).OrderBy(Off).ToList();
                 foreach (PartyRow e in near) RememberName(e.Id, _w);
                 return near.Select(e => (object)e.Id).ToList();
             }
 
-            /// <summary>Enemies in words (Dec 24): each one in view with its men, strength, distance from a place, what it does and where it is; each one out of view as last seen.</summary>
-            private string SightText(List<object> enemies, string place)
+            /// <summary>The ids in a list, or the keys of a table that have an entry; null for anything else.</summary>
+            private static List<string> IdsOf(object v)
+                => v is List<object> l ? l.OfType<string>().ToList() : v is Dictionary<string, object> t ? t.Where(kv => kv.Value != null).Select(kv => kv.Key).ToList() : null;
+
+            /// <summary>
+            /// Parties in words (Dec 24): each one in view as what it is to the realm, with its men, strength, distance from a place, what it does and where it is; each one
+            /// out of view as last seen; each one whose party is gone as beaten or taken. None for no party at all.
+            /// </summary>
+            private string SightText(List<string> ids, string place)
             {
-                List<string> ids = enemies.OfType<string>().ToList();
-                if (ids.Count == 0) return "no enemy";
+                if (ids == null) return null;
+                ids = ids.Where(id => _w.Party(id) != null || NamesSeen.ContainsKey(id) || _w.Name(id) != id).Where(id => _w.Holding(id) == null && !Spots.Is(id)).ToList();
+                if (ids.Count == 0) return null;
                 return string.Join(". Also ", ids.Select(id =>
                 {
-                    string doing = _w.DoingOf(id);
-                    if (!_w.InView(id)) return Show(id, _w) + " has gone out of sight" + (doing != null ? "; when last seen it was " + doing + ", " + _w.WhereOf(id) : "");
+                    string name = _w.Name(id), doing = _w.DoingOf(id);
+                    if (name == id && NamesSeen.TryGetValue(id, out string known)) name = known;
+                    string last = doing != null ? "; when last seen it was " + doing + ", " + _w.WhereOf(id) : "";
+                    if (_w.Gone(id)) return name + " has been beaten or taken: its party is no longer on the map" + last;
+                    if (!_w.InView(id)) return name + " has gone out of sight" + last + (doing != null ? ", " + Forecast.HoursText(_w.SeenAgo(id)) + " ago" : "");
                     double off = _w.CrowDistance(id, place), strength = _w.KnownStrength(id) ?? 0;
-                    return (_w.Party(id)?.ArmyMen > 0 ? "an enemy army: " : "an enemy lord: ") + Show(id, _w) + ", " + Text.N(_w.KnownMen(id) ?? 0) + " men, strength " + Text.N((int)Math.Round(strength))
+                    return What(_w.Party(id)) + ": " + name + ", " + Text.N(_w.KnownMen(id) ?? 0) + " men, strength " + Text.N((int)Math.Round(strength))
                            + (double.IsNaN(off) ? "" : ", " + Text.D((float)off) + " from there") + "; " + doing + "; " + _w.WhereOf(id);
                 }));
+            }
+
+            /// <summary>What a party in view is to the realm: "an enemy army", "one of your lords", "a band of bandits".</summary>
+            private string What(PartyRow r)
+            {
+                if (r.Kind == "bandit") return "a band of bandits";
+                if (r.Kind == "hideout") return "a bandit hideout";
+                string what = r.ArmyMen > 0 ? "army" : r.Kind == "lord" ? "lord" : "party";
+                return _w.Own(r) ? "your own " + what : _w.Ally(r.Faction) ? "an ally's " + what : _w.HostileFaction(r.Faction) ? "an enemy " + what : "a " + what + " of a realm you are not at war with";
             }
 
             /// <summary>Two values the same (ids without regard to case), as the language's == has it.</summary>

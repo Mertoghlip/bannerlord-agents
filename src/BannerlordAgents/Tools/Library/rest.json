@@ -2,24 +2,26 @@
   "tool": "rest",
   "kind": "tool",
   "about": "Goes to a holding of yours or an ally's to heal and fill the ranks, and stays until it has: inside a castle or town, at a village (which lets a lord in and straight out again). It takes recruits only at that holding, shared with every lord there. Then he goes back to the game's own AI, or his next order starts.",
-  "calls_back": "the ranks are full and the wounded have healed (at most a tenth of his men), or it has rested max_days; the holding is no longer friendly, which ends the rest; and once, without ending, when he can march at full pace again (his wounded no longer slow him and any slowdown after a battle is over)",
+  "calls_back": "the ranks are full and the wounded have healed (at most a tenth of his men), or it has rested max_days; the holding is no longer friendly, which ends the rest; and once, without ending, when a lord who was slowed since the order was given can march at full pace again (his wounded no longer slow him and any slowdown after a battle is over)",
   "at": "friendly_holding",
   "settings": {
     "full": [0.95, 0.3, 1, "the share of full ranks that counts as full"],
     "max_days": [5, 1, 15, "the longest it rests, in days"]
   },
-  "init": { "told_ready": "0", "rest_from": "now - hours_in_state" },
+  "init": { "told_ready": "0", "slowed": "wounded > 0.25 or disorganized_of(me) > 0", "rest_from": "now - hours_in_state" },
   "start": "go",
   "states": {
     "go": { "about": "going to rest at {at}", "do": "recruit at",
       "when": [
         { "if": "not friendly(at)", "go": "over", "poke": "{at} is no longer friendly, so {me} did not rest there." },
-        { "if": "inside(at) or (not fort(at) and arrived)", "go": "rest", "set": { "rest_from": "now" } } ] },
+        { "if": "inside(at) or (not fort(at) and arrived)", "go": "rest", "set": { "rest_from": "now" } },
+        { "if": "not slowed and (wounded > 0.25 or disorganized_of(me) > 0)", "go": "go", "set": { "slowed": "true" } } ] },
     "rest": { "about": "resting at {at}", "do": "recruit at",
       "when": [
         { "if": "not friendly(at)", "go": "over", "poke": "{at} is no longer friendly, so {me} rests there no longer: {men} men, ranks at {round(ranks * 100)}%, wounded {round(wounded * 100)}%." },
         { "if": "ranks >= full and wounded <= 0.1", "go": "over", "poke": "{me} has rested at {at}: {men} men, ranks at {round(ranks * 100)}%." },
-        { "if": "told_ready == 0 and wounded <= 0.25 and not (disorganized_of(me) > 0)", "go": "rest", "set": { "told_ready": "1" }, "poke": "{me} can march at full pace again at {at}: his wounded ({round(wounded * 100)}% of his men) no longer slow him and any slowdown after a battle is over. His ranks are at {round(ranks * 100)}%; he rests on until they reach {round(full * 100)}% or {max_days} days are up, taking recruits only at {at}, shared with every lord there." },
+        { "if": "not slowed and (wounded > 0.25 or disorganized_of(me) > 0)", "go": "rest", "set": { "slowed": "true" } },
+        { "if": "slowed and told_ready == 0 and wounded <= 0.25 and not (disorganized_of(me) > 0)", "go": "rest", "set": { "told_ready": "1" }, "poke": "{me} can march at full pace again at {at}: his wounded ({round(wounded * 100)}% of his men) no longer slow him and any slowdown after a battle is over. His ranks are at {round(ranks * 100)}%; he rests on until they reach {round(full * 100)}% or {max_days} days are up, taking recruits only at {at}, shared with every lord there." },
         { "if": "now - rest_from >= max_days * 24", "go": "over", "poke": "{me} rested {max_days} days at {at}: {men} men, ranks at {round(ranks * 100)}%." } ] },
     "over": { "about": "done", "end": "free" }
   }
