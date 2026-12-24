@@ -259,6 +259,7 @@ namespace SmokeTest
                 SameBattle();
                 TheirSide();
                 OneBattle();
+                WithoutTheLate();
                 InTime();
                 OneClock();
                 DefendersAskedOnce();
@@ -1112,6 +1113,332 @@ namespace SmokeTest
                 }
             }
 
+            // ---------- nobody waits for the one too late ----------
+
+            /// <summary>One of our lords in a siege where one comes late: his strength, the hours he needs, his order and how many times their side he asks for.</summary>
+            private sealed class Rider
+            {
+                public float Strength;
+                public double Hours, Asks = 1.5;
+                public string Kind = "relieve";
+                public int Id;
+                public override string ToString() => Strength + " " + Hours.ToString(CultureInfo.InvariantCulture) + " hours away (" + Kind + ", " + Asks.ToString(CultureInfo.InvariantCulture) + " times)";
+            }
+
+            private static readonly string[] Names = { "Grishnakh", "Radbug", "Shagrat", "Lagduf" };
+            private static Rider R(float strength, double hours, string kind = "relieve", double asks = 1.5) => new Rider { Strength = strength, Hours = hours, Kind = kind, Asks = asks };
+
+            private int Send(PartyRow p, Rider r, double? caution = null)
+            {
+                string asks = (1 / r.Asks).ToString("0.0000", CultureInfo.InvariantCulture);
+                (string, double) bar = r.Kind == "relieve" ? ("strike_at", r.Asks) : r.Kind == "defend" ? ("strike_below", 1 / r.Asks) : r.Kind == "engage" ? ("give_up_odds", 1 / r.Asks) : ("caution", caution ?? 1);
+                var settings = caution == null || r.Kind == "own" ? new[] { bar } : new[] { bar, ("caution", caution.Value) };
+                return r.Kind == "engage" ? Order(p, "engage", null, Leader, null, settings) : r.Kind == "own" ? Order(p, "camp_breaker", Castle, null, OwnOrder("hold", "fight_odds(besieger(at)) <= " + asks), caution == null ? new (string, double)[0] : settings) : Order(p, r.Kind, Castle, null, null, settings);
+            }
+
+            private PartyRow Of(Rider r, int i) => Away(Lord("l" + i, Names[i], "orcs", r.Strength), r.Hours, 50 * i);
+            private bool Rides(int id) => Goes(id) && Runs(id) && AtCamp(Run(id).Current);
+
+            /// <summary>The orders given in turn, beginning with each of the lords, forwards and backwards: every order there is for up to three.</summary>
+            private static IEnumerable<int[]> Turns(int n)
+            {
+                for (int first = 0; first < n; first++)
+                {
+                    yield return Enumerable.Range(0, n).Select(i => (first + i) % n).ToArray();
+                    if (n > 2) yield return Enumerable.Range(0, n).Select(i => (first - i + n) % n).ToArray();
+                }
+            }
+
+            /// <summary>
+            /// Our lords, the nearest first, all sent in the same hour, whoever is sent first: the first so many set out and count each other and nobody else, against so many enemies; the
+            /// others wait, or go by their own reckoning. In that case the numbers of the first are asked only of those whose orders would still turn them back: the others ride on whatever
+            /// the odds, so once they are on their way nobody is late for them. What a lord sent to relieve the place weighed when he set out is in his message.
+            /// </summary>
+            private void Late(string what, float camp, float garrison, float inside, Rider[] lords, Action enemy, int go, double side, double theirs, bool? othersGo = false, double? caution = null)
+            {
+                string wrong = null, others = null;
+                foreach (int[] turn in Turns(lords.Length))
+                {
+                    Siege(camp, garrison, inside);
+                    PartyRow[] p = lords.Select(Of).ToArray();
+                    enemy();
+                    Look();
+                    Told();
+                    foreach (int i in turn) lords[i].Id = Send(p[i], lords[i], caution);
+                    Hours(4);
+                    string[] told = Told().Split(new[] { " / " }, StringSplitOptions.None);
+                    int[] ids = lords.Select(l => l.Id).ToArray(), first = ids.Take(go).ToArray(), rest = ids.Skip(go).ToArray();
+                    double whole = side + lords.Skip(go).Sum(l => l.Strength);
+                    string Say() => "the orders given " + string.Join(", ", turn.Select(i => Names[i])) + ": " + Did(ids) + "; " + Numbers(ids) + "; " + string.Join(" / ", told);
+                    bool Right(int i)
+                    {
+                        if (!Rides(ids[i])) return false;
+                        if (lords[i].Kind == "relieve" && (!told.Any(m => m.Contains(Names[i]) && ReliefBench.Has(m, side)) || (go < lords.Length && told.Any(m => m.Contains(Names[i]) && ReliefBench.Has(m, whole))))) return false;
+                        return (othersGo != false && lords[i].Kind != "defend" && lords[i].Kind != "engage") || (Near(Side(ids[i]), side) && Near(Relief(ids[i]), side) && Near(Odds(ids[i]), theirs / side, 0.01));
+                    }
+                    if (!Enumerable.Range(0, go).All(Right) || (lords.Take(go).All(l => l.Kind == "relieve") && go > 1 && !Together(first))) wrong = wrong ?? Say();
+                    if (othersGo == false ? rest.Any(Goes) : othersGo == true && !lords.Skip(go).All(l => Goes(l.Id) && Near(Side(l.Id), side + l.Strength))) others = others ?? Say();
+                }
+                string all = "together.without-the-late: " + what + ": ";
+                if (go > 0) Check(wrong == null, all + (go == lords.Length ? "all set out, with " : go == 1 ? "the first sets out, with " : "the first " + go + " set out, with ") + N(side) + " against " + N(theirs) + " (" + (wrong ?? "whoever is sent first") + ")");
+                if (go < lords.Length && othersGo != null) Check(others == null, (othersGo == true ? "contract, the late lord: " + what + ": " : all) + (go == 0 ? "nobody sets out" : othersGo == true ? "he goes too, counting them" : lords.Length - go == 1 ? "the last one waits" : "the others wait") + " (" + (others ?? "whoever is sent first") + ")");
+            }
+
+            /// <summary>
+            /// Two lords of 711 and 713 four hours from a camp of 813, who ask for one and a half times their side: strong enough together, and neither is alone. A third of 100 is there in 10
+            /// hours, and an enemy of 611 on his way in 13: after the battle the two would fight, and before the middle of the one that waits for the third.
+            /// </summary>
+            private void WithoutTheLate()
+            {
+                // the entry's example, in its own numbers
+                Late("two lords of 1,000 one hour from a camp of 1,013, one of 100 six hours behind and an enemy army of 1,500 on its way", 1013, 0, 0, new[] { R(1000, 1, "relieve", 1), R(1000, 1.2, "relieve", 1), R(100, 6.9, "relieve", 1) }, () => Marching(1500, 9.5), 2, 2000, 1013, false, 0);
+
+                // whichever order takes them there; the late one asks only for equal odds, so with 1,524 against the 1,424 he would meet he goes too, and still they don't count him
+                foreach (string near in new[] { "relieve", "defend", "engage", "own" })
+                    foreach (string late in new[] { "relieve", "defend", "engage", "own" })
+                        Late("two lords (" + near + ") and one of 100 behind them, who asks for less (" + late + ")", 813, 0, 0, new[] { R(711, 4, near), R(713, 4.2, near), R(100, 10, late, 1) }, () => Marching(611, 12.9), 2, 1424, 813, true);
+                foreach (var (a, b) in new[] { ("relieve", "defend"), ("defend", "engage"), ("engage", "relieve"), ("own", "relieve") })
+                    Late("two lords (" + a + " and " + b + ") and one of 100 behind them", 813, 0, 0, new[] { R(711, 4, a), R(713, 4.2, b), R(100, 10) }, () => Marching(611, 12.9), 2, 1424, 813);
+
+                // he counts when they would go with him too, whether more enemies arrive or not
+                Late("one of 100 behind two lords, and an enemy of only 111 on his way", 813, 0, 0, new[] { R(711, 4), R(713, 4.2), R(100, 10) }, () => Marching(111, 12.9), 3, 1524, 924);
+                Late("one of 100 behind two lords, and an enemy of 611 who is there only in 60 hours", 813, 0, 0, new[] { R(711, 4), R(713, 4.2), R(100, 10) }, () => Marching(611, 60), 3, 1524, 813);
+                // they need him: he counts, or nobody goes
+                Late("one of 611 behind two lords too weak without him, and an enemy of 211 on his way", 813, 0, 0, new[] { R(511, 4), R(513, 4.2), R(611, 10) }, () => Marching(211, 12.9), 3, 1635, 1024);
+                Late("one of 611 behind two lords too weak without him, and an enemy of 611 on his way, too many for all three", 813, 0, 0, new[] { R(511, 4), R(513, 4.2), R(611, 10) }, () => Marching(611, 12.9), 0, 0, 0);
+                // the enemy is there in time for either battle: going without him doesn't help
+                Late("one of 100 behind two lords, and an enemy of 611 who is there in 7 hours, in time for the first two as well", 813, 0, 0, new[] { R(711, 4), R(713, 4.2), R(100, 10) }, () => Marching(611, 7), 0, 0, 0);
+
+                // not only a small one, and not only one far behind
+                Late("one of 900 behind two lords, and an enemy of 1,011 on his way", 813, 0, 0, new[] { R(711, 4), R(713, 4.2), R(900, 10) }, () => Marching(1011, 12.9), 2, 1424, 813);
+                Late("one of 100 less than four hours behind two lords who want three times the camp's 613, and an enemy of 211 on his way", 613, 0, 0, new[] { R(1000, 5, "relieve", 3), R(1003, 5.2, "relieve", 3), R(100, 9, "relieve", 3) }, () => Marching(211, 10.7), 2, 2003, 613);
+                With("HoursBehind", 12, "together.without-the-late: with hours_behind at 12, one eleven hours behind", () =>
+                    Late("with hours_behind at 12, one of 100 eleven hours behind two lords", 813, 0, 0, new[] { R(711, 4), R(713, 4.2), R(100, 15) }, () => Marching(611, 15.5), 2, 1424, 813));
+
+                // one near lord alone; and beside two who go, one who asks for too much
+                Late("one of 100 behind a single lord who is strong enough", 813, 0, 0, new[] { R(1311, 4), R(100, 10) }, () => Marching(611, 12.9), 1, 1311, 813);
+                Late("one of 200 behind a single lord who is strong enough, sent to attack, whatever the odds", 813, 0, 0, new[] { R(1311, 4, "engage"), R(200, 10, "engage", 0.1) }, () => Marching(611, 12.9), 1, 1311, 813, true);
+                Late("one of 100 behind two lords, who wouldn't come himself at less than three times their side", 813, 0, 0, new[] { R(711, 4), R(713, 4.2), R(100, 10, "relieve", 3) }, () => Marching(611, 12.9), 2, 1424, 813);
+                Late("two lords, one of 211 nearer still who wants four times their side, and one of 100 behind them", 813, 0, 0, new[] { R(711, 4), R(713, 4.2), R(211, 3.8, "relieve", 4), R(100, 10) }, () => Marching(611, 12.9), 2, 1424, 813);
+
+                // two late ones
+                Late("two behind two lords, both too late", 813, 0, 0, new[] { R(711, 4), R(713, 4.2), R(100, 9.7), R(120, 10) }, () => Marching(611, 12.9), 2, 1424, 813);
+                Late("two behind two lords, both equally late", 813, 0, 0, new[] { R(711, 4), R(713, 4.2), R(100, 10), R(120, 10) }, () => Marching(611, 12.9), 2, 1424, 813);
+                Late("two behind two lords, equally late, who ask for less", 813, 0, 0, new[] { R(711, 4, "engage"), R(713, 4.2, "defend"), R(100, 10, "relieve", 1), R(120, 10, "own", 1) }, () => Marching(611, 12.9), 2, 1424, 813, true);
+                Late("two behind two lords, the first of them needed and in time, the second too late", 813, 0, 0, new[] { R(411, 4), R(413, 4.2), R(611, 4.6), R(100, 9.9) }, () => Marching(611, 13), 3, 1435, 813);
+                Late("two behind two lords, who only together are strong enough for the enemy who arrives", 813, 0, 0, new[] { R(711, 4), R(713, 4.2), R(400, 9.7), R(420, 10) }, () => Marching(611, 12.9), 4, 2244, 1424);
+
+                // five hours apart each: the last comes too late for the second, whom the first needs
+                Late("711, 713 and 100, 4, 9 and 14 hours away, and an enemy there before the last one's battle is half over", 813, 0, 0, new[] { R(711, 4), R(713, 9), R(100, 14) }, () => Marching(611, 17.3), 2, 1424, 813);
+
+                // while they wait for him an enemy reaches the camp, and the defenders wouldn't come out any more: also when that enemy counts in the odds either way, being within 8 hours
+                Late("400 and 413 outside, 907 inside, a camp of 1,013, one of 53 behind, and before he is there an enemy of 211, with whom the defenders wouldn't come out", 1013, 600, 307, new[] { R(400, 4, "relieve", 1), R(413, 4.2, "relieve", 1), R(53, 10, "relieve", 1) }, () => Marching(211, 7), 2, 1720, 1224);
+                With("HoursBehind", 12, "together.without-the-late: with hours_behind at 12, a late one who would keep the defenders in", () =>
+                    Late("with hours_behind at 12, 400 and 413 outside, 907 inside, a camp of 1,013, one of 53 behind, and before he is there an enemy of 211, with whom the defenders wouldn't come out", 1013, 600, 307, new[] { R(400, 4, "relieve", 1), R(413, 4.2, "relieve", 1), R(53, 15, "relieve", 1) }, () => Marching(211, 13.4), 2, 1720, 1013));
+
+                LateHimself();
+                LateOnTheWay();
+                LateInManySieges();
+            }
+
+            /// <summary>
+            /// The late one goes by his own reckoning (the contract, The late lord): with those who set out and those who ride with him, without any other late lord, in the battle that
+            /// begins when he is there. In each case the first two are the 711 and 713 who go without the late ones. What they count is asked only where their orders would still turn them
+            /// back (engage): a lord sent to relieve the place rides on whatever the odds, so once he is on his way nobody is late for him.
+            /// </summary>
+            private void LateHimself()
+            {
+                foreach (string kind in new[] { "relieve", "engage" }) LateHimself(kind);
+            }
+
+            private void LateHimself(string kind)
+            {
+                bool counts = kind == "engage";
+                void Own(string what, Rider[] lords, Func<PartyRow[], int[]> send, params (int Who, bool Goes, double Side)[] own)
+                {
+                    Siege(813);
+                    PartyRow[] p = lords.Select(Of).ToArray();
+                    Marching(611, 12.9);
+                    Look();
+                    int[] ids = send(p);
+                    Hours(4);
+                    Check(Rides(ids[0]) && Rides(ids[1]) && (!counts || (Near(Side(ids[0]), 1424) && Near(Side(ids[1]), 1424))), "together.without-the-late: " + what + ": the first two (" + kind + ") set out" + (counts ? " and count 1,424" : "") + " (" + Did(ids) + "; " + Numbers(ids) + ")");
+                    foreach (var (who, goes, side) in own)
+                        Check(Goes(ids[who]) == goes && Near(Side(ids[who]), side) && Near(Odds(ids[who]), 1424 / side, 0.01), "contract, the late lord: " + what + ": " + Names[who] + ", behind two (" + kind + "), weighs " + N(side) + " against 1,424, and " + (goes ? "sets out too" : "waits") + " (" + Did(ids) + "; " + Numbers(ids[who]) + ")");
+                }
+                int[] All(PartyRow[] p, Rider[] r) => p.Select((x, i) => Send(x, r[i])).ToArray();
+                Rider[] one = { R(711, 4, kind), R(713, 4.2, kind), R(100, 10, "relieve", 1) }, strict = { R(711, 4, kind), R(713, 4.2, kind), R(100, 10, "relieve", 1.15) };
+                Own("a late one of 100 who asks for equal odds", one, p => All(p, one), (2, true, 1524));
+                Own("a late one of 100 who asks for 1.15 times", strict, p => All(p, strict), (2, false, 1524));
+                // once the first two are on their way and nothing turns them back, nobody is late for them any more and the late ones may find each other; so this is asked only behind the others
+                Rider[] two = { R(711, 4, kind), R(713, 4.2, kind), R(100, 9.7, "relieve", 1.1), R(120, 10, "relieve", 1) };
+                if (counts) Own("two late ones, 100 who ask for 1.1 times, which they would have only with the other, and 120 who ask for equal odds", two, p => All(p, two), (2, false, 1524), (3, true, 1544));
+
+                // those who ride with him are left out with him, however near they are, and he counts them
+                foreach (double hours in new[] { 9.8, 5 })
+                {
+                    Rider[] led = { R(711, 4, kind), R(713, 4.2, kind), R(100, 10, "relieve", 1.1), R(120, hours) };
+                    Own("a late one of 100 who asks for 1.1 times, and 120 told to follow him, " + N(hours) + " hours away", led, p => new[] { Send(p[0], led[0]), Send(p[1], led[1]), Send(p[2], led[2]), Order(p[3], "follow", null, "p_l2") }, (2, true, 1644));
+                }
+                Rider[] army = { R(711, 4, kind), R(713, 4.2, kind), R(100, 10, "relieve", 1.1), R(120, 5) };
+                Own("a late one of 100 who leads an army and asks for 1.1 times, and 120 told to join it, 5 hours away", army, p => { LeadsAnArmy(p[2]); _seen = false; return new[] { Send(p[0], army[0]), Send(p[1], army[1]), Send(p[2], army[2]), Order(p[3], "join", null, "p_l2") }; }, (2, true, 1644));
+                // one who follows a lord who isn't late, but is late himself
+                Rider[] tail = { R(711, 4, kind), R(713, 4.2, kind), R(100, 10) };
+                Own("a late one of 100 who was told to follow the first", tail, p => new[] { Send(p[0], tail[0]), Send(p[1], tail[1]), Order(p[2], "follow", null, "p_l0") });
+
+                // he is left out even when one of the others would have gone with him: that one goes all the same, and the other goes too
+                Siege(813);
+                Rider[] mixed = { R(711, 4, kind, 1), R(713, 4.2, kind, 1.7), R(1200, 10, "relieve", 1) };
+                PartyRow[] q = mixed.Select(Of).ToArray();
+                Marching(811, 12.9);
+                Look();
+                int[] three = mixed.Select((r, i) => Send(q[i], r)).ToArray();
+                Hours(4);
+                Check(Rides(three[0]) && Rides(three[1]) && (!counts || (Near(Side(three[0]), 1424) && Near(Side(three[1]), 1424))), "contract, the late lord (" + kind + "): 711 who ask for equal odds, 713 who ask for 1.7 times and 1,200 six hours behind, with an enemy of 811 on his way: with the last one only the first would go too, without him both do, so he is left out ("
+                                                                                                                    + Did(three) + "; " + Numbers(three) + ")");
+            }
+
+            /// <summary>Hours later, when somebody is already on his way.</summary>
+            private void LateOnTheWay()
+            {
+                foreach (string kind in new[] { "relieve", "defend", "engage", "own" })
+                {
+                    // all three ride when the enemy comes into view: the two ride on, without the third
+                    Siege(813);
+                    Rider[] r = { R(711, 7, kind), R(713, 7.2, kind), R(100, 13) };
+                    PartyRow[] p = r.Select(Of).ToArray();
+                    Look();
+                    int[] ids = r.Select((x, i) => Send(p[i], x)).ToArray();
+                    Hours(4);
+                    bool rode = ids.All(Rides), turnsBack = kind == "defend" || kind == "engage";   // the other two orders ride on whatever the odds, so whether the third is late for them makes no difference
+                    PartyRow army = Marching(611, 15.9);
+                    string stopped = null;
+                    for (int h = 0; h <= 3; h++)
+                    {
+                        // an hour nearer each time, the enemy too
+                        for (int i = 0; i < 3; i++) Away(p[i], r[i].Hours - h, 50 * i);
+                        Away(army, 15.9 - h, 200);
+                        Hours(1);
+                        if (!Rides(ids[0]) || !Rides(ids[1]) || (turnsBack && (!Near(Side(ids[0]), 1424) || !Near(Side(ids[1]), 1424)))) stopped = stopped ?? h + " hours later: " + Did(ids) + "; " + Numbers(ids);
+                    }
+                    Check(rode && stopped == null, "together.without-the-late: 711 and 713 (" + kind + ") and one of 100 six hours behind them are all on their way when an enemy of 611 comes into view, too early for the last one's battle: the two ride on, hour after hour" + (turnsBack ? ", and count 1,424" : "") + " ("
+                                                   + (rode ? "" : "the three weren't all on their way; ") + (stopped ?? "each hour") + ")");
+                }
+
+                // the late one is on his way first, whatever the odds; the others are sent hours later
+                foreach (string kind in new[] { "relieve", "defend", "own" })
+                {
+                    bool turnsBack = kind == "defend";
+                    Siege(813);
+                    Rider[] r = { R(711, 4, kind), R(713, 4.2, kind), R(200, 10, "engage", 0.1) };
+                    PartyRow[] p = r.Select(Of).ToArray();
+                    Marching(611, 12.9);
+                    Look();
+                    int late = Send(p[2], r[2]);
+                    Hours(2);
+                    bool rode = Rides(late);
+                    int one = Send(p[0], r[0]), two = Send(p[1], r[1]);
+                    Hours(4);
+                    Check(rode && Rides(one) && Rides(two) && (!turnsBack || (Near(Side(one), 1424) && Near(Side(two), 1424))), "together.without-the-late: one of 200 is on his way, 10 hours off, whatever the odds; 711 and 713 sent two hours later (" + kind + ") set out without him" + (turnsBack ? ", and count 1,424" : "") + " ("
+                                                                                                        + (rode ? "" : "the first isn't as this check means him to be; ") + Did(one, two, late) + "; " + Numbers(one, two) + ")");
+                }
+
+                // at his first look, too: strong enough without the one who is on his way, he sets out at once, and the agent is told the number he weighed
+                Siege(813);
+                PartyRow big = Of(R(1311, 4), 0), small = Of(R(200, 10), 1);
+                Marching(611, 12.9);
+                Look();
+                int behind = Send(small, R(200, 10, "engage", 0.1));
+                Hours(2);
+                bool onHisWay = Rides(behind);
+                Told();
+                int id = Send(big, R(1311, 4));
+                string told = Told();
+                Check(onHisWay && Goes(id) && ReliefBench.Has(told, 1311) && !ReliefBench.Has(told, 1511), "together.without-the-late: one of 200 is on his way, 10 hours off, when 1,311 are sent, strong enough without him: they set out at their first look, and the agent is told 1,311 ("
+                                                                                                         + (onHisWay ? "" : "the first isn't as this check means him to be; ") + Did(id, behind) + "; " + told + ")");
+            }
+
+            /// <summary>
+            /// Made-up sieges with an enemy on his way. The near ones all ask for the same odds, and those behind them for the same or for less. A lord who comes later never makes an earlier
+            /// battle worse, so by the entry the most who can go together set out: everyone, or everyone but the last, or but the last two. Each of those left behind goes if he is strong
+            /// enough with them for the battle he would come to. How a battle looks is asked of the code itself, of one lord with the strength of all of them who arrives with the last.
+            /// </summary>
+            private void LateInManySieges()
+            {
+                var dice = new Random(2412);
+                const int All = 30;
+                int done = 0, everyone = 0, nobody = 0, some = 0, alone = 0, apart = 0, numbers = 0, after = 0;
+                string firstAlone = null, firstApart = null, firstNumber = null;
+                for (int tries = 0; done < All && tries < 20000; tries++)
+                {
+                    float camp = 613 + 50 * dice.Next(12), garrison = dice.Next(3) == 0 ? 200 + 50 * dice.Next(12) : 0, army = 111 + 100 * dice.Next(12);
+                    double asks = new[] { 1, 1.25, 1.5, 2 }[dice.Next(4)], less = dice.Next(3) == 0 ? asks : asks * (0.5 + 0.1 * dice.Next(4)), due = 10 + 0.5 * dice.Next(11);
+                    int near = 1 + dice.Next(3);
+                    bool guards = dice.Next(3) == 0;
+                    string Any() => guards ? "defend" : new[] { "relieve", "defend", "own" }[dice.Next(3)];
+                    Rider[] lords = Enumerable.Range(0, near).Select(i => R(100 + 25 * dice.Next(33), 4 + 0.2 * dice.Next(6), Any(), asks))
+                                              .Concat(Enumerable.Range(0, 1 + dice.Next(near == 3 ? 1 : 2)).Select(i => R(100 + 25 * dice.Next(33), 7 + 0.2 * dice.Next(16), Any(), less))).OrderBy(l => l.Hours).ToArray();
+
+                    // a rough guess first, to leave out quickly the kinds of siege there are enough of
+                    int Kind(int k) => k == 0 ? 0 : k == lords.Length ? 1 : 2;
+                    bool Enough(int k) => new[] { nobody, everyone, some }[Kind(k)] >= new[] { All / 5, All / 5, All * 3 / 5 }[Kind(k)];
+                    double Guess(int n) { double ours = lords.Take(n).Sum(l => l.Strength), theirs = camp + (due <= lords[n - 1].Hours + 5 ? army : 0); return (ours + (ours + garrison > 1.5 * theirs ? garrison : 0)) / theirs; }
+                    if (Enough(Enumerable.Range(1, lords.Length).LastOrDefault(n => Guess(n) >= asks))) continue;
+
+                    // what lords of this strength together would weigh, as one who arrives with the last of them; null when minutes would decide it, as a way takes longer at night
+                    (double Side, double Odds)? Weighed(double strength, double hours, double bar)
+                    {
+                        Siege(camp, garrison);
+                        PartyRow one = Away(Lord("one", "Gorbag", "orcs", (float)strength), hours, 0), foe = Marching(army, due - 0.8);
+                        Look();
+                        int ask = Relieve(one, 4);
+                        double side = Side(ask), odds = Odds(ask);
+                        bool Same() => Near(Side(ask), side) && Near(Odds(ask), odds, 0.01);
+                        _hour += 4;
+                        bool same = Same();
+                        _hour -= 4;
+                        Away(foe, due + 0.8, 200);
+                        same &= Same();
+                        _hour += 4;
+                        return !same || !Same() || Math.Abs(odds * bar - 1) < 0.05 ? ((double, double)?)null : (side, odds);
+                    }
+                    var first = new List<(double Side, double Odds)>();
+                    for (int n = 1; n <= lords.Length && first.Count == n - 1; n++)
+                        if (Weighed(lords.Take(n).Sum(l => l.Strength), lords[n - 1].Hours, asks) is (double, double) w) first.Add(w);
+                    if (first.Count < lords.Length) continue;
+                    int go = first.FindLastIndex(w => w.Odds * asks <= 1) + 1;
+                    if (Enough(go) || (go == 0 && less < asks) || (go > 0 && go < near)) continue;
+                    // would the first turn back for the late ones? A guard on his way does so only for odds clearly worse than his bar, the others never
+                    bool turnBack = lords.Take(go).All(l => l.Kind == "defend") && first.Skip(go).All(w => w.Odds * asks > 1.3);
+                    if (go > 0 && lords.Length - go > 1 && !turnBack && first.Last().Odds * less < 1.05) continue;   // as in LateHimself: then the late ones may find each other
+                    var own = new List<(double Side, double Odds)>();
+                    foreach (Rider l in lords.Skip(go))
+                        if (go == 0) own.Add((0, 9)); else if (Weighed(lords.Take(go).Sum(x => x.Strength) + l.Strength, l.Hours, less) is (double, double) w) own.Add(w);
+                    if (own.Count < lords.Length - go) continue;
+                    bool[] sets = lords.Select((l, i) => i < go || own[i - go].Odds * less <= 1).ToArray();
+                    if (go == 0) nobody++; else if (go == lords.Length) everyone++; else some++;
+                    if (sets.Skip(go).Any(x => x)) after++;
+                    done++;
+
+                    Siege(camp, garrison);
+                    PartyRow[] p = lords.Select(Of).ToArray();
+                    Marching(army, due);
+                    Look();
+                    foreach (int i in Enumerable.Range(0, lords.Length).OrderBy(x => dice.Next())) lords[i].Id = Send(p[i], lords[i]);
+                    Hours(4);
+                    string Say() => string.Join(", ", lords.Select((l, i) => l + (i < go ? " should go" : sets[i] ? " should go by himself" : " should wait") + (Goes(l.Id) ? ", goes" : ", waits") + " with " + N(Side(l.Id)))) + "; camp " + camp + ", garrison " + garrison + ", an enemy of " + army + " there in " + N(due);
+                    bool Counts(int i) => i < go ? turnBack || !sets.Skip(go).Any(x => x) : sets[i];   // as in Late: only where the number still says something
+                    bool Same(int i) { var (side, odds) = i < go ? first[go - 1] : own[i - go]; return Near(Side(lords[i].Id), side, 2) && Near(Odds(lords[i].Id), odds, 0.02); }
+                    if (lords.Where((l, i) => !sets[i]).Any(l => Goes(l.Id))) { alone++; firstAlone = firstAlone ?? Say(); }
+                    if (lords.Where((l, i) => sets[i]).Any(l => !Rides(l.Id))) { apart++; firstApart = firstApart ?? Say(); }
+                    else if (Enumerable.Range(0, lords.Length).Any(i => Counts(i) && !Same(i))) { numbers++; firstNumber = firstNumber ?? Say(); }
+                }
+                string made = "in " + done + " made-up sieges with an enemy on his way (" + everyone + " where all can go together, " + some + " where only the first can, in " + after + " of them with a late one who goes by himself, " + nobody + " where nobody can) ";
+                Check(done == All && alone == 0, "together.without-the-late: " + made + "nobody sets out who isn't strong enough with those who go (" + (alone == 0 ? "none" : alone + " sieges with one; the first: " + firstAlone) + ")");
+                Check(done == All && apart == 0, "together.without-the-late: " + made + "all who can go together set out, and each late one who is strong enough beside them (" + (apart == 0 ? "all" : apart + " sieges where one stays; the first: " + firstApart) + ")");
+                Check(done == All && numbers == 0, "together.without-the-late: " + made + "each who sets out weighs what all of them would as one lord, and not those left behind (" + (numbers == 0 ? "each" : numbers + " sieges with another number; the first: " + firstNumber) + ")");
+            }
+
             private void InTime()
             {
                 Apart("together.in-time", "both 7 hours away", 7, 7, true);
@@ -1385,6 +1712,7 @@ namespace SmokeTest
                 Led("1,207 sent to relieve the place, another enemy of 809 two units from the player", 0, 0, () => { PartyRow p = Lord("help", "Halbarad", "player_k", 809); p.X = 103; p.Y = 102; _parties.Add(p); }, () => new[] { Relieve(R(1207, 7)) }, (1207, 1.51, 1207, false));
                 Led("a guard of 907 who strikes at 90% and one of 1,507", 0, 0, null, () => { PartyRow r = R(907, 7), f = F(1507, 8); return new[] { Guard(r, 0.9), Guard(f, 0.9) }; }, (907, 1.12, 907, false), (1507, 0.67, 1507, true));
 
+                Led("711 and 713 sent at the player, 3 hours away, one of 100 six hours behind them, and an enemy of 611 on his way", 0, 0, () => { Camp(813); Marching(611, 11.9); }, () => new[] { R(711, 3), F(713, 3.2), Away(Lord("third", "Shagrat", "orcs", 100), 9, 100) }.Select(p => Order(p, "engage", null, Leader, null, ("give_up_odds", 10))).ToArray(), (1424, 0.571, 711, true), (1424, 0.571, 713, true), (1524, 0.533, 100, true));
                 // what the agent is told, and the numbers about the other lord of his camp
                 Siege(1013, 600, 307);
                 _human = true;
