@@ -136,14 +136,14 @@
 - id: order-screen
   what: A lord patrols and tells of enemy armies (screen).
   owner: campaign agents
-  entries: [screen.patrols, screen.tells]
+  entries: [screen.patrols, screen.tells, screen.one-message]
   outputs: [src/BannerlordAgents/Tools/Library/screen.json]
   tests: [tests/SmokeTest/SimpleOrders.cs]
   references: [ontology/contracts/simple-orders.md, docs/TOOLS.md (The language)]
 - id: order-watch
   what: A lord keeps watch at one spot (watch).
   owner: campaign agents
-  entries: [watch.post, watch.tells, watch.tells-gone]
+  entries: [watch.post, watch.tells, watch.tells-gone, watch.gone]
   outputs: [src/BannerlordAgents/Tools/Library/watch.json]
   tests: [tests/SmokeTest/SimpleOrders.cs]
   references: [ontology/contracts/simple-orders.md, docs/TOOLS.md (The language)]
