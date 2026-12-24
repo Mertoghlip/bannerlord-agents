@@ -451,7 +451,7 @@ namespace SmokeTest
             DefendTests(moves, released);
             RefillAndReportTests(moves);
             TrailTests();
-            WatchShadowTests(dir, moves, released);
+            WatchShadowTests(dir, moves, released, thens);
             SiegeReliefTests(dir);
             SiegeControlTests(dir, moves, released, thens);
             ArrivalTests(dir, moves);
@@ -935,7 +935,7 @@ namespace SmokeTest
         /// radius and again when it is out of sight. Shadow: keeps its distance from its target (closing in, stepping back),
         /// reports at once and when the target heads for a new place, goes to where it was last seen when out of sight, and gives up.
         /// </summary>
-        private static void WatchShadowTests(string dir, List<KeyValuePair<int, Move>> moves, List<int> released)
+        private static void WatchShadowTests(string dir, List<KeyValuePair<int, Move>> moves, List<int> released, List<KeyValuePair<int, JObject>> thens)
         {
             float sx, sy;
             Check(Spots.TryParse("[p125_112]", out sx, out sy) && sx == 125 && sy == 112 && !Spots.Is("lord_MM1_1") && Spots.Id(124.6f, 111.7f) == "p125_112", "a spot is named by where it is: p125_112");
@@ -992,13 +992,15 @@ namespace SmokeTest
             Brain.OnHour(gone2);
             Check(Notices().Contains("Lurtz lost sight of Imrahil") && moves.Any(m => m.Key == 951 && m.Value.Verb == "toward"), "out of sight, it goes to where the target was last seen");
             released.Clear();
+            thens.Clear();
             for (int h = 7015; h <= 7024; h++)
             {
                 Snapshot unseen = ToolWorld(h, lurtz, Host(140, "castle_two"));
                 unseen.WatchedSees.Remove("p_hostx");
                 Brain.OnHour(unseen);
             }
-            Check(released.Contains(951) && Notices().Contains("Lurtz lost track of Imrahil and stopped shadowing it"), "and gives up after lose_hours");
+            Check(!released.Contains(951) && thens.Any(t => t.Key == 951 && (string)t.Value["do"] == "defend") && Notices().Contains("Lurtz lost track of Imrahil and stopped shadowing it"),
+                  "and gives up after lose_hours: he goes on guard, and isn't handed back to the game");
             Runner.Reset();
         }
 
