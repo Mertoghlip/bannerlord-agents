@@ -24,7 +24,7 @@
    "kind": "fact",
    "area": "battle-game",
    "order": 37,
-   "says": "A shield that breaks is taken from its man at once. From then on he is a man without one.",
+   "says": "A shield that breaks is taken from its man at once. He is without one until he picks another up; men on foot who lost theirs look for one lying near them by themselves.",
    "known_from": "read",
    "where": "Agent.OnShieldDamaged, Agent.RemoveEquippedWeapon",
    "version": "1.4.8"
@@ -33,7 +33,7 @@
    "kind": "fact",
    "area": "battle-game",
    "order": 38,
-   "says": "By the game's own test, a man has a spear when he carries any pole weapon with a wide grip, so more than spears alone.",
+   "says": "By the game's test a man has a spear when the last listed use of a weapon he carries is as a pole weapon. Javelins that also stab count; a spear that can also be thrown may not.",
    "known_from": "read",
    "where": "WeaponComponentData.IsPolearm, MissionEquipment.ContainsSpear, Agent.HasSpearCached",
    "version": "1.4.8"
