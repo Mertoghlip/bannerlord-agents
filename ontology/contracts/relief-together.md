@@ -30,7 +30,7 @@ A test asks them through the running order's scope, as the smoke test's `ScopeFo
 - **Several lords arriving one after another** (A, B and C, each within the hours of the next, A and C not): each counts only those within the hours of himself, so their numbers may differ. What must hold is that nobody sets out counting one who stays.
 - **The late lord** (together.without-the-late):
   - Several late ones count as one: all who would come after the others are left out together. Leaving out only one of two who come equally late changes nothing.
-  - He is left out only when that lets more enemies stay out of the battle and more of the others set out, and nobody stays home who would have gone with him. If the enemies who count are the same with him and without him, nobody is late.
+  - He is left out only when that lets more enemies stay out of the battle and more of the others set out, and nobody stays home who would have gone with him. Enemies who would stand at the camp by the start of the battle count here too, also when they are in the odds either way, since they decide whether the defenders come out. If the enemies are the same with him and without him, both in the odds and at the camp when the battle begins, nobody is late.
   - Those who ride with him (`follow`, `join`, his army) are left out with him. He himself counts them, since they go when he goes.
   - He goes by his own reckoning, with those who set out and those who ride with him, but without any other late lord.
 
