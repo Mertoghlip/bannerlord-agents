@@ -4218,3 +4218,9 @@ avmesh.bin`):
 - **What:** everything merged since module 0.34.2 under one version (the entries of Dec 23, 13:46 to 19:30): "save and exit" writes the save's files, and a load without them says so; my lieutenant no longer repeats its orders, and its answer belongs to the game its words were said in; work waiting for the clock stays with the game I left; a file Windows refuses ends no war room; the siege order and the chances list; the relieve order and the battle recorder's strikers, the first two units built from their entries.
 - **Checks:** smoke test 1131 passed, war room self-test and dashboard passed, `onto.py check` passed; RefCheck 1,178 game member references, missing 0. DLL md5 f7cff869514f. Not yet seen in a game.
 - **Not installed:** the series' doctrine run 8 needs the frozen 0.31.4 in the game. `arm.ps1` puts 0.35.0 in at my next own game; my lieutenant's instructions are refreshed with it.
+
+### 16:49 (Dec 24, Central European time) · Branch `ontology/relief-together`: a page of my own for the ontology · outside the repository: the page itself, on claude.ai
+- **What:** I read, change, add, remove and approve the entries on a page on claude.ai that only I can open. The page is now the entries' home, and `ontology/entries` is the copy that builds and checks use; `onto.py page-in` and `page-out` carry changes across. The page also shows how far each unit has come.
+- **Why:** I want to look at the ontology and edit it myself, not only through chats and files.
+- **Checks:** 25 checks that press the page's buttons on a local copy with a pretend database; `test_onto.py` 30 passed; `test_logic.js` finds the same fingerprint for all 51 entries on both sides; all entries went onto the page and came back unchanged. Not yet tried by hand on claude.ai.
+- **Not merged:** the branch also holds seven rules that wait for my approval, and the relieve order has to be built again there.
