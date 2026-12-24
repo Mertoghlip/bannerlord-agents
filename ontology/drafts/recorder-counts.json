@@ -29,11 +29,29 @@
    "where": "Agent.OnShieldDamaged, Agent.RemoveEquippedWeapon",
    "version": "1.4.8"
   },
+  "battle-game.spear-means": {
+   "kind": "fact",
+   "area": "battle-game",
+   "order": 38,
+   "says": "By the game's own test, a man has a spear when he carries any pole weapon with a wide grip, so more than spears alone.",
+   "known_from": "read",
+   "where": "WeaponComponentData.IsPolearm, MissionEquipment.ContainsSpear, Agent.HasSpearCached",
+   "version": "1.4.8"
+  },
+  "battle-game.training-steps": {
+   "kind": "fact",
+   "area": "battle-game",
+   "order": 39,
+   "says": "The game puts every man on one of eight steps of training by his level, a step for every five levels, from 0 to 7. Every lord and companion stands on step 7.",
+   "known_from": "read",
+   "where": "BasicCharacterObject.GetBattleTier",
+   "version": "1.4.8"
+  },
   "recorder.counts-before-the-fights": {
    "kind": "decision",
    "area": "recorder",
    "order": 16,
-   "says": "The recorder notes men still to come, arrows and shields before the comparison fights, so that these fights can later be used to try the battle agent's whole page and needn't be fought twice."
+   "says": "Before the comparison fights the recorder learns to note men still to come and what each formation's men carry, ride and can do. Then these fights can later be used to try the battle agent's whole page and needn't be fought twice."
   },
   "recorder.men-to-come": {
    "kind": "term",
@@ -69,10 +87,7 @@
    "kind": "term",
    "area": "recorder",
    "order": 20,
-   "says": "A count is one pass through the men on the field that adds up arrows and shields for each formation of both sides, the generals' and guards' formations too.",
-   "uses": [
-    "recorder.arrows-left"
-   ]
+   "says": "A count is one pass through the men on the field that notes, for each formation of both sides, what the counting rules ask for. The generals' and guards' formations are counted too."
   },
   "recorder.counts-arrows": {
    "kind": "rule",
@@ -100,10 +115,60 @@
     "battle-game.broken-shield"
    ]
   },
+  "recorder.counts-spears": {
+   "kind": "rule",
+   "area": "recorder",
+   "order": 23,
+   "says": "A count gives for each formation how many of its men have a spear or another pole weapon.",
+   "uses": [
+    "recorder.count"
+   ],
+   "because": [
+    "recorder.counts-before-the-fights",
+    "battle-game.spear-means"
+   ]
+  },
+  "recorder.counts-javelins": {
+   "kind": "rule",
+   "area": "recorder",
+   "order": 24,
+   "says": "A count gives for each formation how many javelins, throwing axes and throwing knives its men have left, added up, and how many of its men have any.",
+   "uses": [
+    "recorder.count"
+   ],
+   "because": [
+    "recorder.counts-before-the-fights"
+   ]
+  },
+  "recorder.counts-riders": {
+   "kind": "rule",
+   "area": "recorder",
+   "order": 25,
+   "says": "A count gives for each formation how many of its men are mounted at that moment, whatever beast they ride.",
+   "uses": [
+    "recorder.count"
+   ],
+   "because": [
+    "recorder.counts-before-the-fights"
+   ]
+  },
+  "recorder.counts-training": {
+   "kind": "rule",
+   "area": "recorder",
+   "order": 26,
+   "says": "A count gives for each formation how many of its men stand on each step of training.",
+   "uses": [
+    "recorder.count"
+   ],
+   "because": [
+    "recorder.counts-before-the-fights",
+    "battle-game.training-steps"
+   ]
+  },
   "recorder.count-every": {
    "kind": "setting",
    "area": "recorder",
-   "order": 23,
+   "order": 27,
    "says": "How long after the start of one count the next one is due.",
    "value": 5,
    "min": 1,
@@ -114,7 +179,7 @@
   "recorder.counts-on": {
    "kind": "rule",
    "area": "recorder",
-   "order": 24,
+   "order": 28,
    "says": "The first count begins as soon as both armies stand on the field, also while I still place my men. After that a new one begins whenever it is due, until the battle ends.",
    "uses": [
     "recorder.count",
@@ -124,8 +189,8 @@
   "recorder.count-time": {
    "kind": "setting",
    "area": "recorder",
-   "order": 25,
-   "says": "The time limit for counting arrows and shields, in each game frame that is used for it.",
+   "order": 29,
+   "says": "The time limit for counting, for everything together, in each game frame that is used for it.",
    "value": 0.3,
    "min": 0.05,
    "max": 0.5,
@@ -135,7 +200,7 @@
   "recorder.count-spread": {
    "kind": "rule",
    "area": "recorder",
-   "order": 26,
+   "order": 30,
    "says": "A count that needs longer than its time in one frame of the game goes on in the next ones. It counts each man once, and rests in a frame in which a snapshot is taken.",
    "uses": [
     "recorder.count",
@@ -146,7 +211,7 @@
   "recorder.count-meanwhile": {
    "kind": "rule",
    "area": "recorder",
-   "order": 27,
+   "order": 31,
    "says": "A man is counted in the formation he is in when his turn comes. Men who fall, flee or arrive while a count runs may be missing from it, and it isn't made again for them.",
    "uses": [
     "recorder.count-spread"
@@ -155,7 +220,7 @@
   "recorder.count-dropped": {
    "kind": "rule",
    "area": "recorder",
-   "order": 28,
+   "order": 32,
    "says": "A count that isn't finished when the next one is due or the battle ends is left out as a whole, and its numbers are marked as not known. The next one begins afresh.",
    "uses": [
     "recorder.count-every",
@@ -165,14 +230,14 @@
   "recorder.not-known": {
    "kind": "rule",
    "area": "recorder",
-   "order": 29,
+   "order": 33,
    "says": "A number that couldn't be had is marked as not known. It is never left to look like none, and no older or guessed number takes its place."
   },
   "recorder.count-written": {
    "kind": "rule",
    "area": "recorder",
-   "order": 30,
-   "says": "A finished count is written once, with the next snapshot, and says when it began and when it ended. The snapshots until the next count carry no arrows and shields.",
+   "order": 34,
+   "says": "A finished count is written once, with the next snapshot, and says when it began and when it ended. The snapshots until the next count carry none.",
    "uses": [
     "recorder.count"
    ]
@@ -180,7 +245,7 @@
   "recorder.thinning-keeps-counts": {
    "kind": "rule",
    "area": "recorder",
-   "order": 31,
+   "order": 35,
    "says": "In a replay or a copy made with snapshots left out, each snapshot that is kept brings along the latest count from those left out before it.",
    "uses": [
     "recorder.count-written"
@@ -189,8 +254,8 @@
   "recorder.replay-shows-counts": {
    "kind": "rule",
    "area": "recorder",
-   "order": 32,
-   "says": "For the moment shown, the replay gives each side's men still to come, and each formation's arrows and shields from the latest count, with the time of that count.",
+   "order": 36,
+   "says": "For the moment shown, the replay gives each side's men still to come, and for each formation all numbers of the latest count, with the time of that count.",
    "uses": [
     "recorder.men-to-come",
     "recorder.count-written",
@@ -200,14 +265,14 @@
   "recorder.old-without-counts": {
    "kind": "rule",
    "area": "recorder",
-   "order": 33,
+   "order": 37,
    "says": "Recordings from before these numbers were noted can still be replayed, and the replay says that they don't have them."
   }
  },
  "units": {
   "recorder-counts": {
-   "title": "Men still to come, arrows and shields",
-   "what": "The battle recorder and its replay show how many men are still to come and what arrows and shields are left.",
+   "title": "Men still to come, and what the men have",
+   "what": "The battle recorder and its replay show how many men are still to come, and each formation's arrows, shields, spears, javelins, riders and training.",
    "owner": "battle agent",
    "entries": [
     "recorder.men-to-come",
@@ -216,6 +281,10 @@
     "recorder.count",
     "recorder.counts-arrows",
     "recorder.counts-shields",
+    "recorder.counts-spears",
+    "recorder.counts-javelins",
+    "recorder.counts-riders",
+    "recorder.counts-training",
     "recorder.counts-on",
     "recorder.count-spread",
     "recorder.count-meanwhile",
