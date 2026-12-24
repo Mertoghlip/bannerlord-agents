@@ -751,7 +751,7 @@ namespace BannerlordAgents.Tools
             foreach (ToolDef d in All.Values.Where(x => x.Kind == "army").OrderBy(x => x.Name)) sb.AppendLine(d.Describe());
             sb.AppendLine("- **add** (lords): calls more lords into the leader's army, at the game's influence price. Lords too far away to be called yet are sent marching to join it (a join order each).");
             sb.AppendLine("- **release** (lords): lets lords go from the leader's army; they go back to the game's own AI. Without lords, release is the same as free.");
-            sb.AppendLine("- **disband**: breaks up the leader's army.");
+            sb.AppendLine("- **disband**: breaks up the leader's army. Its lords go on guard (see \"An order that is over\" below) unless you give them orders of their own; its leader keeps the order he holds.");
             sb.AppendLine("- **boost** (cohesion): buys cohesion for the leader's army with his clan's influence, as a player can on the army screen, at the price the game charges its own lords' armies "
                           + "(set by the lords in it; lords of the leader's own clan cost nothing). cohesion: how many points to buy (at most up to 100, the default). "
                           + "When his clan has too little influence it is refused, with how many points it can afford.");
@@ -774,7 +774,7 @@ namespace BannerlordAgents.Tools
             sb.AppendLine("- An answer with no orders is a valid answer: everything stands.");
             sb.AppendLine("- **then**: an order can carry a next order, started as soon as the first one finishes, e.g. gather, then relieve. It starts when the first one was carried out, also when a lord lost sight of the enemy it named for good; it does not when that order failed or was broken off (an army that broke up before it formed, a raid given up, a place lost).");
             sb.AppendLine("- **An order that is over** never hands its lord back to the game. His next order starts, or an order that ends with him standing leaves him there; otherwise he goes on guard: a defend order, with its usual numbers, at the nearest holding of yours that is not under siege, not one he has just given up, and would hold with him inside if an enemy marches on it (a village never does). You are told once, why his order ended and where he guards; with no such holding he holds where he is. The guard order is his own doing, marked so in your list of orders, and any order of yours replaces it. "
-                          + "The same goes for a next order the game refuses, an order that could not be carried over a load, and a tool of yours stopped for being too slow.");
+                          + "The same goes for a lord out of an army that a join, a gather or an add of yours brought him into, once it breaks up or its leader is lost (one message for all its lords), for a next order the game refuses, an order that could not be carried over a load, and a tool of yours stopped for being too slow.");
             sb.AppendLine();
             sb.AppendLine("Every move and tool also takes caution (default " + ToolDef.Num(Caution.Default) + "), danger_radius (default " + ToolDef.Num(DangerRadius.Default)
                           + ") and danger_hours (default " + ToolDef.Num(DangerHours.Default) + "): " + Caution.About + "; how close counts: " + DangerHours.About + ". Lords holding your orders do not flee by themselves, so keep caution on unless you mean them to stand.");

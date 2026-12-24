@@ -1571,21 +1571,30 @@ namespace BannerlordAgents.Tools
         internal static string TakeGuard(int id) => Guards.TryRemove(id, out string after) ? after : null;
 
         /// <summary>
-        /// A lord whose hold is over on the game's side and whose next order it refused (Orders.MoveThen): he goes on guard, as an order that ends does (GoOnGuard); where nothing will do, the agent is
-        /// told that the game leads him now.
+        /// Lords whom no order holds any more, though an order of ours led them till now: one whose next order the game refused (Orders.MoveThen), or those of an army that broke up
+        /// (Orders.OutOfArmies). They go on guard, as an order that ends does (GoOnGuard), each where he will do; one for whom nothing will do holds where he is. One message for all of them.
         /// </summary>
-        public static void GuardAfter(ToolOrder o, string says)
+        public static void GuardAfter(List<ToolOrder> lords, string says, string after)
         {
-            Snapshot s = Agents.Serving(o.Realm)?.Latest ?? Brain.LatestFor(o.Realm);
+            if (lords.Count == 0) return;
+            string realm = lords[0].Realm;
+            Snapshot s = Agents.Serving(realm)?.Latest ?? Brain.LatestFor(realm);
             World w = s?.Watched != null ? WorldFor(s) : null;
-            SettlementRow h = w == null ? null : GuardPlace(w.Party(o.Party), w, null, null);
-            Brain.ToolNotice(says + (h != null ? " " + o.LordName + " goes on guard at " + w.Name(h.Id) + " [" + h.Id + "] until you give him another order."
-                                               : " No holding of yours is fit for him to guard now, so the game leads him until you order him."), o.Party, Diag.Hours, null, o.Realm);
-            if (h == null) return;
-            JObject guard = GuardOrder(h);
-            guard["by_itself"] = "when his next order was refused";
-            NextSink(o, guard);
+            var where = new List<string>();
+            foreach (ToolOrder o in lords)
+            {
+                SettlementRow h = w == null ? null : GuardPlace(w.Party(o.Party), w, null, null);
+                where.Add(o.LordName + (h != null ? " goes on guard at " + w.Name(h.Id) + " [" + h.Id + "]" : " holds where he is (no holding of yours is fit for him to guard now)"));
+                JObject next = h != null ? GuardOrder(h) : new JObject { ["do"] = "hold" };
+                next["by_itself"] = after;
+                NextSink(o, next);
+            }
+            Brain.ToolNotice(says + " " + string.Join(", ", where) + ", until you give " + (lords.Count == 1 ? "him another order." : "them other orders."), lords[0].Party, Diag.Hours, null, realm);
         }
+
+        /// <summary>Lords who marched in an army an order of ours brought them into, and march in none now (Orders.OutOfArmies).</summary>
+        public static void GuardOutOfArmy(List<ToolOrder> lords, string leader)
+            => GuardAfter(lords, (lords.Count == 1 ? lords[0].LordName + " no longer marches in " : lords.Count + " lords no longer march in ") + leader + "'s army.", "when he was out of the army he marched in");
 
         /// <summary>
         /// Where a lord goes on guard: the holding asked for, else the one he reaches soonest at his own pace, of our own realm's that are not under siege, not the one he has just given up, and
@@ -3611,7 +3620,7 @@ namespace BannerlordAgents.Tools
             string army = me != null && me.ArmyLeader == me.Id
                 ? "; leads an army of " + Text.N(World.MenOf(me)) + " men" + (scope.Get("army_coming") is double c && c > 0 ? " (" + c + " lords still coming)" : "")
                 : "";
-            return t.Order.LordName + " [" + t.Order.Lord + "]: " + what + (t.Order.ByItself != null ? " (not an order of yours: he went on guard by himself " + t.Order.ByItself + ")" : "") + ". Now " + doing + "; since " + Text.When(t.StateSince) + army
+            return t.Order.LordName + " [" + t.Order.Lord + "]: " + what + (t.Order.ByItself != null ? " (not an order of yours: he " + (t.Def.Name == "hold" ? "holds" : "went on guard") + " by himself " + t.Order.ByItself + ")" : "") + ". Now " + doing + "; since " + Text.When(t.StateSince) + army
                    + (changed.Count > 0 ? "; settings " + string.Join(", ", changed) : "")
                    + (t.Order.Then != null ? "; then " + ThenText(t.Order.Then, w) : "") + ".";
         }

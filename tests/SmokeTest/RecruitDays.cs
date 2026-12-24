@@ -18,10 +18,13 @@ namespace SmokeTest
         {
             Action<int, Move> keptMove = Runner.MoveSink;
             Action<int, string> keptRelease = Runner.ReleaseSink;
+            Action<int, JObject> keptThen = Runner.ThenSink;
             var moves = new List<KeyValuePair<int, Move>>();
             var released = new List<KeyValuePair<int, string>>();
+            var then = new List<KeyValuePair<int, JObject>>();
             Runner.MoveSink = (id, m) => moves.Add(new KeyValuePair<int, Move>(id, m));
             Runner.ReleaseSink = (id, why) => released.Add(new KeyValuePair<int, string>(id, why));
+            Runner.ThenSink = (id, next) => then.Add(new KeyValuePair<int, JObject>(id, next));
             Brain.Reset("smoketest-days", double.NaN, new List<AgentConfig> { AgentConfig.FromSettings("orcs", Path.Combine(Path.GetTempPath(), "BannerlordAgents-smoketest", "days_orcs"), "live", "all") }, null);
             Runner.Reset();
             var lord = new PartyRow
@@ -39,15 +42,16 @@ namespace SmokeTest
             Runner.Ended(5100, "the game was loaded");
             string why = saved == null ? "no record" : Runner.Resume(JObject.Parse(saved.ToString()), null);
             for (int i = 101; i <= 239; i++) Hour(h0 + i);
-            bool going = released.Count == 0 && !Told().Contains("Ufthak has recruited") && moves.All(m => m.Value.Verb == "tour" && m.Value.Place == "castle_two");
+            bool going = released.Count == 0 && then.Count == 0 && !Told().Contains("Ufthak has recruited") && moves.All(m => m.Value.Verb == "tour" && m.Value.Place == "castle_two");
             Hour(h0 + 240);
             string told = Told();
-            Check(why == null && going && released.Count == 1 && released[0].Key == 5100 && released[0].Value.Contains("is done") && told.Contains("Ufthak has recruited for 10 days") && told.Contains("ranks at 63%"),
-                  "recruit.max-days: a recruit order goes on for 10 days from the hour it was given, a load in between included, then ends as done and says so, with the ranks he reached ("
-                  + (why ?? "carried") + ", " + going + ", " + string.Join("; ", released.Select(r => r.Value)) + ")");
+            Check(why == null && going && released.Count == 0 && then.Count == 1 && then[0].Key == 5100 && (string)then[0].Value["do"] == "defend" && told.Contains("Ufthak has recruited for 10 days") && told.Contains("ranks at 63%"),
+                  "recruit.max-days: a recruit order goes on for 10 days from the hour it was given, a load in between included, then ends as done and says so, with the ranks he reached, and he goes on guard ("
+                  + (why ?? "carried") + ", " + going + ", " + string.Join("; ", then.Select(r => r.Value.ToString(Newtonsoft.Json.Formatting.None))) + ")");
             Runner.Reset();
             Runner.MoveSink = keptMove;
             Runner.ReleaseSink = keptRelease;
+            Runner.ThenSink = keptThen;
         }
     }
 }

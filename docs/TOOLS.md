@@ -75,6 +75,7 @@ Since Dec 25 they are built from the ontology (unit `order-any`: the entries `or
 
 - **On guard:** a defend order with its usual numbers at the holding of ours he reaches soonest that isn't besieged, isn't the one he has just given up, and would hold with him inside if an enemy marches on it (a village never does). A state that ends an order may name the holding (`"guard_at"`, an expression, beside `"end"`). With none, he holds where he is.
 - The agent gets one message: why the order ended and where he guards. In the list of orders in force such a guard is marked as his own doing. An order an agent gives replaces it.
+- **An army that breaks up** (`Orders.OutOfArmies`, on the game's side): a lord whom a join, a gather or an add brought into an army goes on guard when he marches in it no more, whatever ended it, with one message for all its lords. Every lord in an army whose leader holds an order of the realm's counts as one, and those a join took into another's; a save keeps them. Not one whom the agent lets go itself (`release`), or whose leader it frees with his army.
 - The same goes for what ends on the game's side (supply, recruit, a join that can't be carried out), a next order the game refuses, an order that can't be carried over a load, and a tool stopped for being too slow. Only the agent's own `release` or `free`, and a realm no agent serves any more, give a lord back to the game.
 
 ## The library
