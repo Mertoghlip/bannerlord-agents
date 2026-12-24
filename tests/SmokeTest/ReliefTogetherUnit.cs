@@ -249,6 +249,7 @@ namespace SmokeTest
                 WhoComes();
                 Guards();
                 Storms();
+                StormWithDefenders();
                 SiegeBegins();
                 HeldThatVeryHour();
                 OneAnswer();
@@ -603,6 +604,47 @@ namespace SmokeTest
                 bool rides = AtCamp(Run(rider).Current);
                 Check(rides && Goes(with) && Near(Side(with), 1807), "together.who-comes: a friend already riding at the camp when it begins to storm the place rides on, and counts: 307 beside his 1,500 set out though they want 1.5 times 1,013 ("
                                                                      + (rides ? "" : "the friend isn't as this check means him to be; ") + Did(with, rider) + "; " + Numbers(with) + ")");
+            }
+
+            /// <summary>
+            /// Whoever fights in the storm on our side is in the battle already, the garrison and the militia too, so they count beside a relief whatever the game's bar for the defenders
+            /// to come out. Before the storm the same lord is too weak: the garrison stays in, and the militia never comes out.
+            /// </summary>
+            private void StormWithDefenders()
+            {
+                foreach (var (relief, second, garrison, militia, inside, side, strikes) in new[]
+                {
+                    (607f, 0f, 200f, 400f, 0f, 1207.0, true), (607f, 0f, 600f, 0f, 0f, 1207.0, true), (607f, 0f, 100f, 200f, 307f, 1214.0, true), (307f, 0f, 200f, 400f, 0f, 907.0, false), (307f, 311f, 200f, 400f, 0f, 1218.0, true)
+                })
+                {
+                    Siege(1013, garrison, inside);
+                    _more = s => s.SettlementById[Castle].MilitiaStrength = militia;
+                    var ids = new List<int>();
+                    PartyRow a = Away(Lord("rel", "Grishnakh", "orcs", relief), 1.5, 0), b = second > 0 ? Away(Lord("fri", "Radbug", "orcs", second), 2, 50) : null;
+                    Look();
+                    int Send(PartyRow p) => Order(p, "relieve", Castle, null, null, ("strike_at", 1), ("caution", 0));   // so near that he would shelter from the camp
+                    ids.Add(Send(a));
+                    if (b != null) ids.Add(Send(b));
+                    Hours(2);
+                    bool waited = !ids.Any(Goes) && Near(Side(ids[0]), relief);
+                    // the storm begins: the camp against everyone on the walls
+                    List<PartyRow> camp = _parties.Where(p => p.Besieging == Castle).ToList(), within = _parties.Where(p => p.InSettlement == Castle).ToList();
+                    foreach (PartyRow p in camp.Concat(within)) p.InBattle = true;
+                    int men = (int)(garrison + militia + inside);
+                    var storm = new BattleRow
+                    {
+                        Key = Leader + "@storm", Kind = "siege", Settlement = Castle, X = 100, Y = 100, StartHours = _hour, SettlementAdvantage = 2f,
+                        Attackers = new BattleSideRow { Leader = Leader, Faction = "player_k", Healthy = 1013, StartHealthy = 1013, Power = 1f, Advantage = 1f, Morale = 60f, Parties = { Leader, Second } },
+                        Defenders = new BattleSideRow { Leader = Castle, Faction = "orcs", SettlementLed = true, Healthy = men, StartHealthy = men, Power = 1f, Advantage = 1f, Morale = 60f }
+                    };
+                    storm.Defenders.Parties.AddRange(within.Select(p => p.Id));
+                    _battles.Add(storm);
+                    _storm = true;
+                    Hours(1);
+                    Check(waited && ids.All(i => Goes(i) == strikes) && ids.All(i => Near(Side(i), side, 2) && Near(Relief(i), side, 2) && Near(Odds(i), 1013 / side, 0.01)),
+                          "game.relief-joins-storm: " + relief + (second > 0 ? " and " + second : "") + " wait while 1,013 besiege a garrison of " + garrison + ", a militia of " + militia + (inside > 0 ? " and a lord of " + inside : "") + "; in the storm all of them fight already, so our side is "
+                          + side + (strikes ? ": they ride in" : ", too weak still: he waits") + " (" + (waited ? "" : "he didn't wait before the storm, or counted others; ") + Did(ids.ToArray()) + "; " + Numbers(ids.ToArray()) + "; relief_strength " + N(Relief(ids[0])) + ")");
+                }
             }
 
             /// <summary>
