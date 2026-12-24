@@ -27,7 +27,8 @@ namespace BannerlordAgents
     /// - then into the holding, where the food he can spare goes into its stores, one food item for one day's portion, as the game turns
     ///   food sold to a market into stores (DefaultSettlementFoodModel, BonusToFoodStores), up to its most.
     /// It ends once he has handed it over, when the place is besieged or lost before he gets in (a besieged place is not supplied: the food
-    /// would have to pass the besiegers), when it needs nothing, or when there is nothing he could bring. Game's thread only.
+    /// would have to pass the besiegers; lost is any place no longer his realm's or an ally's, at war with it or not: Dec 24), when it needs
+    /// nothing, or when there is nothing he could bring. Game's thread only.
     /// </summary>
     internal static class Supply
     {
@@ -57,6 +58,13 @@ namespace BannerlordAgents
         /// <summary>Did the errand that ended under this key do what it was sent to do (Step's key)? The food is in, or the place needs none: its next order starts (0.14.2). A place lost or besieged first, or nothing to bring: it does not.</summary>
         public static bool Reached(string key) => key == "supplied" || key == "stocked";
 
+        /// <summary>
+        /// Is the holding neither his realm's nor an ally's any more (Dec 24, my entry supply.ends)? Before, only one at war with his realm counted as lost, so food went
+        /// on into a place that had passed to a realm at peace with us. The order door asks the same of a friendly castle or town (Orders.CheckAt).
+        /// </summary>
+        public static bool Lost(Kingdom realm, Settlement h)
+            => realm != null && h?.MapFaction != null && h.MapFaction != realm && !(h.MapFaction is Kingdom k && realm.AlliedKingdoms.Contains(k));
+
         /// <summary>What a castle or town eats a day under siege: its people and its garrison, by the game's food model.</summary>
         public static float PerDay(Town town)
         {
@@ -71,6 +79,9 @@ namespace BannerlordAgents
             float want = Math.Min(town.FoodStocksUpperLimit(), (float)(days * PerDay(town)));
             return Math.Max(0, (int)Math.Ceiling(want - town.FoodStocks));
         }
+
+        /// <summary>The whole food items its stores still take.</summary>
+        private static int Room(Town town) => Math.Max(0, (int)Math.Floor(town.FoodStocksUpperLimit() - town.FoodStocks));
 
         /// <summary>The food he carries beyond keep days of his own men's eating.</summary>
         private static int Spare(MobileParty p, double keep)
@@ -101,7 +112,13 @@ namespace BannerlordAgents
             Settlement h = o.SupplyFor;
             if (h?.Town == null) { key = "no holding"; return "the place to supply is no castle or town"; }
             Kingdom realm = o.Realm;
-            if (realm != null && h.MapFaction != null && FactionManager.IsAtWarAgainstFaction(h.MapFaction, realm)) { key = "place fell"; return Names.Settlement(h) + " fell to " + Names.Faction(h.MapFaction) + " before he brought the food"; }
+            if (Lost(realm, h))
+            {
+                key = "place fell";
+                return (FactionManager.IsAtWarAgainstFaction(h.MapFaction, realm) ? Names.Settlement(h) + " fell to " + Names.Faction(h.MapFaction)
+                                                                                  : Names.Settlement(h) + " is no longer yours or an ally's (it is " + Names.Faction(h.MapFaction) + "'s now)")
+                       + " before he brought the food" + Bought(o);
+            }
             if (h.IsUnderSiege) { key = "besieged"; return Names.Settlement(h) + " is under siege: he cannot bring food in past the besiegers" + Bought(o); }
             Town town = h.Town;
             double days = o.Setting("days", 10), keep = o.Setting("keep_days", 3);
@@ -131,6 +148,8 @@ namespace BannerlordAgents
                 if (Spare(p, keep) == 0 && !e.Shopped && BestMarket(p, h, need - Spare(p, keep)) == null) { key = "nothing to bring"; return "he has no food to spare and no market within reach to buy it"; }
                 return null;
             }
+            // Dec 24 (my entry supply.next): full by now, or enough for the days asked: the place needs none, whatever he bought for it on the way
+            if (need <= 0 || Room(town) <= 0) { key = "stocked"; return Names.Settlement(h) + " needs no food any more: it has " + Stocks(town) + Bought(o); }
             int given = Give(p, town, Math.Min(Spare(p, keep), need));
             if (given == 0) { key = "nothing to bring"; return "he reached " + Names.Settlement(h) + " with no food to spare" + Bought(o) + "; it has " + Stocks(town); }
             key = "supplied";
@@ -250,8 +269,7 @@ namespace BannerlordAgents
         /// <summary>Hands up to amount food items into the town's stores, up to its most; returns how many went in.</summary>
         private static int Give(MobileParty p, Town town, int amount)
         {
-            int room = Math.Max(0, (int)Math.Floor(town.FoodStocksUpperLimit() - town.FoodStocks));
-            int left = Math.Min(amount, room), given = 0;
+            int left = Math.Min(amount, Room(town)), given = 0;
             if (left <= 0) return 0;
             ItemRoster roster = p.ItemRoster;
             for (int i = roster.Count - 1; i >= 0 && left > 0; i--)

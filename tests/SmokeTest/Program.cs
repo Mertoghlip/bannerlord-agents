@@ -265,6 +265,7 @@ namespace SmokeTest
             Hideouts0330Tests();
             SiegeOrderTests();
             SiegeDoorTests(root);
+            SupplyEndsTests();   // Dec 24: how a supply order ends on the game's side (the entries supply.ends and supply.next)
             SaveExitTests(root);
             BattleRecord0340Tests(root);
             BattleRecord0341Tests(root);

@@ -1082,10 +1082,9 @@ namespace BannerlordAgents
                 case "buy":
                     return o.Place != null && (realm == null || o.Place.MapFaction == null || !FactionManager.IsAtWarAgainstFaction(o.Place.MapFaction, realm));
                 case "tour": return true;   // a stop that fell or emptied: the tour picks the next one itself
-                // the supply move (0.13.19): its holding must still be friendly; Supply.Step ends it when the holding is lost or besieged
-                case "supply":
-                    Settlement fed = o.SupplyFor ?? o.Place;
-                    return fed != null && (realm == null || fed.MapFaction == null || !FactionManager.IsAtWarAgainstFaction(fed.MapFaction, realm));
+                // the supply move (0.13.19): Supply.Step ends it, and says so, when its holding is lost or besieged. Dec 24: a holding lost while he sheltered or bought his own
+                // food made the move given again a hold, so Step never saw it: he stood there and nobody was told
+                case "supply": return (o.SupplyFor ?? o.Place) != null;
                 case "wait": return true;
                 case "besiege":
                 case "raid":
@@ -2155,9 +2154,13 @@ namespace BannerlordAgents
                     case "enter":
                     case "recruit":
                     case "sell":
-                    case "supply":
                     case "buy":
                     case "tour": SetPartyAiAction.GetActionForVisitingSettlement(p, o.Place, nav, false, false); break;
+                    case "supply":
+                        // a holding lost meanwhile: he rides no farther toward it, and Supply.Step ends the order at the hour's look (Dec 24)
+                        if (Supply.Lost(o.Realm, o.SupplyFor ?? o.Place)) p.SetMoveModeHold();
+                        else SetPartyAiAction.GetActionForVisitingSettlement(p, o.Place, nav, false, false);
+                        break;
                     // wait (0.13): he stands where he is, inside the holding when he is in one
                     case "wait": if (p.CurrentSettlement == null) p.SetMoveModeHold(); break;
                     case "near":
