@@ -1,25 +1,28 @@
 {
   "tool": "hunt",
   "kind": "tool",
-  "about": "Chases an enemy lord or army while it is in view, and searches where it was last seen when it is not. Weigh the two paces first: a target faster than the hunter is reached only when it stops (to besiege, raid, fight or go into a holding) or turns toward the hunter, so chasing it can tie the hunter up for days and take it from other work. Set a faster target's hunt only when the hunter has nothing better to do, or to keep the target away from a place or a lord it threatens.",
-  "calls_back": "contact is lost, the target is gone, or it joins a force too strong to attack",
+  "about": "Chases an enemy lord or army for as long as your realm sees it, whether he gets closer or not, and attacks it once he reaches it. Out of sight, he goes to where it was last seen, and hunts on once it is seen again. An enemy as fast as he is or faster is reached only when it stops (to besiege, raid, fight or go into a holding) or turns toward him. From the second hour on, unless his battle has begun, he stops when the enemies who could be in the fight by its middle or its end are more than bigger_ratio times your side there; his next order (then) does not start then. It does when the enemy is gone or lost from sight for good.",
+  "calls_back": "the enemy marches as fast as he does or faster (once, without ending); the enemy is gone (beaten, captured, dead or broken up); nobody has seen it for lose_hours; or the odds are past bigger_ratio, with both sides' numbers. All but the first end the order",
   "target": "enemy_lord",
   "settings": {
-    "lose_hours": [6, 1, 48, "give up when the target has not been seen for this many hours"],
-    "bigger_ratio": [1.2, 0.3, 5, "stop when the enemies who could be in a fight with the target by its middle or its end (the march to it and the battle's own hours, by the game's rules: the target with every enemy who could join it within join_hours, and those due where it is) grow to this many times your side's strength there (weighed from its second hour on, so the other lords sent at the same target count)"]
+    "lose_hours": [6, 1, 48, "the hunt ends when nobody has seen the enemy for this many hours"],
+    "bigger_ratio": [1.2, 0.3, 5, "stop when the enemies who could be in a fight with that enemy by its middle or its end (the march to it and the battle's own hours, by the game's rules: with every enemy who could join it within join_hours, and those due where it is) are more than this many times your side's strength there (weighed from the second hour on, so the other lords sent at the same enemy count)"]
   },
+  "init": { "told_fast": "0" },
   "start": "chase",
   "states": {
     "chase": { "about": "hunting {target}", "do": "engage target",
       "when": [
-        { "if": "gone(target)", "go": "over", "poke": "{target} is gone (beaten, captured or broken up)." },
-        { "if": "hours_running >= 1 and fight_odds(target) > bigger_ratio", "go": "over", "poke": "{target} is now too strong for {me} to attack: the enemies who could be in a fight with it by its middle or its end are {round(fight_odds(target) * 100)}% of your side's {side_strength(target)} ({round(fight_hours(target))} hours of fighting)." },
-        { "if": "not in_view(target)", "go": "search" } ] },
+        { "if": "gone(target)", "go": "done", "poke": "{target} is gone (beaten, captured, dead or broken up), so {me}'s hunt is over." },
+        { "if": "not in_battle and hours_running >= 1 and fight_odds(target) > bigger_ratio", "go": "over", "poke": "{me} stopped hunting {target}: the enemies who could be in a fight with it by its middle or its end are {round(fight_odds(target) * 100)}% of your side's {round(fight_side(target))} there ({round(fight_hours(target))} hours of fighting)." },
+        { "if": "not in_battle and not in_view(target)", "go": "search" },
+        { "if": "told_fast == 0 and not in_battle and pace_of(target) >= pace_of(me)", "go": "chase", "set": { "told_fast": "1" }, "poke": "{target} marches as fast as {me} or faster ({pace_of(target)} map units an hour over a day, against {pace_of(me)}), so {me} cannot catch it while it keeps marching away. The hunt goes on." } ] },
     "search": { "about": "searching for {target} where it was last seen", "do": "toward target",
       "when": [
-        { "if": "gone(target)", "go": "over", "poke": "{target} is gone (beaten, captured or broken up)." },
+        { "if": "gone(target)", "go": "done", "poke": "{target} is gone (beaten, captured, dead or broken up), so {me}'s hunt is over." },
         { "if": "in_view(target)", "go": "chase" },
-        { "if": "seen_ago(target) > lose_hours", "go": "over", "poke": "{me} lost track of {target}." } ] },
-    "over": { "about": "done", "end": "free" }
+        { "if": "min(seen_ago(target), hours_running) >= lose_hours", "go": "done", "poke": "{me} lost track of {target}: nobody of your realm has seen it for {round(seen_ago(target))} hours; last seen {doing_of(target)}, {where_of(target)}." } ] },
+    "done": { "about": "done", "end": "free" },
+    "over": { "about": "stopped the hunt", "end": "fail" }
   }
 }

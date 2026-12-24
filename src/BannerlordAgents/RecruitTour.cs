@@ -26,7 +26,8 @@ namespace BannerlordAgents
     ///   wage rules), with no dice, until his ranks are at 80%; above that only men of his clan's troop lines (the troops of
     ///   the clan's party recipe, what grows into them and what they grow into), and once he is full one man from outside
     ///   them goes for each one taken (lowest tier, wounded first);
-    /// - the order ends when his ranks are full and all of his clan's lines, or when nothing within reach is left to recruit,
+    /// - each place at most once a day (Dec 24, the entry recruit.where; until then a lord still standing in a place swept it again every half hour);
+    /// - the order ends when his ranks are full and all of his clan's lines, after max_days (Dec 24), or when nothing within reach is left to recruit,
     ///   and the agent hears why: no volunteers, or volunteers he cannot pay for (his gold, his clan's, his wage cap; since
     ///   0.9.3). A new order replaces it, as any order.
     /// The single-stop "recruit at" move that defend and patrol use to refill stays one stop, but buys the same way there.
@@ -153,7 +154,7 @@ namespace BannerlordAgents
             double floor = o.Setting("garrison_floor", 0);
             // a village is entered and left at once: where he stands is the game's own reckoning (0.11.3, Orders.Where)
             Settlement here = Orders.Where(p);
-            if (here != null && !SweptWithin(o.Id, here, ResweepHours, now))
+            if (here != null && !SweptWithin(o.Id, here, SweepMemoryHours, now))
             {
                 bool swept = false;
                 if (MayRecruitHere(p, here)) { Sweep(p, here, limit, lines); swept = true; }
@@ -166,6 +167,12 @@ namespace BannerlordAgents
             {
                 key = "ranks full";
                 return "the ranks are full (" + men + " men), all of the clan's own troop lines";
+            }
+            double longest = o.Setting("max_days", 0);   // the recruit order's own; a tour in another tool, or one carried on from an older save, has none
+            if (OrderRules.RecruitDaysUp(o.Since, now, longest))
+            {
+                key = "days up";
+                return "he has recruited for " + Tools.ToolDef.Num(longest) + " days, the longest his order allows, ranks at " + (100 * men / limit) + "%";
             }
             Settlement target = o.Place;
             Array.Clear(Unpaid, 0, Unpaid.Length);

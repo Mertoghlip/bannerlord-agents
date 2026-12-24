@@ -85,6 +85,9 @@ namespace BannerlordAgents
         /// <summary>KNOWN-FAULTS 45: a lord outside a village and within VillageEdge of its gate stands at it: his stop there is reached (looted or not).</summary>
         public static bool AtVillageEdge(bool isVillage, bool inside, float distanceToGate) => isVillage && !inside && distanceToGate <= VillageEdge;
 
+        /// <summary>Has a recruit order run its longest (Dec 24, recruit.max-days)? Hours in the game; no longest (0) never.</summary>
+        public static bool RecruitDaysUp(double since, double now, double maxDays) => maxDays > 0 && now - since >= maxDays * 24 - 1e-6;
+
         /// <summary>
         /// KNOWN-FAULTS 30: the recruit order's "too little gold" ending with the price that counts (day 34: "he has too little gold: 3,075, and the game keeps a lord
         /// from recruiting below 3,050" read as gold above the floor; the game's test is his gold less the recruit's price against the floor). cheapest: the price of the

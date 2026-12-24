@@ -1,12 +1,13 @@
 {
   "tool": "follow",
   "kind": "move",
-  "about": "Stays with another of your lords, as an escort.",
+  "about": "Rides with another of your lords as his escort, until you give another order. The order ends when that lord is gone (beaten, captured, dead or his party broken up); a next order (then) does not start.",
+  "calls_back": "the lord he escorts is gone, which ends the order",
   "target": "own_lord",
   "start": "follow",
   "states": {
     "follow": { "about": "following {target}", "do": "follow target",
-      "when": [ { "if": "gone(target)", "go": "over", "poke": "{target}'s party is gone, so {me} stopped following." } ] },
-    "over": { "about": "done", "end": "free" }
+      "when": [ { "if": "gone(target)", "go": "over", "poke": "{target}, whom {me} followed, is gone (beaten, captured, dead or his party broken up), so {me} stopped following." } ] },
+    "over": { "about": "the lord he followed is gone", "end": "fail" }
   }
 }

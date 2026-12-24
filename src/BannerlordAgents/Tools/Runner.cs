@@ -3005,6 +3005,7 @@ namespace BannerlordAgents.Tools
                     case "idle_at": return me?.InSettlement != null && me.InSettlement == _t.IdleAt ? _t.IdleAt : null;
                     case "idle_hours": return me?.InSettlement != null && me.InSettlement == _t.IdleAt && !double.IsNaN(_t.IdleSince) ? _w.Hours - _t.IdleSince : 0.0;
                     case "besieging": return me?.Besieging != null;
+                    case "raiding": return me?.Raiding != null;
                     case "in_battle": return me != null && me.InBattle;
                     // 0.13: the order's lords and places as lists
                     case "lords": return _t.LordsList ?? (_t.LordsList = _t.Order.Lords.Cast<object>().ToList());
@@ -3024,6 +3025,14 @@ namespace BannerlordAgents.Tools
                     case "hour_of_day": return Math.Floor(((_w.Hours % 24) + 24) % 24);
                     case "day": return Math.Floor(_w.Hours / 24);
                     // 0.16: nothing keeps him from paying for a recruit now (his wage cap, his gold, his clan's purse; Offers.Bar)
+                    // the ten orders of Dec 24: whether his food is low by the measure every order's food rule goes by (Supply), and the order's next order in words, in full
+                    case "food_low":
+                        {
+                            if (me == null || me.FoodDays < 0) return null;
+                            _w.FoodMarket(me, FailedFor(_t.Order.Party, _w.Hours), out double hours);
+                            return me.FoodDays < 1.5 + (double.IsNaN(hours) ? 0 : hours / 24);
+                        }
+                    case "next_order": return _t.Order.Then != null ? OrderInFull(_t.Order.Then) : null;
                     case "can_recruit": return me != null && me.Gold >= 0 ? me.RecruitBar == null : (object)null;
                 }
                 if (_t.Settings.TryGetValue(name, out double v)) return v;
@@ -3963,6 +3972,7 @@ namespace BannerlordAgents.Tools
                     case "enemy_strength_near": return _w.EnemiesNear(Id(a[0]), Expr.Number(a[1])).Sum(World.StrengthOf);
                     case "threat_near": return _w.ThreatStrength(Id(a[0]), Expr.Number(a[1]), JoinHours);
                     case "enemy_threat_near": return _w.EnemyThreat(Id(a[0]), Expr.Number(a[1]));
+                    case "forces_near": return Id(a[0]) != null && !double.IsNaN(Expr.Number(a[1])) && _w.Where(Id(a[0]), out _, out _) ? (object)_w.ThreatStrength(Id(a[0]), Expr.Number(a[1])) : null;
                     case "other_fort": return _w.OtherFort(Id(a[0]), _t.Order.Party)?.Id;
                     case "refuge": return _w.ChooseRefuge(_t.Order.Party, Id(a[0]), Expr.Number(a[1]), null, out _, out _)?.Id;
                     case "would_hold": { SettlementRow h = H(a[0]); return h != null && World.IsFort(h) && _w.Holds(h, _t.Order.Party, _w.ThreatStrength(h.Id, Expr.Number(a[1]))); }
@@ -4369,6 +4379,31 @@ namespace BannerlordAgents.Tools
                     return What(_w.Party(id)) + ": " + name + ", " + Text.N(_w.KnownMen(id) ?? 0) + " men, strength " + Text.N((int)Math.Round(strength))
                            + (double.IsNaN(off) ? "" : ", " + Text.D((float)off) + " from there") + "; " + doing + "; " + _w.WhereOf(id);
                 }));
+            }
+
+            /// <summary>An order as the agent wrote it (a next order), in words with nothing left out: what, where, at whom, with whom, its options, and what comes after it.</summary>
+            private string OrderInFull(JObject o)
+            {
+                string Named(JToken id)
+                {
+                    string s = (id is JArray one ? (string)one.FirstOrDefault() : (string)id)?.Trim().Trim('[', ']');
+                    if (string.IsNullOrEmpty(s)) return null;
+                    PartyRow led = _w.Party(s) ?? _w.S.Parties.FirstOrDefault(r => r.Leader == s);
+                    string name = led != null ? _w.Name(led.Id) : _w.Name(s);
+                    return name == s ? s : name + " [" + s + "]";
+                }
+                string All(JToken list) => list is JArray l ? string.Join(", ", l.Select(Named).Where(x => x != null)) : string.Join(", ", (((string)list) ?? "").Split(',').Select(x => Named(x)).Where(x => x != null));
+                var sb = new StringBuilder((string)(o["do"] ?? o["order"] ?? o["verb"]) ?? "?");
+                if (Named(o["at"] ?? o["place"]) is string at) sb.Append(" ").Append(at);
+                if (Named(o["target"]) is string target) sb.Append(" ").Append(target);
+                if (o["lords"] != null && All(o["lords"]) is string lords && lords.Length > 0) sb.Append(" with ").Append(lords);
+                if (o["places"] != null && All(o["places"]) is string places && places.Length > 0) sb.Append(", places ").Append(places);
+                IEnumerable<JProperty> given = o.Properties().Where(p => p.Name != "poke");
+                if (o["settings"] is JObject set) given = set.Properties().Concat(given);
+                List<string> options = given.Where(p => p.Value.Type == JTokenType.Integer || p.Value.Type == JTokenType.Float).Select(p => p.Name + " " + ToolDef.Num((double)p.Value)).ToList();
+                if (options.Count > 0) sb.Append(" (").Append(string.Join(", ", options)).Append(")");
+                if (o["then"] is JObject next) sb.Append("; then ").Append(OrderInFull(next));
+                return sb.ToString();
             }
 
             /// <summary>What a party in view is to the realm: "an enemy army", "one of your lords", "a band of bandits".</summary>

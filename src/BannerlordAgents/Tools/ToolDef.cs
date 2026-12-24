@@ -141,7 +141,9 @@ namespace BannerlordAgents.Tools
             // 0.16: whether the game lets him pay for a recruit now (his wage cap, his gold, his clan's purse)
             "can_recruit",
             // 0.27.7: the holding he has stayed inside, and the hours there with no siege of it and no battle of his
-            "idle_at", "idle_hours"
+            "idle_at", "idle_hours",
+            // Dec 24 (ten orders of the ontology): whether he is raiding a village now, whether his food is low, and the order's next order in words (none when it has none)
+            "raiding", "food_low", "next_order"
         };
 
         /// <summary>The functions, with how many values each takes.</summary>
@@ -189,7 +191,9 @@ namespace BannerlordAgents.Tools
             ["threat_within"] = 2, ["threat_besides"] = 2, ["would_hold_within"] = 2, ["fight_side"] = 1, ["catch_hours"] = 1,
             ["easiest_enemy_within"] = 1, ["weakest_bandit_within"] = 1, ["weakest_hideout_within"] = 1, ["strength_out"] = 0, ["came_out_of"] = 1, ["feed_hours"] = 1,
             // Dec 24 (the simple orders of the ontology): every enemy near a place and not only the strongest, which of them are to be told of, and a list of them in words
-            ["enemy_armies"] = 2, ["enemy_lords"] = 2, ["all_due"] = 3, ["out_of_sight"] = 2, ["sight_text"] = 2
+            ["enemy_armies"] = 2, ["enemy_lords"] = 2, ["all_due"] = 3, ["out_of_sight"] = 2, ["sight_text"] = 2,
+            // Dec 24 (ten orders of the ontology): the forces near a place themselves, without those who could join them
+            ["forces_near"] = 2
         };
 
         /// <summary>The functions in words, with what they take, for the instructions' and the library's account of the language (0.13).</summary>
@@ -199,6 +203,7 @@ namespace BannerlordAgents.Tools
             ["item"] = "item(list, n): the item at position n, counting from 0 (list[n] is the same)", ["contains"] = "contains(list, x): whether x is in it",
             ["next"] = "next(list, x): the item after x, going round to the first after the last (the first when x is none or not in it)",
             ["nearest_of"] = "nearest_of(list): the item nearest the lord", ["next_due"] = "next_due(places, table, hours): the place of the list nearest the lord whose entry in the table is none or at least that many hours old (none when every one is done)",
+            ["forces_near"] = "forces_near(x, r): the strength of the forces within r of x, without those farther off who could join them: the enemy lords and armies in view there, with those seen there in the last 6 hours, or the strongest band of bandits there with the bands that could join its fight, whichever is more; none when x is not known",
             ["enemy_armies"] = "enemy_armies(x, r): a list of every enemy army in view within r of x (a holding at its gate), nearest first, each by its leader's party; empty when there is none, none when x is not known",
             ["enemy_lords"] = "enemy_lords(x, r): the same for the enemy lords who march in no army (one still riding to join an army counts)",
             ["all_due"] = "all_due(list, table, hours): every item of the list whose entry in the table is none or at least that many hours old; with none for the hours, only those whose entry is none. A rule's set can mark them all at once: \"told[list]\": \"now\" sets an entry for each item of a list",

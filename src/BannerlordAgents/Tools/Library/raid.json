@@ -1,12 +1,12 @@
 {
   "tool": "raid",
   "kind": "tool",
-  "about": "Raids an enemy village and, if reach_hours is above 0, then the other enemy villages within that many hours of its own march of it, keeping away from forces above a set strength that could reach it within avoid_hours.",
-  "calls_back": "a large army comes near the raiders, or there is nothing left to raid",
+  "about": "Raids an enemy village until it is looted and, if reach_hours is above 0, then the other enemy villages within that many hours of his own march of it, one after another. On the way to a village he gives the raid up when the forces within avoid_hours of his march are at least avoid_ratio times your side by him; his next order (then) does not start then. Once a raid has begun he cannot leave it until the village is looted or he is beaten.",
+  "calls_back": "there is nothing left to raid, or he gives up on the way because of the forces near him, with both sides' numbers. Either ends the order",
   "at": "enemy_village",
   "settings": {
     "reach_hours": [0, 0, 24, "after the first village, raid the others within this many hours of the lord's own march of it; 0 raids only the first"],
-    "avoid_ratio": [1.2, 0.2, 5, "pull back into the nearest friendly castle or town when the forces that could reach it within avoid_hours are this many times its strength (enemy lords, armies and bandits in view, and armies seen there in the last 6 hours)"],
+    "avoid_ratio": [1.2, 0.2, 5, "give up on the way when the forces near him are at least this many times your side by him: the enemy lords and armies in view that near, with those seen there in the last 6 hours, or the bands of bandits, whichever are stronger"],
     "avoid_hours": [3, 1, 12, "how near counts for that: within this many hours of the lord's own march"]
   },
   "init": { "target": "at" },
@@ -14,15 +14,13 @@
   "states": {
     "raid": { "about": "raiding {target}", "do": "raid target",
       "when": [
-        { "if": "threat_near(me, pace * avoid_hours) >= strength * avoid_ratio", "go": "away", "poke": "Forces too strong came near {me}'s raid on {target} (strength {threat_near(me, pace * avoid_hours)} against {strength}); pulling back." },
-        { "if": "looted(target) or not hostile(target)", "go": "next" } ] },
+        { "if": "looted(target) or not hostile(target)", "go": "next" },
+        { "if": "not raiding and not in_battle and forces_near(me, pace * avoid_hours) >= side_strength(me) * avoid_ratio", "go": "over", "poke": "{me} gave up the raid on {target} on his way there: forces of strength {round(forces_near(me, pace * avoid_hours))} are within {avoid_hours} hours of his march, against your side's {round(side_strength(me))} by him." } ] },
     "next": { "about": "choosing the next village", "do": "hold",
       "when": [
         { "if": "reach_hours > 0 and next_village(at, pace * reach_hours) != none", "go": "raid", "set": { "target": "next_village(at, pace * reach_hours)" } },
-        { "if": "true", "go": "over", "poke": "{me} has nothing left to raid around {at}." } ] },
-    "away": { "about": "pulling back from the raid on {target}", "do": "enter nearest_fort()",
-      "when": [
-        { "if": "hours_in_state >= 6 and threat_near(me, pace * avoid_hours * 1.5) < strength * avoid_ratio", "go": "raid" } ] },
-    "over": { "about": "done", "end": "free" }
+        { "if": "true", "go": "done", "poke": "{me} has nothing left to raid around {at}." } ] },
+    "done": { "about": "done", "end": "free" },
+    "over": { "about": "gave up the raid", "end": "fail" }
   }
 }

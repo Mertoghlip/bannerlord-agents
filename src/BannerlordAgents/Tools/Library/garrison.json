@@ -1,26 +1,41 @@
 {
   "tool": "garrison",
   "kind": "tool",
-  "about": "Goes inside one of your or an ally's castles or towns and stays there. Inside, it takes recruits only at that holding, shared with every lord there.",
-  "calls_back": "the holding is besieged, or it falls; and, without ending, when he has stayed inside idle_days days with no siege there and no battle (again every as many days)",
+  "about": "Goes inside one of your or an ally's castles or towns and stays there. Inside, he takes recruits only at that holding, shared with every lord there. With stay_inside 0, when an enemy marches on the holding and its defenders with him would not hold it (the game's own test for whether besiegers should assault), he gives it up before the siege begins. With stay_inside 1 nothing takes him out: neither a siege he would lose, nor a fight he could help in, nor low food. The order also ends when the holding is no longer yours or an ally's, or is besieged while he is outside it. Whenever it ends, his next order (then) does not start.",
+  "calls_back": "the holding is besieged, by whom and how strong, and when that siege is over; he has stayed inside idle_days days with no siege there and no battle (again every as many days); with stay_inside 1, the holding would not hold against an enemy who besieges it or marches on it, and his food runs low (it would not last the ride to a market and a day and a half more), each once until it has changed; and, ending the order, when he gives the holding up, it is no longer friendly, or it is besieged while he is outside",
   "at": "friendly_fort",
   "settings": {
-    "stay_inside": [1, 0, 1, "1: stays inside even when an enemy comes that the place would not hold against; 0: leaves then, and shelters where the defence would hold or falls back"],
+    "stay_inside": [0, 0, 1, "1: he stays inside no matter what; 0: he leaves before the siege begins when an enemy comes that the holding would not hold against even with him"],
     "idle_days": [4, 0, 30, "after this many days inside with no siege of the holding and no battle of his, calls you back, and again every as many days; 0: never"]
   },
-  "init": { "reported": "false", "quiet_since": "now - hours_in_state" },
+  "init": { "reported": "false", "quiet_since": "now - hours_in_state", "told_weak": "false", "told_food": "none" },
   "start": "go",
   "states": {
     "go": { "about": "going to garrison {at}", "do": "enter at",
       "when": [
         { "if": "not friendly(at)", "go": "over", "poke": "{at} is no longer friendly, so {me} did not garrison it." },
+        { "if": "besieged(at) and not inside(at)", "go": "over", "poke": "{at} is besieged by {besieger(at)} (strength {siege_strength(at)}) while {me} is outside it, so he cannot garrison it." },
+        { "if": "stay_inside == 0 and not besieged(at) and marched_on(at, pace * 20) != none and not would_hold_within(at, 20)", "go": "over", "poke": "{marched_on(at, pace * 20)} marches on {at}, and its defenders with {me} would not hold it against the strength {round(threat_within(at, 20))} that could reach it within 20 hours, so {me} does not garrison it." },
         { "if": "inside(at)", "go": "inside", "set": { "quiet_since": "now" } } ] },
     "inside": { "about": "garrisoning {at}", "do": "enter at",
       "when": [
-        { "if": "not friendly(at)", "go": "over", "poke": "{at} fell." },
-        { "if": "besieged(at) and not reported", "go": "inside", "set": { "reported": "true", "quiet_since": "now" }, "poke": "{at} is besieged by {besieger(at)} (strength {siege_strength(at)}); {me} is inside with strength {strength}." },
-        { "if": "reported and not besieged(at)", "go": "inside", "set": { "reported": "false", "quiet_since": "now" }, "poke": "The siege of {at} is over; {me} is still inside." },
-        { "if": "idle_days > 0 and not besieged(at) and not in_battle and now - quiet_since >= idle_days * 24", "go": "inside", "set": { "quiet_since": "now" }, "poke": "{me} has stayed inside {at} for at least {idle_days} days with no siege there and no battle: {men} men, ranks at {round(ranks * 100)}%, wounded {round(wounded * 100)}%. Inside, he takes recruits only at {at}, shared with every lord there." } ] },
-    "over": { "about": "done", "end": "free" }
+        { "if": "not friendly(at)", "go": "over", "poke": "{at} is no longer friendly, so {me}'s garrison there is over." },
+        { "if": "besieged(at) and not inside(at)", "go": "over", "poke": "{at} is besieged by {besieger(at)} (strength {siege_strength(at)}) while {me} is outside it, so his garrison there is over." },
+        { "if": "stay_inside == 0 and not besieged(at) and marched_on(at, pace * 20) != none and not would_hold_within(at, 20)", "go": "over", "poke": "{marched_on(at, pace * 20)} marches on {at}, and its defenders with {me} would not hold it against the strength {round(threat_within(at, 20))} that could reach it within 20 hours: {me} leaves it before the siege begins." },
+        { "if": "besieged(at) and not reported", "go": "weigh", "set": { "reported": "true", "quiet_since": "now" }, "poke": "{at} is besieged by {besieger(at)} (strength {siege_strength(at)}); {me} is inside with strength {strength}." },
+        { "if": "reported and not besieged(at)", "go": "weigh", "set": { "reported": "false", "quiet_since": "now" }, "poke": "The siege of {at} is over; {me} is still inside." },
+        { "if": "idle_days > 0 and idle_at == at and idle_hours >= idle_days * 24 and now - quiet_since >= idle_days * 24", "go": "inside", "set": { "quiet_since": "now" }, "poke": "{me} has stayed inside {at} for at least {idle_days} days with no siege there and no battle: {men} men, ranks at {round(ranks * 100)}%, wounded {round(wounded * 100)}%. Inside, he takes recruits only at {at}, shared with every lord there." },
+        { "if": "stay_inside > 0 and ((not told_weak and (besieged(at) or marched_on(at, pace * 20) != none) and not would_hold_within(at, 20)) or (told_weak and not besieged(at) and marched_on(at, pace * 20) == none) or (told_food == none and food_low) or (told_food != none and not food_low and food_days > told_food))", "go": "weigh" } ] },
+    "weigh": { "about": "garrisoning {at}", "do": "enter at",
+      "when": [
+        { "if": "stay_inside > 0 and not told_weak and (besieged(at) or marched_on(at, pace * 20) != none) and not would_hold_within(at, 20)", "go": "food", "set": { "told_weak": "true" }, "poke": "{at} would not hold, even with {me} inside, against the strength {round(threat_within(at, 20))} that is at it or could reach it within 20 hours. {me} stays inside (stay_inside 1)." },
+        { "if": "told_weak and not besieged(at) and marched_on(at, pace * 20) == none", "go": "food", "set": { "told_weak": "false" } },
+        { "if": "true", "go": "food" } ] },
+    "food": { "about": "garrisoning {at}", "do": "enter at",
+      "when": [
+        { "if": "stay_inside > 0 and told_food == none and food_low", "go": "inside", "set": { "told_food": "food_days" }, "poke": "{me}'s food runs low in {at}: it lasts {food_days} more days. {me} stays inside (stay_inside 1)." },
+        { "if": "told_food != none and not food_low and food_days > told_food", "go": "inside", "set": { "told_food": "none" } },
+        { "if": "true", "go": "inside" } ] },
+    "over": { "about": "his garrison is over", "end": "fail" }
   }
 }
