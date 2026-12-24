@@ -1,47 +1,77 @@
 {
- "lead": "An agent of its own commands the army I fight in a field battle. It is built like the campaign agent: it gives each formation an order, the order's rules carry on between its answers, and it can write orders of its own. New here: it can also make new formations. Nothing is built yet. What the game allows is known from reading its code, not from trying it. Where a question at the end is still open, the plan follows the recommended answer.",
+ "lead": "An agent of its own commands the army I fight, in field battles and in sieges. It places that army while the battle still loads, gives each formation an order, and the orders' rules carry on between its answers. It lives in one long conversation, and after each battle it looks back and writes better orders for the next. Nothing is built yet. What the game allows is known from reading its code, not from trying it. Where a question at the end is still open, the plan follows the recommended answer.",
  "parts": [
   {
    "id": "how-a-battle-goes",
    "group": "shape",
    "title": "How a battle goes",
-   "text": "While the battle loads and I place my men, the agent gets the situation and makes its plan. The game's AI places the enemy's men, as it does now.\n\nWhen I press ready, the agent takes over the enemy's formations and gives each an order. If its plan isn't there yet, the game's AI leads until it is. In a few battles I have no men to place, for example when I bring fewer than 20. Then the AI leads until the first answer, too.\n\nThe orders run by themselves. The agent is asked again when something important happens. It can then change any order, move men between formations or make a new one.\n\nThe battle never slows down or stops for it. Every question, answer and order goes into the battle's recording."
+   "text": "When a battle opens, the agent already learns who fights whom and starts to think while the game loads. As soon as the field is loaded, it gets the full picture: the ground, its army, and whom I bring. It places the enemy's men and makes its first plan. Only then does the loading end for me.\n\nI place my men as always. When I press ready, its first orders begin at once, and it now sees where my men stand.\n\nThe orders run by themselves. When something important happens, the agent is woken and told what. It can then change any order, move men between formations or make a new one.\n\nThe battle itself never slows down or stops for it. Afterwards the agent looks back and prepares for the next one."
   },
   {
    "id": "who-commands",
    "group": "shape",
    "title": "Who commands, and whom",
-   "text": "A commander of its own, not the realm's agent. That one was still busy with an earlier question at the start of three of the six battles I checked. The commander gets the realm agent's plan and its lords' orders with its first question.\n\nIt commands all ordinary formations of the enemy's army. The general and his guard stay with the game's AI. He keeps close behind the main infantry, wherever the agent sends it.\n\nIt commands only in field battles, only against a realm that has an agent, and only when I have switched it on. Storms come later. In the castle defence I recorded, the fight started at once and left no time for a plan."
+   "text": "A commander of its own, not the realm's agent. That one was still busy with an earlier question at the start of three of the six battles I checked. The commander gets the realm agent's plan and its lords' orders when it is first woken.\n\nIt commands in field battles and in sieges, as the one who storms and as the one who defends.\n\nIt commands all ordinary formations of the enemy's army. The general and his guard stay with the game's AI. In the field he keeps close behind the main infantry, wherever the agent sends it.\n\nIt commands only against a realm that has an agent, and only when I have switched it on."
+  },
+  {
+   "id": "the-loading-waits",
+   "group": "shape",
+   "title": "The loading waits for the agent",
+   "text": "Before the game takes the loading picture away, it asks each part of the battle screen whether it is ready, for as long as it takes. Our code answers \"not yet\" until the men are placed and the plan is there. The game does the same itself for its own pictures.\n\nThe agent already thinks during the normal loading, usually 20 to 30 seconds. But it can plan only when the field is there. An answer of that length took the realms' agents about 24 seconds, rarely over 40. So I expect 25 to 40 seconds more. For battles it is not measured yet.\n\nMeanwhile I see the loading picture with a line such as \"The enemy commander is thinking\". A key ends the wait, and so does a time limit. Then the game's AI places the men and leads until the answer is there.\n\nRead in the code, not tried yet."
+  },
+  {
+   "id": "placing-the-men",
+   "group": "shape",
+   "title": "How it places the men",
+   "text": "The game gives each army its own zone for placing and keeps the enemy to his as well. Within it the agent can set each formation's place, facing, width and shape, and split or merge formations.\n\nIt knows whom I bring, but isn't shown where my men stand before the fight begins. The game's AI doesn't know it either. While I place mine, I see its men if it attacks. If it defends, they stay hidden until I press ready.\n\nBy the code, the men stay where they were placed when the fight begins, as long as the formations' AI is off. The game's AI would lead them away at once.\n\nIn a siege the game picks the places of the catapults, the ram and the towers before anyone can think. That stays so at first."
+  },
+  {
+   "id": "without-a-placing-phase",
+   "group": "shape",
+   "title": "Battles in which I place nobody",
+   "text": "If I ride to another lord's battle, or bring fewer than 20 men, the fight starts under the loading picture. There our code has to stop the battle's time until the plan is there, and set the men down itself. The game has a switch for that, but this is the shakiest part of the waiting. It has to be tried.\n\nIf it doesn't work, the game's AI places the men in those battles, and the agent takes over with its first answer."
+  },
+  {
+   "id": "one-conversation",
+   "group": "shape",
+   "title": "One conversation for the whole campaign",
+   "text": "The agent lives in one long conversation with much room. All its battles, the wakes within a battle and the looking back afterwards stand in it. So it remembers earlier battles against me without being told.\n\nA wake in a battle is a message inside that conversation. It says what caused it and what has changed since the last one, not everything again.\n\nWhen the conversation has grown long, the agent writes a handover for itself after a battle, never during one, and goes on in a new one. By my estimate that comes after about ten battles.\n\nWhen I load an earlier save, the conversation goes back to where it stood then, as with the realms' agents."
+  },
+  {
+   "id": "after-each-battle",
+   "group": "shape",
+   "title": "After each battle: looking back",
+   "text": "When a battle is over, the agent gets one session. It sees how the battle went: its orders, what became of them, both sides' losses and who struck whom down. It writes down what it has learnt, and writes or changes orders of its own for the next battle.\n\nThis runs while I am back on the map, beside the game. I never wait for it.\n\nIf the next battle opens before it is done, the session is broken off at once, because the new battle needs the agent. It is made up after that battle, for both together.\n\nIf I close the game, it runs at the next start."
   },
   {
    "id": "what-carries-over",
    "group": "shape",
    "title": "What carries over from the campaign agent",
-   "text": "Orders with rules: an order is a list of steps, each with rules for going on to the next. Each of ours has a text that says what it does.\n\nThe runner: code that carries the orders out between two answers.\n\nIts own shelf: the agent writes orders, code checks them, and a faulty one comes back with each fault named.\n\nWord on its last answer: what was carried out, what wasn't, and why.\n\nIts own watches: conditions it sets, and it is asked when one comes true.\n\nThe game's AI leads whenever the agent doesn't: before its first answer, and when it falls silent.\n\nInstructions with facts only: how battles work and what each order does, never how to fight well."
+   "text": "One conversation with a handover, and wakes that say why they come.\n\nOrders with rules: an order is a list of steps, each with rules for going on to the next. Each of ours has a text that says what it does.\n\nThe runner: code that carries the orders out between two answers.\n\nIts own shelf: the agent writes orders, code checks them, and a faulty one comes back with each fault named.\n\nWord on its last answer: what was carried out, what wasn't, and why.\n\nIts own watches: conditions it sets, and it is woken when one comes true.\n\nThe game's AI leads whenever the agent doesn't: when the wait runs out, and when it falls silent.\n\nInstructions with facts only: how battles work and what each order does, never how to fight well."
   },
   {
    "id": "what-changes",
    "group": "shape",
    "title": "What changes in a battle",
-   "text": "The clock: campaign orders are looked at once an in-game hour, battle orders twice a second, as the game's own battle AI does it.\n\nWhat rules ask and do: metres, losses and who is closest, instead of holdings, food and days.\n\nA step sets several things at once: place, facing, shape, width, shooting and riding. In the campaign it makes one move.\n\nOur ready-made orders: none of the campaign's fits, so battles get their own.\n\nWhat always wakes it: events on the field, instead of the campaign's list of news.\n\nWhat it is shown: everything stands in the question, because looking up a page costs seconds.\n\nSilence: in the campaign the orders simply go on. Here the game's AI takes the army back after a minute."
+   "text": "The clock: campaign orders are looked at once an in-game hour, battle orders twice a second, as the game's own battle AI does it.\n\nWhat rules ask and do: metres, losses and who is closest, instead of holdings, food and days.\n\nA step sets several things at once: place, facing, shape, width, shooting and riding. In the campaign it makes one move.\n\nOur ready-made orders: none of the campaign's fits, so battles get their own.\n\nWhat wakes it: events on the field, and the start of a battle.\n\nWhat it is shown: everything stands in the wake itself, with a picture of the field, because looking up a page costs seconds.\n\nSilence: in the campaign the orders simply go on. Here the game's AI takes the army back after a minute."
   },
   {
    "id": "what-falls-away",
    "group": "shape",
    "title": "What falls away in a battle",
-   "text": "Files to read and write during the battle, look-ups, the chronicle and the strategy reviews. My recorded battles lasted 3 to 33 minutes, so one conversation should hold a whole battle, with no handover.\n\nDiplomacy, letters, money and recruiting.\n\nKeeping orders through a save: the game can't be saved in the middle of a battle.\n\nThe three things every campaign order does by itself: ride to help, take shelter, buy food. Nothing takes their place. Whether one formation helps another is good play, and that is left to the agent."
+   "text": "Files to look things up in, and the chronicle. What the agent needs in a battle comes with the wake. What it learns stands in its conversation, its lessons and its shelf of orders.\n\nStrategy reviews: the session after each battle takes their place.\n\nDiplomacy, letters, money and recruiting.\n\nKeeping orders through a save: the game can't be saved in the middle of a battle.\n\nThe three things every campaign order does by itself: ride to help, take shelter, buy food. Nothing takes their place. Whether one formation helps another is good play, and that is left to the agent."
   },
   {
    "id": "what-the-draft-said",
    "group": "shape",
    "title": "What is different from my draft of Dec 23",
-   "text": "The draft let the game's battle AI carry out the agent's wishes: the agent would pick one of the AI's own ways of fighting for each formation. Now the agent gives the orders I can give my own men, and the rules on top are ours.\n\nThat gives fuller control, and no other plan competes with it. The price: what the AI does by itself, such as keeping cavalry at the infantry's side, has to be written as orders of ours.\n\nNew formations and orders the agent writes itself were not in the draft.\n\nWhat the agent is taught was still open. Now it is settled: facts, no advice on tactics.\n\nThe rest of the draft stands: a commander of its own, field battles first, nothing hidden from it on the field, no slowing down, and five fights to compare with."
+   "text": "Sieges belong to it from the start. The draft had only field battles at first.\n\nThe agent places the enemy's men, and the loading waits for it. The draft left the placing to the game's AI.\n\nIt gives the orders I can give my own men, with rules of ours on top, instead of choosing among the battle AI's ways of fighting. Only for climbing, gates and engines in a siege do our orders use the game's own ways.\n\nIt makes new formations, writes its own orders, keeps one conversation and looks back after each battle. None of that was in the draft.\n\nIt is taught facts, no advice on tactics.\n\nA first version comes before the comparison fights, not after them."
   },
   {
    "id": "the-games-orders",
    "group": "shape",
    "title": "The game's own orders",
-   "text": "Code can give the enemy's formations the orders I give mine:\n\nWhere to: go to a place, charge, charge one formation, advance on one in ranks, fall back, follow one man (its general or a captain), stop, retreat off the field.\n\nShape: line, shield wall, loose, circle, square, wedge, column, scattered.\n\nBesides: facing, width, shoot or hold, mount or dismount.\n\nCode first switches off the formation's AI. By the game's code, it then keeps its order until we change it, or until the order can't go on. I have not tried this in a battle yet.\n\nNot to be had: three orders for closer or looser ranks, which do nothing in the game, and orders to work siege machines, which a field battle doesn't have."
+   "text": "Code can give the enemy's formations the orders I give mine:\n\nWhere to: go to a place, charge, charge one formation, advance on one in ranks, fall back, follow one man (its general or a captain), stop, retreat off the field.\n\nShape: line, shield wall, loose, circle, square, wedge, column, scattered.\n\nBesides: facing, width, shoot or hold, mount or dismount. In a siege also: attack a gate or an engine, work an engine, open or shut a gate.\n\nCode first switches off the formation's AI. By the game's code, it then keeps its order until we change it, or until the order can't go on. I have not tried this in a battle yet.\n\nNot to be had: three orders for closer or looser ranks, which do nothing in the game, and telling engines what to aim at."
   },
   {
    "id": "what-they-lack",
@@ -53,7 +83,25 @@
    "id": "orders-we-write",
    "group": "shape",
    "title": "The orders we write first",
-   "text": "Four, each for something the game's orders lack. The agent sets the distances and times.\n\nHold a place: stand there, go at an enemy who comes too close, then come back.\n\nStrike: charge one formation, stop when it is beaten or time is up, and gather again at a place.\n\nStay by: keep beside or behind another formation of its side as that one moves.\n\nShoot and keep away: the game's advance does this for archers already. Ours lets the agent set the distance, and a line they don't draw back behind.\n\nAfter those: go round by several points, and ride through and strike again.\n\nEach says what a formation does, never when that is wise. Their rules come to me one by one once this plan stands."
+   "text": "In the field four, each for something the game's orders lack. The agent sets the distances and times.\n\nHold a place: stand there, go at an enemy who comes too close, then come back.\n\nStrike: charge one formation, stop when it is beaten or time is up, and gather again at a place.\n\nStay by: keep beside or behind another formation of its side as that one moves.\n\nShoot and keep away: the game's advance does this for archers already. Ours lets the agent set the distance, and a line they don't draw back behind.\n\nIn a siege: storm by a side, hold a side, take a side back, and archers to a place.\n\nEach says what a formation does, never when that is wise. Their rules come to me one by one once this plan stands."
+  },
+  {
+   "id": "when-it-storms",
+   "group": "shape",
+   "title": "When it storms my walls",
+   "text": "A castle has up to three ways in: left, the gate and right, as the stormers see them. The agent says which formation storms by which, how many men go there, what is held back, where the archers stand, and when the storm is given up.\n\n\"Storm by the left\" is an order of ours that uses the game's own ways: the men bring up ram or tower, wait for the ladders, climb and open the gate inside. The game's charge can't do that: in two recorded storms over 1,000 men on a charge stood crowded at the foot of a breach.\n\nThe ram, towers, ladders and engines fetch their crews themselves from the nearest formation. The agent can say which one takes the ram, or that it is left alone.\n\nGiving up is the agent's decision then. Once all its men run, the storm is over after a few seconds, unless the general's guards stay."
+  },
+  {
+   "id": "when-it-defends",
+   "group": "shape",
+   "title": "When it defends its walls",
+   "text": "The agent says which formation holds which side, where the archers stand, and what waits in the yard. The game's AI keeps nothing back in the yard, so that is new.\n\n\"Hold the gate\" is an order of ours that uses the game's own ways: wait under cover, step up when a ladder or tower comes, push ladders off, shut the gate, throw stones.\n\nIt can send the men in the yard to a side that is lost, open a gate and sally, or attack the ram.\n\nOne trap is kept from it: defenders told to charge while none of my men is inside open their own gates. So that order isn't given then.\n\n\"Back to the keep\" only means that the men run. If at least 20 get away, the fight in the lords' hall follows."
+  },
+  {
+   "id": "other-siege-battles",
+   "group": "shape",
+   "title": "Sorties, camps and the lords' hall",
+   "text": "A battle at a siege camp, and a garrison that sallies out against my camp, are ordinary field battles for the game, with placing. The agent commands them like any other.\n\nIf I sally out by night from a castle I defend, nobody places men, and the game gives the besiegers back to its own AI after 8 seconds. The agent takes over after that.\n\nThe fight in the lords' hall stays with the game. There the enemy's men belong to no formation, so there is nobody to give an order to."
   },
   {
    "id": "how-rules-are-written",
@@ -71,7 +119,7 @@
    "id": "orders-it-writes",
    "group": "shape",
    "title": "Orders the agent writes itself",
-   "text": "Same language as ours, same checks before they run: every word is known, every step can be reached and has a way on, every number is within its limits. A faulty order is refused with each fault named, and the formation keeps the order it has.\n\nTo begin with, an order may have 12 steps and 40 rules, and the agent may keep as many orders as it likes. One that takes too much of the game's time is stopped, and the agent is told.\n\nWriting takes time: the realms' agents need about 14 seconds for 1,000 to 1,500 tokens. So I expect most of these orders in the first plan, while I still place my men.\n\nEvery test starts with an empty shelf."
+   "text": "Same language as ours, same checks before they run: every word is known, every step can be reached and has a way on, every number is within its limits. A faulty order is refused with each fault named, and the formation keeps the order it has.\n\nTo begin with, an order may have 12 steps and 40 rules, and the agent may keep as many orders as it likes. One that takes too much of the game's time is stopped, and the agent is told.\n\nIt writes most of them after a battle, when there is time, and tries them in the next one. It can also write one in its first plan or during the fight.\n\nThe shelf stays with it through a campaign. Every test starts with an empty one."
   },
   {
    "id": "new-formations",
@@ -89,103 +137,135 @@
    "id": "what-it-is-shown",
    "group": "shape",
    "title": "What it is shown",
-   "text": "A page with every question, and nothing to look up:\n\nWhy it is asked, and what became of its last answer.\n\nIts formations: kind, men, losses, place, order, arrows and shields left, morale. And how many of its men are still to come: in one of my recorded battles that was almost four of five.\n\nMine: kind, men, place, which way they move.\n\nThe ground: heights, water, woods where the map marks them, the field's edge.\n\nPlaces are given in metres ahead of and beside its starting line, and hills also have names.\n\nIt sees every formation on the field. It never learns my orders, or where they send my men."
+   "text": "At a battle's start the whole picture: both armies, the lords, the ground, a picture of the field from above, and in a siege the walls, gates and engines. It also learns how many men are still to come on its side: in one of my battles that was almost four of five.\n\nAt each wake: what caused it, what became of its last answer, what has changed since, and a small picture with both armies as they stand now.\n\nOf its own formations: men, losses, place, order, arrows and shields left, morale. Of mine: kind, men, place, and which way they move.\n\nIt can ask for the whole picture again.\n\nIt sees every formation on the field. It never learns my orders, and it isn't told which formation I am in."
+  },
+  {
+   "id": "the-picture",
+   "group": "shape",
+   "title": "The picture of the field from above",
+   "text": "Code draws it from the game's data, looking straight down. In the field the agent's side is at the bottom, in a siege the castle is at the top. Names stand on the things themselves, the same names the orders use, and the edges are numbered in metres.\n\nDrawn are height, woods, water, bridges, ground men can't cross, the field's edge, and both armies with name, men and facing. In a siege also the walls with their towers, gates, breaches, ladders and engines.\n\nA large picture comes at the start, a small one with both armies as they stand at each wake. The large one costs about a second, the small one half a second.\n\nWhat matters also stands in words, because others found that a picture alone does worse than good words."
+  },
+  {
+   "id": "is-the-picture-right",
+   "group": "shape",
+   "title": "Where the picture gets the truth from",
+   "text": "From the map's own files, and from the game for what changes: breaches, gates, ladders, engines. The files agree with my recordings: heights differ by a few centimetres, and 98 of 100 recorded soldiers stood on ground the files call passable.\n\nWoods: on ground made from the campaign map the files list every tree. On the game's own maps woods are painted in as areas, which can be read too. On seven of TAOM's eight field maps no trees are named. There the picture says \"woods not known\" instead of guessing.\n\nWalls come out whole, with their towers, on the two castles I checked. TAOM's great ones, such as Helm's Deep, may be built otherwise.\n\nNobody describes these files, and a game update can change them. So code compares some heights with the game before it trusts a file."
   },
   {
    "id": "when-it-is-asked",
    "group": "shape",
-   "title": "When it is asked",
-   "text": "First for its plan. After that when the first formations meet, when one of its formations is gone or has lost half its men, when its general falls, when an order ends or calls for it, when a watch of its own comes true, and after two minutes without a question.\n\nQuestions come at least 20 seconds apart, and never two at once. What happens in between goes into the next one.\n\nI ran a similar list of events over two recorded field battles. It gave 26 questions in 33 minutes and 7 in 4 minutes."
+   "title": "When it is woken",
+   "text": "When a battle opens, and again when both armies stand on the field. After that when the fight begins, when the first formations meet, when one of its formations is gone, when half of all who ever stood in one are lost, when its general falls, when an order ends or calls for it, when a watch of its own comes true, and after two minutes without a wake.\n\nIn a siege also when a ladder stands, a tower or the ram arrives, a gate falls, stormers first stand on the wall, and when the last of them there are gone.\n\nWakes come at least 20 seconds apart, and never two at once. What happens in between goes into the next one.\n\nI ran a similar list of events over two recorded field battles. It gave 26 wakes in 33 minutes and 7 in 4 minutes."
   },
   {
    "id": "how-long-it-may-take",
    "group": "shape",
    "title": "How long an answer may take, and who steps in",
-   "text": "The realms' agents usually take 7 seconds for a short answer and 14 for a long one. 95 of 100 short ones come within 12 seconds, 95 of 100 long ones within 20. The battle agent's own speed is not measured yet.\n\nIn 10 seconds infantry can cover about 35 m and cavalry about 80 m. So each order is checked against the field as it is when the answer arrives. One that no longer fits is not given, and the agent is told.\n\nUntil then the formations go on with the orders they have. If a question stays unanswered for a minute, the game's AI takes the whole army back. The next answer that arrives takes it over again."
+   "text": "By 10,371 answers of the realms' agents since Dec 7: a few words take about 6 seconds, half a page 10 to 15, a full plan 24. What counts is how much the agent writes. A long conversation adds only half a second for each 100,000 tokens. After more than an hour of quiet, the first answer took about 11 seconds, at most 29.\n\nIn 10 seconds infantry can cover about 35 m and cavalry about 80 m. So each order is checked against the field as it is when the answer arrives. One that no longer fits is not given, and the agent is told.\n\nUntil then the formations go on with their orders. If a wake stays unanswered for a minute, the game's AI takes the whole army back, until the next answer arrives."
   },
   {
    "id": "is-it-better",
    "group": "shape",
    "title": "How I tell whether it is better",
-   "text": "By the losses on both sides, not by who wins: I won every recorded battle that I finished.\n\nI fight the same field battle several times from one save, some against the game's AI and some against the agent, in mixed order. My equipment and my mods stay the same, and I leave the ballista bow at home.\n\nOne fight proves nothing. I loaded the same castle defence three times. After three minutes I had lost 73, 11 and 2 men, the enemy 42, 102 and 1.\n\nThe enemy usually loses nearly everyone, so my own losses count most. I call the agent better only if I lose more men in each of its three fights than in any of the three against the game's AI. By luck alone that happens about once in twenty times.\n\nThe new recorder names whose blow took each man off the field, so what I do in person can be told from what my troops do."
+   "text": "I fight the same battle from the same save, some times against the agent and some against the game's AI, in mixed order. My bow, my sword and all mods are the same in every fight. So whatever I do in person helps against both alike.\n\nOne fight proves nothing: I loaded the same castle defence three times, and after three minutes I had lost 73, 11 and 2 men.\n\nWhat counts first is how many men I lose, since the enemy usually loses nearly all. Beside it stands how many of my men fall for every hundred enemies my troops bring down. The recorder counts those I bring down myself apart, so they don't blur that number.\n\nI call the agent better only if its mildest fight costs me more than the AI's hardest, by both numbers. By luck alone that happens about once in six with two fights each, and once in twenty with three."
   },
   {
    "id": "page-from-recordings",
    "group": "steps",
-   "title": "1. The page it is shown, and what it is taught",
-   "text": "Code turns a moment of a recorded battle into the page the agent would get. The recordings don't hold arrows and shields, so those lines say \"unknown\". With it comes the text the agent is taught: facts about battles and what each order does.\n\nIt can stop the plan: if a page like that can't tell a battle clearly, no agent can command from it.",
+   "title": "1. The page and the picture, made from my recordings",
+   "text": "Code turns a moment of a recorded battle into what the agent would get: the page, and the picture of the field from above, for a field battle and for a storm. What the recordings don't hold, such as arrows and shields, says \"unknown\". So do the woods of two older fields, whose map files have been written over since. With it comes the text the agent is taught: facts about battles and what each order does.\n\nIt can stop the plan: if page and picture can't tell a battle clearly, no agent can command from them.",
    "state": "next",
-   "needs": "A look at one page and at the text."
+   "needs": "A look at the pictures, the page and the text."
   },
   {
    "id": "answers-to-recordings",
    "group": "steps",
    "title": "2. The agent answers moments from my recordings",
-   "text": "About ten moments from the four field battles, outside the game. This shows how long its answers take and whether its orders can be carried out. I read them beside the replay and judge whether they fit the moment.\n\nIt can stop the plan: if answers usually take longer than 20 seconds, or most orders don't fit, a live battle would only show the same.",
+   "text": "About ten moments from the field battles and a few from the storms, outside the game: placing the men, the first plan, and wakes in the fight. This shows how long the answers take, whether the orders can be carried out, and whether the agent reads the picture rightly. Some are asked without the picture too, to see how it can be drawn better. I read them beside the replay and judge whether they fit the moment.\n\nIt can stop the plan: if answers usually take longer than 20 seconds in a fight, or most orders don't fit, a live battle would only show the same.",
    "state": "next",
-   "needs": "My go-ahead, as it uses a little of my Claude plan. Then a quarter of an hour to read the answers."
+   "needs": "My go-ahead, as it uses a little of my Claude plan. Then half an hour to read the answers."
   },
   {
    "id": "orders-without-an-agent",
    "group": "steps",
-   "title": "3. Orders from code, tried in one battle without an agent",
-   "text": "A fixed list, by the clock: each of the game's orders once, a split, a merger, a move of 300 men, and at the end the army goes back to the game's AI. The recording shows whether each formation did it, and how much of the game's time it took.\n\nIt settles what I know only from reading. If the enemy's formations don't keep their orders, the plan needs another way.",
+   "title": "3. Waiting, placing and orders from code, tried without an agent",
+   "text": "One field battle. Code holds the loading for 40 seconds, sets the enemy's men down at places of its own, and then gives each of the game's orders once, by the clock: a split, a merger, a move of 300 men, and at the end the army goes back to the game's AI. The recording shows whether each formation did it and how much of the game's time it took.\n\nIt settles what I know only from reading. If the men don't stay where they are put or don't keep their orders, the plan needs another way.",
    "state": "next",
-   "needs": "My approval of the rules for giving orders and moving men, no test run on the laptop while it is installed and played, and one field battle of about ten minutes."
+   "needs": "My approval of the rules for placing, giving orders and moving men, no test run on the laptop meanwhile, and one field battle of about ten minutes."
   },
   {
-   "id": "fights-to-compare-with",
+   "id": "siege-without-an-agent",
    "group": "steps",
-   "title": "4. Five fights against the game's AI",
-   "text": "One field battle, from one save. In three fights I command. In two I hand my men to the game's AI and keep out of it.\n\nIt can end the project cheaply. If my side wins by as much without me, most of the difference lies in the troops, and a better enemy commander may change little. So few fights give a hint, not proof.",
+   "title": "4. The same in two sieges",
+   "text": "One storm of my walls and one of the enemy's. Fixed orders by the clock: storm or hold by a side, archers to a place, a formation kept in the yard, one sent to the ram, a gate opened and shut, and the storm given up at the end.\n\nIt decides how much of a siege the first version can hold. What doesn't work stays with the game's AI.",
    "state": "next",
-   "needs": "About half an hour of play. The new recorder and the new cut-through for lords and my bodyguards must be in first, because later fights are only comparable if nothing in the game changes in between."
+   "needs": "My approval of the rules for sieges, no test run on the laptop meanwhile, and two sieges of ten to twenty minutes."
   },
   {
    "id": "first-fight",
    "group": "steps",
-   "title": "5. The first fight against the agent",
-   "text": "Only with the game's own orders, on the formations the enemy starts with. It shows whether the whole chain works: question, answer, order, and the game's AI taking over when the agent is silent. It says nothing yet about how well it commands.\n\nIt stops the plan if answers come too late in most cases, or if the game stutters or crashes.",
+   "title": "5. The first version of the agent",
+   "text": "The whole chain in one: it places the men while the battle loads, and splits or merges formations if it likes. It makes a plan, gives the game's own orders and the four siege orders, is woken by events, sees the picture, and hands the army back when it falls silent. It has its one conversation from the start.\n\nNot in it yet: the four orders with rules for the field, moving men during the fight, its own orders and the session after a battle.\n\nIt stops the plan if answers come too late in most cases, or if the game stutters or crashes.",
    "state": "later",
-   "needs": "My approval of the rules for asking, showing and silence, one field battle, and some of my Claude plan."
+   "needs": "My approval of the rules for waking, showing and silence, two or three battles to try it, and some of my Claude plan."
+  },
+  {
+   "id": "fights-to-compare-with",
+   "group": "steps",
+   "title": "6. The same battle against it and against the game's AI",
+   "text": "I fight the same field battle from one save, two times against the agent and two against the game's AI, mixed. Then the same with a siege, when I like.\n\nIt shows how the agent does compared with the game's AI, and what it lacks most. That decides which of the next steps comes first.",
+   "state": "later",
+   "needs": "Four fights, and four more for a siege. The new recorder and the new cut-through for lords and my bodyguards must be in first, because fights are only comparable if nothing in the game changes in between."
   },
   {
    "id": "orders-with-rules",
    "group": "steps",
-   "title": "6. Orders with rules, and our first four",
-   "text": "The runner reads the rules twice a second and carries them out. First I read the four orders rule by rule. Then they are built and tested like the campaign orders, and tried in one fight.\n\nThe language belongs to the campaign agents' chat. Opening it to battles is a small ticket for that chat first.\n\nIf the agent makes no use of them in that fight, I write no more of them, and the shelf in step 7 falls away.",
+   "title": "7. Orders with rules, and our first four",
+   "text": "The runner reads the rules twice a second and carries them out. First I read the four orders rule by rule. Then they are built and tested like the campaign orders, and tried in one fight.\n\nThe language belongs to the campaign agents' chat. Opening it to battles is a small ticket for that chat first.\n\nIf the agent makes no use of them in that fight, I write no more of ours. Its own orders in step 8 come all the same.",
    "state": "later",
    "needs": "My approval of the four orders' rules, one field battle, and some of my Claude plan."
   },
   {
    "id": "formations-and-own-orders",
    "group": "steps",
-   "title": "7. New formations, and orders it writes itself",
-   "text": "Splitting, merging and moving men come into the agent's hands, with what the trial of step 3 has shown. After that it gets its own shelf of orders. They are built one at a time, so that I know which one broke something. If the agent uses neither in its fight, the comparison goes on without them.",
+   "title": "8. New formations, orders of its own, and looking back",
+   "text": "First moving, splitting and merging men during the fight. Then its own shelf of orders. Then the session after each battle, in which it writes and changes them. They are built one at a time, so that I know which one broke something.\n\nIf the agent makes no use of one of them in its fights, the comparison goes on without it.",
    "state": "later",
-   "needs": "One field battle for each of the two, and some of my Claude plan."
+   "needs": "One battle for each of the first two, two in a row for the third, and some of my Claude plan."
   },
   {
    "id": "comparison",
    "group": "steps",
-   "title": "8. Does it command better?",
-   "text": "Three fights against the agent mixed with three against the game's AI, from the same save as in step 4. This shows only a large difference. If there is none, I decide whether to go on.",
+   "title": "9. Does it command better?",
+   "text": "The full comparison: three fights against the agent mixed with three against the game's AI, from one save, for a field battle and for a siege. This shows only a large difference. If there is none, I decide whether to go on.",
    "state": "later",
-   "needs": "Six fights, a little more than half an hour of play, and some of my Claude plan."
+   "needs": "Twelve fights in all, spread as I like, and some of my Claude plan."
   },
   {
    "id": "storms-and-the-realm",
    "group": "steps",
-   "title": "9. Storms, and word to the realm",
-   "text": "Storms need orders for ladders, gates and walls, so they get a plan of their own. The realm's agent gets a short account of each battle its army fought. This step begins only if step 8 shows a gain.",
+   "title": "10. Free orders on the walls, and word to the realm",
+   "text": "The hardest piece of sieges comes last: sending men to any place on or behind the walls with orders of ours, instead of the game's own ways. The realm's agent gets a short account of each battle its army fought. This step begins only if step 9 shows a gain.",
    "state": "later",
-   "needs": "A look at a new plan."
+   "needs": "A look at a new plan for it."
   },
   {
-   "id": "open-five-fights",
+   "id": "open-longest-wait",
    "group": "open",
-   "title": "Do I fight the five fights before the first one against the agent?",
-   "text": "Recommended: yes. In my largest recorded battle I lost 1,448 men and the enemy 12,770. How much of that comes from bad command, and how much from troops, skills and my own bow and sword, nobody can say yet. The five fights give a first hint before the larger part is built.\n\nThe other way: I meet the agent sooner. But I may then build all of it for battles that the troops decide, and learn that only in step 8."
+   "title": "How long may the loading wait for the agent?",
+   "text": "Recommended: at most 60 seconds after both armies stand on the field, and I can end it with a key at any time. The first plan should usually be there by then: of the realms' agents' answers of that length, 95 of 100 came within about 40 seconds. How long a battle plan takes shows in step 2.\n\nThe other way: longer, for example three minutes. Then the agent almost always has its plan, but if something is wrong I look at a loading picture for a long time. It must stay far below twelve minutes, because the game then takes the loading for stuck."
+  },
+  {
+   "id": "open-siege-size",
+   "group": "open",
+   "title": "How much of a siege does the first version hold?",
+   "text": "Recommended: field battles and sieges, but in a siege the men climb, hold walls and serve engines in the game's own ways. The agent decides who goes where, what is held back and when to give up. By my estimate that makes the first version about half as large again as field battles alone.\n\nA smaller way: field battles first and sieges right after. The first fight comes sooner, but storms stay with the game's AI for longer, and seven of my eleven recorded battles were storms.\n\nThe largest way: free orders on the walls too. That is the hardest piece, and nobody can say yet whether the game's men follow them there."
+  },
+  {
+   "id": "open-one-for-all",
+   "group": "open",
+   "title": "One commander for all my enemies, or one for each realm?",
+   "text": "Recommended: one for all. It meets me far more often that way and learns faster how I fight. The plan a realm's agent gives it is used for that battle only and goes to no other realm.\n\nThe other way: each realm has its own, with its own memory, shelf and character. That fits the war on the map better, where the realms are rivals too. But each of them fights me seldom, and each long conversation costs again."
   },
   {
    "id": "open-order-ends",
@@ -204,18 +284,6 @@
    "group": "open",
    "title": "Does it see all my formations?",
    "text": "Recommended: yes. The game's AI sees everything too, and my own markers show me every enemy formation. Going by what its men could see, in two recorded battles it would have seen none of mine for 38% and 64% of the time between my deployment and the first contact, just when it has to plan.\n\nThe other way: it sees only what its men could see. Then hiding men behind a hill works against it, but it plans half blind. \"Last seen here\" would have to come with it."
-  },
-  {
-   "id": "open-where-i-am",
-   "group": "open",
-   "title": "Does it know which of my formations I am in?",
-   "text": "Recommended: yes. I may bring down many men myself (the older recordings can't say how many), so where I fight helps it make sense of the field. It can then avoid me, tie me down or hunt me.\n\nThe other way: it sees my formations but not where I am. Then I can't be hunted, but it can't tell why one of my formations might do more damage than the others."
-  },
-  {
-   "id": "open-memory",
-   "group": "open",
-   "title": "What does it keep from one battle to the next?",
-   "text": "Recommended: within one campaign, the orders it wrote and a short page of its own on each battle against me. It can then learn how I fight, from what it saw itself. Every new test starts empty. In the fights for comparison (step 8) it starts empty each time.\n\nThe other way: every battle starts from nothing. That is simpler and easier to compare, but it writes its orders anew each time and falls for the same trick twice."
   }
  ]
 }
