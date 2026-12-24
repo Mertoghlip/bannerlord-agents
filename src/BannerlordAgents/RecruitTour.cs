@@ -4,6 +4,7 @@ using System.Linq;
 using System.Reflection;
 using Helpers;
 using HarmonyLib;
+using Newtonsoft.Json.Linq;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.CampaignBehaviors;
 using TaleWorlds.CampaignSystem.ComponentInterfaces;
@@ -26,9 +27,10 @@ namespace BannerlordAgents
     ///   wage rules), with no dice, until his ranks are at 80%; above that only men of his clan's troop lines (the troops of
     ///   the clan's party recipe, what grows into them and what they grow into), and once he is full one man from outside
     ///   them goes for each one taken (lowest tier, wounded first);
-    /// - the order ends when his ranks are full and all of his clan's lines, or when nothing within reach is left to recruit,
+    /// - each place at most once a day (Dec 24, the entry recruit.where; until then a lord still standing in a place swept it again every half hour);
+    /// - the tour ends when his ranks are full and all of his clan's lines, or when nothing within reach is left to recruit,
     ///   and the agent hears why: no volunteers, or volunteers he cannot pay for (his gold, his clan's, his wage cap; since
-    ///   0.9.3). A new order replaces it, as any order.
+    ///   0.9.3). A new order replaces it, as any order. The order's longest time (max_days, Dec 24) is its own rule, in recruit.json.
     /// The single-stop "recruit at" move that defend and patrol use to refill stays one stop, but buys the same way there.
     /// Purchases go through the game's own (RecruitmentCampaignBehavior.GetRecruitVolunteerFromIndividual), so other mods see
     /// them as usual; when TFAOMFixes is loaded, what the lord is shown and gets is his own people's troop (its Offers), and
@@ -42,6 +44,8 @@ namespace BannerlordAgents
 
         // per order: the places swept, and when
         private static readonly Dictionary<int, Dictionary<Settlement, double>> Swept = new Dictionary<int, Dictionary<Settlement, double>>();
+        // the orders whose tour has gone on from its first place (Dec 24, recruit.fills)
+        private static readonly HashSet<int> Onward = new HashSet<int>();
         // the clans' troop lines, per recipe; troop objects of this session only
         private static readonly Dictionary<PartyTemplateObject, HashSet<CharacterObject>> Lines = new Dictionary<PartyTemplateObject, HashSet<CharacterObject>>();
         private static Dictionary<CharacterObject, List<CharacterObject>> _parents;
@@ -49,7 +53,7 @@ namespace BannerlordAgents
         private static MethodInfo _buy, _offersFor;
         private static bool _looked;
 
-        public static void Reset() { Swept.Clear(); Lines.Clear(); _parents = null; LastStop.Clear(); StandingSwept.Clear(); }
+        public static void Reset() { Swept.Clear(); Onward.Clear(); Lines.Clear(); _parents = null; LastStop.Clear(); StandingSwept.Clear(); }
 
         // ---------- the standing sweep (0.26.1) ----------
 
@@ -107,7 +111,37 @@ namespace BannerlordAgents
             if (h.Clan == Clan.PlayerClan || (mine != null && h.Clan.Kingdom == mine)) return true;
             return Orders.Holds(p);
         }
-        public static void Forget(int orderId) => Swept.Remove(orderId);
+        public static void Forget(int orderId) { Swept.Remove(orderId); Onward.Remove(orderId); }
+
+        /// <summary>For the save's carry-on file (Orders.KeepForSave): the places this order swept, with the hour of each, and whether its tour has gone on from its first place; null for neither.</summary>
+        public static JObject Keep(int orderId)
+        {
+            bool onward = Onward.Contains(orderId);
+            if (!Swept.TryGetValue(orderId, out Dictionary<Settlement, double> m) && !onward) return null;
+            var swept = new JObject();
+            if (m != null) foreach (KeyValuePair<Settlement, double> kv in m) swept[kv.Key.StringId] = kv.Value;
+            return new JObject { ["onward"] = onward, ["swept"] = swept };
+        }
+
+        /// <summary>The same taken up again at the load (Orders.Resume): so no place gives him recruits twice in a day, and he does not set out for his first place again.</summary>
+        public static void TakeUp(int orderId, JObject kept)
+        {
+            if (kept == null) return;
+            if ((bool?)kept["onward"] == true) Onward.Add(orderId);
+            if (kept["swept"] is JObject swept)
+                foreach (JProperty p in swept.Properties())
+                    if (Settlement.Find(p.Name) is Settlement s) Mark(orderId, s, (double)p.Value);
+        }
+
+        /// <summary>
+        /// The stop of a tour whose move is given again, after a shelter, a food trip, a ride to help or a load (Dec 24, recruit.fills): the runner knows only the order's first place, so once
+        /// the tour has gone on from it, the nearest place he may recruit in now; the first place while he has not been there, or when there is no other (Step then says why it ends).
+        /// </summary>
+        public static Settlement GoesOnAt(Orders.HandOrder o, double now)
+        {
+            if (!Onward.Contains(o.Id) || o.Party.Party.PartySizeLimit <= 0) return o.Place;
+            return FindNext(o, o.Party, now, o.Party.Party.PartySizeLimit, LinesOf(o.Party)) ?? o.Place;
+        }
 
         /// <summary>Each lord's last recruiting stop by our orders (0.13, the language's recruited_last): the men taken, when, where.</summary>
         private sealed class Stop
@@ -153,7 +187,7 @@ namespace BannerlordAgents
             double floor = o.Setting("garrison_floor", 0);
             // a village is entered and left at once: where he stands is the game's own reckoning (0.11.3, Orders.Where)
             Settlement here = Orders.Where(p);
-            if (here != null && !SweptWithin(o.Id, here, ResweepHours, now))
+            if (here != null && !SweptWithin(o.Id, here, SweepMemoryHours, now))
             {
                 bool swept = false;
                 if (MayRecruitHere(p, here)) { Sweep(p, here, limit, lines); swept = true; }
@@ -174,7 +208,7 @@ namespace BannerlordAgents
                 || !((MayRecruitHere(p, target) && AnyOffer(p, target, limit, lines)) || GarrisonGives(p, target, floor, lines)))
                 target = FindNext(o, p, now, limit, lines);
             if (target == null) return Stopped(p, men, limit, out key);
-            if (target != o.Place) { o.Place = target; moved = true; }
+            if (target != o.Place) { o.Place = target; moved = true; Onward.Add(o.Id); }
             return null;
         }
 
