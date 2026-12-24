@@ -1298,7 +1298,7 @@ namespace BannerlordAgents
         }
 
         /// <summary>A lord of the realm by name or id for the gift order: one leading a party, else any living lord of its clans (a clan's leader in a holding, a prisoner).</summary>
-        internal static Hero FindHero(Kingdom realm, string words, out string error)
+        private static Hero FindHero(Kingdom realm, string words, out string error)
         {
             Hero h = FindLord(realm, words, out error);
             if (h != null) return h;

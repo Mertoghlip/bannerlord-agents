@@ -170,7 +170,7 @@ namespace BannerlordAgents.WarRoom
                            + (unseen ? " had" : orders == 1 ? " has" : " have");
             sb.AppendLine("ORDERS WAITING FOR THE CLOCK");
             sb.AppendLine("The game gives orders a few at a time, and only while its clock runs; it stopped before reaching them, so " + (unseen ? "when your ruler sent the words below " : "") + which + " not started. Diplomatic acts and letters are counted with the orders. That is why they are not in force or in the receipts. Nothing is wrong with them. "
-                          + "When the clock runs they start in the order you gave them, a later order for a lord replacing an earlier one. Do not give them again: give only what your ruler wants changed. "
+                          + "When the clock runs they start in the order you gave them, a later order for a lord replacing an earlier one (and a later gift from your ruler's purse to a lord one that still waits). Do not give them again: give only what your ruler wants changed. "
                           + "A save made before they start does not hold them: if your ruler means to save, tell him to let the clock run until they are carried out.");
             sb.AppendLine();
         }
@@ -184,7 +184,8 @@ namespace BannerlordAgents.WarRoom
             if (chat["ruler_gold"] == null) return;
             sb.AppendLine("YOUR RULER'S PURSE");
             sb.AppendLine(((int)Num(chat["ruler_gold"])).ToString("N0", CultureInfo.InvariantCulture) + " gold when this message was sent (YOUR PURSE in report.txt has every clan's)."
-                          + (Str(chat["gold_waiting"]) is string waiting ? " Not counted in it, gifts from it that wait for the clock and are paid by themselves when it runs: " + waiting + "." : ""));
+                          + (Str(chat["gold_waiting"]) is string waiting ? " Not counted in it, gifts from it that wait for the clock and are paid by themselves when it runs: " + waiting
+                                                                         + ". Until then a new gift to one of these lords takes the place of his, so its amount is the new whole (20,000 more is the sum of both), and an amount of 0 takes his back." : ""));
             sb.AppendLine();
         }
 
@@ -246,6 +247,9 @@ namespace BannerlordAgents.WarRoom
             if (chat["earlier"] is JsonArray earlier && earlier.Count > 0)
                 foreach (JsonNode e in earlier) sb.AppendLine("(said just before) \"" + Str(e) + "\"");
             sb.AppendLine("\"" + Str(chat["said"]) + "\"");
+            // words left in a file for this load are among these (Dec 24)
+            if (chat["gold_only_proposed"] is JsonValue g && g.TryGetValue(out bool only) && only)
+                sb.AppendLine("(These words, or some of them, were left in a file for this load, not typed by your ruler. A gift from your ruler's purse in this answer is not carried out: it waits as a proposal for your ruler's yes.)");
         }
 
         /// <summary>War room 0.27.0: the message was written by the lieutenant's watches, not the ruler.</summary>
