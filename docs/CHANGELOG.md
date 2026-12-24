@@ -4243,3 +4243,9 @@ avmesh.bin`):
 - **Checks:** smoke test 1,681, war room self-test 470, none failed; every one of 1,177 references to the game found in its files. A fresh reader found 7 faults in the first version, the worst being that a corrected amount was paid on top, and one more in the second; all are fixed. Not yet seen in a game.
 - **To know:** two messages sent close together with an open wish ("give the poorest something") can still be answered with two different clans.
 - **Where:** `LieutenantGold.cs`, `Lieutenant.cs`, `Orders.cs` (the gift line), `AgentChannel.cs` (whose folder an answer comes from), `CarryOn.cs`, `LieutenantRoom.cs`, the lieutenant's two instruction templates, `docs/LIEUTENANT.md`. The lieutenant's folder needs `setup-agent.ps1` at the install.
+
+### 00:35 · Lords going to a rescue no longer wait for one who would come too late · commit 6ce6373, not installed
+- **What:** when lords could break a siege of ours together, but would stay home because one of them comes hours later and an enemy army is there by then, they go without counting him. He still goes if his own order says so. Several late ones are left out together, and only if none of them stays home for it; a late one behind lords who are riding for good holds nobody up.
+- **Why:** one small lord far behind could keep strong ones at home, hour after hour (my rule together.without-the-late).
+- **Checks:** smoke test 1,801, none failed, together with the gifts of gold: 118 new ones for this rule, written without sight of the build and tried on a throwaway version with faults put in one at a time. The builder also compared it with a separate reckoning on several thousand made-up sieges. 80 lords at one siege take about 10 to 50 ms, once an hour.
+- **To know:** in about 1 of 600 made-up sieges two lords who would go only as a pair both stay. It errs on the careful side. Not yet seen in a game.
