@@ -10,6 +10,9 @@
   python ontology/onto.py approve <id>... --by owner|command-center
   python ontology/onto.py built <unit> --by <who>   after a build whose tests passed: notes the entries and outputs as they are now
   python ontology/onto.py index                     writes INDEX.md
+  python ontology/onto.py page-in entries=<file> units=<file> areas=<file>
+                                                    takes my page's saved documents over into the entries, the approvals and the units, and says what changed
+  python ontology/onto.py page-out <folder> [--all] writes what the page needs to know from here (builds, what the files hold); --all: the entries too, for an empty page
 
 It needs nothing but Python 3.8 or later. The entries are YAML kept to a small part of it (see README.md), so any YAML reader can read them too.
 """
@@ -346,6 +349,135 @@ def pending(o):
     return "\n".join(out) or "Nothing waits."
 
 
+# ---------- my page: the entries' home, where I read, change and approve them ----------
+
+ORDER = ["id", "kind", "says", "example", "uses", "because", "value", "min", "max", "unit", "known_from", "where", "version", "replaces", "since", "faults", "open", "note"]
+UNIT_ORDER = ["id", "what", "owner", "entries", "outputs", "tests", "references", "note"]
+
+
+def quoted(v, in_list=False):
+    """The value as it must stand in a file, in quotes only where it needs them."""
+    v = " ".join(str(v).split())
+    try:
+        plain = scalar(v, "") == v and v[0] not in '["-?,' and not (in_list and re.search(r'[,\[\]"]', v))
+    except Bad:
+        plain = False
+    return v if plain else json.dumps(v, ensure_ascii=False)
+
+
+def written(rows, order):
+    out = []
+    for r in rows:
+        keys = [k for k in order if r.get(k) not in (None, "", [])]
+        for n, k in enumerate(keys):
+            v = r[k]
+            out.append(("- " if n == 0 else "  ") + k + ": " + ("[" + ", ".join(quoted(x, True) for x in v) + "]" if isinstance(v, list) else quoted(v)))
+    return "\n".join(out) + "\n"
+
+
+def heading(path):
+    """The comment lines a file begins with."""
+    out = []
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                if not line.startswith("#"):
+                    break
+                out.append(line.lstrip("# ").rstrip())
+    return out
+
+
+def write_text(path, text):
+    with open(path + ".tmp", "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+    os.replace(path + ".tmp", path)
+
+
+def page_docs(args):
+    """The page's documents as saved from its database, one on each line: {collection: {id: document}}."""
+    out = {}
+    for a in args:
+        kind, _, path = a.partition("=")
+        if kind not in ("entries", "units", "areas") or not path:
+            die("say which is which: entries=<file> units=<file> areas=<file>")
+        with open(path, encoding="utf-8-sig") as f:
+            rows = [json.loads(x) for x in f if x.strip()]
+        out[kind] = {r["id"]: r["data"] for r in rows if isinstance(r.get("data"), dict)}
+        if len(out[kind]) != len(rows):
+            die(path + ": some documents came without their content: nothing changed")
+    return out
+
+
+def page_in(o, paths):
+    docs = page_docs(paths)
+    if not docs.get("entries"):
+        die("no entries in those files: nothing changed")
+    rows, said, approvals = {}, [], {}
+    for i, d in docs["entries"].items():
+        if d.get("remark"):
+            said.append("REMARK on %s: %s" % (i, d["remark"].get("text", "")))
+        if d.get("removed"):
+            continue
+        row = dict({k: ([str(x) for x in v] if isinstance(v, list) else " ".join(str(v).split())) for k, v in d.items() if k in FIELDS and v not in (None, "", [])}, id=i)
+        if not re.match(r"^[a-z0-9-]+$", d.get("area", "")):
+            die(i + ": its area is no name for a file: " + repr(d.get("area")))
+        rows.setdefault(d["area"], []).append((d.get("order", 10 ** 6), i, row))
+        if d.get("approval"):
+            approvals[i] = {k: d["approval"][k] for k in ("by", "on", "text")}
+        old, a = o.entries.get(i), approvals.get(i)
+        if not old:
+            said.append("new: %s: %s" % (i, row["says"]))
+        elif digest(old) != digest(row):
+            said.append("changed: %s: %s" % (i, "; ".join("%s: %s -> %s" % (k, old.get(k, "-"), row.get(k, "-")) for k in ORDER if old.get(k) != row.get(k))))
+        elif any(old.get(k) != row.get(k) for k in ("note", "open")):
+            said.append("note or question changed: " + i)
+        if a and a != o.approvals.get(i):
+            said.append("approved by the %s: %s%s" % (a["by"].replace("-", " "), i, "" if a["text"] == digest(row) else " (an earlier wording, not this one)"))
+    here = {r[1] for rs in rows.values() for r in rs}
+    said += ["removed: " + i for i in sorted(set(o.entries) - here)]
+    folder = os.path.join(HERE, "entries")
+    for area in sorted(set(rows) | {n[:-5] for n in os.listdir(folder) if n.endswith(".yaml")}):
+        p = os.path.join(folder, area + ".yaml")
+        if area not in rows:
+            os.remove(p)
+            continue
+        a = docs.get("areas", {}).get(area)
+        head = [a["title"] + (": " + a["about"] if a.get("about") else "")] if a else heading(p) or [area.capitalize() + "."]
+        write_text(p, "".join("# " + h + "\n" for h in head) + written([r[2] for r in sorted(rows[area], key=lambda r: r[:2])], ORDER))
+    if o.units:
+        for u in o.units.values():
+            d = docs.get("units", {}).get(u["id"], {})
+            now = [i for i in d.get("entries", u["entries"]) if i in here]
+            if now != u["entries"]:
+                said.append("unit %s: entries %s" % (u["id"], ", ".join(["+" + i for i in now if i not in u["entries"]] + ["-" + i for i in u["entries"] if i not in now]) or "in another order"))
+            u["entries"] = now
+        p = os.path.join(HERE, "units.yaml")
+        write_text(p, "".join("# " + h + "\n" for h in heading(p)) + written(o.units.values(), UNIT_ORDER))
+    save_json("approvals.json", approvals)
+    write_index(Onto())
+    print("\n".join(said) or "Nothing changed.")
+
+
+def page_out(o, folder, everything):
+    def put(kind, name, data):
+        os.makedirs(os.path.join(folder, kind), exist_ok=True)
+        write_text(os.path.join(folder, kind, name + ".json"), json.dumps(data, ensure_ascii=False, indent=1) + "\n")
+    for n, u in enumerate(o.units.values()):
+        b = o.built.get(u["id"])
+        put("units", u["id"], dict({k: u[k] for k in ("what", "owner", "entries")}, order=n, **({"built": {k: b[k] for k in ("by", "on", "entries")}} if b else {})))
+    put("meta", "project", {"at": datetime.date.today().isoformat(), "entries": {i: digest(e) for i, e in o.entries.items()}})
+    if everything:
+        areas = []
+        for n, e in enumerate(o.entries.values()):
+            if e["_area"] not in areas:
+                areas.append(e["_area"])
+            a = o.approvals.get(e["id"])
+            put("entries", e["id"], dict({k: e[k] for k in ORDER if k in e and k != "id"}, area=e["_area"], order=n, **({"approval": a} if a else {})))
+        for n, a in enumerate(areas):
+            title, _, about = " ".join(heading(os.path.join(HERE, "entries", a + ".yaml"))).partition(": ")
+            put("areas", a, dict({"title": title, "order": n}, **({"about": about} if about else {})))
+
+
 def die(why):
     print(why)
     sys.exit(1)
@@ -434,6 +566,12 @@ def main(argv):
     elif cmd == "index":
         write_index(o)
         print("INDEX.md written")
+    elif cmd == "page-in":
+        page_in(o, args or die("which files?"))
+    elif cmd == "page-out":
+        folder = next((a for a in args if a != "--all"), None) or die("into which folder?")
+        page_out(o, folder, "--all" in args)
+        print("written: " + folder)
     else:
         die(__doc__)
     return 0

@@ -118,5 +118,43 @@ test("a pack holds what the unit's entries lean on", all(i in full for i in ("a.
 test("a blind pack doesn't say where the old code or the tests are", "a.side" in blind and "code.json" not in blind and "tests.cs" not in blind)
 test("find and for answer", "a.waits" in w.onto("find", "stands", "strong")[1] and "a.waits" in w.onto("for", "code.cs")[1] and "by hand" in w.onto("for", "other.cs")[1])
 
+
+def saved(w, change=lambda docs: None):
+    """What the page would hold of this world, changed, as three files the way its database gives them."""
+    out = os.path.join(w.root, "page")
+    w.onto("page-out", out, "--all")
+    docs = {k: {n[:-5]: json.load(open(os.path.join(out, k, n), encoding="utf-8")) for n in os.listdir(os.path.join(out, k))} for k in ("entries", "units", "areas")}
+    change(docs)
+    for k, d in docs.items():
+        w.write("page/%s.txt" % k, "".join(json.dumps({"notice": "data", "id": i, "data": x, "version": 1}, ensure_ascii=False) + "\n" for i, x in d.items()))
+    return ["page-in"] + ["%s=%s" % (k, os.path.join(out, k + ".txt")) for k in docs]
+
+
+w = World("# An area: for trying.\n" + ENTRIES + "  note: \"One: two, \\\"three\\\" # four\"\n")
+w.build()
+said = w.onto(*saved(w))
+text = open(os.path.join(w.root, "ontology", "entries", "a.yaml"), encoding="utf-8").read()
+test("to the page and back changes nothing", said == (0, "Nothing changed.\n") and w.onto("check")[0] == 0 and text.startswith("# An area: for trying.\n") and '"One: two, \\"three\\" # four"' in text)
+
+
+def edit(docs):
+    e = docs["entries"]
+    e["a.wait"]["value"] = "48"
+    e["a.waits"]["remark"] = {"text": "Where does he stand?"}
+    e["a.food"] = {"kind": "rule", "says": "A lord without food buys some first.", "area": "a", "approval": {"by": "owner", "on": "2026-12-24", "text": "0" * 16}, "history": [], "changed": {"by": "owner"}}
+    e["b.new"] = {"kind": "term", "says": "Yes: a word.", "area": "b"}
+    del e["a.side"]["approval"]
+    e["a.side"]["removed"] = "2026-12-24"
+    docs["units"]["order"]["entries"].append("a.food")
+
+
+said = w.onto(*saved(w, edit))[1]
+test("what I did on the page is told", all(x in said for x in ("changed: a.wait: value: 72 -> 48", "REMARK on a.waits: Where does he stand?", "new: a.food", "approved by the owner: a.food (an earlier wording, not this one)", "removed: a.side", "unit order: entries +a.food", "new: b.new")))
+out = w.onto("check")[1]
+test("and it reaches the files, where the checks see it", all(x in out for x in ("uses a.side, which doesn't exist", "entry a.wait changed since the last build", "entry a.food is new since the last build", "built from a.food, whose present wording nobody approved")) and "Yes: a word." in w.onto("show", "b.new")[1])
+before = open(os.path.join(w.root, "ontology", "entries", "a.yaml"), encoding="utf-8").read()
+w.write("page/entries.txt", '{"id": "a.wait", "version": 1}\n')
+test("documents that came without their content change nothing", w.onto("page-in", "entries=" + os.path.join(w.root, "page", "entries.txt"))[0] == 1 and before == open(os.path.join(w.root, "ontology", "entries", "a.yaml"), encoding="utf-8").read())
+
 print("%d passed, %d failed" % (passed, failed))
 sys.exit(1 if failed else 0)

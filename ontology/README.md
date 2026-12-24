@@ -4,6 +4,15 @@ An experiment, begun Dec 23, 2026: **the entries here are the source, and the co
 
 I want to see how that changes the work. It covers one unit after another. Code that no unit in `units.yaml` builds is edited as before, and the frozen tools of the test series stay out of it.
 
+## Where the entries live
+
+On a page of my own on claude.ai (`page/` holds its code). There I read them, change them, add and remove some, approve a wording and leave remarks. **The page is their home, and the files here are the copy that builds and checks use.** Nobody changes an entry in the files.
+
+- Before any work on the ontology, the command center saves the page's `entries`, `units` and `areas` and runs `onto.py page-in`: it writes the entries, the approvals and each unit's list of entries into the files, and says what changed and which remarks wait.
+- New wordings from the chats go onto the page first, where I see them.
+- After a build or a merge, `onto.py page-out` gives the page what it needs to know from here: when each unit was built, and which entries the files hold.
+- The page never marks a wording as approved by me unless I pressed the button or said so.
+
 ## Entries
 
 `entries/*.yaml`, one file per area. An entry says one thing, in at most 250 characters of plain words.
@@ -39,6 +48,6 @@ If an entry and the code disagree, stop and report it. Until it is settled, the 
 
 ## The tool
 
-`python ontology/onto.py`, with `check`, `show`, `pack`, `find`, `for`, `pending`, `approve`, `built` and `index`; run it alone for what each does. It needs only Python. `check` fails when an entry or an output changed without the other, when an entry's wording isn't approved, when two entries say almost the same, and when a link leads nowhere. It can't tell whether a rule is right, or whether the code does what the rule says: the unit's tests and a reader do that.
+`python ontology/onto.py`, with `check`, `show`, `pack`, `find`, `for`, `pending`, `approve`, `built`, `index`, `page-in` and `page-out`; run it alone for what each does. It needs only Python. `check` fails when an entry or an output changed without the other, when an entry's wording isn't approved, when two entries say almost the same, and when a link leads nowhere. It can't tell whether a rule is right, or whether the code does what the rule says: the unit's tests and a reader do that.
 
-`python ontology/test_onto.py` tests the tool itself.
+`python ontology/test_onto.py` tests the tool itself. An entry's fingerprint is computed twice, in `onto.py` and in `page/logic.js`; `node ontology/page/test_logic.js` checks that both agree.

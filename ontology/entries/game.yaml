@@ -1,28 +1,28 @@
-# What the game does that my code depends on: in my own words, never copied code. known_from: read (in the game's code), seen (in play), tried (on purpose), disputed.
+# What the game does that my code depends on: in my own words, never copied code. Each says how I know it, by reading the game's code, by seeing it in play or by trying it on purpose, or that it is disputed.
 - id: game.relief-battle
   kind: fact
   says: Attacking a siege camp starts one battle outside the walls against the whole camp, fought by the field rules, and nobody can leave it once it has begun.
   known_from: read
-  where: "StartBattleAction, MapEvent.Initialize; docs/TOOLS.md, Breaking a siege"
+  where: StartBattleAction, MapEvent.Initialize; docs/TOOLS.md, Breaking a siege
   version: 1.4.8
 - id: game.defenders-come-out
   kind: fact
   says: The garrison and the lords inside join a relief's battle only when they and their own realm's forces near the camp are together more than 1.5 times the enemies near it. Allies don't count, and the militia never come out.
   known_from: read
-  where: "SallyOutsCampaignBehavior.CheckSallyOut, Town.GetDefenderParties; docs/TOOLS.md, Breaking a siege"
-  note: "Corrected Dec 23, 2026: it said friendly forces. The game asks again every hour while the relief's battle lasts."
+  where: SallyOutsCampaignBehavior.CheckSallyOut, Town.GetDefenderParties; docs/TOOLS.md, Breaking a siege
   version: 1.4.8
+  note: "Corrected Dec 23, 2026: it said friendly forces. The game asks again every hour while the relief's battle lasts."
 - id: game.relief-joins-storm
   kind: fact
   says: A relief that arrives while a storm is being fought joins the defenders, and the storm becomes a battle outside the walls, so the garrison loses its walls too.
   known_from: read
-  where: "docs/TOOLS.md, Breaking a siege; the relieve order's own words since 0.24.3"
+  where: docs/TOOLS.md, Breaking a siege; the relieve order's own words since 0.24.3
   version: 1.4.8
 - id: game.striker-named
   kind: fact
   says: When a man is taken off the field, the game names the one who struck him, or nobody.
   known_from: read
-  where: "Mission.OnAgentRemoved, MissionBehavior.OnAgentRemoved"
+  where: Mission.OnAgentRemoved, MissionBehavior.OnAgentRemoved
   version: 1.4.8
 - id: game.charging-horse
   kind: fact
@@ -34,6 +34,6 @@
   kind: fact
   says: For each hit the game says whether a siege engine's shot dealt it, just before it takes a killed man off. The shot carries the man working the engine, and its weapon's class doesn't tell it apart.
   known_from: read
-  where: "Mission.OnAgentHit and MissionBehavior.OnScoreHit (isSiegeEngineHit); RangedSiegeWeapon (LastShooterAgent)"
+  where: Mission.OnAgentHit and MissionBehavior.OnScoreHit (isSiegeEngineHit); RangedSiegeWeapon (LastShooterAgent)
   version: 1.4.8
   note: Corrected Dec 23, 2026. A ballista's bolt has an arrow's class, and a stone dropped from a wall has a catapult's. The men on a siege tower an engine destroys are not marked, so they count for the shooter's formation. Not yet seen in a recording.
