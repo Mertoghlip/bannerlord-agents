@@ -577,7 +577,7 @@ namespace BannerlordAgents
             error = null;
             notes = new List<string>();
             // an agent's own tool goes with the order, the very version it was given with (0.13); ours is found by name
-            var o = new ToolOrder { Tool = def.Name, Def = def.Own ? def : null, Lord = lord.StringId, LordName = Names.Hero(lord), Party = party.StringId, Why = a.Why, Then = a.Then, Poke = a.Poke };
+            var o = new ToolOrder { Tool = def.Name, Def = def.Own ? def : null, Lord = lord.StringId, LordName = Names.Hero(lord), Party = party.StringId, Why = a.Why, Then = a.Then, Poke = a.Poke, ByItself = a.ByItself };
             if (def.At != null)
             {
                 string words = a.At ?? a.Target;
@@ -1024,19 +1024,19 @@ namespace BannerlordAgents
         {
             HandOrder o = Active.FirstOrDefault(x => x.ToolId == toolId);
             if (o == null || o.Lord == null) return;
-            StartNext(o.Lord, o.Realm ?? Bridge.Watched, o.Source, o.Poke, then, reason =>
+            StartNext(o.Lord, o.Realm ?? Bridge.Watched, o.Source, o.Poke, then, Runner.TakeGuard(toolId), reason =>
             {
-                // the next order no longer fits: the lord stops, and the agent hears why
-                End(o, "its next order was refused: " + reason, "then refused");
-                Active.Remove(o);
-                Changed();
+                // the next order no longer fits: he is held still, and the runner sends him on guard and tells the agent why (a guard order refused: he holds where he is)
+                Diag.Count("order:next refused");
+                Diag.Event("order", "next order refused", new { id = o.Id, lord = o.Lord?.StringId, reason, next = then.ToString(Newtonsoft.Json.Formatting.None) });
+                Background.PostFirst("next order refused", () => Runner.NextRefused(toolId, reason));
             });
         }
 
         /// <summary>
         /// A supply or recruit order ended and its next order (then) starts for the same lord (0.14.2; Runner.MoveEnded). Its hold is already over, so
-        /// there is none to replace: a lord who holds another order by now (an answer that came in meanwhile) keeps that one. A refusal is told to
-        /// the agent as news, since the lord is back with the game's own AI.
+        /// there is none to replace: a lord who holds another order by now (an answer that came in meanwhile) keeps that one. Refused, he goes on guard (Runner.GuardAfter);
+        /// should the game refuse that guard order too, the agent hears it as news, since the lord is back with the game's own AI.
         /// </summary>
         public static void MoveThen(string lordId, string realmId, string source, int poke, JObject then)
         {
@@ -1048,19 +1048,27 @@ namespace BannerlordAgents
                 return;
             }
             Kingdom realm = Bridge.SeatOf(realmId) ?? Bridge.Watched;
-            StartNext(lord, realm, source, poke, then, reason =>
+            string byItself = (string)then["by_itself"];
+            StartNext(lord, realm, source, poke, then, byItself, reason =>
             {
                 string line = Names.Hero(lord) + "'s next order was refused: " + reason;
                 Log.Line("order: " + line);
                 Diag.Event("order", "next order refused", new { lord = lordId, reason, next = then.ToString(Newtonsoft.Json.Formatting.None) });
+                if (byItself == null && realm != null && lord.PartyBelongedTo != null)
+                {
+                    var after = new ToolOrder { Lord = lordId, LordName = Names.Hero(lord), Party = lord.PartyBelongedTo.StringId, Realm = realm.StringId, Source = source, Poke = poke };
+                    Background.PostFirst("next order refused", () => Runner.GuardAfter(after, line.TrimEnd('.') + "."));
+                    return;
+                }
                 if (realm != null && Bridge.IsSeat(realm)) Notices.Order(realm, "order_ended", line + ".", lord.PartyBelongedTo?.StringId);
             });
         }
 
         /// <summary>A next order (then), checked against the game as it stands now; what to do when it is refused, before the agent's receipt.</summary>
-        private static void StartNext(Hero lord, Kingdom realm, string source, int poke, JObject then, Action<string> refused)
+        private static void StartNext(Hero lord, Kingdom realm, string source, int poke, JObject then, string byItself, Action<string> refused)
         {
             var a = AgentChannel.OrderFrom(then, lord.StringId, poke, "then");
+            a.ByItself = byItself;
             a.Realm = realm?.StringId;
             string status = "refused";
             string reason;
@@ -1068,7 +1076,7 @@ namespace BannerlordAgents
             catch (Exception e) { reason = "it could not be carried out (" + e.Message + ")"; Diag.Error("starting a next order", e); }
             if (status != "applied" && status != "posted") refused(reason);
             double hours = CampaignTime.Now.ToHours;
-            if (source == "agent" && status != "posted")
+            if (source == "agent" && status != "posted" && byItself == null)
             {
                 string s = status, r = reason;
                 Background.Post("agent receipt", () => AgentChannel.Receipt(a, s, r, hours));
@@ -1508,7 +1516,7 @@ namespace BannerlordAgents
         /// <summary>
         /// A join order's lord, every hour and when its move is made: joins the target's army once the game would let it be
         /// called (paying the leader's clan's influence, like add), keeps marching while it is only too far or busy, and
-        /// gives up for good when the army is gone or cannot pay. Returns true when the order ended (the caller drops it).
+        /// gives up for good when the army is gone or cannot pay. Returns true when the hold is over (the caller drops it); a lord who could not join is held still and goes on guard (EndMove).
         /// </summary>
         private static bool TryJoin(HandOrder o)
         {
@@ -1517,13 +1525,12 @@ namespace BannerlordAgents
             if (p == null || !p.IsActive || realm == null) return false;
             Army army = target?.Army;
             if (p.Army != null && p.Army == army) { End(o, "joined " + Names.Party(army.LeaderParty) + "'s army", "joined an army"); return true; }
-            if (target == null || !target.IsActive) { End(o, "the army's leader is gone, so the lord could not join", "join failed"); return true; }
+            if (target == null || !target.IsActive) return EndMove(o, "the army's leader is gone, so the lord could not join", "join failed", false);
             if (army == null || army.LeaderParty == null)
             {
                 // the army may be forming in the same answer: a few hours' grace before it counts as gone
                 if (CampaignTime.Now.ToHours - o.Since < 3) return false;
-                End(o, Names.Party(target) + " leads no army" + (o.JoinedSeen ? " any more (it broke up)" : "") + ", so the lord could not join", "join failed");
-                return true;
+                return EndMove(o, Names.Party(target) + " leads no army" + (o.JoinedSeen ? " any more (it broke up)" : "") + ", so the lord could not join", "join failed", false);
             }
             o.JoinedSeen = true;
             MobileParty leader = army.LeaderParty;
@@ -1533,15 +1540,13 @@ namespace BannerlordAgents
             if (why != null)
             {
                 if (tooFar || p.MapEvent != null || p.CurrentSettlement?.SiegeEvent != null) return false;   // still marching, or busy for now
-                End(o, "it cannot join: " + why, "join failed");
-                return true;
+                return EndMove(o, "it cannot join: " + why, "join failed", false);
             }
             int cost = Campaign.Current.Models.ArmyManagementCalculationModel.CalculatePartyInfluenceCost(leader, p);
             float influence = leader.LeaderHero?.Clan?.Influence ?? 0;
             if (cost > influence)
             {
-                End(o, "joining costs " + cost + " influence and " + Names.Hero(leader.LeaderHero) + "'s clan has " + (int)influence + ", so the lord could not join", "join failed");
-                return true;
+                return EndMove(o, "joining costs " + cost + " influence and " + Names.Hero(leader.LeaderHero) + "'s clan has " + (int)influence + ", so the lord could not join", "join failed", false);
             }
             End(o, "joined " + Names.Party(leader) + "'s army for " + cost + " influence", "joined an army");
             Witness.Ours = true;
@@ -1753,8 +1758,7 @@ namespace BannerlordAgents
                     }
                     if (supplyEnd != null)
                     {
-                        EndMove(o, supplyEnd, supplyKey, Supply.Reached(supplyKey));
-                        Active.RemoveAt(i);
+                        if (EndMove(o, supplyEnd, supplyKey, Supply.Reached(supplyKey))) Active.RemoveAt(i);
                         changed = true;
                         continue;
                     }
@@ -1790,8 +1794,7 @@ namespace BannerlordAgents
                     if (tourEnd != null)
                     {
                         // every end of a tour is a recruit order done as far as it can be: ranks full, nothing left, or no money for more
-                        EndMove(o, tourEnd, tourKey, true);
-                        Active.RemoveAt(i);
+                        if (EndMove(o, tourEnd, tourKey, true)) Active.RemoveAt(i);
                         changed = true;
                         continue;
                     }
@@ -2388,8 +2391,27 @@ namespace BannerlordAgents
             Background.PostFirst("tool food trip", () => Runner.FoodTrip(tid, bought, why));
         }
 
-        private static void EndMove(HandOrder o, string why, string key, bool reached)
-            => End(o, !o.HasNext ? why : why + (reached ? "; its next order starts" : ", so its next order does not start"), key, reached);
+        /// <summary>
+        /// A move that ends here has ended. With a next order to start, its hold is over (true: the caller drops it). Without one the lord is never handed back to the game (Dec 25, orders.over):
+        /// he is held where he stands (false), and the runner tells the agent and sends him on guard (Runner.MoveEnded, ToolThen).
+        /// </summary>
+        private static bool EndMove(HandOrder o, string why, string key, bool reached)
+        {
+            if (o.ToolId <= 0 || (reached && o.HasNext))
+            {
+                End(o, !o.HasNext ? why : why + (reached ? "; its next order starts" : ", so its next order does not start"), key, reached);
+                return true;
+            }
+            RecruitTour.Forget(o.Id);
+            o.Verb = "hold";
+            if (o.Party != null && o.Party.IsActive && o.Party != MobileParty.MainParty) Apply(o);
+            Diag.Count("order:ended, on guard next");
+            Diag.Count("order end:" + (key ?? "other"));
+            Note(o, "ended", why, new { key, hours_held = Math.Round(CampaignTime.Now.ToHours - o.Since, 1), state = State(o.Party, o) }, quiet: true);
+            int tid = o.ToolId;
+            Background.PostFirst("tool ended", () => Runner.MoveEnded(tid, why, reached));
+            return false;
+        }
 
         private static void End(HandOrder o, string why, string key, bool? reached = null)
         {

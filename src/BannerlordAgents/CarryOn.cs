@@ -388,7 +388,8 @@ namespace BannerlordAgents
                 string what = ((string)kv.Key["order"]?["lord_name"] ?? "a lord") + "'s " + ((string)kv.Key["def"]?["name"] ?? "order");
                 if (realm != null) { if (!refused.TryGetValue(realm, out List<string> l)) refused[realm] = l = new List<string>(); l.Add(what + " (" + why + ")"); }
                 Diag.Event("tool", "not carried on", new { id, why });
-                if (id > 0) Runner.ReleaseSink(id, "its order could not be carried on from the save: " + why);
+                // held again already: he goes on guard at the realm's first hour, and only one without an agent to serve him is let go
+                if (id > 0 && !Runner.NotCarried(kv.Key, why)) Runner.ReleaseSink(id, "its order could not be carried on from the save: " + why);
             }
             foreach (string realm in carried.Keys.Concat(refused.Keys).Distinct())
             {

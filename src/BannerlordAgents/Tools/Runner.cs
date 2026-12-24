@@ -49,6 +49,8 @@ namespace BannerlordAgents.Tools
         public ToolDef Def;
         /// <summary>The tool run's id, once the game's thread started it (the receipt names it).</summary>
         public int Id;
+        /// <summary>A guard order its lord went on by himself when the one before ended (orders.goes-on-guard), and what that was, for whoever is shown it; null for an order given.</summary>
+        public string ByItself;
         /// <summary>Our siege order for the very place its lord is camped at as it is given, by the game itself (OrderRules.StaysInCamp): he stays in the camp.</summary>
         public bool InCamp;
         /// <summary>The in-game hour at which the game was asked so (NaN: it was not). The realm's last hourly picture may be older and show otherwise (Runner.PictureBehind).</summary>
@@ -145,6 +147,10 @@ namespace BannerlordAgents.Tools
         /// </summary>
         public Move Stand;
         public bool HasStand, GoingBack;
+        /// <summary>The order has ended and handed its lord on: to his next order, to a guard order (OnGuard), or to the game (ReleaseSink). Nothing of it runs any more.</summary>
+        public bool Left, OnGuard;
+        /// <summary>He goes on guard at his next hour (GoOnGuard), with this said first: an order that ended where the realm's picture was not at hand.</summary>
+        public string GuardDue;
         public readonly List<string> Held = new List<string>();
     }
 
@@ -385,7 +391,7 @@ namespace BannerlordAgents.Tools
                 ["order"] = new JObject
                 {
                     ["tool"] = o.Tool, ["lord"] = o.Lord, ["lord_name"] = o.LordName, ["party"] = o.Party, ["at"] = o.At, ["target"] = o.Target, ["why"] = o.Why, ["source"] = o.Source,
-                    ["words"] = o.Words, ["realm"] = o.Realm, ["lords"] = new JArray(o.Lords), ["places"] = new JArray(o.Places), ["settings"] = settings, ["then"] = o.Then, ["poke"] = o.Poke
+                    ["words"] = o.Words, ["by_itself"] = o.ByItself, ["realm"] = o.Realm, ["lords"] = new JArray(o.Lords), ["places"] = new JArray(o.Places), ["settings"] = settings, ["then"] = o.Then, ["poke"] = o.Poke
                 },
                 ["settings"] = live, ["memory"] = ToJson(new Dictionary<string, object>(t.Memory, StringComparer.OrdinalIgnoreCase)),
                 ["state"] = t.State, ["state_since"] = Num(t.StateSince), ["started"] = Num(t.Started), ["move_since"] = Num(t.MoveSince),
@@ -433,7 +439,7 @@ namespace BannerlordAgents.Tools
             var o = new ToolOrder
             {
                 Tool = (string)oj["tool"], Lord = (string)oj["lord"], LordName = (string)oj["lord_name"], Party = (string)oj["party"], At = (string)oj["at"], Target = (string)oj["target"],
-                Why = (string)oj["why"], Source = (string)oj["source"] ?? "agent", Words = (string)oj["words"], Realm = (string)oj["realm"], Then = oj["then"] as JObject,
+                Why = (string)oj["why"], Source = (string)oj["source"] ?? "agent", Words = (string)oj["words"], ByItself = (string)oj["by_itself"], Realm = (string)oj["realm"], Then = oj["then"] as JObject,
                 Poke = (int?)oj["poke"] ?? -1, Id = id,
                 // ours by name stay so (the order's fingerprint is as it was given); an agent's own keeps the version it was given with
                 Def = (bool?)dj["given_with"] == true ? def : null
@@ -538,6 +544,7 @@ namespace BannerlordAgents.Tools
         public static void Ended(int id, string why)
         {
             if (!ById.TryGetValue(id, out ToolInstance t)) return;
+            t.Left = true;
             ById.Remove(id);
             t.Owner?.Tools.Remove(id);
             StormSink(t.Order.Party, null);
@@ -551,19 +558,25 @@ namespace BannerlordAgents.Tools
         /// A move that ends on the game's side ended (0.14.2): supply and recruit have no rule of their own to finish by (Finish), so the game's
         /// thread says what came of them (Orders.Hourly). reached: it did what it was sent to do, and its next order (then) starts, as at
         /// Finish; otherwise that order, which assumed it worked, does not. Run A: 0 of 92 next orders of these two started, since only Finish started one.
+        /// With no next order to start the game's side still holds the lord, and he goes on guard (Dec 25, orders.over).
         /// </summary>
         public static void MoveEnded(int id, string why, bool reached)
         {
             if (!ById.TryGetValue(id, out ToolInstance t)) return;
             ToolOrder o = t.Order;
             JObject then = o.Then;
-            if (then != null)
+            if (reached && then != null)
             {
-                Diag.Event("tool", reached ? "then" : "then skipped", new { id, tool = t.Def.Name, lord = o.Lord, next = then.ToString(Newtonsoft.Json.Formatting.None) });
-                if (reached) Outcomes.End(id, "done, next order", why, RowOf(t), Diag.Hours);
+                Diag.Event("tool", "then", new { id, tool = t.Def.Name, lord = o.Lord, next = then.ToString(Newtonsoft.Json.Formatting.None) });
+                Outcomes.End(id, "done, next order", why, RowOf(t), Diag.Hours);
+                Ended(id, why);
+                NextSink(o, then);
+                return;
             }
-            Ended(id, why);
-            if (reached && then != null) NextSink(o, then);
+            Diag.Count("tool:ended");
+            Diag.Event("tool", "ended", new { id, tool = t.Def.Name, lord = o.Lord, why, state = t.State, steps = t.Steps, hours = Math.Round(Diag.Hours - t.Started, 1) });
+            Outcomes.End(id, reached ? HowOf(why) : "failed", why, RowOf(t), Diag.Hours);
+            OnGuardNow(t, Ending(t, why) + SkippedNext(t, !reached));
         }
 
         /// <summary>The tool's lord's row in its realm's newest hour (null when gone).</summary>
@@ -769,13 +782,11 @@ namespace BannerlordAgents.Tools
             if (t.Finished) return;
             t.SlowHours = ms > SlowMs ? t.SlowHours + 1 : 0;
             if (t.SlowHours < SlowHoursToStop) return;
-            t.Finished = true;
             Diag.Count("tool:own stopped, too slow");
             Diag.Alarm("tool_slow", t.Order.LordName + "'s " + t.Def.Name + " (" + t.Def.Author + "'s own tool) took over " + ToolDef.Num(SlowMs) + " ms an hour in its own rules for " + SlowHoursToStop
                                     + " hours running (" + ToolDef.Num(Math.Round(ms, 1)) + " ms the last), so it was stopped.");
-            Tell(t, t.Order.LordName + "'s " + t.Def.Name + " took over " + ToolDef.Num(SlowMs) + " ms of the game's helper each hour in its own rules for " + SlowHoursToStop + " hours running ("
-                    + ToolDef.Num(Math.Round(ms, 1)) + " ms the last), so it was stopped and " + t.Order.LordName + " was let go to the game's own AI. Make its rules lighter (fewer rules, fewer look-ups over the whole map each hour), check it again and give the order anew.", w);
-            ReleaseSink(t.Id, "its tool " + t.Def.Name + " was stopped: it took too long each hour");
+            GoOnGuard(t, w, t.Order.LordName + "'s " + t.Def.Name + " took over " + ToolDef.Num(SlowMs) + " ms of the game's helper each hour in its own rules for " + SlowHoursToStop + " hours running ("
+                    + ToolDef.Num(Math.Round(ms, 1)) + " ms the last), so it was stopped. Lighter rules (fewer of them, fewer look-ups over the whole map each hour) would let it run.");
         }
 
         /// <summary>The orders in force of the agent whose realm's view this world is (none for a realm without an agent).</summary>
@@ -795,7 +806,8 @@ namespace BannerlordAgents.Tools
         private static long Step(ToolInstance t, World w)
         {
             PartyRow me = w.Party(t.Order.Party);
-            if (me == null || me.Attached) return 0;   // gone (the game's thread ends the order and tells us), or marching in another's army
+            if (me == null || me.Attached || t.Left) return 0;   // gone (the game's thread ends the order and tells us), marching in another's army, or handed on already
+            if (t.GuardDue != null) { GoOnGuard(t, w, t.GuardDue); return 0; }
             long own = 0, mark, shared;
             // 0.24.6 (Nov 25): held in a raid the game began, the order cannot move him until it ends: said once (run 20261125-0020-C2: Val stuck 37 hours, caught)
             if (me.Raiding == null) t.RaidTold = false;
@@ -1056,7 +1068,10 @@ namespace BannerlordAgents.Tools
                     if (tr.If != null && Expr.Truthy(tr.If.Eval(scope))) { fired = tr; break; }
                 if (fired == null) return;
                 for (int i = 0; i < fired.Set.Count; i++) Remember(t, fired.Set[i].Key, fired.SetAt[i], fired.Set[i].Value, scope);
-                if (fired.Poke != null) Poke(t, Template.Fill(fired.Poke, scope, v => Show(v, w)), w);
+                // what a rule says as it ends the order goes out with where its lord goes from there (Finish), in one message
+                string says = fired.Poke != null ? Template.Fill(fired.Poke, scope, v => Show(v, w)) : null;
+                bool ends = t.Def.States.TryGetValue(fired.Go, out StateDef last) && last.End != null && !string.Equals(fired.Go, t.State, StringComparison.OrdinalIgnoreCase);
+                if (says != null && !ends) Poke(t, says, w);
                 string from = t.State;
                 if (string.Equals(fired.Go, from, StringComparison.OrdinalIgnoreCase))
                 {
@@ -1064,7 +1079,7 @@ namespace BannerlordAgents.Tools
                     Log(t, from, from, fired.IfText);
                     return;
                 }
-                Enter(t, fired.Go, scope, w);
+                Enter(t, fired.Go, scope, w, ends ? says : null);
                 Log(t, from, fired.Go, fired.IfText);
                 if (!visited.Add(fired.Go)) return;
             }
@@ -1088,7 +1103,7 @@ namespace BannerlordAgents.Tools
             }
         }
 
-        private static void Enter(ToolInstance t, string state, Scope scope, World w)
+        private static void Enter(ToolInstance t, string state, Scope scope, World w, string says = null)
         {
             StateDef left = t.Entered && t.State != null && t.Def.States.TryGetValue(t.State, out StateDef l) ? l : null;
             t.State = t.Def.States.ContainsKey(state) ? t.Def.States[state].Name : state;
@@ -1099,7 +1114,7 @@ namespace BannerlordAgents.Tools
             if (st.End != null)
             {
                 if (st.End == "hold") KeepStand(t, left, scope, w);
-                Finish(t, st.End, w);
+                Finish(t, st, scope, w, says);
                 return;
             }
             // a state with no move only decides (0.13): the lord keeps the move he has (a tool's first state holds him); since 0.19 also the move a state entered
@@ -1132,7 +1147,7 @@ namespace BannerlordAgents.Tools
 
         /// <summary>
         /// Back to the place his order sent him to (the reader's find of Dec 24: after a shelter or a food trip he held wherever that left him). A place to be inside that
-        /// is no longer the realm's or an ally's ends the order (my entry orders.place-lost): the agent is told and he is let go.
+        /// is no longer the realm's or an ally's ends the order (my entry orders.place-lost): the agent is told and he goes on guard.
         /// </summary>
         private static void GoBack(ToolInstance t, World w)
         {
@@ -1141,8 +1156,7 @@ namespace BannerlordAgents.Tools
             if ((t.Stand.Verb == "goto" || t.Stand.Verb == "enter") && !(h != null && (h.Faction == w.Realm || w.Ally(h.Faction))))
             {
                 t.HasStand = t.GoingBack = false;
-                Tell(t, w.Name(t.Stand.Place) + " is no longer friendly, so " + t.Order.LordName + " does not go back there: his " + t.Def.Name + " order is over.", w);
-                ReleaseSink(t.Id, w.Name(t.Stand.Place) + " is no longer friendly");
+                GoOnGuard(t, w, w.Name(t.Stand.Place) + " is no longer friendly, so " + t.Order.LordName + " does not go back there: his " + t.Def.Name + " order is over.");
                 return;
             }
             t.GoingBack = true;
@@ -1425,45 +1439,186 @@ namespace BannerlordAgents.Tools
             return new Move { Verb = "shadow", Party = tid, X = (float)(tx + dx / d * at), Y = (float)(ty + dy / d * at), R = (float)keep };
         }
 
-        /// <summary>A state that ends the tool: the next order (then) starts, or the lord is freed, or holds where it is.</summary>
-        private static void Finish(ToolInstance t, string end, World w)
+        // ontology:begin any-order
+        // ---------- how an order ends (orders.over, orders.next-order, orders.goes-on-guard) ----------
+
+        /// <summary>
+        /// A state that ends the order. Carried out (free), its next order (then) starts, and without one its lord goes on guard. Failed or broken off (fail, stop), he goes on guard and the next
+        /// order, which assumed it had worked, does not start. hold leaves him standing where he is, unless a next order starts. He is never handed back to the game. says: what the order itself
+        /// tells the agent as it ends.
+        /// </summary>
+        private static void Finish(ToolInstance t, StateDef last, Scope scope, World w, string says)
         {
+            string end = last.End;
             t.Finished = true;
             if (t.Settings.ContainsKey("storm")) StormSink(t.Order.Party, null);
             if (t.Settings.ContainsKey("engines")) DrillSink(t.Order.Party, null);
             // the tool run's outcome is taken here, where the tool itself ends, not later when the lord's hold ends (0.13)
             Outcomes.End(t.Id, end == "fail" ? "failed" : end == "stop" ? "stopped" : t.Order.Then != null && end != "stop" ? "done, next order" : end == "hold" ? "done, holds" : "done",
                          "the tool reached its end (" + end + ")", w.Party(t.Order.Party), w.Hours);
-            if (end == "stop")
+            bool failed = end == "fail" || end == "stop";
+            if (!failed && t.Order.Then != null)
             {
-                // stopped short of its aim (a siege lifted by its relief bar): the lord holds where it is, and its next order, which
-                // assumed the aim was won, does not start
-                if (t.Order.Then != null) Diag.Event("tool", "then skipped", new { id = t.Id, tool = t.Def.Name, lord = t.Order.Lord, next = t.Order.Then.ToString(Newtonsoft.Json.Formatting.None) });
+                if (says != null) Poke(t, says, w);
+                Diag.Event("tool", "then", new { id = t.Id, tool = t.Def.Name, lord = t.Order.Lord, next = t.Order.Then.ToString(Newtonsoft.Json.Formatting.None) });
+                t.Left = true;
+                ThenSink(t.Id, t.Order.Then);
+                return;
+            }
+            if (end == "hold")
+            {
+                if (says != null) Poke(t, says, w);
                 t.Pending = new Move { Verb = "hold" };
                 t.HasPending = true;
                 return;
             }
-            if (end == "fail")
-            {
-                // a tool that failed (an army that broke up) does not lead to its next order: that order assumed it worked
-                if (t.Order.Then != null) Diag.Event("tool", "then skipped", new { id = t.Id, tool = t.Def.Name, lord = t.Order.Lord, next = t.Order.Then.ToString(Newtonsoft.Json.Formatting.None) });
-                ReleaseSink(t.Id, "the " + t.Def.Name + " could not be done" + (t.Order.Then != null ? ", so its next order did not start" : ""));
-                return;
-            }
-            if (t.Order.Then != null)
-            {
-                Diag.Event("tool", "then", new { id = t.Id, tool = t.Def.Name, lord = t.Order.Lord, next = t.Order.Then.ToString(Newtonsoft.Json.Formatting.None) });
-                ThenSink(t.Id, t.Order.Then);
-                return;
-            }
-            if (end == "free")
-            {
-                ReleaseSink(t.Id, "the " + t.Def.Name + " is done");
-                return;
-            }
-            t.Pending = new Move { Verb = "hold" };
-            t.HasPending = true;
+            string what = says ?? t.Order.LordName + "'s " + t.Def.Name + " order " + (end == "free" ? "is over." : end == "stop" ? "was broken off." : "could not be carried out.");
+            GoOnGuard(t, w, what + SkippedNext(t, failed), at: last.GuardAt?.Eval(scope) as string);
         }
+
+        /// <summary>" Its next order does not start.", noted in the log, when a failed or broken off order carries one; else nothing.</summary>
+        private static string SkippedNext(ToolInstance t, bool failed)
+        {
+            if (!failed || t.Order.Then == null) return "";
+            Diag.Event("tool", "then skipped", new { id = t.Id, tool = t.Def.Name, lord = t.Order.Lord, next = t.Order.Then.ToString(Newtonsoft.Json.Formatting.None) });
+            return " Its next order does not start.";
+        }
+
+        /// <summary>
+        /// He goes on guard (orders.goes-on-guard): a guard order at the holding the order names for it (at), if that will do, else at the nearest holding of ours that will (GuardPlace), started as
+        /// a next order is. When none will, he holds where he is. The agent is told once, why his order ended (says) and where he goes. given: the holding he has just given up.
+        /// </summary>
+        private static void GoOnGuard(ToolInstance t, World w, string says, string given = null, string at = null)
+        {
+            t.Finished = true;
+            t.GuardDue = null;
+            if (t.Settings.ContainsKey("storm")) StormSink(t.Order.Party, null);
+            if (t.Settings.ContainsKey("engines")) DrillSink(t.Order.Party, null);
+            t.HasStand = t.GoingBack = false;
+            t.Shelter = t.ShelterFrom = t.SupplyAt = t.ReliefOf = t.ReliefTarget = null;
+            t.Running = false;
+            string lord = t.Order.LordName ?? t.Order.Lord;
+            SettlementRow h = GuardPlace(w.Party(t.Order.Party), w, given, at);
+            Diag.Event("tool", "on guard", new { id = t.Id, tool = t.Def.Name, lord = t.Order.Lord, at = h?.Id, given });
+            if (h == null)
+            {
+                t.Pending = new Move { Verb = "hold" };
+                t.HasPending = true;
+                Tell(t, says + " " + lord + " holds where he is: no holding of yours is fit for him to guard now (each is under siege, just given up by him, out of his reach, or would not hold against an enemy marching on it).", w);
+                return;
+            }
+            t.Left = t.OnGuard = true;
+            Tell(t, says + " " + lord + " goes on guard at " + w.Name(h.Id) + " [" + h.Id + "] (a defend order with its usual numbers) until you give him another order.", w);
+            Guards[t.Id] = "when his " + t.Def.Name + " order ended";
+            ThenSink(t.Id, GuardOrder(h));
+        }
+
+        private static JObject GuardOrder(SettlementRow h) => new JObject { ["do"] = "defend", ["at"] = h.Id };
+
+        // the orders whose lords have just gone on guard, with what the agent is shown of it, until the game's side has started the guard order (any thread)
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<int, string> Guards = new System.Collections.Concurrent.ConcurrentDictionary<int, string>();
+
+        /// <summary>Is the order that follows this one a guard order its lord went on by himself (null: no), taken once by the game's side as it starts it (Orders.ToolThen)?</summary>
+        internal static string TakeGuard(int id) => Guards.TryRemove(id, out string after) ? after : null;
+
+        /// <summary>
+        /// A lord whose hold is over on the game's side and whose next order it refused (Orders.MoveThen): he goes on guard, as an order that ends does (GoOnGuard); where nothing will do, the agent is
+        /// told that the game leads him now.
+        /// </summary>
+        public static void GuardAfter(ToolOrder o, string says)
+        {
+            Snapshot s = Agents.Serving(o.Realm)?.Latest ?? Brain.LatestFor(o.Realm);
+            World w = s?.Watched != null ? WorldFor(s) : null;
+            SettlementRow h = w == null ? null : GuardPlace(w.Party(o.Party), w, null, null);
+            Brain.ToolNotice(says + (h != null ? " " + o.LordName + " goes on guard at " + w.Name(h.Id) + " [" + h.Id + "] until you give him another order."
+                                               : " No holding of yours is fit for him to guard now, so the game leads him until you order him."), o.Party, Diag.Hours, null, o.Realm);
+            if (h == null) return;
+            JObject guard = GuardOrder(h);
+            guard["by_itself"] = "when his next order was refused";
+            NextSink(o, guard);
+        }
+
+        /// <summary>
+        /// Where a lord goes on guard: the holding asked for, else the one he reaches soonest at his own pace, of our own realm's that are not under siege, not the one he has just given up, and
+        /// would hold with him inside against an enemy marching on it (a village never does). Null when none will do.
+        /// </summary>
+        private static SettlementRow GuardPlace(PartyRow me, World w, string given, string asked)
+        {
+            if (me == null) return null;
+            double hours = 2 * GuardReach, reach = w.PerHour(me) * hours;
+            bool Fit(SettlementRow h) => h != null && h.Faction == w.Realm && h.Id != given && !w.Besieged(h)
+                                         && (MarchedOn(w, h.Id, reach) == null || (World.IsFort(h) && w.Holds(h, me.Id, w.ThreatWithin(h.Id, hours, Library.JoinHours.Default))));
+            if (asked != null && w.Holding(asked) is SettlementRow named && Fit(named)) return named;
+            double Crow(SettlementRow h) => Math.Sqrt((h.X - me.X) * (h.X - me.X) + (h.Y - me.Y) * (h.Y - me.Y));
+            double fastest = Math.Max(0.05, Common.MarchClock.FastestUnits(w.SeenOf(me), Common.MarchClock.BasisAt(w.SeenOf(me), w.Hours)));
+            SettlementRow best = null;
+            double soonest = double.PositiveInfinity;
+            foreach (SettlementRow h in w.S.Settlements.Where(h => h.Faction == w.Realm).OrderBy(Crow))
+            {
+                if (Crow(h) / fastest > soonest + 0.5) break;   // not even straight at his fastest (half an hour for the gate standing nearer than the place)
+                double to = me.InSettlement == h.Id ? 0 : w.HoursFor(me, h.Id);
+                if (to < soonest && Fit(h)) { best = h; soonest = to; }
+            }
+            return best;
+        }
+
+        /// <summary>How many hours of his own march out a guard looks (guard.reach), as the guard order has it when nothing is given: an enemy marches on a place within twice that of it.</summary>
+        internal static double GuardReach => Library.Get("defend")?.Settings["reach_hours"].Default ?? 10;
+
+        /// <summary>What the agent is told of an order that ended on the game's side, with the game's reason, before where its lord goes.</summary>
+        private static string Ending(ToolInstance t, string why) => (t.Order.LordName ?? t.Order.Lord) + "'s " + t.Def.Name + " order is over: " + (why ?? "").TrimEnd('.') + ".";
+
+        /// <summary>He goes on guard now, or at his next hour when the realm's picture isn't at hand (no hour since a load).</summary>
+        private static void OnGuardNow(ToolInstance t, string says)
+        {
+            Snapshot s = t.Owner?.Latest ?? Brain.LatestFor(t.Order.Realm);
+            World w = s?.Watched != null ? WorldFor(s, t) : null;
+            t.Finished = true;
+            if (w?.Party(t.Order.Party) != null) GoOnGuard(t, w, says);
+            else t.GuardDue = says;
+        }
+
+        /// <summary>
+        /// The game refused the order an ended one led to (Orders.ToolThen): the next order its lord carried, and he goes on guard instead; or that guard order itself, and he holds where he is.
+        /// </summary>
+        public static void NextRefused(int id, string why)
+        {
+            if (!ById.TryGetValue(id, out ToolInstance t)) return;
+            bool guard = t.OnGuard;
+            t.Left = t.OnGuard = false;
+            string lord = t.Order.LordName ?? t.Order.Lord;
+            if (!guard) { OnGuardNow(t, lord + "'s next order was refused: " + (why ?? "").TrimEnd('.') + "."); return; }
+            Snapshot s = t.Owner?.Latest ?? Brain.LatestFor(t.Order.Realm);
+            t.Pending = t.Current = new Move { Verb = "hold" };
+            t.HasCurrent = true;
+            MoveSink(id, t.Current);
+            if (s?.Watched != null) Tell(t, lord + " could not go on guard after all (" + (why ?? "").TrimEnd('.') + "), so he holds where he is.", WorldFor(s, t));
+        }
+
+        /// <summary>
+        /// An order of the save just loaded that can't be carried on (CarryOn): its lord, held again under its id, goes on guard at the realm's first hour, and the agent is told why. False when the
+        /// record names no lord or no agent serves his realm (the caller lets him go).
+        /// </summary>
+        public static bool NotCarried(JObject j, string why)
+        {
+            int id = (int?)j?["id"] ?? 0;
+            string realm = (string)j?["order"]?["realm"] ?? (string)j?["realm"], party = (string)j?["order"]?["party"], tool = (string)j?["def"]?["name"] ?? "order";
+            RealmAgent owner = realm == null ? null : Agents.Serving(realm);
+            if (id <= 0 || party == null || owner == null || ById.ContainsKey(id) || !(Library.Get("hold") is ToolDef hold)) return false;
+            string lord = (string)j["order"]["lord"], name = (string)j["order"]["lord_name"] ?? lord;
+            var t = new ToolInstance
+            {
+                Id = id, Owner = owner, Def = hold, State = hold.Start, Entered = true, Finished = true, Started = Diag.Hours, StateSince = Diag.Hours, MoveSince = Diag.Hours,
+                Order = new ToolOrder { Tool = hold.Name, Lord = lord, LordName = name, Party = party, Realm = realm, Source = (string)j["order"]["source"] ?? "agent", Poke = (int?)j["order"]["poke"] ?? -1, Id = id },
+                GuardDue = name + "'s " + tool + " order could not be carried on from the save: " + (why ?? "").TrimEnd('.') + "."
+            };
+            foreach (SettingDef s in hold.Settings.Values) t.Settings[s.Name] = s.Default;
+            ById[id] = t;
+            owner.Tools[id] = t;
+            NoteUsedId(id);
+            return true;
+        }
+        // ontology:end any-order
 
         private static void Issue(ToolInstance t, World w)
         {
@@ -2911,7 +3066,7 @@ namespace BannerlordAgents.Tools
             string army = me != null && me.ArmyLeader == me.Id
                 ? "; leads an army of " + Text.N(World.MenOf(me)) + " men" + (scope.Get("army_coming") is double c && c > 0 ? " (" + c + " lords still coming)" : "")
                 : "";
-            return t.Order.LordName + " [" + t.Order.Lord + "]: " + what + ". Now " + doing + "; since " + Text.When(t.StateSince) + army
+            return t.Order.LordName + " [" + t.Order.Lord + "]: " + what + (t.Order.ByItself != null ? " (not an order of yours: he went on guard by himself " + t.Order.ByItself + ")" : "") + ". Now " + doing + "; since " + Text.When(t.StateSince) + army
                    + (changed.Count > 0 ? "; settings " + string.Join(", ", changed) : "")
                    + (t.Order.Then != null ? "; then " + ThenText(t.Order.Then, w) : "") + ".";
         }

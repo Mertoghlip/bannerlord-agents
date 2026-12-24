@@ -41,6 +41,8 @@ namespace BannerlordAgents.Tools
     internal sealed class StateDef
     {
         public string Name, About, End;
+        /// <summary>For a state that ends the order: the holding of ours where he goes on guard afterwards, when he does (Runner.GoOnGuard; null: the nearest that will do).</summary>
+        public Expr GuardAt;
         public ActionDef Do;
         public readonly List<TransitionDef> When = new List<TransitionDef>();
     }
@@ -362,6 +364,7 @@ namespace BannerlordAgents.Tools
                     var st = new StateDef { Name = p.Name, About = (string)so["about"], End = (string)so["end"] };
                     string doText = (string)so["do"];
                     if (doText != null) st.Do = d.ParseAction(doText, "state " + p.Name);
+                    if (so["guard_at"] != null) st.GuardAt = d.Parse(Text(so["guard_at"]), "state " + p.Name + ", guard_at");
                     if (so["when"] is JArray rules)
                     {
                         int n = 0;
@@ -516,6 +519,11 @@ namespace BannerlordAgents.Tools
                     else if (arg == "none" && st.Do.ArgText != null) Problems.Add(where + ": " + st.Do.Verb + " takes nothing to act on");
                     else if (arg != "none" && st.Do.ArgText == null) Problems.Add(where + ": " + st.Do.Verb + " needs " + (arg == "number" ? "a number of hours" : "a " + arg));
                     Names(st.Do.Arg, where + ", do");
+                }
+                if (st.GuardAt != null)
+                {
+                    if (st.End == null) Problems.Add(where + ": guard_at belongs to a state that ends the order (end)");
+                    Names(st.GuardAt, where + ", guard_at");
                 }
                 foreach (TransitionDef t in st.When)
                 {
