@@ -21,10 +21,11 @@
   version: 1.4.8
 - id: game.relief-joins-storm
   kind: fact
-  says: A relief that arrives while a storm is being fought joins the defenders, and the storm becomes a battle outside the walls, so the garrison loses its walls too.
+  says: A relief that arrives while a storm is being fought joins the defenders, and the storm becomes a battle outside the walls. The garrison loses its walls, and the militia that was fighting stays in the battle.
   known_from: read
-  where: docs/TOOLS.md, Breaking a siege; the relieve order's own words since 0.24.3
+  where: StartBattleAction, MapEvent (the battle's kind changes, its parties stay); docs/TOOLS.md, Breaking a siege
   version: 1.4.8
+  note: "Dec 24, 2026: the militia's part added, asked by the tester."
 - id: game.striker-named
   kind: fact
   says: When a man is taken off the field, the game names the one who struck him, or nobody.
