@@ -272,6 +272,7 @@ namespace SmokeTest
             ChancesTests(root);
             RecorderStrikersTests(root);
             RelieveOrderTests(root);
+            ReliefTogetherUnitTests(root);
             ZoneTests(root);
             LeftAtLoadTests(root);
 
