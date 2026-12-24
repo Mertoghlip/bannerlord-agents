@@ -175,6 +175,19 @@ namespace BannerlordAgents.WarRoom
             sb.AppendLine();
         }
 
+        /// <summary>
+        /// My purse as it stood when I wrote (Dec 24), which gifts of my gold are paid from, and those agreed to that still wait for the clock. The report's YOUR PURSE has every clan's
+        /// gold, but comes whole only once a day, and its hour can be older than my words. Nothing from a game that does not say.
+        /// </summary>
+        private static void Purse(StringBuilder sb, JsonObject chat)
+        {
+            if (chat["ruler_gold"] == null) return;
+            sb.AppendLine("YOUR RULER'S PURSE");
+            sb.AppendLine(((int)Num(chat["ruler_gold"])).ToString("N0", CultureInfo.InvariantCulture) + " gold when this message was sent (YOUR PURSE in report.txt has every clan's)."
+                          + (Str(chat["gold_waiting"]) is string waiting ? " Not counted in it, gifts from it that wait for the clock and are paid by themselves when it runs: " + waiting + "." : ""));
+            sb.AppendLine();
+        }
+
         /// <summary>The message: the conversation so far, what became of its orders, the waiting proposal, the realm now, the player's words.</summary>
         internal static string Message(JsonObject chat, List<JsonObject> history, string report, List<string> receipts, string chronicle = null, Talk talk = null)
         {
@@ -269,6 +282,7 @@ namespace BannerlordAgents.WarRoom
             var unseen = chat["unseen"] as JsonObject;
             if (unseen != null) sb.AppendLine(Str(unseen["text"])).AppendLine();
             WaitingForClock(sb, chat);
+            Purse(sb, chat);
             // what the ruler did with a proposal by the window's buttons (0.10.1), since your last answer
             if (chat["notes"] is JsonArray notes && notes.Count > 0)
             {

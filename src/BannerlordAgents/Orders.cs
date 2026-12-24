@@ -300,7 +300,8 @@ namespace BannerlordAgents
             }
             if (string.IsNullOrWhiteSpace(a.Lord)) return "the order names no lord";
             // gold from one lord's purse to another's (0.18.3): the giver need not lead a party (a clan's leader in a holding still has his purse)
-            if (string.Equals((a.Do ?? "").Trim(), "gift", StringComparison.OrdinalIgnoreCase)) return GiftOrder(a, realm, source, forceLive, ref status);
+            // the human player's own gold only for an order his lieutenant's answer to his words handed in (Dec 24, LieutenantGold); the gift order itself takes none of it for anybody
+            if (string.Equals((a.Do ?? "").Trim(), "gift", StringComparison.OrdinalIgnoreCase)) return LieutenantGold.Holds(a) ? LieutenantGold.Give(a, realm, ref status) : GiftOrder(a, realm, source, forceLive, ref status);
             Hero lord = FindLord(realm, a.Lord, out string error);
             if (lord == null) return error;
             // the two guards the vassal door always had (Oct 22): never the player, never a lord on a Party AI Controls order; the
@@ -1297,7 +1298,7 @@ namespace BannerlordAgents
         }
 
         /// <summary>A lord of the realm by name or id for the gift order: one leading a party, else any living lord of its clans (a clan's leader in a holding, a prisoner).</summary>
-        private static Hero FindHero(Kingdom realm, string words, out string error)
+        internal static Hero FindHero(Kingdom realm, string words, out string error)
         {
             Hero h = FindLord(realm, words, out error);
             if (h != null) return h;
