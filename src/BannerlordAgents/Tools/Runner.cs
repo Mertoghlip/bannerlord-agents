@@ -128,6 +128,8 @@ namespace BannerlordAgents.Tools
         public int FoodStartItems = -1, FoodStartDays = -1;
         /// <summary>0.25.0 (item 1): since when he has had no food, his men then, and whether his starving was told.</summary>
         public double HungrySince = double.NaN;
+        /// <summary>The days of food he had when the agent was told that it runs low in his siege camp (-1: not told, or he has had more since).</summary>
+        public int CampFoodTold = -1;
         public int HungryMen;
         public bool HungryTold;
         /// <summary>When the move now in force was given (0.13: a wait's hours count from it, and so does "arrived").</summary>
@@ -149,6 +151,9 @@ namespace BannerlordAgents.Tools
         public bool HasStand, GoingBack;
         /// <summary>The order has ended and handed its lord on: to his next order, to a guard order (OnGuard), or to the game (ReleaseSink). Nothing of it runs any more.</summary>
         public bool Left, OnGuard;
+        /// <summary>The besieged place he sheltered in and came out of at its camp (Runner.AtTheCamp; null: none), and whether the siege his order leads was given up for the fight he rides to.</summary>
+        public string Sally;
+        public bool SiegeLeft;
         /// <summary>He goes on guard at his next hour (GoOnGuard), with this said first: an order that ended where the realm's picture was not at hand.</summary>
         public string GuardDue;
         public readonly List<string> Held = new List<string>();
@@ -374,7 +379,8 @@ namespace BannerlordAgents.Tools
         /// </summary>
         public static JObject Export(int id)
         {
-            if (!ById.TryGetValue(id, out ToolInstance t) || t.Finished || t.Def?.Json == null || t.State == null) return null;
+            // an order that has ended and left its lord standing is kept too: he holds it, and what holds under any order holds for him after the load as before
+            if (!ById.TryGetValue(id, out ToolInstance t) || t.Left || t.Def?.Json == null || t.State == null) return null;
             ToolOrder o = t.Order;
             var settings = new JObject();
             foreach (var kv in o.Settings) settings[kv.Key] = kv.Value;
@@ -394,14 +400,15 @@ namespace BannerlordAgents.Tools
                     ["words"] = o.Words, ["by_itself"] = o.ByItself, ["realm"] = o.Realm, ["lords"] = new JArray(o.Lords), ["places"] = new JArray(o.Places), ["settings"] = settings, ["then"] = o.Then, ["poke"] = o.Poke
                 },
                 ["settings"] = live, ["memory"] = ToJson(new Dictionary<string, object>(t.Memory, StringComparer.OrdinalIgnoreCase)),
+                ["finished"] = t.Finished, ["stand"] = t.HasStand ? MoveJson(t.Stand) : null, ["going_back"] = t.GoingBack, ["guard_due"] = t.GuardDue,
                 ["state"] = t.State, ["state_since"] = Num(t.StateSince), ["started"] = Num(t.Started), ["move_since"] = Num(t.MoveSince),
                 ["current"] = t.HasCurrent ? MoveJson(t.Current) : null, ["pending"] = t.HasPending ? MoveJson(t.Pending) : null,
                 ["shelter"] = t.Shelter, ["shelter_from"] = t.ShelterFrom, ["supply_at"] = t.SupplyAt, ["running"] = t.Running, ["aside_since"] = Num(t.AsideSince),
-                ["relief_of"] = t.ReliefOf, ["relief_target"] = t.ReliefTarget,
+                ["relief_of"] = t.ReliefOf, ["relief_target"] = t.ReliefTarget, ["siege_left"] = t.SiegeLeft, ["sally"] = t.Sally,
                 ["steps"] = t.Steps, ["last_step"] = t.LastStep, ["still_x"] = t.StillX, ["still_y"] = t.StillY, ["still_since"] = Num(t.StillSince), ["stall_told"] = Num(t.StallTold),
                 ["call_back_day"] = t.CallBackDay, ["day_call_backs"] = t.DayCallBacks, ["slow_hours"] = t.SlowHours, ["held"] = new JArray(t.Held),
                 ["idle_at"] = t.IdleAt, ["idle_since"] = Num(t.IdleSince),
-                ["food_start_items"] = t.FoodStartItems, ["food_start_days"] = t.FoodStartDays
+                ["food_start_items"] = t.FoodStartItems, ["food_start_days"] = t.FoodStartDays, ["camp_food_told"] = t.CampFoodTold
             };
         }
 
@@ -454,17 +461,21 @@ namespace BannerlordAgents.Tools
                 Id = id, Order = o, Def = def, Owner = owner, State = def.States[state].Name, Entered = true,
                 StateSince = Dbl(j["state_since"]), Started = Dbl(j["started"]), MoveSince = Dbl(j["move_since"]),
                 Shelter = (string)j["shelter"], ShelterFrom = (string)j["shelter_from"], SupplyAt = (string)j["supply_at"], Running = (bool?)j["running"] ?? false,
-                ReliefOf = (string)j["relief_of"], ReliefTarget = (string)j["relief_target"],
+                ReliefOf = (string)j["relief_of"], ReliefTarget = (string)j["relief_target"], SiegeLeft = (bool?)j["siege_left"] ?? false, Sally = (string)j["sally"],
                 AsideSince = Dbl(j["aside_since"]), Steps = (int?)j["steps"] ?? 0, LastStep = (string)j["last_step"],
                 StillX = (float?)j["still_x"] ?? 0, StillY = (float?)j["still_y"] ?? 0, StillSince = Dbl(j["still_since"]), StallTold = Dbl(j["stall_told"]),
                 CallBackDay = (long?)j["call_back_day"] ?? long.MinValue, DayCallBacks = (int?)j["day_call_backs"] ?? 0, SlowHours = (int?)j["slow_hours"] ?? 0,
                 IdleAt = (string)j["idle_at"], IdleSince = Dbl(j["idle_since"]),
-                FoodStartItems = (int?)j["food_start_items"] ?? -1, FoodStartDays = (int?)j["food_start_days"] ?? -1
+                FoodStartItems = (int?)j["food_start_items"] ?? -1, FoodStartDays = (int?)j["food_start_days"] ?? -1, CampFoodTold = (int?)j["camp_food_told"] ?? -1
             };
             foreach (SettingDef s in def.Settings.Values)
                 t.Settings[s.Name] = j["settings"]?[s.Name] is JValue v && v.Type != JTokenType.Null ? (double)v : o.Settings.TryGetValue(s.Name, out double g) ? g : s.Default;
             if (FromJson(j["memory"]) is Dictionary<string, object> mem) foreach (var kv in mem) t.Memory[kv.Key] = kv.Value;
             t.FillInit = LastResumeUpgraded;
+            t.Finished = (bool?)j["finished"] ?? false;
+            t.GoingBack = (bool?)j["going_back"] ?? false;
+            t.GuardDue = (string)j["guard_due"];
+            if (MoveOf(j["stand"]) is Move stand) { t.Stand = stand; t.HasStand = true; }
             foreach (JToken x in j["held"] as JArray ?? new JArray()) t.Held.Add((string)x);
             foreach (ToolInstance old in ById.Values.Where(x => x.Order.Party == o.Party && x.Id != id).ToList())
             {
@@ -864,7 +875,7 @@ namespace BannerlordAgents.Tools
                 }
                 own += Stopwatch.GetTimestamp() - mark - (Scope.Shared - shared);
                 // an attack on the human player closes in and strikes together (0.17.3)
-                if (!t.Finished && t.Shelter == null && t.SupplyAt == null && t.ReliefOf == null) CloseIn(t, me, w, scope);
+                if (!t.Finished && t.Shelter == null && t.SupplyAt == null && t.ReliefOf == null && t.Sally == null) CloseIn(t, me, w, scope);
             }
             // 0.25.0 (item 2): standing still is counted across the whole order, its shelters and food trips too, and a stand's detour taken up or ended
             if ((!t.Finished || t.GoingBack) && t.ReliefOf == null)
@@ -884,7 +895,7 @@ namespace BannerlordAgents.Tools
         /// </summary>
         private static DrillRule DrillRuleOf(ToolInstance t)
         {
-            if (t.Finished || t.Shelter != null || t.State == null || !t.Def.States.TryGetValue(t.State, out StateDef st) || st.Do?.Verb != "besiege") return null;
+            if (t.Finished || t.Shelter != null || t.ReliefOf != null || t.State == null || !t.Def.States.TryGetValue(t.State, out StateDef st) || st.Do?.Verb != "besiege") return null;
             double Num(string k, double dflt) => t.Settings.TryGetValue(k, out double v) ? v : dflt;
             return new DrillRule
             {
@@ -928,7 +939,7 @@ namespace BannerlordAgents.Tools
 
         private static StormRule StormRuleOf(ToolInstance t, World w = null)
         {
-            if (t.Finished || t.Shelter != null || t.State == null || !t.Def.States.TryGetValue(t.State, out StateDef st) || st.Do?.Verb != "besiege") return null;
+            if (t.Finished || t.Shelter != null || t.ReliefOf != null || t.State == null || !t.Def.States.TryGetValue(t.State, out StateDef st) || st.Do?.Verb != "besiege") return null;
             double Num(string k) => t.Settings.TryGetValue(k, out double v) ? v : 0;
             bool now = t.Memory.TryGetValue("storm_now", out object sn) && Expr.Truthy(sn) && Expr.Number(sn) > 0;
             var rule = new StormRule { Mode = (int)Math.Round(Num("storm")), Engines = (int)Math.Round(Num("storm_engines")), Ratio = (float)Num("storm_ratio"), Now = now };
@@ -1491,7 +1502,10 @@ namespace BannerlordAgents.Tools
         private static void GoOnGuard(ToolInstance t, World w, string says, string given = null, string at = null)
         {
             t.Finished = true;
+            if (t.Tried) return;   // only asked what his hour would bring (Scope.Hour): he would leave his order
             t.GuardDue = null;
+            t.Sally = null;
+            t.SiegeLeft = false;
             if (t.Settings.ContainsKey("storm")) StormSink(t.Order.Party, null);
             if (t.Settings.ContainsKey("engines")) DrillSink(t.Order.Party, null);
             t.HasStand = t.GoingBack = false;
@@ -1851,45 +1865,173 @@ namespace BannerlordAgents.Tools
 
         // ---------- the three rules every order carries ----------
 
-        /// <summary>One fight a realm's held lords could ride to relieve, worked out once for the realm's hour (0.13.15).</summary>
-        private sealed class ReliefPlan
+        // ontology:begin any-order
+        // ---------- who rides to help (orders.helps, helps-enough, all-help, army-helps, attack-together, help-from-camp, helps-at-camps, one-fight, at-worst) ----------
+
+        /// <summary>One of our lords who could be at a fight in time: his order, his party (an army by its leader), the hours until he is there, and the strength of the enemies he hides from in a
+        /// shelter, beyond those the fight counts anyway (orders.at-worst).</summary>
+        private sealed class Helper
+        {
+            public ToolInstance Order;
+            public PartyRow Row;
+            public double Hours, Hidden;
+            public double Strength => World.StrengthOf(Row);
+            /// <summary>With nothing pressing (orders.free-hands); one in a siege camp of ours is busy, whatever his order.</summary>
+            public bool Free => Row.Besieging == null && FreeToRide(Order);
+        }
+
+        /// <summary>
+        /// A fight our lords could ride to help in: where it is, our side in it without anyone sent, the enemies who could be in it (Foes: who they are), and the hours within which one sent now
+        /// must be there. Sent: whom the rule sends (Send); Wins: whether our side with all who could be sent is the stronger; Emptied: the besieged places whose siege of ours is given up for it.
+        /// </summary>
+        private class Fray
+        {
+            public float X, Y;
+            public double Ours, Theirs, By;
+            public readonly HashSet<string> Foes = new HashSet<string>(StringComparer.Ordinal);
+            public readonly List<Helper> Sent = new List<Helper>();
+            public readonly List<string> Emptied = new List<string>();
+            public bool Wins;
+            public double With => Ours + Sent.Sum(h => h.Strength);
+        }
+
+        /// <summary>A battle fought now that our lords could ride to (0.13.15), worked out once for the realm's hour.</summary>
+        private sealed class ReliefPlan : Fray
         {
             public BattleRow Battle;
+            public bool Attackers;
             /// <summary>The strongest lord of ours or an ally's in it (named in the call-back), and the enemy party the riders strike: its side's leader, else its strongest.</summary>
             public PartyRow Friend;
             public string Enemy;
             /// <summary>Hours left by the battle clock (at most Library.MaxReliefHours).</summary>
             public double EndsIn;
-            /// <summary>Our side: the parties in it and every rider; theirs: the parties in it and every enemy lord and army in view who could join it within EndsIn.</summary>
-            public double Ours, Theirs;
-            public int Joiners;
-            /// <summary>Each held lord sent to it: his tool's id, and his hours to it.</summary>
+            /// <summary>Our side fighting in it now, and the enemies who could join it within those hours (counted in Theirs).</summary>
+            public double There;
+            public List<PartyRow> Joiners;
+            /// <summary>The lords already riding to it who can still get there; of them, those who ride on (Kept) and those their own bar turns back now (Back: tool ids).</summary>
+            public readonly List<Helper> Riding = new List<Helper>(), Kept = new List<Helper>();
+            public readonly HashSet<int> Back = new HashSet<int>();
+            /// <summary>Everyone sent to it, those already riding too: his tool's id, and his hours to it. Of them, those with nothing pressing and the busy ones.</summary>
             public readonly Dictionary<int, double> Riders = new Dictionary<int, double>();
-            /// <summary>Of the riders, those free to ride (FreeToRide) and those sent from other orders to tip the balance (0.13.17).</summary>
             public int Free, Busy;
             /// <summary>Would the lords in it on our side not win alone: under Library.ReliefWinBar times the enemy with its joiners (0.13.17)?</summary>
-            public bool Needed;
-            /// <summary>Dec 7 (KNOWN-FAULTS 38): run ahead with the riders and the enemy's joiners each coming in as he arrives, the fight is lost, so no new rider was sent.</summary>
-            public bool Unwinnable;
-            /// <summary>Dec 7 (KNOWN-FAULTS 13): the hours left run ahead that way, with the riders (NaN: not run, or no rider; then EndsIn), at most Library.MaxReliefHours.</summary>
+            public bool Needed => There < Library.ReliefWinBar * Theirs;
+            /// <summary>Dec 7 (KNOWN-FAULTS 13): the hours left run ahead with the riders coming in (NaN: not run, or no rider; then EndsIn), at most Library.MaxReliefHours.</summary>
             public double EndsWith = double.NaN;
             /// <summary>What the riders are told the fight should last: with them when it was run so, else by the clock alone.</summary>
             public double Lasts => double.IsNaN(EndsWith) ? EndsIn : EndsWith;
-            public bool Outweighs => Ours > Theirs;
+        }
+
+        /// <summary>One of our lords and the fights he could be at in time, the one he would reach first at the front, and the one of them he is asked at now (orders.one-fight).</summary>
+        private sealed class Offer
+        {
+            public List<KeyValuePair<Fray, Helper>> Frays;
+            public int Turn;
+            public Fray At => Turn < Frays.Count ? Frays[Turn].Key : null;
+            public Helper As => Frays[Turn].Value;
+        }
+
+        /// <summary>
+        /// Each lord counts in one fight only (orders.one-fight): the one he would reach first of those he would really be sent to. He is asked there first; where he isn't needed he is free for
+        /// the next, and a fight that can't be won with everyone who has come to it lets them go last, the least hopeful first, since others may still come free for it.
+        /// </summary>
+        private static void Share(List<Fray> frays, List<Offer> offers, Action<Fray, List<Helper>> weigh)
+        {
+            while (true)
+            {
+                bool moved = false;
+                foreach (Fray f in frays)
+                {
+                    List<Offer> here = offers.Where(o => o.At == f).ToList();
+                    weigh(f, here.Select(o => o.As).ToList());
+                    if (!f.Wins) continue;
+                    foreach (Offer o in here.Where(o => !f.Sent.Contains(o.As))) { o.Turn++; moved = true; }
+                }
+                if (moved) continue;
+                Fray lost = frays.Where(f => !f.Wins && offers.Any(o => o.At == f)).OrderBy(f => (f.Ours + offers.Where(o => o.At == f).Sum(o => o.As.Strength)) / Math.Max(1, f.Theirs)).FirstOrDefault();
+                if (lost == null) return;
+                foreach (Offer o in offers.Where(o => o.At == lost).ToList()) o.Turn++;
+            }
+        }
+
+        /// <summary>
+        /// Whom the rule sends to a fight, of those who could be there in time. One bar for everybody: our side with all of them must be stronger than every enemy who could be in it, and for one who
+        /// comes out of a shelter, than the enemies he hides from as well; when only that is missing he alone stays, and the others are weighed again without him. Then lords with nothing pressing
+        /// go, the nearest first, until our side is Library.ReliefEnough times the enemy, and busy ones only while it is under Library.ReliefWinBar. Nobody sets out whom his own order would turn
+        /// back at once (help_back_at).
+        /// </summary>
+        private static void Send(World w, Fray f, List<Helper> could)
+        {
+            List<Helper> asked = could.OrderBy(h => h.Hours).ThenBy(h => h.Row.Id, StringComparer.Ordinal).ToList();
+            while (true)
+            {
+                f.Sent.Clear();
+                f.Emptied.Clear();
+                double all = f.Ours + asked.Sum(h => h.Strength);
+                f.Wins = all > f.Theirs;
+                if (!f.Wins) return;
+                Helper stays = asked.Where(h => h.Hidden > 0 && all <= f.Theirs + h.Hidden).OrderByDescending(h => h.Hidden).FirstOrDefault();
+                if (stays == null)
+                {
+                    Choose(w, f, asked);
+                    double odds = f.Theirs / Math.Max(1, f.With);
+                    stays = f.Sent.FirstOrDefault(h => TurnsBack(h.Order, odds));
+                    if (stays == null) return;
+                }
+                asked.Remove(stays);
+            }
+        }
+
+        /// <summary>
+        /// Of lords whose side would win, who goes. Those in a siege camp of ours come after all others (orders.help-from-camp): as many as it takes to reach Library.ReliefWinBar times the enemy, or
+        /// to be the stronger where that can't be reached, but not the camp's leader with his army; when that takes half of the camp's strength or more, or him, the whole camp goes.
+        /// </summary>
+        private static void Choose(World w, Fray f, List<Helper> asked)
+        {
+            double now = f.Ours, enough = Library.ReliefEnough * f.Theirs, bar = Library.ReliefWinBar * f.Theirs;
+            void Go(Helper h) { f.Sent.Add(h); now += h.Strength; }
+            foreach (Helper h in asked.Where(h => h.Free)) { if (now >= enough) break; Go(h); }
+            foreach (Helper h in asked.Where(h => !h.Free && h.Row.Besieging == null)) { if (now >= bar) break; Go(h); }
+            var camps = asked.Where(h => h.Row.Besieging != null).GroupBy(h => h.Row.Besieging).OrderBy(g => g.Min(h => h.Hours)).ToList();
+            double most = now + camps.Sum(g => g.Sum(h => h.Strength));
+            bool Done(double side) => most >= bar ? side >= bar : side > f.Theirs;
+            foreach (var camp in camps)
+            {
+                if (Done(now)) return;
+                string leader = CampLeader(w, camp.Key);
+                var some = new List<Helper>();
+                double take = 0;
+                foreach (Helper h in camp.Where(h => h.Row.Id != leader)) { if (Done(now + take)) break; some.Add(h); take += h.Strength; }
+                if (Done(now + take) && take < CampHalf * w.CampStrength(camp.Key)) { foreach (Helper h in some) Go(h); continue; }
+                foreach (Helper h in camp) Go(h);
+                f.Emptied.Add(camp.Key);
+            }
+        }
+
+        /// <summary>The share of a siege camp's strength at which its lords' riding to help gives the siege up (orders.help-from-camp).</summary>
+        public const double CampHalf = 0.5;
+
+        private static string CampLeader(World w, string place)
+        {
+            PartyRow p = w.Party(w.Holding(place)?.Besieger);
+            return (w.Lead(p) ?? p)?.Id;
+        }
+
+        /// <summary>Would his order turn a lord who rides to help back at these odds (orders.help-back: its help_back_at, 0 never)?</summary>
+        private static bool TurnsBack(ToolInstance t, double odds)
+        {
+            double bar = t.Settings.TryGetValue("help_back_at", out double b) ? b : Library.HelpBack.Default;
+            return bar > 0 && odds > bar + 1e-9;
         }
 
         [ThreadStatic] private static World _reliefFor;
         [ThreadStatic] private static List<ReliefPlan> _reliefPlans;
 
         /// <summary>
-        /// The fights the realm's held lords could ride to this hour (0.13.15, Oct 30: lords under any order and not in an army should
-        /// always ride with all haste to relieve lords in a fight if their combined strength beats the enemies' in the area's combined strength
-        /// for the expected duration of the fight; armies should still try to relieve lords if they are close enough to reach them before the
-        /// fight is done and combined strength is stronger, but should never break up because of this). A fight in the field (or at a
-        /// siege camp, or a raid) with a lord of ours or an ally's on one side and an enemy realm's on the other; its hours left by the battle
-        /// clock (Forecast: as measured once it has run two rounds, else by the rules at middling morale); the riders, every held lord out of
-        /// an army or leading one (CanRide) who can get there before it ends at his own pace; our side there, the parties in it and every
-        /// rider, against theirs, the parties in it and every enemy lord and army in view who could join it within those hours. Once a world.
+        /// The battles our lords could ride to this hour, and who goes to which (0.13.15; since Dec 25 by the entries orders.*). A fight in the field, at a siege camp or over a raid, with a lord of ours
+        /// or an ally's on one side and an enemy realm's or bandits on the other; its hours left by the battle clock (Forecast), run with the enemies who could join it coming in; our side, the
+        /// parties in it and everyone who rides to it, against theirs, the parties in it and every enemy lord and army in view who could join it within those hours (for bandits, only their own
+        /// kind's bands). One who already rides goes on while he can get there and his order doesn't turn him back; a new one needs time to spare. Once a world.
         /// </summary>
         private static List<ReliefPlan> ReliefPlans(World w)
         {
@@ -1897,7 +2039,7 @@ namespace BannerlordAgents.Tools
             _reliefFor = w;
             _reliefPlans = new List<ReliefPlan>();
             if (w.S.Battles == null || w.S.Battles.Count == 0) return _reliefPlans;
-            List<ToolInstance> held = InForceOf(w).Where(x => !x.Finished).ToList();
+            List<ToolInstance> held = InForceOf(w).Where(x => !x.Left).ToList();
             if (held.Count == 0) return _reliefPlans;
             bool Friendly(BattleSideRow side) => side.Faction != null && (side.Faction == w.Realm || w.Ally(side.Faction));
             List<PartyRow> Rows(BattleSideRow side) => side.Parties.Select(id => w.S.PartyById.TryGetValue(id, out PartyRow r) ? r : null).Where(r => r != null).ToList();
@@ -1920,99 +2062,374 @@ namespace BannerlordAgents.Tools
                 if (alone < 0.5) continue;
                 var inIt = new HashSet<string>(b.Attackers.Parties.Concat(b.Defenders.Parties));
                 List<PartyRow> joiners = w.Joiners(b.X, b.Y, alone).Concat(w.BandsOf(theirs.Faction, b.X, b.Y, alone)).Where(e => !inIt.Contains(e.Id)).ToList();
+                // no lord joins a band's fight (orders.bandit-fight)
+                if (theirRows.Count > 0 && theirRows.All(r => r.Kind == "bandit")) joiners.RemoveAll(e => e.Kind != "bandit");
                 double endsIn = joiners.Count == 0 ? alone
                     : Math.Min(alone, EndsIn(b, w, att, joiners.Select(e => Tuple.Create(!att, World.MenOf(e), w.Hours + w.HoursTo(e, b.X, b.Y))).ToList()));
                 if (endsIn < 0.5) continue;
                 // each party in a fight is counted by itself (an army's lords fight in it party by party); outside it, a lord with his army
-                var p = new ReliefPlan { Battle = b, Friend = friend, Enemy = enemy, EndsIn = endsIn, Joiners = joiners.Count,
-                                         Ours = ourRows.Sum(r => r.Strength), Theirs = theirRows.Sum(r => r.Strength) + joiners.Sum(World.StrengthOf) };
-                // a reserve whose lord fights here rides in by his own rule whatever the odds (0.19): his strength is ours there when he can get there in time
-                foreach (ToolInstance x in held)
-                {
-                    if (!IsReserve(x) || x.Order.Target == null) continue;
-                    PartyRow backed = w.Party(x.Order.Target), rr = w.Party(x.Order.Party);
-                    if (backed == null || !(inIt.Contains(backed.Id) || inIt.Contains(w.Lead(backed)?.Id ?? ""))) continue;
-                    if (rr == null || inIt.Contains(rr.Id) || !CanRide(x, rr, w, true) || w.HoursTo(rr, b.X, b.Y) > endsIn - Library.ReliefSpare(endsIn)) continue;
-                    p.Ours += World.StrengthOf(rr);
-                }
-                // who can get there in time with time to spare
-                var can = new List<Tuple<ToolInstance, PartyRow, double>>();
-                foreach (ToolInstance x in held)
-                {
-                    PartyRow r = w.Party(x.Order.Party);
-                    if (r == null || inIt.Contains(r.Id) || !CanRide(x, r, w)) continue;
-                    double hours = w.HoursTo(r, b.X, b.Y);
-                    // 0.25.0 (item 24): a rider already sent keeps going while he can still get there before it ends; a new one needs time to spare
-                    if (hours > endsIn - (x.ReliefOf == b.Key ? 0 : Library.ReliefSpare(endsIn))) continue;
-                    // Dec 7 (KNOWN-FAULTS 38): a sheltering lord is not sent while the danger he sheltered from is still over his caution bar
-                    if (x.Shelter != null && x.ReliefOf != b.Key && StillSheltered(x, r, w, b)) continue;
-                    can.Add(Tuple.Create(x, r, hours));
-                }
-                // who is sent (0.13.17, Nov 1; 0.25.0, item 24): none while our side there, with every one of them, would not outweigh the enemy. Riders already sent
-                // keep going (they were weighed once; run 20261125-2341-C2: half of all rides were called back before the fight ended). Then lords free to ride, nearest
-                // first, only until our side there is Library.ReliefEnough times the enemy (it was every one of them: 782 free rides to fights won anyway, 25 lords against
-                // 422 corsairs), and none to a fight against bandits alone; and, only while the lords in it would not win alone, lords from other orders, nearest first,
-                // until our side is Library.ReliefWinBar times the enemy (the logic must assign enough lords to tip the balance)
-                double bar = Library.ReliefWinBar * p.Theirs, enough = Library.ReliefEnough * p.Theirs;
-                bool bandits = theirRows.Count > 0 && theirRows.All(r => r.Kind == "bandit");
-                p.Needed = p.Ours < bar;
-                foreach (Tuple<ToolInstance, PartyRow, double> c in can.Where(c => c.Item1.ReliefOf == b.Key))
-                {
-                    p.Riders[c.Item1.Id] = c.Item3;
-                    p.Ours += World.StrengthOf(c.Item2);
-                    if (FreeToRide(c.Item1)) p.Free++; else p.Busy++;
-                }
-                var sent = new List<Tuple<ToolInstance, PartyRow, double>>();
-                if (p.Ours + can.Where(c => c.Item1.ReliefOf != b.Key).Sum(c => World.StrengthOf(c.Item2)) > p.Theirs)
-                {
-                    if (!bandits)
-                        foreach (Tuple<ToolInstance, PartyRow, double> c in can.Where(c => c.Item1.ReliefOf != b.Key && FreeToRide(c.Item1)).OrderBy(c => c.Item3))
-                        {
-                            if (p.Ours >= enough) break;
-                            p.Riders[c.Item1.Id] = c.Item3;
-                            p.Ours += World.StrengthOf(c.Item2);
-                            p.Free++;
-                            sent.Add(c);
-                        }
-                    // to tip a fight the lords in it would not win alone, any lord who can ride may go, nearest first, a free one too (bandits or not)
-                    foreach (Tuple<ToolInstance, PartyRow, double> c in can.Where(c => c.Item1.ReliefOf != b.Key && !p.Riders.ContainsKey(c.Item1.Id)).OrderBy(c => c.Item3))
-                    {
-                        if (!p.Needed || p.Ours >= bar) break;
-                        p.Riders[c.Item1.Id] = c.Item3;
-                        p.Ours += World.StrengthOf(c.Item2);
-                        if (FreeToRide(c.Item1)) p.Free++; else p.Busy++;
-                        sent.Add(c);
-                    }
-                }
-                // Dec 7 (KNOWN-FAULTS 38; doctrine run day 43: Legolas rode out of Lasgalor, 2 hours from the fight, on a side of 27,102 that 37 riders made over 0 to 10
-                // hours, and Lorgath's host, there before most of them, took him): the sum counts every rider who arrives before the end, whenever he arrives; so the fight
-                // is also run ahead with each rider and each enemy joiner coming in at the hour he could arrive, and no new rider goes to one his side would lose that way
-                if (p.Riders.Count > 0)
-                {
-                    Forecast.BattleClock run = RidersRun(b, w, att, joiners, can.Where(c => p.Riders.ContainsKey(c.Item1.Id)).ToList());
-                    void Drop(Tuple<ToolInstance, PartyRow, double> c)
-                    {
-                        p.Riders.Remove(c.Item1.Id);
-                        p.Ours -= World.StrengthOf(c.Item2);
-                        if (FreeToRide(c.Item1)) p.Free--; else p.Busy--;
-                    }
-                    if (run.Winner != null && (run.Winner == "attackers") != att)
-                    {
-                        foreach (Tuple<ToolInstance, PartyRow, double> c in sent) Drop(c);
-                        p.Unwinnable = true;
-                    }
-                    else
-                    {
-                        // Dec 7 (KNOWN-FAULTS 13; a third of all relief rides reached a fight already over, most of them won by the lords there and the riders before them):
-                        // the fight is told as it should go with the riders coming in, and a new rider who would come only after it is over that way is not sent
-                        p.EndsWith = double.IsNaN(run.EndsAt) ? Library.MaxReliefHours : Math.Max(0, Math.Min(Library.MaxReliefHours, run.EndsAt - w.Hours));
-                        foreach (Tuple<ToolInstance, PartyRow, double> c in sent) if (c.Item3 > p.EndsWith + 1e-6) Drop(c);
-                    }
-                }
+                var p = new ReliefPlan { Battle = b, Attackers = att, Friend = friend, Enemy = enemy, EndsIn = endsIn, Joiners = joiners, X = b.X, Y = b.Y, By = endsIn - Library.ReliefSpare(endsIn),
+                                         There = ourRows.Sum(r => r.Strength), Theirs = theirRows.Sum(r => r.Strength) + joiners.Sum(World.StrengthOf) };
+                p.Foes.UnionWith(inIt);
+                p.Foes.UnionWith(joiners.Select(e => e.Id));
                 _reliefPlans.Add(p);
             }
+            if (_reliefPlans.Count == 0) return _reliefPlans;
+            var offers = new List<Offer>();
+            foreach (ToolInstance x in held)
+            {
+                PartyRow r = w.Party(x.Order.Party);
+                if (!CanHelp(x, r, w)) continue;
+                var near = new List<KeyValuePair<Fray, Helper>>();
+                foreach (ReliefPlan p in _reliefPlans)
+                {
+                    if (p.Foes.Contains(r.Id) || !w.CanReachWithin(w.SeenOf(r), p.X, p.Y, p.EndsIn, out Common.MarchTime m)) continue;
+                    var h = new Helper { Order = x, Row = r, Hours = m.Hours };
+                    // 0.25.0 (item 24): a rider already sent keeps going while he can still get there before it ends; a new one needs time to spare
+                    if (x.ReliefOf == p.Battle.Key) { p.Riding.Add(h); near = null; break; }
+                    if (m.Hours > p.By) continue;
+                    h.Hidden = HidesFrom(x, r, w, p);
+                    near.Add(new KeyValuePair<Fray, Helper>(p, h));
+                }
+                if (near != null && near.Count > 0) offers.Add(new Offer { Frays = near.OrderBy(kv => kv.Value.Hours).ToList() });
+            }
+            Share(_reliefPlans.Cast<Fray>().ToList(), offers, (f, could) => SendToBattle(w, (ReliefPlan)f, could));
+            foreach (ReliefPlan p in _reliefPlans)
+                foreach (Helper h in p.Kept.Concat(p.Sent))
+                {
+                    p.Riders[h.Order.Id] = h.Hours;
+                    if (h.Free) p.Free++; else p.Busy++;
+                }
             return _reliefPlans;
         }
+
+        /// <summary>
+        /// Whom the rule sends to a battle fought now, beside those who ride to it already. A rider whose order's bar the odds have passed turns back, and the others are weighed without him. Then the
+        /// fight is run ahead with every rider and every enemy joiner coming in at the hour he could arrive: no new rider goes to one our side would lose that way (KNOWN-FAULTS 38; Legolas rode
+        /// out of Lasgalor on a side that 37 riders made over 0 to 10 hours, and Lorgath's host, there before most of them, took him), nor one who would come after it is over (13).
+        /// </summary>
+        private static void SendToBattle(World w, ReliefPlan p, List<Helper> could)
+        {
+            p.Kept.Clear();
+            p.Kept.AddRange(p.Riding);
+            p.Back.Clear();
+            p.EndsWith = double.NaN;
+            while (true)
+            {
+                p.Ours = p.There + p.Kept.Sum(h => h.Strength);
+                Send(w, p, could);
+                double odds = p.Theirs / Math.Max(1, p.With);
+                List<Helper> back = p.Kept.Where(h => TurnsBack(h.Order, odds)).ToList();
+                if (back.Count == 0) break;
+                foreach (Helper h in back) { p.Kept.Remove(h); p.Back.Add(h.Order.Id); }
+            }
+            List<Helper> riders = p.Kept.Concat(p.Sent).ToList();
+            if (riders.Count == 0) return;
+            Forecast.BattleClock run = RidersRun(p.Battle, w, p.Attackers, p.Joiners, riders.Select(h => Tuple.Create(h.Order, h.Row, h.Hours)).ToList());
+            if (run.Winner != null && (run.Winner == "attackers") != p.Attackers)
+            {
+                p.Sent.Clear();
+                p.Emptied.Clear();
+                p.Wins = false;
+                return;
+            }
+            p.EndsWith = double.IsNaN(run.EndsAt) ? Library.MaxReliefHours : Math.Max(0, Math.Min(Library.MaxReliefHours, run.EndsAt - w.Hours));
+            p.Sent.RemoveAll(h => h.Hours > p.EndsWith + 1e-6);
+            p.Emptied.RemoveAll(c => !p.Sent.Any(h => h.Row.Besieging == c));
+        }
+
+        /// <summary>
+        /// Can one of our lords be sent to help, whatever his order (orders.all-help)? Only a battle, a raid or a siege around him holds him back, or an order to stay no matter what. An army goes when
+        /// its leader does, and one still gathering his lords stays (orders.army-helps). One who has set out to attack together with others isn't called away (orders.attack-together).
+        /// </summary>
+        private static bool CanHelp(ToolInstance t, PartyRow me, World w)
+        {
+            if (me == null || me.Kind != "lord" || me.Attached || me.InBattle || me.Raiding != null || t.Left || StaysWhatever(t)) return false;
+            SettlementRow inside = w.Holding(me.InSettlement);
+            if (inside != null && World.IsFort(inside) && w.Besieged(inside)) return false;
+            if (!t.Finished && t.Def?.Author == "ours" && string.Equals(t.Def.Name, "gather", StringComparison.OrdinalIgnoreCase)) return false;
+            if (me.ArmyLeader == me.Id && w.S.Parties.Any(r => r.ArmyLeader == me.Id && !r.Attached && r.Id != me.Id)) return false;
+            return t.ReliefOf != null || !StrikesWithOthers(t, me, w);
+        }
+
+        /// <summary>An order to stay no matter what (orders.all-help): a garrison order with stay_inside 1. Neither help nor shelter nor food moves its lord.</summary>
+        private static bool StaysWhatever(ToolInstance t) => t?.Def != null && !t.Finished && t.Def.Author == "ours" && string.Equals(t.Def.Name, "garrison", StringComparison.OrdinalIgnoreCase)
+                                                             && t.Settings.TryGetValue("stay_inside", out double s) && s >= 1;
+
+        /// <summary>
+        /// A lord with nothing pressing (orders.free-hands): his order is to guard, patrol, hold, recruit or stand in reserve, one of the agent's own with "recruit" in its name, or one that has ended
+        /// and left him standing. All others are busy.
+        /// </summary>
+        internal static bool FreeToRide(ToolInstance t)
+        {
+            string tool = (t?.Order?.Tool ?? "").Trim().ToLowerInvariant();
+            return t?.Finished == true || tool == "defend" || tool == "patrol" || tool == "hold" || tool == "reserve" || tool.Contains("recruit");
+        }
+
+        /// <summary>What a lord's attack goes at, whoever of them it names: the besieged place for a siege camp, else the enemy party that leads (an army's leader).</summary>
+        private static string GoesAt(World w, string party)
+        {
+            PartyRow f = w.Party(party);
+            f = w.Lead(f) ?? f;
+            return f?.Besieging ?? f?.Id ?? party;
+        }
+
+        /// <summary>Has he set out to attack together with others (orders.attack-together): his present move goes at an enemy, and so does another lord's, near enough in time that they count each other?</summary>
+        private static bool StrikesWithOthers(ToolInstance t, PartyRow me, World w)
+        {
+            if (t.Finished || !MoveNow(t, out Move m) || m.Verb != "engage" || m.Party == null || w.Party(m.Party) == null) return false;
+            string at = GoesAt(w, m.Party);
+            double mine = double.NaN, window = w.Holding(at) != null ? Library.HoursBehind.Default : Library.JoinHours.Default;
+            foreach (ToolInstance o in InForceOf(w))
+            {
+                if (o.Id == t.Id || o.Left || o.Finished || o.ReliefOf != null || !MoveNow(o, out Move n) || n.Verb != "engage" || n.Party == null || GoesAt(w, n.Party) != at) continue;
+                PartyRow r = w.Party(o.Order.Party);
+                if (r == null || r.Attached) continue;
+                if (double.IsNaN(mine)) mine = w.HoursFor(me, m.Party);
+                if (Math.Abs(w.HoursFor(r, m.Party) - mine) <= window + 1e-6) return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// The strength of the enemies a sheltering lord hides from, beyond those the fight counts anyway (orders.at-worst): what could reach him, looked at as when he may come out (half as far ahead
+        /// again). 0 for a lord in no shelter. Doctrine run day 43: Legolas was sheltering in Lasgalor from Lorgath and 5 more (22,322 against his 554) when he was sent to a fight.
+        /// </summary>
+        private static double HidesFrom(ToolInstance t, PartyRow me, World w, Fray f)
+        {
+            if (t.Shelter == null && ShelteredIn(t, w) == null) return 0;
+            if (!ReferenceEquals(_hidesOf, w) || _hides == null) { _hidesOf = w; _hides = new Dictionary<int, List<PartyRow>>(); }
+            if (!_hides.TryGetValue(t.Id, out List<PartyRow> from))
+            {
+                double reach = DangerHours(t, me, w, out double floor);
+                if (!double.IsNaN(t.ShelterReach)) reach = t.ShelterReach;
+                if (!double.IsNaN(t.ShelterFloor)) floor = t.ShelterFloor;
+                _hides[t.Id] = from = w.DangerWithin(me.Id, reach * 1.5, floor * 1.5, JoinHoursOf(t), e => false);
+            }
+            return from.Where(e => !f.Foes.Contains(e.Id) && !f.Foes.Contains(w.Lead(e)?.Id ?? "")).Sum(World.StrengthOf);
+        }
+
+        // whom each sheltering lord hides from, looked up once for an hour's world
+        [ThreadStatic] private static World _hidesOf;
+        [ThreadStatic] private static Dictionary<int, List<PartyRow>> _hides;
+
+        // ---------- our side in a fight in the open, and by a lord in danger (orders.our-side, guard.side, orders.one-fight) ----------
+
+        /// <summary>An attack of ours under way in the open: the lords going at one enemy, with those who ride with them, and who would be sent to help them.</summary>
+        private sealed class Attack : Fray
+        {
+            public readonly List<Helper> Goers = new List<Helper>();
+        }
+
+        /// <summary>
+        /// Where our lords would ride to help beyond the battles fought now, each in one place only: at the attacks under way (by the enemy they go at), then beside the lords in danger (by their
+        /// orders' ids), and who is left for an attack that is only weighed. Once a world.
+        /// </summary>
+        private sealed class Reserves
+        {
+            public readonly Dictionary<string, Attack> Attacks = new Dictionary<string, Attack>(StringComparer.Ordinal);
+            public readonly Dictionary<int, Fray> Dangers = new Dictionary<int, Fray>();
+            public List<KeyValuePair<ToolInstance, PartyRow>> Rest = new List<KeyValuePair<ToolInstance, PartyRow>>();
+        }
+
+        [ThreadStatic] private static World _reservesFor;
+        [ThreadStatic] private static Reserves _reserves;
+
+        private static Reserves ReservesOf(World w)
+        {
+            if (ReferenceEquals(_reservesFor, w) && _reserves != null) return _reserves;
+            var all = new Reserves();
+            List<ReliefPlan> plans = ReliefPlans(w);
+            var sent = new HashSet<int>(plans.SelectMany(p => p.Riders.Keys));
+            List<ToolInstance> held = InForceOf(w).Where(x => !x.Left).ToList();
+            List<KeyValuePair<ToolInstance, PartyRow>> rows = held.Select(x => new KeyValuePair<ToolInstance, PartyRow>(x, w.Party(x.Order.Party))).Where(kv => kv.Value != null).ToList();
+            foreach (KeyValuePair<ToolInstance, PartyRow> kv in rows)
+            {
+                PartyRow r = kv.Value;
+                if (kv.Key.Finished || kv.Key.ReliefOf != null || r.Attached || r.InBattle || !MoveNow(kv.Key, out Move m) || m.Verb != "engage") continue;
+                PartyRow foe = w.Party(m.Party);
+                foe = w.Lead(foe) ?? foe;
+                if (foe == null || w.InPerson(foe.Id) || AtFriendlySiege(w, foe) || OursAgainst(w, foe) != null) continue;
+                if (!all.Attacks.TryGetValue(foe.Id, out Attack a)) all.Attacks[foe.Id] = a = new Attack();
+                a.Goers.Add(new Helper { Order = kv.Key, Row = r, Hours = w.HoursFor(r, foe.Id) });
+            }
+            foreach (Attack a in all.Attacks.Values)
+                foreach (Helper g in a.Goers.ToList())
+                    foreach (KeyValuePair<ToolInstance, PartyRow> kv in rows)
+                        if (!kv.Value.Attached && !a.Goers.Any(x => x.Row.Id == kv.Value.Id) && w.MarchesWith(kv.Value, g.Row)) a.Goers.Add(new Helper { Order = kv.Key, Row = kv.Value, Hours = Math.Max(g.Hours, w.HoursTo(kv.Value, g.Row.X, g.Row.Y)) });
+            var busy = new HashSet<string>(all.Attacks.Values.SelectMany(a => a.Goers).Select(g => g.Row.Id), StringComparer.Ordinal);
+            all.Rest = rows.Where(kv => !sent.Contains(kv.Key.Id) && !busy.Contains(kv.Value.Id) && CanHelp(kv.Key, kv.Value, w)).ToList();
+            // known from here on: what follows asks for the danger to each lord, which asks for nobody's side
+            _reservesFor = w;
+            _reserves = all;
+            foreach (KeyValuePair<string, Attack> kv in all.Attacks)
+            {
+                PartyRow foe = w.Party(kv.Key);
+                double first = kv.Value.Goers.Min(g => g.Hours), side = kv.Value.Goers.Sum(g => g.Strength);
+                InTheOpen(w, kv.Value, foe, Library.JoinHours.Default, first, side);
+            }
+            ShareRest(w, all, all.Attacks.Values.Cast<Fray>().ToList(), (f, x) => true);
+            var whose = new Dictionary<Fray, KeyValuePair<ToolInstance, PartyRow>>();
+            foreach (KeyValuePair<ToolInstance, PartyRow> kv in rows)
+            {
+                PartyRow r = kv.Value;
+                double bar = DangerBar(kv.Key);
+                if (bar <= 0 || r.Kind != "lord" || r.Attached || r.InBattle || r.Raiding != null || r.Besieging != null || StaysWhatever(kv.Key)) continue;
+                List<PartyRow> danger = DangerTo(kv.Key, r, w, 1);
+                if (danger.Count == 0 || danger.Any(e => w.InPerson(e.Id))) continue;
+                double alone = World.StrengthOf(r) + Riders(w, r).Sum(World.StrengthOf);
+                if (danger.Sum(World.StrengthOf) < bar * Math.Max(1, alone)) continue;
+                Fray f = Beset(w, r, danger, alone);
+                all.Dangers[kv.Key.Id] = f;
+                whose[f] = kv;
+            }
+            ShareRest(w, all, all.Dangers.Values.ToList(), (f, x) => x.Value.Id != whose[f].Value.Id && !w.MarchesWith(x.Value, whose[f].Value));
+            return all;
+        }
+
+        /// <summary>Those left over shared among these fights, and taken off the rest when they are sent.</summary>
+        private static void ShareRest(World w, Reserves all, List<Fray> frays, Func<Fray, KeyValuePair<ToolInstance, PartyRow>, bool> may)
+        {
+            if (frays.Count == 0 || all.Rest.Count == 0) { foreach (Fray f in frays) Send(w, f, new List<Helper>()); return; }
+            // a fight that all of them together could not win, even straight at their fastest, needs nobody's way looked up
+            List<Fray> open = frays.Where(f => f.Ours + all.Rest.Where(kv => may(f, kv) && w.MightReach(w.SeenOf(kv.Value), f.X, f.Y, f.By)).Sum(kv => World.StrengthOf(kv.Value)) > f.Theirs).ToList();
+            var offers = new List<Offer>();
+            foreach (KeyValuePair<ToolInstance, PartyRow> kv in all.Rest)
+            {
+                var near = open.Where(f => may(f, kv)).Select(f => new KeyValuePair<Fray, Helper>(f, HelperFor(w, kv, f))).Where(x => x.Value != null).OrderBy(x => x.Value.Hours).ToList();
+                if (near.Count > 0) offers.Add(new Offer { Frays = near });
+            }
+            Share(frays, offers, (f, could) => Send(w, f, could));
+            var gone = new HashSet<int>(frays.SelectMany(f => f.Sent).Select(h => h.Order.Id));
+            all.Rest = all.Rest.Where(kv => !gone.Contains(kv.Key.Id)).ToList();
+        }
+
+        private static Helper HelperFor(World w, KeyValuePair<ToolInstance, PartyRow> kv, Fray f)
+            => w.CanReachWithin(w.SeenOf(kv.Value), f.X, f.Y, f.By, out Common.MarchTime m) ? new Helper { Order = kv.Key, Row = kv.Value, Hours = m.Hours, Hidden = HidesFrom(kv.Key, kv.Value, w, f) } : null;
+
+        /// <summary>Who would be sent to a fight that nobody is taken away for: one only weighed, of those left over.</summary>
+        private static List<Helper> WouldBeSent(World w, Fray f, ICollection<string> counted)
+        {
+            Send(w, f, ReservesOf(w).Rest.Where(kv => !counted.Contains(kv.Value.Id)).Select(kv => HelperFor(w, kv, f)).Where(h => h != null).ToList());
+            return f.Sent;
+        }
+
+        /// <summary>Those who ride with a lord (orders.our-side): under our order to follow him or to join his army, or marching to it by the game's own call.</summary>
+        private static List<PartyRow> Riders(World w, PartyRow me)
+            => w.S.Parties.Where(r => r.Kind == "lord" && !r.Attached && r.Id != me.Id && w.Own(r) && !r.InBattle && w.MarchesWith(r, me)
+                                      && ((r.InSettlement != null && r.InSettlement == me.InSettlement) || (r.InSettlement == null && w.CanReachWithin(w.SeenOf(r), me.X, me.Y, Library.JoinHours.Default, out _)))).ToList();
+
+        /// <summary>A lord in danger as a fight where he stands: it begins when the first of the danger could be at him, and one sent to him must be there with time to spare before it should end.</summary>
+        private static Fray Beset(World w, PartyRow me, List<PartyRow> danger, double side)
+        {
+            double theirs = danger.Sum(World.StrengthOf), first = danger.Min(e => w.CanReachWithin(w.SeenOf(e), me.X, me.Y, 24, out Common.MarchTime m) ? m.Hours : 24), hours = Scope.BattleHours(theirs, side);
+            var f = new Fray { X = me.X, Y = me.Y, Ours = side, Theirs = theirs, By = first + hours - Library.ReliefSpare(hours) };
+            f.Foes.UnionWith(danger.Select(e => e.Id));
+            return f;
+        }
+
+        /// <summary>An attack in the open as a fight: it begins when the first of ours is there (first), against the enemies who could be in it by its middle or its end, the worse.</summary>
+        private static void InTheOpen(World w, Fray f, PartyRow foe, double join, double first, double side)
+        {
+            double hours = Scope.BattleHours(TheirSide(w, foe, join, first, first), side);
+            f.X = foe.X;
+            f.Y = foe.Y;
+            f.Ours = side;
+            f.Theirs = Math.Max(TheirSide(w, foe, join, first, first + hours / 2), TheirSide(w, foe, join, first, first + hours));
+            f.By = first + hours - Library.ReliefSpare(hours);
+            f.Foes.Add(foe.Id);
+            if (foe.Kind != "bandit" && foe.Kind != "hideout") f.Foes.UnionWith(w.Company(foe.Id, join).Select(e => e.Id));
+        }
+
+        /// <summary>
+        /// Their side in a fight in the open by an hour of it (orders.their-side): the enemy fought and every enemy lord or army who could reach him within join hours; close to the place he heads for,
+        /// those due there by then instead, if they are stronger. A band's fight draws only the bands that could reach it while it lasts (orders.bandit-fight).
+        /// </summary>
+        private static double TheirSide(World w, PartyRow foe, double join, double begins, double by)
+        {
+            if (foe.Kind == "bandit" || foe.Kind == "hideout") return (w.KnownStrength(foe.Id) ?? World.StrengthOf(foe)) + w.BandsReaching(foe.Id, Math.Max(0, by - begins));
+            string to = w.TowardOf(foe.Id);
+            double due = to != null && w.Distance(foe.Id, to) <= 3 ? w.ReliefWithin(to, by, 5) : 0;
+            return Math.Max(w.CompanyStrength(foe.Id, join), due);
+        }
+
+        /// <summary>Does this enemy besiege a place of ours or an ally's? A fight at a siege camp counts nobody beforehand who would only ride to help (orders.helps-at-camps).</summary>
+        private static bool AtFriendlySiege(World w, PartyRow foe) => foe.Besieging != null && w.Holding(foe.Besieging) is SettlementRow s && (s.Faction == w.Realm || w.Ally(s.Faction));
+
+        /// <summary>The battle in which our side or an ally's fights this enemy now (null: none).</summary>
+        private static BattleRow OursAgainst(World w, PartyRow foe)
+        {
+            BattleRow b = w.BattleOf(foe.Id);
+            bool? attacks = b == null ? null : World.SideIn(b, foe.Id) ?? World.SideIn(b, foe.ArmyLeader);
+            if (attacks == null) return null;
+            BattleSideRow us = attacks.Value ? b.Defenders : b.Attackers;
+            return us.Faction != null && (us.Faction == w.Realm || w.Ally(us.Faction)) ? b : null;
+        }
+
+        /// <summary>
+        /// Our side by a lord (guard.side): he, those who ride with him, the guards and harassers in the same shelter, and every other lord the rule for help would send him in time, against this
+        /// danger. outside: as he would be out of the castle or town he is in.
+        /// </summary>
+        private static double SideBy(ToolInstance t, PartyRow me, World w, List<PartyRow> danger, List<PartyRow> with, bool outside = false)
+        {
+            foreach (PartyRow r in w.Friends(me, me.X, me.Y, JoinHoursOf(t), me.Besieging ?? CampOf(t), null, outside)) with.Add(r);
+            double side = World.StrengthOf(me) + with.Sum(World.StrengthOf);
+            if (danger == null || danger.Count == 0) return side;
+            var counted = new HashSet<string>(with.Select(r => (w.Lead(r) ?? r).Id), StringComparer.Ordinal) { me.Id };
+            List<Helper> come = ReservesOf(w).Dangers.TryGetValue(t.Id, out Fray known) ? known.Sent : WouldBeSent(w, Beset(w, me, danger, side), counted);
+            foreach (Helper h in come)
+                if (counted.Add(h.Row.Id)) { with.Add(h.Row); side += h.Strength; }
+            return side;
+        }
+
+        /// <summary>How many times our side by him the danger must be before a lord shelters: a guard's or harasser's shelter_at, else caution (0: never).</summary>
+        private static double DangerBar(ToolInstance t)
+            => GuardOrHarass(t) && t.Settings.TryGetValue("shelter_at", out double at) ? at : t.Def.Safety && t.Settings.TryGetValue("caution", out double c) ? c : 0;
+
+        /// <summary>
+        /// The danger to a lord (guard.danger): the enemy lords and armies who could reach him before he is behind walls with those who could join them, or the strongest such band with those who could
+        /// join it, whichever is worse, never their sum; the enemy his order has chosen to fight is left out (Chosen). ahead: how much farther ahead than usual he looks.
+        /// </summary>
+        private static List<PartyRow> DangerTo(ToolInstance t, PartyRow me, World w, double ahead)
+        {
+            double reach = DangerHours(t, me, w, out double floor);
+            // a guard looks as far as his own order says (hs), each enemy at its own pace, and has no distance within which everything counts
+            if (GuardOrHarass(t) && t.Memory.TryGetValue("hs", out object hs) && Expr.Number(hs) > 0) { reach = Expr.Number(hs); floor = 0; }
+            return w.DangerWithin(me.Id, reach * ahead, floor * ahead, JoinHoursOf(t), Chosen(t, me, w, new Scope(t, w)));
+        }
+
+        /// <summary>
+        /// The enemies whose danger to him is his order's own business (orders.target-danger): the one he goes at, or whom his order's step waits to strike (StepFoes), those who ride with that one, and
+        /// everybody who counts on their side in that fight. They work through the order's own bar for turning back, never through the rule for shelter. The enemy a shadow trails counts only when it
+        /// comes at him, or when another enemy could be at him so soon that the trailed one could join that fight (shadow.turns-on-him).
+        /// </summary>
+        private static Func<PartyRow, bool> Chosen(ToolInstance t, PartyRow me, World w, Scope scope)
+        {
+            var set = new HashSet<string>(StringComparer.Ordinal);
+            BattleRow ride = null;
+            string camp = null;
+            bool trails = MoveNow(t, out Move m) && m.Verb == "shadow" && w.Party(m.Party) is PartyRow p && w.HostileFaction(p.Faction);
+            foreach (string foe in StepFoes(t, scope, w))
+            {
+                if (trails && foe == m.Party) continue;
+                set.UnionWith(scope.InFight(foe));
+                PartyRow f = w.Party(foe);
+                f = w.Lead(f) ?? f;
+                if (f == null) continue;
+                camp = camp ?? f.Besieging;
+                ride = ride ?? OursAgainst(w, f);
+            }
+            bool Spared(PartyRow e) => set.Contains(e.Id) || set.Contains(w.HeadOf(e)?.Id ?? "") || (camp != null && e.Besieging == camp)
+                                       || (ride != null && (World.SideIn(ride, e.Id) != null || World.SideIn(ride, w.Lead(e)?.Id) != null));
+            if (!trails) return Spared;
+            string trailed = (w.HeadOf(w.Party(m.Party)) ?? w.Party(m.Party)).Id;
+            bool Trailed(PartyRow e) => e.Id == m.Party || e.Id == trailed || w.HeadOf(e)?.Id == trailed;
+            bool Comes(PartyRow e) => e.Doing == "EngageParty" && e.TargetParty == me.Id;
+            double reach = DangerHours(t, me, w, out double floor);
+            bool others = w.DangerWithin(me.Id, reach, floor, 0, e => Trailed(e) || Spared(e)).Count > 0;
+            return e => Spared(e) || (Trailed(e) && !others && !Comes(e));
+        }
+        // ontology:end any-order
 
         /// <summary>
         /// A fight's hours left by its clock, at most Library.MaxReliefHours (also when it would not end within the clock's five days): as
@@ -2052,23 +2469,6 @@ namespace BannerlordAgents.Tools
                                      ?? Forecast.Battle(b, w.Hours, come, ownAttackers ? (float?)null : Forecast.UnseenMoraleOf(b.Attackers), ownAttackers ? Forecast.UnseenMoraleOf(b.Defenders) : (float?)null, double.NaN,
                                                         ownAttackers ? Common.Massing.Defenders : Common.Massing.Attackers, w.Seer());
             return c;
-        }
-
-        /// <summary>
-        /// Is a sheltering lord's danger still over his caution bar (Dec 7, KNOWN-FAULTS 38), weighed as the safety rule weighs whether he may come out: everything that
-        /// could reach him within one and a half times the range he went in at, against his side where he is; the parties of the fight he would ride to are left out,
-        /// since the relief plan weighs them. Doctrine run day 43: Legolas was sheltering in Lasgalor from Lorgath and 5 more (22,322 against his 554) when he was sent.
-        /// </summary>
-        private static bool StillSheltered(ToolInstance t, PartyRow me, World w, BattleRow b)
-        {
-            double caution = t.Def.Safety && t.Settings.TryGetValue("caution", out double c) ? c : 0;
-            if (caution <= 0) return false;
-            double reach = DangerHours(t, me, w, out double floor);
-            double keptReach = double.IsNaN(t.ShelterReach) ? reach : t.ShelterReach, keptFloor = double.IsNaN(t.ShelterFloor) ? floor : t.ShelterFloor;
-            double mine = w.SideStrength(me, me.X, me.Y, JoinHoursOf(t), me.Besieging ?? CampOf(t), Objectives(t));
-            bool InTheFight(PartyRow e) => World.SideIn(b, e.Id) != null || World.SideIn(b, w.Lead(e)?.Id) != null;
-            double danger = w.DangerWithin(me.Id, keptReach * 1.5, keptFloor * 1.5, JoinHoursOf(t), InTheFight).Sum(World.StrengthOf);
-            return danger > 0 && danger >= caution * Math.Max(1, mine);
         }
 
         private static long _clockRuns;
@@ -2133,115 +2533,54 @@ namespace BannerlordAgents.Tools
             return joiners.Count == 0 ? alone : Math.Min(alone, Clock(b, w, own, joiners.Select(e => Tuple.Create(!own.Value, World.MenOf(e), w.Hours + w.HoursTo(e, b.X, b.Y))).ToList(), MostHoursLeft));
         }
 
-        /// <summary>
-        /// Is a held lord free to ride to any fight his side can win, however it goes (0.13.17, Nov 1: lords that have a
-        /// defend/patrol/recruit order (so lords that are basically not doing anything important) still go to relieve another lord regardless
-        /// of how the battle is going, since a crushing victory reduces losses compared to a close victory)? An order to defend, patrol, hold
-        /// or recruit, or a realm's own recruiting tool (one with "recruit" in its name: recruit_round, home_recruit, safe_recruit). Any
-        /// other order rides only when the lords in the fight are under Library.ReliefWinBar times the enemy (ReliefPlans).
-        /// Dec 7 (KNOWN-FAULTS 7): rest is off the list; a resting lord never rides (StaysPut).
-        /// </summary>
-        internal static bool FreeToRide(ToolInstance t)
-        {
-            string tool = (t?.Order?.Tool ?? "").Trim().ToLowerInvariant();
-            return tool == "defend" || tool == "patrol" || tool == "hold" || tool.Contains("recruit");
-        }
+        // ontology:begin any-order
+        // the sieges of ours given up for a fight already told of: realm, place and battle (one message for a siege, not one for each of its lords)
+        private static readonly HashSet<string> EmptiedTold = new HashSet<string>(StringComparer.Ordinal);
 
         /// <summary>
-        /// Dec 7 (KNOWN-FAULTS 7; run 20261205-1200-C2: 41 rides by resting lords, 40 under half their ranks, Amarië pulled out of Mount Gram with 92 of 647 men to a
-        /// fight his side "should win alone"; facts run 20261206-0712-C2: garrison lords rode out 56 times, 49 from inside): orders whose text keeps the lord where he
-        /// is (rest stays until healed and full, garrison goes inside and stays) never ride to a fight, and no lord under half his ranks rides (his healthy men under
-        /// half his party's size limit: wounded or weak); an army's leader is judged by his army, which rides whole.
-        /// </summary>
-        internal static bool StaysPut(ToolInstance t, PartyRow me)
-        {
-            string tool = (t?.Order?.Tool ?? "").Trim().ToLowerInvariant();
-            if (tool == "rest" || tool == "garrison") return true;
-            return me != null && me.ArmyLeader != me.Id && me.SizeLimit > 0 && me.Men < ReliefRanks * me.SizeLimit;
-        }
-
-        /// <summary>The share of his ranks under which a lord rides to no fight (Dec 7, KNOWN-FAULTS 7).</summary>
-        public const double ReliefRanks = 0.5;
-
-        /// <summary>
-        /// Can a held lord ride to a fight (0.13.15)? Out of an army or leading one (a lord marching in another's army goes where it goes, and
-        /// an army moves whole, never broken up), not in a fight already, not camped in a siege (leaving it would lift his part of it), not
-        /// inside a besieged castle or town (he cannot leave), and not on his way to buy food with under two days of it.
-        /// </summary>
-        private static bool CanRide(ToolInstance t, PartyRow me, World w, bool reserveToo = false)
-        {
-            if (me == null || me.Kind != "lord" || me.Attached || me.InBattle || me.Besieging != null || t.SupplyAt != null || t.Finished) return false;
-            // a reserve (0.19) rides only to the fights of the lord he backs, by his own rule, never to others: he keeps his station for that lord
-            if (!reserveToo && IsReserve(t)) return false;
-            // Dec 7 (KNOWN-FAULTS 7): rest and garrison stay where they are, and a lord under half his ranks rides to no fight
-            if (!reserveToo && StaysPut(t, me)) return false;
-            // 0.25.0 (item 24, run 20261125-2341-C2: lords on camp-strike orders were pulled away 237 times): a lord whose order is waiting to strike an enemy it names,
-            // or striking one now, never rides elsewhere; one already riding to a relief is on the relief's own attack
-            if (!reserveToo && t.ReliefOf == null && StrikeWaiting(t, w)) return false;
-            SettlementRow inside = w.Holding(me.InSettlement);
-            return !(inside != null && World.IsFort(inside) && w.Besieged(inside));
-        }
-
-        [ThreadStatic] private static World _strikeFor;
-        [ThreadStatic] private static Dictionary<int, bool> _strikeWaiting;
-
-        /// <summary>Is the order's step waiting to strike, or striking, an enemy it names (StepFoes)? Worked out once a tool and world.</summary>
-        private static bool StrikeWaiting(ToolInstance t, World w)
-        {
-            if (!ReferenceEquals(_strikeFor, w) || _strikeWaiting == null) { _strikeFor = w; _strikeWaiting = new Dictionary<int, bool>(); }
-            if (_strikeWaiting.TryGetValue(t.Id, out bool known)) return known;
-            bool yes = StepFoes(t, new Scope(t, w), w).Count > 0;
-            _strikeWaiting[t.Id] = yes;
-            return yes;
-        }
-
-        /// <summary>Our reserve order (0.19): a lord standing off another of his realm, who rides in the hour that lord fights.</summary>
-        internal static bool IsReserve(ToolInstance t) => t?.Def != null && t.Def.Author == "ours" && string.Equals(t.Def.Name, "reserve", StringComparison.OrdinalIgnoreCase);
-
-        /// <summary>
-        /// The fight an order's lord rides into this hour, whose parties are part of the fight it chose rather than a danger to flee (0.19): the fight of the party
-        /// its move attacks, when a lord of the realm or an ally's is on the other side of it; and for a reserve, the fight of the lord he backs.
-        /// </summary>
-        private static BattleRow RidesInto(ToolInstance t, World w)
-        {
-            if (t.HasCurrent && t.Current.Verb == "engage" && w.BattleOf(t.Current.Party) is BattleRow b)
-            {
-                bool? side = World.SideIn(b, t.Current.Party) ?? World.SideIn(b, w.Lead(w.Party(t.Current.Party))?.Id);
-                BattleSideRow other = side == true ? b.Defenders : side == false ? b.Attackers : null;
-                if (other != null && other.Faction != null && (other.Faction == w.Realm || w.Ally(other.Faction))) return b;
-            }
-            if (IsReserve(t) && t.Order.Target != null) return w.BattleOf(t.Order.Target);
-            return null;
-        }
-
-        /// <summary>
-        /// The relief rule (0.13.15): a held lord rides with all haste to the nearest fight he can relieve (ReliefPlans: he gets there before it
-        /// ends, and our side there with every lord who can get there in time outweighs the enemies in it and those who could join it by then),
-        /// striking the enemy side's leader; sheltering or not. In the fight, the game fights it and the order waits. Once the fight is over, or
-        /// no longer outweighed, or out of his reach, the order resumes.
+        /// The rule for help (orders.helps): a lord whom it sends to a fight (ReliefPlans) rides there with all haste, striking the enemy side's leader, whatever his order and sheltering or not.
+        /// In the fight, the game fights it and the order waits. Once the fight is over or out of his reach the order goes on; so it does when the odds pass his order's help_back_at, and the
+        /// agent is told. When the whole siege camp he stood in went, that siege is given up, and he goes on guard afterwards (orders.help-from-camp).
         /// </summary>
         private static bool Relief(ToolInstance t, PartyRow me, World w, Scope scope)
         {
             if (t.ReliefOf != null && me.InBattle) return true;
-            ReliefPlan best = null;
-            double bestHours = double.MaxValue;
-            if (CanRide(t, me, w))
-                foreach (ReliefPlan p in ReliefPlans(w))
-                    // 0.25.0 (item 24): a rider already sent keeps going while he can get there in time, whatever the weighing of this hour says
-                    if ((p.Outweighs || t.ReliefOf == p.Battle.Key) && p.Riders.TryGetValue(t.Id, out double h) && h < bestHours) { best = p; bestHours = h; }
+            List<ReliefPlan> plans = ReliefPlans(w);
+            ReliefPlan best = plans.FirstOrDefault(p => p.Riders.ContainsKey(t.Id));
             if (best == null)
             {
-                if (t.ReliefOf == null) return false;
-                string was = t.ReliefOf;
-                bool over = w.S.Battles == null || !w.S.Battles.Any(b => b.Key == was);
+                if (t.ReliefOf == null)
+                {
+                    ReliefPlan left = me.Besieging == null || t.Finished ? null : plans.FirstOrDefault(p => p.Emptied.Contains(me.Besieging));
+                    if (left == null) return false;
+                    GoOnGuard(t, w, "The siege of " + w.Name(me.Besieging) + " is given up for the fight against " + w.Name(left.Enemy) + ", which " + (t.Order.LordName ?? t.Order.Lord) + " cannot reach in time." + SkippedNext(t, true));
+                    return true;
+                }
+                string was = t.ReliefOf, foe = t.ReliefTarget;
+                ReliefPlan fight = plans.FirstOrDefault(p => p.Battle.Key == was);
+                bool over = w.S.Battles == null || !w.S.Battles.Any(b => b.Key == was), back = fight != null && fight.Back.Contains(t.Id);
                 t.ReliefOf = t.ReliefTarget = null;
-                Log(t, "relieving", t.State, over ? "the fight is over" : "the fight is no longer one to relieve (our side no longer outweighs, it is out of reach, or he is no longer needed to tip the balance)");
-                if (!t.Tried) Diag.Event("tool", "relief over", new { id = t.Id, lord = t.Order.Lord, battle = was, over });
+                Log(t, "relieving", t.State, over ? "the fight is over" : back ? "the odds are past his help_back_at" : "the fight is out of his reach, or no longer one to ride to");
+                if (!t.Tried) Diag.Event("tool", "relief over", new { id = t.Id, lord = t.Order.Lord, battle = was, over, back });
+                string turns = !back ? "" : t.Order.LordName + " turns back from the fight against " + w.Name(foe) + ": the enemies in it and those who could join it are now "
+                                            + Math.Round(100 * fight.Theirs / Math.Max(1, fight.With)) + "% of your side there (" + Text.N((int)fight.Theirs) + " against " + Text.N((int)fight.With)
+                                            + "), and his order turns him back above " + Math.Round(100 * (t.Settings.TryGetValue("help_back_at", out double hb) ? hb : Library.HelpBack.Default)) + "% (help_back_at).";
+                if (t.SiegeLeft)
+                {
+                    t.SiegeLeft = false;
+                    GoOnGuard(t, w, (back ? turns + " " : "The fight for which the siege of " + w.Name(t.Order.At) + " was given up is over for " + t.Order.LordName + ".") + (back ? "The siege of " + w.Name(t.Order.At) + " was given up for it." : "") + SkippedNext(t, true));
+                    return true;
+                }
+                if (back) Poke(t, turns + " His order goes on.", w);
                 Resume(t, scope, w);
                 return false;
             }
+            double hours = best.Riders[t.Id];
             bool first = t.ReliefOf != best.Battle.Key;
-            if (t.Shelter != null) { t.Shelter = t.ShelterFrom = null; t.Running = false; t.ShelterReach = t.ShelterFloor = double.NaN; }
+            t.Shelter = t.ShelterFrom = t.SupplyAt = t.Sally = null;
+            t.Running = false;
+            t.ShelterReach = t.ShelterFloor = t.SupplyBest = t.SupplyBestAt = double.NaN;
+            t.FoodBought = t.FoodStartItems = t.FoodStartDays = -1;
             t.ReliefOf = best.Battle.Key;
             if (first || t.ReliefTarget != best.Enemy || !(t.HasCurrent && t.Current.Verb == "engage" && t.Current.Party == best.Enemy))
             {
@@ -2249,26 +2588,42 @@ namespace BannerlordAgents.Tools
                 t.Pending = new Move { Verb = "engage", Party = best.Enemy };
                 t.HasPending = true;
             }
-            if (!first || t.Tried) return true;
+            if (!first) return true;
+            string camp = me.Besieging != null && best.Emptied.Contains(me.Besieging) ? me.Besieging : null;
+            t.SiegeLeft = camp != null;
+            if (t.Tried) return true;
             t.AsideSince = w.Hours;
+            bool free = me.Besieging == null && FreeToRide(t);
             Diag.Count("tool:reliefs");
-            Diag.Event("tool", "relief", new { id = t.Id, lord = t.Order.Lord, battle = best.Battle.Key, enemy = best.Enemy, hours = Math.Round(bestHours, 1), ends_in = Math.Round(best.EndsIn, 1), lasts = Math.Round(best.Lasts, 1),
-                                               ours = Math.Round(best.Ours), theirs = Math.Round(best.Theirs), riders = best.Riders.Count, joiners = best.Joiners,
-                                               free = best.Free, busy = best.Busy, needed = best.Needed, free_to_ride = FreeToRide(t) });
+            Diag.Event("tool", "relief", new { id = t.Id, lord = t.Order.Lord, battle = best.Battle.Key, enemy = best.Enemy, hours = Math.Round(hours, 1), ends_in = Math.Round(best.EndsIn, 1), lasts = Math.Round(best.Lasts, 1),
+                                               ours = Math.Round(best.With), theirs = Math.Round(best.Theirs), riders = best.Riders.Count, joiners = best.Joiners.Count,
+                                               free = best.Free, busy = best.Busy, needed = best.Needed, free_to_ride = free, camp });
             string where = best.Battle.Settlement != null ? "at " + w.Name(best.Battle.Settlement) : FightPlace(Spots.Describe(w.S, best.Battle.X, best.Battle.Y));
-            // why he goes (0.13.17): a lord free to ride goes to a fight his side wins, to win it bigger; one from another order only to tip the balance
+            string sides = "your side there, with the " + best.Riders.Count + " of your lords riding to it, " + Text.N((int)best.With) + ", against " + Text.N((int)best.Theirs)
+                           + (best.Joiners.Count > 0 ? " with the " + best.Joiners.Count + " enemy lords, armies or bands who could join it by then" : "");
+            Log(t, t.State, "relieving", "a lord of ours fighting, and our side with every lord who can reach it before it ends outweighs the enemies there and those who could join it");
+            if (camp != null)
+            {
+                if (EmptiedTold.Count > 200) EmptiedTold.Clear();
+                if (!EmptiedTold.Add((w.Realm ?? "") + "|" + camp + "|" + best.Battle.Key)) return true;
+                List<Helper> gone = best.Kept.Concat(best.Sent).Where(h => h.Row.Besieging == camp).ToList();
+                Poke(t, "The siege of " + w.Name(camp) + " is given up: half of its camp or more is needed to help " + w.Name(best.Friend.Id) + ", fighting " + w.Name(best.Enemy) + " " + where + ", so all of it rides there: "
+                        + string.Join(", ", gone.Select(h => w.Name(h.Row.Id))) + ", strength " + Text.N((int)gone.Sum(h => h.Strength)) + " (there in about " + Forecast.HoursText(hours) + "; the fight should last about "
+                        + Forecast.HoursText(best.Lasts) + " more): " + sides + ". After the fight each of them goes on guard.", w);
+                return true;
+            }
+            // why he goes (0.13.17): a lord with nothing pressing goes to a fight his side wins, to win it bigger; one from another order only to tip the balance
             // Dec 7 (KNOWN-FAULTS 13): the reason says the bar it is (ReliefWinBar times the enemy), not a forecast of the fight ("would not win alone" read as a loss)
             string bar = ToolDef.Num(Library.ReliefWinBar);
-            string why = FreeToRide(t)
+            string why = free
                 ? (best.Needed ? "" : " Your lords in the fight are already at least " + bar + " times the enemy with those who could join it; he goes so they win it bigger, with fewer losses.")
                 : " He leaves his order for it: your lords in the fight are under " + bar + " times the enemy with those who could join it" + (best.Busy > 1 ? ", and he is one of the " + best.Busy + " nearest lords sent from other orders to tip the balance" : "") + ".";
             Poke(t, t.Order.LordName + " rides with all haste to relieve " + w.Name(best.Friend.Id) + ", fighting " + w.Name(best.Enemy) + " " + where
-                    + " (there in about " + Forecast.HoursText(bestHours) + "; the fight should last about " + Forecast.HoursText(best.Lasts) + " more" + (double.IsNaN(best.EndsWith) ? "" : " with the riders coming in") + "): your side there, with the "
-                    + best.Riders.Count + " of your lords riding to it, " + Text.N((int)best.Ours) + ", against " + Text.N((int)best.Theirs)
-                    + (best.Joiners > 0 ? " with the " + best.Joiners + " enemy lords, armies or bands who could join it by then" : "") + "." + why + " The order resumes once the fight is over.", w);
-            Log(t, t.State, "relieving", "a lord of ours fighting, and our side with every lord who can reach it before it ends outweighs the enemies there and those who could join it");
+                    + " (there in about " + Forecast.HoursText(hours) + "; the fight should last about " + Forecast.HoursText(best.Lasts) + " more" + (double.IsNaN(best.EndsWith) ? "" : " with the riders coming in") + "): "
+                    + sides + "." + why + (me.Besieging != null ? " He comes back to the siege once the fight is over." : t.Finished ? " He comes back once the fight is over." : " The order resumes once the fight is over."), w);
             return true;
         }
+        // ontology:end any-order
 
         // ---------- 0.25.0 (item 7): an enemy marching on a holding, counted only once it keeps to it ----------
 
@@ -2462,146 +2817,200 @@ namespace BannerlordAgents.Tools
             return rest.Length > 0 && char.IsDigit(rest[0]) ? rest : "at " + spot;
         }
 
-        /// <summary>The shelter of a lord running straight away from a danger, with no place to make for.</summary>
-        private const string Away = "(away)";
+        // ontology:begin any-order
+        // ---------- shelter (orders.shelters, orders.shelter-where, guard.comes-out, orders.leaves-weak-place) ----------
 
+        /// <summary>
+        /// A lord inside a castle or town that wouldn't hold against an enemy marching on it, even with him, leaves it in time and goes on guard elsewhere (orders.leaves-weak-place): under any order
+        /// but defend and garrison, which have their own rules, and one that says he stays (stay_inside 1), and also one left standing there by an order that has ended; not one who only shelters
+        /// there. In time is the hour in which the enemy counts as marching on the place (MarchedOn).
+        /// </summary>
+        private static bool LeavesWeakPlace(ToolInstance t, PartyRow me, World w)
+        {
+            SettlementRow h = w.Holding(me.InSettlement);
+            if (h == null || !World.IsFort(h) || w.Besieged(h) || me.InBattle || t.Shelter != null) return false;
+            if (!t.Finished && ((t.Def.Author == "ours" && (string.Equals(t.Def.Name, "defend", StringComparison.OrdinalIgnoreCase) || string.Equals(t.Def.Name, "garrison", StringComparison.OrdinalIgnoreCase)))
+                                || (t.Settings.TryGetValue("stay_inside", out double stays) && stays >= 1) || ShelteredIn(t, w) != null)) return false;
+            string enemy = MarchesOn(w, me, h, out bool holds);
+            if (enemy == null || holds) return false;
+            GoOnGuard(t, w, w.Name(enemy) + " marches on " + w.Name(h.Id) + ", which would not hold against the strength that could reach it within " + ToolDef.Num(2 * GuardReach) + " hours, even with "
+                            + (t.Order.LordName ?? t.Order.Lord) + " inside: he leaves it before a siege begins, and his " + t.Def.Name + " order is over." + SkippedNext(t, true), given: h.Id);
+            return true;
+        }
+
+        /// <summary>The enemy marching on a castle or town (guard.marched-on, with a guard's usual reach; null: none), and whether it would hold with this lord inside.</summary>
+        private static string MarchesOn(World w, PartyRow me, SettlementRow h, out bool holds)
+        {
+            double hours = 2 * GuardReach;
+            string enemy = MarchedOn(w, h.Id, w.PerHour(me) * hours);
+            holds = enemy == null || w.Holds(h, me.Id, w.ThreatWithin(h.Id, hours, Library.JoinHours.Default));
+            return enemy;
+        }
+
+        /// <summary>The odds at or under which he goes at a siege camp out of a shelter it besieges (guard.comes-out): his order's own strike_below, else a guard's usual one.</summary>
+        private static double SallyBar(ToolInstance t) => t.Settings.TryGetValue("strike_below", out double b) ? b : Library.Get("defend")?.Settings["strike_below"].Default ?? 0.75;
+
+        /// <summary>
+        /// He goes at the camp that besieges the place he sheltered in (guard.comes-out), until the siege is over or the odds are well past his bar, as a guard breaks off a strike. True while he does.
+        /// </summary>
+        private static bool AtTheCamp(ToolInstance t, World w, PartyRow me, Scope scope)
+        {
+            SettlementRow h = w.Holding(t.Sally);
+            string foe = h != null && w.Besieged(h) ? h.Besieger : null;
+            if (me.InBattle && foe != null) return true;
+            if (foe != null && scope.OddsAt(foe) <= SallyBar(t) * SallyBreakOff)
+            {
+                if (t.HasCurrent && t.Current.Verb == "engage" && t.Current.Party == foe) return true;
+                t.Pending = new Move { Verb = "engage", Party = foe };
+                t.HasPending = true;
+                return true;
+            }
+            t.Sally = null;
+            Resume(t, scope, w);
+            return false;
+        }
+
+        /// <summary>How far past his bar the odds may grow before he breaks off (guard.break-off, as the guard order has it).</summary>
+        private const double SallyBreakOff = 1.2;
+
+        /// <summary>
+        /// The rule for shelter (orders.shelters): when the danger to him (DangerTo) is caution times our side by him (SideBy), he goes into the nearest castle or town of ours or an ally's that would
+        /// hold with him inside, else into the nearest; where he can reach none before the enemy, he keeps away in the open. A raid, a battle or a siege camp holds him where he is. He comes out as a
+        /// guard does (guard.comes-out): after ComeOutHours, once the danger, looked at half as far ahead again, is under ComeOutShare of his bar for our side outside, and no enemy marches on the
+        /// place; while it is besieged, as soon as the odds let him go at the camp. Then his order goes on.
+        /// </summary>
         private static bool Safety(ToolInstance t, PartyRow me, World w, Scope scope)
         {
+            if (StaysWhatever(t))
+            {
+                if (t.Shelter != null) { t.Shelter = t.ShelterFrom = null; t.Running = false; t.ShelterReach = t.ShelterFloor = double.NaN; Resume(t, scope, w); }
+                return false;
+            }
+            if (t.Sally != null && AtTheCamp(t, w, me, scope)) return true;
+            if (LeavesWeakPlace(t, me, w)) return true;
             double caution = t.Def.Safety && t.Settings.TryGetValue("caution", out double c) ? c : 0;
             double reach = DangerHours(t, me, w, out double floor);
-            // our side, counted as the danger is (0.12.4): the lord and every lord of the realm or an ally who could join a fight where
-            // he stands within join_hours, and those camped in his siege
-            var with = new List<PartyRow>();
-            double mine = w.SideStrength(me, me.X, me.Y, JoinHoursOf(t), me.Besieging ?? CampOf(t), Objectives(t), with);
-            string ours = SideText(t, me, mine, with);
-            var spare = new HashSet<string> { t.Order.Target, t.Current.Party, scope.Get("target") as string };
-            // 0.25.0 (item 8, run 20261125-2341-C2: 36 "falling back away from Lorgath" moves for 9 lords waiting on camp-strike orders at Goblin Town): the enemy the
-            // order's step is waiting for (any enemy party its rules or move name) and every lord marching with it are the fight the order chose, not a danger
-            HashSet<string> waitedFor = StepFoes(t, scope, w);
-            foreach (string f in waitedFor) spare.Add(f);
-            var spareHeads = new HashSet<string>(StringComparer.Ordinal);
-            // the lords marching with a spared party are those whose host is that party (or the army it rides in), never the army it is marching to join
-            foreach (string f in spare) if (f != null && w.Lead(w.Party(f)) is PartyRow head) spareHeads.Add(head.Id);
-            // striking a siege camp: every lord camped in that siege is part of the fight the order chose, not a danger to flee
-            string siege = t.Current.Verb == "engage" ? w.Party(t.Current.Party)?.Besieging : null;
-            // a shadow keeps its own distance from its target, but a target that turns to chase it is a danger like any other
-            bool shadowing = t.Current.Verb == "shadow";
-            // ... and so are the lords marching with the army it shadows (0.12.2, the danger counted with hosts), unless they chase it
-            string shadowed = shadowing ? w.HeadOf(w.Party(t.Current.Party))?.Id : null;
-            bool Chasing(PartyRow e) => e.Doing == "EngageParty" && e.TargetParty == me.Id;
-            // riding into a fight beside a lord of ours (0.19): every party in it is part of the fight the order chose (a reserve's lord's fight, a strike on a party
-            // already fighting ours), as the camp is when it strikes a siege camp
-            BattleRow ride = RidesInto(t, w);
-            bool Spared(PartyRow e) => (spare.Contains(e.Id) && !(shadowing && Chasing(e))) || (siege != null && e.Besieging == siege)
-                                       || (shadowed != null && w.HeadOf(e)?.Id == shadowed && !Chasing(e))
-                                       || (!shadowing && spareHeads.Count > 0 && w.HeadOf(e) is PartyRow eh && spareHeads.Contains(eh.Id))
-                                       || (ride != null && (World.SideIn(ride, e.Id) != null || World.SideIn(ride, w.Lead(e)?.Id) != null));
-            // the danger counted as a group (0.12.2): everything in view within reach of the lord and the hosts those lords march
-            // with, together (World.DangerAround); the strongest of them stands for where it is and how fast it comes
-            Danger Find(double hours, double near, double share = 1)
+            Func<PartyRow, bool> spared = Chosen(t, me, w, scope);
+            // the danger counted as a group (0.12.2): everything in view within reach of the lord and those who could join them, the worse of the lords' fight and the bandits' (World.DangerWithin);
+            // the strongest of them stands for where it is and how fast it comes
+            Danger Find(double hours, double near, double share = 1, bool outside = false)
             {
-                List<PartyRow> g = w.DangerWithin(me.Id, hours, near, JoinHoursOf(t), Spared);
+                List<PartyRow> g = w.DangerWithin(me.Id, hours, near, JoinHoursOf(t), spared);
                 double sum = g.Sum(World.StrengthOf);
+                // even alone he would be strong enough: nobody else needs to be counted
+                if (g.Count == 0 || sum < share * caution * Math.Max(1, World.StrengthOf(me))) return null;
                 // 0.17.3: when the human player's party is among them, a battle with him is fought on the spot, so only the lords of ours within the ring of
-                // this one (3, the game's own) would fight beside him, not those who could come within join_hours
+                // this one (3, the game's own) would fight beside him, not those who could come later
                 bool inPerson = g.Any(x => w.InPerson(x.Id));
-                double side = inPerson ? w.RingSide(me) : mine;
-                if (g.Count == 0 || sum < share * caution * Math.Max(1, side)) return null;
-                string sideText = inPerson ? t.Order.LordName + "'s " + Text.N((int)World.StrengthOf(me)) + (side > World.StrengthOf(me) + 0.5 ? ", " + Text.N((int)side) + " with your lords within " + ToolDef.Num(World.Ring) + " of him (a battle with the human player is fought on the spot)" : " (a battle with the human player is fought on the spot, and none of your lords is within " + ToolDef.Num(World.Ring) + " of him)") : ours;
-                return new Danger { Lead = g.OrderByDescending(World.StrengthOf).First(), Strength = sum, Count = g.Count, Ids = new HashSet<string>(g.Select(x => x.Id)), Ours = sideText };
+                var with = new List<PartyRow>();
+                double side = inPerson ? w.RingSide(me) : SideBy(t, me, w, g, with, outside);
+                if (sum < share * caution * Math.Max(1, side)) return null;
+                string sideText = inPerson ? t.Order.LordName + "'s " + Text.N((int)World.StrengthOf(me)) + (side > World.StrengthOf(me) + 0.5 ? ", " + Text.N((int)side) + " with your lords within " + ToolDef.Num(World.Ring) + " of him (a battle with the human player is fought on the spot)" : " (a battle with the human player is fought on the spot, and none of your lords is within " + ToolDef.Num(World.Ring) + " of him)")
+                                           : SideText(t, me, side, with);
+                return new Danger { Lead = g.OrderByDescending(World.StrengthOf).First(), Strength = sum, Count = g.Count, Ids = new HashSet<string>(g.Select(x => x.Id)), Ours = sideText, Side = side };
             }
-            // the order's own holding: always the shelter with stay_inside 1 (garrison's default); tried first, and kept only
-            // if it would hold, with stay_inside 0 (defend's default)
+            // a guard's own holding: always the shelter with stay_inside 1; with 0 tried first, and kept only if it would hold
             SettlementRow own = w.Holding(t.Order.At);
             bool hasStay = t.Settings.TryGetValue("stay_inside", out double si);
             bool alwaysOwn = hasStay && si > 0 && World.IsFort(own) && !w.Besieged(own);
             string preferred = hasStay && World.IsFort(own) ? own.Id : null;
+            SettlementRow inside = w.Holding(me.InSettlement);
+            if (inside != null && !World.IsFort(inside)) inside = null;
             if (t.Shelter != null)
             {
+                SettlementRow haven = w.Holding(t.Shelter);
+                if (haven != null && inside?.Id == haven.Id && w.Besieged(haven))
+                {
+                    if (caution > 0 && haven.Besieger != null && !me.InBattle && scope.OddsAt(haven.Besieger) <= SallyBar(t))
+                    {
+                        if (!t.Tried) Poke(t, t.Order.LordName + " comes out of " + w.Name(haven.Id) + " at the camp of " + w.Name(haven.Besieger) + " that besieges it: the enemies who could be in that fight by its middle or its end are "
+                                                 + Math.Round(100 * scope.OddsAt(haven.Besieger)) + "% of your side's " + Text.N((int)scope.SideAt(haven.Besieger)) + " there. The order resumes once the siege is over.", w);
+                        Log(t, "sheltering", "at the camp", "the odds at the camp are under his bar");
+                        EndShelter(t);
+                        t.Sally = haven.Id;
+                        t.Pending = new Move { Verb = "engage", Party = haven.Besieger };
+                        t.HasPending = true;
+                    }
+                    return true;
+                }
                 // 0.25.0 (item 7, run 20261125-2341-C2: 483 lords came out "the danger has passed" and went back in within 12 hours from a threat of about the same size):
                 // the danger range he had when he went in is kept until he comes out; inside, the nearest castle is the one he is in, so the range shrank to 2 hours
                 double keptReach = double.IsNaN(t.ShelterReach) ? reach : t.ShelterReach, keptFloor = double.IsNaN(t.ShelterFloor) ? floor : t.ShelterFloor;
-                Danger still = caution > 0 ? Find(keptReach * 1.5, keptFloor * 1.5) : null;
-                // Dec 7 (KNOWN-FAULTS 41; doctrine run days 192-196: Oropherion, on his way to Westoft 32 away, was let out 23 times once the raiders were out of
-                // range, turned back toward his post and their reach, and never got to either): he comes out only with a margin, as the guard order's own shelter
-                // does (the danger near him under ComeOutShare of his bar for ComeOutHours since he went aside), and outside the walls only once the danger could
-                // not reach where his order sends him next; inside a castle or town he comes out once it is quiet near him. Caution 0 lets him go as before.
-                bool calm = still == null && (caution <= 0 || Find(keptReach * 1.5, keptFloor * 1.5, ComeOutShare) == null);
-                bool behindWalls = me.InSettlement != null && World.IsFort(w.Holding(me.InSettlement));
+                bool holds = true;
+                string marched = haven == null ? null : MarchesOn(w, me, haven, out holds);
                 bool comeOut = caution <= 0 ? w.Hours - t.AsideSince >= 2
-                             : calm && w.Hours - t.AsideSince >= ComeOutHours - 1e-6 && (behindWalls || !DangerAtNext(t, me, w, scope, keptReach, keptFloor * 1.5, Spared, ComeOutShare * caution * Math.Max(1, mine)));
-                // a reserve whose lord is fighting comes out at once when nothing but that fight is near (0.19): he has a fight to ride to
-                if (still == null && (comeOut || (IsReserve(t) && ride != null)))
+                             : w.Hours - t.AsideSince >= ComeOutHours - 1e-6 && marched == null && Find(keptReach * 1.5, keptFloor * 1.5, ComeOutShare, outside: true) == null;
+                if (comeOut)
                 {
                     string was = t.Shelter;
-                    t.Shelter = t.ShelterFrom = null;
-                    t.ShelterReach = t.ShelterFloor = double.NaN;
-                    t.Running = false;
+                    EndShelter(t);
                     Log(t, "sheltering", t.State, "the danger passed");
                     Resume(t, scope, w);
                     if (!t.Tried) Diag.Event("tool", "resumed", new { id = t.Id, lord = t.Order.Lord, from = was });
                     return false;
                 }
-                // still on the way, sheltering or running: plan again from where the lord is now, against the danger as it is now, and
-                // take a refuge that would hold as soon as one is in reach (0.12.4: only a running lord planned again, so Haldir, Zlatka
-                // and Alvar, marching to a refuge chosen hours before, were caught on the way by parties that had come up since)
-                if (still != null && me.InSettlement == null && !me.InBattle) Shelter(t, me, w, still, mine, alwaysOwn ? own : null, preferred, again: true);
+                if (me.InBattle) return true;
+                Danger still = caution > 0 ? Find(keptReach * 1.5, keptFloor * 1.5) : null;
+                if (inside == null)
+                {
+                    // still on the way, or keeping away: plan again from where the lord is now, against the danger as it is now, and take a refuge as soon as one is in reach (0.12.4: only a
+                    // running lord planned again, so Haldir, Zlatka and Alvar, marching to a refuge chosen hours before, were caught on the way by parties that had come up since)
+                    if (still != null) Shelter(t, me, w, still, alwaysOwn ? own : null, preferred, again: true);
+                }
+                else if (marched != null && !holds && !alwaysOwn)
+                {
+                    // his shelter wouldn't hold against an enemy marching on it: a better one, or he stays when there is none (orders.leaves-weak-place)
+                    PartyRow e = w.Party(marched);
+                    SettlementRow better = e == null ? null : w.ChooseRefuge(me.Id, preferred, World.HoldRadius, e, out bool sure, out _, nearest: true) is SettlementRow r && sure && r.Id != inside.Id ? r : null;
+                    if (better != null)
+                    {
+                        t.Shelter = better.Id;
+                        t.ShelterFrom = e.Id;
+                        t.Running = false;
+                        t.Pending = new Move { Verb = "enter", Place = better.Id };
+                        t.HasPending = true;
+                        Poke(t, t.Order.LordName + " changes his shelter from " + w.Name(inside.Id) + ", which would not hold against " + w.Name(e.Id) + " marching on it, to " + w.Name(better.Id) + ". The order resumes once the danger has passed.", w);
+                        Log(t, "sheltering", "sheltering", "a better shelter");
+                    }
+                }
                 return true;
             }
-            if (caution <= 0 || me.InBattle || me.Besieging != null) return false;
-            SettlementRow inside = w.Holding(me.InSettlement);
-            if (inside != null && World.IsFort(inside) && w.Besieged(inside)) return false;   // inside a besieged place: it cannot leave
+            if (caution <= 0 || me.InBattle || me.Raiding != null || me.Besieging != null) return false;
+            if (inside != null && w.Besieged(inside)) return false;   // a siege holds him
             Danger danger = Find(reach, floor);
             if (danger == null) return false;
-            if (inside != null && World.IsFort(inside))
-            {
-                // inside a castle or town: stay if it would hold (or the order is told to stay in its own holding); else run
-                if ((alwaysOwn && inside.Id == own.Id) || w.Holds(inside, me.Id, danger.Strength + w.ThreatStrength(inside.Id, World.HoldRadius, danger.Ids))) return false;
-            }
+            // inside a castle or town that would hold he is in shelter already (or the order tells him to stay in its own holding)
+            if (inside != null && ((alwaysOwn && inside.Id == own.Id) || w.Holds(inside, me.Id, danger.Strength + w.ThreatStrength(inside.Id, World.HoldRadius, danger.Ids)))) return false;
             t.ShelterReach = reach;
             t.ShelterFloor = floor;
-            return Shelter(t, me, w, danger, mine, alwaysOwn ? own : null, preferred, again: false);
+            return Shelter(t, me, w, danger, alwaysOwn ? own : null, preferred, again: false);
         }
+
+        private static void EndShelter(ToolInstance t)
+        {
+            t.Shelter = t.ShelterFrom = null;
+            t.ShelterReach = t.ShelterFloor = double.NaN;
+            t.Running = false;
+        }
+        // ontology:end any-order
 
         /// <summary>The general safety rule's come-out (Dec 7, KNOWN-FAULTS 41): Library.ComeOutShare of the caution bar, Library.ComeOutHours since he went aside.</summary>
         public const double ComeOutShare = Library.ComeOutShare, ComeOutHours = Library.ComeOutHours;
 
-        /// <summary>
-        /// Could the danger reach where the order sends the lord next (Dec 7, KNOWN-FAULTS 41)? The place, party or point of the move his order's state gives (a state
-        /// whose move goes nowhere, a hold or a choice still to make, sends him to the order's own place or target), and the enemy lords and armies in view that could be
-        /// there by the time he could (his march there and his danger range, reach), or the bands of bandits that could, the worse of the two (no lord joins a band's
-        /// fight), at least bar. False when the order names no place to go (a plain hold: where he stands, already weighed).
-        /// </summary>
-        private static bool DangerAtNext(ToolInstance t, PartyRow me, World w, Scope scope, double reach, double floor, Func<PartyRow, bool> spared, double bar)
-        {
-            if (t.State == null || !t.Def.States.TryGetValue(t.State, out StateDef st) || (t.Finished && !t.HasStand)) return false;
-            Move m = t.Finished ? t.Stand : st.Do != null ? Resolve(t, st.Do, scope, w) : new Move { Verb = "hold" };
-            float x, y;
-            if (m.Verb == "toward" || m.Verb == "post" || m.Verb == "shadow") { x = m.X; y = m.Y; }
-            else if (m.Place != null && w.Where(m.Place, out x, out y)) { }
-            else if (m.Party != null && w.Where(m.Party, out x, out y)) { }
-            else if (t.Order.At != null && w.Where(t.Order.At, out x, out y)) { }
-            else if (t.Order.Target != null && w.Where(t.Order.Target, out x, out y)) { }
-            else return false;
-            double mine = w.HoursTo(me, x, y);
-            double hours = (double.IsNaN(mine) || double.IsInfinity(mine) ? 0 : mine) + Math.Max(0, reach);
-            double lords = 0, bands = 0;
-            foreach (PartyRow e in w.Joiners(x, y, hours)) if (!spared(e)) lords += World.StrengthOf(e);
-            foreach (PartyRow b in w.BanditsNear(Spots.Id(x, y), floor + 8 * hours))
-            {
-                if (spared(b)) continue;
-                double d = Math.Sqrt((b.X - x) * (b.X - x) + (b.Y - y) * (b.Y - y));
-                if (d <= floor || w.CanReachWithin(w.SeenOf(b), x, y, hours, out _)) bands += World.StrengthOf(b);
-            }
-            return Math.Max(lords, bands) >= bar;
-        }
+        /// <summary>The shelter of a lord keeping away in the open, with no place to make for.</summary>
+        private const string Away = "(away)";
 
         // the plain names each state's rules and move read (0.25.0), worked out once a state
         private static readonly Dictionary<StateDef, string[]> StepNames = new Dictionary<StateDef, string[]>();
+        // and whom each state's rules weigh a fight with (Dec 25), as the rules have it: "fight_odds(besieger(at))" weighs the camp's leader, whom no plain name says
+        private static readonly Dictionary<StateDef, List<Expr>> StepFights = new Dictionary<StateDef, List<Expr>>();
+        [ThreadStatic] private static bool _lookingUp;
+        private static readonly HashSet<string> Weighings = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "fight_odds", "fight_side", "side_strength" };
 
         /// <summary>
         /// The enemy parties the order's current step is waiting for or acting on (0.25.0, items 8 and 24): every plain name its rules and its move read whose value
-        /// now is an enemy lord, army or band the realm knows of (a camp strike's "prey", a guard's "foe"), and its move's own party. Empty for a step that names none.
+        /// now is an enemy lord, army or band the realm knows of (a camp strike's "prey", a guard's "foe"), every enemy its rules weigh a fight with (a relief waiting for the odds at a siege
+        /// camp, Dec 25), and its move's own party. Empty for a step that names none.
         /// </summary>
         private static HashSet<string> StepFoes(ToolInstance t, Scope scope, World w)
         {
@@ -2615,6 +3024,18 @@ namespace BannerlordAgents.Tools
                 st.Do?.Arg?.Walk(n => found.Add(n), (f, n) => { });
                 found.ExceptWith(new[] { "me", "at", "places", "lords", "now", "arrived" });
                 StepNames[st] = names = found.ToArray();
+                StepFights[st] = st.When.Where(tr => tr.If != null).SelectMany(tr => tr.If.GivenTo(Weighings)).ToList();
+            }
+            // whom they weigh is looked up without asking for the danger or our side on the way, which would ask for this again
+            if (!_lookingUp)
+            {
+                _lookingUp = true;
+                try
+                {
+                    foreach (Expr e in StepFights[st])
+                        if (e.Eval(scope) is string weighed && w.Party(weighed) is PartyRow f && f.Id != t.Order.Party && (w.HostileFaction(f.Faction) || f.Kind == "bandit")) foes.Add(f.Id);
+                }
+                finally { _lookingUp = false; }
             }
             foreach (string n in names)
             {
@@ -2644,7 +3065,7 @@ namespace BannerlordAgents.Tools
         /// <summary>Our side in words: the lord's own strength, and with his friends when any could join.</summary>
         private static string SideText(ToolInstance t, PartyRow me, double side, List<PartyRow> with) =>
             with.Count == 0 ? Text.N((int)World.StrengthOf(me))
-                            : t.Order.LordName + "'s " + Text.N((int)World.StrengthOf(me)) + ", " + Text.N((int)side) + " with the " + with.Count + " of your lords who could join within " + ToolDef.Num(JoinHoursOf(t)) + " hours";
+                            : t.Order.LordName + "'s " + Text.N((int)World.StrengthOf(me)) + ", " + Text.N((int)side) + " with the " + with.Count + " of your lords who ride with him, share his shelter or would come to help him in time";
 
         /// <summary>The hours ahead an order's fights count the enemy lords and armies who could join them (its join_hours, 0.12.3).</summary>
         public static double JoinHoursOf(ToolInstance t) => t.Settings.TryGetValue("join_hours", out double h) ? h : Library.JoinHours.Default;
@@ -2658,6 +3079,7 @@ namespace BannerlordAgents.Tools
             public HashSet<string> Ids;
             /// <summary>Our side in words (SideText): "600" or "Imák's 1,800, 6,400 with the 4 of your lords who could join within 10 hours".</summary>
             public string Ours;
+            public double Side;
 
             /// <summary>"Bolga and 11 more with it (strength 13,000 together" or "Bolga (strength 1,094"; the caller closes it.</summary>
             public string Say(World w) => w.Name(Lead.Id) + (Count > 1 ? " and " + (Count - 1) + " more with it (strength " + Text.N((int)Math.Round(Strength)) + " together"
@@ -2711,15 +3133,15 @@ namespace BannerlordAgents.Tools
         }
 
         /// <summary>
-        /// The lord takes shelter from a danger, or runs from it (World.ChooseRefuge): inside the first castle or town it can
-        /// reach whose defenders, with it, would hold against the danger and every force near that place; if none would,
-        /// toward the nearest one that takes it farther from the danger, stopping outside. The agent is told which, and why.
+        /// The lord takes shelter from a danger (orders.shelter-where; World.ChooseRefuge): inside the nearest castle or town he can
+        /// reach before it whose defenders, with him, would hold against the danger and every force near that place; if none would,
+        /// inside the nearest he can reach; with none, he keeps away in the open. The agent is told which, and why.
         /// </summary>
-        private static bool Shelter(ToolInstance t, PartyRow me, World w, Danger group, double mine, SettlementRow forced, string preferred, bool again)
+        private static bool Shelter(ToolInstance t, PartyRow me, World w, Danger group, SettlementRow forced, string preferred, bool again)
         {
             PartyRow danger = group.Lead;
-            bool holds = forced != null, running = false;
-            SettlementRow fort = forced ?? w.ChooseRefuge(me.Id, preferred, World.HoldRadius, danger, out holds, out running, group.Strength, group.Ids);
+            bool holds = forced != null;
+            SettlementRow fort = forced ?? w.ChooseRefuge(me.Id, preferred, World.HoldRadius, danger, out holds, out _, group.Strength, group.Ids, nearest: true);
             if (fort == null)
             {
                 // nowhere it can reach before the danger: away from all of it, twice the danger radius, again each hour (0.20.3: the way on which the
@@ -2748,30 +3170,29 @@ namespace BannerlordAgents.Tools
                 if (first && !t.Tried)
                 {
                     Diag.Count("tool:ran");
-                    Poke(t, t.Order.LordName + " is falling back, away from " + group.Say(w) + " against " + (group.Ours ?? Text.N((int)mine))
-                            + "): no castle or town it can reach before the enemy would hold against it, so it keeps out of reach in the open. The order resumes once the danger has passed.", w);
+                    Poke(t, t.Order.LordName + " is falling back, away from " + group.Say(w) + " against " + (group.Ours ?? Text.N((int)group.Side))
+                            + "): there is no castle or town of yours or an ally's he can reach before the enemy, so he keeps out of reach in the open. The order resumes once the danger has passed.", w);
                     Log(t, t.State, "running", "no refuge it could reach before the danger");
                 }
                 return true;
             }
-            if (again && fort.Id == t.Shelter && running == t.Running) return true;   // the same plan as last hour
+            if (again && fort.Id == t.Shelter && !t.Running) return true;   // the same plan as last hour
             t.Shelter = fort.Id;
             t.ShelterFrom = danger.Id;
-            t.Running = running;
+            t.Running = false;
             if (!again) t.AsideSince = w.Hours;
-            t.Pending = new Move { Verb = running ? "near" : "enter", Place = fort.Id };
+            t.Pending = new Move { Verb = "enter", Place = fort.Id };
             t.HasPending = true;
             if (t.Tried) return true;
-            Diag.Count(running ? "tool:ran" : "tool:sheltered");
+            Diag.Count(holds ? "tool:sheltered" : "tool:sheltered where it would not hold");
             double opposing = group.Strength + w.ThreatStrength(fort.Id, World.HoldRadius, group.Ids);
-            string why = running
-                ? t.Order.LordName + " is falling back toward " + w.Name(fort.Id) + ", away from " + group.Say(w) + " against "
-                  + (group.Ours ?? Text.N((int)mine)) + "): no castle or town it could reach first would hold against it, so it stays out of reach rather than be trapped inside."
-                : t.Order.LordName + " is sheltering in " + w.Name(fort.Id) + " from " + group.Say(w) + " against "
-                  + (group.Ours ?? Text.N((int)mine)) + "): " + (forced != null ? "its order keeps it inside." : "its defenders with " + t.Order.LordName + ", strength " + Text.N((int)w.DefenceStrength(fort, me.Id))
-                  + " behind walls worth " + ToolDef.Num(Math.Round(World.WallFactor(fort), 1)) + " times that, would hold against " + Text.N((int)opposing) + ".");
+            string defenders = "its defenders with " + t.Order.LordName + ", strength " + Text.N((int)w.DefenceStrength(fort, me.Id))
+                  + " behind walls worth " + ToolDef.Num(Math.Round(World.WallFactor(fort), 1)) + " times that, would ";
+            string why = t.Order.LordName + " is sheltering in " + w.Name(fort.Id) + " from " + group.Say(w) + " against " + (group.Ours ?? Text.N((int)group.Side)) + "): "
+                         + (forced != null ? "his order keeps him inside." : holds ? defenders + "hold against " + Text.N((int)opposing) + "."
+                            : "no castle or town he can reach before the enemy would hold against it, so he goes into the nearest, though " + defenders + "not hold against " + Text.N((int)opposing) + ".");
             Poke(t, why + " The order resumes once the danger has passed.", w);
-            Log(t, t.State, running ? "running" : "sheltering", "enemies that could reach it before it could get behind walls, with their hosts, stronger together than its caution allows");
+            Log(t, t.State, "sheltering", "enemies that could reach it before it could get behind walls, with their hosts, stronger together than its caution allows");
             return true;
         }
 
@@ -2842,11 +3263,19 @@ namespace BannerlordAgents.Tools
         /// village not raided, of a realm not at war with his; never one with no way to it, nor one he failed at in the last three days), and buys at its gate as the
         /// game's lords buy food, keeping half his gold (the game's side, Orders "buy"). The trip ends once he has bought food, by the game's own buying or ours; it gives
         /// up only after FoodGiveUpHours with no step closer, and that market is left out for three days. A lord inside a castle may ride out to buy (a town feeds him
-        /// by the game's own rule); a sheltering lord does not (the safety rule runs first).
+        /// by the game's own rule); a sheltering lord does not (the safety rule runs first), nor one whose order is to stay no matter what. One in a siege camp of ours
+        /// doesn't leave it for food: the agent is told once that it runs low, and again only after he has had more (orders.camp-food).
         /// </summary>
+        // ontology:begin any-order
         private static bool Supply(ToolInstance t, PartyRow me, World w, Scope scope)
         {
             Hungry(t, me, w);
+            if (t.CampFoodTold >= 0 && me.FoodDays > t.CampFoodTold) t.CampFoodTold = -1;
+            if (StaysWhatever(t))
+            {
+                t.SupplyAt = null;
+                return false;
+            }
             if (t.SupplyAt != null)
             {
                 SettlementRow market = w.Holding(t.SupplyAt);
@@ -2881,10 +3310,20 @@ namespace BannerlordAgents.Tools
                 Resume(t, scope, w);
                 return false;
             }
-            if (me.FoodDays < 0 || me.FoodDays >= 6 || me.InBattle || me.Besieging != null) return false;
-            // inside a town the game's own rule feeds him (it buys for any lord in a town or at a village each hour); inside a castle nothing does, so he may ride out
-            if (me.InSettlement != null && w.Holding(me.InSettlement)?.Kind != "castle") return false;
+            if (me.FoodDays < 0 || me.FoodDays >= 6 || me.InBattle || me.Raiding != null || (me.Besieging != null && t.CampFoodTold >= 0)) return false;
+            // inside a town the game's own rule feeds him (it buys for any lord in a town or at a village each hour); inside a castle nothing does, so he may ride out, but not
+            // out of a shelter his own order took him to, nor out of a siege
+            SettlementRow inside = w.Holding(me.InSettlement);
+            if (inside != null && (inside.Kind != "castle" || w.Besieged(inside) || ShelteredIn(t, w) != null)) return false;
             SettlementRow at = w.FoodMarket(me, FailedFor(t.Order.Party, w.Hours), out double hours);
+            if (me.Besieging != null)
+            {
+                if (me.FoodDays >= 1.5 + (at == null || double.IsNaN(hours) ? 0 : hours / 24)) return false;
+                t.CampFoodTold = me.FoodDays;
+                if (!t.Tried) Tell(t, t.Order.LordName + "'s food runs low in the siege camp at " + w.Name(me.Besieging) + ": it lasts " + me.FoodDays + " more day" + (me.FoodDays == 1 ? "" : "s") + ". He does not leave the camp to buy more ("
+                                      + (at != null ? "the nearest market with food is " + at.Name + ", " + Forecast.HoursText(hours) + " by road" : "no market with food for sale is within his reach by road") + ").", w);
+                return false;
+            }
             if (at == null || me.FoodDays >= 1.5 + (double.IsNaN(hours) ? 0 : hours / 24)) return false;
             t.SupplyAt = at.Id;
             t.AsideSince = w.Hours;
@@ -2899,6 +3338,7 @@ namespace BannerlordAgents.Tools
             Log(t, t.State, "buying food", me.FoodDays + " days of food left; " + at.Name + " sells food, about " + Forecast.HoursText(hours) + " away by road");
             return true;
         }
+        // ontology:end any-order
 
         /// <summary>
         /// A lord with no food losing men (0.25.0, item 1: Durin, Balakhôr and Orophin starved for days and the agent was never told): said once an episode, with the
@@ -3046,6 +3486,7 @@ namespace BannerlordAgents.Tools
             StateDef st = t.State != null && t.Def.States.TryGetValue(t.State, out StateDef s) ? s : null;
             return t.ReliefOf != null ? "riding to relieve a fight against " + w.Name(t.ReliefTarget) + " (resumes once it is over)"
                  : t.Shelter != null ? (t.Shelter == Away ? "falling back, away from " + w.Name(t.ShelterFrom) : (t.Running ? "falling back toward " : "sheltering in ") + w.Name(t.Shelter) + " from " + w.Name(t.ShelterFrom)) + " (resumes once it has passed)"
+                 : t.Sally != null ? "attacking the camp that besieges " + w.Name(t.Sally) + " out of his shelter there (resumes once the siege is over)"
                  : t.SupplyAt != null ? "buying food at " + w.Name(t.SupplyAt) + " (resumes after)"
                  : t.GoingBack ? "going back to " + (t.Stand.Place != null ? w.Name(t.Stand.Place) : "his post")
                  : st?.About != null ? Template.Fill(st.About, scope, v => Show(v, w)) : (t.State ?? "starting");
@@ -3234,6 +3675,10 @@ namespace BannerlordAgents.Tools
                 return v;
             }
 
+            /// <summary>The odds of a fight with this enemy (fight_odds), and our side in it (fight_side), for the rules every order carries; no such fight: never at any bar.</summary>
+            internal double OddsAt(string foe) => Weigh(foe)?.Odds ?? double.PositiveInfinity;
+            internal double SideAt(string foe) => Weigh(foe)?.Ours ?? 0;
+
             private Fight Weigh(string foe)
             {
                 if (foe == null) return null;
@@ -3301,6 +3746,7 @@ namespace BannerlordAgents.Tools
                     double hours0 = BattleHours(theirs0, ours0);
                     return new Fight { Reach = double.IsNaN(d0) || !(pace0 > 0) ? 0 : d0 / pace0, Hours = hours0, Mid = theirs0, End = theirs0, Ours = ours0, Odds = theirs0 / Math.Max(1, ours0) };
                 }
+                if (f != null && !AtFriendlySiege(_w, _w.Lead(f) ?? f)) return OpenFight(me, _w.Lead(f) ?? f);
                 double pace = _w.PerHour(me), d = _w.Distance(me.Id, foe);
                 double reach = double.IsNaN(d) || !(pace > 0) ? 0 : d / pace;
                 // module 0.33.0: a bandit hideout is fought as a band is (World.KnownHideouts): every band inside it on its side, and the bands that could reach it
@@ -3345,6 +3791,51 @@ namespace BannerlordAgents.Tools
                 double e = Math.Max(At(reach), theirsNow), b = BattleHours(e, ours), m = Math.Max(At(reach + b / 2), theirsNow), last = Math.Max(At(reach + b), theirsNow);
                 return new Fight { Reach = reach, Hours = b, Mid = m, End = last, Ours = ours, Odds = Math.Max(m, last) / Math.Max(1, ours) };
             }
+
+            // ontology:begin any-order
+            /// <summary>
+            /// A fight in the open (orders.our-side, orders.their-side, orders.odds). Our side: he, those who ride with him, our lords going at the same enemy who are there before the fight should be
+            /// over, and those the rule for help would send there in time (Reserves: each counts in one place only); in a battle fought already, those in it and those riding to it. Theirs: the enemy
+            /// with everyone who could join him within join_hours, or due at the place he is close to, by the fight's middle and by its end, the worse.
+            /// </summary>
+            private Fight OpenFight(PartyRow me, PartyRow foe)
+            {
+                double pace = _w.PerHour(me), d = _w.Distance(me.Id, foe.Id);
+                double reach = double.IsNaN(d) || !(pace > 0) ? 0 : d / pace, ours = World.StrengthOf(me), theirsNow = 0;
+                var counted = new HashSet<string>(StringComparer.Ordinal) { (_w.Lead(me) ?? me).Id };
+                foreach (PartyRow r in Riders(_w, me)) if (counted.Add(r.Id)) ours += World.StrengthOf(r);
+                Reserves help = ReservesOf(_w);
+                if (OursAgainst(_w, foe) is BattleRow fought)
+                {
+                    bool attacks = (World.SideIn(fought, foe.Id) ?? World.SideIn(fought, foe.ArmyLeader)) == true;
+                    // he comes into that very battle: our side is the side fighting it now, him and everyone who rides to it; the foe's is at least what fights for it now
+                    BattleSideRow us = attacks ? fought.Defenders : fought.Attackers;
+                    foreach (string id in us.Parties) counted.Add(id);
+                    ours += SideNow(us);
+                    theirsNow = SideNow(attacks ? fought.Attackers : fought.Defenders);
+                    ReliefPlan plan = ReliefPlans(_w).FirstOrDefault(p => p.Battle.Key == fought.Key);
+                    if (plan != null) foreach (Helper h in plan.Kept.Concat(plan.Sent)) if (counted.Add(h.Row.Id)) ours += h.Strength;
+                }
+                else
+                {
+                    help.Attacks.TryGetValue(foe.Id, out Attack under);
+                    double lasts = BattleHours(TheirSide(_w, foe, JoinHours, reach, reach), ours + (under?.Goers.Where(g => !counted.Contains(g.Row.Id)).Sum(g => g.Strength) ?? 0));
+                    if (under != null) foreach (Helper g in under.Goers) if (g.Hours <= reach + lasts && counted.Add(g.Row.Id)) ours += g.Strength;
+                    List<Helper> come;
+                    if (under != null) come = under.Sent;
+                    else
+                    {
+                        var fray = new Fray();
+                        InTheOpen(_w, fray, foe, JoinHours, reach, ours);
+                        come = WouldBeSent(_w, fray, counted);
+                    }
+                    foreach (Helper h in come) if (counted.Add(h.Row.Id)) ours += h.Strength;
+                }
+                double At(double t) => Math.Max(TheirSide(_w, foe, JoinHours, reach, t), theirsNow);
+                double b = BattleHours(At(reach), ours), mid = At(reach + b / 2), end = At(reach + b);
+                return new Fight { Reach = reach, Hours = b, Mid = mid, End = end, Ours = ours, Odds = Math.Max(mid, end) / Math.Max(1, ours) };
+            }
+            // ontology:end any-order
 
             // ontology:begin relief-together
             /// <summary>One of our lords who goes to a siege camp: his running order (none for one who fights there without one), his party (an army once, by its leader), the hours until he is
@@ -3850,11 +4341,12 @@ namespace BannerlordAgents.Tools
                 var t = new ToolInstance
                 {
                     Id = o.Id, Owner = o.Owner, Order = o.Order, Def = o.Def, State = o.State, StateSince = o.StateSince, Started = o.Started, Entered = o.Entered, Finished = o.Finished,
-                    IdleAt = o.IdleAt, IdleSince = o.IdleSince, OutOf = o.OutOf, OutAt = o.OutAt, Current = o.Current, Pending = o.Pending, HasCurrent = o.HasCurrent, HasPending = o.HasPending,
+                    IdleAt = o.IdleAt, IdleSince = o.IdleSince, Current = o.Current, Pending = o.Pending, HasCurrent = o.HasCurrent, HasPending = o.HasPending,
                     MoveDone = o.MoveDone, MoveSince = o.MoveSince, Shelter = o.Shelter, ShelterFrom = o.ShelterFrom, ShelterReach = o.ShelterReach, ShelterFloor = o.ShelterFloor,
                     Running = o.Running, AsideSince = o.AsideSince, SupplyAt = o.SupplyAt, SupplyBest = o.SupplyBest, SupplyBestAt = o.SupplyBestAt, FoodBought = o.FoodBought,
-                    FoodStartItems = o.FoodStartItems, FoodStartDays = o.FoodStartDays, HungrySince = o.HungrySince, HungryMen = o.HungryMen, HungryTold = o.HungryTold,
-                    ReliefOf = o.ReliefOf, ReliefTarget = o.ReliefTarget, CloseOn = o.CloseOn, Struck = o.Struck, CloseSince = o.CloseSince
+                    FoodStartItems = o.FoodStartItems, FoodStartDays = o.FoodStartDays, HungrySince = o.HungrySince, HungryMen = o.HungryMen, HungryTold = o.HungryTold, CampFoodTold = o.CampFoodTold,
+                    ReliefOf = o.ReliefOf, ReliefTarget = o.ReliefTarget, CloseOn = o.CloseOn, Struck = o.Struck, CloseSince = o.CloseSince,
+                    Left = o.Left, Sally = o.Sally, SiegeLeft = o.SiegeLeft, Stand = o.Stand, HasStand = o.HasStand, GoingBack = o.GoingBack, OutOf = o.OutOf, OutAt = o.OutAt
                 };
                 foreach (var kv in o.Settings) t.Settings[kv.Key] = kv.Value;
                 foreach (var kv in o.Memory)
@@ -3867,7 +4359,6 @@ namespace BannerlordAgents.Tools
             {
                 PartyRow me = Me;
                 long mark = Stopwatch.GetTimestamp();
-                bool plans = ReferenceEquals(_reliefFor, _w), strikes = ReferenceEquals(_strikeFor, _w);
                 try
                 {
                     Siege s = SiegeAt(place, leader);
@@ -3898,9 +4389,6 @@ namespace BannerlordAgents.Tools
                 }
                 finally
                 {
-                    // what the help rule keeps for the hour is worked out when the first order asks for it itself, as ever
-                    if (!plans) { _reliefFor = null; _reliefPlans = null; }
-                    if (!strikes) { _strikeFor = null; _strikeWaiting = null; }
                     if (_given == null) Shared += Stopwatch.GetTimestamp() - mark;
                 }
             }
@@ -3979,7 +4467,7 @@ namespace BannerlordAgents.Tools
             /// (World.Company), or for a band the bands that could join its fight within World.BanditFightHours; the chase's own danger check leaves them out, since the
             /// strike's weighing already counted them and is weighed again as he chases.
             /// </summary>
-            private HashSet<string> InFight(string foe)
+            internal HashSet<string> InFight(string foe)
             {
                 var set = new HashSet<string>(StringComparer.Ordinal);
                 if (foe == null) return set;
@@ -4011,6 +4499,7 @@ namespace BannerlordAgents.Tools
             }
 
             /// <summary>
+            /// (Since Dec 25 the lords in the field are those the rule for help would send him there against what could then reach him: SideBy, guard.side.)
             /// His side once out of the castle or town he is in (Dec 7, KNOWN-FAULTS 1, Gwígar, run 20261205-1200-C2: four guards inside counted each other, came out one by
             /// one, and each, counted alone outside, went back within an hour or two, 16 times in 124 hours): he, the lords of yours in the field who would count for him
             /// there (side_strength's count outside), the guards and harassers sheltering with him there, who come out with him (came_out_of), and those who came out of it
@@ -4021,7 +4510,7 @@ namespace BannerlordAgents.Tools
                 PartyRow me = Me;
                 if (me == null) return 0.0;
                 var with = new List<PartyRow>();
-                double sum = _w.SideStrength(me, me.X, me.Y, JoinHours, me.Besieging, Objectives(_t), with, asOutside: true);
+                double sum = SideBy(_t, me, _w, DangerTo(_t, me, _w, 1.5), with, outside: true);
                 string here = me.InSettlement;
                 if (here == null || !World.IsFort(_w.Holding(here))) return sum;
                 var counted = new HashSet<string>(StringComparer.Ordinal) { (_w.Lead(me) ?? me).Id };
@@ -4234,7 +4723,11 @@ namespace BannerlordAgents.Tools
                             PartyRow foe = sh == null && id != me.Id ? _w.Party(id) : null;
                             // at the besiegers of a castle or town of ours, the one number for it too: defend tells the agent the larger of this and relief_strength
                             if (foe != null && AtOurSiege(id, out _, out PartyRow leader) && Weigh(leader.Id) is Fight there) return there.Ours;
-                            if (foe != null && (_w.HostileFaction(foe.Faction) || foe.Kind == "bandit" || foe.Kind == "hideout") && !BesiegesOurs(foe)) return StrikeSide(me, foe, sx, sy, camp);
+                            bool enemy = foe != null && (_w.HostileFaction(foe.Faction) || foe.Kind == "bandit" || foe.Kind == "hideout");
+                            // in the open, the side fight_odds weighs (orders.our-side); a fight with the human player as it was, on the spot
+                            if (enemy && !BesiegesOurs(foe)) return _w.InPerson(id) ? StrikeSide(me, foe, sx, sy, camp) : Weigh(id)?.Ours ?? World.StrengthOf(me);
+                            // by himself: against what could reach him (guard.side)
+                            if (id == me.Id) return SideBy(_t, me, _w, DangerTo(_t, me, _w, 1), new List<PartyRow>());
                             return _w.SideStrength(me, sx, sy, JoinHours, camp, Objectives(_t, id == me.Id ? null : id));
                         }
                     // ---------- Dec 7: the guard order's faults 1, 2, 4, 10 and 47 (docs/KNOWN-FAULTS.md) ----------

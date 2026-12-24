@@ -14,7 +14,7 @@
       "about": "looking at the siege of {at}",
       "do": "hold",
       "when": [
-        { "if": "not ours(at)", "go": "done",
+        { "if": "not ours(at)", "go": "failed",
           "poke": "{at} has fallen: it is no longer ours. {me}'s order to relieve it is over." },
         { "if": "not besieged(at)", "go": "no_siege",
           "poke": "{at} is not under siege, so {me} has nothing to relieve yet. {me} stays in place and waits for a siege there, for at most {wait_hours} hours." },
@@ -28,13 +28,13 @@
       "about": "staying in place, waiting for a siege of {at} to begin",
       "do": "hold",
       "when": [
-        { "if": "not ours(at)", "go": "done",
+        { "if": "not ours(at)", "go": "failed",
           "poke": "{at} has fallen: it is no longer ours. {me}'s order to relieve it is over." },
         { "if": "besieged(at) and fight_odds(besieger(at)) * strike_at <= 1", "go": "strike", "set": { "target": "besieger(at)" },
           "poke": "{at} is now under siege. {me} is strong enough and sets out now to attack the siege camp. Strength: our side {round(fight_side(besieger(at)))}, {me}'s own {round(strength)}, the camp {round(siege_strength(at))}. Their side, with every enemy who could reach the battle in time, is {round(fight_odds(besieger(at)) * 100)}% of ours. Worse odds will not turn this attack back." },
         { "if": "besieged(at)", "go": "wait",
           "poke": "{at} is now under siege, and {me} is still too weak to attack the siege camp. Strength: our side {round(fight_side(besieger(at)))}, {me}'s own {round(strength)}, the camp {round(siege_strength(at))}. Their side, with every enemy who could reach the battle in time, is {round(fight_odds(besieger(at)) * 100)}% of ours. {me} stays in place until our side is at least {strike_at} times their side, and gives up {wait_hours} hours from now." },
-        { "if": "hours_in_state >= wait_hours", "go": "done",
+        { "if": "hours_in_state >= wait_hours", "go": "over",
           "poke": "No siege of {at} has begun in the {wait_hours} hours {me} waited for one. {me}'s order to relieve it is over." }
       ]
     },
@@ -42,13 +42,13 @@
       "about": "staying in place until our side is strong enough to relieve {at}",
       "do": "hold",
       "when": [
-        { "if": "not ours(at)", "go": "done",
+        { "if": "not ours(at)", "go": "failed",
           "poke": "{at} has fallen: it is no longer ours. {me} was still waiting for enough strength. The order to relieve it is over." },
-        { "if": "not besieged(at)", "go": "done",
+        { "if": "not besieged(at)", "go": "over",
           "poke": "The siege of {at} is over and the place is still ours. {me} was still waiting for enough strength. The order to relieve it is over." },
         { "if": "fight_odds(besieger(at)) * strike_at <= 1", "go": "strike", "set": { "target": "besieger(at)" },
           "poke": "{me} is now strong enough and sets out to attack the siege camp at {at}. Strength: our side {round(fight_side(besieger(at)))}, {me}'s own {round(strength)}, the camp {round(siege_strength(at))}. Their side, with every enemy who could reach the battle in time, is {round(fight_odds(besieger(at)) * 100)}% of ours. Worse odds will not turn this attack back." },
-        { "if": "hours_in_state >= wait_hours", "go": "done",
+        { "if": "hours_in_state >= wait_hours", "go": "failed",
           "poke": "{me} waited {round(hours_in_state)} hours for enough strength to relieve {at}, is still too weak, and gives up. {at} is still under siege. Strength: our side {round(fight_side(besieger(at)))}, {me}'s own {round(strength)}, the camp {round(siege_strength(at))}. Their side, with every enemy who could reach the battle in time, is {round(fight_odds(besieger(at)) * 100)}% of ours. The order to relieve it is over." }
       ]
     },
@@ -56,9 +56,9 @@
       "about": "attacking the siege camp at {at}",
       "do": "engage target",
       "when": [
-        { "if": "not ours(at)", "go": "done",
+        { "if": "not ours(at)", "go": "failed",
           "poke": "{at} has fallen: it is no longer ours. {me}'s attack on the siege camp, and the order to relieve the place, are over." },
-        { "if": "not besieged(at)", "go": "done",
+        { "if": "not besieged(at)", "go": "over",
           "poke": "The siege of {at} is over and the place is still ours. {me}'s attack on the siege camp, and the order to relieve the place, are over." },
         { "if": "not in_battle and besieger(at) != none and besieger(at) != target", "go": "strike_new_leader", "set": { "target": "besieger(at)" } }
       ]
@@ -67,16 +67,20 @@
       "about": "attacking the siege camp at {at}",
       "do": "engage target",
       "when": [
-        { "if": "not ours(at)", "go": "done",
+        { "if": "not ours(at)", "go": "failed",
           "poke": "{at} has fallen: it is no longer ours. {me}'s attack on the siege camp, and the order to relieve the place, are over." },
-        { "if": "not besieged(at)", "go": "done",
+        { "if": "not besieged(at)", "go": "over",
           "poke": "The siege of {at} is over and the place is still ours. {me}'s attack on the siege camp, and the order to relieve the place, are over." },
         { "if": "not in_battle and besieger(at) != none and besieger(at) != target", "go": "strike", "set": { "target": "besieger(at)" } }
       ]
     },
-    "done": {
-      "about": "standing in place, the order to relieve {at} over",
-      "end": "hold"
+    "over": {
+      "about": "the siege of {at} is over, or none came",
+      "end": "free"
+    },
+    "failed": {
+      "about": "{at} has fallen, or he gave up relieving it",
+      "end": "fail"
     }
   }
 }

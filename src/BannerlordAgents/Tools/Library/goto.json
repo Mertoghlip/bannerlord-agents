@@ -23,6 +23,6 @@
         { "if": "friendly(at)", "go": "go_in" },
         { "if": "within(at, 6)", "go": "there", "poke": "{me} reached {at}." } ] },
     "there": { "about": "at {at}", "end": "hold" },
-    "lost": { "about": "done", "end": "free" }
+    "lost": { "about": "the place was lost", "end": "fail" }
   }
 }

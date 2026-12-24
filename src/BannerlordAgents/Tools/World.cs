@@ -451,6 +451,16 @@ namespace BannerlordAgents.Tools
         /// <summary>A party in view as the clock knows it: where it (its army) stands, its exact pace (Forecast.PaceOf), its leader's own pace if it leads an army, and when its battle ends.</summary>
         public Common.ClockParty SeenOf(PartyRow e)
         {
+            // once for the hour's view: the rules for help and shelter ask for the same lords and enemies again and again (Dec 25)
+            if (e?.Id == null || !ReferenceEquals(Party(e.Id), e)) return Seen(e);
+            if (!_seen.TryGetValue(e.Id, out Common.ClockParty kept)) _seen[e.Id] = kept = Seen(e);
+            return kept;
+        }
+
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<string, Common.ClockParty> _seen = new System.Collections.Concurrent.ConcurrentDictionary<string, Common.ClockParty>(StringComparer.Ordinal);
+
+        private Common.ClockParty Seen(PartyRow e)
+        {
             PartyRow lead = Lead(e) ?? e;
             var sp = new Common.ClockParty { Id = e.Id, X = lead.X, Y = lead.Y, SeenHours = Hours, InView = true, Pace = Forecast.PaceOf(S, lead) };
             if (sp.Pace != null && lead.ArmyMen > lead.Men) sp.AlonePace = Common.MarchClock.AlonePace(sp.Pace, lead.ArmyMen, lead.Men);
@@ -630,15 +640,21 @@ namespace BannerlordAgents.Tools
         public bool CanReachWithin(Common.ClockParty sp, float x, float y, double hours, out Common.MarchTime m)
         {
             m = null;
+            if (!MightReach(sp, x, y, hours)) return false;
+            m = MarchTo(sp, x, y);
+            return m.Reached && m.Hours <= hours;
+        }
+
+        /// <summary>Could it be there so soon even straight at its fastest pace? (CanReachWithin's first look, without finding a way.)</summary>
+        public bool MightReach(Common.ClockParty sp, float x, float y, double hours)
+        {
             if (hours < 0) return false;
             Common.PaceBasis basis = Common.MarchClock.BasisAt(sp, Hours);
             if (basis == Common.PaceBasis.Forgotten) return false;
             double head = sp.InView ? 0 : Math.Max(0, Hours - sp.SeenHours);
             if (!double.IsNaN(sp.FreeAt) && sp.FreeAt > Hours) head = -(sp.FreeAt - Hours);
             double d = Math.Sqrt((sp.X - x) * (sp.X - x) + (sp.Y - y) * (sp.Y - y));
-            if (d / Math.Max(0.05, Common.MarchClock.FastestUnits(sp, basis)) - head > hours + 0.01) return false;
-            m = MarchTo(sp, x, y);
-            return m.Reached && m.Hours <= hours;
+            return !(d / Math.Max(0.05, Common.MarchClock.FastestUnits(sp, basis)) - head > hours + 0.01);
         }
 
         /// <summary>The road's length against the straight line, for a march too far to find its way every hour (ReachFar).</summary>
@@ -795,7 +811,7 @@ namespace BannerlordAgents.Tools
         }
 
         /// <summary>Does r march with me (0.13.14): joining my army, escorting me in the game, or holding our order to follow me?</summary>
-        private bool MarchesWith(PartyRow r, PartyRow me)
+        public bool MarchesWith(PartyRow r, PartyRow me)
             => Views.JoiningHead(S, r)?.Id == me.Id
                || (Runner.ForParty(r.Id) is ToolInstance ti && string.Equals(ti.Order.Tool, "follow", StringComparison.OrdinalIgnoreCase) && ti.Order.Target == me.Id);
 
@@ -921,8 +937,8 @@ namespace BannerlordAgents.Tools
             List<PartyRow> lordsNear = _enemies.Where(Near).OrderBy(Sq).ToList();
             foreach (PartyRow e in lordsNear)
                 if (!Skip(e) && seen.Add(e.Id)) list.Add(e);
-            // those who could join a fight with any enemy lord near him count, a spared one's too (his own target: the army it marches to join is a danger)
-            if (lordsNear.Count > 0)
+            // those who could join a fight with any enemy lord near him count; beside a spared one alone nobody does (Dec 25, orders.target-danger: they are that fight's own, weighed by his order)
+            if (list.Count > 0)
                 foreach (PartyRow m in Joiners(lord.X, lord.Y, joinHours))
                     if (!Skip(m) && seen.Add(m.Id)) list.Add(m);
             return WorseFight(list, BanditFight(_bandits.Where(Near).OrderBy(Sq).ToList(), lord.X, lord.Y, Skip));
@@ -1149,8 +1165,9 @@ namespace BannerlordAgents.Tools
         ///   farther from the danger, stopping outside (running = true); without one (an order sheltering from the forces
         ///   near its holding), into the nearest other castle or town not under siege.
         /// Null when there is nowhere to go.
+        /// nearest (Dec 25, orders.shelter-where): when none would hold, the nearest place he reaches before the danger instead, to go into all the same.
         /// </summary>
-        public SettlementRow ChooseRefuge(string me, string preferred, double radius, PartyRow danger, out bool holds, out bool running, double groupStrength = -1, ICollection<string> group = null)
+        public SettlementRow ChooseRefuge(string me, string preferred, double radius, PartyRow danger, out bool holds, out bool running, double groupStrength = -1, ICollection<string> group = null, bool nearest = false)
         {
             holds = running = false;
             if (!Where(me, out float mx, out float my)) return null;
@@ -1188,6 +1205,7 @@ namespace BannerlordAgents.Tools
                 double opposing = dangerStrength + ThreatStrength(h.Id, radius, counted);
                 if (Holds(h, me, opposing)) { holds = true; return h; }
             }
+            if (nearest) return places.Where(h => !Besieged(h) && Reachable(h)).OrderBy(h => DistTo(h, mx, my)).FirstOrDefault();
             if (danger != null)
             {
                 // run: toward the nearest place it reaches first that takes it farther from the danger, but never the place

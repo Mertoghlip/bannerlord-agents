@@ -8,8 +8,9 @@
   "states": {
     "go": { "about": "riding to {at} to sell his loot and prisoners", "do": "enter at",
       "when": [
-        { "if": "not friendly(at)", "go": "over", "poke": "{at} is no longer friendly, so {me} does not cash in there; loot and prisoners have brought him {sold_last} gold on this order." },
+        { "if": "not friendly(at)", "go": "lost", "poke": "{at} is no longer friendly, so {me} does not cash in there; loot and prisoners have brought him {sold_last} gold on this order." },
         { "if": "inside(at) and hours_in_state >= 1", "go": "over", "poke": "{me} cashed in: {sale_text(me)}." } ] },
-    "over": { "about": "done", "end": "free" }
+    "over": { "about": "done", "end": "free" },
+    "lost": { "about": "the place was lost", "end": "fail" }
   }
 }

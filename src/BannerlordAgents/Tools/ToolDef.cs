@@ -409,6 +409,8 @@ namespace BannerlordAgents.Tools
             if (!d.Settings.ContainsKey("garrison_floor")) d.Settings["garrison_floor"] = Library.GarrisonFloor;
             // how enemies seen more than a day ago are counted (0.21.0, the march clock), on every tool
             if (!d.Settings.ContainsKey("unseen_floor")) d.Settings["unseen_floor"] = Library.UnseenFloor;
+            // when a lord who rides to help turns back (Dec 25, orders.help-back), on every tool
+            if (!d.Settings.ContainsKey("help_back_at")) d.Settings["help_back_at"] = Library.HelpBack;
             return d;
         }
 
@@ -658,6 +660,9 @@ namespace BannerlordAgents.Tools
         /// </summary>
         public static readonly SettingDef UnseenFloor = new SettingDef { Name = "unseen_floor", Default = 1, Min = 0, Max = 1, About = "how the order counts enemy lords and armies last seen more than a day ago (in its caution, relief bars, storm guard and could_reach): 1, the default, at their pace when last seen +10% or speed 2.8, whichever is faster; 0, at their pace when last seen +10%, for when you judge they are still as slow as they were seen (an army dragging a siege camp, one you know is waiting for its lords). Seen within a day they always count at their pace then +10%; seen more than three days ago, not at all" };
 
+        /// <summary>When a lord who rides to help turns back (Dec 25, the entry orders.help-back; Runner.TurnsBack), on every order as caution is.</summary>
+        public static readonly SettingDef HelpBack = new SettingDef { Name = "help_back_at", Default = 1, Min = 0, Max = 10, About = "while he rides to help one of your lords or an ally's in a fight, he turns back, and his order goes on, once the enemies in that fight with those who could join it in time are more than this many times your side there; 0: never, only the end of the fight or being too late for it stops him. Whatever it is, he sets out only when your side is the stronger, and not at odds at which he would turn back at once. For an army its leader's order counts" };
+
         /// <summary>
         /// How a siege of a castle or town of ours is weighed (Runner, ontology unit relief-together), the same for every lord there, so none of the three is an option of any order: how many
         /// hours apart two lords may reach the camp and still count each other (together.hours-behind), within how many hours' march of it an enemy counts whatever he does
@@ -668,7 +673,7 @@ namespace BannerlordAgents.Tools
         public static readonly SettingDef CloseBy = new SettingDef { Name = "close_by", Default = 5, Min = 0, Max = 15, About = "how near the besieged place an enemy must stand, in map units, to count as being there for its siege" };
 
         /// <summary>The settings every move and tool carries, described once in the library rather than with each (0.13.19).</summary>
-        public static bool Shared(string name) => name == "caution" || name == "danger_radius" || name == "danger_hours" || name == "join_hours" || name == "garrison_floor" || name == "unseen_floor";
+        public static bool Shared(string name) => name == "caution" || name == "danger_radius" || name == "danger_hours" || name == "join_hours" || name == "garrison_floor" || name == "unseen_floor" || name == "help_back_at";
 
         public static readonly SettingDef JoinHours = new SettingDef { Name = "join_hours", Default = 8, Min = 0, Max = 96, About = "how many hours ahead the order's fights count the enemy lords and armies in view that could join them: every one that could march to the fight within this many hours, by the march clock (its own pace for each stretch of ground and hour), counts with it, for caution (marching to the lord) and for a strike, a hunt or the threat near a holding (marching to the target or the holding); 0 counts only those already close. The fight at a siege of a castle or town of yours (fight_odds, fight_side, relief_strength) does not use it, except at a camp the human player leads: there every order counts the same enemies; his caution and threat_besides still do. The engagement question says how long a fight would last and who could reach it in time" };
 

@@ -30,6 +30,28 @@ namespace BannerlordAgents.Tools
         /// <summary>Every name and every call in the expression, for the checker.</summary>
         public abstract void Walk(Action<string> name, Action<string, int> call);
 
+        /// <summary>The first value given to each call of these functions, wherever it stands in the expression (Dec 25: whom an order's step weighs a fight with, Runner.StepFoes).</summary>
+        public List<Expr> GivenTo(ICollection<string> functions)
+        {
+            var found = new List<Expr>();
+            void Look(Expr e)
+            {
+                switch (e)
+                {
+                    case Call c:
+                        if (c.Args.Count > 0 && functions.Contains(c.Fn)) found.Add(c.Args[0]);
+                        c.Args.ForEach(Look);
+                        break;
+                    case Unary u: Look(u.E); break;
+                    case Binary b: Look(b.L); Look(b.R); break;
+                    case ListLit l: l.Items.ForEach(Look); break;
+                    case Index i: Look(i.Of); Look(i.At); break;
+                }
+            }
+            Look(this);
+            return found;
+        }
+
         public static Expr Parse(string text) => new Parser(text ?? "").ParseAll();
 
         /// <summary>A table's key for a value: an id as it is, a number as its text, anything else (none) as no key.</summary>
