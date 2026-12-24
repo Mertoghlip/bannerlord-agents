@@ -48,7 +48,7 @@ namespace SmokeTest
             private readonly List<KeyValuePair<int, Move>> _moves = new List<KeyValuePair<int, Move>>();
             private readonly List<PartyRow> _parties = new List<PartyRow>();
             private readonly List<BattleRow> _battles = new List<BattleRow>();
-            private readonly HashSet<string> _hidden = new HashSet<string>();
+            private readonly HashSet<string> _hidden = new HashSet<string>(), _lookedInto = new HashSet<string>();
             private readonly Dictionary<string, string> _holder = new Dictionary<string, string>(), _besieger = new Dictionary<string, string>(), _village = new Dictionary<string, string>();
             private readonly Dictionary<string, float> _garrison = new Dictionary<string, float>();
             /// <summary>Enemy villages beside Bree, by how many hours of Grishnakh's march north of it they lie.</summary>
@@ -122,6 +122,7 @@ namespace SmokeTest
                     s.Factions["orcs"].AtWar.Remove("player_k");
                     s.Factions["player_k"].AtWar.Remove("orcs");
                 }
+                foreach (string id in _lookedInto) s.InspectedByWatched.Add(id);   // a place that isn't ours, whose defenders a lord of ours can see
                 foreach (string id in _hidden) s.WatchedSees.Remove(id);   // no lord of ours sees that one now
                 s.Battles.AddRange(_battles);
                 return s;
@@ -137,6 +138,7 @@ namespace SmokeTest
                 _parties.Clear();
                 _battles.Clear();
                 _hidden.Clear();
+                _lookedInto.Clear();
                 _holder.Clear();
                 _besieger.Clear();
                 _village.Clear();
@@ -277,6 +279,8 @@ namespace SmokeTest
                 Recruit();
                 GarrisonGoesIn();
                 GarrisonLeaves();
+                GarrisonWhoComes();
+                GarrisonUnseen();
                 GarrisonNoMatterWhat();
                 GarrisonSiege();
                 GarrisonIdle();
@@ -1337,6 +1341,55 @@ namespace SmokeTest
                 Camp("castle_orc", 9000);
                 Hours(24);
                 Check(Runs(shut) && StaysIn(shut, "castle_orc"), "garrison.stays: 9,000 besiege Orc Castle before anyone saw them come: he can only leave before a siege begins, so he stays (" + Did(shut) + ")");
+            }
+
+            /// <summary>Who marches on the place counts, however strong another is who stands near it or rides elsewhere.</summary>
+            private void GarrisonWhoComes()
+            {
+                foreach (int stay in new[] { 0, 1 })
+                foreach (var (heads, comes, army, what) in new[]
+                {
+                    ((string)null, false, false, "an army of 30,000 stands near Orc Castle and marches nowhere"),
+                    ("castle_two", false, false, "an army of 30,000 is near Orc Castle and marches on Orc Keep"),
+                    (null, true, false, "an army of 30,000 stands near Orc Castle, and Theoden, a lord of 9,000, marches on it"),
+                    ("castle_two", true, true, "an army of 30,000 is near Orc Castle on its way to Orc Keep, and Theoden's army of 9,000 marches on Orc Castle")
+                })
+                {
+                    Fresh();
+                    To("castle_orc", 0, true);
+                    int id = Order("garrison", "castle_orc", null, null, null, ("stay_inside", stay));
+                    Hours(1);
+                    PartyRow big = Army("one", "Halbarad", 112, 108, 30000);
+                    if (heads != null) Marches(big, heads);
+                    Hours(4);
+                    bool before = Runs(id) && Told().Count == 0;
+                    if (comes) Marches(army ? Army("two", "Theoden", 116, 100, 9000) : Enemy("two", "Theoden", 116, 100, 9000), "castle_orc");
+                    Hours(comes && stay == 0 ? 4 : 10);
+                    List<string> told = Told();
+                    if (!comes) Check(before && Runs(id) && StaysIn(id, "castle_orc") && told.Count == 0, (stay == 0 ? "garrison.stays: " : "garrison.no-matter-what: with stay_inside 1, ") + what + ": nobody marches on Orc Castle, so he stays and nobody is told anything (" + Did(id) + "; " + Say(told) + ")");
+                    else if (stay == 0) Check(before && End(id) == "fail" && Once(told, "Grishnakh", "Orc Castle"), "garrison.stays: " + what + ", which wouldn't hold against him: he gives it up, as fail, and the agent is told, once (" + (before ? "" : "over or told before he came; ") + Did(id) + "; " + Say(told) + ")");
+                    else Check(before && Runs(id) && StaysIn(id, "castle_orc") && Once(told, "Orc Castle"), "garrison.no-matter-what: with stay_inside 1, " + what + ": he stays, and the agent is told that it wouldn't hold, once (" + (before ? "" : "over or told before he came; ") + Did(id) + "; " + Say(told) + ")");
+                }
+            }
+
+            /// <summary>An ally's castle whose defenders nobody of ours can see is never called weak; one we can see into is judged like our own.</summary>
+            private void GarrisonUnseen()
+            {
+                foreach (bool seen in new[] { false, true })
+                foreach (int stay in new[] { 0, 1 })
+                {
+                    Fresh(60, 144);
+                    if (seen) _lookedInto.Add("castle_dg");
+                    int id = Order("garrison", "castle_dg", null, null, null, ("stay_inside", stay));
+                    Hours(1, Stir);
+                    Marches(Army("one", "Halbarad", 76, 160, 9000), "castle_dg");
+                    Hours(seen && stay == 0 ? 4 : 10, Stir);
+                    List<string> told = Told();
+                    string what = "9,000 march on Dark Keep, an ally's castle, while he is on his way there, and ";
+                    if (!seen) Check(Runs(id) && StaysIn(id, "castle_dg") && told.Count == 0, "contract, a place whose defenders we can't see: garrison" + (stay == 1 ? " with stay_inside 1" : "") + ": " + what + "nobody of ours sees its defenders: it is never called weak, so he rides on and nobody is told that it wouldn't hold (" + Did(id) + "; " + Say(told) + ")");
+                    else if (stay == 0) Check(End(id) == "fail" && Once(told, "Grishnakh", "Dark Keep"), "garrison.stays: " + what + "a lord of ours sees its defenders, who wouldn't hold it: he gives it up, as fail, and the agent is told, once (" + Did(id) + "; " + Say(told) + ")");
+                    else Check(Runs(id) && StaysIn(id, "castle_dg") && Once(told, "Dark Keep"), "garrison.no-matter-what: with stay_inside 1, " + what + "a lord of ours sees its defenders, who wouldn't hold it: he rides on, and the agent is told that, once (" + Did(id) + "; " + Say(told) + ")");
+                }
             }
 
             private void GarrisonNoMatterWhat()
