@@ -414,7 +414,7 @@
    "kind": "fact",
    "area": "battle-game",
    "order": 28,
-   "says": "When every enemy on the field, the general and his guards too, has been running away for about 4 seconds, the game ends the battle as won for me.",
+   "says": "When every enemy on the field, the general and his guards too, has been running away for about 4 seconds, the game ends the battle as won for me. Not when I storm a castle: that ends only when the last of them is off the field.",
    "uses": [
     "battle-moves.retreat"
    ],
@@ -1169,7 +1169,8 @@
    "known_from": "read",
    "where": "MissionScreen.BeforeMissionTick, MissionView.IsReady",
    "version": "1.4.8",
-   "flag": "The whole waiting rests on this. The game and TAOM use it themselves, but only for moments."
+   "flag": "The whole waiting rests on this. The game and TAOM use it themselves, but only for moments.",
+   "note": "If our own answer fails with an error, the game doesn't catch it. So it has to say yes then."
   },
   "battle-placing.stuck-check": {
    "kind": "fact",
@@ -1211,7 +1212,7 @@
    "kind": "fact",
    "area": "battle-placing",
    "order": 6,
-   "says": "In the field an army's zone ends 10 m before the foremost formation the game planned for it, is at least 100 m wide and reaches back to the field's edge. The game keeps the enemy to his, too, until the fight begins.",
+   "says": "In the field an army's zone ends 10 m before its foremost planned formation and reaches back to the field's edge. It is at least 100 m wide, and 1.5 m wider for each man of the first wave. The game keeps the enemy to his, too, until the fight begins.",
    "known_from": "read",
    "where": "DefaultTeamDeploymentPlan, MovementOrder.GetPosition, Mission.IsPositionInsideDeploymentBoundaries",
    "version": "1.4.8"
@@ -1251,7 +1252,7 @@
    "kind": "fact",
    "area": "battle-placing",
    "order": 10,
-   "says": "While I place my men, I see the enemy's when he attacks. When he defends, they are hidden until the fight begins. No marker stands over any formation in that time.",
+   "says": "While I place my men, I see the enemy's when he attacks. When he defends, they are hidden until the fight begins. Markers then stand over my own formations, but over none of his.",
    "known_from": "read",
    "where": "DeploymentMissionController.HideAgentsOfSide, MissionGauntletFormationMarker",
    "version": "1.4.8"
@@ -1273,7 +1274,7 @@
    "kind": "fact",
    "area": "battle-placing",
    "order": 12,
-   "says": "In a siege the game chooses the places of the enemy's engines, ram and towers in the battle's first moment, before his men stand there, and removes the places left over.",
+   "says": "In a siege the game picks the places of the enemy's engines in the battle's first moment, before his men stand there, and removes the rest. With two breaches or more, a storming enemy gets no ram and no towers.",
    "known_from": "read",
    "where": "SiegeDeploymentHandler.DeployAllSiegeWeaponsOfAi, SiegeWeaponAutoDeployer",
    "version": "1.4.8"
@@ -1391,7 +1392,7 @@
    "kind": "rule",
    "area": "battle-placing",
    "order": 24,
-   "says": "In a battle in which I place nobody, a sortie by night aside, the battle's time stands still under the loading picture until the wait is over, and the agent's men are set down before it runs.",
+   "says": "In a battle in which I place nobody, an ambush from inside aside, the battle's time stands still under the loading picture until the wait is over, and the agent's men are set down before it runs.",
    "uses": [
     "battle-placing.waits"
    ],
@@ -1416,7 +1417,7 @@
    "kind": "fact",
    "area": "battle-siege",
    "order": 4,
-   "says": "Ladders and towers become a way up as soon as they stand. Men whose way leads over one line up for it by themselves, whatever their order is.",
+   "says": "A ladder is a way up as soon as it leans on the wall, a tower once a man in it has let its ramp down. Men whose way leads over one line up for it by themselves, whatever their order is.",
    "known_from": "read",
    "where": "SiegeLadder, SiegeTower, LadderQueueManager",
    "version": "1.4.8",
@@ -1426,7 +1427,7 @@
    "kind": "fact",
    "area": "battle-siege",
    "order": 5,
-   "says": "Ram, towers, catapults and ballistas call their crews themselves, from the nearest formation of their side, also if its AI is off. Code can name the formation, or keep a machine from calling.",
+   "says": "Ram, towers, catapults and ballistas call crews from the nearest formation of their side that isn't retreating, also if its AI is off. To give a machine to one formation alone, code has to stop its calling first and then name that one.",
    "known_from": "read",
    "where": "SiegeWeapon.TickAux, DetachmentManager, Formation.StartUsingMachine",
    "version": "1.4.8"
@@ -1435,9 +1436,9 @@
    "kind": "fact",
    "area": "battle-siege",
    "order": 6,
-   "says": "Men who work a machine stay at it whatever their formation is ordered. Only a retreat takes them off.",
+   "says": "No order but a retreat takes men off a machine. They also leave it when its work is done, when it is wrecked, or when one of my men comes within 5 to 11 m of it.",
    "known_from": "read",
-   "where": "Formation.GetOrderPositionOfUnit, MovementOrder.RetreatAux",
+   "where": "Formation.TickDetachments, UsableMachine, SiegeWeapon",
    "version": "1.4.8"
   },
   "battle-siege.ladders-raise": {
@@ -1456,7 +1457,8 @@
    "says": "Throwing stones, pushing ladders off, shutting an open gate and stepping up to a side when it is attacked are done only by formations whose AI is on, or when code tells a formation each of them by itself.",
    "known_from": "read",
    "where": "BehaviorDefendCastleKeyPosition, StonePile, SiegeLadder",
-   "version": "1.4.8"
+   "version": "1.4.8",
+   "flag": "A stone pile asks only the nearest large formation. If that one's AI is off, nobody throws unless code says so."
   },
   "battle-siege.ready-ways": {
    "kind": "fact",
@@ -1466,13 +1468,13 @@
    "known_from": "read",
    "where": "BehaviorAssaultWalls, BehaviorUseSiegeMachines, BehaviorWaitForLadders, BehaviorDefendCastleKeyPosition, BehaviorRetakeCastleKeyPosition, BehaviorShootFromCastleWalls, FormationAI.Side",
    "version": "1.4.8",
-   "flag": "Read only. That they work without the game's own siege plan has to be tried."
+   "flag": "They need the formation's AI on. A side without a gate, a breach or a machine makes the game fail, so code has to check first. That they work without the game's own siege plan has to be tried."
   },
   "battle-siege.storm-charge": {
    "kind": "fact",
    "area": "battle-siege",
    "order": 10,
-   "says": "While no side is open, stormers on a charge go to the nearest ladder, or hack at the gate if none is left. Once a side is open, each man finds his own way in.",
+   "says": "Stormers on a charge go to the nearest ladder while no side is open, or hack at the gate if none is left. Once a side is open or one of my formations stands outside the walls, each man finds his own way.",
    "known_from": "read",
    "where": "MovementOrder.TickOccasionally",
    "version": "1.4.8"
@@ -1491,7 +1493,7 @@
    "kind": "fact",
    "area": "battle-siege",
    "order": 12,
-   "says": "Defenders told to charge while no stormers are inside open their own gates, first the inner, then the outer.",
+   "says": "Defenders told to charge open their own gates, first the inner, then the outer, as long as no formation of mine has two fifths of its men inside and no breach, gate or tower leads out yet.",
    "known_from": "read",
    "where": "MovementOrder.TickOccasionally, TeamAISiegeComponent",
    "version": "1.4.8"
@@ -1500,7 +1502,7 @@
    "kind": "fact",
    "area": "battle-siege",
    "order": 13,
-   "says": "The game's own siege plan counts formations whose AI is off as holding a side, pours men of others into them, and calls all crews off when it gives a storm up.",
+   "says": "The game's own siege plan counts formations whose AI is off as holding a side and pours men of others into them. When it gives a storm up, no machine calls a crew any more.",
    "known_from": "read",
    "where": "TacticBreachWalls, TacticDefendCastle, TacticComponent.ConsolidateFormations",
    "version": "1.4.8"
@@ -1509,7 +1511,7 @@
    "kind": "fact",
    "area": "battle-siege",
    "order": 14,
-   "says": "A storm is given up only by the game's own siege plan, which then orders everyone to retreat. If that plan is set aside, nobody gives it up.",
+   "says": "Only the game's own siege plan gives a storm up. It then sends the formations whose AI is on into retreat, and those whose AI is off fight on. If that plan is set aside, nobody gives up.",
    "known_from": "read",
    "where": "TacticBreachWalls.TickOccasionally",
    "version": "1.4.8"
@@ -1536,7 +1538,7 @@
    "kind": "fact",
    "area": "battle-siege",
    "order": 17,
-   "says": "When I sally out by night from a castle I defend, nobody places men. After 8 seconds the game switches on the AI of all the besiegers' formations.",
+   "says": "If I choose 'Ambush' in a castle I defend, nobody places men. 8 seconds later the game switches on the AI of all the besiegers' formations. Those seconds also run under the loading picture. A sally from the gate is an ordinary field battle.",
    "known_from": "read",
    "where": "SallyOutMissionController.ActivateBesiegers, SandboxBattleInitializationModel",
    "version": "1.4.8"
@@ -1545,7 +1547,7 @@
    "kind": "fact",
    "area": "battle-siege",
    "order": 18,
-   "says": "A battle at a siege camp and a garrison's sally against my camp are ordinary field battles for the game, with placing.",
+   "says": "A battle at a siege camp and a sally from the gate, mine or the enemy's, are ordinary field battles for the game. I place my men there under the same conditions as in any field battle.",
    "known_from": "read",
    "where": "MenuHelper.EncounterAttackConsequence, PlayerEncounter",
    "version": "1.4.8"
@@ -1554,10 +1556,11 @@
    "kind": "fact",
    "area": "battle-siege",
    "order": 19,
-   "says": "The game's orders about what an engine shall aim at do nothing. It picks its target itself.",
+   "says": "The game's orders on what an engine shall aim at only make it call a crew. But code can mark a gate or a machine, and the other side's engines then aim at it first. Formations can't be marked.",
    "known_from": "read",
-   "where": "SiegeWeaponController, RangedSiegeWeapon.Focus, RangedSiegeWeaponAi",
-   "version": "1.4.8"
+   "where": "SiegeWeaponController, RangedSiegeWeaponAi, FindMostDangerousThreat",
+   "version": "1.4.8",
+   "flag": "Read, not tried. The first version leaves the aiming to the game."
   },
   "battle-siege.on-foot": {
    "kind": "fact",
@@ -1582,7 +1585,7 @@
    "kind": "rule",
    "area": "battle-siege",
    "order": 22,
-   "says": "The agent commands in field battles, when its army storms my walls, when it defends its own, and when I sally out by night. The fight in the lords' hall is left to the game.",
+   "says": "The agent commands in field battles, when its army storms my walls, when it defends its own, and when I ambush the besiegers from inside. The fight in the lords' hall is left to the game.",
    "because": [
     "battle-siege.lords-hall"
    ]
@@ -1628,7 +1631,7 @@
    "kind": "rule",
    "area": "battle-siege",
    "order": 27,
-   "says": "The enemy's gates are opened only when the agent says so. Holding the gate includes shutting it. Defenders are not given a charge while no stormer is inside, and the agent is told why.",
+   "says": "The enemy's gates are opened only when the agent says so. Holding the gate includes shutting it. A charge that would make defenders open their own gates isn't given, and the agent is told why.",
    "because": [
     "battle-siege.defenders-charge"
    ]
@@ -1637,7 +1640,7 @@
    "kind": "rule",
    "area": "battle-siege",
    "order": 29,
-   "says": "When I sally out by night, the agent's men are not set down. Code takes its formations over once the game has switched on their AI.",
+   "says": "When I ambush the besiegers from inside, the agent's men are not set down. Code takes its formations over once the game has switched on their AI.",
    "uses": [
     "battle-orders.stays-taken"
    ],
@@ -1892,7 +1895,7 @@
    "where": "SceneObj folders: terrain.bin, navmesh.bin, flora.bin, scene.xscene",
    "version": "1.4.8",
    "note": "Read on Dec 25 outside the game and compared with my recordings: heights differ by 3 cm in the middle.",
-   "flag": "The files' make-up is described nowhere and can change with a game update. Older height files of 23 maps can't be read yet."
+   "flag": "The files' make-up is described nowhere and can change with a game update. Older height files of 33 maps, 31 of them villages, can't be read yet."
   },
   "battle-picture.every-tree": {
    "kind": "fact",
@@ -1907,7 +1910,7 @@
    "kind": "fact",
    "area": "battle-picture",
    "order": 3,
-   "says": "On the game's own maps many trees are painted in as areas. Their outline can be read, their number only roughly. Some maps name no trees, among them seven of TAOM's eight field maps.",
+   "says": "On the game's own maps many trees are painted in as areas. Their outline can be read, their number only roughly. Some maps name no trees, among them six of TAOM's eight field maps. The other two list theirs one by one.",
    "known_from": "tried",
    "where": "terrain.bin and scene.xscene of 198 maps",
    "version": "1.4.8"
@@ -1925,9 +1928,9 @@
    "kind": "fact",
    "area": "battle-picture",
    "order": 5,
-   "says": "The files are right about where men can walk: 98 to 99.5% of my recorded soldiers stood on that ground. Whether men can wade through water is set there, too, not by its depth.",
+   "says": "The files are right about where men can walk: about 98 to 99.5% of my recorded soldiers stood on that ground. Whether men can wade through water is set there, too, not by its depth.",
    "known_from": "tried",
-   "where": "navmesh.bin against nine recordings",
+   "where": "navmesh.bin against four recordings",
    "version": "1.4.8"
   },
   "battle-picture.survey-errs": {
@@ -2198,6 +2201,27 @@
     "battle-talk.quiet-most",
     "battle-talk.silence"
    ]
+  },
+  "battle-siege.word-for-ladders": {
+   "kind": "fact",
+   "area": "battle-siege",
+   "order": 31,
+   "says": "Stormers who wait with their ladders get the word to go only from the game's own siege plan. If that plan is set aside, they wait for ever unless code gives the word.",
+   "known_from": "read",
+   "where": "TacticBreachWalls, BehaviorWaitForLadders, TeamAISiegeComponent.SetAreLaddersReady",
+   "version": "1.4.8"
+  },
+  "battle-siege.ladders-go": {
+   "kind": "rule",
+   "area": "battle-siege",
+   "order": 32,
+   "says": "While the game's siege plan is set aside, code gives the word for the ladders by the same measure as that plan, or sooner when the agent says so.",
+   "uses": [
+    "battle-orders.plan-aside"
+   ],
+   "because": [
+    "battle-siege.word-for-ladders"
+   ]
   }
  },
  "units": {
@@ -2370,6 +2394,7 @@
     "battle-siege.crew-named",
     "battle-siege.gates",
     "battle-siege.on-a-wall",
+    "battle-siege.ladders-go",
     "battle-siege.ways-up",
     "battle-siege.crews",
     "battle-siege.crews-stay",
@@ -2387,7 +2412,8 @@
     "battle-siege.camp-battles",
     "battle-siege.no-aiming",
     "battle-siege.on-foot",
-    "battle-siege.wall-height"
+    "battle-siege.wall-height",
+    "battle-siege.word-for-ladders"
    ],
    "outputs": [
     "src/BannerlordAgents/BattleSiege.cs"

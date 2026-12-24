@@ -23,7 +23,7 @@
    "id": "placing-the-men",
    "group": "shape",
    "title": "How it places the men",
-   "text": "The game gives each army its own zone for placing and keeps the enemy to his as well. Within it the agent can set each formation's place, facing, width and shape, and split or merge formations.\n\nIt knows whom I bring, but isn't shown where my men stand before the fight begins. The game's AI doesn't know it either. While I place mine, I see its men if it attacks. If it defends, they stay hidden until I press ready.\n\nBy the code, the men stay where they were placed when the fight begins, as long as the formations' AI is off. The game's AI would lead them away at once.\n\nIn a siege the game picks the places of the catapults, the ram and the towers before anyone can think. That stays so at first."
+   "text": "The game gives each army its own zone for placing and keeps the enemy to his as well. Within it the agent can set each formation's place, facing, width and shape, and split or merge formations.\n\nIt knows whom I bring, but isn't shown where my men stand before the fight begins. The game's AI doesn't know it either. While I place mine, I see its men if it attacks. If it defends, they stay hidden until I press ready.\n\nBy the code, the men stay where they were placed when the fight begins, as long as the formations' AI is off. The game's AI would lead them away at once.\n\nIn a siege the game picks the places of the catapults, the ram and the towers before anyone can think. That stays so at first. If I have two breaches or more, the storming enemy gets no ram and no towers."
   },
   {
    "id": "without-a-placing-phase",
@@ -71,7 +71,7 @@
    "id": "the-games-orders",
    "group": "shape",
    "title": "The game's own orders",
-   "text": "Code can give the enemy's formations the orders I give mine:\n\nWhere to: go to a place, charge, charge one formation, advance on one in ranks, fall back, follow one man (its general or a captain), stop, retreat off the field.\n\nShape: line, shield wall, loose, circle, square, wedge, column, scattered.\n\nBesides: facing, width, shoot or hold, mount or dismount. In a siege also: attack a gate or an engine, work an engine, open or shut a gate.\n\nCode first switches off the formation's AI. By the game's code, it then keeps its order until we change it, or until the order can't go on. I have not tried this in a battle yet.\n\nNot to be had: three orders for closer or looser ranks, which do nothing in the game, and telling engines what to aim at."
+   "text": "Code can give the enemy's formations the orders I give mine:\n\nWhere to: go to a place, charge, charge one formation, advance on one in ranks, fall back, follow one man (its general or a captain), stop, retreat off the field.\n\nShape: line, shield wall, loose, circle, square, wedge, column, scattered.\n\nBesides: facing, width, shoot or hold, mount or dismount. In a siege also: attack a gate or an engine, work an engine, open or shut a gate.\n\nCode first switches off the formation's AI. By the game's code, it then keeps its order until we change it, or until the order can't go on. I have not tried this in a battle yet.\n\nNot to be had: three orders for closer or looser ranks, which do nothing in the game, and telling engines to aim at a formation."
   },
   {
    "id": "what-they-lack",
@@ -95,13 +95,13 @@
    "id": "when-it-defends",
    "group": "shape",
    "title": "When it defends its walls",
-   "text": "The agent says which formation holds which side, where the archers stand, and what waits in the yard. The game's AI keeps nothing back in the yard, so that is new.\n\n\"Hold the gate\" is an order of ours that uses the game's own ways: wait under cover, step up when a ladder or tower comes, push ladders off, shut the gate, throw stones.\n\nIt can send the men in the yard to a side that is lost, open a gate and sally, or attack the ram.\n\nOne trap is kept from it: defenders told to charge while none of my men is inside open their own gates. So that order isn't given then.\n\n\"Back to the keep\" only means that the men run. If at least 20 get away, the fight in the lords' hall follows."
+   "text": "The agent says which formation holds which side, where the archers stand, and what waits in the yard. The game's AI keeps nothing back in the yard, so that is new.\n\n\"Hold the gate\" is an order of ours that uses the game's own ways: wait under cover, step up when a ladder or tower comes, push ladders off, shut the gate, throw stones.\n\nIt can send the men in the yard to a side that is lost, open a gate and sally, or attack the ram.\n\nOne trap is kept from it: defenders told to charge open their own gates, as long as not enough of my men are inside. That order isn't given then.\n\n\"Back to the keep\" only means that the men run. If at least 20 get away, the fight in the lords' hall follows."
   },
   {
    "id": "other-siege-battles",
    "group": "shape",
    "title": "Sorties, camps and the lords' hall",
-   "text": "A battle at a siege camp, and a garrison that sallies out against my camp, are ordinary field battles for the game, with placing. The agent commands them like any other.\n\nIf I sally out by night from a castle I defend, nobody places men, and the game gives the besiegers back to its own AI after 8 seconds. The agent takes over after that.\n\nThe fight in the lords' hall stays with the game. There the enemy's men belong to no formation, so there is nobody to give an order to."
+   "text": "A battle at a siege camp and a sally from the gate, mine or the enemy's, are ordinary field battles for the game. The agent commands them like any other.\n\nIf I choose \"Ambush\" in a castle I defend, nobody places men, and the game gives the besiegers to its own AI after 8 seconds. The agent takes over after that.\n\nThe fight in the lords' hall stays with the game. There the enemy's men belong to no formation, so there is nobody to give an order to."
   },
   {
    "id": "how-rules-are-written",
@@ -149,7 +149,7 @@
    "id": "is-the-picture-right",
    "group": "shape",
    "title": "Where the picture gets the truth from",
-   "text": "From the map's own files, and from the game for what changes: breaches, gates, ladders, engines. The files agree with my recordings: heights differ by a few centimetres, and 98 of 100 recorded soldiers stood on ground the files call passable.\n\nWoods: on ground made from the campaign map the files list every tree. On the game's own maps woods are painted in as areas, which can be read too. On seven of TAOM's eight field maps no trees are named. There the picture says \"woods not known\" instead of guessing.\n\nWalls come out whole, with their towers, on the two castles I checked. TAOM's great ones, such as Helm's Deep, may be built otherwise.\n\nNobody describes these files, and a game update can change them. So code compares some heights with the game before it trusts a file."
+   "text": "From the map's own files, and from the game for what changes: breaches, gates, ladders, engines. The files agree with my recordings: heights differ by a few centimetres, and 98 of 100 recorded soldiers stood on ground the files call passable.\n\nWoods: on ground made from the campaign map the files list every tree. On the game's own maps woods are painted in as areas, which can be read too. On six of TAOM's eight field maps no trees are named. There the picture says \"woods not known\" instead of guessing.\n\nWalls come out whole, with their towers, on the two castles I checked. TAOM's great ones, such as Helm's Deep, may be built otherwise.\n\nNobody describes these files, and a game update can change them. So code compares some heights with the game before it trusts a file."
   },
   {
    "id": "when-it-is-asked",
