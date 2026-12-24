@@ -21,3 +21,164 @@
   outputs: [src/BannerlordAgents/Tools/Runner.cs#relief-together]
   tests: [tests/SmokeTest/ReliefTogetherUnit.cs]
   references: [ontology/contracts/relief-together.md, docs/TOOLS.md (Breaking a siege)]
+- id: order-any
+  what: Danger, food, help for others and volunteers, for a lord under any order.
+  owner: campaign agents
+  entries: [orders.shelters, orders.not-danger, orders.food, orders.helps, orders.helps-enough, orders.stays-put, orders.volunteers]
+  outputs: [src/BannerlordAgents/Tools/Runner.cs#any-order]
+  tests: [tests/SmokeTest/OrderAny.cs]
+  references: [docs/TOOLS.md (Three rules every order carries)]
+- id: order-defend
+  what: A lord guards a holding of ours and its villages (defend).
+  owner: campaign agents
+  entries: [guard.first-things, guard.rides-loop, guard.takes-turns, guard.rides-on, guard.strikes, guard.whom-first, guard.ruler, guard.hideout, guard.enough-go, guard.weighs-again, guard.look-again, guard.chase-ends, guard.breaks-siege, guard.not-fit, guard.siege-shelter, guard.shelters, guard.shelter-where, guard.chase-danger, guard.comes-out, guard.out-together, guard.stands-siege, guard.not-shut-in, guard.cant-get-in, guard.feeds, guard.feed-not-worth, guard.tells, guard.ends, orders.idle, together.one-reckoning, guard.next-weakest, guard.loses-sight, guard.caught-inside]
+  outputs: [src/BannerlordAgents/Tools/Library/defend.json]
+  tests: [tests/SmokeTest/OrderDefend.cs]
+  references: [docs/TOOLS.md (The language)]
+- id: order-besiege
+  what: A lord besieges an enemy castle or town (besiege).
+  owner: campaign agents
+  entries: [besiege.gathers, besiege.already-camped, besiege.holds-off, besiege.warned, besiege.withdraws, besiege.not-too-early, besiege.storms-at-bar, besiege.no-leaving, besiege.who-storms, besiege.engine-drill, besiege.fire-onagers, besiege.guard-holds, besiege.guard-clears, besiege.asks-first, besiege.tells-relief, besiege.slow, besiege.ends, together.one-reckoning, besiege.leader-decides, besiege.other-refuge, besiege.quick-storm]
+  outputs: [src/BannerlordAgents/Tools/Library/besiege.json]
+  tests: [tests/SmokeTest/OrderBesiege.cs]
+  references: [docs/TOOLS.md (The language)]
+- id: order-engage
+  what: A lord attacks one enemy lord or army (engage).
+  owner: campaign agents
+  entries: [engage.attacks, engage.breaks-off, engage.gives-up, engage.lose-hours, orders.target-gone, orders.search, orders.lost-track, together.one-reckoning]
+  outputs: [src/BannerlordAgents/Tools/Library/engage.json]
+  tests: [tests/SmokeTest/OrderEngage.cs]
+  references: [docs/TOOLS.md (The language)]
+- id: order-hunt
+  what: A lord stays after one enemy lord or army (hunt).
+  owner: campaign agents
+  entries: [hunt.chases, hunt.stops, hunt.lose-hours, orders.target-gone, orders.search, orders.lost-track, together.one-reckoning]
+  outputs: [src/BannerlordAgents/Tools/Library/hunt.json]
+  tests: [tests/SmokeTest/OrderHunt.cs]
+  references: [docs/TOOLS.md (The language)]
+- id: order-goto
+  what: A lord goes to a place (goto).
+  owner: campaign agents
+  entries: [goto.arrives, orders.place-lost]
+  outputs: [src/BannerlordAgents/Tools/Library/goto.json]
+  tests: [tests/SmokeTest/OrderGoto.cs]
+  references: [docs/TOOLS.md (The language)]
+- id: order-hold
+  what: A lord stops where he is (hold).
+  owner: campaign agents
+  entries: [hold.stands]
+  outputs: [src/BannerlordAgents/Tools/Library/hold.json]
+  tests: [tests/SmokeTest/OrderHold.cs]
+  references: [docs/TOOLS.md (The language)]
+- id: order-leave
+  what: A lord leaves the place he is in (leave).
+  owner: campaign agents
+  entries: [leave.steps-out]
+  outputs: [src/BannerlordAgents/Tools/Library/leave.json]
+  tests: [tests/SmokeTest/OrderLeave.cs]
+  references: [docs/TOOLS.md (The language)]
+- id: order-follow
+  what: A lord rides with another of ours (follow).
+  owner: campaign agents
+  entries: [follow.escorts, orders.target-gone]
+  outputs: [src/BannerlordAgents/Tools/Library/follow.json]
+  tests: [tests/SmokeTest/OrderFollow.cs]
+  references: [docs/TOOLS.md (The language)]
+- id: order-patrol
+  what: A lord patrols round a place (patrol).
+  owner: campaign agents
+  entries: [patrol.rides]
+  outputs: [src/BannerlordAgents/Tools/Library/patrol.json]
+  tests: [tests/SmokeTest/OrderPatrol.cs]
+  references: [docs/TOOLS.md (The language)]
+- id: order-gather
+  what: A lord forms an army (gather).
+  owner: campaign agents
+  entries: [gather.forms, gather.far, gather.left-out, gather.ready, gather.breaks-up, gather.refused]
+  outputs: [src/BannerlordAgents/Tools/Library/gather.json]
+  tests: [tests/SmokeTest/OrderGather.cs]
+  references: [docs/TOOLS.md (The language)]
+- id: order-join
+  what: A lord joins an army of ours (join).
+  owner: campaign agents
+  entries: [join.marches, join.cant]
+  outputs: [src/BannerlordAgents/Tools/Library/join.json]
+  tests: [tests/SmokeTest/OrderJoin.cs]
+  references: [docs/TOOLS.md (The language)]
+- id: order-recruit
+  what: A lord fills his ranks (recruit).
+  owner: campaign agents
+  entries: [recruit.fills, recruit.own-lines, recruit.where, recruit.ends, recruit.passes-by]
+  outputs: [src/BannerlordAgents/Tools/Library/recruit.json]
+  tests: [tests/SmokeTest/OrderRecruit.cs]
+  references: [docs/TOOLS.md (The language)]
+- id: order-rest
+  what: A lord heals and fills his ranks (rest).
+  owner: campaign agents
+  entries: [rest.rests, rest.recruits-there, rest.tells-fit, orders.place-lost]
+  outputs: [src/BannerlordAgents/Tools/Library/rest.json]
+  tests: [tests/SmokeTest/OrderRest.cs]
+  references: [docs/TOOLS.md (The language)]
+- id: order-sell
+  what: A lord cashes in (sell).
+  owner: campaign agents
+  entries: [sell.loot, sell.prisoners, sell.purse, sell.on-the-way, orders.place-lost]
+  outputs: [src/BannerlordAgents/Tools/Library/sell.json]
+  tests: [tests/SmokeTest/OrderSell.cs]
+  references: [docs/TOOLS.md (The language)]
+- id: order-supply
+  what: A lord brings food into a castle or town (supply).
+  owner: campaign agents
+  entries: [supply.brings, supply.buys, supply.ends, supply.next]
+  outputs: [src/BannerlordAgents/Tools/Library/supply.json]
+  tests: [tests/SmokeTest/OrderSupply.cs]
+  references: [docs/TOOLS.md (The language)]
+- id: order-screen
+  what: A lord patrols and tells of enemy armies (screen).
+  owner: campaign agents
+  entries: [screen.patrols, screen.tells]
+  outputs: [src/BannerlordAgents/Tools/Library/screen.json]
+  tests: [tests/SmokeTest/OrderScreen.cs]
+  references: [docs/TOOLS.md (The language)]
+- id: order-watch
+  what: A lord keeps watch at one spot (watch).
+  owner: campaign agents
+  entries: [watch.post, watch.tells, watch.tells-gone]
+  outputs: [src/BannerlordAgents/Tools/Library/watch.json]
+  tests: [tests/SmokeTest/OrderWatch.cs]
+  references: [docs/TOOLS.md (The language)]
+- id: order-shadow
+  what: A lord trails an enemy and reports (shadow).
+  owner: campaign agents
+  entries: [shadow.trails, shadow.reports, shadow.sight, shadow.lose-hours, orders.target-gone, orders.search, orders.lost-track]
+  outputs: [src/BannerlordAgents/Tools/Library/shadow.json]
+  tests: [tests/SmokeTest/OrderShadow.cs]
+  references: [docs/TOOLS.md (The language)]
+- id: order-raid
+  what: A lord raids enemy villages (raid).
+  owner: campaign agents
+  entries: [raid.loots, raid.pulls-back, raid.goes-back, raid.ends]
+  outputs: [src/BannerlordAgents/Tools/Library/raid.json]
+  tests: [tests/SmokeTest/OrderRaid.cs]
+  references: [docs/TOOLS.md (The language)]
+- id: order-harass
+  what: A group of lords harasses an enemy castle or town (harass).
+  owner: campaign agents
+  entries: [harass.roams, harass.stays-close, harass.strikes, harass.chase-ends, harass.raids-villages, harass.raid-begun, harass.shelters, harass.falls-back, harass.comes-back, guard.out-together, harass.goes-home, harass.refits, harass.covers-siege, harass.joins-storm, harass.stays-in-camp, harass.after-siege, harass.tells, harass.ends, orders.idle, together.one-reckoning, harass.chase-danger, harass.stays-at-siege]
+  outputs: [src/BannerlordAgents/Tools/Library/harass.json]
+  tests: [tests/SmokeTest/OrderHarass.cs]
+  references: [docs/TOOLS.md (The language)]
+- id: order-reserve
+  what: A lord waits to help another of ours (reserve).
+  owner: campaign agents
+  entries: [reserve.station, reserve.rides-in, reserve.cant, reserve.only-him, reserve.goes-back, orders.target-gone]
+  outputs: [src/BannerlordAgents/Tools/Library/reserve.json]
+  tests: [tests/SmokeTest/OrderReserve.cs]
+  references: [docs/TOOLS.md (The language)]
+- id: order-garrison
+  what: A lord stays inside a friendly castle or town (garrison).
+  owner: campaign agents
+  entries: [garrison.goes-in, garrison.stays, garrison.tells-siege, orders.idle, orders.place-lost]
+  outputs: [src/BannerlordAgents/Tools/Library/garrison.json]
+  tests: [tests/SmokeTest/OrderGarrison.cs]
+  references: [docs/TOOLS.md (The language)]

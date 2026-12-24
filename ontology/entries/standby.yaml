@@ -1,0 +1,61 @@
+# Standing by (reserve, garrison): a lord waits behind another lord, or inside a castle or town.
+- id: game.enemy-looks
+  kind: fact
+  says: An enemy lord whom the game moves by itself looks about 9 map units round himself when he decides to attack or flee, and counts the strength within 6 of his target. One who follows an agent's order makes no such choice.
+  known_from: read
+  where: DefaultMobilePartyAIModel.cs, MobilePartyAi.cs
+  version: 1.4.8
+- id: reserve.keep
+  kind: setting
+  says: How far from the lord he backs he stays.
+  value: 10
+  min: 3
+  max: 30
+  unit: map units
+  note: The order's option keep.
+- id: reserve.away
+  kind: setting
+  says: Whether he keeps to the side away from the nearest enemy (1 yes, 0 no).
+  value: 1
+  min: 0
+  max: 1
+  note: The order's option away.
+- id: reserve.station
+  kind: rule
+  says: He stays a set distance from the lord he backs, on the side away from the nearest enemy, so that enemies who weigh an attack on that lord don't count him.
+  uses: [reserve.keep, reserve.away, game.enemy-looks]
+- id: reserve.spare
+  kind: setting
+  says: What share of the hours the fight should still last he must have to spare, and an hour at least.
+  value: 0.2
+  unit: of those hours
+- id: reserve.rides-in
+  kind: rule
+  says: When that lord is in a fight, he rides in at once and attacks the enemy's leader whatever the odds, if he can be there with time to spare. The agent is told.
+  uses: [reserve.spare]
+- id: reserve.cant
+  kind: rule
+  says: If he can't be there in time, or the fight is behind walls or out of our view, he stays at his station and the agent is told once.
+- id: reserve.only-him
+  kind: rule
+  says: He rides to no other lord's fight.
+- id: reserve.goes-back
+  kind: rule
+  says: When the fight is over he goes back to his station, and the agent is told.
+- id: garrison.goes-in
+  kind: rule
+  says: He goes inside a friendly castle or town and stays there. He takes recruits only in that place, shared with every lord there.
+- id: garrison.stay-inside
+  kind: setting
+  says: Whether he stays when the place wouldn't hold (1 yes, 0 no).
+  value: 1
+  min: 0
+  max: 1
+  note: The order's option stay_inside.
+- id: garrison.stays
+  kind: rule
+  says: He stays inside even when an enemy comes that the place wouldn't hold against, unless the order says to leave then.
+  uses: [garrison.stay-inside]
+- id: garrison.tells-siege
+  kind: rule
+  says: The agent is told when a siege of the place begins, by whom and how strong, and when it is over. The order goes on.

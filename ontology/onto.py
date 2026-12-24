@@ -24,7 +24,7 @@ KINDS = {"term": "command-center", "setting": "command-center", "fact": "command
 FIELDS = {"id", "kind", "says", "example", "uses", "because", "value", "min", "max", "unit", "known_from", "where", "version", "replaces", "since", "faults", "open", "note"}
 NEEDS = {"setting": ("value",), "fact": ("known_from", "where", "version")}
 KNOWN = {"read", "seen", "tried", "disputed"}
-LONGEST, INDEX_MOST, PACK_MOST = 250, 8 * 1024, 12000
+LONGEST, INDEX_MOST, PACK_MOST = 250, 8 * 1024, 16000
 LISTS = {"uses", "because", "entries", "outputs", "tests", "references", "faults"}
 UNIT_FIELDS = {"id", "what", "entries", "outputs", "tests", "references", "owner", "note"}
 
@@ -320,9 +320,10 @@ def pack(o, name, blind):
 
 
 def index(o):
-    out = ["# Index", "", "Written by `onto.py index`; don't edit. A name without a kind is a rule. If an entry and the code disagree, stop and report it: what the game does today is what the code says.", ""]
-    for area in sorted({e["_area"] for e in o.entries.values()}):
-        out.append("**" + area + ":** " + ", ".join(e["id"] + ("" if e.get("kind") == "rule" else " (%s)" % e.get("kind", "?")) for e in sorted(o.entries.values(), key=lambda e: e["id"]) if e["_area"] == area))
+    out = ["# Index", "", "Written by `onto.py index`; don't edit. An id is the bold word and a name after it; a name without a kind is a rule. If an entry and the code disagree, stop and report it: what the game does today is what the code says.", ""]
+    first = lambda e: e["id"].partition(".")[0]
+    for name in sorted({first(e) for e in o.entries.values()}):
+        out.append("**" + name + ".** " + ", ".join(e["id"].partition(".")[2] + ("" if e.get("kind") == "rule" else " (%s)" % e.get("kind", "?")) for e in sorted(o.entries.values(), key=lambda e: e["id"]) if first(e) == name))
         out.append("")
     if o.units:
         out.append("**units:** " + ", ".join("%s (%s)" % (u, "built" if u in o.built else "not built yet") for u in sorted(o.units)))

@@ -1,0 +1,53 @@
+# Going after one enemy (engage, hunt): a lord is sent at one enemy lord or army, to attack him now (engage) or to stay after him (hunt).
+- id: engage.attacks
+  kind: rule
+  says: He rides at the enemy lord or army he was sent at and attacks.
+- id: engage.give-up-odds
+  kind: setting
+  says: The odds at which he breaks off the attack.
+  value: 1.5
+  min: 0.3
+  max: 10
+  unit: of our side
+  note: The order's option give_up_odds.
+- id: engage.breaks-off
+  kind: rule
+  says: From the second hour on, he breaks off when the odds are worse than a set bar, and never when the bar is at its highest. He is free and the agent is told. The first hour passes so that others sent with him are counted.
+  uses: [orders.odds, engage.give-up-odds, orders.free]
+- id: engage.chase-hours
+  kind: setting
+  says: How long he chases without getting closer.
+  value: 8
+  unit: hours
+- id: engage.gives-up
+  kind: rule
+  says: He gives up a chase that hasn't got closer for a set time. He is free and the agent is told.
+  uses: [engage.chase-hours, orders.free]
+- id: engage.lose-hours
+  kind: setting
+  says: How long an attack goes on without seeing its enemy.
+  value: 6
+  unit: hours
+- id: hunt.chases
+  kind: rule
+  says: He chases the enemy he was sent after for as long as he sees him, even if he gets no closer.
+- id: hunt.bigger-ratio
+  kind: setting
+  says: The odds at which a hunter stops.
+  value: 1.2
+  min: 0.3
+  max: 5
+  unit: of our side
+  note: The order's option bigger_ratio.
+- id: hunt.stops
+  kind: rule
+  says: From the second hour on, he stops when the odds are worse than a set bar, unless the battle has begun. He is free and the agent is told.
+  uses: [orders.odds, hunt.bigger-ratio, orders.free]
+- id: hunt.lose-hours
+  kind: setting
+  says: How long a hunt goes on without seeing its enemy.
+  value: 6
+  min: 1
+  max: 48
+  unit: hours
+  note: The order's option lose_hours.

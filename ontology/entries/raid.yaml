@@ -1,0 +1,52 @@
+# Raiding villages (raid): a lord loots an enemy village, and others round it if told to.
+- id: raid.reach
+  kind: setting
+  says: "How many hours' march round the first village he raids others (0: only the first)."
+  value: 0
+  min: 0
+  max: 24
+  unit: hours
+  note: The order's option reach_hours.
+- id: raid.loots
+  kind: rule
+  says: He raids the village until it is looted. If the order gives him a reach, he then raids the other enemy villages within it.
+  uses: [raid.reach]
+- id: game.raid-holds
+  kind: fact
+  says: A raid holds a lord of ours until the village is looted or he is beaten. A lord whom the game moves by itself can end a raid he leads and ride off. One who follows our orders can't.
+  known_from: read
+  where: AiPartyThinkBehavior.cs, MobilePartyAi.cs, RaidEventComponent.cs
+  version: 1.4.8
+- id: raid.avoid-ratio
+  kind: setting
+  says: How many times his strength a force near him must be before he pulls back.
+  value: 1.2
+  min: 0.2
+  max: 5
+  unit: times
+  note: The order's option avoid_ratio.
+- id: raid.avoid-hours
+  kind: setting
+  says: How near a force must be for that, in hours of his own march.
+  value: 3
+  min: 1
+  max: 12
+  unit: hours
+  note: The order's option avoid_hours.
+- id: raid.pulls-back
+  kind: rule
+  says: On the way to a village he pulls back into the nearest friendly castle or town when forces near him are a set number of times his own strength, and the agent is told. Once the raid has begun he can't leave it.
+  uses: [raid.avoid-ratio, raid.avoid-hours, game.raid-holds]
+- id: raid.back-after
+  kind: setting
+  says: The shortest time before he goes back to raiding.
+  value: 6
+  unit: hours
+- id: raid.goes-back
+  kind: rule
+  says: He goes back to raiding after a set time at the earliest, once no such force is near the place he pulled back to, looked at half as far again.
+  uses: [raid.back-after, raid.avoid-ratio]
+- id: raid.ends
+  kind: rule
+  says: The order ends when nothing is left to raid. He is free and the agent is told.
+  uses: [orders.free]

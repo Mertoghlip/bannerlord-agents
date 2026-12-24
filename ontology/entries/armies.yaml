@@ -1,0 +1,44 @@
+# Forming an army (gather, join): lords come together under one leader, as the game's armies do.
+- id: game.army-price
+  kind: fact
+  says: Calling a lord of another clan into an army costs its leader's clan influence. A ruler can't be called into another lord's army, and a lord in one army can't join another.
+  known_from: read
+  where: DefaultArmyManagementCalculationModel.cs (price, CheckPartyEligibility)
+  version: 1.4.8
+- id: gather.forms
+  kind: rule
+  says: The lords named in the order march to a meeting place and join its leader there as one army, at the game's price.
+  uses: [game.army-price]
+- id: gather.far
+  kind: rule
+  says: A lord too far away to be called marches toward the army first and joins once he is near enough.
+- id: gather.left-out
+  kind: rule
+  says: A lord who can't come, because he is in a battle, besieged, besieging or in another army, is left out. The agent is told who comes, who marches first and who can't.
+- id: gather.refused
+  kind: rule
+  says: If the clan can't pay for the lords called at once, or none of them can come, no army is begun and the agent is told.
+- id: gather.wait-hours
+  kind: setting
+  says: How long the leader waits for his lords.
+  value: 48
+  min: 6
+  max: 120
+  unit: hours
+  note: The order's option wait_hours.
+- id: gather.ready
+  kind: rule
+  says: When every lord who was coming has joined, or after a set time with those who came, the leader stands ready and the agent is told.
+  uses: [gather.wait-hours, orders.stands]
+- id: gather.breaks-up
+  kind: rule
+  says: If the army breaks up before it has formed, the order fails and the agent is told.
+  uses: [orders.fails]
+- id: join.marches
+  kind: rule
+  says: He marches to the army of another of our lords and joins it once he is near enough to be called, at the game's price.
+  uses: [game.army-price]
+- id: join.cant
+  kind: rule
+  says: If he can't join after all, because the army or its leader is gone or the leader's clan can't pay, the order fails and the agent is told. For an army still forming he waits a few hours first.
+  uses: [orders.fails]

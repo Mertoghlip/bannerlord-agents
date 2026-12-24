@@ -49,7 +49,7 @@ function drawLines() {
   }).join('')}</div></div>` : '');
 }
 const links = ids => ids.map(i => `<button class="link" data-do="jump" data-id="${esc(i)}">${esc(S.entries.get(i)?.says || i + ' (not there any more)')}</button>`).join('');
-const value = e => empty(e.value) ? '' : `${esc(e.value)} ${esc(e.unit || '')}${empty(e.min) || empty(e.max) ? '' : `, from ${esc(e.min)} to ${esc(e.max)}`}`;
+const value = e => empty(e.value) ? '' : `${esc(e.value)}${e.unit ? ' ' + esc(e.unit) : ''}${empty(e.min) || empty(e.max) ? '' : `, from ${esc(e.min)} to ${esc(e.max)}`}`;
 function drawAsks() {
   const w = live().filter(forYou), groups = new Map;
   for (const e of w) groups.set(e.area, [...(groups.get(e.area) || []), e]);

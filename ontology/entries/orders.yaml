@@ -1,0 +1,110 @@
+# What all orders share: words that several orders lean on, and what holds for a lord under any order, whatever it says.
+- id: orders.free
+  kind: term
+  says: An order that sets its lord free hands him back to the game, unless he carries a next order, which then starts.
+- id: orders.stands
+  kind: term
+  says: An order that leaves its lord standing keeps him where he is until he gets another order. If he carries a next order, it starts instead.
+- id: orders.fails
+  kind: term
+  says: An order that fails sets its lord free, and his next order does not start.
+- id: orders.friendly
+  kind: term
+  says: A friendly place is one of ours or an ally's.
+- id: orders.join-hours
+  kind: setting
+  says: How many hours from now an enemy may take to reach a fight in the open and still count in it.
+  value: 8
+  min: 0
+  max: 96
+  unit: hours
+  note: The order's option join_hours.
+- id: orders.sight
+  kind: term
+  says: An enemy is in sight when anyone of our realm sees him, not only the lord who is after him.
+- id: orders.our-side
+  kind: term
+  says: In a fight in the open, our side is the lord, those who ride with him, and our lords sent at the same enemy who can be there in time. If that enemy is already fighting ours, those in that fight count too.
+- id: orders.their-side
+  kind: term
+  says: In a fight in the open, their side is the enemy fought and every enemy lord or army who could reach him within a set time. Close to the place he heads for, those due there by the fight's middle or end count instead, if they are stronger.
+  uses: [orders.join-hours]
+- id: orders.bandit-fight
+  kind: term
+  says: A band of bandits is helped only by other bands who could reach it while the fight lasts. No lord joins a band's fight, and no band a lord's.
+- id: orders.odds
+  kind: term
+  says: The odds of a fight are their side's strength as a share of ours, at the worse of its middle and its end where that makes a difference.
+  uses: [orders.our-side, orders.their-side, orders.bandit-fight]
+- id: orders.gone
+  kind: term
+  says: A lord is gone when he is beaten, captured or dead, or his party is broken up.
+- id: orders.target-gone
+  kind: rule
+  says: An order aimed at one lord, ours or the enemy's, ends when he is gone, and the agent is told.
+  uses: [orders.gone]
+- id: orders.search
+  kind: rule
+  says: When the one enemy an order names goes out of sight, the lord rides to where that enemy was last seen, and goes on as before once he is seen again.
+  uses: [orders.sight]
+- id: orders.lost-track
+  kind: rule
+  says: If that enemy isn't seen again within a set time, the order ends, the lord is free and the agent is told.
+  uses: [orders.free]
+- id: orders.place-lost
+  kind: rule
+  says: An order to be at a friendly place ends when that place is no longer friendly, and the agent is told.
+  uses: [orders.friendly]
+- id: orders.idle-days
+  kind: setting
+  says: How many days a lord may stay inside one place, with no siege of it and no battle of his, before the agent is told.
+  value: 4
+  min: 0
+  max: 30
+  unit: days
+  note: "The order's option idle_days (0: never)."
+- id: orders.idle
+  kind: rule
+  says: When a lord on guard, in garrison or sheltering while he harasses has stayed idle inside one place for a set number of days, the agent is told, and again after as many days more. The order goes on.
+  uses: [orders.idle-days]
+- id: orders.caution
+  kind: setting
+  says: "How many times our side by him the danger must be before a lord under any order takes shelter (0: never)."
+  value: 1.5
+  min: 0
+  max: 10
+  unit: times
+  note: The order's option caution.
+- id: orders.shelters
+  kind: rule
+  says: Under any order, a lord takes shelter when the danger to him is a set number of times our side by him, and goes on with his order once it has passed. A raid, a battle or a siege camp holds him where he is. The agent is told.
+  uses: [orders.caution, guard.danger]
+- id: orders.not-danger
+  kind: rule
+  says: The enemy an order is after, and those marching with him, don't count as danger to its lord. One he only trails counts once he turns on the lord.
+- id: orders.food
+  kind: rule
+  says: When a lord's food won't last the ride to a market and a little longer, he rides to the market he reaches soonest, buys food with at most half his gold, and goes on with his order.
+- id: orders.help-busy
+  kind: setting
+  says: How many times the enemy our side in a fight must become for a busy lord to be sent to help.
+  value: 1.5
+  unit: times
+- id: orders.help-enough
+  kind: setting
+  says: How many times the enemy our side in a fight must be before no more lords are sent.
+  value: 2
+  unit: times
+- id: orders.helps
+  kind: rule
+  says: Under any order, a lord rides to help another of our lords, or an ally's, in a fight in the open when he can be there in time and our side would then be the stronger. The agent is told, and his order goes on afterwards.
+- id: orders.helps-enough
+  kind: rule
+  says: Lords with nothing pressing are sent to help first, until our side is a set number of times the enemy. Busy ones go only as far as it takes to win.
+  uses: [orders.help-busy, orders.help-enough]
+- id: orders.stays-put
+  kind: rule
+  says: Lords who rest, garrison a place, stand in reserve, camp at a siege or have less than half their ranks don't ride to help others.
+- id: orders.volunteers
+  kind: rule
+  says: Under any order, a lord who stands in a place he may recruit in takes the volunteers there when he arrives, and again every few hours while he stays.
