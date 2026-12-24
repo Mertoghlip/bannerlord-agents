@@ -280,6 +280,7 @@ namespace SmokeTest
                 GarrisonGoesIn();
                 GarrisonLeaves();
                 GarrisonWhoComes();
+                GarrisonAgainstWhom();
                 GarrisonUnseen();
                 GarrisonNoMatterWhat();
                 GarrisonSiege();
@@ -1369,6 +1370,45 @@ namespace SmokeTest
                     if (!comes) Check(before && Runs(id) && StaysIn(id, "castle_orc") && told.Count == 0, (stay == 0 ? "garrison.stays: " : "garrison.no-matter-what: with stay_inside 1, ") + what + ": nobody marches on Orc Castle, so he stays and nobody is told anything (" + Did(id) + "; " + Say(told) + ")");
                     else if (stay == 0) Check(before && End(id) == "fail" && Once(told, "Grishnakh", "Orc Castle"), "garrison.stays: " + what + ", which wouldn't hold against him: he gives it up, as fail, and the agent is told, once (" + (before ? "" : "over or told before he came; ") + Did(id) + "; " + Say(told) + ")");
                     else Check(before && Runs(id) && StaysIn(id, "castle_orc") && Once(told, "Orc Castle"), "garrison.no-matter-what: with stay_inside 1, " + what + ": he stays, and the agent is told that it wouldn't hold, once (" + (before ? "" : "over or told before he came; ") + Did(id) + "; " + Say(told) + ")");
+                }
+            }
+
+            /// <summary>
+            /// "Wouldn't hold" is asked against the enemy who marches on the place, with those who march in his army, and not against others near it. Orc Castle has a garrison of 100 here: with
+            /// Grishnakh inside it would hold against 1,500, and not against 4,500.
+            /// </summary>
+            private void GarrisonAgainstWhom()
+            {
+                foreach (int stay in new[] { 0, 1 })
+                foreach (string big in new[] { "stands near it", "is near it and marches on Orc Keep", null })
+                {
+                    Fresh();
+                    _garrison["castle_orc"] = 100;
+                    To("castle_orc", 0, true);
+                    int id = Order("garrison", "castle_orc", null, null, null, ("stay_inside", stay));
+                    Hours(1);
+                    if (big != null)
+                    {
+                        PartyRow host = Army("one", "Halbarad", 112, 108, 30000);
+                        if (big != "stands near it") Marches(host, "castle_two");
+                        Marches(Enemy("two", "Theoden", 116, 100, 1500), "castle_orc");
+                    }
+                    else
+                    {
+                        PartyRow head = Marches(Army("two", "Theoden", 116, 100, 4500), "castle_orc");   // his own party is a third of it
+                        foreach (var (who, name) in new[] { ("two_a", "Eomer"), ("two_b", "Erkenbrand") })
+                        {
+                            PartyRow rides = Enemy(who, name, 116, 100, 1500);
+                            rides.ArmyLeader = head.Id;
+                            rides.Attached = true;
+                        }
+                    }
+                    Hours(big == null && stay == 0 ? 4 : 10);
+                    List<string> told = Told();
+                    string entry = stay == 0 ? "garrison.stays: " : "garrison.no-matter-what: with stay_inside 1, ";
+                    if (big != null) Check(Runs(id) && StaysIn(id, "castle_orc") && told.Count == 0, entry + "Theoden marches on Orc Castle with 1,500, whom it would hold against, and an army of 30,000 " + big + ": that army doesn't count, so he stays and nobody is told that it wouldn't hold (" + Did(id) + "; " + Say(told) + ")");
+                    else if (stay == 0) Check(End(id) == "fail" && Once(told, "Grishnakh", "Orc Castle"), entry + "Theoden marches on Orc Castle with an army of 4,500, 1,500 of them his own: it would hold against him alone, but not against his army, so he gives it up, as fail, and the agent is told, once (" + Did(id) + "; " + Say(told) + ")");
+                    else Check(Runs(id) && StaysIn(id, "castle_orc") && Once(told, "Orc Castle"), entry + "Theoden marches on Orc Castle with an army of 4,500, 1,500 of them his own: he stays, and the agent is told that it wouldn't hold, once (" + Did(id) + "; " + Say(told) + ")");
                 }
             }
 
