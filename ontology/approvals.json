@@ -214,9 +214,44 @@
   "on": "2026-12-23",
   "text": "d8e5dfc83c000089"
  },
+ "together.defenders-asked-once": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "425a5019a5fa6bb4"
+ },
  "together.hours-behind": {
   "by": "command-center",
   "on": "2026-12-23",
   "text": "525561297e35bc92"
+ },
+ "together.in-time": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "31eb41e4c170a664"
+ },
+ "together.one-clock": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "092434e0979a1f91"
+ },
+ "together.one-reckoning": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "1460f633bec61409"
+ },
+ "together.only-who-goes": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "60093db35b8853a5"
+ },
+ "together.same-battle": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "76d82d866d84ddbb"
+ },
+ "together.who-comes": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "0d56ae38bd06be13"
  }
 }
