@@ -5,6 +5,10 @@
 - id: orders.stands
   kind: term
   says: An order that leaves its lord standing keeps him where he is until he gets another order. If he carries a next order, it starts instead.
+- id: orders.goes-on-guard
+  kind: term
+  says: A lord who goes on guard starts a guard order at our nearest castle, town or village that isn't besieged. The agent is told, and any order of the agent's replaces it at once. If he carries a next order, that starts instead.
+  note: From your remarks of Dec 24, 2026. It says "ours" because the guard order works only at places of our own realm.
 - id: orders.fails
   kind: term
   says: An order that fails sets its lord free, and his next order does not start.
@@ -114,5 +118,9 @@
   says: Under any order, a lord who stands in a place he may recruit in takes the volunteers there when he arrives, and again every few hours while he stays.
 - id: orders.all-help
   kind: rule
-  says: Every lord rides to help, also one who rests, is in a garrison, stands in reserve, camps at a siege or has few men left. Only a battle or a raid he is in, or a siege around him, holds him back.
+  says: Every lord rides to help, also one who rests, is in a garrison, stands in reserve or has few men left. Only a battle or a raid he is in, or a siege around him, holds him back. A siege camp of ours has a rule of its own.
+  uses: [orders.helps]
+- id: orders.help-from-camp
+  kind: rule
+  says: Lords in a siege camp of ours ride to help and then come back to the camp. Its leader stays, unless half of the camp or more has to go. Then he goes too, and the siege is given up.
   uses: [orders.helps]

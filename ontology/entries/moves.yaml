@@ -14,19 +14,19 @@
   uses: [orders.shelters, orders.food, orders.helps]
 - id: leave.steps-out
   kind: rule
-  says: He leaves the place he is in and stands just outside.
+  says: Only when the agent orders him to leave, he leaves the place he is in and stands just outside. Otherwise a lord sent to a castle or town stays inside it.
   uses: [orders.stands]
 - id: follow.escorts
   kind: rule
-  says: He rides with another of our lords as his escort until he gets another order.
+  says: Only when the agent orders it, he rides with another of our lords as his escort, until he gets another order.
 - id: patrol.radius
   kind: setting
   says: "How far from the place he patrols (0: as far as the game ranges)."
-  value: 0
+  value: 40
   min: 0
   max: 80
   unit: map units
-  note: The order's option radius.
+  note: The order's option radius. 0 until Dec 24, 2026.
 - id: patrol.rides
   kind: rule
   says: He patrols round a place until he gets another order, within a set distance or as far as the game ranges.

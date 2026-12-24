@@ -35,18 +35,14 @@
   note: The order's option avoid_hours.
 - id: raid.pulls-back
   kind: rule
-  says: On the way to a village he pulls back into the nearest friendly castle or town when forces near him are a set number of times our side by him, and the agent is told. Once the raid has begun he can't leave it.
-  uses: [raid.avoid-ratio, raid.avoid-hours, guard.side, game.raid-holds]
+  says: On the way to a village, when forces near him are a set number of times our side by him, he gives up the raid and goes on guard. Once the raid has begun he can't leave it.
+  uses: [raid.avoid-ratio, raid.avoid-hours, guard.side, game.raid-holds, orders.goes-on-guard]
 - id: raid.back-after
   kind: setting
   says: The shortest time before he goes back to raiding.
   value: 6
   unit: hours
-- id: raid.goes-back
-  kind: rule
-  says: He goes back to raiding after a set time at the earliest, once no such force is near the place he pulled back to, looked at half as far again.
-  uses: [raid.back-after, raid.avoid-ratio]
 - id: raid.ends
   kind: rule
-  says: The order ends when nothing is left to raid. He is free and the agent is told.
-  uses: [orders.free]
+  says: When nothing is left to raid, the order ends and he goes on guard.
+  uses: [orders.goes-on-guard]

@@ -1,8 +1,28 @@
 {
+ "besiege.already-camped": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "624002fad856012d"
+ },
+ "besiege.asks-first": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "7527767f56edd3cb"
+ },
  "besiege.close": {
   "by": "command-center",
   "on": "2026-12-24",
   "text": "a625a4b9dea41aec"
+ },
+ "besiege.ends": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "16bf02a9e3a7466b"
+ },
+ "besiege.engine-drill": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "fb979836b5b2e102"
  },
  "besiege.engines": {
   "by": "command-center",
@@ -13,6 +33,26 @@
   "by": "command-center",
   "on": "2026-12-24",
   "text": "7e0d482246e1995d"
+ },
+ "besiege.fire-onagers": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "ccc6e9e694fde67a"
+ },
+ "besiege.gathers": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "b6dd0fc9455b0baa"
+ },
+ "besiege.guard-clears": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "77d5fceac1a216ae"
+ },
+ "besiege.guard-holds": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "1838f1d2e577255a"
  },
  "besiege.guard-new": {
   "by": "command-center",
@@ -29,10 +69,40 @@
   "on": "2026-12-24",
   "text": "4895739091eb286c"
  },
+ "besiege.holds-off": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "fd977933382e501d"
+ },
+ "besiege.leader-decides": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "cd8e4e8771fd1027"
+ },
+ "besiege.no-leaving": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "75633321efd5d0bc"
+ },
+ "besiege.not-too-early": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "098080dd19bbe3e1"
+ },
+ "besiege.other-refuge": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "afcdd462086f0e11"
+ },
  "besiege.our-side": {
   "by": "command-center",
   "on": "2026-12-24",
   "text": "c7319dcc58863f90"
+ },
+ "besiege.quick-storm": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "0293154986e393de"
  },
  "besiege.relief": {
   "by": "command-center",
@@ -64,6 +134,11 @@
   "on": "2026-12-24",
   "text": "1cd4f991438d60d5"
  },
+ "besiege.slow": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "ebd50080ffc06592"
+ },
  "besiege.storm": {
   "by": "command-center",
   "on": "2026-12-24",
@@ -84,10 +159,20 @@
   "on": "2026-12-24",
   "text": "6c2c14b2dede0496"
  },
+ "besiege.storms-at-bar": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "55d208e7fb5d5019"
+ },
  "besiege.tell-at": {
   "by": "command-center",
   "on": "2026-12-24",
   "text": "4590de443076e373"
+ },
+ "besiege.tells-relief": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "bf64c240439551f9"
  },
  "besiege.trebuchets": {
   "by": "command-center",
@@ -99,6 +184,16 @@
   "on": "2026-12-24",
   "text": "25f32cd1773e4525"
  },
+ "besiege.warned": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "0de437a3e0123c46"
+ },
+ "besiege.who-storms": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "c64ac46830182626"
+ },
  "besiege.whole-realm": {
   "by": "command-center",
   "on": "2026-12-24",
@@ -108,6 +203,11 @@
   "by": "command-center",
   "on": "2026-12-24",
   "text": "5b2c780156582e99"
+ },
+ "besiege.withdraws": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "0c6b2ef45ac136a8"
  },
  "decision.builder-and-tester-apart": {
   "by": "owner",
@@ -124,6 +224,16 @@
   "on": "2026-12-23",
   "text": "dcbc728ff57173c7"
  },
+ "engage.attacks": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "1cd75c47cdc492e3"
+ },
+ "engage.breaks-off": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "685f82c1fe39e49c"
+ },
  "engage.chase-hours": {
   "by": "command-center",
   "on": "2026-12-24",
@@ -134,10 +244,20 @@
   "on": "2026-12-24",
   "text": "00a515d265ca9752"
  },
+ "engage.gives-up": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "9a436bb178ae7d75"
+ },
  "engage.lose-hours": {
   "by": "command-center",
   "on": "2026-12-24",
   "text": "9c1b72715bb33ab5"
+ },
+ "follow.escorts": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "c91f5c15b858f33f"
  },
  "game.army-price": {
   "by": "command-center",
@@ -214,10 +334,45 @@
   "on": "2026-12-24",
   "text": "d23a3fe6c71512ce"
  },
+ "gather.breaks-up": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "326e400005f2fd5b"
+ },
+ "gather.far": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "c99bcaced1800616"
+ },
+ "gather.forms": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "e175beaee0ade3bb"
+ },
+ "gather.left-out": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "5d22a9c32e9554f1"
+ },
+ "gather.ready": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "3780c23c9d2ab1c0"
+ },
+ "gather.refused": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "f3557d46b1eb6164"
+ },
  "gather.wait-hours": {
   "by": "command-center",
   "on": "2026-12-24",
   "text": "3b00b79b2b2fa4ef"
+ },
+ "goto.arrives": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "9f74228811683644"
  },
  "goto.close": {
   "by": "command-center",
@@ -232,27 +387,77 @@
  "guard.break-off": {
   "by": "command-center",
   "on": "2026-12-24",
-  "text": "56b618d32e716b0f"
+  "text": "1fcb0e5bcce4b529"
+ },
+ "guard.breaks-siege": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "1fc2975c9c8f8882"
  },
  "guard.calm": {
   "by": "command-center",
   "on": "2026-12-24",
   "text": "e5cfe8291447665e"
  },
+ "guard.cant-get-in": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "64deaa572afe83dc"
+ },
+ "guard.caught-inside": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "7d9f174518da7df2"
+ },
+ "guard.chase-ends": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "1c118634c2d840f8"
+ },
  "guard.chase-hours": {
   "by": "command-center",
   "on": "2026-12-24",
   "text": "6972b46dcef5135a"
+ },
+ "guard.comes-out": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "fc4c68747c4f040f"
  },
  "guard.danger": {
   "by": "command-center",
   "on": "2026-12-24",
   "text": "d731b6d95bd1b824"
  },
+ "guard.ends": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "a02ba263d62f18c2"
+ },
  "guard.enough": {
   "by": "command-center",
   "on": "2026-12-24",
   "text": "674197a5c0b39deb"
+ },
+ "guard.enough-go": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "ff8f7958acba5762"
+ },
+ "guard.feed-not-worth": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "c643bc7bdb5630af"
+ },
+ "guard.feeds": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "2f8e988203f9730a"
+ },
+ "guard.first-things": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "79c06243e0c34fc3"
  },
  "guard.food-days": {
   "by": "command-center",
@@ -289,6 +494,11 @@
   "on": "2026-12-24",
   "text": "59157544465b8603"
  },
+ "guard.hideout": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "f272fb20c8808b27"
+ },
  "guard.inside-hours": {
   "by": "command-center",
   "on": "2026-12-24",
@@ -314,10 +524,30 @@
   "on": "2026-12-24",
   "text": "53c01f4c529218c8"
  },
+ "guard.loses-sight": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "a1ebedb7e9b3c4d4"
+ },
  "guard.marched-on": {
   "by": "command-center",
   "on": "2026-12-24",
   "text": "90a94277f5da0ccf"
+ },
+ "guard.next-weakest": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "61e74fcb641c6ff7"
+ },
+ "guard.not-fit": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "deee60c16b1a8f65"
+ },
+ "guard.out-together": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "4bc7dc34a855b945"
  },
  "guard.reach": {
   "by": "command-center",
@@ -329,15 +559,45 @@
   "on": "2026-12-24",
   "text": "315f63db89e6098d"
  },
+ "guard.rides-loop": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "9fb49e17f79080ae"
+ },
+ "guard.rides-on": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "c6f59dbbe9b8a59b"
+ },
+ "guard.ruler": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "5de6dc334cf94d94"
+ },
  "guard.shelter-at": {
   "by": "command-center",
   "on": "2026-12-24",
   "text": "4d8a6353b471107a"
  },
+ "guard.shelters": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "13f32a9f08e795ec"
+ },
  "guard.side": {
   "by": "command-center",
   "on": "2026-12-24",
   "text": "b184fdfba5e8d7c9"
+ },
+ "guard.siege-shelter": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "fbd597ef961d979d"
+ },
+ "guard.stands-siege": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "a7e81d045cd03927"
  },
  "guard.start-stop": {
   "by": "command-center",
@@ -347,7 +607,7 @@
  "guard.stay-hours": {
   "by": "command-center",
   "on": "2026-12-24",
-  "text": "fd6822956d55aba0"
+  "text": "79dabd13e63c2e22"
  },
  "guard.stay-inside": {
   "by": "command-center",
@@ -359,6 +619,21 @@
   "on": "2026-12-24",
   "text": "3958796cbbdf459e"
  },
+ "guard.strikes": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "9a15bea9f2996230"
+ },
+ "guard.takes-turns": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "4b75a84fcb05d8a3"
+ },
+ "guard.tells": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "3d37427e8b403569"
+ },
  "guard.turn": {
   "by": "command-center",
   "on": "2026-12-24",
@@ -368,6 +643,16 @@
   "by": "command-center",
   "on": "2026-12-24",
   "text": "947f43e19be2292b"
+ },
+ "guard.weighs-again": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "20062aed090b3c2b"
+ },
+ "guard.whom-first": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "7f56bc49925a02c6"
  },
  "harass.chase-hours": {
   "by": "command-center",
@@ -474,15 +759,50 @@
   "on": "2026-12-24",
   "text": "a80814ff8fc711a2"
  },
+ "hold.stands": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "ff12af2ee2a19ac1"
+ },
  "hunt.bigger-ratio": {
   "by": "command-center",
   "on": "2026-12-24",
   "text": "45090b4387503ebc"
  },
+ "hunt.chases": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "9ece3135138ff5e7"
+ },
  "hunt.lose-hours": {
   "by": "command-center",
   "on": "2026-12-24",
   "text": "681779810988be9f"
+ },
+ "hunt.stops": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "de95ca4c8129a11e"
+ },
+ "join.cant": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "50a9e7b087d35e31"
+ },
+ "join.marches": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "9423d4639f6f0d0b"
+ },
+ "leave.steps-out": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "fa617c70c33f9c87"
+ },
+ "orders.all-help": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "5ee4a4af33bfd70a"
  },
  "orders.bandit-fight": {
   "by": "command-center",
@@ -513,6 +833,11 @@
   "by": "command-center",
   "on": "2026-12-24",
   "text": "2bed4cb5aa5065e9"
+ },
+ "orders.goes-on-guard": {
+  "by": "command-center",
+  "on": "2026-12-24",
+  "text": "07771b03bb531de9"
  },
  "orders.gone": {
   "by": "command-center",
@@ -557,7 +882,7 @@
  "orders.lost-track": {
   "by": "owner",
   "on": "2026-12-24",
-  "text": "750a230c29c20c24"
+  "text": "260293001ba132c6"
  },
  "orders.odds": {
   "by": "command-center",
@@ -594,6 +919,11 @@
   "on": "2026-12-24",
   "text": "4b6a03c4ae8d7f8b"
  },
+ "orders.target-danger": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "997820d384954fb1"
+ },
  "orders.target-gone": {
   "by": "owner",
   "on": "2026-12-24",
@@ -617,7 +947,12 @@
  "patrol.radius": {
   "by": "command-center",
   "on": "2026-12-24",
-  "text": "358b1a2ef52bd8d6"
+  "text": "0ecfc58d09d50bf6"
+ },
+ "patrol.rides": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "faf0df7ba07eb553"
  },
  "raid.avoid-hours": {
   "by": "command-center",
@@ -633,6 +968,21 @@
   "by": "command-center",
   "on": "2026-12-24",
   "text": "8caddbd102255020"
+ },
+ "raid.ends": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "4b5a66cfd5516ad2"
+ },
+ "raid.loots": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "3aedb3032ec21e74"
+ },
+ "raid.pulls-back": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "4cb4cc5d8133d1d3"
  },
  "raid.reach": {
   "by": "command-center",
@@ -714,10 +1064,35 @@
   "on": "2026-12-23",
   "text": "55897e5f639f741e"
  },
+ "recruit.ends": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "97f88c6fc72f775a"
+ },
+ "recruit.fills": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "848e1db21c7afdb7"
+ },
  "recruit.first-goal": {
   "by": "command-center",
   "on": "2026-12-24",
   "text": "0b352b6317008980"
+ },
+ "recruit.own-lines": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "377c6d7f87ee9547"
+ },
+ "recruit.passes-by": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "fc2fabff6ec2c052"
+ },
+ "recruit.where": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "e2ec5b683f96c615"
  },
  "relieve.afterwards": {
   "by": "owner",
@@ -849,15 +1224,60 @@
   "on": "2026-12-24",
   "text": "9ba1ceeb14fcceb2"
  },
+ "rest.recruits-there": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "59c2e797c579d0f7"
+ },
+ "rest.rests": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "da2ac448d61a9ba7"
+ },
+ "rest.tells-fit": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "b03015c50bc8485f"
+ },
  "screen.again": {
   "by": "command-center",
   "on": "2026-12-24",
   "text": "85bbe9b8289ce35a"
  },
+ "screen.patrols": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "3de1f5207a9cf4a6"
+ },
  "screen.reach": {
   "by": "command-center",
   "on": "2026-12-24",
   "text": "d42a746788009fa7"
+ },
+ "screen.tells": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "336c75be5cea9db2"
+ },
+ "sell.loot": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "ab1a726d22a72943"
+ },
+ "sell.on-the-way": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "0369621b9abb6631"
+ },
+ "sell.prisoners": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "c447fbd78fa61fb0"
+ },
+ "sell.purse": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "692b0c32528c5363"
  },
  "shadow.keep": {
   "by": "command-center",
@@ -874,15 +1294,55 @@
   "on": "2026-12-24",
   "text": "91977f0d188523a0"
  },
+ "shadow.reports": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "1e025664ef1ddaab"
+ },
+ "shadow.sight": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "cde334de0b2f6de3"
+ },
+ "shadow.trails": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "b1cd5d7528ab25dd"
+ },
+ "shadow.turns-on-him": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "53129179865eb3e9"
+ },
+ "supply.brings": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "8f4e244c42f15dd0"
+ },
+ "supply.buys": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "1391f4088cb8459d"
+ },
  "supply.days": {
   "by": "command-center",
   "on": "2026-12-24",
   "text": "789392b3bf220204"
  },
+ "supply.ends": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "1e352a1d9b8471ac"
+ },
  "supply.keep-days": {
   "by": "command-center",
   "on": "2026-12-24",
   "text": "8e41cbd8b24f792e"
+ },
+ "supply.next": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "b39910a82a34571f"
  },
  "together.defenders-asked-once": {
   "by": "owner",
@@ -944,9 +1404,24 @@
   "on": "2026-12-24",
   "text": "e155dc79747a60b5"
  },
+ "watch.post": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "3f24708ed1cf284b"
+ },
  "watch.radius": {
   "by": "command-center",
   "on": "2026-12-24",
   "text": "ee47ef8513cccd5d"
+ },
+ "watch.tells": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "6307d2a41e058adc"
+ },
+ "watch.tells-gone": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "3dde8284785e3e77"
  }
 }

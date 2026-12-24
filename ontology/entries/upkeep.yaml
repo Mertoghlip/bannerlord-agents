@@ -13,7 +13,7 @@
   says: After that he takes only men of his clan's own troop lines, and once his ranks are full he lets a man from outside them go for each.
 - id: recruit.where
   kind: rule
-  says: He recruits in places of ours, of allies and of realms at peace with us, in each at most once a day.
+  says: He recruits in places of ours, of allies and of realms at peace with us, in as many as he can reach in a day, but in the same place at most once a day.
 - id: recruit.passes-by
   kind: rule
   says: He passes by a place where the enemies seen near it are too strong for him, and goes where another of our lords is riding to recruit only when nothing else is left.

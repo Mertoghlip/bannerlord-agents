@@ -17,21 +17,21 @@
 - id: relief-together
   what: How our lords at a siege of ours count each other and decide, for every order that strikes a siege camp.
   owner: campaign agents
-  entries: [together.sent, together.odds-asked, together.one-battle, relieve.their-side, together.who-comes, together.only-who-goes, together.same-battle, together.in-time, together.one-clock, together.defenders-asked-once, together.one-reckoning]
+  entries: [together.sent, together.odds-asked, together.one-battle, relieve.their-side, together.who-comes, together.only-who-goes, together.same-battle, together.in-time, together.one-clock, together.defenders-asked-once, together.one-reckoning, together.guards-same-hours, together.without-the-late]
   outputs: [src/BannerlordAgents/Tools/Runner.cs#relief-together]
   tests: [tests/SmokeTest/ReliefTogetherUnit.cs]
   references: [ontology/contracts/relief-together.md, docs/TOOLS.md (Breaking a siege)]
 - id: order-any
   what: Danger, food, help for others and volunteers, for a lord under any order.
   owner: campaign agents
-  entries: [orders.shelters, orders.food, orders.helps, orders.helps-enough, orders.volunteers, orders.target-danger, orders.all-help]
+  entries: [orders.shelters, orders.food, orders.helps, orders.helps-enough, orders.volunteers, orders.target-danger, orders.all-help, orders.help-from-camp]
   outputs: [src/BannerlordAgents/Tools/Runner.cs#any-order]
   tests: [tests/SmokeTest/OrderAny.cs]
   references: [docs/TOOLS.md (Three rules every order carries)]
 - id: order-defend
   what: A lord guards a holding of ours and its villages (defend).
   owner: campaign agents
-  entries: [guard.first-things, guard.rides-loop, guard.takes-turns, guard.rides-on, guard.strikes, guard.whom-first, guard.ruler, guard.hideout, guard.enough-go, guard.weighs-again, guard.look-again, guard.chase-ends, guard.breaks-siege, guard.not-fit, guard.siege-shelter, guard.shelters, guard.shelter-where, guard.comes-out, guard.out-together, guard.stands-siege, guard.not-shut-in, guard.cant-get-in, guard.feeds, guard.feed-not-worth, guard.tells, guard.ends, orders.idle, together.one-reckoning, guard.next-weakest, guard.loses-sight, guard.caught-inside]
+  entries: [guard.first-things, guard.rides-loop, guard.takes-turns, guard.rides-on, guard.strikes, guard.whom-first, guard.ruler, guard.hideout, guard.enough-go, guard.weighs-again, guard.look-again, guard.chase-ends, guard.breaks-siege, guard.not-fit, guard.siege-shelter, guard.shelters, guard.shelter-where, guard.comes-out, guard.out-together, guard.stands-siege, guard.cant-get-in, guard.feeds, guard.feed-not-worth, guard.tells, guard.ends, orders.idle, together.one-reckoning, guard.next-weakest, guard.loses-sight, guard.caught-inside, guard.moves-on, guard.shelter-elsewhere]
   outputs: [src/BannerlordAgents/Tools/Library/defend.json]
   tests: [tests/SmokeTest/OrderDefend.cs]
   references: [docs/TOOLS.md (The language)]
@@ -94,7 +94,7 @@
 - id: order-gather
   what: A lord forms an army (gather).
   owner: campaign agents
-  entries: [gather.forms, gather.far, gather.left-out, gather.ready, gather.breaks-up, gather.refused]
+  entries: [gather.forms, gather.far, gather.left-out, gather.ready, gather.breaks-up, gather.refused, gather.next]
   outputs: [src/BannerlordAgents/Tools/Library/gather.json]
   tests: [tests/SmokeTest/OrderGather.cs]
   references: [docs/TOOLS.md (The language)]
@@ -157,7 +157,7 @@
 - id: order-raid
   what: A lord raids enemy villages (raid).
   owner: campaign agents
-  entries: [raid.loots, raid.pulls-back, raid.goes-back, raid.ends]
+  entries: [raid.loots, raid.pulls-back, raid.ends]
   outputs: [src/BannerlordAgents/Tools/Library/raid.json]
   tests: [tests/SmokeTest/OrderRaid.cs]
   references: [docs/TOOLS.md (The language)]

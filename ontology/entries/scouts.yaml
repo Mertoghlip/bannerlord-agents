@@ -76,7 +76,7 @@
   uses: [shadow.keep]
 - id: shadow.turns-on-him
   kind: rule
-  says: The enemy he trails doesn't count as danger to him until that enemy turns on him.
+  says: The enemy he trails counts as danger to him only when that enemy comes at him, or when he is about to fight another enemy and the one he trails could join that fight.
   uses: [guard.danger]
 - id: shadow.reports
   kind: rule

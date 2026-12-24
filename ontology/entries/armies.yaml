@@ -1,4 +1,7 @@
 # Forming an army (gather, join): lords come together under one leader, as the game's armies do.
+- id: gather.next
+  kind: rule
+  says: The agent says in the gather order what the army does once it has gathered. If it didn't, it is reminded at once, and the army stands ready until it says so.
 - id: game.army-price
   kind: fact
   says: Calling a lord of another clan into an army costs its leader's clan influence. A ruler can't be called into another lord's army, and a lord in one army can't join another.
@@ -28,8 +31,8 @@
   note: The order's option wait_hours.
 - id: gather.ready
   kind: rule
-  says: When every lord who was coming has joined, or after a set time with those who came, the leader stands ready and the agent is told.
-  uses: [gather.wait-hours, orders.stands]
+  says: When every lord who was coming has joined, or after a set time with those who came, the army starts the order it was given for then. The agent is told that it has gathered and which order it now carries out, in full.
+  uses: [gather.wait-hours]
 - id: gather.breaks-up
   kind: rule
   says: If the army breaks up before it has formed, the order fails and the agent is told.
