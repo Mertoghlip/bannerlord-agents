@@ -1,12 +1,53 @@
 {
- "order-relieve": {
-  "by": "clean-rebuild",
+ "order-goto": {
+  "by": "builder-of-the-command-center",
   "entries": {
-   "game.defenders-come-out": "3daf7d13e9140a17",
+   "goto.arrives": "9f74228811683644",
+   "goto.close": "6c28cfaac15d7809",
+   "orders.friendly": "2bed4cb5aa5065e9",
+   "orders.place-lost": "4fabca9484aad053",
+   "orders.stands": "4b6a03c4ae8d7f8b"
+  },
+  "on": "2026-12-24",
+  "outputs": {
+   "src/BannerlordAgents/Tools/Library/goto.json": "e434fc61fc5dfe70"
+  }
+ },
+ "order-join": {
+  "by": "builder-of-the-command-center",
+  "entries": {
+   "game.army-price": "62762aaf87dff240",
+   "join.cant": "50a9e7b087d35e31",
+   "join.marches": "9423d4639f6f0d0b",
+   "orders.fails": "a048b1bf6e3a177d"
+  },
+  "on": "2026-12-24",
+  "outputs": {
+   "src/BannerlordAgents/Tools/Library/join.json": "f2c5e2860af99102"
+  }
+ },
+ "order-patrol": {
+  "by": "builder-of-the-command-center",
+  "entries": {
+   "patrol.radius": "0ecfc58d09d50bf6",
+   "patrol.rides": "faf0df7ba07eb553"
+  },
+  "on": "2026-12-24",
+  "outputs": {
+   "src/BannerlordAgents/Tools/Library/patrol.json": "ed06649c22c7cb0d"
+  }
+ },
+ "order-relieve": {
+  "by": "campaign-agents",
+  "entries": {
+   "game.at-the-camp": "8d00002be58855e3",
+   "game.defenders-come-out": "9c394d272d77ff91",
    "game.relief-battle": "242743485f41cfc1",
-   "game.relief-joins-storm": "2652b9187d4a6b39",
+   "game.relief-joins-storm": "3dc4550a94d2da8d",
    "relieve.afterwards": "4af72fe51d505859",
+   "relieve.close-by": "07b563f820c05eb9",
    "relieve.ends": "f5ae331a82e8a45f",
+   "relieve.enemy-hours": "5b8ff99e5438fd2d",
    "relieve.first-word": "d0e0aba143403951",
    "relieve.gives-up": "0536db6a0f06d58c",
    "relieve.new-camp-leader": "0ced3251d5532127",
@@ -16,7 +57,7 @@
    "relieve.our-side": "6a1e6124c97925ff",
    "relieve.strike-at": "83b2593ea583fd9c",
    "relieve.strikes": "d16fc6ee1f0b7f2d",
-   "relieve.their-side": "05742b2cb0177ed3",
+   "relieve.their-side": "bdd75c18a61d69bb",
    "relieve.told-beforehand": "c6591a882f28add4",
    "relieve.told-numbers": "ef52507c09e524c3",
    "relieve.told-when-striking": "4c881164d0898097",
@@ -25,9 +66,40 @@
    "relieve.waits-in-place": "8a5ecf2ae579827b",
    "relieve.where": "d8e5dfc83c000089"
   },
-  "on": "2026-12-23",
+  "on": "2026-12-24",
   "outputs": {
-   "src/BannerlordAgents/Tools/Library/relieve.json": "e4c48890b878dab9"
+   "src/BannerlordAgents/Tools/Library/relieve.json": "f2ffb78128d7c85a"
+  }
+ },
+ "order-screen": {
+  "by": "builder-of-the-command-center",
+  "entries": {
+   "screen.again": "85bbe9b8289ce35a",
+   "screen.one-message": "2033b731ce49d06d",
+   "screen.patrols": "3de1f5207a9cf4a6",
+   "screen.reach": "d42a746788009fa7",
+   "screen.tells": "336c75be5cea9db2"
+  },
+  "on": "2026-12-24",
+  "outputs": {
+   "src/BannerlordAgents/Tools/Library/screen.json": "f635d75455550ddc"
+  }
+ },
+ "order-watch": {
+  "by": "builder-of-the-command-center",
+  "entries": {
+   "orders.sight": "95f10dc12dc013bf",
+   "watch.also-lords": "e155dc79747a60b5",
+   "watch.gone": "f6828aa663122288",
+   "watch.gone-hours": "aa4b1ae71cc82a7e",
+   "watch.post": "3f24708ed1cf284b",
+   "watch.radius": "ee47ef8513cccd5d",
+   "watch.tells": "6307d2a41e058adc",
+   "watch.tells-gone": "3dde8284785e3e77"
+  },
+  "on": "2026-12-24",
+  "outputs": {
+   "src/BannerlordAgents/Tools/Library/watch.json": "28f2391fceba2070"
   }
  },
  "recorder-strikers": {
