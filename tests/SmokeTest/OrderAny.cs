@@ -979,15 +979,19 @@ namespace SmokeTest
             private void BesideEachOther()
             {
                 foreach (string kind in new[] { "defend", "hold", "goto" })
+                foreach (var (foe, stand) in new[] { (1400.0, true), (2000, true), (2400, false) })
                 {
                     Fresh();
                     PartyRow[] p = Enumerable.Range(0, 3).Select(i => Ours("l" + i, Names[i], 700, 139 + i, 106)).ToArray();
                     Look();
                     int[] ids = p.Select(x => Order(x, kind, kind == "hold" ? null : kind == "goto" ? "castle_orc" : "castle_two")).ToArray();
                     Hours(1);
-                    Enemy("a", "Theoden", 1400, 140, 114);
+                    Enemy("a", "Theoden", foe, 140, 114);
                     Hours(3);
-                    Check(!_moves.Any(m => ids.Contains(m.Key) && (m.Value.Verb == "enter" || m.Value.Verb == "toward")), "contract, one place: three lords of 700 stand together (" + kind + "), and an enemy of 1,400 comes near, twice as strong as each: they count each other, so none of them hides (" + Did(ids) + ")");
+                    bool Hid(int id) => _moves.Any(m => m.Key == id && (m.Value.Verb == "enter" || m.Value.Verb == "toward"));
+                    Check(stand ? !ids.Any(Hid) : ids.All(Hid), "contract, one place: three lords of 700 stand together (" + kind + "), and an enemy of " + foe + " comes near: " + (stand ? "together they are the stronger, so they count each other and none of them hides"
+                                                               : "even together they aren't the stronger, so nobody would ride to help and each counts alone: all three take shelter") + " (" + Did(ids) + ")");
+                    if (foe != 1400) continue;
                     // each of them alone would
                     Fresh();
                     PartyRow one = Ours("l0", Names[0], 700, 140, 106);
