@@ -414,7 +414,10 @@ namespace SmokeTest
                 }
             }
 
-            /// <summary>A place that isn't in the hour's picture at all: nothing is known of it, so nothing has happened to it either.</summary>
+            /// <summary>
+            /// A place that isn't in the hour's picture at all. It isn't friendly then, so an order to be there ends as for a place that is lost; only what screen and watch ask of the armies
+            /// round such a place has no answer.
+            /// </summary>
             private void Unknown()
             {
                 foreach (string tool in new[] { "goto", "rest", "sell" })
@@ -423,17 +426,23 @@ namespace SmokeTest
                     if (when == "while he is there" && tool != "rest") continue;
                     Fresh();
                     Ranks(0.5, 0.2);
-                    if (when == "from the start") _unknown.Add("castle_orc");
+                    bool start = when == "from the start";
+                    if (start) _unknown.Add("castle_orc");
                     int id = Order(tool, "castle_orc");
-                    Hours(2);
+                    Hours(start ? 4 : 2);
                     if (when == "while he is there") { To("castle_orc", 0, true); Hours(3); }
-                    bool before = Runs(id);
-                    Told();
-                    _unknown.Add("castle_orc");
-                    Hours(4);
+                    bool before = start || Runs(id);
+                    if (!start)
+                    {
+                        Told();
+                        _unknown.Add("castle_orc");
+                        Hours(4);
+                    }
                     List<string> told = Told();
-                    bool goesOn = Runs(id) && told.Count == 0;
-                    Check(before && goesOn, "contract, a place that isn't known: " + tool + ": nothing is known of Orc Castle " + when + ": no rule fires, so the order goes on and nobody is told that it is lost or reached (" + Did(id) + "; " + Say(told) + ")");
+                    // a goto to a place that was never friendly only leads near it, so there is nothing to lose, and nobody knows where near it is
+                    bool ends = !(tool == "goto" && start);
+                    Check(before && Runs(id) != ends && (ends ? told.Count >= 1 : told.Count == 0), "orders.place-lost: " + tool + ": nothing is known of Orc Castle " + when + ", so it counts as not friendly: " + (ends ? "the order ends and the agent is told" : "he has nowhere to stop near, so the order goes on, and nobody is told that he is there")
+                                                                                                    + " (" + Did(id) + "; " + Say(told) + ")");
                 }
                 // armies round a place nobody knows, and one that is known again
                 foreach (string tool in new[] { "screen", "watch" })
@@ -450,7 +459,7 @@ namespace SmokeTest
                     _unknown.Clear();
                     Hours(2);
                     List<string> later = Told();
-                    Check(Runs(id) && told.Count == 0 && Of(later, "Halbarad") == 1, "contract, a place that isn't known: " + tool + ": an army stands by Orc Castle while nothing is known of the castle: nobody is told until it is known again (" + Say(told) + "; then " + Say(later) + ")");
+                    Check(Runs(id) && told.Count == 0 && Of(later, "Halbarad") == 1, "contract, a new question about a place that isn't known: " + tool + ": an army stands by Orc Castle while nothing is known of the castle: nobody is told until it is known again (" + Say(told) + "; then " + Say(later) + ")");
                 }
             }
 
