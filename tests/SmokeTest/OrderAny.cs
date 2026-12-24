@@ -212,6 +212,7 @@ namespace SmokeTest
                 TheEnemyHeGoesAt();
                 HowDangerous();
                 OneInDanger();
+                BesideEachOther();
                 AttackBeforeDanger();
                 WhereHeShelters();
                 ComingOut();
@@ -942,7 +943,7 @@ namespace SmokeTest
                     foreach (bool friendFirst in new[] { true, false })
                     {
                         Fresh();
-                        PartyRow me = Ours("me", "Grishnakh", 1000, 140, 105), friend = Away(Ours("fri", "Radbug", strength, 0, 0), hours, 200, 140, 105);
+                        PartyRow me = Ours("me", "Grishnakh", 1000, 140, 105), friend = Away(Ours("fri", "Radbug", strength, 0, 0), hours, 270, 140, 105);   // on the far side from the enemy, who is no danger to him
                         Look();
                         if (friendFirst) order(friend);
                         int id = Order(me, "hold");
@@ -972,6 +973,57 @@ namespace SmokeTest
                 int between = Calm(friend, "hold"), near = Order(a, "hold"), far = Order(b, "hold");
                 Hours(3);
                 Check(!Takes(Last(near)) && Takes(Last(far)), "orders.one-fight: two lords of 1,000 stand 40 apart, each with an enemy of 1,600 near him, and a friend of 700 between them, nearer to the first: he counts for the first, who stays, and not for the second, who takes shelter (" + Did(near, far, between) + ")");
+            }
+
+            /// <summary>Lords whom the same enemy threatens are in one place: they count each other, and so do those who go at that enemy now, whether an order of ours sends them or the game.</summary>
+            private void BesideEachOther()
+            {
+                foreach (string kind in new[] { "defend", "hold", "goto" })
+                {
+                    Fresh();
+                    PartyRow[] p = Enumerable.Range(0, 3).Select(i => Ours("l" + i, Names[i], 700, 139 + i, 106)).ToArray();
+                    Look();
+                    int[] ids = p.Select(x => Order(x, kind, kind == "hold" ? null : kind == "goto" ? "castle_orc" : "castle_two")).ToArray();
+                    Hours(1);
+                    Enemy("a", "Theoden", 1400, 140, 114);
+                    Hours(3);
+                    Check(!_moves.Any(m => ids.Contains(m.Key) && (m.Value.Verb == "enter" || m.Value.Verb == "toward")), "contract, one place: three lords of 700 stand together (" + kind + "), and an enemy of 1,400 comes near, twice as strong as each: they count each other, so none of them hides (" + Did(ids) + ")");
+                    // each of them alone would
+                    Fresh();
+                    PartyRow one = Ours("l0", Names[0], 700, 140, 106);
+                    Look();
+                    int alone = Order(one, kind, kind == "hold" ? null : kind == "goto" ? "castle_orc" : "castle_two");
+                    Hours(1);
+                    Enemy("a", "Theoden", 1400, 140, 114);
+                    Hours(3);
+                    Check(_moves.Any(m => m.Key == alone && Takes(m.Value)), "contract, one place: and one of them alone would (" + kind + "; " + Did(alone) + ")");
+                }
+                // two with an enemy each are two places
+                Fresh();
+                PartyRow[] two = Enumerable.Range(0, 2).Select(i => Ours("l" + i, Names[i], 700, i == 0 ? 100 : 140, 106)).ToArray();
+                Look();
+                int[] apart = two.Select(x => Order(x, "hold")).ToArray();
+                Hours(1);
+                Enemy("a", "Theoden", 1200, 140, 114);
+                Enemy("b", "Boromir", 1200, 100, 114);
+                Hours(2);
+                Check(apart.All(i => Takes(Last(i))), "contract, one place: two lords of 700 forty apart, each with an enemy of 1,200 of his own near him: they don't count each other, so both take shelter (" + Did(apart) + ")");
+
+                // who goes at that enemy now counts with him
+                foreach (string who in new[] { "an order", "the game", "nobody" })
+                {
+                    Fresh();
+                    PartyRow me = Ours("me", "Grishnakh", 1000, 140, 105), other = Ours("fri", "Radbug", 700, 158, 114), foe = Enemy("a", "Theoden", 1600, 140, 240);
+                    Look();
+                    int id = Order(me, "hold");
+                    if (who == "an order") Calm(other, "engage", null, foe.Id, ("give_up_odds", 10));
+                    if (who == "nobody") Calm(other, "garrison", "castle_two", null, ("stay_inside", 1));
+                    if (who == "the game") { other.Doing = "EngageParty"; other.TargetParty = foe.Id; }
+                    Hours(1);
+                    foe.Y = 114;
+                    Hours(2);
+                    Check(Takes(Last(id)) == (who == "nobody"), "contract, one place: a lord of 1,000 told to hold, an enemy of 1,600 near him, and another of ours with 700 " + (who == "nobody" ? "who doesn't go at that enemy and must stay where he is: he takes shelter" : "whom " + who + " leads at that very enemy: he counts, so the first stays") + " (" + Did(id) + ")");
+                }
             }
 
             /// <summary>The friend who would help him counts in an attack of ours that is under way first.</summary>
@@ -1693,6 +1745,8 @@ namespace SmokeTest
                 foreach (string kind in new[] { "hold", "goto" })
                     Weigh("orders.our-side", "a lord of 700 three hours from that enemy would ride to help him (" + kind + ")", 1700, 1000, () => { PartyRow p = Away(Ours("fri", "Radbug", 700, 0, 0), 3, 200); Look(); Under(kind, p); });
                 Weigh("orders.our-side", "a lord of 700 is sent at the same enemy", 1700, 1000, () => { PartyRow p = Away(Ours("fri", "Radbug", 700, 0, 0), 3, 200); Look(); Calm(p, "engage", null, "p_prey", ("give_up_odds", 10)); });
+                Weigh("orders.our-side", "a lord of 700 without an order of ours goes at the same enemy, led by the game itself", 1700, 1000, () => { PartyRow p = Away(Ours("fri", "Radbug", 700, 0, 0), 3, 200); p.Doing = "EngageParty"; p.TargetParty = "p_prey"; });
+                Weigh("orders.our-side", "a lord of 700 without an order of ours, led by the game, goes somewhere else", 1000, 1000, () => { PartyRow p = Away(Ours("fri", "Radbug", 700, 0, 0), 3, 200); p.Doing = "GoToPoint"; p.Tx = 60; p.Ty = 60; });
                 Weigh("orders.our-side", "a lord of 700 is told to stay in Orc Town no matter what", 1000, 1000, () => { PartyRow p = Ours("fri", "Radbug", 700, 130, 160); p.InSettlement = "town_orc"; Look(); Calm(p, "garrison", "town_orc", null, ("stay_inside", 1)); });
                 Weigh("orders.our-side", "a lord of 700 is two days off", 1000, 1000, () => { PartyRow p = Away(Ours("fri", "Radbug", 700, 0, 0), 48, 200); Look(); Under("hold", p); });
                 Weigh("orders.helps-enough", "a lord of 700 would only be sent if he were needed, but we are over twice as strong", 1000, 400, () => { PartyRow p = Away(Ours("fri", "Radbug", 700, 0, 0), 3, 200); Look(); Under("hold", p); }, false, 400);
