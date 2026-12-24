@@ -1,13 +1,14 @@
 # What all orders share: words that several orders lean on, and what holds for a lord under any order, whatever it says.
 - id: orders.free
   kind: term
-  says: An order that sets its lord free hands him back to the game, unless he carries a next order, which then starts.
+  says: An order that sets its lord free is over for him, and he does what a lord does whose order is over.
+  uses: [orders.over]
 - id: orders.stands
   kind: term
   says: An order that leaves its lord standing keeps him where he is until he gets another order. If he carries a next order, it starts instead.
 - id: orders.goes-on-guard
   kind: term
-  says: A lord who goes on guard starts a guard order at our nearest castle, town or village that isn't besieged. The agent is told, and any order of the agent's replaces it at once. If he carries a next order, that starts instead.
+  says: A lord who goes on guard starts a guard order at our nearest holding that isn't besieged and isn't the one he has just given up. If an enemy marches on it, it must be able to hold. The agent is told, and any order of its replaces this one at once.
   note: From your remarks of Dec 24, 2026. It says "ours" because the guard order works only at places of our own realm.
 - id: orders.fails
   kind: term
@@ -73,6 +74,9 @@
   max: 30
   unit: days
   note: "The order's option idle_days (0: never)."
+- id: orders.free-hands
+  kind: term
+  says: Lords with nothing pressing are those who guard, patrol, hold or recruit. All others are busy.
 - id: orders.idle
   kind: rule
   says: When a lord on guard, in garrison or sheltering while he harasses has stayed idle inside one place for a set number of days, the agent is told, and again after as many days more. The order goes on.
@@ -87,18 +91,18 @@
   note: The order's option caution.
 - id: orders.shelters
   kind: rule
-  says: Under any order, a lord takes shelter when the danger to him is a set number of times our side by him, and goes on with his order once it has passed. A raid, a battle or a siege camp holds him where he is. The agent is told.
-  uses: [orders.caution, guard.danger]
+  says: Under any order, a lord takes shelter when the danger to him is a set number of times our side by him. He comes out by the same rule as a guard and goes on with his order. A raid, a battle or a siege camp holds him where he is. The agent is told.
+  uses: [orders.caution, guard.danger, guard.side, guard.comes-out, orders.shelter-where]
 - id: orders.food
   kind: rule
-  says: When a lord's food won't last the ride to a market and a little longer, he rides to the market he reaches soonest, buys food with at most half his gold, and goes on with his order.
+  says: When a lord's food won't last the ride to a market and a little longer, he rides to the market he reaches soonest, buys food with at most half his gold, and goes on with his order. A battle, a raid or a siege around him holds him back.
 - id: orders.target-danger
   kind: rule
-  says: The enemy a lord is after, by his order or on a chase, counts as danger to him like any other. He and those who could join his fight are weighed against our side in that fight.
-  uses: [guard.danger, orders.our-side]
+  says: The enemy a lord goes at counts as danger through his order's own bar for turning back, not through the rule for shelter. Where an order has no such bar, as when he relieves a siege, rides to help or rides in from reserve, he goes on.
+  uses: [orders.our-side]
 - id: orders.help-busy
   kind: setting
-  says: How many times the enemy our side in a fight must become for a busy lord to be sent to help.
+  says: At how many times the enemy busy lords stop being sent to a fight.
   value: 1.5
   unit: times
 - id: orders.help-enough
@@ -111,20 +115,52 @@
   says: Under any order, a lord rides to help another of our lords, or an ally's, in a fight in the open when he can be there in time and our side would then be the stronger. The agent is told, and his order goes on afterwards.
 - id: orders.helps-enough
   kind: rule
-  says: Lords with nothing pressing are sent to help first, until our side is a set number of times the enemy. Busy ones go only as far as it takes to win.
-  uses: [orders.help-busy, orders.help-enough]
+  says: Lords with nothing pressing are sent to help first, until our side is a set number of times the enemy. Busy ones go only while our side is under a second, lower number.
+  uses: [orders.free-hands, orders.help-busy, orders.help-enough]
 - id: orders.volunteers
   kind: rule
-  says: Under any order, a lord who stands in a place he may recruit in takes the volunteers there when he arrives, and again every few hours while he stays.
+  says: Under any order, a lord who stands in a place he may recruit in takes the volunteers there when he arrives, and again every few hours while he stays. The guards of a group take turns instead.
 - id: orders.all-help
   kind: rule
-  says: Every lord rides to help, also one who rests, is in a garrison, stands in reserve or has few men left. Only a battle or a raid he is in, or a siege around him, holds him back. A siege camp of ours has a rule of its own.
+  says: Every lord rides to help, also one who rests, is in a garrison or in reserve, or has few men left. Only a battle, a raid, a siege around him, a danger he shelters from or an enemy marching on the place he guards holds him back.
   uses: [orders.helps]
+- id: orders.shelter-where
+  kind: rule
+  says: A lord on any order shelters in the nearest friendly castle or town that isn't besieged and would hold with him inside. If none would hold, he goes into the nearest that isn't besieged. Guards and harassers go by their own rules for shelter.
+  uses: [orders.friendly]
+- id: orders.which-first
+  kind: rule
+  says: Of what holds under any order, shelter comes first, then food, then help.
+  uses: [orders.shelters, orders.food, orders.helps]
+- id: orders.camp-food
+  kind: rule
+  says: A lord in a siege camp of ours doesn't leave it for food. When his food runs low, the agent is told.
+  uses: [orders.food]
 - id: orders.help-from-camp
   kind: rule
-  says: Lords in a siege camp of ours ride to help and then come back to the camp. Its leader stays, unless half of the camp or more has to go. Then he goes too, and the siege is given up.
+  says: Lords in a siege camp of ours ride to help and then come back to it. Its leader stays, unless half of the camp or more has to go. Then he goes too, the siege is given up, and after the fight they go on guard.
   uses: [orders.helps]
+- id: orders.army-helps
+  kind: rule
+  says: Lords in an army ride to help only when its leader goes, and then the whole army goes. A leader who is still gathering his lords stays.
+  uses: [orders.all-help]
+- id: orders.helps-at-camps
+  kind: rule
+  says: A battle at a siege camp is a fight in the open too, so lords ride to help there. But they don't count beforehand when a lord weighs attacking or holding a camp.
+  uses: [orders.helps, game.relief-battle]
 - id: orders.one-fight
   kind: rule
-  says: A lord who would ride to help counts on our side in only one fight at a time, the one he would reach first.
+  says: A lord who would ride to help counts on our side in only one place at a time, the fight or the lord in danger he would reach first.
   uses: [orders.helps, orders.our-side]
+- id: orders.next-order
+  kind: rule
+  says: A lord's next order starts when his order was carried out. When it failed or was broken off, he goes on guard and the next order doesn't start.
+  uses: [orders.goes-on-guard, orders.over]
+- id: orders.over
+  kind: rule
+  says: When an order is over, its lord is never handed back to the game. He starts his next order if he carries one, and otherwise goes on guard.
+  uses: [orders.goes-on-guard]
+- id: orders.leaves-weak-place
+  kind: rule
+  says: A lord inside a castle or town that wouldn't hold against an enemy marching on it leaves before the siege begins and goes on guard elsewhere, unless his order says that he stays.
+  uses: [orders.goes-on-guard]

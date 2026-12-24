@@ -49,11 +49,11 @@
 - id: shadow.keep
   kind: setting
   says: How far he stays from the enemy he trails.
-  value: 8
+  value: 10
   min: 4
   max: 20
   unit: map units
-  note: The order's option keep.
+  note: "The order's option keep. 8 until Dec 24, 2026: an enemy looks about 9 round himself, so he was always noticed."
 - id: shadow.report-hours
   kind: setting
   says: How often he reports.

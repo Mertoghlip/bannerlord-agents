@@ -37,11 +37,6 @@
   kind: rule
   says: On the way to a village, when forces near him are a set number of times our side by him, he gives up the raid and goes on guard. Once the raid has begun he can't leave it.
   uses: [raid.avoid-ratio, raid.avoid-hours, guard.side, game.raid-holds, orders.goes-on-guard]
-- id: raid.back-after
-  kind: setting
-  says: The shortest time before he goes back to raiding.
-  value: 6
-  unit: hours
 - id: raid.ends
   kind: rule
   says: When nothing is left to raid, the order ends and he goes on guard.
