@@ -1092,6 +1092,15 @@ namespace BannerlordAgents
                 // the lieutenant's answer to the player's words (0.10): its own path, through the game's thread
                 if (Path.GetFileName(f).StartsWith("chat-", StringComparison.OrdinalIgnoreCase))
                 {
+                    // only the lieutenant answers the player (Dec 24): from any other agent's folder such a file would give orders, and the player's gold, on words never said to it
+                    if (!_agent.Config.IsLieutenant)
+                    {
+                        MoveDone(f);
+                        Diag.Count("agent:chat files not taken");
+                        Diag.Event("answer", "chat file from no lieutenant", new { realm = Realm, file = Path.GetFileName(f) });
+                        Line("file " + Path.GetFileName(f) + ": NOT TAKEN, only the ruler's lieutenant answers his words, so nothing in it was carried out");
+                        continue;
+                    }
                     if (!Lieutenant.ReadAnswer(f, Realm, out string chatError))
                     {
                         Unreadable.TryGetValue(f, out int tries);

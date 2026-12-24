@@ -1,0 +1,492 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Runtime.CompilerServices;
+using Newtonsoft.Json.Linq;
+using TaleWorlds.CampaignSystem;
+using TaleWorlds.CampaignSystem.Actions;
+using TaleWorlds.Library;
+
+namespace BannerlordAgents
+{
+    /// <summary>
+    /// Gold from my own purse (Dec 24: my lieutenant can make gifts from my clan's treasury to other clans in my realm). A clan's gold is its leader's purse, so my clan's is mine, and
+    /// the gift order (Orders.GiftOrder) takes from me for nobody. A gift of mine is paid here instead, and only for an order out of my lieutenant's own answer to words I typed: Carry
+    /// hands each in (Agree), and the order itself is the key, good for one payment. So no realm's agent has one, mine included, nor a next order (then), the console, an answer to a
+    /// number never sent, or one to the lieutenant's watches or to words left in a file, which only proposes. What replaces what, and what is refused for being given twice, is
+    /// GoldBook's. Game's thread.
+    /// </summary>
+    internal static class LieutenantGold
+    {
+        /// <summary>How the lieutenant names me as the giver ("lord"); my own id does as well.</summary>
+        public const string Giver = "ruler";
+
+        internal static readonly GoldBook Book = new GoldBook();
+        private static string _note;
+
+        /// <summary>At a load: what was agreed to in the game that is left is not paid in this one, whatever still comes through the queue.</summary>
+        public static void Reset()
+        {
+            Book.Clear();
+            _note = null;
+        }
+
+        private static string Plain(string id) => (id ?? "").Trim().Trim('[', ']').Trim();
+
+        private static bool FromMe(string verb, string lord)
+        {
+            if (!string.Equals((verb ?? "").Trim(), "gift", StringComparison.OrdinalIgnoreCase)) return false;
+            string w = Plain(lord);
+            return string.Equals(w, Giver, StringComparison.OrdinalIgnoreCase) || (w.Length > 0 && IsMyId(w));
+        }
+
+        /// <summary>Apart from FromMe, so that an answer without a gift can be carried out where the game's types are not (the smoke test).</summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static bool IsMyId(string id) => Campaign.Current != null && string.Equals(id, Hero.MainHero?.StringId, StringComparison.OrdinalIgnoreCase);
+
+        private static string Str(JToken t) => t is JValue v && v.Type != JTokenType.Null ? v.ToString() : null;
+
+        /// <summary>
+        /// An answer to words left in a file for this load (at-next-load.txt), alone or among those it answers: they are sent as mine, but I did not type them, so what it would give of my
+        /// gold joins what it proposes and waits for my yes.
+        /// </summary>
+        public static void OnlyPropose(int chat, bool carry, ref JArray orders, ref JArray propose)
+        {
+            if (!carry || orders == null || !Book.OnlyProposes(chat)) return;
+            List<JObject> mine = orders.OfType<JObject>().Where(o => FromMe(Str(o["do"]), Str(o["lord"]))).ToList();
+            if (mine.Count == 0) return;
+            orders = new JArray(orders.Where(o => !mine.Contains(o)).Select(o => o.DeepClone()));
+            propose = new JArray(mine.Concat(propose ?? new JArray()).Select(o => o.DeepClone()));
+        }
+
+        /// <summary>An answer's gifts of mine, agreed to in my words. again: an answer to that message was taken before.</summary>
+        public static void Agree(int chat, bool again, List<AgentChannel.AgentOrder> orders, string realm)
+        {
+            List<GoldBook.Gift> mine = orders.Where(o => FromMe(o.Do, o.Lord)).Select(o => new GoldBook.Gift
+            {
+                Order = o, Target = Plain(o.Target ?? o.At), Wanted = o.Settings.TryGetValue("amount", out double amount) ? amount : double.NaN,
+                Keep = o.Settings.TryGetValue("keep", out double keep) && !double.IsNaN(keep) ? Math.Max(0, keep) : Tools.ToolDef.GiftKeep
+            }).ToList();
+            if (mine.Count > 0) Agree(chat, again, mine, realm);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void Agree(int chat, bool again, List<GoldBook.Gift> mine, string realmId)
+        {
+            Kingdom realm = Bridge.SeatOf(realmId);
+            Book.Agree(chat, again, mine, g => Find(g, realm));
+            // told at once, while the clock may still stand: what will not be made, taken back or changed, before anything is paid
+            foreach (GoldBook.Gift g in mine)
+            {
+                if (g.Refusal != null) NotMade(g);
+                else if (g.Withdraws) Ui.Say("Your lieutenant took back the gift of " + N(g.InPlaceOf.Amount) + " to " + g.Name + " before it was paid.", Colors.Yellow);
+                else if (g.InPlaceOf != null && g.InPlaceOf.Amount != g.Amount) Ui.Say("Your lieutenant changed the gift to " + g.Name + " from " + N(g.InPlaceOf.Amount) + " to " + N(g.Amount) + ".", Colors.Yellow);
+            }
+        }
+
+        /// <summary>Said in the game's own message log, once a reason in an answer: the lieutenant's window holds my words and its answers only. A gift another took the place of is no news.</summary>
+        private static void NotMade(GoldBook.Gift g)
+        {
+            if (g.Replaced || !g.Of.TellRuler(g.Refusal)) return;
+            Ui.Say("Your lieutenant's gift" + (g.Wanted >= 1 ? " of " + N(g.Amount) : "") + " to " + To(g) + (g.Withdraws ? " was not taken back: " : " was not made: ") + g.Refusal + ".", Colors.Red);
+        }
+
+        /// <summary>Is this order one the lieutenant's answer handed in, and not carried out yet?</summary>
+        public static bool Holds(AgentChannel.AgentOrder a) => Book.Of(a) != null;
+
+        /// <summary>The order has had its turn: if it was refused before it came here (its realm no longer under watch, say), its gift waits no more.</summary>
+        public static void Over(AgentChannel.AgentOrder a)
+        {
+            if (Book.Of(a) is GoldBook.Gift g) Book.Settle(g, false, Diag.Hours);
+        }
+
+        /// <summary>The gift, paid or refused, or the one it takes back, with the receipt's words.</summary>
+        public static string Give(AgentChannel.AgentOrder a, Kingdom realm, ref string status)
+        {
+            GoldBook.Gift g = Book.Of(a);
+            Hero me = Hero.MainHero;
+            double now = CampaignTime.Now.ToHours;
+            string mode = Agents.Of(realm.StringId)?.Config.Mode ?? Settings.Agent;
+            if (mode != "live" && mode != "shadow") g.Refuse("the lieutenant gives no orders in this game");
+            else if (me.MapFaction != realm) g.Refuse("the purse is not of this realm");
+            Book.Turn(g, me.Gold, now, x => Find(x, realm));
+            if (g.Refusal == null && !g.Withdraws && g.Hero == null) g.Refuse("there is nobody to give it to");   // the game takes the giver's gold all the same
+            if (g.Refusal == null && mode == "shadow")
+            {
+                Book.Settle(g, false, now);
+                status = "checked";
+                return "valid: your ruler would " + (g.Withdraws ? "take back the gift to " : "give " + N(g.Amount) + " to ") + Who(g) + " (shadow mode: not carried out)";
+            }
+            if (g.Refusal == null && !g.Withdraws)
+            {
+                // written down as paid before the gold moves: something else that listens to the payment can fail after it, and a gift paid must never read as refused
+                Book.Settle(g, true, now);
+                int had = me.Gold;
+                try { GiveGoldAction.ApplyBetweenCharacters(me, (Hero)g.Hero, (int)g.Amount, true); }
+                catch (Exception e)
+                {
+                    Diag.Error("paying a gift from the ruler's purse", e);
+                    if (me.Gold == had) g.Refuse("the game could not pay it (" + e.Message.TrimEnd('.') + ")");
+                }
+            }
+            if (g.Refusal != null || g.Withdraws) Book.Settle(g, false, now);
+            Diag.Event("order", "gift from the ruler's purse", new
+            {
+                chat = g.Of.Chat, seen = g.Of.Seen, getter = g.To ?? g.Target, clan = g.Clan, amount = g.Wanted, keep = g.Keep, paid = g.Paid, reason = g.Refusal, in_place_of = g.InPlaceOf?.Of.Chat, gold = me.Gold
+            });
+            Diag.Count(g.Paid ? "order:gift from the ruler" : g.Refusal != null ? "order:gift from the ruler refused" : "order:gift from the ruler taken back");
+            if (g.Refusal != null)
+            {
+                NotMade(g);
+                return (g.Withdraws ? "the gift from your ruler's purse to " + To(g) + " was not taken back: " : "no gold left your ruler's purse for " + To(g) + (g.Wanted >= 1 ? " (" + N(g.Amount) + " asked)" : "") + ": ")
+                       + g.Refusal + (g.Advice != null ? ". " + g.Advice : "");
+            }
+            status = "applied";
+            if (g.Withdraws) return "the gift of " + N(g.InPlaceOf.Amount) + " to " + Who(g) + ", from your answer to message #" + g.InPlaceOf.Of.Chat + ", was taken back before it was paid: it moved no gold";
+            var getter = (Hero)g.Hero;
+            Ui.Say("Your lieutenant gave " + N(g.Amount) + " of your gold to " + g.Name + " (" + g.ClanName + "). You have " + N(me.Gold) + " left.", Colors.Yellow);
+            return "your ruler gave " + N(g.Amount) + " to " + Who(g) + ": " + g.Name + " now has " + N(getter.Gold) + ", and " + N(me.Gold) + " is left in your ruler's purse"
+                   + (g.InPlaceOf != null ? ". This was in place of the " + N(g.InPlaceOf.Amount) + " of your answer to message #" + g.InPlaceOf.Of.Chat + ", which was not paid" : "")
+                   + (a.Then != null ? ". A gift from the ruler's purse takes no next order (then): it was not given" : "");
+        }
+
+        /// <summary>Who gets the gold; null when it can go to him, else why not. By his id or his whole name only: a part of a name that fits one lord today can mean another.</summary>
+        private static string Find(GoldBook.Gift g, Kingdom realm)
+        {
+            if (g.Target.Length == 0) return "the order needs \"target\", the leader of the clan that gets the gold (YOUR PURSE in the report has each clan's), and \"amount\"";
+            if (realm == null) return "the realm is no longer under watch";
+            Hero h = Hero.Find(g.Target);
+            if (h == null)
+            {
+                string q = Text.Plain(g.Target);
+                List<Hero> all = realm.Clans.SelectMany(c => c.Heroes).Where(x => x != null && x.IsAlive).Distinct().ToList(), whole = all.Where(x => Text.Plain(Names.Hero(x)) == q).ToList();
+                List<Hero> part = whole.Count > 0 ? whole : all.Where(x => Text.Plain(Names.Hero(x)).Contains(q)).ToList();
+                if (whole.Count != 1)
+                    return part.Count == 0 ? "nobody living in the realm is called " + g.Target
+                         : (whole.Count > 1 ? "several lords are called " + g.Target : "no lord's whole name is " + g.Target + ", and gold goes only by an id or a whole name") + ": "
+                           + string.Join(", ", part.Take(8).Select(x => Names.Hero(x) + " [" + x.StringId + "]" + (x.Clan != null ? " of " + Names.Faction(x.Clan) : ""))) + (part.Count > 8 ? " and " + (part.Count - 8) + " more" : "");
+                h = whole[0];
+            }
+            if (!h.IsAlive || h.MapFaction != realm) return Names.Hero(h) + (h.IsAlive ? " is not of this realm" : " is dead");
+            g.Hero = h;
+            g.To = h.StringId;
+            g.Name = Names.Hero(h);
+            g.Clan = h.Clan?.StringId;
+            g.ClanName = h.Clan != null ? Names.Faction(h.Clan) : "no clan";
+            g.Leads = h.Clan != null && h.Clan.Leader == h;
+            if (h == Hero.MainHero) return "it cannot go back to the giver";
+            if (h.Clan == null || h.Clan == Clan.PlayerClan) return "this gold goes to the other clans of the realm, and " + g.Name + " is of " + (h.Clan == null ? "none" : "the giver's own");
+            if (!g.Withdraws && !(g.Wanted >= 1)) return "the order needs \"amount\": how many denars to give";
+            return null;
+        }
+
+        private static string N(double n) => n.ToString("N0", Text.Inv);
+        private static string To(GoldBook.Gift g) => g.Name ?? (g.Target.Length > 0 ? g.Target : "nobody named");
+        private static string Who(GoldBook.Gift g) => g.Name + " [" + g.To + "], " + (g.Leads ? "leader of " : "of ") + g.ClanName;
+
+        /// <summary>What a gift paid leaves in the conversation of the save, beside its words: whom, which clan, how much (null: this order paid nothing).</summary>
+        public static JObject Paid(AgentChannel.AgentOrder a)
+            => Book.PaidBy(a) is GoldBook.Gift g ? new JObject { ["to"] = g.To, ["name"] = g.Name, ["clan"] = g.Clan, ["clan_name"] = g.ClanName, ["amount"] = g.Amount } : null;
+
+        /// <summary>The gifts agreed to that still wait for the clock, for the lieutenant's next message (null: none).</summary>
+        public static string WaitingWords()
+        {
+            List<string> all = Book.Standing.Select(g => N(g.Amount) + " to " + g.Name + " [" + g.To + "]").ToList();
+            return all.Count > 0 ? string.Join("; ", all) : null;
+        }
+
+        /// <summary>A proposal's or an answer's line for a gift from my purse (null: it is another order).</summary>
+        public static string Words(JObject o)
+        {
+            if (!FromMe(Str(o["do"]), Str(o["lord"]))) return null;
+            JToken Setting(string key) => o[key] ?? (o["settings"] as JObject)?[key];
+            double? Number(JToken t) => t != null && (t.Type == JTokenType.Integer || t.Type == JTokenType.Float) ? (double)t : (double?)null;
+            string to = Plain(Str(o["target"]) ?? Str(o["at"]));
+            Hero h = to.Length > 0 && Campaign.Current != null ? Hero.Find(to) : null;
+            string whom = h != null ? Names.Hero(h) + (h.Clan != null ? " (" + Names.Faction(h.Clan) + ")" : "") : to;
+            double? amount = Number(Setting("amount"));
+            if (amount == 0) return "Take back the gift of gold to " + whom + " that is not paid yet";
+            return (amount != null ? N(amount.Value) : "An unnamed amount of") + " gold from your own purse to " + whom + ", keeping at least " + N(Number(Setting("keep")) ?? Tools.ToolDef.GiftKeep);
+        }
+
+        // ---------- a save made with orders still waiting ----------
+
+        /// <summary>
+        /// The save loaded was made while orders of these answers still waited (Lieutenant.NotInSave). Gifts go first of an answer's orders, so theirs may well have been paid before the
+        /// save, and the lieutenant is told only how many orders are gone: on Nov 13 the clock ran for a second, the gold was given, and 78 of the answer's 85 orders were not in the
+        /// save. So it is told which gold was paid, and the same gift again is refused once.
+        /// </summary>
+        public static void BeforeSave(IEnumerable<JObject> conversation, ICollection<int> answers)
+        {
+            List<GoldBook.Gift> paid = Book.FromSave(conversation, answers);
+            _note = paid.Count == 0 ? null
+                : "Gold given from your ruler's purse just before that save was made is in this game, and is not among the orders the save did not hold: "
+                  + string.Join("; ", paid.Select(g => N(g.Amount) + " to " + g.Name + " [" + g.To + "] (your answer to message #" + g.Of.Chat + ")")) + ".";
+        }
+
+        /// <summary>For the lieutenant, with my next words until it has answered some that carried it (Lieutenant.LoadNotes, LoadTold); null: nothing to tell.</summary>
+        internal static string LoadNote => _note;
+        internal static void LoadTold() => _note = null;
+    }
+
+    /// <summary>
+    /// The gifts agreed to and paid in this load (it needs no game: the smoke test reads it). On Dec 21 two messages close together cost 293,973 gold: the second was answered as if the
+    /// first had not been. The lieutenant is told now what its last answer gave (war room, LastAnswer), but gold given twice is gone, so the game looks for itself.
+    ///
+    /// While a gift still waits for the clock, which stands still while I write, nothing is lost yet: a new gift to the same lord takes its place, so "make it 30,000" and the same gift
+    /// written again both pay once, and an amount of 0 takes it back ("not Girion, Brand": one taken back, one given). A lord never has two gifts waiting.
+    ///
+    /// Once gold is paid, these are refused:
+    /// - any gift in a second answer to one message, and a second gift to a lord in one answer;
+    /// - a gift to a lord whose last one was still waiting when I wrote the words it answers, and has been paid since: it was meant in that one's place;
+    /// - every gift of an answer that takes one back, or makes one smaller, too late: "Brand instead" and "split it with Brand" would pay Brand on top;
+    /// - a gift to a clan that got gold by an answer I had not seen when I wrote, unless it changes a gift of that very answer in time;
+    /// - the same gift again, once, when a save had it paid but not the rest of its answer (FromSave).
+    /// Each passes once I have written again, so a second gift I do want is an answer away. All of an answer's gifts are weighed together against my purse before the first is paid.
+    /// </summary>
+    internal sealed class GoldBook
+    {
+        /// <summary>A message sent to the lieutenant in this load.</summary>
+        private sealed class Message
+        {
+            /// <summary>The last answer I had when I wrote it (-1: none in this load).</summary>
+            public int Seen;
+            /// <summary>Its words were left in a file for this load, not typed.</summary>
+            public bool FromFile;
+            /// <summary>The gifts that waited for the clock when it was sent.</summary>
+            public List<Gift> Waiting;
+        }
+
+        /// <summary>One answer's gifts.</summary>
+        internal sealed class Answer
+        {
+            public int Chat, Seen = -1;
+            public bool Weighed;
+            public List<Gift> Gifts, WaitedThen = new List<Gift>();
+            private readonly HashSet<string> _told = new HashSet<string>(StringComparer.Ordinal);
+
+            /// <summary>Whether I am still to be told of this reason: once an answer.</summary>
+            public bool TellRuler(string reason) => _told.Add(reason);
+        }
+
+        internal sealed class Gift
+        {
+            public Answer Of;
+            /// <summary>The order it came as: the key to its payment.</summary>
+            public object Order;
+            /// <summary>Whom the order names; and who that is, once looked up.</summary>
+            public string Target = "", To, Name, Clan, ClanName;
+            public object Hero;
+            public bool Leads;
+            /// <summary>As ordered (NaN: no amount; 0: the gift to him that waits is taken back).</summary>
+            public double Wanted, Keep;
+            public double Amount => Math.Round(Wanted);
+            public bool Withdraws => Wanted == 0;
+            public double Hours;
+            /// <summary>Its order has not had its turn yet; it stands when nothing refused it or took its place meanwhile.</summary>
+            public bool Waiting = true, Paid;
+            public string Refusal { get; private set; }
+            /// <summary>For the lieutenant alone, after the reason: what a refusal means for what it does next.</summary>
+            public string Advice { get; private set; }
+            /// <summary>Another gift took its place, or took it back; and the gift this one did that to.</summary>
+            public bool Replaced;
+            public Gift InPlaceOf;
+            /// <summary>It asks for less than its lord has been given meanwhile: a change that came too late.</summary>
+            public bool CutsTooLate;
+            /// <summary>Paid before a save that did not hold the rest of its answer; the answer in which the same gift was refused for it.</summary>
+            public bool FromSave;
+            public int ToldIn = int.MaxValue;
+
+            /// <summary>The first reason stands: a gift taken back or refused is never made after all.</summary>
+            public void Refuse(string why, string advice = null)
+            {
+                if (Refusal != null) return;
+                Refusal = why;
+                Advice = advice;
+            }
+        }
+
+        /// <summary>How long a gift paid before such a save stands in the way of the same one, in in-game hours: the lost orders are given again right after the load, if at all.</summary>
+        internal const double AfterSaveHours = 48;
+
+        private readonly List<Gift> _all = new List<Gift>();
+        private readonly SortedDictionary<int, Message> _sent = new SortedDictionary<int, Message>();
+
+        public void Clear()
+        {
+            _all.Clear();
+            _sent.Clear();
+        }
+
+        /// <summary>The gifts that will be paid when the clock runs.</summary>
+        public List<Gift> Standing => _all.Where(g => g.Waiting && g.Refusal == null && !g.Withdraws).ToList();
+        public Gift Of(object order) => _all.FirstOrDefault(g => g.Waiting && ReferenceEquals(g.Order, order));
+        public Gift PaidBy(object order) => order == null ? null : _all.FirstOrDefault(g => g.Paid && ReferenceEquals(g.Order, order));
+
+        /// <summary>A message goes out. seen: the last answer I had by then; fromFile: I did not type it.</summary>
+        public void Sent(int chat, int seen, bool fromFile) => _sent[chat] = new Message { Seen = seen, FromFile = fromFile, Waiting = Standing };
+
+        /// <summary>Whether an answer to this message may only propose gold: words from a file are among those it answers, its own or older ones not answered when it was sent.</summary>
+        public bool OnlyProposes(int chat) => _sent.TryGetValue(chat, out Message m) && FileWordsOpen(m.Seen, chat);
+        /// <summary>Whether words from a file were sent after the last answer I had (seen) and up to message upTo.</summary>
+        public bool FileWordsOpen(int seen, int upTo = int.MaxValue) => _sent.Any(x => x.Value.FromFile && x.Key > seen && x.Key <= upTo);
+
+        private const string OnTop = "Give more only if your ruler asks for more on top of that";
+
+        /// <summary>An answer's gifts are agreed to. find: who gets one, or why he cannot.</summary>
+        public void Agree(int chat, bool again, List<Gift> gifts, Func<Gift, string> find)
+        {
+            var answer = new Answer { Chat = chat, Gifts = gifts };
+            foreach (Gift g in gifts) g.Of = answer;
+            List<Gift> ahead = Standing;
+            _all.AddRange(gifts);
+            if (_sent.TryGetValue(chat, out Message m)) { answer.Seen = m.Seen; answer.WaitedThen = m.Waiting; }
+            string none = m == null ? "no message #" + chat + " was sent in this game" : OnlyProposes(chat) ? "the words of message #" + chat + " were left in a file, not typed" : null;
+            foreach (Gift g in gifts)
+            {
+                if (none != null) g.Refuse(none, m != null ? "Propose it, and give it on your ruler's own yes" : null);
+                if (Ask(find, g) is string no) g.Refuse(no);
+                if (!again) continue;
+                Gift first = _all.LastOrDefault(p => p.Of != answer && p.Of.Chat == chat && p.To == g.To && !p.Withdraws && (p.Paid || (p.Waiting && p.Refusal == null)));
+                g.Refuse("message #" + chat + " had been answered already" + (first != null ? ", and " + N(first.Amount) + " to " + first.Name + (first.Paid ? " has been given" : " is on its way") + " by that answer" : "") + "; its gold is given once", OnTop);
+            }
+            // those taken back first: a gift of the same answer may be meant in their place
+            Gift Old(Gift g) => ahead.LastOrDefault(p => p.Refusal == null && p.To == g.To);
+            List<Gift> back = gifts.Where(g => g.Withdraws).ToList(), given = gifts.Where(g => !g.Withdraws).ToList();
+            foreach (Gift g in back.Where(x => x.Refusal == null))
+            {
+                if (Old(g) is Gift old) Replace(old, g, "the answer to message #" + chat + " took it back before it was paid");
+                else
+                {
+                    Gift paid = _all.LastOrDefault(p => p.Paid && p.To == g.To);
+                    g.Refuse(paid != null ? N(paid.Amount) + " has been given to " + g.Name + " by the answer to message #" + paid.Of.Chat + ", and gold given cannot be taken back" : "no gift to " + g.Name + " is waiting");
+                }
+            }
+            if (back.FirstOrDefault(g => g.Refusal != null) is Gift late)
+                foreach (Gift g in given) MeantInstead(g, late);
+            for (int i = 0; i < given.Count; i++)
+            {
+                Gift g = given[i];
+                if (given.Take(i).FirstOrDefault(p => p.Refusal == null && p.To == g.To) is Gift same) g.Refuse("the same answer gives " + N(same.Amount) + " to " + g.Name + " already: one gift to a lord in an answer");
+                if (g.Refusal == null && Old(g) is Gift old) Replace(old, g, "the answer to message #" + chat + " put " + N(g.Amount) + " in its place before it was paid");
+            }
+        }
+
+        /// <summary>A gift of an answer that also changes one, which came too late: it may have been meant out of that gold ("Brand instead", "split it with Brand").</summary>
+        private static void MeantInstead(Gift g, Gift late)
+            => g.Refuse("the same answer was to " + (late.Withdraws ? "take back a gift to " : "make smaller a gift to ") + (late.Name ?? late.Target) + ", which could not be done, and this one may have been meant in its place",
+                        "Tell your ruler what has been given, and give this only when your ruler says so");
+
+        private static void Replace(Gift old, Gift by, string why)
+        {
+            old.Refuse(why);
+            old.Replaced = true;
+            by.InPlaceOf = old;
+        }
+
+        /// <summary>A lord who cannot be looked up is a gift that cannot be made, not the end of the rest.</summary>
+        private static string Ask(Func<Gift, string> find, Gift g)
+        {
+            try { return find(g); }
+            catch (Exception e)
+            {
+                Diag.Error("looking up who gets a gift from the ruler's purse", e);
+                g.Hero = null;
+                return "looking up " + g.Target + " failed (" + e.Message.TrimEnd('.') + ")";
+            }
+        }
+
+        /// <summary>A gift's turn: it is refused by now (Refusal), or to be paid.</summary>
+        public void Turn(Gift g, int gold, double hours, Func<Gift, string> find)
+        {
+            if (!g.Of.Weighed) Weigh(g.Of, gold, hours, find);
+            if (!g.Withdraws && g.Amount > gold - g.Keep) g.Refuse(TooLittle(new List<Gift> { g }, gold, g.Keep));   // the purse has shrunk since they were weighed
+        }
+
+        public void Settle(Gift g, bool paid, double hours)
+        {
+            g.Waiting = false;
+            g.Paid = paid;
+            g.Hours = hours;
+        }
+
+        /// <summary>
+        /// All of an answer's gifts at once, when the first has its turn: those that cannot be made (any more), then whether the purse can pay the rest; when it cannot, none is made, so
+        /// that no order of mine is half done. Those already refused, or whose place another took, stay so and are not counted.
+        /// </summary>
+        private void Weigh(Answer a, int gold, double hours, Func<Gift, string> find)
+        {
+            var good = new List<Gift>();
+            foreach (Gift g in a.Gifts.Where(x => x.Waiting && x.Refusal == null && !x.Withdraws))
+            {
+                if (Ask(find, g) is string no) g.Refuse(no);
+                else Twice(g, hours);
+                if (g.Refusal == null) good.Add(g);
+            }
+            if (a.Gifts.FirstOrDefault(g => g.CutsTooLate) is Gift late)
+            {
+                foreach (Gift g in good) MeantInstead(g, late);
+                good.Clear();
+            }
+            if (good.Count > 0)
+            {
+                double keep = good.Max(g => g.Keep);
+                if (good.Sum(g => g.Amount) > gold - keep)
+                {
+                    string why = TooLittle(good, gold, keep);
+                    foreach (Gift g in good) g.Refuse(why);
+                }
+            }
+            a.Weighed = true;
+        }
+
+        private static string N(double n) => n.ToString("N0", Text.Inv);
+
+        private static string TooLittle(List<Gift> gifts, int gold, double keep)
+        {
+            double most = Math.Max(0, gold - keep);
+            return (gifts.Count > 1 ? "the " + gifts.Count + " gifts of this answer come to " + N(gifts.Sum(g => g.Amount)) + ", and " : "")
+                   + "the purse holds " + N(gold) + " and keeps at least " + N(keep) + ", so it can give " + (most < 1 ? "nothing" : N(Math.Floor(most)) + " at most")
+                   + (gifts.Count > 1 ? ": none of them was made" : "");
+        }
+
+        private void Twice(Gift g, double hours)
+        {
+            List<Gift> paid = _all.Where(p => p.Paid && p.Of != g.Of).ToList();
+            string Given(Gift p) => N(p.Amount) + " has been given to " + p.Name + (p.To == g.To ? "" : " of the same clan, " + p.ClanName + ",") + " by the answer to message #" + p.Of.Chat;
+            void Refuse(Gift p, string why)
+            {
+                g.Refuse(why, OnTop);
+                if (p.To == g.To && g.Amount < p.Amount) g.CutsTooLate = true;
+            }
+            // it took the place of a waiting gift of that answer (or of one that had): what else the answer gave its clan is no reason to lose the change
+            bool Changes(Answer a) { for (Gift o = g.InPlaceOf; o != null; o = o.InPlaceOf) if (o.Of == a) return true; return false; }
+            if (paid.LastOrDefault(p => p.To == g.To && g.Of.WaitedThen.Contains(p)) is Gift since)
+                Refuse(since, Given(since) + ", which still waited for the clock when message #" + g.Of.Chat + " was written, so this gift was meant in its place");
+            if (paid.LastOrDefault(p => !p.FromSave && p.Of.Chat > g.Of.Seen && p.Clan == g.Clan && !Changes(p.Of)) is Gift unseen)
+                Refuse(unseen, Given(unseen) + ", which had not been read yet when message #" + g.Of.Chat + " was written");
+            if (g.Refusal == null && paid.LastOrDefault(p => p.FromSave && p.To == g.To && p.Amount == g.Amount && p.ToldIn > g.Of.Seen && hours - p.Hours <= AfterSaveHours) is Gift saved)
+            {
+                saved.ToldIn = Math.Min(saved.ToldIn, g.Of.Chat);
+                g.Refuse(Given(saved) + ", before the save this game was loaded from was made, and is in this game", OnTop);
+            }
+        }
+
+        /// <summary>The gifts the save's conversation holds as paid (their "g") by the answers of which it did not hold every order.</summary>
+        public List<Gift> FromSave(IEnumerable<JObject> conversation, ICollection<int> answers)
+        {
+            var paid = new List<Gift>();
+            foreach (JObject l in conversation)
+            {
+                if (l["n"] == null || !(l["g"] is JObject g) || !answers.Contains((int)l["n"])) continue;
+                paid.Add(new Gift
+                {
+                    Of = new Answer { Chat = (int)l["n"], Weighed = true }, To = (string)g["to"], Name = (string)g["name"], Clan = (string)g["clan"], ClanName = (string)g["clan_name"],
+                    Wanted = (double?)g["amount"] ?? 0, Hours = (double?)l["h"] ?? 0, Waiting = false, Paid = true, FromSave = true
+                });
+            }
+            _all.AddRange(paid);
+            return paid;
+        }
+    }
+}
