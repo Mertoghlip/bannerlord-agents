@@ -1636,7 +1636,10 @@ namespace BannerlordAgents.Tools
         }
 
         /// <summary>How many hours of his own march out a guard looks (guard.reach), as the guard order has it when nothing is given: an enemy marches on a place within twice that of it.</summary>
-        internal static double GuardReach => Library.Get("defend")?.Settings["reach_hours"].Default ?? 10;
+        internal static double GuardReach => OfGuards("reach_hours", 10);
+
+        /// <summary>An option's usual value in our guard order (otherwise: when that order has none by the name).</summary>
+        private static double OfGuards(string option, double otherwise) => Library.Get("defend") is ToolDef guard && guard.Settings.TryGetValue(option, out SettingDef s) ? s.Default : otherwise;
 
         /// <summary>What the agent is told of an order that ended on the game's side, with the game's reason, before where its lord goes.</summary>
         private static string Ending(ToolInstance t, string why) => (t.Order.LordName ?? t.Order.Lord) + "'s " + t.Def.Name + " order is over: " + (why ?? "").TrimEnd('.') + ".";
@@ -2281,13 +2284,24 @@ namespace BannerlordAgents.Tools
         }
 
         /// <summary>
+        /// Lords in danger as one fight: those whom the same enemies threaten and who could be beside each other in time stand in one place, so they count each other, and whoever is sent to one of
+        /// them counts for all; so do those who go at one of these very enemies now and could be there in time. Members: each with those who ride with him.
+        /// </summary>
+        private sealed class Stand : Fray
+        {
+            public readonly List<Helper> Members = new List<Helper>(), Goers = new List<Helper>();
+            /// <summary>Everyone who counts there, once they are together the stronger.</summary>
+            public IEnumerable<Helper> All => Members.Concat(Goers).Concat(Sent);
+        }
+
+        /// <summary>
         /// Where our lords would ride to help beyond the battles fought now, each in one place only: at the attacks under way (by the enemy they go at), then beside the lords in danger (by their
         /// orders' ids), and who is left for an attack that is only weighed. Once a world.
         /// </summary>
         private sealed class Reserves
         {
             public readonly Dictionary<string, Attack> Attacks = new Dictionary<string, Attack>(StringComparer.Ordinal);
-            public readonly Dictionary<int, Fray> Dangers = new Dictionary<int, Fray>();
+            public readonly Dictionary<int, Stand> Dangers = new Dictionary<int, Stand>();
             public List<KeyValuePair<ToolInstance, PartyRow>> Rest = new List<KeyValuePair<ToolInstance, PartyRow>>();
         }
 
@@ -2312,6 +2326,17 @@ namespace BannerlordAgents.Tools
                 if (!all.Attacks.TryGetValue(foe.Id, out Attack a)) all.Attacks[foe.Id] = a = new Attack();
                 a.Goers.Add(new Helper { Order = kv.Key, Row = r, Hours = w.HoursFor(r, foe.Id) });
             }
+            // a lord of ours whom the game itself leads at that enemy goes at him too: our ruler, my own party, a vassal without an order (guard.ruler)
+            var ordered = new HashSet<string>(rows.Select(kv => kv.Value.Id), StringComparer.Ordinal);
+            foreach (PartyRow r in w.S.Parties)
+            {
+                if (r.Kind != "lord" || !w.Own(r) || r.Attached || r.InBattle || r.Doing != "EngageParty" || r.TargetParty == null || ordered.Contains(r.Id)) continue;
+                PartyRow foe = w.Party(r.TargetParty);
+                foe = w.Lead(foe) ?? foe;
+                if (foe == null || !(w.HostileFaction(foe.Faction) || foe.Kind == "bandit") || w.InPerson(foe.Id) || AtFriendlySiege(w, foe) || OursAgainst(w, foe) != null) continue;
+                if (!all.Attacks.TryGetValue(foe.Id, out Attack a)) all.Attacks[foe.Id] = a = new Attack();
+                a.Goers.Add(new Helper { Row = r, Hours = w.HoursFor(r, foe.Id) });
+            }
             foreach (Attack a in all.Attacks.Values)
                 foreach (Helper g in a.Goers.ToList())
                     foreach (KeyValuePair<ToolInstance, PartyRow> kv in rows)
@@ -2327,8 +2352,8 @@ namespace BannerlordAgents.Tools
                 double first = kv.Value.Goers.Min(g => g.Hours), side = kv.Value.Goers.Sum(g => g.Strength);
                 InTheOpen(w, kv.Value, foe, Library.JoinHours.Default, first, side);
             }
-            ShareRest(w, all, all.Attacks.Values.Cast<Fray>().ToList(), (f, x) => true);
-            var whose = new Dictionary<Fray, KeyValuePair<ToolInstance, PartyRow>>();
+            ShareRest(w, all, all.Attacks.Values.Cast<Fray>().ToList());
+            var stands = new List<Stand>();
             foreach (KeyValuePair<ToolInstance, PartyRow> kv in rows)
             {
                 PartyRow r = kv.Value;
@@ -2336,26 +2361,49 @@ namespace BannerlordAgents.Tools
                 if (bar <= 0 || r.Kind != "lord" || r.Attached || r.InBattle || r.Raiding != null || r.Besieging != null || StaysWhatever(kv.Key)) continue;
                 List<PartyRow> danger = DangerTo(kv.Key, r, w, 1);
                 if (danger.Count == 0 || danger.Any(e => w.InPerson(e.Id))) continue;
-                double alone = World.StrengthOf(r) + Riders(w, r).Sum(World.StrengthOf);
+                List<PartyRow> riders = Riders(w, r);
+                double alone = World.StrengthOf(r) + riders.Sum(World.StrengthOf);
                 if (danger.Sum(World.StrengthOf) < bar * Math.Max(1, alone)) continue;
-                Fray f = Beset(w, r, danger, alone);
-                all.Dangers[kv.Key.Id] = f;
-                whose[f] = kv;
+                var s = new Stand();
+                Beset(w, s, r, danger, alone);
+                s.Members.Add(new Helper { Order = kv.Key, Row = r });
+                s.Members.AddRange(riders.Select(x => new Helper { Order = ForParty(x.Id), Row = x }));
+                // the same enemies threaten another one he could stand beside in time, or who could stand beside him: one fight
+                foreach (Stand o in stands.Where(o => o.Foes.Overlaps(s.Foes) && (o.Members.Any(m => Within(w, m.Row, s)) || Within(w, r, o))).ToList())
+                {
+                    stands.Remove(o);
+                    foreach (Helper m in o.Members) if (!s.Members.Any(x => x.Row.Id == m.Row.Id)) s.Members.Add(m);
+                    s.Foes.UnionWith(o.Foes);
+                    s.By = Math.Max(s.By, o.By);
+                }
+                stands.Add(s);
             }
-            ShareRest(w, all, all.Dangers.Values.ToList(), (f, x) => x.Value.Id != whose[f].Value.Id && !w.MarchesWith(x.Value, whose[f].Value));
+            foreach (Stand s in stands)
+            {
+                foreach (Helper g in all.Attacks.Where(kv => s.Foes.Contains(kv.Key)).SelectMany(kv => kv.Value.Goers.Concat(kv.Value.Sent)))
+                    if (!s.All.Any(x => x.Row.Id == g.Row.Id) && Within(w, g.Row, s)) s.Goers.Add(g);
+                s.Ours = s.Members.Concat(s.Goers).Sum(m => m.Strength);
+                s.Theirs = s.Foes.Select(w.Party).Where(e => e != null).Sum(World.StrengthOf);
+                foreach (Helper m in s.Members) if (m.Order != null) all.Dangers[m.Order.Id] = s;
+            }
+            var beset = new HashSet<string>(stands.SelectMany(s => s.Members).Select(m => m.Row.Id), StringComparer.Ordinal);
+            all.Rest = all.Rest.Where(kv => !beset.Contains(kv.Value.Id)).ToList();
+            ShareRest(w, all, stands.Cast<Fray>().ToList());
             return all;
         }
 
+        private static bool Within(World w, PartyRow r, Fray f) => w.CanReachWithin(w.SeenOf(r), f.X, f.Y, f.By, out _);
+
         /// <summary>Those left over shared among these fights, and taken off the rest when they are sent.</summary>
-        private static void ShareRest(World w, Reserves all, List<Fray> frays, Func<Fray, KeyValuePair<ToolInstance, PartyRow>, bool> may)
+        private static void ShareRest(World w, Reserves all, List<Fray> frays)
         {
             if (frays.Count == 0 || all.Rest.Count == 0) { foreach (Fray f in frays) Send(w, f, new List<Helper>()); return; }
             // a fight that all of them together could not win, even straight at their fastest, needs nobody's way looked up
-            List<Fray> open = frays.Where(f => f.Ours + all.Rest.Where(kv => may(f, kv) && w.MightReach(w.SeenOf(kv.Value), f.X, f.Y, f.By)).Sum(kv => World.StrengthOf(kv.Value)) > f.Theirs).ToList();
+            List<Fray> open = frays.Where(f => f.Ours + all.Rest.Where(kv => w.MightReach(w.SeenOf(kv.Value), f.X, f.Y, f.By)).Sum(kv => World.StrengthOf(kv.Value)) > f.Theirs).ToList();
             var offers = new List<Offer>();
             foreach (KeyValuePair<ToolInstance, PartyRow> kv in all.Rest)
             {
-                var near = open.Where(f => may(f, kv)).Select(f => new KeyValuePair<Fray, Helper>(f, HelperFor(w, kv, f))).Where(x => x.Value != null).OrderBy(x => x.Value.Hours).ToList();
+                var near = open.Select(f => new KeyValuePair<Fray, Helper>(f, HelperFor(w, kv, f))).Where(x => x.Value != null).OrderBy(x => x.Value.Hours).ToList();
                 if (near.Count > 0) offers.Add(new Offer { Frays = near });
             }
             Share(frays, offers, (f, could) => Send(w, f, could));
@@ -2366,10 +2414,17 @@ namespace BannerlordAgents.Tools
         private static Helper HelperFor(World w, KeyValuePair<ToolInstance, PartyRow> kv, Fray f)
             => w.CanReachWithin(w.SeenOf(kv.Value), f.X, f.Y, f.By, out Common.MarchTime m) ? new Helper { Order = kv.Key, Row = kv.Value, Hours = m.Hours, Hidden = HidesFrom(kv.Key, kv.Value, w, f) } : null;
 
-        /// <summary>Who would be sent to a fight that nobody is taken away for: one only weighed, of those left over.</summary>
-        private static List<Helper> WouldBeSent(World w, Fray f, ICollection<string> counted)
+        /// <summary>
+        /// Who would be sent to a fight that nobody is taken away for: one only weighed. Those left over, and those who stand or would come against the very enemy it is with (foe): that is one place.
+        /// </summary>
+        private static List<Helper> WouldBeSent(World w, Fray f, ICollection<string> counted, string foe = null)
         {
-            Send(w, f, ReservesOf(w).Rest.Where(kv => !counted.Contains(kv.Value.Id)).Select(kv => HelperFor(w, kv, f)).Where(h => h != null).ToList());
+            Reserves all = ReservesOf(w);
+            IEnumerable<KeyValuePair<ToolInstance, PartyRow>> could = all.Rest;
+            if (foe != null)
+                could = could.Concat(all.Dangers.Values.Distinct().Where(s => s.Foes.Contains(foe)).SelectMany(s => s.Members.Concat(s.Sent)).Where(h => h.Order != null && CanHelp(h.Order, h.Row, w))
+                                        .Select(h => new KeyValuePair<ToolInstance, PartyRow>(h.Order, h.Row)));
+            Send(w, f, could.Where(kv => !counted.Contains(kv.Value.Id)).Select(kv => HelperFor(w, kv, f)).Where(h => h != null).ToList());
             return f.Sent;
         }
 
@@ -2379,12 +2434,15 @@ namespace BannerlordAgents.Tools
                                       && ((r.InSettlement != null && r.InSettlement == me.InSettlement) || (r.InSettlement == null && w.CanReachWithin(w.SeenOf(r), me.X, me.Y, Library.JoinHours.Default, out _)))).ToList();
 
         /// <summary>A lord in danger as a fight where he stands: it begins when the first of the danger could be at him, and one sent to him must be there with time to spare before it should end.</summary>
-        private static Fray Beset(World w, PartyRow me, List<PartyRow> danger, double side)
+        private static void Beset(World w, Fray f, PartyRow me, List<PartyRow> danger, double side)
         {
             double theirs = danger.Sum(World.StrengthOf), first = danger.Min(e => w.CanReachWithin(w.SeenOf(e), me.X, me.Y, 24, out Common.MarchTime m) ? m.Hours : 24), hours = Scope.BattleHours(theirs, side);
-            var f = new Fray { X = me.X, Y = me.Y, Ours = side, Theirs = theirs, By = first + hours - Library.ReliefSpare(hours) };
+            f.X = me.X;
+            f.Y = me.Y;
+            f.Ours = side;
+            f.Theirs = theirs;
+            f.By = first + hours - Library.ReliefSpare(hours);
             f.Foes.UnionWith(danger.Select(e => e.Id));
-            return f;
         }
 
         /// <summary>An attack in the open as a fight: it begins when the first of ours is there (first), against the enemies who could be in it by its middle or its end, the worse.</summary>
@@ -2435,7 +2493,14 @@ namespace BannerlordAgents.Tools
             double side = World.StrengthOf(me) + with.Sum(World.StrengthOf);
             if (danger == null || danger.Count == 0) return side;
             var counted = new HashSet<string>(with.Select(r => (w.Lead(r) ?? r).Id), StringComparer.Ordinal) { me.Id };
-            List<Helper> come = ReservesOf(w).Dangers.TryGetValue(t.Id, out Fray known) ? known.Sent : WouldBeSent(w, Beset(w, me, danger, side), counted);
+            IEnumerable<Helper> come;
+            if (ReservesOf(w).Dangers.TryGetValue(t.Id, out Stand known)) come = known.Wins ? known.All : Enumerable.Empty<Helper>();
+            else
+            {
+                var f = new Fray();
+                Beset(w, f, me, danger, side);
+                come = WouldBeSent(w, f, counted);
+            }
             foreach (Helper h in come)
                 if (counted.Add(h.Row.Id)) { with.Add(h.Row); side += h.Strength; }
             return side;
@@ -2907,7 +2972,7 @@ namespace BannerlordAgents.Tools
         }
 
         /// <summary>The odds at or under which he goes at a siege camp out of a shelter it besieges (guard.comes-out): his order's own strike_below, else a guard's usual one.</summary>
-        private static double SallyBar(ToolInstance t) => t.Settings.TryGetValue("strike_below", out double b) ? b : Library.Get("defend")?.Settings["strike_below"].Default ?? 0.75;
+        private static double SallyBar(ToolInstance t) => t.Settings.TryGetValue("strike_below", out double b) ? b : OfGuards("strike_below", 0.75);
 
         /// <summary>
         /// He goes at the camp that besieges the place he sheltered in (guard.comes-out), until the siege is over or the odds are well past his bar, as a guard breaks off a strike. True while he does.
@@ -3895,7 +3960,7 @@ namespace BannerlordAgents.Tools
                     {
                         var fray = new Fray();
                         InTheOpen(_w, fray, foe, JoinHours, reach, ours);
-                        come = WouldBeSent(_w, fray, counted);
+                        come = WouldBeSent(_w, fray, counted, foe.Id);
                     }
                     foreach (Helper h in come) if (counted.Add(h.Row.Id)) ours += h.Strength;
                 }
