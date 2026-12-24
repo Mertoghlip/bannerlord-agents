@@ -20,4 +20,4 @@
   entries: [together.who-comes, together.only-who-goes, together.same-battle, together.in-time, together.one-clock, together.defenders-asked-once, together.one-reckoning]
   outputs: [src/BannerlordAgents/Tools/Runner.cs#relief-together]
   tests: [tests/SmokeTest/ReliefTogetherUnit.cs]
-  references: [docs/TOOLS.md (Breaking a siege)]
+  references: [ontology/contracts/relief-together.md, docs/TOOLS.md (Breaking a siege)]
