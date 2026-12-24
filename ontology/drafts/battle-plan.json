@@ -89,7 +89,7 @@
    "id": "what-it-is-shown",
    "group": "shape",
    "title": "What it is shown",
-   "text": "A page with every question, and nothing to look up:\n\nWhy it is asked, and what became of its last answer.\n\nIts formations: kind, men, losses, place, order, arrows and shields left, morale.\n\nMine: kind, men, place, which way they move.\n\nThe ground: heights, water, woods where the map marks them, the field's edge.\n\nPlaces are given in metres ahead of and beside its starting line, and hills also have names.\n\nIt sees every formation on the field. It never learns my orders, or where they send my men."
+   "text": "A page with every question, and nothing to look up:\n\nWhy it is asked, and what became of its last answer.\n\nIts formations: kind, men, losses, place, order, arrows and shields left, morale. And how many of its men are still to come: in one of my recorded battles that was almost four of five.\n\nMine: kind, men, place, which way they move.\n\nThe ground: heights, water, woods where the map marks them, the field's edge.\n\nPlaces are given in metres ahead of and beside its starting line, and hills also have names.\n\nIt sees every formation on the field. It never learns my orders, or where they send my men."
   },
   {
    "id": "when-it-is-asked",
@@ -107,7 +107,7 @@
    "id": "is-it-better",
    "group": "shape",
    "title": "How I tell whether it is better",
-   "text": "By the losses on both sides, not by who wins: I won every recorded battle that I finished.\n\nI fight the same field battle several times from one save, some against the game's AI and some against the agent, in mixed order. My equipment stays the same, without the ballista bow.\n\nOne fight proves nothing. I loaded the same castle defence three times. After three minutes I had lost 73, 11 and 2 men, the enemy 42, 102 and 1.\n\nThe enemy usually loses nearly everyone, so my own losses count most. I call the agent better only if I lose more men in each of its three fights than in any of the three against the game's AI. By luck alone that happens about once in twenty times.\n\nThe new recorder names whose blow took each man off the field, so what I do in person can be told from what my troops do."
+   "text": "By the losses on both sides, not by who wins: I won every recorded battle that I finished.\n\nI fight the same field battle several times from one save, some against the game's AI and some against the agent, in mixed order. My equipment and my mods stay the same, and I leave the ballista bow at home.\n\nOne fight proves nothing. I loaded the same castle defence three times. After three minutes I had lost 73, 11 and 2 men, the enemy 42, 102 and 1.\n\nThe enemy usually loses nearly everyone, so my own losses count most. I call the agent better only if I lose more men in each of its three fights than in any of the three against the game's AI. By luck alone that happens about once in twenty times.\n\nThe new recorder names whose blow took each man off the field, so what I do in person can be told from what my troops do."
   },
   {
    "id": "page-from-recordings",
@@ -139,7 +139,7 @@
    "title": "4. Five fights against the game's AI",
    "text": "One field battle, from one save. In three fights I command. In two I hand my men to the game's AI and keep out of it.\n\nIt can end the project cheaply. If my side wins by as much without me, most of the difference lies in the troops, and a better enemy commander may change little. So few fights give a hint, not proof.",
    "state": "next",
-   "needs": "About half an hour of play, with the new recorder installed first."
+   "needs": "About half an hour of play. The new recorder and the new cut-through for lords and my bodyguards must be in first, because later fights are only comparable if nothing in the game changes in between."
   },
   {
    "id": "first-fight",
@@ -204,6 +204,12 @@
    "group": "open",
    "title": "Does it see all my formations?",
    "text": "Recommended: yes. The game's AI sees everything too, and my own markers show me every enemy formation. Going by what its men could see, in two recorded battles it would have seen none of mine for 38% and 64% of the time between my deployment and the first contact, just when it has to plan.\n\nThe other way: it sees only what its men could see. Then hiding men behind a hill works against it, but it plans half blind. \"Last seen here\" would have to come with it."
+  },
+  {
+   "id": "open-where-i-am",
+   "group": "open",
+   "title": "Does it know which of my formations I am in?",
+   "text": "Recommended: yes. I may bring down many men myself (the older recordings can't say how many), so where I fight helps it make sense of the field. It can then avoid me, tie me down or hunt me.\n\nThe other way: it sees my formations but not where I am. Then I can't be hunted, but it can't tell why one of my formations might do more damage than the others."
   },
   {
    "id": "open-memory",

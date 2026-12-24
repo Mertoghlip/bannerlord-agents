@@ -148,7 +148,7 @@
    "kind": "fact",
    "area": "battle-game",
    "order": 3,
-   "says": "While a formation's AI is on, it writes anew twice a second where the formation goes, and mostly its facing. It sets shape, width and shooting when it changes its way of fighting. An order from outside doesn't last.",
+   "says": "While a formation's AI is on, it writes its movement anew twice a second, mostly its facing, often its shape. Width and shooting change mostly with its way of fighting, so such an order from outside can last a while. A movement order doesn't.",
    "known_from": "read",
    "where": "FormationAI.Tick, FormationAI.TickOccasionally",
    "version": "1.4.8"
@@ -157,7 +157,7 @@
    "kind": "fact",
    "area": "battle-game",
    "order": 4,
-   "says": "Once a formation's AI is off, the game's battle AI gives it no orders and moves none of its men. It keeps the last order it had.",
+   "says": "In a field battle the game's AI gives a formation whose AI is off no orders and takes no men from it. But the game still swaps an order that can't go on, ends a stop when deployment ends, and stops the winner's formations.",
    "known_from": "read",
    "where": "Formation.Tick, Formation.SetControlledByAI, Formation.IsAIOwned, TacticComponent.SplitFormationClassIntoGivenNumber",
    "version": "1.4.8",
@@ -168,7 +168,7 @@
    "kind": "fact",
    "area": "battle-game",
    "order": 5,
-   "says": "When a formation loses its last man during the fight, the game switches its AI on again. Men who come into it later are led by the AI.",
+   "says": "When a formation loses its last man in the fight, its AI goes on again and leads whoever joins later. Only the game's transfer call out of a formation whose AI is off switches it off again.",
    "known_from": "read",
    "where": "Formation.RemoveUnit",
    "version": "1.4.8",
@@ -280,7 +280,7 @@
    "kind": "fact",
    "area": "battle-game",
    "order": 17,
-   "says": "Men put one by one into a formation that has been empty find the order and place it had before.",
+   "says": "Men put one by one into a formation emptied in the fight find its old order and place, but its AI is on again and soon gives a new one. In a formation never used they get a stop, at the first man's spot.",
    "known_from": "read",
    "where": "Agent.Formation (setter), Formation.AddUnit, Team.Tick",
    "version": "1.4.8"
@@ -289,7 +289,7 @@
    "kind": "fact",
    "area": "battle-game",
    "order": 18,
-   "says": "With a formation's AI off, the call by which the game's AI moves men does nothing and gives no sign. The call that my own transfers use works.",
+   "says": "With a formation's AI off, the call by which the game's AI moves men moves none, yet still announces the transfer as if it had. The call that my own transfers use works.",
    "known_from": "read",
    "where": "Formation.TransferUnits, Formation.TransferUnitsAux, OrderController.SetOrderWithFormationAndNumber",
    "version": "1.4.8"
@@ -307,7 +307,7 @@
    "kind": "fact",
    "area": "battle-game",
    "order": 20,
-   "says": "The game can tell of each man whether he rides, has a bow with arrows left, a shield, a spear, javelins or heavy armour, and how well trained he is.",
+   "says": "The game can tell of each man whether he rides, has a bow with arrows left, a shield, a pole weapon, javelins (perhaps all thrown) or heavy armour, and how well trained he is.",
    "known_from": "read",
    "where": "Agent.GetTraitsMask, BasicCharacterObject.GetBattleTier",
    "version": "1.4.8"
@@ -362,7 +362,7 @@
    "kind": "fact",
    "area": "battle-game",
    "order": 26,
-   "says": "I place my men before a battle only if I lead my side, march in another lord's army or defend a place of my own clan, and have at least 20 men. Otherwise the fight starts at once.",
+   "says": "I place my men before a battle only if I lead my side, march in another lord's army or defend a place of my own clan, have at least 20 men, and it is no sortie from a siege. Otherwise the fight starts at once.",
    "known_from": "read",
    "where": "SandboxBattleInitializationModel.CanPlayerSideDeployWithOrderOfBattleAux, DeploymentMissionController.SetupTeams",
    "version": "1.4.8"
@@ -430,7 +430,7 @@
    "kind": "fact",
    "area": "battle-game",
    "order": 33,
-   "says": "The game's battle AI works after the mods have had their turn in each frame. Orders given and men moved in that turn don't collide with it.",
+   "says": "The game's battle AI runs right after the mods' battle turn. Orders given and men moved in that turn, or in the one before it, don't collide with it. In a screen's or the program's own turn they can.",
    "known_from": "read",
    "where": "Mission.OnTick, Mission.TickAgentsAndTeamsAsync, Mission.OnPreTick",
    "version": "1.4.8"
@@ -439,7 +439,7 @@
    "kind": "fact",
    "area": "battle-game",
    "order": 34,
-   "says": "Making a second set of order controls for the enemy's army switches the AI of all its ordinary formations at once. The set it already has does no such thing.",
+   "says": "Making a second set of order controls for the enemy's army switches the AI of all its ordinary formations at once: on if no owner is named, off if one is. The set it already has does no such thing.",
    "known_from": "read",
    "where": "OrderController (constructor), Formation.PlayerOwner, Team.MasterOrderController",
    "version": "1.4.8"
@@ -511,7 +511,7 @@
    "kind": "fact",
    "area": "battle-moves",
    "order": 7,
-   "says": "Follow: the formation lines up on one named man, who becomes the middle of its front rank. Once he stands, it moves again only when he is more than 2.5 m away, or 4 m for riders.",
+   "says": "Follow: the formation lines up on one named man, the middle of its front rank. Once he stands, it moves again when he is over 2.5 m away (4 m for riders) or has walked on for a second. It also follows him when he flees.",
    "uses": [
     "battle-game.order-swapped"
    ],
@@ -532,7 +532,7 @@
    "kind": "fact",
    "area": "battle-moves",
    "order": 9,
-   "says": "Facing: in one fixed direction, or towards the enemies near it. Then it stops turning once they are closer than 0.2 m for each of its men: 60 m for 300 men, 260 m for 1,300. A circle and a square face all ways.",
+   "says": "Facing: one fixed direction, or towards the enemies' middle, near ones counting most. It stops turning when that point is closer than 0.2 m for each of its men. Riders who follow a moving man face his way. Circle and square face all ways.",
    "known_from": "read",
    "where": "FacingOrder.GetDirectionAux, Team.GetWeightedAverageOfEnemies",
    "version": "1.4.8"
@@ -550,7 +550,7 @@
    "kind": "fact",
    "area": "battle-moves",
    "order": 11,
-   "says": "Shield wall and square: the men stand without gaps (riders almost), hold their shields up and march at 0.3 of their speed. In a square, archers aren't made to hold shields. In a shield wall they are.",
+   "says": "Shield wall and square: the men stand without gaps (riders almost), shields up, and march at 0.3 of their speed. In a square, archers are made to hold shields only while shooting is held; in a shield wall always.",
    "known_from": "read",
    "where": "ArrangementOrder (constructor), ArrangementOrder.GetShieldDirectionOfUnit",
    "version": "1.4.8"
@@ -559,7 +559,7 @@
    "kind": "fact",
    "area": "battle-moves",
    "order": 12,
-   "says": "Circle: the men face outwards with their shields up, with the gaps of a line, and march at half their speed. Archers aren't made to hold shields.",
+   "says": "Circle: the men face outwards with shields up, with the gaps of a line, and march at half their speed. Archers are made to hold shields only while shooting is held.",
    "known_from": "read",
    "where": "ArrangementOrder (constructor), Agent.EnforceShieldUsage",
    "version": "1.4.8",
