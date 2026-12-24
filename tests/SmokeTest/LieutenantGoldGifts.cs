@@ -232,6 +232,11 @@ namespace SmokeTest
             // ---------- given, once, by its answer only ----------
             Load();
             Purses(100000);
+            // nothing said yet in this session: a late answer can only be of one before
+            Answer(300, Gift("lord_girion", 50000));
+            Settle();
+            string older = Receipts().Split('\n').LastOrDefault(l => l.Contains("chat-300.json"))?.Trim() ?? "(nothing)";
+            check(Gold() == "100000/0/0/0" && older.Contains("NOT TAKEN. It answers message #300, from before this game was loaded"), "an answer left from the session before is not taken, and not called one to a message never sent (" + older + ")");
             int n1 = Say();
             Answer(n1, Gift("lord_girion", 50000));
             Settle(false);
@@ -317,9 +322,73 @@ namespace SmokeTest
             Settle();
             check(Gold() == "400000/50000/50000/0" && Receipt(q2).Contains("was not taken back: 50,000 has been given to lord_son") && Receipt(q2, 2).Contains("this one may have been meant in its place"),
                   "nor does \"Brand instead\": with the first paid by then, Brand gets nothing until I say so again (" + Gold() + " | " + Receipt(q2) + " | " + Receipt(q2, 2) + ")");
+            check(Receipt(q2, 2).Contains("Tell your ruler what has been given, and give this only when your ruler says so"), "and the lieutenant is told to wait for my word on it");
             int q3 = Asked(Gift("lord_brand", 50000));
             Settle();
             check(Gold() == "350000/50000/50000/50000", "and then it does (" + Gold() + " | " + Receipt(q3) + ")");
+
+            // "split it, 25,000 each with Brand": in time, too late, and with the first answer not read yet
+            string split = Gift("lord_girion", 25000) + ", " + Gift("lord_brand", 25000);
+            Purses(500000);
+            Asked(Gift("lord_girion", 50000));
+            Asked(split);
+            Settle();
+            string inTime = Gold();
+            Purses(500000);
+            Asked(Gift("lord_girion", 50000));
+            int z2 = Say();
+            Settle();
+            Answer(z2, split);
+            Settle();
+            string tooLate = Gold(), brands = Receipt(z2, 2);
+            // the other way round in the answer
+            Purses(500000);
+            Asked(Gift("lord_girion", 50000));
+            int z3 = Say();
+            Settle();
+            Answer(z3, Gift("lord_brand", 25000) + ", " + Gift("lord_girion", 25000));
+            Settle();
+            string turned = Gold();
+            check(inTime == "450000/25000/0/25000" && tooLate == "450000/50000/0/0" && turned == tooLate && brands.Contains("the same answer was to make smaller a gift to lord_girion, which could not be done, and this one may have been meant in its place")
+                  && brands.Contains("give this only when your ruler says so"), "a gift split with another lord pays the split in time, and nothing on top too late (" + inTime + " | " + tooLate + " | " + turned + " | " + brands + ")");
+            Purses(500000);
+            int j1 = Say(), j2 = Say();
+            Answer(j1, Gift("lord_girion", 50000));
+            Settle();
+            Answer(j2, split);
+            Settle();
+            string flightPaid = Gold();
+            Purses(500000);
+            int j3 = Say(), j4 = Say();
+            Answer(j3, Gift("lord_girion", 50000));
+            Answer(j4, split);
+            Settle();
+            check(flightPaid == "450000/50000/0/0" && Gold() == "450000/25000/0/25000", "so with two messages before the first answer, paid by then or not (" + flightPaid + " | " + Gold() + ")");
+            // a change to more, or to as much, is no split: another lord's gift beside it is made
+            Purses(500000);
+            Asked(Gift("lord_girion", 50000));
+            int z4 = Say();
+            Settle();
+            Answer(z4, Gift("lord_girion", 70000) + ", " + Gift("lord_brand", 6000));
+            Settle();
+            check(Gold() == "444000/50000/0/6000", "a change to more that comes too late is refused alone (" + Gold() + ")");
+
+            // two gifts to one clan in an answer not read yet, one of them changed: the change is not lost for the other's sake
+            Purses(500000);
+            int m1 = Say(), m2 = Say();
+            Answer(m1, Gift("lord_girion", 50000) + ", " + Gift("lord_son", 5000));
+            Answer(m2, Gift("lord_girion", 30000));
+            Settle();
+            string kept = Gold();
+            // but what took the place of a gift that would have been refused itself is refused too
+            Purses(500000);
+            int m3 = Say(), m4 = Say(), m5 = Say();
+            Answer(m3, Gift("lord_girion", 50000));
+            Settle();
+            Answer(m4, Gift("lord_girion", 30000));
+            Answer(m5, Gift("lord_girion", 20000));
+            Settle();
+            check(kept == "465000/30000/5000/0" && Gold() == "450000/50000/0/0", "one of two gifts to a clan can be changed before their answer is read, and a chain of changes pays nothing on top of a gift paid (" + kept + " | " + Gold() + ")");
 
             // the same answer read twice, and the same lord twice in an answer
             Purses(500000);

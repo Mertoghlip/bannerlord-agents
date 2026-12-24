@@ -206,7 +206,8 @@ namespace BannerlordAgents
         {
             int orders = (a["orders"] as JArray)?.Count ?? 0;
             bool carry = (bool?)a["carry_out"] == true;
-            string line = "file chat-" + n + ".json: NOT TAKEN. It answers message #" + n + (n > Math.Max(_highest, _lastWritten) ? ", which was never sent" : ", from before this game was loaded") + ", so nothing in it was carried out" + (carry && orders > 0 ? " (" + orders + " order" + (orders == 1 ? "" : "s") + ")" : "") + ".";
+            int newest = Math.Max(_highest, _lastWritten);   // of this session (-1: nothing said yet, so it can only be older)
+            string line = "file chat-" + n + ".json: NOT TAKEN. It answers message #" + n + (newest >= 0 && n > newest ? ", which was never sent" : ", from before this game was loaded") + ", so nothing in it was carried out" + (carry && orders > 0 ? " (" + orders + " order" + (orders == 1 ? "" : "s") + ")" : "") + ".";
             Background.Post("an answer from before the load", () => AgentChannel.Event(realmId, line));
             Diag.Count("lieutenant:answers from before a load");
             Diag.Event("lieutenant", "answer from before the load", new { chat = n, first_here = _firstHere, carry_out = carry, orders });

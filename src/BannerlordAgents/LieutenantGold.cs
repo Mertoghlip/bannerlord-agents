@@ -239,8 +239,8 @@ namespace BannerlordAgents
     /// Once gold is paid, these are refused:
     /// - any gift in a second answer to one message, and a second gift to a lord in one answer;
     /// - a gift to a lord whose last one was still waiting when I wrote the words it answers, and has been paid since: it was meant in that one's place;
-    /// - every gift of an answer that takes one back too late, for the same reason;
-    /// - a gift to a clan that got gold by an answer I had not seen when I wrote;
+    /// - every gift of an answer that takes one back, or makes one smaller, too late: "Brand instead" and "split it with Brand" would pay Brand on top;
+    /// - a gift to a clan that got gold by an answer I had not seen when I wrote, unless it changes a gift of that very answer in time;
     /// - the same gift again, once, when a save had it paid but not the rest of its answer (FromSave).
     /// Each passes once I have written again, so a second gift I do want is an answer away. All of an answer's gifts are weighed together against my purse before the first is paid.
     /// </summary>
@@ -291,6 +291,8 @@ namespace BannerlordAgents
             /// <summary>Another gift took its place, or took it back; and the gift this one did that to.</summary>
             public bool Replaced;
             public Gift InPlaceOf;
+            /// <summary>It asks for less than its lord has been given meanwhile: a change that came too late.</summary>
+            public bool CutsTooLate;
             /// <summary>Paid before a save that did not hold the rest of its answer; the answer in which the same gift was refused for it.</summary>
             public bool FromSave;
             public int ToldIn = int.MaxValue;
@@ -361,7 +363,7 @@ namespace BannerlordAgents
                 }
             }
             if (back.FirstOrDefault(g => g.Refusal != null) is Gift late)
-                foreach (Gift g in given) g.Refuse("the same answer was to take back a gift to " + (late.Name ?? late.Target) + ", which could not be done, and this one may have been meant in its place", "Tell your ruler, and give it if it is still wanted");
+                foreach (Gift g in given) MeantInstead(g, late);
             for (int i = 0; i < given.Count; i++)
             {
                 Gift g = given[i];
@@ -369,6 +371,11 @@ namespace BannerlordAgents
                 if (g.Refusal == null && Old(g) is Gift old) Replace(old, g, "the answer to message #" + chat + " put " + N(g.Amount) + " in its place before it was paid");
             }
         }
+
+        /// <summary>A gift of an answer that also changes one, which came too late: it may have been meant out of that gold ("Brand instead", "split it with Brand").</summary>
+        private static void MeantInstead(Gift g, Gift late)
+            => g.Refuse("the same answer was to " + (late.Withdraws ? "take back a gift to " : "make smaller a gift to ") + (late.Name ?? late.Target) + ", which could not be done, and this one may have been meant in its place",
+                        "Tell your ruler what has been given, and give this only when your ruler says so");
 
         private static void Replace(Gift old, Gift by, string why)
         {
@@ -416,6 +423,11 @@ namespace BannerlordAgents
                 else Twice(g, hours);
                 if (g.Refusal == null) good.Add(g);
             }
+            if (a.Gifts.FirstOrDefault(g => g.CutsTooLate) is Gift late)
+            {
+                foreach (Gift g in good) MeantInstead(g, late);
+                good.Clear();
+            }
             if (good.Count > 0)
             {
                 double keep = good.Max(g => g.Keep);
@@ -442,10 +454,17 @@ namespace BannerlordAgents
         {
             List<Gift> paid = _all.Where(p => p.Paid && p.Of != g.Of).ToList();
             string Given(Gift p) => N(p.Amount) + " has been given to " + p.Name + (p.To == g.To ? "" : " of the same clan, " + p.ClanName + ",") + " by the answer to message #" + p.Of.Chat;
+            void Refuse(Gift p, string why)
+            {
+                g.Refuse(why, OnTop);
+                if (p.To == g.To && g.Amount < p.Amount) g.CutsTooLate = true;
+            }
+            // it took the place of a waiting gift of that answer (or of one that had): what else the answer gave its clan is no reason to lose the change
+            bool Changes(Answer a) { for (Gift o = g.InPlaceOf; o != null; o = o.InPlaceOf) if (o.Of == a) return true; return false; }
             if (paid.LastOrDefault(p => p.To == g.To && g.Of.WaitedThen.Contains(p)) is Gift since)
-                g.Refuse(Given(since) + ", which still waited for the clock when message #" + g.Of.Chat + " was written, so this gift was meant in its place", OnTop);
-            if (paid.LastOrDefault(p => !p.FromSave && p.Of.Chat > g.Of.Seen && p.Clan == g.Clan) is Gift unseen)
-                g.Refuse(Given(unseen) + ", which had not been read yet when message #" + g.Of.Chat + " was written", OnTop);
+                Refuse(since, Given(since) + ", which still waited for the clock when message #" + g.Of.Chat + " was written, so this gift was meant in its place");
+            if (paid.LastOrDefault(p => !p.FromSave && p.Of.Chat > g.Of.Seen && p.Clan == g.Clan && !Changes(p.Of)) is Gift unseen)
+                Refuse(unseen, Given(unseen) + ", which had not been read yet when message #" + g.Of.Chat + " was written");
             if (g.Refusal == null && paid.LastOrDefault(p => p.FromSave && p.To == g.To && p.Amount == g.Amount && p.ToldIn > g.Of.Seen && hours - p.Hours <= AfterSaveHours) is Gift saved)
             {
                 saved.ToldIn = Math.Min(saved.ToldIn, g.Of.Chat);
