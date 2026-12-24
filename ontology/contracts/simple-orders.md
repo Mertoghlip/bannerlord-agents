@@ -24,4 +24,4 @@ For order-goto, order-hold, order-patrol, order-join, order-rest, order-sell, or
 - **`goto` and the like after arrival:** when what holds under any order (shelter, food, help) has moved the lord away, he goes back to the place he was sent to, and the same order given again to a lord who isn't there sends him there.
 - **`screen`:** one message for all armies then in reach (screen.one-message). **`watch`:** gone means watch.gone; until then an army is neither reported gone nor told of anew.
 - **`rest`:** a lord who was never slowed gets no word that he can march at full pace.
-- A question about a place or lord that isn't known answers none, so that no rule fires on it.
+- A new question of the language (one these orders brought with them) answers none for a place that isn't known, so that no rule fires on it. The older questions keep their answers: `friendly` of an unknown place is still no. A lord who is gone keeps his own rules (join.cant, orders.target-gone).
