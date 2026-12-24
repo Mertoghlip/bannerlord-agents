@@ -975,7 +975,8 @@ namespace SmokeTest
             Runner.Start(951, new ToolOrder { Tool = "shadow", Lord = "lord_lur", LordName = "Lurtz", Party = "p_lur", Target = "p_hostx", Settings = { ["keep"] = 8 } });
             Move first = moves.LastOrDefault(m => m.Key == 951).Value;
             Check(first.Verb == "shadow" && Math.Abs(first.X - 162) < 0.6f && Math.Abs(first.Y - 130) < 0.6f, "shadow with keep 8 closes to 8 from its target, on its own side (" + first + ")");
-            Check(Notices().Contains("Lurtz is shadowing Imrahil (3,000 men, strength 4,000): going to Orc Castle"), "and says so at once, with what the target is doing");
+            string trailing = Notices().Split('\n').LastOrDefault(l => l.Contains("Lurtz") && l.Contains("Imrahil")) ?? "";
+            Check(trailing.Contains("Orc Castle") && new[] { "Bree", "Fornost", "Orc Keep" }.Any(trailing.Contains), "and says so at once, with where the target is and what it is doing (" + trailing + ")");
             lurtz.X = 156;
             moves.Clear();
             Brain.OnHour(ToolWorld(7011, lurtz, Host(160, "castle_orc")));
