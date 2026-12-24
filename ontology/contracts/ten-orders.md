@@ -28,3 +28,6 @@ For order-engage, order-hunt, order-shadow, order-raid, order-follow, order-leav
 - What the moves themselves do (`tour`, `raid`, `follow`, `engage`, the gathering of an army) is code that no unit builds yet. Where an entry about them already holds, nothing changes; where it doesn't, say so in the report and, if it is a small change, make it.
 - A new question an order must be able to ask may be added to the language. It gets a line in `ToolDef.cs` and in `docs/TOOLS.md`, and existing questions keep their answers.
 - Texts for the agents (`about`, `calls_back`, the options' words, the lists in `agent/`) say what the order now does. Facts only, no advice.
+- **"Near him" for a raider** (raid.pulls-back) means within `avoid_hours` of his own march, and nobody farther who could join later. **"In as many as he can reach in a day"** (recruit.where) sets no limit of its own: he recruits in every place he gets to.
+- **Food runs low** (garrison.no-matter-what) by the measure of orders.food.
+- If nobody has come when `gather`'s time is up, the leader goes on alone.

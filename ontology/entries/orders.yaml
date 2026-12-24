@@ -54,7 +54,8 @@
   note: Written after my remark on who helps. Dec 24, 2026.
 - id: orders.gone
   kind: term
-  says: A lord is gone when he is beaten, captured or dead, or his party is broken up.
+  says: A lord is gone when he is beaten, captured or dead, or his party is broken up. An enemy is also gone once his realm is no longer at war with us.
+  note: "The second sentence was asked by a builder on Dec 24, 2026: a hunter whose enemy made peace would have stood still for good."
 - id: orders.target-gone
   kind: rule
   says: An order aimed at one lord, ours or the enemy's, ends when he is gone, and the agent is told.
