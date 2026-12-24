@@ -349,6 +349,25 @@ namespace BannerlordAgents.Tools
         }
 
         /// <summary>
+        /// The forces within r of a place themselves, each with its strength (Dec 24, the raid's own bar, forces_near and strongest_force_near), without those farther off who could join them: every
+        /// enemy lord and army in view there, with those seen there in the last RecentHours, those the realm's ruler hunts too; or the strongest band of bandits there with the bands that could
+        /// join its fight, whichever fight is the worse. Null for a place not known.
+        /// </summary>
+        public List<KeyValuePair<string, double>> ForcesNear(string place, double r)
+        {
+            if (double.IsNaN(r) || !Where(place, out float px, out float py)) return null;
+            var lords = EnemiesNear(place, r).ToDictionary(e => e.Id, StrengthOf, StringComparer.Ordinal);
+            foreach (KeyValuePair<string, ViewParty> kv in _lastSeen)
+            {
+                ViewParty v = kv.Value;
+                if (lords.ContainsKey(kv.Key) || v.Relation != "enemy" || !HostileFaction(v.Faction) || Hours - v.SeenHours > RecentHours || InView(kv.Key) || Gone(kv.Key)) continue;
+                if (Math.Sqrt((v.X - px) * (v.X - px) + (v.Y - py) * (v.Y - py)) <= r) lords[kv.Key] = v.Strength;
+            }
+            List<PartyRow> bands = BanditFight(BanditsNear(px, py, r), px, py, b => false);
+            return bands.Sum(StrengthOf) > lords.Values.Sum() ? bands.Select(b => new KeyValuePair<string, double>(b.Id, StrengthOf(b))).ToList() : lords.ToList();
+        }
+
+        /// <summary>
         /// Dec 7 (KNOWN-FAULTS 47, doctrine run day 155: "Strength 38,799 could reach Aragorn within 9.59 hours" while Yurzal's host stood in its siege camp at Dale,
         /// 28.2 away, a day and more at its own pace): the threat a guard's rules weigh by the march clock, each enemy at its own pace, where threat_near counts a radius
         /// made of the guard's own pace. The worse of two fights that never join (WorseFight): the hostile lords and armies in view that could reach the place (a
@@ -1109,7 +1128,7 @@ namespace BannerlordAgents.Tools
         public double DefenceStrength(SettlementRow h, string withParty)
         {
             if (!IsFort(h)) return 0;
-            bool known = h.Faction == Realm || (S.InspectedByWatched != null && Realm == S.Watched && S.InspectedByWatched.Contains(h.Id));
+            bool known = SeesInside(h);
             double sum = known ? h.GarrisonStrength + h.MilitiaStrength : 0;
             var counted = new HashSet<string>();
             foreach (PartyRow r in S.Parties)
@@ -1134,8 +1153,14 @@ namespace BannerlordAgents.Tools
             return sum;
         }
 
-        /// <summary>Would the defenders, with this party among them, hold the place against this much strength? (The game's assault test.)</summary>
-        public bool Holds(SettlementRow h, string withParty, double opposing) => IsFort(h) && DefenceStrength(h, withParty) * WallFactor(h) >= opposing;
+        /// <summary>Does the realm see who is inside this castle or town and holds it: its own always, another's only where its eyes reach?</summary>
+        public bool SeesInside(SettlementRow h) => h != null && (h.Faction == Realm || (S.InspectedByWatched != null && Realm == S.Watched && S.InspectedByWatched.Contains(h.Id)));
+
+        /// <summary>
+        /// Would the defenders, with this party among them, hold the place against this much strength? (The game's assault test.) Never for a place whose defenders the realm can't see (Dec 25): it
+        /// is no shelter to count on. That it isn't weak either, for a lord who is in it, is for the asker to say (would_hold, would_hold_within, would_hold_against).
+        /// </summary>
+        public bool Holds(SettlementRow h, string withParty, double opposing) => IsFort(h) && SeesInside(h) && DefenceStrength(h, withParty) * WallFactor(h) >= opposing;
 
         /// <summary>
         /// Where a lord goes when it must shelter:

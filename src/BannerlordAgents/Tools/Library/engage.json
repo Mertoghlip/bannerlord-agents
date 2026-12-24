@@ -1,30 +1,32 @@
 {
   "tool": "engage",
   "kind": "move",
-  "about": "Attacks an enemy lord or army. When nobody of your realm sees that enemy any more, he goes to where it was last seen, and attacks on once it is seen again. He breaks the attack off, from its second hour on, when the enemies who could be in the fight by its middle or its end (the march to it and the battle's own hours, by the game's rules) are more than give_up_odds times your side there; the first hour passes so that the other lords sent at the same enemy are counted. He gives up a chase that has got no closer for 8 hours, the hours out of sight not counted: an enemy as fast as he is is caught only when it stops. Once his battle has begun, nothing of this ends the attack. After either his next order (then) does not start. It does when the enemy is gone or lost from sight for good.",
+  "about": "Attacks an enemy lord or army. When nobody of your realm sees that enemy any more, he goes to where it was last seen, and attacks on once it is seen again. He breaks the attack off, from its second hour on, when the enemies who could be in the fight by its middle or its end (the march to it and the battle's own hours, by the game's rules) are more than give_up_odds times your side there; the first hour passes so that the other lords sent at the same enemy are counted. He gives up a chase that has got no closer for 8 hours (a gain of a map unit or less counts as no closer), the hours not counted in which the enemy was out of sight or he himself sheltered, bought food or rode to help: an enemy as fast as he is is caught only when it stops. Once his battle has begun, nothing of this ends the attack. After either his next order (then) does not start. It does when the enemy is gone or lost from sight for good.",
   "calls_back": "the enemy is gone (beaten, captured, dead, broken up or no longer at war with you); nobody has seen it for 6 hours; he breaks off because of the odds, or gives up a chase that got no closer, each with both sides' numbers. Each ends the order",
   "target": "enemy_lord",
   "settings": { "give_up_odds": [1.5, 0.3, 10, "break off once the enemies who could be in the fight by its middle or its end are more than this many times your side's strength there (10: never)"] },
-  "init": { "best_gap": "9999", "best_at": "now", "lost_at": "now" },
+  "init": { "best_gap": "9999", "best_at": "now", "lost_at": "now", "aside_at": "hours_aside()", "aside_lost": "hours_aside()" },
   "start": "chase",
   "states": {
     "chase": { "about": "attacking {target}", "do": "engage target",
       "when": [
         { "if": "gone(target)", "go": "done", "poke": "{target} is gone (beaten, captured, dead, broken up or no longer at war with you), so {me}'s attack is over." },
         { "if": "in_battle", "go": "fight" },
-        { "if": "not in_view(target)", "go": "search", "set": { "lost_at": "now" } },
+        { "if": "not in_view(target)", "go": "search", "set": { "lost_at": "now", "aside_lost": "hours_aside()" } },
         { "if": "give_up_odds < 10 and hours_running >= 1 and fight_odds(target) > give_up_odds", "go": "over", "poke": "{me} broke off the attack on {target}: the enemies who could be in the fight by its middle or its end are {round(fight_odds(target) * 100)}% of your side's {round(fight_side(target))} there." },
+        { "if": "hours_aside() > aside_at", "go": "chase", "set": { "best_gap": "max(best_gap, distance(me, target))", "best_at": "best_at + hours_aside() - aside_at", "aside_at": "hours_aside()" } },
         { "if": "distance(me, target) < best_gap - 1", "go": "chase", "set": { "best_gap": "distance(me, target)", "best_at": "now" } },
         { "if": "now - best_at >= 8", "go": "over", "poke": "{me} gave up the chase of {target}: no closer in 8 hours ({distance(me, target)} away). The enemies who could be in the fight by its middle or its end are {round(fight_odds(target) * 100)}% of your side's {round(fight_side(target))} there." } ] },
     "fight": { "about": "fighting {target}", "do": "engage target",
       "when": [
         { "if": "gone(target)", "go": "done", "poke": "{target} is gone (beaten, captured, dead, broken up or no longer at war with you), so {me}'s attack is over." },
-        { "if": "not in_battle", "go": "chase", "set": { "best_gap": "9999", "best_at": "now" } } ] },
+        { "if": "not in_battle", "go": "chase", "set": { "best_gap": "9999", "best_at": "now", "aside_at": "hours_aside()" } } ] },
     "search": { "about": "looking for {target} where it was last seen", "do": "toward target",
       "when": [
         { "if": "gone(target)", "go": "done", "poke": "{target} is gone (beaten, captured, dead, broken up or no longer at war with you), so {me}'s attack is over." },
-        { "if": "in_view(target)", "go": "chase", "set": { "best_gap": "max(best_gap, distance(me, target))", "best_at": "best_at + now - lost_at" } },
-        { "if": "not in_battle and min(seen_ago(target), hours_running) >= 6", "go": "done", "poke": "{me} lost track of {target}: nobody of your realm has seen it for {round(pick(seen_ago(target) < 9999, seen_ago(target), hours_running))} hours; last seen {doing_of(target)}, {where_of(target)}." } ] },
+        { "if": "in_view(target)", "go": "chase", "set": { "best_gap": "max(best_gap, distance(me, target))", "best_at": "best_at + now - lost_at", "aside_at": "aside_at + hours_aside() - aside_lost" } },
+        { "if": "not in_battle and min(seen_ago(target), hours_running) >= 6 and seen_ago(target) < 9999", "go": "done", "poke": "{me} lost track of {target}: nobody of your realm has seen it for {round(seen_ago(target))} hours; last seen {doing_of(target)}, {where_of(target)}." },
+        { "if": "not in_battle and min(seen_ago(target), hours_running) >= 6", "go": "done", "poke": "{me} lost track of {target}: nobody of your realm has seen it since the order was given, {round(hours_running)} hours ago." } ] },
     "done": { "about": "done", "end": "free" },
     "over": { "about": "broke off", "end": "fail" }
   }

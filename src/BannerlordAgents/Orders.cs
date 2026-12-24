@@ -789,7 +789,7 @@ namespace BannerlordAgents
                 {
                     ["tool_id"] = o.ToolId, ["party"] = o.Party.StringId, ["lord"] = o.Lord.StringId, ["realm"] = o.Realm?.StringId, ["source"] = o.Source, ["poke"] = o.Poke,
                     ["tool"] = o.Tool, ["text"] = o.ToolText, ["signature"] = o.Signature, ["since"] = o.Since, ["arrived"] = o.Arrived, ["arrived_at"] = o.ArrivedAt,
-                    ["settings"] = JObject.FromObject(o.Settings), ["has_next"] = o.HasNext
+                    ["settings"] = JObject.FromObject(o.Settings), ["has_next"] = o.HasNext, ["tour"] = RecruitTour.Keep(o.Id)
                 });
             }
             return list;
@@ -836,6 +836,7 @@ namespace BannerlordAgents
             if (row["settings"] is JObject set)
                 foreach (JProperty sp in set.Properties())
                     if (sp.Value.Type == JTokenType.Integer || sp.Value.Type == JTokenType.Float) h.Settings[sp.Name] = (double)sp.Value;
+            RecruitTour.TakeUp(h.Id, row["tour"] as JObject);
             LordTours.Drop(party);   // off TFAOMFixes' recruiting trip, as at any order's start
             // 0.24.2: held with the game's AI off but left on the move the save had (the runner gives the tool's own move on the first hour). Until 0.24.1 he
             // was set to hold here, and the game's very next siege tick throws out any besieger not set to besiege (BesiegerCamp.CheckBesiegerPartiesAndMakeThemLeave):
@@ -995,6 +996,7 @@ namespace BannerlordAgents
                 o.SupplyFor = o.Place;
                 Supply.Started(o);
             }
+            if (o.Verb == "tour") o.Place = RecruitTour.GoesOnAt(o, CampaignTime.Now.ToHours);
             if (!Possible(o)) o.Verb = "hold";
             if (o.Party != MobileParty.MainParty) Apply(o);   // Dec 16: kept for when the player switches away from him
             o.BestDistance = Distance(o) ?? float.MaxValue;

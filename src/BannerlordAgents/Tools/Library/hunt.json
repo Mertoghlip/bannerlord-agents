@@ -21,7 +21,8 @@
       "when": [
         { "if": "gone(target)", "go": "done", "poke": "{target} is gone (beaten, captured, dead, broken up or no longer at war with you), so {me}'s hunt is over." },
         { "if": "in_view(target)", "go": "chase" },
-        { "if": "not in_battle and min(seen_ago(target), hours_running) >= lose_hours", "go": "done", "poke": "{me} lost track of {target}: nobody of your realm has seen it for {round(pick(seen_ago(target) < 9999, seen_ago(target), hours_running))} hours; last seen {doing_of(target)}, {where_of(target)}." } ] },
+        { "if": "not in_battle and min(seen_ago(target), hours_running) >= lose_hours and seen_ago(target) < 9999", "go": "done", "poke": "{me} lost track of {target}: nobody of your realm has seen it for {round(seen_ago(target))} hours; last seen {doing_of(target)}, {where_of(target)}." },
+        { "if": "not in_battle and min(seen_ago(target), hours_running) >= lose_hours", "go": "done", "poke": "{me} lost track of {target}: nobody of your realm has seen it since the order was given, {round(hours_running)} hours ago." } ] },
     "done": { "about": "done", "end": "free" },
     "over": { "about": "stopped the hunt", "end": "fail" }
   }

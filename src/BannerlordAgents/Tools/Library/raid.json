@@ -15,7 +15,7 @@
     "raid": { "about": "raiding {target}", "do": "raid target",
       "when": [
         { "if": "looted(target) or not hostile(target)", "go": "next" },
-        { "if": "not raiding and not in_battle and forces_near(me, pace * avoid_hours) + 0.01 >= side_strength(me) * avoid_ratio", "go": "over", "poke": "{me} gave up the raid on {target} on his way there: forces of strength {round(forces_near(me, pace * avoid_hours))} are within {avoid_hours} hours of his march (the strongest enemy lord or army in view there: {strongest_enemy_near(me, pace * avoid_hours)}), against your side's {round(side_strength(me))} by him." } ] },
+        { "if": "not raiding and not in_battle and forces_near(me, pace * avoid_hours) + 0.01 >= side_strength(me) * avoid_ratio", "go": "over", "poke": "{me} gave up the raid on {target} on his way there: forces of strength {round(forces_near(me, pace * avoid_hours))} are within {avoid_hours} hours of his march (the strongest of them: {strongest_force_near(me, pace * avoid_hours)}), against your side's {round(side_strength(me))} by him." } ] },
     "next": { "about": "choosing the next village", "do": "hold",
       "when": [
         { "if": "reach_hours > 0 and next_village(at, pace * reach_hours) != none", "go": "raid", "set": { "target": "next_village(at, pace * reach_hours)" } },
