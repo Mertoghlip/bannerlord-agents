@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using Newtonsoft.Json.Linq;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.Actions;
@@ -35,8 +36,12 @@ namespace BannerlordAgents
         {
             if (!string.Equals((verb ?? "").Trim(), "gift", StringComparison.OrdinalIgnoreCase)) return false;
             string w = Plain(lord);
-            return string.Equals(w, Giver, StringComparison.OrdinalIgnoreCase) || (w.Length > 0 && Campaign.Current != null && string.Equals(w, Hero.MainHero?.StringId, StringComparison.OrdinalIgnoreCase));
+            return string.Equals(w, Giver, StringComparison.OrdinalIgnoreCase) || (w.Length > 0 && IsMyId(w));
         }
+
+        /// <summary>Apart from FromMe, so that an answer without a gift can be carried out where the game's types are not (the smoke test).</summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static bool IsMyId(string id) => Campaign.Current != null && string.Equals(id, Hero.MainHero?.StringId, StringComparison.OrdinalIgnoreCase);
 
         /// <summary>
         /// An answer's gifts of mine, agreed to in my words. seen: the last answer of the lieutenant's I had when I wrote them (-1: none in this load). again: an answer to that message
