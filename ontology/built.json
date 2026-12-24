@@ -13,6 +13,36 @@
    "src/BannerlordAgents/Tools/Library/goto.json": "e434fc61fc5dfe70"
   }
  },
+ "order-hold": {
+  "by": "builder-of-the-command-center",
+  "entries": {
+   "guard.calm": "e5cfe8291447665e",
+   "guard.comes-out": "8309c3fe01ee84ca",
+   "guard.danger": "d731b6d95bd1b824",
+   "guard.inside-hours": "b0dac3cf1044e1c2",
+   "guard.marched-on": "90a94277f5da0ccf",
+   "guard.reach": "c4faeb7177a3712a",
+   "guard.shelter-at": "4d8a6353b471107a",
+   "guard.side": "b184fdfba5e8d7c9",
+   "hold.stands": "ff12af2ee2a19ac1",
+   "orders.caution": "51bf48c6dec02178",
+   "orders.food": "4bebeb939624bb89",
+   "orders.free-hands": "21d5a41fdf4c8ebb",
+   "orders.friendly": "2bed4cb5aa5065e9",
+   "orders.help-busy": "dc0deea9eba83820",
+   "orders.help-enough": "82654b42a1c6dd2e",
+   "orders.helps": "5b4ae57de9e76c11",
+   "orders.helps-enough": "72e85242740cbaf1",
+   "orders.our-side": "52c0b8353a81e789",
+   "orders.shelter-where": "957d9afcaf439eba",
+   "orders.shelters": "54e82102489bd2a0",
+   "orders.time-to-spare": "ca22f2935d436dc0"
+  },
+  "on": "2026-12-24",
+  "outputs": {
+   "src/BannerlordAgents/Tools/Library/hold.json": "27891a7df7ac0d44"
+  }
+ },
  "order-join": {
   "by": "builder-of-the-command-center",
   "entries": {
@@ -71,6 +101,27 @@
    "src/BannerlordAgents/Tools/Library/relieve.json": "f2ffb78128d7c85a"
   }
  },
+ "order-rest": {
+  "by": "builder-of-the-command-center",
+  "entries": {
+   "game.wounded-slow": "97c44ba33a052794",
+   "orders.free": "20325ecbbf29700f",
+   "orders.friendly": "2bed4cb5aa5065e9",
+   "orders.goes-on-guard": "2c2c19336f3521d9",
+   "orders.over": "77d2128cd83b7487",
+   "orders.place-lost": "4fabca9484aad053",
+   "rest.full": "55500b6c20a9ee31",
+   "rest.healed": "d4f9817db3b44ab8",
+   "rest.max-days": "9ba1ceeb14fcceb2",
+   "rest.recruits-there": "59c2e797c579d0f7",
+   "rest.rests": "da2ac448d61a9ba7",
+   "rest.tells-fit": "b03015c50bc8485f"
+  },
+  "on": "2026-12-24",
+  "outputs": {
+   "src/BannerlordAgents/Tools/Library/rest.json": "69b45462640fb439"
+  }
+ },
  "order-screen": {
   "by": "builder-of-the-command-center",
   "entries": {
@@ -83,6 +134,44 @@
   "on": "2026-12-24",
   "outputs": {
    "src/BannerlordAgents/Tools/Library/screen.json": "f635d75455550ddc"
+  }
+ },
+ "order-sell": {
+  "by": "builder-of-the-command-center",
+  "entries": {
+   "game.lord-ransom": "0f4b0bca2c92d73c",
+   "game.ransom-together": "8f97e14673be23d0",
+   "orders.free": "20325ecbbf29700f",
+   "orders.friendly": "2bed4cb5aa5065e9",
+   "orders.goes-on-guard": "2c2c19336f3521d9",
+   "orders.over": "77d2128cd83b7487",
+   "orders.place-lost": "4fabca9484aad053",
+   "sell.loot": "ab1a726d22a72943",
+   "sell.on-the-way": "0369621b9abb6631",
+   "sell.prisoners": "c447fbd78fa61fb0",
+   "sell.purse": "692b0c32528c5363"
+  },
+  "on": "2026-12-24",
+  "outputs": {
+   "src/BannerlordAgents/Tools/Library/sell.json": "a718ea8e87f13c68"
+  }
+ },
+ "order-supply": {
+  "by": "builder-of-the-command-center",
+  "entries": {
+   "orders.free": "20325ecbbf29700f",
+   "orders.goes-on-guard": "2c2c19336f3521d9",
+   "orders.over": "77d2128cd83b7487",
+   "supply.brings": "8f4e244c42f15dd0",
+   "supply.buys": "1391f4088cb8459d",
+   "supply.days": "789392b3bf220204",
+   "supply.ends": "1e352a1d9b8471ac",
+   "supply.keep-days": "8e41cbd8b24f792e",
+   "supply.next": "b39910a82a34571f"
+  },
+  "on": "2026-12-24",
+  "outputs": {
+   "src/BannerlordAgents/Tools/Library/supply.json": "2ade0b4d2ac69115"
   }
  },
  "order-watch": {
