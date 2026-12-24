@@ -79,6 +79,7 @@ The option `help_back_at` on every order, offered and kept like `caution`, with 
 - **"The enemy a lord goes at"** (orders.target-danger) is the one he goes at, those who ride with that one, and everybody who counts on their side in that fight. They work only through his order's own bar. Every other enemy is still a danger he may shelter from.
 - **Our side by a lord in danger:** the fight he would have where he stands, with every lord the rule for help would send to it in time.
 - **Coming out:** the hours, the look half as far ahead again and the share of the bar hold for any lord, the bar being his `caution`, and for one who keeps away in the open too. How far ahead he looks stays as today.
+- **A place whose defenders we can't see** (an ally's, out of sight) is never called weak, so nobody leaves it for that. Nor does it count as one that would hold when a lord looks for a shelter.
 - **Leaving a weak place** ends the order as `fail`. It holds for a lord inside under any order that isn't `defend` or `garrison`, also one left standing there by an order that has ended, but not for one who only shelters there or is still on his way. "In time" is the hour in which the enemy counts as marching on the place (guard.marched-on).
 
 **Endings and food**
