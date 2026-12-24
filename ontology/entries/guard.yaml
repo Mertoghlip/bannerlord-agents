@@ -1,0 +1,276 @@
+# Guarding a holding (defend): a lord rides round a castle, town or village of ours and its villages, strikes what he can beat, and is there for a siege.
+- id: guard.loop
+  kind: term
+  says: A guard's loop is the list of places he rides in turn. Unless the order names them, they are the holding and its villages, the nearest first.
+- id: guard.group
+  kind: term
+  says: A guard's group is the lords named in his order, who ride the same loop with him.
+- id: guard.reach
+  kind: setting
+  says: How many hours of his own march out a guard looks for enemies to strike, and the most hours he looks ahead for danger.
+  value: 10
+  min: 3
+  max: 40
+  unit: hours
+  note: The order's option reach_hours.
+- id: guard.area
+  kind: term
+  says: A guard's area is all within one and a half times his reach of the holding, or of the stop he is at or riding to.
+  uses: [guard.reach]
+- id: guard.marched-on
+  kind: term
+  says: An enemy marches on the holding when the strongest army or the strongest enemy lord within twice a guard's reach of it has headed for it two hours running. It counts until six hours after he stopped.
+  uses: [guard.reach]
+- id: guard.danger
+  kind: term
+  says: The danger to a lord is the worse of two fights, never their sum. One is with the enemy lords and armies who could reach him before he is behind walls and those who could join them, the other with the strongest such band and those who could join it.
+- id: guard.side
+  kind: term
+  says: Our side by a lord is he, those who ride with him, every other lord of ours, whatever his order, who would ride to help him and can be there in time, and the guards and harassers in the same shelter. On a chase it is our side in that fight.
+  uses: [orders.helps, orders.time-to-spare, orders.our-side]
+- id: guard.first-things
+  kind: rule
+  says: A siege of the holding comes first, then an enemy marching on it, whom he strikes if his bar allows, then danger to himself, then other enemies to strike, then the holding's food, and last his loop.
+  uses: [guard.marched-on, guard.danger]
+- id: guard.stay-hours
+  kind: setting
+  says: How long a guard stays at each stop of his loop.
+  value: 1
+  min: 1
+  max: 24
+  unit: hours
+  note: The order's option stay_hours. 3 until Dec 24, 2026.
+- id: guard.leg-hours
+  kind: setting
+  says: How long a guard tries to reach a stop before he goes on to the next.
+  value: 48
+  unit: hours
+- id: guard.rides-loop
+  kind: rule
+  says: He rides his loop stop by stop, stays a set time at each and takes the volunteers there. A stop he can't reach in time he leaves out.
+  uses: [guard.loop, guard.stay-hours, guard.leg-hours, guard.start-stop]
+- id: guard.start-stop
+  kind: setting
+  says: Which stop of the loop he begins at, the same for a whole group.
+  value: 0
+  min: 0
+  max: 9
+  note: The order's option start_stop.
+- id: guard.turn
+  kind: setting
+  says: His place in the group's turns at the volunteers, another for each. The one with 0 also carries the food.
+  value: 0
+  min: 0
+  max: 4
+  note: The order's option turn.
+- id: guard.group-wait
+  kind: setting
+  says: The longest the lords of a group wait for each other at a stop.
+  value: 8
+  unit: hours
+- id: guard.takes-turns
+  kind: rule
+  says: The lords of a group wait for each other at each stop, for a set time at most. One of them takes the volunteers there, and at the next stop it is the next one's turn.
+  uses: [guard.group, guard.group-wait, guard.turn]
+- id: guard.rides-on
+  kind: rule
+  says: When nobody in the group has a volunteer left to take at a stop, they ride on after an hour.
+  uses: [guard.group]
+- id: guard.strike-below
+  kind: setting
+  says: The worst odds at which a guard strikes.
+  value: 0.75
+  min: 0.1
+  max: 2
+  unit: of our side
+  note: The order's option strike_below.
+- id: guard.strikes
+  kind: rule
+  says: While he is in his area, he strikes an enemy lord, army or band there whom he can catch within his reach, when the odds are at or under a set bar.
+  uses: [guard.area, guard.reach, orders.odds, guard.strike-below]
+- id: guard.whom-first
+  kind: rule
+  says: He joins his ruler's attack first, then takes the enemy lord or army who is weakest together with those who could join him, then the weakest bandit hideout, then the weakest band.
+- id: guard.next-weakest
+  kind: rule
+  says: If he can't strike the weakest, because he leaves that one alone or it is outside his area, he looks at the next weakest of the same kind.
+  uses: [guard.area]
+- id: guard.ruler
+  kind: rule
+  says: He joins his ruler's own attack at the same odds as any other, but up to twice as far from the holding.
+  uses: [guard.strike-below, guard.area]
+- id: guard.hideout
+  kind: rule
+  says: He attacks a bandit hideout by the same bar and reach, but only when no enemy lord or army is within twice his reach of the holding, none marches on it and it isn't besieged.
+  uses: [guard.marched-on, guard.reach, guard.strike-below]
+- id: guard.enough
+  kind: setting
+  says: How many times an enemy's strength the guards who go at him must be together before the others stay on their loop.
+  value: 2
+  min: 1
+  max: 5
+  unit: times
+  note: The order's option enough.
+- id: guard.enough-go
+  kind: rule
+  says: Only as many guards go at an enemy as it takes, the nearest first, then the strongest. The others keep to their loop. Breaking a siege or joining the ruler's attack takes them all.
+  uses: [guard.enough]
+- id: guard.look-again
+  kind: setting
+  says: How long after finding the odds too bad, without having set out, a guard looks at the same enemy again.
+  value: 2
+  unit: hours
+- id: guard.weigh-hours
+  kind: setting
+  says: How often a guard weighs the fight again while he chases.
+  value: 3
+  unit: hours
+- id: guard.break-off
+  kind: setting
+  says: The odds at which a guard or a harasser breaks off a chase.
+  value: 1
+  unit: of our side
+  note: "Until Dec 24, 2026: 1.2 times his bar for striking, so 0.9 as a rule."
+- id: guard.weighs-again
+  kind: rule
+  says: While he chases, he weighs the fight again every few hours, and breaks off when the odds are worse than the bar for breaking off, or than his bar for striking if that is higher.
+  uses: [guard.weigh-hours, guard.break-off, guard.strike-below]
+- id: guard.chase-hours
+  kind: setting
+  says: How long a chase may go on without getting closer, and how long he then leaves that enemy alone.
+  value: 6
+  unit: hours
+- id: guard.chase-ends
+  kind: rule
+  says: He gives up a chase that leaves his area (twice that area beside his ruler), that he can't end within his reach, or that hasn't got closer for a set time. He then leaves that enemy alone for as long, also after breaking off for bad odds.
+  uses: [guard.area, guard.reach, guard.chase-hours]
+- id: guard.loses-sight
+  kind: rule
+  says: When a guard loses sight of the enemy he chases, he goes back to his loop at once. The agent isn't told.
+- id: guard.breaks-siege
+  kind: rule
+  says: When the holding is besieged, a guard outside goes at the siege camp when the odds are at or under his bar.
+  uses: [relieve.our-side, relieve.their-side, guard.strike-below]
+- id: guard.least-men
+  kind: setting
+  says: The fewest men a guard needs to ride against a siege camp.
+  value: 100
+  unit: men
+- id: guard.rest-after
+  kind: setting
+  says: How long after coming out of shelter a guard may ride against a siege camp again.
+  value: 6
+  unit: hours
+- id: guard.not-fit
+  kind: rule
+  says: A guard with too few men, or only just out of shelter, doesn't ride against a siege camp.
+  uses: [guard.least-men, guard.rest-after]
+- id: guard.siege-shelter
+  kind: rule
+  says: If he doesn't go at the siege camp he takes shelter, and the agent is told why, once for each siege unless the reason changes.
+  uses: [guard.shelter-where]
+- id: guard.caught-inside
+  kind: rule
+  says: A guard who is inside the holding when a siege begins stays there and stands it with the defenders. The agent is told.
+- id: guard.shelter-at
+  kind: setting
+  says: How many times our side by him the danger must be before a guard takes shelter.
+  uses: [guard.side]
+  value: 1.2
+  min: 0.3
+  max: 5
+  unit: times
+  note: The order's option shelter_at.
+- id: guard.shelters
+  kind: rule
+  says: He takes shelter when the danger to him is a set number of times our side by him.
+  uses: [guard.danger, guard.side, guard.shelter-at]
+- id: guard.shelter-where
+  kind: rule
+  says: He takes shelter in the holding he guards if it has walls and would hold against the enemy with him and the other defenders who can get inside before a siege begins.
+- id: guard.inside-hours
+  kind: setting
+  says: The shortest time a guard stays in shelter.
+  value: 6
+  unit: hours
+- id: guard.calm
+  kind: setting
+  says: What share of the bar he sheltered at the danger must be under before he comes out by himself.
+  value: 0.6
+  unit: of the bar
+- id: guard.comes-out
+  kind: rule
+  says: He comes out after a set time, when the danger, looked at half as far ahead again, is well under the bar for our side outside and no enemy marches on the holding. While it is besieged, he comes out as soon as his bar lets him go at the camp.
+  uses: [guard.inside-hours, guard.calm, guard.shelter-at, guard.marched-on]
+- id: guard.out-together
+  kind: rule
+  says: When one lord comes out of a shelter, the guards and harassers inside with him follow at once if together they are strong enough for the danger outside.
+  uses: [guard.danger, guard.shelter-at]
+- id: guard.stay-inside
+  kind: setting
+  says: Whether a guard stands a siege in the holding even if it wouldn't hold (1 yes, 0 no).
+  value: 0
+  min: 0
+  max: 1
+  note: The order's option stay_inside.
+- id: guard.stands-siege
+  kind: rule
+  says: When an enemy marches on the holding whom he can't strike by his bar, and it would hold with its guards inside, he rides in with his spare food and stands the siege. The order can say to do so even if it wouldn't hold.
+  uses: [guard.marched-on, guard.stay-inside]
+- id: guard.get-in-hours
+  kind: setting
+  says: How long a guard tries to get into the holding before a siege.
+  value: 24
+  unit: hours
+- id: guard.moves-on
+  kind: rule
+  says: If the castle or town he guards wouldn't hold against an enemy marching on it, even with all who can get inside in time, he gives it up and goes on guard elsewhere, unless the order says that he stands the siege.
+  uses: [orders.goes-on-guard]
+- id: guard.nowhere-better
+  kind: rule
+  says: If no other holding of ours would hold either, he stays and stands the siege where he is. The agent is told.
+  uses: [guard.moves-on]
+- id: guard.shelter-elsewhere
+  kind: rule
+  says: If he guards a village, or his holding is besieged or wouldn't hold, he shelters in the nearest castle or town of ours or an ally's that isn't besieged and would hold with him inside.
+- id: guard.cant-get-in
+  kind: rule
+  says: If he can't get in within a set time or before the siege begins, he shelters elsewhere.
+  uses: [guard.get-in-hours, guard.shelter-where]
+- id: guard.food-days
+  kind: setting
+  says: How many days of siege the holding's stores should last.
+  value: 10
+  min: 1
+  max: 30
+  unit: days
+  note: The order's option days.
+- id: guard.food-mark
+  kind: term
+  says: A holding's food mark is a set number of days of siege, or as many as its stores last when full, if that is less.
+  uses: [guard.food-days]
+- id: guard.food-enough
+  kind: setting
+  says: How close to its food mark a holding must be for the trips to stop.
+  value: 0.9
+  unit: of the mark
+- id: guard.food-trip
+  kind: setting
+  says: The longest trip a guard makes to bring food.
+  value: 72
+  unit: hours
+- id: guard.feeds
+  kind: rule
+  says: The lord with the first turn keeps a castle or town fed. When its food, less the days of his ride there, would last under half of the mark, he fetches food until it is close to the mark.
+  uses: [guard.turn, guard.food-mark, guard.food-enough]
+- id: guard.feed-not-worth
+  kind: rule
+  says: He doesn't fetch food when the trip would take too long or add less than half a day's food. He looks again two days later.
+  uses: [guard.food-trip]
+- id: guard.tells
+  kind: rule
+  says: The agent isn't told when a guard strikes, chases, shelters, comes out or fetches food. It is told of a siege of the holding, what the guard does about it, and when he leaves his guard.
+- id: guard.ends
+  kind: rule
+  says: When the holding falls, the order ends and he goes on guard at the nearest holding we still have.
+  uses: [orders.goes-on-guard]

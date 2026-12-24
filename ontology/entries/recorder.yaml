@@ -10,7 +10,7 @@
 - id: recorder.me-apart
   kind: rule
   says: The men I strike down in person are counted apart from my formations' men.
-  example: "Given my bow kills 40 while my archers kill 60, the recording says me 40, the archers 60."
+  example: Given my bow kills 40 while my archers kill 60, the recording says me 40, the archers 60.
   uses: [recorder.striker]
 - id: recorder.engines-apart
   kind: rule
@@ -47,7 +47,7 @@
 - id: recorder.last-losses
   kind: rule
   says: Men who fall after the last snapshot and before the battle closes are recorded too.
-  note: "Until Dec 23, 2026 it stood only in the contract."
+  note: Until Dec 23, 2026 it stood only in the contract.
 - id: recorder.thinning-loses-no-one
   kind: rule
   says: A replay or a copy made with snapshots left out still counts every man lost in them.

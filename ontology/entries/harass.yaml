@@ -1,0 +1,231 @@
+# Harassing an enemy place (harass): a group of lords roams the ground of an enemy castle or town before our attack, and covers our siege of it.
+- id: harass.radius
+  kind: setting
+  says: How far from the walls his area reaches.
+  value: 12
+  min: 4
+  max: 40
+  unit: map units
+  note: The order's option radius.
+- id: harass.standoff
+  kind: setting
+  says: How near the walls he goes at most.
+  value: 4
+  min: 1
+  max: 15
+  unit: map units
+  note: The order's option standoff.
+- id: harass.group
+  kind: term
+  says: Lords who harass the same place are one group, with those the order names.
+- id: harass.post
+  kind: term
+  says: A harasser's post is the castle or town of ours the order names for him to go back to. An order may leave it out.
+  note: Until Dec 24, 2026 an order that named none was refused, although its own description says the post may be left out.
+- id: harass.keep-hours
+  kind: setting
+  says: How far from the nearest of his group he may be, in hours of his own march.
+  value: 4
+  min: 1
+  max: 24
+  unit: hours
+  note: The order's option keep_hours.
+- id: harass.roams
+  kind: rule
+  says: He roams the ground round an enemy castle or town, not too near its walls and not too far from them.
+  uses: [harass.radius, harass.standoff]
+- id: harass.stays-close
+  kind: rule
+  says: He keeps within a set march of the nearest of his group who is at the place. If he is farther off, he closes up before he strikes or raids.
+  uses: [harass.group, harass.keep-hours]
+- id: harass.reach
+  kind: setting
+  says: How many hours of his own march out a harasser looks for enemies, the most hours he looks ahead for danger, and how soon an enemy could be at the place to count as gathering there.
+  value: 8
+  min: 2
+  max: 24
+  unit: hours
+  note: The order's option reach_hours.
+- id: harass.strike-area
+  kind: setting
+  says: How many times as far from the walls as his area he strikes enemies.
+  value: 1.5
+  unit: times
+- id: harass.leash
+  kind: setting
+  says: How many times as far from the walls as his area a chase may lead.
+  value: 3
+  unit: times
+- id: harass.strike-below
+  kind: setting
+  says: The worst odds at which he strikes.
+  value: 0.75
+  min: 0.1
+  max: 2
+  unit: of our side
+  note: The order's option strike_below.
+- id: harass.enough
+  kind: setting
+  says: How many times an enemy's strength those who go at him must be together.
+  value: 2
+  min: 1
+  max: 5
+  unit: times
+  note: The order's option enough.
+- id: harass.strikes
+  kind: rule
+  says: He strikes an enemy lord or army near the place and within his reach when the odds are at or under a set bar. Only as many of the group go as it takes, the nearest first.
+  uses: [harass.reach, harass.strike-area, orders.odds, harass.strike-below, harass.enough, harass.group]
+- id: harass.chase-hours
+  kind: setting
+  says: How long a chase may go on without getting closer.
+  value: 6
+  unit: hours
+- id: harass.chase-ends
+  kind: rule
+  says: He weighs a chase again every few hours, and gives it up at the same odds as a guard, when it leads too far from the place, or when it hasn't got closer for a set time. He then leaves that enemy alone for as long.
+  uses: [harass.chase-hours, harass.leash, guard.weigh-hours, guard.break-off, harass.strike-below]
+- id: harass.loses-sight
+  kind: rule
+  says: When a harasser loses sight of the enemy he chases, he goes back to his ground at once. The agent isn't told.
+- id: harass.garrison-left
+  kind: setting
+  says: What share of a garrison's men must stay when a lord fills his ranks from it.
+  value: 0.5
+  unit: of the garrison
+  note: "Dec 24, 2026: a guess of the command center, so that no town is left bare."
+- id: harass.raids
+  kind: setting
+  says: Whether he raids villages in his area (1 yes, 0 no).
+  value: 1
+  min: 0
+  max: 1
+  note: The order's option raids.
+- id: harass.raid-below
+  kind: setting
+  says: How strong the enemies who could reach a village before it is looted may be, as a share of our side there.
+  value: 0.5
+  min: 0.1
+  max: 2
+  unit: of our side
+  note: The order's option raid_below.
+- id: harass.raids-villages
+  kind: rule
+  says: He raids a village in his area only when the enemies who could reach it before it is looted are at most a set share of our side there.
+  uses: [harass.raids, harass.raid-below]
+- id: harass.raid-begun
+  kind: rule
+  says: He gives up a raid only before it begins, because a raid holds the raiders until the village is looted.
+  uses: [game.raid-holds]
+- id: harass.shelter-at
+  kind: setting
+  says: The danger at which a harasser takes shelter, as times our side by him.
+  value: 1.2
+  min: 0.3
+  max: 5
+  unit: times
+  note: The order's option shelter_at.
+- id: harass.shelters
+  kind: rule
+  says: When the danger to him is a set number of times our side by him, he shelters in the first friendly castle or town he reaches before them that would hold with him inside.
+  uses: [guard.danger, harass.shelter-at]
+- id: harass.falls-back
+  kind: rule
+  says: If there is none, he gives up the harassing and goes on guard, at his post if the order names one.
+  uses: [orders.goes-on-guard, harass.post]
+- id: harass.comes-back
+  kind: rule
+  says: He comes back after a set time at the earliest, and only when both the danger to him and the enemies who could reach the place are well under that bar.
+  uses: [guard.inside-hours, guard.calm, harass.shelter-at]
+- id: harass.shelter-most
+  kind: setting
+  says: The longest a harasser stays in shelter before he gives up.
+  value: 48
+  unit: hours
+  note: "Dec 24, 2026: a guess of the command center."
+- id: harass.shelter-ends
+  kind: rule
+  says: A harasser who can't come back from his shelter for a set time gives up the harassing and goes on guard.
+  uses: [harass.shelter-most, orders.goes-on-guard]
+- id: harass.withdraw-at
+  kind: setting
+  says: "How many times his group's strength the enemies gathering round the place must be before he goes home (0: never)."
+  value: 1
+  min: 0
+  max: 5
+  unit: times
+  note: The order's option withdraw_at.
+- id: harass.withdraw-hours
+  kind: setting
+  says: How long they must stay so strong.
+  value: 12
+  min: 1
+  max: 96
+  unit: hours
+  note: The order's option withdraw_hours.
+- id: harass.goes-home
+  kind: rule
+  says: When the enemies who could reach the place stay stronger than his group by a set bar for a set time, he gives up the harassing and goes on guard, at his post if the order names one. If he never got to the place, it takes twice as long.
+  uses: [harass.group, harass.post, harass.withdraw-at, harass.withdraw-hours, orders.goes-on-guard]
+- id: harass.min-ranks
+  kind: setting
+  says: "How empty his ranks may get before he rides off to recruit (0: never)."
+  value: 0.4
+  min: 0
+  max: 1
+  unit: of full ranks
+  note: The order's option min_ranks.
+- id: harass.refit-full
+  kind: setting
+  says: How full his ranks must be for him to come back.
+  value: 0.9
+  unit: of full ranks
+- id: harass.refit-again
+  kind: setting
+  says: How long before he rides off to recruit again.
+  value: 48
+  unit: hours
+- id: harass.refits
+  kind: rule
+  says: When his ranks are under a set share, he rides to the nearest town of his own clan and takes men from its garrison. If his clan has none, he recruits at our nearest town. He comes back once his ranks are nearly full, or after a day there.
+  uses: [harass.min-ranks, harass.refit-full, harass.refit-again, harass.garrison-left]
+- id: harass.keep
+  kind: setting
+  says: How far from our siege camp he takes his post.
+  value: 5
+  min: 2
+  max: 15
+  unit: map units
+  note: The order's option keep.
+- id: harass.covers-siege
+  kind: rule
+  says: When we or an ally besiege the place, he takes a post near the camp and strikes, at the same odds, the lords who come to relieve it or gather near it.
+  uses: [harass.keep, harass.strike-below]
+- id: harass.stays-at-siege
+  kind: rule
+  says: While he covers our siege he raids no village, doesn't ride off to recruit and doesn't go home, however many enemies gather.
+- id: harass.storm-margin
+  kind: setting
+  says: "How strong the camp must be, against what a storm needs, for him to stay out of it (0: he always stays out)."
+  value: 1.5
+  min: 0
+  max: 5
+  unit: times
+  note: The order's option storm_margin.
+- id: harass.joins-storm
+  kind: rule
+  says: If the camp is weaker than a set margin for the storm, he joins it when a storm is being fought, or when its preparations will be done by the time he gets there.
+  uses: [harass.storm-margin]
+- id: harass.stays-in-camp
+  kind: rule
+  says: In the camp he stays until the siege is over, except to help, unless the others have left him alone there.
+- id: harass.after-siege
+  kind: rule
+  says: If the siege ends without the place's fall, he goes back to harassing it.
+- id: harass.tells
+  kind: rule
+  says: "The agent is told only when his order changes or he goes far from where it sent him: when he rides off to recruit and is back, when he joins our siege camp, when he sits idle for days, and when the harassing ends."
+- id: harass.ends
+  kind: rule
+  says: The order ends when the place is ours or no longer an enemy's. If it is ours, he goes on guard there, and otherwise at his post, or at our nearest holding if the order names none.
+  uses: [orders.goes-on-guard, harass.post]

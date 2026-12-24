@@ -135,22 +135,15 @@ namespace SmokeTest
             private string Did(int id) => string.Join(", ", _moves.Where(m => m.Key == id).Select(m => m.Value.Verb + " " + (m.Value.Party ?? m.Value.Place))) + (_released.Contains(id) ? ", let go" : "");
             private static bool Over(int id) => !Runner.All().Any(t => t.Id == id && !t.Finished);
 
-            private static List<double> Numbers(string text) => Regex.Matches(text, @"(?<![\w.])\d{1,3}(,\d{3})+(\.\d+)?|(?<![\w.])\d+(\.\d+)?").Cast<Match>().Select(m => double.Parse(m.Value.Replace(",", ""), CultureInfo.InvariantCulture)).ToList();
-            private static bool Has(string text, double number, double give = 1) => Numbers(text).Any(n => Math.Abs(n - number) <= give);
-            private static bool Share(string text, double share) => Has(text, share * 100) || Has(text, share, 0.011);
+            internal static List<double> Numbers(string text) => Regex.Matches(text, @"(?<![\w.])\d{1,3}(,\d{3})+(\.\d+)?|(?<![\w.])\d+(\.\d+)?").Cast<Match>().Select(m => double.Parse(m.Value.Replace(",", ""), CultureInfo.InvariantCulture)).ToList();
+            internal static bool Has(string text, double number, double give = 1) => Numbers(text).Any(n => Math.Abs(n - number) <= give);
+            internal static bool Share(string text, double share) => Has(text, share * 100) || Has(text, share, 0.011);
             private static bool Matches(string text, string pattern) => Regex.IsMatch(text, pattern, RegexOptions.IgnoreCase);
             private static bool SaysWeak(string text) => Matches(text, "weak|not (yet )?strong|too few|not enough");
             private static bool SaysStrikes(string text) => Matches(text, "strik|attack") && !SaysWeak(text);
             private static bool SaysFallen(string text) => Matches(text, @"\b(fall|falls|fell|fallen|lost|taken|captured)\b");
             private static bool SaysNone(string text) => Matches(text, @"\b(no|not|nobody|none|never)\b|n't");
             private static bool SaysSiegeOver(string text) => Matches(text, "sieg") && !SaysFallen(text);
-
-            /// <summary>A check that can't pass before something outside this unit is mended: told apart, and no failure of the unit's.</summary>
-            private static void Waiting(bool ok, string until, string what)
-            {
-                if (ok) Check(true, what);
-                else Console.WriteLine("  WAITS: until " + until + ": " + what);
-            }
 
             public void Run()
             {
@@ -196,13 +189,20 @@ namespace SmokeTest
                 Check(!Strikes(id) && Stays(id), "relieve.strikes: 400 outside: those inside wouldn't come out, so he waits (" + Did(id) + ")");
                 Check(SaysWeak(told) && Has(told, 400), "relieve.first-word: and the agent is told at once that he is too weak, counting his 400 alone (" + told + ")");
 
-                // the numbers told, with one more enemy lord near the camp, so that the camp isn't all of their side
-                PartyRow r = Siege(713);
+                // the numbers told, with one more enemy lord at the camp, so that the camp isn't all of their side
+                PartyRow r = Siege(1113);
                 _parties.Add(Lord("help", "Halbarad", "player_k", 103, 103, 211));
                 id = Order(r);
                 told = Told();
-                Check(Strikes(id) && Has(told, 1620) && Has(told, 713) && Has(told, 1013) && Share(told, 1224.0 / 1620),
-                      "relieve.told-numbers: striking: our side's 1,620, his own 713, the camp's 1,013, and their 1,224 as 76% of ours (" + told + ")");
+                Check(Strikes(id) && Has(told, 2020) && Has(told, 1113) && Has(told, 1013) && Share(told, 1224.0 / 2020),
+                      "relieve.told-numbers: striking: our side's 2,020, his own 1,113, the camp's 1,013, and their 1,224 as 61% of ours (" + told + ")");
+                // every enemy at the camp counts for whether the defenders come out, besieging or not (game.defenders-come-out): 713 and 907 are not 1.5 times 1,224
+                r = Siege(713);
+                _parties.Add(Lord("help", "Halbarad", "player_k", 103, 103, 211));
+                id = Order(r);
+                told = Told();
+                Check(!Strikes(id) && Stays(id) && SaysWeak(told) && Has(told, 713) && Has(told, 1013) && !Has(told, 1620) && Share(told, 1224.0 / 713),
+                      "relieve.our-side: 713 outside, 907 inside, a camp of 1,013 and another enemy of 211 beside it: the defenders stay in, so he waits, and is told too weak with his 713 (" + Did(id) + "; " + told + ")");
                 r = Siege(413);
                 _parties.Add(Lord("help", "Halbarad", "player_k", 103, 103, 211));
                 id = Order(r);
@@ -247,11 +247,11 @@ namespace SmokeTest
                     int first = sent ? Order(other) : 0;
                     bool alone = !Strikes(first);
                     int id = Order(r);
+                    Hours(1);   // at his first look he counts only a lord who is already on his way (ReliefTogetherUnit)
                     Check(alone && Strikes(id) == strikes, "relieve.our-side: 607 against 1,013: a lord of ours with 611 " + what + " (" + Did(id) + ")");
                     if (!strikes) continue;
                     string told = Told();
                     Check(Has(told, 1218) && Has(told, 607), "relieve.told-numbers: our side is both lords' 1,218, his own 607 (" + told + ")");
-                    Hours(1);
                     Check(Strikes(first), "relieve.strikes: and the lord who waited alone strikes with him within the hour (" + Did(first) + ")");
                 }
 
@@ -261,18 +261,19 @@ namespace SmokeTest
                 _parties.Add(beside);
                 Order(beside);
                 int together = Order(far);
+                Hours(1);
                 string heard = Told();
                 Hours(2);
-                Waiting(Strikes(together), "a waiting lord beside him counts however far the camp is (the order language's own reckoning: only lords within join_hours of the camp)",
-                        "relieve.our-side: 607 and 611 side by side half a day's ride from a camp of 1,013: they strike together (" + Did(together) + "; " + heard + ")");
+                Check(Strikes(together), "relieve.our-side: 607 and 611 side by side half a day's ride from a camp of 1,013: they strike together (" + Did(together) + "; " + heard + ")");
 
                 // two lords, neither of whom brings the defenders out alone: 413 + 411 + 907 is more than 1.5 times the camp's 1,013
                 PartyRow one = Siege(413), two = Lord("other", "Radbug", "orcs", 126, 101, 411);
                 _parties.Add(two);
                 Order(two);
                 int both = Order(one);
+                Hours(1);
                 string words = Told();
-                Waiting(Strikes(both) && Has(words, 1731), "fight_odds counts all our lords there together with the defenders inside (Runner.cs, the order language's own fault)", "relieve.our-side: 413 and 411 outside and 907 inside: together they bring the defenders out, 1,731 in all (" + Did(both) + "; " + words + ")");
+                Check(Strikes(both) && Has(words, 1731), "relieve.our-side: 413 and 411 outside and 907 inside: together they bring the defenders out, 1,731 in all (" + Did(both) + "; " + words + ")");
 
                 // their side: another enemy near the camp counts, one days away doesn't
                 foreach (var (x, strikes) in new[] { (104f, false), (700f, true) })

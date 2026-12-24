@@ -91,13 +91,13 @@ namespace SmokeTest
             Check(beforeHealed == 0 && healed == 1 && later == 1 && resting && endedOnTime,
                   "0.27.6: a resting lord calls back once, without ending, when his wounded no longer slow him, and the rest still ends max_days after it began (" + beforeHealed + ", "
                   + healed + ", " + later + ", " + resting + ", ended " + (toEnd - r0) + " h after it began)");
-            // healed already on arriving: the call-back comes in its first hour inside
+            // never slowed: there is no "again" to tell (rest.tells-fit)
             var fit = Lord("wk_fit", 90, 0);
             Hour(++h, fit);
             Runner.Start(9982, new ToolOrder { Tool = "rest", Lord = fit.Leader, LordName = fit.Name, Party = fit.Id, At = "castle_orc", Realm = "orcs" });
             Hour(++h, fit);
             Hour(++h, fit);
-            Check(Calls(9982) == 1 && Run(9982)?.State == "rest", "0.27.6: a lord sent to rest who can already march at full pace is called back about it in his first hours inside (" + Calls(9982) + ")");
+            Check(Calls(9982) == 0 && Run(9982) != null && !Run(9982).Finished, "rest.tells-fit: a lord sent to rest who was never slowed isn't called back about his pace, and rests on (" + Calls(9982) + ")");
             Runner.Ended(9982, "test over");
 
             Runner.Reset();

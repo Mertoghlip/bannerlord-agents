@@ -1,0 +1,59 @@
+# Lords of ours sent against the same siege camp: who counts, and how they decide. The case behind it: two lords of 400, 900 inside, a camp of 1,000.
+- id: together.who-comes
+  kind: rule
+  says: At a siege, a lord counts another of our lords only if that one is sent against the same camp, waits to break that siege or guards the place, and nothing else holds him, such as recruiting, buying food, sheltering or another battle.
+  example: Given 400 outside, a friend of 400 away buying food, 900 inside and 1,000 in the camp, he waits, because the friend isn't coming.
+  note: "Dec 24, 2026: the older wording left the place's guards out, so four of them who would break the siege together would each have waited alone. A guard still counts only if his own order would send him. Asked by the builder."
+- id: together.sent
+  kind: term
+  says: A lord is sent against a siege camp when an order of ours takes him there to fight it, or to ride with one who does. One whom the game moves by itself is not. One already fighting it counts for those who are there before that fight should end.
+  note: Asked by the tester and the builder, Dec 24, 2026. The end of his fight added the same day, found by a reader.
+- id: together.odds-asked
+  kind: term
+  says: The odds an order asks for are those at which it sets out. If it sets out without asking, they are those at which it breaks off. An order an agent wrote has its own rules for them. A lord who rides with another goes when that one goes.
+  note: Asked by the tester and the builder, Dec 24, 2026.
+- id: together.one-battle
+  kind: term
+  says: Lords who count each other weigh one battle, which begins when the last of them reaches the camp. Whether the defenders come out is asked for that hour, against the enemies there by then.
+  uses: [game.defenders-come-out]
+  note: Asked by the builder, Dec 24, 2026.
+- id: together.only-who-goes
+  kind: rule
+  says: A lord counts another only if that one would set out too, by the odds his own order asks for.
+  example: Given two lords who together are 1.6 times the enemy, one asking for equal odds and one for double, the strict one waits, and the other goes only if he is strong enough without him.
+- id: together.same-battle
+  kind: rule
+  says: Lords who count each other weigh the same battle at the same hour, so that one doesn't set out while the other, seeing other enemies, stays.
+- id: together.in-time
+  kind: rule
+  says: Two lords count each other only if they would reach the camp within a set time of each other.
+  uses: [together.hours-behind]
+  note: "Dec 24, 2026: by the older wording, a lord 20 hours away counted one who would be there in 2 and might have lost his battle long before. Asked by the tester."
+- id: together.hours-behind
+  kind: setting
+  says: How many hours apart two lords may reach the camp and still count each other.
+  value: 6
+  min: 0
+  max: 12
+  unit: hours
+  note: "Dec 23, 2026: arrivals within 7 hours of each other were checked and still win. Agents had set the older join_hours to 12 to 30."
+- id: together.one-clock
+  kind: rule
+  says: Our lords and the enemy's are timed the same way, each at his own pace along the way he would really take.
+- id: together.defenders-asked-once
+  kind: rule
+  says: Whether the defenders come out is asked for all the lords who come together, not for each alone.
+  example: Given two lords of 400 who both come, 900 inside and 1,000 in the camp, our side is 1,700 and both strike.
+  uses: [together.who-comes, game.defenders-come-out]
+- id: together.one-reckoning
+  kind: rule
+  says: The strength an agent is told and the strength an order decides by are the same number.
+- id: together.guards-same-hours
+  kind: rule
+  says: The guards of a besieged place all look at the siege camp in the same hours, so that they can count each other.
+  uses: [together.who-comes]
+- id: together.without-the-late
+  kind: rule
+  says: If the others would go without one lord but not with him, because waiting for him lets more enemies arrive, they go and don't count him.
+  example: Given two lords of 1,000 one hour away who would go together, a small lord of 100 six hours behind doesn't keep them waiting until an enemy army is there.
+  uses: [together.one-battle, together.only-who-goes]

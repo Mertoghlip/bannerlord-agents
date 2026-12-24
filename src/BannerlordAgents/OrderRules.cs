@@ -104,6 +104,13 @@ namespace BannerlordAgents
         public static bool StaysInCamp(bool ourSiegeOrder, string at, string besieging) => ourSiegeOrder && at != null && at == besieging;
 
         /// <summary>
+        /// Dec 24: the fingerprint of one of our own orders' definitions, to tell an order that runs by an older one, carried on from a save (null for an agent's own tool,
+        /// whose version is part of its order's signature). Line ends don't count: they follow the machine that built the module.
+        /// </summary>
+        public static string DefinitionOf(string author, string json) => author == "ours" && json != null ? RecordFiles.Hash(json.Replace("\r", "")) : null;
+        public static string DefinitionOf(Tools.ToolDef def) => def == null ? null : DefinitionOf(def.Author, def.Json);
+
+        /// <summary>
         /// KNOWN-FAULTS 36 and 43: why a join order is refused when given, or null. A ruler is never called into another lord's army (the game's rule), a lord who leads
         /// an army of his own cannot join another, and a lord who leads no army has none to join unless a gather in the same answer forms one under him (it was taken
         /// with 3 hours' grace and failed: 11 lords "marches to join Aragorn's army" on day 23 of the doctrine run, Aragorn leading none).

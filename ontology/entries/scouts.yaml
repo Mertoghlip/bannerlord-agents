@@ -1,0 +1,101 @@
+# Keeping watch (screen, watch, shadow): a lord looks out for enemies and tells the agent what he sees.
+- id: screen.reach
+  kind: setting
+  says: How far round the place he patrols and looks, in hours of his own march.
+  value: 6
+  min: 1
+  max: 24
+  unit: hours
+  note: The order's option reach_hours.
+- id: screen.again
+  kind: setting
+  says: How long before he tells of the same army again.
+  value: 24
+  unit: hours
+- id: screen.patrols
+  kind: rule
+  says: He patrols round a place as far as a set number of hours of his march, so that our realm sees farther.
+  uses: [screen.reach]
+- id: screen.one-message
+  kind: term
+  says: When a screening lord tells of one enemy army, he names all that are within his reach then, and all of them count as told.
+  note: "Dec 24, 2026: found by a reader. Each army with a message of its own would have woken the agent five to ten times a day on a busy border."
+- id: screen.tells
+  kind: rule
+  says: The agent is told of each enemy army that comes within that reach, and of the same army at most once a day.
+  uses: [screen.reach, screen.again]
+- id: watch.radius
+  kind: setting
+  says: How far from his post an enemy is told of.
+  value: 12
+  min: 3
+  max: 30
+  unit: map units
+  note: The order's option watch_radius.
+- id: watch.also-lords
+  kind: setting
+  says: Whether he also tells of enemy lords who aren't in an army (1 yes, 0 no).
+  value: 0
+  min: 0
+  max: 1
+  note: The order's option also_lords.
+- id: watch.post
+  kind: rule
+  says: He takes up his post at a spot or outside a place's gate, stays there, and the agent is told when he has reached it.
+- id: watch.tells
+  kind: rule
+  says: The agent is told once of each enemy army that comes near his post, with its strength, where it is and what it does. The order can ask for single lords too.
+  uses: [watch.radius, watch.also-lords]
+- id: watch.gone-hours
+  kind: setting
+  says: How long nobody of our realm must have seen an enemy before a lord on watch reports him gone.
+  value: 12
+  unit: hours
+  note: "Dec 24, 2026: so that armies near a post are not reported gone every night, when sight halves, and seen again every morning. The enemy news waits as long."
+- id: watch.gone
+  kind: term
+  says: For a lord on watch, an enemy has gone out of sight once nobody of our realm has seen him for a set time, or once he is beaten or taken.
+  uses: [orders.sight, watch.gone-hours]
+- id: watch.tells-gone
+  kind: rule
+  says: The agent is told when an enemy he told of has gone out of sight.
+  uses: [orders.sight]
+- id: shadow.keep
+  kind: setting
+  says: How far he stays from the enemy he trails.
+  value: 10
+  min: 4
+  max: 20
+  unit: map units
+  note: "The order's option keep. 8 until Dec 24, 2026: an enemy looks about 9 round himself, so he was always noticed."
+- id: shadow.report-hours
+  kind: setting
+  says: How often he reports.
+  value: 6
+  min: 1
+  max: 48
+  unit: hours
+  note: The order's option report_hours.
+- id: shadow.lose-hours
+  kind: setting
+  says: How long he trails without seeing his enemy.
+  value: 8
+  min: 1
+  max: 48
+  unit: hours
+  note: The order's option lose_hours.
+- id: shadow.trails
+  kind: rule
+  says: He trails an enemy lord or army at a set distance to keep him in sight, steps back when that one comes closer, and doesn't attack.
+  uses: [shadow.keep]
+- id: shadow.turns-on-him
+  kind: rule
+  says: The enemy he trails counts as danger to him only when that enemy comes at him, or when he is about to fight another enemy and the one he trails could join that fight.
+  uses: [guard.danger]
+- id: shadow.reports
+  kind: rule
+  says: The agent is told where that enemy is and what he does when he is first in sight, then at set times, and whenever he turns to another place or stops heading for one.
+  uses: [shadow.report-hours, orders.sight]
+- id: shadow.sight
+  kind: rule
+  says: The agent is also told when he loses sight of the enemy and when he finds him again.
