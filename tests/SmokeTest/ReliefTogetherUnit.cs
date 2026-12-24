@@ -250,6 +250,7 @@ namespace SmokeTest
                 Guards();
                 Storms();
                 StormWithDefenders();
+                GuardInAStorm();
                 SiegeBegins();
                 HeldThatVeryHour();
                 OneAnswer();
@@ -358,23 +359,108 @@ namespace SmokeTest
                 Hours(1);
                 Check(Goes(army) && Near(Side(army), 818), "together.sent: a lord marching in his army counts with it, once: 818 (" + Did(army) + "; " + Numbers(army) + ")");
 
-                // one who already fights the camp is there now: another 4 hours away comes in beside him
-                Siege();
-                PartyRow a = Away(Lord("rel", "Grishnakh", "orcs", 607), 4, 0), b = Away(Lord("fri", "Radbug", "orcs", 611), 4, 50);
-                int friend = Order(b, "engage", null, Leader);
-                b.X = 101;
-                b.Y = 102;
-                b.InBattle = true;
-                foreach (PartyRow c in _parties.Where(p => p.Besieging == Castle)) c.InBattle = true;
-                BattleRow fight = Fight(_hour, b, _parties[0]);
+                FightAtTheCamp();
+            }
+
+            /// <summary>
+            /// One of ours fights the camp's leader and its second lord. The fewer men the weaker side has, the sooner it is over: he, or the camp when he is to win, gets so many that by the
+            /// module's own battle clock it should still last so many hours. The strengths stay as they are. False when it can't be had.
+            /// </summary>
+            private bool AtTheCamp(PartyRow p, double hours, bool wins = false)
+            {
+                p.X = 101;
+                p.Y = 102;
+                if (wins) p.Men = (int)p.Strength;
+                BattleRow fight = Fight(_hour, p, _parties[0]);
                 (fight.Attackers, fight.Defenders) = (fight.Defenders, fight.Attackers);   // he is the one who attacked, and the whole camp defends
                 fight.Defenders.Parties.Add(Second);
-                fight.Defenders.Healthy = fight.Defenders.StartHealthy = _parties.Where(p => p.Besieging == Castle).Sum(p => p.Men);
+                List<PartyRow> camp = _parties.Where(c => c.Besieging == Castle).ToList();
+                foreach (PartyRow c in camp) c.InBattle = true;
                 _battles.Add(fight);
-                Hours(1);
-                int id = Relieve(a);
-                Hours(1);
-                Check(Goes(id) && Near(Side(id), 1218), "together.sent: a friend who is already fighting that camp counts, as there now: he sets out, with 1,218 (" + Did(id, friend) + "; " + Numbers(id) + ")");
+                void Men(int n)
+                {
+                    if (wins) { camp[0].Men = n - n / 3; camp[1].Men = n / 3; } else p.Men = n;
+                    fight.Attackers.Healthy = fight.Attackers.StartHealthy = p.Men;
+                    fight.Defenders.Healthy = fight.Defenders.StartHealthy = camp.Sum(c => c.Men);
+                }
+                int few = 3, many = 700;
+                while (many - few > 1)
+                {
+                    Men((few + many) / 2);
+                    if (Lasts() < hours) few = (few + many) / 2; else many = (few + many) / 2;
+                }
+                Men(many);
+                return Math.Abs(Lasts() - hours) <= 0.6;
+            }
+
+            /// <summary>The hours the first battle should still last, by the clock the orders use.</summary>
+            private double Lasts() { World w = Now(); return Runner.HoursLeft(w.S.Battles[0], w); }
+
+            private void FightAtTheCamp()
+            {
+                // one who already fights the camp counts for those who are there before his fight should end
+                foreach (var (lasts, hours, counts) in new[] { (10.0, 4.0, true), (2.0, 1.0, true), (2.0, 4.0, false) })
+                foreach (bool friendFirst in new[] { true, false })
+                {
+                    Siege();
+                    PartyRow a = Away(Lord("rel", "Grishnakh", "orcs", 607), hours, 0), b = Away(Lord("fri", "Radbug", "orcs", 611), 4, 50);
+                    int Asks() => Order(a, "relieve", Castle, null, null, ("strike_at", 1), ("caution", 0));   // an hour from the camp he would shelter from it
+                    int id = friendFirst ? 0 : Asks(), friend = Order(b, "engage", null, Leader);
+                    bool asMeant = AtTheCamp(b, lasts);
+                    Hours(1);
+                    if (friendFirst) { id = Asks(); Hours(1); }
+                    double left = Lasts();
+                    Check(asMeant && Goes(id) == counts && Near(Side(id), counts ? 1218 : 607), "together.sent: a friend is already fighting that camp, in a fight that should last " + N(lasts) + " hours more: for a lord " + N(hours) + " hours off " + (counts ? "he counts, and that one sets out, with 1,218"
+                              : "he doesn't count, because it will be over by then, and that one waits with his 607") + " (" + (friendFirst ? "the friend's order first" : "his order first") + "; " + (asMeant ? "" : "the fight isn't as this check means it to be, ") + N(left) + " hours left; " + Did(id, friend) + "; " + Numbers(id) + ")");
+                }
+
+                // Shagrat fights the camp, and Radbug, whose own order is only to hold, rides to help him
+                foreach (bool friendFirst in new[] { true, false })
+                {
+                    (int Id, int Friend, bool AsMeant) Helped(double hours, Func<PartyRow, int> own)
+                    {
+                        Siege();
+                        PartyRow a = Away(Lord("rel", "Grishnakh", "orcs", 607), hours, 0), b = Away(Lord("fri", "Radbug", "orcs", 611), 3.5, 50), c = Away(Lord("war", "Shagrat", "orcs", 1500), 4, 100);
+                        b.SizeLimit = b.Men;   // a lord under half his ranks rides to no battle
+                        Look();
+                        int friend = friendFirst ? own(b) : 0, id = Relieve(a);
+                        if (!friendFirst) friend = own(b);
+                        bool fight = AtTheCamp(c, 6, true);
+                        Hours(2);
+                        return (id, friend, fight && Run(friend)?.ReliefOf != null && AtCamp(Run(friend).Current));
+                    }
+                    int Holds(PartyRow p) => Order(p, "hold", null, null, null, ("caution", 0));
+                    string who = friendFirst ? "the friend's order the older" : "his own order the older";
+
+                    var (near, rider, ok) = Helped(4, Holds);
+                    Check(ok && Goes(near) && Near(Side(near), 2718), "together.sent: 1,500 of ours fight at the camp for about 6 hours more and 611 ride to help them: for a lord of 607 who is there in 4 hours both count, and he sets out with 2,718 (" + who + "; "
+                                                                      + (ok ? "" : "the friend isn't as this check means him to be; ") + Did(near, rider) + "; " + Numbers(near) + ")");
+
+                    var (late, let, meant) = Helped(8.5, Holds);
+                    bool waited = !Goes(late) && Near(Side(late), 607);
+                    Check(meant && waited, "together.sent: but for one who needs 8 and a half hours neither counts, and he waits with his 607 (" + who + "; " + (meant ? "" : "the friend isn't as this check means him to be; ") + Did(late, let) + "; " + Numbers(late) + ")");
+                    // the fight ends, and in that very hour he looks again
+                    void Ends()
+                    {
+                        _battles.Clear();
+                        _parties.RemoveAll(p => p.Id == "p_war");
+                        foreach (PartyRow p in _parties) p.InBattle = false;
+                        Hours(1);
+                    }
+                    Ends();
+                    bool free = Run(let)?.ReliefOf == null;
+                    Hours(2);
+                    Check(meant && waited && free && !Goes(late) && Near(Side(late), 607), "together.sent: the fight at the camp ends while the friend is still riding to it: his own order is to hold, so in that hour he doesn't count any more, and 607 wait (" + who + "; "
+                                                                                           + (meant && waited && free ? "" : "the two aren't as this check means them to be; ") + Did(late, let) + "; " + Numbers(late) + ")");
+                    // unless his own order sends him there
+                    (late, let, meant) = Helped(8.5, p => Order(p, "camp_breaker", Castle, null, AtEqualOdds(), ("caution", 0)));
+                    waited = !Goes(late);
+                    Ends();
+                    bool sameHour = Goes(late);
+                    Hours(2);
+                    Check(meant && waited && sameHour && AtCamp(Run(let).Current) && Near(Side(late), 1218), "together.sent: the same, but the friend's own order is to break the siege at equal odds: when the help is over he counts by that in the same hour, and both ride at the camp (" + who + "; "
+                                                                                            + (meant && waited ? "" : "the two aren't as this check means them to be; ") + (sameHour ? "" : "not in that hour; ") + Did(late, let) + "; " + Numbers(late) + ")");
+                }
             }
 
             private static bool Hungry(int id) => Run(id)?.SupplyAt != null;
@@ -608,6 +694,37 @@ namespace SmokeTest
             }
 
             /// <summary>
+            /// A guard rides at the camp when it begins to storm the place. He weighs the fight again when three hours have passed, in an hour that hasn't brought him nearer; he rides on all
+            /// the same, and a lord who counts on him isn't left alone.
+            /// </summary>
+            private void GuardInAStorm()
+            {
+                Siege();
+                PartyRow g = Away(Lord("fri", "Radbug", "orcs", 1500), 16, 50), r = Away(Lord("rel", "Grishnakh", "orcs", 307), 9, 0);
+                int guard = Guard(g, 0.75), stops = 0, hour = 0, weighed = 0;
+                Hours(3);
+                bool rode = Goes(guard);
+                object At() => Run(guard).Memory.TryGetValue("weigh_at", out object w) ? w : null;
+                void Rides(int hours)
+                {
+                    for (; hours > 0; hours--)
+                    {
+                        object before = At();
+                        if (++hour % 4 == 0) Away(g, 16 - hour, 50);   // nearer now and then, or he would give up the chase
+                        Hours(1);
+                        if (!Equals(At(), before)) weighed++;
+                        if (!AtCamp(Run(guard).Current)) stops++;
+                    }
+                }
+                _storm = true;
+                Rides(9);
+                Check(rode && stops == 0, "contract, while a storm is being fought: a guard already on his way when it begins rides on past his next weighings (" + (rode ? "" : "he never set out; ") + "weighed again " + weighed + " times; " + (stops == 0 ? "nine hours" : "held in " + stops + " of nine hours") + "; " + Did(guard) + ")");
+                int id = Relieve(r, 1.5);
+                Rides(4);
+                Check(rode && Goes(id) && AtCamp(Run(guard).Current) && Near(Side(id), 1807), "contract, while a storm is being fought: so 307 who want 1.5 times 1,013 set out counting his 1,500, and four hours later he is still coming (" + Did(id, guard) + "; " + Numbers(id) + ")");
+            }
+
+            /// <summary>
             /// Whoever fights in the storm on our side is in the battle already, the garrison and the militia too, so they count beside a relief whatever the game's bar for the defenders
             /// to come out. Before the storm the same lord is too weak: the garrison stays in, and the militia never comes out.
             /// </summary>
@@ -643,9 +760,10 @@ namespace SmokeTest
                     _battles.Add(storm);
                     _storm = true;
                     Hours(1);
+                    waited &= Lasts() > 3;   // and it should last until they are there
                     Check(waited && ids.All(i => Goes(i) == strikes) && ids.All(i => Near(Side(i), side, 2) && Near(Relief(i), side, 2) && Near(Odds(i), 1013 / side, 0.01)),
                           "game.relief-joins-storm: " + relief + (second > 0 ? " and " + second : "") + " wait while 1,013 besiege a garrison of " + garrison + ", a militia of " + militia + (inside > 0 ? " and a lord of " + inside : "") + "; in the storm all of them fight already, so our side is "
-                          + side + (strikes ? ": they ride in" : ", too weak still: he waits") + " (" + (waited ? "" : "he didn't wait before the storm, or counted others; ") + Did(ids.ToArray()) + "; " + Numbers(ids.ToArray()) + "; relief_strength " + N(Relief(ids[0])) + ")");
+                          + side + (strikes ? ": they ride in" : ", too weak still: he waits") + " (" + (waited ? "" : "he didn't wait before the storm, or counted others, or the storm is too short; ") + Did(ids.ToArray()) + "; " + Numbers(ids.ToArray()) + "; relief_strength " + N(Relief(ids[0])) + ")");
                 }
             }
 
