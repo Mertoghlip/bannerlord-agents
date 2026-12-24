@@ -2,7 +2,7 @@
   "tool": "goto",
   "kind": "move",
   "about": "Goes to a holding: inside if it is yours or an ally's, otherwise it stops close to it (within 6 map units). If it becomes yours or an ally's while he rides to it, he goes inside. There he stands until you give another order; a next order (then) starts instead. When shelter from danger or a ride for food has taken him away from there, he goes back; the same order given again sends back a lord who is no longer there.",
-  "calls_back": "he has reached the holding (a village lets a lord in and straight out again: it counts as reached once he has been in it, or stands at its edge when it cannot be entered); or a holding of yours or an ally's stops being friendly before he gets there, also when he was going back there, which ends the order: he goes back to the game's own AI, or his next order starts",
+  "calls_back": "he has reached the holding (a village lets a lord in and straight out again: it counts as reached once he has been in it, or stands at its edge when it cannot be entered); or a holding of yours or an ally's stops being friendly before he gets there, also when he was going back there, which ends the order; his next order does not start then",
   "at": "any_holding",
   "init": { "edge": "none" },
   "start": "pick",

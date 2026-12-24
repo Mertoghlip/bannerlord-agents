@@ -4,9 +4,9 @@
   "sorts": [
     ["stuck", "has not moved for"],
     ["starving", "has food for 0 days and lost"],
-    ["shelter", "is sheltering"],
+    ["shelter", "is sheltering|changes his shelter from|comes out of .* at the camp of"],
     ["fallback", "is falling back|falling back\\.$|pulling back"],
-    ["relief_ride", "rides with all haste to relieve"],
+    ["relief_ride", "rides with all haste to relieve|turns back from the fight against"],
     ["watch_sees_army", "sees an enemy army"],
     ["watch_sees_lord", "keeping watch.*sees an enemy lord"],
     ["watch", "shadowing|keeping watch|taken up the watch|lost sight|lost track|in sight again|screen near"],
@@ -22,7 +22,9 @@
     ["storm_decision", "Decide on the storm of"],
     ["army_form", "army has formed|waited \\d+ hours|army marches now|broke up before|The army is at"],
     ["siege_note", "is besieged by|is taken"],
-    ["strike_note", "too weak to strike|too strong for|has lost strength|raids .*; striking"]
+    ["strike_note", "too weak to strike|too strong for|has lost strength|raids .*; striking"],
+    ["food_low", "food runs low in"],
+    ["on_guard", "goes on guard at|is fit for him to guard now"]
   ],
   "rules": [
     { "name": "first_look", "kinds": ["first_look"], "lane": "now", "locked": true },
@@ -35,7 +37,7 @@
     { "name": "strong_lords_in_heartland", "kinds": ["heartland_strong"], "lane": "now" },
 
     { "name": "letter", "kinds": ["letter"], "lane": "wait" },
-    { "name": "order_over", "kinds": ["ended_captured", "ended_supply", "ended_recruit_stop", "ended_recruit", "ended_other", "gave_up", "target_gone"], "lane": "wait" },
+    { "name": "order_over", "kinds": ["ended_captured", "ended_supply", "ended_recruit_stop", "ended_recruit", "ended_other", "gave_up", "target_gone", "on_guard", "food_low"], "lane": "wait" },
 
     { "name": "enemy_lord_at_work", "kinds": ["enemy_lord"], "if": "chasing or inside or besieging or raiding", "lane": "now" },
     { "name": "enemy_lord_strong", "kinds": ["enemy_lord"], "if": "strength >= line", "settings": { "line": 700 }, "lane": "now" },

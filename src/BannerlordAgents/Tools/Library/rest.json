@@ -1,7 +1,7 @@
 {
   "tool": "rest",
   "kind": "tool",
-  "about": "Goes to a holding of yours or an ally's to heal and fill the ranks, and stays until it has: inside a castle or town, at a village (which lets a lord in and straight out again). It takes recruits only at that holding, shared with every lord there. Then he goes back to the game's own AI, or his next order starts.",
+  "about": "Goes to a holding of yours or an ally's to heal and fill the ranks, and stays until it has: inside a castle or town, at a village (which lets a lord in and straight out again). It takes recruits only at that holding, shared with every lord there. Then his next order (then) starts.",
   "calls_back": "the ranks are full and the wounded have healed (at most a tenth of his men), or it has rested max_days; the holding is no longer friendly, which ends the rest; and once, without ending, when a lord who was slowed since the order was given can march at full pace again (his wounded no longer slow him and any slowdown after a battle is over)",
   "at": "friendly_holding",
   "settings": {

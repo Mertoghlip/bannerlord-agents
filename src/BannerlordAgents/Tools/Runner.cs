@@ -167,16 +167,12 @@ namespace BannerlordAgents.Tools
     /// Runs every tool and move the agent (or the console) has given the watched realm's lords: once an in-game hour,
     /// after the hourly copy, each lord's rules are checked against the realm's own view (World) and its move changed
     /// when a rule fires. The moves are made on the game's thread (Orders.ToolMove); the call-backs become notices,
-    /// so they reach the agent with the next poke. Two rules hold for every order:
-    /// - safety: a held lord does not flee by itself (the game switches its quick reactions off), so when the enemies
-    ///   within danger_radius, with the hosts they march with (counted together since 0.12.2), are caution times
-    ///   stronger, it shelters in the nearest friendly castle or town and resumes when the danger has passed;
-    /// - food: once his food would last less than the trip to the nearest friendly town or village and a day and a half (0.16; 2 days before), it goes there to buy more, then resumes.
-    /// - relief (0.13.15, before both): it rides to relieve a lord of the realm's or an ally's fighting in the field, when it can get
-    ///   there before the fight ends (the battle clock) and the side there, with every held lord who can get there in time, outweighs
-    ///   the enemies in the fight and every enemy lord and army in view who could join it by then; it resumes once the fight is over.
-    ///   Since 0.13.16 the clock runs with those enemies coming in (and bands of the enemy's own kind when it is bandits fighting), and a
-    ///   rider must get there with time to spare (Library.ReliefSpare).
+    /// so they reach the agent with the next poke. Three rules hold for every order, looked at each hour before its own, in this order (since Dec 25 by the ontology, unit order-any):
+    /// - help (0.13.15): he rides to a fight of a lord of the realm's or an ally's that our side wins with those who can be there in time (ReliefPlans, Relief);
+    /// - shelter: a held lord does not flee by himself (the game switches his quick reactions off), so when the danger to him is caution times our side by him, he goes into the
+    ///   nearest castle or town and comes out when it has passed (Safety);
+    /// - food: once his food would last less than the trip to the nearest market and a day and a half, he goes there to buy more (Supply).
+    /// An order that is over starts the lord's next one or sends him on guard; he is never handed back to the game (Finish, GoOnGuard).
     /// Worker thread only (docs/TOOLS.md).
     /// </summary>
     internal static class Runner
@@ -323,8 +319,6 @@ namespace BannerlordAgents.Tools
                 World w = WorldFor(s0, t);
                 w.FirstLook = true;
                 Step(t, w);
-                // 0.25.0 (item 8): caution on with its target already within his danger range is said once, with what the safety rule spares
-                if (!cautionOff && def.Safety && t.Settings.TryGetValue("caution", out double cOn) && cOn > 0) TargetInDanger(t, w);
             }
         }
 
@@ -348,24 +342,6 @@ namespace BannerlordAgents.Tools
             if (toolRun <= 0 || !ReceiptNotes.TryGetValue(toolRun, out string text)) return null;
             ReceiptNotes.Remove(toolRun);
             return text;
-        }
-
-        /// <summary>
-        /// An order with caution on whose target is already within the lord's danger range (0.25.0, item 8): said once at its start. The safety rule spares the target
-        /// and the lords marching with it (and any enemy the order's step is waiting for), but falls back from any other force near it that is caution times his side.
-        /// </summary>
-        private static void TargetInDanger(ToolInstance t, World w)
-        {
-            PartyRow me = w.Party(t.Order.Party);
-            string target = t.Order.Target ?? (t.Memory.TryGetValue("target", out object mt) ? mt as string : null);
-            if (me == null || target == null || w.Holding(target) != null || !w.InView(target)) return;
-            double hours = w.HoursFor(me, target), reach = DangerHours(t, me, w, out double floor);
-            double d = w.Distance(me.Id, target);
-            if (!((!double.IsNaN(hours) && hours <= reach) || (!double.IsNaN(d) && d <= floor))) return;
-            double caution = t.Settings.TryGetValue("caution", out double c) ? c : 0;
-            Tell(t, "Note: " + t.Order.LordName + "'s " + t.Def.Name + " order has caution " + ToolDef.Num(caution) + ", and its target " + Show(target, w) + " is already within his danger range ("
-                    + (double.IsNaN(hours) ? Text.D((float)d) + " away" : "about " + Forecast.HoursText(hours) + " away") + "). He does not fall back from " + Show(target, w)
-                    + " or the lords marching with it, but does from any other force near it that is " + ToolDef.Num(caution) + " times his side.", w);
         }
 
         // ---------- carried across a reload of the same save (0.13.5, CarryOn) ----------
