@@ -3307,8 +3307,8 @@ namespace BannerlordAgents.Tools
                 var parties = new HashSet<string>(pool.Select(g => g.Party), StringComparer.Ordinal);
                 List<Goer> could = ById.Values.Select(o => Comes(o, s)).Where(g => g != null && parties.Add(g.Party)).ToList();
                 s.Riders = could.Where(g => g.With != null).ToList();
-                // an order's first look, in the hour it is given: the others look again only at the next hour, so only those already on their way count
-                if (_w.FirstLook) could.RemoveAll(g => g.With == null && !OnHisWay(g.Order, s));
+                // an order's first look, in the hour it is given: the others look again only at the next hour, so only those already on their way count beside him
+                if (_w.FirstLook) could.RemoveAll(g => g.With == null && g.Order.Id != _t.Id && !OnHisWay(g.Order, s));
                 // one of our orders that would not send him now at any odds (a guard who looks again only later) is left out before his way is looked up, and so is who only rides with such
                 could.RemoveAll(g => g.With == null && g.Order.Def.Author == "ours" && !WouldGo(g.Order, new Fight { Hours = 1, Ours = 1e9 }, s));
                 pool.AddRange(could);
