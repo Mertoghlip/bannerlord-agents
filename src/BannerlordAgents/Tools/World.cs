@@ -485,6 +485,9 @@ namespace BannerlordAgents.Tools
             return sp;
         }
 
+        /// <summary>An enemy out of sight as the clock knows it from where it was last seen, for every order alike (whatever its unseen_floor); null when it never was.</summary>
+        internal Common.ClockParty SeenEarlier(string id) => id != null && _lastSeen.TryGetValue(id, out ViewParty v) ? SeenOf(v) : null;
+
         private readonly Dictionary<string, Common.MarchTime> _marches = new Dictionary<string, Common.MarchTime>(StringComparer.Ordinal);
 
         /// <summary>
@@ -534,6 +537,12 @@ namespace BannerlordAgents.Tools
             if (h == null) return new Common.MarchTime();
             bool gate = h.Gx != 0 || h.Gy != 0;
             float x = gate ? h.Gx : h.X, y = gate ? h.Gy : h.Y;
+            return MarchTo(sp, h, x, y);
+        }
+
+        /// <summary>The same to a point beside the holding: where the leader of a siege camp stands (a lord going there and an enemy joining its battle, by one clock).</summary>
+        internal Common.MarchTime MarchTo(Common.ClockParty sp, SettlementRow h, float x, float y)
+        {
             Common.MarchTime m = MarchTo(sp, x, y);
             if (sp.InView && sp.Id != null && Party(sp.Id) is PartyRow e && Lead(e) is PartyRow lead && Forecast.Marching(lead) && (lead.Tx - x) * (lead.Tx - x) + (lead.Ty - y) * (lead.Ty - y) <= 25f)
                 return m;
@@ -1226,7 +1235,7 @@ namespace BannerlordAgents.Tools
         /// <summary>
         /// What a relief force of this strength would fight the besiegers of one of the realm's holdings with. The game's
         /// rule (SallyOutsCampaignBehavior, 1.4.8): once a relief force attacks the besiegers, the garrison and the lords
-        /// inside join the battle when they and the friendly forces there are more than 1.5 times the enemy's strength
+        /// inside join the battle when they and their own realm's forces there are more than 1.5 times the enemy's strength
         /// there; it checks again every hour of the battle. So: the relief's strength plus theirs when that holds, else the
         /// relief's alone.
         /// </summary>
