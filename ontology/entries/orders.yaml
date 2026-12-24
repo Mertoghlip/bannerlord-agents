@@ -8,7 +8,7 @@
   says: An order that leaves its lord standing keeps him where he is until he gets another order. If he carries a next order, it starts instead.
 - id: orders.goes-on-guard
   kind: term
-  says: A lord who goes on guard starts a guard order at our nearest holding that isn't besieged and isn't the one he has just given up. If an enemy marches on it, it must be able to hold. The agent is told, and any order of its replaces this one at once.
+  says: A lord who goes on guard starts a guard order at our nearest holding that isn't besieged or just given up by him, and would hold if an enemy marches on it. If there is none, he stays where he is. The agent is told, and any order of its replaces it.
   note: From your remarks of Dec 24, 2026. It says "ours" because the guard order works only at places of our own realm.
 - id: orders.fails
   kind: term
@@ -69,7 +69,7 @@
   uses: [orders.sight]
 - id: orders.place-lost
   kind: rule
-  says: An order to be at a friendly place ends when that place is no longer friendly, and the agent is told.
+  says: An order to be at a friendly place ends when that place is no longer friendly, or is besieged while he is outside it. The agent is told.
   uses: [orders.friendly]
 - id: orders.idle-days
   kind: setting
@@ -103,7 +103,7 @@
   says: When a lord's food won't last the ride to a market and a little longer, he rides to the market he reaches soonest, buys food with at most half his gold, and goes on with his order. A battle, a raid or a siege around him holds him back.
 - id: orders.target-danger
   kind: rule
-  says: The enemy a lord goes at counts as danger through his order's own bar for turning back, not through the rule for shelter. Where an order has no such bar, as when he relieves a siege, rides to help or rides in from reserve, he goes on.
+  says: The enemy a lord goes at counts as danger through his order's own bar for turning back, not through the rule for shelter. Without such a bar, as when he relieves a siege, he goes on. One who rides to help turns back when our side would no longer win.
   uses: [orders.our-side]
 - id: orders.help-busy
   kind: setting
@@ -129,6 +129,10 @@
   kind: rule
   says: When our combined forces would win a fight even at its worst, any lord may be sent to help, also one who shelters or whose place an enemy marches on. Only a battle, a raid or a siege that holds him, or an order to stay no matter what, keeps him back.
   uses: [orders.helps, orders.at-worst]
+- id: orders.attack-together
+  kind: rule
+  says: "One exception to who may be sent to help: a lord who has set out to attack together with others isn't called away to another fight, so that they don't strike alone."
+  uses: [orders.all-help, together.only-who-goes]
 - id: orders.shelter-where
   kind: rule
   says: A lord on any order shelters in the nearest friendly castle or town that isn't besieged and would hold with him inside. If none would hold, he goes into the nearest that isn't besieged. Guards and harassers go by their own rules for shelter.
@@ -143,7 +147,7 @@
   uses: [orders.food]
 - id: orders.help-from-camp
   kind: rule
-  says: Lords in a siege camp of ours ride to help and then come back to it. Its leader stays, unless half of the camp or more has to go. Then he goes too, the siege is given up, and after the fight they go on guard.
+  says: Lords in a siege camp of ours ride to help and then come back. Its leader and his army stay, unless half of the camp or more is needed. Then they go too, the siege is given up, and after the fight they go on guard.
   uses: [orders.helps]
 - id: orders.army-helps
   kind: rule
@@ -155,7 +159,7 @@
   uses: [orders.helps, game.relief-battle]
 - id: orders.one-fight
   kind: rule
-  says: A lord who would ride to help counts on our side in only one place at a time, the fight or the lord in danger he would reach first.
+  says: A lord who would ride to help counts on our side in only one place at a time, the fight he would reach first, or, if there is none for him, the lord in danger he would reach first.
   uses: [orders.helps, orders.our-side]
 - id: orders.next-order
   kind: rule
@@ -168,5 +172,5 @@
   uses: [orders.goes-on-guard]
 - id: orders.leaves-weak-place
   kind: rule
-  says: A lord inside a castle or town that wouldn't hold against an enemy marching on it leaves before the siege begins and goes on guard elsewhere, unless his order says that he stays.
+  says: A lord in a castle or town that wouldn't hold against an enemy marching on it leaves in time and goes on guard elsewhere, unless his order says he stays. One who only shelters there keeps his order and seeks a better shelter, or stays if none holds.
   uses: [orders.goes-on-guard]

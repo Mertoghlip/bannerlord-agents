@@ -349,6 +349,11 @@
   "on": "2026-12-24",
   "text": "d7aedb1f3f297fe4"
  },
+ "garrison.no-matter-what": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "ae793750f8916a8e"
+ },
  "garrison.stay-inside": {
   "by": "command-center",
   "on": "2026-12-24",
@@ -357,7 +362,7 @@
  "garrison.stays": {
   "by": "owner",
   "on": "2026-12-24",
-  "text": "d4a9ccd2f7c4f6ac"
+  "text": "0932a162f7913e60"
  },
  "garrison.tells-siege": {
   "by": "owner",
@@ -819,6 +824,11 @@
   "on": "2026-12-24",
   "text": "4258612c24130157"
  },
+ "harass.ranks-low": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "315e3671da04855d"
+ },
  "harass.reach": {
   "by": "command-center",
   "on": "2026-12-24",
@@ -892,7 +902,7 @@
  "harass.tells": {
   "by": "owner",
   "on": "2026-12-24",
-  "text": "836eee10ac60e81b"
+  "text": "df92942fc5edfc7e"
  },
  "harass.withdraw-at": {
   "by": "command-center",
@@ -947,7 +957,7 @@
  "orders.all-help": {
   "by": "owner",
   "on": "2026-12-24",
-  "text": "5ee4a4af33bfd70a"
+  "text": "43411b1c774e8576"
  },
  "orders.army-helps": {
   "by": "owner",
@@ -1002,7 +1012,7 @@
  "orders.goes-on-guard": {
   "by": "command-center",
   "on": "2026-12-24",
-  "text": "2c2c19336f3521d9"
+  "text": "79f1410de036b9a5"
  },
  "orders.gone": {
   "by": "command-center",
@@ -1147,7 +1157,7 @@
  "orders.which-first": {
   "by": "owner",
   "on": "2026-12-24",
-  "text": "e1349105d7adf96b"
+  "text": "a2bb8c6c719f199c"
  },
  "patrol.radius": {
   "by": "command-center",
@@ -1301,8 +1311,8 @@
  },
  "relieve.afterwards": {
   "by": "owner",
-  "on": "2026-12-23",
-  "text": "4af72fe51d505859"
+  "on": "2026-12-24",
+  "text": "1d1841c4e3913581"
  },
  "relieve.close-by": {
   "by": "command-center",
@@ -1412,7 +1422,7 @@
  "reserve.cant": {
   "by": "owner",
   "on": "2026-12-24",
-  "text": "c51c6b89e27b3aff"
+  "text": "47febe6bfac1136b"
  },
  "reserve.goes-back": {
   "by": "owner",
@@ -1423,6 +1433,11 @@
   "by": "command-center",
   "on": "2026-12-24",
   "text": "9993e44dae332edd"
+ },
+ "reserve.station": {
+  "by": "owner",
+  "on": "2026-12-24",
+  "text": "399d5813f25395a4"
  },
  "rest.full": {
   "by": "command-center",

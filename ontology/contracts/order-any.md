@@ -17,6 +17,7 @@ The endings an order's file can name stay as they are, since agents write them t
 | `fail`, `stop` | failed, or broken off | he goes on guard, and a next order doesn't start |
 | `hold` | leaves its lord standing | his next order starts; without one he stands |
 
+- **A place that is lost** (orders.place-lost) ends the order as `fail`, also in goto, rest and sell, which say `free` today. supply has its own rules for that.
 - **An order aimed at one lord:** an enemy who is gone ends it as `free`, a lord of ours who is gone as `fail`.
 - **He goes on guard** is `Runner.ThenSink(id, {"do": "defend", "at": <the holding's id>})` with nothing else set. From then on he is under that guard order like any other. If none of our holdings will do, he holds where he is and the agent is told that.
 - **An end can name the holding:** `"guard_at"`, an expression, beside `"end"`. It is taken when it is a holding of ours that orders.goes-on-guard allows; otherwise the nearest is. `ToolDef` checks it like any other expression.
@@ -27,7 +28,8 @@ The endings an order's file can name stay as they are, since agents write them t
 
 ## Each hour
 
-- Looked at in the order of orders.which-first. A test sees what a lord does by the move he is given: `engage` a party on the enemy's side of a fight (he helps), `enter` a place or `toward` a spot (he shelters or keeps away), `buy` (food); and by the messages.
+- What holds under any order is looked at before the order's own rules, a guard's too, and in the order of orders.which-first. A test sees what a lord does by the move he is given: `engage` a party on the enemy's side of a fight (he helps), `enter` a place or `toward` a spot (he shelters or keeps away), `buy` (food); and by the messages.
+- **"Set out together with others"** (orders.attack-together): his present move goes at that enemy, and at least one other lord of ours who isn't riding with him counts him there.
 - **"Half of the camp or more"** (orders.help-from-camp) goes by strength.
 - **Inside a place where he took shelter, and it is besieged:** "his bar" for going at the camp (guard.comes-out) is guard.strike-below for a lord whose order has none.
 - **An enemy marches on a place** (guard.marched-on) for a lord whose order has no reach of its own: with guard.reach as it stands in the settings.
@@ -45,10 +47,14 @@ The options every order takes stay too: `caution` (orders.caution), `join_hours`
 ## What comes with it
 
 - The relieve order is built again for relieve.afterwards. Its file changes only where the order ends.
-- The nine simple orders keep their files. A lord whom goto or leave left standing rides to help like any other and goes back afterwards.
+- The nine simple orders keep their files but for that ending. A lord whom goto or leave left standing rides to help like any other and goes back afterwards.
 - Every text that tells an agent what a lord does when his order ends, who rides to help, who is left out and what comes first: `Library.Text`, the instructions in `agent/` and `agent/facts-only/`, the messages, and docs/TOOLS.md. Facts only, no advice.
 - Checks that hold the older rules are listed in the report, each with the entry that changed it, and not touched.
 
 ## Outputs
 
 Stretches of `src/BannerlordAgents/Tools/Runner.cs` between `// ontology:begin any-order` and `// ontology:end any-order`. What must change outside them is part of the build and is listed in the report.
+
+## Rules that still wait
+
+Some entries of this unit are marked as not approved. Build the rest first and these last, each so that it can be taken out alone, and say in the report which they are.
