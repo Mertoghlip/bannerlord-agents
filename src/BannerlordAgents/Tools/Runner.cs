@@ -3406,7 +3406,7 @@ namespace BannerlordAgents.Tools
 
             /// <summary>
             /// Who goes to the camp, the same answer for everyone who asks in this hour: all who could, less those whom the rules every order carries take elsewhere in this hour, and less, one
-            /// after another, each whom his own order would not send with those left, the last to arrive first (the battle waits for him, and more enemies come meanwhile). So nobody is counted who
+            /// after another, each whom his own order would not send with those left (Settle), and less the late, whom the others would wait for at home (InGoodTime). So nobody is counted who
             /// stays, and nobody sets out on the strength of one who does. One who sets out later in the hour, though the others did not count on him, changes nothing for those who were
             /// counted; only one of them who is held after all has it worked out anew.
             /// </summary>
@@ -3438,25 +3438,15 @@ namespace BannerlordAgents.Tools
                 List<Goer> going;
                 while (true)
                 {
-                    going = pool.ToList();
                     // who rides with one who counts only until a fight should be over counts no longer than he
-                    foreach (Goer g in going)
+                    foreach (Goer g in pool)
                         for (Goer lead = g; lead?.With != null;)
                         {
-                            lead = going.FirstOrDefault(x => x.Party == lead.With);
+                            lead = pool.FirstOrDefault(x => x.Party == lead.With);
                             if (lead == null || lead == g || lead.Until >= g.Until) break;
                             g.Until = lead.Until;
                         }
-                    while (true)
-                    {
-                        Goer stays = null;
-                        foreach (List<Goer> battle in Battles(going))
-                            foreach (Goer g in battle)
-                                if (!g.There && (stays == null || g.At > stays.At || (g.At == stays.At && string.CompareOrdinal(g.Party, stays.Party) < 0))
-                                    && !(g.With != null ? LedBy(g, going) : WouldGo(g.As, FightAt(s, g, battle), s))) stays = g;
-                        if (stays == null) break;
-                        going.Remove(stays);
-                    }
+                    going = InGoodTime(s, pool);
                     // what this hour's help, shelter and food do with each of them: one taken elsewhere, or found to count only until a fight should be over, changes who goes
                     bool again = false;
                     foreach (Goer g in going.Where(g => !g.There && !g.Asked).ToList())
@@ -3468,6 +3458,82 @@ namespace BannerlordAgents.Tools
                 }
                 return s.Goers = going;
             }
+
+            /// <summary>Of these lords, those who go: less, one after another, each whom his own order would not send with those left, the last to arrive first (the battle waits for him, and more
+            /// enemies come meanwhile). A battle lasts longer the more there are on both sides, so one may have been taken off for enemies who come only while lords who then stay would have fought:
+            /// at the end each is asked again, the first to arrive first, with those who ride with him, and comes back when they and all who go would go together.</summary>
+            private List<Goer> Settle(Siege s, List<Goer> lords)
+            {
+                List<Goer> going = lords.ToList();
+                while (true)
+                {
+                    Goer stays = null;
+                    foreach (List<Goer> battle in Battles(going))
+                        foreach (Goer g in battle)
+                            if ((stays == null || g.At > stays.At || (g.At == stays.At && string.CompareOrdinal(g.Party, stays.Party) < 0)) && !Goes(s, g, going, battle)) stays = g;
+                    if (stays == null) break;
+                    going.Remove(stays);
+                }
+                for (bool more = going.Count < lords.Count; more;)
+                {
+                    more = false;
+                    foreach (Goer g in lords.Where(g => g.With == null && !going.Contains(g)).OrderBy(g => g.At).ThenBy(g => g.Party, StringComparer.Ordinal).ToList())
+                    {
+                        var with = new List<Goer>(going) { g };
+                        with.AddRange(lords.Where(r => !going.Contains(r) && Rides(r, g, lords)));
+                        List<List<Goer>> battles = Battles(with);
+                        if (!Goes(s, g, with, battles.First(b => b.Contains(g))) || !battles.All(b => b.All(x => x == g || Goes(s, x, with, b)))) continue;
+                        going = with;
+                        more = true;
+                    }
+                }
+                return going;
+            }
+
+            /// <summary>Does he go, with these who go and this battle of theirs? One who fights there now does, one who rides with another goes when that one does, and any other by his own order.</summary>
+            private bool Goes(Siege s, Goer g, List<Goer> going, List<Goer> battle) => g.There || (g.With != null ? LedBy(g, going) : WouldGo(g.As, FightAt(s, g, battle), s));
+
+            /// <summary>
+            /// Those who go, without the late (together.without-the-late): when all who can be there by some hour would go by themselves, and one of them would not together with those who come
+            /// after it, because more enemies are at the battle by then, they don't wait. Whoever comes after that hour and in time to be counted is left out, all of them together, and so are those
+            /// who ride with them; but not when one who would have gone with them would then stay. The latest such hour is tried first, so that no more are left out than must be. A lord left out
+            /// still goes by his own order when it sends him with those who go and those who ride with him (WeighAtSiege).
+            /// </summary>
+            private List<Goer> InGoodTime(Siege s, List<Goer> lords)
+            {
+                var hours = new List<double>();   // they wait for nobody who comes after these
+                List<Goer> left = lords, going = Settle(s, lords);
+                for (bool again = true; again;)
+                {
+                    again = false;
+                    foreach (double by in left.Select(g => g.At).Distinct().OrderByDescending(t => t).ToList())
+                    {
+                        if (!s.Comers.Any(c => c.At > by && !double.IsInfinity(c.At)) || !left.Any(g => After(g.At, by)) || !left.Any(g => g.At <= by && !going.Contains(g))) continue;
+                        // an hour whose own lords are left out now holds nobody up any more
+                        List<double> then = hours.Where(t => !After(t, by)).Concat(new[] { by }).ToList();
+                        List<Goer> without = lords.Where(g => !then.Any(t => After(g.At, t))).ToList();
+                        without = without.Where(g => LedBy(g, without)).ToList();
+                        // at the best, with all of them: does one who comes at that hour go, and one who would have stayed?
+                        List<Goer> battle = Battles(without).FirstOrDefault(b => b.Any(g => g.At == by));
+                        if (battle == null || !battle.Any(g => g.At == by && Goes(s, g, without, battle)) || !battle.Any(g => !going.Contains(g) && Goes(s, g, without, battle))) continue;
+                        List<Goer> go = Settle(s, without);
+                        battle = Battles(go).FirstOrDefault(b => b.Any(g => g.At == by));
+                        if (battle == null || battle.All(going.Contains) || going.Any(g => without.Contains(g) && !go.Contains(g))) continue;
+                        // the same battle, begun when the last of the late is there: are there more enemies?
+                        double last = Battles(left).First(b => b.Any(g => g.At == by)).Max(g => g.At), lasts = FightAt(s, battle[0], battle).Hours;
+                        if (!(s.There(last) > s.There(by) || s.By(last + lasts) > s.By(by + lasts))) continue;
+                        hours = then;
+                        left = without;
+                        going = go;
+                        again = true;
+                        break;
+                    }
+                }
+                return going;
+            }
+
+            /// <summary>Is this hour after the other, and near enough that a lord who is there then would be counted by one who is there at the other?</summary>
+            private static bool After(double t, double by) => t > by && t - by <= Library.HoursBehind.Default + 1e-6;
 
             /// <summary>The hours until each of them is at the camp, their ways found side by side.</summary>
             private void Time(Siege s, List<Goer> lords)
@@ -3486,6 +3552,19 @@ namespace BannerlordAgents.Tools
                     if (g.With == null) return true;
                     string with = g.With;
                     g = going.FirstOrDefault(x => x.Party == with);
+                }
+                return false;
+            }
+
+            /// <summary>Does he ride with that lord, or with one who does?</summary>
+            private static bool Rides(Goer rider, Goer lead, List<Goer> lords)
+            {
+                Goer g = rider;
+                for (int i = 0; i <= lords.Count && g?.With != null; i++)
+                {
+                    if (g.With == lead.Party) return true;
+                    string with = g.With;
+                    g = lords.FirstOrDefault(x => x.Party == with);
                 }
                 return false;
             }
