@@ -57,6 +57,8 @@ namespace BannerlordAgents
             public string ToolText;
             /// <summary>The tool order's every part (ToolOrder.Signature), to keep it when the very same order comes again (0.12.0).</summary>
             public string Signature;
+            /// <summary>One of our own orders: the fingerprint of the definition its run works by (Dec 24; null for an agent's own, whose version its signature holds).</summary>
+            public string Definition;
             /// <summary>The tool order has a next order (then), so that the news of its end can say what became of it (0.14.2).</summary>
             public bool HasNext;
             public double Since;
@@ -431,8 +433,18 @@ namespace BannerlordAgents
                 o.CampAsOf = CampaignTime.Now.ToHours;
             }
             HandOrder same = siege ? null : Active.FirstOrDefault(x => x.Party == party && x.ToolId > 0 && x.Signature == sig);
+            // Dec 24: a run carried on from a save keeps the definition it was given with; given again once ours has changed, the order starts anew by the present one
+            if (same != null && same.Definition != OrderRules.DefinitionOf(def))
+            {
+                Diag.Count("order:started anew by its newer definition");
+                Diag.Event("order", "older definition", new { id = same.Id, source, poke = a.Poke, lord = lord.StringId, tool = def.Name });
+                notes.Add("he held this very order by an older version of it, so it starts anew by the present one");
+                same = null;
+            }
             if (same != null)
             {
+                int run = same.ToolId;
+                Background.PostFirst("same order given again", () => Runner.SameAgain(run));   // sends him back to the place he stood at, if he isn't there; the receipt says so
                 status = "applied";
                 a.ToolRun = same.ToolId;
                 Diag.Count("order:kept as it was");
@@ -739,6 +751,7 @@ namespace BannerlordAgents
                 // out of his camp in between (OrderRules.StaysInCamp)
                 Verb = o.InCamp ? "besiege" : "hold", Place = o.InCamp ? party.BesiegedSettlement : null,
                 ToolId = id, Tool = def.Name, ToolText = DescribeTool(def, o), Since = CampaignTime.Now.ToHours, Signature = o.Signature(), HasNext = o.Then != null,
+                Definition = OrderRules.DefinitionOf(def),
                 Stops = StopsOf(o.At, o.Places)
             };
             // its settings as the runner keeps them (0.13.19): each given one within its range, the tool's default for the rest
@@ -786,9 +799,9 @@ namespace BannerlordAgents
         /// A tool order carried on from the save just loaded (CarryOn, 0.13.5): checked as at its start (the lord alive, free, leading his
         /// party in the realm, obeying its agent, on no Party AI Controls order unless the lieutenant's, holding no other order), then
         /// held again under its old tool run's id; the runner takes the tool up where it was. Null when carried on, else why not, in
-        /// the agent's words. at and target: the order's, for Party AI Controls' panel.
+        /// the agent's words. at and target: the order's, for Party AI Controls' panel. definition: the fingerprint of the definition its run was given with, for ours.
         /// </summary>
-        public static string Resume(JObject row, string lords, string at, string target, IEnumerable<string> places = null)
+        public static string Resume(JObject row, string lords, string at, string target, IEnumerable<string> places = null, string definition = null)
         {
             string id = (string)row["lord"];
             Hero lord = string.IsNullOrEmpty(id) ? null : Hero.Find(id);
@@ -817,7 +830,7 @@ namespace BannerlordAgents
                 Id = ++_nextId, Party = party, Lord = lord, Realm = realm, Source = source, Poke = (int?)row["poke"] ?? -1, Verb = "hold", ToolId = toolId,
                 Tool = (string)row["tool"], ToolText = (string)row["text"], Signature = (string)row["signature"], Since = (double?)row["since"] ?? now,
                 Arrived = (bool?)row["arrived"] ?? false, ArrivedAt = (double?)row["arrived_at"] ?? -1, HasNext = (bool?)row["has_next"] ?? false,
-                Stops = StopsOf(at, places)
+                Stops = StopsOf(at, places), Definition = definition
             };
             // its settings (0.13.19; a save of 0.13.18 or before has none: garrison_floor 0, the supply order's defaults)
             if (row["settings"] is JObject set)
@@ -1082,10 +1095,9 @@ namespace BannerlordAgents
                 case "buy":
                     return o.Place != null && (realm == null || o.Place.MapFaction == null || !FactionManager.IsAtWarAgainstFaction(o.Place.MapFaction, realm));
                 case "tour": return true;   // a stop that fell or emptied: the tour picks the next one itself
-                // the supply move (0.13.19): its holding must still be friendly; Supply.Step ends it when the holding is lost or besieged
-                case "supply":
-                    Settlement fed = o.SupplyFor ?? o.Place;
-                    return fed != null && (realm == null || fed.MapFaction == null || !FactionManager.IsAtWarAgainstFaction(fed.MapFaction, realm));
+                // the supply move (0.13.19): Supply.Step ends it, and says so, when its holding is lost or besieged. Dec 24: a holding lost while he sheltered or bought his own
+                // food made the move given again a hold, so Step never saw it: he stood there and nobody was told
+                case "supply": return (o.SupplyFor ?? o.Place) != null;
                 case "wait": return true;
                 case "besiege":
                 case "raid":
@@ -2155,9 +2167,13 @@ namespace BannerlordAgents
                     case "enter":
                     case "recruit":
                     case "sell":
-                    case "supply":
                     case "buy":
                     case "tour": SetPartyAiAction.GetActionForVisitingSettlement(p, o.Place, nav, false, false); break;
+                    case "supply":
+                        // a holding lost meanwhile: he rides no farther toward it, and Supply.Step ends the order at the hour's look (Dec 24)
+                        if (Supply.Lost(o.Realm, o.SupplyFor ?? o.Place)) p.SetMoveModeHold();
+                        else SetPartyAiAction.GetActionForVisitingSettlement(p, o.Place, nav, false, false);
+                        break;
                     // wait (0.13): he stands where he is, inside the holding when he is in one
                     case "wait": if (p.CurrentSettlement == null) p.SetMoveModeHold(); break;
                     case "near":

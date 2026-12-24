@@ -187,7 +187,9 @@ namespace BannerlordAgents.Tools
             ["marched_on"] = 2, ["feed_gain"] = 1, ["group_within"] = 2,
             // Dec 7 (docs/KNOWN-FAULTS.md 1, 2, 4, 10, 47): the threat by the march clock, a chase's own danger, reach and catch, coming out of shelter together, a food trip's hours
             ["threat_within"] = 2, ["threat_besides"] = 2, ["would_hold_within"] = 2, ["fight_side"] = 1, ["catch_hours"] = 1,
-            ["easiest_enemy_within"] = 1, ["weakest_bandit_within"] = 1, ["weakest_hideout_within"] = 1, ["strength_out"] = 0, ["came_out_of"] = 1, ["feed_hours"] = 1
+            ["easiest_enemy_within"] = 1, ["weakest_bandit_within"] = 1, ["weakest_hideout_within"] = 1, ["strength_out"] = 0, ["came_out_of"] = 1, ["feed_hours"] = 1,
+            // Dec 24 (the simple orders of the ontology): every enemy near a place and not only the strongest, which of them are to be told of, and a list of them in words
+            ["enemy_armies"] = 2, ["enemy_lords"] = 2, ["all_due"] = 3, ["out_of_sight"] = 2, ["sight_text"] = 2
         };
 
         /// <summary>The functions in words, with what they take, for the instructions' and the library's account of the language (0.13).</summary>
@@ -197,6 +199,11 @@ namespace BannerlordAgents.Tools
             ["item"] = "item(list, n): the item at position n, counting from 0 (list[n] is the same)", ["contains"] = "contains(list, x): whether x is in it",
             ["next"] = "next(list, x): the item after x, going round to the first after the last (the first when x is none or not in it)",
             ["nearest_of"] = "nearest_of(list): the item nearest the lord", ["next_due"] = "next_due(places, table, hours): the place of the list nearest the lord whose entry in the table is none or at least that many hours old (none when every one is done)",
+            ["enemy_armies"] = "enemy_armies(x, r): a list of every enemy army in view within r of x (a holding at its gate), nearest first, each by its leader's party; empty when there is none, none when x is not known",
+            ["enemy_lords"] = "enemy_lords(x, r): the same for the enemy lords who march in no army (one still riding to join an army counts)",
+            ["all_due"] = "all_due(list, table, hours): every item of the list whose entry in the table is none or at least that many hours old; with none for the hours, only those whose entry is none. A rule's set can mark them all at once: \"told[list]\": \"now\" sets an entry for each item of a list",
+            ["out_of_sight"] = "out_of_sight(x, hours): of a list, or of a table's keys that have an entry, those nobody of your realm has seen for at least that many hours, and those whose party is no longer on the map (beaten or taken)",
+            ["sight_text"] = "sight_text(x, place): the parties of a list, or of a table's keys that have an entry, in words: each one in view as what it is to you (an enemy army, an enemy lord, a band of bandits), with its men, strength, distance from the place, what it is doing and where it is; each one out of view with what it was doing and where when last seen; each one no longer on the map as beaten or taken; none when it names no party",
             ["hours_since"] = "hours_since(x): hours from the hour x (a remembered now) to now, none when x is none",
             ["weakest_bandit_near"] = "weakest_bandit_near(place, r): the weakest band of bandits in view within r of a place", ["bandits_near"] = "bandits_near(place, r): how many bands of bandits are in view within r",
             ["nearest_town"] = "nearest_town(): the nearest town of yours or an ally's not under siege", ["nearest_town_of_realm"] = "nearest_town_of_realm(): the nearest town of your own, not under siege",

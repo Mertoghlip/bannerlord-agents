@@ -1,7 +1,7 @@
 {
   "tool": "hold",
   "kind": "move",
-  "about": "Stops where the lord is, until you give another order.",
+  "about": "Stops where the lord is, until you give another order. Only what holds under every order moves him: shelter from danger, a ride for food, a ride to help in a fight. Once that is over he holds where he is then.",
   "start": "hold",
   "states": {
     "hold": { "about": "holding position", "do": "hold" }
