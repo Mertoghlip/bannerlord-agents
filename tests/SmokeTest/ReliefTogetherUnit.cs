@@ -1302,31 +1302,62 @@ namespace SmokeTest
 
             /// <summary>
             /// A guard of 800 five hours from a camp of 513 is strong enough alone, before an army of 3,000 is there. Three others come five hours after him, strong enough together for all
-            /// of them. Leaving them out would send him, but nobody may stay home who would have gone: so it depends on whether each of the three would still go with the guard alone.
+            /// of them. Leaving them out would send him, but nobody may stay home who would have gone, and none of the three would go with the guard alone. Whether they can still be sent
+            /// home decides how long he waits: a relieve order rides on whatever the odds, the others turn back.
             /// </summary>
             private void LateButTogether()
             {
-                foreach (var (asks, apart) in new[] { (0.55, false), (0.33, true) })
+                foreach (var (kind, strengths, asks) in new[] { ("relieve", new[] { 500f, 700, 1000 }, 0.55), ("defend", new[] { 740f, 740, 740 }, 0.6), ("engage", new[] { 740f, 740, 740 }, 0.6) })
                 {
                     string wrong = null;
+                    double all = strengths.Sum();
                     foreach (int[] turn in Turns(4))
                     {
                         Siege(513);
-                        Rider[] r = { R(800, 5, "defend", 1.0 / 0.75), R(500, 9, "relieve", asks), R(700, 9.5, "relieve", asks), R(1000, 10, "relieve", asks) };
+                        Rider[] r = { R(800, 5, "defend", 1.0 / 0.75), R(strengths[0], 9, kind, asks), R(strengths[1], 9.5, kind, asks), R(strengths[2], 10, kind, asks) };
                         PartyRow[] p = r.Select(Of).ToArray();
+                        Away(p[3], r[3].Hours, 310);   // on the other side of the camp, or a guard would shelter from that army
                         Marching(3000, 12.6);
                         Look();
+                        Told();
                         int[] ids = new int[4];
                         foreach (int i in turn) ids[i] = Send(p[i], r[i]);
-                        Hours(4);
-                        double Counts(int i) => i == 0 ? 800 : apart ? 800 + r[i].Strength : 2200;
-                        if (Rides(ids[0]) != apart || !ids.Skip(1).All(Rides) || Enumerable.Range(apart ? 0 : 1, apart ? 4 : 3).Any(i => !Near(Side(ids[i]), Counts(i))))
-                            wrong = wrong ?? "the orders given " + string.Join(", ", turn.Select(i => Names[i])) + ": " + Did(ids) + "; " + Numbers(ids);
+                        int[] three = ids.Skip(1).ToArray();
+                        string seen = null;
+                        // hour by hour: the three set out in one and the same hour, and in that hour the guard is at home
+                        for (int h = 0; h < 4 && !three.Any(Goes); h++) Hours(1);
+                        List<string> told = Told().Split(new[] { " / " }, StringSplitOptions.None).ToList();
+                        if (!three.All(Goes) || Goes(ids[0])) seen = "in the hour the first of them set out";
+                        // what each of them weighed: a lord sent to relieve the place says it as he sets out, the others can still be asked
+                        else if (kind == "relieve" ? !Enumerable.Range(1, 3).All(i => told.Any(m => m.Contains(Names[i]) && ReliefBench.Has(m, all))) : !three.All(i => Near(Side(i), all))) seen = "in what they weighed";
+                        for (int h = 1; h <= 5 && seen == null; h++)
+                        {
+                            Hours(1);
+                            if (!three.All(Rides) || (kind != "relieve" && Goes(ids[0]))) seen = h + " hours later";
+                        }
+                        // nothing turns the three back any more: he goes ahead of them, and counts only himself
+                        if (seen == null && kind == "relieve" && !(Rides(ids[0]) && Near(Side(ids[0]), 800))) seen = "five hours later";
+                        if (seen != null) wrong = wrong ?? seen + ", the orders given " + string.Join(", ", turn.Select(i => Names[i])) + ": " + Did(ids) + "; " + Numbers(ids) + "; " + string.Join(" / ", told);
                     }
-                    Check(wrong == null, "contract, the late lord: a guard of 800 five hours from a camp of 513, 500, 700 and 1,000 five hours after him, and an army of 3,000 on its way: " + (apart
-                              ? "each of the three would go with the guard alone, so they are left out, he sets out with his 800, and each of them by his own reckoning"
-                              : "the three would go together, but none of them with the guard alone, so they aren't left out: they set out with 2,200, and the guard, who could have gone alone, stays") + " (" + (wrong ?? "whoever is sent first") + ")");
+                    Check(wrong == null, "contract, the late lord: a guard of 800 five hours from a camp of 513, " + string.Join(", ", strengths) + " (" + kind + ") five hours after him, and an army of 3,000 on its way: the three would go together, but none of them with the guard alone, so they aren't left out: they set out with "
+                                         + N(all) + " while he stays" + (kind == "relieve" ? "; from the next hours on nothing turns them back, so he goes ahead with his 800" : ", and he stays as long as his going would send them home") + " (" + (wrong ?? "whoever is sent first") + ")");
                 }
+
+                // each of the three would go with the guard alone: they are left out from the start
+                string other = null;
+                foreach (int[] turn in Turns(4))
+                {
+                    Siege(513);
+                    Rider[] r = { R(800, 5, "defend", 1.0 / 0.75), R(500, 9, "relieve", 0.33), R(700, 9.5, "relieve", 0.33), R(1000, 10, "relieve", 0.33) };
+                    PartyRow[] p = r.Select(Of).ToArray();
+                    Marching(3000, 12.6);
+                    Look();
+                    int[] ids = new int[4];
+                    foreach (int i in turn) ids[i] = Send(p[i], r[i]);
+                    Hours(4);
+                    if (!ids.All(Rides) || Enumerable.Range(0, 4).Any(i => !Near(Side(ids[i]), i == 0 ? 800 : 800 + r[i].Strength))) other = other ?? "the orders given " + string.Join(", ", turn.Select(i => Names[i])) + ": " + Did(ids) + "; " + Numbers(ids);
+                }
+                Check(other == null, "contract, the late lord: the same guard, and 500, 700 and 1,000 behind him, each of whom would go with the guard alone: they are left out, he sets out with his 800, and each of them by his own reckoning (" + (other ?? "whoever is sent first") + ")");
             }
 
             /// <summary>
