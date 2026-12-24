@@ -48,7 +48,7 @@ namespace SmokeTest
             private readonly List<KeyValuePair<int, Move>> _moves = new List<KeyValuePair<int, Move>>();
             private readonly List<int> _released = new List<int>(), _next = new List<int>();
             private readonly List<PartyRow> _parties = new List<PartyRow>();
-            private readonly HashSet<string> _hidden = new HashSet<string>();
+            private readonly HashSet<string> _hidden = new HashSet<string>(), _unknown = new HashSet<string>();
             private readonly Dictionary<string, string> _holder = new Dictionary<string, string>();
             private double _hour = 180000;
             private int _id = 9900, _read;
@@ -103,6 +103,11 @@ namespace SmokeTest
                 if (_allied) { s.Factions["dg"].Allies.Add("orcs"); s.Factions["orcs"].Allies.Add("dg"); }
                 foreach (KeyValuePair<string, string> h in _holder) s.SettlementById[h.Key].Faction = h.Value;
                 foreach (string id in _hidden) s.WatchedSees.Remove(id);   // no lord of ours sees that one now
+                foreach (string id in _unknown)   // a place the realm knows nothing of
+                {
+                    s.Settlements.Remove(s.SettlementById[id]);
+                    s.SettlementById.Remove(id);
+                }
                 return s;
             }
 
@@ -113,6 +118,7 @@ namespace SmokeTest
                 _hour = Math.Floor(_hour / 24) * 24 + 24 * 9 + 6;
                 _parties.Clear();
                 _hidden.Clear();
+                _unknown.Clear();
                 _holder.Clear();
                 _allied = true;
                 _me = Lord("me", "Grishnakh", "orcs", x, y);
@@ -189,6 +195,8 @@ namespace SmokeTest
                 Runner.ThenSink = (id, then) => _next.Add(id);
                 Shapes();
                 GoTo();
+                WayBack();
+                Unknown();
                 Hold();
                 Patrol();
                 Join();
@@ -336,6 +344,113 @@ namespace SmokeTest
                     Hours(2);
                     List<string> told = Told();
                     Check(before && !Runs(id) && Of(told, name) >= 1, "orders.place-lost: " + tool + ": " + (atPlace == null ? "on his way to " : "while he is at ") + name + ", it " + how + ": the order ends and the agent is told (" + (before ? "" : "the order was over before; ") + Did(id) + "; " + Say(told) + ")");
+                }
+            }
+
+            /// <summary>
+            /// What holds under any order takes a lord away from the place his goto brought him to. Once it is over he goes back there. How he shelters or eats isn't of these units, so each
+            /// case first makes sure that he was really taken away.
+            /// </summary>
+            private void WayBack()
+            {
+                foreach (var (what, place, name) in new[] { ("food", "village_orc", "Orc Village"), ("food", "castle_orc", "Orc Castle"), ("food", "castle_far", "Easterling Hold"), ("shelter", "village_orc", "Orc Village") })
+                {
+                    Fresh();
+                    bool fort = place == "castle_orc", strange = place == "castle_far";
+                    To(place, strange ? -5 : fort ? 0 : 0.4f, fort);
+                    int id = Order("goto", place, null, false, ("caution", 1.5));
+                    Hours(2);
+                    bool reached = Stands(id);
+                    string away = null;
+                    if (what == "food")
+                    {
+                        _me.FoodDays = 1;
+                        Hours(2);
+                        away = Now(id)?.SupplyAt;
+                        if (away != null) To(away, 0, true);
+                        _me.FoodDays = 20;
+                    }
+                    else
+                    {
+                        PartyRow host = Enemy("host", "Theoden", _me.X + 3, _me.Y + 3, 5000);
+                        host.Speed = 0.3f;
+                        Hours(2);
+                        away = Now(id)?.Shelter;
+                        if (away != null) To(away, 0, true);
+                        Hours(2);
+                        _parties.Remove(host);
+                    }
+                    Hours(14);
+                    Move back = Last(id);
+                    bool returns = back.Place == place && (strange ? back.Verb != "goto" && back.Verb != "enter" : back.Verb == "goto" || back.Verb == "enter");
+                    Check(reached && away != null && returns, "goto.arrives: he has reached " + name + ", " + (what == "food" ? "goes to buy food" : "takes shelter from a host") + ", and when that is over he goes back to " + name + " ("
+                                                              + (reached ? "" : "he hadn't reached it; ") + (away != null ? "" : "nothing took him away; ") + Did(id) + ")");
+                    // there again he stays
+                    To(place, strange ? -5 : fort ? 0 : 0.4f, fort);
+                    int moves = _moves.Count;
+                    Hours(6);
+                    Check(_moves.Skip(moves).All(m => m.Value.Verb == "hold" || m.Value.Place == place) && !_released.Contains(id), "goto.arrives: and there he stays (" + Did(id) + ")");
+                }
+                // the same order again: when he isn't there it sends him there, when he is he stands
+                foreach (var (place, name) in new[] { ("castle_orc", "Orc Castle"), ("village_orc", "Orc Village") })
+                {
+                    Fresh();
+                    bool fort = place == "castle_orc";
+                    To(place, fort ? 0 : 0.4f, fort);
+                    int first = Order("goto", place);
+                    Hours(2);
+                    bool reached = Stands(first);
+                    _me.InSettlement = null;
+                    _me.X += 20;
+                    _me.Y += 20;
+                    Hours(1);
+                    int again = Order("goto", place);
+                    Hours(2);
+                    bool rides = Runs(again) && GoesInto(again, place) && Told().Count == 0;
+                    To(place, fort ? 0 : 0.4f, fort);
+                    Hours(2);
+                    List<string> told = Told();
+                    Check(reached && rides && Stands(again) && Of(told, name) == 1, "goto.arrives: he had reached " + name + ", has been drawn 28 away, and gets the same order again: he rides there, stands and the agent is told (" + Did(again) + "; " + Say(told) + ")");
+                }
+            }
+
+            /// <summary>A place that isn't in the hour's picture at all: nothing is known of it, so nothing has happened to it either.</summary>
+            private void Unknown()
+            {
+                foreach (string tool in new[] { "goto", "rest", "sell" })
+                foreach (string when in new[] { "from the start", "on the way", "while he is there" })
+                {
+                    if (when == "while he is there" && tool != "rest") continue;
+                    Fresh();
+                    Ranks(0.5, 0.2);
+                    if (when == "from the start") _unknown.Add("castle_orc");
+                    int id = Order(tool, "castle_orc");
+                    Hours(2);
+                    if (when == "while he is there") { To("castle_orc", 0, true); Hours(3); }
+                    bool before = Runs(id);
+                    Told();
+                    _unknown.Add("castle_orc");
+                    Hours(4);
+                    List<string> told = Told();
+                    bool goesOn = Runs(id) && told.Count == 0;
+                    Check(before && goesOn, "contract, a place that isn't known: " + tool + ": nothing is known of Orc Castle " + when + ": no rule fires, so the order goes on and nobody is told that it is lost or reached (" + Did(id) + "; " + Say(told) + ")");
+                }
+                // armies round a place nobody knows, and one that is known again
+                foreach (string tool in new[] { "screen", "watch" })
+                {
+                    Fresh();
+                    int id = Order(tool, "castle_orc");
+                    To("castle_orc", 1);
+                    Hours(2);
+                    Told();
+                    _unknown.Add("castle_orc");
+                    Army("one", "Halbarad", 104, 100, 3000);
+                    Hours(3);
+                    List<string> told = Told();
+                    _unknown.Clear();
+                    Hours(2);
+                    List<string> later = Told();
+                    Check(Runs(id) && told.Count == 0 && Of(later, "Halbarad") == 1, "contract, a place that isn't known: " + tool + ": an army stands by Orc Castle while nothing is known of the castle: nobody is told until it is known again (" + Say(told) + "; then " + Say(later) + ")");
                 }
             }
 
@@ -618,7 +733,7 @@ namespace SmokeTest
                 Check(Last(own).Verb == "supply" && Now(own).Settings["days"] == 20 && Now(own).Settings["keep_days"] == 0, "supply.days: with 20 and 0 in the order, those hold (" + Did(own) + ")");
             }
 
-            private static readonly string[] FiveNames = { "Halbarad", "Theoden", "Faramir", "Denethor", "Aragorn" };
+            private static readonly string[] FiveNames = { "Halbarad", "Theoden", "Faramir", "Denethor", "Aragorn" };   // the first three are the screen's own three
 
             /// <summary>Five enemy armies round a place, each weaker than the last.</summary>
             private void Five(float x, float y, float off)
@@ -659,27 +774,53 @@ namespace SmokeTest
                 Enemy("lone", "Eomer", 100 + near, 101);
                 Hours(3);
                 List<string> told = Told();
-                Check(quiet && Of(told, "Halbarad") == 1 && Of(told, "Theoden") == 1, "screen.tells: armies of 3,000 and of 1,500 come within the reach: the agent is told of each, once (" + Say(told) + ")");
+                Check(quiet && told.Count == 1 && Of(told, "Halbarad", "Theoden") == 1, "screen.one-message: armies of 3,000 and of 1,500 come within the reach: one message tells the agent of both (" + Say(told) + ")");
                 Check(Of(told, "Denethor") == 0, "screen.tells: but not of an army of 5,000 beyond the reach (" + Say(told) + ")");
                 Check(Of(told, "Eomer") == 0, "screen.tells: nor of a lord without an army (" + Say(told) + ")");
                 Check(Of(told, "Ovatha") + Of(told, "Khamul") == 0, "screen.tells: nor of an ally's army, or one of a realm at peace with ours (" + Say(told) + ")");
                 Check(Of(told, "Aragorn") == 0, "orders.sight: nor of an army that nobody of ours sees (" + Say(told) + ")");
                 Check(Runs(screen), "screen.tells: and the order goes on (" + Did(screen) + ")");
 
-                // the same army at most once a day, each by its own clock
-                Hours(12);
-                int again = Of(Told(), "Halbarad") + Of(Told(), "Theoden");
+                // a newcomer brings one message that names all who are there, and then all of them are quiet for a day
+                Hours(9);
+                int again = Told().Count;
                 PartyRow late = Army("late", "Faramir", 100 - near, 100, 1000);
                 Hours(3);
                 told = Told();
-                Check(again == 0 && Of(told, "Faramir") == 1 && told.Count == 1, "screen.tells: 12 hours later nothing new is told of the two, only of a third, weaker army that has come (" + again + "; " + Say(told) + ")");
-                Hours(13);
+                Check(again == 0 && told.Count == 1 && Of(told, "Faramir", "Halbarad", "Theoden") == 1, "screen.one-message: 12 hours later nothing more is told until a third, weaker army comes: then one message names all three (" + again + " before; " + Say(told) + ")");
+                Hours(20);
                 told = Told();
-                Check(Of(told, "Halbarad") == 1 && Of(told, "Theoden") == 1 && Of(told, "Faramir") == 0, "screen.again: a day after the first word of them, the agent is told of the two again, and not yet of the third (" + Say(told) + ")");
-                Hours(24 * 3 - 2);
+                Check(told.Count == 0, "screen.again: that counts as word of all three: the first two aren't told of again a day after they came, but a day after the third did (" + Say(told) + ")");
+                Hours(4);
                 told = Told();
-                Check(Of(told, "Halbarad") >= 2 && Of(told, "Halbarad") <= 3 && Of(told, "Theoden") >= 2 && Of(told, "Theoden") <= 3 && Of(told, "Faramir") >= 2 && Of(told, "Faramir") <= 3, "screen.again: in three more days, of each of the three once a day ("
-                      + Of(told, "Halbarad") + ", " + Of(told, "Theoden") + " and " + Of(told, "Faramir") + " times)");
+                Check(told.Count == 1 && Of(told, "Faramir", "Halbarad", "Theoden") == 1, "screen.again: and then all three again, in one message (" + Say(told) + ")");
+                Hours(24 * 3);
+                told = Told();
+                Check(told.Count == 3 && told.All(t => FiveNames.Take(3).All(t.Contains)), "screen.again: in three more days, one message a day with all three (" + told.Count + " messages)");
+                // the reach empties, and the two who come back are told of by the clock of their last word
+                late.X = 100 - far;
+                Hours(2);
+                foreach (PartyRow p in new[] { late, _parties.First(x => x.Id == "p_one"), _parties.First(x => x.Id == "p_two") }) { p.X = 100 + far; p.Y = 100; }
+                Hours(48);
+                int empty = Told().Count;
+                _parties.First(x => x.Id == "p_one").X = 100 + near;
+                Hours(2);
+                told = Told();
+                Check(empty == 0 && told.Count == 1 && Of(told, "Halbarad") == 1 && Of(told, "Theoden") + Of(told, "Faramir") == 0, "screen.one-message: two days nobody is within the reach, then the first comes back alone: the agent is told of it, and the message names nobody who isn't there (" + empty + " meanwhile; " + Say(told) + ")");
+                // one who was told of, left, and is back while another's word is newer
+                Hours(12);
+                PartyRow fourth = Army("four", "Denethor", 100, 100 - near, 900);
+                _parties.First(x => x.Id == "p_one").X = 100 + far;
+                Hours(2);
+                told = Told();
+                bool alone = told.Count == 1 && Of(told, "Denethor") == 1 && Of(told, "Halbarad") == 0;
+                Hours(4);
+                _parties.First(x => x.Id == "p_one").X = 100 + near;
+                Hours(3);
+                int soon = Told().Count;
+                Hours(5);
+                told.AddRange(Told());
+                Check(alone && soon == 0 && told.Count == 2 && Of(told.Skip(1), "Denethor", "Halbarad") == 1, "screen.one-message: a newcomer is told of while the first is away: the first, back after a few hours, is quiet until its own day is over, and then one message names both (" + soon + " too early; " + Say(told) + ")");
 
                 // out of the reach and back within the day
                 Fresh();
@@ -704,7 +845,7 @@ namespace SmokeTest
                 foreach (PartyRow p in three) p.X = 100 + far;
                 Hours(3);
                 told = Told();
-                Check(new[] { "Halbarad", "Theoden", "Faramir" }.All(n => Of(told, n) == 1), "screen.tells: three armies are within the reach in one and the same hour and gone the next: the agent is told of all three (" + Say(told) + ")");
+                Check(told.Count == 1 && Of(told, "Halbarad", "Theoden", "Faramir") == 1, "screen.one-message: three armies are within the reach in one and the same hour and gone the next: one message names all three (" + Say(told) + ")");
 
                 // five who stay
                 Fresh();
@@ -712,7 +853,7 @@ namespace SmokeTest
                 Five(100, 100, near);
                 Hours(6);
                 told = Told();
-                Check(FiveNames.All(n => Of(told, n) == 1), "screen.tells: five armies stand within the reach: within six hours the agent is told of each, once (" + Say(told) + ")");
+                Check(told.Count == 1 && FiveNames.All(told[0].Contains), "screen.one-message: five armies stand within the reach: one message names all five (" + Say(told) + ")");
 
                 // the reach is the order's own
                 Fresh();
@@ -877,13 +1018,15 @@ namespace SmokeTest
                     int first = Of(Told(), "Halbarad", "Grishnakh");
                     string a = weakFirst ? "p_two" : "p_one", b = weakFirst ? "p_one" : "p_two", an = weakFirst ? "Theoden" : "Halbarad", bn = weakFirst ? "Halbarad" : "Theoden";
                     _hidden.Add(a);
+                    Hours(11);
+                    int early = Told().Count;
                     Hours(3);
                     List<string> told = Told();
-                    Check(Of(told, an) == 1 && Of(told, bn) == 0, "watch.tells-gone: the " + (weakFirst ? "weaker" : "stronger") + " of two armies he told of goes out of sight: the agent is told, once, and nothing of the other (" + Say(told) + ")");
+                    Check(early == 0 && told.Count == 1 && Of(told, an) == 1 && Of(told, bn) == 0, "watch.gone: the " + (weakFirst ? "weaker" : "stronger") + " of two armies he told of goes out of sight: 11 hours later nothing is told, after 12 the agent is told that it is gone, once, and nothing of the other (" + early + " too early; " + Say(told) + ")");
                     Hours(24);
                     int more = Told().Count;
                     _hidden.Add(b);
-                    Hours(3);
+                    Hours(14);
                     told = Told();
                     Check(more == 0 && Of(told, bn) == 1 && Of(told, an) == 0 && Runs(id), "watch.tells-gone: a day later the other goes too: the agent is told of that one, once (" + more + " meanwhile; " + Say(told) + ")");
                 }
@@ -895,7 +1038,7 @@ namespace SmokeTest
                 Hours(4);
                 Told();
                 foreach (string p in new[] { "p_one", "p_two", "p_late" }) _hidden.Add(p);
-                Hours(4);
+                Hours(16);
                 List<string> all = Told();
                 Check(new[] { "Halbarad", "Theoden", "Faramir" }.All(n => Of(all, n) == 1), "watch.tells-gone: three armies he told of go out of sight in the same hour: the agent is told of each, once (" + Say(all) + ")");
 
@@ -905,12 +1048,45 @@ namespace SmokeTest
                 Hours(2);
                 Told();
                 off.X = 220;
-                Hours(6);
+                Hours(30);
                 int away = Told().Count;
                 _hidden.Add("p_one");
-                Hours(3);
+                Hours(14);
                 all = Told();
                 Check(away == 0 && Of(all, "Halbarad") == 1, "watch.tells-gone: an army goes 70 away, where another of our lords still sees it: it isn't gone until he doesn't either, and then the agent is told (" + away + " too early; " + Say(all) + ")");
+
+                // out of sight for less than twelve hours, again and again, as at night: neither gone nor new
+                foreach (bool lord in new[] { false, true })
+                {
+                    int id = AtPost(("also_lords", lord ? 1 : 0));
+                    if (lord) Enemy("one", "Halbarad", 156, 140, 3000); else Army("one", "Halbarad", 156, 140, 3000);
+                    Hours(2);
+                    int first = Of(Told(), "Halbarad");
+                    foreach (int night in new[] { 10, 11, 8 })
+                    {
+                        _hidden.Add("p_one");
+                        Hours(night);
+                        _hidden.Clear();
+                        Hours(night == 11 ? 1 : 5);
+                    }
+                    List<string> told = Told();
+                    Check(first == 1 && told.Count == 0 && Runs(id), "watch.gone: " + (lord ? "a lord" : "an army") + " he told of is out of sight for 10, 11 and 8 hours and back near his post in between: it is neither reported gone nor told of anew (" + Say(told) + ")");
+                }
+                // beaten or taken: at once
+                foreach (bool lord in new[] { false, true })
+                {
+                    AtPost(("also_lords", lord ? 1 : 0));
+                    PartyRow lost = lord ? Enemy("one", "Halbarad", 156, 140, 3000) : Army("one", "Halbarad", 156, 140, 3000);
+                    Army("two", "Theoden", 150, 149, 1500);
+                    Hours(3);
+                    Told();
+                    _parties.Remove(lost);
+                    Hours(2);
+                    List<string> told = Told();
+                    Hours(24);
+                    int more = Told().Count;
+                    Check(told.Count == 1 && Of(told, "Halbarad") == 1 && Of(told, "Theoden") == 0 && more == 0, "watch.gone: " + (lord ? "a lord" : "an army") + " he told of is beaten or taken: the agent is told at once, not twelve hours later, and only once (" + Say(told) + "; " + more + " later)");
+                }
 
                 // gone, and later near again: told of again, and again when it goes
                 foreach (bool lord in new[] { false, true })
@@ -919,7 +1095,7 @@ namespace SmokeTest
                     PartyRow back = lord ? Enemy("one", "Halbarad", 156, 140, 3000) : Army("one", "Halbarad", 156, 140, 3000);
                     Hours(2);
                     _hidden.Add("p_one");
-                    Hours(3);
+                    Hours(14);
                     int first = Of(Told(), "Halbarad");
                     // seen again, but far off: nothing yet
                     back.X = 190;
@@ -931,9 +1107,9 @@ namespace SmokeTest
                     Hours(3);
                     List<string> again = Told();
                     _hidden.Add("p_one");
-                    Hours(3);
+                    Hours(14);
                     List<string> last = Told();
-                    Check(first == 2 && far == 0 && again.Count == 1 && Of(again, "Halbarad") == 1 && Has(again[0], 2500) && last.Count == 1 && Of(last, "Halbarad") == 1 && Runs(id), "watch.tells: " + (lord ? "a lord" : "an army") + " he told of goes out of sight and comes near again a few hours later: the agent is told of it again, once, with the 2,500 it has now, not while it is still far off, and once more when it goes out of sight ("
+                    Check(first == 2 && far == 0 && again.Count == 1 && Of(again, "Halbarad") == 1 && Has(again[0], 2500) && last.Count == 1 && Of(last, "Halbarad") == 1 && Runs(id), "watch.tells: " + (lord ? "a lord" : "an army") + " he told of goes out of sight for 14 hours and later comes near again: the agent is told of it again, once, with the 2,500 it has now, not while it is still far off, and once more when it goes out of sight ("
                           + first + " messages the first time, " + far + " while far off; " + Say(again) + "; then " + Say(last) + ")");
                 }
 
@@ -944,7 +1120,7 @@ namespace SmokeTest
                 Hours(3);
                 _hidden.Add("p_out");
                 _hidden.Add("p_lone");
-                Hours(3);
+                Hours(16);
                 all = Told();
                 Check(all.Count == 0, "watch.tells-gone: an army that never came near, or a lord the order didn't ask for, goes out of sight without a word (" + Say(all) + ")");
 
@@ -955,11 +1131,11 @@ namespace SmokeTest
                 Hours(4);
                 Told();
                 _hidden.Add("p_lone");
-                Hours(3);
+                Hours(14);
                 all = Told();
                 Check(Of(all, "Eomer") == 1 && Of(all, "Imrahil") == 0, "watch.tells-gone: with also_lords 1, one of two lords he told of goes out of sight: the agent is told, once (" + Say(all) + ")");
                 _hidden.Add("p_lone2");
-                Hours(3);
+                Hours(14);
                 all = Told();
                 Check(Of(all, "Imrahil") == 1 && Of(all, "Eomer") == 0, "watch.tells-gone: and then of the other (" + Say(all) + ")");
             }
