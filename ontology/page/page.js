@@ -151,12 +151,12 @@ function draw() {
   if (at && document.activeElement?.id !== at && !$('dlg').open) $(at)?.focus({ preventScroll: true });
 }
 function merge() {
-  for (const c of ['entries', 'units', 'areas']) {
+  for (const c of ['entries', 'units', 'areas', 'plan']) {
     S[c] = new Map;
     for (const p of raw.packs.values()) for (const [id, d] of Object.entries(p[c] || {})) S[c].set(id, { ...d, id });
     for (const [id, d] of raw[c]) S[c].set(id, d);
   }
-  S.meta = raw.meta; S.plan = raw.plan;
+  S.meta = raw.meta;
 }
 
 // ---------- the plan ----------
@@ -175,7 +175,7 @@ function drawPlan() {
   $('plan').hidden = $('to-plan').hidden = ui.tab !== 'battle' && !ps.length;
   $('planlead').textContent = m?.lead || (ps.length ? '' : 'The battle chat is working on the plan. Its parts will stand here for you to read, change and approve one by one.');
   $('plandate').textContent = m?.on ? `As of ${day(m.on)}` : '';
-  const block = (g, title, about) => of(g).length ? `<div class="pg"><h3>${title}</h3>${about ? `<p class="soft">${about}</p>` : ''}<div class="${g}">${of(g).map(part).join('')}</div></div>` : '';
+  const block = (g, title, about) => of(g).length ? `<div class="pg"><h3>${title}</h3>${about ? `<p class="soft">${about}</p>` : ''}<div class="${g}">${of(g).map(part).join('')}</div>${g !== 'open' && of(g).filter(partWaits).length > 1 ? `<div class="acts all"><button class="b go" id="pall-${g}" data-do="partall" data-id="${g}">Approve the ${of(g).filter(partWaits).length} parts above that still wait</button></div>` : ''}</div>` : '';
   $('parts').innerHTML = block('open', 'Choices for you', 'Each one comes with a recommendation.') + block('shape', 'How it works', '') + block('steps', 'Order of work', 'Each step can stop the project before the next one costs anything.');
 }
 function openPart(id, focus, was) {
@@ -310,6 +310,7 @@ function setTab(t) { if (!TABS[t] || t === ui.tab) return; Object.assign(ui, { t
 const DO = {
   tab: id => { setTab(id); draw(); }, go: id => $(id)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }),
   partok: id => write([['plan', id, partDoc(S.plan.get(id), { remark: null }, true)]], 'Approved.'),
+  partall: g => { const ps = planHere().filter(p => p.group === g && partWaits(p)); write(ps.map(p => ['plan', p.id, partDoc(p, {}, true)]), `Approved ${ps.length}.`); },
   partremark: id => openPart(id, 'p-f-remark'), partedit: id => openPart(id, 'p-f-text'), partsave: () => savePart(), partshut: () => shutPart(),
   open: id => { ui.open = ui.open === id ? null : id; draw(); },
   jump, edit, remark: id => edit(id, 'f-remark'),
