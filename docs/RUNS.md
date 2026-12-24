@@ -231,6 +231,21 @@ Nov 23: build the functionality for C1 and C2 first, without starting either; no
 
 I played arm A again and again through November, each time against the Orcs' and Dol Guldur's agents with my lieutenant on, while the agents changed under them (continuous agents, the realm's files, the march clock). None of these games reached day 60, so they stand as play-testing, not as measured runs: test A1 (from TEST START, Nov 6 to 10, to day 11), test A2 (Nov 11 to 13, to day 13; from TEST START NEW on Nov 13), the games from TEST START DGG MERGE (Nov 16 to 20, the longest `20261120-2108-A` to day 30, set aside on Nov 24 for the autopilot's runs), and `20261128-1857-A` against the facts-only agents, closed on day 2. The faults they showed went into the change log as they were fixed.
 
+## The mods' files (since Dec 25)
+The series' own tools have run from a frozen copy since Dec 17, but the game loads the other mods, and their settings, from folders my own game uses too. So those are kept in two sets as well, in `C:\BannerlordArchive\agents-tooling\modsets` (`scripts/modset.py`):
+- **The series' set** is what the runs were played with on Dec 17, 07:55 (Turkey time). **My own set** is for my games. They hold only the files that differ; `modset.py show` lists them.
+- **The list** (`list.json`) has every file a run reads, with its fingerprint: the ticked mods, the game's program folder, the mods' settings, the start save and the series' copy, about 13,650 files. It also has what is compared by value: the ticked mods and their order, the game's Steam build, and the lines of `settings.txt`, `warroom.txt` and `BannerlordConfig.txt` that a run nobody plays could feel.
+- **`series.ps1`** puts the series' set in and compares everything before each start and each resume (about 10 seconds). One difference, and it names it and does not start. The set's fingerprint goes into the run's folder (`modset.json`), at the start and again at the end.
+- **`arm.ps1`** puts my own set back for A and B. A file outside my set that differs from the list is only mentioned there: my game may change.
+- **A switch** works only with the game closed, and first keeps what it replaces in `modsets\kept`. Settings that change as I play (the Bodyguards' and Improved Garrisons' shared file) go into my own set when it is put away; what a run writes there never does.
+- **A new build of one of my mods** goes into my own set, not into the game's folder: `modset.py take <file> --target GAME/Modules/... --sha <fingerprint> --commit <commit>`.
+- **Claude Code is pinned too.** The war rooms call the newest version in VS Code's extension folder, which updates by itself. Of the first 15 runs, nine were played on 2.1.348, the first two on 2.1.345 and 2.1.347, `20261223-0606-C2` changed to 2.1.357 halfway (Dec 23, 11:24), and the three after it were played on 2.1.357. The series' set keeps 2.1.348, the version of Dec 17, and names it in the kingdom's `warroom.txt` (`claude_path`).
+- **Not provably of Dec 17:** the Bodyguards' settings (changed Dec 21) and Improved Garrisons' `GlobalSettings.bin` (written at every save). No older copy exists, so they are frozen as they were on Dec 25.
+- **Told, not compared:** the picture settings (`engine_config.txt`) and the key bindings. **Left out:** logs, backup copies, picture caches, and settings of mods that aren't ticked.
+- **What it does not see:** the game's own restarts within a run. Nothing may change in the game's folder while a run is on; the comparison at the end says so if something did.
+
+Tests: `python -I tests/modset/test_modset.py` (made-up folders, never the game's).
+
 ## The 200-day series (Nov 24 to Dec 8)
 
 From Nov 24 the autopilot played the playerless arms with nobody at the game, from TEST START DGG MERGE PLAYERLESS, and from Nov 25 for 200 in-game days each ([AUTOPILOT.md](AUTOPILOT.md)). Every run starts with my kingdom at 4 towns, 14 castles and 50 villages, a field strength of about 49,600 and 77 lords; Dol Guldur (with Gundabad's clans) at 9 towns, 19 castles and 74 villages, about 57,200; the Orcs at 5 towns, 10 castles and 40 villages, about 17,000. The Orcs and the other realms are the game's AI unless the table says otherwise.
