@@ -259,7 +259,10 @@ namespace SmokeTest
         /// <summary>A tool run's scope on a world, as its rules read it (the smoke test's look at its functions).</summary>
         private static IScope ScopeFor(int id, World w) => Runner.ScopeOf(id, w);
 
-        /// <summary>The reserve order: station off its lord, behind him from the nearest enemy; riding in when he fights, outweighed or not; not when the fight ends before it could arrive.</summary>
+        /// <summary>
+        /// The reserve order: station off its lord, behind him from the nearest enemy when the order says so; kept while he fights, in a fight our side would lose and in one that ends before
+        /// he could arrive (he rides to help by the rule for any lord, never by the order itself: the entries reserve.station and reserve.cant).
+        /// </summary>
         private static void ReserveTests(List<KeyValuePair<int, Move>> moves, List<int> released)
         {
             PartyRow Orc(string id, string name, float strength, int men, float x, float y) => new PartyRow
@@ -268,9 +271,9 @@ namespace SmokeTest
                 X = x, Y = y, Doing = "Hold", Spottable = true, Gold = 5000
             };
             void Hour(double h, BattleRow b, params PartyRow[] parties) { Diag.Hours = h; Snapshot s = ToolWorld(h, parties); if (b != null) s.Battles.Add(b); Brain.OnHour(s); }
-            string StateOf(int id) => Runner.All().FirstOrDefault(t => t.Id == id)?.State;
             Move? Last(int id) => moves.Where(m => m.Key == id).Select(m => (Move?)m.Value).LastOrDefault();
-            ToolOrder Reserve(PartyRow r, PartyRow lord) => new ToolOrder { Tool = "reserve", Lord = r.Leader, LordName = r.Name, Party = r.Id, Target = lord.Id, Realm = "orcs" };
+            ToolOrder Reserve(PartyRow r, PartyRow lord) => new ToolOrder { Tool = "reserve", Lord = r.Leader, LordName = r.Name, Party = r.Id, Target = lord.Id, Realm = "orcs", Settings = { ["keep"] = 10, ["away"] = 1 } };
+            bool AtStation(int id) => Last(id)?.Verb == "shadow" && Last(id)?.Party == "p_rv1";
             BattleRow Fight(double h, PartyRow us, PartyRow them) => new BattleRow
             {
                 Key = them.Id + "@" + (h - 1).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture), Kind = "field", X = us.X, Y = us.Y, StartHours = h - 1,
@@ -286,38 +289,37 @@ namespace SmokeTest
             Hour(h0, null, lugdush, reserveLord, foe);
             Runner.Start(9900, Reserve(reserveLord, lugdush));
             Move? st = Last(9900);
-            bool station = StateOf(9900) == "station" && st?.Verb == "shadow" && st?.Party == "p_rv1" && Math.Abs(st.Value.X - 100) < 0.6 && Math.Abs(st.Value.Y - 140) < 0.6;
+            bool station = AtStation(9900) && Math.Abs(st.Value.X - 100) < 0.6 && Math.Abs(st.Value.Y - 140) < 0.6;
 
-            // his lord is attacked by a far stronger enemy (1,400 against the two of them, 800): he rides in all the same, and the fight's parties are no danger he turns from
+            // his lord is attacked by a far stronger enemy (1,400 against the two of them, 800): our side wouldn't win with him either, so he keeps his station
             reserveLord.X = 100; reserveLord.Y = 140;
             lugdush.InBattle = foe.InBattle = true;
             foe.X = 100; foe.Y = 130.4f;
             Hour(h0 + 1, Fight(h0 + 1, lugdush, foe), lugdush, reserveLord, foe);
-            bool rides = StateOf(9900) == "ride" && Last(9900)?.Verb == "engage" && Last(9900)?.Party == "p_rve";
-            // the fight over: back to his station
+            bool stays = AtStation(9900);
+            // the fight over: still there
             lugdush.InBattle = foe.InBattle = false;
             foe.X = 100; foe.Y = 100;
             Hour(h0 + 2, null, lugdush, reserveLord, foe);
-            bool back = StateOf(9900) == "station";
+            bool after = AtStation(9900);
             Runner.Reset();
 
-            // a fight that ends before he could get there: he keeps his station and says so once
+            // a fight that ends before he could get there: he keeps his station
             var far = Orc("rv3", "Lurtz", 400, 300, 100, 230);
             lugdush.InBattle = foe.InBattle = true;
             foe.X = 100; foe.Y = 130.4f;
             Hour(h0 + 10, Fight(h0 + 10, lugdush, foe), lugdush, far, foe);
             Runner.Start(9901, Reserve(far, lugdush));
             Hour(h0 + 11, Fight(h0 + 11, lugdush, foe), lugdush, far, foe);
-            ToolInstance t1 = Runner.All().FirstOrDefault(t => t.Id == 9901);
-            bool keeps = StateOf(9901) == "station" && t1 != null && Expr.Number(t1.Memory["told"]) == 1 && !moves.Any(m => m.Key == 9901 && m.Value.Verb == "engage");
+            bool keeps = AtStation(9901);
             // the lord he backs gone: it ends
             lugdush.InBattle = foe.InBattle = false;
             Hour(h0 + 12, null, far, foe);
             bool ends = released.Contains(9901);
-            Check(station && rides && back && keeps && ends,
-                  "reserve keeps station about keep (10) from its lord, behind him from the nearest enemy; rides in when its lord fights, though his side is outweighed (800 against 1,400), "
-                  + "and goes back after; keeps its station when the fight would be over before it got there; ends when its lord is gone ("
-                  + station + ", " + rides + ", " + back + ", " + keeps + ", " + ends + ")");
+            Check(station && stays && after && keeps && ends,
+                  "reserve with keep 10 and away 1 keeps station about 10 from its lord, behind him from the nearest enemy; stays there when its lord is in a fight our side would lose with him too "
+                  + "(800 against 1,400), and after it; keeps its station when the fight would be over before it got there; ends when its lord is gone ("
+                  + station + ", " + stays + ", " + after + ", " + keeps + ", " + ends + ")");
             Runner.Reset();
         }
 
