@@ -21,3 +21,7 @@ For order-goto, order-hold, order-patrol, order-join, order-rest, order-sell, or
 - What the moves themselves do (`tour`, `supply`, `enter` with its selling, `join`) is code that no unit builds yet. Where an entry about them already holds, nothing changes; where it doesn't, say so.
 - What holds under any order (danger, food, help) is not part of these units. A test keeps enemies and hunger away, or switches them off as the other smoke tests do.
 - A new question an order must be able to ask (for example for each army near, not only the strongest) may be added to the language. It gets a line in `ToolDef.cs` and in `docs/TOOLS.md`, and existing questions keep their answers.
+- **`goto` and the like after arrival:** when what holds under any order (shelter, food, help) has moved the lord away, he goes back to the place he was sent to, and the same order given again to a lord who isn't there sends him there.
+- **`screen`:** one message for all armies then in reach (screen.one-message). **`watch`:** gone means watch.gone; until then an army is neither reported gone nor told of anew.
+- **`rest`:** a lord who was never slowed gets no word that he can march at full pace.
+- A question about a place or lord that isn't known answers none, so that no rule fires on it.

@@ -46,7 +46,7 @@ Written by `onto.py index`; don't edit. An id is the bold word and a name after 
 
 **rest.** full (setting), healed (setting), max-days (setting), recruits-there, rests, tells-fit
 
-**screen.** again (setting), patrols, reach (setting), tells
+**screen.** again (setting), one-message (term), patrols, reach (setting), tells
 
 **sell.** loot, on-the-way, prisoners, purse
 
@@ -56,6 +56,6 @@ Written by `onto.py index`; don't edit. An id is the bold word and a name after 
 
 **together.** defenders-asked-once, guards-same-hours, hours-behind (setting), in-time, odds-asked (term), one-battle (term), one-clock, one-reckoning, only-who-goes, same-battle, sent (term), who-comes, without-the-late
 
-**watch.** also-lords (setting), post, radius (setting), tells, tells-gone
+**watch.** also-lords (setting), gone (term), gone-hours (setting), post, radius (setting), tells, tells-gone
 
 **units:** order-any (not built yet), order-besiege (not built yet), order-defend (not built yet), order-engage (not built yet), order-follow (not built yet), order-garrison (not built yet), order-gather (not built yet), order-goto (not built yet), order-harass (not built yet), order-hold (not built yet), order-hunt (not built yet), order-join (not built yet), order-leave (not built yet), order-patrol (not built yet), order-raid (not built yet), order-recruit (not built yet), order-relieve (built), order-reserve (not built yet), order-rest (not built yet), order-screen (not built yet), order-sell (not built yet), order-shadow (not built yet), order-supply (not built yet), order-watch (not built yet), recorder-strikers (built), relief-together (not built yet)
