@@ -593,16 +593,16 @@ namespace SmokeTest
                 return s;
             }
 
-            // the plain patrol: the game leads it unless a radius is given
+            // the plain patrol: within 40 of its place unless another radius is given (patrol.radius)
             var walker = Lord("p_walk", 130, 200, 250, 260);
             Brain.OnHour(ToolWorld(5000, walker));
             moves.Clear();
             Runner.Start(910, new ToolOrder { Tool = "patrol", Lord = "lord_p_walk", LordName = "Walker", Party = "p_walk", At = "castle_two" });
-            bool gameLed = moves.Any(m => m.Key == 910 && m.Value.Verb == "patrol" && m.Value.R == 0);
+            bool within40 = moves.Any(m => m.Key == 910 && m.Value.Verb == "patrol" && m.Value.R == 40);
             var bounded = new ToolOrder { Tool = "patrol", Lord = "lord_p_walk", LordName = "Walker", Party = "p_walk", At = "castle_two" };
             bounded.Settings["radius"] = 15;
             Runner.Start(911, bounded);
-            Check(gameLed && moves.Any(m => m.Key == 911 && m.Value.Verb == "patrol" && m.Value.R == 15), "a plain patrol is the game's unless given a radius, then it keeps within it");
+            Check(within40 && moves.Any(m => m.Key == 911 && m.Value.Verb == "patrol" && m.Value.R == 15), "a plain patrol keeps within 40 unless given a radius, then it keeps within that");
             Runner.Ended(911, "test over");
 
             // a strong siege: shelter in the nearest other castle by default; inside the holding only when told to stay inside
@@ -946,11 +946,15 @@ namespace SmokeTest
             Check(Notices().Contains("Grishnakh has taken up the watch at the spot"), "it says when it has taken up the watch");
             var rider = new PartyRow { Id = "p_rider", Leader = "lord_rider", Name = "Eomer", Faction = "player_k", Kind = "lord", Men = 900, ArmyLeader = "p_rider", ArmyMen = 2400, ArmyParties = 6, ArmyStrength = 3000, Strength = 1100, Speed = 5,
                                        X = 135, Y = 112, Doing = "GoToSettlement", TargetSettlement = "castle_orc", Spottable = true };
+            // what the watch tells of him, looked at for its facts, not for its words
+            List<string> OfEomer() => Notices().Split('\n').Where(l => l.Trim().Length > 0).Select(Newtonsoft.Json.Linq.JObject.Parse).Where(j => (string)j["kind"] == "tool").Select(j => (string)j["text"]).Where(t => t.Contains("Grishnakh") && t.Contains("Eomer")).ToList();
             Brain.OnHour(ToolWorld(7002, grish, rider));
-            Check(Notices().Contains("Grishnakh, keeping watch at the spot") && Notices().Contains("sees an enemy army: Eomer, 2,400 men, strength 3,000") && Notices().Contains("going to Orc Castle"),
-                  "an enemy army within its radius is reported with its strength and what it is doing");
+            List<string> seen = OfEomer();
+            Check(seen.Count == 1 && SimpleBench.Has(seen[0], 3000) && (SimpleBench.Has(seen[0], 10) || seen[0].Contains("Orc Keep")) && seen[0].Contains("Orc Castle"),
+                  "an enemy army within its radius is reported once: who it is, its strength of 3,000, where it is (10 from the post, by Orc Keep) and what it does (going to Orc Castle): " + string.Join(" / ", seen));
             Brain.OnHour(ToolWorld(7003, grish));
-            Check(Notices().Contains("Eomer has gone out of sight; when last seen it was going to Orc Castle"), "and again when it has gone out of sight");
+            List<string> afterwards = OfEomer().Skip(seen.Count).ToList();
+            Check(afterwards.Count == 1, "and once more in the hour it has gone out of sight: " + string.Join(" / ", afterwards));
             Check(Runner.InForce(Runner.WorldFor(ToolWorld(7003, grish))).Contains("watch the spot") && Runner.InForce(Runner.WorldFor(ToolWorld(7003, grish))).Contains("[p125_112]"),
                   "the orders in force name the post by the spot and its id");
 
