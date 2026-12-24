@@ -121,11 +121,11 @@
    "order": 23,
    "says": "A count gives for each formation how many of its men have a spear or another pole weapon.",
    "uses": [
-    "recorder.count"
+    "recorder.count",
+    "battle-words.spear"
    ],
    "because": [
-    "recorder.counts-before-the-fights",
-    "battle-game.spear-means"
+    "recorder.counts-before-the-fights"
    ]
   },
   "recorder.counts-javelins": {
@@ -134,7 +134,8 @@
    "order": 24,
    "says": "A count gives for each formation how many javelins, throwing axes and throwing knives its men have left, added up, and how many of its men have any.",
    "uses": [
-    "recorder.count"
+    "recorder.count",
+    "battle-words.spear"
    ],
    "because": [
     "recorder.counts-before-the-fights"
