@@ -177,9 +177,9 @@ Three layers: the **team AI** picks a tactic; the tactic sets **weights** on eac
 - **Taking a formation away from the AI** is required.
   - While `IsAIControlled` is true, the formation AI runs every 0.5 s and writes its behaviour's orders straight onto the formation, so an outside order lasts at most half a second.
   - The team AI re-plans every 1 s and re-picks tactics every 5 s. It changes weights and moves troops only in AI-held formations.
-  - One exception: `Formation.IsAIOwned` stays true for a non-player team even after `SetControlledByAI(false)`, so tactics can still merge, split or transfer that formation's men.
+  - Its men stay put too (corrected Dec 24): `Formation.IsAIOwned` turns false with `SetControlledByAI(false)`, because every team is created with `IsPlayerGeneral` true, so the field tactics no longer merge or split it. A formation that loses its last man goes back to the AI by itself. The siege tactics' own transfers are not all checked.
 - **Giving it back:** `SetControlledByAI(true)` applies the AI's current order at once; follow it with `team.ResetTactic()`.
-- **When:** only after deployment ends. The game then hands every enemy formation back to the AI; while I deploy, the enemy AI is paused after one placement tick.
+- **When:** once the fight has begun. At the start of deployment the game puts every enemy formation under the AI and lets it place them in one tick; then the AI is paused until deployment ends, and the end doesn't change who holds a formation (corrected Dec 24). Just after it, Bodyguards still moves the men of the general's guard.
 - **Not to use:**
   - `ClearTacticOptions()`: the next tactic decision crashes.
   - `Mission.AllowAiTicking`: it is global, and stops every soldier's own AI too.
@@ -393,7 +393,7 @@ Recordings four to six are two defences of Tham Aeldir against Rhûn that I won,
   - Battles already keep the main core near full.
 - **How the AI reacts to orders from outside:**
   - An AI-held formation overwrites any order within 0.5 s.
-  - A formation taken with `SetControlledByAI(false)` keeps its orders, but tactics can still move its men (`IsAIOwned`).
+  - A formation taken with `SetControlledByAI(false)` keeps its orders and, in field battles, its men (corrected Dec 24: `IsAIOwned` turns false with it).
   - The team AI keeps re-picking tactics every 5 s for the formations it still holds.
   - Giving back takes `SetControlledByAI(true)` + `ResetTactic()`.
   - The `MasterOrderController` path fires the same events as mine, so a recording of an agent-led battle would look like one of mine.
