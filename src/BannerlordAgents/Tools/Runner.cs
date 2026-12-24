@@ -2266,6 +2266,8 @@ namespace BannerlordAgents.Tools
         private sealed class Stand : Fray
         {
             public readonly List<Helper> Members = new List<Helper>(), Goers = new List<Helper>();
+            /// <summary>Its lord goes at another enemy now, so he stands with nobody (his place is that attack).</summary>
+            public bool Alone;
             /// <summary>Everyone who counts there, once they are together the stronger.</summary>
             public IEnumerable<Helper> All => Members.Concat(Goers).Concat(Sent);
         }
@@ -2334,7 +2336,7 @@ namespace BannerlordAgents.Tools
             {
                 PartyRow r = kv.Value;
                 double bar = DangerBar(kv.Key);
-                if (bar <= 0 || r.Kind != "lord" || r.Attached || r.InBattle || r.Raiding != null || r.Besieging != null || StaysWhatever(kv.Key)) continue;
+                if (bar <= 0 || sent.Contains(kv.Key.Id) || r.Kind != "lord" || r.Attached || r.InBattle || r.Raiding != null || r.Besieging != null || StaysWhatever(kv.Key)) continue;
                 List<PartyRow> danger = DangerTo(kv.Key, r, w, 1);
                 if (danger.Count == 0 || danger.Any(e => w.InPerson(e.Id))) continue;
                 List<PartyRow> riders = Riders(w, r);
@@ -2344,8 +2346,10 @@ namespace BannerlordAgents.Tools
                 Beset(w, s, r, danger, alone);
                 s.Members.Add(new Helper { Order = kv.Key, Row = r });
                 s.Members.AddRange(riders.Select(x => new Helper { Order = ForParty(x.Id), Row = x }));
+                // one who goes at another enemy now has his place there: he counts beside nobody else
+                s.Alone = busy.Contains(r.Id);
                 // the same enemies threaten another one he could stand beside in time, or who could stand beside him: one fight
-                foreach (Stand o in stands.Where(o => o.Foes.Overlaps(s.Foes) && (o.Members.Any(m => Within(w, m.Row, s)) || Within(w, r, o))).ToList())
+                foreach (Stand o in stands.Where(o => !s.Alone && !o.Alone && o.Foes.Overlaps(s.Foes) && (o.Members.Any(m => Within(w, m.Row, s)) || Within(w, r, o))).ToList())
                 {
                     stands.Remove(o);
                     foreach (Helper m in o.Members) if (!s.Members.Any(x => x.Row.Id == m.Row.Id)) s.Members.Add(m);
@@ -2398,7 +2402,7 @@ namespace BannerlordAgents.Tools
             Reserves all = ReservesOf(w);
             IEnumerable<KeyValuePair<ToolInstance, PartyRow>> could = all.Rest;
             if (foe != null)
-                could = could.Concat(all.Dangers.Values.Distinct().Where(s => s.Foes.Contains(foe)).SelectMany(s => s.Members.Concat(s.Sent)).Where(h => h.Order != null && CanHelp(h.Order, h.Row, w))
+                could = could.Concat(all.Dangers.Values.Distinct().Where(s => !s.Alone && s.Foes.Contains(foe)).SelectMany(s => s.Members.Concat(s.Sent)).Where(h => h.Order != null && CanHelp(h.Order, h.Row, w))
                                         .Select(h => new KeyValuePair<ToolInstance, PartyRow>(h.Order, h.Row)));
             Send(w, f, could.Where(kv => !counted.Contains(kv.Value.Id)).Select(kv => HelperFor(w, kv, f)).Where(h => h != null).ToList());
             return f.Sent;
