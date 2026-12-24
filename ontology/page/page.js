@@ -4,9 +4,10 @@ const $ = i => document.getElementById(i);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const KIND = { rule: 'Rule', decision: 'Decision', term: 'Term', setting: 'Setting', fact: 'Fact' };
 const COLOURS = ['#0a5cff', '#e6261f', '#00914f', '#8a3ffc', '#d6127e', '#b35c00'];
-const LIVE = ['entries', 'units', 'areas', 'meta'];
+// a pack holds many new entries, units and areas in one document, as the command center brings them; what has a document of its own counts before it
+const LIVE = ['entries', 'units', 'areas', 'meta', 'packs'], raw = Object.fromEntries(LIVE.map(c => [c, new Map]));
 const S = { entries: new Map, units: new Map, areas: new Map, meta: new Map }, got = new Set;
-const ui = { open: null, q: '', kind: '', form: null, kept: {} };
+const ui = { open: null, q: '', kind: '', form: null, kept: {}, groups: null };
 let db = null, undo = null, timer = 0, queued = false;
 
 const day = d => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(d || ''); return m ? new Date(+m[1], m[2] - 1, +m[3]).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : ''; };
@@ -36,25 +37,39 @@ function stops(u) {
   ];
 }
 function drawLines() {
-  $('lines').innerHTML = list(S.units).map(u => {
+  const under = u => u.built || closure(u.entries || [], S.entries).every(i => approved(S.entries.get(i)));
+  const all = list(S.units), rest = all.filter(u => !under(u));
+  $('lines').innerHTML = all.filter(under).map(u => {
     const s = stops(u);
     return `<div style="--c:${colour(S.entries.get(u.entries?.[0])?.area)}"><h3>${esc(name(u))}</h3><p class="small soft">${esc(u.title ? u.what : '')}</p><div class="track">${s.map(([t, k, x], i) =>
       `<div class="stop ${k} ${s[i + 1]?.[1] === 'ok' && k === 'ok' ? 'lit' : ''}"><i aria-hidden="true">${k === 'ok' ? '✓' : k === 'ask' ? '!' : ''}</i><b>${t}</b><span>${esc(x)}</span></div>`).join('')}</div></div>`;
-  }).join('');
+  }).join('') + (rest.length ? `<div><h3>Not built yet, rules to approve first</h3><div class="next">${rest.map(u => {
+    const ids = closure(u.entries || [], S.entries).filter(i => mine(S.entries.get(i))), ok = ids.filter(i => approved(S.entries.get(i))).length;
+    return `<div><b>${esc(name(u))}</b><span class="bar"><i style="width:${ids.length ? 100 * ok / ids.length : 0}%"></i></span><small>${ok} of ${ids.length}</small></div>`;
+  }).join('')}</div></div>` : '');
 }
 const links = ids => ids.map(i => `<button class="link" data-do="jump" data-id="${esc(i)}">${esc(S.entries.get(i)?.says || i + ' (not there any more)')}</button>`).join('');
 const value = e => empty(e.value) ? '' : `${esc(e.value)} ${esc(e.unit || '')}${empty(e.min) || empty(e.max) ? '' : `, from ${esc(e.min)} to ${esc(e.max)}`}`;
 function drawAsks() {
-  const w = live().filter(forYou), rules = w.filter(e => empty(e.open) && !wrong(e, S.entries).length);
+  const w = live().filter(forYou), groups = new Map;
+  for (const e of w) groups.set(e.area, [...(groups.get(e.area) || []), e]);
+  const order = [...list(S.areas).map(a => a.id), ...groups.keys()].filter((a, i, all) => groups.has(a) && all.indexOf(a) === i);
+  if (!ui.groups && order.length) ui.groups = [order[0]];
   $('waithead').textContent = w.length ? `${n(w.length, 'entry waits', 'entries wait')} for you` : 'Nothing waits for you';
-  $('waitnote').textContent = w.length ? 'A rule is only built once you have approved its wording. If one is wrong or unclear, change it or leave a remark.' : 'Every rule and decision here has your approval.';
-  const where = e => builtInto(e.id).map(name).join(', ') || S.areas.get(e.area)?.title || e.area;
-  $('asks').innerHTML = w.map((e, i) => `${i && where(w[i - 1]) === where(e) ? '' : `<h3 class="grp">${esc(where(e))}</h3>`}<article class="ask1">
-    <p class="says">${esc(e.says)}</p>${e.example ? `<p><b>Example.</b> ${esc(e.example)}</p>` : ''}${e.uses?.length ? `<p class="small">Leans on: ${e.uses.map(i => esc(S.entries.get(i)?.says || i) + (value(S.entries.get(i) || {}) ? ` <b>${value(S.entries.get(i))}</b>` : '')).join(' ')}</p>` : ''}${e.note ? `<p class="small">${esc(e.note)}</p>` : ''}
-    ${e.open ? `<p><b>Question for you.</b> ${esc(e.open)}</p>` : ''}
-    <div class="acts">${e.open ? '' : `<button class="b go" id="ok-${esc(e.id)}" data-do="approve" data-id="${esc(e.id)}">Approve</button>`}<button class="b" id="ch-${esc(e.id)}" data-do="edit" data-id="${esc(e.id)}">Change</button><button class="b" id="re-${esc(e.id)}" data-do="remark" data-id="${esc(e.id)}">${e.open ? 'Answer' : 'Leave a remark'}</button></div></article>`).join('')
-    + (rules.length > 1 ? `<div class="ask1"><div class="acts"><button class="b" id="okall" data-do="approveall">Approve all ${rules.length}</button></div></div>` : '');
+  $('waitnote').textContent = w.length ? 'A rule is only built once you have approved its wording. If one is wrong or unclear, change it or leave a remark.' + (w.some(e => e.flag) ? ' A yellow note marks the ones to look at more closely; the others say what the orders do today.' : '') : 'Every rule and decision here has your approval.';
+  $('asks').innerHTML = order.map(a => {
+    const es = groups.get(a), open = ui.groups.includes(a), marked = es.filter(e => e.flag || e.open).length, plain = es.filter(easy), id = esc(a);
+    return `<section class="grp"><button class="grph" id="g-${id}" data-do="group" data-id="${id}" aria-expanded="${open}"><b>${esc(S.areas.get(a)?.title || a)}</b><span>${es.length} ${es.length === 1 ? 'waits' : 'wait'}${marked ? `, ${marked} to look at` : ''}</span></button>${open ? `${S.areas.get(a)?.about ? `<p class="small abt">${esc(S.areas.get(a).about)}</p>` : ''}${es.map(ask).join('')}
+    ${plain.length > 1 ? `<div class="ask1"><div class="acts"><button class="b go" id="okall-${id}" data-do="approveall" data-id="${id}">Approve the ${plain.length}${plain.length < es.length ? ' without a yellow note' : ' above'}</button></div></div>` : ''}` : ''}</section>`;
+  }).join('');
 }
+const easy = e => empty(e.open) && !e.flag && !wrong(e, S.entries).length;
+const ask = e => {
+  const id = esc(e.id), set = (e.uses || []).map(i => S.entries.get(i)).filter(x => x?.kind === 'setting');
+  return `<article class="ask1"><p class="says">${esc(e.says)}</p>${e.flag ? `<p class="flag">${esc(e.flag)}</p>` : ''}${e.example ? `<p><b>Example.</b> ${esc(e.example)}</p>` : ''}${set.length ? `<ul class="nums">${set.map(x => `<li>${esc(x.says)} <b>${value(x)}</b></li>`).join('')}</ul>` : ''}${e.note ? `<p class="small">${esc(e.note)}</p>` : ''}
+    ${e.open ? `<p><b>Question for you.</b> ${esc(e.open)}</p>` : ''}
+    <div class="acts">${e.open ? '' : `<button class="b go" id="ok-${id}" data-do="approve" data-id="${id}">Approve</button>`}<button class="b" id="ch-${id}" data-do="edit" data-id="${id}">Change</button><button class="b" id="re-${id}" data-do="remark" data-id="${id}">${e.open ? 'Answer' : 'Leave a remark'}</button></div></article>`;
+};
 function tag(e) {
   if (e.remark) return ['Your remark waits', 0];
   if (e.open) return ['Question for you', 1];
@@ -68,7 +83,7 @@ function details(e) {
     ['Value', value(e)], ['Example', esc(e.example)], ['Question for you', esc(e.open)], ['Your remark', esc(e.remark?.text)],
     ['Leans on', links(e.uses || [])], ['Because of', links(e.because || [])], ['Used by', links(by)], ['Built into', esc(into.map(name).join(', '))],
     ['Known from', e.kind === 'fact' ? esc({ read: "Read in the game's code", seen: 'Seen in play', tried: 'Tried on purpose', disputed: 'Disputed' }[e.known_from] || '') + (e.where ? ': ' + esc(e.where) : '') + (e.version ? ` (game ${esc(e.version)})` : '') : ''],
-    ['Note', esc(e.note)],
+    ['Look at this', !approved(e) ? esc(e.flag) : ''], ['Note', esc(e.note)],
     ['Approved', ok ? `${a.by === 'owner' ? 'By you' : 'By the command center'}, ${day(a.on)}` : a ? 'An earlier wording was, this one not yet' : 'Not yet'],
     ['Id', esc(e.id)]
   ].filter(r => r[1]);
@@ -108,6 +123,14 @@ function draw() {
   drawLines(); drawAsks(); drawList();
   if (at && document.activeElement?.id !== at && !$('dlg').open) $(at)?.focus({ preventScroll: true });
 }
+function merge() {
+  for (const c of ['entries', 'units', 'areas']) {
+    S[c] = new Map;
+    for (const p of raw.packs.values()) for (const [id, d] of Object.entries(p[c] || {})) S[c].set(id, { ...d, id });
+    for (const [id, d] of raw[c]) S[c].set(id, d);
+  }
+  S.meta = raw.meta;
+}
 const redraw = () => { if (!queued) { queued = true; setTimeout(draw, 0); } };
 
 // ---------- saving ----------
@@ -122,7 +145,8 @@ const path = (c, id) => db.doc(`${c}/${id}`);
 async function write(ops, said) {
   if (!db) { toast('Not saved: this view has no connection to the entries. Open the page signed in on claude.ai.'); return false; }
   const before = ops.map(([c, id]) => { const o = S[c].get(id); if (!o) return [c, id, null]; const { id: _, ...rest } = o; return [c, id, rest]; });
-  const run = async list => { for (const [c, id, d] of list) d ? await path(c, id).set(clean(d)) : await path(c, id).delete(); };
+  const one = async ([c, id, d]) => { for (let i = 0; ; i++) try { return await (d ? path(c, id).set(clean(d)) : path(c, id).delete()); } catch (e) { if (i > 5 || !['resource_exhausted', 'unavailable'].includes(e?.code)) throw e; await new Promise(r => setTimeout(r, 800 * (i + 1))); } };
+  const run = async list => { let k = 0; for (const x of list) { if (list.length > 4) toast(`Saving ${++k} of ${list.length}.`); await one(x); } };
   try { await run(ops); }
   catch (e) { toast('Not saved: ' + why(e)); return false; }
   toast(said, async () => { try { await run(before); toast('Undone.'); } catch (e) { toast('Not undone: ' + why(e)); } });
@@ -209,7 +233,7 @@ function jump(id) {
   draw(); $('e-' + id)?.scrollIntoView({ block: 'center' });
 }
 // unsaved words outlive a reload on this device
-const state = () => ({ open: ui.open, q: ui.q, kind: ui.kind, form: ui.form, kept: ui.kept });
+const state = () => ({ open: ui.open, q: ui.q, kind: ui.kind, form: ui.form, kept: ui.kept, groups: ui.groups });
 const keep = () => { try { localStorage.setItem('onto-draft', JSON.stringify({ form: ui.form, kept: ui.kept })); } catch { } };
 
 // ---------- events ----------
@@ -218,7 +242,8 @@ const DO = {
   jump, edit, remark: id => edit(id, 'f-remark'),
   new: () => openForm(ui.kept['+'] || { isNew: true, kind: 'rule', area: list(S.areas)[0]?.id || 'general', name: '', into: '', says: '', example: '', note: '', remark: '', value: '', min: '', max: '', unit: '', known_from: 'read', where: '', version: '', uses: [], because: [] }, 'f-name'),
   approve: id => { const e = S.entries.get(id), bad = wrong(e, S.entries); bad.length ? (edit(id), toast('Settle what the form shows in red first.')) : write(approveOps([e]), 'Approved.'); },
-  approveall: () => { const es = live().filter(e => forYou(e) && empty(e.open) && !wrong(e, S.entries).length); write(approveOps(es), `Approved ${es.length}.`); },
+  group: id => { ui.groups = ui.groups.includes(id) ? ui.groups.filter(g => g !== id) : [...ui.groups, id]; drawAsks(); $('g-' + id)?.focus({ preventScroll: true }); },
+  approveall: id => { const es = live().filter(e => forYou(e) && e.area === id && easy(e)); write(approveOps(es), `Approved ${es.length}.`); },
   remove: id => { const k = usedBy(id).length, { id: _, ...e } = S.entries.get(id); write([['entries', id, { ...e, removed: today() }]], 'Removed.' + (k ? ` ${n(k, 'entry still leans', 'entries still lean')} on it.` : '')); },
   restore: id => { const { id: _, removed, ...e } = S.entries.get(id); write([['entries', id, e]], 'Put back.'); },
   putback: (id, i) => { const e = S.entries.get(id), h = e.history[i], doc = next(e, { ...Object.fromEntries(Object.keys(wording(e)).map(k => [k, null])), ...h.entry }, false); if (h.approval && h.approval.text === digest({ ...doc, id })) doc.approval = h.approval; write([['entries', id, doc]], 'The earlier wording is back.'); }
@@ -255,7 +280,7 @@ async function start(was) {
   db = await (window.claude?.use?.('db') ?? null);
   if (!db) { clearTimeout(slow); $('lead').textContent = "This view can't reach the entries. Open the page signed in on claude.ai."; return; }
   for (const c of LIVE) db.collection(c).limit(1000).onSnapshot(s => {
-    S[c] = new Map(s.docs.map(d => [d.id, { ...d.data(), id: d.id }])); got.add(c);
+    raw[c] = new Map(s.docs.map(d => [d.id, { ...d.data(), id: d.id }])); got.add(c); merge();
     if (got.size === LIVE.length) {
       clearTimeout(slow); redraw();
       if (ui.form && !$('dlg').open) setTimeout(() => ui.form && !$('dlg').open && (ui.form.isNew || S.entries.has(ui.form.id)) && openForm(ui.form), 0);
