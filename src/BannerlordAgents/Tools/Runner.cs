@@ -1054,16 +1054,22 @@ namespace BannerlordAgents.Tools
             }
         }
 
-        /// <summary>A rule's set: a plain name, or a table's entry ("visited[stop]", 0.13), the table made when it is not one yet.</summary>
+        /// <summary>
+        /// A rule's set: a plain name, or a table's entry ("visited[stop]", 0.13), the table made when it is not one yet. A list between the brackets sets an entry
+        /// for each of its items (Dec 24: screen and watch mark every army they tell of in one message).
+        /// </summary>
         private static void Remember(ToolInstance t, string name, Expr at, Expr value, Scope scope)
         {
             object v = value?.Eval(scope);
             if (at == null) { t.Memory[name] = v; return; }
-            string key = Expr.Key(at.Eval(scope));
-            if (key == null) { Diag.Count("tool:no key"); return; }   // an entry for none is not kept
-            if (!(t.Memory.TryGetValue(name, out object o) && o is Dictionary<string, object> table))
-                t.Memory[name] = table = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
-            table[key] = v;
+            object k = at.Eval(scope);
+            foreach (string key in k is List<object> many ? many.Select(Expr.Key).ToList() : new List<string> { Expr.Key(k) })
+            {
+                if (key == null) { Diag.Count("tool:no key"); continue; }   // an entry for none is not kept
+                if (!(t.Memory.TryGetValue(name, out object o) && o is Dictionary<string, object> table))
+                    t.Memory[name] = table = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+                table[key] = v;
+            }
         }
 
         private static void Enter(ToolInstance t, string state, Scope scope, World w)
@@ -3494,6 +3500,27 @@ namespace BannerlordAgents.Tools
                                 return double.IsNaN(h) || _w.Hours - h >= hours - 1e-6;
                             }).OrderBy(x => Far(_w.Near(_t.Order.Party, (string)x))).FirstOrDefault();
                         }
+                    // Dec 24, for orders that tell of every enemy and not only the strongest (screen, watch): the enemies near a place as lists, the ones not told of yet,
+                    // the ones gone out of sight, and a list of them in words
+                    case "enemy_armies": return EnemiesFrom(Id(a[0]), Expr.Number(a[1]), true);
+                    case "enemy_lords": return EnemiesFrom(Id(a[0]), Expr.Number(a[1]), false);
+                    case "all_due":
+                        {
+                            if (!(a[0] is List<object> dl)) return null;
+                            Dictionary<string, object> done = a[1] as Dictionary<string, object>;
+                            double hours = Expr.Number(a[2]);   // none: only the items without an entry
+                            return dl.Where(x => x is string).Where(x =>
+                            {
+                                double h = done != null && done.TryGetValue((string)x, out object when) ? Expr.Number(when) : double.NaN;
+                                return double.IsNaN(h) || _w.Hours - h >= hours - 1e-6;
+                            }).ToList();
+                        }
+                    case "out_of_view":
+                        {
+                            IEnumerable<string> ids = a[0] is List<object> vl ? vl.OfType<string>() : a[0] is Dictionary<string, object> vt ? vt.Where(kv => kv.Value != null).Select(kv => kv.Key) : null;
+                            return ids?.Where(x => !_w.InView(x)).Select(x => (object)x).ToList();
+                        }
+                    case "sight_text": return SightText(a[0] as List<object> ?? new List<object> { a[0] }, Id(a[1]));
                     case "hours_since": { double h = Expr.Number(a[0]); return double.IsNaN(h) ? null : (object)(_w.Hours - h); }
                     case "weakest_bandit_near": return _w.BanditsNear(Id(a[0]), Expr.Number(a[1])).OrderBy(World.StrengthOf).FirstOrDefault()?.Id;
                     case "bandits_near": return (double)_w.BanditsNear(Id(a[0]), Expr.Number(a[1])).Count;
@@ -3699,6 +3726,34 @@ namespace BannerlordAgents.Tools
                     foreach (ToolInstance o in ById.Values)
                         if (o.Order.Party == lead.Id && !o.Finished && o.Shelter != null) return 0;
                 return World.StrengthOf(lead);
+            }
+
+            /// <summary>
+            /// The enemy armies in view within r of a place (a holding at its gate, where a post stands and a patrol goes round), or the enemy lords there who are in no
+            /// army, nearest first (Dec 24). Their names are kept, so one told of is still named once its party is gone.
+            /// </summary>
+            private List<object> EnemiesFrom(string place, double r, bool armies)
+            {
+                if (place == null || double.IsNaN(r) || !_w.Locate(place, out float px, out float py, out _, out _)) return new List<object>();
+                double Off(PartyRow e) => Math.Sqrt((e.X - px) * (e.X - px) + (e.Y - py) * (e.Y - py));
+                List<PartyRow> near = _w.Enemies.Where(e => e.ArmyMen > 0 == armies && Off(e) <= r).OrderBy(Off).ToList();
+                foreach (PartyRow e in near) RememberName(e.Id, _w);
+                return near.Select(e => (object)e.Id).ToList();
+            }
+
+            /// <summary>Enemies in words (Dec 24): each one in view with its men, strength, distance from a place, what it does and where it is; each one out of view as last seen.</summary>
+            private string SightText(List<object> enemies, string place)
+            {
+                List<string> ids = enemies.OfType<string>().ToList();
+                if (ids.Count == 0) return "no enemy";
+                return string.Join(". Also ", ids.Select(id =>
+                {
+                    string doing = _w.DoingOf(id);
+                    if (!_w.InView(id)) return Show(id, _w) + " has gone out of sight" + (doing != null ? "; when last seen it was " + doing + ", " + _w.WhereOf(id) : "");
+                    double off = _w.CrowDistance(id, place), strength = _w.KnownStrength(id) ?? 0;
+                    return (_w.Party(id)?.ArmyMen > 0 ? "an enemy army: " : "an enemy lord: ") + Show(id, _w) + ", " + Text.N(_w.KnownMen(id) ?? 0) + " men, strength " + Text.N((int)Math.Round(strength))
+                           + (double.IsNaN(off) ? "" : ", " + Text.D((float)off) + " from there") + "; " + doing + "; " + _w.WhereOf(id);
+                }));
             }
 
             /// <summary>Two values the same (ids without regard to case), as the language's == has it.</summary>

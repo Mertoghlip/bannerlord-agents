@@ -1,8 +1,10 @@
 {
   "tool": "goto",
   "kind": "move",
-  "about": "Goes to a holding: inside if it is yours or an ally's, otherwise it stops close to it.",
+  "about": "Goes to a holding: inside if it is yours or an ally's, otherwise it stops close to it (within 6 map units). If it becomes yours or an ally's while he rides to it, he goes inside. There he stands until you give another order; a next order (then) starts instead.",
+  "calls_back": "he has reached the holding (a village lets a lord in and straight out again: it counts as reached once he has been in it, or stands at its edge when it cannot be entered); or a holding of yours or an ally's stops being friendly before he gets there, which ends the order: he goes back to the game's own AI, or his next order starts",
   "at": "any_holding",
+  "init": { "edge": "none" },
   "start": "pick",
   "states": {
     "pick": { "about": "setting out for {at}", "do": "hold",
@@ -10,9 +12,16 @@
         { "if": "friendly(at)", "go": "go_in" },
         { "if": "true", "go": "go_near" } ] },
     "go_in": { "about": "going to {at}", "do": "goto at",
-      "when": [ { "if": "inside(at)", "go": "there", "poke": "{me} reached {at}." } ] },
+      "when": [
+        { "if": "not friendly(at)", "go": "lost", "poke": "{at} is no longer friendly, so {me} does not go there any more." },
+        { "if": "inside(at) or (not fort(at) and within(at, 1))", "go": "there", "poke": "{me} reached {at}." },
+        { "if": "not fort(at) and arrived and edge == none", "go": "go_in", "set": { "edge": "now" } },
+        { "if": "not fort(at) and arrived and now - edge >= 0.5", "go": "there", "poke": "{me} reached {at}." } ] },
     "go_near": { "about": "going close to {at}", "do": "near at",
-      "when": [ { "if": "within(at, 6)", "go": "there", "poke": "{me} reached {at}." } ] },
-    "there": { "about": "at {at}", "end": "hold" }
+      "when": [
+        { "if": "friendly(at)", "go": "go_in" },
+        { "if": "within(at, 6)", "go": "there", "poke": "{me} reached {at}." } ] },
+    "there": { "about": "at {at}", "end": "hold" },
+    "lost": { "about": "done", "end": "free" }
   }
 }
