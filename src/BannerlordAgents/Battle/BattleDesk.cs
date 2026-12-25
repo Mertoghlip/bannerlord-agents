@@ -1,0 +1,211 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace BannerlordAgents.Battle
+{
+    /// <summary>
+    /// When the agent is woken in a fight (ontology area battle-talk): what happens is gathered, and goes out as one wake when the last answer is in and the least gap is over.
+    /// Times are the battle's own. No game types.
+    /// </summary>
+    internal sealed class BattleDesk
+    {
+        private readonly double _gap, _quiet, _silence, _share;
+        private readonly List<string> _why = new List<string>();
+        private readonly HashSet<string> _hit = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> _known = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> _emptied = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private bool _begun, _met, _general;
+        private double _sent = double.NegativeInfinity, _quietFrom = double.NaN;
+
+        internal BattleDesk(double leastGap, double quietMost, double silence, double lostShare)
+        {
+            _gap = leastGap; _quiet = quietMost; _silence = silence; _share = lostShare;
+        }
+
+        internal bool Waiting { get; private set; }
+
+        /// <summary>Formations the agent emptied itself (all their men moved out): their end is no news.</summary>
+        internal void Emptied(string name) { _known.Remove(name); _emptied.Add(name); }
+
+        internal List<string> Look(BattleMoment now, IEnumerable<string> things)
+        {
+            if (!_begun)
+            {
+                _begun = true;
+                _why.Add("the fight begins");
+                _general = now.General != null;
+                _quietFrom = now.T;
+            }
+            if (things != null) foreach (string t in things) if (!string.IsNullOrWhiteSpace(t)) Add(t);
+            foreach (string name in _known.Where(n => BattleMoment.Gone(now.OwnBy(n))).ToList())
+            {
+                _known.Remove(name);
+                Add(name + " is gone");
+            }
+            foreach (BattleFormation f in now.Own)
+            {
+                if (f.Men == 0) continue;
+                if (!_emptied.Contains(f.Name)) _known.Add(f.Name);
+                int had = f.Had ?? -1, lost = (f.Fallen ?? -1) < 0 || (f.Fled ?? -1) < 0 ? -1 : f.Fallen.Value + f.Fled.Value;
+                if (had > 0 && lost >= 0 && lost >= _share * had && _hit.Add(f.Name)) Add(f.Name + " has lost " + lost + " of the " + had + " men it has had");
+            }
+            if (!_met)
+            {
+                BattleFormation first = now.Own.FirstOrDefault(f => f.Contact != null && f.Contact.Count > 0);
+                if (first != null) { _met = true; Add("the armies meet: " + first.Name + " and " + string.Join(", ", first.Contact)); }
+            }
+            if (_general && now.General == null) { _general = false; Add("your general has fallen or left the field; you carry on"); }
+            if (Waiting) return null;
+            if (_why.Count == 0)
+            {
+                double from = double.IsNegativeInfinity(_sent) ? _quietFrom : _sent;
+                if (now.T - from < _quiet) return null;
+                Add("nothing woke you for " + BattleText.N(now.T - from) + " seconds");
+            }
+            if (now.T - _sent < _gap) return null;
+            var out_ = new List<string>(_why);
+            return out_;
+        }
+
+        private void Add(string why) { if (!_why.Contains(why)) _why.Add(why); }
+
+        /// <summary>A wake with the gathered reasons went out.</summary>
+        internal void Sent(double t) { _sent = t; Waiting = true; _why.Clear(); }
+        internal void Answered(double t) => Waiting = false;
+        internal bool Silent(double t) => Waiting && t - _sent > _silence;
+
+        /// <summary>What changed on the field between two moments, a line each; nothing for what is as it was.</summary>
+        internal static List<string> Changes(BattleMoment before, BattleMoment now)
+        {
+            var c = new List<string>();
+            if (before == null || now == null) return c;
+            foreach (BattleFormation b in before.Own.Where(f => f.Men != 0))
+            {
+                BattleFormation f = now.OwnBy(b.Name);
+                if (BattleMoment.Gone(f)) { c.Add(b.Name + " is gone (it had " + b.Men + " men)"); continue; }
+                int fallen = Up(b.Fallen, f.Fallen), fled = Up(b.Fled, f.Fled), joined = Up(b.Had, f.Had);
+                if (fallen + fled > 0) c.Add(b.Name + ": " + string.Join(", ", new[] { fallen > 0 ? fallen + " fell" : null, fled > 0 ? fled + " fled" : null }.Where(x => x != null)) + " (" + f.Men + " left)");
+                if (joined > 0) c.Add(b.Name + ": " + joined + " men joined (" + f.Men + " now)");
+                Moved(b, f, c);
+                List<string> was = b.Contact ?? new List<string>(), is_ = f.Contact ?? new List<string>();
+                foreach (string x in is_.Where(x => !was.Contains(x))) c.Add(b.Name + " and " + x + " have met");
+                foreach (string x in was.Where(x => !is_.Contains(x))) c.Add(b.Name + " and " + x + " are apart again");
+            }
+            foreach (BattleFormation f in now.Own.Where(f => f.Men != 0 && BattleMoment.Gone(before.OwnBy(f.Name)))) c.Add("new: " + f.Name + ", " + f.Men + " men, at " + BattleText.At(f.At));
+            foreach (BattleFormation b in before.Theirs.Where(f => f.Men != 0))
+            {
+                BattleFormation f = now.TheirsBy(b.Name);
+                if (BattleMoment.Gone(f)) { c.Add(b.Name + " is gone (it had " + b.Men + " men)"); continue; }
+                if (f.Men < 0 || b.Men < 0) { }
+                else if (f.Men < b.Men) c.Add(b.Name + ": " + (b.Men - f.Men) + " men fewer (" + f.Men + " left)");
+                else if (f.Men > b.Men) c.Add(b.Name + ": " + (f.Men - b.Men) + " men more (" + f.Men + " now)");
+                Moved(b, f, c);
+            }
+            foreach (BattleFormation f in now.Theirs.Where(f => f.Men != 0 && BattleMoment.Gone(before.TheirsBy(f.Name)))) c.Add("new: " + f.Name + ", " + f.Men + " men" + (f.At != null ? ", at " + BattleText.At(f.At) : ""));
+            if (before.General != null && now.General == null) c.Add("your general is no longer on the field");
+            if (before.ToCome != now.ToCome && now.ToCome >= 0 && before.ToCome >= 0) c.Add("men of yours still to come: " + now.ToCome);
+            return c;
+        }
+
+        /// <summary>How much a count rose; 0 when one of the two isn't known.</summary>
+        private static int Up(int? was, int? now) => (was ?? -1) < 0 || (now ?? -1) < 0 ? 0 : Math.Max(0, now.Value - was.Value);
+
+        private static void Moved(BattleFormation b, BattleFormation f, List<string> c)
+        {
+            if (b.At != null && f.At != null && Distance(b.At, f.At) > 25) c.Add(b.Name + " moved from " + BattleText.At(b.At) + " to " + BattleText.At(f.At));
+            if (b.Shape != null && f.Shape != null && b.Shape != f.Shape) c.Add(b.Name + " stands in " + (f.Shape == "loose" || f.Shape == "scattered" ? f.Shape + " order" : "a " + f.Shape) + " now");
+        }
+
+        internal static double Distance(double[] a, double[] b) => Math.Sqrt((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]));
+
+        /// <summary>The ground between two standing rectangles, edge to edge (m); 0 when they overlap. at: the middle; facing: the way the front looks.</summary>
+        internal static double Between(double[] at1, double[] face1, double width1, double depth1, double[] at2, double[] face2, double width2, double depth2)
+        {
+            double[][] p = Corners(at1, face1, width1, depth1), q = Corners(at2, face2, width2, depth2);
+            if (Inside(p, q[0]) || Inside(q, p[0])) return 0;
+            double best = double.MaxValue;
+            for (int i = 0; i < 4; i++)
+                for (int j = 0; j < 4; j++)
+                {
+                    if (Cross(p[i], p[(i + 1) % 4], q[j], q[(j + 1) % 4])) return 0;
+                    best = Math.Min(best, Math.Min(ToEdge(p[i], q[j], q[(j + 1) % 4]), ToEdge(q[j], p[i], p[(i + 1) % 4])));
+                }
+            return best;
+        }
+
+        internal static double[][] Corners(double[] at, double[] face, double width, double depth)
+        {
+            double fx = face[0], fy = face[1], l = Math.Sqrt(fx * fx + fy * fy);
+            if (l < 1e-6) { fx = 1; fy = 0; } else { fx /= l; fy /= l; }
+            double sx = -fy * width / 2, sy = fx * width / 2, dx = fx * depth / 2, dy = fy * depth / 2;
+            return new[]
+            {
+                new[] { at[0] + dx + sx, at[1] + dy + sy }, new[] { at[0] + dx - sx, at[1] + dy - sy }, new[] { at[0] - dx - sx, at[1] - dy - sy }, new[] { at[0] - dx + sx, at[1] - dy + sy }
+            };
+        }
+
+        private static bool Inside(double[][] c, double[] p)
+        {
+            bool pos = false, neg = false;
+            for (int i = 0; i < 4; i++) { double k = Turn(c[i], c[(i + 1) % 4], p); if (k > 0) pos = true; if (k < 0) neg = true; }
+            return !(pos && neg);
+        }
+
+        private static double Turn(double[] a, double[] b, double[] p) => (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
+        private static bool Cross(double[] a, double[] b, double[] c, double[] d) => Turn(a, b, c) * Turn(a, b, d) < 0 && Turn(c, d, a) * Turn(c, d, b) < 0;
+        private static double ToEdge(double[] p, double[] a, double[] b)
+        {
+            double vx = b[0] - a[0], vy = b[1] - a[1], l = vx * vx + vy * vy, t = l < 1e-9 ? 0 : Math.Max(0, Math.Min(1, ((p[0] - a[0]) * vx + (p[1] - a[1]) * vy) / l));
+            return Distance(p, new[] { a[0] + t * vx, a[1] + t * vy });
+        }
+    }
+
+    /// <summary>The names of formations: kept until the formation is gone, and never given twice in a battle.</summary>
+    internal sealed class BattleNames
+    {
+        private readonly Dictionary<int, string> _own = new Dictionary<int, string>();
+        private readonly Dictionary<long, string> _theirs = new Dictionary<long, string>();
+        private readonly HashSet<string> _used = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "general" };
+
+        internal string Own(int slot, string kind)
+        {
+            if (!_own.TryGetValue(slot, out string n)) _own[slot] = n = Fresh(kind);
+            return n;
+        }
+
+        internal string Theirs(int team, int slot, string kind)
+        {
+            long k = Key(team, slot);
+            if (!_theirs.TryGetValue(k, out string n)) _theirs[k] = n = Fresh("their " + kind);
+            return n;
+        }
+
+        internal void Gone(int slot) => _own.Remove(slot);
+        internal void GoneTheirs(int team, int slot) => _theirs.Remove(Key(team, slot));
+
+        /// <summary>The agent's own name for the formation in this slot. False when the name was used before in this battle, or is no name.</summary>
+        internal bool Call(int slot, string name)
+        {
+            name = name?.Trim();
+            if (_own.TryGetValue(slot, out string has) && BattleText.Same(has, name)) return true;
+            if (string.IsNullOrEmpty(name) || name.Length > 40 || name.StartsWith("their ", StringComparison.OrdinalIgnoreCase) || !_used.Add(name)) return false;
+            _own[slot] = name;
+            return true;
+        }
+
+        internal int? Slot(string name)
+        {
+            foreach (KeyValuePair<int, string> k in _own) if (BattleText.Same(k.Value, name)) return k.Key;
+            return null;
+        }
+
+        private static long Key(int team, int slot) => ((long)team << 8) | (uint)slot;
+
+        private string Fresh(string kind)
+        {
+            if (_used.Add(kind)) return kind;
+            for (int i = 2; ; i++) if (_used.Add(kind + " " + i)) return kind + " " + i;
+        }
+    }
+}

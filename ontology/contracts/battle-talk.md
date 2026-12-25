@@ -146,6 +146,7 @@ internal sealed class BattleDesk
     internal void Answered(double t);                          // its answer came, readable or not
     internal bool Waiting { get; }                             // a wake is unanswered
     internal bool Silent(double t);                            // it has been for too long
+    internal void Emptied(string name);                        // the agent itself moved this formation's last men out: its end is no cause for a wake
     /// The changes on the field between two moments, in words, for "changes".
     internal static List<string> Changes(BattleMoment before, BattleMoment now);
 }
@@ -161,7 +162,19 @@ internal sealed class BattleNames
 }
 ```
 
-`BattleMoment`, `BattleFormation`, `BattleGround`, `BattleThing` hold the fields above under C# names (`Own`, `Theirs`, `At` ...); `double[]` for pairs.
+The plain classes, all internal, with public fields:
+
+- `BattleMoment`: `double T; int ToCome; List<BattleFormation> Own, Theirs; BattleGeneral General` (null when he has fallen)
+- `BattleFormation`: `string Name, Kind, Shape, Order, Captain; int Slot, Men; int? Had, Fallen, Fled, Morale, Running, Arrows, Shields, Spears, Javelins, Mounted; double[] At, Map, Facing, Heading; double? Width, Depth, Speed; bool? Shooting; List<string> Contact`
+- `BattleGeneral`: `string Name; double[] At, Map`
+- `BattleGround`: `string Scene, Folder; double[] Edge, Zone; bool Siege; double X, Y, Ax, Ay` (the frame); `List<BattleThing> Things`
+- `BattleThing`: `string Name, Kind, Side, State, Crew; double X, Y, Z; double? Width, Hp; double[] Facing`
+- `BattleMove`: `string From, To; int? Men; List<string> Kind; bool? Best`
+- `BattlePlacing`: `string Formation, Shape; BattleSpot At; BattleFacing Face; double? Width; bool Fit`
+- `BattleSpot`: `double[] Point; string Name; string Of, Where` ("ahead of", "behind", "left of", "right of"); `double By`
+- `BattleFacing`: `double[] Dir` (a unit vector); `string Word`
+
+What an answer leaves out is null. `Men`, `Place`, `Orders` and `Faults` of an answer are never null; `BattleMove.Kind` and `BattleOrder.Settings` are null when left out.
 
 - Names are compared without regard to capitals and to spaces at the ends.
 - In `Look`, `now.T` is the battle's own time.
@@ -175,3 +188,18 @@ internal sealed class BattleNames
 - First contact: the first time any `Contact` of its own formations is not empty.
 - `Silent` is true once a wake has been unanswered for longer than the silence limit, until `Answered`.
 - `Changes` speaks of: formations gone and new on both sides, men lost since (its own: fallen and fled; mine: fewer men), men who joined its own, contact begun or ended, places (a formation that moved more than 25 m, with its new place), shape, and men still to come. No line for what is unchanged.
+
+### Asked by the tester, Dec 25
+
+1. The field's edge: `BattleGround` carries the frame, and the check turns the place into the map's. An edge that is null or has fewer than three points stops nothing. A placing isn't checked against the edge.
+2. A formation gone is a cause for a wake, whether it is missing from the list or stands there with 0 men, unless `Emptied` was called for its name.
+3. Heavily hit: (fallen + fled) / had at or above the share, own formations only, once for each name, never when one of these numbers is -1.
+4. Reasons that weren't sent are given again at every `Look` until `Sent`, new ones at the end.
+5. Exactly at the least gap a wake may go out, and exactly at the longest quiet time (counted from the last `Sent`) one is due. `Silent` only beyond its limit. `Waiting` stays true until `Answered`.
+6. Several things in one look: free among themselves, but after everything from earlier looks.
+7. `Men` of -1 is not gone and no reason to refuse; `Changes` says nothing that would need a -1.
+8. Small faults: an unknown shape, `ride` or facing, a width or setting that is no number: a fault, that part is dropped, the order counts. In a move of men an unusable number or kind drops the move. "shoot from" needs a named place. One object where a list is expected is a list of one. Two orders for one formation both stay, in their order.
+9. Checks of an order: `target` is one of `Theirs`; following itself is refused; a written order's name isn't checked here; a thing's state isn't looked at; `fit` only at a named place that has a width; widths of 1 and 1,000 are allowed.
+10. Checks of a move: more men asked for than there are is allowed, and all go. A `to` that is a formation with men needs no free one.
+11. Changes: with `before` null, nothing. More than 25 m counts, exactly 25 doesn't. A formation whose men were moved away isn't told as having lost them. Without `At` in one of the two moments nothing is said about places.
+12. Names: "infantry", then "infantry 2", counted over the battle, also after the first is gone; mine "their infantry", counted over all teams. A slot keeps its name when its kind changes. After `Call` the old name is used up and leads nowhere. Calling a slot by the name it has is true; an empty name, "general" and names beginning with "their " are refused. `Slot` knows only its own formations, and gives null once one is gone.
