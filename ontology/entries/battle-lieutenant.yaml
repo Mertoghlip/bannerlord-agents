@@ -143,9 +143,10 @@
 - id: battle-lieutenant.lines-most
   kind: setting
   says: How many sight lines are drawn at once.
-  value: 24
+  value: 12
   min: 0
   max: 60
+  note: Drawn on a real field, 24 lines looked like scattered points.
 - id: battle-lieutenant.by-key
   kind: rule
   says: By a key I get the spots from which the formation I have chosen sees the nearest enemy. Claude isn't asked and nobody is moved.
@@ -177,7 +178,7 @@
   kind: rule
   says: By a word or a key I end all its orders at once. Its formations are mine again, as when our own code fails.
   uses: [battle-lieutenant.our-error]
-  note: "Dec 25, 2026: my plan \"Lieutenant:\" on this tab, approved by my word in the command center's chat."
+  note: "Dec 25, 2026: my plan \"Lieutenant:\" on this tab, approved by my word in the command center's chat. Words I sent before I stopped it move nobody any more, as after an order of my own."
 - id: battle-lieutenant.i-fall
   kind: decision
   says: When I fall it keeps the formations it has and still acts only on my words. Our code takes just these back from the game's AI, in the battle's next frame.
@@ -244,3 +245,50 @@
   known_from: read
   where: TAOM.dll, its patch of Formation.SetMovementOrder
   version: 2.0.26
+- id: battle-lieutenant.newer-words
+  kind: rule
+  says: When I write again before its answer is there, both messages are answered together. Where they disagree the newer counts. An answer to the older one alone is not carried out.
+  note: "Dec 25, 2026: from my plan \"Lieutenant:\" on this tab. That the call under way is stopped for it was settled by the lieutenant's chat."
+- id: battle-lieutenant.words-answered
+  kind: rule
+  says: Every message of mine ends in an answer, or in a line that says that none came and why. One that got none is not carried out later by itself.
+  note: "Settled by the lieutenant's chat: in a fight I have to know at once whether to say something again."
+- id: battle-lieutenant.typed-alone
+  kind: rule
+  says: What I type in its box is heard by nothing else in the battle. As soon as the box is shut, for whatever reason, every key is mine again.
+  uses: [battle-lieutenant.raw-keys]
+  note: "Dec 25, 2026: from my plan \"Lieutenant:\" on this tab (\"the keys no longer steer me\"); that it holds for my other mods too was settled by the lieutenant's chat."
+- id: battle-lieutenant.raw-keys
+  kind: fact
+  says: "RTS Camera and TAOM ask the keyboard for some letters themselves, past the window that has it: H, J, K, L, E, V and the semicolon. They hear them while I type, too."
+  known_from: read
+  where: MissionLibrary, GameKeySequence.IsKeyPressed without an input; TAOM, AbilityInputAdapter and MixedFormationsMissionBehavior; my key settings of Dec 25
+  version: 1.4.8, TAOM 2.0.26
+- id: battle-lieutenant.own-talk
+  kind: rule
+  says: "Each battle has a conversation of its own. It begins while the battle loads: how the war stands, who fights, what we last said on the map, and how I like my battles fought."
+  note: "Dec 25, 2026: from my plan \"Lieutenant:\" on this tab."
+- id: battle-lieutenant.report
+  kind: rule
+  says: "After a battle in which I wrote to it, a report goes to the campaign's conversation with my next words: how it ended, what I said and what came of it. Code writes it, and it wakes nobody."
+  note: "Dec 25, 2026: from my plan \"Lieutenant:\" on this tab."
+- id: battle-lieutenant.war-words
+  kind: rule
+  says: "What I say about the war in a battle goes to the campaign's conversation as my words, once I am back on the map: always the whole message as I wrote it."
+  note: "Dec 25, 2026: from my plan \"Lieutenant:\" on this tab. Settled by the lieutenant's chat: the whole message, since a piece of it can say the opposite."
+- id: battle-lieutenant.likes
+  kind: rule
+  says: How I like my battles fought it notes from what I say, without being told to. The next battle's conversation begins with these notes; of two that disagree the newer counts.
+  note: "Dec 25, 2026: from my plan \"Lieutenant:\" on this tab."
+- id: battle-lieutenant.load-undoes
+  kind: rule
+  says: What was said and noted in a battle belongs to the save it was played in. A load of an earlier one takes it back.
+  note: "Dec 25, 2026: from my plan \"Lieutenant:\" on this tab."
+- id: battle-lieutenant.seen-from
+  kind: rule
+  says: My words carry from where I look and which way as I send them. "The hill on the left" is the one on my left.
+  note: Settled by the lieutenant's chat, for how well it hits the hill I mean.
+- id: battle-lieutenant.hidden-enemy
+  kind: rule
+  says: While I place my men as the attacker, the game hides the enemy from me. Until the fight begins nothing of them is told, asked or marked on my side, and the keys for spots say why they do nothing.
+  uses: [battle-lieutenant.sees-theirs]

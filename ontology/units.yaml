@@ -264,7 +264,7 @@
 - id: battle-side
   what: The battle tools take from outside which army they serve, so that the enemy's agent and my lieutenant can use the same ones.
   owner: battle agent
-  entries: [battle-lieutenant.one-set, battle-lieutenant.apart, battle-lieutenant.one-time, battle-lieutenant.sees-mine, battle-lieutenant.sees-theirs, battle-lieutenant.as-guest]
+  entries: [battle-lieutenant.one-set, battle-lieutenant.apart, battle-lieutenant.one-time, battle-lieutenant.sees-mine, battle-lieutenant.sees-theirs, battle-lieutenant.as-guest, battle-lieutenant.hidden-enemy]
   outputs: [src/BannerlordAgents/Battle/BattleSeat.cs, src/BannerlordAgents/Battle/BattleAsker.cs, src/BannerlordAgents/Battle/BattleChannel.cs, src/BannerlordAgents.BattleRoom/Role.cs]
   tests: [tests/SmokeTest/BattleSideUnit.cs]
 - id: battle-marks
@@ -282,6 +282,6 @@
 - id: lieutenant-in-battle
   what: The box in the battle, my words and its answers, the pace while I write, and the report to the campaign's conversation.
   owner: lieutenant
-  entries: [battle-lieutenant.does-what-i-say, battle-lieutenant.at-once, battle-lieutenant.where-shows, battle-lieutenant.not-unasked, battle-lieutenant.answer-old, battle-lieutenant.while-i-write, battle-lieutenant.pace, battle-lieutenant.pace-goes-back, battle-lieutenant.lowest-speed, battle-lieutenant.markers]
+  entries: [battle-lieutenant.does-what-i-say, battle-lieutenant.at-once, battle-lieutenant.where-shows, battle-lieutenant.not-unasked, battle-lieutenant.answer-old, battle-lieutenant.while-i-write, battle-lieutenant.pace, battle-lieutenant.pace-goes-back, battle-lieutenant.lowest-speed, battle-lieutenant.markers, battle-lieutenant.newer-words, battle-lieutenant.words-answered, battle-lieutenant.typed-alone, battle-lieutenant.raw-keys, battle-lieutenant.own-talk, battle-lieutenant.report, battle-lieutenant.war-words, battle-lieutenant.likes, battle-lieutenant.load-undoes, battle-lieutenant.seen-from]
   outputs: [src/BannerlordAgents/LieutenantBattle.cs, src/BannerlordAgents.BattleRoom/LieutenantInstructions.md]
   tests: [tests/SmokeTest/LieutenantBattleUnit.cs]

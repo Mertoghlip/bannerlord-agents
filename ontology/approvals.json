@@ -419,15 +419,30 @@
   "on": "2026-12-25",
   "text": "3aab49f40760dbe6"
  },
+ "battle-lieutenant.hidden-enemy": {
+  "by": "battle-agent",
+  "on": "2026-12-25",
+  "text": "600c1c11301d0803"
+ },
  "battle-lieutenant.i-fall": {
   "by": "owner",
   "on": "2026-12-25",
   "text": "8878050d228efc9d"
  },
+ "battle-lieutenant.likes": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "a043b2a445b72df3"
+ },
  "battle-lieutenant.lines-most": {
   "by": "battle-agent",
   "on": "2026-12-25",
-  "text": "5bc23851fc0d2cb7"
+  "text": "39f612fa82bc6f95"
+ },
+ "battle-lieutenant.load-undoes": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "0043313dfa1ee6ff"
  },
  "battle-lieutenant.lowest-speed": {
   "by": "battle-agent",
@@ -479,6 +494,11 @@
   "on": "2026-12-25",
   "text": "82e37a9063e90679"
  },
+ "battle-lieutenant.newer-words": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "a4b162277ab52639"
+ },
  "battle-lieutenant.no-ai": {
   "by": "owner",
   "on": "2026-12-25",
@@ -524,6 +544,11 @@
   "on": "2026-12-25",
   "text": "6fcac0ce446f11af"
  },
+ "battle-lieutenant.own-talk": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "6e05eca83b69801e"
+ },
  "battle-lieutenant.pace": {
   "by": "owner",
   "on": "2026-12-25",
@@ -534,10 +559,25 @@
   "on": "2026-12-25",
   "text": "cd59119f5b7e31c0"
  },
+ "battle-lieutenant.raw-keys": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "f9c0b8e1459123e9"
+ },
  "battle-lieutenant.refused-most": {
   "by": "battle-agent",
   "on": "2026-12-25",
   "text": "e6675f10189b8549"
+ },
+ "battle-lieutenant.report": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "24be398c44944c37"
+ },
+ "battle-lieutenant.seen-from": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "f6dafb5a0da859cc"
  },
  "battle-lieutenant.sees-mine": {
   "by": "owner",
@@ -579,6 +619,16 @@
   "on": "2026-12-25",
   "text": "3d942f2796806bbd"
  },
+ "battle-lieutenant.typed-alone": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "64ad77022ea30636"
+ },
+ "battle-lieutenant.war-words": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "12581886c9ef49bb"
+ },
  "battle-lieutenant.was-wrong": {
   "by": "owner",
   "on": "2026-12-25",
@@ -598,6 +648,11 @@
   "by": "owner",
   "on": "2026-12-25",
   "text": "2cb7fe3c0a8e1522"
+ },
+ "battle-lieutenant.words-answered": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "484f47a26c8d142d"
  },
  "battle-moves.advance": {
   "by": "command-center",
