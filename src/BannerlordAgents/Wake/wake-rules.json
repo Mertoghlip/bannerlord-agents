@@ -24,6 +24,7 @@
     ["siege_note", "is besieged by|is taken"],
     ["strike_note", "too weak to strike|too strong for|has lost strength|raids .*; striking"],
     ["food_low", "food runs low in"],
+    ["ranks_low", "of his full ranks"],
     ["on_guard", "goes on guard at|is fit for him to guard now|goes on guard once the siege is over|goes on with the order his ruler left|does not go on guard after all"]
   ],
   "rules": [
@@ -37,7 +38,7 @@
     { "name": "strong_lords_in_heartland", "kinds": ["heartland_strong"], "lane": "now" },
 
     { "name": "letter", "kinds": ["letter"], "lane": "wait" },
-    { "name": "order_over", "kinds": ["ended_captured", "ended_supply", "ended_recruit_stop", "ended_recruit", "ended_other", "gave_up", "target_gone", "on_guard", "food_low"], "lane": "wait" },
+    { "name": "order_over", "kinds": ["ended_captured", "ended_supply", "ended_recruit_stop", "ended_recruit", "ended_other", "gave_up", "target_gone", "on_guard", "food_low", "ranks_low"], "lane": "wait" },
 
     { "name": "enemy_lord_at_work", "kinds": ["enemy_lord"], "if": "chasing or inside or besieging or raiding", "lane": "now" },
     { "name": "enemy_lord_strong", "kinds": ["enemy_lord"], "if": "strength >= line", "settings": { "line": 700 }, "lane": "now" },

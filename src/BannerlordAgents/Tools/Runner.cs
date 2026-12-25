@@ -4672,7 +4672,7 @@ namespace BannerlordAgents.Tools
                 {
                     double Set(string name) => o.Settings.TryGetValue(name, out double v) ? v : double.PositiveInfinity;
                     bool on = OnHisWay(o, s);
-                    if (f.Odds > Math.Min(Set("strike_below") * (on ? BreakOff : 1), Math.Min(Set("give_up_odds"), Set("bigger_ratio")))) return false;
+                    if (f.Odds > Math.Min(on ? Math.Max(Set("strike_below"), BreakOff) : Set("strike_below"), Math.Min(Set("give_up_odds"), Set("bigger_ratio")))) return false;
                     if (!on && o.Settings.TryGetValue("strike_at", out double at) && f.Odds * at > 1) return false;
                 }
                 try { return Tried(o, f, s); }
@@ -4684,9 +4684,6 @@ namespace BannerlordAgents.Tools
                     return false;
                 }
             }
-
-            /// <summary>How far over its strike_below a guard's or harasser's odds may grow on the way before he breaks off (their own rule, strike_below * 1.2).</summary>
-            private const double BreakOff = 1.2;
 
             private bool Tried(ToolInstance o, Fight f, Siege s)
             {
