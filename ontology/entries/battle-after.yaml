@@ -8,11 +8,19 @@
   says: For the session it gets its orders and what became of them, both sides' losses over the battle, who struck down whose men, and how the battle ended.
 - id: battle-after.writes
   kind: rule
-  says: In the session it can write down lessons, and make, change or throw away orders of its own. They pass the same checks as those it writes in a battle.
+  says: In the session it can write notes on the battle, and make, change or throw away orders of its own. They pass the same checks as those it writes in a battle.
 - id: battle-after.battle-first
   kind: rule
-  says: If a battle opens or the game closes while a session runs, the session is broken off at once. It is held later, for all battles that have had none.
+  says: If a battle opens or the game closes while a session runs, the session is broken off at once. It is held later, one session for all battles that wait for theirs, and its notes count for each of them.
   uses: [battle-after.session]
 - id: battle-after.kept
   kind: rule
-  says: Lessons and orders of its own stay with the agent through a campaign. Every new test starts with an empty conversation, no lessons and an empty shelf.
+  says: The agent's folder stays through a campaign. Every new test starts with an empty one.
+  uses: [battle-after.folder]
+- id: battle-after.folder
+  kind: term
+  says: The agent's folder holds the orders it has written, its notes on each battle and its own summary of these notes, one folder for each campaign.
+- id: battle-after.summary
+  kind: rule
+  says: At the end of each session the agent writes its summary of all notes anew. So nothing has to be summarised while a battle loads.
+  uses: [battle-after.folder, battle-after.session]

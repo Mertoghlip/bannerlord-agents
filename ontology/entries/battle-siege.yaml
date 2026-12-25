@@ -96,12 +96,6 @@
   known_from: read
   where: MenuHelper.EncounterAttackConsequence, PlayerEncounter
   version: 1.4.8
-- id: battle-siege.no-aiming
-  kind: fact
-  says: The game's orders on what an engine shall aim at only make it call a crew. But code can mark a gate or a machine, and the other side's engines then aim at it first. Formations can't be marked.
-  known_from: read
-  where: SiegeWeaponController, RangedSiegeWeaponAi, FindMostDangerousThreat
-  version: 1.4.8
 - id: battle-siege.on-foot
   kind: fact
   says: In a storm everyone fights on foot, and new men arrive at places the map fixes.
@@ -120,12 +114,12 @@
   because: [battle-siege.lords-hall]
 - id: battle-siege.names-places
   kind: rule
-  says: In a siege the agent names a side, a marked place or the yard, and on the open ground outside a place in metres. It gives no bare point on a wall.
-  uses: [battle-siege.side, battle-siege.marked-place]
+  says: "In a siege code finds the places and names them: the sides, the marked places, the yard, passages, stretches of wall and overlooks. The agent orders by these names, or in metres on open ground. It gives no bare point on a wall."
+  uses: [battle-siege.side, battle-siege.marked-place, battle-siege.passage, battle-siege.wall-stretch, battle-siege.overlook]
   because: [battle-siege.wall-height]
 - id: battle-siege.by-ready-ways
   kind: rule
-  says: Our orders to storm by a side, to hold one, to take one back and to shoot from the wall are carried out in the game's own ready ways.
+  says: Only our orders to storm by a side, to hold one, to take one back and to shoot from the wall are carried out in the game's own ready ways. All others in a siege are the game's ordinary orders.
   uses: [battle-siege.side]
   because: [battle-siege.ready-ways, battle-siege.only-with-ai, battle-siege.breach-crowd]
 - id: battle-siege.crew-named
@@ -143,8 +137,8 @@
   because: [battle-siege.sortie]
 - id: battle-siege.on-a-wall
   kind: rule
-  says: On a wall, a formation that holds its ground does so at the marked place nearest to it.
-  uses: [battle-words.holds-ground, battle-siege.marked-place]
+  says: On a wall, a formation that holds its ground does so at the named place nearest to it.
+  uses: [battle-siege.names-places, battle-words.holds-ground]
   because: [battle-siege.wall-height]
 - id: battle-siege.word-for-ladders
   kind: fact
@@ -157,3 +151,79 @@
   says: While the game's siege plan is set aside, code gives the word for the ladders by the same measure as that plan, or sooner when the agent says so.
   uses: [battle-orders.plan-aside]
   because: [battle-siege.word-for-ladders]
+- id: battle-siege.aiming
+  kind: fact
+  says: The game's own orders can't tell an engine what to shoot at. But code can give an engine of the enemy's an aiming part of ours, which aims at a formation, a gate, a machine or a point, and can hold its fire.
+  known_from: read
+  where: UsableMachine.SetAI, RangedSiegeWeaponAi.UpdateAim, RangedSiegeWeapon.AimAtTarget
+  version: 1.4.8
+- id: battle-siege.walls-stay
+  kind: fact
+  says: Shots open no wall. Which parts are breached is fixed before the battle. Shots hurt the men on a wall, and do damage to gates and machines.
+  known_from: read
+  where: SiegeMissionPreparationHandler, WallSegment, DestructableComponent
+  version: 1.4.8
+- id: battle-siege.engine-reach
+  kind: fact
+  says: By the code a catapult shoots about 160 m far and a trebuchet about 200, less through the air. A ballista reaches farther than any field. Unless the map says otherwise they turn 60, 40 and 45 degrees to each side.
+  known_from: read
+  where: Mangonel, Trebuchet, Ballista, RangedSiegeWeapon.DirectionRestriction
+  version: 1.4.8
+- id: battle-siege.engine-slow
+  kind: fact
+  says: A trebuchet needs about ten seconds to turn by 57 degrees, a catapult of the defenders about four, a ballista one. Men who walk across its line are often followed without a shot.
+  known_from: read
+  where: RangedSiegeWeapon.HandleUserAiming, turning speeds of Mangonel, Trebuchet, Ballista
+  version: 1.4.8
+- id: battle-siege.engine-spread
+  kind: fact
+  says: Shots spread around the point aimed at, at 100 m by up to 7 m in length and 3 to the side for a catapult. By that a block of 20 by 6 m is mostly hit, a thin line or a single man seldom.
+  known_from: read
+  where: RangedSiegeWeapon.ShootProjectileAux, MaximumBallisticError
+  version: 1.4.8
+- id: battle-siege.engine-needs-crew
+  kind: fact
+  says: An engine aims and shoots only while a formation works it.
+  known_from: read
+  where: Formation.TickDetachments, RangedSiegeWeaponAi.OnTick
+  version: 1.4.8
+- id: battle-siege.aims
+  kind: rule
+  says: The agent can tell each engine of its army to shoot at one of my formations, a gate, a machine or a named place, or to hold its fire. That stands until the agent says otherwise or lets the engine choose by itself.
+  because: [battle-siege.aiming]
+- id: battle-siege.aims-at-middle
+  kind: rule
+  says: An engine told to shoot at a formation aims at its middle, ahead of it if it moves.
+  uses: [battle-siege.aims]
+- id: battle-siege.aim-gives-up
+  kind: setting
+  says: How long an engine may be unable to hit what it was told to before it chooses by itself again.
+  value: 10
+  min: 3
+  max: 60
+  unit: seconds
+- id: battle-siege.cant-aim
+  kind: rule
+  says: An engine that can't hit its target for too long, because it is gone, too far, outside its arc or behind something, chooses by itself again, and the agent is told why.
+  uses: [battle-siege.aim-gives-up, battle-siege.aims]
+- id: battle-siege.free-orders
+  kind: rule
+  says: In a siege too the agent can send any formation to any named place, before the wall, on it or behind it, with any shape, facing and width, by the game's ordinary orders. The ready ways are there beside these.
+  uses: [battle-siege.names-places]
+- id: battle-siege.passage
+  kind: term
+  says: "A passage is a narrow place men must go through: a gate, a breach, a stair, a gap between houses. Its width is measured on the ground men can walk on."
+- id: battle-siege.wall-stretch
+  kind: term
+  says: A wall stretch is a piece of the way along the top of a wall between two towers, corners or stairs, on which men can stand in a line.
+- id: battle-siege.overlook
+  kind: term
+  says: An overlook of a place is higher ground, mostly a wall stretch, from which archers can see and shoot at men in that place.
+- id: battle-siege.place-facts
+  kind: rule
+  says: With each named place the agent is told its width, its height, whether it lies before, on or behind the wall, how many men can stand there in ranks, and which other named places can be shot at from it.
+  uses: [battle-siege.names-places]
+- id: battle-siege.as-wide-as-the-place
+  kind: rule
+  says: A formation can be told to be as wide as the place it is sent to. Its front then reaches from one side of the place to the other. When it loses men, the front stays as wide and the ranks behind it become fewer.
+  uses: [battle-siege.passage]

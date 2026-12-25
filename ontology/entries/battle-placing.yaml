@@ -75,7 +75,7 @@
 - id: battle-placing.longest-wait
   kind: setting
   says: How long the loading may wait for the agent once both armies stand on the field.
-  value: 60
+  value: 180
   min: 10
   max: 300
   unit: seconds
@@ -101,8 +101,8 @@
   because: [battle-placing.set-down]
 - id: battle-placing.fits
   kind: rule
-  says: A formation that would stand partly outside the zone or where men can't stand is set down at the nearest place where all its ranks fit, and the agent is told.
-  uses: [battle-placing.zone, battle-words.told]
+  says: A formation that would stand partly outside the zone or where men can't stand is set down at the nearest place where all its ranks fit. If there is none near enough, it stays where it is. The agent is told in either case.
+  uses: [battle-placing.zone, battle-placing.search, battle-words.told]
 - id: battle-placing.no-place-named
   kind: rule
   says: A formation the agent names no place for stays where the game's AI has placed it.
@@ -122,6 +122,13 @@
   uses: [battle-orders.when-taken]
 - id: battle-placing.time-stands-still
   kind: rule
-  says: In a battle in which I place nobody, an ambush from inside aside, the battle's time stands still under the loading picture until the wait is over, and the agent's men are set down before it runs.
+  says: Where I place nobody, the loading waits only if I have switched that on. The battle's time then stands still under the picture until the wait is over. The plan's places become marches there, waited for or not.
   uses: [battle-placing.waits]
   because: [battle-placing.under-the-picture]
+- id: battle-placing.search
+  kind: setting
+  says: How far from the place it named the agent's formation may be set down when it doesn't fit there.
+  value: 150
+  min: 20
+  max: 500
+  unit: m
