@@ -41,7 +41,8 @@ The moves a test sees: `patrol` round the place with its two distances, `toward`
 - **His shelter:** if it is lost or besieged before he is inside, he picks the next one by the same rule. If it wouldn't hold against an enemy marching on it, orders.leaves-weak-place holds: a better one, or he stays. If it is besieged with him inside, he goes at the camp by guard.comes-out, the bar being his `strike_below`, and stays otherwise.
 - **`caution`** stays an option of this order. When it is lower than `shelter_at`, it is the bar; at 0 only `shelter_at` counts. The rule for shelter under any order doesn't act beside his own.
 - **The ranks** are looked at also in shelter and at our siege.
-- **What comes first:** the order's end, danger, our siege of the place, going home, closing up, strikes, raids.
+- **What comes first:** the order's end, danger, our siege of the place, going home, closing up, strikes, raids. Going home is looked at each hour, also while he closes up, chases or rides to a raid.
+- **Closing up** ends as soon as he is within harass.keep-hours of the nearest of them.
 
 ## defend
 
@@ -68,11 +69,11 @@ The moves a test sees: `goto` a stop, `hold` there, `recruit` its volunteers, `e
 - **"Weakest"** is, for lords and armies, together with those who could join him, and for bands and hideouts by their own strength.
 - **On a chase** the danger that sends him into shelter is that of the others, measured against our side in that fight. The one he chases works only through guard.weighs-again and guard.chase-ends. A camp he goes at is left when the odds pass the bar for breaking off.
 - **A chase also ends** when the enemy gets behind walls. He then leaves him alone for the same six hours.
-- **A stop** that is besieged or no longer friendly is left out at once.
+- **A stop** that is besieged or no longer friendly is left out at once, and he doesn't set out for it on later rounds. A group's turn at the volunteers moves on by the stops left out as well.
 - **His shelter** elsewhere: if it is lost or besieged before he is inside, he picks the next by the same rule. If it wouldn't hold against an enemy marching on it, orders.leaves-weak-place holds: a better one, or he stays. If it is besieged with him inside, guard.comes-out holds there too. If he can reach none before the enemy, he makes for his holding, or for the nearest castle or town if his holding has no walls or is besieged.
 - **The set time** of guard.comes-out counts from the hour he began to shelter, also when he changes his shelter.
 - **`caution`** as for harass: when it is lower than `shelter_at`, it is the bar; at 0 only `shelter_at` counts. The rule for shelter under any order doesn't act beside his own.
-- **Food:** "looks again two days later" holds for a trip that is too long and for one that adds too little. Neither is told. A siege, an enemy marching on the holding, danger and an enemy to strike break a food trip off.
+- **Food:** "looks again two days later" holds for a trip that is too long and for one that adds too little. Neither is told. Begun under half of the mark, the trips go on one after another until guard.food-enough; after one that brought next to nothing he waits 12 hours. The holding's food is that of its stores, without what the lords inside carry. A siege, an enemy marching on the holding, danger and an enemy to strike break a food trip off.
 
 ## besiege
 
@@ -91,15 +92,15 @@ Two plain functions, for the engines and the storm:
 
 ### Settled for besiege (Dec 25)
 
-- **Endings:** the place taken, or no longer an enemy's, is `free`; a camp of ours that stood and is gone is `fail`. After besiege.withdraws the order ends as `stop`, with `guard_at` the castle or town he is in. A camp given up to help elsewhere is order-any's.
+- **Endings:** the place taken, or no longer an enemy's, is `free`; a camp of ours that stood and is gone is `fail`. That is an hour after it was first seen gone, so that one hour's gap in the picture ends nothing. For a lord still on the march or waiting near the place, such a camp counts only if it stood in his order's second hour or later: a siege handed from one lord to another doesn't end the new lord's order. After besiege.withdraws the order ends as `stop`, with `guard_at` the castle or town he is in. A camp given up to help elsewhere is order-any's.
 - **besiege.other-refuge:** while he holds for want of a castle or town of ours, the order goes on, and he marches to one as soon as there is one. "Our nearest" means our own realm's.
-- **Before our camp stands,** both besiege.warned and besiege.holds-off count besiege.side-before.
+- **Before our camp stands,** both besiege.warned and besiege.holds-off count besiege.side-before. He holds off also after he has set out for the walls. The wait for named lords doesn't begin anew then.
 - **Told to the camp's leader only** (besiege.leader-decides): the storm at its bar, the storm guard, the question about whole realms, and besiege.engines-hold. Another lord's order says and decides nothing about them.
 - **The storm guard** is looked at from two hours before the preparations are done.
 - **besiege.asks-first:** an answer is any change of that order: an adjust, or the order given again with other options. Until then the agent is asked again every 24 hours. The question about the place's own realm and the one about other realms are two questions.
-- **A camp told not to storm** (`storm` 2) asks nothing, and no drill ends in a storm. A bar for storming (besiege.storms-at-bar) that the order gives as well still counts.
+- **A camp told not to storm** (`storm` 2) asks nothing, and no drill ends in a storm. A bar for storming (besiege.storms-at-bar) that the order gives as well still counts: once the relief has met it, the camp has been told to storm, and asks by besiege.asks-first when that question holds the storm.
 - **The drill** (besiege.engine-drill): first the trebuchets, each into reserve when it is finished; once enough of them wait there they roll out together; then the two towers and the ram. A trebuchet that falls is built again before anything else.
 - **When I defend in person** and `fire` is 1: after the trebuchets, four fire onagers also go into reserve, and only then do the trebuchets roll out. Once none of my engines works, the onagers take the trebuchets' places one by one, so that at least three engines keep firing. Then come the towers and the ram. The camp storms once both stretches of wall are down, none of my engines works and four fire onagers stand in place.
 - **besiege.quick-storm:** with `engines` 2 and `storm` 3 the camp storms once both towers and the ram are built, or once the walls are down.
-- **besiege.engines-hold:** the days run from the hour the camp's throwing engines are rolled out and mine still work. The agent is told once.
+- **besiege.engines-hold:** the days run from the hour the camp's throwing engines are rolled out and mine still work. The agent is told once. "My engines" are those of a place I defend in person, as in besiege.fire-onagers: only there does the camp hold its storm for them.
 - **`relief_told`:** "grown by half our side's strength" is measured from the strength it was told of last.
