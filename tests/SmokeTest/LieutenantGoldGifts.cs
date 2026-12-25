@@ -673,7 +673,7 @@ namespace SmokeTest
             // a save made with the gold given and the rest of the answer not: the conversation it holds tells which gold
             int s1 = Say();
             Answer(s1, Gift("lord_brand", 25000) + ", {\"lord\": \"lord_brand\", \"do\": \"free\"}");
-            Until(() => Lieutenant.WaitingOrders == 2, false);
+            Until(() => Lieutenant.WaitingOrders == 2 && Background.ToMain.Count == 2, false);   // both have reached the clock's queue, whatever the helper's pace
             Background.DrainToMain(1);   // the clock runs for a moment: the gold, which goes first, and no more
             List<int> chats = Lieutenant.WaitingChats;
             string saveFile = Path.Combine(dir, "save.json");
