@@ -61,7 +61,7 @@
   "outputs": {
    "src/BannerlordAgents/Battle/BattleDesk.cs": "76f30df481ddc532",
    "src/BannerlordAgents/Battle/BattleForming.cs": "a87e35e39b735fa0",
-   "src/BannerlordAgents/Battle/BattleHands.cs": "d61d61fce8682aea"
+   "src/BannerlordAgents/Battle/BattleHands.cs": "ec2183c2f04a9dde"
   }
  },
  "battle-loading": {
@@ -108,7 +108,7 @@
   },
   "on": "2026-12-25",
   "outputs": {
-   "src/BannerlordAgents/Battle/BattleAgent.cs": "578585e7e03676ca",
+   "src/BannerlordAgents/Battle/BattleAgent.cs": "97665a2c46af91eb",
    "src/BannerlordAgents/Battle/BattleHold.cs": "2d5935847055c3d4",
    "src/BannerlordAgents/Battle/BattleLead.cs": "66b06039e151c385"
   }
@@ -231,14 +231,14 @@
   },
   "on": "2026-12-25",
   "outputs": {
-   "src/BannerlordAgents/Battle/BattleAgent.cs": "578585e7e03676ca",
-   "src/BannerlordAgents/Battle/BattleChannel.cs": "f3bad6472a616f45",
+   "src/BannerlordAgents/Battle/BattleAgent.cs": "97665a2c46af91eb",
+   "src/BannerlordAgents/Battle/BattleChannel.cs": "8b578dd01e578ae9",
    "src/BannerlordAgents/Battle/BattleLead.cs": "66b06039e151c385",
-   "src/BannerlordAgents/Battle/BattlePost.cs": "cb190a953b439a8e"
+   "src/BannerlordAgents/Battle/BattlePost.cs": "b5ba1f06a62eca06"
   }
  },
  "battle-spots": {
-  "by": "command-center",
+  "by": "battle-agent",
   "entries": {
    "battle-game.ten-places": "823f1c40e89fff39",
    "battle-orders.given-back": "29c3d791494585e3",
@@ -289,9 +289,9 @@
   },
   "on": "2026-12-25",
   "outputs": {
-   "src/BannerlordAgents.BattleRoom/Spots.cs": "5181c6e7f8c51695",
-   "src/BannerlordAgents/Battle/BattleSpotScene.cs": "3fd41805fc276451",
-   "src/BannerlordAgents/Battle/BattleSpots.cs": "d68c7cfb7a76fe4d"
+   "src/BannerlordAgents.BattleRoom/Spots.cs": "ea984b6ecda670d3",
+   "src/BannerlordAgents/Battle/BattleSpotScene.cs": "c1e12994f65d3da7",
+   "src/BannerlordAgents/Battle/BattleSpots.cs": "ca9a6f3b95d95a75"
   }
  },
  "battle-talk": {
@@ -349,8 +349,8 @@
   },
   "on": "2026-12-25",
   "outputs": {
-   "src/BannerlordAgents.BattleRoom/Page.cs": "3f17dbf9ed901fb8",
-   "src/BannerlordAgents.BattleRoom/Room.cs": "7cd79dbc23f979b1",
+   "src/BannerlordAgents.BattleRoom/Page.cs": "0f6ff2ac6ea46644",
+   "src/BannerlordAgents.BattleRoom/Room.cs": "3c1fa446cb60dafe",
    "src/BannerlordAgents/Battle/BattleDesk.cs": "76f30df481ddc532"
   }
  },
