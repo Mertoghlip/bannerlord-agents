@@ -8,11 +8,12 @@ Names and shapes only. What must happen is in the entries. Everything here is wi
 {"name": "hold a place",
  "does": "one sentence",
  "needs": ["at"],
- "settings": {"reach": {"value": 40, "min": 10, "max": 200, "says": "m: how close an enemy may come"}},
+ "settings": {"reach": {"value": 40, "min": 10, "max": 200, "says": "m: how close an enemy may come"},
+              "leash": {"value": 60, "min": 10, "max": 500, "says": "m: how far it goes after him"}, "rest": {"value": 10, "min": 0, "max": 600, "says": "seconds between two sallies"}},
  "init": {"size": "men"},
  "start": "stand",
  "steps": {
-   "stand":  {"order": {"do": "go", "at": "=place"}, "rules": [{"if": "seconds_in_step >= rest and nearest_distance <= reach", "remember": {"foe": "nearest"}, "go_on": "go_at"}]},
+   "stand":  {"order": {"do": "go", "at": "=place"}, "rules": [{"if": "seconds_there >= rest and nearest_distance <= reach", "remember": {"foe": "nearest"}, "go_on": "go_at"}]},
    "go_at":  {"order": {"do": "charge", "target": "=foe"}, "rules": [{"if": "gone(foe) or from_place > leash", "go_on": "stand"}]}
  }}
 ```

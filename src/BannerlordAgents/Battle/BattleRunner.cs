@@ -129,7 +129,8 @@ namespace BannerlordAgents.Battle
             var filled = (JObject)BattleWritten.Filled(_step.Order, (text, field) =>
             {
                 JToken v = Json(Safe(Expr.Parse(text), scope));
-                if (v == null) missing = true;
+                // without its place, target or man an order leads nowhere; a width or facing that can't be had is only left out
+                if (v == null && field != "width" && field != "face" && field != "shoot" && field != "shape" && field != "ride") missing = true;
                 return v;
             });
             BattleOrder o = missing ? null : BattleAnswers.One(filled, _order.Formation, null);
