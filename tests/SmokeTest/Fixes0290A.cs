@@ -84,23 +84,30 @@ namespace SmokeTest
         private static void ComeOutTogether0290(List<KeyValuePair<int, Move>> moves)
         {
             Runner.Reset();
-            // Gwígar is castle_orc (100,100), Westoft castle_two (140,100)
-            var tili = Guard0290("cg1", "Tíli", 330, 100, 100, "castle_orc");
-            var lash = Guard0290("cg2", "Lashonek", 320, 100, 100, "castle_orc");
-            var alvar = Guard0290("cg3", "Alvar", 322, 100, 100, "castle_orc");
-            var alenon = Guard0290("cg4", "Alenon", 2809, 100, 100, "castle_orc");
+            // Gwígar is castle_orc (100,100), Westoft castle_two (140,100). Outside, each stands nearly two hours from Gwígar's walls, and the enemy less than one hour from him: only who
+            // could reach a lord before he is behind walls is a danger to him (guard.danger)
+            const float outX = 106, outY = 103;
+            var tili = Guard0290("cg1", "Tíli", 330, outX, outY);
+            var lash = Guard0290("cg2", "Lashonek", 320, outX, outY);
+            var alvar = Guard0290("cg3", "Alvar", 322, outX, outY);
+            var alenon = Guard0290("cg4", "Alenon", 2809, outX, outY);
             var lords = new[] { tili, lash, alvar, alenon };
             int[] ids = { 9903, 9904, 9905, 9906 };
             var host = new PartyRow
             {
                 Id = "p_ch0", Leader = "lord_ch0", Name = "Jamuk", Faction = "player_k", Kind = "lord", Men = 3000, ArmyMen = 3000, ArmyParties = 4, ArmyLeader = "p_ch0", ArmyStrength = 6000,
-                Strength = 2000, Speed = 4, X = 112, Y = 100, Doing = "Hold", Spottable = true
+                Strength = 2000, Speed = 4, X = 109, Y = 104, Doing = "Hold", Spottable = true
             };
             var chagun = Enemy0290("ch1", "Chagun", 2076, 110, 104);
             double h0 = 97000;
             void Hour(double h, params PartyRow[] enemies)
             {
-                for (int i = 0; i < lords.Length; i++) Follow0290(lords[i], ids[i]);
+                for (int i = 0; i < lords.Length; i++)
+                {
+                    Follow0290(lords[i], ids[i]);
+                    lords[i].X = lords[i].InSettlement != null ? 100 : outX;
+                    lords[i].Y = lords[i].InSettlement != null ? 100 : outY;
+                }
                 Diag.Hours = h;
                 Brain.OnHour(ToolWorld(h, lords.Concat(enemies).ToArray()));
             }
