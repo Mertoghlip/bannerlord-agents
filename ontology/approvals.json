@@ -3054,6 +3054,11 @@
   "on": "2026-12-25",
   "text": "7d4e498206ef8576"
  },
+ "lieutenant.proposal-whole": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "30687c44eddc7956"
+ },
  "lieutenant.really-sent": {
   "by": "lieutenant",
   "on": "2026-12-25",
@@ -3063,6 +3068,11 @@
   "by": "lieutenant",
   "on": "2026-12-25",
   "text": "ec9a85bca35c0554"
+ },
+ "lieutenant.refused-next": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "40f8f65239047d7f"
  },
  "lieutenant.replaces-panel": {
   "by": "lieutenant",
@@ -3442,7 +3452,7 @@
  "plans.orders-alone": {
   "by": "lieutenant",
   "on": "2026-12-25",
-  "text": "a95cf631eab9a461"
+  "text": "fcecd2aec4c54840"
  },
  "plans.plan": {
   "by": "command-center",

@@ -198,19 +198,29 @@ namespace BannerlordAgents.Tools
         private static Taken No(string name, string reason) => new Taken { Name = name, Status = "refused", Reason = reason };
 
         /// <summary>
+        /// A tool of an answer as the library reads it: its name, and its definition under that name without the fields that are the answer's own. One begun from a tool of ours still has that one's
+        /// "tool" in it, which is dropped. Take, and the list of a proposal (LieutenantWords.Definition), so that both speak of the same tool.
+        /// </summary>
+        internal static JObject Written(JObject e, out string name)
+        {
+            name = ((string)e["name"] ?? (string)e["tool"] ?? (string)(e["definition"] as JObject)?["name"] ?? "").Trim().ToLowerInvariant();
+            JObject def = e["definition"] is JObject given ? (JObject)given.DeepClone() : (JObject)e.DeepClone();
+            foreach (string k in new[] { "keep", "retire", "definition", "tool" }) def.Remove(k);
+            def["name"] = name;
+            if (def["about"] == null && e["about"] != null) def["about"] = e["about"].DeepClone();
+            return def;
+        }
+
+        /// <summary>
         /// One tool of an answer (A8): {"name", "keep", "about", "definition"} (or the definition's parts at the top), or {"name", "retire": true}.
         /// Checked first; a tool that fails is refused with its problems. shadow: checked only, the library untouched.
         /// </summary>
         public Taken Take(JObject e, int poke, string kind, string file, double hours, bool shadow)
         {
             if (e == null) return No(null, "a tool is written as an object: {\"name\": ..., \"keep\": true, \"about\": ..., \"definition\": {...}}");
-            string name = ((string)e["name"] ?? (string)e["tool"] ?? (string)(e["definition"] as JObject)?["name"] ?? "").Trim().ToLowerInvariant();
+            JObject def = Written(e, out string name);
             if (name.Length == 0) return No(null, "a tool needs a name, so your orders can name it");
             if ((bool?)e["retire"] == true) return Retire(name, poke, hours, shadow);
-            JObject def = e["definition"] is JObject given ? (JObject)given.DeepClone() : (JObject)e.DeepClone();
-            foreach (string k in new[] { "keep", "retire", "definition", "tool" }) def.Remove(k);
-            def["name"] = name;
-            if (def["about"] == null && e["about"] != null) def["about"] = e["about"].DeepClone();
             bool keep = (bool?)e["keep"] ?? false;
             string json = def.ToString(Formatting.Indented);
             string hash = RecordFiles.Hash(def.ToString(Formatting.None));

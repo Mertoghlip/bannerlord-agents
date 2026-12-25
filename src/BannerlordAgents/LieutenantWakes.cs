@@ -25,13 +25,19 @@ namespace BannerlordAgents
 
         public static void Reset() => Answers.Clear();
 
-        /// <summary>An answer is carried out: so many orders, acts and letters.</summary>
-        public static void Given(int chat, int all) => Answers[chat] = new Tally { All = all };
-
-        /// <summary>One of them was refused, in the words the lieutenant's conversation keeps.</summary>
-        public static void Refused(int chat, string what)
+        /// <summary>An answer is carried out: so many orders, acts and letters. Its proposal, approved while some of these still wait, joins them: a refusal noted before stays (Dec 25).</summary>
+        public static void Given(int chat, int all)
         {
-            if (Answers.TryGetValue(chat, out Tally t)) t.Refused.Add((what ?? "").Trim().Trim('(', ')'));
+            if (Answers.TryGetValue(chat, out Tally t)) t.All += all;
+            else Answers[chat] = new Tally { All = all };
+        }
+
+        /// <summary>One of them was refused, in the words the lieutenant's conversation keeps. next: what was to come after one of them, refused at once, is one more (lieutenant.refused-next).</summary>
+        public static void Refused(int chat, string what, bool next = false)
+        {
+            if (!Answers.TryGetValue(chat, out Tally t)) return;
+            t.Refused.Add((what ?? "").Trim().Trim('(', ')'));
+            if (next) t.All++;
         }
 
         /// <summary>The answer's last order has had its turn: what the lieutenant is told of those refused (null: none was, or it is told already).</summary>

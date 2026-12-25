@@ -47,27 +47,6 @@ namespace BannerlordAgents.Garrisons
             return a.File == "then" && Lieutenant.IsRealm(realm.StringId) ? verb + " was not given: " + Alone : verb + " is only for the ruler's lieutenant, in an answer to its ruler";
         }
 
-        /// <summary>What an order as written is to do.</summary>
-        internal static string VerbOf(JObject o) => Str(o?["do"] ?? o?["order"] ?? o?["verb"]);
-
-        /// <summary>
-        /// An order of my lieutenant's without what can't be chained to it (plans.orders-alone): a garrison order among its next ones (then), with what comes after that, or the next one of a
-        /// garrison order. next: what was left out; null for an order that has none, which comes back as it is.
-        /// </summary>
-        internal static JObject Apart(JObject o, out JObject next)
-        {
-            next = null;
-            int kept = 0;
-            for (JObject at = o; next == null && at["then"] is JObject then; at = then, kept++)
-                if (IsVerb(VerbOf(at)) || IsVerb(VerbOf(then))) next = then;
-            if (next == null) return o;
-            var rest = (JObject)o.DeepClone();
-            JObject last = rest;
-            for (int i = 1; i < kept; i++) last = (JObject)last["then"];
-            last.Remove("then");
-            return rest;
-        }
-
         /// <summary>One order of the lieutenant's. Sets status: applied, checked (shadow) or refused.</summary>
         public static string Issue(AgentChannel.AgentOrder a, Kingdom realm, bool shadow, bool live, ref string status)
         {
@@ -388,47 +367,181 @@ namespace BannerlordAgents.Garrisons
             return "garrison_party needs \"party\": guards, recruiter, transfer or dismiss";
         }
 
-        /// <summary>A garrison order in words, for the proposal box (game's thread).</summary>
-        public static string Words(JObject o)
+        /// <summary>
+        /// A garrison or building order in words, for the list of a proposal: each field as the order takes it (Issue and what it calls), so that none is missing (Dec 25). Game's thread.
+        /// </summary>
+        internal static string Words(string verb, OrderFields f)
         {
-            string verb = (Str(o["do"]) ?? "").ToLowerInvariant();
-            string at = Str(o["at"] ?? o["holding"]);
-            string where = at != null ? HoldingName(at) : null;
-            string Settings()
+            JObject o = f.Raw;
+            string Plain(string name) => LieutenantWords.Plain(name);
+            string Where()
             {
-                var parts = new List<string>();
-                if (o["set"] is JObject set) parts.AddRange(set.Properties().Select(p => p.Name + " " + Short(p.Value)));
-                foreach (JProperty p in o.Properties()) if (PlanFields.Find(p.Name) != null) parts.Add(p.Name + " " + Short(p.Value));
-                if (o["clear"] != null) parts.Add("clear " + string.Join(", ", List(o["clear"])));
-                return string.Join(", ", parts);
+                JToken t = f.First("at", "place");
+                string id = (t is JArray some ? Str(some.First) : Str(t)) ?? Str(f.Take("holding"));
+                if (string.IsNullOrEmpty(id)) f.Refuse("it names no holding");
+                return LieutenantWords.Name(id);
             }
+            bool? Yes(string field) { bool? b = Bool(o[field]); if (b != null) f.Take(field); return b; }
+            double? Number(string field) { double? d = Num(o[field]); if (d != null) f.Take(field); return d; }
             switch (verb)
             {
                 case "garrison_template":
-                    return "Garrison template '" + Str(o["name"]) + "': " + (Bool(o["drop"]) == true ? "drop it" : Settings());
+                {
+                    string name = Str(f.Take("name"));
+                    if (string.IsNullOrEmpty(name)) f.Refuse("it names no template");
+                    else if (string.Equals(name, "none", StringComparison.OrdinalIgnoreCase) || string.Equals(name, "default", StringComparison.OrdinalIgnoreCase)) f.Refuse("'" + name + "' cannot be a template's name");
+                    return "Garrison template '" + (name ?? "?") + "': " + (Bool(o["drop"]) == true && Yes("drop") == true ? "drop it" : SettingsInWords(f) is string s && s.Length > 0 ? s : "no setting of its own");
+                }
                 case "garrison_defaults":
-                    return "Garrison defaults: " + string.Join(", ", new[] { Str(o["vassals"]) is string v ? "vassals' holdings take '" + v + "'" : null, Str(o["clan"]) is string c ? "your clan's take '" + c + "'" : null }.Where(x => x != null));
+                {
+                    var takes = new List<string>();
+                    if (Str(f.Take("vassals")) is string v) takes.Add("vassals' holdings take " + (string.Equals(v, "none", StringComparison.OrdinalIgnoreCase) ? "none" : "'" + v + "'"));
+                    if (Str(f.Take("clan")) is string c) takes.Add("your clan's take " + (string.Equals(c, "none", StringComparison.OrdinalIgnoreCase) ? "none" : "'" + c + "'"));
+                    if (takes.Count == 0) f.Refuse("it says neither vassals nor clan");
+                    return "Garrison defaults: " + string.Join(", ", takes);
+                }
                 case "garrison_plan":
-                    return where + ": garrison plan " + (Bool(o["drop"]) == true ? "dropped" : string.Join("; ", new[] { Bool(o["off"]) is bool off ? (off ? "off" : "on") : null, Str(o["use"]) is string u ? "use '" + u + "'" : null, Settings() }.Where(x => !string.IsNullOrEmpty(x))));
-                case "garrison_party":
-                    string party = Str(o["party"]) ?? "?", action = Str(o["action"]) ?? "out";
-                    if (party == "transfer") return where + ": send " + (Num(o["men"]) is double m ? m + " men" : "troops") + " to " + HoldingName(Str(o["to"]) ?? "?");
-                    if (party == "dismiss")
-                        return where + ": dismiss " + (Str(o["rule"]) is string r ? "by the rule \"" + r + "\"" : o["troops"] is JObject dj ? Short(dj) : "?") + (Num(o["floor"]) is double fl ? ", keeping at least " + fl + " men" : "");
-                    return where + ": " + party + " " + action + (Num(o["men"]) is double gm ? " (" + gm + " men)" : "") + (Str(o["escort"]) is string e ? ", escorting " + (Hero.Find(e) is Hero eh ? Names.Hero(eh) : e) : "");
+                {
+                    string where = Where();
+                    if (Bool(o["drop"]) == true && Yes("drop") == true) return where + ": garrison plan dropped";
+                    var parts = new List<string>();
+                    if (Yes("off") is bool off) parts.Add(off ? "off" : "on");
+                    if (o["use"] != null)
+                    {
+                        f.Take("use");
+                        string use = Str(o["use"]);
+                        parts.Add(use == null || string.Equals(use, "default", StringComparison.OrdinalIgnoreCase) ? "use its kind's default" : string.Equals(use, "none", StringComparison.OrdinalIgnoreCase) ? "use no template" : "use '" + use + "'");
+                    }
+                    if (SettingsInWords(f) is string s && s.Length > 0) parts.Add(s);
+                    return where + ": garrison plan " + (parts.Count > 0 ? string.Join("; ", parts) : "as it is");
+                }
+                case "garrison_party": return PartyInWords(f, Where(), Yes, Number);
                 case "projects":
-                    return where + ": " + Projects.Words(o);
+                {
+                    string where = Where();
+                    return where + ": " + Projects.Words(f);
+                }
             }
-            return verb;
+            return Plain(verb);
         }
 
-        private static string Short(JToken t)
+        /// <summary>The settings of a plan or template an order clears and sets, as Change reads them: those in "set", or at the order's top level when there is no "set", never both.</summary>
+        private static string SettingsInWords(OrderFields f)
         {
-            if (t == null || t.Type == JTokenType.Null) return "(cleared)";
-            if (t.Type == JTokenType.Boolean) return (bool)t ? "on" : "off";
-            if (t is JObject jo) return jo.Count + " kinds (" + jo.Properties().Sum(p => p.Value.Type == JTokenType.Integer || p.Value.Type == JTokenType.Float ? (int)(double)p.Value : 0) + " men)";
-            if (t is JArray ja) return string.Join(" and ", ja.Select(x => HoldingName(Str(x) ?? "?")));
-            return t.ToString();
+            JObject o = f.Raw, set = o["set"] as JObject;
+            var parts = new List<string>();
+            if (set != null) f.Take("set");
+            foreach (JProperty p in (set ?? o).Properties().Where(p => set != null || PlanFields.Find(p.Name) != null).ToList())
+            {
+                PlanField x = PlanFields.Find(p.Name);
+                if (set == null) f.Take(p.Name);
+                if (x == null) { f.Refuse("'" + p.Name + "' is not a garrison setting"); parts.Add(LieutenantWords.Plain(p.Name) + " " + LieutenantWords.Value(p.Value)); continue; }
+                string name = LieutenantWords.Plain(x.Name);
+                if (p.Value.Type == JTokenType.Null) { parts.Add(name + " cleared"); continue; }
+                string bad = GarrisonPlan.Check(x, p.Value, out JToken value);
+                if (bad != null) { f.Refuse(name + " " + bad); parts.Add(name + " " + LieutenantWords.Value(p.Value)); continue; }
+                parts.Add(name + " " + InWords(x, value));
+            }
+            // one cleared beside "set" stays as it is
+            if (set != null) foreach (JProperty p in o.Properties().Where(p => p.Value.Type == JTokenType.Null && PlanFields.Find(p.Name) != null)) f.Unused.Add(LieutenantWords.Plain(p.Name) + " cleared");
+            List<string> clear = List(o["clear"]).ToList();
+            if (clear.Count > 0)
+            {
+                f.Take("clear");
+                foreach (string c in clear) if (PlanFields.Find(c) == null) f.Refuse("'" + c + "' is not a garrison setting");
+                parts.Add("clear " + string.Join(", ", clear).Replace('_', ' '));
+            }
+            return string.Join(", ", parts);
+        }
+
+        private static string InWords(PlanField x, JToken v)
+        {
+            switch (x.Kind)
+            {
+                case FieldKind.Switch: return (bool)v ? "on" : "off";
+                case FieldKind.Troops: return v is JObject t && t.Count > 0 ? LieutenantWords.Troops(t.Properties().Select(p => new KeyValuePair<string, int>(p.Name, (int)p.Value))) : "none";
+                case FieldKind.Holdings: return v is JArray h && h.Count > 0 ? string.Join(" and ", h.Select(id => LieutenantWords.Name((string)id))) : "none";
+                case FieldKind.Rule: return "\"" + v + "\"";
+                default: return LieutenantWords.Value(v);
+            }
+        }
+
+        /// <summary>A guard party, a recruiter, men sent to another holding, or men dismissed, as Party reads it.</summary>
+        private static string PartyInWords(OrderFields f, string where, Func<string, bool?> yes, Func<string, double?> number)
+        {
+            JObject o = f.Raw;
+            string kind = (Str(f.Take("party")) ?? "").ToLowerInvariant(), action = (Str(o["action"]) ?? "out").ToLowerInvariant(), pick = Str(o["pick"]);
+            if (pick != null && !PickWords.Contains(pick, StringComparer.OrdinalIgnoreCase)) f.Refuse("pick needs one of " + string.Join(", ", PickWords));
+            string Picked() { f.Take("pick"); return pick != null ? ", picked: " + LieutenantWords.Plain(pick) : ""; }
+            // the troops named with a number above nothing, each by its name; the others are written in vain
+            string Troops()
+            {
+                if (!(o["troops"] is JObject all)) return "";
+                var named = new List<KeyValuePair<string, int>>();
+                foreach (JProperty p in all.Properties()) if (Num(p.Value) is double d && d > 0) named.Add(new KeyValuePair<string, int>(p.Name.Trim().Trim('[', ']'), (int)Math.Round(d)));
+                if (named.Count == 0) return "";
+                f.Take("troops");
+                foreach (JProperty p in all.Properties()) if (!(Num(p.Value) is double d && d > 0)) f.Vain("troops " + LieutenantWords.Name(p.Name), p.Value);
+                return LieutenantWords.Troops(named);
+            }
+            string Men()
+            {
+                double? asked = number("men");
+                int men = (int)Math.Round(asked ?? 0);
+                if (men <= 0) f.Refuse("it doesn't say how many men");
+                return LieutenantWords.Text(men) + " men";
+            }
+            switch (kind)
+            {
+                case "guards":
+                {
+                    f.Take("action");
+                    string lord = Str(o["escort"]);
+                    if (action == "out") { string men = Men(); f.Take("escort"); return where + ": guards out, " + men + Picked() + (lord != null ? ", escorting " + LieutenantWords.Name(lord) : ", patrolling round it"); }
+                    if (action == "home") return where + ": guards home";
+                    if (action == "patrol") return where + ": guards patrol round it";
+                    if (action == "escort")
+                    {
+                        f.Take("escort");
+                        if (lord == null) f.Refuse("it names nobody to escort");
+                        return where + ": guards escort " + LieutenantWords.Name(lord);
+                    }
+                    f.Refuse("a guard party's action is out, patrol, escort or home");
+                    return where + ": guards " + action;
+                }
+                case "recruiter":
+                {
+                    f.Take("action");
+                    if (action == "home") return where + ": recruiter home";
+                    if (action != "out") f.Refuse("a recruiter's action is out or home");
+                    var parts = new List<string>();
+                    if (number("amount") is double amount) { if (amount < 1 || amount > 150) f.Refuse("amount is 1 to 150 recruits"); parts.Add("amount " + LieutenantWords.Text((int)amount)); }
+                    if (Str(o["culture"]) is string people) { f.Take("culture"); parts.Add("culture " + LieutenantWords.Name(people)); }
+                    if (yes("elites") is bool elites) parts.Add("elites " + (elites ? "only" : "no"));
+                    if (yes("horses") is bool horses) parts.Add("horses " + (horses ? "yes" : "no"));
+                    return where + ": recruiter " + action + (parts.Count > 0 ? " (" + string.Join(", ", parts) + ")" : "");
+                }
+                case "transfer":
+                {
+                    f.Take("action");
+                    if (action != "out") f.Refuse("a transfer's action is out");
+                    string to = Str(f.Take("to")), troops = Troops();
+                    if (to == null) f.Refuse("it names no holding the men go to");
+                    return where + ": send " + (troops.Length > 0 ? troops : Men() + Picked()) + " to " + LieutenantWords.Name(to);
+                }
+                case "dismiss":
+                {
+                    string rule = Str(f.Take("rule")), troops = Troops();
+                    if (rule == null && troops.Length == 0) f.Refuse("it names neither a rule nor troops");
+                    if (rule != null && troops.Length > 0) f.Refuse("a dismissal takes a rule or troops, not both");
+                    if (rule != null && DismissRule.Check(rule, out _) is string bad) f.Refuse("the rule \"" + rule + "\": " + bad);
+                    double? floor = number("floor");
+                    if (floor < 0) f.Refuse("floor is a number of men, 0 or more");
+                    return where + ": dismiss " + string.Join(" and ", new[] { rule != null ? "by the rule \"" + rule + "\"" : null, troops.Length > 0 ? troops : null }.Where(x => x != null)) + (floor != null ? ", keeping at least " + LieutenantWords.Text(floor.Value) + " men" : "");
+                }
+            }
+            f.Refuse("party is guards, recruiter, transfer or dismiss");
+            return where + ": " + (kind.Length > 0 ? kind : "a party");
         }
     }
 }

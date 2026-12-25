@@ -258,10 +258,14 @@ namespace BannerlordAgents
             return "Order given: " + Describe(o) + ". Recorded as your decision. Release the lord with agents.release " + FirstWord(Names.Hero(lord)) + ".";
         }
 
-        /// <summary>One order from the agent's answer file (AgentChannel). Posts the receipt's status and reason; told (the lieutenant's, 0.10) hears them too, at once.</summary>
-        public static void FromAgent(AgentChannel.AgentOrder a, Action<string, string> told = null)
+        /// <summary>
+        /// One order from the agent's answer file (AgentChannel). Posts the receipt's status and reason; told (the lieutenant's, 0.10) hears them too, at once, and nextRefused each next order
+        /// (then) refused in the same call, since the order before it counts as carried out all the same (Dec 25).
+        /// </summary>
+        public static void FromAgent(AgentChannel.AgentOrder a, Action<string, string> told = null, Action<string> nextRefused = null)
         {
             string status = "refused", reason;
+            NextRefused.Clear();
             try
             {
                 // an answer orders only the lords of the realm whose channel it came by
@@ -279,7 +283,11 @@ namespace BannerlordAgents
                 reason = "it could not be carried out (" + e.Message + ")";
                 Diag.Error("carrying out an agent's order", e);
             }
-            try { told?.Invoke(status, reason); }
+            try
+            {
+                told?.Invoke(status, reason);
+                if (nextRefused != null) NextRefused.ForEach(nextRefused);
+            }
             catch (Exception e) { Diag.Error("telling the lieutenant what became of an order", e); }
             if (status == "posted") return;   // the tool runner writes this one's receipt
             double hours = CampaignTime.Now.ToHours;
@@ -298,16 +306,37 @@ namespace BannerlordAgents
             if (a.Then == null || status != "applied" || !(DoneAtOnce.Contains(verb) || Garrisons.GarrisonOrders.IsVerb(a.Do))) return said;
             // done the moment it is given, so what comes after it comes now (Dec 25, ticket C3: until then its next order was dropped without a word)
             string next = ((string)a.Then["do"] ?? (string)a.Then["order"] ?? "").Trim();
-            bool leads = verb == "disband" || verb == "boost" || verb == "add" || (verb == "release" && a.Lords.Count > 0);
-            Hero lord = leads ? FindLord(realm, a.Lord, out _) : null;
-            if (lord == null) return said + " (its next order, " + next + ", is not carried out: " + verb + " takes none)";
+            Hero lord = TakesNext(verb, a.Lords.Count > 0) ? FindLord(realm, a.Lord, out _) : null;
+            if (lord == null)
+            {
+                NextRefused.Add("its next order, " + next + ", was not carried out: " + verb + " takes none");
+                return said + " (its next order, " + next + ", is not carried out: " + verb + " takes none)";
+            }
             string refused = null;
+            int before = NextRefused.Count;
             StartNext(lord, realm, source, a.Poke, a.Then, null, why => refused = why);
-            return said + (refused != null ? ". His next order, " + next + ", was refused: " + refused : ". His next order, " + next + ", starts now");
+            // one further down the chain, after a next one that was done at once too: its receipt is the next one's, so it is said here as well
+            string further = string.Concat(NextRefused.Skip(before).Select(Further).ToList());
+            if (refused != null) NextRefused.Add(ItsNext(next, refused));
+            return said + (refused != null ? ". His next order, " + next + ", was refused: " + refused : ". His next order, " + next + ", starts now" + further);
         }
 
+        /// <summary>How a next order refused at once is told, and how the receipt of an order further up the chain says it. The war room reads these words (LieutenantRoom.LastAnswer).</summary>
+        internal static string ItsNext(string next, string why) => "its next order, " + next + ", was refused: " + why;
+        internal static string Further(string itsNext) => ". Further on, his" + itsNext.Substring("its".Length);
+
         /// <summary>The orders that are done the moment they are given and hold nobody.</summary>
-        private static readonly HashSet<string> DoneAtOnce = new HashSet<string>(StringComparer.Ordinal) { "disband", "boost", "add", "release", "free", "wages", "my_army", "party_ai" };   // a gift starts its next order itself
+        internal static readonly HashSet<string> DoneAtOnce = new HashSet<string>(StringComparer.Ordinal) { "disband", "boost", "add", "release", "free", "wages", "my_army", "party_ai" };   // a gift starts its next order itself
+
+        /// <summary>Does such an order take a next one (then)? Any that holds its lord, a gift, and those about the army he leads (release: with lords named).</summary>
+        internal static bool TakesNext(string verb, bool lords)
+        {
+            string v = (verb ?? "").Trim().ToLowerInvariant();
+            return v == "disband" || v == "boost" || v == "add" || (v == "release" && lords) || !(v == "adjust" || DoneAtOnce.Contains(v) || Garrisons.GarrisonOrders.IsVerb(v));
+        }
+
+        /// <summary>The next orders refused in the same call as the order before them, for FromAgent's caller. Game's thread.</summary>
+        private static readonly List<string> NextRefused = new List<string>();
 
         private static string IssueOne(AgentChannel.AgentOrder a, Kingdom realm, string source, bool forceLive, ref string status)
         {
@@ -1383,6 +1412,7 @@ namespace BannerlordAgents
             Diag.Event("order", "gift then", new { giver = giver.StringId, status = st, reason, next = a.Then.ToString(Newtonsoft.Json.Formatting.None) });
             if (st == "applied" || st == "checked") return ". Then, his next order: " + (reason ?? "").TrimEnd('.');
             if (st == "posted") return ". Then, his next order (" + ((string)a.Then["do"] ?? "?") + ") is answered in its own receipt";
+            NextRefused.Add(ItsNext((string)a.Then["do"] ?? "?", (reason ?? "no reason given").TrimEnd('.')));
             return ". His next order (then) was not given: " + (reason ?? "refused").TrimEnd('.');
         }
 

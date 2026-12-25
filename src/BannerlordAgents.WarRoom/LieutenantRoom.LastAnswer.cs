@@ -159,7 +159,7 @@ namespace BannerlordAgents.WarRoom
         /// </summary>
         private string Fate(StringBuilder sb, LastAnswer a, List<JsonObject> orders, List<(string Kind, int Index, string Words)> others)
         {
-            Dictionary<(string, int), string> refusals = Receipts(a, orders.Count + others.Count, out HashSet<(string, int)> given);
+            Dictionary<(string, int), string> refusals = Receipts(a, orders.Count + others.Count, out HashSet<(string, int)> given, out SortedDictionary<int, string> next);
             var done = new List<JsonObject>();
             var waiting = new List<JsonObject>();
             var refused = new List<string>();
@@ -180,10 +180,17 @@ namespace BannerlordAgents.WarRoom
                 sb.AppendLine("- Not started yet " + Of(waiting.Count) + ": " + InWords(waiting, orders) + ". The game gives orders a few at a time, and only while its clock runs; these start by themselves when it does. "
                               + "A save made before then does not hold them."
                               + (waiting.Any(FromPurse) ? " A gift from your ruler's purse that has not started can still be changed: a new one to the same lord takes its place (its amount is the new whole), and an amount of 0 takes it back." : ""));
+            // Dec 25: until then an order whose next one was refused at once read as started with it
+            List<int> cut = next.Keys.Where(i => i >= 1 && i <= orders.Count && !refusals.ContainsKey(("order", i))).ToList();
+            if (cut.Count > 0)
+            {
+                sb.AppendLine("- What was to come after " + (cut.Count == 1 ? "this one was refused; the order itself stands:" : "these " + cut.Count + " was refused; the orders themselves stand:"));
+                foreach (int i in cut) sb.AppendLine("  - " + InWords(new[] { orders[i - 1] }, orders) + ": " + next[i]);
+            }
             if (others.Count > 0) sb.AppendLine("It also held:");
             foreach ((string kind, int index, string words) in others)
                 sb.AppendLine("- " + words + ": " + (refusals.TryGetValue((kind, index), out string no) ? "refused: " + no : given.Contains((kind, index)) ? "taken." : "no word from the game yet."));
-            return done.Count + " started, " + refused.Count + " refused, " + waiting.Count + " not started" + (others.Count > 0 ? "; " + others.Count + " tools, letters or acts" : "");
+            return done.Count + " started, " + refused.Count + " refused, " + waiting.Count + " not started" + (cut.Count > 0 ? ", " + cut.Count + " next refused" : "") + (others.Count > 0 ? "; " + others.Count + " tools, letters or acts" : "");
         }
 
         /// <summary>
@@ -219,27 +226,46 @@ namespace BannerlordAgents.WarRoom
 
         private static readonly Regex ReceiptLine = new Regex(@"chat-(\d+)\.json (order|tool|diplomacy|letter) (\d+) \(.*?\): ([A-Z][A-Z-]+)\. ?(.*)$", RegexOptions.CultureInvariant);
 
+        /// <summary>A next order (then) that could not be given: it has a receipt of its own, which names the answer (the module's Lieutenant.Carry).</summary>
+        private static readonly Regex NextLine = new Regex(@"then order (\d+) \(.*?\): REFUSED\. (.*? written as its next order) in chat-(\d+)\.json(, was not given.*)$", RegexOptions.CultureInvariant);
+        /// <summary>One refused in the same moment as the order before it was carried out stands in that order's receipt (the module's Orders.Issue and GiftAfter).</summary>
+        private static readonly Regex NextRefused = new Regex(@"[Hh]is next order(?:, [^,]+,| \(then\)) was (?:refused|not given): .*$", RegexOptions.CultureInvariant);
+
+        /// <summary>A receipt's words without its own on the answer's delay, which are no part of the reason.</summary>
+        private static string Reason(string why)
+        {
+            int tail = why.IndexOf(" (The file gave no poke number", StringComparison.Ordinal);
+            return Short((tail >= 0 ? why.Substring(0, tail) : why).Trim().TrimEnd('.'), 300) + ".";
+        }
+
         /// <summary>
         /// The game's word on each part of the answer (its orders, tools, diplomatic acts and letters), by kind and place in the answer, from the lines receipts.log gained since: the
-        /// refusals with their reasons, and those taken. Waits until every part has one, at most ReceiptWaitMs from the answer.
+        /// refusals with their reasons, and those taken; next: what was to come after an order and was refused at once, by that order's place. Waits until every part has one, at most
+        /// ReceiptWaitMs from the answer.
         /// </summary>
-        private Dictionary<(string, int), string> Receipts(LastAnswer a, int expected, out HashSet<(string, int)> given)
+        private Dictionary<(string, int), string> Receipts(LastAnswer a, int expected, out HashSet<(string, int)> given, out SortedDictionary<int, string> next)
         {
             string file = Path.Combine(_c.ChannelDir, "receipts.log");
             while (true)
             {
                 var refused = new Dictionary<(string, int), string>();
                 given = new HashSet<(string, int)>();
+                next = new SortedDictionary<int, string>();
+                string chat = a.Chat.ToString(CultureInfo.InvariantCulture);
                 foreach (string l in Since(file, a.ReceiptsFrom).Split('\n'))
                 {
+                    Match cut = NextLine.Match(l.TrimEnd('\r'));
+                    if (cut.Success && cut.Groups[3].Value == chat) next[int.Parse(cut.Groups[1].Value, CultureInfo.InvariantCulture)] = Reason(cut.Groups[2].Value + cut.Groups[4].Value);
                     Match m = ReceiptLine.Match(l.TrimEnd('\r'));
-                    if (!m.Success || m.Groups[1].Value != a.Chat.ToString(CultureInfo.InvariantCulture)) continue;
+                    if (!m.Success || m.Groups[1].Value != chat) continue;
                     (string, int) part = (m.Groups[2].Value, int.Parse(m.Groups[3].Value, CultureInfo.InvariantCulture));
-                    if (m.Groups[4].Value != "REFUSED") { given.Add(part); continue; }
-                    // the receipt's own words on the answer's delay are no part of the reason
-                    string why = m.Groups[5].Value;
-                    int tail = why.IndexOf(" (The file gave no poke number", StringComparison.Ordinal);
-                    refused[part] = Short((tail >= 0 ? why.Substring(0, tail) : why).Trim().TrimEnd('.'), 300) + ".";
+                    if (m.Groups[4].Value != "REFUSED")
+                    {
+                        given.Add(part);
+                        if (part.Item1 == "order" && NextRefused.Match(m.Groups[5].Value) is { Success: true } no) next[part.Item2] = Reason(no.Value);
+                        continue;
+                    }
+                    refused[part] = Reason(m.Groups[5].Value);
                 }
                 if (given.Count + refused.Count >= expected || (DateTime.UtcNow - a.Written).TotalMilliseconds >= ReceiptWaitMs) return refused;
                 Thread.Sleep(100);
