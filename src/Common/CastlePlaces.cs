@@ -706,7 +706,7 @@ namespace BannerlordAgents.Common
 
         private int _gx, _gy;                    // the coarse grid: cells of one metre
         private float[] _ground, _low;           // the bare ground's height, and the lowest ground men walk on there, else the bare ground
-        private bool[] _wall;
+        private bool[] _wall, _rim;              // wall walk; and built ground that falls away on one side
 
         private int Metre(double x, double y) => Math.Max(0, Math.Min(_gy - 1, (int)(y - _y0))) * _gx + Math.Max(0, Math.Min(_gx - 1, (int)(x - _x0)));
 
@@ -726,7 +726,7 @@ namespace BannerlordAgents.Common
             _low = (float[])_ground.Clone();
             var walked = new bool[_low.Length];
             for (int i = 0; i < _n; i++) { int m = Metre(X(i), Y(i)); if (!walked[m] || _z[i] < _low[m]) _low[m] = _z[i]; walked[m] = true; }
-            _wall = new bool[_n];
+            _wall = new bool[_n]; _rim = new bool[_n];
             var far = new[] { 2.0, 3.5, 5.0, 7.0 };
             for (int i = 0; i < _n; i++)
             {
@@ -743,6 +743,7 @@ namespace BannerlordAgents.Common
                         other |= _low[Metre(X(i) - StepX[k] * n * r, Y(i) - StepY[k] * n * r)] < _z[i] - 3;
                     }
                     _wall[i] = one && other;     // it falls away on both sides; on a terrace it does on one
+                    _rim[i] |= one || other;
                 }
             }
         }
@@ -1178,7 +1179,7 @@ namespace BannerlordAgents.Common
             var ridge = new List<int>();
             for (int i = 0; i < _n; i++)
             {
-                if (!_wall[i] || _clear[i] <= 0.5f) continue;
+                if (!_wall[i] && !(_rim[i] && _clear[i] <= 2.2f) || _clear[i] <= 0.5f) continue;        // narrow, a walk above the field is wall walk too when a terrace lies behind it
                 int wider = 0;
                 for (int k = 0; k < 8; k++) if (_link[8 * i + k] >= 0 && _clear[_link[8 * i + k]] > _clear[i] + 0.02f) wider++;
                 if (wider <= 2) ridge.Add(i);
@@ -1476,7 +1477,8 @@ namespace BannerlordAgents.Common
                 l.Sort((a, b) => a.Key.CompareTo(b.Key));
                 for (int i = 1; i < l.Count; i++)       // a tower's top is cut into several short stretches: one of them is enough
                     for (int j = 0; j < i; j++)
-                        if (l[i].Value is Stretch b && b.Name == null && b.Length < 12 && l[j].Value is Stretch a && Math.Abs(a.Z - b.Z) < 2 && Beside(a, b.X, b.Y) < 7) { l.RemoveAt(i--); break; }
+                        if (l[i].Value is Stretch b && b.Name == null && b.Length < 12 && l[j].Value is Stretch a && Math.Abs(a.Z - b.Z) < 2 && Beside(a, b.X, b.Y) < 7
+                            || l[i].Value is Stretch c && c.Name == null && c.Length < 8 && l[j].Value is Stretch d && Math.Abs(c.Z - d.Z) >= 2 && Far(c.X, c.Y, d.X, d.Y) < 9 && (d.Length < 8 || c.Z > d.Z + 4)) { l.RemoveAt(i--); break; }        // nor its floors one above the other
                 int own = (int)(room * share);
                 for (int i = 0; i < l.Count; i++) if (i < own) picked.Add(l[i].Value); else rest.Add(l[i]);
             }
