@@ -5264,6 +5264,7 @@ namespace BannerlordAgents.Tools
                             PartyRow e = _w.Party(Id(a[0]));
                             return me == null || e == null ? null : Picked("f" + e.Id, () => ShelterFrom(new List<PartyRow> { _w.Lead(e) ?? e }, me.InSettlement)?.Id);
                         }
+                    case "behind_walls": { PartyRow p = _w.Party(Id(a[0])); return p != null && World.IsFort(_w.Holding((_w.Lead(p) ?? p).InSettlement)); }
                     case "mates_total":
                         {
                             var counted = new HashSet<string>(StringComparer.Ordinal);
