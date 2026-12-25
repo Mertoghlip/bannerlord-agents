@@ -192,7 +192,7 @@
   what: The battle recorder keeps each field's woods and walking ground, and its survey no longer shows what isn't so.
   owner: battle agent
   entries: [recorder.ground-kept, recorder.woods-kept, recorder.two-levels, recorder.which-ground, recorder.ground-beside, recorder.under-a-roof, recorder.wall-once, recorder.machines-in-battle, recorder.scenery-apart, recorder.older-ground]
-  outputs: [src/BannerlordAgents/BattleMapFiles.cs, src/BannerlordAgents/BattleGroundSurvey.cs#recorder-ground, src/BannerlordAgents/BattleRecord.cs#recorder-ground, scripts/battle-replay.py#recorder-ground]
+  outputs: [src/Common/BattleMapFiles.cs, src/BannerlordAgents/BattleGroundSurvey.cs#recorder-ground, src/BannerlordAgents/BattleRecord.cs#recorder-ground, src/BannerlordAgents/BattleRecorder.cs#recorder-ground, scripts/battle-replay.py#recorder-ground]
   tests: [tests/SmokeTest/RecorderGround.cs, tests/ontology/recorder_ground_test.py]
 - id: battle-hands
   what: Code takes the enemy's formations over from the game's AI, gives them the game's own orders, and hands them back.
