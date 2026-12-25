@@ -35,7 +35,8 @@
   uses: [battle-safety.room-gone, battle-orders.given-back, battle-words.leads]
 - id: battle-safety.unreadable
   kind: rule
-  says: An answer that can't be read, or word from the battle room that none came, closes its wake. The orders in force stand, and the next wake says what was wrong.
+  says: "An answer that can't be read, or word from the battle room that none came, closes its wake. One such answer changes nothing: the orders in force stand, and the next wake says what was wrong."
+  uses: [battle-safety.lost-answer, battle-safety.lost-in-a-row]
 - id: battle-safety.all-refused
   kind: rule
   says: When nothing of an answer can be carried out, the orders in force stand, and an agent that didn't lead doesn't begin to. The next wake says why each part was refused.
@@ -46,7 +47,7 @@
   uses: [battle-orders.checked, battle-orders.battle-over]
 - id: battle-safety.error
   kind: rule
-  says: When our own code fails during a battle, the army goes back to the game's AI at once and a loading that is held goes on. The battle runs on, and the log says what failed.
+  says: When our own code fails during a battle, the army goes back to the game's AI at once, and no loading is held for the agent any more in that battle. The battle runs on, and the log says what failed.
   uses: [battle-orders.given-back]
 - id: battle-safety.errors-most
   kind: setting
@@ -87,3 +88,29 @@
 - id: battle-safety.told-on-screen
   kind: rule
   says: When the army goes back to the game's AI, or the agent is out, a line on my screen says so and why.
+- id: battle-safety.lost-answer
+  kind: term
+  says: An answer is lost when it never came or nothing in it could be read. One that could be read is not lost, also when it orders nothing.
+- id: battle-safety.lost-most
+  kind: setting
+  says: How many answers may be lost in a row before the agent counts as silent.
+  value: 2
+  min: 1
+  max: 5
+  unit: answers
+- id: battle-safety.lost-in-a-row
+  kind: rule
+  says: When the agent leads and too many answers in a row were lost, the army goes back to the game's AI. An answer that could be read begins the count anew. The next one of which something is carried out makes the agent lead again.
+  uses: [battle-safety.lost-answer, battle-safety.lost-most]
+- id: battle-safety.lost-plan
+  kind: rule
+  says: When the plan is lost while the loading waits for it, the wait ends at once, because nobody is left who would make one.
+  uses: [battle-safety.lost-answer, battle-placing.waits]
+- id: battle-safety.never-without-commander
+  kind: rule
+  says: At each look code makes sure that every enemy formation has somebody to command it. One whose AI is off while the agent doesn't lead goes back to the game's AI at once.
+  uses: [battle-words.look]
+- id: battle-safety.guard-outside
+  kind: rule
+  says: A guard apart from the battle watches over a loading that is held. If a hold has gone on well past its longest time, whatever the reason, the guard ends it.
+  uses: [battle-placing.longest-wait]
