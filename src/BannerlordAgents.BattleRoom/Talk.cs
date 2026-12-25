@@ -14,7 +14,7 @@ namespace BannerlordAgents.BattleRoom
         /// <summary>Started: an answer has come in this conversation. Dirty: a message went out after the last answer and got none.</summary>
         public bool Started, Dirty, Begun, Over;
         public int Answers, LastTold;
-        public double CostSoFar;
+        public double CostSoFar, ApiMsSoFar;
         public long Tokens;
         /// <summary>Calls made for this battle's wakes, and how many of the last ones in a row failed. They outlive a new conversation and a new start of the program.</summary>
         public int Calls, Fails;
@@ -45,7 +45,7 @@ namespace BannerlordAgents.BattleRoom
         {
             SessionId = LastUuid = SystemFile = null;
             Started = Dirty = false;
-            CostSoFar = 0;
+            CostSoFar = ApiMsSoFar = 0;
             Tokens = 0;
             LastTold = 0;
         }

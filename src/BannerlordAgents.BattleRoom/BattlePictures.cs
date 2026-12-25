@@ -638,9 +638,10 @@ namespace BannerlordAgents.BattleRoom
                     PointF[] q = Quad(_c, b);
                     using (var fill = new SolidBrush(Color.FromArgb(165, c))) _c.G.FillPolygon(fill, q);
                     using (var w = new Pen(Color.White, 3.6f) { LineJoin = LineJoin.Round }) _c.G.DrawPolygon(w, q);
-                    using (var p = new Pen(c, 2) { LineJoin = LineJoin.Round }) _c.G.DrawPolygon(p, q);
-                    Nose(b, q, c);
+                    using (var p = new Pen(c, 2) { Alignment = PenAlignment.Inset }) _c.G.DrawPolygon(p, q);
+                    Nose(b, q);
                     _c.Take(q, 6);
+                    Ahead(b, q);
                 }
                 foreach (Block b in _theirs.Concat(_own))
                 {
@@ -680,31 +681,49 @@ namespace BannerlordAgents.BattleRoom
                 return new PointF(best.X + (mid.X - best.X) * 0.15f, best.Y + (mid.Y - best.Y) * 0.15f);
             }
 
-            /// <summary>The point on its front that shows which way it faces.</summary>
-            private void Nose(Block b, PointF[] q, Color c)
+            /// <summary>
+            /// The way it faces: a white point inside the block whose tip touches the front. Nothing of a formation is drawn beyond its front, so that the front's place can be read.
+            /// </summary>
+            private void Nose(Block b, PointF[] q)
             {
                 var front = new PointF((q[0].X + q[1].X) / 2, (q[0].Y + q[1].Y) / 2);
-                float fx = (float)b.Facing[1], fy = (float)-b.Facing[0], wide = Math.Min(Canvas.Len(q[0], q[1]) / 2, _c.Big ? 7 : 6), len = _c.Big ? 10 : 8;
-                PointF[] nose = { new PointF(front.X + fx * len, front.Y + fy * len), new PointF(front.X - fy * wide, front.Y + fx * wide), new PointF(front.X + fy * wide, front.Y - fx * wide) };
-                using var w = new Pen(Color.White, 3);
-                using var f = new SolidBrush(c);
-                _c.G.DrawPolygon(w, nose);
-                _c.G.FillPolygon(f, nose);
-                _c.Take(nose, 4);
+                float fx = (float)b.Facing[1], fy = (float)-b.Facing[0], deep = Canvas.Len(q[0], q[3]), len = Math.Min(deep - 1.5f, _c.Big ? 13 : 11), wide = Math.Min(Canvas.Len(q[0], q[1]) / 2 - 1, len * 1.1f);
+                PointF tip = new PointF(front.X - fx * 1.2f, front.Y - fy * 1.2f), back = new PointF(front.X - fx * len, front.Y - fy * len);
+                using var f = new SolidBrush(Color.White);
+                _c.G.FillPolygon(f, new[] { tip, new PointF(back.X - fy * wide, back.Y + fx * wide), new PointF(back.X + fy * wide, back.Y - fx * wide) });
             }
 
-            /// <summary>An arrow for the way it moves, longer the faster: as far as it gets in about fifteen seconds.</summary>
+            /// <summary>The strip right before a front is kept free of names as far as there is other room.</summary>
+            private void Ahead(Block b, PointF[] q)
+            {
+                float fx = (float)b.Facing[1], fy = (float)-b.Facing[0], deep = _c.Big ? 22 : 18;
+                _c.Take(new[] { new PointF(q[0].X + fx * deep, q[0].Y + fy * deep), new PointF(q[1].X + fx * deep, q[1].Y + fy * deep), q[1], q[0] }, 1.2f);
+            }
+
+            /// <summary>
+            /// An arrow for the way it moves, longer the faster: as far as it gets in about fifteen seconds. To a side or back it starts at the rim; to its front its tip ends just behind
+            /// the front, and its tail trails behind the block.
+            /// </summary>
             private void Going(Block b, PointF[] q)
             {
                 float hx = (float)b.Heading[1], hy = (float)-b.Heading[0];
                 PointF at = _c.P(b.Middle);
-                // from its rim, on the side it goes to
-                float reach = q.Max(v => (v.X - at.X) * hx + (v.Y - at.Y) * hy);
-                double turn = b.Heading[0] * b.Facing[0] + b.Heading[1] * b.Facing[1];
-                reach = Math.Min(reach, Math.Max(Canvas.Len(q[0], q[3]), 0) / 2 + 6) + (turn > 0.8 ? (_c.Big ? 11 : 9) : 2);
-                float len = (float)Math.Max(_c.Big ? 24 : 20, Math.Min(_c.Big ? 90 : 64, b.Speed * 15 * _c.Scale));
-                var from = new PointF(at.X + hx * reach, at.Y + hy * reach);
-                var to = new PointF(from.X + hx * len, from.Y + hy * len);
+                float len = (float)Math.Max(_c.Big ? 24 : 20, Math.Min(_c.Big ? 90 : 64, b.Speed * 15 * _c.Scale)), side = Canvas.Len(q[0], q[1]) / 2;
+                PointF from, to;
+                float ahead = (float)(b.Heading[0] * b.Facing[0] + b.Heading[1] * b.Facing[1]);
+                if (ahead > 0.02f)
+                {
+                    // beside the white point, so that both can be seen; the more it slants, the farther back, so that no part of its head reaches over the front
+                    float fx = (float)b.Facing[1], fy = (float)-b.Facing[0], off = Math.Min(side * 0.55f, _c.Big ? 26 : 21), in_ = 2.5f + (_c.Big ? 9 : 8) * (float)Math.Sqrt(Math.Max(0, 1 - ahead * ahead));
+                    to = new PointF((q[0].X + q[1].X) / 2 - fy * off - fx * in_, (q[0].Y + q[1].Y) / 2 + fx * off - fy * in_);
+                    from = new PointF(to.X - hx * len, to.Y - hy * len);
+                }
+                else
+                {
+                    float reach = q.Max(v => (v.X - at.X) * hx + (v.Y - at.Y) * hy) + 2;
+                    from = new PointF(at.X + hx * reach, at.Y + hy * reach);
+                    to = new PointF(from.X + hx * len, from.Y + hy * len);
+                }
                 _c.Arrow(from, to, b.Mine ? Color.FromArgb(10, 44, 120) : Color.FromArgb(128, 8, 8), _c.Big ? 3 : 2.4f);
                 _c.Take(new RectangleF(Math.Min(from.X, to.X) - 3, Math.Min(from.Y, to.Y) - 3, Math.Abs(to.X - from.X) + 6, Math.Abs(to.Y - from.Y) + 6), 3);
             }
@@ -787,7 +806,7 @@ namespace BannerlordAgents.BattleRoom
                 Color c = me.Mine ? Own : Theirs;
                 using (var fill = new SolidBrush(Color.FromArgb(34, c))) _c.G.FillPolygon(fill, q);
                 using (var p = new Pen(c, 2) { DashPattern = new[] { 4f, 3f } }) _c.G.DrawPolygon(p, q);
-                Nose(me, q, c);
+                Nose(me, q);
                 if (me.Speed > 0.3 && me.Heading != null) Going(me, q);
                 string text = me.Name + (double.IsNaN(me.Men) ? "" : " " + Js.N(me.Men));
                 Mark(me.Mine ? "own" : "theirs", me.Name, _c.P(me.At), text);

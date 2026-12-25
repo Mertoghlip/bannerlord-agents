@@ -69,7 +69,7 @@ namespace BannerlordAgents.BattleRoom
             new Stj.JsonObject
             {
                 ["name"] = ShowFormation,
-                ["description"] = "One formation as it is now, from close by: a picture with the ground under it, its width and depth and its neighbours, and its numbers in words. Of your own formations every man is a dot.",
+                ["description"] = "In the fight: one formation as it is now, from close by: a picture with the ground under it, its width and depth and its neighbours, and its numbers in words. Of your own formations every man is a dot.",
                 ["inputSchema"] = new Stj.JsonObject
                 {
                     ["type"] = "object",
@@ -80,7 +80,7 @@ namespace BannerlordAgents.BattleRoom
             new Stj.JsonObject
             {
                 ["name"] = ShowField,
-                ["description"] = "The whole field as it is now: the large picture from above and everything in words.",
+                ["description"] = "In the fight: the whole field as it is now: the large picture from above and everything in words.",
                 ["inputSchema"] = new Stj.JsonObject { ["type"] = "object", ["properties"] = new Stj.JsonObject() }
             });
 

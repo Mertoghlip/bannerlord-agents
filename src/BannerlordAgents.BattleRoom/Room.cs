@@ -458,16 +458,22 @@ namespace BannerlordAgents.BattleRoom
             JObject answer = null;
             string why = null;
             bool again = false;   // whatever goes wrong with a wake is asked again at most once
+            if (talk.Started && talk.Tokens > _c.TokensMost)
+            {
+                Say("the conversation has grown to " + talk.Tokens + " tokens; a new one begins");
+                lock (_gate) { if (job.Dead) return; talk.Renew(); talk.LastTold = b.Between(0, n).Select(w => w.Key).DefaultIfEmpty(0).Max(); talk.Save(); }
+            }
             while (true)
             {
                 bool first = !talk.Started;
                 string message = Page.Compose(b, n, wake, new Page.Extra
                 {
                     First = first, Memory = first ? Opening(memory) : null, Plan = Plan(b), Missed = b.Between(talk.LastTold, n).Where(w => Js.Str(w.Value["kind"]) != "opening").TakeLast(3).ToList(),
-                    Map = ready.Map, Picture = ready.Pictures.Count > 0
+                    Map = ready.Map, Picture = ready.Pictures.Count > 0, Notes = first ? Notes(b, n) : new List<string>()
                 });
                 int cap = Js.Str(wake["asks"]) == "plan" ? _c.PlanThinkingCap : _c.ThinkingCap;
-                r = Call(job, n.ToString("000"), message, ready.Pictures, cap, _c.LongestSeconds, () => kind == "opening" ? "The field is still loading; there is nothing to see yet." : b.IsOver ? "The battle is over." : null);
+                r = Call(job, n.ToString("000"), message, ready.Pictures, cap, _c.LongestSeconds, () => kind == "opening" ? "The field is still loading; there is nothing to see yet."
+                    : kind == "field" ? "Nothing has moved since your message was written, and nothing will before the fight: it shows all there is. Write your answer." : b.IsOver ? "The battle is over." : null);
                 if (job.Dead) return;
                 // a conversation that Claude Code can't carry on (its record is gone) is begun anew, once
                 if (!r.Ok && !first && !again && talk.Stopped == null && !r.Stalled && !r.Runaway && !Reached(r) && r.Seconds < 20)
@@ -499,6 +505,15 @@ namespace BannerlordAgents.BattleRoom
             }
             if (answer != null) lock (_gate) { talk.Fails = 0; talk.Save(); }
             Finish(job, answer, why, r);
+        }
+
+        /// <summary>What it wrote for itself in its last answers of this battle, for a conversation that begins in the middle of it.</summary>
+        private static List<string> Notes(Battle b, int before)
+        {
+            var notes = new List<string>();
+            foreach (KeyValuePair<int, JObject> w in b.Between(0, before))
+                if (Js.ReadFile(b.AnswerPath(w.Key), out _)?["answer"] is JObject a && Js.Str(a["note"]) is string note && note.Trim().Length > 0) notes.Add("wake " + w.Key + ": " + note.Trim());
+            return notes.TakeLast(5).ToList();
         }
 
         private static string Why(CallResult r) => (r.Error ?? "no answer").Replace("stalled: ", "");
@@ -631,6 +646,9 @@ namespace BannerlordAgents.BattleRoom
                         // what a carried-on session reports as its cost is the whole session's
                         cost = resume ? Math.Max(0, r.Cost - talk.CostSoFar) : r.Cost;
                         talk.CostSoFar = Math.Max(r.Cost, talk.CostSoFar);
+                        double api = r.ApiMs;
+                        if (resume && r.ApiMs >= talk.ApiMsSoFar) r.ApiMs -= talk.ApiMsSoFar;
+                        talk.ApiMsSoFar = Math.Max(api, talk.ApiMsSoFar);
                         if (forkTo != null) talk.SessionId = forkTo;
                         talk.Started = true;
                         talk.Dirty = false;

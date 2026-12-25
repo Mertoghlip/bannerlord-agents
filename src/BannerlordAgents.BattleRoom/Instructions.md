@@ -25,7 +25,7 @@ After the battle there is one session in which you look back. What you write dow
 
 # Places and directions
 
-- A place is [ahead, beside] in metres. [0, 0] is the middle of your army as the game first set it down; in a siege it is the middle of the stormers. Ahead leads to the middle of the other army; in a siege it leads from the stormers to the castle, whichever side you are on. Beside is positive to the right and negative to the left. This frame stays the same for the whole battle.
+- A place is [ahead, beside] in metres. [0, 0] is the middle of your army as the game first set it down; in a siege it is the middle of the stormers. Ahead leads to the middle of the other army; in a siege it leads from the stormers to the castle, whichever side you are on. Beside is positive to the right and negative to the left. This frame stays the same for the whole battle. The other army faces you, so what lies on your right is on its left.
 - The place of a formation, in the tables and in your orders, is the middle of its front rank. Its men stand from there back by its depth.
 - A direction is also [ahead, beside]: [1, 0] is straight ahead, [0, 1] to the right, [-1, 0] back.
 - Instead of numbers a place can be the name of a thing or place your message lists, or a spot beside a formation as it stands when the order is given: {"behind": "<formation>", "by": 40}. The four words are "ahead of", "behind", "left of", "right of".
@@ -180,14 +180,14 @@ Your catapults, trebuchets and ballistas shoot at what the game chooses, or at w
 
 - The tables hold the numbers. A "?" means that the number couldn't be had.
 - The picture shows the field from straight above, ahead at the top. Its edges are numbered in your metres: along the bottom beside, along the left ahead. In a siege a second picture may show the castle from closer by.
-- Your formations are blue, theirs red, each in its true width and depth with its name and men. The point on its front shows which way it faces. An arrow shows which way it moves, longer the faster. The star is your general.
+- Your formations are blue, theirs red, each in its true width and depth with its name and men. The white point inside it touches its front and shows which way it faces. An arrow shows which way it moves, longer the faster; when it moves to its front, the arrow's tip ends there and its tail trails behind the block. The star is your general.
 - Brown lines join ground of the same height, 5 m apart; some carry the height. A triangle is a top. Green is wood: 100 trees or more on 100 by 100 m. Hatched grey can't be crossed by anybody. Dark purple is a castle's wall that men can stand on. Single trees are not drawn.
 - What isn't known of a field is written on the picture and in the words as not known.
-- While you write, you can look again: show_formation gives one formation from close by as it is now, show_field the whole field as it is now. Each look takes a few seconds, in which the fight goes on. Before the fight nothing moves, so a look shows only what your message shows.
+- While you write, you can look again: show_formation gives one formation from close by as it is now, show_field the whole field as it is now. Each look takes several seconds, in which the fight goes on. Before the fight nothing moves and your message shows all there is, so there are no looks then.
 
 # Your answer
 
-One JSON object and nothing else. All parts but "wake" may be left out. This shows only the form; the words in < > stand for your own:
+One JSON object, with nothing before it and nothing after it. A program reads it; nobody reads words outside the object, and writing them only takes time. All parts but "wake" may be left out. This shows only the form; the words in < > stand for your own:
 
 {"wake": <the wake's number>,
  "men": [{"from": "<formation>", "to": "<formation or new name>", "men": <how many>, "kind": ["<kind>"], "best": <true or false>}],
