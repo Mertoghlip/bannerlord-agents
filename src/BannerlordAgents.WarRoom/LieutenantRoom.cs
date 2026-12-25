@@ -57,6 +57,12 @@ namespace BannerlordAgents.WarRoom
                     int n = chat != null ? (int)Num(chat["number"]) : -1;
                     if (chat != null && n > _lastAnswered)
                     {
+                        if (LeftBehind(chat) is string since)
+                        {
+                            Say("Message #" + n + ": passed by, NOT ANSWERED: " + since + ", so no answer to it would count.");
+                            _lastAnswered = n;
+                            continue;
+                        }
                         try { Answer(chat); }
                         catch (Exception e) when (Disk.Refused(e) || e is JsonException || e is InvalidOperationException)
                         {

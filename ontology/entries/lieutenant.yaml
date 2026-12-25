@@ -46,6 +46,7 @@
   kind: rule
   says: A watch it sets right after a load, before the game has run an hour, is kept and set when that hour comes. It isn't refused for being early.
   uses: [lieutenant.watch]
+  note: A load drops those that still wait, but a save made before that hour holds them.
 - id: lieutenant.reports-hours
   kind: setting
   says: How soon another watch's regular report must be due to come along with one that wakes the lieutenant.
@@ -60,7 +61,7 @@
   kind: rule
   says: Of the realm's report, a message without words of mine holds only where I am, the fights going on and what has to do with what woke it. It names the other parts, and my lieutenant can read them.
   uses: [lieutenant.what-wakes]
-  note: The first message of a new conversation still has the whole report.
+  note: "The first message of a new conversation still has the whole report. The fights are all those the report lists, ours or not. A message with words of mine is not this rule's: it leaves out only what the conversation already holds."
 - id: lieutenant.window
   kind: rule
   says: The window shows my words, its answers and what its watches turn up. It doesn't list what the game did with each order.
@@ -78,7 +79,7 @@
   kind: rule
   says: If the game refuses orders of an answer, my lieutenant is woken once, after all orders of that answer have had their turn, and tells me in a line what didn't go through. What it would do instead it proposes.
   uses: [lieutenant.wake-proposes]
-  note: "Not yet covered: new numbers for an order in force (adjust), whose refusal comes later."
+  note: "Not yet covered: new numbers for an order in force (adjust), whose refusal comes later. If another message is still being answered when the last order has had its turn, it is told after that answer, or with my next words if they come first; never twice."
 - id: lieutenant.unread-proposal
   kind: rule
   says: My words are never a yes to a proposal I hadn't read when I wrote them.
@@ -92,6 +93,11 @@
   kind: rule
   says: After a load it is told with my next words what was left behind in the other game. It gives any of it again only if I ask.
   uses: [lieutenant.own-game]
+- id: lieutenant.left-words
+  kind: rule
+  says: If words of mine still wait for its answer when I load a game, it isn't asked about them any more. When I load a save that holds them, I'm told that they got no answer and can say them again.
+  uses: [lieutenant.own-game]
+  note: Dec 25, 2026. If it can't be told that a game was loaded, they are answered.
 - id: lieutenant.save-while-waiting
   kind: rule
   says: A save made while its orders wait doesn't hold them. I am told at once, and when that save is loaded we are both told how many are missing.

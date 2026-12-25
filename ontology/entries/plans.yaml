@@ -42,7 +42,7 @@
   kind: rule
   says: None of the men in a castle or town new to my realm, or new to a clan of it and without a plan of its own, are dismissed or sent on until an order speaks of that or gives it a template. The rest of its default plan holds at once. I am told.
   uses: [plans.plan, plans.dismisses, plans.sends-on]
-  note: At Dannenglor the default plan dismissed 316 of 320 men.
+  note: "At Dannenglor the default plan dismissed 316 of 320 men. Dismissing and sending on wait each for itself: an order that speaks only of dismissing lets nobody be sent on. If the default plan would touch no man there, I'm told nothing."
 - id: plans.building
   kind: rule
   says: At my own clan's holdings my lieutenant also sets, on my word, what is built, the daily project and the gold set aside for building.

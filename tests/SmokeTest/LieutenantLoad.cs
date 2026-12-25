@@ -272,6 +272,28 @@ namespace SmokeTest
             string home = string.Join(" | ", Lieutenant.LoadNotes());
             Check(home.Contains("still answering message #25") && home.Contains("1 order of your answer to message #24"), "but in its own, once that is loaded again (" + home + ")");
 
+            // Dec 25: words of mine still without an answer when I loaded another game are passed by in the war room. The save that holds them says so to me in the window, an earlier one knows
+            // nothing of them
+            string[] Window(double saved)
+            {
+                Lieutenant.Reset();
+                Lieutenant.Restore(new History { Load = "LC", Save = "TEST A", Found = "marked", Before = new List<HistoryStep> { new HistoryStep { Load = "LA", Until = saved } } });
+                var shown = (List<KeyValuePair<string, uint>>)typeof(LieutenantWindow).GetField("Lines", BindingFlags.NonPublic | BindingFlags.Static).GetValue(null);
+                return shown.Select(l => l.Key).ToArray();
+            }
+            Bridge.CampaignId = "left-words";
+            string talk = Path.Combine(Paths.Data("left-words"), "lieutenant");
+            Directory.CreateDirectory(talk);
+            File.WriteAllLines(Path.Combine(talk, "chat.jsonl"), new[] { ("you", 40, "Garrison Mirkwood.", 10), ("lt", 40, "Done.", 10), ("you", 41, "Send Dain to Goblin Town.", 12) }
+                               .Select(l => new JObject { ["k"] = l.Item1, ["n"] = l.Item2, ["t"] = l.Item3, ["say"] = l.Item3, ["h"] = l.Item4, ["load"] = "LA" }.ToString(Newtonsoft.Json.Formatting.None)));
+            string[] holds = Window(12.5), earlier = Window(11);
+            string last = holds.LastOrDefault() ?? "";
+            Check(last.Contains("made before your lieutenant had answered \"Send Dain to Goblin Town.\"") && last.Contains("Say it again if you still want it") && holds.Any(l => l.Contains("Garrison Mirkwood.")),
+                  "words of mine that got no answer before I loaded another game: loading the save that holds them again, I see in the window that they got none (" + last + ")");
+            Check(earlier.Any(l => l.Contains("Garrison Mirkwood.")) && !earlier.Any(l => l.Contains("Goblin Town") || l.Contains("had answered")), "and a save from before them says nothing of them (" + string.Join(" | ", earlier) + ")");
+            Bridge.CampaignId = campaign;
+            Load();
+
             // Dec 25: a save that did not hold orders is loaded, and saved anew before I say a word: the new save does not hold them either
             Tell();
             Lieutenant.NotInSave("S", 2, 1, new List<int> { 24 });

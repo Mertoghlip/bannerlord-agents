@@ -35,6 +35,24 @@ namespace BannerlordAgents.WarRoom
         }
 
         /// <summary>
+        /// Why words of mine (or its watches' news) that still wait for an answer are passed by: I have loaded a game since they were sent, another campaign's or a save of the same one. The game
+        /// takes no answer to them any more (the module: Lieutenant.SentHere), and the conversation would keep a report of the other game. A save that holds them says so to me when I load it
+        /// (the module: TellUnanswered). Null when they stand, or when it can't be told: then they are answered.
+        /// </summary>
+        private string LeftBehind(JsonObject chat)
+        {
+            try
+            {
+                (string campaign, JsonObject game) = LoadedSince(ChatWritten());
+                if (game == null || Str(chat["load_id"]) == null || Str(game["load_id"]) == Str(chat["load_id"])) return null;
+                double from = Hours(game["loaded_at"]);
+                bool same = string.Equals(campaign, Safe(Str(chat["campaign"]) ?? ""), StringComparison.OrdinalIgnoreCase);
+                return "the game has loaded " + (!same ? "campaign " + campaign : double.IsNaN(from) ? "another save" : "a save of " + Program.When(from)) + " since it was sent";
+            }
+            catch (Exception e) when (Disk.Refused(e) || e is JsonException) { return null; }
+        }
+
+        /// <summary>
         /// The newest load the game wrote down since then in which the lieutenant plays: its campaign, and its line in data\(campaign)\loads.jsonl, which names the folders of that load's agents.
         /// A load without the lieutenant leaves its folder as it was, so it is passed over. Nothing when there was none; throws when a list can't be read, or its last line isn't whole yet.
         /// Each line has its own time (wall): the file's is only that of its last one, which may be a test run's.
