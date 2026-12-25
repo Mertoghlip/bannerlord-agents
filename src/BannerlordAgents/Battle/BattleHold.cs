@@ -40,7 +40,7 @@ namespace BannerlordAgents.Battle
             catch (Exception e)
             {
                 _done = true;
-                _agent.Failed("holding the loading picture", e);
+                _agent.FailedHolding(e);
             }
             return _done;
         }

@@ -177,6 +177,7 @@ namespace BannerlordAgents.Battle
         private Expr Parse(string text, string where, HashSet<string> kept, List<string> bad)
         {
             if (text == null) { bad.Add(where + ": there is no expression"); return null; }
+            if (text.Length > 400) { bad.Add(where + ": an expression has 400 characters at most"); return null; }
             Expr e;
             try { e = Expr.Parse(text); }
             catch (FormatException x) { bad.Add(where + ": " + x.Message); return null; }

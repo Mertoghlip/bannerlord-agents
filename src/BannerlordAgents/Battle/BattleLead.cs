@@ -36,7 +36,11 @@ namespace BannerlordAgents.Battle
         // each gives true when the army has to be handed back now, that is, when the agent led
         internal bool Silent() => Back("the agent doesn't answer", false);
         internal bool RoomGone() => Back("the agent's program is gone", false);
-        internal bool Error(string what) => Back("an error: " + what, ++_errors >= _errorsMost);
+        internal bool Error(string what)
+        {
+            WaitOver = WaitOver ?? "an error: " + what;
+            return Back("an error: " + what, ++_errors >= _errorsMost);
+        }
         internal bool MyKey() => Back("my key", true);
         internal bool Decide() { Decided = true; return Back("the battle is decided", false); }
 

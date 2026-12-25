@@ -118,8 +118,8 @@ namespace BannerlordAgents.Battle
             try { a(); _failed = 0; }
             catch (Exception e)
             {
-                Diag.Swallowed("the battle agent: " + what, e);
-                if (++_failed >= 100) throw;   // five seconds of nothing but failures
+                if (++_failed == 1) Diag.Swallowed("the battle agent: " + what, e);   // the same trouble is tried again twenty times a second
+                if (_failed >= 200) throw;   // ten seconds of nothing but failures
             }
         }
 

@@ -32,17 +32,20 @@ namespace BannerlordAgents.Battle
 
         /// <summary>After so many errors in our code the agent is out for the battle.</summary>
         private const int ErrorsMost = 3;
+        /// <summary>After so many answers in a row that never came or say nothing readable, the agent counts as silent.</summary>
+        private const int LostMost = 2;
         /// <summary>The game checks for a loading that is stuck after 12 minutes: whatever the settings say, the picture goes before that (s, since the battle opened; a first load alone took up to 315). And how long the armies may take to come onto the field.</summary>
         private const double HoldMost = 600, MenMost = 20;
 
         private static MissionState _seen;
+        private static BattleAgent _current;
         private static Early _early;
 
         private readonly BattleOptions _opt;
         private readonly BattleChannel _channel;
         private readonly BattleAbout _about;
         private readonly BattleLead _lead;
-        private readonly Stopwatch _sinceOpened, _sinceAsked = new Stopwatch(), _sinceField = new Stopwatch();
+        private readonly Stopwatch _sinceOpened, _sinceField = new Stopwatch();
         private BattleField _field;
         private BattleHands _hands;
         private BattleDesk _desk;
@@ -54,8 +57,9 @@ namespace BannerlordAgents.Battle
         private BattleTrial _trial;
         private Stage _stage = Stage.Opening;
         private DeploymentMissionController _deployment;
-        private bool _finished, _hold, _pictureGone, _paused, _anew;
-        private int _n = 1, _settled, _settleLeft, _planWake = -1, _fightWake = -1;
+        private bool _finished, _hold, _pictureGone, _paused, _anew, _failedHolding;
+        private double _askedFor, _askedAt;
+        private int _lost, _n = 1, _settled, _settleLeft, _planWake = -1, _fightWake = -1;
         private double _nextLook;
         private string _result;
 
@@ -65,8 +69,10 @@ namespace BannerlordAgents.Battle
         internal static void Frame()
         {
             MissionState state = MissionState.Current;
+            if (_current != null) _current.Guardian();
             if (ReferenceEquals(state, _seen)) return;
             _seen = state;
+            _current = null;
             if (_early != null) { _early.Channel?.Close(); _early = null; }
             if (state == null || state.CurrentMission == null || Campaign.Current == null || MapEvent.PlayerMapEvent == null) return;
             try { _early = Open(state); }
@@ -95,6 +101,7 @@ namespace BannerlordAgents.Battle
             }
             var agent = new BattleAgent(e);
             mission.AddMissionBehavior(agent);
+            _current = agent;
             agent._hold = e.Options.Wait && BattleHold.Attach(mission, agent);
             Diag.Event("battle", "battle agent attached", new { scene = mission.SceneName, battle = e.Channel?.Battle, hold = agent._hold, trial = e.Options.Trial });
         }
@@ -136,8 +143,6 @@ namespace BannerlordAgents.Battle
             _lead = new BattleLead(_opt.WaitSeconds, HoldMost, MenMost, ErrorsMost);
         }
 
-        public override MissionBehaviorType BehaviorType => MissionBehaviorType.Other;
-
         // ---------------------------------------------------------------- the way back
 
         /// <summary>
@@ -170,6 +175,29 @@ namespace BannerlordAgents.Battle
             if (MissionState.Current != null) MissionState.Current.Paused = false;
         }
 
+        /// <summary>
+        /// The last guard of the loading picture, from outside the battle: it leans neither on the picture's own question nor on the battle's ticks. A hold that is well past its limit
+        /// is ended here, whatever keeps the others from doing it.
+        /// </summary>
+        private void Guardian()
+        {
+            if (_pictureGone || !_hold || _finished || !_sinceField.IsRunning || _sinceField.Elapsed.TotalSeconds < _opt.WaitSeconds + 15) return;
+            Quietly("ending a hold that lasted too long", () => Log.Line("the battle agent: the loading picture was still held " + BattleText.N(_sinceField.Elapsed.TotalSeconds) + " s after the armies stood there; it goes now"));
+            Quietly("letting go", LetGo);
+            Quietly("taking the picture away", () => { if (TaleWorlds.Engine.LoadingWindow.IsLoadingWindowActive) TaleWorlds.Engine.LoadingWindow.DisableGlobalLoadingWindow(); });
+        }
+
+        /// <summary>
+        /// An error while the picture is held. The game asks there before it has waited for the soldiers' own update, so nothing of the army may be touched: the picture goes, and
+        /// the army goes back in the battle's next frame.
+        /// </summary>
+        internal void FailedHolding(Exception e)
+        {
+            Quietly("noting an error", () => Diag.Error("the battle agent: holding the loading picture", e));
+            Quietly("letting go", LetGo);
+            _failedHolding = true;
+        }
+
         /// <summary>An error in our code: the army goes back at once. After a few of them the agent is out for this battle.</summary>
         internal void Failed(string what, Exception e)
         {
@@ -198,9 +226,12 @@ namespace BannerlordAgents.Battle
         {
             say = null;
             if (_finished || !_hold || _pictureGone) return false;
-            if (!_sinceAsked.IsRunning) _sinceAsked.Start();
+            // until the armies stand there, a second at most counts for each question: the one frame in which the men are set on the field took 95 s once
+            double now = _sinceOpened.Elapsed.TotalSeconds;
+            _askedFor += _askedAt == 0 ? 0 : Math.Min(1, now - _askedAt);
+            _askedAt = now;
             bool there = _stage != Stage.Opening;
-            double waited = (there ? _sinceField : _sinceAsked).Elapsed.TotalSeconds;
+            double waited = there ? _sinceField.Elapsed.TotalSeconds : _askedFor;
             if (_lead.KeepLoading(there, waited, _sinceOpened.Elapsed.TotalSeconds, _stage != Stage.Opening && _stage != Stage.Field, _channel != null && _channel.RoomGone, there && Input.IsKeyReleased(InputKey.Space)))
             {
                 if (there) say = "The enemy commander is thinking: " + (int)waited + " s. Space ends the wait.";
@@ -218,6 +249,7 @@ namespace BannerlordAgents.Battle
         private void Tick()
         {
             if (Input.IsKeyPressed(InputKey.Delete) && (Input.IsKeyDown(InputKey.LeftControl) || Input.IsKeyDown(InputKey.RightControl))) { GiveBack(_lead.MyKey()); return; }
+            if (_failedHolding) { _failedHolding = false; GiveBack(_lead.Error("holding the loading picture")); return; }
             if (_lead.Decided) return;
             Replies();
             switch (_stage)
@@ -226,6 +258,7 @@ namespace BannerlordAgents.Battle
                 case Stage.Field:
                 case Stage.Ready:
                     if (_settleLeft > 0 && --_settleLeft == 0) { _stage = Stage.Ready; LetGo(); }
+                    if (_paused && _sinceField.Elapsed.TotalSeconds > _opt.WaitSeconds + 5) LetGo();
                     if (Mission.IsDeploymentFinished && Mission.Mode != MissionMode.Deployment && !_paused) Begin();
                     break;
                 case Stage.Fight: Fight(); break;
@@ -275,6 +308,8 @@ namespace BannerlordAgents.Battle
                 if (_hold && _opt.WaitUnplaced && !_pictureGone && MissionState.Current != null) { MissionState.Current.Paused = true; _paused = true; }
                 else _hold = false;
             }
+            // without a picture that waits, men set down now would jump before my eyes: places become marches
+            if (!_hold) _pictureGone = true;
             if (_trial != null) { Plan(_trial.Plan(_field.Moment(false, false, null))); return; }
             _shown = _field.Moment(true, false, _hands.Doing);
             _planWake = ++_n;
@@ -367,6 +402,8 @@ namespace BannerlordAgents.Battle
                 return;
             }
             if (_hands.Busy) return;
+            // nobody commands and a formation still has its AI off: that must never be, whatever led to it
+            if (!_lead.Leads && _hands.Orphans()) GiveBack(_lead.Back("a formation was left without a commander", false));
             BattleMoment now = _field.Moment(false, true, _hands.Doing);
             if (_lead.Leads && _desk.Silent(t)) GiveBack(_lead.Silent(), "no answer for " + BattleText.N(_opt.Silence) + " seconds");
             List<string> things = _hands.TakeThings();
@@ -413,7 +450,11 @@ namespace BannerlordAgents.Battle
                     continue;
                 }
                 if (r.N == _fightWake) _desk.Answered(Mission.CurrentTime);
-                if (!ok) { _hands.Tell("your last answer didn't arrive: " + r.Why); continue; }
+                // one lost answer changes nothing; at the second in a row nobody is there who could command
+                bool lost = !ok || (r.Answer.Faults.Count > 0 && !r.Answer.Leads && r.Answer.Write.Count == 0);
+                _lost = lost ? _lost + 1 : 0;
+                if (_lost >= LostMost && _lead.Leads) GiveBack(_lead.Silent(), _lost + " answers in a row were none: " + (ok ? r.Answer.Faults[0] : r.Why));
+                if (!ok) { _hands?.Tell("your last answer didn't arrive: " + r.Why); continue; }
                 if (!_lead.Takes || _hands == null) continue;
                 Marches(r.Answer);
                 _hands.Take(r.Answer, Now, _ground);
@@ -442,7 +483,8 @@ namespace BannerlordAgents.Battle
         private void Decided()
         {
             if (_lead.Decided) return;
-            if (_lead.Decide()) _hands?.Release();
+            bool led = _lead.Decide();
+            if (led || (_hands != null && _hands.Orphans())) _hands?.Release();
         }
 
         protected override void OnEndMission() => Finish();

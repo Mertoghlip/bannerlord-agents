@@ -111,8 +111,6 @@ namespace BannerlordAgents
             catch (Exception e) { Diag.Error("attaching the battle recorder", e); }
         }
 
-        public override MissionBehaviorType BehaviorType => MissionBehaviorType.Other;
-
         public override void EarlyStart()
         {
             try
