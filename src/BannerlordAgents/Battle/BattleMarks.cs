@@ -1,0 +1,176 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using Newtonsoft.Json;
+
+namespace BannerlordAgents.Battle
+{
+    // What is marked on the field for me (contract battle-lieutenant, section 7): the spots a tool has found, the places it refused, and the sight lines of one spot. No game types in
+    // this file; BattleMarksView draws it.
+
+    /// <summary>One sight line on the map. Cut: where something stands in its way; null: it is free.</summary>
+    internal sealed class MySight { public double[] From, To, Cut; }
+
+    /// <summary>One place on the field with its numbers.</summary>
+    internal sealed class MyMark
+    {
+        /// <summary>"spot 3", or a formation where it stands; null for a refused place.</summary>
+        public string Name;
+        public double[] At, Face;
+        public double? Width;
+        /// <summary>For its board, short: how high, what is seen from it, who sees it, the room and the way.</summary>
+        public List<string> Lines = new List<string>();
+        /// <summary>Why it was refused.</summary>
+        public string No;
+        /// <summary>Where some of the men would stand.</summary>
+        public List<double[]> Stands = new List<double[]>();
+        /// <summary>What it was measured by; not written.</summary>
+        [JsonIgnore] public SpotQuestion Asked;
+        /// <summary>The eyes of the men who would stand there, once they were looked up.</summary>
+        [JsonIgnore] internal List<double[]> Eyes;
+        [JsonIgnore] internal bool Spot => Name != null && No == null;
+    }
+
+    /// <summary>
+    /// The places a battle's questions have brought, and which of them are marked now. It is told of every look at places (Looked) and puts the first and the second look of one
+    /// question together: the first says what was refused, the second gives the spots their names.
+    /// </summary>
+    internal sealed class BattleMarkBook
+    {
+        internal const int SpotsMost = 8, RefusedMost = 12, FlagsMost = 96, SightsMost = 24;
+
+        private readonly Dictionary<string, MyMark> _spots = new Dictionary<string, MyMark>(StringComparer.OrdinalIgnoreCase);
+        private List<MyMark> _refused = new List<MyMark>();
+        private SpotQuestion _first;
+
+        /// <summary>What is marked now: spots first, then what was refused.</summary>
+        internal List<MyMark> Shown { get; private set; } = new List<MyMark>();
+        /// <summary>Goes up with each change of what is marked.</summary>
+        internal int Version { get; private set; }
+        /// <summary>The spots of the last question, in the order they were given; and the last question itself.</summary>
+        internal List<MyMark> Last { get; private set; } = new List<MyMark>();
+        internal SpotQuestion Question { get; private set; }
+        /// <summary>What the game saw for it, row by row: for a note.</summary>
+        internal IReadOnlyList<SpotRow> Rows { get; private set; }
+
+        /// <summary>The spot I look at, as the picture has it; and the sight lines of one spot, which are looked up in the battle's own turn.</summary>
+        internal MyMark Chosen;
+        internal MyMark SightsOf;
+        internal List<MySight> Sights = new List<MySight>();
+
+        internal MyMark By(string name) => name != null && _spots.TryGetValue(name.Trim(), out MyMark m) ? m : null;
+
+        /// <summary>A look at places is done. A first look only chooses (keep is off): what it refused is remembered for the second one.</summary>
+        internal void Looked(SpotQuestion q, IReadOnlyList<SpotRow> rows)
+        {
+            if (q == null || rows == null || rows.Count == 0) return;
+            if (!q.Keep)
+            {
+                _first = q;
+                Last = new List<MyMark>();
+                _refused = Pairs(q, rows).Select(p => Refused(q, p.Key, p.Value)).Where(m => m != null).Take(RefusedMost).ToList();
+                return;
+            }
+            // of the same question, by whom it was asked for: else an older question's refusals would stand beside these spots
+            if (q.One || _first == null || _first.Find != q.Find || _first.For != q.For) _refused = new List<MyMark>();
+            _first = null;
+            Question = q;
+            Rows = rows.ToList();
+            Last = new List<MyMark>();
+            foreach (KeyValuePair<SpotTry, SpotRow> p in Pairs(q, rows))
+            {
+                if (p.Value.No != null) { _refused.Insert(0, new MyMark { At = p.Value.At, No = p.Value.No }); continue; }
+                if (p.Value.Name == null || p.Value.At == null) continue;
+                MyMark m = Measured(q, p.Key, p.Value);
+                _spots[m.Name] = m;
+                Last.Add(m);
+            }
+        }
+
+        private static IEnumerable<KeyValuePair<SpotTry, SpotRow>> Pairs(SpotQuestion q, IReadOnlyList<SpotRow> rows)
+            => rows.Take(q.Try.Count).Select((r, i) => new KeyValuePair<SpotTry, SpotRow>(q.Try[i], r));
+
+        /// <summary>Null for a place that could be used, whether or not a better one was taken instead.</summary>
+        private static MyMark Refused(SpotQuestion q, SpotTry t, SpotRow r)
+        {
+            string no = r.No ?? (r.See != null && r.See.Count > 0 && r.See.All(s => s.Free == 0) ? "the target can't be seen" : t.Room < q.Men ? "room for " + t.Room + " of " + q.Men : null);
+            return no == null || r.At == null ? null : new MyMark { At = r.At, No = no };
+        }
+
+        private static MyMark Measured(SpotQuestion q, SpotTry t, SpotRow r)
+        {
+            var m = new MyMark { Name = r.Name, At = r.At, Face = r.Face, Width = r.Width, Stands = t.Stands, Asked = q };
+            SpotSeen see = r.See?.FirstOrDefault(), hidden = r.Hidden?.OrderByDescending(h => h.Free).FirstOrDefault();
+            if (see != null)
+            {
+                m.Lines.Add(Math.Abs(see.Above) < 0.5 ? "as high as the target" : N(Math.Abs(see.Above)) + " m " + (see.Above > 0 ? "higher" : "lower"));
+                m.Lines.Add("sees " + see.Free + " of " + see.Lines + (see.InRange < 0 ? "" : see.InRange == see.Free ? ", all in reach" : see.InRange == 0 ? ", none in reach" : ", " + see.InRange + " in reach") + " (" + N(see.Near) + " to " + N(see.Far) + " m)");
+            }
+            if (hidden != null) m.Lines.Add("they see " + hidden.Free + " of " + hidden.Lines + (hidden.InRange <= 0 || hidden.Free == 0 ? "" : ", " + hidden.InRange + " in reach"));
+            string room = t.Of != null || t.Room == null || q.Men == null ? null : t.Room >= q.Men ? "room for all " + q.Men : "room for " + t.Room + " of " + q.Men, way = r.Way.HasValue ? N(r.Way.Value) + " m to go" : null;
+            if (room != null || way != null) m.Lines.Add(room == null ? way : way == null ? room : room + ", " + way);
+            return m;
+        }
+
+        private static string N(double v) => Math.Round(v).ToString("0", CultureInfo.InvariantCulture);
+
+        // ---------------------------------------------------------------- what is marked
+
+        /// <summary>
+        /// The spots and refused places of my own question of this name. add: beside what is marked already. False: that question found nothing that can be marked.
+        /// </summary>
+        internal bool ShowFound(string find, bool add)
+        {
+            bool second = Question != null && Question.Find == find, first = _first != null && _first.Find == find;
+            if (!second && !first) return false;
+            if (Last.Count == 0 && _refused.Count == 0) return false;
+            List<MyMark> was = add ? Shown : new List<MyMark>();
+            Set(Last.Concat(was.Where(m => m.Spot && Last.All(l => l.Name != m.Name))), _refused.Concat(was.Where(m => !m.Spot)));
+            return true;
+        }
+
+        /// <summary>These spots, by name; what isn't known is passed over. With the refused places when they belong to the same question. None: the marks go.</summary>
+        internal void Show(IEnumerable<string> names)
+        {
+            List<MyMark> l = (names ?? Enumerable.Empty<string>()).Select(By).Where(m => m != null).Distinct().ToList();
+            Set(l, l.Any(m => ReferenceEquals(m.Asked, Question)) ? _refused : new List<MyMark>());
+        }
+
+        internal void Clear() => Set(Enumerable.Empty<MyMark>(), Enumerable.Empty<MyMark>());
+
+        private void Set(IEnumerable<MyMark> spots, IEnumerable<MyMark> refused)
+        {
+            var l = spots.Take(SpotsMost).ToList();
+            l.AddRange(refused.Take(RefusedMost));
+            if (l.Count == 0 && Shown.Count == 0) return;
+            Shown = l;
+            Version++;
+        }
+
+        /// <summary>The small flags: for each spot marked an equal share of what may stand at once.</summary>
+        internal List<double[]> Flags()
+        {
+            List<MyMark> l = Shown.Where(m => m.Spot).ToList();
+            return l.SelectMany(m => m.Stands.Take(FlagsMost / Math.Max(1, l.Count))).ToList();
+        }
+
+        /// <summary>
+        /// The sight lines of one spot, evenly taken from all there are between its men and their targets. free: how far a line gets from one point to another, by share of its length;
+        /// 1 when nothing cuts it.
+        /// </summary>
+        internal static List<MySight> Between(IReadOnlyList<double[]> eyes, IReadOnlyList<double[]> breasts, Func<double[], double[], double> free)
+        {
+            var l = new List<MySight>();
+            int all = eyes.Count * breasts.Count, n = Math.Min(SightsMost, all);
+            for (int i = 0; i < n; i++)
+            {
+                int k = (int)((i + 0.5) * all / n);
+                double[] a = eyes[k / breasts.Count], b = breasts[k % breasts.Count];
+                double far = free(a, b);
+                l.Add(new MySight { From = a, To = b, Cut = far >= 1 ? null : new[] { a[0] + (b[0] - a[0]) * far, a[1] + (b[1] - a[1]) * far, a[2] + (b[2] - a[2]) * far } });
+            }
+            return l;
+        }
+    }
+}

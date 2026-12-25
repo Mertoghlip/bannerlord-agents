@@ -22,6 +22,8 @@ namespace BannerlordAgents.BattleRoom
         private readonly Func<string> _notNow;
         private readonly Action<string> _log;
         private readonly CancellationToken _cancel;
+        /// <summary>The question of my own keys these looks belong to; null: an agent asks.</summary>
+        internal string Find;
         /// <summary>All that was asked, for the log; the looks and the questions for spots each have a limit of their own.</summary>
         public int Asked;
         private int _looks, _spots;
@@ -195,14 +197,18 @@ namespace BannerlordAgents.BattleRoom
         private JObject Look(JObject q, double seconds)
         {
             string id = null, path = null;
-            for (int i = 1; id == null; i++)
+            if (Find != null) q["find"] = Find;
+            lock (_b)   // an agent and my own keys can ask at the same moment
             {
-                path = Path.Combine(_b.Folder, "look-a" + i + ".json");
-                if (!File.Exists(path) && !File.Exists(path + Late) && !File.Exists(Path.Combine(_b.Folder, "look-a" + i + ".out.json"))) id = "a" + i;
+                for (int i = 1; id == null; i++)
+                {
+                    path = Path.Combine(_b.Folder, "look-a" + i + ".json");
+                    if (!File.Exists(path) && !File.Exists(path + Late) && !File.Exists(Path.Combine(_b.Folder, "look-a" + i + ".out.json"))) id = "a" + i;
+                }
+                q["id"] = id;
+                Disk.Replace(path, q.ToString(Formatting.None));
             }
             string answer = Path.Combine(_b.Folder, "look-" + id + ".out.json");
-            q["id"] = id;
-            Disk.Replace(path, q.ToString(Formatting.None));
             var sw = System.Diagnostics.Stopwatch.StartNew();
             while (sw.Elapsed.TotalSeconds < seconds && !_cancel.IsCancellationRequested)
             {

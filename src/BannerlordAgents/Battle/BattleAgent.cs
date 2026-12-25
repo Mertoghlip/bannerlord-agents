@@ -138,7 +138,7 @@ namespace BannerlordAgents.Battle
         }
 
         /// <summary>By the campaign's word, as a battle opens. The mission itself doesn't know yet what kind it is while its parts are put together: it is told a moment later.</summary>
-        private static BattleKind KindOf(MapEvent me, Mission mission)
+        internal static BattleKind KindOf(MapEvent me, Mission mission)
             => me.IsHideoutBattle ? BattleKind.Hideout : me.IsNavalMapEvent ? BattleKind.Sea : mission?.GetMissionBehavior<LordsHallFightMissionController>() != null ? BattleKind.LordsHall
                 : me.IsSiegeAmbush ? BattleKind.Ambush : me.IsSiegeAssault ? BattleKind.Storm : BattleKind.Field;
 

@@ -54,6 +54,8 @@ namespace BannerlordAgents.Battle
         private readonly ConcurrentQueue<Action> _out = new ConcurrentQueue<Action>();
         private readonly ConcurrentQueue<BattleReply> _replies = new ConcurrentQueue<BattleReply>();
         private readonly ConcurrentQueue<BattleAsk> _asks = new ConcurrentQueue<BattleAsk>();
+        private readonly ConcurrentQueue<KeyValuePair<string, string>> _found = new ConcurrentQueue<KeyValuePair<string, string>>();
+        private readonly HashSet<string> _finds = new HashSet<string>();
         private readonly HashSet<string> _asked = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<int> _open = new HashSet<int>();
         private readonly List<Action> _again = new List<Action>();
@@ -73,11 +75,11 @@ namespace BannerlordAgents.Battle
         /// <summary>It can't be started, it doesn't show itself in time, or it was there and is there no more.</summary>
         internal bool RoomGone => Dead != null || (!_alive && (_met || _late));
 
-        /// <summary>root: the folder in which this side's battles lie. room: the program, null for the one beside the module. start: the words it is started with.</summary>
-        internal BattleChannel(string battle, string room, double roomFresh, string root, string start)
+        /// <summary>root: the folder in which this side's battles lie. room: the program, null for the one beside the module. start: the words it is started with. read: how its answers are read.</summary>
+        internal BattleChannel(string battle, string room, double roomFresh, string root, string start, Func<string, BattleAnswer> read = null)
         {
             _fresh = roomFresh;
-            _post = new BattlePost(root, roomFresh);
+            _post = new BattlePost(root, roomFresh, read);
             Battle = battle;
             Folder = Path.Combine(root, battle);
             _room = room;
@@ -109,6 +111,18 @@ namespace BannerlordAgents.Battle
             => _out.Enqueue(() => Put("look-" + ask.Id + ".out.json", Json.Line(new { ask.Id, Moment = moment, Men = men })));
 
         internal void Send(BattleSpotsTold told) => _out.Enqueue(() => Put("look-" + told.Id + ".out.json", Json.Line(told)));
+
+        /// <summary>A question for spots by a key of mine; what comes back is taken with Found.</summary>
+        internal void Find(string id, object question) => _out.Enqueue(() => { Put("find-" + id + ".json", Json.Line(question)); _finds.Add(id); });
+        internal bool Found(out string id, out string text)
+        {
+            bool any = _found.TryDequeue(out KeyValuePair<string, string> f);
+            id = f.Key; text = f.Value;
+            return any;
+        }
+
+        /// <summary>A file of its own in the battle's folder.</summary>
+        internal void Keep(string name, string text) => _out.Enqueue(() => Put(name, text));
 
         internal void Send(BattleOver over) => _out.Enqueue(() => Put("over.json", Json.Line(over)));
 
@@ -160,6 +174,14 @@ namespace BannerlordAgents.Battle
                     if (r == null) continue;
                     _open.Remove(n);
                     _replies.Enqueue(r);
+                }
+            if (_finds.Count > 0)
+                foreach (string id in new List<string>(_finds))
+                {
+                    string told = Path.Combine(Folder, "find-" + id + ".out.json");
+                    if (!File.Exists(told)) continue;
+                    _finds.Remove(id);
+                    _found.Enqueue(new KeyValuePair<string, string>(id, (string)JObject.Parse(File.ReadAllText(told))["text"]));
                 }
             foreach (string path in Directory.GetFiles(Folder, "look-*.json"))
             {

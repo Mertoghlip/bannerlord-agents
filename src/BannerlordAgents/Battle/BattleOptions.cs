@@ -9,6 +9,9 @@ namespace BannerlordAgents.Battle
     /// <summary>The kinds of battle I can be in, as far as the agent cares.</summary>
     internal enum BattleKind { Field, Storm, Ambush, Hideout, Sea, LordsHall }
 
+    /// <summary>How much of my lieutenant's part runs in a battle; each step holds what stands before it (contract battle-lieutenant).</summary>
+    internal enum MyLevel { Off, Marks, Talk, Orders }
+
     /// <summary>
     /// The battle agent's settings: battle.txt in the battle folder (%LOCALAPPDATA%\BannerlordAgents\battle), one "key = value" a line, written with its defaults the first time and
     /// read again as each battle opens. Every part has a switch of its own, and the first one switches off everything.
@@ -18,6 +21,11 @@ namespace BannerlordAgents.Battle
         public bool Agent, Wait = true, Place = true, Orders = true, Form = true, Sieges, Engines = true, WaitUnplaced, AnyEnemy, Trial;
         public double WaitSeconds = 180, LeastGap = 20, QuietMost = 120, Silence = 60, LostShare = 0.5, LookEvery = 0.5, RoomFresh = 15;
         public string Room = "";
+        public MyLevel Lieutenant = MyLevel.Off;
+        public double Pace = 0.25, Old = 60;
+        internal static readonly string[] UsualKeys = { "B", "P", "M", "C" };
+        /// <summary>With Ctrl held: spots, the point I look at, "this was wrong", stop.</summary>
+        public string[] Keys = UsualKeys;
         internal string Problem;
 
         internal static string Folder => Paths.Ensure(Path.Combine(Paths.Root, "battle"));
@@ -41,6 +49,10 @@ namespace BannerlordAgents.Battle
             new[] { "battle_silence", "seconds a wake may stay unanswered before the game's AI takes the army back" },
             new[] { "battle_lost_share", "the share of its men a formation has lost when the agent is woken for it" },
             new[] { "battle_room_fresh", "seconds without a sign of life after which the battle room counts as gone" },
+            new[] { "battle_lieutenant", "my lieutenant in battles I fight, on my own side: off, marks (spots by a key, no Claude, nobody is moved), talk (it answers and shows) or orders. off: nothing of it runs" },
+            new[] { "battle_lieutenant_pace", "the battle's speed while I write to it (0.1 to 1). 1: full speed" },
+            new[] { "battle_lieutenant_old", "seconds of battle after which an answer of it is shown but not carried out" },
+            new[] { "battle_lieutenant_keys", "four keys, each with Ctrl held: spots for the formation I have chosen, the point I look at, this was wrong, stop" },
             new[] { "battle_room", "the battle room's program (BattleRoom.exe). Empty: the one that comes with this module" }
         };
 
@@ -65,6 +77,10 @@ namespace BannerlordAgents.Battle
                 case "battle_lost_share": return N(LostShare);
                 case "battle_room_fresh": return N(RoomFresh);
                 case "battle_room": return Room;
+                case "battle_lieutenant": return Lieutenant.ToString().ToLowerInvariant();
+                case "battle_lieutenant_pace": return N(Pace);
+                case "battle_lieutenant_old": return N(Old);
+                case "battle_lieutenant_keys": return string.Join(", ", Keys);
                 default: return null;
             }
         }
@@ -90,6 +106,14 @@ namespace BannerlordAgents.Battle
                 case "battle_lost_share": return Num(v, 0.1, 0.9, ref LostShare);
                 case "battle_room_fresh": return Num(v, 5, 60, ref RoomFresh);
                 case "battle_room": Room = v; return true;
+                case "battle_lieutenant": return Step(v, ref Lieutenant);
+                case "battle_lieutenant_pace": return Num(v, 0.1, 1, ref Pace);
+                case "battle_lieutenant_old": return Num(v, 10, 600, ref Old);
+                case "battle_lieutenant_keys":
+                    string[] four = v.Split(new[] { ',', ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                    if (four.Length != 4 || new HashSet<string>(four, StringComparer.OrdinalIgnoreCase).Count != 4) return false;
+                    Keys = four;
+                    return true;
                 default: return false;
             }
         }
@@ -107,6 +131,17 @@ namespace BannerlordAgents.Battle
                 case BattleKind.Sea: return "it is fought at sea";
                 default: return "the fight in the lords' hall is the game's own";
             }
+        }
+
+        /// <summary>How far my lieutenant goes in a battle of this kind. In a storm it shows and answers, but orders nothing: no siege tool has been seen at work yet.</summary>
+        internal MyLevel LevelIn(BattleKind kind)
+            => kind == BattleKind.Field ? Lieutenant : kind == BattleKind.Storm ? (MyLevel)Math.Min((int)Lieutenant, (int)MyLevel.Talk) : MyLevel.Off;
+
+        private static bool Step(string v, ref MyLevel to)
+        {
+            if (!Enum.TryParse(v, true, out MyLevel l) || !Enum.IsDefined(typeof(MyLevel), l) || char.IsDigit(v[0])) return false;
+            to = l;
+            return true;
         }
 
         private static string On(bool b) => b ? "on" : "off";

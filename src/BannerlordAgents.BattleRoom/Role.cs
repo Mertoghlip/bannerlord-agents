@@ -37,6 +37,11 @@ namespace BannerlordAgents.BattleRoom
         /// <summary>Its answer as the module will read it.</summary>
         internal virtual BattleAnswer Read(string answer) => BattleAnswers.Read(answer);
 
+        /// <summary>A newer wake stops the answer to an older one of this kind, instead of waiting for it.</summary>
+        internal virtual bool Overtakes(string kind) => false;
+        /// <summary>Questions for spots that I ask by a key are answered here (Finds).</summary>
+        internal virtual bool Finds => false;
+
         /// <summary>After a battle it looks back in a session of its own.</summary>
         internal virtual bool LooksBack => true;
         /// <summary>Of the orders it wrote in a battle, by name, those that stay after it. answers: all of its answers in that battle.</summary>
@@ -50,6 +55,8 @@ namespace BannerlordAgents.BattleRoom
 
         internal override string Name => "lieutenant";
         internal override string Folder => "lieutenant";
+        internal override bool Overtakes(string kind) => true;
+        internal override bool Finds => true;
         internal override bool LooksBack => false;
         internal override IEnumerable<JObject> Keeps(Dictionary<string, JObject> written, IEnumerable<JObject> answers)
         {

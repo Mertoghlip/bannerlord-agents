@@ -28,6 +28,7 @@ namespace BannerlordAgents.Battle
         private readonly BattleSiege _castle;
         private readonly string _who;
         private readonly Stopwatch _time = new Stopwatch();
+        private SpotQuestion _question;
         private SpotCheck _check;
         private BattleSpotsTold _told;
         private DateTime _at;
@@ -38,6 +39,8 @@ namespace BannerlordAgents.Battle
         internal Func<bool> Seen = () => true;
         /// <summary>A question has come.</summary>
         internal Action Asked = () => { };
+        /// <summary>Some places were looked at, with what was found: for my marks.</summary>
+        internal Action<SpotQuestion, List<SpotRow>> Looked = (q, r) => { };
         /// <summary>A question for spots was answered: what it cost, in words.</summary>
         internal Action<string> Record = s => { };
 
@@ -96,6 +99,7 @@ namespace BannerlordAgents.Battle
                 eye = _told.For.Eye;
             }
             else if (a.Spots.From != null) _told.From = _spots.Whom(a.Spots.From);
+            _question = a.Spots;
             _check = new SpotCheck(a.Spots, _spots, eye, _spots.NextName);
             _busy.Add(this);
         }
@@ -114,6 +118,7 @@ namespace BannerlordAgents.Battle
                 if (!done) return;
                 foreach (SpotRow r in _check.Rows) { if (_castle != null && r.No == null && r.At != null) r.Inside = _castle.InsideCastle(_spots.Of(r.At)); _spots.Keep(r, _ground); }
                 _told.Spots = _check.Rows; _told.Reach = _check.Reach; _told.Lines = _check.Lines; _told.Why = _check.Why;
+                Looked(_question, _check.Rows);
             }
             catch (Exception e) { Trouble(e); }
             Drop();

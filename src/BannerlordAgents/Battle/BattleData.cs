@@ -120,7 +120,7 @@ namespace BannerlordAgents.Battle
         public List<string> Undone = new List<string>();
     }
 
-    internal sealed class BattleWake
+    internal class BattleWake
     {
         public int N;
         public string Battle, Kind, Asks;

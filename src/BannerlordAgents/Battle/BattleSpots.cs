@@ -21,6 +21,8 @@ namespace BannerlordAgents.Battle
     {
         public double[] At, Face;
         public double? Width;
+        /// <summary>How many of the men have room there, by the map's files. Only for my marks.</summary>
+        public int? Room;
         public List<double[]> Stands = new List<double[]>();
         public string Of;
     }
@@ -37,6 +39,10 @@ namespace BannerlordAgents.Battle
         public int Points = 8;
         /// <summary>The spots get names, and the ground in front of them is looked at too.</summary>
         public bool Keep;
+        // only for my marks: how many men shall stand there, that one place was asked about and not an area, and which question of my own keys it belongs to
+        public int? Men;
+        public bool One;
+        public string Find;
 
         /// <summary>Never throws: what is missing or makes no sense is left out.</summary>
         internal static SpotQuestion Read(JObject o)
@@ -52,12 +58,18 @@ namespace BannerlordAgents.Battle
                 var s = new SpotTry { At = Place(t["at"]), Of = Text(t["of"]), Stands = Places(t["stands"]).Take(StandsMost).ToList() };
                 if (t["face"] is JArray f && f.Count == 2 && Number(f[0]) is double x && Number(f[1]) is double y && x * x + y * y > 1e-6) { double l = Math.Sqrt(x * x + y * y); s.Face = new[] { x / l, y / l }; }
                 if (Number(t["width"]) is double w && w > 0) s.Width = w;
+                if (Number(t["room"]) is double room && room >= 0 && room < 1e6) s.Room = (int)room;
                 if (s.Of != null || s.At != null) q.Try.Add(s);
             }
             if (Number(o["points"]) is double p) q.Points = (int)Math.Max(1, Math.Min(PointsMost, p));
-            q.Keep = o["keep"]?.Type == JTokenType.Boolean && (bool)o["keep"];
+            q.Keep = Yes(o["keep"]);
+            q.One = Yes(o["one"]);
+            q.Find = Text(o["find"]);
+            if (Number(o["men"]) is double men && men >= 1 && men < 1e6) q.Men = (int)men;
             return q;
         }
+
+        private static bool Yes(JToken t) => t?.Type == JTokenType.Boolean && (bool)t;
 
         private static List<SpotAim> Aims(JToken t)
         {

@@ -96,6 +96,8 @@ namespace BannerlordAgents.BattleRoom
         private DateTime _born;
         private readonly object _beat = new object();
         private bool _ended;
+        private readonly Finds _finds;
+        private readonly CancellationTokenSource _ending = new CancellationTokenSource();
         private Task<Prepared> _ready;
         private int _readyFor;
 
@@ -126,6 +128,7 @@ namespace BannerlordAgents.BattleRoom
             _game = game ?? new GameWatch();
             _echo = echo;
             _exe = Claude.Find(c.ClaudePath);
+            _finds = new Finds(Say);
         }
 
         public static string DefaultRoot()
@@ -161,6 +164,7 @@ namespace BannerlordAgents.BattleRoom
                 }
                 Thread.Sleep(_battle != null && On() ? 150 : 500);
             }
+            _ending.Cancel();
             // no Claude Code is left behind
             _job?.Cancel.Cancel();
             try { Task.WaitAll(_tasks.ToArray(), 5000); }
@@ -232,7 +236,11 @@ namespace BannerlordAgents.BattleRoom
                 foreach (int n in open.Where(n => !Answered(n))) Refuse(_battle, n, "the battle is over");
                 Over();
             }
-            else if (open.Count > 0) Wakes(open);
+            else
+            {
+                if (open.Count > 0) Wakes(open);
+                if (_role.Finds && _finds.Look(_battle, _c, _ending.Token)) _lastSign = DateTime.UtcNow;
+            }
             bool on = !over && On();
             if (_job is { Session: true } && (on || !_game.Runs)) Cut(on ? "a battle opened" : "the game closed");
             if (_job == null && !on && open.Count == 0) Sit();
@@ -338,6 +346,7 @@ namespace BannerlordAgents.BattleRoom
             if (open.Count == 0) return;
             int n = open[open.Count - 1];
             if (_job is { Session: true }) Cut("a battle opened");
+            if (_job != null && _job.Wake < n && _role.Overtakes(_job.Kind)) Cut("overtaken");   // the message that comes now tells the older words too
             if (_job != null)
             {
                 if (_job.Wake >= n || _job.Kind != "opening") return;   // one wake at a time

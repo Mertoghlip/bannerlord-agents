@@ -48,6 +48,7 @@ namespace BannerlordAgents.Battle
 
         int Send(BattleWake w);                // to the battle room: N and Battle are filled in here; gives N. An own class made from BattleWake is written with all its fields
         bool Answer(out BattleReply r);        // the next answer, once
+        string[] Keys { get; }                 // the tools' four keys, for a line of help: spots, point, wrong, stop
         string Gone { get; }                   // why no answer can come now, in words; null while the battle room is there or about to be
 
         MySideTaken Take(BattleAnswer a, double wordsAt);
@@ -102,11 +103,11 @@ At level `marks` none of these is called. An error that comes out of one of them
 |---|---|---|
 | Enter | the talk | opens the box, sends |
 | Ctrl+B | the tools | spots for the formation I have chosen (the first of them; none chosen: my archers), or, with marks on the field, takes them away |
-| Ctrl+H | the tools | the point I look at is checked like a spot and marked beside the others |
+| Ctrl+P | the tools | the point I look at is checked like a spot and marked beside the others |
 | Ctrl+M | the tools | "this was wrong": the moment is kept |
 | Ctrl+C | the tools | stop: its orders are over for all formations |
 
-The four letters stand in `battle.txt`: `battle_lieutenant_keys = B, H, M, C`, by the names the game has for its keys. A letter that isn't known leaves all four as they are here.
+The four letters stand in `battle.txt`: `battle_lieutenant_keys = B, P, M, C`, by the names the game has for its keys. A line that isn't four different keys leaves all four as they are here.
 
 ## 5. The pace
 
@@ -114,7 +115,7 @@ The four letters stand in `battle.txt`: `battle_lieutenant_keys = B, H, M, C`, b
 internal static class BattlePace   // the talk builds it (LieutenantBattlePace.cs), the tools call Off as the last thing in every way out
 {
     static void On(Mission m, double pace);
-    static void Off();             // never throws, also when nothing is on
+    static void Off();             // never throws, also when nothing is on. It takes back only its own request for a slower battle: the order menu and another mod have theirs
     static void Guard();           // each frame of the game, from outside the battle: on for longer than the box is open, or in another mission: off
 }
 ```
@@ -155,14 +156,20 @@ The lieutenant's battle room is the same program with a folder of its own: `Batt
 - names: `battle_seconds`, `seconds` (since it was asked), `enemies`, `general_there`, `infantry`, `archers`, `cavalry`, `horse_archers`
 - functions: `men(f)`, `had(f)`, `fallen(f)`, `fled(f)`, `arrows(f)`, `morale(f)`, `running(f)`, `speed(f)`, `ahead(f)`, `beside(f)`, `kind(f)`, `gone(f)`, `in_contact(f)`, `distance(a, b)`, `coming(a, b)` (how fast a comes towards b), `nearest(f)` (the name of the enemy's formation nearest to f), `min`, `max`, `abs`
 
-**Spots without Claude.** The module writes `find-<id>.json`: `{"id": "k1", "find": {...the fields of find_spots}}` or `"check": {...the fields of check_spot}`. The room answers in `find-<id>.out.json`, at any level and without a call:
+**Newer words.** A wake `words` that comes while an older one is being answered stops that answer: the older one is refused with `overtaken`, which counts as no failure, and its words stand in `earlier`.
+
+**The answer as text.** `BattleReply.Raw` is the inner `answer` as it was written, for what only the talk reads.
+
+**Spots without Claude.** The module writes `find-<id>.json`:
 
 ```json
-{"id": "k1", "why": null, "lines": 288, "looked": 24,
- "spots": [{"name": "spot 3", "at": [x, y, z], "face": [dx, dy], "width": 46, "no": null, "men": 80, "room": 80, "above": 9.1, "lines": 48, "free": 41, "in_range": 41, "seen": 6, "seen_of": 48, "way": 140.2, "near": 72, "far": 118}]}
+{"id": "k1", "find": {"around": "archers", "see": "their infantry", "hidden_from": "their archers", "for": "archers"}, "point": null,
+ "about": {...}, "frame": {...}, "ground": {...}, "moment": {...}}
 ```
 
-`room`: how many of `men` have ground under them there. `no`: why it was refused, in a few words; then only `name` (null), `at` and `no` need be there, and at most 12 of these come. The sight lines of a spot the module draws itself.
+`check` instead of `find` for one place, with `"at": "the point"` and `point` as `[x, y, z]` on the map. The fields are those of the agents' tools ([battle-spots](battle-spots.md)). The room looks with the agents' own search, at any level and without a call, and answers `find-<id>.out.json`: `{"id": "k1", "text": "<what an agent would be told>"}`. Of several open ones only the newest is answered.
+
+The look files of such a question carry `"find": "k1"`. Every question for spots carries `men` (how many shall stand there), `one` (one place was asked about) and, for each place tried, `room` (how many have ground under them). What is marked the module takes from the question and from what it saw itself.
 
 ## 7. What is marked on the field
 
@@ -172,20 +179,28 @@ internal sealed class MyMark
     public string Name;               // "spot 3"; null for a refused place
     public double[] At, Face;         // on the map
     public double? Width;
-    public List<string> Lines;        // up to four short lines for its board: "9 m higher", "41 of 48 lines free, all in reach"
+    public List<string> Lines;        // for its board: how high, what it sees, who sees it, room and way
     public string No;                 // refused: why
-    public List<double[]> Stands;     // where men would stand, for small flags; 12 at most
-    public List<MySight> Sights;      // its sight lines; only for the spot chosen
+    public List<double[]> Stands;     // where some of the men would stand, for small flags
 }
 internal sealed class MySight { public double[] From, To, Cut; }   // Cut: where something stands in the way; null: free
+
+internal sealed class BattleMarkBook  // what a battle's questions have brought, and what of it is marked. No game types
+{
+    void Looked(SpotQuestion q, IReadOnlyList<SpotRow> rows);   // a look at places is done; a first look (keep off) only says what was refused
+    bool ShowFound(string find, bool add);                      // the spots and refused places of my own question; false: nothing to mark
+    void Show(IEnumerable<string> names); void Clear();
+    MyMark By(string name); List<MyMark> Shown; int Version; List<double[]> Flags();
+    static List<MySight> Between(eyes, breasts, Func<from, to, share of the line that is free> free);
+}
 ```
 
-At most 8 spots, 12 refused places, 96 small flags and 24 sight lines are drawn. All of it is gone when the battle is decided or left.
+At most `SpotsMost` 8 spots, `RefusedMost` 12 refused places, `FlagsMost` 96 small flags and `SightsMost` 24 sight lines are drawn. All of it is gone when the battle is decided or left.
 
 ## 8. The note "this was wrong"
 
-`notes\<yyyyMMdd-HHmmss>-<n>.json` in the battle's folder: `{"t", "right", "words", "spot", "question", "answer", "moment", "marks", "camera", "recording"}`; `words` null when it was the key.
+`note-<n>.json` in the battle's folder: `{"at", "t", "right", "words", "spot", "question", "answer", "marks", "about", "frame", "ground", "moment", "camera": [x, y, z, the way it looks], "recording"}`; `words` is left out when it was the key.
 
 ## 9. The battle room for either side
 
-`Role` (`src/BannerlordAgents.BattleRoom/Role.cs`) says whom a room serves; the rest of the room is the same for both. `LieutenantRole` is the lieutenant's; the talk overrides in a part of its own (`LieutenantRole.cs`): `Fresh()` (its settings' defaults), `Instructions(language)`, `Compose(battle, n, wake, extra)` (a wake in words), `Opening(memory)`, `NotNow(kind, battle)` (why the field can't be looked at), `Read(answer)`. It has no session after a battle.
+`Role` (`src/BannerlordAgents.BattleRoom/Role.cs`) says whom a room serves; the rest of the room is the same for both. `LieutenantRole` is the lieutenant's; the talk overrides in a part of its own (`LieutenantRole.cs`): `Fresh()` (its settings' defaults), `Instructions(language)`, `Compose(battle, n, wake, extra)` (a wake in words), `Opening(memory)`, `NotNow(kind, battle)` (why the field can't be looked at), `Read(answer)`, `Overtakes(kind)` (a newer wake stops this answer). It has no session after a battle.

@@ -16,6 +16,8 @@ namespace BannerlordAgents.Battle
         public string Why;
         public double Seconds;
         public BattleAnswer Answer;
+        /// <summary>The answer as it was written, for what only its reader knows.</summary>
+        public string Raw;
     }
 
     /// <summary>
@@ -31,7 +33,10 @@ namespace BannerlordAgents.Battle
         private readonly Dictionary<string, DateTime> _bad = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> _done = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        internal BattlePost(string folder, double roomFresh) { _folder = folder; _fresh = roomFresh; }
+        private readonly Func<string, BattleAnswer> _read;
+
+        /// <summary>read: how an answer is read; null: as the enemy's agent writes it.</summary>
+        internal BattlePost(string folder, double roomFresh, Func<string, BattleAnswer> read = null) { _folder = folder; _fresh = roomFresh; _read = read ?? BattleAnswers.Read; }
 
         /// <summary>The battle room gave a sign of life in the last seconds: room.json was written.</summary>
         internal bool RoomAlive(DateTime utcNow)
@@ -78,7 +83,7 @@ namespace BannerlordAgents.Battle
                 JObject o = JObject.Parse(File.ReadAllText(path));
                 var r = new BattleReply { N = n, Ok = o["ok"]?.Type == JTokenType.Boolean && (bool)o["ok"], Why = o["why"]?.Type == JTokenType.String ? (string)o["why"] : null };
                 if (o["seconds"]?.Type == JTokenType.Float || o["seconds"]?.Type == JTokenType.Integer) r.Seconds = (double)o["seconds"];
-                if (r.Ok) r.Answer = BattleAnswers.Read(o["answer"]?.ToString(Newtonsoft.Json.Formatting.None));
+                if (r.Ok) r.Answer = _read(r.Raw = o["answer"]?.ToString(Newtonsoft.Json.Formatting.None));
                 else { r.Why = r.Why ?? "it holds no answer"; r.Last = o["last"]?.Type == JTokenType.Boolean && (bool)o["last"]; }
                 _done.Add(path);
                 return r;

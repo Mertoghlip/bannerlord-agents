@@ -558,6 +558,20 @@ namespace BannerlordAgents.BattleRoom
             Check(b.Spots.Count == 5 && asked.Count == 3 && Js.Rows(asked[1]["try"]).Count() == 24 && Js.Rows(asked[2]["try"]).Count() == 5 && Js.Yes(asked[2]["keep"]) && !Js.Yes(asked[1]["keep"]), "24 are looked at, 5 told by name: " + asked.Count);
             text = t.Spots(true, Q("{\"at\": \"spot 2\", \"see\": [\"their infantry\"], \"men\": 30}"));
             Check(text.StartsWith("spot 2, looked at") && text.Contains("Room for all 30 men") && text.Contains("the nearest of your formations") && Js.Str(asked[^1]["from"]) is "infantry" or "archers", "a spot can be named in the next question: " + text);
+            // a question of my own keys: the same search without Claude, of several the newest, and a point I look at
+            Claude.Fake = (p, _) => { Check(false, "Claude was asked"); return Said("{}"); };
+            var finds = new Finds(_ => { }) { Map = _ => map };
+            JObject Found(string id) { finds.Look(b, new Settings(), default); for (int i = 0; i < 400 && finds.Busy; i++) Thread.Sleep(10); return Js.ReadFile(Path.Combine(b.Folder, "find-" + id + ".out.json"), out _); }
+            string find = "\"find\": {\"around\": \"archers\", \"see\": \"their infantry\", \"for\": \"archers\"}, \"moment\": " + Moment(95, false).ToString(Newtonsoft.Json.Formatting.None) + "}";
+            Disk.Replace(Path.Combine(b.Folder, "find-k1.json"), "{\"id\": \"k1\", " + find);
+            File.SetLastWriteTimeUtc(Path.Combine(b.Folder, "find-k1.json"), DateTime.UtcNow.AddSeconds(-2));
+            Disk.Replace(Path.Combine(b.Folder, "find-k2.json"), "{\"id\": \"k2\", " + find);
+            JObject told = Found("k2");
+            Check(Js.Str(told?["text"])?.Contains("sight lines are free") == true && !File.Exists(Path.Combine(b.Folder, "find-k1.out.json")) && Js.Str(asked[^1]["find"]) == "k2" && Js.Num(asked[^1]["men"]) == 120 && Js.Rows(asked[^1]["try"]).All(r => Js.Num(r["room"]) > 0) && !Js.Yes(asked[^1]["one"]), "my own question is answered, the newest one: " + told);
+            Disk.Replace(Path.Combine(b.Folder, "find-k3.json"), "{\"id\": \"k3\", \"check\": {\"at\": \"the point\", \"see\": \"their infantry\", \"for\": \"archers\"}, \"point\": [500, 500, 0]}");
+            told = Found("k3");
+            Check(Js.Str(told?["text"])?.StartsWith("the point, looked at") == true && Js.Yes(asked[^1]["one"]), "and the point I look at is measured: " + told);
+            Claude.Fake = null;
             text = t.Spots(true, Q("{\"at\": \"archers\", \"see\": [\"their infantry\"]}"));
             Check(text.StartsWith("archers as it stands now") && text.Contains("20 of 48"), "a formation as it stands: " + text);
             blind = true;
