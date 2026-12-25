@@ -453,7 +453,7 @@ namespace BannerlordAgents
                               + ". As of " + Text.When(w.Hours) + ".");
                 string purse = PurseView.LordLine(r);
                 if (purse != null)
-                    sb.AppendLine("Purse: " + purse + "." + (!double.IsNaN(r.SaleHours) && r.SaleText != null ? " Last sale, " + Math.Round(w.Hours - r.SaleHours) + " hours ago: " + r.SaleText + "." : ""));
+                    sb.AppendLine((PurseView.ClanLine(w.S, r) is string clan ? "Clan: " + clan + "." + Environment.NewLine : "") + "Purse: " + purse + "." + (!double.IsNaN(r.SaleHours) && r.SaleText != null ? " Last sale, " + Math.Round(w.Hours - r.SaleHours) + " hours ago: " + r.SaleText + "." : ""));
                 sb.AppendLine("Hours to your holdings, nearest first:");
                 foreach (SettlementRow h in NearestHoldings(w, r, own, 15)) sb.AppendLine("- " + h.Name + " [" + h.Id + "]: " + HFor(w, r, Hours(w, r, h.Id)));
                 List<PartyRow> foes = w.EnemiesNear(r.Id, 60);

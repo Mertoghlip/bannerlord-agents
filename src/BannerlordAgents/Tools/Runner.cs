@@ -1302,6 +1302,15 @@ namespace BannerlordAgents.Tools
                 NoteForReceipt(id, "that order was over, so it starts again from its beginning");
                 return;
             }
+            // an order that is over, but for one that left him standing at a place, starts anew (Dec 25, ticket C8: it "went on as it was", which was to do nothing)
+            if (t.Finished && !t.Left && t.GuardDue == null && (t.Def.Own || !t.HasStand) && t.Shelter == null && t.SupplyAt == null && t.ReliefOf == null)
+            {
+                Diag.Event("tool", "same order again", new { id, tool = t.Def.Name, lord = t.Order.Lord, starts_anew = true });
+                t.Order.Id = id;
+                Start(id, t.Order);
+                NoteForReceipt(id, "that order was over, so it starts again from its beginning");
+                return;
+            }
             if (!t.Finished || !t.HasStand || t.GoingBack || t.Shelter != null || t.SupplyAt != null || t.ReliefOf != null) return;
             Snapshot s = t.Owner?.Latest ?? Brain.LatestFor(t.Order.Realm);
             if (s?.Watched == null) return;
@@ -3078,7 +3087,7 @@ namespace BannerlordAgents.Tools
             foreach (KeyValuePair<ToolInstance, PartyRow> p in PartnersAt(w, t, target))
             {
                 double d = me != null ? w.Distance(me.Id, p.Value.Id) : double.NaN;
-                if (!double.IsNaN(d) && d <= World.Ring) continue;
+                if (!double.IsNaN(d) && d <= w.Ring) continue;
                 if (CanClose(w, p.Value, target)) sum += World.StrengthOf(p.Value);
             }
             return sum;
@@ -3115,7 +3124,7 @@ namespace BannerlordAgents.Tools
             }
             double gap = w.Distance(me.Id, target);
             // never in the hour the order came (the other lords of the same answer hold theirs only from the next), unless he is upon us
-            bool contact = !double.IsNaN(gap) && gap <= World.Ring + 0.5;
+            bool contact = !double.IsNaN(gap) && gap <= w.Ring + 0.5;
             bool ready = contact || (mineIn && w.Hours - t.Started >= 1 && (anyStruck || there >= 0.8 * total || w.Hours - t.CloseSince >= CloseHours));
             string key = (w.Realm ?? "") + "|" + target;
             string who = w.Name(target);
@@ -3131,7 +3140,7 @@ namespace BannerlordAgents.Tools
                     int count = 1 + partners.Count(p => InPosition(w, p.Value, target));
                     Poke(t, t.Order.LordName + (count > 1 ? " and the " + (count - 1) + " other lords of yours in position" : "") + " strike " + who + " together: strength "
                             + Text.N((int)there) + " of the " + Text.N((int)total) + " sent at him that could be there within " + ToolDef.Num(CloseHours) + " hours. His battles are fought on the spot, "
-                            + "so only those within " + ToolDef.Num(World.Ring) + " of a battle when it begins take part.", w);
+                            + "so only those within " + ToolDef.Num(w.Ring) + " of a battle when it begins take part.", w);
                 }
                 return;
             }
@@ -3142,7 +3151,7 @@ namespace BannerlordAgents.Tools
                 CloseTold[key] = w.Hours;
                 Poke(t, "Your lords sent at " + who + " close in and wait about " + ToolDef.Num(CloseKeep) + " from him to strike together (" + (1 + partners.Count) + " of them, strength "
                         + Text.N((int)total) + " that could be there within " + ToolDef.Num(CloseHours) + " hours): his battles are fought on the spot, so only the lords within "
-                        + ToolDef.Num(World.Ring) + " of a battle when it begins take part, and lords who arrive one by one would fight him one at a time.", w);
+                        + ToolDef.Num(w.Ring) + " of a battle when it begins take part, and lords who arrive one by one would fight him one at a time.", w);
             }
         }
 
@@ -3274,7 +3283,7 @@ namespace BannerlordAgents.Tools
                 var with = new List<PartyRow>();
                 double side = inPerson ? w.RingSide(me) : SideBy(t, me, w, g, with, outside);
                 if (sum < share * caution * Math.Max(1, side)) return null;
-                string sideText = inPerson ? t.Order.LordName + "'s " + Text.N((int)World.StrengthOf(me)) + (side > World.StrengthOf(me) + 0.5 ? ", " + Text.N((int)side) + " with your lords within " + ToolDef.Num(World.Ring) + " of him (a battle with the human player is fought on the spot)" : " (a battle with the human player is fought on the spot, and none of your lords is within " + ToolDef.Num(World.Ring) + " of him)")
+                string sideText = inPerson ? t.Order.LordName + "'s " + Text.N((int)World.StrengthOf(me)) + (side > World.StrengthOf(me) + 0.5 ? ", " + Text.N((int)side) + " with your lords within " + ToolDef.Num(w.Ring) + " of him (a battle with the human player is fought on the spot)" : " (a battle with the human player is fought on the spot, and none of your lords is within " + ToolDef.Num(w.Ring) + " of him)")
                                            : SideText(t, me, side, with);
                 return new Danger { Lead = g.OrderByDescending(World.StrengthOf).First(), Strength = sum, Count = g.Count, Ids = new HashSet<string>(g.Select(x => x.Id)), Ours = sideText, Side = side };
             }

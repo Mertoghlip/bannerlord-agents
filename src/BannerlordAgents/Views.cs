@@ -92,6 +92,8 @@ namespace BannerlordAgents
         public string Id, Lord, Name, Faction, FactionName, Relation, Kind, Doing, Near, SeenBy, NearestHolding;
         /// <summary>One of the realm's own lords, when his gold is near the floor for recruiting (0.15) or his wages near their cap (0.16): PurseView.RecruitNote.</summary>
         public string Poor;
+        /// <summary>His clan's name, on the lieutenant's lists only (Dec 25: gifts, wages and garrisons go by clan).</summary>
+        public string ClanName;
         /// <summary>The human player's own party, or an army he leads or a lord marching in it (0.17.3): his battles are fought on the spot.</summary>
         public bool InPerson;
         /// <summary>The holding its doing names (going to, besieging, raiding, defending, patrolling around), when it names one: for the dashboard and the "ask the way" tool.</summary>
@@ -817,7 +819,7 @@ namespace BannerlordAgents
         {
             string size = f.ArmyMen > 0 ? "army of " + Text.N(f.ArmyMen) + " men in " + f.ArmyParties + " parties" : Text.N(f.Men) + " men";
             string held = OrderName(f);
-            return "- " + f.Name + Tag(f) + ": " + size + ", strength " + Text.N((int)f.Strength) + (f.Cohesion >= 0 ? ", " + CohesionText(f.Cohesion, f.CohesionPerDay) : "") + "; " + Where(f) + "; " + f.Doing
+            return "- " + f.Name + Tag(f) + (f.ClanName != null ? " of " + f.ClanName : "") + ": " + size + ", strength " + Text.N((int)f.Strength) + (f.Cohesion >= 0 ? ", " + CohesionText(f.Cohesion, f.CohesionPerDay) : "") + "; " + Where(f) + "; " + f.Doing
                    + JoiningText(f) + (f.Arrives != null ? ", " + f.Arrives : "") + (f.Poor != null ? "; " + f.Poor : "") + (held != null ? " (your order: " + held + ")" : "") + ".";
         }
 
@@ -1009,6 +1011,7 @@ namespace BannerlordAgents
             if (relation == "own")
             {
                 vp.Poor = PurseView.RecruitNote(r);
+                if (r.Clan != null && Lieutenant.IsRealm(viewer)) vp.ClanName = s.Clans.FirstOrDefault(c => c.Id == r.Clan)?.Name;
                 if (r.ArmyLeader == r.Id && r.ArmyCohesion >= 0) { vp.Cohesion = r.ArmyCohesion; vp.CohesionPerDay = r.ArmyCohesionPerDay; }
             }
             vp.InPerson = s.PlayerParty != null && s.HumanPlays && (r.Id == s.PlayerParty || r.ArmyLeader == s.PlayerParty);

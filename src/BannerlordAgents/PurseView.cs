@@ -160,7 +160,7 @@ namespace BannerlordAgents
         /// <summary>What may keep a lord from recruiting, beside him in the report's lists (0.15 his gold, 0.16 his wages too); null when nothing does.</summary>
         public static string RecruitNote(PartyRow r)
         {
-            string gold = PoorText(r), cap = CapText(r);
+            string gold = PoorText(r) ?? (r.RecruitBar == "clan purse" ? "his clan's purse is below its floor, so he cannot recruit" : null), cap = CapText(r);
             return gold == null ? cap : cap == null ? gold : gold + "; " + cap;
         }
 
@@ -175,6 +175,17 @@ namespace BannerlordAgents
             return string.Join("; ", parts);
         }
 
+        /// <summary>A lord's clan, whose purse it is and the floor below which its lords can't recruit, for his page (Dec 25); null when not known.</summary>
+        public static string ClanLine(Snapshot s, PartyRow r)
+        {
+            ClanRow c = r.Clan == null ? null : s.Clans.FirstOrDefault(x => x.Id == r.Clan);
+            if (c == null) return null;
+            bool leads = c.Leader == r.Leader;
+            return c.Name + (c.Ruler ? " (yours)" : "") + (leads ? ", which he leads" : string.IsNullOrEmpty(c.Leader) ? "" : ", led by [" + c.Leader + "]")
+                   + (c.Gold < 0 ? "" : ", gold " + Text.N(c.Gold) + (c.RecruitFloor <= 0 ? "" : c.Gold < c.RecruitFloor ? ", below the " + Text.N(c.RecruitFloor) + " under which the game keeps its " + (leads ? "other " : "") + "lords from recruiting"
+                                                                                                                 : " (its " + (leads ? "other " : "") + "lords can't recruit while it is below " + Text.N(c.RecruitFloor) + ")"));
+        }
+
         /// <summary>The report's YOUR PURSE: clans' gold (with each clan's leader, 0.18.3), who is at his wage cap, who is too poor to recruit (0.18.3), the caps set, loot and prisoners carried, the battles' takings.</summary>
         public static List<string> Lines(Snapshot s, string fid, int most = 8)
         {
@@ -184,7 +195,8 @@ namespace BannerlordAgents
             if (clans.Count > 0)
                 lines.Add("Clans' gold (their leaders' purses, which top their lords up), with the game's reckoning of its change a day: "
                           + string.Join("; ", clans.Select(c => c.Name + (c.Ruler ? " (yours)" : "") + (string.IsNullOrEmpty(c.Leader) ? "" : " [" + c.Leader + "]") + " " + Text.N(c.Gold)
-                                                             + (c.Daily != int.MinValue ? " (" + (c.Daily >= 0 ? "+" : "") + Text.N(c.Daily) + ")" : ""))) + " (the id in brackets is the clan's leader, who holds its gold).");
+                                                             + (c.Daily != int.MinValue ? " (" + (c.Daily >= 0 ? "+" : "") + Text.N(c.Daily) + ")" : "") + (c.RecruitFloor > 0 ? ", floor " + Text.N(c.RecruitFloor) + (c.Gold < c.RecruitFloor ? " (below it)" : "") : "")))
+                          + " (the id in brackets is the clan's leader, who holds its gold; floor: while the clan's gold is below it, the game keeps the clan's other lords from recruiting).");
             List<PartyRow> capped = lords.Where(AtCap).OrderBy(r => r.SizeLimit > 0 ? (double)r.Men / r.SizeLimit : 1).ToList();
             lines.Add(capped.Count == 0 ? "No lord is at his wage cap."
                       : "At their wage cap, so they cannot recruit (" + capped.Count + "): " + string.Join("; ", capped.Take(most * 2).Select(r => Name(r) + " wages " + Text.N(r.Wages) + " of " + Text.N(r.WageCap)

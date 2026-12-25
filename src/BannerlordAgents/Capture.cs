@@ -345,7 +345,8 @@ namespace BannerlordAgents
                 seat.Clans.Add(new ClanRow
                 {
                     Id = cl.StringId, Name = Names.Faction(cl), Leader = cl.Leader?.StringId, Influence = (float)Math.Round(cl.Influence),
-                    Gold = cl.Leader != null ? cl.Gold : -1, Daily = Purse.DailyOf(cl), Ruler = ruler
+                    Gold = cl.Leader != null ? cl.Gold : -1, Daily = Purse.DailyOf(cl), Ruler = ruler,
+                    RecruitFloor = cl.Leader != null ? (int)Math.Ceiling(Helpers.HeroHelper.StartRecruitingMoneyLimitForClanLeader(cl.Leader)) : 0
                 });
             }
         }

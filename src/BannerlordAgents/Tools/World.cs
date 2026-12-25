@@ -855,7 +855,21 @@ namespace BannerlordAgents.Tools
         /// it join a side, those in armies come with their leader, and the clock stands still until it ends (3.75 while he is in a siege; a storm he
         /// leads or defends takes only the siege camp and those inside).
         /// </summary>
-        public const double Ring = 3;
+        public const double FieldRing = 3, SiegeRing = 3.75;
+
+        /// <summary>
+        /// That ring as it is now: the game's encounter joining radius, or while he is in a siege, at either side of the walls, one and a quarter times the radius in which defenders wait (Dec 25: until
+        /// then every sum took 3, though the texts always told of 3.75).
+        /// </summary>
+        public double Ring
+        {
+            get
+            {
+                PartyRow p = S.HumanPlays && S.PlayerParty != null ? Party(S.PlayerParty) : null;
+                if (p == null) return FieldRing;
+                return p.Besieging != null || Lead(p)?.Besieging != null || Besieged(Holding(p.InSettlement)) ? SiegeRing : FieldRing;
+            }
+        }
 
         /// <summary>Is this the human player's own party, or an army he leads, or a lord marching in it (0.17.3)?</summary>
         public bool InPerson(string id)
@@ -871,12 +885,12 @@ namespace BannerlordAgents.Tools
         public double RingSide(PartyRow me)
         {
             if (me == null) return 0;
-            double sum = StrengthOf(me);
+            double sum = StrengthOf(me), ring = Ring;
             foreach (PartyRow r in S.Parties)
             {
                 if (r.Kind != "lord" || r.Attached || r.Id == me.Id || r.InSettlement != null || r.InBattle || !(Own(r) || (Ally(r.Faction) && Visible(r)))) continue;
                 double d = Distance(me.Id, r.Id);
-                if (!double.IsNaN(d) && d <= Ring) sum += StrengthOf(r);
+                if (!double.IsNaN(d) && d <= ring) sum += StrengthOf(r);
             }
             return sum;
         }
