@@ -12,7 +12,7 @@ namespace BannerlordAgents.Battle
     /// </summary>
     internal sealed class BattleOptions
     {
-        public bool Agent, Wait = true, Place = true, Orders = true, Form = true, Sieges = true, Engines = true, WaitUnplaced, AnyEnemy, Trial;
+        public bool Agent, Wait = true, Place = true, Orders = true, Form = true, Sieges, Engines = true, WaitUnplaced, AnyEnemy, Trial;
         public double WaitSeconds = 180, LeastGap = 20, QuietMost = 120, Silence = 60, LostShare = 0.5, LookEvery = 0.5, RoomFresh = 15;
         public string Room = "";
         internal string Problem;
@@ -28,7 +28,7 @@ namespace BannerlordAgents.Battle
             new[] { "battle_place", "the agent places the enemy's men" },
             new[] { "battle_orders", "the agent gives orders in the fight. off: it only places, and the game's AI fights" },
             new[] { "battle_form", "the agent splits and merges formations" },
-            new[] { "battle_sieges", "it commands in sieges too" },
+            new[] { "battle_sieges", "it commands in sieges too. Not tried yet: first the field" },
             new[] { "battle_engines", "it aims catapults and ballistas in sieges" },
             new[] { "battle_wait_unplaced", "the loading waits also in battles in which I place no men. The least tried part" },
             new[] { "battle_any_enemy", "it commands any enemy army, also one without an agent of its own on the map" },

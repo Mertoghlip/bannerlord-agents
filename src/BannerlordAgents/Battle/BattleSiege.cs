@@ -1,9 +1,447 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using HarmonyLib;
+using TaleWorlds.Core;
+using TaleWorlds.Engine;
+using TaleWorlds.Library;
+using TaleWorlds.MountAndBlade;
+using Side = TaleWorlds.MountAndBlade.FormationAI.BehaviorSide;
+
 namespace BannerlordAgents.Battle
 {
-    /// <summary>The castle's part of the battle agent.</summary>
-    internal static class BattleSiege
+    /// <summary>
+    /// While the agent leads in a siege, this stands where the game's own siege plan stood: it moves nobody and orders nothing. It only gives the word for the ladders, by the
+    /// game's own measure, because without it formations that wait with their ladders would wait for ever.
+    /// </summary>
+    internal sealed class BattleQuietTactic : TacticComponent
     {
-        /// <summary>False: the agent stays out of sieges whatever the settings say.</summary>
-        internal const bool Built = false;
+        internal BattleQuietTactic(Team team) : base(team) { }
+
+        public override void TickOccasionally()
+        {
+            try
+            {
+                base.TickOccasionally();
+                if (!(Team.TeamAI is TeamAISiegeAttacker ai) || TeamAISiegeComponent.SiegeLanes == null) return;
+                List<SiegeLane> lanes = TeamAISiegeComponent.SiegeLanes.ToList();
+                ai.SetAreLaddersReady(lanes.Count(l => l.IsBreach) > 1 || !lanes.Any(l => l.PrimarySiegeWeapons.Any(w => w.HoldLadders)) || lanes.Any(l => l.PrimarySiegeWeapons.Any(w => w.SendLadders)));
+            }
+            catch (Exception e) { Diag.Swallowed("the battle agent's place for the siege plan", e); }
+        }
+
+        protected override float GetTacticWeight() => 1000f;
+    }
+
+    /// <summary>A named place in a castle as an order needs it: the point with its own height, the way it looks, its width.</summary>
+    internal sealed class BattleStand
+    {
+        public WorldPosition At;
+        public Vec2 Dir;
+        public double? Width;
+        public string Kind;
+        /// <summary>The map's own place for archers.</summary>
+        public ArcherPosition Post;
+    }
+
+    /// <summary>
+    /// The castle's part of the battle agent (ontology area battle-siege): the names of its gates, walls, ladders, machines and places; the game's ready ways to storm by a side, to
+    /// hold one, to take one back and to shoot from a post; machines and their crews; and the aim of its engines. Used only from OnMissionTick.
+    /// </summary>
+    internal sealed class BattleSiege
+    {
+        internal const bool Built = true;
+
+        // a team AI's list of tactics is private in 1.4.8; read only, to put the game's own ones back
+        private static readonly AccessTools.FieldRef<TeamAIComponent, List<TacticComponent>> Options = Reach();
+
+        private readonly Mission _mission;
+        private readonly BattleField _field;
+        private readonly TeamAISiegeComponent _ai;
+        private readonly bool _mayAim;
+        private readonly Dictionary<string, object> _named = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<RangedSiegeWeapon, BattleEngineAi> _engines = new Dictionary<RangedSiegeWeapon, BattleEngineAi>();
+        private readonly HashSet<string> _happened = new HashSet<string>();
+        private readonly Vec3? _yard;
+        private List<TacticComponent> _tactics;
+        private bool _quiet;
+        private int _inside;
+
+        /// <summary>The agent's army storms; else it holds the castle.</summary>
+        internal bool Storms { get; }
+
+        internal BattleSiege(Mission mission, BattleField field, bool mayAim)
+        {
+            _mission = mission;
+            _field = field;
+            _mayAim = mayAim;
+            _ai = field.Own.TeamAI as TeamAISiegeComponent;
+            Storms = field.Own.Side == BattleSideEnum.Attacker;
+            if (_ai == null) return;
+            Name("outer gate", _ai.OuterGate);
+            if (_ai.InnerGate != _ai.OuterGate) Name("inner gate", _ai.InnerGate);
+            foreach (WallSegment w in _ai.WallSegments ?? Enumerable.Empty<WallSegment>())
+                if (Word(w.DefenseSide) is string s) Name(s == "gate" ? "wall at the gate" : s + " wall", w);
+            foreach (SiegeLadder l in _ai.Ladders) if (!l.IsDisabled) Name((Word(l.WeaponSide) ?? "far") + " ladder", l);
+            foreach (SiegeWeapon w in _ai.SceneSiegeWeapons)
+            {
+                if (w.IsDisabled) continue;
+                if (w is BatteringRam) Name("ram", w);
+                else if (w is SiegeTower t) Name((Word(t.WeaponSide) ?? "far") + " tower", w);
+            }
+            foreach (RangedSiegeWeapon w in mission.ActiveMissionObjects.FindAllWithType<RangedSiegeWeapon>())
+                if (!w.IsDisabled) Name((w.Side == field.Own.Side ? "" : "their ") + (w is Trebuchet ? "trebuchet" : w is Ballista ? "ballista" : "catapult"), w);
+            IEnumerable<ArcherPosition> posts = _ai is TeamAISiegeDefender d ? d.ArcherPositions : (_ai as TeamAISiegeAttacker)?.ArcherPositions;
+            foreach (ArcherPosition p in posts ?? Enumerable.Empty<ArcherPosition>()) if (p.Entity != null) Name("post", p, true);
+            if (!Storms) foreach (StonePile p in mission.ActiveMissionObjects.FindAllWithType<StonePile>()) if (!p.IsDisabled) Name("stone pile", p, true);
+            GameEntity yard = mission.Scene.FindEntityWithTag("defender_infantry");
+            if (yard != null) _yard = yard.GlobalPosition;
+        }
+
+        private static AccessTools.FieldRef<TeamAIComponent, List<TacticComponent>> Reach()
+        {
+            try { return AccessTools.FieldRefAccess<TeamAIComponent, List<TacticComponent>>("_availableTactics"); }
+            catch (Exception e) { Diag.Swallowed("the battle agent's reach into the siege plan", e); return null; }
+        }
+
+        /// <summary>The game can be commanded here: it is a siege with the usual parts, and its own plan can be put back afterwards.</summary>
+        internal bool Usable => _ai != null && Options != null && _ai.OuterGate != null && TeamAISiegeComponent.SiegeLanes != null;
+
+        private void Name(string name, object thing, bool number = false)
+        {
+            if (thing == null) return;
+            if (!number && !_named.ContainsKey(name)) { _named[name] = thing; return; }
+            for (int i = number ? 1 : 2; ; i++) if (!_named.ContainsKey(name + " " + i)) { _named[name + " " + i] = thing; return; }
+        }
+
+        internal static string Word(Side s) => s == Side.Left ? "left" : s == Side.Middle ? "gate" : s == Side.Right ? "right" : null;
+        private static Side SideOf(string word) => BattleText.Same(word, "left") ? Side.Left : BattleText.Same(word, "right") ? Side.Right : Side.Middle;
+        private static SiegeLane Lane(Side s) => TeamAISiegeComponent.SiegeLanes.FirstOrDefault(l => l.LaneSide == s);
+
+        // ---------------------------------------------------------------- the game's own plan, aside and back
+
+        internal void TakeOver()
+        {
+            if (_quiet || !Usable) return;
+            Team team = _field.Own;
+            _tactics = Options(team.TeamAI).ToList();
+            team.ClearTacticOptions();
+            team.AddTacticOption(new BattleQuietTactic(team));
+            _quiet = true;
+            team.TeamAI.ResetTactic(false);
+        }
+
+        internal void GiveBack()
+        {
+            foreach (KeyValuePair<RangedSiegeWeapon, BattleEngineAi> e in _engines) e.Value.Order(null);
+            foreach (object o in _named.Values)
+                if (o is SiegeWeapon w && w.Side == _field.Own.Side && !w.IsDisabled && !(w is SiegeLadder)) w.SetForcedUse(true);
+            if (!_quiet) return;
+            _quiet = false;
+            Team team = _field.Own;
+            team.ClearTacticOptions();
+            foreach (TacticComponent t in _tactics) team.AddTacticOption(t);
+            team.TeamAI.ResetTactic(false);
+        }
+
+        // ---------------------------------------------------------------- what stands there
+
+        internal List<BattleThing> Things()
+        {
+            var l = new List<BattleThing>();
+            if (_ai == null) return l;
+            foreach (KeyValuePair<string, object> n in _named)
+            {
+                BattleThing t = Thing(n.Key, n.Value);
+                if (t != null) l.Add(t);
+            }
+            if (_yard.HasValue) l.Add(new BattleThing { Name = "yard", Kind = "place", X = R(_yard.Value.x), Y = R(_yard.Value.y), Z = R(_yard.Value.z) });
+            return l;
+        }
+
+        private BattleThing Thing(string name, object o)
+        {
+            var t = new BattleThing { Name = name };
+            switch (o)
+            {
+                case CastleGate g:
+                    t.Kind = "gate"; t.Side = Word(g.DefenseSide) ?? "gate";
+                    t.State = g.IsDestroyed ? "destroyed" : g.IsGateOpen ? "open" : "shut";
+                    Hp(t, g.DestructionComponent);
+                    Put(t, g.MiddlePosition, g.MiddleFrame, g.GetPosition());
+                    return t;
+                case WallSegment w:
+                    t.Kind = "wall"; t.Side = Word(w.DefenseSide); t.State = w.IsBreachedWall ? "breached" : "whole";
+                    Put(t, w.MiddlePosition, w.MiddleFrame, w.GetPosition());
+                    return t;
+                case SiegeLadder s:
+                    t.Kind = "ladder"; t.Side = Word(s.WeaponSide);
+                    t.State = s.IsDestroyed ? "destroyed" : s.State == SiegeLadder.LadderState.OnWall ? "standing" : s.State == SiegeLadder.LadderState.OnLand ? "on the ground" : "on the move";
+                    At(t, s.GameEntity.GlobalPosition); Crew(t, s);
+                    return t;
+                case SiegeTower s:
+                    t.Kind = "tower"; t.Side = Word(s.WeaponSide);
+                    t.State = s.IsDestroyed ? "destroyed" : s.State == SiegeTower.GateState.Open ? "ramp down" : s.HasArrivedAtTarget ? "at the wall" : "on its way";
+                    Hp(t, s.DestructionComponent); At(t, s.GameEntity.GlobalPosition); Crew(t, s);
+                    return t;
+                case BatteringRam s:
+                    t.Kind = "ram"; t.Side = "gate"; t.State = s.IsDestroyed ? "destroyed" : s.HasArrivedAtTarget ? "at the gate" : "on its way";
+                    Hp(t, s.DestructionComponent); At(t, s.GameEntity.GlobalPosition); Crew(t, s);
+                    return t;
+                case RangedSiegeWeapon s:
+                    t.Kind = "engine"; t.State = s.IsDestroyed ? "destroyed" : s.IsDeactivated ? "out of use" : null;
+                    Hp(t, s.DestructionComponent); At(t, s.GameEntity.GlobalPosition); Crew(t, s);
+                    if (s.Side == _field.Own.Side)
+                    {
+                        t.Shots = s.AmmoCount;
+                        if (_engines.TryGetValue(s, out BattleEngineAi ai) && ai.Aim != null) t.State = (t.State == null ? "" : t.State + ", ") + ai.Aim.Said + (ai.Why.Length > 0 ? " (" + ai.Why + ")" : "");
+                    }
+                    return t;
+                case StonePile s:
+                    t.Kind = "stones"; t.State = s.IsDestroyed || s.IsDeactivated ? "out of use" : null; At(t, s.GameEntity.GlobalPosition); Crew(t, s);
+                    return t;
+                case ArcherPosition p:
+                    t.Kind = "post"; t.Side = Word(p.GetArcherPositionClosestSide());
+                    if (p.TacticalArcherPosition != null) Put(t, p.TacticalArcherPosition, WorldFrame.Invalid, p.Entity.GlobalPosition); else At(t, p.Entity.GlobalPosition);
+                    return t;
+            }
+            return null;
+        }
+
+        private static double R(double v) => Math.Round(v, 1);
+        private static void At(BattleThing t, Vec3 p) { t.X = R(p.x); t.Y = R(p.y); t.Z = R(p.z); }
+        private static void Hp(BattleThing t, DestructableComponent d) { if (d != null && d.MaxHitPoint > 0) t.Hp = Math.Round(d.HitPoint / d.MaxHitPoint, 2); }
+
+        private void Crew(BattleThing t, UsableMachine m)
+        {
+            if (m.UserFormations == null) return;
+            foreach (Formation f in m.UserFormations)
+                if (f.Team == _field.Own && f.Index < 8) { t.Crew = _field.Names.Own(f.Index, BattleField.Kind(f)); return; }
+        }
+
+        private static void Put(BattleThing t, TacticalPosition p, WorldFrame f, Vec3 else_)
+        {
+            if (p != null)
+            {
+                At(t, p.Position.GetGroundVec3());
+                t.Width = R(p.Width);
+                t.Facing = new double[] { Math.Round(p.Direction.x, 2), Math.Round(p.Direction.y, 2) };
+            }
+            else if (f.Origin.IsValid) { At(t, f.Origin.GetGroundVec3()); Vec2 d = f.Rotation.f.AsVec2; if (d.Length > 0.01f) { d.Normalize(); t.Facing = new double[] { Math.Round(d.x, 2), Math.Round(d.y, 2) }; } }
+            else At(t, else_);
+        }
+
+        /// <summary>A named place to stand at; null when the name is none.</summary>
+        internal BattleStand Stand(string name)
+        {
+            if (name == null) return null;
+            name = name.Trim();
+            bool behind = name.StartsWith("behind the ", StringComparison.OrdinalIgnoreCase);
+            if (behind) name = name.Substring(11);
+            if (BattleText.Same(name, "yard") && _yard.HasValue && !behind) return new BattleStand { Kind = "yard", At = Of(_yard.Value) };
+            if (!_named.TryGetValue(name, out object o)) return null;
+            switch (o)
+            {
+                case ICastleKeyPosition k:
+                    TacticalPosition p = behind ? k.WaitPosition : k.MiddlePosition;
+                    WorldFrame f = behind ? k.DefenseWaitFrame : k.MiddleFrame;
+                    if (p != null) return new BattleStand { Kind = "wall", At = p.Position, Dir = p.Direction, Width = p.Width };
+                    if (f.Origin.IsValid) return new BattleStand { Kind = "wall", At = f.Origin, Dir = f.Rotation.f.AsVec2.Normalized() };
+                    return null;
+                case ArcherPosition a when !behind:
+                    TacticalPosition t = a.TacticalArcherPosition;
+                    return t != null ? new BattleStand { Kind = "post", At = t.Position, Dir = t.Direction, Width = t.Width, Post = a } : new BattleStand { Kind = "post", At = Of(a.Entity.GlobalPosition), Post = a };
+                default: return null;
+            }
+        }
+
+        private WorldPosition Of(Vec3 p) => new WorldPosition(_mission.Scene, UIntPtr.Zero, p, false);
+
+        /// <summary>A bare point is only for the open ground outside: inside, the same metres can mean the wall, the yard or a tower's floor.</summary>
+        internal bool InsideCastle(WorldPosition p)
+        {
+            _mission.Scene.GetNavigationMeshForPosition(p.GetGroundVec3(), out int group, 1.5f, false);
+            return group % 10 == TeamAISiegeComponent.InsideCastleNavMeshID;
+        }
+
+        internal bool CanGetTo(Formation f, WorldPosition p) => _mission.Scene.DoesPathExistBetweenPositions(p, f.CachedMedianPosition);
+
+        // ---------------------------------------------------------------- the ready ways
+
+        /// <summary>storm, hold side, take back, shoot from a post: "" when given, else why not. Null: the order is none of these.</summary>
+        internal string Ready(BattleOrder o, Formation f)
+        {
+            Side side = SideOf(o.Side);
+            SiegeLane lane = o.Side == null ? null : Lane(side);
+            switch (o.Do)
+            {
+                case "storm":
+                    if (!Storms) return "your army holds the castle; \"storm\" is for the stormers";
+                    if (lane == null || !Stormable(side)) return "there is no way in by the " + o.Side + ": no breach, no gate, no ladder or machine that still works";
+                    Way(f, side, ai => { ai.SetBehaviorWeight<BehaviorAssaultWalls>(1f); ai.SetBehaviorWeight<BehaviorUseSiegeMachines>(1f); ai.SetBehaviorWeight<BehaviorWaitForLadders>(1f); });
+                    lane.SetLastAssignedFormation(_field.Own.TeamIndex, f);
+                    return "";
+                case "hold side":
+                case "take back":
+                    if (Storms) return "your army storms; \"" + o.Do + "\" is for those who hold the castle";
+                    if (lane == null || lane.DefensePoints.Count == 0) return "the castle has no place to hold on the " + o.Side;
+                    if (o.Do == "hold side") Way(f, side, ai => ai.SetBehaviorWeight<BehaviorDefendCastleKeyPosition>(1f));
+                    else Way(f, side, ai => ai.SetBehaviorWeight<BehaviorRetakeCastleKeyPosition>(1f));
+                    lane.SetLastAssignedFormation(_field.Own.TeamIndex, f);
+                    return "";
+                case "shoot from":
+                    BattleStand s = Stand(o.At?.Name);
+                    if (s == null) return "there is no place called \"" + o.At + "\" to stand at";
+                    if (s.Post == null) return null;   // an ordinary place: a march there, spread out, and shooting
+                    Side near = s.Post.GetArcherPositionClosestSide();
+                    bool may = near != Side.BehaviorSideNotSet && (Storms ? Stormable(near) : (Lane(near)?.DefensePoints.Count ?? 0) > 0);
+                    Way(f, may ? near : f.AI.Side, ai =>
+                    {
+                        if (Storms) ai.SetBehaviorWeight<BehaviorSparseSkirmish>(1f).ArcherPosition = s.Post.Entity;
+                        else ai.SetBehaviorWeight<BehaviorShootFromCastleWalls>(1f).ArcherPosition = s.Post.Entity;
+                    });
+                    s.Post.SetLastAssignedFormation(_field.Own.TeamIndex, f);
+                    return "";
+                default: return null;
+            }
+        }
+
+        private static void Way(Formation f, Side side, Action<FormationAI> weights)
+        {
+            if (f.AI.Side != side) f.AI.Side = side;
+            f.AI.ResetBehaviorWeights();
+            TacticComponent.SetDefaultBehaviorWeights(f);
+            weights(f.AI);
+            if (!f.IsAIControlled) f.SetControlledByAI(true);
+        }
+
+        /// <summary>The game's way to storm by a side needs something there to go by; asked for a side with nothing it fails (BehaviorAssaultWalls).</summary>
+        private bool Stormable(Side side)
+        {
+            if (_ai.OuterGate.DefenseSide == side) return true;
+            if (Lane(side)?.DefensePoints.Any(p => p is WallSegment w && w.IsBreachedWall) == true) return true;
+            return _ai.PrimarySiegeWeapons.Any(w => w.WeaponSide == side && w is SiegeWeapon s && !(s.IsDeactivated && !s.IsDestroyed && !w.HasCompletedAction()) && w.TargetCastlePosition is WallSegment);
+        }
+
+        /// <summary>
+        /// Defenders on a charge open their own gates when nobody of theirs stands inside and no way out is open. Then the charge isn't given, and one that runs ends.
+        /// </summary>
+        internal bool ChargeOpensGates()
+        {
+            if (Storms || _ai.CalculateIsAnyLaneOpenToGoOutside()) return false;
+            foreach (Team t in _field.Theirs)
+                for (int s = 0; s < 8; s++)
+                {
+                    Formation f = t.GetFormation((FormationClass)s);
+                    if (f.CountOfUnits > 0 && TeamAISiegeComponent.IsFormationInsideCastle(f, false)) return false;
+                }
+            return true;
+        }
+
+        internal bool Inside(Formation f) => TeamAISiegeComponent.IsFormationInsideCastle(f, false);
+
+        // ---------------------------------------------------------------- things to strike, machines to work
+
+        /// <summary>The thing itself for "strike": what can be destroyed and belongs to the other side.</summary>
+        internal GameEntity ToStrike(string name, out string no)
+        {
+            no = null;
+            if (!_named.TryGetValue(name.Trim(), out object o) || !(o is UsableMachine m)) { no = "\"" + name + "\" is nothing that can be struck"; return null; }
+            if (m.DestructionComponent == null || o is SiegeLadder) { no = name + " can't be destroyed"; return null; }
+            if (m.IsDestroyed) { no = name + " is destroyed already"; return null; }
+            bool own = o is CastleGate ? !Storms : o is SiegeWeapon w && w.Side == _field.Own.Side;
+            if (own) { no = name + " is your own"; return null; }
+            return GameEntity.CreateFromWeakEntity(m.GameEntity);
+        }
+
+        /// <summary>work and leave. Null: done; else why not. follow: what the formation goes along with, for a ram or a tower on its way.</summary>
+        internal string Work(BattleOrder o, Formation f, out GameEntity follow)
+        {
+            follow = null;
+            if (!_named.TryGetValue(o.Thing.Trim(), out object x) || !(x is UsableMachine m)) return "\"" + o.Thing + "\" is nothing to work at";
+            if (m is SiegeWeapon w && w.Side != _field.Own.Side) return o.Thing + " is not yours";
+            if (m is CastleGate g)
+            {
+                if (g.IsDestroyed) return o.Thing + " is destroyed";
+                if (Storms && !Inside(f)) return "a gate can only be worked from inside";
+            }
+            else if (m.IsDestroyed || m.IsDeactivated) return o.Thing + " is destroyed or out of use";
+            if (o.Do == "leave")
+            {
+                if (m is SiegeWeapon s && !(m is SiegeLadder)) s.SetForcedUse(false);
+                foreach (Formation u in m.UserFormations.ToList()) if (u.Team == _field.Own) u.StopUsingMachine(m, true);
+                return null;
+            }
+            if (o.Alone && m is SiegeWeapon a && !(m is SiegeLadder))
+            {
+                a.SetForcedUse(false);
+                foreach (Formation u in m.UserFormations.ToList()) if (u != f && u.Team == _field.Own) u.StopUsingMachine(m, true);
+            }
+            if (!m.IsUsedByFormation(f)) f.StartUsingMachine(m, true);
+            if ((m is BatteringRam ram && !ram.HasArrivedAtTarget) || (m is SiegeTower tower && !tower.HasArrivedAtTarget)) follow = m.WaitEntity;
+            return null;
+        }
+
+        // ---------------------------------------------------------------- engines
+
+        internal string Aim(BattleEngineOrder o)
+        {
+            if (!_mayAim) return "aiming is switched off";
+            if (!_named.TryGetValue(o.Engine.Trim(), out object x) || !(x is RangedSiegeWeapon w) || w.Side != _field.Own.Side) return "there is no engine of yours called \"" + o.Engine + "\"";
+            if (w.IsDestroyed || w.IsDeactivated) return o.Engine + " is destroyed or out of use";
+            BattleAim aim = null;
+            if (o.Free) { }
+            else if (o.At == null) { if (!o.Hold) return "it names nothing to aim at"; aim = new BattleAim { Hold = true, Said = "holds its fire" }; }
+            else
+            {
+                aim = new BattleAim { Hold = o.Hold, Said = (o.Hold ? "aims at, without shooting, " : "aims at ") + o.At };
+                Formation men = o.At.Name != null ? _field.TheirsBy(o.At.Name) : null;
+                if (men != null) aim.Men = men;
+                else if (o.At.Name != null && _named.TryGetValue(o.At.Name.Trim(), out object target) && target is ITargetable thing) aim.Thing = thing;
+                else if (o.At.Name != null && Stand(o.At.Name) is BattleStand s) aim.Spot = s.At.GetGroundVec3() + new Vec3(0, 0, 1f);
+                else if (o.At.Point != null)
+                {
+                    Vec2 v = _field.ToMap(o.At.Point);
+                    aim.Spot = new Vec3(v.x, v.y, _mission.Scene.GetTerrainHeight(v) + 1f);
+                }
+                else return "there is nothing called \"" + o.At + "\" to aim at";
+            }
+            if (!_engines.TryGetValue(w, out BattleEngineAi ai) || aim == null)
+            {
+                if (ai == null && aim == null) return null;
+                // a fresh one, also to end an order: the old one may still hold a target from before
+                if (w.Ai is RangedSiegeWeaponAi old) w.OnReloadDone -= old.FindNextTarget;
+                w.SetAI(ai = new BattleEngineAi(w));
+                _engines[w] = ai;
+            }
+            if (aim != null) ai.Order(aim);
+            return null;
+        }
+
+        // ---------------------------------------------------------------- what happens
+
+        /// <summary>What the agent is woken for in a siege, each thing once: a ladder standing, a tower or the ram arrived, a gate fallen, the first stormers inside and the last of them gone.</summary>
+        internal List<string> Causes()
+        {
+            var l = new List<string>();
+            foreach (KeyValuePair<string, object> n in _named)
+            {
+                string what = n.Value is SiegeLadder ladder && ladder.State == SiegeLadder.LadderState.OnWall ? "a ladder stands on the " + (Word(ladder.WeaponSide) ?? "wall")
+                    : n.Value is SiegeTower t && t.HasArrivedAtTarget ? "the " + n.Key + " is at the wall"
+                    : n.Value is BatteringRam r && r.HasArrivedAtTarget ? "the ram is at the gate"
+                    : n.Value is CastleGate g && g.IsDestroyed ? "the " + n.Key + " has fallen"
+                    : n.Value is SiegeWeapon w && !(w is SiegeLadder) && w.IsDestroyed ? n.Key + " is destroyed" : null;
+                if (what != null && _happened.Add(what)) l.Add(what);
+            }
+            int inside = 0;
+            foreach (Team t in Storms ? new[] { _field.Own } : _field.Theirs.ToArray())
+                foreach (Formation f in t.FormationsIncludingSpecialAndEmpty) if (f.CountOfUnits > 0) inside += f.QuerySystem.InsideCastleUnitCountIncludingUnpositioned;
+            if (inside > 0 && _inside == 0) l.Add("the first stormers stand on the wall or inside (" + inside + ")");
+            else if (inside == 0 && _inside > 0) l.Add("no stormer is left on the wall or inside");
+            _inside = inside;
+            foreach (KeyValuePair<RangedSiegeWeapon, BattleEngineAi> e in _engines)
+                if (e.Value.TakeGaveUp() is string gave) l.Add(_named.FirstOrDefault(n => ReferenceEquals(n.Value, e.Key)).Key + " gave its order up and chooses for itself (" + gave + ")");
+            return l;
+        }
     }
 }

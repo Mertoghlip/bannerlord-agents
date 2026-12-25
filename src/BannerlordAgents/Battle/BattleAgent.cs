@@ -47,6 +47,8 @@ namespace BannerlordAgents.Battle
         private BattleHands _hands;
         private BattleDesk _desk;
         private BattleGround _ground;
+        private BattleSiege _castle;
+        private string _groundSent;
         private BattleMoment _shown;
         private BattleAnswer _plan;
         private BattleTrial _trial;
@@ -101,7 +103,8 @@ namespace BannerlordAgents.Battle
         private static Early Open(MissionState state)
         {
             MapEvent me = MapEvent.PlayerMapEvent;
-            if (me.IsHideoutBattle || me.IsNavalMapEvent) return null;
+            // a talk before the battle and other scenes also open while I'm in an encounter: only a battle brings the part that puts armies on the field
+            if (me.IsHideoutBattle || me.IsNavalMapEvent || state?.CurrentMission?.GetMissionBehavior<DefaultBattleMissionAgentSpawnLogic>() == null) return null;
             BattleOptions o = BattleOptions.Load();
             if (!o.Agent) return null;
             if (o.Problem != null) Log.Line(o.Problem);
@@ -119,7 +122,8 @@ namespace BannerlordAgents.Battle
             if (mission.CombatType != Mission.MissionCombatType.Combat) return "it is no combat";
             if (mission.IsNavalBattle) return "it is fought at sea";
             if (mission.GetMissionBehavior<LordsHallFightMissionController>() != null) return "the fight in the lords' hall is the game's own";
-            if ((mission.IsSiegeBattle || mission.IsSallyOutBattle) && !(o.Sieges && BattleSiege.Built)) return "it is a siege (battle_sieges = off, or not built)";
+            if (mission.IsSallyOutBattle) return "an ambush from inside a besieged place isn't built yet";
+            if (mission.IsSiegeBattle && !(o.Sieges && BattleSiege.Built)) return "it is a siege (battle_sieges = off)";
             return null;
         }
 
@@ -213,7 +217,7 @@ namespace BannerlordAgents.Battle
 
         private void Tick()
         {
-            if (Input.IsKeyDown(InputKey.LeftControl) && Input.IsKeyPressed(InputKey.Delete)) { GiveBack(_lead.MyKey()); return; }
+            if (Input.IsKeyPressed(InputKey.Delete) && (Input.IsKeyDown(InputKey.LeftControl) || Input.IsKeyDown(InputKey.RightControl))) { GiveBack(_lead.MyKey()); return; }
             if (_lead.Decided) return;
             Replies();
             switch (_stage)
@@ -249,7 +253,14 @@ namespace BannerlordAgents.Battle
             bool siege = Mission.IsSiegeBattle || Mission.IsSallyOutBattle;
             _field.SetFrame(siege);
             _ground = _field.Ground();
-            _hands = new BattleHands(Mission, _field) { MayForm = _opt.Form };
+            if (siege)
+            {
+                _castle = new BattleSiege(Mission, _field, _opt.Engines);
+                if (!_castle.Usable) { GiveBack(_lead.Back("this siege lacks parts the agent needs", true)); return; }
+                _field.Where = f => _castle.Inside(f) ? "inside" : "outside";
+                _ground.Things = _castle.Things();
+            }
+            _hands = new BattleHands(Mission, _field) { MayForm = _opt.Form, Castle = _castle };
             _desk = new BattleDesk(_opt.LeastGap, _opt.QuietMost, _opt.Silence, _opt.LostShare);
             _hands.Emptied = _desk.Emptied;
             _hands.Carried = Carried;
@@ -358,7 +369,9 @@ namespace BannerlordAgents.Battle
             if (_hands.Busy) return;
             BattleMoment now = _field.Moment(false, true, _hands.Doing);
             if (_lead.Leads && _desk.Silent(t)) GiveBack(_lead.Silent(), "no answer for " + BattleText.N(_opt.Silence) + " seconds");
-            List<string> why = _desk.Look(now, _hands.TakeThings());
+            List<string> things = _hands.TakeThings();
+            if (_castle != null) { things.AddRange(_castle.Causes()); _ground.Things = _castle.Things(); }
+            List<string> why = _desk.Look(now, things);
             if (why == null) return;
             now = _field.Moment(true, true, _hands.Doing);
             _fightWake = ++_n;
@@ -367,12 +380,22 @@ namespace BannerlordAgents.Battle
                 N = _fightWake, Battle = _channel.Battle, Kind = _shown == null || _shown.Theirs.All(f => f.At == null) ? "fight" : "event", T = now.T, Asks = "orders", Frame = _field.Frame, Moment = now,
                 Why = why, Last = _hands.TakeTold(), Changes = BattleDesk.Changes(_shown, now)
             };
-            if (_anew) { w.Kind = "fight"; w.About = _about; w.Ground = _ground; w.Changes.Clear(); _anew = false; }
+            if (_anew) { w.Kind = "fight"; w.About = _about; w.Ground = Copy(_ground); w.Changes.Clear(); _anew = false; }
+            if (_castle != null)
+            {
+                string stands = States(_ground);
+                if (stands != _groundSent) w.Ground = Copy(_ground);
+                _groundSent = stands;
+            }
             _shown = now;
             Send(_channel, w);
             _desk.Sent(t);
             Record("wake " + w.N, string.Join("; ", why));
         }
+
+        /// <summary>The castle as it stands now, in one line: sent again when it has changed.</summary>
+        private static string States(BattleGround g) => string.Join("|", g.Things.Select(t => t.Name + ":" + t.State + ":" + t.Crew + ":" + (t.Hp.HasValue ? (int)(t.Hp.Value * 10) : -1)));
+        private static BattleGround Copy(BattleGround g) => new BattleGround { Scene = g.Scene, Folder = g.Folder, Edge = g.Edge, Zone = g.Zone, Siege = g.Siege, X = g.X, Y = g.Y, Ax = g.Ax, Ay = g.Ay, Things = g.Things };
 
         // ---------------------------------------------------------------- what comes from the battle room
 

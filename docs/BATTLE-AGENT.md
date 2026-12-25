@@ -1,24 +1,69 @@
-# The battle room
+# The battle agent: an agent that commands the enemy in battles I fight
 
-In the battles I fight myself an AI agent can lead the enemy's army. Two programs share that work. The module in the game (`src/BannerlordAgents/Battle/`) sees the field, holds the loading picture until the agent has placed its men, and gives the orders. The **battle room** (`src/BannerlordAgents.BattleRoom/`) is the program beside the game: it writes the agent's messages, draws the field from above, asks the model through Claude Code on my subscription and writes the answers down. They pass files in `%LOCALAPPDATA%\BannerlordAgents\battle\`; their shapes are in `ontology/contracts/battle-talk.md`, and what must happen is in the entries (`ontology/entries/battle-*.yaml`).
+In a battle I fight against a realm with an agent, that army's formations can be led by an agent of their own instead of the game's AI. It places its men while the loading picture waits, gives orders, and is woken when something happens. This page says what is built, how to switch it on, and what to watch. The rules it follows are the battle entries in [ontology/entries](../ontology/entries); the shapes both programs agree on are in [ontology/contracts](../ontology/contracts).
 
-## How it runs
+**Nothing of this has been tried in a battle yet** (Dec 25, 2026). It compiles, its parts without the game are checked, and a reader went over the way back to the game's AI.
 
-- The module starts `BattleRoom.exe run`, hidden, when a battle for the agent opens and nobody is there. Only one runs at a time (`room.lock`). It writes `room.json` every second, runs below normal priority, and ends by itself after 20 minutes without anything to do.
+## Two programs
+
+- **The module** (`src/BannerlordAgents/Battle/`, in the game) shows the field, holds the loading picture, sets men down, gives orders and hands the army back.
+- **The battle room** (`src/BannerlordAgents.BattleRoom/`, beside the game) writes the agent's messages, draws the field from above, asks the model through Claude Code on my subscription, and keeps the agent's folder between battles.
+
+They pass files in `%LOCALAPPDATA%\BannerlordAgents\battle\`, a folder for each battle. The game never waits for a file. The module starts the room when a battle for it opens (`BattleRoom\BattleRoom.exe` in the module's folder), and the room ends by itself after 20 minutes without work. While `battle_agent` is off nothing of either runs.
+
+## The one rule before all others
+
+The battle goes on whatever happens. The enemy fights under the game's AI until something the agent ordered has been carried out, and goes back to it when
+
+- the agent hasn't answered for 60 seconds in a fight, or its program is gone (its next answer takes the army again),
+- our own code fails (after the third time for the rest of the battle),
+- I press **Ctrl+Delete** (for the rest of the battle),
+- the battle is decided.
+
+The loading waits at most 3 minutes once both armies stand there, and never beyond 10 minutes after the battle opened. **Space** ends the wait.
+
+## Switching it on
+
+The first battle after the install writes `battle.txt` into `%LOCALAPPDATA%\BannerlordAgents\battle\`, with everything off. It is read as each battle opens, so nothing has to be restarted.
+
+| Setting | At first | What |
+|---|---|---|
+| `battle_agent` | off | the whole thing |
+| `battle_trial` | off | no agent: a fixed list of orders, with a line on the screen for each on whether the men did it |
+| `battle_wait` | on | the loading waits for the plan |
+| `battle_wait_seconds` | 180 | how long at most (10 to 300) |
+| `battle_place` | on | the agent places its men |
+| `battle_orders` | on | it gives orders in the fight |
+| `battle_form` | on | it splits and merges formations |
+| `battle_sieges` | off | it commands in sieges too; less sure than the field, so it is tried after it |
+| `battle_engines` | on | in sieges it aims catapults, trebuchets and ballistas |
+| `battle_wait_unplaced` | off | the loading waits also where I place no men; the least sure part |
+| `battle_any_enemy` | off | it commands any enemy army, also one whose realm has no agent |
+| `battle_least_gap`, `battle_quiet_most`, `battle_silence`, `battle_lost_share` | 20, 120, 60, 0.5 | when it is woken, and when it counts as silent |
+| `battle_room`, `battle_room_fresh` | empty, 15 | the battle room's program if it lies elsewhere; seconds without a sign of life until it counts as gone |
+
+## Trying it, in this order
+
+1. **The trial, without an agent.** `battle_agent = on`, `battle_trial = on`. An ordinary field battle in which I place my men, with some hundred men on the other side. The lines beginning with "Trial:" say what is ordered and whether the men did it: set down before the fight, a shield wall, a march of 30 m, a third of the men split off to the left, an advance, the men back together, a charge, and the way back to the game's AI after 100 seconds.
+2. **The agent in the field.** `battle_trial = off`, and `battle_any_enemy = on` if the enemy's realm has no agent.
+3. Then a second field battle in which I attack, so that its men are hidden while I place mine.
+4. Sieges, with `battle_sieges = on`, once the field works: first one in which I storm.
+
+In both, after a battle: `helper.log` (lines "the battle agent"), and the battle's folder with every wake and answer. The recording holds the agent's wakes and orders too when `battle_record` is on.
+
+## Written orders
+
+An order can be a small set of rules that a formation follows between two answers ([contract](../ontology/contracts/battle-runner.md)). Four are always there: hold a place, strike, stay by, shoot and keep away. The agent writes others, in a session after a battle or in any answer. Each is checked as a whole before it can run, and one that is faulty is refused with every fault named.
+
+## The battle room
+
+- Only one runs at a time (`room.lock`). It writes `room.json` every second and runs below normal priority.
 - Each battle is one conversation: begun when the battle opens, carried on at every wake, used once more for the session after the battle. A new one begins with the instructions, the agent's own written orders and its summary of its notes.
-- The plan before the fight doesn't wait for the opening's few words longer than three seconds. That turn is then cut, and the plan is asked for in a new conversation that is told everything.
-- A wake that can't be answered (Claude Code missing, silent for 45 seconds, an answer that can't be read twice) gets `"ok": false` with the reason at once, and the game's own AI leads.
+- The plan before the fight waits at most three seconds for the opening's few words. That turn is then cut, and the plan is asked for in a new conversation that is told everything.
+- A wake that can't be answered (Claude Code missing, silent for 45 seconds, an answer that can't be read twice) gets `"ok": false` with the reason at once.
 - During a battle nothing is written into the agent's folder (`memory\<campaign>\`). The orders it wrote are put there when the battle is over, its notes and its summary after the session.
 
-## What the agent is told
-
-`Instructions.md` holds facts only: how battles work in this game, what each order does, how to answer. The orders that are always there are filled in from the module's own code. I give no advice on how to fight.
-
-The pictures (`BattlePictures.cs`) are made for a model to read: flat colours, names on the things themselves, the agent's own metres along the edges, ahead up. Heights, woods and the ground men can walk on come from the map's files. What isn't known is written on the picture. In a siege a second picture shows the castle from closer by.
-
-While it writes, the agent can look again: `show_formation` and `show_field` ask the module for the field as it is at that moment.
-
-## Verbs
+**What the agent is told.** `Instructions.md` holds facts only: how battles work in this game, what each order does, how to answer. The orders that are always there are filled in from the module's own code. I give no advice on how to fight. The pictures (`BattlePictures.cs`) are made for a model to read: flat colours, names on the things themselves, the agent's own metres along the edges, ahead up. Heights, woods and the ground men can walk on come from the map's files, and what isn't known is written on the picture. In a siege a second picture shows the castle from closer by. While it writes, the agent can look again: `show_formation` and `show_field` ask the module for the field as it is at that moment.
 
 | `BattleRoom ...` | What |
 |---|---|
@@ -29,11 +74,9 @@ While it writes, the agent can look again: `show_formation` and `show_field` ask
 | `once --wake <file>` | answers one wake file with a real call |
 | `selftest` | its own checks, without a real call |
 
-## Settings
+Its settings are in `battleroom.txt` in the battle folder, written with their defaults the first time and read again as each battle opens:
 
-`battleroom.txt` in the battle folder, written with its defaults the first time and read again as each battle opens.
-
-| Key | Default | What |
+| Setting | At first | What |
 |---|---|---|
 | `model`, `effort` | `claude-opus-5-5`, `high` | |
 | `thinking_cap`, `plan_thinking_cap` | 3000, 8000 | the most it may think, in tokens: a wake in a fight; the plan and the session |
@@ -45,6 +88,4 @@ While it writes, the agent can look again: `show_formation` and `show_field` ask
 | `large_picture_at` | field, fight | the wakes with the large picture |
 | `siege_near_picture` | on | the second picture in a siege |
 
-## Reading afterwards
-
-`log.txt` has a line for everything that happened, `calls.jsonl` the time, tokens and list price of each call. Each battle's folder keeps its wakes and answers, and in `talk\` every message, picture, reply and the summary of the agent's thinking.
+To read afterwards: `log.txt` has a line for everything that happened, `calls.jsonl` the time, tokens and list price of each call. Each battle's folder keeps its wakes and answers, and in `talk\` every message, picture, reply and the summary of the agent's thinking.
