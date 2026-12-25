@@ -9,7 +9,7 @@ One battle is one conversation. Each message in it is a wake: it says what cause
 3. The fight begins, and your first orders are given at once. From then on you see both armies.
 4. In the fight you are woken when something happens: the first contact, a formation of yours gone, one that has lost about half its men, your general fallen, an order that ended, a set time without a wake (about two minutes). In a siege also: a ladder standing, a tower or the ram arrived, a gate fallen, stormers on the wall or in the yard, and the last of them there gone. Two wakes are at least about 20 seconds apart; what happens in between is told in the next one.
 
-The fight goes on while you write. Your orders are carried out when your answer arrives, and each is checked against the field as it is then. A late answer still counts. If none comes for about a minute, or two in a row are lost, the game's own AI takes your army over; your next answer of which something can be carried out takes it back. An answer of which nothing can be carried out changes nothing: the orders in force stand, and the next wake says why each part was refused. The same holds for one that can't be read.
+The fight goes on while you write. Your orders are carried out when your answer arrives, and each is checked against the field as it is then. A late answer still counts. If none comes for about a minute after the wake or after your last look or question, two minutes in all, or two in a row are lost, the game's own AI takes your army over; your next answer of which something can be carried out takes it back. An answer of which nothing can be carried out changes nothing: the orders in force stand, and the next wake says why each part was refused. The same holds for one that can't be read.
 
 After the battle there is one session in which you look back. What you write down there is kept: your next battle is a new conversation, and it begins with the written orders you have made and with your own summary.
 
@@ -187,18 +187,18 @@ Your catapults, trebuchets and ballistas shoot at what the game chooses, or at w
 
 # Asking for spots
 
-While you write, before the fight and in it, you can ask from where something can be seen. Two tools answer in words. The game needs a second or two for each question, and what you write for it comes on top; the fight goes on meanwhile, and an answer that takes more than two minutes is lost:
+While you write, before the fight and in it, you can ask from where something can be seen. Two tools answer in words. The game needs a second or two for each question, and what you write for it comes on top; the fight goes on meanwhile, and an answer that takes more than two minutes is lost (the plan before the fight may take nearly three):
 - find_spots goes through an area ("around" a place, "within" so many metres, 60 when you leave it out). "see": what must be seen, one to three. "hidden_from": who shall not see the spot, up to four; may be left out. "for": your formation that shall stand there, or "men": how many; with "men" alone the way is told for your nearest formation. Places and formations are written as everywhere: [ahead, beside] or a name.
 - check_spot gives the same numbers for one place of your choice ("at"), or for one of your formations as it stands now.
 
 What the numbers mean:
 - A sight line runs straight from the eyes of a man in the block to the breast of a man of the target. Free means that nothing of the field cuts it: ground, trunks, houses, walls. Each number says how many lines were looked at. Men who stand in between are not counted, nor is the arc of an arrow.
 - In reach: the line is no longer than the bows of those who shoot carry on average. Archers without arrows, and men without bows, reach nothing.
-- The search itself goes by the ground's shape alone, because the map's files hold neither houses nor trees: which places it finds behind these is chance. Whether one that you name yourself lies hidden behind a house, check_spot tells.
+- The search itself goes by the ground's shape alone, and looks at neither houses nor trees: which places it finds behind these is chance. Whether one that you name yourself lies hidden behind a house, check_spot tells.
 - Everything holds for where both sides stand at that moment.
 - Room: how many of the men have ground under their feet there, in a line as wide as you say or as the formation stands now.
 - The way and its time are for a march in line, along the ground men can walk on.
-- The spots are sorted: first those with room for all, then by the share of the target that is seen and in reach, less the share of the spot that those it hides from see and reach.
+- The spots are sorted: first those with room for all, among them first those with something in reach, then by the share of the target that is seen and in reach, less the share of the spot that those it hides from see and reach.
 - Each spot has a name and keeps it for the whole battle. "at": "spot 3" in an order or a placing sends the men there; without "face" they look the way it was measured.
 - Before the fight the formations of the other side can't be named, because you don't know where they stand. Places and points can.
 

@@ -121,14 +121,14 @@ namespace BannerlordAgents.Battle
         private static double Far(double[] a, double[] b) => (a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]);
 
         /// <summary>Every frame while a question is open: its share of the frame, as for the agent.</summary>
-        internal void Frame()
+        internal void Frame(float dt)
         {
             if (_castle != null && !_named && _castle.Found()) { _named = true; _ground.Things = _castle.Things(); }
             if (_check == null) return;
             try
             {
                 _sw.Restart();
-                bool done = _check.Step(() => _sw.Elapsed.TotalMilliseconds < BattleAgent.SightMs);
+                bool done = _check.Step(() => _sw.Elapsed.TotalMilliseconds < BattleAgent.Share(dt));
                 double ms = _sw.Elapsed.TotalMilliseconds;
                 _ms += ms; _most = Math.Max(_most, ms); _frames++;
                 if (!done) return;

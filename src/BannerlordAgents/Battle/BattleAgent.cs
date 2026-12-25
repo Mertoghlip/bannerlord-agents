@@ -255,7 +255,7 @@ namespace BannerlordAgents.Battle
 
         // ---------------------------------------------------------------- the battle's frames
 
-        public override void OnMissionTick(float dt) => Guard("a frame of the battle", Tick);
+        public override void OnMissionTick(float dt) { _dt = dt; Guard("a frame of the battle", Tick); }
 
         private void Tick()
         {
@@ -449,7 +449,7 @@ namespace BannerlordAgents.Battle
         private void Fight()
         {
             _hands.Work(false);
-            _trial?.Frame();
+            _trial?.Frame(_dt);
             double t = Mission.CurrentTime;
             bool look = t >= _nextLook;
             if (_hands.Leads) _hands.Watch(Now, _ground, look);
@@ -557,6 +557,9 @@ namespace BannerlordAgents.Battle
 
         /// <summary>The share of a frame that sight lines may take while the battle is seen, and under the loading picture (ms).</summary>
         internal const double SightMs = 1.0, SightMsLoading = 5.0;
+        /// <summary>Where the game runs slower than 40 pictures a second a millisecond in each would take too long: then a twenty-fifth of the picture's time, up to what the loading allows.</summary>
+        internal static double Share(float dt) => Math.Min(SightMsLoading, Math.Max(SightMs, 40.0 * dt));
+        private float _dt;
         private BattleSpotScene _spots;
         private SpotCheck _check;
         private BattleSpotsTold _checkTold;
@@ -576,6 +579,7 @@ namespace BannerlordAgents.Battle
         /// <summary>The formations are told as they are now; the places named with the question are looked at in the next frames (Check).</summary>
         private void Question(BattleAsk a)
         {
+            _spots.TakeWays();   // what a dropped question had counted
             _checkTold = new BattleSpotsTold { Id = a.Id };
             _checkAt = a.At;
             _checkTold.Moment = _field.Moment(true, _stage == Stage.Fight, _hands.Doing);
@@ -586,6 +590,7 @@ namespace BannerlordAgents.Battle
                 if (_checkTold.For == null) { _checkTold.Why = "there is no formation called \"" + a.Spots.For + "\" with men in it"; Told(); return; }
                 eye = _checkTold.For.Eye;
             }
+            else if (a.Spots.From != null) _checkTold.From = _spots.Whom(a.Spots.From);
             _check = new SpotCheck(a.Spots, _spots, eye, _spots.NextName);
         }
 
@@ -594,7 +599,7 @@ namespace BannerlordAgents.Battle
         {
             try
             {
-                double most = _pictureGone ? SightMs : SightMsLoading;
+                double most = _pictureGone ? Share(_dt) : SightMsLoading;
                 _checkTime.Restart();
                 bool done = _check.Step(() => _checkTime.Elapsed.TotalMilliseconds < most);
                 _checkTold.Ms += _checkTime.Elapsed.TotalMilliseconds;

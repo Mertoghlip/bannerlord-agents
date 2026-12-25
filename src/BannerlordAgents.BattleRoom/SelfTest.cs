@@ -502,6 +502,9 @@ namespace BannerlordAgents.BattleRoom
             List<List<double[]>> aslant = new List<List<double[]>> { new List<double[]> { new[] { 390.0, 420, 0 } } };
             Candidate straight = SpotFinder.Find(wall, new[] { 350.0, 302 }, 10, aslant, new List<List<double[]>>(), 40, 30, 1.52, 1.56, 1, out _, new SpotLimits { Range = 200 })[0], along = SpotFinder.Find(wall, new[] { 350.0, 302 }, 10, aslant, new List<List<double[]>>(), 40, 30, 1.52, 1.56, 1, out _, new SpotLimits { Range = 200, Walls = true })[0];
             Check(along.Room > straight.Room && along.Face[1] > straight.Face[1], "on a wall the block turns to find room: " + straight.Room + " men, turned " + along.Room);
+            // exposed but in reach comes before hidden but out of reach
+            l = SpotFinder.Find(map, new[] { 500.0, 500 }, 150, new List<List<double[]>> { new List<double[]> { new[] { 660.0, 500, 0 } } }, new List<List<double[]>> { new List<double[]> { new[] { 660.0, 510, 0 } } }, 60, 30, 1.52, 1.56, 8, out looked, new SpotLimits { Range = 90, Reach = new List<double> { 90 } });
+            Check(l.All(x => x.InReach), "in reach comes first, however exposed: " + string.Join(" ", l.Select(x => Js.N(x.At[0]))));
             Check(SpotFinder.At(map, 900, 900, null, new[] { 1.0, 0 }, 10, 5, 1.52, 1.56) == null, "and none where nobody can stand");
 
             string root = NewRoot("spots"), battle = "20260110-000000";

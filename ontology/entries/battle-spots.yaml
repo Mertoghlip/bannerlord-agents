@@ -61,7 +61,7 @@
   uses: [battle-spots.sight-line]
 - id: battle-spots.best-first
   kind: rule
-  says: Spots with room for all the men come first. Among them counts the share of the target that is seen and in reach, less the share of the spot that the others see and reach. Without anything to shoot, seeing alone counts.
+  says: Spots with room for all the men come first, among them first those with something in reach. Then counts the share of the target seen and in reach, less the share of the spot the others see and reach. Without anything to shoot, seeing alone counts.
   uses: [battle-spots.told-sight, battle-spots.told-ground]
 - id: battle-spots.may-know
   kind: rule
@@ -81,7 +81,7 @@
   min: 0.2
   max: 5
   unit: ms
-  note: Under the loading picture five times as much.
+  note: Under the loading picture five times as much. Where the game shows fewer than 40 pictures a second, a twenty-fifth of each picture's time, five ms at most.
 - id: battle-spots.within
   kind: setting
   says: How far round a place the agent's question looks when it names no distance.
