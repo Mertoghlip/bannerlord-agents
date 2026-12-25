@@ -164,11 +164,11 @@ namespace SmokeTest
 
             private void WhatComesNext()
             {
-                string line = Line("{\"lord\": \"lord_girion\", \"do\": \"goto\", \"at\": \"castle_mine\", \"then\": {\"do\": \"gift\", \"target\": \"lord_beorn\", \"amount\": 5000, \"then\": {\"do\": \"gather\", \"at\": \"castle_far\", \"lords\": [\"lord_beorn\", \"lord_nobody\"], "
+                string line = Line("{\"lord\": \"lord_girion\", \"do\": \"gift\", \"target\": \"lord_beorn\", \"amount\": 700, \"then\": {\"do\": \"gift\", \"target\": \"lord_beorn\", \"amount\": 5000, \"then\": {\"do\": \"gather\", \"at\": \"castle_far\", \"lords\": [\"lord_beorn\", \"lord_nobody\"], "
                                    + "\"settings\": {\"wait_hours\": 36}, \"then\": {\"do\": \"besiege\", \"at\": \"castle_morgul\", \"odds\": 1.5}}}}");
                 string[] steps = Steps(line);
                 _check(steps.Length == 4, "lieutenant.proposal-whole: three orders come next, one after the other: all stand in his line, each after a \"then\" (" + line + ")");
-                string[][] want = { new[] { "Girion", "goto", "Dale Keep" }, new[] { "gift", "lord_beorn", "5,000" }, new[] { "gather", "castle_far", "lord_beorn", "lord_nobody", "wait hours", "36" }, new[] { "besiege", "castle_morgul", "odds", "1.5" } };
+                string[][] want = { new[] { "Girion", "gift", "700" }, new[] { "gift", "lord_beorn", "5,000" }, new[] { "gather", "castle_far", "lord_beorn", "lord_nobody", "wait hours", "36" }, new[] { "besiege", "castle_morgul", "odds", "1.5" } };
                 for (int i = 1; i < want.Length; i++)
                 {
                     List<string> missing = steps.Length > i ? Missing(steps[i], want[i]) : want[i].ToList();
@@ -179,8 +179,8 @@ namespace SmokeTest
                 steps = Steps(line);
                 _check(steps.Length == 2 && Missing(steps[1], "lord_beorn", "goto", "castle_far").Count == 0, "contract: a next order that names another lord is shown as his (" + line + ")");
                 // of several orders each keeps its own
-                string[] lines = Read(Then(Goto("lord_girion"), Boost("lord_girion")), Goto("lord_beorn"), Then(Gift("lord_beorn", "lord_girion", 700), "{\"do\": \"goto\", \"at\": \"castle_far\"}")).Split('\n');
-                _check(lines.Length == 4 && lines[1].Contains("cohesion") && !Regex.IsMatch(lines[2], @"\bthen\b") && lines[3].Contains("castle_far") && lines[3].Contains("700"), "lieutenant.proposal-whole: of several orders each has what comes next in its own line (" + string.Join(" / ", lines) + ")");
+                string[] lines = Read(Then(Goto("lord_girion"), "{\"do\": \"defend\", \"at\": \"castle_far\"}"), Goto("lord_beorn"), Then(Gift("lord_beorn", "lord_girion", 700), "{\"do\": \"goto\", \"at\": \"castle_far\"}")).Split('\n');
+                _check(lines.Length == 4 && lines[1].Contains("defend") && lines[1].Contains("castle_far") && !Regex.IsMatch(lines[2], @"\bthen\b") && lines[3].Contains("castle_far") && lines[3].Contains("700"), "lieutenant.proposal-whole: of several orders each has what comes next in its own line (" + string.Join(" / ", lines) + ")");
             }
 
             private static string After(string first) => Then(first, "{\"do\": \"goto\", \"at\": \"castle_far\"}");
@@ -202,6 +202,48 @@ namespace SmokeTest
                 ("a guard party", "{\"do\": \"garrison_party\", \"at\": \"castle_mine\", \"party\": \"guards\", \"action\": \"out\", \"men\": 50}"), ("what is built", "{\"do\": \"projects\", \"at\": \"castle_mine\", \"queue\": []}")
             };
 
+            /// <summary>The orders that are done the moment they are given.</summary>
+            private static readonly (string what, string order)[] DoneAtOnce =
+            {
+                ("a gift between lords", Gift("lord_girion", "lord_beorn", 500)), ("disband", "{\"lord\": \"lord_girion\", \"do\": \"disband\"}"), ("boost", Boost("lord_girion")), ("add", "{\"lord\": \"lord_girion\", \"do\": \"add\", \"lords\": [\"lord_beorn\"]}"),
+                ("release with lords", "{\"lord\": \"lord_girion\", \"do\": \"release\", \"lords\": [\"lord_beorn\"]}")
+            };
+
+            /// <summary>Next orders of every kind but those for garrisons and buildings, each with what of it must show; and which of them may follow an order that keeps its lord busy.</summary>
+            private static readonly (string what, string order, string[] facts)[] AnyKind =
+            {
+                ("a guard", "{\"do\": \"defend\", \"at\": \"castle_far\"}", new[] { "defend", "castle_far" }), ("a siege", "{\"do\": \"besiege\", \"at\": \"castle_morgul\", \"odds\": 1.5}", new[] { "besiege", "castle_morgul", "1.5" }),
+                ("an army to gather", "{\"do\": \"gather\", \"at\": \"castle_far\", \"lords\": [\"lord_beorn\"]}", new[] { "gather", "castle_far", "lord_beorn" }), ("free", "{\"do\": \"free\"}", new[] { "free" }), ("disband", "{\"do\": \"disband\"}", new[] { "disband" }),
+                ("a gift", "{\"do\": \"gift\", \"target\": \"lord_beorn\", \"amount\": 5000}", new[] { "gift", "lord_beorn", "5,000" }), ("wages", "{\"do\": \"wages\", \"cap\": 3000}", new[] { "wages", "3,000" }), ("boost", "{\"do\": \"boost\", \"cohesion\": 5}", new[] { "boost", "5" }),
+                ("add", "{\"do\": \"add\", \"lords\": [\"lord_beorn\"]}", new[] { "add", "lord_beorn" }), ("release with lords", "{\"do\": \"release\", \"lords\": [\"lord_beorn\"]}", new[] { "release", "lord_beorn" }), ("release without lords", "{\"do\": \"release\"}", new[] { "release" }),
+                ("adjust", "{\"do\": \"adjust\", \"odds\": 1.5}", new[] { "adjust", "1.5" }),
+                ("an order for Party AI Controls", "{\"do\": \"party_ai\", \"order\": {\"do\": \"patrol\", \"at\": \"castle_far\"}}", new[] { "patrol", "castle_far" }), ("my own army", "{\"do\": \"my_army\", \"lords\": [\"lord_beorn\"]}", new[] { "lord_beorn" })
+            };
+            private static readonly string[] MayFollowBusy = { "a guard", "a siege", "an army to gather", "free", "disband" };
+
+            /// <summary>An order of my lieutenant's own, as it writes one in the "tools" of its answer.</summary>
+            private static string Tool(string name, bool keep) => "{\"name\": \"" + name + "\", \"keep\": " + (keep ? "true" : "false") + ", \"definition\": {\"about\": \"patrols around its holding\", \"takes\": {\"at\": \"own_fort: the holding\"}, \"start\": \"a\", \"states\": {\"a\": {\"do\": \"patrol at\"}}}}";
+
+            /// <summary>It writes an order of its own and keeps it.</summary>
+            private void Keeps(string name)
+            {
+                Answer(Say("Write that down as an order of your own."), "\"carry_out\": true, \"tools\": [" + Tool(name, true) + "]");
+                Clock();
+                Heard();
+                if (!OwnLibrary.Names("player_k").Contains(name)) _check(false, "contract: an order of its own is kept (" + string.Join(" / ", Lines("lieutenant").Split('\n').Where(l => l.Contains(name))) + ")");
+            }
+
+            /// <summary>The line of one order in a proposal that holds more besides.</summary>
+            private string OwnLine(string more, string order)
+            {
+                Answer(Say("What would you do?"), Proposes(order) + ", " + more);
+                Clock();
+                string words = Lieutenant.ProposalWords();
+                Lieutenant.Decline();
+                Quiet();
+                return words.Split('\n').FirstOrDefault(l => l.StartsWith("- Girion", StringComparison.Ordinal)) ?? "(" + words.Replace("\n", " / ") + ")";
+            }
+
             private void WhatCantBeGiven()
             {
                 foreach (var (what, order) in TakesNone)
@@ -209,11 +251,7 @@ namespace SmokeTest
                     string line = Line(After(order)), step = Steps(line).Last();
                     _check(Missing(step, "goto", "castle_far").Count == 0 && Marked(step), "lieutenant.proposal-whole: " + what + " takes no next order: the one written after it is shown, marked, with the reason (" + line + ")");
                 }
-                foreach (var (what, order) in new[]
-                {
-                    ("a gift between lords", Gift("lord_girion", "lord_beorn", 500)), ("disband", "{\"lord\": \"lord_girion\", \"do\": \"disband\"}"), ("boost", Boost("lord_girion")), ("add", "{\"lord\": \"lord_girion\", \"do\": \"add\", \"lords\": [\"lord_beorn\"]}"),
-                    ("release with lords", "{\"lord\": \"lord_girion\", \"do\": \"release\", \"lords\": [\"lord_beorn\"]}"), ("defend", "{\"lord\": \"lord_girion\", \"do\": \"defend\", \"at\": \"castle_mine\"}")
-                })
+                foreach (var (what, order) in DoneAtOnce.Concat(new[] { ("defend", "{\"lord\": \"lord_girion\", \"do\": \"defend\", \"at\": \"castle_mine\"}") }))
                 {
                     string line = Line(After(order));
                     _check(Missing(Steps(line).Last(), "goto", "castle_far").Count == 0 && !line.Contains(Mark), "lieutenant.proposal-whole: " + what + " takes a next order: it is shown without a mark (" + line + ")");
@@ -224,12 +262,45 @@ namespace SmokeTest
                     string line = Line(Then(Goto("lord_girion"), order)), step = Steps(line).Skip(1).FirstOrDefault() ?? "";
                     _check(Missing(step, order.Contains("castle_mine") ? "Dale Keep" : "front").Count == 0 && Marked(step), "lieutenant.proposal-whole: " + what + " as what he does next can't be given: shown, marked, with the reason (" + line + ")");
                 }
-                string deep = Line(Then(Goto("lord_girion"), After("{\"do\": \"wages\", \"cap\": 3000}")));
+                // what may follow an order that keeps its lord busy, and one that is done at once
+                foreach (var (what, order, facts) in AnyKind)
+                {
+                    bool busy = MayFollowBusy.Contains(what);
+                    string line = Line(Then(Goto("lord_girion"), order)), step = Steps(line).Skip(1).FirstOrDefault() ?? "";
+                    _check(Missing(step, facts).Count == 0 && (busy ? !line.Contains(Mark) : Marked(step)), "lieutenant.proposal-whole: a ride, and next " + what + ": " + (busy ? "shown without a mark" : "it can't follow, so it is shown and marked, with the reason") + " (" + line + ")");
+                    line = Line(Then(Gift("lord_girion", "lord_beorn", 700), order));
+                    step = Steps(line).Skip(1).FirstOrDefault() ?? "";
+                    _check(Missing(step, facts).Count == 0 && !line.Contains(Mark), "lieutenant.proposal-whole: a gift, and next " + what + ": it can follow, so it isn't marked (" + line + ")");
+                }
+                foreach (var (what, order) in DoneAtOnce)
+                {
+                    string wages = Line(Then(order, "{\"do\": \"wages\", \"cap\": 3000}")), queue = Line(Then(order, "{\"do\": \"projects\", \"at\": \"castle_mine\", \"queue\": []}"));
+                    _check(!wages.Contains(Mark) && Missing(wages, "3,000").Count == 0 && Marked(Steps(queue).Last()), "lieutenant.proposal-whole: " + what + " is done at once: wages can follow it, what is built can't (" + wages + " / " + queue + ")");
+                }
+                // the first link that can't come next is marked, and it alone
+                string deep = Line(Then(Gift("lord_girion", "lord_beorn", 700), After("{\"do\": \"wages\", \"cap\": 3000}")));
                 string[] steps = Steps(deep);
-                _check(steps.Length == 3 && !steps[1].Contains(Mark) && Missing(steps[1], "3,000").Count == 0 && Marked(steps[2]), "lieutenant.proposal-whole: his wage cap can come next, but nothing after it: only that one is marked (" + deep + ")");
-                deep = Line(Then(Goto("lord_girion"), After("{\"do\": \"garrison_template\", \"name\": \"front\", \"set\": {\"max_size\": 300}}")));
-                steps = Steps(deep);
-                _check(steps.Length == 3 && Marked(steps[1]) && Missing(steps[2], "castle_far").Count == 0, "lieutenant.proposal-whole: a template next, and an order after it: the template is marked, and what was to follow it still stands there (" + deep + ")");
+                _check(steps.Length == 3 && !steps[1].Contains(Mark) && Missing(steps[1], "3,000").Count == 0 && Marked(steps[2]), "lieutenant.proposal-whole: after a gift his wages can come next, but nothing after them: only that is marked (" + deep + ")");
+                foreach (string cant in new[] { "{\"do\": \"wages\", \"cap\": 3000}", "{\"do\": \"garrison_template\", \"name\": \"front\", \"set\": {\"max_size\": 3000}}", Unknown })
+                {
+                    deep = Line(Then(Goto("lord_girion"), After(cant)));
+                    steps = Steps(deep);
+                    _check(steps.Length == 3 && Marked(steps[1]) && Missing(steps[2], "castle_far").Count == 0 && !steps[2].Contains(Mark), "lieutenant.proposal-whole: a ride, next " + Verb(cant) + ", and an order after it: the mark stands behind the second, and what was to follow still stands there, without one (" + deep + ")");
+                }
+                // a name nobody knows, and one that is his own
+                foreach (string first in new[] { Goto("lord_girion"), Gift("lord_girion", "lord_beorn", 700) })
+                {
+                    string line = Line(Then(first, Unknown));
+                    _check(Marked(Steps(line).Last()) && Missing(line, "no such order").Count == 0, "lieutenant.proposal-whole: an order nobody knows can't come next, after " + Verb(first) + " neither: marked, with the reason (" + line + ")");
+                }
+                string brought = OwnLine("\"tools\": [" + Tool("ride_and_rest", false) + "]", Then(Goto("lord_girion"), "{\"do\": \"ride_and_rest\", \"at\": \"castle_far\"}"));
+                _check(Missing(brought, "ride and rest", "castle_far").Count == 0 && !brought.Contains(Mark), "lieutenant.proposal-whole: one the same answer brings along can come next: no mark (" + brought + ")");
+                string before = Line(Then(Goto("lord_girion"), "{\"do\": \"watch_and_wait\", \"at\": \"castle_far\"}"));
+                Keeps("watch_and_wait");
+                string after = Line(Then(Goto("lord_girion"), "{\"do\": \"watch_and_wait\", \"at\": \"castle_far\"}"));
+                _check(before.Contains(Mark) && Missing(after, "watch and wait", "castle_far").Count == 0 && !after.Contains(Mark), "lieutenant.proposal-whole: one it keeps can come next once it is kept, and not before (" + before + " / " + after + ")");
+                string behind = Line(Then("{\"lord\": \"lord_girion\", \"do\": \"watch_and_wait\", \"at\": \"castle_mine\"}", Gift("lord_girion", "lord_beorn", 700)));
+                _check(Marked(Steps(behind).Last()), "lieutenant.proposal-whole: an order of its own keeps the lord busy: a gift can't follow it (" + behind + ")");
                 foreach (var (what, next) in Unreadable)
                 {
                     string line = Line(Then(Goto("lord_girion"), next));
@@ -271,10 +342,12 @@ namespace SmokeTest
             // ---------- lieutenant.refused-next ----------
 
             /// <summary>What can't be read as a next order, and what is none at all.</summary>
-            private static readonly (string what, string next)[] Unreadable = { ("a list", "[{\"do\": \"rest\"}]"), ("an order whose name isn't a word", "{\"do\": [\"rest\"]}") };
+            private static readonly (string what, string next)[] Unreadable = { ("a list", "[{\"do\": \"rest\"}]"), ("a plain word", "\"rest\""), ("an order whose name isn't a word", "{\"do\": [\"rest\"]}") };
             private static readonly string[] Empty = { "{}", "[]", "\"\"", "null" };
 
+            /// <summary>One that can't come next at all, for nobody knows it; and one that could, but that the game refuses when its turn comes.</summary>
             private const string Unknown = "{\"do\": \"no_such_order\"}";
+            private static readonly string Nobodys = Gift("lord_girion", "lord_nobody", 500);
 
             /// <summary>What it is told: of how many orders, in the answer to which message, and all its words.</summary>
             private static (int of, int message, string words) Told(JObject chat)
@@ -299,8 +372,8 @@ namespace SmokeTest
                 Counts("a gift, and next an order nobody knows", 2, new[] { Then(Gift("lord_girion", "lord_beorn", 1000), Unknown) }, "no_such_order");
                 _check(Of("lord_beorn").Gold == had + 1000, "lieutenant.refused-next: the gift itself is made (" + (Of("lord_beorn").Gold - had) + ")");
                 Counts("a gift, and next one to a lord nobody knows", 2, new[] { Then(Gift("lord_girion", "lord_beorn", 1000), Gift("lord_girion", "lord_nobody", 500)) }, "lord_nobody");
-                Counts("cohesion for an army, and next an order nobody knows", 2, new[] { Then(Boost("lord_girion"), Unknown) }, "no_such_order");
-                Counts("two gifts, one after the other, and next an order nobody knows", 2, new[] { Then(Gift("lord_girion", "lord_beorn", 1000), Then(Gift("lord_girion", "lord_beorn", 500), Unknown)) }, "no_such_order");
+                Counts("cohesion for an army, and next a gift to a lord nobody knows", 2, new[] { Then(Boost("lord_girion"), Nobodys) }, "lord_nobody");
+                Counts("two gifts, one after the other, and next one to a lord nobody knows", 2, new[] { Then(Gift("lord_girion", "lord_beorn", 1000), Then(Gift("lord_girion", "lord_beorn", 500), Nobodys)) }, "lord_nobody");
                 Counts("one freed, which takes no next order", 2, new[] { After("{\"lord\": \"lord_girion\", \"do\": \"free\"}") }, "goto");
                 Counts("one released, which without lords takes none either", 2, new[] { After("{\"lord\": \"lord_girion\", \"do\": \"release\"}") }, "goto");
                 Counts("a gift from my own purse, which takes none", 2, new[] { After(Gift("ruler", "lord_girion", 1000)) }, "goto");
@@ -309,7 +382,8 @@ namespace SmokeTest
                 Counts("three orders, two of them with a next one that is refused", 5, new[] { Then(Gift("lord_girion", "lord_beorn", 1000), Unknown), Gift("lord_beorn", "lord_girion", 200), After("{\"lord\": \"lord_girion\", \"do\": \"free\"}") }, "no_such_order", "goto");
                 // one that starts isn't counted beside the order it belongs to, nor one that never had its turn
                 Counts("a gift whose next one is made, and one to a lord nobody knows", 2, new[] { Then(Gift("lord_girion", "lord_beorn", 1000), Gift("lord_girion", "lord_beorn", 500)), Gift("lord_beorn", "lord_nobody", 300) }, "lord_nobody");
-                Counts("a gift that can't be made, so its next order never had its turn", 1, new[] { Then(Gift("lord_girion", "lord_nobody", 1000), Unknown) }, "lord_nobody");
+                Counts("a gift that can't be made, so its next order never had its turn", 1, new[] { Then(Gift("lord_girion", "lord_nobody", 1000), Gift("lord_girion", "lord_noone", 500)) }, "lord_nobody");
+                Counts("a gift that can't be made, and next an order nobody knows, refused before the gift had its turn", 2, new[] { Then(Gift("lord_girion", "lord_nobody", 1000), Unknown) }, "lord_nobody", "no_such_order");
                 // as proposed, so given
                 Fresh();
                 int n = Say("What would you do?");
@@ -349,8 +423,8 @@ namespace SmokeTest
 
                     List<AgentChannel.AgentOrder> given = Given(out lines, Then(Goto("lord_girion"), next));
                     _check(given.Count == 1 && given[0].Do == "goto" && given[0].Then == null && RefusedLine(lines) != null, "lieutenant.refused-next: he is to ride, and next " + what + ": he rides, with nothing after it (" + Shown(given) + "; " + string.Join(" / ", lines) + ")");
-                    given = Given(out lines, Goto("lord_beorn"), Then(Goto("lord_girion"), Then(Gift("lord_girion", "lord_beorn", 500), next)));
-                    _check(given.Count == 2 && (string)given[1].Then?["do"] == "gift" && RefusedLine(lines, 2) != null, "lieutenant.refused-next: further down the line it is refused at once too, and what comes before it stays (" + Shown(given) + "; " + string.Join(" / ", lines) + ")");
+                    given = Given(out lines, Goto("lord_beorn"), Then(Goto("lord_girion"), Then("{\"do\": \"defend\", \"at\": \"castle_mine\"}", next)));
+                    _check(given.Count == 2 && (string)given[1].Then?["do"] == "defend" && !(given[1].Then["then"] is JObject) && RefusedLine(lines, 2) != null, "lieutenant.refused-next: further down the line it is refused at once too, and what comes before it stays (" + Shown(given) + "; " + string.Join(" / ", lines) + ")");
                 }
                 foreach (string empty in Empty)
                 {
@@ -374,6 +448,38 @@ namespace SmokeTest
                     _check(given.Count == 1 && given[0].Do == Verb(order) && line != null && line.Contains("goto"), "lieutenant.refused-next: " + what + " takes no next order: the one after it is refused while the clock still stands, and the order itself is given (" + Shown(given) + "; "
                            + (lines.Count > 0 ? string.Join(" / ", lines) : "no line") + ")");
                 }
+                // what can't follow, though his order takes a next one
+                foreach (var (what, order, facts) in AnyKind)
+                {
+                    bool busy = MayFollowBusy.Contains(what);
+                    List<AgentChannel.AgentOrder> given = Given(out List<string> lines, Then(Goto("lord_girion"), order));
+                    string line = RefusedLine(lines);
+                    _check(given.Count == 1 && given[0].Do == "goto" && (busy ? (string)given[0].Then?["do"] == Verb(order) && line == null : given[0].Then == null && line != null && line.Contains(Verb(order))),
+                           "lieutenant.refused-next: a ride, and next " + what + ": " + (busy ? "it goes with his order" : "refused while the clock still stands, and he rides with nothing after it") + " (" + Shown(given) + "; " + string.Join(" / ", lines) + ")");
+                    given = Given(out lines, Then(Gift("lord_girion", "lord_beorn", 700), order));
+                    _check(given.Count == 1 && (string)given[0].Then?["do"] == Verb(order) && RefusedLine(lines) == null, "lieutenant.refused-next: a gift, and next " + what + ": it goes with the gift (" + Shown(given) + "; " + string.Join(" / ", lines) + ")");
+                }
+                foreach (string first in new[] { Goto("lord_girion"), Gift("lord_girion", "lord_beorn", 700) })
+                {
+                    List<AgentChannel.AgentOrder> given = Given(out List<string> lines, Then(first, After(Unknown)));
+                    _check(given.Count == 1 && given[0].Then == null && RefusedLine(lines)?.Contains("no_such_order") == true, "lieutenant.refused-next: " + Verb(first) + ", next an order nobody knows and a ride after that: refused at once with what follows it (" + Shown(given) + "; " + string.Join(" / ", lines) + ")");
+                }
+                Keeps("rest_a_while");
+                List<AgentChannel.AgentOrder> own = Given(out List<string> said, Then(Goto("lord_girion"), "{\"do\": \"rest_a_while\", \"at\": \"castle_far\"}"));
+                _check(own.Count == 1 && (string)own[0].Then?["do"] == "rest_a_while" && RefusedLine(said) == null, "lieutenant.refused-next: an order it keeps can come next (" + Shown(own) + "; " + string.Join(" / ", said) + ")");
+                own = new List<AgentChannel.AgentOrder>();
+                Lieutenant.GivenForTest = own.Add;
+                try
+                {
+                    int n = Say("Do that.");
+                    NewLines("lieutenant");
+                    Answer(n, Gives(Then(Goto("lord_girion"), "{\"do\": \"look_about\", \"at\": \"castle_far\"}")) + ", \"tools\": [" + Tool("look_about", false) + "]");
+                    said = NewLines("lieutenant");
+                    Clock();
+                }
+                finally { Lieutenant.GivenForTest = null; }
+                Heard();
+                _check(own.Count == 1 && (string)own[0].Then?["do"] == "look_about" && RefusedLine(said) == null, "lieutenant.refused-next: so can one the same answer brings along (" + Shown(own) + "; " + string.Join(" / ", said) + ")");
                 Counts("new numbers for a lord who holds no such order, and next a ride: both are refused", 2, new[] { After("{\"lord\": \"lord_girion\", \"do\": \"adjust\", \"odds\": 2}") }, "adjust", "goto");
                 Counts("my own gold to a lord nobody knows, and next a ride: both are refused", 2, new[] { After(Gift("ruler", "lord_nobody", 1000)) }, "lord_nobody", "goto");
             }
@@ -412,7 +518,7 @@ namespace SmokeTest
             private void ToldOnce()
             {
                 int n = Say("Do that.");
-                Answer(n, Gives(Then(Gift("lord_girion", "lord_beorn", 1000), Unknown), Gift("lord_beorn", "lord_girion", 200)));
+                Answer(n, Gives(Then(Gift("lord_girion", "lord_beorn", 1000), Nobodys), Gift("lord_beorn", "lord_girion", 200)));
                 var early = new List<string>();
                 if (Letter() is JObject at0) early.Add(Seen(at0));
                 for (int i = 0; i < 20 && Lieutenant.WaitingOrders > 1; i++) { Background.DrainToMain(1); if (Letter() is JObject l) early.Add(Seen(l)); }
@@ -450,9 +556,9 @@ namespace SmokeTest
                 }
                 foreach (var (what, realm, order, times) in new[]
                 {
-                    ("a gift, and next an order nobody knows", "player_k", Then(Gift("lord_girion", "lord_beorn", 1000), Unknown), 1),
-                    ("cohesion, and next an order nobody knows", "player_k", Then(Boost("lord_girion"), Unknown), 1),
-                    ("two gifts, and next an order nobody knows", "player_k", Then(Gift("lord_girion", "lord_beorn", 1000), Then(Gift("lord_girion", "lord_beorn", 500), Unknown)), 1),
+                    ("a gift, and next one to a lord nobody knows", "player_k", Then(Gift("lord_girion", "lord_beorn", 1000), Nobodys), 1),
+                    ("cohesion, and next a gift to a lord nobody knows", "player_k", Then(Boost("lord_girion"), Nobodys), 1),
+                    ("two gifts, and next one to a lord nobody knows", "player_k", Then(Gift("lord_girion", "lord_beorn", 1000), Then(Gift("lord_girion", "lord_beorn", 500), Nobodys)), 1),
                     ("one freed, which takes no next order", "player_k", After("{\"lord\": \"lord_girion\", \"do\": \"free\"}"), 1),
                     ("another realm's gift, and next an order nobody knows", "mordor", Then(Gift("lord_gothmog", "lord_shagrat", 1000), Unknown), 1),
                     ("another realm's gift, and next a template for my garrisons", "mordor", Then(Gift("lord_gothmog", "lord_shagrat", 1000), "{\"do\": \"garrison_template\", \"name\": \"front\", \"set\": {\"max_size\": 300}}"), 1),
@@ -465,27 +571,37 @@ namespace SmokeTest
                     _check(status == "applied" && next.Count == times, "contract: " + what + ": the order is carried out, and " + times + " refused next order is called out in the same call (" + status + "; " + (next.Count > 0 ? string.Join(" / ", next) : "none") + ")");
                 }
                 Fresh();
-                (string own, List<string> after) = Give("player_k", Then(Gift("lord_girion", "lord_nobody", 1000), Unknown));
+                (string own, List<string> after) = Give("player_k", Then(Gift("lord_girion", "lord_nobody", 1000), Gift("lord_girion", "lord_noone", 500)));
                 _check(own == "refused" && after.Count == 0, "contract: an order that is refused itself: that is said, and nothing of what was to come next (" + own + "; " + string.Join(" / ", after) + ")");
                 Fresh();
                 int had = Of("lord_beorn").Gold;
-                By("player_k", Then(Gift("lord_girion", "lord_beorn", 1000), Unknown));
+                By("player_k", Then(Gift("lord_girion", "lord_beorn", 1000), Nobodys));
                 _check(Of("lord_beorn").Gold == had + 1000, "contract: nobody has to listen for it (" + (Of("lord_beorn").Gold - had) + " given)");
             }
 
-            /// <summary>One refused when the lord's order is over: nobody is woken for it.</summary>
+            /// <summary>One refused when the lord's order is over: nobody is woken for it, and the next message has it.</summary>
             private void RefusedLater()
             {
                 Action<ToolOrder, JObject> kept = Runner.NextSink;
                 Runner.NextSink = (o, next) => { };
+                void Hour(double at) { Background.Ask(() => { Brain.OnHour(Picture("player_k", "lord_girion", "castle_mine", at)); return true; }, 20000, out bool _); Quiet(); }
                 try
                 {
-                    int n = Say("How do we stand?");
-                    Answer(n);
-                    Orders.MoveThen("lord_girion", "player_k", "agent", 7, JObject.Parse(Unknown));
+                    Hour(112000);
+                    Answer(Say("How do we stand?"));
+                    NewLines("lieutenant");
+                    Orders.MoveThen("lord_girion", "player_k", "agent", 7, JObject.Parse("{\"do\": \"goto\", \"at\": \"castle_nowhere\"}"));
                     Clock();
+                    List<string> lines = NewLines("lieutenant");
+                    Hour(112001);
                     JObject woken = Letter();
                     _check(woken == null, "lieutenant.refused-next: a next order refused later, when the lord's order is over, wakes nobody (" + Seen(woken) + ")");
+                    string line = RefusedLine(lines);
+                    _check(line != null && line.Contains("lord_girion") && line.Contains("goto"), "contract: receipts.log says that it was refused (" + (lines.Count > 0 ? string.Join(" / ", lines) : "no line") + ")");
+                    Lieutenant.OnPlayerSays("And now?");
+                    JObject next = Letter();
+                    List<string> history = (next?["history"] as JArray ?? new JArray()).Select(x => (string)x).Where(x => x.Contains("(what became of an order: ")).ToList();
+                    _check(history.Count == 1 && history[0].Contains("Girion") && history[0].Contains("refused"), "lieutenant.refused-next: my next words bring it, once, as what became of an order (" + (history.Count > 0 ? string.Join(" / ", history) : "nothing of it") + ")");
                 }
                 finally { Runner.NextSink = kept; }
             }

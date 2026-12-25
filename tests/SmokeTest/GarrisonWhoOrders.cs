@@ -365,10 +365,13 @@ namespace SmokeTest
                 given = Given(out lines, Then(Goto("lord_girion"), Goto("lord_girion")), Then(Goto("lord_beorn"), Queue));
                 _check(given.Count == 2 && given[0].Then != null && given[1].Then == null && NextRefused(lines, Queue, 2) is string line && line.Contains("lord_beorn"),
                        "plans.orders-alone: of two orders in the answer only the one it was written in loses its next order, and the line names it (" + Shown(given) + "; " + string.Join(" / ", lines) + ")");
-                // further down the line
-                given = Given(out lines, Then(Goto("lord_girion"), Then(Gift("lord_girion", "lord_beorn", 500), Then(Template("front", 300), Goto("lord_girion")))));
-                _check(given.Count == 1 && (string)given[0].Then?["do"] == "gift" && !(given[0].Then["then"] is JObject) && NextRefused(lines, Template("front", 300)) != null,
-                       "plans.orders-alone: as the next order but one it is refused at once too: what comes before it stays, and what was to follow it is left out (" + Shown(given) + "; " + string.Join(" / ", lines) + ")");
+                // further down the line: a ride and a guard, or two gifts, and only then the template
+                foreach (var (first, second) in new[] { (Goto("lord_girion"), "{\"do\": \"defend\", \"at\": \"castle_mine\"}"), (Gift("lord_girion", "lord_beorn", 500), Gift("lord_girion", "lord_beorn", 300)) })
+                {
+                    given = Given(out lines, Then(first, Then(second, Then(Template("front", 300), Goto("lord_girion")))));
+                    _check(given.Count == 1 && (string)given[0].Then?["do"] == Verb(second) && !(given[0].Then["then"] is JObject) && NextRefused(lines, Template("front", 300)) != null,
+                           "plans.orders-alone: as the next order but one, after " + Verb(first) + " and " + Verb(second) + ", it is refused at once too: what comes before it stays, and what was to follow it is left out (" + Shown(given) + "; " + string.Join(" / ", lines) + ")");
+                }
             }
 
             /// <summary>My lieutenant is told once, after all orders of the answer have had their turn.</summary>
@@ -452,20 +455,6 @@ namespace SmokeTest
                 JObject told = Heard();
                 _check(Stands == before && Of("lord_beorn").Gold == had + 1000 && SpeaksOf(Words(told), Template("front", 300)), "plans.orders-alone: the gift is made, the template isn't, and my lieutenant is told (" + Stands + "; "
                        + (Of("lord_beorn").Gold - had) + " given; " + Seen(told) + ")");
-            }
-
-            /// <summary>The realm as its agent sees it: the lord's party, close to a castle of his realm's that nobody threatens.</summary>
-            private static Snapshot Picture(string realm, string lord, string castle)
-            {
-                var s = new Snapshot { Campaign = "garrisons", Hours = 112000, Date = "Summer 9, 1085", PlayerFaction = "player_k", PlayerParty = "main_party", Watched = realm, WatchedSees = new Dictionary<string, Sighting>(), InspectedByWatched = new HashSet<string> { castle } };
-                foreach (string f in new[] { "player_k", "mordor" }) { s.Factions[f] = new FactionRow { Id = f, Name = f }; s.FactionNames[f] = f; }
-                var home = new SettlementRow { Id = castle, Name = castle, Kind = "castle", Faction = realm, X = 100, Y = 100, Garrison = 450, GarrisonStrength = 600, Militia = 120, WallLevel = 1 };
-                s.Settlements.Add(home);
-                s.SettlementById[home.Id] = home;
-                var he = new PartyRow { Id = lord.Replace("lord_", "p_"), Leader = lord, Name = lord, Faction = realm, Kind = "lord", Men = 200, SizeLimit = 200, Strength = 200, Speed = 4, FoodDays = 30, Gold = 5000, X = 104, Y = 100, Doing = "Hold", Spottable = true };
-                s.Parties.Add(he);
-                s.PartyById[he.Id] = he;
-                return s;
             }
 
             /// <summary>One that already waits in a save, from before this rule: the lord's order is over, and it comes next for him.</summary>

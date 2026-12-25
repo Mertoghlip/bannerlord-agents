@@ -394,5 +394,19 @@ namespace SmokeTest
 
         protected static string Shown(List<AgentChannel.AgentOrder> given)
             => given.Count == 0 ? "nothing given" : string.Join("; ", given.Select(o => o.Do + ", next " + (o.Then == null ? "none" : o.Then.ToString(Newtonsoft.Json.Formatting.None))));
+
+        /// <summary>The realm as its agent sees it: the lord's party, close to a castle of his realm's that nobody threatens.</summary>
+        protected static Snapshot Picture(string realm, string lord, string castle, double hours = 112000)
+        {
+            var s = new Snapshot { Campaign = "garrisons", Hours = hours, Date = "Summer 9, 1085", PlayerFaction = "player_k", PlayerParty = "main_party", Watched = realm, WatchedSees = new Dictionary<string, Sighting>(), InspectedByWatched = new HashSet<string> { castle } };
+            foreach (string f in new[] { "player_k", "mordor" }) { s.Factions[f] = new FactionRow { Id = f, Name = f }; s.FactionNames[f] = f; }
+            var home = new SettlementRow { Id = castle, Name = castle, Kind = "castle", Faction = realm, X = 100, Y = 100, Garrison = 450, GarrisonStrength = 600, Militia = 120, WallLevel = 1 };
+            s.Settlements.Add(home);
+            s.SettlementById[home.Id] = home;
+            var he = new PartyRow { Id = lord.Replace("lord_", "p_"), Leader = lord, Name = lord, Faction = realm, Kind = "lord", Men = 200, SizeLimit = 200, Strength = 200, Speed = 4, FoodDays = 30, Gold = 5000, X = 104, Y = 100, Doing = "Hold", Spottable = true };
+            s.Parties.Add(he);
+            s.PartyById[he.Id] = he;
+            return s;
+        }
     }
 }
