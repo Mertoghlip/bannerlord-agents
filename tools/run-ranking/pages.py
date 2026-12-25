@@ -13,7 +13,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CROP = {'x0': 520, 'x1': 1200, 'y0': 730, 'y1': 1310}   # every place the kingdom and its two neighbours held in the first 16 runs, with room around
 BATTLE = 3000                                           # a battle is told from this many men on, both sides together
 NAMES = {'khuzait': 'Rhun', 'empire': 'Dunland', 'empire_s': 'Mordor', 'bluecraig': 'the Goblins of Blue Craig', 'aserai': 'Harad', 'isengard': 'Isengard',
-         'empire_w': 'Gondor', 'vlandia': 'Rohan', 'lindon': 'Lindon', 'battania': 'Khand', 'abanissa': 'Âbanissa', **R.THREE}
+         'empire_w': 'Gondor', 'vlandia': 'Rohan', 'lindon': 'Lindon', 'battania': 'Khand', 'abanissa': 'Âbanissa', 'shaghana': 'Shaghâna', **R.THREE}
 COLOURS = {'kingdom': ('#2b7bff', 'the kingdom'), 'guldur': ('#c2185b', 'Dol Guldur'), 'orcs': ('#ff8f00', 'the Orcs'),
            'far': ('#7a4b2a', 'other enemies, as on the first day'), 'other': ('#f2f2f2', 'allies and others, as on the first day')}
 # what would tell the reader more than the war itself
@@ -104,7 +104,9 @@ def battles(rec):
         if e['w'] != 'battle': continue
         a, d = e['attacker'], e['defender']
         if R.KINGDOM not in (a['realm'], d['realm']) or a['men'] + d['men'] < BATTLE: continue
-        us, foe = (a, d) if a['realm'] == R.KINGDOM else (d, a); won = (e['winner'] == 'attacker') == (us is a)
+        us, foe = (a, d) if a['realm'] == R.KINGDOM else (d, a)
+        if not foe.get('lords') and foe['realm'] not in NAMES: continue   # looters and other bands are no part of the war
+        won = (e['winner'] == 'attacker') == (us is a)
         kind = {'field': 'in the field', 'siege outside': 'before besieged walls', 'sally': 'a sally from besieged walls', 'storm': 'a storm on walls', 'raid': 'at a village'}.get(e['kind'], e['kind'])
         out.append(f'- Day {e["day"]}, {kind}: the kingdom {"attacks" if us is a else "is attacked"} and {"wins" if won else "loses"}. {big(us["men"])} men against {big(foe["men"])} of {name(foe["realm"])}; {big(us["lost"])} and {big(foe["lost"])} fall.')
     return '\n'.join(out) or '- none'

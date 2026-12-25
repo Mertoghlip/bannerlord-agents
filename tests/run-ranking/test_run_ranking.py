@@ -35,6 +35,7 @@ def war(root, strength=lambda day: 1000):
         h.write(ev('holding', 1430, '01:10:00', place='Cedar', id='c', kind='castle', **{'from': G, 'to': K, 'how': 'BySiege'}))
         h.write(ev('battle', 1440, '01:20:00', kind='field', winner='defender', attacker=side(G, 2500, 2500), defender=side(K, 1500, 300)))
         h.write(ev('battle', 1441, '01:20:01', kind='field', winner='defender', attacker=side(G, 100, 100), defender=side(K, 1500, 3)))
+        h.write(ev('battle', 1442, '01:20:02', kind='field', winner='attacker', attacker=side(K, 3500, 1), defender=side('looters', 200, 200, 0)))
         h.write(ev('village looted', 2450, '02:00:00', place='Alder Ford', of=K, by=G))    # these hours are lost ...
         h.write(ev('village looted', 2460, '03:00:00', place='Alder Ford', of=K, by=G))    # ... and played again
         h.write(ev('clan moved', 2860, '03:30:00', clan='Y', **{'from': K, 'to': G}))
@@ -79,7 +80,7 @@ class Pages(Case):
         t = self.text()
         for want in ('Day 51: the kingdom besieges Cedar (castle of Dol Guldur); taken on day 60.', 'a clan leaves the kingdom for Dol Guldur and takes 1 castle or town along.', 'Dol Guldur besieges Birch (castle of the kingdom); ended on day 171 without success.',
                      'the kingdom is attacked and wins. 1,500 men against 2,500 of Dol Guldur; 300 and 2,500 fall.', '- Facing Dol Guldur: Birch.', '- Safe: Alder.', '| 101 to 150 | 1 | 0 |'): self.assertIn(want, t)
-        self.assertNotIn('against 100 of', t); self.assertNotIn('Misty Mountain', t)
+        self.assertNotIn('against 100 of', t); self.assertNotIn('against 200 of', t); self.assertNotIn('Misty Mountain', t)
     def test_nothing_of_the_run_on_it(self):
         t = self.text(); self.assertEqual(pages.leaks(t), [])
         for bad in (RUN, 'agent', 'by the agent', 'doctrine', 'facts-only', 'the plan', 'an order', 'poke', '2026', 'Claude'): self.assertTrue(pages.leaks(t + bad + '\n'), bad)

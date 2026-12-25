@@ -19,6 +19,7 @@ A run has no single score. These stand side by side and are never added up (`mea
 - The record's day lines hold the kingdom, Dol Guldur and the Orcs. The other enemies' true strength stands in the reports the bridge wrote for the agent, and only reports from inside the run are taken.
 - The far realms also fight Gondor and Rohan. Their strength says how the world around the kingdom looks, not what the agent achieved.
 - Hours played again after a restart count once.
+- The record has no line for the places a clan takes along when it changes sides. The kingdom's own list in the reports shows them for the kingdom. Between other realms such a place can't be told, and the map may show it with the wrong owner: in the first 16 runs that happened to one place in each of two runs (Dec 18, 1:41 and Dec 23, 6:06). `pages.py` says so when it makes the page; the numbers are right either way.
 - Two runs lack one day's line, lost when the game restarted at midnight: facts-only run 1 (day 153) and run 5 (day 43). Both days were played.
 
 ## The reader

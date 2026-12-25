@@ -7,7 +7,7 @@ You read the record of one war from a strategy game and judge where one side, th
 **The page**
 - Strength in the field counts the lords' troops, by number and quality. Men in garrisons aren't in it.
 - A castle or town faces an enemy if one of that enemy's castles or towns lies within two days' march of it. It is safe if none does.
-- The maps show who holds each castle and town on days 0, 50, 100, 150 and 200. For the kingdom, Dol Guldur and the Orcs they are exact. All other places are drawn as on the first day unless one of these three took or lost them, because the record doesn't follow what the far realms take from one another.
+- The maps show who holds each castle and town on days 0, 50, 100, 150 and 200. For the kingdom they are exact. A place of Dol Guldur or the Orcs may be drawn wrong now and then, where a clan changed sides and took it along; their numbers in the table are exact. All other places are drawn as on the first day unless the kingdom, Dol Guldur or the Orcs took or lost them, because the record doesn't follow what the far realms take from one another.
 - Sieges, larger battles and looted villages are told only where the kingdom took part. The record doesn't say where a battle in the field was fought.
 
 **Your task**
