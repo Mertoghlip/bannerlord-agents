@@ -406,7 +406,7 @@ namespace BannerlordAgents.WarRoom
             {
                 try
                 {
-                    if (JsonNode.Parse(candidate) is JsonObject o && o["say"] != null) { answer = o; break; }
+                    if (JsonNode.Parse(candidate) is JsonObject o && o["say"] != null) { answer = o; YesOrNo(o, "carry_out", "drop"); break; }
                 }
                 catch (JsonException e) { lastError = "it is not valid JSON (" + e.Message + ")"; }
             }
@@ -430,6 +430,18 @@ namespace BannerlordAgents.WarRoom
                 }
             }
             return null;
+        }
+
+        /// <summary>A yes written as a word or a number made plain true, as the game reads it (Lieutenant.YesOrNo); anything else that is neither true nor false is left out, which means no.</summary>
+        private static void YesOrNo(JsonObject o, params string[] keys)
+        {
+            foreach (string k in keys)
+            {
+                if (o[k] == null || o[k] is JsonValue b && b.TryGetValue(out bool _)) continue;
+                string w = o[k] is JsonValue v ? v.ToString().Trim().ToLowerInvariant() : "";
+                if (w is "true" or "yes" or "1") o[k] = true;
+                else o.Remove(k);
+            }
         }
 
         /// <summary>How the words begin that stand in for an answer when the call failed.</summary>

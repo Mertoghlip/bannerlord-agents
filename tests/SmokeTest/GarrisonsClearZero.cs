@@ -140,14 +140,20 @@ namespace SmokeTest
             GarrisonPlan spoken = GarrisonBook.FromJson(JObject.Parse(loaded.ToJson().ToString())).Effective("castle_won", true, out _);
             Check(sized.Number("max_size") == 300 && sized.Rule("dismiss") == null && sized.Holdings("send_to").Count == 0 && stillHeld == held && spoken.Rule("dismiss") == "tier < 2" && spoken.Holdings("send_to").Count == 0 && spoken.Switch("list_only") == false,
                   "new holding: \"keep 300 men there\" dismisses nobody; an order that speaks of dismissing ends that alone, over a save too (" + stillHeld + " | " + loaded.HeldBack("castle_won", true, Id) + ")");
+            // "no, forget that again": the default is not let loose by it
+            GarrisonBook forgotten = GarrisonBook.FromJson(JObject.Parse(book.ToJson().ToString()));
+            forgotten.PutPlan("castle_won", true, new HoldingPlan { Own = Plan("{\"max_size\": 300}") }, new string[0], Id, new[] { "max_size" });
+            forgotten.DropPlan("castle_won", true, Id);
+            Check(forgotten.IsNew("castle_won") && forgotten.Effective("castle_won", true, out _).Rule("dismiss") == null && forgotten.HeldBack("castle_won", true, Id) == held, "new holding: an order that drops its own plan again dismisses nobody either");
+            bool Whole(string json, bool wasOff = false) => GarrisonOrders.OfTheWhole(JObject.Parse(json), wasOff);
+            Check(Whole("{\"use\": \"default\"}") && Whole("{\"use\": \"none\"}") && Whole("{\"off\": true}") && Whole("{\"off\": false}", true) && !Whole("{\"off\": false, \"max_size\": 300}") && !Whole("{\"use\": null, \"max_size\": 300}") && !Whole("{\"max_size\": 300}"),
+                  "new holding: only a template named, or a plan really switched off or on, speaks of the plan as a whole");
             var none = new GarrisonBook();
             none.Look(new[] { At("castle_a", "mine") });
             none.Look(new[] { At("castle_a", "mine"), At("castle_b", "mine") });
             Check(!none.Empty && GarrisonBook.FromJson(JObject.Parse(none.ToJson().ToString())).IsNew("castle_b"), "new holding: it is written down at a save even before there is any plan");
             loaded.PutPlan("castle_won", true, new HoldingPlan(), new string[0], Id);
             Check(kept && !loaded.IsNew("castle_won") && loaded.Effective("castle_won", true, out _).Rule("dismiss") == "misfit" && loaded.HeldBack("castle_won", true, Id) == null, "new holding: a day, a save and a load leave it so; an order for its plan ends it");
-            book.DropPlan("castle_won", true, Id);
-            Check(!book.IsNew("castle_won"), "new holding: so does an order that drops its own plan");
             // given to another clan of the realm; lost and won back; a clan that joins with its castle
             book = Book();
             book.Look(new[] { At("castle_a", "vassal_1"), At("castle_b", "vassal_1") });

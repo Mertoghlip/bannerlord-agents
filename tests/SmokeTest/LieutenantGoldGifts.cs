@@ -823,9 +823,14 @@ namespace SmokeTest
             int setEarly = serving.Watches.Count;
             // a save made before that hour writes down what is held and what waits from the save before
             JArray written = null;
-            Background.Ask(() => { Watches.SetPending(new Dictionary<string, JArray> { ["player_k"] = JArray.Parse("[{\"name\": \"old\", \"check_every\": 5}, {\"name\": \"bree\", \"check_every\": 7}]") }); written = Watches.ExportAll()["player_k"] as JArray; return true; }, 20000, out _);
-            check(written != null && written.Count == 3 && written.Any(w => (string)w["name"] == "old") && written.Any(w => (string)w["name"] == "bree" && (int)w["check_every"] == 12 && (double)w["until"] > (double)w["since"] + 71),
+            Background.Ask(() => { Watches.SetPending(new Dictionary<string, JArray> { ["player_k"] = JArray.Parse("[{\"name\": \"old\", \"check_every\": 5}, {\"name\": \"bree\", \"check_every\": 7}]") }); written = Watches.ExportAll(112000)["player_k"] as JArray; return true; }, 20000, out _);
+            check(written != null && written.Count == 3 && written.Any(w => (string)w["name"] == "old") && written.Any(w => (string)w["name"] == "bree" && (int)w["check_every"] == 12 && (double)w["until"] == 112072),
                   "watches: a save made before the first hour keeps those of the save before and those given meanwhile (" + written?.ToString(Newtonsoft.Json.Formatting.None) + ")");
+            // read back at the load: conditions written as plain words, as an answer may have them, don't cost the watches behind them
+            var back = new List<Watch>();
+            List<string> notBack = null;
+            Background.Ask(() => { notBack = Watches.Import(back, JArray.Parse("[{\"name\": \"plain\", \"wake_if\": [\"1 == 2\"], \"until\": 112072}, {\"name\": \"behind\", \"check_every\": 5, \"until\": 112072}]"), new Snapshot { Hours = 112001, Watched = "player_k" }, null, "player_k"); return true; }, 20000, out _);
+            check(back.Select(w => w.Name).SequenceEqual(new[] { "plain", "behind" }) && back.All(w => w.Until == 112072) && notBack.Count == 0, "watches: a save's are read back whole, those with conditions in plain words too, each to its own end (" + string.Join(", ", back.Select(w => w.Name + " " + w.Until)) + ")");
             // the hour has run, but the save's watches are not taken up yet: one given now must not be wiped by them
             serving.Latest = new Snapshot { Hours = 112000, Watched = "player_k" };
             Lieutenant.Sent(551);
