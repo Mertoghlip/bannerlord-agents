@@ -139,9 +139,12 @@ namespace BannerlordAgents.WarRoom
                     if (newest > _lastAnswered && text != null && WaitsForMemory(stop)) continue;
                     if (newest > _lastAnswered && text != null && MayAsk())
                     {
-                        if (!WakeStands("Poke #" + newest, newest)) continue;
-                        if (!MemoryUp("Poke #" + newest, () => EnsureMemory(ReadMeta(newest)))) continue;
-                        try { Answer(newest, when, text); }
+                        if (!WakeStands("Poke #" + newest, newest, out PokeMeta meta)) continue;
+                        try
+                        {
+                            if (!MemoryUp("Poke #" + newest, () => EnsureMemory(meta))) continue;
+                            Answer(newest, when, text, details: meta);
+                        }
                         catch (Exception e) when (Disk.Refused(e) || e is InvalidOperationException || e is JsonException) { SayFailed("Poke #" + newest, newest, e); }
                         _lastAnswered = newest;
                         // a council due sits now, beside the next answers: a realm whose pokes never stop never has a quiet moment
@@ -317,11 +320,11 @@ namespace BannerlordAgents.WarRoom
             if (_mem?.Unsaved != true && _talk?.Unsaved != true && _notWritten.Count == 0) Say("What could not be written before is written now.");
         }
 
-        /// <summary>Answers one poke now (the loop, "once" and the replays). write: the orders and the memory are kept.</summary>
-        public CallResult Answer(int number, string when, string pokeText, bool write = true, string effort = null, string tag = null, int? thinkingCap = null)
+        /// <summary>Answers one poke now (the loop, "once" and the replays). write: the orders and the memory are kept; details: poke.json's, when they were read already.</summary>
+        public CallResult Answer(int number, string when, string pokeText, bool write = true, string effort = null, string tag = null, int? thinkingCap = null, PokeMeta details = null)
         {
             DateTime noticed = DateTime.Now;
-            PokeMeta meta = ReadMeta(number);
+            PokeMeta meta = details ?? ReadMeta(number);
             if (meta != null && !double.IsNaN(meta.Hours)) _pokeHours = meta.Hours;
             EnsureMemory(meta);
             if (meta != null) { _mem.Run = meta.Run; _mem.Arm = meta.Arm; }

@@ -33,7 +33,7 @@ namespace BannerlordAgents.WarRoom
             Room.ReadAgainMs = 300;
             try
             {
-                foreach (Action<string> t in new Action<string>[] { RefusedWriteTests, RefusedLieutenantAnswers, RefusedLieutenantMemory, RefusedLieutenantHandover, RefusedWakes, RefusedReviews, RefusedOpenings, RefusedConversation, RefusedHandover, RefusedPaying, RefusedMarks, RefusedOlderRoom, UnreadFiles, UnreadMemory, OtherCampaignTests, HeldCheckpoints, HeldMemory, HeldThroughRestart, HeldPause, HeldHandoverList })
+                foreach (Action<string> t in new Action<string>[] { RefusedWriteTests, RefusedLieutenantAnswers, RefusedLieutenantMemory, RefusedLieutenantHandover, RefusedWakes, RefusedReviews, RefusedOpenings, RefusedConversation, RefusedHandover, RefusedPaying, RefusedMarks, RefusedOlderRoom, UnreadFiles, UnreadMemory, UnreadBlank, OtherCampaignTests, WakeWithoutDetails, ChroniclerCutBack, HeldCheckpoints, HeldMemory, HeldThroughRestart, HeldNewsOnce, HeldRepeatedCall, HeldPause, HeldHandoverList })
                 {
                     if (only.Length > 0 && !only.Any(o => t.Method.Name.Contains(o, StringComparison.OrdinalIgnoreCase))) continue;
                     try { t(root); }

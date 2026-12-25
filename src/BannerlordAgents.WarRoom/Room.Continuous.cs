@@ -377,14 +377,14 @@ namespace BannerlordAgents.WarRoom
                     if (newest > _lastAnswered && text != null && WaitsForMemory(stop)) continue;
                     if (newest > _lastAnswered && text != null && MayAsk())
                     {
-                        if (!WakeStands("Wake #" + newest, newest)) continue;
+                        if (!WakeStands("Wake #" + newest, newest, out PokeMeta meta)) continue;
                         // war room 0.22.5: the busy mark from taking the wake up to its answer written (the game keeps the steady pace while it is there)
                         BusyEnter("wake");
                         try
                         {
-                            if (!MemoryUp("Wake #" + newest, () => _carried = Join(_carried, EnsureContinuous(ReadMeta(newest))))) continue;
+                            if (!MemoryUp("Wake #" + newest, () => _carried = Join(_carried, EnsureContinuous(meta)))) continue;
                             // war room 0.22.0 (item 22): a strategy review more than 12 in-game hours overdue sits before a routine wake (one that is no siege, battle or capture)
-                            double wakeHours = ReadMeta(newest)?.Hours ?? double.NaN;
+                            double wakeHours = meta?.Hours ?? double.NaN;
                             // (Dec 25: in the wake's own campaign, taken up just above; and never before a load's first wake, which tells the conversation of the load)
                             if (_mem != null && _talk != null && _talk.Started && _carried == null && ReviewBeforeWake(text, wakeHours) && Fresh(out _))
                             {
@@ -393,7 +393,7 @@ namespace BannerlordAgents.WarRoom
                                 catch (Exception e) when (Disk.Refused(e) || e is InvalidOperationException || e is JsonException) { _reviewFailedAt = DateTime.Now; Say("Strategy review: " + e.Message + "; tried again in five minutes."); }
                                 continue;   // the wake is answered next
                             }
-                            Wake(newest, when, text);
+                            Wake(newest, when, text, meta);
                         }
                         catch (Exception e) when (e is IOException || e is InvalidOperationException || e is JsonException || e is UnauthorizedAccessException)
                         {
@@ -438,12 +438,12 @@ namespace BannerlordAgents.WarRoom
 
         // ---------- a wake ----------
 
-        /// <summary>One wake answered in the conversation: begun with the opening when there is none yet (or it was handed over).</summary>
-        internal CallResult Wake(int number, string when, string pokeText)
+        /// <summary>One wake answered in the conversation: begun with the opening when there is none yet (or it was handed over). details: poke.json's, when they were read already.</summary>
+        internal CallResult Wake(int number, string when, string pokeText, PokeMeta details = null)
         {
             DateTime noticed = DateTime.Now;
             _lastUuid = null;
-            PokeMeta meta = ReadMeta(number);
+            PokeMeta meta = details ?? ReadMeta(number);
             if (meta != null && !double.IsNaN(meta.Hours)) _pokeHours = meta.Hours;
             string carried = Join(_carried, EnsureContinuous(meta));
             _carried = null;
@@ -1326,7 +1326,10 @@ namespace BannerlordAgents.WarRoom
             if (_mem == null || _mem.Campaign != campaign)
             {
                 TakeUp(campaign, meta?.Hours ?? double.NaN);
-                if (_talk.SessionId != null && _talk.SessionId != _mem.SessionId) _talk.Reset("your memory was found without the conversation it belonged to");
+                // ended during a repeated call (Dec 25): state.json still names the conversation that call was forked from (RetryFrom), which is whole. The next call forks it again, under
+                // another new id, since Claude Code may have begun the last one
+                if (_talk.ForkFrom != null && _talk.ForkAt != null && _talk.ForkFrom == _mem.SessionId) _talk.SessionId = _mem.SessionId = Guid.NewGuid().ToString();
+                else if (_talk.SessionId != null && _talk.SessionId != _mem.SessionId) _talk.Reset("your memory was found without the conversation it belonged to");
                 Say("Memory of campaign " + campaign + ": " + _mem.Dir + (_talk.Started ? "; its conversation holds " + _talk.Tokens.ToString("N0", CultureInfo.InvariantCulture) + " tokens" : "; no conversation yet") + ".");
             }
             if (meta == null || string.IsNullOrEmpty(meta.LoadId) || meta.LoadId == _mem.LoadId) return null;

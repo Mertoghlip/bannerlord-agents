@@ -86,6 +86,59 @@ namespace BannerlordAgents.WarRoom
             finally { Room.ReadAgainMs = again; }
         }
 
+        /// <summary>
+        /// Files a power cut left blank or full of zeros (Dec 25): they read without an error, so they counted as what the memory held. They are set aside, and what the last copy of the
+        /// memory's own days holds is taken. An empty story that never was one stays what it is.
+        /// </summary>
+        private static void UnreadBlank(string root)
+        {
+            RefusedRealm b = WithAPast(root, "unread-blank");
+            var said = new List<string>();
+            Memory m = Memory.Open(b.C, "cr", said.Add);
+            m.LoadId = "L1";
+            m.LastHours = 1010;
+            m.Pages["plan/front-south"] = new PageRec { Text = "Hold Dale.", By = "you" };
+            m.SetStory("The war so far.", 1005, "Summer 1", m.Generation);
+            m.Save();
+            m.Snapshot(1010, "Summer 1", 3, "answer");
+            // a later copy, of days another load of the game lived through
+            File.AppendAllText(b.MemoryFile("snapshots.jsonl"), new JsonObject { ["hours"] = 1050, ["date"] = "Summer 3", ["load"] = "L7", ["notes"] = "# Undone.", ["story"] = "Undone.", ["story_hours"] = 1050 }.ToJsonString() + "\n");
+            var files = new[] { "notes.md", "story.md", "pages.json", "state.json" }.ToDictionary(f => f, f => File.ReadAllText(b.MemoryFile(f)));
+            Action<string> say = Disk.Say;
+            var log = new List<string>();
+            Disk.Say = log.Add;
+            try
+            {
+                foreach (string held in new[] { "", "\0" })
+                    foreach (string file in new[] { "notes.md", "story.md", "pages.json", "all" })
+                    {
+                        foreach (KeyValuePair<string, string> f in files) File.WriteAllText(b.MemoryFile(f.Key), file == "all" || file == f.Key ? string.Concat(Enumerable.Repeat(held, f.Value.Length)) : f.Value);
+                        foreach (string f in Directory.GetFiles(m.Dir, "*.unreadable-*")) File.Delete(f);
+                        log.Clear();
+                        Memory r = Memory.Open(b.C, "cr", said.Add);
+                        int aside = Directory.GetFiles(r.Dir, "*.unreadable-*").Length;
+                        bool written = File.ReadAllText(b.MemoryFile("notes.md")).Contains(UnreadLesson) && File.ReadAllText(b.MemoryFile("story.md")).Length > 0 && File.ReadAllText(b.MemoryFile("pages.json")).Contains("Hold Dale.");
+                        // with state.json gone too nothing says which load's days it holds, so the last copy of all is taken; the load that follows a power cut then takes the right one
+                        bool right = file != "all" ? r.Notes.Contains(UnreadLesson) && r.Story == "The war so far." && r.StoryHours == 1005 && r.Pages.ContainsKey("plan/front-south") && r.LoadId == "L1" && written
+                                                   : r.Story == "Undone." && r.LoadId == "";
+                        Check(right && aside == (file == "all" ? 4 : 1) && log.Count(l => l.Contains("its last copy")) == (file == "all" ? 2 : 1),
+                              "unread memory: " + (file == "all" ? "every file" : file) + " " + (held == "" ? "blank" : "full of zeros") + " is set aside and taken from the last copy (" + aside + " aside; notes " + r.Notes.Length + ", story " + r.Story.Length + ", " + r.Pages.Count + " pages; "
+                              + string.Join(" / ", log) + ")");
+                    }
+
+                foreach (KeyValuePair<string, string> f in files) File.WriteAllText(b.MemoryFile(f.Key), f.Value);
+                foreach (string f in Directory.GetFiles(m.Dir, "*.unreadable-*")) File.Delete(f);
+                Memory none = Memory.Open(b.C, "no-story", said.Add);
+                none = Memory.Open(b.C, "no-story", said.Add);
+                bool quiet = none.Story == "" && Directory.GetFiles(none.Dir, "*.unreadable-*").Length == 0;
+                File.WriteAllText(Path.Combine(none.Dir, "notes.md"), "");
+                File.Delete(Path.Combine(none.Dir, "snapshots.jsonl"));
+                none = Memory.Open(b.C, "no-story", said.Add);
+                Check(quiet && none.Notes.Contains("(not set yet)") && Directory.GetFiles(none.Dir, "notes.md.unreadable-*").Length == 1, "unread memory: a story not begun yet is nothing lost, and blank notes with no copy anywhere begin anew");
+            }
+            finally { Disk.Say = say; }
+        }
+
         /// <summary>One file at a time: a moment's refusal is waited out, a file that is not there is a new start, and nothing is written over what could not be read.</summary>
         private static void UnreadFiles(string root)
         {

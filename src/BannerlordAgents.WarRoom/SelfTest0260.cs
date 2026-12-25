@@ -79,11 +79,11 @@ namespace BannerlordAgents.WarRoom
             GamePage.Wait = TimeSpan.FromMilliseconds(SlowMs);
             string got = GamePage.Ask(channel, "lord_dain", out string p1), none = GamePage.Ask(channel, "lord_gone", out string p2);
             stop.Cancel();
-            game.Join();   // it answers nothing any more
+            bool ended = game.Join(SlowMs);   // it answers nothing any more
             GamePage.Wait = TimeSpan.FromMilliseconds(300);
             string silent = GamePage.Ask(channel, "lord_dain", out string p3);
             GamePage.Wait = kept;
-            Check(got == give && p1 == null && none == null && p2 == "your realm knows no enemy lord_gone" && silent == null && p3.StartsWith("the game did not answer")
+            Check(ended && got == give && p1 == null && none == null && p2 == "your realm knows no enemy lord_gone" && silent == null && p3.StartsWith("the game did not answer")
                   && Directory.GetFiles(orders, GamePage.Request + "*").Length == 0 && Directory.GetFiles(pagesDir).Length == 0,
                   "0.26.0: a page request goes into the orders folder and its answer comes back from book\\pages, a page or the game's reason; unanswered, it is taken back (" + p2 + "; " + p3 + ")");
         }

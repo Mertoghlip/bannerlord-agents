@@ -229,7 +229,7 @@ namespace BannerlordAgents.WarRoom
             Poke(7, 1001, "Summer 1, 1087, 17:00", "- A relief is coming to Caras Laerolin: 36 enemy lords.");
             Room room = NewRoom(false, out Talk talk, 340_000, 100_000, "s-old");
             Memory m0 = Memory.Open(new Config { AgentDir = agent, Channel = "warroom", MemoryMode = "continuous", Context = "files" }, "c9", _ => { });
-            m0.SetChroniclePages(new Dictionary<string, string> { ["the-war-so-far"] = "The war began.", ["turning-points"] = "- day 1" }, 990, "Spring 1, 1087", 990);
+            m0.SetChroniclePages(new Dictionary<string, string> { ["the-war-so-far"] = "The war began.", ["turning-points"] = "- day 1" }, 990, "Spring 1, 1087", 990, m0.Generation);
             m0.Save();
             room.UseForTest(m0, talk);
             var prompts = new List<string>();

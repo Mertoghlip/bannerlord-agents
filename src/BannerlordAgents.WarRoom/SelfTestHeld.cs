@@ -169,6 +169,80 @@ namespace BannerlordAgents.WarRoom
             Check(due == Room.OpeningAgainWhy && sat && again.ReviewDue(1003) == null && new Room(b.C, b.Logs).ReviewDue(1003) == null, "held files: a lost opening review sits again after a restart too (due: " + (due ?? "no") + ")");
         }
 
+        /// <summary>
+        /// A long outage: no call reaches the conversation, and the game lists the wakes since the last answer again with each new one. What is still to be told grew by all of them each time
+        /// (Dec 25); now each is told once, the older news is cut to a length, and what is told is not told again.
+        /// </summary>
+        private static void HeldNewsOnce(string root)
+        {
+            var b = new RefusedRealm(root, "held-news", files: true);
+            Func<string, string, CallResult> works = Claude.Fake;
+            CallResult Fails(string p, string s) { lock (b.Prompts) b.Prompts.Add(p); return new CallResult { Error = "it did not start: the service could not be reached within 20 seconds", Raw = "" }; }
+            string Wakes(int from, int to) => "\nWHAT CHANGED SINCE YOUR LAST ANSWER (to poke #" + (from - 1) + ")\n" + string.Concat(Enumerable.Range(from, Math.Max(0, to - from + 1)).Take(40).Select(i => "- (#" + i + ") Lek saw riders number " + i + " on the old road by the ford, and they turned back.\n"));
+            int Times(string text, string what) => text.Split(what).Length - 1;
+            void Ask(int n, int from, bool reaches) { Claude.Fake = reaches ? works : Fails; b.Poke(n, 1000 + n); b.Room.Wake(n, "Summer 1", b.Text + Wakes(from, n - 1)); }
+            string Unsent() => (string)JsonOf(b.MemoryFile("conversation.json"))?["Unsent"] ?? "";
+
+            b.Poke(1, 1001, "First look since the campaign was loaded.");
+            b.Room.Wake(1, "Summer 1", b.Text);
+            for (int n = 2; n <= 12; n++) Ask(n, 2, false);
+            int early = Unsent().Length;
+            for (int n = 13; n <= 90; n++) Ask(n, 2, false);
+            int late = Unsent().Length;
+            Ask(91, 2, true);
+            string told = b.Prompts.LastOrDefault() ?? "";
+            bool once = Enumerable.Range(2, 40).All(i => Times(told, "- (#" + i + ") ") == 1) && Times(told, "Also since your last answer") == 1;
+            Check(once && late < Room.MaxUnsent + 6000 && told.Length < Room.MaxUnsent + 10_000 && told.Contains(" older lines are left out here.)") && told.Contains("(wake #90) got no answer") && Unsent() == "",
+                  "held files: after 89 calls that never reached the conversation the next message tells each wake once, and of the older news its last part (" + early + " characters kept after 11 of them, " + late + " after 89; the message " + told.Length + ")");
+            Ask(92, 92, true);
+            Check(!(b.Prompts.LastOrDefault() ?? "").Contains("- (#2) "), "held files: and what was told is not told again");
+
+            // a review's answer counts as one in the game too, so after it the game no longer lists the wakes before: they must be in the review's message
+            Ask(94, 93, false);
+            Claude.Fake = works;
+            bool sat = b.Room.Review("a test");
+            string review = (b.Prompts.LastOrDefault() ?? "").Split("STRATEGY REVIEW")[0];   // what it opens with; its digest tells of the receipts besides
+            Check(sat && Times(review, "- (#93) ") == 1 && review.Contains("(wake #94) got no answer"), "held files: a review that sits after such a call tells of the wakes it was to tell of (" + review.Split('\n')[0] + ")");
+
+            string news = "Since your last answer:\n" + string.Join("\n", Enumerable.Range(1, 400).Select(i => "- Castle number " + i + " was lost to Dol Guldur this morning.")), cut = Room.Capped(news);
+            System.Text.RegularExpressions.Match m = System.Text.RegularExpressions.Regex.Match(cut, @"^\((\d+) older lines are left out here\.\)\nSince your last answer:\n- Castle number (\d+) ");
+            Check(m.Success && int.Parse(m.Groups[1].Value) + 1 == int.Parse(m.Groups[2].Value) && cut.EndsWith("number 400 was lost to Dol Guldur this morning.") && cut.Length < Room.MaxUnsent + 200 && Room.Capped(cut) == cut && Room.Capped("- One line.") == "- One line.",
+                  "held files: older news that is too long loses its oldest lines, counted, and keeps its heading (" + cut.Split('\n')[0] + ")");
+        }
+
+        /// <summary>A war room ended while it asked a failed call again (Dec 25): conversation.json had the new id already and state.json the old one, so the whole conversation was given up.</summary>
+        private static void HeldRepeatedCall(string root)
+        {
+            int pause = Room.RetryPauseMs;
+            Room.RetryPauseMs = 0;
+            try
+            {
+                var b = new RefusedRealm(root, "held-repeated");
+                Func<string, string, CallResult> works = Claude.Fake;
+                var sessions = new List<string>();
+                b.Poke(1, 1001);
+                b.Room.Wake(1, "Summer 1", b.Text);
+                b.Poke(2, 1002);
+                b.Room.Wake(2, "Summer 1", b.Text);
+                string old = b.Room.TalkNow.SessionId;
+                int calls = 0;
+                Claude.Fake = (p, s) => ++calls == 1 ? new CallResult { Error = "API error", Reported = true, Raw = "" } : throw new OperationCanceledException("the war room is ended");
+                b.Poke(3, 1003);
+                try { b.Room.Wake(3, "Summer 1", b.Text); } catch (OperationCanceledException) { }
+                JsonObject left = JsonOf(b.MemoryFile("conversation.json"));
+                bool apart = (string)left?["ForkFrom"] == old && (string)left["SessionId"] != old && (string)JsonOf(b.MemoryFile("state.json"))?["session_id"] == old;
+                Claude.Fake = (p, s) => { sessions.Add(s); return works(p, s); };
+                var again = new Room(b.C, b.Logs);
+                b.Poke(4, 1004);
+                again.Wake(4, "Summer 1", b.Text);
+                string prompt = b.Prompts.LastOrDefault() ?? "", now = again.TalkNow.SessionId;
+                Check(calls == 2 && apart && !prompt.Contains("A NEW CONVERSATION") && sessions.SequenceEqual(new[] { old }) && now != old && now != (string)left["SessionId"] && again.TalkNow.ForkFrom == null && again.TalkNow.Messages == 3
+                      && (string)JsonOf(b.MemoryFile("state.json"))?["session_id"] == now,
+                      "held files: a war room ended while it asked a failed call again carries its conversation on from the last answer, under a new id (" + calls + " calls before, left apart " + apart + "; " + again.TalkNow.Messages + " messages; " + prompt.Split('\n')[0] + ")");
+            }
+            finally { Room.RetryPauseMs = pause; }
+        }
+
         /// <summary>The pause after answers lost in a row: over once a test shows the trouble gone, ten minutes at most, and not ended by a test that was wrong.</summary>
         private static void HeldPause(string root)
         {

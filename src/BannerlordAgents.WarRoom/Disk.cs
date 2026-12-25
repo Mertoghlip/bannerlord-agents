@@ -85,13 +85,13 @@ namespace BannerlordAgents.WarRoom
 
         /// <summary>
         /// A file that can be read but holds no whole record any more (cut short): waiting does not mend it, so a copy is kept beside it under another name before anything is written in
-        /// its place. Throws when that copy cannot be made: then nothing may be written over it.
+        /// its place. Throws when that copy cannot be made: then nothing may be written over it. instead: what is used in its place, for the log.
         /// </summary>
-        public static void SetAside(string path, string why)
+        public static void SetAside(string path, string why, string instead = null)
         {
             string to = path + ".unreadable-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
             Try(() => File.Copy(path, to, true));
-            Say?.Invoke(Path.GetFileName(path) + " cannot be understood (" + why + "): it is kept as " + Path.GetFileName(to) + ", and what it held is missing from now on.");
+            Say?.Invoke(Path.GetFileName(path) + " cannot be understood (" + why.TrimEnd('.') + "): it is kept as " + Path.GetFileName(to) + ", and " + (instead ?? "what it held is missing from now on") + ".");
         }
 
         public static void Write(string path, string text, Encoding encoding = null, int[] waits = null) => Try(() => File.WriteAllText(path, text, encoding ?? Utf8), waits);
