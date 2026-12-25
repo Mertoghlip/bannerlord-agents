@@ -110,3 +110,39 @@
   kind: rule
   says: During a battle nothing is written into the agent's folder.
   uses: [battle-after.folder]
+- id: battle-talk.calls-most
+  kind: setting
+  says: How many questions its program may put to the model in one battle, the session after it apart.
+  value: 100
+  min: 1
+  max: 1000
+  unit: questions
+- id: battle-talk.fails-most
+  kind: setting
+  says: At how many failed questions running its program asks no more in that battle.
+  value: 4
+  min: 1
+  max: 50
+  unit: questions
+- id: battle-talk.looks-most
+  kind: setting
+  says: How often the agent may look at the field or at a formation while it writes one answer.
+  value: 3
+  min: 0
+  max: 50
+  unit: looks
+- id: battle-talk.tokens-most
+  kind: setting
+  says: How long a battle's conversation may grow before a new one takes over.
+  value: 150000
+  min: 30000
+  max: 900000
+  unit: tokens
+- id: battle-talk.no-running-away
+  kind: rule
+  says: When a battle has used up its questions, too many have failed in a row, or my plan's limit is reached, its program asks no more in that battle and says why. The army then goes back to the game's AI.
+  uses: [battle-talk.calls-most, battle-talk.fails-most, battle-safety.lost-answer]
+- id: battle-talk.new-when-long
+  kind: rule
+  says: When a battle's conversation has grown too long, a new one takes over in the middle of the battle. It is told everything at once, and the agent's own last notes.
+  uses: [battle-talk.tokens-most, battle-talk.one-conversation]

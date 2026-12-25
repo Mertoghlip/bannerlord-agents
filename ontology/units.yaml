@@ -233,7 +233,7 @@
 - id: battle-talk
   what: Wakes the agent, tells it what it needs, and hands the army back when it is silent.
   owner: battle agent
-  entries: [battle-talk.one-conversation, battle-talk.knows-facts-only, battle-talk.full-at-start, battle-talk.wake-says, battle-talk.whom-it-plays, battle-talk.causes, battle-talk.causes-siege, battle-talk.gap, battle-talk.sees-all, battle-talk.not-where-i-am, battle-talk.silent, battle-talk.general-falls, battle-talk.earlier-save, battle-talk.all-recorded, battle-talk.for-whom, battle-talk.battle-clock, battle-talk.answer-times, battle-talk.begins-with, battle-talk.folder-rests]
+  entries: [battle-talk.one-conversation, battle-talk.knows-facts-only, battle-talk.full-at-start, battle-talk.wake-says, battle-talk.whom-it-plays, battle-talk.causes, battle-talk.causes-siege, battle-talk.gap, battle-talk.sees-all, battle-talk.not-where-i-am, battle-talk.silent, battle-talk.general-falls, battle-talk.earlier-save, battle-talk.all-recorded, battle-talk.for-whom, battle-talk.battle-clock, battle-talk.answer-times, battle-talk.begins-with, battle-talk.folder-rests, battle-talk.calls-most, battle-talk.fails-most, battle-talk.looks-most, battle-talk.tokens-most, battle-talk.no-running-away, battle-talk.new-when-long]
   outputs: [src/BannerlordAgents/Battle/BattleDesk.cs, src/BannerlordAgents.BattleRoom/Room.cs, src/BannerlordAgents.BattleRoom/Page.cs]
   tests: [tests/SmokeTest/BattleWakesUnit.cs]
 - id: battle-after

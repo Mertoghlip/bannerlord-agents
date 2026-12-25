@@ -1309,6 +1309,11 @@
   "on": "2026-12-25",
   "text": "ba807254cdced09a"
  },
+ "battle-talk.calls-most": {
+  "by": "battle-agent",
+  "on": "2026-12-25",
+  "text": "a03618b31e9d9b5e"
+ },
  "battle-talk.causes": {
   "by": "battle-agent",
   "on": "2026-12-25",
@@ -1323,6 +1328,11 @@
   "by": "battle-agent",
   "on": "2026-12-25",
   "text": "e74a730482897637"
+ },
+ "battle-talk.fails-most": {
+  "by": "battle-agent",
+  "on": "2026-12-25",
+  "text": "a9677889ec2bc4af"
  },
  "battle-talk.folder-rests": {
   "by": "battle-agent",
@@ -1359,6 +1369,11 @@
   "on": "2026-12-25",
   "text": "81c76f75505fa26c"
  },
+ "battle-talk.looks-most": {
+  "by": "battle-agent",
+  "on": "2026-12-25",
+  "text": "6568b2054d98f396"
+ },
  "battle-talk.lost-share": {
   "by": "command-center",
   "on": "2026-12-25",
@@ -1368,6 +1383,16 @@
   "by": "command-center",
   "on": "2026-12-25",
   "text": "38d79ea02d14d2e3"
+ },
+ "battle-talk.new-when-long": {
+  "by": "battle-agent",
+  "on": "2026-12-25",
+  "text": "412c3c22c935fb82"
+ },
+ "battle-talk.no-running-away": {
+  "by": "battle-agent",
+  "on": "2026-12-25",
+  "text": "d05a7a9721e7d038"
  },
  "battle-talk.not-where-i-am": {
   "by": "battle-agent",
@@ -1398,6 +1423,11 @@
   "by": "battle-agent",
   "on": "2026-12-25",
   "text": "fce2b54d0433e08d"
+ },
+ "battle-talk.tokens-most": {
+  "by": "battle-agent",
+  "on": "2026-12-25",
+  "text": "8d5fef12de0b0c20"
  },
  "battle-talk.wake": {
   "by": "command-center",
