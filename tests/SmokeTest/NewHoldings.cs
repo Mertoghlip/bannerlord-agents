@@ -135,6 +135,7 @@ namespace SmokeTest
             book.NewDay();
             Check(NewKeepsMen(book, NewWon), "plans.new-holding: nor the next day (" + NewSays(book, NewWon) + ")");
             NewOrder(book, NewWon, true, NewSet("{\"dismiss\": \"misfit\"}"));
+            Check(!NewCleansOut(book, NewWon), "plans.new-holding: an order that names only the rule for dismissing leaves the daily clean-out waiting (" + NewSays(book, NewWon) + ")");
             Check(NewRule(book, NewWon) == "misfit" && NewSends(book, NewWon) == "", "plans.new-holding: an order that speaks only of dismissing lets nobody be sent on (" + NewSays(book, NewWon) + ")");
             NewOrder(book, NewWon, true, NewSet("{\"send_to\": [\"castle_home\"]}"));
             Check(NewRule(book, NewWon) == "misfit" && NewSends(book, NewWon) == "castle_home", "plans.new-holding: a second one that speaks of sending on ends that wait too (" + NewSays(book, NewWon) + ")");
@@ -150,6 +151,7 @@ namespace SmokeTest
             book = NewlyWon();
             NewOrder(book, NewWon, true, NewSet("{\"list_only\": true}"));
             Check(NewCleansOut(book, NewWon) && NewSends(book, NewWon) == "", "plans.new-holding: an order for the daily clean-out holds, and sends nobody on (" + NewSays(book, NewWon) + ")");
+            Check(NewRule(book, NewWon) == null, "plans.new-holding: and leaves the default plan's rule for dismissing waiting (" + NewSays(book, NewWon) + ")");
 
             book = NewlyWon();
             NewOrder(book, NewWon, true, NewSet("{\"dismiss\": \"false\"}"));
@@ -244,7 +246,7 @@ namespace SmokeTest
             book = NewlyWon();
             NewOrder(book, NewWon, true, NewSet("{\"dismiss\": \"misfit\"}"));
             book = NewLoaded(book);
-            Check(NewRule(book, NewWon) == "misfit" && NewSends(book, NewWon) == "", "plans.new-holding: half the waiting over at the save: the other half still waits after the load (" + NewSays(book, NewWon) + ")");
+            Check(NewRule(book, NewWon) == "misfit" && !NewCleansOut(book, NewWon) && NewSends(book, NewWon) == "", "plans.new-holding: half the waiting over at the save: the other half still waits after the load (" + NewSays(book, NewWon) + ")");
 
             book = NewlyWon();
             NewOrder(book, NewWon, true, NewUse("top"));

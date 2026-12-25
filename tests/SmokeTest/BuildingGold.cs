@@ -96,6 +96,7 @@ namespace SmokeTest
                 Together();
                 Meanwhile();
                 OnlyByMyWord();
+                LateAnswer();
                 TheRest();
                 Told();
                 Odd();
@@ -522,6 +523,60 @@ namespace SmokeTest
                 Answer(f, Building("castle_one", "\"reserve\": 50000, \"queue\": []"));
                 Settle();
                 _check(Is(500000, 0) && _first.BuildingsInProgress.Count == 0, "gold.building-rest: words from a file: the gold waits for my yes, and the building list is seen to (" + Gold() + "; " + _first.BuildingsInProgress.Count + " still to be built; " + Receipt(f) + ")");
+            }
+
+            // ---------- an answer read after a later one ----------
+
+            /// <summary>gold.late-answer: the answer to the first of two messages is read after the answer to the second: none of my gold moves for it, I am told, and its other orders are carried out.</summary>
+            private void LateAnswer()
+            {
+                var log = new List<string>();
+                Action<InformationMessage> hears = m => { lock (log) log.Add(m.Information ?? ""); };
+                InformationManager.DisplayMessageInternal += hears;
+                try
+                {
+                    // the answers to my two messages, the second one's first; what the game's message log said of the late one
+                    string Late(string[] first, string[] second, out int a)
+                    {
+                        a = Say();
+                        int b = Say();
+                        Answer(b, second);
+                        Settle();
+                        lock (log) log.Clear();
+                        Answer(a, first);
+                        Settle();
+                        for (int i = 0; i < 20; i++) { Background.DrainToUi(50); Thread.Sleep(5); }
+                        lock (log) return string.Join(" | ", log);
+                    }
+                    void WorkAt(Town t) { t.BuildingsInProgress.Clear(); t.BuildingsInProgress.Enqueue(Bare<Building>()); }
+
+                    Start(500000);
+                    string said = Late(new[] { Gift(60000) }, new string[0], out int n);
+                    _check(Is(500000, 0) && Refused(Receipt(n)), "gold.late-answer: the answer to my first message is read after the one to my second: its gift isn't given (" + Gold() + "; " + Receipt(n) + ")");
+                    _check(Names(said, 60000), "gold.late-answer: and I am told (" + said + ")");
+                    Start(500000);
+                    WorkAt(_first);
+                    said = Late(new[] { Building("castle_one", "\"reserve\": 50000, \"queue\": []") }, new string[0], out n);
+                    _check(Is(500000, 0), "gold.late-answer: nor is the gold for building set aside (" + Gold() + "; " + Receipt(n) + ")");
+                    _check(_first.BuildingsInProgress.Count == 0 && Applied(Receipt(n)), "gold.late-answer: but what the order says about the buildings is done (" + _first.BuildingsInProgress.Count + " still to be built; " + Receipt(n) + ")");
+                    _check(Names(said, 50000), "gold.late-answer: and I am told that the gold wasn't (" + said + ")");
+                    Start(500000);
+                    WorkAt(_second);
+                    said = Late(new[] { Gift(60000), Lies(50000), Building("castle_two", "\"queue\": []") }, new[] { Gift(20000), Lies(30000, "castle_two") }, out n);
+                    _check(Is(450000, 0, 30000, 20000) && _second.BuildingsInProgress.Count == 0 && Applied(Receipt(n, 3)),
+                           "gold.late-answer: both answers give gold: what the later message asked for is paid, the late answer's gold isn't, and its order without gold is carried out (" + Gold() + "; " + _second.BuildingsInProgress.Count + " still to be built; " + Receipt(n, 3) + ")");
+                    n = Asked(Gift(60000));
+                    _check(Is(390000, 0, 30000, 80000) && Applied(Receipt(n)), "gold.late-answer: asked for in later words, that gift is paid as ever (" + Gold() + "; " + Receipt(n) + ")");
+                    // in their order both count
+                    Start(500000);
+                    n = Say();
+                    int m2 = Say();
+                    Answer(n, Lies(50000));
+                    Answer(m2, Lies(30000, "castle_two"));
+                    Settle();
+                    _check(Is(420000, 50000, 30000), "gold.late-answer: read in the order I wrote them, both answers' gold is set aside (" + Gold() + ")");
+                }
+                finally { InformationManager.DisplayMessageInternal -= hears; }
             }
 
             /// <summary>What the game writes into its own message log while orders are carried out.</summary>

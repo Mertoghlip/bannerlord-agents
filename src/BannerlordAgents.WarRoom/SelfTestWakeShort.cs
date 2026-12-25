@@ -174,6 +174,15 @@ namespace BannerlordAgents.WarRoom
                   "lieutenant.wake-short: what a short message left out was not shown, so my next words bring it (missing: " + WakeMissing(text, left) + ")");
             Check(text.Contains("Hour 150: a band raided Hollin"), "lieutenant.wake-short: the news of the chronicle too");
 
+            // within a long list's own hours it needn't come whole again, but it never passes for one the conversation holds
+            b = new WakeBench(root, "after-soon");
+            b.Message(100, "Watch Ashurz for me.");
+            b.Message(103, news: new[] { "Your watch \"ash_report\": Ashurz [castle_ash] has food for 9 days." });
+            text = b.Message(103, "And the others?");
+            string[] passes = new[] { "YOUR LORDS AND ARMIES (3, 1,400 men)", "YOUR HOLDINGS (3)", "YOUR GARRISONS (3)", "ENEMY REALMS" }.Where(x => text.Contains(x + ": as in your last message that showed it")).ToArray();
+            Check(passes.Length == 0, "lieutenant.wake-short: three hours after my last words, a part that a short message left out doesn't pass for one already shown (" + string.Join("; ", passes) + ")");
+            Check(text.Contains(WakeGirion) || text.Contains("report.txt"), "lieutenant.wake-short: it comes, or the message says where to read it");
+
             // and at a later hour
             b = new WakeBench(root, "after-later");
             b.Message(100, "Watch Ashurz for me.");
