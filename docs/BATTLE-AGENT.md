@@ -24,7 +24,7 @@ The loading waits at most 3 minutes once both armies stand there, and never beyo
 
 ## Switching it on
 
-`scripts\battle.ps1 trial`, `agent`, `sieges` or `off` sets what the next battle does; without a word it shows what is set. By hand: the first battle after the install writes `battle.txt` into `%LOCALAPPDATA%\BannerlordAgents\battle\`, with everything off. It is read as each battle opens, so nothing has to be restarted.
+`scripts\battle.ps1 trial`, `agent`, `sieges` or `off` sets what the next battle does; without a word it shows what is set. An ordinary PowerShell window refuses scripts; `powershell -ExecutionPolicy Bypass -File scripts\battle.ps1 trial`, typed in the repository's folder, works in every one. By hand: the first battle after the install writes `battle.txt` into `%LOCALAPPDATA%\BannerlordAgents\battle\`, with everything off. It is read as each battle opens, so nothing has to be restarted.
 
 | Setting | At first | What |
 |---|---|---|

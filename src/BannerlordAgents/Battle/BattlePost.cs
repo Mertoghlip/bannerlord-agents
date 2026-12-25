@@ -11,6 +11,8 @@ namespace BannerlordAgents.Battle
     {
         public int N;
         public bool Ok;
+        /// <summary>No further answer comes in this battle: a limit of calls or of my Claude plan is reached.</summary>
+        public bool Last;
         public string Why;
         public double Seconds;
         public BattleAnswer Answer;
@@ -77,7 +79,7 @@ namespace BannerlordAgents.Battle
                 var r = new BattleReply { N = n, Ok = o["ok"]?.Type == JTokenType.Boolean && (bool)o["ok"], Why = o["why"]?.Type == JTokenType.String ? (string)o["why"] : null };
                 if (o["seconds"]?.Type == JTokenType.Float || o["seconds"]?.Type == JTokenType.Integer) r.Seconds = (double)o["seconds"];
                 if (r.Ok) r.Answer = BattleAnswers.Read(o["answer"]?.ToString(Newtonsoft.Json.Formatting.None));
-                else r.Why = r.Why ?? "it holds no answer";
+                else { r.Why = r.Why ?? "it holds no answer"; r.Last = o["last"]?.Type == JTokenType.Boolean && (bool)o["last"]; }
                 _done.Add(path);
                 return r;
             }

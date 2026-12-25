@@ -138,7 +138,7 @@ You can write more yourself, in any answer: "write": [{"name": "<name>", "defini
 
 # Before the fight
 
-- "place" sets a formation down: "formation", "at", and if you like "face", "width", "shape". It stands there at once, in its ranks. This works only before the fight, while the loading waits for you, and only inside your zone, whose corners your message gives. A formation that would stand partly outside, or where nobody can stand, is set down at the nearest place where all its ranks fit, and you are told. If there is none within 150 m, it stays where it is.
+- "place" sets a formation down: "formation", "at", and if you like "face", "width", "shape". It stands there at once, in its ranks. This works only before the fight, while the loading waits for you, and only inside your zone, whose corners your message gives. A formation that would stand partly outside, or where nobody can stand, is set down at the nearest place where all its ranks fit, and you are told. If there is none within 150 m, it stays where it is. If the fight has begun when your answer arrives, places become marches.
 - A formation you name no place for stays where the game has put it.
 - The "orders" of this answer are given when the fight begins. A formation without one stays where it was placed and holds its ground.
 

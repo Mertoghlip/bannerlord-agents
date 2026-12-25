@@ -363,7 +363,12 @@ namespace BannerlordAgents.WarRoom
                 r.Ok = r.Error == null && !string.IsNullOrWhiteSpace(r.Text);
                 if (!r.Ok && r.Error == null) r.Error = "an empty answer";
             }
-            catch (Exception e) { r.Error = "the answer could not be read: " + e.Message; }
+            catch (Exception e)
+            {
+                r.Error = e is OperationCanceledException ? "cancelled" : "the answer could not be read: " + e.Message;
+                // a call given up during the handshake, or one that broke here, leaves no Claude Code behind
+                try { if (!p.HasExited) p.Kill(true); } catch { }
+            }
             finally { p.Dispose(); }
             return r;
         }

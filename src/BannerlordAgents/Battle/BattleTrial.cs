@@ -50,7 +50,7 @@ namespace BannerlordAgents.Battle
             int third = Math.Max(1, big.Men / 3);
             Say("the enemy's " + _foot + ", " + big.Men + " men, gets a fixed list of eight orders. After each a line says whether the men did it.");
             Add(6, "stand in a shield wall", "{\"orders\":[{\"formation\":" + f0 + ",\"do\":\"stop\",\"shape\":\"shield wall\"}]}", 14,
-                () => Seen(Foot.ArrangementOrder.OrderEnum == ArrangementOrder.ArrangementOrderEnum.ShieldWall && Astray(Foot) < 4, "a shield wall " + M(Foot.Width) + " wide and " + M(Foot.Depth) + " deep, the men " + M(Astray(Foot)) + " from their places on average"));
+                () => Seen(Foot.ArrangementOrder.OrderEnum == ArrangementOrder.ArrangementOrderEnum.ShieldWall && Astray(Foot) < 4 && Apart(Foot) < Closed, "a shield wall " + M(Foot.Width) + " wide and " + M(Foot.Depth) + " deep, " + Apart(Foot).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " m between two men, the men " + M(Astray(Foot)) + " from their places on average"));
             Add(16, "march 30 m ahead, in a line", "{\"orders\":[{\"formation\":" + f0 + ",\"do\":\"go\",\"at\":{\"ahead of\":" + f0 + ",\"by\":30},\"shape\":\"line\"}]}", 38,
                 () => Seen(Moved() > 0.7f * (30 + _depth), "it went " + M(Moved()) + ", " + M(30 + _depth) + " were ordered (30 and its own depth)"));
             Add(40, "split " + third + " men off, 40 m to the left", "{\"men\":[{\"from\":" + f0 + ",\"to\":\"left wing\",\"men\":" + third + "}],\"orders\":[{\"formation\":\"left wing\",\"do\":\"go\",\"at\":{\"left of\":" + f0 + ",\"by\":40}}]}", 76,
@@ -67,6 +67,9 @@ namespace BannerlordAgents.Battle
         private static KeyValuePair<bool, string> Seen(bool good, string what) => new KeyValuePair<bool, string>(good, what);
         private static string M(float metres) => (int)Math.Round(metres) + " m";
         private float Moved() => Foot.CurrentPosition.Distance(_was);
+        /// <summary>The room between two men side by side, as they really stand. A line that never closed up has more of it than Closed (m).</summary>
+        private static float Apart(Formation f) => f.QuerySystem.EstimatedInterval;
+        private const float Closed = 0.4f;
         private static float Astray(Formation f) => f.CachedFormationIntegrityData.DeviationOfPositionsExcludeFarAgents;
 
         /// <summary>The open ground between the two, edge to edge.</summary>

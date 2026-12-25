@@ -118,7 +118,7 @@
   says: "In a siege code finds the places and names them: the sides, the marked places, the yard, passages, stretches of wall and overlooks. The agent orders by these names, or in metres on open ground. It gives no bare point on a wall."
   uses: [battle-siege.side, battle-siege.marked-place, battle-siege.passage, battle-siege.wall-stretch, battle-siege.overlook]
   because: [battle-siege.wall-height]
-  note: "Built so far: gates, wall pieces, ladders, machines, archers' posts and the yard. Passages, stretches of wall and overlooks are being built."
+  note: Built. Passages, stairs and stretches of wall are found in the map's files while the battle loads.
 - id: battle-siege.by-ready-ways
   kind: rule
   says: Only our orders to storm by a side, to hold one, to take one back and to shoot from the wall are carried out in the game's own ready ways. All others in a siege are the game's ordinary orders.
@@ -143,7 +143,7 @@
   says: On a wall, a formation that holds its ground does so at the named place nearest to it.
   uses: [battle-siege.names-places, battle-words.holds-ground]
   because: [battle-siege.wall-height]
-  note: "Not built this way yet: it holds the ground where it stands."
+  note: "Built with one difference: it goes to the named place only when the middle of its front would lie beside the walk. Otherwise it holds the ground where it stands."
 - id: battle-siege.word-for-ladders
   kind: fact
   says: Stormers who wait with their ladders get the word to go only from the game's own siege plan. If that plan is set aside, they wait for ever unless code gives the word.
@@ -227,7 +227,7 @@
   kind: rule
   says: With each named place the agent is told its width, its height, whether it lies before, on or behind the wall, how many men can stand there in ranks, and which other named places can be shot at from it.
   uses: [battle-siege.names-places]
-  note: "Built so far: the width, the state and the side of gates, walls and posts. Passages, stretches of wall, overlooks and how many men fit are being built."
+  note: "Built. Whether another place can really be seen from one is only likely by the map's files: houses and battlements aren't in them."
 - id: battle-siege.as-wide-as-the-place
   kind: rule
   says: A formation can be told to be as wide as the place it is sent to. Its front then reaches from one side of the place to the other. When it loses men, the front stays as wide and the ranks behind it become fewer.
