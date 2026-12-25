@@ -110,7 +110,7 @@ namespace BannerlordAgents
         /// </summary>
         public string RecruitBar;
         /// <summary>
-        /// A lord of the ruler's realm (Dec 25, orders.rulers-waiting): the order the ruler left for him in Party AI Controls, in force, next in his queue or as his backup, in words; null for none. He
+        /// A lord of the ruler's realm (Dec 25, orders.rulers-waiting): the order waiting for him in Party AI Controls, in force, next in his queue or as his backup, in words; null for none. He
         /// goes on with it when an order of the lieutenant's is over, instead of going on guard.
         /// </summary>
         public string Waits;

@@ -165,6 +165,8 @@ namespace BannerlordAgents
         {
             Active.Clear();
             InArmies.Clear();
+            WithRuler.Clear();
+            LetGo.Clear();
             AfterRelease.Clear();
             Toggled.Clear();
             LastCulprit.Clear();
@@ -336,7 +338,13 @@ namespace BannerlordAgents
                 HandOrder held = Active.FirstOrDefault(x => x.Lord == lord);
                 if (shadow) { status = "checked"; return "valid: " + name + " would be left to the game's own AI (shadow mode: not carried out)"; }
                 if (!live) return NotYours(lord);
-                if (party != null) InArmies.Remove(party);   // let go by the agent itself, so not sent on guard when he is out of his army
+                if (party != null)
+                {
+                    // let go by the agent itself, so not sent on guard when he is out of his army, or when what waits for him in Party AI Controls is over
+                    InArmies.Remove(party);
+                    WithRuler.Remove(party);
+                    if (party.Army != null) LetGo[party] = party.Army;
+                }
                 if (held != null)
                 {
                     End(held, "released by the " + (source == "hand" ? "console" : "agent"), "released");
@@ -547,7 +555,7 @@ namespace BannerlordAgents
 
         public static string Release(List<string> args)
         {
-            if (Text.Plain(string.Join(" ", args ?? new List<string>()).Trim()) is string all && (all.Length == 0 || all == "all")) InArmies.Clear();
+            if (Text.Plain(string.Join(" ", args ?? new List<string>()).Trim()) is string all && (all.Length == 0 || all == "all")) { InArmies.Clear(); WithRuler.Clear(); }
             if (Active.Count == 0) return "No lord holds an order from us.";
             string words = string.Join(" ", args ?? new List<string>()).Trim();
             List<HandOrder> chosen;
@@ -807,6 +815,9 @@ namespace BannerlordAgents
                         ["marching"] = true, ["party"] = kv.Key.StringId, ["lord"] = kv.Value.Lord.StringId, ["leader"] = kv.Value.Leader.StringId, ["realm"] = kv.Value.Realm.StringId,
                         ["source"] = kv.Value.Source, ["poke"] = kv.Value.Poke, ["brought"] = kv.Value.Brought
                     });
+            // and those who gave way to an order in Party AI Controls, who go on guard once nothing leads them there
+            foreach (KeyValuePair<MobileParty, Marching> kv in WithRuler)
+                list.Add(new JObject { ["marching"] = true, ["to_ruler"] = true, ["party"] = kv.Key.StringId, ["lord"] = kv.Value.Lord.StringId, ["realm"] = kv.Value.Realm.StringId, ["source"] = kv.Value.Source, ["poke"] = kv.Value.Poke });
             return list;
         }
 
@@ -1027,11 +1038,21 @@ namespace BannerlordAgents
             }
         }
 
-        /// <summary>A tool finished and frees its lord (from the worker).</summary>
+        /// <summary>A tool finished and frees its lord (from the worker). One who goes on with the order waiting for him in Party AI Controls only when it still waits there: else he goes on guard.</summary>
         public static void ToolRelease(int toolId, string why)
         {
             HandOrder o = Active.FirstOrDefault(x => x.ToolId == toolId);
+            bool waits = Runner.TakeWaiting(toolId);
             if (o == null) return;
+            if (waits && o.Lord != null && o.Realm != null)
+            {
+                if (RulersOrder(o.Lord, o.Realm) == null)
+                {
+                    Background.PostFirst("nothing waits for him", () => Runner.NothingWaits(toolId));
+                    return;
+                }
+                ToRuler(o.Party, o.Lord, o.Realm, o.Source, o.Poke);
+            }
             End(o, why, "tool done");
             Active.Remove(o);
             Changed();
@@ -1119,11 +1140,12 @@ namespace BannerlordAgents
             bool army = p.Army != null && p.Army.LeaderParty != p;
             if (ruler == null && !army) return false;
             if (army) Marches(p, p.Army.LeaderParty, realm, source, poke, brought: true);
-            string why = army ? "he " + (p.AttachedTo != null ? "marches in " : "is on his way to ") + Names.Party(p.Army.LeaderParty) + "'s army" : "his ruler's order in Party AI Controls leads him (" + ruler + ")";
+            else ToRuler(p, lord, realm, source, poke);
+            string why = army ? "he " + (p.AttachedTo != null ? "marches in " : "is on his way to ") + Names.Party(p.Army.LeaderParty) + "'s army" : "the order waiting for him in Party AI Controls leads him (" + ruler + ")";
             HandOrder held = Active.FirstOrDefault(x => x.Lord == lord);
             if (held != null)
             {
-                End(held, why, "gave way");
+                End(held, why, "tool done");   // quiet: the agent is told below
                 Active.Remove(held);
                 Changed();
             }
@@ -1133,7 +1155,7 @@ namespace BannerlordAgents
             return true;
         }
 
-        /// <summary>An order the ruler himself gave this lord, or left for him, in Party AI Controls, in words; null for none, or for a mirror of the lieutenant's own.</summary>
+        /// <summary>An order this lord holds in Party AI Controls, or one waiting for him there, in words; null for none, or for a mirror of the lieutenant's own.</summary>
         private static string RulersOrder(Hero lord, Kingdom realm) => Lieutenant.IsRealm(realm.StringId) ? PacLink.Waits(lord) : PacReader.OrderOf(lord);
 
         /// <summary>Can the current move still be made? If not, the lord holds and the tool decides next hour.</summary>
@@ -1651,6 +1673,19 @@ namespace BannerlordAgents
         /// </summary>
         private static readonly Dictionary<MobileParty, Marching> InArmies = new Dictionary<MobileParty, Marching>();
 
+        // lords who gave way to an order in Party AI Controls (orders.rulers-waiting): once nothing leads any of them there, he goes on guard (OutOfArmies). And those the agent let go while they marched in
+        // an army whose leader it still orders: not taken down again as long as they are in it
+        private static readonly Dictionary<MobileParty, Marching> WithRuler = new Dictionary<MobileParty, Marching>();
+        private static readonly Dictionary<MobileParty, Army> LetGo = new Dictionary<MobileParty, Army>();
+
+        private static void ToRuler(MobileParty p, Hero lord, Kingdom realm, string source, int poke)
+        {
+            if (p != null && lord != null && realm != null && p != MobileParty.MainParty) WithRuler[p] = new Marching { Lord = lord, Realm = realm, Source = source, Poke = poke };
+        }
+
+        /// <summary>Is he still the realm's to order: alive, free, and leading this very party in it?</summary>
+        private static bool StillLeads(MobileParty p, Marching m) => p.IsActive && p.LeaderHero == m.Lord && m.Lord.IsAlive && !m.Lord.IsPrisoner && p.MapFaction == m.Realm && p != MobileParty.MainParty;
+
         private static void Marches(MobileParty p, MobileParty leader, Kingdom realm, string source, int poke, bool brought = false)
         {
             if (p?.LeaderHero == null || leader == null || realm == null || p == MobileParty.MainParty) return;
@@ -1676,14 +1711,40 @@ namespace BannerlordAgents
                     if (p.IsActive && p.Army != null) continue;
                     InArmies.Remove(p);
                     // not one whom the ruler has given an order of his own meanwhile, or left one waiting, nor one the agent doesn't command
-                    if (p.IsActive && p.LeaderHero == m.Lord && m.Lord.IsAlive && !m.Lord.IsPrisoner && p.MapFaction == m.Realm && p != MobileParty.MainParty
-                        && RulersOrder(m.Lord, m.Realm) == null && ObeysAgent(m.Lord)) gone.Add(kv);
+                    if (!StillLeads(p, m) || !ObeysAgent(m.Lord)) continue;
+                    if (RulersOrder(m.Lord, m.Realm) == null) gone.Add(kv);
+                    else ToRuler(p, m.Lord, m.Realm, m.Source, m.Poke);
                 }
+                // Party AI Controls drops a queued order it can't carry out, and then nothing leads him: neither there, nor an army, nor an order of ours
+                var alone = new List<ToolOrder>();
+                foreach (KeyValuePair<MobileParty, Marching> kv in WithRuler.ToList())
+                {
+                    MobileParty p = kv.Key;
+                    Marching m = kv.Value;
+                    if (held.Contains(p) || !StillLeads(p, m) || !ObeysAgent(m.Lord)) { WithRuler.Remove(p); continue; }
+                    if (p.Army != null)
+                    {
+                        WithRuler.Remove(p);
+                        if (p.Army.LeaderParty != p) Marches(p, p.Army.LeaderParty, m.Realm, m.Source, m.Poke, brought: true);
+                        continue;
+                    }
+                    if (RulersOrder(m.Lord, m.Realm) != null) continue;
+                    WithRuler.Remove(p);
+                    alone.Add(new ToolOrder { Lord = m.Lord.StringId, LordName = Names.Hero(m.Lord), Party = p.StringId, Realm = m.Realm.StringId, Source = m.Source, Poke = m.Poke });
+                }
+                foreach (var realm in alone.GroupBy(o => o.Realm))
+                {
+                    List<ToolOrder> lords = realm.ToList();
+                    Diag.Count("order:none left in Party AI Controls, on guard", lords.Count);
+                    foreach (ToolOrder l in lords) FreeLords.OnGuardNext(l.Party, CampaignTime.Now.ToHours);
+                    Background.PostFirst("nothing left in Party AI Controls", () => Runner.RulersOver(lords));
+                }
+                foreach (KeyValuePair<MobileParty, Army> kv in LetGo.ToList()) if (kv.Key.Army != kv.Value) LetGo.Remove(kv.Key);
                 foreach (HandOrder o in Active)
                 {
                     Army army = o.ToolId > 0 ? o.Party?.Army : null;
                     if (army == null || army.LeaderParty != o.Party) continue;
-                    foreach (MobileParty p in army.Parties) if (p != null && p != o.Party && !held.Contains(p)) Marches(p, o.Party, o.Realm, o.Source, o.Poke);
+                    foreach (MobileParty p in army.Parties) if (p != null && p != o.Party && !held.Contains(p) && !(LetGo.TryGetValue(p, out Army of) && of == army)) Marches(p, o.Party, o.Realm, o.Source, o.Poke);
                 }
                 // an army the game leads now, its leader freed by the agent: those no order of ours brought into it by name go on with him
                 foreach (KeyValuePair<MobileParty, Marching> kv in InArmies.ToList())
@@ -1706,6 +1767,11 @@ namespace BannerlordAgents
         {
             MobileParty p = PartyById((string)row["party"]), leader = PartyById((string)row["leader"]);
             Kingdom realm = Bridge.SeatOf((string)row["realm"]);
+            if ((bool?)row["to_ruler"] == true)
+            {
+                if (p?.LeaderHero != null && p.LeaderHero.StringId == (string)row["lord"]) ToRuler(p, p.LeaderHero, realm, (string)row["source"] ?? "agent", (int?)row["poke"] ?? -1);
+                return;
+            }
             if (p?.Army == null || leader == null || p.Army.LeaderParty != leader || realm == null || p.LeaderHero?.StringId != (string)row["lord"]) return;
             Marches(p, leader, realm, (string)row["source"] ?? "agent", (int?)row["poke"] ?? -1, (bool?)row["brought"] ?? false);
         }
