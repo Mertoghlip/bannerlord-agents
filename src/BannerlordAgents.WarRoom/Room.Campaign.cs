@@ -159,7 +159,7 @@ namespace BannerlordAgents.WarRoom
             _councilStop?.Cancel();
             _mem = null;
             _talk = null;
-            _carried = _unsentNews = _reviewWanted = null;
+            _carried = null;
             _reviewFailedAt = _handoverFailedAt = _storyFailedAt = _lastOrdersAt = DateTime.MinValue;
             _lastOrdersFile = _freshPath = null;
             _lastView = null;

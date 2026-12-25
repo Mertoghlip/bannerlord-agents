@@ -157,6 +157,8 @@ namespace BannerlordAgents.WarRoom
                 }
                 catch (Exception e) when (Disk.Refused(e)) { GoOn(e, stop); }
             }
+            _savedAgain = DateTime.MinValue;
+            SaveAgain();   // the last chance of what could not be written
             _storyStop?.Cancel();
             _councilStop?.Cancel();
             try { _story?.Wait(5000); } catch (AggregateException) { }
@@ -228,19 +230,28 @@ namespace BannerlordAgents.WarRoom
         private readonly object _askGate = new object();
         private int _lostInRow;
         private bool _notAsking;
+        /// <summary>No call before this (UTC: the laptop's own hour may change).</summary>
         private DateTime _askAgainAt = DateTime.MinValue;
-        /// <summary>Answers lost in a row before the pauses begin, and the longest pause (minutes); the first is a minute, and each further loss doubles it.</summary>
-        private const int LostBeforePause = 3, LongestPause = 60;
+        /// <summary>Answers lost in a row before the pauses begin, and the longest pause (minutes); the first is a minute, and each further loss doubles it. Ten since Dec 25: an hour is about 22 in-game days.</summary>
+        internal const int LostBeforePause = 3, LongestPause = 10;
+        /// <summary>The last answer that was lost, its place and its text: in a pause they are tried again every PlaceLookMs, as a test under another name.</summary>
+        private string _lostFile, _lostText;
+        internal static int PlaceLookMs = 5000;
+        private long _placeLookAt;
+        /// <summary>In this pause: that test was refused too, so it shows the trouble, and its end. And: a pause it ended was followed by another loss, so it is not gone by any more.</summary>
+        private bool _pausing, _placeRefused, _endedByTest, _testMisled;
 
         /// <summary>
         /// May a call be made whose answer goes to the game? Not while nothing can be written into the orders folder (looked at again every five seconds: the wake or review waits,
-        /// and the newest is answered once it can), nor in the pause after answers lost in a row although the folder could be written. Said in the log as it stops and as it goes on.
+        /// and the newest is answered once it can), nor in the pause after answers lost in a row although the folder could be written; that pause ends before its time once the last lost
+        /// answer's own file, refused until then, could be put in its place (Dec 25: it ran on, an hour at most, with the trouble long over). Said in the log as it stops and as it goes on.
         /// </summary>
         internal bool MayAsk()
         {
             lock (_askGate)
             {
-                if (DateTime.Now < _askAgainAt) return false;
+                if (DateTime.UtcNow < _askAgainAt && !TroubleOver()) return false;
+                _pausing = false;
                 string why = Disk.CannotWriteIn(Path.Combine(_c.ChannelDir, "orders"));
                 if (why == null)
                 {
@@ -250,9 +261,21 @@ namespace BannerlordAgents.WarRoom
                 }
                 if (!_notAsking) Say("NOT ASKING: nothing can be written into the orders folder (" + why.TrimEnd('.') + "), so no answer would reach the game. The agent is not asked, and nothing is paid for, until it can be written.");
                 _notAsking = true;
-                _askAgainAt = DateTime.Now.AddSeconds(5);
+                _askAgainAt = DateTime.UtcNow.AddSeconds(5);
                 return false;
             }
+        }
+
+        /// <summary>In the pause (under _askGate): has what stood in the way of the last lost answer gone? Only when a test of its own file was refused before and is let through now.</summary>
+        private bool TroubleOver()
+        {
+            if (!_pausing || _testMisled || _lostFile == null || Environment.TickCount64 < _placeLookAt) return false;
+            _placeLookAt = Environment.TickCount64 + PlaceLookMs;
+            if (Disk.CannotPut(_lostFile, _lostText) != null) { _placeRefused = true; return false; }
+            if (!_placeRefused) return false;
+            _askAgainAt = DateTime.MinValue;
+            _endedByTest = true;
+            return true;
         }
 
         /// <summary>An answer was handed over, or could not be: after LostBeforePause lost in a row the next call waits, twice as long after each further one.</summary>
@@ -260,12 +283,17 @@ namespace BannerlordAgents.WarRoom
         {
             lock (_askGate)
             {
-                if (handed) { _lostInRow = 0; return; }
+                if (handed) { _lostInRow = 0; _lostFile = _lostText = null; _endedByTest = _testMisled = false; return; }
+                if (_endedByTest) _testMisled = true;
+                _endedByTest = false;
                 if (++_lostInRow < LostBeforePause) return;
                 int minutes = Math.Min(LongestPause, 1 << Math.Min(6, _lostInRow - LostBeforePause));
-                _askAgainAt = DateTime.Now.AddMinutes(minutes);
-                _notAsking = true;
-                Say("NOT ASKING: " + _lostInRow + " answers in a row were paid for and could not be handed to the game. The agent is asked again in " + minutes + (minutes == 1 ? " minute" : " minutes") + " at the earliest.");
+                _askAgainAt = DateTime.UtcNow.AddMinutes(minutes);
+                _notAsking = _pausing = true;
+                _placeRefused = _lostFile != null && Disk.CannotPut(_lostFile, _lostText) != null;
+                _placeLookAt = Environment.TickCount64 + PlaceLookMs;
+                Say("NOT ASKING: " + _lostInRow + " answers in a row were paid for and could not be handed to the game. The agent is asked again in " + minutes + (minutes == 1 ? " minute" : " minutes")
+                    + (_placeRefused && !_testMisled ? ", or as soon as a test shows that the last one's file could be put in its place." : "."));
             }
         }
 
@@ -277,11 +305,16 @@ namespace BannerlordAgents.WarRoom
             bool memory = _mem?.Unsaved == true, talk = _talk?.Unsaved == true;
             if ((!memory && !talk && _notWritten.Count == 0) || (DateTime.Now - _savedAgain).TotalMilliseconds < Disk.SaveAgainMs) return;
             _savedAgain = DateTime.Now;
-            bool all = (!memory || _mem.Save()) & (!talk || _talk.Save());
+            if (memory) _mem.Save();
+            if (talk) _talk.Save();
             // those of a campaign let go meanwhile (Dec 25)
             foreach ((Memory mem, Talk talk) x in _notWritten.ToList())
-                if ((!x.mem.Unsaved || x.mem.Save()) & (x.talk?.Unsaved != true || x.talk.Save())) _notWritten.Remove(x); else all = false;
-            if (all) Say("What could not be written before is written now.");
+            {
+                if (x.mem.Unsaved) x.mem.Save();
+                if (x.talk?.Unsaved == true) x.talk.Save();
+                if (!x.mem.Unsaved && x.talk?.Unsaved != true) _notWritten.Remove(x);
+            }
+            if (_mem?.Unsaved != true && _talk?.Unsaved != true && _notWritten.Count == 0) Say("What could not be written before is written now.");
         }
 
         /// <summary>Answers one poke now (the loop, "once" and the replays). write: the orders and the memory are kept.</summary>
@@ -1823,7 +1856,9 @@ namespace BannerlordAgents.WarRoom
             // 0.19: where the game's receipts stood as this answer went out, so a review right after it can find what became of it (AnswerFate)
             string receipts = Path.Combine(_c.ChannelDir, "receipts.log");
             try { _receiptsMark = File.Exists(receipts) ? new FileInfo(receipts).Length : 0; } catch (IOException) { _receiptsMark = 0; }
-            Disk.Replace(final, file.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+            string text = file.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+            lock (_askGate) { _lostFile = final; _lostText = text; }   // until it is there (NoteHanded)
+            Disk.Replace(final, text);
             if (suffix == null) _given = number;
             _lastOrdersFile = name + ".json";
             _lastOrdersAt = DateTime.Now;

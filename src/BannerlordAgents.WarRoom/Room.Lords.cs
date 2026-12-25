@@ -184,12 +184,10 @@ namespace BannerlordAgents.WarRoom
             double hours = meta?.Hours ?? _pokeHours;
             if (!double.IsNaN(hours)) foreach (Unordered l in lords) _askedAt[l.Id] = hours;
             // war room 0.22.0 (item 15): refusals of the answer just given open this question too, when the game has taken it already
-            string news = NewsOpening(meta, null);
-            string ask = news + LordsQuestion(number, lords, when);
+            string ask = OpenWith(meta, null) + LordsQuestion(number, lords, when);
             DateTime began = DateTime.Now;
             string answered = _lastUuid;
             CallResult r = Converse(ask, call + "-lords", number, _c.ContinuousTimeoutSeconds, meta, out string folder, out bool stall);
-            if (!Reached(r)) KeepUnsentNews(news);
             JsonObject more = null;
             string problem = r.Ok ? Extract(r.Text, number, out more) : r.Error;
             int given = 0;

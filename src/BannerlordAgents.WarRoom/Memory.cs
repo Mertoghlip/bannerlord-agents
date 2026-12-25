@@ -51,7 +51,10 @@ namespace BannerlordAgents.WarRoom
         {
             Campaign = campaign;
             Dir = dir;
+            _snapshots = new LineFile(SnapshotFile, "The memory's snapshot");
         }
+
+        private readonly LineFile _snapshots;
 
         private string NotesFile => Path.Combine(Dir, "notes.md");
         private string StoryFile => Path.Combine(Dir, "story.md");
@@ -125,39 +128,61 @@ namespace BannerlordAgents.WarRoom
                     SessionId = (string)s["session_id"];
                     SessionTokens = (long?)s["session_tokens"] ?? 0;
                     SessionStarted = (bool?)s["session_started"] ?? false;
+                    _stateWritten = state;
                 }
             }
             catch (JsonException e) { Disk.SetAside(StateFile, e.Message); /* a state file cut short: the notes and the story are what matter */ }
             return notes != null;
         }
 
-        /// <summary>The last Save was refused: what is in memory is newer than its files (SaveAgain).</summary>
-        public bool Unsaved { get; private set; }
+        private bool _refused;
+        /// <summary>state.json as it was last read or written.</summary>
+        private string _stateWritten;
+
+        /// <summary>The last Save was refused, or a snapshot waits: what is in memory is newer than its files (SaveAgain).</summary>
+        public bool Unsaved => _refused || _snapshots.Waits;
 
         /// <summary>
-        /// The memory written to its files, state.json last, so that it never tells of more than the others hold. One that stays refused ends nothing (Dec 23): the log says so, the war
-        /// room goes on with what it has in memory, and it is written at the next save or in the next quiet moment. True when it was written.
+        /// The memory written to its files. One that stays refused ends nothing (Dec 23): the log says so, the war room goes on with what it has in memory, and it is written at the next save
+        /// or in the next quiet moment. Each is written on its own (Dec 25: notes.md held kept the story, the pages and the state from being written too, and a war room stopped then lost
+        /// them all). state.json comes last and never tells of more than the others hold: with one of them refused it stays as it was, but for the conversation, which has a file of
+        /// its own and is not known again without it. True when all were written.
         /// </summary>
         public bool Save()
         {
             lock (Gate)
             {
-                int[] waits = Unsaved ? Disk.Once : null;   // a file that was just refused for a second is not waited for again and again
-                void Write(string path, string text) => Disk.Replace(path, text, waits);
-                Unsaved = !Disk.Keep("The memory", () =>
+                int[] waits = _refused ? Disk.Once : null;   // a file that was just refused for a second is not waited for again and again
+                var held = new List<string>();
+                bool Write(string path, string text)
                 {
-                    Write(NotesFile, Notes);
-                    Write(StoryFile, Story);
-                    Write(PagesFile, PagesJson().ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
-                    var s = new JsonObject
+                    try { Disk.Replace(path, text, waits); return true; }
+                    catch (Exception e) when (Disk.Refused(e))
                     {
-                        ["campaign"] = Campaign, ["story_hours"] = double.IsNaN(StoryHours) ? null : StoryHours, ["story_date"] = StoryDate,
-                        ["last_hours"] = double.IsNaN(LastHours) ? null : LastHours, ["last_poke"] = LastPoke, ["load_id"] = LoadId,
-                        ["session_id"] = SessionId, ["session_tokens"] = SessionTokens, ["session_started"] = SessionStarted
-                    };
-                    Write(StateFile, s.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
-                });
-                return !Unsaved;
+                        held.Add(Path.GetFileName(path) + ": " + e.Message.TrimEnd('.'));
+                        if (waits == null) waits = Disk.Brief;
+                        return false;
+                    }
+                }
+                var pretty = new JsonSerializerOptions { WriteIndented = true };
+                bool all = Write(NotesFile, Notes) & Write(StoryFile, Story) & Write(PagesFile, PagesJson().ToJsonString(pretty));
+                JsonObject s = all ? new JsonObject
+                {
+                    ["campaign"] = Campaign, ["story_hours"] = double.IsNaN(StoryHours) ? null : StoryHours, ["story_date"] = StoryDate,
+                    ["last_hours"] = double.IsNaN(LastHours) ? null : LastHours, ["last_poke"] = LastPoke, ["load_id"] = LoadId
+                } : _stateWritten != null ? JsonNode.Parse(_stateWritten) as JsonObject : null;
+                if (s != null)
+                {
+                    s["session_id"] = SessionId;
+                    s["session_tokens"] = SessionTokens;
+                    s["session_started"] = SessionStarted;
+                    string state = s.ToJsonString(pretty);
+                    if (Write(StateFile, state)) _stateWritten = state;
+                }
+                _refused = held.Count > 0;
+                if (_refused) Disk.Say?.Invoke("The memory could not be written (" + string.Join("; ", held) + ").");
+                _snapshots.Write(waits);
+                return !_refused;
             }
         }
 
@@ -173,7 +198,7 @@ namespace BannerlordAgents.WarRoom
                     ["notes"] = Notes, ["story"] = Story, ["story_hours"] = double.IsNaN(StoryHours) ? null : StoryHours, ["story_date"] = StoryDate,
                     ["pages"] = Pages.Count > 0 ? PagesJson() : null
                 };
-                Disk.Keep("The memory's snapshot", () => Disk.Append(SnapshotFile, o.ToJsonString() + "\n"));
+                _snapshots.Add(o.ToJsonString());
             }
         }
 
@@ -188,17 +213,15 @@ namespace BannerlordAgents.WarRoom
             lock (Gate)
             {
                 JsonObject last = null;
-                if (File.Exists(SnapshotFile))
-                    foreach (string line in File.ReadAllLines(SnapshotFile))
+                foreach (string line in _snapshots.Lines())   // refused for good: thrown, with nothing changed yet
+                {
+                    try
                     {
-                        if (line.Trim().Length == 0) continue;
-                        try
-                        {
-                            if (JsonNode.Parse(line) is not JsonObject o) continue;
-                            if (InHistory(before, (string)o["load"], Num(o["hours"]))) last = o;
-                        }
-                        catch (JsonException) { }
+                        if (JsonNode.Parse(line) is not JsonObject o) continue;
+                        if (InHistory(before, (string)o["load"], Num(o["hours"]))) last = o;
                     }
+                    catch (JsonException) { }
+                }
                 Notes = (string)last?["notes"] ?? Compose("(not set yet)", new List<KeyValuePair<string, string>>(), new List<string>());
                 Story = (string)last?["story"] ?? "";
                 StoryHours = Num(last?["story_hours"]);
@@ -233,19 +256,17 @@ namespace BannerlordAgents.WarRoom
             {
                 var kept = new List<string>();
                 JsonObject last = null;
-                if (File.Exists(SnapshotFile))
-                    foreach (string line in File.ReadAllLines(SnapshotFile))
+                foreach (string line in _snapshots.Lines())
+                {
+                    try
                     {
-                        if (line.Trim().Length == 0) continue;
-                        try
-                        {
-                            if (JsonNode.Parse(line) is not JsonObject o) continue;
-                            if (Num(o["hours"]) > toHours + 0.01) continue;
-                            kept.Add(line);
-                            last = o;
-                        }
-                        catch (JsonException) { }
+                        if (JsonNode.Parse(line) is not JsonObject o) continue;
+                        if (Num(o["hours"]) > toHours + 0.01) continue;
+                        kept.Add(line);
+                        last = o;
                     }
+                    catch (JsonException) { }
+                }
                 Notes = (string)last?["notes"] ?? Compose("(not set yet)", new List<KeyValuePair<string, string>>(), new List<string>());
                 Story = (string)last?["story"] ?? "";
                 StoryHours = Num(last?["story_hours"]);
@@ -256,7 +277,7 @@ namespace BannerlordAgents.WarRoom
                 SessionId = null;   // a conversation held what came after; it starts afresh
                 SessionTokens = 0;
                 SessionStarted = false;
-                Write(SnapshotFile, string.Concat(kept.Select(l => l + "\n")));
+                _snapshots.CutTo(kept);
                 Save();
                 return (string)last?["date"] ?? "";
             }

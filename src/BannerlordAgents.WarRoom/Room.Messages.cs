@@ -173,7 +173,7 @@ namespace BannerlordAgents.WarRoom
             var sb = new StringBuilder();
             void Line(string s) => sb.Append(s).Append('\n');
             // what a message that never reached the conversation was to open with comes first
-            if (_unsentNews != null) { Line(_unsentNews.TrimEnd()); Line(""); _unsentNews = null; }
+            if (_talk?.Unsent != null) { Line(_talk.Unsent.TrimEnd()); Line(""); _talk.Unsent = null; }
             List<string> since = TakeSince(meta);
             if (since.Count > 0)
             {
@@ -194,16 +194,26 @@ namespace BannerlordAgents.WarRoom
                 Line("Also since your last answer (wakes that came while you were answering another message):");
                 foreach (string l in skipped) Line(l);
             }
-            return sb.Length > 0 ? sb.ToString().TrimEnd() + "\n\n" : "";
+            return sb.Length > 0 ? sb.ToString().Replace("\r", "").TrimEnd() + "\n\n" : "";
         }
 
-        private string _unsentNews;
+        /// <summary>
+        /// NewsOpening for the message about to be sent, kept with the conversation (Talk.Unsent) until that message has reached it (Converse): a call that never does, or a war room stopped
+        /// before its answer (Dec 25), leaves it for the next message.
+        /// </summary>
+        private string OpenWith(PokeMeta meta, string pokeText)
+        {
+            string news = NewsOpening(meta, pokeText);
+            _talk.Unsent = news.Length > 0 ? news.Trim() : null;
+            return news;
+        }
 
-        /// <summary>A message that never reached the conversation: what it opened with is told with the next one instead.</summary>
+        /// <summary>A note for the next message: that this one got no answer, or that its answer did not reach the game.</summary>
         private void KeepUnsentNews(string news)
         {
-            if (string.IsNullOrWhiteSpace(news)) return;
-            _unsentNews = string.IsNullOrEmpty(_unsentNews) ? news.Trim() : _unsentNews.TrimEnd() + "\n\n" + news.Trim();
+            if (_talk == null || string.IsNullOrWhiteSpace(news)) return;
+            string note = news.Replace("\r", "").Trim();
+            _talk.Unsent = string.IsNullOrEmpty(_talk.Unsent) ? note : _talk.Unsent.TrimEnd() + "\n\n" + note;
         }
 
         // ---------- a watch's names, checked as the answer is read ----------

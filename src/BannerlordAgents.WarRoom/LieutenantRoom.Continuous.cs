@@ -563,6 +563,12 @@ namespace BannerlordAgents.WarRoom
         internal bool Handover(string why, int n)
         {
             if (_talk == null || !_talk.Started || _talkDir == null) return false;
+            // paid for only when it could be kept (Dec 25): with its list held, every message past the ceiling paid for one
+            if (Disk.CannotAdd(Path.Combine(_talkDir, HandoverList)) is string held)
+            {
+                Say("Handover: put off, NOT ASKED for: it could not be kept now (" + held.TrimEnd('.') + "). The conversation carries on.");
+                return false;
+            }
             DateTime began = DateTime.Now;
             string report = Room.ReadShared(Path.Combine(_c.ChannelDir, "report.txt")) ?? "";
             string date = ReportDate(report) ?? Str(ReadChat(_c.ChannelDir)?["date"]) ?? "";

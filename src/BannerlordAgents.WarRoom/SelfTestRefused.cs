@@ -32,7 +32,7 @@ namespace BannerlordAgents.WarRoom
             Room.ReadAgainMs = 300;
             try
             {
-                foreach (Action<string> t in new Action<string>[] { RefusedWriteTests, RefusedLieutenantAnswers, RefusedLieutenantMemory, RefusedLieutenantHandover, RefusedWakes, RefusedReviews, RefusedOpenings, RefusedConversation, RefusedHandover, RefusedPaying, RefusedMarks, RefusedOlderRoom, UnreadFiles, UnreadMemory, OtherCampaignTests })
+                foreach (Action<string> t in new Action<string>[] { RefusedWriteTests, RefusedLieutenantAnswers, RefusedLieutenantMemory, RefusedLieutenantHandover, RefusedWakes, RefusedReviews, RefusedOpenings, RefusedConversation, RefusedHandover, RefusedPaying, RefusedMarks, RefusedOlderRoom, UnreadFiles, UnreadMemory, OtherCampaignTests, HeldCheckpoints, HeldMemory, HeldThroughRestart, HeldPause, HeldHandoverList })
                 {
                     try { t(root); }
                     catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { Check(false, "refused files: " + t.Method.Name + " broke off: " + e.Message); }
@@ -508,7 +508,9 @@ namespace BannerlordAgents.WarRoom
             for (int n = 6; n <= 9; n++) { b.Poke(n, 1000 + n); b.Room.Wake(n, "Summer 1", b.Text); }
             Check(Handovers() - had <= 2, "refused files: nor is a failed one asked for again at every wake (" + (Handovers() - had) + " calls in 4 wakes, a handover and its one repeat)");
 
-            // a review whose own file is always refused, though the folder can be written
+            // a review whose own file is always refused, though the folder can be written (its pause not ended by the test of that file: HeldPause)
+            int look = Room.PlaceLookMs;
+            Room.PlaceLookMs = int.MaxValue;
             b = new RefusedRealm(root, "refused-review-paid");
             b.Poke(1, 1001);
             b.Room.Wake(1, "Summer 1", b.Text);
@@ -527,6 +529,7 @@ namespace BannerlordAgents.WarRoom
             bool sat = b.Room.Review("a test"), more = b.Room.Review("a test");
             Check(paid == 3 && log.Contains("NOT ASKING: 3 answers in a row were paid for") && sat && more && LogOf(b.Logs).Contains("ASKING AGAIN"),
                   "refused files: after three answers lost in a row no call is made for a while, and the log says so (" + paid + " of 6 reviews paid for); one handed over ends it");
+            Room.PlaceLookMs = look;
 
             // nothing at all can be written into the orders folder: no wake, poke or review is paid for, and the newest is answered once it can
             foreach (bool continuous in new[] { true, false })
@@ -623,7 +626,7 @@ namespace BannerlordAgents.WarRoom
             Check(due != null && broke == null && sat && Councils().Length == already + 1 && b.Room.CouncilDue(1101) == null,
                   "refused files: nor is its council held twice for the memory refused after its orders went out (" + (broke ?? "sat " + sat) + ", " + (Councils().Length - already) + " given, due again: " + (b.Room.CouncilDue(1101) ?? "no") + ")");
             // and in the pause after answers lost in a row none is called, though it is due
-            SetField(b.Room, "_askAgainAt", DateTime.Now.AddHours(1));
+            SetField(b.Room, "_askAgainAt", DateTime.UtcNow.AddHours(1));
             File.WriteAllText(Path.Combine(b.Channel, "clock.txt"), "1400\nSummer 18, 1087, 08:00");
             int calls = b.Prompts.Count;
             typeof(Room).GetMethod("CouncilIfDue", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(b.Room, new object[] { CancellationToken.None });

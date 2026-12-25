@@ -122,6 +122,30 @@ namespace BannerlordAgents.WarRoom
             return null;
         }
 
+        /// <summary>
+        /// Can this very file be put in its place now? The place itself, if something is there, opened as replacing it needs; then the same text beside it, moved under a name nobody reads
+        /// and taken away again. Null when it can, else why not. For an answer that was refused although an empty test file went in (Room.MayAsk).
+        /// </summary>
+        public static string CannotPut(string path, string text)
+        {
+            string test = Path.ChangeExtension(path, ".test");
+            try
+            {
+                Try(() => { if (File.Exists(path)) new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None).Dispose(); }, Brief);
+                Replace(test, text, Brief);
+            }
+            catch (Exception e) when (Refused(e)) { return e.Message; }
+            try { File.Delete(test); } catch (Exception e) when (Refused(e)) { }
+            return null;
+        }
+
+        /// <summary>Could a line be added to this file now? Null when it could, else why not; nothing is written.</summary>
+        public static string CannotAdd(string path)
+        {
+            try { Try(() => new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.Read).Dispose()); return null; }
+            catch (Exception e) when (Refused(e)) { return e.Message; }
+        }
+
         /// <summary>How often, at most, what could not be saved is written again in a quiet moment (ms).</summary>
         internal static int SaveAgainMs = 5000;
 
