@@ -1231,7 +1231,7 @@ namespace BannerlordAgents
         /// that answers later words does (null).
         /// </summary>
         private static string CalledSince(MobileParty p, AgentChannel.AgentOrder a)
-            => CallOf(p) is Call c && OrderRules.ChatOf(a.File) is int chat && chat >= 0 && chat <= c.Said
+            => CallOf(p) is Call c && OrderRules.ChatOf(a.Of ?? a.File) is int chat && chat >= 0 && chat <= c.Said
                 ? " stays in " + Names.Party(p.Army.LeaderParty) + "'s army: the ruler called him to it after the words this order answers (message #" + chat + "), and the later word holds" : null;
 
         /// <summary>An order his ruler gave this lord by hand, in force in Party AI Controls now, in words; null for none. What only waits there, in his queue or as his backup order, counts for nothing (orders.rulers-waiting).</summary>
@@ -1453,6 +1453,7 @@ namespace BannerlordAgents
             }
             AgentChannel.AgentOrder next = AgentChannel.OrderFrom(a.Then, giver.StringId, a.Poke, "then");
             next.Realm = realm.StringId;
+            next.Of = a.Of ?? a.File;   // it answers the same words as the gift (CalledSince)
             string st = "refused", reason;
             try { reason = Issue(next, realm, source, forceLive, ref st); }
             catch (Exception e) { reason = "it could not be carried out (" + e.Message + ")"; Diag.Error("starting a gift's next order", e); }
@@ -1527,12 +1528,18 @@ namespace BannerlordAgents
             {
                 if (shadow) { status = "checked"; return "valid: " + name + "'s army would break up (shadow mode: not carried out)"; }
                 if (!live) return NotYours(lord);
+                // an army the ruler has raised under him, or called a lord to, since the words this answers: that is the later word (orders.later-word)
+                MobileParty called = army.Parties.FirstOrDefault(m => m != null && CalledSince(m, a) != null);
+                if (called != null) return name + "'s army stays together: " + Names.Party(called) + CalledSince(called, a);
                 // who is in it, named in the receipt (0.13.8): each goes on guard within the hour (OutOfArmies) unless given an order of his own
                 foreach (MobileParty m in army.Parties.Where(m => m != null && m != lp)) Marches(m, lp, realm, source, a.Poke);
                 List<string> inIt = army.Parties.Where(p => p != null && p != lp && p.LeaderHero != null).Select(p => Names.Hero(p.LeaderHero) + " [" + p.LeaderHero.StringId + "]").ToList();
-                Witness.Ours = true;
                 if (!Active.Any(x => x.Party == lp)) Marches(lp, lp, realm, source, a.Poke);
-                try { DisbandArmyAction.ApplyByObjectiveFinished(army); }
+                try
+                {
+                    Witness.Ours = true;
+                    DisbandArmyAction.ApplyByObjectiveFinished(army);
+                }
                 finally { Witness.Ours = false; }
                 Diag.Count("army:disbanded");
                 status = "applied";
@@ -1567,7 +1574,12 @@ namespace BannerlordAgents
                 foreach (MobileParty m in members)
                 {
                     ReleaseHeld(m, "called to " + name + "'s army");
-                    m.Army = army;   // the game charges the influence and marches them to the leader
+                    try
+                    {
+                        Witness.Ours = true;   // our call, not the ruler's (JoinedArmy)
+                        m.Army = army;   // the game charges the influence and marches them to the leader
+                    }
+                    finally { Witness.Ours = false; }
                     Marches(m, lp, realm, source, a.Poke, brought: true);
                 }
                 Diag.Count("army:added", members.Count);
@@ -1577,19 +1589,24 @@ namespace BannerlordAgents
             }
             // release: lords leave the army and decide for themselves again
             var leaving = new List<MobileParty>();
+            var stay = new List<string>();
             foreach (string id in ids)
             {
                 MobileParty p = FindPartyById(id);
                 if (p == null || p.Army != army || p == lp) return Names.Party(p) + " is not in " + name + "'s army.";
-                leaving.Add(p);
+                if (CalledSince(p, a) is string later) stay.Add(Names.Hero(p.LeaderHero) + later);
+                else leaving.Add(p);
             }
+            string but = string.Join("; ", stay);
+            if (leaving.Count == 0) return but;
+            if (but.Length > 0) but = "; " + but;
             string gone = string.Join(", ", leaving.Select(m => Names.Hero(m.LeaderHero)));
-            if (shadow) { status = "checked"; return "valid: " + gone + " would leave " + name + "'s army (shadow mode: not carried out)"; }
+            if (shadow) { status = "checked"; return "valid: " + gone + " would leave " + name + "'s army" + but + " (shadow mode: not carried out)"; }
             if (!live) return NotYours(lord);
             foreach (MobileParty p in leaving) { p.Army = null; InArmies.Remove(p); }   // let go by the agent itself, so not sent on guard
             Diag.Count("army:released", leaving.Count);
             status = "applied";
-            return gone + " left " + name + "'s army";
+            return gone + " left " + name + "'s army" + but;
         }
 
         /// <summary>

@@ -150,6 +150,8 @@ The option `help_back_at` on every order, offered and kept like `caution`, with 
 | An order of my lieutenant's that answers a message of mine from before the call | refused, with a line that says so | takes him out |
 | One that answers a message from after it | takes him out | takes him out |
 
+- **The third row** holds for every order that would take him out: one to himself, `my_army`, and one to the leader of that army. `release` leaves those I have called in it and lets the others go; `disband` is refused while one of them is there. What comes after a gift (`then`) answers the same message as the gift.
+- **A lord my lieutenant itself calls** to an army I raised (`add`) isn't one I have called.
 - The right-hand column is meant so: out of an army the game formed my lieutenant takes a lord, as I wished on Oct 29, or he would keep escaping to the game's AI. An agent of another realm is refused there and told to order the army's leader, as before.
 - A next order an agent had named before I gave him an order by hand doesn't start either: mine is the later word.
 - `tests/SmokeTest/RulersOwnOrder.cs` walks this on the game's own types, with small stand-ins for Party AI Controls and my talk. What it can't reach is when the game asks: each hour before the orders' own look, before a move of ours, after a talk, before a save, and on the tick after a party is gone, a lord has joined an army or a holding has changed hands. Then Party AI Controls may have switched the game's AI on for a lord of ours: it goes off again, and his order goes on.

@@ -7,6 +7,7 @@ using BannerlordAgents;
 using BannerlordAgents.Tools;
 using Newtonsoft.Json.Linq;
 using TaleWorlds.CampaignSystem;
+using TaleWorlds.CampaignSystem.GameComponents;
 using TaleWorlds.CampaignSystem.Map;
 using TaleWorlds.CampaignSystem.Party;
 using TaleWorlds.CampaignSystem.Party.PartyComponents;
@@ -100,6 +101,25 @@ namespace SmokeTest
                     if (!f.IsStatic && f.FieldType.IsGenericType && f.FieldType.GetGenericTypeDefinition() == typeof(MBList<>) && f.GetValue(of) == null) f.SetValue(of, Activator.CreateInstance(f.FieldType));
         }
 
+        /// <summary>What the bridge hears of armies from the game (BridgeBehavior).</summary>
+        private sealed class Heard : CampaignEventReceiver
+        {
+            public override void OnPartyJoinedArmy(MobileParty p) => Orders.JoinedArmy(p);
+            public override void OnPartyRemovedFromArmy(MobileParty p) => Orders.LeftArmy(p);
+        }
+
+        /// <summary>Calling a lord to an army costs nothing here, and nobody is too far away for it.</summary>
+        private sealed class FreeCalls : DefaultArmyManagementCalculationModel
+        {
+            public override int CalculatePartyInfluenceCost(MobileParty armyLeaderParty, MobileParty party) => 0;
+            public override float MaximumDistanceToCallToArmy => float.MaxValue;
+        }
+
+        private sealed class NoRoads : DefaultMapDistanceModel
+        {
+            public override (Settlement, bool) GetClosestEntranceToFace(PathFaceRecord face, MobileParty.NavigationType navigationCapabilities) => (null, false);
+        }
+
         /// <summary>My realm with a castle and vassals, my lieutenant, and a village of Mordor's.</summary>
         private sealed class Walk
         {
@@ -117,7 +137,7 @@ namespace SmokeTest
             public void Run()
             {
                 World();
-                foreach (Action part in new Action[] { AddedToTheQueue, InForce, BeforeASave, Raid, LetGo, MineIsOver, CalledToAnArmy, LeadsAnArmy, OnMyArmyScreen, MyClanInAnothersArmy, TheLaterWord, NoLongerMine, TheGamesEvents, TheLieutenantsLater, NothingByHand })
+                foreach (Action part in new Action[] { AddedToTheQueue, InForce, BeforeASave, Raid, LetGo, MineIsOver, CalledToAnArmy, LeadsAnArmy, OnMyArmyScreen, MyClanInAnothersArmy, TheLaterWord, TheLaterWordForArmies, NoLongerMine, TheGamesEvents, TheLieutenantsLater, NothingByHand })
                     try { part(); }
                     catch (Exception e) { _check(false, "the ruler's own orders: " + part.Method.Name + " could be walked to its end: " + e.ToString().Replace("\r\n", " | ")); }
             }
@@ -131,12 +151,20 @@ namespace SmokeTest
                 Put(null, "TimeTicksPerHour", 1000L, typeof(CampaignTime));
                 Put(time, "_numTicks", Field(typeof(CampaignTime), "_numTicks").GetValue(CampaignTime.Hours(112000)));
                 Put(campaign, "MapTimeTracker", time);
+                Put(campaign, "CampaignEventDispatcher", Activator.CreateInstance(typeof(CampaignEventDispatcher), All, null, new object[] { new CampaignEventReceiver[] { new Heard() } }, null));
+                var models = Bare<GameModels>();
+                Put(models, "ArmyManagementCalculationModel", Bare<FreeCalls>());
+                Put(models, "MapDistanceModel", Bare<NoRoads>());
+                Put(models, "PartyNavigationModel", Bare<DefaultPartyNavigationModel>());
+                Put(campaign, "_gameModels", models);
                 var objects = Bare<CampaignObjectManager>();
                 Put(objects, "_mobileParties", _parties);
                 Put(objects, "_lordParties", _parties);
                 Type kinds = typeof(CampaignObjectManager).GetNestedType("CampaignObjectType`1", BindingFlags.NonPublic).MakeGenericType(typeof(Hero));
                 Array finders = Array.CreateInstance(typeof(CampaignObjectManager).GetNestedType("ICampaignObjectType", BindingFlags.NonPublic), 5);
                 finders.SetValue(Activator.CreateInstance(kinds, All, null, new object[] { _heroes }, null), 1);
+                Type partyKinds = typeof(CampaignObjectManager).GetNestedType("CampaignObjectType`1", BindingFlags.NonPublic).MakeGenericType(typeof(MobileParty));
+                finders.SetValue(Activator.CreateInstance(partyKinds, All, null, new object[] { _parties }, null), 4);
                 Put(objects, "_objects", finders);
                 Put(campaign, "CampaignObjectManager", objects);
                 Put(null, "Current", campaign, typeof(Campaign));
@@ -166,6 +194,7 @@ namespace SmokeTest
                 Bridge.Seats = new List<Kingdom> { _my };
                 Bridge.Configs = new List<AgentConfig> { new AgentConfig { Realm = "player_k", Kind = "lieutenant", Mode = "live" } };
                 PartyAIControls.SubModule.PartySettingsManager = new PartyAIControls.CampaignBehaviors.PartyAIClanPartySettingsManager();
+                Settings.Agent = "live";
                 PacLink.Reset(null);
             }
 
@@ -571,11 +600,56 @@ namespace SmokeTest
                 finally { Put(_campaign, "MainParty", null); }
             }
 
+            /// <summary>The same for what my lieutenant orders the leader of an army I raised: to let lords go, to break it up, to call one; and for what comes after a gift.</summary>
+            private void TheLaterWordForArmies()
+            {
+                Hero lead = Lord(out MobileParty leader), h = Lord(out MobileParty p), third = Lord(out MobileParty q);
+                BannerlordAgents.Lieutenant.Sent(7);
+                Joins(p, leader);
+                Orders.JoinedArmy(p);
+                TFAOMFixes.VassalArmies.Raised.Add(lead.StringId);
+                BannerlordAgents.Lieutenant.Sent(8);
+                string release = Answered(lead, 7, "release", h), later = Answered(lead, 8, "release", h);
+                _check(release.StartsWith("refused", StringComparison.Ordinal) && release.Contains("#7") && release.Contains("the later word holds") && !later.Contains("the later word holds"),
+                       "orders.later-word: an older answer lets a lord go whom I have called to the army I raised: he stays, and it is said; a later one isn't held up (" + release + " | " + later + ")");
+                Joins(p, leader);
+                Orders.JoinedArmy(p);   // called again: after message 8
+                BannerlordAgents.Lieutenant.Sent(9);
+                string disband = Answered(lead, 8, "disband");
+                _check(disband.StartsWith("refused", StringComparison.Ordinal) && disband.Contains("stays together") && disband.Contains("#8") && leader.Army != null && p.Army == leader.Army,
+                       "orders.later-word: an older answer breaks up the army I have raised since: it stays together, and it is said (" + disband + ")");
+                h.Gold = 500000;
+                string gift = Answered(h, 8, "gift", third, new JObject { ["do"] = "defend", ["at"] = "castle_mine" }), then = Answered(h, 9, "gift", third, new JObject { ["do"] = "defend", ["at"] = "castle_mine" });
+                _check(gift.StartsWith("applied", StringComparison.Ordinal) && gift.Contains("#8") && gift.Contains("the later word holds") && !then.Contains("the later word holds"),
+                       "orders.later-word: what comes after a gift answers the same words as the gift: the gift is given, and he stays in the army (" + gift + " | " + then + ")");
+                // one my lieutenant itself calls to that army is no call of mine
+                Joins(p, leader);
+                object place = default(CampaignVec2);
+                Put(place, "_isPositionCacheValid", true);
+                foreach (MobileParty x in new[] { leader, q }) Put(x, "_position", place);
+                string add, older;
+                bool came;
+                Put(_campaign, "MainParty", Bare<MobileParty>());
+                try
+                {
+                    add = Answered(lead, 9, "add", third);
+                    came = q.Army == leader.Army;
+                    older = Answered(third, 9);
+                }
+                finally { Put(_campaign, "MainParty", null); }
+                _check(add.StartsWith("applied", StringComparison.Ordinal) && came && !older.Contains("the later word holds"), "a lord my lieutenant calls to the army I raised isn't taken for one I called: its orders for him aren't held up (" + add + " | " + older + ")");
+                TFAOMFixes.VassalArmies.Raised.Remove(lead.StringId);
+            }
+
             /// <summary>An order out of my lieutenant's answer to this message of mine comes to him: what is said of it.</summary>
-            private string Answered(Hero h, int chat)
+            private string Answered(Hero h, int chat, string order = "defend", Hero other = null, JObject then = null)
             {
                 string said = "nothing";
-                Orders.FromAgent(new AgentChannel.AgentOrder { File = "chat-" + chat + ".json", Lord = h.StringId, Do = "defend", At = "castle_mine", Realm = "player_k" }, (status, reason) => said = status + ": " + reason);
+                var a = new AgentChannel.AgentOrder { File = "chat-" + chat + ".json", Lord = h.StringId, Do = order, Realm = "player_k", Then = then };
+                if (order == "defend") a.At = "castle_mine";
+                if (order == "gift") { a.Target = other.StringId; a.Settings["amount"] = 1000; a.Raw = new JObject { ["lord"] = h.StringId, ["do"] = "gift", ["target"] = other.StringId, ["amount"] = 1000 }; }
+                else if (other != null) a.Lords.Add(other.StringId);
+                Orders.FromAgent(a, (status, reason) => said = status + ": " + reason);
                 return said;
             }
 
