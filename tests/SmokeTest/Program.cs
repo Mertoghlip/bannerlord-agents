@@ -262,6 +262,7 @@ namespace SmokeTest
             Garrisons0320Tests();
             Garrisons0321Tests();
             GarrisonsClearZeroTests();
+            NewHoldingChecks();   // Dec 25: a castle or town just come to my realm keeps its men until an order speaks of them (plans.new-holding)
             Hideouts0330Tests();
             SiegeOrderTests();
             SiegeDoorTests(root);
@@ -2058,6 +2059,7 @@ namespace SmokeTest
             LieutenantGoldTests(channel);
             LieutenantWakesTests();
             BuildingGoldTests(channel);
+            RefusedSentHeldChecks(channel);
             CatchUpLieutenantTests(Seated, channel);
             Settings.AgentFolders.Clear();
             Settings.AgentDir = agentDir;
