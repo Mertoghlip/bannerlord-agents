@@ -18,7 +18,7 @@ They are checked in a domain of its own that finds the game's DLLs, set up as in
 - All others keep their lord busy (`goto`, `defend`, `besiege`, `gather`, my lieutenant's own). Only another of these can follow, or `free` or `disband`. The game refuses any other there, a gift and `wages` too.
 - The name of a next order stands under `do`. Written under `order` or `verb` it is the same.
 - A name nobody knows is one that is none of the game's orders, none my lieutenant keeps (`Tools.OwnLibrary`) and none the same answer brings along in its `tools`.
-- What lacks something it needs (a place, a lord, a gift's `amount`), or names a number its kind doesn't have: the game refuses it whole. Each kind of the game's orders with its numbers and their limits is `Tools.Library.Get(name)`: `At`, `Target`, `Lords`, `Places`, `Settings` (`Min`, `Max`).
+- What lacks something it needs (a place, a lord, `lords` for a `gather` or an `add`, a gift's `amount`), or names a number its kind doesn't have: the game refuses it whole. Each kind of the game's orders with its numbers and their limits is `Tools.Library.Get(name)`: `At`, `Target`, `Lords`, `Places`, `Settings` (`Min`, `Max`).
 - What can't be read: a list (`"then": [{"do": "rest"}]`), a plain word (`"then": "rest"`), and an order whose `do` isn't a word (`"then": {"do": ["rest"]}`). An empty `then` (`{}`, `[]`, `""`, `null`) is none.
 - So the first link of a chain that can't come next is marked in a proposal's list. When the answer is carried out, it is refused with all that follows it, with the game's clock still standing, and the links before it stay.
 
