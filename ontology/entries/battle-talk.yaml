@@ -166,3 +166,7 @@
   kind: rule
   says: "A question the agent asks while it writes counts as a sign of life: the time after which the army goes back to the game's AI begins anew. Two minutes after the wake it goes back all the same."
   uses: [battle-talk.silence, battle-orders.given-back]
+- id: battle-talk.height-in-a-siege
+  kind: rule
+  says: In a siege the agent is told of each formation the height at which its men stand, and how far that lies above the bare ground.
+  uses: [battle-siege.wall-height]

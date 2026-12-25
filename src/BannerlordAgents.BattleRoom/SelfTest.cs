@@ -505,6 +505,16 @@ namespace BannerlordAgents.BattleRoom
             // exposed but in reach comes before hidden but out of reach
             l = SpotFinder.Find(map, new[] { 500.0, 500 }, 150, new List<List<double[]>> { new List<double[]> { new[] { 660.0, 500, 0 } } }, new List<List<double[]>> { new List<double[]> { new[] { 660.0, 510, 0 } } }, 60, 30, 1.52, 1.56, 8, out looked, new SpotLimits { Range = 90, Reach = new List<double> { 90 } });
             Check(l.All(x => x.InReach), "in reach comes first, however exposed: " + string.Join(" ", l.Select(x => Js.N(x.At[0]))));
+            // a walk of 3 m, 8 m up, with a stair down to the yard inside the block: only those up there have room
+            var v = new List<float>();
+            var faces = new List<int[]>();
+            void Flat(double x0, double y0, double w, double h, double z) { int n = v.Count / 3; foreach ((double p, double q) in new[] { (0.0, 0.0), (w, 0.0), (w, h), (0.0, h) }) { v.Add((float)(x0 + p)); v.Add((float)(y0 + q)); v.Add((float)z); } faces.Add(new[] { n, n + 1, n + 2, n + 3 }); }
+            Flat(300, 300, 40, 3, 8);
+            for (int i = 0; i < 16; i++) Flat(317, 299 - i, 6, 1, 7.5 - 0.5 * i);
+            Flat(280, 250, 80, 34, 0);
+            var stair = new FieldMap { Faces = new MapFaces(v.ToArray(), faces) };
+            Candidate open = SpotFinder.At(stair, 320, 302.5, 8, new[] { 0.0, 1 }, 400, 30, 1.52, 1.56), up = SpotFinder.At(stair, 320, 302.5, 8, new[] { 0.0, 1 }, 400, 30, 1.52, 1.56, null, true);
+            Check(open.Room > 2 * up.Room && open.Stands.Any(p => p[2] < 1) && up.Room is >= 38 and < 60 && up.Stands.All(p => p[2] >= 6), "on a wall nobody in the yard counts: " + open.Room + ", " + up.Room);
             Check(SpotFinder.At(map, 900, 900, null, new[] { 1.0, 0 }, 10, 5, 1.52, 1.56) == null, "and none where nobody can stand");
 
             string root = NewRoot("spots"), battle = "20260110-000000";

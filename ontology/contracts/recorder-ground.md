@@ -12,7 +12,7 @@ namespace BannerlordAgents.Common
     {
         public double X0, Y0, Step;          // the walking ground's grid: point (ix, iy) lies at X0 + ix * Step, Y0 + iy * Step
         public int Nx, Ny;
-        public byte[] Walk;                  // Nx * Ny, row by row (y outer): 0 nobody can stand there, 1 on the ground, 2 on a wall, 3 on both
+        public byte[] Walk;                  // Nx * Ny, row by row (y outer): 0 nobody can stand or get there (contract battle-spots), 1 on the ground, 2 on a wall, 3 on both
         public List<double[]> Trees;         // x, y of each tree the map lists, inside the rectangle; empty when it lists none
         public bool TreesListed;             // the map lists its trees one by one
         public double WoodStep; public int WoodNx, WoodNy;
@@ -29,6 +29,8 @@ namespace BannerlordAgents.Common
         /// The same, told what only the game knows. levels: the map's levels in force ("level_1 siege", the game's Mission.SceneLevels), because a castle's files hold every stage of its
         /// walls; without it the highest stage is read. closed: the groups of walking ground shut in this battle (under a breach's rubble, over a wall that stands); null: none.
         public static FieldMap Read(string sceneFolder, double minX, double minY, double maxX, double maxY, double step, bool siege, string levels, ICollection<int> closed);
+        /// And joined: groups the game itself joins to the ground beside them, over an open breach's rubble; in the files they lie apart. null: none.
+        public static FieldMap Read(string sceneFolder, double minX, double minY, double maxX, double maxY, double step, bool siege, string levels, ICollection<int> closed, ICollection<int> joined);
 
         /// True when at least 90 of 100 asked points lie within 0.5 m of the game's own height, and at least five points could be compared.
         public static bool Agrees(FieldMap map, IEnumerable<double[]> points /* x, y, the game's height */);

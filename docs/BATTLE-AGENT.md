@@ -48,8 +48,9 @@ The loading waits at most 3 minutes once both armies stand there, and never beyo
 2. **The agent in the field.** `battle_trial = off`, and `battle_any_enemy = on` if the enemy's realm has no agent.
 3. Then a second field battle in which I attack, so that its men are hidden while I place mine.
 4. **The trial of a siege, without an agent** (`scripts\battle.ps1 siege-trial`: `battle_trial` and `battle_sieges` both on), once the field works. The list depends on the side:
-   - I storm, the enemy holds the walls (two and a half minutes): its infantry is set down in the yard, closes a passage with a shield wall as wide as it is, a question for spots looks from the castle's named places at that infantry, its archers go to the best one, an engine is aimed at my nearest formation, the infantry holds the gate's side in the game's own way, and the army goes back to the game's AI.
+   - I storm, the enemy holds the walls (about two and a half minutes): its infantry is set down in the yard, closes a passage with a shield wall as wide as it is, a question for spots looks from the castle's named places at that infantry, its archers go to the best one, an engine is aimed at my nearest formation, the infantry holds the gate's side in the game's own way, and the army goes back to the game's AI.
    - I hold the walls, the enemy storms (two minutes): its infantry is set down 10 m further back, stands in a shield wall, a question for spots looks at my nearest formation, its archers go to the best one, an engine is aimed at the outer gate, the infantry storms by the gate in the game's own way, and the army goes back.
+   Green for the engine means that it has shot since the order. The trial runs in every siege until it is switched off, and its losses are real; whoever holds the walls can't leave the battle without surrendering, so storm first.
    What a castle doesn't have (an engine, a passage of known width, a marked yard) is left out with a line that says so.
 5. The agent in sieges, `scripts\battle.ps1 sieges`: first one in which I storm.
 
@@ -64,10 +65,10 @@ An order can be a small set of rules that a formation follows between two answer
 Code names no high places. The agent asks: from where can these men see and shoot at that, without being seen by those others? (`find_spots`; `check_spot` for one place of its own choice, or for a formation as it stands; [contract](../ontology/contracts/battle-spots.md)). The answer takes a second or two:
 
 1. The battle room goes over the area in the map's files, up to 1,500 places, and takes the 24 best by the ground alone. These files know hills but no houses.
-2. The module looks at them in the loaded field with real sight lines, a millisecond in each of the game's pictures at most. The call is the one the recorder's sight uses, passing over what an arrow passes over.
+2. The module looks at them in the loaded field with real sight lines, a millisecond in each of the game's pictures. Where the game shows fewer than 40 pictures a second it is a twenty-fifth of each, and under the loading picture it is five milliseconds; it is never more than that. The call is the one the recorder's sight uses, passing over what an arrow passes over.
 3. The best five are looked at once more with 48 lines for each target, get a name ("spot 3") and are told with their numbers: height, how much is seen and in reach, how much the others see and reach, room, way and time, and what lies in front. An order can name them.
 
-In a siege it is the same question: it looks on the walls and in the yard as well as outside. The battle room knows the walls' bodies from the ground on top of them, and lets a block turn up to 40 degrees to line up along a wall. A spot keeps its height, so an order can send men up there by its name, while bare metres inside a castle stay refused.
+In a siege it is the same question: it looks on the walls and in the yard as well as outside. The battle room knows the walls' bodies from the ground on top of them, and lets a block turn up to 60 degrees to line up along a wall. Men count as having room on a wall only where they stand up there, not down the stairs. A spot keeps its height, so an order can send men up there by its name, while bare metres inside a castle stay refused.
 
 The lines are straight: men in between and an arrow's arc aren't counted, and the answer says so. How many lines were looked at and how long that took stands in `helper.log` and in the recording, the searches for a way apart, since one of them can't be spread over several pictures. The recorder asks for ways too, once for each separate piece of ground; `battle_ground_ways = off` in the module's settings stops that alone.
 

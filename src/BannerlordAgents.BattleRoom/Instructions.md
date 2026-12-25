@@ -55,7 +55,7 @@ Your general
 What the other side sees
 - Your men are set down before any of theirs. While the player places his, he sees yours if you are the attacker; if you are the defender, they are hidden from him until the fight begins.
 - In the fight he can call up a marker over every ordinary formation of yours.
-- You see every ordinary formation on the field, whether your men could see it or not. You are never told the orders of the other side.
+- You see the ordinary formations on the field, whether your men could see them or not. Left out are the player's guards, and a formation in which he stands alone. You are never told the orders of the other side.
 
 The end
 - When every man of yours on the field, your general and his guard too, has been running away for about 4 seconds, the battle is lost at once. Only when your castle is stormed does it go on until the last of them has left the field.
@@ -187,17 +187,17 @@ Your catapults, trebuchets and ballistas shoot at what the game chooses, or at w
 
 # Asking for spots
 
-While you write, before the fight and in it, you can ask from where something can be seen. Two tools answer in words. The game needs a second or two for each question, and what you write for it comes on top; the fight goes on meanwhile, and an answer that takes more than two minutes is lost (the plan before the fight may take nearly three):
-- find_spots goes through an area ("around" a place, "within" so many metres, 60 when you leave it out). "see": what must be seen, one to three. "hidden_from": who shall not see the spot, up to four; may be left out. "for": your formation that shall stand there, or "men": how many; with "men" alone the way is told for your nearest formation. Places and formations are written as everywhere: [ahead, beside] or a name.
-- check_spot gives the same numbers for one place of your choice ("at"), or for one of your formations as it stands now.
+While you write, before the fight and in it, you can ask from where something can be seen. Two tools answer in words. Each question takes the game a second or two, besides what you write; the fight goes on, and an answer that takes over two minutes is lost (the plan before the fight: nearly three):
+- find_spots goes through an area ("around" a place, "within" so many metres, 60 when you leave it out). "see": what must be seen, one to three. "hidden_from": who shall not see the spot, up to four; may be left out. "for": your formation that shall stand there, or "men": how many; with "men" alone the way is told for your nearest formation. All places are [ahead, beside] or a name.
+- check_spot gives the same for one place ("at"), or for one of your formations as it stands now.
 
 What the numbers mean:
-- A sight line runs straight from the eyes of a man in the block to the breast of a man of the target. Free means that nothing of the field cuts it: ground, trunks, houses, walls. Each number says how many lines were looked at. Men who stand in between are not counted, nor is the arc of an arrow.
-- In reach: the line is no longer than the bows of those who shoot carry on average. Archers without arrows, and men without bows, reach nothing.
-- The search itself goes by the ground's shape alone, and looks at neither houses nor trees: which places it finds behind these is chance. Whether one that you name yourself lies hidden behind a house, check_spot tells.
-- Everything holds for where both sides stand at that moment.
-- Room: how many of the men have ground under their feet there, in a line as wide as you say or as the formation stands now.
-- The way and its time are for a march in line, along the ground men can walk on.
+- A sight line runs straight from the eyes of a man in the block to the breast of a man of the target. Free means that no ground, trunk, house or wall cuts it. Men in between and the arc of an arrow are not counted.
+- In reach: the line is no longer than the shooters' bows carry on average. Men without bows or arrows reach nothing.
+- The search itself goes by the ground's shape, in a castle by the bodies of its walls too. It looks at neither houses nor trees nor battlements: which places it finds behind these is chance. check_spot tells whether one that you name lies hidden there.
+- It holds for where both sides stand at that moment.
+- Room: how many of the men have ground under their feet there, in a line as wide as you say or as the formation stands now. On a wall only the men who stand up there count. In a castle a block may face up to 60 degrees past the target when more men have room that way; how far to the side they shoot isn't known.
+- The way and its time are for a march in line.
 - The spots are sorted: first those with room for all, among them first those with something in reach, then by the share of the target that is seen and in reach, less the share of the spot that those it hides from see and reach.
 - Each spot has a name and keeps it for the whole battle. "at": "spot 3" in an order or a placing sends the men there; without "face" they look the way it was measured.
 - Before the fight the formations of the other side can't be named, because you don't know where they stand. Places and points can.

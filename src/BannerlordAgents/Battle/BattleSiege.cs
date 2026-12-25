@@ -71,6 +71,11 @@ namespace BannerlordAgents.Battle
         private List<TacticComponent> _tactics;
         private bool _quiet;
         private int _inside;
+        // what the game's plan had dealt out before one of the ready ways changed it: each formation's side, and who was last sent to a side or a post. The plan deals them out anew
+        // only when formations or usable sides change, so without this a formation would stay where the agent had sent it
+        private readonly Dictionary<Formation, Side> _sideWas = new Dictionary<Formation, Side>();
+        private readonly Dictionary<SiegeLane, Formation> _laneWas = new Dictionary<SiegeLane, Formation>();
+        private readonly Dictionary<ArcherPosition, Formation> _postWas = new Dictionary<ArcherPosition, Formation>();
 
         /// <summary>The agent's army storms; else it holds the castle.</summary>
         internal bool Storms { get; }
@@ -197,12 +202,28 @@ namespace BannerlordAgents.Battle
         /// <summary>The game had just sent these men into flight, or out through their own gates: that is no way to go on in while the agent commands.</summary>
         internal static bool Leaving(Formation f) => f.AI?.ActiveBehavior is BehaviorRetreatToKeep || f.AI?.ActiveBehavior is BehaviorRetreat || f.AI?.ActiveBehavior is BehaviorSallyOut;
 
+        /// <summary>Something of the castle is as the agent made it, and not as the game would have it.</summary>
+        internal bool Touched => _quiet || _alone.Count > 0 || _left.Count > 0 || _sideWas.Count > 0 || _laneWas.Count > 0 || _postWas.Count > 0 || _engines.Values.Any(e => e.Aim != null);
+
+        /// <summary>Why this engine gave its order up; told once, null when it didn't.</summary>
+        internal string TakeGaveUp(string engine) => engine != null && _named.TryGetValue(engine, out object o) && o is RangedSiegeWeapon w && _engines.TryGetValue(w, out BattleEngineAi ai) ? ai.TakeGaveUp() : null;
+
+        private void Assign(SiegeLane lane, Formation f)
+        {
+            if (!_laneWas.ContainsKey(lane)) _laneWas[lane] = lane.GetLastAssignedFormation(_field.Own.TeamIndex);
+            lane.SetLastAssignedFormation(_field.Own.TeamIndex, f);
+        }
+
         /// <summary>The game's own plan first, since it is what commands the army from here on; then crews and engines, each by itself. Gives the first thing that failed.</summary>
         internal Exception GiveBack()
         {
             Exception first = null;
             void Alone(Action a) { try { a(); } catch (Exception e) { first = first ?? e; } }
             Team team = _field.Own;
+            foreach (KeyValuePair<Formation, Side> f in _sideWas) Alone(() => { if (f.Key.AI.Side != f.Value) f.Key.AI.Side = f.Value; });
+            foreach (KeyValuePair<SiegeLane, Formation> l in _laneWas) Alone(() => l.Key.SetLastAssignedFormation(team.TeamIndex, l.Value));
+            foreach (KeyValuePair<ArcherPosition, Formation> p in _postWas) Alone(() => p.Key.SetLastAssignedFormation(team.TeamIndex, p.Value));
+            _sideWas.Clear(); _laneWas.Clear(); _postWas.Clear();
             if (_quiet)
             {
                 Alone(team.ClearTacticOptions);
@@ -431,7 +452,7 @@ namespace BannerlordAgents.Battle
                     if (!Storms) return "your army holds the castle; \"storm\" is for the stormers";
                     if (lane == null || !Stormable(side) || (!lane.HasGate && lane.CalculateIsLaneUnusable())) return "there is no way in by the " + o.Side + ": no breach, no gate, no ladder or machine that still works";
                     Way(f, side, Assault);
-                    lane.SetLastAssignedFormation(_field.Own.TeamIndex, f);
+                    Assign(lane, f);
                     return "";
                 case "hold side":
                 case "take back":
@@ -441,7 +462,7 @@ namespace BannerlordAgents.Battle
                     if (o.Do == "hold side" && !Threatened(side)) return null;
                     if (o.Do == "hold side") Way(f, side, ai => ai.SetBehaviorWeight<BehaviorDefendCastleKeyPosition>(1f));
                     else Way(f, side, ai => ai.SetBehaviorWeight<BehaviorRetakeCastleKeyPosition>(1f));
-                    lane.SetLastAssignedFormation(_field.Own.TeamIndex, f);
+                    Assign(lane, f);
                     return "";
                 case "shoot from":
                     BattleStand s = Stand(o.At?.Name);
@@ -454,6 +475,7 @@ namespace BannerlordAgents.Battle
                         if (Storms) ai.SetBehaviorWeight<BehaviorSparseSkirmish>(1f).ArcherPosition = s.Post.Entity;
                         else ai.SetBehaviorWeight<BehaviorShootFromCastleWalls>(1f).ArcherPosition = s.Post.Entity;
                     });
+                    if (!_postWas.ContainsKey(s.Post)) _postWas[s.Post] = s.Post.GetLastAssignedFormation(_field.Own.TeamIndex);
                     s.Post.SetLastAssignedFormation(_field.Own.TeamIndex, f);
                     return "";
                 default: return null;
@@ -481,8 +503,9 @@ namespace BannerlordAgents.Battle
         /// <summary>A side the stormers had won is the garrison's again.</summary>
         internal bool Retaken(string side) => Lane(SideOf(side))?.LaneState != SiegeLane.LaneStateEnum.Conceited;
 
-        private static void Way(Formation f, Side side, Action<FormationAI> weights)
+        private void Way(Formation f, Side side, Action<FormationAI> weights)
         {
+            if (!_sideWas.ContainsKey(f)) _sideWas[f] = f.AI.Side;
             if (f.AI.Side != side) f.AI.Side = side;
             f.AI.ResetBehaviorWeights();
             TacticComponent.SetDefaultBehaviorWeights(f);
