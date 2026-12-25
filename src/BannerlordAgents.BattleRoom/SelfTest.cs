@@ -418,7 +418,7 @@ namespace BannerlordAgents.BattleRoom
             var b = new Battle(Path.Combine(root, battle));
             Directory.CreateDirectory(b.Folder);
             b.Take(2, Wake(battle, 2, "field"));
-            var t = new BattleTools(b, new Settings(), () => null, () => null, null, default);
+            var t = new BattleTools(b, new Settings { LooksMost = 10 }, () => null, () => null, null, default);
             BattleTools.WaitSeconds = 0.3;
             (string text, List<byte[]> png) = t.Ask(BattleTools.ShowField, null);
             Check(png.Count == 0 && text.Contains("not answered") && Directory.GetFiles(b.Folder, "look-*").Length == 0, "a module that doesn't answer is said in words");
@@ -455,7 +455,7 @@ namespace BannerlordAgents.BattleRoom
 
         private static void CallsMost()
         {
-            Check(new Settings().CallsMost == 100 && new Settings().FailsMost == 4 && new Settings().LooksMost == 6 && new Settings().Text().Contains("calls_most = 100") && new Settings().Text().Contains("fails_most = 4"), "the limits' defaults, and that they are written down");
+            Check(new Settings().CallsMost == 100 && new Settings().FailsMost == 4 && new Settings().LooksMost == 3 && new Settings().TokensMost == 150000 && new Settings().Text().Contains("calls_most = 100") && new Settings().Text().Contains("fails_most = 4"), "the limits' defaults, and that they are written down");
             string root = NewRoot("calls"), battle = "20260114-000000";
             var c = new Settings { CallsMost = 3 };
             Room room = NewRoom(root, out _, c);

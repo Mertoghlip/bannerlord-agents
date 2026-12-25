@@ -10,7 +10,7 @@ namespace BannerlordAgents.BattleRoom
         public string Model = "claude-opus-5-5", Effort = "high", ClaudePath = "", Language = "English";
         public int ThinkingCap = 3000, PlanThinkingCap = 8000, StallSeconds = 45, LongestSeconds = 120, SessionSeconds = 300;
         /// <summary>So that nothing runs away: the most calls in one battle, its session apart; failed calls in a row after which no further one is made in it; looks for one answer.</summary>
-        public int CallsMost = 100, FailsMost = 4, LooksMost = 6;
+        public int CallsMost = 100, FailsMost = 4, LooksMost = 3;
         /// <summary>A conversation longer than this is not carried on: the next wake begins a new one that is told everything. The model's own window holds 200,000.</summary>
         public int TokensMost = 150000;
         public HashSet<string> LargePictureAt =new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "field", "fight" };
