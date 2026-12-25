@@ -146,7 +146,7 @@ The lieutenant's battle room is the same program with a folder of its own: `Batt
 | `take`, `give_back` | the tools | names of formations given to it, or back to me, without an order. `take` may be `["all"]`: all but my guards |
 | `guards` | the tools | `true`: my words named my guards, so their formation may be ordered in this answer |
 | `tell` | the tools | `[{"when": "distance('their cavalry', 'archers') < 120", "say": "their riders are close to the archers"}]`: said once when it comes true |
-| `keep` | the battle room | names of written orders I told it to remember. Only these stay after the battle |
+| `keep` | the tools and the battle room | names of written orders I told it to remember. Only these stay after the battle. In `BattleAnswer.Keep`; a name that no written order has (none of ours, none made in this battle or remembered before, none in `write`) comes back in `Refused` |
 | `mark` | the talk, through `Mark` | names of spots; `[]` takes the marks away; left out: the marks stay |
 | `wrong` | the talk, through `Wrong` | `{"words": "...", "spot": "spot 2", "right": false}` |
 | `note` | the talk | how I like my battles fought, a list, from what I said |
@@ -260,3 +260,43 @@ A `call` in a written order on my side is told to me at that moment (kind `asked
 `Role` (`src/BannerlordAgents.BattleRoom/Role.cs`) says whom a room serves; the rest of the room is the same for both. `LieutenantRole` is the lieutenant's; the talk overrides in a part of its own (`LieutenantRole.cs`): `Fresh()` (its settings' defaults), `Instructions(language)`, `Compose(battle, n, wake, extra)` (a wake in words), `Opening(memory)`, `NotNow(kind, battle)` (why the field can't be looked at), `Read(answer)`, `Overtakes(kind)` (a newer wake stops this answer). It has no session after a battle.
 
 `Role.For(name)` gives the role, `role.Root()` its folder (below `BANNERLORD_AGENTS_ROOT` when that is set), `new Room(root, settings, gameWatch, echo, role)` a room for it. `Finds.Look(battle, settings, cancel)` answers the open `find` files, `Busy` until it has; `Finds.Map` stands in for the map's files in a check.
+
+## 12. A battle that is over, to be read
+
+`BattleRoom.exe review [--battle <folder>] [--for lieutenant]` writes `review.html` into the battle's folder: message by message what the agent was told, what it asked and was answered (`talk\<n>-questions.txt`: `ASKED <tool> <question>`, then the answer in words), what it ordered, and what became of it. Not while the battle goes on. `scripts\battle.ps1 review` and `my-review` open the last one.
+
+## 13. The part inside the game
+
+For checks on the game's own `Team`, `Formation` and `OrderController`. All of it runs in `OnMissionTick`, except where it says otherwise.
+
+```csharp
+internal sealed class BattleMine : MissionLogic, IMySide
+{
+    static void Attach(Mission mission);          // from SubModule.OnMissionBehaviorInitialize: settings, level, the way to the room; adds itself and the view of the marks
+    BattleMine(BattleOptions o, MyLevel level, BattleAbout about, BattleChannel channel);   // what Attach makes. The talk isn't called unless Attach opened it
+    override void OnMissionTick(float dt);        // each frame; the first one that finds both armies set down three frames running begins it (There)
+    MySideTaken Take(BattleAnswer a, double wordsAt);   // an answer comes in; what waits is given in the following frames
+    void Stop(string why);                        // may come from outside the battle's turn: the book closes at once, the men are touched in the next OnMissionTick
+    override void OnAgentRemoved(...);            // my fall: the next OnMissionTick takes back what the lieutenant has
+    override void OnMissionResultReady(MissionResult r);   // decided: the book closes, no formation is touched
+    override void OnRemoveBehavior();             // the end, once; also OnEndMission and OnMissionStateFinalized
+}
+```
+
+A private handler listens to `BattleSeat.My(mission).Own.OnOrderIssued` from There on, at level `orders`, until the end. It counts an order whose controller is that team's `PlayerOrderController`, for every formation in its list and among its parameters.
+
+The orders themselves, which can also be driven alone:
+
+```csharp
+var seat = BattleSeat.My(mission);                // Own: PlayerTeam. Places: 0 to 7, and 9 for the guards
+var field = new BattleField(mission, seat);       // SetFrame(siege) first; Moment(withMen, seen, order), Name(formation), By(name), Of(slot)
+var hands = new BattleHands(mission, field) { Book = men, Full = () => field.Moment(true, true, null) };
+hands.TakeMine(MyPart p, Func<BattleMoment> now, BattleGround ground);   // into the queue
+hands.Work(false);                                // each frame: what waits, a millisecond's worth
+hands.WatchMine(Func<BattleMoment> now, BattleGround ground, bool look); // each frame after it; look: twice a second, when rules are read
+hands.SetDown(BattlePlacing p, BattleMoment now); // before the fight, at once
+hands.Let(int slot, bool stand); hands.LetAll(bool stand); hands.TakeBack(IEnumerable<string> names);
+bool hands.Holds(int slot);
+```
+
+`TakeOver`, `Watch` and `Release`, with which the enemy's agent leads a whole army, do nothing when `Book` is set (`Release` is `LetAll(true)` then).
