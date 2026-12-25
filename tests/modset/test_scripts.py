@@ -1,5 +1,5 @@
-"""Tests of series.ps1 and arm.ps1 on made-up folders, above all their exit codes: python -I tests/modset/test_scripts.py (the game must be closed)"""
-import os, shutil, subprocess, sys, time, unittest
+"""Tests of series.ps1 and arm.ps1 on made-up folders, above all their exit codes: python -I tests/modset/test_scripts.py"""
+import os, shutil, subprocess, sys, tempfile, time, unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from made_up import *
 
@@ -9,9 +9,10 @@ $from = Join-Path (Split-Path -Parent $PSScriptRoot) 'agent'; if ($Instructions 
 foreach ($n in 'warroom-system', 'warroom-continuous', 'warroom-files') { [IO.File]::WriteAllText("$Workspace\$n.md", [IO.File]::ReadAllText("$from\$n.template.md").Replace(' X', ' Arnor')) }
 $f = "$Workspace\warroom.txt"; [IO.File]::WriteAllText($f, ([IO.File]::ReadAllText($f) -replace 'chances_page = \w+', ('chances_page = ' + $(if ($Instructions -eq 'facts') { 'off' } else { 'on' }))))
 '''
-OVERNIGHT = r'''$b = $env:MADEUP_BASE; New-Item -ItemType Directory -Force "$b\RECORDS\runs\R1" | Out-Null
+OVERNIGHT = r'''$b = $env:MADEUP_BASE; New-Item -ItemType Directory -Force "$b\RECORDS\runs\R1-C2" | Out-Null; [IO.File]::WriteAllText("$b\RECORDS\runs\R1-C2\run.json", '{"status":"running"}')
 $chances = if ([IO.File]::ReadAllText("$b\KINGDOM\warroom.txt") -match 'chances_page = on') { 'on' } else { 'off' }
-if ($args -notcontains '-Resume') { [IO.File]::WriteAllText("$b\RECORDS\runs\R1\setup.json", '{"agents":[{"realm":"new_kingdom","war_room":{"chances_page":"' + $chances + '"}}]}'); [IO.File]::WriteAllText("$b\RECORDS\runs\current.txt", 'R1') }
+if ($args -notcontains '-Resume') { [IO.File]::WriteAllText("$b\RECORDS\runs\R1-C2\setup.json", '{"agents":[{"realm":"new_kingdom","war_room":{"chances_page":"' + $chances + '"}}]}'); [IO.File]::WriteAllText("$b\RECORDS\runs\current.txt", 'R1-C2') }
+Copy-Item "$b\SERIES\build\Modules\BannerlordAgents" "$b\GAME\Modules\BannerlordAgents" -Recurse -Force
 [IO.File]::WriteAllText("$b\played.txt", [IO.File]::ReadAllText("$b\GAME\Modules\Fix\bin\Fix.dll") + '|' + ($args -join ' '))
 if ($env:MADEUP_CHANGE) { [IO.File]::WriteAllText("$b\$($env:MADEUP_CHANGE)", 'by the run') }
 if ($env:MADEUP_BREAK) { Remove-Item "$b\STORE\list.json" }
@@ -27,8 +28,8 @@ class Scripts(MadeUp):
         for a in (['init', '-q'], ['add', '-A'], ['commit', '-qm', 'x']): subprocess.run(git + a, check=True, capture_output=True)
         self.repo = os.path.join(self.tmp.name, 'repo', 'scripts'); os.makedirs(self.repo)
         for f in ('series.ps1', 'arm.ps1', 'modset.py'): shutil.copy(os.path.join(SCRIPTS, f), self.repo)
-        for f in ('agents.ps1', 'tooling.ps1'):
-            with open(os.path.join(self.repo, f), 'w') as s: s.write('exit 0\n')
+        for f, x in {'agents.ps1': 'exit 0', 'tooling.ps1': 'if ($env:MADEUP_TOOLS) { exit [int]$env:MADEUP_TOOLS }; [IO.File]::WriteAllText("$env:MADEUP_BASE\\tools.txt", "$args"); exit 0', 'run-on.ps1': "function Get-OtherRun { if ($env:MADEUP_ON) { 'overnight.ps1' } }"}.items():
+            with open(os.path.join(self.repo, f), 'w') as s: s.write(x + '\n')
     def script(self, name, *a, code=0, **env):
         e = {**os.environ, 'MADEUP_BASE': self.tmp.name, 'MADEUP_CODE': '0', 'LOCALAPPDATA': os.path.join(self.tmp.name, 'local'), **env}
         p = subprocess.run(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', os.path.join(self.repo, name), *a, '-Roots', self.roots], capture_output=True, text=True, errors='replace', env=e)
@@ -37,7 +38,7 @@ class Scripts(MadeUp):
     def played(self):
         f = os.path.join(self.tmp.name, 'played.txt'); return m.text_of(f) if os.path.exists(f) else None
     def mine_again(self): self.assertEqual((self.set_in(), self.read(DLL), self.read(SIZE)), ('own', 'bow', '3600')); self.assertIn('claude_path = \r\n', self.read(WARROOM)); self.run_('check', 'own')
-    def notes(self): return [(x['when'], x['set'], x['differences']) for x in m.read_json(m.path('RECORDS/runs/R1/modset.json'), [])]
+    def notes(self): return [(x['when'], x['set'], x['differences']) for x in m.read_json(m.path('RECORDS/runs/R1-C2/modset.json'), [])]
 
 
 class Series(Scripts):
@@ -47,8 +48,17 @@ class Series(Scripts):
         while len(self.notes()) < 2 and time.time() - t < 15: time.sleep(.5)
         self.assertEqual(sorted(self.notes()), [('end', 'series', []), ('start', 'series', [])])
     def test_the_runs_own_code_comes_through(self): self.series('-Instructions', 'facts', code=4, MADEUP_CODE='4'); self.mine_again()
+    def test_the_reminder_at_the_end(self): self.assertIn('BEFORE MY OWN GAME: arm.ps1 -Arm A', self.series('-Instructions', 'facts'))   # second reading 2
+    def test_a_run_that_leaves_the_game_open(self):   # second reading 1: refused because the game is open, so a program of its own waits
+        f = os.path.join(self.repo, 'modset.py'); os.rename(f, os.path.join(self.repo, 'real.py')); log = os.path.join(self.tmp.name, 'asked.txt')
+        with open(f, 'w') as s: s.write("import runpy, sys, os\nh = os.path.dirname(os.path.abspath(__file__)); open(%r, 'a').write(' '.join(sys.argv[3:]) + '\\n')\nif 'own' in sys.argv and '--when-closed' not in sys.argv: print('The game is open.'); sys.exit(2)\nif '--when-closed' in sys.argv: sys.argv.append('--assume-closed')\nrunpy.run_path(os.path.join(h, 'real.py'), run_name='__main__')\n" % log)
+        self.assertIn('go back in by themselves', self.series('-Instructions', 'facts', code=3, MADEUP_CODE='3')); t = time.time()
+        while self.set_in() != 'own' and time.time() - t < 20: time.sleep(.5)
+        self.assertIn('use own --when-closed 172800', m.text_of(log)); self.assertEqual((self.set_in(), self.read(DLL)), ('own', 'bow'))
     def test_what_changed_under_the_run_is_noted(self):
         self.series('-Instructions', 'facts', MADEUP_CHANGE='GAME\\Modules\\Big\\data.xml'); self.assertTrue(any(w == 'end' and 'data.xml' in str(d) for w, _, d in self.notes()), self.notes()); self.mine_again()
+    def test_our_module_changed_under_the_run(self):   # third reading A
+        self.series('-Instructions', 'facts', MADEUP_CHANGE='GAME\\Modules\\BannerlordAgents\\bin\\Win64_Shipping_Client\\BannerlordAgents.dll'); self.assertTrue(any(w == 'end' and "series' module" in str(d) for w, _, d in self.notes()), self.notes())
     def test_an_end_that_could_not_be_compared(self):
         self.series('-Instructions', 'facts', MADEUP_BREAK='1'); self.assertTrue(any(w == 'end' and 'NOT COMPARED' in str(d) for w, _, d in self.notes()), self.notes()); self.assertEqual(self.read(DLL), 'bow')
     def test_my_settings_come_back(self): self.use('own'); self.write(SIZE, '4000'); self.write(CRUSH, 'off'); self.series('-Instructions', 'facts', MADEUP_CHANGE='DOCS\\Configs\\ImprovedGarrisons\\Saves\\GlobalSettings.bin'); self.assertEqual((self.read(SIZE), self.read(CRUSH), self.read(SHARED), self.read(DLL)), ('4000', 'off', 'mine', 'bow'))
@@ -56,6 +66,7 @@ class Series(Scripts):
 
 class Refusals(Scripts):
     def test_one_difference(self): self.write('GAME/Modules/Big/data.xml', '<b/>'); self.assertIn('data.xml', self.series('-Instructions', 'facts', code=3)); self.assertIsNone(self.played()); self.mine_again()
+    def test_another_pace_of_the_map(self): self.write('RECORDS/settings.txt', 'memory_tidy = on\nmap_speed = 1\n'); self.assertIn('map_speed = 1', self.series('-Instructions', 'facts', code=3)); self.assertIsNone(self.played()); self.mine_again()
     def test_a_build_of_neither_set(self): self.write(DLL, 'neither'); self.series('-Instructions', 'facts', code=3); self.assertIsNone(self.played()); self.assertEqual((self.read(DLL), self.set_in()), ('neither', 'own'))
     def test_without_instructions(self):
         for a in ([], ['-Resume']): self.assertIn('Say which instructions', self.series(*a, code=1)); self.assertIsNone(self.played())
@@ -74,20 +85,57 @@ class Resumes(Scripts):
     def test_with_the_others(self):
         before = self.read('KINGDOM/warroom-system.md'); self.assertIn('was started on the doctrine', self.series('-Resume', '-Instructions', 'facts', code=3)); self.assertIsNone(self.played()); self.assertEqual(self.read('KINGDOM/warroom-system.md'), before); self.mine_again()
     def test_after_a_facts_run_between(self): self.write('KINGDOM/warroom-system.md', TEXTS['facts'].replace(' X', ' Arnor')); self.series('-Resume', '-Instructions', 'doctrine'); self.assertIn('DOCTRINE', self.read('KINGDOM/warroom-system.md')); self.assertIsNotNone(self.played())
+    def test_from_another_runs_save(self): self.assertIn('is not a save of', self.series('-Resume', '-ResumeFrom', 'TEST KEPT C2 R9-C2 d160', '-Instructions', 'doctrine', code=3)); self.assertIsNone(self.played())
     def test_dry_run(self):
         self.assertIn('Dry run', self.series('-DryRun', '-Instructions', 'doctrine', '-Resume')); self.series('-DryRun', '-Instructions', 'facts', '-Resume', code=3); self.write('GAME/Modules/Big/data.xml', '<b/>'); self.series('-DryRun', '-Instructions', 'doctrine', code=3); self.assertIsNone(self.played()); self.assertEqual(self.read(DLL), 'bow')
 
 
 class Arm(Scripts):
-    def arm(self, *a, code=0):
+    def arm(self, *a, code=0, **env):
         f = []
         for n in ('Orcs', 'DolGuldur', 'RhunFolder', 'Lieutenant', 'Kingdom'): d = os.path.join(self.tmp.name, 'agents', n); os.makedirs(d, exist_ok=True); m.open_write(os.path.join(d, 'agent.txt'), b'mode = off\r\n'); f += ['-' + n, d]
-        return self.script('arm.ps1', '-Arm', *a, *f, code=code)
+        return self.script('arm.ps1', '-Arm', *a, *f, code=code, **env)
     def mode(self): return m.text_of(os.path.join(self.tmp.name, 'agents', 'Lieutenant', 'agent.txt')).strip()
     def test_my_game_gets_my_own(self): self.use('series'); self.arm('A'); self.mine_again(); self.assertEqual(self.mode(), 'mode = live')
     def test_not_armed_without_it(self): self.use('series'); self.write(DLL, 'neither'); self.assertIn('belongs to neither set', self.arm('A', code=1)); self.assertEqual((self.read(DLL), self.mode()), ('neither', 'mode = off'))
+    def tools(self): return os.path.exists(os.path.join(self.tmp.name, 'tools.txt'))
+    def test_while_a_run_is_on(self):   # third reading A: nothing at all is touched
+        self.use('series'); self.assertIn('a test run is on (overnight.ps1)', self.arm('A', code=2, MADEUP_ON='1')); self.assertEqual((self.set_in(), self.read(DLL), self.mode(), self.tools()), ('series', 'frozen', 'mode = off', False))
+    def test_the_mods_before_the_tools(self): self.use('series'); self.write(DLL, 'neither'); self.arm('A', code=1); self.assertFalse(self.tools()); self.write(DLL, 'frozen'); self.arm('A'); self.assertTrue(self.tools())
+    def test_tools_that_do_not_go_in(self): self.use('series'); self.arm('A', code=2, MADEUP_TOOLS='2'); self.assertEqual(self.mode(), 'mode = off')
     def test_the_c_arms_keep_what_is_in(self): self.use('series'); self.arm('C2'); self.assertEqual((self.set_in(), self.read(DLL)), ('series', 'frozen'))
     def test_the_series_by_name(self): self.arm('C2', '-ModSet', 'series', code=0); self.assertEqual(self.set_in(), 'series')
+
+
+
+class Tools(unittest.TestCase):   # third reading A
+    def seen(self, me, *programs):
+        rows = ','.join("[pscustomobject]@{ProcessId=%d;ParentProcessId=%d;Name='%s';CommandLine='%s'}" % p for p in programs)
+        return subprocess.run(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', f". '{os.path.join(SCRIPTS, 'run-on.ps1')}'; (Get-OtherRun -Programs @({rows}) -Me {me}) -join ','"], capture_output=True, text=True).stdout.strip()
+    def test_who_is_a_run(self):
+        ps = lambda i, up, line: (i, up, 'powershell.exe', line); run = (ps(1, 0, 'powershell -File C:\\r\\series.ps1 -Arms C2'), ps(2, 1, 'powershell -File "C:\\a b\\overnight.ps1"'), ps(3, 2, 'powershell -NoProfile -File C:\\c\\arm.ps1'), ps(4, 3, 'powershell -File C:\\c\\tooling.ps1'))
+        self.assertEqual(self.seen(9, *run, ps(9, 8, 'powershell -File C:\\r\\arm.ps1 -Arm A')), 'overnight.ps1,series.ps1'); self.assertEqual(self.seen(4, *run), ''); self.assertEqual(self.seen(9, ps(9, 9, 'x'), ps(5, 9, 'powershell -File watch.ps1 -Of C:\\c\\overnight.ps1'), (6, 9, 'notepad.exe', 'notepad -File overnight.ps1'), ps(7, 9, 'powershell -File C:\\start-series.ps1'), ps(8, 9, 'powershell -File C:\\series.ps1 -DryRun')), '')
+    def tooling(self, b, on, open_rooms=()):
+        r = os.path.join(b, 'repo'); s = os.path.join(r, 'scripts'); g = os.path.join(b, 'game', 'Modules', 'BannerlordAgents')
+        def put(f, x):
+            os.makedirs(os.path.dirname(f), exist_ok=True)
+            with open(f, 'w', newline='') as h: h.write(x)
+        put(os.path.join(s, 'run-on.ps1'), "function Get-OtherRun { if ($env:MADEUP_ON) { 'series.ps1' } }\nfunction Get-Process { Microsoft.PowerShell.Management\\Get-Process @args | Where-Object { $_.ProcessName -notmatch '^(Bannerlord|TaleWorlds)' } }")   # the real game may be open while the tests run
+        put(os.path.join(s, 'agents.ps1'), ''); shutil.copy(os.path.join(SCRIPTS, 'tooling.ps1'), s)
+        put(os.path.join(r, 'build/Modules/BannerlordAgents/SubModule.xml'), '<Version value="v9"/>'); put(os.path.join(r, 'build/Modules/BannerlordAgents/bin/Win64_Shipping_Client/BannerlordAgents.dll'), 'play'); put(os.path.join(r, 'src/BannerlordAgents.WarRoom/bin/Release/net8.0-windows/WarRoom.exe'), 'w'); put(os.path.join(g, 'SubModule.xml'), 'frozen'); put(os.path.join(b, 'local/BannerlordAgents/settings.txt'), 'war_room = x\n')
+        rooms = []
+        for f in open_rooms:
+            os.makedirs(os.path.join(b, f), exist_ok=True); shutil.copy(r'C:\Windows\System32\PING.EXE', os.path.join(b, f, 'BattleRoom.exe')); rooms.append(subprocess.Popen([os.path.join(b, f, 'BattleRoom.exe'), '-n', '60', '127.0.0.1'], stdout=subprocess.DEVNULL)); self.addCleanup(rooms[-1].kill)
+        p = subprocess.run(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', os.path.join(s, 'tooling.ps1'), '-Use', 'fixed', '-NoRestart', '-GameDir', os.path.join(b, 'game')], capture_output=True, text=True, env={**os.environ, 'LOCALAPPDATA': os.path.join(b, 'local'), 'MADEUP_ON': on})
+        return p, m.text_of(os.path.join(g, 'SubModule.xml')), m.text_of(os.path.join(b, 'local/BannerlordAgents/settings.txt')), [r.poll() is None for r in rooms], os.listdir(g)
+    def test_tooling_leaves_a_run_alone(self):
+        with tempfile.TemporaryDirectory(prefix='tooling-', ignore_cleanup_errors=True) as b:
+            p, module, settings, rooms, _ = self.tooling(b, '1', ['game/Modules/BannerlordAgents/battle'])
+            self.assertEqual(p.returncode, 2, p.stdout + p.stderr); self.assertIn('A test run is on (series.ps1)', p.stdout); self.assertEqual((module, settings, rooms), ('frozen', 'war_room = x\n', [True]))
+    def test_a_battle_room_left_open(self):
+        with tempfile.TemporaryDirectory(prefix='tooling-', ignore_cleanup_errors=True) as b:
+            p, module, settings, rooms, files = self.tooling(b, '', ['game/Modules/BannerlordAgents/battle', 'elsewhere'])
+            self.assertEqual(p.returncode, 0, p.stdout + p.stderr); self.assertIn('Ended 1 battle room', p.stdout); self.assertIn('v9', module); self.assertEqual((rooms, sorted(files)), ([False, True], ['SubModule.xml', 'bin']))
 
 
 if __name__ == '__main__': unittest.main()

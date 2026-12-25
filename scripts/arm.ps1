@@ -80,15 +80,12 @@ if ($Arm -eq 'show') {
     exit 0
 }
 
-# The arm puts in the tools (scripts\tooling.ps1). Dec 7 to Dec 9 the playerless arms kept the frozen set (module 0.28.1, war room
-# 0.23.5) so the 200-day series compared; since Dec 10 every arm takes the fixed build unless -Tools frozen. The war rooms are left
-# stopped if the set changed: start them after this (scripts\agents.ps1 start), since they read warroom.txt, which this changes
-# below, only when they start.
-$toolSet = $Tools
-& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'tooling.ps1') -Use $toolSet -NoRestart | ForEach-Object { "  tools: $_" }
-if ($LASTEXITCODE -ne 0) { Write-Host "Arm $Arm not set: the $toolSet tools could not be put in (see above)." -ForegroundColor Red; exit $LASTEXITCODE }
+# Dec 25: nothing of a run that did not call this is touched, not even while the game is closed for a memory restart
+. (Join-Path $PSScriptRoot 'run-on.ps1')
+$on = @(Get-OtherRun)
+if ($on.Count) { Write-Host "Arm $Arm not set: a test run is on ($($on -join ', ')). Pause it first." -ForegroundColor Red; exit 2 }
 
-# Dec 25: the other mods' files and settings, frozen for the series and my own for my games: put in and compared before anything else is set
+# Dec 25: the other mods' files and settings, frozen for the series and my own for my games: put in and compared before anything else is changed
 $mods = if ($ModSet -ne 'arm') { $ModSet } elseif ($Arm -in 'A', 'B') { 'own' } else { 'keep' }
 if ($mods -ne 'keep') {
     $python = (Get-Command python -ErrorAction SilentlyContinue | Select-Object -First 1).Source
@@ -101,6 +98,14 @@ if ($mods -ne 'keep') {
         if ($LASTEXITCODE -ne 0) { Write-Host "Arm $Arm not set: the $mods set of mod files is not in (see above)." -ForegroundColor Red; exit $LASTEXITCODE }
     }
 }
+
+# The arm puts in the tools (scripts\tooling.ps1). Dec 7 to Dec 9 the playerless arms kept the frozen set (module 0.28.1, war room
+# 0.23.5) so the 200-day series compared; since Dec 10 every arm takes the fixed build unless -Tools frozen. The war rooms are left
+# stopped if the set changed: start them after this (scripts\agents.ps1 start), since they read warroom.txt, which this changes
+# below, only when they start.
+$toolSet = $Tools
+& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'tooling.ps1') -Use $toolSet -NoRestart | ForEach-Object { "  tools: $_" }
+if ($LASTEXITCODE -ne 0) { Write-Host "Arm $Arm not set: the $toolSet tools could not be put in (see above)." -ForegroundColor Red; exit $LASTEXITCODE }
 
 $rival = if ($Arm -in 'A', 'C1') { 'live' } elseif ($RivalsOff) { 'off' } else { 'shadow' }
 $modes = [ordered]@{

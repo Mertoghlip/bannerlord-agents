@@ -33,6 +33,7 @@ class MadeUp(unittest.TestCase):
         for f, x in {**FILES, **self.more}.items(): self.write(f, x)
         self.before_the_list()
         self.launcher('Fix', 'Big Mod', 'BannerlordAgents')
+        m.LOCK_WAIT = 2
         m.SWAPS = [dict(target=DLL, played=False, series=('ARCHIVE/old.dll', '', 'frozen'), own=('', '', 'mine')), dict(target=SIZE, played=True, series=('ARCHIVE/old_size.txt', '', 'frozen'), own=('', '', 'mine')),
                    dict(target=CUT, played=True, series=('', '', 'frozen'), own=('text:on|3|chosen', '', 'for the newer build')), dict(target=SHARED, played=True, series=('', '', 'not of Dec 17'), own=('', '', 'as I play'))]
         self.run_('init'); self.run_('list')
@@ -45,7 +46,7 @@ class MadeUp(unittest.TestCase):
         with open(p, 'wb') as s: s.write(x.encode())
     def read(self, f): return m.bytes_of(m.path(f)).decode()
     def there(self, f): return os.path.exists(m.path(f))
-    def launcher(self, *ids, version='v1'): self.write('DOCS/Configs/LauncherData.xml', LAUNCHER.format(''.join(MOD.format(i, version if i == 'BannerlordAgents' else 'v1', 'true') for i in ids) + MOD.format('Not', 'v1', 'false')))
+    def launcher(self, *ids, version='v1'): self.write('DOCS/Configs/LauncherData.xml', LAUNCHER.format(''.join(MOD.format(i, version, 'true') for i in ids) + MOD.format('Not', 'v1', 'false')))
     def run_(self, *a, code=0):
         o = io.StringIO()
         with contextlib.redirect_stdout(o): got = m.main(['--roots', self.roots, *a])
