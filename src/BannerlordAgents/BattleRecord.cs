@@ -2,6 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+// ontology:begin recorder-ground
+using BannerlordAgents.Common;
+// ontology:end recorder-ground
 
 namespace BannerlordAgents
 {
@@ -75,6 +78,76 @@ namespace BannerlordAgents
         /// <summary>When it was whole (battle time), its cost on the game's thread in all (ms), over how many frames, and its points.</summary>
         public double T, Ms;
         public int Frames, Points;
+        // ontology:begin recorder-ground
+        public const string FromFiles = "files", FromSurvey = "survey", WoodsListed = "listed", WoodsPainted = "painted", WoodsNotKnown = "none known";
+
+        /// <summary>
+        /// Which of the two the walking ground is from: the map's own files (then WalkRuns), or this survey (then Walk), and why the files, or a part of them,
+        /// were not used; null when all of them were.
+        /// </summary>
+        public string Source = FromSurvey, Fault;
+        /// <summary>The walking ground from the files (FieldMap.Walk, packed by Runs) on a grid of its own.</summary>
+        public double? WalkX0, WalkY0, WalkStep;
+        public int? WalkNx, WalkNy;
+        public string WalkRuns;
+        /// <summary>
+        /// What is known of the woods. Listed: every tree by its place. Painted: areas, and how thickly they stand, with the trees that are listed besides. None
+        /// known: that isn't the same as no trees.
+        /// </summary>
+        public string Woods = WoodsNotKnown;
+        /// <summary>x, y of each listed tree within the field's edge, flattened, one decimal; null when the map lists none.</summary>
+        public List<float> Trees;
+        /// <summary>The painted woods from WalkX0, WalkY0: 0 (none) to 15 a point, packed by Runs.</summary>
+        public double? WoodStep;
+        public int? WoodNx, WoodNy;
+        public string WoodRuns;
+
+        /// <summary>
+        /// Takes over what the map's files hold. map: null when none could be trusted. fault: why not. edge: the field's edge as x, y pairs (the header's
+        /// Boundary); null keeps every tree of the rectangle.
+        /// </summary>
+        internal void Keep(FieldMap map, string fault, IList<float> edge)
+        {
+            Fault = fault;
+            if (map == null) return;
+            Fault = map.Fault;
+            if (map.Walk != null && map.Walk.Length > 0)
+            {
+                WalkRuns = Runs.Pack(map.Walk);
+                WalkNx = map.Nx; WalkNy = map.Ny; WalkStep = map.Step;
+                Source = FromFiles;
+            }
+            if (WalkRuns != null || map.Wood != null) { WalkX0 = map.X0; WalkY0 = map.Y0; }
+            if (map.TreesListed)
+            {
+                Trees = new List<float>();
+                foreach (double[] t in map.Trees)
+                    if (Inside(edge, t[0], t[1])) { Trees.Add((float)Math.Round(t[0], 1)); Trees.Add((float)Math.Round(t[1], 1)); }
+            }
+            bool some = false;
+            if (map.Wood != null)
+            {
+                var thick = new byte[map.Wood.Length];
+                for (int i = 0; i < thick.Length; i++) { thick[i] = (byte)Math.Round(map.Wood[i] / 17.0); some |= thick[i] > 0; }
+                WoodRuns = Runs.Pack(thick);
+                WoodStep = map.WoodStep; WoodNx = map.WoodNx; WoodNy = map.WoodNy;
+            }
+            Woods = some ? WoodsPainted : map.TreesListed ? WoodsListed : map.Wood != null ? WoodsPainted : WoodsNotKnown;
+        }
+
+        /// <summary>Whether a place lies within the edge, by how often a line from it crosses it.</summary>
+        private static bool Inside(IList<float> edge, double x, double y)
+        {
+            if (edge == null || edge.Count < 6) return true;
+            bool inside = false;
+            for (int i = 0, j = edge.Count - 2; i + 1 < edge.Count; j = i, i += 2)
+            {
+                double xi = edge[i], yi = edge[i + 1], xj = edge[j], yj = edge[j + 1];
+                if (yi > y != yj > y && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+            }
+            return inside;
+        }
+        // ontology:end recorder-ground
     }
 
     /// <summary>A place the map's maker marked for the game's AI: a tactical position (Regional, HighGround, ChokePoint, Cliff, SpecialMissionPosition) or region (Forest, DifficultTerrain, Opening).</summary>
@@ -96,6 +169,64 @@ namespace BannerlordAgents
         public float? Hp, MaxHp;
         public bool Destroyed;
     }
+
+    // ontology:begin recorder-ground
+    internal static class BattleObjects
+    {
+        private const double OneSection = 1.0;
+
+        /// <summary>
+        /// What the survey may write down. One row for each wall section: rows of kind "wall" closer than 1 m to each other are one section, breached if one of
+        /// them is. Rows whose machine takes no part (idle) are left out. Outside a siege walls and gates become obstacles.
+        /// </summary>
+        internal static List<BattleObjectRow> Tidy(IEnumerable<KeyValuePair<BattleObjectRow, bool>> rowsAndIdle, bool siege) => Tidy(rowsAndIdle, siege, null);
+
+        /// <summary>The same, and in stands for each given row the one it now stands under: its own, or its section's. Rows left out aren't in it.</summary>
+        internal static List<BattleObjectRow> Tidy(IEnumerable<KeyValuePair<BattleObjectRow, bool>> rowsAndIdle, bool siege, IDictionary<BattleObjectRow, BattleObjectRow> stands)
+        {
+            var given = new List<BattleObjectRow>();
+            if (rowsAndIdle != null) foreach (KeyValuePair<BattleObjectRow, bool> r in rowsAndIdle) if (r.Key != null && !r.Value) given.Add(r.Key);
+            // each row's section by its first row's number; a chain of near rows is one section whatever their order
+            var first = new int[given.Count];
+            for (int i = 0; i < first.Length; i++)
+            {
+                first[i] = i;
+                if (given[i].Kind != "wall") continue;
+                for (int j = 0; j < i; j++)
+                {
+                    if (given[j].Kind != "wall" || first[j] == first[i] || !Near(given[i], given[j])) continue;
+                    int low = Math.Min(first[i], first[j]), high = Math.Max(first[i], first[j]);
+                    for (int k = 0; k <= i; k++) if (first[k] == high) first[k] = low;
+                }
+            }
+            var tidy = new List<BattleObjectRow>();
+            var stays = new BattleObjectRow[given.Count];
+            for (int i = 0; i < given.Count; i++)
+            {
+                BattleObjectRow r = given[i];
+                if (first[i] == i)
+                {
+                    bool scenery = !siege && (r.Kind == "wall" || r.Kind == "gate");
+                    tidy.Add(stays[i] = new BattleObjectRow
+                    {
+                        Id = r.Id, Kind = scenery ? "obstacle" : r.Kind, Side = scenery ? null : r.Side, State = r.State, X = r.X, Y = r.Y, Z = r.Z,
+                        Hp = r.Hp, MaxHp = r.MaxHp, Destroyed = r.Destroyed
+                    });
+                }
+                else if (r.State == "breached") stays[first[i]].State = r.State;
+                if (stands != null) stands[r] = stays[first[i]];
+            }
+            return tidy;
+        }
+
+        /// <summary>Closer than 1 m, heights included. The places are kept in tenths, which a float holds only nearly: a hair under 1 m is 1 m.</summary>
+        private static bool Near(BattleObjectRow a, BattleObjectRow b)
+        {
+            double x = (double)a.X - b.X, y = (double)a.Y - b.Y, z = (double)a.Z - b.Z;
+            return Math.Sqrt(x * x + y * y + z * z) < OneSection - 1e-4;
+        }
+    }
+    // ontology:end recorder-ground
 
     internal sealed class BattleGround
     {

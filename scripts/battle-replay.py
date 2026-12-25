@@ -26,6 +26,9 @@ import sys
 # ontology:begin recorder-strikers
 from html import escape
 # ontology:end recorder-strikers
+# ontology:begin recorder-ground
+import re
+# ontology:end recorder-ground
 from pathlib import Path
 
 
@@ -237,6 +240,43 @@ def counts_html(header):
 # ontology:end recorder-counts
 
 
+# ontology:begin recorder-ground
+def unpack_runs(text):
+    """The recorder's packed grids (walk_runs, wood_runs): each run as its value's letter (a = 0 to p = 15) and its length; "a3b2" -> [0, 0, 0, 1, 1]."""
+    text = text or ""
+    if not re.fullmatch(r"(?:[a-p]0*[1-9][0-9]*)*", text, re.ASCII):
+        raise ValueError(f"not a packed grid: {text[:40]!r}")
+    out = []
+    for value, length in re.findall(r"([a-p])([0-9]+)", text):
+        out.extend([ord(value) - ord("a")] * int(length))
+    return out
+
+
+def woods_known(ground):
+    """What a recording knows of the field's woods: "listed", "painted" or "none known"; None for a recording from before they were kept (version 3 and older, or no ground)."""
+    return ground.get("woods") if ground else None
+
+
+def ground_html(ground):
+    """What the page's "woods" element holds: what is known of the woods, and where the walking ground is from."""
+    known = woods_known(ground)
+    trees = len((ground or {}).get("trees") or []) // 2
+    if known == "listed":
+        out = f"Woods: each of the {trees:,} trees the map lists within the field's edge, by its place."
+    elif known == "painted":
+        out = "Woods: painted in as areas, the darker the thicker they stand; the map doesn't say where each tree is." + (f" Besides, {trees:,} trees by their place." if trees else "")
+    else:
+        out = "woods not known" + ("." if ground and ground.get("source") else "")
+    if ground and ground.get("source") == "files":
+        out += " Walking ground: from the map's own files, greyed where nobody can walk" + (", reddish on a wall." if ground.get("walk_runs") and re.search("[cd]", ground["walk_runs"]) else ".")
+    elif ground and ground.get("source"):
+        out += " Walking ground: from the recorder's survey."
+    if ground and ground.get("fault"):
+        out += f" The map's files: {ground['fault']}."
+    return escape(out, quote=False)
+# ontology:end recorder-ground
+
+
 PAGE = r"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>__TITLE__</title>
 <style>
@@ -256,7 +296,9 @@ PAGE = r"""<!doctype html>
 <div class="bar"><button id="play">Play</button><input id="slider" type="range" min="0" value="0"><span id="clock" class="t"></span>
  <select id="speed"><option value="1">1x</option><option value="4" selected>4x</option><option value="10">10x</option></select></div>
 <main><canvas id="c" width="1100" height="860"></canvas>
-<aside><div id="teams"></div><h2>Tactics now</h2><div id="tactics"></div>
+<!-- ontology:begin recorder-ground -->
+<aside><div id="woods">__WOODS__</div><div id="teams"></div>
+<!-- ontology:end recorder-ground --><h2>Tactics now</h2><div id="tactics"></div>
 <!-- ontology:begin recorder-strikers -->
 <h2>Losses by striker</h2><div id="strikers">__STRIKERS__</div>
 <!-- ontology:end recorder-strikers -->
@@ -309,7 +351,9 @@ function buildGround() {
     const m = G.material ? mats[G.material[k]] : null;
     if (m) rgb = rgb.map((v, x) => v*0.7 + m[x]*0.3);
     rgb = rgb.map(v => v*shade);
-    const water = G.water ? G.water[k] : 0, surf = G.surface ? G.surface[k] : 0, walk = G.walk ? G.walk[k] : '1';
+    // ontology:begin recorder-ground
+    const water = G.water ? G.water[k] : 0, surf = G.surface ? G.surface[k] : 0, walk = G.walk && !G.walk_runs ? G.walk[k] : '1';   // the files' ground is laid over it below
+    // ontology:end recorder-ground
     if (water > 0) rgb = [90, 140, 190 - Math.min(60, water*15)];
     else if (surf > 1.5) rgb = [95, 75, 60];
     else if (walk === '0') rgb = rgb.map(v => v*0.55 + 40);
@@ -317,6 +361,9 @@ function buildGround() {
     const x0 = G.x0 + i*st - st/2, y0 = G.y0 + j*st - st/2;
     q.fillRect(X(x0), Y(y0 + st), st*sc + 1, st*sc + 1);
   }
+  // ontology:begin recorder-ground
+  mapGround(q);
+  // ontology:end recorder-ground
   // contour lines every 2 m (5 m on steep or tall ground), by the marching squares' edges
   const ci = span > 60 ? 5 : 2; q.strokeStyle = 'rgba(70,60,40,.28)'; q.lineWidth = 1; q.beginPath();
   for (let j = 0; j < ny-1; j++) for (let i = 0; i < nx-1; i++) {
@@ -343,6 +390,19 @@ function buildGround() {
   });
   return pc;
 }
+// ontology:begin recorder-ground
+// what the map's own files gave: ground men can't walk on (greyed as the survey's), walls men can stand on, painted woods and listed trees
+function mapGround(q) {
+  const runs = (text, nx, st, draw) => { let k = 0;
+    for (const m of (text||'').matchAll(/([a-p])(\d+)/g)) { const v = m[1].charCodeAt(0) - 97; let n = +m[2];
+      while (n > 0) { const i = k % nx, j = (k - i)/nx, len = Math.min(n, nx - i); if (v || draw.zero) draw(v, X(G.walk_x0 + (i - .5)*st), Y(G.walk_y0 + (j + .5)*st), len*st*sc, st*sc); k += len; n -= len; } } };
+  const ground = (v, x, y, w, h) => { if (v === 1) return; q.fillStyle = v ? 'rgba(120,70,45,.75)' : 'rgba(89,89,89,.45)'; q.fillRect(x, y, w, h); }; ground.zero = true;
+  runs(G.walk_runs, G.walk_nx, G.walk_step, ground);
+  runs(G.wood_runs, G.wood_nx, G.wood_step, (v, x, y, w, h) => { q.fillStyle = `rgba(40,95,45,${(v/15*.55).toFixed(2)})`; q.fillRect(x, y, w, h); });
+  const T = G.trees || [], r = Math.max(.8, 1.2*sc); q.fillStyle = 'rgba(40,95,45,.6)';
+  for (let k = 0; k < T.length; k += 2) { q.beginPath(); q.arc(X(T[k]), Y(T[k+1]), r, 0, 2*Math.PI); q.fill(); }
+}
+// ontology:end recorder-ground
 function objects(f) {
   if (!G || !G.objects) return;
   const state = {}, at = {}; G.objects.forEach(o => { state[o.id] = o.state; at[o.id] = [o.x, o.y]; });
@@ -350,6 +410,9 @@ function objects(f) {
   G.objects.forEach(o => {
     const s = state[o.id] || '', down = /destroyed|breached|open/i.test(s);
     if (/inactive/i.test(s)) return;   // the scene's spare engine places, never set up
+    // ontology:begin recorder-ground
+    if (o.kind === 'obstacle') { g.fillStyle = '#7d776a'; g.fillRect(X(at[o.id][0]) - 3, Y(at[o.id][1]) - 3, 6, 6); return; }   // a castle's walls as scenery: only things in the way
+    // ontology:end recorder-ground
     g.fillStyle = o.side === 'attacker' ? '#264f80' : '#6b2a22'; g.strokeStyle = '#111'; g.lineWidth = 1;
     const x = X(at[o.id][0]), y = Y(at[o.id][1]), r = o.kind === 'wall' ? 3 : 5;
     g.globalAlpha = down ? 0.45 : 1; g.fillRect(x - r, y - r, 2*r, 2*r); g.strokeRect(x - r, y - r, 2*r, 2*r); g.globalAlpha = 1;
@@ -498,6 +561,9 @@ def page(header, frames, events, end, ground, title):
     # ontology:begin recorder-counts
     named = named.replace("__COUNTS__", counts_html(header))
     # ontology:end recorder-counts
+    # ontology:begin recorder-ground
+    named = named.replace("__WOODS__", ground_html(ground))
+    # ontology:end recorder-ground
     return named.replace("__TITLE__", title).replace("__DATA__", data.replace("</", "<\\/"))
     # ontology:end recorder-strikers
 
