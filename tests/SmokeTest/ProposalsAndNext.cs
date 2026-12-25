@@ -34,7 +34,7 @@ namespace SmokeTest
     }
 
     /// <summary>What a proposal shows and what is told of next orders, in a domain that has the game's DLLs. Each line it returns is a check: "+" or "-", then its words.</summary>
-    internal sealed class ProposalsAndNextBench : MarshalByRefObject
+    internal sealed partial class ProposalsAndNextBench : MarshalByRefObject
     {
         private readonly List<string> _lines = new List<string>();
 
@@ -53,7 +53,7 @@ namespace SmokeTest
 
         private void Check(bool ok, string what) => _lines.Add((ok ? "+" : "-") + what);
 
-        private sealed class Walk : LieutenantWorld
+        private sealed partial class Walk : LieutenantWorld
         {
             public Walk(string dir, Action<bool, string> check) : base(dir, check) { }
 
@@ -70,7 +70,14 @@ namespace SmokeTest
                 Part(EachFact);
                 Part(WhatComesNext);
                 Part(WhatCantBeGiven);
+                Part(EveryKind);
+                Part(TheOthers);
+                Part(Garrisons);
+                Part(PartyAi);
+                Part(NothingMissing);
                 Part(AfterALoad);
+                Part(MadeWhenRead);
+                Part(FirstLoad);
                 Part(CountsAsAnOrder);
                 Part(CantBeRead);
                 Part(WhileTheClockStands);
@@ -135,9 +142,9 @@ namespace SmokeTest
                 Shows("numbers written under \"settings\" as well", "{\"lord\": \"lord_girion\", \"do\": \"gift\", \"target\": \"lord_beorn\", \"settings\": {\"amount\": 1234567, \"keep\": 999}}", "1,234,567", "keep", "999");
                 Shows("an army: who gathers it, where, with whom and how long he waits", "{\"lord\": \"lord_girion\", \"do\": \"gather\", \"at\": \"castle_mine\", \"lords\": [\"lord_beorn\", \"lord_nobody\"], \"wait_hours\": 72}",
                       "Girion", "gather", "Dale Keep", "lord_beorn", "lord_nobody", "wait hours", "72");
-                Shows("every holding he is to go through", "{\"lord\": \"lord_girion\", \"do\": \"recruit\", \"places\": [\"castle_mine\", \"castle_far\"]}", "recruit", "Dale Keep", "castle_far");
-                Shows("against whom", "{\"lord\": \"lord_beorn\", \"do\": \"engage\", \"target\": \"lord_gothmog\", \"odds\": 1.5}", "lord_beorn", "engage", "lord_gothmog", "odds", "1.5");
-                Shows("where and against whom, both", "{\"lord\": \"lord_beorn\", \"do\": \"shadow\", \"at\": \"castle_mine\", \"target\": \"lord_gothmog\", \"reach_hours\": 6}", "Dale Keep", "lord_gothmog", "reach hours", "6");
+                Shows("every holding he is to go through", "{\"lord\": \"lord_girion\", \"do\": \"defend\", \"at\": \"castle_mine\", \"places\": [\"castle_mine\", \"castle_far\"]}", "defend", "Dale Keep", "castle_far");
+                Shows("against whom", "{\"lord\": \"lord_beorn\", \"do\": \"engage\", \"target\": \"lord_gothmog\", \"give_up_odds\": 2.5}", "lord_beorn", "engage", "lord_gothmog", "give up odds", "2.5");
+                Shows("a lord to shadow, and a holding written beside him", "{\"lord\": \"lord_beorn\", \"do\": \"shadow\", \"at\": \"castle_mine\", \"target\": \"lord_gothmog\", \"report_hours\": 6}", "Dale Keep", "lord_gothmog", "report hours", "6");
                 Shows("one the game doesn't know goes by its id, a lord as a holding", "{\"lord\": \"lord_nobody\", \"do\": \"goto\", \"at\": \"castle_nowhere\", \"target\": \"lord_noone\"}", "lord_nobody", "goto", "castle_nowhere", "lord_noone");
                 Shows("cohesion for an army", Boost("lord_girion"), "Girion", "boost", "cohesion", "5");
                 Shows("who is added to an army", "{\"lord\": \"lord_girion\", \"do\": \"add\", \"lords\": [\"lord_beorn\"]}", "Girion", "add", "lord_beorn");
@@ -149,13 +156,14 @@ namespace SmokeTest
                 Shows("a garrison's template", "{\"do\": \"garrison_template\", \"name\": \"front\", \"set\": {\"max_size\": 300}}", "front", "300");
                 Shows("a guard party", "{\"do\": \"garrison_party\", \"at\": \"castle_mine\", \"party\": \"guards\", \"action\": \"out\", \"men\": 50}", "Dale Keep", "guards", "50");
                 Shows("an order for Party AI Controls", "{\"lord\": \"lord_girion\", \"do\": \"party_ai\", \"order\": {\"do\": \"patrol\", \"at\": \"castle_mine\"}, \"queue\": [{\"do\": \"visit\", \"at\": \"castle_far\"}]}", "Girion", "patrol", "Dale Keep", "visit", "castle_far");
-                string own = Line("{\"lord\": \"lord_girion\", \"do\": \"ride_and_rest\", \"at\": \"castle_mine\", \"rest_hours\": 0}");
-                _check(Missing(own, "ride and rest", "rest hours", "0").Count == 0 && !own.Contains("_"), "contract: an underscore in the name of an order or of a number is shown as a space (" + own + ")");
+                Keeps("ride_and_rest");
+                string own = Line("{\"lord\": \"lord_girion\", \"do\": \"ride_and_rest\", \"at\": \"castle_mine\", \"danger_hours\": 0}");
+                _check(Missing(own, "ride and rest", "danger hours", "0").Count == 0 && !own.Contains("_"), "contract: an underscore in the name of an order or of a number is shown as a space (" + own + ")");
 
                 // this computer may write its numbers in another way
                 CultureInfo here = Thread.CurrentThread.CurrentCulture;
                 Thread.CurrentThread.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
-                try { Shows("the same numbers on a computer set to German", "{\"lord\": \"lord_girion\", \"do\": \"gift\", \"target\": \"lord_beorn\", \"amount\": 60000, \"share\": 0.25, \"then\": {\"do\": \"goto\", \"at\": \"castle_mine\", \"rest_hours\": 1500}}", "60,000", "0.25", "1,500"); }
+                try { Shows("the same numbers on a computer set to German", "{\"lord\": \"lord_girion\", \"do\": \"gift\", \"target\": \"lord_beorn\", \"amount\": 60000, \"keep\": 1500, \"then\": {\"do\": \"engage\", \"target\": \"lord_gothmog\", \"give_up_odds\": 2.5}}", "60,000", "2.5", "1,500"); }
                 finally { Thread.CurrentThread.CurrentCulture = here; }
             }
 
@@ -165,10 +173,10 @@ namespace SmokeTest
             private void WhatComesNext()
             {
                 string line = Line("{\"lord\": \"lord_girion\", \"do\": \"gift\", \"target\": \"lord_beorn\", \"amount\": 700, \"then\": {\"do\": \"gift\", \"target\": \"lord_beorn\", \"amount\": 5000, \"then\": {\"do\": \"gather\", \"at\": \"castle_far\", \"lords\": [\"lord_beorn\", \"lord_nobody\"], "
-                                   + "\"settings\": {\"wait_hours\": 36}, \"then\": {\"do\": \"besiege\", \"at\": \"castle_morgul\", \"odds\": 1.5}}}}");
+                                   + "\"settings\": {\"wait_hours\": 36}, \"then\": {\"do\": \"besiege\", \"at\": \"castle_morgul\", \"relief_ratio\": 1.5}}}}");
                 string[] steps = Steps(line);
                 _check(steps.Length == 4, "lieutenant.proposal-whole: three orders come next, one after the other: all stand in his line, each after a \"then\" (" + line + ")");
-                string[][] want = { new[] { "Girion", "gift", "700" }, new[] { "gift", "lord_beorn", "5,000" }, new[] { "gather", "castle_far", "lord_beorn", "lord_nobody", "wait hours", "36" }, new[] { "besiege", "castle_morgul", "odds", "1.5" } };
+                string[][] want = { new[] { "Girion", "gift", "700" }, new[] { "gift", "lord_beorn", "5,000" }, new[] { "gather", "castle_far", "lord_beorn", "lord_nobody", "wait hours", "36" }, new[] { "besiege", "castle_morgul", "relief ratio", "1.5" } };
                 for (int i = 1; i < want.Length; i++)
                 {
                     List<string> missing = steps.Length > i ? Missing(steps[i], want[i]) : want[i].ToList();
@@ -195,7 +203,7 @@ namespace SmokeTest
             /// <summary>The orders that take no next one after them; from the eighth on, those for garrisons and buildings.</summary>
             private static readonly (string what, string order)[] TakesNone =
             {
-                ("free", "{\"lord\": \"lord_girion\", \"do\": \"free\"}"), ("wages", "{\"lord\": \"lord_girion\", \"do\": \"wages\", \"cap\": 3000}"), ("adjust", "{\"lord\": \"lord_girion\", \"do\": \"adjust\", \"odds\": 2}"),
+                ("free", "{\"lord\": \"lord_girion\", \"do\": \"free\"}"), ("wages", "{\"lord\": \"lord_girion\", \"do\": \"wages\", \"cap\": 3000}"), ("adjust", "{\"lord\": \"lord_girion\", \"do\": \"adjust\", \"relief_ratio\": 2}"),
                 ("party_ai", "{\"lord\": \"lord_girion\", \"do\": \"party_ai\", \"order\": {\"do\": \"patrol\", \"at\": \"castle_mine\"}}"), ("my_army", "{\"do\": \"my_army\", \"lords\": [\"lord_girion\"]}"),
                 ("release without lords", "{\"lord\": \"lord_girion\", \"do\": \"release\"}"), ("a gift from my own purse", Gift("ruler", "lord_girion", 25000)), ("a garrison's template", "{\"do\": \"garrison_template\", \"name\": \"front\", \"set\": {\"max_size\": 300}}"),
                 ("the garrisons' defaults", "{\"do\": \"garrison_defaults\", \"vassals\": \"front\"}"), ("a garrison's plan", "{\"do\": \"garrison_plan\", \"at\": \"castle_mine\", \"set\": {\"max_size\": 300}}"),
@@ -212,11 +220,11 @@ namespace SmokeTest
             /// <summary>Next orders of every kind but those for garrisons and buildings, each with what of it must show; and which of them may follow an order that keeps its lord busy.</summary>
             private static readonly (string what, string order, string[] facts)[] AnyKind =
             {
-                ("a guard", "{\"do\": \"defend\", \"at\": \"castle_far\"}", new[] { "defend", "castle_far" }), ("a siege", "{\"do\": \"besiege\", \"at\": \"castle_morgul\", \"odds\": 1.5}", new[] { "besiege", "castle_morgul", "1.5" }),
+                ("a guard", "{\"do\": \"defend\", \"at\": \"castle_far\"}", new[] { "defend", "castle_far" }), ("a siege", "{\"do\": \"besiege\", \"at\": \"castle_morgul\", \"relief_ratio\": 1.5}", new[] { "besiege", "castle_morgul", "1.5" }),
                 ("an army to gather", "{\"do\": \"gather\", \"at\": \"castle_far\", \"lords\": [\"lord_beorn\"]}", new[] { "gather", "castle_far", "lord_beorn" }), ("free", "{\"do\": \"free\"}", new[] { "free" }), ("disband", "{\"do\": \"disband\"}", new[] { "disband" }),
                 ("a gift", "{\"do\": \"gift\", \"target\": \"lord_beorn\", \"amount\": 5000}", new[] { "gift", "lord_beorn", "5,000" }), ("wages", "{\"do\": \"wages\", \"cap\": 3000}", new[] { "wages", "3,000" }), ("boost", "{\"do\": \"boost\", \"cohesion\": 5}", new[] { "boost", "5" }),
                 ("add", "{\"do\": \"add\", \"lords\": [\"lord_beorn\"]}", new[] { "add", "lord_beorn" }), ("release with lords", "{\"do\": \"release\", \"lords\": [\"lord_beorn\"]}", new[] { "release", "lord_beorn" }), ("release without lords", "{\"do\": \"release\"}", new[] { "release" }),
-                ("adjust", "{\"do\": \"adjust\", \"odds\": 1.5}", new[] { "adjust", "1.5" }),
+                ("adjust", "{\"do\": \"adjust\", \"relief_ratio\": 1.5}", new[] { "adjust", "1.5" }),
                 ("an order for Party AI Controls", "{\"do\": \"party_ai\", \"order\": {\"do\": \"patrol\", \"at\": \"castle_far\"}}", new[] { "patrol", "castle_far" }), ("my own army", "{\"do\": \"my_army\", \"lords\": [\"lord_beorn\"]}", new[] { "lord_beorn" })
             };
             private static readonly string[] MayFollowBusy = { "a guard", "a siege", "an army to gather", "free", "disband" };
@@ -293,8 +301,8 @@ namespace SmokeTest
                     string line = Line(Then(first, Unknown));
                     _check(Marked(Steps(line).Last()) && Missing(line, "no such order").Count == 0, "lieutenant.proposal-whole: an order nobody knows can't come next, after " + Verb(first) + " neither: marked, with the reason (" + line + ")");
                 }
-                string brought = OwnLine("\"tools\": [" + Tool("ride_and_rest", false) + "]", Then(Goto("lord_girion"), "{\"do\": \"ride_and_rest\", \"at\": \"castle_far\"}"));
-                _check(Missing(brought, "ride and rest", "castle_far").Count == 0 && !brought.Contains(Mark), "lieutenant.proposal-whole: one the same answer brings along can come next: no mark (" + brought + ")");
+                string brought = OwnLine("\"tools\": [" + Tool("ride_and_look", false) + "]", Then(Goto("lord_girion"), "{\"do\": \"ride_and_look\", \"at\": \"castle_far\"}"));
+                _check(Missing(brought, "ride and look", "castle_far").Count == 0 && !brought.Contains(Mark), "lieutenant.proposal-whole: one the same answer brings along can come next: no mark (" + brought + ")");
                 string before = Line(Then(Goto("lord_girion"), "{\"do\": \"watch_and_wait\", \"at\": \"castle_far\"}"));
                 Keeps("watch_and_wait");
                 string after = Line(Then(Goto("lord_girion"), "{\"do\": \"watch_and_wait\", \"at\": \"castle_far\"}"));
@@ -464,6 +472,22 @@ namespace SmokeTest
                     List<AgentChannel.AgentOrder> given = Given(out List<string> lines, Then(first, After(Unknown)));
                     _check(given.Count == 1 && given[0].Then == null && RefusedLine(lines)?.Contains("no_such_order") == true, "lieutenant.refused-next: " + Verb(first) + ", next an order nobody knows and a ride after that: refused at once with what follows it (" + Shown(given) + "; " + string.Join(" / ", lines) + ")");
                 }
+                foreach (var (what, first, next) in new[]
+                {
+                    ("a ride to nowhere", Goto("lord_girion"), "{\"do\": \"goto\"}"), ("a gift without its amount", Gift("lord_girion", "lord_beorn", 700), "{\"do\": \"gift\", \"target\": \"lord_beorn\"}"), ("a number its kind doesn't have", Goto("lord_girion"), "{\"do\": \"gather\", \"at\": \"castle_far\", \"lords\": [\"lord_beorn\"], \"no_such_number\": 5}"),
+                    ("an army that calls nobody", Goto("lord_girion"), "{\"do\": \"gather\", \"at\": \"castle_far\"}"),
+                    ("a gift from my own purse", Gift("lord_girion", "lord_beorn", 700), Gift("ruler", "lord_beorn", 500)), ("a gift from my own purse, after an army broke up", "{\"lord\": \"lord_girion\", \"do\": \"disband\"}", Gift("ruler", "lord_beorn", 500)),
+                    ("an order nobody knows, named under \"order\"", Goto("lord_girion"), "{\"order\": \"no_such_order\"}"), ("wages after a ride, named under \"verb\"", Goto("lord_girion"), "{\"verb\": \"wages\", \"cap\": 3000}")
+                })
+                {
+                    List<AgentChannel.AgentOrder> given = Given(out List<string> lines, Then(first, next));
+                    _check(given.Count == 1 && given[0].Then == null && RefusedLine(lines) != null, "lieutenant.refused-next: " + what + " can't come next: refused while the clock still stands (" + Shown(given) + "; " + string.Join(" / ", lines) + ")");
+                }
+                foreach (var (what, next) in new[] { ("a number beyond its limits", "{\"do\": \"gather\", \"at\": \"castle_far\", \"lords\": [\"lord_beorn\"], \"wait_hours\": 500}"), ("a guard, named under \"order\"", "{\"order\": \"defend\", \"at\": \"castle_far\"}"), ("a guard, named under \"verb\"", "{\"verb\": \"defend\", \"at\": \"castle_far\"}") })
+                {
+                    List<AgentChannel.AgentOrder> given = Given(out List<string> lines, Then(Goto("lord_girion"), next));
+                    _check(given.Count == 1 && given[0].Then != null && RefusedLine(lines) == null, "lieutenant.refused-next: " + what + " can come next: it goes with his order (" + Shown(given) + "; " + string.Join(" / ", lines) + ")");
+                }
                 Keeps("rest_a_while");
                 List<AgentChannel.AgentOrder> own = Given(out List<string> said, Then(Goto("lord_girion"), "{\"do\": \"rest_a_while\", \"at\": \"castle_far\"}"));
                 _check(own.Count == 1 && (string)own[0].Then?["do"] == "rest_a_while" && RefusedLine(said) == null, "lieutenant.refused-next: an order it keeps can come next (" + Shown(own) + "; " + string.Join(" / ", said) + ")");
@@ -480,7 +504,7 @@ namespace SmokeTest
                 finally { Lieutenant.GivenForTest = null; }
                 Heard();
                 _check(own.Count == 1 && (string)own[0].Then?["do"] == "look_about" && RefusedLine(said) == null, "lieutenant.refused-next: so can one the same answer brings along (" + Shown(own) + "; " + string.Join(" / ", said) + ")");
-                Counts("new numbers for a lord who holds no such order, and next a ride: both are refused", 2, new[] { After("{\"lord\": \"lord_girion\", \"do\": \"adjust\", \"odds\": 2}") }, "adjust", "goto");
+                Counts("new numbers for a lord who holds no such order, and next a ride: both are refused", 2, new[] { After("{\"lord\": \"lord_girion\", \"do\": \"adjust\", \"relief_ratio\": 2}") }, "adjust", "goto");
                 Counts("my own gold to a lord nobody knows, and next a ride: both are refused", 2, new[] { After(Gift("ruler", "lord_nobody", 1000)) }, "lord_nobody", "goto");
             }
 
