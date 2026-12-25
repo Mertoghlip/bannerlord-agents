@@ -45,6 +45,8 @@ namespace SmokeTest
             }
             BesiegeDrillTests();
             BesiegeStormsTests();
+            BesiegeStandingTests();
+            BesiegeDeciderTests();
         }
 
         /// <summary>Grishnakh, 1,000 strong, besieges Dale, an hour at a time. He is where the check puts him, and a camp stands when the check sets it up: his moves are orders, nobody rides by himself here.</summary>
@@ -383,10 +385,19 @@ namespace SmokeTest
                 AskedAgain();
                 EnginesHold();
                 LeaderDecides();
+                WhoDecides(false);
+                Unled(false);
+                GuardGoesOn();
+                bool was = LeaderlessDecides;
+                Check(!was, "besiege.leaderless: it is a proposal, so its setting is off unless I switch it on");
+                LeaderlessDecides = true;
+                try { Leaderless(); WhoDecides(true); Unled(true); GuardGoesOn(); }
+                finally { LeaderlessDecides = was; }
                 RulesHandedOn();
                 Slow();
                 Ends();
                 SavedAndLoaded();
+                AfterALoad();
             }
 
             /// <summary>The contract's table, and the settings' values and limits.</summary>
@@ -1230,7 +1241,7 @@ namespace SmokeTest
             private void AskedAgain()
             {
                 // once a day until it answers
-                foreach (string answer in new[] { "none", "the same order again", "storm_whole_realm 1", "another option", "the order again with another option" })
+                foreach (string answer in new[] { "none", "the same order again", "storm_whole_realm 1", "storm_ratio 2", "the order again with storm_ratio 2", "relief_ratio 4", "trebuchets 3", "the order again with trebuchets 3" })
                 {
                     Fresh();
                     int id = Camped();
@@ -1244,15 +1255,15 @@ namespace SmokeTest
                     int second = Told().Count;
                     if (answer == "the same order again") Runner.GivenAgain(id, Order(_me, null, null, S()));
                     else if (answer == "storm_whole_realm 1") Adjust(id, "storm_whole_realm", 1);
-                    else if (answer == "another option") Adjust(id, "trebuchets", 3);
-                    else if (answer.StartsWith("the order")) Runner.GivenAgain(id, Order(_me, null, null, S(("trebuchets", 3))));
-                    bool answered = answer != "none" && !answer.StartsWith("the same");
+                    else if (answer.StartsWith("the order")) Runner.GivenAgain(id, Order(_me, null, null, answer.Contains("storm") ? S(("storm_ratio", 2)) : S(("trebuchets", 3))));
+                    else if (answer != "none") Adjust(id, answer.Split(' ')[0], double.Parse(answer.Split(' ')[1], CultureInfo.InvariantCulture));
+                    bool answered = answer.Contains("storm_");   // only a change of one of its storm settings is an answer
                     Hours(1);
                     bool held = Held();
                     Hours(47);
                     int later = Told().Count;
                     Check(Besieges(id) && first == 1 && day == 0 && second == 1 && later == (answered ? 0 : 2) && (answer == "storm_whole_realm 1" ? !held : answered || held), "besiege.asks-first: the agent is asked about Dale's realm and again a day later; then "
-                          + (answer == "none" ? "it doesn't answer: it is asked every day" : answer.StartsWith("the same") ? "it gives the same order again, which changes nothing and is no answer: it is asked every day" : "it answers, by " + (answer.StartsWith("the order") ? "giving " : "adjusting to ") + answer + ": it isn't asked again" + (answer == "storm_whole_realm 1" ? ", and the storm is no longer held" : ""))
+                          + (answer == "none" ? "it doesn't answer: it is asked every day" : answer.StartsWith("the same") ? "it gives the same order again, which changes nothing and is no answer: it is asked every day" : !answered ? "it changes something else, by " + (answer.StartsWith("the order") ? "giving " : "adjusting to ") + answer + ", which is no answer: it is asked every day" : "it answers, by " + (answer.StartsWith("the order") ? "giving " : "adjusting to ") + answer + ": it isn't asked again" + (answer == "storm_whole_realm 1" ? ", and the storm is no longer held" : ""))
                           + " (told " + first + ", " + day + ", " + second + ", then in two days " + later + "; " + Rule() + ")");
                 }
                 // the answer to one question isn't the answer to the other
@@ -1315,6 +1326,210 @@ namespace SmokeTest
             }
 
             // ---------- whose order decides ----------
+
+            /// <summary>A siege order that holds no storm, asks nothing and has no bar: whatever is told or held beside it comes from another's.</summary>
+            private static (string, double)[] Quiet => S(("storm_guard", 0), ("storm_whole_realm", 2));
+
+            /// <summary>The camp's leader has no siege order (besiege.leaderless): the strongest of our lords in it who has one decides.</summary>
+            private void Leaderless()
+            {
+                foreach (string what in new[] { "the bar for storming", "the storm guard", "the question about whole realms", "my engines that hold" })
+                {
+                    Fresh();
+                    int id = InShagrats(out PartyRow shagrat, what == "the bar for storming" ? S(("storm_on_relief", 1), ("trebuchets", 2)) : S(("trebuchets", 2)));
+                    if (what == "the bar for storming") Relief(5000, 60);
+                    else if (what == "the storm guard") { Ready(); Off(Enemy("one", "Halbarad", 30000, 500, DaleY), 6, 1); }
+                    else if (what == "the question about whole realms") { Ready(0, 1200); Realm("player_k", 2); }
+                    else Engines(true, true);
+                    Hours(what.StartsWith("my") ? 125 : 5);
+                    List<string> told = Told();
+                    bool holds = what == "the bar for storming" ? AtOnce() : what.StartsWith("my") || Held();
+                    Check(Besieges(id) && holds && Once(told, "Dale") && Drill()?.Trebuchets == 2 && Storm(shagrat) == null, "besiege.leaderless: Shagrat leads a camp of 4,000 without a siege order, and Grishnakh in it has one: " + what + " is his order's to decide, and the agent is told, once; the engines go by his order (" + Rule() + "; "
+                          + (Drill() == null ? "no engine rule" : Drill().Trebuchets + " trebuchets") + "; " + Say(told) + ")");
+                }
+                // two with orders: the stronger one's counts, also when they change places
+                Fresh();
+                int run = InShagrats(out PartyRow leads, ("storm_on_relief", 1));
+                PartyRow radbug = Ours("radbug", "Radbug", 700, 397, DaleY);
+                Look();
+                int other = Also(radbug, ("storm_on_relief", 1), ("trebuchets", 3));
+                Joins(radbug);
+                Hours(3);
+                ToldBy();
+                Is(radbug, 1500);
+                Hours(1);
+                ToldBy();
+                Relief(6000, 60);
+                Hours(2);
+                List<KeyValuePair<string, string>> said = ToldBy();
+                Check(Besieges(run) && Besieges(other) && said.Count == 1 && said[0].Key == radbug.Id && AtOnce(radbug) && Runner.Decider(Picture(), "orcs", Dale) == radbug.Id, "besiege.leaderless: Shagrat leads without an order; Radbug, 700 strong and then 1,500, and Grishnakh with 1,000 both have one with a bar for storming: the relief meets it, and only Radbug's order says so and tells the agent (told by "
+                      + string.Join(", ", said.Select(t => t.Key)) + "; Radbug's: " + Rule(radbug) + ")");
+                // the leader is given one: from then on he decides
+                Fresh();
+                run = InShagrats(out leads, ("storm_on_relief", 1));
+                Hours(1);
+                Also(leads, Quiet);
+                Hours(1);
+                Told();
+                Relief(5000, 60);
+                Hours(3);
+                List<string> mine = Told();
+                Check(Besieges(run) && mine.Count == 0 && !AtOnce(leads), "besiege.leaderless: the leader is given a siege order of his own, without a bar: from then on his decides, and Grishnakh's bar for storming counts no more (" + Say(mine) + ")");
+            }
+
+            /// <summary>besiege.unled-told: the camp's leader has no siege order, so what its siege orders there say about the engines and the storm doesn't count, and the agent hears so once.</summary>
+            private void Unled(bool on)
+            {
+                // Shagrat leads, 3,000 strong; Grishnakh, 1,000, and Radbug have orders. What was told in so many hours
+                List<KeyValuePair<string, string>> In(int hours, double radbugs, bool his, bool mine, out PartyRow radbug)
+                {
+                    Fresh();
+                    PartyRow shagrat = Ours("shagrat", "Shagrat", 3000, 397, DaleY);
+                    radbug = radbugs > 0 ? Ours("radbug", "Radbug", radbugs, 397, DaleY) : null;
+                    if (mine) _more = s => s.PlayerParty = shagrat.Id;
+                    Camp(shagrat);
+                    Look();
+                    if (his) Also(shagrat, Quiet);
+                    int id = Besiege();
+                    if (radbug != null) Also(radbug);
+                    ToldBy();
+                    Joins(_me);
+                    if (radbug != null) Joins(radbug);
+                    Hours(hours);
+                    return ToldBy();
+                }
+                string By(List<KeyValuePair<string, string>> told) => told.Count == 0 ? "nobody told" : string.Join(" / ", told.Select(t => t.Key + " told: " + t.Value));
+                List<KeyValuePair<string, string>> said = In(30, 0, false, false, out _);
+                if (on)
+                {
+                    Check(said.Count == 0, "besiege.unled-told: with the proposal on, Grishnakh's order decides in a camp whose leader has none, so there is nothing to tell (" + By(said) + ")");
+                    return;
+                }
+                Check(said.Count == 1 && said[0].Key == _me.Id && Names(said[0].Value, "Dale"), "besiege.unled-told: Shagrat leads the camp without a siege order, and Grishnakh in it has one: the agent is told, once in 30 hours (" + By(said) + ")");
+                said = In(6, 1500, false, false, out PartyRow radbug2);
+                Check(said.Count == 1 && said[0].Key == radbug2.Id, "besiege.unled-told: Grishnakh, 1,000 strong, and Radbug, 1,500, both have orders there: only the stronger one tells (" + By(said) + ")");
+                Is(radbug2, 500);
+                Hours(6);
+                said = ToldBy();
+                Check(said.Count == 0, "besiege.unled-told: Radbug is the weaker one now: the agent has been told of this camp, and isn't told again (" + By(said) + ")");
+                said = In(6, 0, true, false, out _);
+                Check(said.Count == 0, "besiege.unled-told: the leader has a siege order: nothing is told (" + By(said) + ")");
+                said = In(6, 0, false, true, out _);
+                Check(said.Count == 0, "besiege.unled-told: I lead that camp myself: nothing is told (" + By(said) + ")");
+                // a load, and a leader who comes later
+                In(3, 0, false, false, out _);
+                int run = Runner.All().First(t => t.Order.Party == _me.Id).Id;
+                JObject saved = JObject.Parse(Runner.Export(run).ToString());
+                Runner.Ended(run, "test: the game was closed");
+                bool kept = Runner.Resume(saved, null) == null;
+                Hours(5);
+                said = ToldBy();
+                Check(kept && said.Count == 0, "besiege.unled-told: a save is loaded after it was told: it isn't told again (" + By(said) + ")");
+                Fresh();
+                run = Camped();
+                PartyRow ulfang = Ours("shagrat", "Shagrat", 3000, 397, DaleY);
+                Joins(ulfang);
+                Hours(2);
+                int before = ToldBy().Count;
+                _siege.Besieger = ulfang.Id;
+                Hours(3);
+                said = ToldBy();
+                Check(before == 0 && said.Count == 1 && said[0].Key == _me.Id, "besiege.unled-told: Grishnakh led the camp by his order, and then Shagrat, who has none, leads it: from then on his order doesn't count, and the agent is told (" + before + " before; " + By(said) + ")");
+            }
+
+            /// <summary>The setting that switches the proposal besiege.leaderless on.</summary>
+            private static bool LeaderlessDecides { get => Settings.StrongestDecides; set => Settings.StrongestDecides = value; }
+
+            /// <summary>Runner.Decider on made-up pictures, with the proposal on, or without it: then nobody but the leader ever decides.</summary>
+            private void WhoDecides(bool on)
+            {
+                string note = on ? "" : " (the proposal switched off)";
+                string Who(Action<Snapshot> also = null) { Snapshot s = Picture(); also?.Invoke(s); return Runner.Decider(s, "orcs", Dale); }
+                void Says(string expected, string got, string what) => Check(got == expected, (on ? "besiege.leaderless: " : "besiege.leader-decides: ") + what + note + ": " + (expected ?? "nobody") + " decides (" + (got ?? "nobody") + ")");
+                Fresh();
+                Says(null, Who(), "no camp stands before Dale");
+                int id = InShagrats(out PartyRow shagrat);
+                Says(on ? _me.Id : null, Who(), "the leader has no order, and Grishnakh, weaker than he, has one");
+                Says(null, Who(s => s.PlayerParty = shagrat.Id), "I lead that camp myself");
+                Also(shagrat, Quiet);
+                Hours(1);
+                Says(shagrat.Id, Who(), "the leader has an order too");
+                Is(_me, 9000);
+                Says(shagrat.Id, Who(), "and is weaker than the other who has one");
+                if (!on) return;
+                // nobody has one
+                Fresh();
+                shagrat = Ours("shagrat", "Shagrat", 3000, 397, DaleY);
+                Camp(shagrat, _me);
+                Look();
+                Says(null, Who(), "a camp in which nobody has a siege order");
+                // an ally's camp
+                Fresh();
+                id = InShagrats(out shagrat);
+                shagrat.Faction = _siege.BesiegerFaction = "dg";
+                Says(null, Who(), "the camp is an ally's, with Grishnakh and his order in it");
+                // one who marches in another's army doesn't count
+                Fresh();
+                id = InShagrats(out shagrat);
+                PartyRow radbug = Ours("radbug", "Radbug", 2000, 397, DaleY);
+                Look();
+                Also(radbug);
+                Joins(radbug);
+                Hours(2);
+                Says(radbug.Id, Who(), "Radbug, 2,000 strong, and Grishnakh have orders, the leader has none");
+                radbug.Attached = true;
+                radbug.ArmyLeader = shagrat.Id;
+                Says(_me.Id, Who(), "Radbug marches in Shagrat's army now");
+                // equally strong
+                Fresh();
+                id = InShagrats(out shagrat);
+                PartyRow twin = Ours("a", "Radbug", 1000, 397, DaleY);
+                Look();
+                Also(twin);
+                Joins(twin);
+                Hours(2);
+                string first = Who();
+                Hours(3);
+                Check(first != null && Who() == first, "besiege.leaderless: two who have orders are equally strong: one of them decides, and he stays the one (" + (first ?? "nobody") + ", then " + (Who() ?? "nobody") + ")");
+            }
+
+            /// <summary>The storm guard is weighed by every siege order in the camp (besiege.guard-goes-on), so that a new leader's camp doesn't storm in his first hour.</summary>
+            private void GuardGoesOn()
+            {
+                Fresh();
+                int id = InShagrats(out PartyRow shagrat);
+                int his = Also(shagrat);
+                Hours(1);
+                ToldBy();
+                Ready();
+                Off(Enemy("one", "Halbarad", 30000, 500, DaleY), 6, 1);
+                Hours(3);
+                List<KeyValuePair<string, string>> told = ToldBy();
+                Check(Held(shagrat) && Held(), "besiege.guard-goes-on: Shagrat leads the camp, and 30,000 could be there before a storm's end: the storm guard of his order and that of Grishnakh's both hold the storm (Shagrat's: " + Rule(shagrat) + "; Grishnakh's: " + Rule() + ")");
+                Check(told.Count == 1 && told[0].Key == shagrat.Id, "besiege.guard-goes-on: only the lord who decides tells the agent (told by " + string.Join(", ", told.Select(t => t.Key).DefaultIfEmpty("nobody")) + ")");
+                // the lead passes on
+                Leaves(shagrat);
+                At(shagrat, 300);
+                _siege.Besieger = _me.Id;
+                bool all = Held();
+                for (int h = 0; h < 6; h++) { Hours(1); all &= Held(); }
+                Check(Besieges(id) && all, "besiege.guard-goes-on: Shagrat leaves, and Grishnakh leads the camp: the storm is held on, hour by hour (" + Rule() + ")");
+                // each by its own share
+                foreach (bool leaders in new[] { true, false })
+                {
+                    Fresh();
+                    id = InShagrats(out shagrat, leaders ? S(("storm_guard", 0)) : S());
+                    Also(shagrat, leaders ? S() : S(("storm_guard", 0)));
+                    Hours(1);
+                    ToldBy();
+                    Ready();
+                    Off(Enemy("one", "Halbarad", 30000, 500, DaleY), 6, 1);
+                    Hours(3);
+                    told = ToldBy();
+                    Check(Held(shagrat) == leaders && Held() == !leaders && told.Count == (leaders ? 1 : 0), "besiege.guard-goes-on: only " + (leaders ? "the leader's" : "the other lord's") + " order has a storm guard: each weighs it for itself, so only that one holds, and the agent is told only what the leader's says (Shagrat's: "
+                          + Rule(shagrat) + "; Grishnakh's: " + Rule() + "; " + told.Count + " told)");
+                }
+            }
 
             private void LeaderDecides()
             {
@@ -1520,6 +1735,48 @@ namespace SmokeTest
             }
 
             // ---------- a save loaded in the middle ----------
+
+            /// <summary>besiege.after-a-load: from the load to the first hour no camp of ours storms, and the engines go on by the order.</summary>
+            private void AfterALoad()
+            {
+                foreach (int storm in new[] { 3, 2, 1, 0 })
+                foreach (bool leads in new[] { true, false })
+                {
+                    Fresh();
+                    (string, double)[] set = S(("storm", storm), ("trebuchets", 2), ("fire", 0));
+                    PartyRow shagrat = null;
+                    int id = leads ? Camped(null, set) : InShagrats(out shagrat, set);
+                    if (!leads) Also(shagrat, Quiet);
+                    Hours(1);
+                    JObject saved = Runner.Export(id);
+                    saved = saved == null ? null : JObject.Parse(saved.ToString());
+                    Runner.Ended(id, "test: the game was closed");
+                    _storm.Clear();
+                    _drill.Clear();
+                    bool kept = saved != null && Runner.Resume(saved, null) == null;
+                    bool held = Held(), engines = Drill() != null && Drill().Mode == 1 && Drill().Trebuchets == 2 && !Drill().Fire;
+                    string at = Rule();
+                    Check(kept && held, "besiege.after-a-load: a save is loaded in the camp" + (leads ? "" : " Shagrat leads") + ", with storm " + storm + ": before the first hour the storm is held (" + (kept ? "" : "not carried on; ") + at + ")");
+                    Check(kept && engines, "besiege.after-a-load: and the engines go by the order from the first moment, storm " + storm + " (" + (Drill() == null ? "no engine rule" : "engines " + Drill().Mode + ", " + Drill().Trebuchets + " trebuchets, fire " + (Drill().Fire ? "1" : "0")) + ")");
+                    Hours(1);
+                    Check(kept && !Held(), "besiege.after-a-load: the order has looked at the siege once, and nothing else holds the storm: it is free again, storm " + storm + " (" + Rule() + ")");
+                }
+                // the guard held it before the save
+                Fresh();
+                int run = Camped();
+                Ready();
+                Off(Enemy("one", "Halbarad", 30000, 500, DaleY), 6, 1);
+                Hours(3);
+                bool before = Held();
+                JObject record = JObject.Parse(Runner.Export(run).ToString());
+                Runner.Ended(run, "test: the game was closed");
+                _storm.Clear();
+                bool on = Runner.Resume(record, null) == null, at0 = Held();
+                Hours(1);
+                bool at1 = Held();
+                Hours(1);
+                Check(before && on && at0 && at1 && Held(), "besiege.after-a-load: the storm guard held the storm at the save: it stays held after the load without a gap (" + before + ", " + at0 + ", " + at1 + "; " + Rule() + ")");
+            }
 
             private void SavedAndLoaded()
             {
@@ -1754,6 +2011,87 @@ namespace SmokeTest
             }
 
             public string Saw => Text(Done) + (Wrong == null ? "" : "; WRONG: " + Wrong);
+        }
+
+        /// <summary>besiege.storm-engines: which engines "stand", for the bar and for the siege clock's reckoning of it; and what shows after a load whether the trebuchets have rolled out.</summary>
+        private static void BesiegeStandingTests()
+        {
+            SiegeDrill.Slot In(string type, bool built = true, bool onTheWay = false) => new SiegeDrill.Slot { Type = type, Built = built, Redeploying = onTheWay };
+            var v = new SiegeDrill.SideView();
+            Check(SiegeDrill.Standing(v) == 0, "besiege.storm-engines: in an empty camp no engine stands (" + SiegeDrill.Standing(v) + ")");
+            for (int i = 0; i < 3; i++) { v.Reserve.Add(SiegeDrill.Trebuchet); v.ReserveBuilt.Add(true); }
+            Check(SiegeDrill.Standing(v) == 0, "besiege.storm-engines: three trebuchets wait in reserve: none stands (" + SiegeDrill.Standing(v) + ")");
+            v.Ranged[0] = In(SiegeDrill.Trebuchet);
+            v.Ranged[1] = In(SiegeDrill.Trebuchet, true, true);
+            v.Ranged[2] = In(SiegeDrill.Trebuchet, false);
+            v.Melee[0] = In(SiegeDrill.Ram);
+            v.Melee[1] = In(SiegeDrill.Tower, false);
+            v.Melee[2] = In(SiegeDrill.Tower);
+            Check(SiegeDrill.Standing(v) == 3, "besiege.storm-engines: a trebuchet in its spot, one on its way to it and one half built, the ram, a tower and one half built: three stand (" + SiegeDrill.Standing(v) + ")");
+            for (int i = 0; i < 4; i++) v.Ranged[i] = In(SiegeDrill.Trebuchet);
+            v.Melee[1] = In(SiegeDrill.Tower);
+            Check(SiegeDrill.Standing(v) == 7, "besiege.storm-engines: four trebuchets, two towers and the ram in their spots: seven stand, those in reserve beside them don't count (" + SiegeDrill.Standing(v) + ")");
+
+            // the siege clock by a bar of engines: the drill masses its trebuchets in reserve, rolls them out together, and an engine out of the reserve needs two hours to its spot
+            foreach (int engines in new[] { 2, 3, 4 })
+            {
+                var g = new SiegeRow
+                {
+                    Settlement = "castle_men", Besieger = "p_me", BesiegerFaction = "orcs", Strategy = "siege_strategy_prepare_assault", StartHours = 1000 - 5, Prep = 0.17f, PrepRate = 0.0348f, WallLevel = 1, Advantage = 6, Defenders = 592,
+                    Attackers = 1023, AttackerMen = 538, DefenderMen = 419, Food = 378.6f, FoodChange = -34.5f, GarrisonRegulars = 250, GarrisonPower = 500, DefStrategy = "siege_strategy_prepare_against_assault", Drill = "drill", DrillTrebuchets = 4,
+                    DrillFire = true, WallSectionHp = 15000
+                };
+                g.WallSections.Add(1);
+                g.WallSections.Add(1);
+                g.Rates["ram"] = 0.13933f; g.Rates["siege_tower_level1"] = 0.1045f; g.Rates["ballista"] = 0.209f; g.Rates["onager"] = 0.0836f; g.Rates["trebuchet"] = 0.06967f; g.Rates["fire_onager"] = 0.0836f;
+                g.DefRates["catapult"] = 0.0533f; g.DefRates["fire_catapult"] = 0.0533f; g.DefRates["ballista"] = 0.1066f; g.DefRates["fire_ballista"] = 0.1066f;
+                Forecast.SiegeClock c = SiegeRun.Run(g, 1000, new StormRule { Mode = 1, Engines = engines });
+                Check(c.RolledOutAt > 1000 && c.RuleStormAt >= c.RolledOutAt + 1.5 && c.RuleStormAt <= c.RolledOutAt + 12, "besiege.storm-engines: the siege clock, with a bar of " + engines + " engines: those massed in reserve or on their way don't meet it, so the camp storms a while after the roll-out, once they stand (rolled out +"
+                      + Math.Round(c.RolledOutAt - 1000, 1) + " h, storm +" + Math.Round(c.RuleStormAt - 1000, 1) + ")");
+            }
+
+            // after a load, before walls that are still broken from an earlier siege
+            v = new SiegeDrill.SideView();
+            for (int i = 0; i < 2; i++) { v.Reserve.Add(SiegeDrill.Trebuchet); v.ReserveBuilt.Add(true); }
+            Check(!SiegeDrill.LooksRolledOut(v, true), "besiege.engine-drill: the walls are still broken from an earlier siege, two trebuchets wait in reserve and none stands: the camp is still massing them");
+            v.Ranged[0] = In(SiegeDrill.Trebuchet, false);
+            Check(!SiegeDrill.LooksRolledOut(v, true), "besiege.engine-drill: also while it builds the third");
+            v = new SiegeDrill.SideView();
+            for (int i = 0; i < 3; i++) v.Ranged[i] = In(SiegeDrill.Trebuchet);
+            Check(SiegeDrill.LooksRolledOut(v, true) && SiegeDrill.LooksRolledOut(v, false), "besiege.engine-drill: three stand in their spots and none waits: they have rolled out, whatever the walls");
+        }
+
+        /// <summary>SiegeDrill.Decider on plain values (besiege.leaderless as the game's side asks it).</summary>
+        private static void BesiegeDeciderTests()
+        {
+            string[] camp = { "p_dec_a", "p_dec_b", "p_dec_c", "p_dec_d" };
+            var strong = new Dictionary<string, double> { ["p_dec_a"] = 3000, ["p_dec_b"] = 800, ["p_dec_c"] = 1200, ["p_dec_d"] = 1200, ["p_dec_x"] = 9000 };
+            void Orders(params string[] of) { foreach (string p in camp.Concat(new[] { "p_dec_x" })) SiegeDrill.Set(p, of.Contains(p) ? new DrillRule() : null); }
+            string Who() => SiegeDrill.Decider("p_dec_a", camp, p => strong[p]);
+            void Says(string expected, string what) { string got = Who(); Check(got == expected, "besiege.leaderless: SiegeDrill.Decider, " + what + ": " + expected + " (" + (got ?? "nobody") + ")"); }
+            try
+            {
+                Orders();
+                Check(camp.All(p => !SiegeDrill.Has(p)), "contract: SiegeDrill.Has says that none of them has a siege order");
+                Says("p_dec_a", "nobody in the camp has a siege order: its leader");
+                Orders("p_dec_a", "p_dec_c");
+                Check(SiegeDrill.Has("p_dec_a") && !SiegeDrill.Has("p_dec_b"), "contract: SiegeDrill.Has says who has one");
+                Says("p_dec_a", "the leader has one");
+                strong["p_dec_a"] = 100;
+                Says("p_dec_a", "the leader has one and is the weakest");
+                Orders("p_dec_b", "p_dec_c");
+                Says("p_dec_c", "the leader has none: the strongest who has one");
+                Orders("p_dec_b", "p_dec_x");
+                Says("p_dec_b", "one who isn't in the camp doesn't count, however strong");
+                Orders("p_dec_d", "p_dec_c");
+                Says("p_dec_c", "two equally strong: the smaller id");
+                Orders("p_dec_b", "p_dec_c");
+                SiegeDrill.Set("p_dec_b", new DrillRule { First = true });
+                Says("p_dec_b", "the one the last hour's picture found goes before a stronger one");
+                SiegeDrill.Set("p_dec_a", new DrillRule());
+                Says("p_dec_a", "but not before the leader, once he has an order");
+            }
+            finally { Orders(); }
         }
 
         private static void BesiegeDrillTests()

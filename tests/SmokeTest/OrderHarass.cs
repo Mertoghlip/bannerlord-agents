@@ -311,6 +311,8 @@ namespace SmokeTest
                 PlaceEnds();
                 RanksLow();
                 WhatFirst();
+                OverWithNowhereToGuard();
+                NotSentOutAgain();
                 SavedAndLoaded();
             }
 
@@ -1448,6 +1450,72 @@ namespace SmokeTest
             }
 
             // ---------- a save loaded in the middle ----------
+
+            /// <summary>No castle, town or village of ours is left, only an ally's Dale; his order is over, so he stands where he is.</summary>
+            private int Over(params (string, double)[] set)
+            {
+                Fresh(392);
+                _more = s => { foreach (SettlementRow h in s.Settlements) if (h.Faction == "orcs") h.Faction = "player_k"; };
+                int id = Harass(set);
+                Hours(2);
+                _holder[Dale] = "dg";
+                Hours(2);
+                return id;
+            }
+
+            /// <summary>contract, an ended order: with no holding left to guard he holds, and shelters by the rule for any order, with his order's caution.</summary>
+            private void OverWithNowhereToGuard()
+            {
+                foreach (var (caution, shelters) in new[] { (double.NaN, true), (0, false) })
+                {
+                    int id = double.IsNaN(caution) ? Over() : Over(("caution", caution));
+                    bool over = Run(id)?.Finished == true;
+                    int before = Of(id).Count();
+                    bool calm = Run(id)?.Shelter == null;
+                    Enemy("one", "Halbarad", 3000, 389, 402);   // an hour from him, and Dale is two and a half
+                    Hours(2);
+                    string into = Run(id)?.Shelter;
+                    Check(over && calm && (shelters ? into == Dale && Of(id).Skip(before).Any(m => m.Verb == "enter" && m.Place == Dale) : into == null), "orders.shelters: his order to harass is over and no holding of ours is left to guard" + (shelters ? "; 3,000 come close: he still takes shelter, in the ally's Dale"
+                          : ". It had caution 0; 3,000 come close: he takes no shelter") + " (" + (over ? "" : "it isn't over; ") + (calm ? "" : "sheltered before; ") + "shelter: " + (into ?? "none") + "; " + Did(id) + ")");
+                }
+            }
+
+            /// <summary>An intervention at a load gives harassing orders today's version. One that was over stays over, also if today's version doesn't know the step it ended in.</summary>
+            private void NotSentOutAgain()
+            {
+                int id = Over();
+                JObject saved = Runner.Export(id);
+                saved = saved == null ? null : JObject.Parse(saved.ToString());
+                bool over = Run(id)?.Finished == true;
+                if (saved == null)
+                {
+                    Check(false, "contract: an order that is over, with its lord standing for want of a holding to guard, is in the save (" + (over ? "it was over" : "it wasn't over") + ")");
+                    return;
+                }
+                // as an older version of the order wrote it: its last step had another name
+                JObject def = JObject.Parse((string)saved["def"]["json"]);
+                string last = (string)saved["state"];
+                foreach (JProperty go in def.Descendants().OfType<JProperty>().Where(x => x.Name == "go" && (string)x.Value == last).ToList()) go.Value = "given_up_long_ago";
+                JProperty step = ((JObject)def["states"]).Property(last);
+                step.Replace(new JProperty("given_up_long_ago", step.Value));
+                saved["def"]["json"] = def.ToString();
+                saved["state"] = "given_up_long_ago";
+                foreach (bool upgrade in new[] { false, true })
+                {
+                    Runner.Ended(id, "test: the game was closed");
+                    _moves.Clear();
+                    if (upgrade) Runner.UpgradeAtLoad.Add("harass");
+                    string why = Runner.Resume((JObject)saved.DeepClone(), null);
+                    Runner.UpgradeAtLoad.Clear();
+                    _holder.Remove(Dale);   // Dale is an enemy's again, so there would be something to harass
+                    Hours(6);
+                    bool out_ = Of(id).Any(m => m.Verb == "patrol" || m.Verb == "engage" || m.Verb == "raid");
+                    if (!upgrade) Check(why == null, "contract: such an order is carried on from the save, with its own version (" + (why ?? "carried on") + ")");
+                    Check(over && !out_, "contract: an order to harass that was over when the game was saved, its last step unknown to today's version" + (upgrade ? ", is given that version at the load" : "") + ": he isn't sent out again (" + (over ? "" : "it wasn't over; ") + (why ?? "carried on") + "; " + (Run(id) == null ? "no order" : Did(id)) + ")");
+                    _holder[Dale] = "dg";
+                }
+                _holder.Clear();
+            }
 
             private void SavedAndLoaded()
             {

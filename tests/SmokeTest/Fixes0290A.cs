@@ -445,9 +445,21 @@ namespace SmokeTest
             string receipts = ReadIf(Path.Combine(ch.Dir, "receipts.log"));
             string last = receipts.Split('\n').LastOrDefault(l => l.Contains("poke-9957")) ?? "";
             int after = Notices0290().Split('\n').Count(l => l.Contains("has caution 0"));
-            Check(last.Contains("APPLIED") && last.Contains("Note: Ufthak's defend order has caution 0, so he never shelters") && after == before && Runner.TakeReceiptNote(9957) == null,
-                  "57: an order's caution 0 warning is in its receipt (" + last.Trim() + "), not a notice of its own (" + (after - before) + " new)");
+            // a guard has a bar for shelter of his own, which caution 0 leaves as it is, so nothing may say that he never shelters
+            Check(last.Contains("APPLIED") && !last.Contains("never shelters") && after == before && Runner.TakeReceiptNote(9957) == null,
+                  "57: a guard's order with caution 0 isn't said to keep him out of every shelter (" + last.Trim() + "), nor in a notice of its own (" + (after - before) + " new)");
             Runner.Ended(9957, "test over");
+            // under an order without such a bar he really never shelters
+            var go = new ToolOrder { Tool = "goto", Lord = bolg.Leader, LordName = bolg.Name, Party = bolg.Id, At = "castle_two", Realm = "orcs" };
+            go.Settings["caution"] = 0;
+            Runner.Start(9958, go);
+            ch.Receipt(new AgentChannel.AgentOrder { Poke = -1, File = "poke-9958", Index = 0, Lord = bolg.Leader, Do = "goto", At = "castle_two", ToolRun = 9958, Received = DateTime.Now }, "applied", "Ufthak goto Orc Keep", h0);
+            Files.FlushAll();
+            last = ReadIf(Path.Combine(ch.Dir, "receipts.log")).Split('\n').LastOrDefault(l => l.Contains("poke-9958")) ?? "";
+            after = Notices0290().Split('\n').Count(l => l.Contains("has caution 0"));
+            Check(last.Contains("APPLIED") && last.Contains("Note: Ufthak's goto order has caution 0, so he never shelters") && after == before && Runner.TakeReceiptNote(9958) == null,
+                  "57: an order's caution 0 warning is in its receipt (" + last.Trim() + "), not a notice of its own (" + (after - before) + " new)");
+            Runner.Ended(9958, "test over");
             Runner.Reset();
         }
     }
