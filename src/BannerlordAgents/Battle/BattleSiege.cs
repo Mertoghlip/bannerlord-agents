@@ -131,17 +131,22 @@ namespace BannerlordAgents.Battle
             team.TeamAI.ResetTactic(false);
         }
 
-        internal void GiveBack()
+        /// <summary>The game's own plan first, since it is what commands the army from here on; then crews and engines, each by itself. Gives the first thing that failed.</summary>
+        internal Exception GiveBack()
         {
-            foreach (KeyValuePair<RangedSiegeWeapon, BattleEngineAi> e in _engines) e.Value.Order(null);
-            foreach (object o in _named.Values)
-                if (o is SiegeWeapon w && w.Side == _field.Own.Side && !w.IsDisabled && !(w is SiegeLadder)) w.SetForcedUse(true);
-            if (!_quiet) return;
-            _quiet = false;
+            Exception first = null;
+            void Alone(Action a) { try { a(); } catch (Exception e) { first = first ?? e; } }
             Team team = _field.Own;
-            team.ClearTacticOptions();
-            foreach (TacticComponent t in _tactics) team.AddTacticOption(t);
-            team.TeamAI.ResetTactic(false);
+            if (_quiet)
+            {
+                Alone(team.ClearTacticOptions);
+                foreach (TacticComponent t in _tactics) Alone(() => team.AddTacticOption(t));
+                Alone(() => { team.TeamAI.ResetTactic(false); _quiet = false; });
+            }
+            foreach (object o in _named.Values)
+                if (o is SiegeWeapon w) Alone(() => { if (w.Side == team.Side && !w.IsDisabled && !(w is SiegeLadder)) w.SetForcedUse(true); });
+            foreach (KeyValuePair<RangedSiegeWeapon, BattleEngineAi> e in _engines) Alone(() => e.Value.Order(null));
+            return first;
         }
 
         // ---------------------------------------------------------------- what stands there
