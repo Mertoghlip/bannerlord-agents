@@ -47,14 +47,14 @@
   owner: campaign agents
   entries: [engage.attacks, engage.breaks-off, engage.gives-up, engage.lose-hours, orders.target-gone, orders.search, orders.lost-track, together.one-reckoning]
   outputs: [src/BannerlordAgents/Tools/Library/engage.json]
-  tests: [tests/SmokeTest/OrderEngage.cs]
+  tests: [tests/SmokeTest/TenOrders.cs]
   references: [docs/TOOLS.md (The language)]
 - id: order-hunt
   what: A lord stays after one enemy lord or army (hunt).
   owner: campaign agents
   entries: [hunt.chases, hunt.stops, hunt.lose-hours, orders.target-gone, orders.search, orders.lost-track, together.one-reckoning]
   outputs: [src/BannerlordAgents/Tools/Library/hunt.json]
-  tests: [tests/SmokeTest/OrderHunt.cs]
+  tests: [tests/SmokeTest/TenOrders.cs]
   references: [docs/TOOLS.md (The language)]
 - id: order-goto
   what: A lord goes to a place (goto).
@@ -75,14 +75,14 @@
   owner: campaign agents
   entries: [leave.steps-out]
   outputs: [src/BannerlordAgents/Tools/Library/leave.json]
-  tests: [tests/SmokeTest/OrderLeave.cs]
+  tests: [tests/SmokeTest/TenOrders.cs]
   references: [docs/TOOLS.md (The language)]
 - id: order-follow
   what: A lord rides with another of ours (follow).
   owner: campaign agents
   entries: [follow.escorts, orders.target-gone]
   outputs: [src/BannerlordAgents/Tools/Library/follow.json]
-  tests: [tests/SmokeTest/OrderFollow.cs]
+  tests: [tests/SmokeTest/TenOrders.cs]
   references: [docs/TOOLS.md (The language)]
 - id: order-patrol
   what: A lord patrols round a place (patrol).
@@ -96,7 +96,7 @@
   owner: campaign agents
   entries: [gather.forms, gather.far, gather.left-out, gather.ready, gather.breaks-up, gather.refused, gather.next, orders.place-lost]
   outputs: [src/BannerlordAgents/Tools/Library/gather.json]
-  tests: [tests/SmokeTest/OrderGather.cs]
+  tests: [tests/SmokeTest/TenOrders.cs]
   references: [docs/TOOLS.md (The language)]
 - id: order-join
   what: A lord joins an army of ours (join).
@@ -110,7 +110,7 @@
   owner: campaign agents
   entries: [recruit.fills, recruit.own-lines, recruit.where, recruit.ends, recruit.passes-by]
   outputs: [src/BannerlordAgents/Tools/Library/recruit.json]
-  tests: [tests/SmokeTest/OrderRecruit.cs]
+  tests: [tests/SmokeTest/TenOrders.cs, tests/SmokeTest/RecruitDays.cs]
   references: [docs/TOOLS.md (The language)]
 - id: order-rest
   what: A lord heals and fills his ranks (rest).
@@ -152,14 +152,14 @@
   owner: campaign agents
   entries: [shadow.trails, shadow.reports, shadow.sight, shadow.lose-hours, orders.target-gone, orders.search, orders.lost-track, shadow.turns-on-him]
   outputs: [src/BannerlordAgents/Tools/Library/shadow.json]
-  tests: [tests/SmokeTest/OrderShadow.cs]
+  tests: [tests/SmokeTest/TenOrders.cs]
   references: [docs/TOOLS.md (The language)]
 - id: order-raid
   what: A lord raids enemy villages (raid).
   owner: campaign agents
   entries: [raid.loots, raid.pulls-back, raid.ends]
   outputs: [src/BannerlordAgents/Tools/Library/raid.json]
-  tests: [tests/SmokeTest/OrderRaid.cs]
+  tests: [tests/SmokeTest/TenOrders.cs]
   references: [docs/TOOLS.md (The language)]
 - id: order-harass
   what: A group of lords harasses an enemy castle or town (harass).
@@ -173,14 +173,14 @@
   owner: campaign agents
   entries: [reserve.station, reserve.cant, reserve.goes-back, orders.target-gone]
   outputs: [src/BannerlordAgents/Tools/Library/reserve.json]
-  tests: [tests/SmokeTest/OrderReserve.cs]
+  tests: [tests/SmokeTest/TenOrders.cs]
   references: [docs/TOOLS.md (The language)]
 - id: order-garrison
   what: A lord stays inside a friendly castle or town (garrison).
   owner: campaign agents
   entries: [garrison.goes-in, garrison.stays, garrison.tells-siege, orders.idle, orders.place-lost, garrison.no-matter-what]
   outputs: [src/BannerlordAgents/Tools/Library/garrison.json]
-  tests: [tests/SmokeTest/OrderGarrison.cs]
+  tests: [tests/SmokeTest/TenOrders.cs]
   references: [docs/TOOLS.md (The language)]
 - id: recorder-counts
   what: The battle recorder and its replay show how many men are still to come, and each formation's arrows, shields, spears, javelins, riders and training.
