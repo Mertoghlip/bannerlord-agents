@@ -4,7 +4,7 @@ The series' tools are frozen in a copy of this repository, but the game loads th
 This keeps both sets in C:\\BannerlordArchive\\agents-tooling\\modsets and compares everything a series run reads with a list made once.
 
   modset.py show                          which set is in, and the files that differ between the two
-  modset.py use series|own [--dry-run]    puts a set in (game closed, no run on); what I changed goes into my own set first, what it replaces is kept
+  modset.py use series|own [--dry-run] [--when-closed SECONDS]  puts a set in (game closed, no run on); what I changed goes into my own set first, what it replaces is kept
   modset.py check series|own [--planned]  compares everything with the list; exit code 1 and a name for each difference
             [--instructions doctrine|facts [--resume]]  the kingdom's instructions too; a resume must go on with the run's own
   modset.py take FILE --target T --sha S  takes a new file into my own set (never into the game's folder)
@@ -14,7 +14,7 @@ This keeps both sets in C:\\BannerlordArchive\\agents-tooling\\modsets and compa
 
 Every kept file is stored under its own fingerprint, so nothing a set ever held is written over. Every write is a copy beside the target, then a rename.
 """
-import argparse, concurrent.futures, datetime, fnmatch, hashlib, json, os, re, shutil, subprocess, sys, time
+import argparse, concurrent.futures, contextlib, datetime, fnmatch, hashlib, json, msvcrt, os, re, shutil, subprocess, sys, time
 import xml.etree.ElementTree as ET
 
 HOME = os.path.expanduser('~')
@@ -71,7 +71,9 @@ SETTINGS = ['TFAOMFixes/*.txt', 'LevelScalingTFAOM/config.txt', 'TFAOMGunshi/*.t
 SETTINGS_LOGS = {'tfaomfixes/boot_log.txt', 'tfaomfixes/pss_log.txt'}
 # the game's own config is rewritten at every start: only the lines that could touch a campaign nobody plays
 CONFIG_KEYS = ['Language', 'BattleSize', 'ReinforcementWaveCount', 'UnitSpawnPrioritization', 'AutoSaveInterval', 'StopGameOnFocusLost', 'PlayerReceivedDamageDifficulty', 'AutoTrackAttackedSettlements']
-# lines the run scripts set themselves (a line the frozen programs do not know is left out by itself)
+# the map's pace: overnight.ps1 leaves whatever stands there for arm C2, and every run of the series had this
+MAP_SPEED = '0.5'
+# lines the run scripts set themselves, and the map's pace, which has its own look below (a line the frozen programs do not know is left out by itself)
 OUR_KEYS_LEFT = {'run_days', 'map_speed', 'run_rivals', 'fallen_join', 'war_room'}
 # the kingdom's instructions: the copy's template, the file in the kingdom's folder (chances_page goes with them: on for doctrine, off for facts)
 INSTRUCTIONS = [('warroom-system.template.md', 'warroom-system.md'), ('warroom-continuous.template.md', 'warroom-continuous.md'), ('warroom-files.template.md', 'warroom-files.md')]
@@ -80,6 +82,7 @@ WARROOM_KEYS_LEFT = {'chances_page', 'claude_path', 'human_player', 'human_battl
 # what a run reads that is told, not compared
 TOLD = ['DOCS/Configs/engine_config.txt', 'DOCS/Configs/BannerlordGameKeys.xml', 'DOCS/Configs/RTSCamera/RTSCameraGameKeyConfig.xml', 'DOCS/Configs/MissionLibrary/GeneralGameKeyConfig.xml']
 BIG = 4 << 20
+LOCK_WAIT = 120
 ALWAYS_READ = ('.dll', '.exe', '.xml', '.xslt', '.xsl', '.json', '.txt', '.csv', '.config', '.sav')
 
 
@@ -159,18 +162,28 @@ def game_open():
     return sorted({n for n in names if GAME_NAMES.match(n)})
 
 
-def run_on():
-    """the run scripts that run now: between two starts of the game a run is still on"""
-    p = subprocess.run(['powershell', '-NoProfile', '-Command', "'read'; Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object { $_.Name -match '^(powershell|pwsh)\\.exe$' } | ForEach-Object { $_.CommandLine }"],
+RUN_SCRIPTS = ('autopilot.ps1', 'overnight.ps1', 'series.ps1')
+
+
+def run_on(but=0):
+    """the run scripts that run now: between two starts of the game a run is still on. Only the script a program was started with counts, not one it
+    mentions; `but` is the series.ps1 that asks"""
+    p = subprocess.run(['powershell', '-NoProfile', '-Command', "ConvertTo-Json -Compress @(Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object { $_.Name -match '^(powershell|pwsh)\\.exe$' } | ForEach-Object { @{ id = $_.ProcessId; line = [string]$_.CommandLine } })"],
                        capture_output=True, text=True, errors='replace')
-    if p.returncode != 0 or not (p.stdout or '').startswith('read'): return ['(the running scripts could not be read)']
-    return sorted(set(re.findall(r'-File\s+"?[^"]*?\b((?:autopilot|overnight)\.ps1)', p.stdout, re.I)))
+    try: programs = json.loads(p.stdout) if p.returncode == 0 else None
+    except ValueError: programs = None
+    if not programs: return ['(the running scripts could not be read)']   # the question itself runs in one, so an empty answer is none
+    out = set()
+    for x in programs if isinstance(programs, list) else [programs]:
+        m = re.search(r'(?:^|\s)-f(?:ile)?\s+(?:"([^"]+)"|(\S+))', x['line'], re.I); name = os.path.basename((m[1] or m[2]).replace('\\', '/')).lower() if m else ''
+        if name in RUN_SCRIPTS and x['id'] != but and not re.search(r'\s-DryRun\b', x['line'], re.I): out.add(name)   # a dry run changes nothing and starts nothing
+    return sorted(out)
 
 
-def busy():
+def busy(but=0):
     o = game_open()
     if o: return 'The game is open (' + ', '.join(o) + '): close it first.'
-    o = run_on()
+    o = run_on(but)
     return 'A run is on (' + ', '.join(o) + '): the mod files stay as they are until it ends.' if o else ''
 
 
@@ -182,8 +195,8 @@ def ticked_mods():
 
 
 def ticked():
-    """in order; our own module without its version: the run scripts put the frozen one in, and the launcher may rewrite the number"""
-    return [i if i == 'BannerlordAgents' else i + ' ' + v for i, v in ticked_mods()]
+    """names, in order. Not the version beside them: the launcher rewrites that number, and each mod's own SubModule.xml is compared as a file"""
+    return [i for i, _ in ticked_mods()]
 
 
 def module_folders(ids):
@@ -309,6 +322,26 @@ def keep(which, target, real, h):
     if sha_or_missing(f) != h: put(real, f)
 
 
+@contextlib.contextmanager
+def alone():
+    """one switch or take at a time: both read sets.json and write it whole. Windows lets go of the lock when the program ends, however it ends"""
+    os.makedirs(ROOTS['STORE'], exist_ok=True); t = time.time()
+    with open(store('lock'), 'a+') as f:
+        while True:
+            try: f.seek(0); msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1); break
+            except OSError:
+                if time.time() - t > LOCK_WAIT: raise SystemExit('Another switch or take is still at work: nothing changed. Try again in a minute.')
+                time.sleep(.3)
+        try: yield
+        finally: f.seek(0); msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+
+
+def no_settings():
+    """the game's folder in Documents lies on another drive: if it is not there, every setting would look deleted"""
+    try: return '' if ticked_mods() else 'LauncherData.xml ticks no mod at all'
+    except (OSError, ET.ParseError, AttributeError) as e: return f"the game's folder in Documents can't be read ({type(e).__name__}: {path('DOCS/Configs/LauncherData.xml')})"
+
+
 def now_stamp(): return time.strftime('%Y%m%d-%H%M%S')
 
 
@@ -363,7 +396,7 @@ def make_list(a):
     print(f'Listed {len(entries)} files ({sum(e["size"] for e in entries.values()) / 2**30:.1f} GB) in {time.time() - t:.0f} s; {sum(f.startswith(("DOCS/", "KINGDOM/")) for f in entries)} of them kept as copies; dated after the freeze: {late or "none"}')
 
 
-def instructions_wrong(which, resume, planned):
+def instructions_wrong(which, resume, planned, resume_from=''):
     """the kingdom's instructions against the frozen copy's templates, with the realm's own title and opening line; and, for a resume, against the run's own"""
     out = []; folder = 'SERIES/agent/' + ('facts-only/' if which == 'facts' else '')
     if not planned:
@@ -377,11 +410,20 @@ def instructions_wrong(which, resume, planned):
         chances = keys_of(path('KINGDOM/warroom.txt')).get('chances_page')
         if chances != ('off' if which == 'facts' else 'on'): out.append(f"chances_page = {chances} in the kingdom's warroom.txt does not go with the {which} instructions")
     if resume:
-        run = current_run(); setup = read_json(os.path.join(run, 'setup.json')) if run else None; began = None
+        run = current_run(); name = os.path.basename(run) if run else 'none'; setup = read_json(os.path.join(run, 'setup.json')) if run else None; began = None
+        status = (read_json(os.path.join(run, 'run.json')) or {}).get('status') if run else None
+        if run and (not name.endswith('-C2') or status != 'running'): out.append(f'the run to go on with is not a paused run of the series: {name} ({status})')
+        if resume_from and not resume_from.startswith('TEST AUTO') and name not in resume_from: out.append(f'-ResumeFrom {resume_from} is not a save of {name}')
         for g in (setup or {}).get('agents', []):
             if g.get('realm') == 'new_kingdom': began = {'on': 'doctrine', 'off': 'facts'}.get((g.get('war_room') or {}).get('chances_page'))
-        if began != which: out.append(f'the run to go on with ({os.path.basename(run) if run else "none"}) was started on the {began or "?"} instructions, not {which}')
+        if began != which: out.append(f'the run to go on with ({name}) was started on the {began or "?"} instructions, not {which}')
     return out
+
+
+def module_wrong():
+    """after a run: is the series' own module still in the game? Before one it need not be, the run puts it in itself"""
+    ours, there = 'SERIES/build/Modules/BannerlordAgents', 'GAME/Modules/BannerlordAgents'
+    return ["not the series' module in the game: " + there + f[len(ours):] for f in walk(ours) if sha_or_missing(path(there + f[len(ours):])) != sha(path(f))]
 
 
 def current_run():
@@ -394,6 +436,7 @@ def compare(which, planned):
     """(differences, fingerprint of what was found, how many files were read)"""
     lst = read_json(store('list.json'))
     if lst is None: raise SystemExit('No list yet (modset.py list).')
+    if no_settings(): raise SystemExit('Not compared: ' + no_settings())
     all_sets = sets(); swap = {s['target']: s for s in all_sets['files']}; found = files_read(); diff = []; got = {}; to_read = []
     back = lambda f: planned and f.startswith('DOCS/') and which == 'series'   # a switch would put the kept copy back
     for f, e in lst['files'].items():
@@ -415,9 +458,12 @@ def compare(which, planned):
     for f, w in swap.items():
         e = want(w[which]); h = e if planned and e == 'missing' else sha_or_missing(kept(which, f, e) if planned else path(f)); got[f] = h
         if h != e: diff.append(f"not the {which} set's: {f} ({h[:16]}, should be {e[:16]})")
-    now = values_read()
+    now = values_read(); k = 'the ticked mods, in order'; lst['values'][k] = [re.sub(r' v?[0-9][0-9.]*$', '', x) for x in lst['values'].get(k) or []]   # the first lists had the versions
     for k in sorted(set(lst['values']) | set(now)):
         if lst['values'].get(k) != now.get(k): diff.append(f'changed: {k}: {lst["values"].get(k)} -> {now.get(k)}')
+    if which == 'series':
+        pace = keys_of(path('RECORDS/settings.txt')).get('map_speed')
+        if pace != MAP_SPEED: diff.append(f'map_speed = {pace} in settings.txt: the series is played at {MAP_SPEED}')
     if which == 'series' and all_sets.get('claude'):
         if not os.path.isfile(pinned()) or sha(pinned()) != all_sets['claude']['sha256']: diff.append('the kept Claude Code is missing or changed: ' + pinned())
         named = keys_of(path('KINGDOM/warroom.txt')).get('claude_path', '')
@@ -428,7 +474,8 @@ def compare(which, planned):
 
 def check(a):
     began = time.time(); diff, mark, read = compare(a.set, a.planned)
-    if a.instructions: diff += instructions_wrong(a.instructions, a.resume, a.planned)
+    if a.instructions: diff += instructions_wrong(a.instructions, a.resume, a.planned, a.resume_from)
+    if a.module: diff += module_wrong()
     stops = [d for d in diff if d.startswith("not the own set's")] if a.set == 'own' else diff   # my own game may differ from the series' list: told, but only its own files must be right
     for d in diff: print(('DIFFERENT  ' if d in stops else 'note       ') + d)
     result = dict(at=time.strftime('%Y-%m-%d %H:%M:%S'), began=began, set=a.set, fingerprint=mark, differences=diff, instructions=a.instructions or '',
@@ -456,7 +503,7 @@ def own_takes(s, w, here, note):
     w['own'] = e; write_json(store('sets.json'), s); log(f'own set takes {w["target"]} {here[:16]}: {note}')
 
 
-def take_what_i_changed(s, dry):
+def take_what_i_changed(s, dry, going_to):
     """while my own set is in, every settings file I, the game or a mod changed belongs to it"""
     note = 'as I play, taken ' + now_stamp(); lst = read_json(store('list.json')); known_files = {w['target'] for w in s['files']}
     for w in [w for w in s['files'] if w['played']]:
@@ -472,7 +519,9 @@ def take_what_i_changed(s, dry):
     for f in sorted(set(listed) | {f for f in found if f not in known_files}):
         here = sha_or_missing(path(f)); frozen = listed[f]['sha256'] if f in listed else 'missing'
         if here == frozen: continue
-        if frozen != 'missing' and sha_or_missing(kept('series', f, frozen)) != frozen: print('No good copy of the frozen file, so it cannot be put back:', f); return False
+        if frozen != 'missing' and sha_or_missing(kept('series', f, frozen)) != frozen:
+            print(('No good copy of the frozen file, so it cannot be put back: ' if going_to == 'series' else 'note: the series has no good copy of its own, its next start will be refused until that is mended: ') + f + ' (' + kept('series', f, frozen) + ')')
+            if going_to == 'series': return False
         print('my own set takes', f, '(it was alike in both sets)')
         if dry: continue
         w = dict(target=f, played=True, series=dict(absent=True, note='not there in the series') if frozen == 'missing' else dict(sha256=frozen, source=f, note='as in the list'), own=dict(absent=True, note=''))
@@ -480,9 +529,38 @@ def take_what_i_changed(s, dry):
     return True
 
 
+def undo_what_a_run_wrote(s, aside, dry):
+    """while the series' set is in, a settings file both sets have alike that changed, vanished or appeared is a run's doing: never mine"""
+    lst = read_json(store('list.json')); mine = {w['target'] for w in s['files']}
+    if not lst: return
+    found = settings_read(); listed = {f: e['sha256'] for f, e in lst['files'].items() if f.startswith('DOCS/') and f not in mine}
+    for f in sorted(set(listed) | {f for f in found if f not in mine}):
+        here, frozen = sha_or_missing(path(f)), listed.get(f, 'missing')
+        if here == frozen: continue
+        if frozen != 'missing' and sha_or_missing(kept('series', f, frozen)) != frozen: print('note: written by a run, and there is no good copy to put back:', f); continue
+        print('written by a run, put back as it was:', f)
+        if dry: continue
+        if here != 'missing': put(path(f), os.path.join(aside, *f.split('/')))
+        if frozen == 'missing': os.remove(path(f))
+        else: put(kept('series', f, frozen), path(f))
+
+
 def use(a):
-    why = '' if a.dry_run or a.assume_closed else busy()
-    if why: print(why, 'Nothing changed.'); return 2
+    t = time.time(); told = False
+    while True:
+        why = '' if a.dry_run or a.assume_closed else busy(a.caller)
+        if not why: break
+        if time.time() - t >= a.when_closed: print(why, 'Nothing changed.'); return 2
+        if a.when_closed and state() == a.set: print(f'The {a.set} set is in already.'); return 0
+        if not told: log(f'use {a.set}: waiting, {why}'); told = True
+        time.sleep(20)
+    with alone(): return switch(a)
+
+
+def switch(a):
+    if no_settings(): print('Nothing changed:', no_settings()); return 1
+    gone = sorted({os.path.dirname(path(f)) for f in (read_json(store('list.json')) or {'files': {}})['files'] if f.startswith('DOCS/') and not os.path.isdir(os.path.dirname(path(f)))})
+    if gone: print('Nothing changed: a whole folder of settings is missing, and each of its files would count as deleted by me:', ', '.join(gone)); return 1
     s, was, stamp = sets(), state(), now_stamp(); aside = store('kept', f'{stamp}-before-{a.set}'); moved = 0
     # 1. every reason not to, before anything is touched
     for w in s['files']:
@@ -493,7 +571,8 @@ def use(a):
     if a.set == 'series' and s.get('claude') and sha_or_missing(pinned()) != s['claude']['sha256']: print('The kept Claude Code is missing or changed. Nothing changed.'); return 1
     if s.get('claude') and claude_lines() != 1: print(f"claude_path stands {claude_lines()} times in the kingdom's warroom.txt, it must stand once. Nothing changed."); return 1
     # 2. what I changed goes into my own set, whichever set is asked for
-    if was == 'own' and not take_what_i_changed(s, a.dry_run): return 1
+    if was == 'own' and not take_what_i_changed(s, a.dry_run, a.set): return 1
+    if was != 'own': undo_what_a_run_wrote(s, aside, a.dry_run)
     for w in s['files']:
         h = want(w[a.set])
         if h != 'missing' and sha_or_missing(kept(a.set, w['target'], h)) != h: print('The ' + a.set + ' set is damaged: ' + kept(a.set, w['target'], h) + '. Nothing switched.'); return 1
@@ -519,6 +598,11 @@ def use(a):
 
 
 def take(a):
+    with alone(): return take_in(a)
+
+
+def take_in(a):
+    if no_settings(): print('Not taken:', no_settings()); return 1
     s = sets(); h = sha_or_missing(a.file); part = a.target.split('/'); real = path(a.target) if part[0] in ('GAME', 'DOCS') and '..' not in part else ''; mine_in = state() == 'own'
     if len(a.sha) < 16 or not h.startswith(a.sha.lower()): print(f'{a.file} is {h[:16]}, not {a.sha}: not taken.'); return 1
     if not real: print('The target must begin with GAME/ or DOCS/.'); return 1
@@ -549,7 +633,7 @@ def note(a):
     while True:
         run = current_run(); setup = os.path.join(run, 'setup.json') if run else ''
         if setup and os.path.isfile(setup) and (a.when != 'start' or os.path.getmtime(setup) >= a.since): break
-        if time.time() - t > a.wait: print('No run folder to write into.'); return 1
+        if time.time() - t >= a.wait or not os.path.isdir(ROOTS['STORE']): print('No run folder to write into.'); return 1
         time.sleep(5)
     f = os.path.join(run, 'modset.json'); o = read_json(f, []); o.append(dict(last, when=a.when)); write_json(f, o)
     log(f'{a.when} of {os.path.basename(run)}: {last["set"]} {last["fingerprint"]}, {len(last["differences"])} difference(s)'); print('Noted in', os.path.basename(run)); return 0
@@ -567,15 +651,17 @@ def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__.split('\n')[0]); p.add_argument('--roots', help='other folders, for a trial on a copy (json)')
     c = p.add_subparsers(dest='what', required=True)
     c.add_parser('init'); c.add_parser('show'); x = c.add_parser('list'); x.add_argument('--again', action='store_true'); x.add_argument('--because', default='')
-    x = c.add_parser('use'); x.add_argument('set', choices=['series', 'own']); x.add_argument('--dry-run', action='store_true'); x.add_argument('--put-aside', action='store_true', help='a build of neither set in the game is kept aside instead of stopping'); x.add_argument('--assume-closed', action='store_true', help='only with --roots')
-    x = c.add_parser('check'); x.add_argument('set', choices=['series', 'own']); x.add_argument('--planned', action='store_true', help='as if the set were in'); x.add_argument('--instructions', choices=['doctrine', 'facts']); x.add_argument('--resume', action='store_true')
+    x = c.add_parser('use'); x.add_argument('set', choices=['series', 'own']); x.add_argument('--dry-run', action='store_true'); x.add_argument('--when-closed', type=float, default=0, metavar='SECONDS', help='wait this long for the game to be closed and the run to end'); x.add_argument('--caller', type=int, default=0, help='the series.ps1 that asks, by its process number'); x.add_argument('--put-aside', action='store_true', help='a build of neither set in the game is kept aside instead of stopping'); x.add_argument('--assume-closed', action='store_true', help='only with --roots')
+    x = c.add_parser('check'); x.add_argument('set', choices=['series', 'own']); x.add_argument('--planned', action='store_true', help='as if the set were in'); x.add_argument('--instructions', choices=['doctrine', 'facts']); x.add_argument('--resume', action='store_true'); x.add_argument('--resume-from', default=''); x.add_argument('--module', action='store_true', help="the series' own module in the game too (after a run)")
     x = c.add_parser('take'); x.add_argument('file'); x.add_argument('--target', required=True); x.add_argument('--sha', required=True); x.add_argument('--commit', default='')
     x = c.add_parser('note'); x.add_argument('when', choices=['start', 'resume', 'end']); x.add_argument('--since', type=float, default=0); x.add_argument('--checked-since', type=float, default=0); x.add_argument('--wait', type=float, default=0)
     a = p.parse_args(argv)
     if a.roots:
         with open(a.roots, encoding='utf-8') as f: ROOTS.update(json.load(f))
     elif getattr(a, 'assume_closed', False): p.error('--assume-closed goes only with --roots')
-    return {'init': init, 'show': show, 'list': make_list, 'use': use, 'check': check, 'take': take, 'note': note}[a.what](a) or 0
+    if a.what in ('init', 'list'):
+        with alone(): return {'init': init, 'list': make_list}[a.what](a) or 0
+    return {'show': show, 'use': use, 'check': check, 'take': take, 'note': note}[a.what](a) or 0
 
 
 if __name__ == '__main__':
