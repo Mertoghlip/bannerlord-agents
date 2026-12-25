@@ -400,7 +400,7 @@ namespace BannerlordAgents
             }
             catch (Exception e) { Diag.Swallowed("the battle recorder's search for the map", e); }
             BattleGroundSurvey.AskHeights(Mission.Scene, ask);
-            if (_castle) ask.Shut = BattleGroundSurvey.ShutGround(_objects);
+            if (_castle) ask.Shut = BattleGroundSurvey.ShutGround(_objects, ask.Joined = new HashSet<int>());
             return ask;
         }
 

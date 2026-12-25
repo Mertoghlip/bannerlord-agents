@@ -309,11 +309,13 @@ namespace BannerlordAgents.Battle
                 _castle = new BattleSiege(Mission, _field, _opt.Engines);
                 if (!_castle.Usable) { GiveBack(_lead.Back("this siege lacks parts the agent needs", true)); return; }
                 _field.Where = f => _castle.Inside(f) ? "inside" : "outside";
-                Quietly("the walls that are breached", () => _ground.Closed = _castle.Closed());
+                Quietly("the walls that are breached", () => _ground.Closed = _castle.Closed(_ground.Joined = new List<int>()));
                 _castle.Search(_ground.Folder, _ground.Levels, _ground.Closed);
                 _ground.Things = _castle.Things();
             }
-            _hands = new BattleHands(Mission, _field) { MayForm = _opt.Form, Castle = _castle };
+            _spots = new BattleSpotScene(Mission, _field, () => _stage == Stage.Fight);
+            if (_castle != null) _castle.Spots = _spots.Stand;
+            _hands = new BattleHands(Mission, _field) { MayForm = _opt.Form, Castle = _castle, Spots = _spots.Stand };
             _desk = new BattleDesk(_opt.LeastGap, _opt.QuietMost, _opt.Silence, _opt.LostShare);
             _hands.Emptied = _desk.Emptied;
             _hands.Carried = Carried;
@@ -321,7 +323,7 @@ namespace BannerlordAgents.Battle
             Quietly("the agent's own orders", Shelf);
             Quietly("the kind of ground", () => { if (Mission.HasValidTerrainType) _about.Terrain = Mission.TerrainType.ToString().ToLowerInvariant(); });
             _about.Siege = siege;
-            if (_opt.Trial) _trial = new BattleTrial(_field, _hands);
+            if (_opt.Trial) _trial = new BattleTrial(_field, _hands, _spots, _ground);
             // where I place nobody the fight would begin under the picture: either its time stands still, or nothing waits
             if (!Placing)
             {
@@ -446,6 +448,7 @@ namespace BannerlordAgents.Battle
         private void Fight()
         {
             _hands.Work(false);
+            _trial?.Frame();
             double t = Mission.CurrentTime;
             bool look = t >= _nextLook;
             if (_hands.Leads) _hands.Watch(Now, _ground, look);
@@ -492,7 +495,7 @@ namespace BannerlordAgents.Battle
 
         /// <summary>The castle as it stands now, in one line: sent again when it has changed.</summary>
         private static string States(BattleGround g) => string.Join("|", g.Things.Select(t => t.Name + ":" + t.State + ":" + t.Crew + ":" + (t.Hp.HasValue ? (int)(t.Hp.Value * 10) : -1)));
-        private static BattleGround Copy(BattleGround g) => new BattleGround { Scene = g.Scene, Folder = g.Folder, Levels = g.Levels, Points = g.Points, Closed = g.Closed, Edge = g.Edge, Zone = g.Zone, Siege = g.Siege, X = g.X, Y = g.Y, Ax = g.Ax, Ay = g.Ay, Things = g.Things };
+        private static BattleGround Copy(BattleGround g) => new BattleGround { Scene = g.Scene, Folder = g.Folder, Levels = g.Levels, Points = g.Points, Closed = g.Closed, Joined = g.Joined, Edge = g.Edge, Zone = g.Zone, Siege = g.Siege, X = g.X, Y = g.Y, Ax = g.Ax, Ay = g.Ay, Things = g.Things };
 
         // ---------------------------------------------------------------- what comes from the battle room
 
@@ -530,9 +533,71 @@ namespace BannerlordAgents.Battle
         /// <summary>The agent asks to see the field, or one of its formations man by man, while it writes.</summary>
         private void Asks()
         {
-            if (_channel == null || _hands == null || !_channel.Take(out BattleAsk a)) return;
+            if (_channel == null || _hands == null) return;
+            if (_check != null) { Check(); return; }
+            if (!_channel.Take(out BattleAsk a)) return;
+            if (a.Spots != null) { Quietly("a question for spots", () => Question(a)); return; }
             BattleMoment m = _field.Moment(true, _stage == Stage.Fight, _hands.Doing);
             _channel.Send(a, m, a.What == "formation" ? _field.ManByMan(_field.By(a.Name)) : null);
+        }
+
+        // ---------------------------------------------------------------- the question for spots
+
+        /// <summary>The share of a frame that sight lines may take while the battle is seen, and under the loading picture (ms).</summary>
+        internal const double SightMs = 1.0, SightMsLoading = 5.0;
+        private BattleSpotScene _spots;
+        private SpotCheck _check;
+        private BattleSpotsTold _checkTold;
+        private readonly Stopwatch _checkTime = new Stopwatch();
+
+        /// <summary>The formations are told as they are now; the places named with the question are looked at in the next frames (Check).</summary>
+        private void Question(BattleAsk a)
+        {
+            _checkTold = new BattleSpotsTold { Id = a.Id, Moment = _field.Moment(true, _stage == Stage.Fight, _hands.Doing) };
+            double eye = 0;
+            if (a.Spots.For != null)
+            {
+                _checkTold.For = _spots.Whom(a.Spots.For);
+                if (_checkTold.For == null) { _checkTold.Why = "there is no formation called \"" + a.Spots.For + "\" with men in it"; Told(); return; }
+                eye = _checkTold.For.Eye;
+            }
+            _check = new SpotCheck(a.Spots, _spots, eye, _spots.NextName);
+        }
+
+        /// <summary>A frame's share of the open question. An error in it is the question's alone: the army is not given back for it.</summary>
+        private void Check()
+        {
+            try
+            {
+                double most = _pictureGone ? SightMs : SightMsLoading;
+                _checkTime.Restart();
+                bool done = _check.Step(() => _checkTime.Elapsed.TotalMilliseconds < most);
+                _checkTold.Ms += _checkTime.Elapsed.TotalMilliseconds;
+                _checkTold.Frames++;
+                if (!done) return;
+                foreach (SpotRow r in _check.Rows) _spots.Keep(r, _ground);
+                _checkTold.Spots = _check.Rows; _checkTold.Reach = _check.Reach; _checkTold.Lines = _check.Lines; _checkTold.Why = _check.Why;
+            }
+            catch (Exception e)
+            {
+                Diag.Swallowed("the battle agent: a question for spots", e);
+                _checkTold.Spots = null;
+                _checkTold.Why = "the game could not look at it (" + e.Message + ")";
+            }
+            _check = null;
+            Told();
+        }
+
+        private void Told()
+        {
+            BattleSpotsTold t = _checkTold;
+            _checkTold = null;
+            t.Ms = Math.Round(t.Ms, 2);
+            _channel.Send(t);
+            if (t.Spots == null || t.Spots.Count == 0) return;
+            string line = t.Spots.Count + " places looked at with " + t.Lines + " sight lines, " + t.Ms.ToString(CultureInfo.InvariantCulture) + " ms in " + t.Frames + " frames";
+            Log.Line("the battle agent: a question for spots: " + line);
+            Record("spots", line);
         }
 
         // ---------------------------------------------------------------- the end

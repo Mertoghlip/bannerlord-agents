@@ -11,6 +11,8 @@ namespace BannerlordAgents.BattleRoom
         public int ThinkingCap = 3000, PlanThinkingCap = 8000, StallSeconds = 45, LongestSeconds = 120, SessionSeconds = 300;
         /// <summary>So that nothing runs away: the most calls in one battle, its session apart; failed calls in a row after which no further one is made in it; looks for one answer.</summary>
         public int CallsMost = 100, FailsMost = 4, LooksMost = 3;
+        /// <summary>The question for spots (battle-spots): how often it may be asked for one answer; how many places are looked at in the game, and how many told; at how many places a target is looked at.</summary>
+        public int SpotsMost = 6, SpotsTried = 24, SpotsShown = 5, SpotPoints = 8;
         /// <summary>A conversation longer than this is not carried on: the next wake begins a new one that is told everything. The model's own window holds 200,000.</summary>
         public int TokensMost = 150000;
         /// <summary>The share of my Claude plan's limits, of five hours or of a week, at which no further call is made (percent).</summary>
@@ -58,6 +60,10 @@ namespace BannerlordAgents.BattleRoom
                 case "calls_most": return Whole(1, 1000, ref CallsMost);
                 case "fails_most": return Whole(1, 50, ref FailsMost);
                 case "looks_most": return Whole(0, 50, ref LooksMost);
+                case "spots_most": return Whole(0, 50, ref SpotsMost);
+                case "spots_tried": return Whole(4, 60, ref SpotsTried);
+                case "spots_shown": return Whole(1, 10, ref SpotsShown);
+                case "spot_points": return Whole(3, 16, ref SpotPoints);
                 case "tokens_most": return Whole(30000, 900000, ref TokensMost);
                 case "usage_most": return Whole(10, 100, ref UsageMost);
                 case "claude_path": ClaudePath = v; return true;
@@ -89,6 +95,11 @@ namespace BannerlordAgents.BattleRoom
             sb.AppendLine("calls_most = " + I(CallsMost));
             sb.AppendLine("fails_most = " + I(FailsMost));
             sb.AppendLine("looks_most = " + I(LooksMost));
+            sb.AppendLine("# the question for spots: how often it may be asked for one answer; how many places are looked at in the game, and how many of them told; at how many places a target is looked at");
+            sb.AppendLine("spots_most = " + I(SpotsMost));
+            sb.AppendLine("spots_tried = " + I(SpotsTried));
+            sb.AppendLine("spots_shown = " + I(SpotsShown));
+            sb.AppendLine("spot_points = " + I(SpotPoints));
             sb.AppendLine("# a conversation longer than this (tokens) isn't carried on: the next wake begins a new one that is told everything; the model's window holds 200,000");
             sb.AppendLine("tokens_most = " + I(TokensMost));
             sb.AppendLine("# how much of my Claude plan may be used, of its five hours or its week, before the agent makes no further call (percent); and never a call that is charged as extra usage");

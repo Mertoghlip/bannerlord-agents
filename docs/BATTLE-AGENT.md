@@ -44,7 +44,7 @@ The loading waits at most 3 minutes once both armies stand there, and never beyo
 
 ## Trying it, in this order
 
-1. **The trial, without an agent.** `battle_agent = on`, `battle_trial = on`. An ordinary field battle in which I place my men, with some hundred men on the other side. The lines beginning with "Trial:" say what is ordered (yellow) and whether the men did it (green: as ordered, red: not, with what was seen): set down before the fight, a shield wall, a march of 30 m, a third of the men split off to the left, an advance, the men back together, a charge, and the way back to the game's AI after a little over two minutes. A last line counts them.
+1. **The trial, without an agent.** `battle_agent = on`, `battle_trial = on`. An ordinary field battle in which I place my men, with some hundred men on the other side. The lines beginning with "Trial:" say what is ordered (yellow) and whether the men did it (green: as ordered, red: not, with what was seen): set down before the fight, a shield wall, a march of 30 m, a third of the men split off to the left, an advance, the men back together, a look for good places to shoot from (how many sight lines, how much of the game's time), a march to the best of them, a charge, and the way back to the game's AI after a little under three minutes. A last line counts them.
 2. **The agent in the field.** `battle_trial = off`, and `battle_any_enemy = on` if the enemy's realm has no agent.
 3. Then a second field battle in which I attack, so that its men are hidden while I place mine.
 4. Sieges, with `battle_sieges = on`, once the field works: first one in which I storm.
@@ -55,10 +55,22 @@ In both, after a battle: `helper.log` (lines "the battle agent"), and the battle
 
 An order can be a small set of rules that a formation follows between two answers ([contract](../ontology/contracts/battle-runner.md)). Four are always there: hold a place, strike, stay by, shoot and keep away. The agent writes others, in a session after a battle or in any answer. Each is checked as a whole before it can run, and one that is faulty is refused with every fault named.
 
+## Good places to shoot from
+
+Code names no high places. The agent asks: from where can these men see and shoot at that, without being seen by those others? (`find_spots`; `check_spot` for one place of its own choice, or for a formation as it stands; [contract](../ontology/contracts/battle-spots.md)). The answer takes a second or two:
+
+1. The battle room goes over the area in the map's files, up to 1,500 places, and takes the 24 best by the ground alone. These files know hills but no houses.
+2. The module looks at them in the loaded field with real sight lines, a millisecond in each of the game's pictures at most. The call is the one the recorder's sight uses, passing over what an arrow passes over.
+3. The best five are looked at once more with 48 lines for each target, get a name ("spot 3") and are told with their numbers: height, how much is seen and in reach, how much the others see and reach, room, way and time, and what lies in front. An order can name them.
+
+The lines are straight: men in between and an arrow's arc aren't counted, and the answer says so. How many lines were looked at and how long that took stands in `helper.log` and in the recording.
+
+Ground counts as passable only where men can get to (`MapReach` in `src/Common/BattleMapFiles.cs`). The maps have no walking ground under closed houses, but castles and towns have small pieces that no way leads to; these are closed on the picture, in the recording and for the castle's places.
+
 ## The battle room
 
 - Only one runs at a time (`room.lock`). It writes `room.json` every second and runs below normal priority.
-- Before the fight the agent can't look again, since nothing moves then and its message shows all there is.
+- Before the fight the agent can't look again, since nothing moves then and its message shows all there is. It can ask for spots, though.
 - Each battle is one conversation: begun when the battle opens, carried on at every wake, used once more for the session after the battle. A new one begins with the instructions, the agent's own written orders and its summary of its notes.
 - The plan before the fight waits at most three seconds for the opening's few words. That turn is then cut, and the plan is asked for in a new conversation that is told everything.
 - A wake that can't be answered (Claude Code missing, silent for 45 seconds, an answer that can't be read twice) gets `"ok": false` with the reason at once.
@@ -88,6 +100,8 @@ Its settings are in `battleroom.txt` in the battle folder, written with their de
 | `calls_most` | 100 | the most calls to the model in one battle, its session apart |
 | `fails_most` | 4 | failed calls in a row after which no further one is made in that battle |
 | `looks_most` | 3 | looks the agent may take for one answer; each is one more request to the model |
+| `spots_most` | 6 | how often it may ask for spots for one answer |
+| `spots_tried`, `spots_shown`, `spot_points` | 24, 5, 8 | places looked at in the game; spots told; at how many places a target is looked at |
 | `tokens_most` | 150000 | a conversation longer than this isn't carried on: the next wake begins a new one that is told everything and its own notes |
 | `claude_path` | empty | the newest Claude Code in VS Code's extension folder |
 | `language` | English | of its notes |

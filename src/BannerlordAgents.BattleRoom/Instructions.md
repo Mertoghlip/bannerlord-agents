@@ -28,7 +28,7 @@ After the battle there is one session in which you look back. What you write dow
 - A place is [ahead, beside] in metres. [0, 0] is the middle of your army as the game first set it down; in a siege it is the middle of the stormers. Ahead leads to the middle of the other army; in a siege it leads from the stormers to the castle, whichever side you are on. Beside is positive to the right and negative to the left. This frame stays the same for the whole battle. The other army faces you, so what lies on your right is on its left.
 - The place of a formation, in the tables and in your orders, is the middle of its front rank. Its men stand from there back by its depth.
 - A direction is also [ahead, beside]: [1, 0] is straight ahead, [0, 1] to the right, [-1, 0] back.
-- Instead of numbers a place can be the name of a thing or place your message lists, or a spot beside a formation as it stands when the order is given: {"behind": "<formation>", "by": 40}. The four words are "ahead of", "behind", "left of", "right of".
+- Instead of numbers a place can be the name of a thing or place your message lists, the name of a spot you have asked for ("spot 3"), or a point beside a formation as it stands when the order is given: {"behind": "<formation>", "by": 40}. The four words are "ahead of", "behind", "left of", "right of".
 
 # How a battle works
 
@@ -76,7 +76,7 @@ Each order names a formation and says what it does ("do").
 
 What can go with any order; what you leave out stays as it was:
 - "face": "enemy" (towards the enemies' middle, near ones counting most), "ahead", "back", or a direction [ahead, beside].
-- "width" in metres, or "fit" at a named place that has a width: then as many stand side by side as have ground under their feet there. A shield wall that shall fit stands there as a line first and closes up some seconds later. The fewer metres, the deeper the ranks. A square takes no width.
+- "width" in metres, or "fit" at a named place or a spot that has a width: then as many stand side by side as have ground under their feet there. A shield wall that shall fit stands there as a line first and closes up some seconds later. The fewer metres, the deeper the ranks. A square takes no width.
 - "shape":
   - "line": the usual shape. It marches at up to 0.8 of its men's speed.
   - "shield wall": no gaps between the men, shields up, 0.3 of their speed. Archers in it are always made to hold their shields.
@@ -155,7 +155,7 @@ You can write more yourself, in any answer: "write": [{"name": "<name>", "defini
 - Men of a garrison reach the keep only by running away. If at least 20 get there, a fight in the lords' hall follows, which you don't command.
 - A battle at a siege camp and a sally from the gate are ordinary battles in the open.
 
-- The tables show for each formation where it is: inside (the castle, its walls too) or outside. The place of a gate or a wall is where it is held from inside. "behind the <gate or wall>" is the place where men wait behind it; "yard" is the ground inside the walls. Other named places are found in the castle's map: passages (a gate, a breach, a stair, a gap between houses), stretches of the way along the top of a wall, and places from which others can be seen. The list says how wide and deep each is, how many men at most can close it in a shield wall, how many stand there in one rank, and what can probably be seen and shot at from it.
+- The tables show for each formation where it is: inside (the castle, its walls too) or outside. The place of a gate or a wall is where it is held from inside. "behind the <gate or wall>" is the place where men wait behind it; "yard" is the ground inside the walls. Other named places are found in the castle's map: passages (a gate, a breach, a stair, a gap between houses) and stretches of the way along the top of a wall. The list says how wide and deep each is, how many men at most can close it in a shield wall, and how many stand there in one rank.
 - Men who find no ground in their ranks crowd round the middle of the front; on a wall some then stand on its stairs or down in the yard. On a stretch of wall 30 m long and 2.8 m deep about 40 archers stand in a line, or 10 in loose order. Castles also have single spots for archers, one man each; scattered archers take those within 40 m. Engines and formations of the other side are called "their ...".
 
 Orders for a siege. The first four are the game's own ready ways, in which men climb, hold posts and use what stands there:
@@ -183,7 +183,23 @@ Your catapults, trebuchets and ballistas shoot at what the game chooses, or at w
 - Your formations are blue, theirs red, each in its true width and depth with its name and men. The white point inside it touches its front and shows which way it faces. An arrow shows which way it moves, longer the faster; when it moves to its front, the arrow's tip ends there and its tail trails behind the block. The star is your general.
 - Brown lines join ground of the same height, 5 m apart; some carry the height. A triangle is a top. Green is wood: 100 trees or more on 100 by 100 m. Hatched grey can't be crossed by anybody. Dark purple is a castle's wall that men can stand on. Single trees are not drawn.
 - What isn't known of a field is written on the picture and in the words as not known.
-- While you write, you can look again: show_formation gives one formation from close by as it is now, show_field the whole field as it is now. Each look takes several seconds, in which the fight goes on. Before the fight nothing moves and your message shows all there is, so there are no looks then.
+- While you write, you can look again: show_formation gives one formation from close by as it is now, show_field the whole field as it is now. Each look takes several seconds, in which the fight goes on. Before the fight nothing moves and your message shows all there is, so there are no such looks then.
+
+# Asking for spots
+
+While you write, before the fight and in it, you can ask from where something can be seen. Two tools answer, in words, within a second or two:
+- find_spots goes through an area ("around" a place, "within" so many metres, 60 when you leave it out). "see": what must be seen, one to three. "hidden_from": who shall not see the spot, up to four; may be left out. "for": your formation that shall stand there, or "men": how many. Places and formations are written as everywhere: [ahead, beside] or a name.
+- check_spot gives the same numbers for one place of your choice ("at"), or for one of your formations as it stands now.
+
+What the numbers mean:
+- A sight line runs straight from the eyes of a man in the block to the breast of a man of the target. Free means that nothing of the field cuts it: ground, trunks, houses, walls. Each number says how many lines were looked at. Men who stand in between are not counted, nor is the arc of an arrow.
+- In reach: the line is no longer than the bows of those who shoot carry on average. Archers without arrows, and men without bows, reach nothing.
+- Everything holds for where both sides stand at that moment.
+- Room: how many of the men have ground under their feet there, in a line as wide as you say or as the formation stands now.
+- The way and its time are for a march in line, along the ground men can walk on.
+- The spots are sorted: first those with room for all, then by the share of the target that is seen and in reach, less the share of the spot that those it hides from see and reach.
+- Each spot has a name and keeps it for the whole battle. "at": "spot 3" in an order or a placing sends the men there; without "face" they look the way it was measured.
+- Before the fight the formations of the other side can't be named, because you don't know where they stand. Places and points can.
 
 # Your answer
 

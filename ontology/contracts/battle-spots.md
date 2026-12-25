@@ -93,6 +93,16 @@ namespace BannerlordAgents.Battle
 }
 ```
 
+Asked by the tester, Dec 25:
+
+1. `time()` says true while there is still some left. `Step` ends when it says false or when all is done.
+2. A target given as points has nobody who could shoot: in `hidden` its `in_range` is -1. So is that of `see` when `for` is left out.
+3. `near` and `far` are the shortest and the longest line, height included. A stand where `Ground` gives null is left out, and fewer lines are looked at; when none is left, the row has a `no`.
+4. When a formation asked about isn't there or may not be known yet, nothing is looked at: `Why` says so, and there are no rows.
+5. `Reach` holds `for` and the formations in `hidden`, 0 for one with nothing to shoot. A row with a `no` uses up no name. A way that can't be told leaves `Way` null.
+6. The constructor's `eye` counts for all stands; 0.3 or less is not known, then 1.7. With `of` the men bring their own eyes, at least 6 of them.
+7. A spot in `BattleGround.Spots` has the kind `place`.
+
 Eyes stand 1.7 m above the ground where no formation is named; a breast at three quarters of the eyes' height; a target given as points is looked at 1.2 m above each. A line from a stand runs from its eyes to the target's breast; for `hidden` from their eyes to the stand's breast.
 
 `BattleGround.Spots` (a list of `BattleThing`, never written into a wake) holds the spots with names; `BattleGround.By(name)` finds them after the things. A spot has a `Width`, so "fit" can be used at it.

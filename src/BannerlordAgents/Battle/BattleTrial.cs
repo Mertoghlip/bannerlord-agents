@@ -32,7 +32,10 @@ namespace BannerlordAgents.Battle
         private Vec2 _was;
         private float _depth;
 
-        internal BattleTrial(BattleField field, BattleHands hands) { _field = field; _hands = hands; }
+        private readonly BattleSpotScene _spots;
+        private readonly BattleGround _ground;
+
+        internal BattleTrial(BattleField field, BattleHands hands, BattleSpotScene spots, BattleGround ground) { _field = field; _hands = hands; _spots = spots; _ground = ground; }
 
         private Formation Foot => _field.By(_foot);
         private Formation Wing => _field.By("left wing");
@@ -48,7 +51,7 @@ namespace BannerlordAgents.Battle
             double[] at = _field.FromMap(_was);
             string f0 = Newtonsoft.Json.JsonConvert.ToString(_foot);
             int third = Math.Max(1, big.Men / 3);
-            Say("the enemy's " + _foot + ", " + big.Men + " men, gets a fixed list of eight orders. After each a line says whether the men did it.");
+            Say("the enemy's " + _foot + ", " + big.Men + " men, gets a fixed list of ten orders. After each a line says whether the men did it.");
             Add(6, "stand in a shield wall", "{\"orders\":[{\"formation\":" + f0 + ",\"do\":\"stop\",\"shape\":\"shield wall\"}]}", 14,
                 () => Seen(Foot.ArrangementOrder.OrderEnum == ArrangementOrder.ArrangementOrderEnum.ShieldWall && Astray(Foot) < 4 && Apart(Foot) < Closed, "a shield wall " + M(Foot.Width) + " wide and " + M(Foot.Depth) + " deep, " + Apart(Foot).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " m between two men, the men " + M(Astray(Foot)) + " from their places on average"));
             Add(16, "march 30 m ahead, in a line", "{\"orders\":[{\"formation\":" + f0 + ",\"do\":\"go\",\"at\":{\"ahead of\":" + f0 + ",\"by\":30},\"shape\":\"line\"}]}", 38,
@@ -57,11 +60,89 @@ namespace BannerlordAgents.Battle
                 () => Wing == null ? Seen(false, "there is no left wing") : Seen(Gap() > 25 && Gap() < 60, "left wing has " + Wing.CountOfUnits + " men, with " + M(Gap()) + " of open ground between the two"));
             Add(78, "advance", "{\"orders\":[{\"formation\":" + f0 + ",\"do\":\"advance\"}]}", 90, () => Seen(Moved() > 8, "it went " + M(Moved()) + (Foot.CachedClosestEnemyFormation == null ? "" : "; " + M((float)Math.Sqrt(Foot.CachedClosestEnemyFormationDistanceSquared)) + " to your nearest")));
             Add(92, "take the left wing back in", "{\"men\":[{\"from\":\"left wing\",\"to\":" + f0 + "}]}", 98, () => Seen(Wing == null || Wing.CountOfUnits == 0, _foot + " has " + Foot.CountOfUnits + " men, " + (Wing == null ? "left wing is gone" : "left wing still has " + Wing.CountOfUnits)));
-            Add(100, "charge", "{\"orders\":[{\"formation\":" + f0 + ",\"do\":\"charge\"}]}", 110, () => Seen(Moved() > 10 || (Foot.CachedClosestEnemyFormation != null && Foot.CachedClosestEnemyFormationDistanceSquared < 900), "it went " + M(Moved())));
-            Add(125, null, null, 132, Back);
+            Add(100, Asking, null, 104, Spotted);
+            Add(105, "go to the best of these spots", "{\"orders\":[{\"formation\":" + f0 + ",\"do\":\"go\",\"at\":\"" + Best + "\"}]}", 135,
+                () => _best == null ? Seen(false, "no spot was found") : Seen(ToBest() < 10, "it stands " + M(ToBest()) + " from the spot"));
+            Add(137, "charge", "{\"orders\":[{\"formation\":" + f0 + ",\"do\":\"charge\"}]}", 147, () => Seen(Moved() > 10 || (Foot.CachedClosestEnemyFormation != null && Foot.CachedClosestEnemyFormationDistanceSquared < 900), "it went " + M(Moved())));
+            Add(160, null, null, 167, Back);
             string place = placing ? "\"place\":[{\"formation\":" + f0 + ",\"at\":[" + BattleText.N(at[0] - 25) + "," + BattleText.N(at[1]) + "],\"face\":\"ahead\",\"width\":80}]," : "";
             return BattleAnswers.Read("{" + place + "\"orders\":[{\"formation\":" + f0 + ",\"do\":\"stop\"}]}");
         }
+
+        // ---------------------------------------------------------------- the question for spots, once by itself
+
+        private const string Asking = "look for spots with real sight lines", Best = "spot 1";
+        private SpotCheck _check;
+        private SpotQuestion _question;
+        private SpotRow _best;
+        private readonly System.Diagnostics.Stopwatch _sw = new System.Diagnostics.Stopwatch();
+        private double _ms, _most;
+        private int _frames, _lines, _looked, _can;
+        private string _trouble;
+
+        private float ToBest() => _best == null ? 999 : Foot.CurrentPosition.Distance(new Vec2((float)_best.At[0], (float)_best.At[1]));
+
+        /// <summary>
+        /// Without a battle room nobody finds places in the map's files, so the trial takes 24 of its own: three rings round where the formation stands, 20, 40 and 60 m away. From each
+        /// the nearest formation of mine is looked at, as the agent's question would do it.
+        /// </summary>
+        private void Ask()
+        {
+            BattleMoment m = _field.Moment(false, true, null);
+            BattleFormation me = m.OwnBy(_foot), near = me?.Middle == null ? null : m.Theirs.Where(f => f.Middle != null).OrderBy(f => Far(f.Middle, me.Middle)).FirstOrDefault();
+            if (near == null) { _trouble = "none of your formations is there to be looked at"; return; }
+            double wide = Math.Min(40, me.Width ?? 20);
+            _question = new SpotQuestion { For = _foot, See = { new SpotAim { Name = near.Name } } };
+            for (int ring = 1; ring <= 3; ring++)
+                for (int i = 0; i < 8; i++)
+                {
+                    double turn = i * Math.PI / 4, x = me.Middle[0] + 20 * ring * Math.Cos(turn), y = me.Middle[1] + 20 * ring * Math.Sin(turn), dx = near.Middle[0] - x, dy = near.Middle[1] - y, l = Math.Max(1, Math.Sqrt(dx * dx + dy * dy));
+                    _question.Try.Add(new SpotTry { At = On(x, y), Face = new[] { dx / l, dy / l }, Width = wide, Stands = new[] { -0.4, 0, 0.4 }.Select(s => On(x + dy / l * s * wide, y - dx / l * s * wide)).ToList() });
+                }
+            _check = new SpotCheck(_question, _spots, _spots.Eyes(_foot), _spots.NextName);
+        }
+
+        private double[] On(double x, double y) => _spots.OnGround(x, y);
+        private static double Far(double[] a, double[] b) => (a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]);
+
+        /// <summary>Every frame while a question is open: its share of the frame, as for the agent.</summary>
+        internal void Frame()
+        {
+            if (_check == null) return;
+            try
+            {
+                _sw.Restart();
+                bool done = _check.Step(() => _sw.Elapsed.TotalMilliseconds < BattleAgent.SightMs);
+                double ms = _sw.Elapsed.TotalMilliseconds;
+                _ms += ms; _most = Math.Max(_most, ms); _frames++;
+                if (!done) return;
+                _lines += _check.Lines;
+                SpotCheck was = _check;
+                _check = null;
+                if (was.Why != null) { _trouble = was.Why; return; }
+                if (_question.Keep) { _best = was.Rows[0].No == null ? was.Rows[0] : null; if (_best != null) _spots.Keep(_best, _ground); else _trouble = was.Rows[0].No; return; }
+                _looked = was.Rows.Count;
+                List<int> can = Enumerable.Range(0, was.Rows.Count).Where(i => was.Rows[i].No == null).ToList();
+                _can = can.Count;
+                if (_can == 0) { _trouble = "none of the places can be used: " + was.Rows[0].No; return; }
+                int best = can.OrderByDescending(i => was.Rows[i].See[0].Free).First();
+                _question = new SpotQuestion { For = _foot, See = _question.See, Try = { _question.Try[best] }, Keep = true };
+                _check = new SpotCheck(_question, _spots, _spots.Eyes(_foot), _spots.NextName);
+            }
+            catch (Exception e) { _check = null; _trouble = e.Message; Diag.Swallowed("the battle agent's trial: the question for spots", e); }
+        }
+
+        private KeyValuePair<bool, string> Spotted()
+        {
+            if (_check != null) { _check = null; return Seen(false, "it wasn't done after four seconds: " + _frames + " pictures, " + Ms(_ms)); }
+            if (_best == null) return Seen(false, _trouble ?? "nothing came of it");
+            SpotSeen s = _best.See[0];
+            Log.Line("the battle agent's trial: the spot in front of it: " + string.Join(" ", _best.Front.Select(p => "[" + string.Join(", ", p.Select(v => v.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture))) + "]")));
+            return Seen(_most < 5 * BattleAgent.SightMs, _can + " of " + _looked + " places can be used; " + _lines + " sight lines took " + Ms(_ms) + " in " + _frames + " pictures, at most " + Ms(_most) + " in one; from the best " + s.Free + " of " + s.Lines + " lines are free, "
+                + M((float)s.Near) + " to " + M((float)s.Far) + " away, " + s.Above.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + " m higher, the way there " + (_best.Way.HasValue ? M((float)_best.Way.Value) : "not known"));
+        }
+
+        private static string Ms(double ms) => ms.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " ms";
 
         private void Add(double at, string what, string answer, double check, Func<KeyValuePair<bool, string>> how) => _steps.Add(new Step { At = at, What = what, Answer = answer, CheckAt = check, Check = how });
         private static KeyValuePair<bool, string> Seen(bool good, string what) => new KeyValuePair<bool, string>(good, what);
@@ -113,7 +194,8 @@ namespace BannerlordAgents.Battle
                 {
                     s.Given = true;
                     if (Foot != null) { _was = Foot.CurrentPosition; _depth = Foot.Depth; }
-                    if (s.Answer == null)
+                    if (s.What == Asking) { Say(Asking); Ask(); }
+                    else if (s.Answer == null)
                     {
                         Say("the army goes back to the game's AI now");
                         _back = _hands.Release()?.Message;
@@ -121,15 +203,15 @@ namespace BannerlordAgents.Battle
                     else
                     {
                         Say("order: " + s.What);
-                        _hands.Take(BattleAnswers.Read(s.Answer), () => _field.Moment(false, true, null), null);
+                        _hands.Take(BattleAnswers.Read(s.Answer), () => _field.Moment(false, true, null), _ground);
                     }
                 }
                 if (s.Given && !s.Checked && now >= s.CheckAt)
                 {
                     s.Checked = true;
-                    if (Foot == null && s.Answer != null) Say(s.What + ": can't be told, " + _foot + " is gone");
+                    if (Foot == null && s.What != null) Say(s.What + ": can't be told, " + _foot + " is gone");
                     else Tell(s.What ?? "the way back", s.Check());
-                    if (s.Answer == null) End();
+                    if (s.What == null) End();
                 }
             }
         }

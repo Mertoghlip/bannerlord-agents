@@ -131,9 +131,9 @@ namespace BannerlordAgents.Battle
         private volatile List<CastlePlace> _found;
 
         /// <summary>The groups of walking ground that are shut in this battle, by which walls are breached.</summary>
-        internal List<int> Closed() => BattleGroundSurvey.ShutGround(_ai.WallSegments).ToList();
+        internal List<int> Closed(ICollection<int> joined) => BattleGroundSurvey.ShutGround(_ai.WallSegments, joined).ToList();
 
-        /// <summary>Passages, stairs, stretches of wall and what is seen from them, worked out from the map's files on a thread of its own; the names come when they are ready (Found).</summary>
+        /// <summary>Passages, stairs, stretches of wall, worked out from the map's files on a thread of its own; the names come when they are ready (Found).</summary>
         internal void Search(string folder, string levels, ICollection<int> closed)
         {
             if (folder == null) { _found = new List<CastlePlace>(); return; }
@@ -316,7 +316,6 @@ namespace BannerlordAgents.Battle
                     if (p.Deep > 0) t.Deep = R(p.Deep);
                     if (p.PlugMen > 0) t.PlugMen = p.PlugMen;
                     if (p.Line > 0) t.Line = p.Line;
-                    if (p.Sees != null && p.Sees.Count > 0) t.Sees = p.Sees;
                     return t;
                 case ArcherPosition p:
                     t.Kind = "post"; t.Side = Word(p.GetArcherPositionClosestSide());
@@ -351,6 +350,9 @@ namespace BannerlordAgents.Battle
             else At(t, else_);
         }
 
+        /// <summary>The spots the agent has asked for, by name.</summary>
+        internal Func<string, BattleStand> Spots;
+
         /// <summary>A named place to stand at; null when the name is none.</summary>
         internal BattleStand Stand(string name)
         {
@@ -359,7 +361,7 @@ namespace BannerlordAgents.Battle
             bool behind = name.StartsWith("behind the ", StringComparison.OrdinalIgnoreCase);
             if (behind) name = name.Substring(11);
             if (BattleText.Same(name, "yard") && _yard.HasValue && !behind) return new BattleStand { Kind = "yard", At = Of(_yard.Value) };
-            if (!_named.TryGetValue(name, out object o)) return null;
+            if (!_named.TryGetValue(name, out object o)) return behind ? null : Spots?.Invoke(name);
             switch (o)
             {
                 case ICastleKeyPosition k:

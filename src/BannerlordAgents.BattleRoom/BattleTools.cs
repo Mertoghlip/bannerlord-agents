@@ -13,7 +13,7 @@ namespace BannerlordAgents.BattleRoom
     /// </summary>
     internal sealed class BattleTools : IToolHost
     {
-        public const string ShowFormation = "show_formation", ShowField = "show_field";
+        public const string ShowFormation = "show_formation", ShowField = "show_field", FindSpots = "find_spots", CheckSpot = "check_spot";
 
         private readonly Battle _b;
         private readonly Settings _c;
@@ -23,8 +23,11 @@ namespace BannerlordAgents.BattleRoom
         private readonly Action<string> _log;
         private readonly CancellationToken _cancel;
         public int Asked;
+        private int _spots;
         /// <summary>How long a look may take.</summary>
         internal static double WaitSeconds = 4;
+        /// <summary>And how long the game may take for some spots, which it looks at a little in each frame.</summary>
+        internal static double SpotSeconds = 6;
 
         public BattleTools(Battle b, Settings c, Func<FieldMap> map, Func<string> notNow, Action<string> log, CancellationToken cancel)
         {
@@ -32,7 +35,7 @@ namespace BannerlordAgents.BattleRoom
         }
 
         public string Server => "battle";
-        public IEnumerable<string> Tools => new[] { ShowFormation, ShowField };
+        public IEnumerable<string> Tools => new[] { ShowFormation, ShowField, FindSpots, CheckSpot };
 
         public Stj.JsonNode Handle(Stj.JsonObject msg)
         {
@@ -53,6 +56,11 @@ namespace BannerlordAgents.BattleRoom
                 case "tools/list": result = new Stj.JsonObject { ["tools"] = Definitions() }; break;
                 case "tools/call":
                     string name = (string)msg["params"]?["name"];
+                    if (name == FindSpots || name == CheckSpot)
+                    {
+                        result = new Stj.JsonObject { ["content"] = new Stj.JsonArray(new Stj.JsonObject { ["type"] = "text", ["text"] = Spots(name == CheckSpot, Js.Parse((msg["params"]?["arguments"] as Stj.JsonObject)?.ToJsonString() ?? "{}")) }) };
+                        break;
+                    }
                     string of = msg["params"]?["arguments"] is Stj.JsonObject args && args["name"] is Stj.JsonValue v && v.TryGetValue(out string s) ? s : null;
                     (string text, List<byte[]> png) = Ask(name, of);
                     var content = new Stj.JsonArray();
@@ -82,7 +90,75 @@ namespace BannerlordAgents.BattleRoom
                 ["name"] = ShowField,
                 ["description"] = "In the fight: the whole field as it is now: the large picture from above and everything in words.",
                 ["inputSchema"] = new Stj.JsonObject { ["type"] = "object", ["properties"] = new Stj.JsonObject() }
+            },
+            new Stj.JsonObject
+            {
+                ["name"] = FindSpots,
+                ["description"] = "Before the fight and in it: looks through an area for places from which something can be seen and shot at, and which others can't see. Gives the best few with their numbers: how high above the target, how many sight lines to it are free and in reach, how many from the others, the room for the men, the way there, and what lies in front.",
+                ["inputSchema"] = new Stj.JsonObject
+                {
+                    ["type"] = "object",
+                    ["properties"] = new Stj.JsonObject
+                    {
+                        ["around"] = Say("The middle of the area: [ahead, beside] in metres, or the name of a formation, a named place or a spot."),
+                        ["within"] = Say("How many metres round it, 10 to 200. Left out: 60.", "number"),
+                        ["see"] = Say("What must be seen: one to three, in a list, each [ahead, beside] or a name."),
+                        ["hidden_from"] = Say("Who shall not see the spot: up to four, in a list, each [ahead, beside] or a name. May be left out."),
+                        ["for"] = Say("Your formation that shall stand there. It gives the men, their width, their bows' reach and the way.", "string"),
+                        ["men"] = Say("How many men must have room. Left out: those of \"for\".", "integer"),
+                        ["width"] = Say("How wide they stand, in metres. Left out: as wide as \"for\" stands now.", "number")
+                    },
+                    ["required"] = new Stj.JsonArray("around", "see")
+                }
+            },
+            new Stj.JsonObject
+            {
+                ["name"] = CheckSpot,
+                ["description"] = "The same numbers for one place of your own choice, or for one of your formations as it stands now.",
+                ["inputSchema"] = new Stj.JsonObject
+                {
+                    ["type"] = "object",
+                    ["properties"] = new Stj.JsonObject
+                    {
+                        ["at"] = Say("The place: [ahead, beside] in metres, or the name of one of your formations, a named place or a spot."),
+                        ["see"] = Say("What must be seen: one to three, in a list, each [ahead, beside] or a name."),
+                        ["hidden_from"] = Say("Who shall not see it: up to four, in a list. May be left out."),
+                        ["for"] = Say("Your formation that shall stand there.", "string"),
+                        ["men"] = Say("How many men must have room. Left out: those of \"for\".", "integer"),
+                        ["width"] = Say("How wide they stand, in metres. Left out: as wide as \"for\" stands now.", "number"),
+                        ["face"] = Say("The direction they look, [ahead, beside]. Left out: towards what must be seen.", "array")
+                    },
+                    ["required"] = new Stj.JsonArray("at", "see")
+                }
             });
+
+        /// <summary>One field of a tool's form. Without a type it takes a pair of numbers, a name or a list of these.</summary>
+        private static Stj.JsonObject Say(string what, string type = null)
+        {
+            var o = new Stj.JsonObject { ["description"] = what };
+            if (type != null) o["type"] = type;
+            if (type == "array") o["items"] = new Stj.JsonObject { ["type"] = "number" };
+            return o;
+        }
+
+        /// <summary>The question for spots. One that can't be asked costs nothing.</summary>
+        internal string Spots(bool one, JObject args)
+        {
+            try
+            {
+                if (_notNow?.Invoke() is string why && why != BeforeTheFight) return why;
+                SpotAsk ask = SpotAsk.Read(one, args, out string fault);
+                if (ask == null) return "That can't be asked: " + fault + ".";
+                if (_spots >= _c.SpotsMost) return "You have asked for spots " + _c.SpotsMost + " times for this answer, and no further question is possible before the next wake. Write your answer.";
+                string text = new SpotSearch(_b, _c, _map(), q => Look(q, SpotSeconds)).Answer(ask, out bool counted);
+                if (counted) { _spots++; Asked++; }
+                return text;
+            }
+            catch (Exception e) { _log?.Invoke((one ? CheckSpot : FindSpots) + " failed: " + e.Message); return "It could not be looked at (" + e.Message + ")."; }
+        }
+
+        /// <summary>Why nothing is shown before the fight; the question for spots can be asked all the same.</summary>
+        internal const string BeforeTheFight = "Before the fight nothing moves: your message shows all there is. Write your answer.";
 
         private static readonly List<byte[]> None = new List<byte[]>();
 
@@ -109,6 +185,13 @@ namespace BannerlordAgents.BattleRoom
         /// <summary>A question to the module, and its answer; null when none came in time.</summary>
         private JObject Look(string what, string name)
         {
+            var q = new JObject { ["what"] = what };
+            if (name != null) q["name"] = name;
+            return Look(q, WaitSeconds);
+        }
+
+        private JObject Look(JObject q, double seconds)
+        {
             string id = null, path = null;
             for (int i = 1; id == null; i++)
             {
@@ -116,18 +199,17 @@ namespace BannerlordAgents.BattleRoom
                 if (!File.Exists(path) && !File.Exists(path + Late) && !File.Exists(Path.Combine(_b.Folder, "look-a" + i + ".out.json"))) id = "a" + i;
             }
             string answer = Path.Combine(_b.Folder, "look-" + id + ".out.json");
-            var q = new JObject { ["id"] = id, ["what"] = what };
-            if (name != null) q["name"] = name;
+            q["id"] = id;
             Disk.Replace(path, q.ToString(Formatting.None));
             var sw = System.Diagnostics.Stopwatch.StartNew();
-            while (sw.Elapsed.TotalSeconds < WaitSeconds && !_cancel.IsCancellationRequested)
+            while (sw.Elapsed.TotalSeconds < seconds && !_cancel.IsCancellationRequested)
             {
                 if (File.Exists(answer) && Js.ReadFile(answer, out _) is JObject o) return o;
                 Thread.Sleep(40);
             }
             // nobody shall answer it any more; it stays under another name, so that its number is never used again and an answer that comes late is never taken for the next one's
             try { File.Move(path, path + Late, true); } catch (Exception e) when (Disk.Refused(e)) { }
-            _log?.Invoke("no answer to look-" + id + " (" + what + (name == null ? "" : " " + name) + ") within " + Js.N(WaitSeconds, 1) + " s");
+            _log?.Invoke("no answer to look-" + id + " (" + Js.Str(q["what"]) + (Js.Str(q["name"]) is string n ? " " + n : "") + ") within " + Js.N(seconds, 1) + " s");
             return null;
         }
 

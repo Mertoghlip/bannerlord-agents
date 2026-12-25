@@ -14,6 +14,8 @@ namespace BannerlordAgents.BattleRoom
         public JObject About = new JObject(), Frame, Ground, First, Last;
         /// <summary>Every wake read so far, by number.</summary>
         public readonly SortedDictionary<int, JObject> Wakes = new SortedDictionary<int, JObject>();
+        /// <summary>The spots the agent has been told by name, on the map with their height.</summary>
+        public readonly Dictionary<string, double[]> Spots = new Dictionary<string, double[]>(StringComparer.OrdinalIgnoreCase);
         private FieldMap _map;
         private string _mapKey;
         /// <summary>Why the map's files aren't used, or "" when they are; null when no wake has had a ground yet.</summary>
@@ -146,8 +148,8 @@ namespace BannerlordAgents.BattleRoom
             try
             {
                 string levels = Js.Str(Ground["levels"]);
-                List<int> closed = (Ground["closed"] as JArray)?.Select(Js.Num).Where(double.IsFinite).Select(v => (int)v).ToList();
-                m = MapFiles.Read(folder, edge.Min(p => p[0]), edge.Min(p => p[1]), edge.Max(p => p[0]), edge.Max(p => p[1]), Siege ? 1 : 2, Siege, levels, closed);
+                List<int> Groups(string field) => (Ground[field] as JArray)?.Select(Js.Num).Where(double.IsFinite).Select(v => (int)v).ToList();
+                m = MapFiles.Read(folder, edge.Min(p => p[0]), edge.Min(p => p[1]), edge.Max(p => p[0]), edge.Max(p => p[1]), Siege ? 1 : 2, Siege, levels, Groups("closed"), Groups("joined"));
                 if (m == null) { MapWhy = "the map's files couldn't be read"; return null; }
                 List<double[]> points = Points(Ground);
                 if (points.Count > 0 && !MapFiles.Agrees(m, points)) { MapWhy = "the heights in the map's files don't agree with the game's" + (m.Fault == null ? "" : " (" + m.Fault + ")"); return null; }

@@ -19,8 +19,13 @@ namespace BannerlordAgents.Common
         /// <summary>The walking ground's grid: point (ix, iy) lies at X0 + ix * Step, Y0 + iy * Step.</summary>
         public double X0, Y0, Step;
         public int Nx, Ny;
-        /// <summary>Nx * Ny, row by row (y outer): 0 nobody can stand there, 1 on the ground, 2 on a wall, 3 on both. Null when it couldn't be read.</summary>
+        /// <summary>
+        /// Nx * Ny, row by row (y outer): 0 nobody can stand there or get there, 1 on the ground, 2 on a wall, 3 on both. Null when it couldn't be read. Ground that no way leads to
+        /// from the open field or the yard counts as 0: the floor of a house without a door, a walled-off corner.
+        /// </summary>
         public byte[] Walk;
+        /// <summary>Square metres of walking ground that were left out because no way leads there.</summary>
+        public double Shut;
         /// <summary>x, y of each tree the map lists, inside the rectangle; empty when it lists none.</summary>
         public List<double[]> Trees = new List<double[]>();
         /// <summary>The map lists its trees one by one (at least one of them, wherever it stands).</summary>
@@ -36,6 +41,11 @@ namespace BannerlordAgents.Common
 
         /// <summary>The ground's height from the height file, anywhere on the map; null off the map or when it can't be read.</summary>
         public double? HeightAt(double x, double y) => Heights?.At(x, y);
+
+        internal MapFaces Faces;
+
+        /// <summary>The heights at which men can stand here and which they can get to, the lowest first, floors less than a metre apart as one; empty when there is none.</summary>
+        public List<double> StandAt(double x, double y) => Faces?.At(x, y) ?? new List<double>();
     }
 
     public static class MapFiles
@@ -61,6 +71,10 @@ namespace BannerlordAgents.Common
         /// are those of this castle; and closed, the groups of ground that are shut in this battle (under a breach's rubble, over a wall that stands).
         /// </summary>
         public static FieldMap Read(string sceneFolder, double minX, double minY, double maxX, double maxY, double step, bool siege, string levels, ICollection<int> closed)
+            => Read(sceneFolder, minX, minY, maxX, maxY, step, siege, levels, closed, null);
+
+        /// <summary>And joined: the groups of ground that the game itself joins to the ground beside them, over the rubble of a breach; in the files they lie apart.</summary>
+        public static FieldMap Read(string sceneFolder, double minX, double minY, double maxX, double maxY, double step, bool siege, string levels, ICollection<int> closed, ICollection<int> joined)
         {
             var map = new FieldMap { X0 = minX, Y0 = minY, Step = step };
             var faults = new List<string>();
@@ -70,7 +84,7 @@ namespace BannerlordAgents.Common
                     faults.Add("the rectangle or its step makes no sense, nothing was read");
                 else if (((maxX - minX) / step + 2) * ((maxY - minY) / step + 2) > MostPoints)
                     faults.Add("the rectangle holds too many points, nothing was read");
-                else ReadAll(map, sceneFolder ?? "", maxX, maxY, siege, levels, closed, faults);
+                else ReadAll(map, sceneFolder ?? "", maxX, maxY, siege, levels, closed, joined, faults);
             }
             catch (Exception e) { faults.Add(Why(e)); }
             if (faults.Count > 0) map.Fault = string.Join("; ", faults);
@@ -99,7 +113,7 @@ namespace BannerlordAgents.Common
 
         // ---------------------------------------------------------------- the four files, each failing alone
 
-        private static void ReadAll(FieldMap map, string folder, double maxX, double maxY, bool siege, string levels, ICollection<int> closed, List<string> faults)
+        private static void ReadAll(FieldMap map, string folder, double maxX, double maxY, bool siege, string levels, ICollection<int> closed, ICollection<int> joined, List<string> faults)
         {
             map.Nx = Points(maxX - map.X0, map.Step);
             map.Ny = Points(maxY - map.Y0, map.Step);
@@ -120,7 +134,7 @@ namespace BannerlordAgents.Common
                 map.Heights = heights;
                 ReadWood(map, file, scene, maxX, maxY);
             });
-            Try("navmesh.bin", faults, () => ReadWalk(map, Path.Combine(folder, "navmesh.bin"), siege, scene?.InForce(levels, siege) ?? 0, closed));
+            Try("navmesh.bin", faults, () => ReadWalk(map, Path.Combine(folder, "navmesh.bin"), siege, scene?.InForce(levels, siege) ?? 0, closed, joined));
         }
 
         private static int Points(double length, double step) => (int)Math.Ceiling(length / step) + 1;
@@ -211,9 +225,9 @@ namespace BannerlordAgents.Common
         /// <summary>
         /// The walking map (RNM1, packed as one block; NMG7 to NMG9): corners (three numbers each), edges, and faces of three or four corners, with their edges, five
         /// numbers (the third its group, the fifth the map's levels it belongs to, a bit each) and in the later two a byte more. In force: the bits of the levels
-        /// that hold in this battle; a face counts when it belongs to all of them.
+        /// that hold in this battle; a face counts when it belongs to all of them, and when men can get to it (MapReach).
         /// </summary>
-        private static void ReadWalk(FieldMap map, string path, bool siege, uint inForce, ICollection<int> closed)
+        private static void ReadWalk(FieldMap map, string path, bool siege, uint inForce, ICollection<int> closed, ICollection<int> joined)
         {
             byte[] file = MapBytes.All(path);
             if (MapBytes.Mark(file, 0) != "RNM1") throw new InvalidDataException("not in the form I know (RNM1)");
@@ -237,24 +251,37 @@ namespace BannerlordAgents.Common
             o += 4;
             var walk = new byte[map.Nx * map.Ny];
             long looks = 50L * walk.Length + 10000000;   // whole ground needs a few looks a point; a broken file's faces lie all over the map and would take minutes
-            var c = new int[4];
+            var on = new List<int[]>();
+            var of = new List<int>();
             for (int i = 0; i < faces; i++)
             {
                 int n = BitConverter.ToInt32(d, o);
                 if (n != 3 && n != 4) throw new InvalidDataException("broken at face " + i);
+                var c = new int[n];
                 for (int k = 0; k < n; k++)
                 {
-                    c[k] = BitConverter.ToInt32(d, o + 4 + 4 * k) * 3;
-                    if (c[k] < 0 || c[k] >= v.Length) throw new InvalidDataException("broken at face " + i);
+                    c[k] = BitConverter.ToInt32(d, o + 4 + 4 * k);
+                    if (c[k] < 0 || c[k] >= corners) throw new InvalidDataException("broken at face " + i);
                 }
                 o += 4 + 8 * n;
                 int group = BitConverter.ToInt32(d, o + 8);
                 uint belongs = BitConverter.ToUInt32(d, o + 16);
                 o += tail;
                 if ((belongs & inForce) != inForce || closed != null && closed.Contains(group)) continue;
-                Stand(map, walk, siege, v, c[0], c[1], c[2], ref looks);
-                if (n == 4) Stand(map, walk, siege, v, c[0], c[2], c[3], ref looks);
+                on.Add(c);
+                of.Add(group);
             }
+            bool[] reached = MapReach.Of(v, on, of, joined, out map.Shut);
+            var stand = new List<int[]>();
+            for (int i = 0; i < on.Count; i++)
+            {
+                if (!reached[i]) continue;
+                int[] c = on[i];
+                stand.Add(c);
+                Stand(map, walk, siege, v, 3 * c[0], 3 * c[1], 3 * c[2], ref looks);
+                if (c.Length == 4) Stand(map, walk, siege, v, 3 * c[0], 3 * c[2], 3 * c[3], ref looks);
+            }
+            map.Faces = new MapFaces(v, stand);
             map.Walk = walk;
         }
 
@@ -320,6 +347,126 @@ namespace BannerlordAgents.Common
 
             internal int Int() => BitConverter.ToInt32(Buffer, Take(4));
             internal string Mark() => MapBytes.Mark(Buffer, Take(4));
+        }
+    }
+
+    /// <summary>
+    /// Which walking ground men can get to. The map's makers let it run on under houses nobody can enter and behind walls without a gate; there it hangs together with nothing. So the
+    /// ground is taken in pieces that share an edge, and only the largest counts, which holds the open field and the yard, and any other that is large as well: a few maps fall into
+    /// two halves (Moria).
+    /// </summary>
+    internal static class MapReach
+    {
+        /// <summary>From this share of the largest piece on, another one is a field of its own. What nobody gets to is far smaller: 521 of 200,000 square metres at most on the towns I looked at.</summary>
+        internal const double LargeToo = 0.1;
+
+        /// <summary>
+        /// For each face whether men can get to it. v: corners, x, y, z. joined: groups the game joins to the ground beside them. shut: the square metres left out.
+        /// </summary>
+        internal static bool[] Of(float[] v, List<int[]> faces, List<int> groups, ICollection<int> joined, out double shut)
+        {
+            int n = faces.Count;
+            shut = 0;
+            var good = new bool[n];
+            if (n == 0) return good;
+            // corners at one place are one corner, else ground drawn in two goes would fall apart at the seam
+            var corner = new Dictionary<long, int>();
+            var of = new int[v.Length / 3];
+            for (int i = 0; i < of.Length; i++) of[i] = -1;
+            int Weld(int c)
+            {
+                if (of[c] >= 0) return of[c];
+                long key = (((long)Math.Round(v[3 * c] * 50) & 0x1FFFFF) << 42 | ((long)Math.Round(v[3 * c + 1] * 50) & 0x1FFFFF) << 21 | (long)Math.Round(v[3 * c + 2] * 50) & 0x1FFFFF) * Mix;
+                if (!corner.TryGetValue(key, out int w)) corner[key] = w = corner.Count;
+                return of[c] = w;
+            }
+            var head = new int[n];
+            for (int i = 0; i < n; i++) head[i] = i;
+            int Head(int i) { while (head[i] != i) i = head[i] = head[head[i]]; return i; }
+            var side = new Dictionary<long, int>();
+            for (int i = 0; i < n; i++)
+                for (int k = 0; k < faces[i].Length; k++)
+                {
+                    int a = Weld(faces[i][k]), b = Weld(faces[i][(k + 1) % faces[i].Length]);
+                    if (a == b) continue;
+                    long key = (a < b ? (long)a << 32 | (uint)b : (long)b << 32 | (uint)a) * Mix;
+                    if (side.TryGetValue(key, out int other)) head[Head(i)] = Head(other); else side[key] = i;
+                }
+            var area = new double[n];
+            for (int i = 0; i < n; i++) area[Head(i)] += Area(v, faces[i]);
+            int most = 0;
+            for (int i = 1; i < n; i++) if (area[i] > area[most]) most = i;
+            var counts = new HashSet<int>();
+            for (int i = 0; i < n; i++) if (area[i] > 0 && area[i] >= LargeToo * area[most]) counts.Add(i);   // a piece's whole area stands at its head
+            if (joined != null) for (int i = 0; i < n; i++) if (joined.Contains(groups[i])) counts.Add(Head(i));
+            for (int i = 0; i < n; i++) { good[i] = counts.Contains(Head(i)); if (!good[i]) shut += Area(v, faces[i]); }
+            return good;
+        }
+
+        /// <summary>Spreads a key's bits, one to one: net472 hashes a long by folding it once, and pairs of near numbers would all fall together.</summary>
+        private const long Mix = unchecked((long)0x9E3779B97F4A7C15UL);
+
+        internal static double Area(float[] v, int[] f)
+        {
+            double sum = 0;
+            for (int k = 0; k < f.Length; k++) { int a = 3 * f[k], b = 3 * f[(k + 1) % f.Length]; sum += (double)v[a] * v[b + 1] - (double)v[b] * v[a + 1]; }
+            return Math.Abs(sum) / 2;
+        }
+    }
+
+    /// <summary>The walking ground piece by piece, to be asked at any point: an arch, a bridge or a wall walk has two heights at one place.</summary>
+    internal sealed class MapFaces
+    {
+        private const double Square = 8;
+        private readonly float[] _v;
+        private readonly List<int[]> _faces;
+        private readonly Dictionary<long, List<int>> _at = new Dictionary<long, List<int>>();
+
+        internal MapFaces(float[] v, List<int[]> faces)
+        {
+            _v = v; _faces = faces;
+            for (int i = 0; i < faces.Count; i++)
+            {
+                float x0 = float.MaxValue, y0 = float.MaxValue, x1 = float.MinValue, y1 = float.MinValue;
+                foreach (int c in faces[i]) { x0 = Math.Min(x0, v[3 * c]); x1 = Math.Max(x1, v[3 * c]); y0 = Math.Min(y0, v[3 * c + 1]); y1 = Math.Max(y1, v[3 * c + 1]); }
+                if (!((x1 - x0) * (double)(y1 - y0) < 4000000)) continue;   // broken: no face is two kilometres wide
+                for (int y = Of(y0); y <= Of(y1); y++)
+                    for (int x = Of(x0); x <= Of(x1); x++)
+                    {
+                        long key = Key(x, y);
+                        if (!_at.TryGetValue(key, out List<int> l)) _at[key] = l = new List<int>(4);
+                        l.Add(i);
+                    }
+            }
+        }
+
+        private static int Of(double v) => (int)Math.Floor(v / Square);
+        private static long Key(int x, int y) => (long)y * 1000003 + x;
+
+        internal List<double> At(double x, double y)
+        {
+            var z = new List<double>(2);
+            if (!_at.TryGetValue(Key(Of(x), Of(y)), out List<int> l)) return z;
+            foreach (int i in l)
+            {
+                int[] f = _faces[i];
+                if (On(f[0], f[1], f[2], x, y, out double h) || f.Length == 4 && On(f[0], f[2], f[3], x, y, out h)) z.Add(h);
+            }
+            if (z.Count < 2) return z;
+            z.Sort();
+            for (int i = z.Count - 1; i > 0; i--) if (z[i] - z[i - 1] < 1) z.RemoveAt(i);
+            return z;
+        }
+
+        private bool On(int a, int b, int c, double x, double y, out double z)
+        {
+            double ax = _v[3 * a], ay = _v[3 * a + 1], bx = _v[3 * b], by = _v[3 * b + 1], cx = _v[3 * c], cy = _v[3 * c + 1], area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+            z = 0;
+            if (!(Math.Abs(area) > 1e-9)) return false;
+            double p = ((bx - x) * (cy - y) - (by - y) * (cx - x)) / area, q = ((cx - x) * (ay - y) - (cy - y) * (ax - x)) / area, r = 1 - p - q;
+            if (p < -1e-6 || q < -1e-6 || r < -1e-6) return false;
+            z = p * _v[3 * a + 2] + q * _v[3 * b + 2] + r * _v[3 * c + 2];
+            return true;
         }
     }
 
