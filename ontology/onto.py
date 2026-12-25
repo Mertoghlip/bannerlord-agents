@@ -7,11 +7,11 @@
   python ontology/onto.py find <words>              entries that say something about these words
   python ontology/onto.py for <file>                the units and entries a file is built from
   python ontology/onto.py pending                   what waits for approval or for an answer
-  python ontology/onto.py approve <id>... --by owner|command-center|battle-agent
+  python ontology/onto.py approve <id>... --by owner|command-center|battle-agent|campaign-agents|lieutenant|testing|my-game
   python ontology/onto.py built <unit> --by <who>   after a build whose tests passed: notes the entries and outputs as they are now
   python ontology/onto.py index                     writes INDEX.md
-  python ontology/onto.py page-in entries=<file> units=<file> areas=<file> packs=<file> [--battle]
-                                                    takes my page's saved documents over into the entries, the approvals and the units, and says what changed; --battle: only the battle agent's part
+  python ontology/onto.py page-in entries=<file> units=<file> areas=<file> packs=<file> [--side battle|campaign|lieutenant]
+                                                    takes my page's saved documents over into the entries, the approvals and the units, and says what changed; --side: only that agent's part
   python ontology/onto.py page-out <folder> [--all] writes what the page needs to know from here (builds, what the files hold); --all: the entries too, for an empty page
 
 It needs nothing but Python 3.8 or later. The entries are YAML kept to a small part of it (see README.md), so any YAML reader can read them too.
@@ -336,9 +336,19 @@ def write_index(o):
         f.write(index(o))
 
 
-def mine_tonight(e):
-    """Entries the battle agent's chat may settle itself, on my word of Dec 25, 2026. I look them over afterwards."""
-    return e["_area"].startswith("battle-") or e["_area"] == "recorder"
+CHATS = {"battle-agent": "battle", "campaign-agents": "campaign", "lieutenant": "lieutenant", "testing": "campaign", "my-game": "battle"}
+
+
+def side_of(area, entry=None):
+    """Whose tab an entry stands on: its own word for it, else by its area."""
+    if entry and entry.get("side"):
+        return entry["side"]
+    return "battle" if area.startswith("battle-") or area in ("recorder", "mods") else "lieutenant" if area in ("lieutenant", "gold", "plans") else "campaign"
+
+
+def may_settle(chat, e):
+    """Since Dec 25, 2026 each chat may settle rules and decisions of its own part itself, on my word. I look them over afterwards."""
+    return e["_area"] in ("decisions", "game") or CHATS.get(chat) == side_of(e["_area"], e)
 
 
 def pending(o):
@@ -348,9 +358,9 @@ def pending(o):
         if rows:
             out.append("Waits for the " + who.replace("-", " ") + " (%d):" % len(rows))
             out += ["  %s: %s" % (e["id"], e["says"]) for e in sorted(rows, key=lambda e: e["id"])]
-    rows = [e for e in o.entries.values() if o.approved(e["id"]) and o.approvals[e["id"]]["by"] == "battle-agent"]
-    if rows:
-        out.append("Settled by the battle agent's chat, for the owner to look over (%d)." % len(rows))
+    rows = [e for e in o.entries.values() if o.approved(e["id"]) and o.approvals[e["id"]]["by"] in CHATS]
+    for chat in sorted({o.approvals[e["id"]]["by"] for e in rows}):
+        out.append("Settled by %s, for the owner to look over (%d)." % (chat, sum(o.approvals[e["id"]]["by"] == chat for e in rows)))
     asks = [e for e in o.entries.values() if "open" in e]
     if asks:
         out.append("Open questions (%d):" % len(asks))
@@ -421,17 +431,17 @@ def page_docs(args):
     return out
 
 
-def page_in(o, paths, battle=False):
-    """battle: only the battle agent's areas and units; all other files and approvals stay as they are."""
+def page_in(o, paths, side=None):
+    """side: only that agent's entries and units; all others, and their approvals, stay as they are."""
     docs = page_docs(paths)
-    ours = lambda area: not battle or area.startswith("battle-") or area == "recorder"
+    ours = lambda area, e=None: not side or side_of(area, e) == side
     if not docs.get("entries"):
         die("no entries in those files: nothing changed")
     rows, said, approvals = {}, [], {}
     for i, d in docs["entries"].items():
         if d.get("remark"):
             said.append("REMARK on %s: %s" % (i, d["remark"].get("text", "")))
-        if d.get("removed") or not ours(d.get("area", "")):
+        if d.get("removed") or not ours(d.get("area", ""), d):
             continue
         row = dict({k: ([str(x) for x in v] if isinstance(v, list) else " ".join(str(v).split())) for k, v in d.items() if k in FIELDS and v not in (None, "", [])}, id=i)
         if not re.match(r"^[a-z0-9-]+$", d.get("area", "")):
@@ -449,14 +459,17 @@ def page_in(o, paths, battle=False):
         if a and a != o.approvals.get(i):
             said.append("approved by the %s: %s%s" % (a["by"].replace("-", " "), i, "" if a["text"] == digest(row) else " (an earlier wording, not this one)"))
     here = {r[1] for rs in rows.values() for r in rs}
-    kept = {i for i, e in o.entries.items() if not ours(e["_area"])}
+    kept = {i for i, e in o.entries.items() if i not in here and not ours(e["_area"], docs["entries"].get(i))}
+    for n, (i, e) in enumerate(o.entries.items()):
+        if i in kept and e["_area"] in rows:   # a file that holds entries of several agents keeps the others'
+            rows[e["_area"]].append((-10 ** 6 + n, i, {k: v for k, v in e.items() if not k.startswith("_")}))
     approvals.update({i: a for i, a in o.approvals.items() if i in kept})
     here |= kept
     said += ["removed: " + i for i in sorted(set(o.entries) - here)]
     folder = os.path.join(HERE, "entries")
     for area in sorted(set(rows) | {n[:-5] for n in os.listdir(folder) if n.endswith(".yaml")}):
         p = os.path.join(folder, area + ".yaml")
-        if not ours(area):
+        if side and area not in rows and not any(o.entries[i]["_area"] == area for i in set(o.entries) - here):
             continue
         if area not in rows:
             os.remove(p)
@@ -465,7 +478,7 @@ def page_in(o, paths, battle=False):
         head = [a["title"] + (": " + a["about"] if a.get("about") else "")] if a else heading(p) or [area.capitalize() + "."]
         write_text(p, "".join("# " + h + "\n" for h in head) + written([r[2] for r in sorted(rows[area], key=lambda r: r[:2])], ORDER))
     for i, d in sorted(docs.get("units", {}).items(), key=lambda x: x[1].get("order", 10 ** 6)):
-        if battle and d.get("side") != "battle":
+        if side and d.get("side", "campaign") != side:
             continue
         if i not in o.units and all(d.get(k) for k in ("what", "owner", "entries", "outputs", "tests")):
             o.units[i] = dict({k: d[k] for k in UNIT_ORDER if d.get(k)}, id=i)
@@ -473,7 +486,7 @@ def page_in(o, paths, battle=False):
     if o.units:
         for u in o.units.values():
             d = docs.get("units", {}).get(u["id"], {})
-            if battle and d.get("side") != "battle":
+            if side and d.get("side", side_of(o.entries[u["entries"][0]]["_area"]) if u["entries"] and u["entries"][0] in o.entries else "campaign") != side:
                 continue
             now = [i for i in d.get("entries", u["entries"]) if i in here]
             if now != u["entries"]:
@@ -564,15 +577,15 @@ def main(argv):
     elif cmd == "pending":
         print(pending(o))
     elif cmd == "approve":
-        if by not in ("owner", "command-center", "battle-agent"):
-            die("--by owner, --by command-center or --by battle-agent")
+        if by not in ("owner", "command-center") and by not in CHATS:
+            die("--by owner, command-center, " + ", ".join(CHATS))
         for i in args:
             e = o.entries.get(i) or die("no such entry: " + i)
             if "open" in e:
                 die(i + " has an open question; answer it first")
-            if by == "battle-agent" and not mine_tonight(e):
-                die(i + " is none of the battle agent's entries")
-            if KINDS[e["kind"]] == "owner" and by not in ("owner", "battle-agent"):
+            if by in CHATS and not may_settle(by, e):
+                die(i + " is none of " + by + "'s entries")
+            if KINDS[e["kind"]] == "owner" and by == "command-center":
                 die(i + " is a " + e["kind"] + ": only the owner approves it")
             o.approvals[i] = {"by": by, "on": today, "text": digest(e)}
         save_json("approvals.json", o.approvals)
@@ -597,7 +610,10 @@ def main(argv):
         write_index(o)
         print("INDEX.md written")
     elif cmd == "page-in":
-        page_in(o, [a for a in args if a != "--battle"] or die("which files?"), "--battle" in args)
+        side = option(args, "--side") or ("battle" if "--battle" in args else None)
+        if side not in (None, "battle", "campaign", "lieutenant"):
+            die("--side battle, campaign or lieutenant")
+        page_in(o, [a for a in args if a != "--battle"] or die("which files?"), side)
     elif cmd == "page-out":
         folder = next((a for a in args if a != "--all"), None) or die("into which folder?")
         page_out(o, folder, "--all" in args)
