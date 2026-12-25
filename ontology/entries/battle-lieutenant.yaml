@@ -41,9 +41,9 @@
   note: "Dec 25, 2026: my plan \"Lieutenant:\" on this tab, approved by my word in the command center's chat."
 - id: battle-lieutenant.sees-theirs
   kind: rule
-  says: "Of the enemy it learns what the game shows me: each formation's kind and men, its place and which way it moves. No order of theirs, no captain and no single man. When it asks for a hidden place it is told how far their bows reach."
+  says: "Of the enemy it learns what the game shows me: each formation's kind, men, place, facing, width, depth, shape and which way it moves. No order, captain or single man of theirs. When it asks for a hidden place it is told how far their bows reach."
   uses: [battle-lieutenant.markers]
-  note: "Dec 25, 2026: my plan \"Lieutenant:\" on this tab, approved by my word in the command center's chat."
+  note: "Dec 25, 2026: my plan \"Lieutenant:\" on this tab. Facing, width, depth and shape by my word of the same day in the command center's chat: \"Yes it can.\""
 - id: battle-lieutenant.at-once
   kind: decision
   says: "What I say as an order is carried out at once, and a line says how it was understood. It asks first only about what can't be taken back: running from the field, opening a gate, giving up a wall."
@@ -274,8 +274,8 @@
   note: "Dec 25, 2026: from my plan \"Lieutenant:\" on this tab."
 - id: battle-lieutenant.war-words
   kind: rule
-  says: "What I say about the war in a battle goes to the campaign's conversation as my words, once I am back on the map: always the whole message as I wrote it."
-  note: "Dec 25, 2026: from my plan \"Lieutenant:\" on this tab. Settled by the lieutenant's chat: the whole message, since a piece of it can say the opposite."
+  says: "What I say about the war in a battle goes to the campaign's conversation as my words, once I am back on the map: the whole message as I wrote it. It is no yes to a proposal that waited there, and no gold is given on it."
+  note: "Dec 25, 2026: from my plan \"Lieutenant:\" on this tab. Settled by the lieutenant's chat: the whole message, since a piece of it can say the opposite. That it is no yes and gives no gold: the command center, after a reader."
 - id: battle-lieutenant.likes
   kind: rule
   says: How I like my battles fought it notes from what I say, without being told to. The next battle's conversation begins with these notes; of two that disagree the newer counts.

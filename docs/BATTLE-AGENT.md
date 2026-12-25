@@ -74,6 +74,25 @@ The lines are straight: men in between and an arrow's arc aren't counted, and th
 
 Ground counts as passable only where men can get to (`MapReach` in `src/Common/BattleMapFiles.cs`). The maps have no walking ground under closed houses, but castles and towns have small pieces that no way leads to; these are closed on the picture, in the recording and for the castle's places.
 
+## The same tools on my own side
+
+My lieutenant can use them for my own men (docs/LIEUTENANT.md "In a battle" has the talking; contract `ontology/contracts/battle-lieutenant.md`, rules `battle-lieutenant.*`). There is one set of tools: which army they serve, what of the other one may be seen and where the files lie is handed in from outside (`BattleSeat`, and `Role` in the battle room). `battle_lieutenant` in `battle.txt` has four steps, each with the ones before it, and it doesn't lean on `battle_agent`:
+
+- **off**, as it ships: no part joins the battle and no program is started.
+- **marks**: **Ctrl+B** marks the spots from which the formation I have chosen sees the nearest enemy, without Claude and without moving anybody: the game's facing arrow at each spot, small flags where some of the men would stand, a board with the numbers (whole at the spot I look at, one line at the others), the refused places with their reason, and that spot's sight lines, green where they are free and red up to where something cuts them. Ctrl+B again takes it all away. **Ctrl+P** measures the point I look at. **Ctrl+M** keeps the moment as a note, "this was wrong", with the question, everything the game saw for it and where everybody stood (`note-<n>.json` in the battle's folder). `battle_lieutenant_keys` holds the four letters.
+- **talk**: Enter opens the box. It answers and shows, and every order in its answer comes back as refused.
+- **orders**: it orders my men on my word, in field battles; in a storm it stays at talk.
+
+**Whose men they are** is one book without the game (`BattleMyMen`), and only what comes out of it is carried out (`BattleHandsMine`):
+
+- A formation is his by a word of mine or by an order that names it. My own order for it, through the game's order menu, ends his at once, moves of men under way too, and words I sent before it never move that formation again. **Ctrl+C** ends all his orders, and so does an error of ours.
+- An order that the game or another mod changes is not given again: the formation is mine, and I am told.
+- What the men were told last stays. Only men under a written order, which nobody follows any more, stand where they are. The game's AI is never switched on for them; after my fall the formations he has are taken back from it.
+- My bodyguards take one plain order at a time, and only when my words name them. Nobody is moved into their formation or out of it.
+- While I place my men as the attacker the game hides the enemy from me, and my side then knows nothing of them either.
+
+**After a battle** `scripts\battle.ps1 review` opens a page with everything the enemy's agent was told, asked and ordered, and `my-review` the same for my lieutenant. During a battle there is no such page.
+
 ## The battle room
 
 - Only one runs at a time (`room.lock`). It writes `room.json` every second and runs below normal priority.
