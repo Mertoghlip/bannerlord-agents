@@ -37,9 +37,7 @@ namespace BannerlordAgents.Battle
             var fit = all.Where(m => Fits(m.Value, move.Kind)).ToList();
             int want = move.Men ?? int.MaxValue;
             if (fit.Count < all.Count || want < all.Count) fit.RemoveAll(m => m.Value.Stays);
-            IEnumerable<KeyValuePair<T, BattleMan>> l = fit;
-            if (want < fit.Count)
-                l = move.Best == true ? fit.OrderByDescending(m => m.Value.Tier).ThenByDescending(m => m.Value.Rank)
+            IEnumerable<KeyValuePair<T, BattleMan>> l = move.Best == true ? fit.OrderByDescending(m => m.Value.Tier).ThenByDescending(m => m.Value.Rank)
                     : move.Best == false ? fit.OrderBy(m => m.Value.Tier).ThenByDescending(m => m.Value.Rank) : fit.OrderByDescending(m => m.Value.Rank);
             return l.Take(want).Select(m => m.Key).ToList();
         }

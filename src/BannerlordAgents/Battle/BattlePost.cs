@@ -47,16 +47,22 @@ namespace BannerlordAgents.Battle
         /// <summary>Whole or not at all: first under another name, then renamed. False: it couldn't be written now.</summary>
         internal bool Write(string battle, string name, string text)
         {
+            string part = null;
             try
             {
-                string dir = Path.Combine(_folder, battle), path = Path.Combine(dir, name), part = path + ".part";
+                string dir = Path.Combine(_folder, battle), path = Path.Combine(dir, name);
+                part = path + ".part";
                 Directory.CreateDirectory(dir);
                 File.WriteAllText(part, text, new UTF8Encoding(false));
                 if (File.Exists(path)) File.Delete(path);
                 File.Move(part, path);
                 return true;
             }
-            catch { return false; }
+            catch
+            {
+                try { if (part != null) File.Delete(part); } catch { }
+                return false;
+            }
         }
 
         /// <summary>The answer to the wake of that number, once: null while there is none, and after it was given out.</summary>
