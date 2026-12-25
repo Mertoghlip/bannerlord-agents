@@ -153,7 +153,7 @@ namespace SmokeTest
             side.Answers(side.Wakes.Count, "{\"wake\": 9, \"say\": \"Kept, and the word on Boromir waits for the map.\", \"mark\": [], \"wrong\": {\"words\": \"a tree in the way\", \"spot\": \"spot 2\"}, \"note\": \"I never charge first\", \"war\": [\"send Boromir to Cair Andros\", \"give him 500 gold\"]}");
             talk.Tick(0.1);
             Check(side.Wronged.SequenceEqual(new[] { "a tree in the way/spot 2/False" }) && side.Marked.Last() == "" && talk.Notes.SequenceEqual(new[] { "I never charge first" }), "in a battle: marks go, a wrong tool is kept, and how I like my battles fought is noted");
-            Check(talk.War.Count == 2 && talk.War[0] == "send Boromir to Cair Andros" && talk.War[1].StartsWith("There is a tree in the way"), "in a battle: of the war only what I wrote is passed on as mine; what I didn't write that way brings the whole of what I wrote (" + string.Join(" | ", talk.War) + ")");
+            Check(talk.War.Count == 1 && talk.War[0] == "There is a tree in the way at spot 2. I never charge first. Send Boromir to Cair Andros.", "in a battle: what I say about the war goes on as the whole message I wrote, once, whatever piece of it was picked out (" + string.Join(" | ", talk.War) + ")");
 
             // what the tools tell me
             int screen = talk.Shown.Count;
