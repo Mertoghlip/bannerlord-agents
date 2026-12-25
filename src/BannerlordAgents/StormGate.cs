@@ -65,7 +65,7 @@ namespace BannerlordAgents
         public static bool? Decide(BesiegerCamp camp)
         {
             if (Rules.IsEmpty) return null;
-            string leader = SiegeDrillGame.Decider(camp);   // the camp's leader, or the lord whose siege order holds when he has none (besiege.leaderless)
+            string leader = SiegeDrillGame.Decider(camp);   // the camp's leader (with siege_strongest_decides on, where he has no siege order, the lord whose order stands in for it)
             StormRule r = For(leader);
             if (r == null) return null;
             bool storm;
