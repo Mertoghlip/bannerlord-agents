@@ -22,7 +22,7 @@ namespace BannerlordAgents.WarRoom
             Room.GameRunningForTest = true;
             try
             {
-                foreach (Action<string> t in new Action<string>[] { LieutenantOtherGame, LieutenantOtherGameBattle, LieutenantLostAnswer, LieutenantUnreadHandovers })
+                foreach (Action<string> t in new Action<string>[] { LieutenantOtherGame, LieutenantOtherGameBattle, LieutenantLeftWords, LieutenantLostAnswer, LieutenantUnreadHandovers })
                 {
                     NoLoads();
                     try { t(root); }
@@ -168,6 +168,52 @@ namespace BannerlordAgents.WarRoom
             Check(first && putOff && asked == 0 && second && own && b.Asked == 1 && b.Handovers == "" && File.Exists(list) && (bool?)JsonOf(Path.Combine(b.Memory, "conversation.json"))?["Started"] == true,
                   "the lieutenant's game: a battle of mine in another campaign, before I wrote there, hands nothing over; one after my words there hands over that campaign's own conversation, and the first one's is kept (put off " + putOff
                   + ", asked " + asked + " then " + b.Asked + " times)");
+        }
+
+        /// <summary>Words of mine that still wait for an answer when I load another game: no answer to them would count there, and the conversation would keep the other game's report.</summary>
+        private static void LieutenantLeftWords(string root)
+        {
+            var b = new HandoverBench(root, "left-words", answered: false);
+            using var stop = new CancellationTokenSource();
+            string Chat(int n) => Path.Combine(b.Bench.Channel, "orders", "chat-" + n + ".json");
+            // a message sent so many minutes from now
+            void Say(int n, double minutes, string campaign = "camp", string load = "L1")
+            {
+                string file = Path.Combine(b.Bench.Channel, "chat.json");
+                b.Write(n, 100, campaign, load, 100);
+                File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddMinutes(minutes));
+            }
+            int Passed(int n) => LogOf(b.Logs).Split("Message #" + n + ": passed by, NOT ANSWERED: ").Length - 1;
+            // sent in one campaign, and another one loaded before the war room came to it (as it starts, or once an answer before it is done)
+            Say(1, 0);
+            b.Load("cb", 1, load: "L2", loadedAt: 7);
+            Task run = Task.Run(() => b.Room.Run(stop.Token));
+            bool first = Until(() => LogOf(b.Logs).Contains("Waiting for the player's next words (last answered #1"), run);
+            Check(first && Passed(1) == 1 && LogOf(b.Logs).Contains("the game has loaded campaign cb since it was sent") && b.Bench.Prompts.Count == 0 && !File.Exists(Chat(1)) && !Directory.Exists(b.Memory),
+                  "the lieutenant's game: words still unanswered when another campaign was loaded are passed by, which the log says once: it isn't asked, and nothing goes to the game or into its memory (" + b.Bench.Prompts.Count + " calls)");
+            Say(2, 2, "cb", "L2");
+            bool there = Until(() => JsonOf(Chat(2)) != null, run);
+            // the same campaign, another save of it
+            Say(3, 3, "cb", "L2");
+            Until(() => JsonOf(Chat(3)) != null, run);
+            b.Load("cb", 4, load: "L3", loadedAt: 7);
+            Say(4, 3.5, "cb", "L2");
+            bool same = Until(() => LogOf(b.Logs).Contains("last answered #4"), run);
+            Check(there && same && Passed(2) == 0 && Passed(3) == 0 && Passed(4) == 1 && LogOf(b.Logs).Contains("the game has loaded a save of " + Program.When(7) + " since it was sent") && !File.Exists(Chat(4)) && b.Bench.Prompts.Count == 2,
+                  "the lieutenant's game: words said there are answered, and passed by too when a save of the same campaign was loaded since (" + b.Bench.Prompts.Count + " calls)");
+            // a load without it leaves my words as they are; so does one that can't be read
+            b.Load("cc", 6, mine: false, load: "L4");
+            Say(5, 5, "cb", "L3");
+            bool without = Until(() => JsonOf(Chat(5)) != null, run);
+            bool unread;
+            b.Load("cc", 8, load: "L5");
+            using (Shut(LoadsFile("cc")))
+            {
+                Say(6, 7, "cb", "L3");
+                unread = Until(() => JsonOf(Chat(6)) != null, run);
+            }
+            StopRoom(stop, run);
+            Check(without && unread && Passed(5) + Passed(6) == 0, "the lieutenant's game: a load it has no part in passes nothing by, and when the list of loads can't be read my words are answered (" + without + ", " + unread + ")");
         }
 
         private static void LieutenantLostAnswer(string root)
