@@ -82,7 +82,7 @@ namespace BannerlordAgents.Battle
 
         internal double[] ToMap(double[] p) => new[] { X + p[0] * Ax + p[1] * Ay, Y + p[0] * Ay - p[1] * Ax };
         internal double[] FromMap(double x, double y) { double dx = x - X, dy = y - Y; return new[] { dx * Ax + dy * Ay, dx * Ay - dy * Ax }; }
-        internal BattleThing By(string name) => Things.FirstOrDefault(t => BattleText.Same(t.Name, name));
+        internal BattleThing By(string name) => Things?.FirstOrDefault(t => BattleText.Same(t.Name, name));
     }
 
     /// <summary>The army's own measure: the middle of the army as first set down, ahead to the middle of mine.</summary>

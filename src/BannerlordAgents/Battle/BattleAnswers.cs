@@ -140,7 +140,7 @@ namespace BannerlordAgents.Battle
                 foreach (JObject p in Rows(o, "place", a)) Guard(a, "place", () => { BattlePlacing x = Placing(p, a); if (x != null) a.Place.Add(x); });
                 foreach (JObject e in Rows(o, "engines", a)) Guard(a, "engines", () =>
                 {
-                    string engine = Text(Field(e, "engine"));
+                    string engine = Field(e, "engine")?.Type == JTokenType.String ? Text(Field(e, "engine")) : null;
                     if (engine == null) { a.Faults.Add("an order for an engine doesn't name it"); return; }
                     JToken aim = Field(e, "aim");
                     var x = new BattleEngineOrder { Engine = engine, Hold = Yes(Field(e, "hold")) == true, Free = Yes(Field(e, "free")) == true, At = Spot(aim) };
@@ -397,7 +397,7 @@ namespace BannerlordAgents.Battle
             if (o.Side != null)
             {
                 if (ground == null || !ground.Siege) return "this is no siege: there is no side \"" + o.Side + "\"";
-                if (!ground.Things.Any(t => BattleText.Same(t.Side, o.Side))) return "the castle has no side \"" + o.Side + "\"";
+                if (ground.Things?.Any(t => BattleText.Same(t.Side, o.Side)) != true) return "the castle has no side \"" + o.Side + "\"";
             }
             else if (o.Do == "storm" || o.Do == "hold side" || o.Do == "take back") return "it names no side";
             if (o.Thing != null && (ground?.Siege != true || ground.By(o.Thing) == null)) return "there is nothing called \"" + o.Thing + "\" here";
@@ -439,7 +439,7 @@ namespace BannerlordAgents.Battle
             return null;
         }
 
-        internal static string Placing(BattlePlacing p, BattleMoment now) => Own(p.Formation, now) ?? Spot(p.At, now, null) ?? Width(p.Width);
+        internal static string Placing(BattlePlacing p, BattleMoment now) => Own(p.Formation, now) ?? Spot(p.At, now, null, true) ?? Width(p.Width);
 
         private static string Own(string name, BattleMoment now)
         {
@@ -449,7 +449,8 @@ namespace BannerlordAgents.Battle
 
         private static string Width(double? w) => w.HasValue && (w.Value < Narrowest || w.Value > Widest) ? "a width of " + BattleText.N(w.Value) + " m can't be stood in" : null;
 
-        private static string Spot(BattleSpot at, BattleMoment now, BattleGround ground)
+        /// <summary>placing: a place named while men are set down is looked up in the game's part, which knows the ground.</summary>
+        private static string Spot(BattleSpot at, BattleMoment now, BattleGround ground, bool placing = false)
         {
             if (at == null) return null;
             if (at.Where != null)
@@ -457,7 +458,7 @@ namespace BannerlordAgents.Battle
                 BattleFormation f = now.OwnBy(at.Of) ?? now.TheirsBy(at.Of);
                 return BattleMoment.Gone(f) ? "there is no formation called \"" + at.Of + "\" to stand beside" : f.At == null ? "it is not known where " + at.Of + " stands" : null;
             }
-            if (at.Name != null) return ground != null && !Known(at.Name, ground) ? "there is no place called \"" + at.Name + "\" here" : null;
+            if (at.Name != null) return !placing && (ground == null || !Known(at.Name, ground)) ? "there is no place called \"" + at.Name + "\" here" : null;
             if (ground?.Edge == null) return null;
             double[] m = ground.ToMap(at.Point);
             return Inside(ground.Edge, m[0], m[1]) ? null : BattleText.At(at.Point) + " lies outside the field";
