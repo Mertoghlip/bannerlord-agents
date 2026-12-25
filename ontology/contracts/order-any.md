@@ -129,16 +129,18 @@ The option `help_back_at` on every order, offered and kept like `caution`, with 
 - True means that I gave it: then an order of ours that runs ends, and a guard he would go on by himself gives way. False means that ours goes on.
 - An order out of his queue isn't by hand when it has moved up by itself, that is after `takenOff`. Moved up by my own hand, it leaves ours (`mirror`) standing in the queue. With both signs at once it is by hand. Where nothing shows which it was, it is by hand.
 - **An order I add to his queue** counts as given by hand too: while an order is in force there, the panel puts a new one at the end of the queue. `PacRules.Added(queue, waited, mirror)` gives the first one in `queue` that is neither in `waited` nor `mirror`, compared as the same object; null for none. It is put in force, and then everything holds as for any order I give by hand.
-- **What I have done by hand** with a lord whom an order of ours holds: `PacRules.Did(order, raids, commanded, was)`, all true or false: `order`, I have given one there (`ByHand` or `Added`); `raids`, I have sent him on a raid in my own talk, for which Party AI Controls has no order; `commanded`, he is one I may order there (the talk puts a vassal on that list; "Act as you see fit", or calling him to an army, takes him off it); `was`, he was one when ours began.
+- **What I have done by hand** with a lord whom an order of ours holds: `PacRules.Did(order, raids, commanded, was, called)`, all true or false: `order`, I have given one there (`ByHand` or `Added`); `raids`, I have sent him on a raid in my own talk, for which Party AI Controls has no order; `commanded`, he is one I may order there (the talk puts a vassal on that list; "Act as you see fit", or calling him to an army, takes him off it); `was`, he was one when ours began; `called`, he is in the army I lead myself, called there since on the game's own army screen, which knows nothing of that list.
 
 | Answer (`PacRules.ByRuler`) | When | Then |
 |---|---|---|
-| `Raid` | `raids` and `commanded`, whatever the rest | ours ends, he raids |
-| `LetGo` | `raids` without `commanded`; or no order, `was`, and no longer `commanded` | ours ends, he is the game's until he gets another order; called to an army, he goes on guard once he is out of it |
-| `Order` | `order`, and no raid | ours ends, he carries mine out |
+| `Raid` | `raids` and `commanded`, and not `called` | ours ends, he raids |
+| `LetGo` | `called`, whatever the rest; `raids` without `commanded`; or no order, `was`, and no longer `commanded` | ours ends, he is the game's until he gets another order; called to an army, he goes on guard once he is out of it |
+| `Order` | `order`, no raid, and not `called` | ours ends, he carries mine out |
 | `Nothing` | otherwise | ours goes on |
 
-- **When my own order to him is over** he goes on guard like any lord whose order is over. `PacRules.Stands(order, raids, commanded, raided)` says how such a lord stands: `Raid` or `Order` while it goes on; `LetGo` when he raids or has no order any more and isn't `commanded`; `Over` otherwise, and also without `commanded` when he raided at the last look (`raided`), since the end of a raid takes him off the list by itself.
+- **When my own order to him is over** he goes on guard like any lord whose order is over. `PacRules.Stands(order, raids, commanded, raided, leads, waited)` says how such a lord stands: `Raid` or `Order` while it goes on; `LetGo` when he raids or has no order any more and isn't `commanded`; `Over` otherwise, and also without `commanded` when he raided at the last look (`raided`), since the end of a raid takes him off the list by itself. One who leads an army himself is no different.
+- **The army I raised** in the talk waits after a raid for my next order. Then its leader (`leads`, and `commanded`) stands as `Waits` instead of `Over`, from the end of the raid on (`raided`, afterwards `waited`), until I give him one, let him go, or the army is no more.
+- **A lord who is no longer mine to order** (dead, a prisoner, without that party, or gone to another realm) has been given nothing by hand and isn't let go, whatever stands in his entry there: ours ends for what happened to him.
 - A next order an agent had named before I gave him mine doesn't start either: mine is the later word.
 - `tests/SmokeTest/RulersOwnOrder.cs` walks this on the game's own types, with small stand-ins for Party AI Controls and my talk. What it can't reach is when the game asks: each hour before the orders' own look, before a move of ours, after a talk and before a save.
 

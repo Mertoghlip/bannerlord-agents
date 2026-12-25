@@ -32,12 +32,16 @@ namespace SmokeTest
                   "orders.rulers-waiting: what stood in his queue before, and ours in it, is nothing I have added");
             Check(ReferenceEquals(PacRules.Added(new[] { a, b, c }, new[] { a }, ours), b) && ReferenceEquals(PacRules.Added(new[] { b, a }, new[] { a }, null), b) && ReferenceEquals(PacRules.Added(new[] { c }, null, ours), c),
                   "orders.rulers-waiting: what is new in his queue since the last look is an order I gave, the first of several");
-            string Did(bool order, bool raids, bool commanded, bool was) => PacRules.Did(order, raids, commanded, was).ToString();
+            string Did(bool order, bool raids, bool commanded, bool was, bool called = false) => PacRules.Did(order, raids, commanded, was, called).ToString();
             Check(Did(false, false, true, true) == "Nothing" && Did(false, false, false, false) == "Nothing" && Did(true, false, true, true) == "Order" && Did(true, false, false, true) == "Order" && Did(false, true, true, false) == "Raid" && Did(true, true, true, true) == "Raid"
-                  && Did(false, false, false, true) == "LetGo" && Did(false, true, false, true) == "LetGo", "orders.ruler-first: what I have done by hand: nothing, an order, a raid, or let him go (off the list of those I order, also in the middle of a raid)");
-            string Stands(bool order, bool raids, bool commanded, bool raided) => PacRules.Stands(order, raids, commanded, raided).ToString();
+                  && Did(false, false, false, true) == "LetGo" && Did(false, true, false, true) == "LetGo"
+                  && Did(false, false, true, true, true) == "LetGo" && Did(true, true, true, true, true) == "LetGo", "orders.ruler-first: what I have done by hand: nothing, an order, a raid, or let him go (off the list of those I order, also in the middle of a raid; or called to the army I lead)");
+            string Stands(bool order, bool raids, bool commanded, bool raided, bool leads = false, bool waited = false) => PacRules.Stands(order, raids, commanded, raided, leads, waited).ToString();
             Check(Stands(true, false, true, false) == "Order" && Stands(false, true, true, true) == "Raid" && Stands(false, false, true, false) == "Over" && Stands(false, false, true, true) == "Over" && Stands(false, false, false, true) == "Over"
                   && Stands(false, false, false, false) == "LetGo" && Stands(false, true, false, true) == "LetGo", "orders.over: my own order to him goes on, is over (a raid's end takes him off that list by itself), or I let him go");
+            Check(Stands(false, false, true, true, true) == "Waits" && Stands(false, false, true, false, true, true) == "Waits" && Stands(false, false, true, false, true) == "Over" && Stands(false, false, true, false, false, true) == "Over"
+                  && Stands(false, false, false, false, true, true) == "LetGo" && Stands(true, false, true, false, true, true) == "Order" && Stands(false, true, true, false, true, true) == "Raid",
+                  "orders.over: a lord who leads an army I raised waits for my orders after a raid, until I give one, the army is no more, or I let him go; after another order of mine he goes on guard");
 
             AppDomain own = AppDomain.CreateDomain("the ruler's own orders", null, AppDomain.CurrentDomain.SetupInformation);
             try
@@ -101,6 +105,7 @@ namespace SmokeTest
             private readonly MBList<Hero> _heroes = new MBList<Hero>();
             private Kingdom _my;
             private Settlement _castle, _other, _village;
+            private Campaign _campaign;
             private int _lords;
 
             public Walk(Action<bool, string> check) => _check = check;
@@ -108,7 +113,7 @@ namespace SmokeTest
             public void Run()
             {
                 World();
-                foreach (Action part in new Action[] { AddedToTheQueue, InForce, BeforeASave, Raid, LetGo, MineIsOver, CalledToAnArmy, TheLieutenantsLater, NothingByHand })
+                foreach (Action part in new Action[] { AddedToTheQueue, InForce, BeforeASave, Raid, LetGo, MineIsOver, CalledToAnArmy, LeadsAnArmy, OnMyArmyScreen, NoLongerMine, TheLieutenantsLater, NothingByHand })
                     try { part(); }
                     catch (Exception e) { _check(false, "the ruler's own orders: " + part.Method.Name + " could be walked to its end: " + e.ToString().Replace("\r\n", " | ")); }
             }
@@ -131,6 +136,7 @@ namespace SmokeTest
                 Put(objects, "_objects", finders);
                 Put(campaign, "CampaignObjectManager", objects);
                 Put(null, "Current", campaign, typeof(Campaign));
+                _campaign = campaign;
 
                 Kingdom Realm(string id) { var k = Bare<Kingdom>(); k.StringId = id; Put(k, "_clans", new MBList<Clan>()); Lists(k); return k; }
                 _my = Realm("player_k");
@@ -434,6 +440,99 @@ namespace SmokeTest
                 _check(ended && during.Mine + during.Army == 0 && after.Army == 1, "orders.ruler-first: I call him to an army: ours ends, and he goes on guard once he is out of that army (" + during.Army + ", " + after.Army + ", " + lead.StringId + ")");
             }
 
+            private void LeadsAnArmy()
+            {
+                Hero h = Lord(out MobileParty p);
+                Lieutenant(h, p);
+                Joins(Lord(out _).PartyBelongedTo, p);
+                Tell(h, Order("PatrolAroundPoint", _other));
+                PacLink.LookAtAll();
+                long during = Hour().Mine + Hour().Mine;
+                Panel(h).ClearOrder();
+                long after = Hour().Mine;
+                _check(during == 0 && after == 1, "orders.over: he leads an army himself, and my own order to him is over: he goes on guard like any other (" + during + ", " + after + ")");
+                // an army I raised, after a raid
+                h = Lord(out p);
+                Lieutenant(h, p);
+                Joins(Lord(out _).PartyBelongedTo, p);
+                TFAOMFixes.VassalArmies.Raised.Add(h.StringId);
+                TellToRaid(h, p);
+                PacLink.LookAtAll();
+                during = Hour().Mine;
+                TFAOMFixes.VassalArmies.Raiding.Remove(h.StringId);   // the talk's own end of a raid for such an army: he holds, still commanded, his AI still off
+                long waits = Hour().Mine + Hour().Mine + Hour().Mine;
+                JObject row = Written(h).FirstOrDefault();
+                Leaves(p);
+                TFAOMFixes.VassalArmies.Raised.Remove(h.StringId);
+                after = Hour().Mine;
+                _check(during == 0 && waits == 0 && (bool?)row?["waits"] == true && after == 1,
+                       "orders.over: the army I raised is done with its raid: its leader waits for my orders, also over a save, and goes on guard once that army is no more (" + during + ", " + waits + ", " + row?.ToString(Newtonsoft.Json.Formatting.None) + ", " + after + ")");
+                h = Lord(out p);
+                Lieutenant(h, p);
+                Joins(Lord(out _).PartyBelongedTo, p);
+                TFAOMFixes.VassalArmies.Raised.Add(h.StringId);
+                TellToRaid(h, p);
+                PacLink.LookAtAll();
+                Hour();
+                TFAOMFixes.VassalArmies.Raiding.Remove(h.StringId);
+                Hour();
+                TellAsHeSeesFit(h, p);   // I disband that army
+                Leaves(p);
+                TFAOMFixes.VassalArmies.Raised.Remove(h.StringId);
+                _check(Hour().Mine == 0, "orders.ruler-first: I disband the army that waits: its leader is the game's, as I tell him");
+            }
+
+            private void OnMyArmyScreen()
+            {
+                Hero h = Lord(out MobileParty p), before = Lord(out MobileParty q);
+                MobileParty mine = Bare<MobileParty>(), others = Lord(out _).PartyBelongedTo;
+                Put(_campaign, "MainParty", mine);
+                try
+                {
+                    Joins(q, mine);
+                    Lieutenant(h, p);
+                    Lieutenant(before, q);
+                    Joins(p, others);
+                    PacLink.LookAtAll();
+                    bool byTheGame = Orders.Holds(p);
+                    Put(p, "_army", mine.Army);
+                    bool listed = TFAOMFixes.VassalOrders.Commanded.Contains(h.StringId);   // the screen knows nothing of the talk's list
+                    PacLink.LookAtAll();
+                    bool ended = !Orders.Holds(p), stays = Orders.Holds(q);
+                    (long Mine, long Army) during = Hour();
+                    Leaves(p);
+                    (long Mine, long Army) after = Hour();
+                    _check(byTheGame && listed && ended && during.Mine + during.Army == 0 && after.Army == 1,
+                           "orders.ruler-first: I call him to my own army on the game's army screen: ours ends, as after a call in a talk, and he goes on guard once he is out of it; an army the game calls him to doesn't end it (" + byTheGame + ", " + ended + ", " + during.Army + ", " + after.Army + ")");
+                    _check(stays, "a lord who was in my army already when my lieutenant ordered him isn't called there anew: his order goes on (" + Say(before, q) + ")");
+                    Leaves(q);
+                    Orders.EndFor(q, "it is over", "tool done");
+                }
+                finally { Put(_campaign, "MainParty", null); }
+            }
+
+            private void NoLongerMine()
+            {
+                Hero h = Lord(out MobileParty p);
+                Panel(h).OrderQueue.Add(Order("PatrolClanLands"));
+                Lieutenant(h, p);
+                Put(h, "_heroState", Hero.CharacterStates.Prisoner);
+                Panel(h).ClearOrder();
+                Panel(h).OrderQueue.Clear();
+                PacLink.LookAtAll();
+                bool holds = Orders.Holds(p);
+                Orders.EndFor(p, "the lord was taken prisoner", "captured");
+                _check(holds && Shows(h) == "nothing" && Written(h).Count == 0, "he is taken prisoner, and the first of his queue moves up by itself: that is no order of mine; ours ends as taken prisoner, and nothing stays in force (" + holds + ", " + Say(h, p) + ")");
+                h = Lord(out p);
+                Lieutenant(h, p);
+                Put(h.Clan, "_kingdom", null);
+                TFAOMFixes.VassalOrders.Commanded.Remove(h.StringId);   // the talk's list drops one who isn't of my realm any more
+                PacLink.LookAtAll();
+                holds = Orders.Holds(p);
+                Orders.EndFor(p, "the lord is no longer in the realm", "left the realm");
+                _check(holds && Written(h).Count == 0, "his clan has left my realm: that isn't \"Act as you see fit\"; ours ends for what it is (" + holds + ")");
+            }
+
             private void TheLieutenantsLater()
             {
                 Hero h = Lord(out MobileParty p);
@@ -569,5 +668,6 @@ namespace TFAOMFixes
     internal static class VassalArmies
     {
         public static readonly Dictionary<string, string> Raiding = new Dictionary<string, string>(StringComparer.Ordinal);
+        public static readonly HashSet<string> Raised = new HashSet<string>(StringComparer.Ordinal);
     }
 }

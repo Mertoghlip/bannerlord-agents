@@ -858,7 +858,7 @@ namespace BannerlordAgents
                     });
             // and those who gave way to an order their ruler gave by hand, who go on guard once it is over
             foreach (KeyValuePair<MobileParty, Marching> kv in WithRuler)
-                list.Add(new JObject { ["marching"] = true, ["to_ruler"] = true, ["party"] = kv.Key.StringId, ["lord"] = kv.Value.Lord.StringId, ["realm"] = kv.Value.Realm.StringId, ["source"] = kv.Value.Source, ["poke"] = kv.Value.Poke, ["raided"] = kv.Value.Raided });
+                list.Add(new JObject { ["marching"] = true, ["to_ruler"] = true, ["party"] = kv.Key.StringId, ["lord"] = kv.Value.Lord.StringId, ["realm"] = kv.Value.Realm.StringId, ["source"] = kv.Value.Source, ["poke"] = kv.Value.Poke, ["raided"] = kv.Value.Raided, ["waits"] = kv.Value.Waits });
             return list;
         }
 
@@ -1703,8 +1703,8 @@ namespace BannerlordAgents
             public int Poke;
             /// <summary>An order brought him into it by name (a join, a gather, an add), whoever leads it.</summary>
             public bool Brought;
-            /// <summary>For one who gave way to his ruler's own order: at the last look that was a raid (PacLink.Stands).</summary>
-            public bool Raided;
+            /// <summary>For one who gave way to his ruler's own order: at the last look that was a raid, or he waited after one with the army the ruler raised (PacLink.Stands).</summary>
+            public bool Raided, Waits;
         }
 
         /// <summary>
@@ -1745,17 +1745,17 @@ namespace BannerlordAgents
             PacLink.LookAtAll();
             foreach (KeyValuePair<MobileParty, Marching> kv in WithRuler.ToList())
             {
-                bool raided = kv.Value.Raided;
-                if (HowHeStands(kv.Value, ref raided) == PacRules.ByRuler.LetGo) WithRuler.Remove(kv.Key);
+                bool raided = kv.Value.Raided, waits = kv.Value.Waits;
+                if (HowHeStands(kv.Value, ref raided, ref waits) == PacRules.ByRuler.LetGo) WithRuler.Remove(kv.Key);
                 else kv.Value.Raided |= raided;
             }
         }
 
         /// <summary>Does his ruler's own order go on, is it over, or was he let go (PacLink.Stands)? Another realm's lords are never let go so: that talk is the player's.</summary>
-        private static PacRules.ByRuler HowHeStands(Marching m, ref bool raided)
+        private static PacRules.ByRuler HowHeStands(Marching m, ref bool raided, ref bool waits)
         {
             bool order = RulersOrder(m.Lord, m.Realm) != null;
-            return Lieutenant.IsRealm(m.Realm.StringId) ? PacLink.Stands(m.Lord, order, ref raided) : order ? PacRules.ByRuler.Order : PacRules.ByRuler.Over;
+            return Lieutenant.IsRealm(m.Realm.StringId) ? PacLink.Stands(m.Lord, order, ref raided, ref waits) : order ? PacRules.ByRuler.Order : PacRules.ByRuler.Over;
         }
 
         /// <summary>Is he still the realm's to order: alive, free, and leading this very party in it?</summary>
@@ -1797,14 +1797,15 @@ namespace BannerlordAgents
                     MobileParty p = kv.Key;
                     Marching m = kv.Value;
                     if (held.Contains(p) || !StillLeads(p, m) || !ObeysAgent(m.Lord)) { WithRuler.Remove(p); continue; }
-                    if (p.Army != null)
+                    if (p.Army != null && p.Army.LeaderParty != p)
                     {
                         WithRuler.Remove(p);
-                        if (p.Army.LeaderParty != p) Marches(p, p.Army.LeaderParty, m.Realm, m.Source, m.Poke, brought: true);
+                        Marches(p, p.Army.LeaderParty, m.Realm, m.Source, m.Poke, brought: true);
                         continue;
                     }
-                    PacRules.ByRuler stands = HowHeStands(m, ref m.Raided);
-                    if (stands == PacRules.ByRuler.Order || stands == PacRules.ByRuler.Raid) continue;
+                    // one who leads an army himself is no different: when his ruler's order is over he goes on guard with it (until Dec 25 he was dropped here, and the game's AI got him)
+                    PacRules.ByRuler stands = HowHeStands(m, ref m.Raided, ref m.Waits);
+                    if (stands == PacRules.ByRuler.Order || stands == PacRules.ByRuler.Raid || stands == PacRules.ByRuler.Waits) continue;
                     WithRuler.Remove(p);
                     if (stands == PacRules.ByRuler.LetGo) continue;   // "Act as you see fit": the game's, until he gets another order
                     alone.Add(new ToolOrder { Lord = m.Lord.StringId, LordName = Names.Hero(m.Lord), Party = p.StringId, Realm = m.Realm.StringId, Source = m.Source, Poke = m.Poke });
@@ -1848,7 +1849,9 @@ namespace BannerlordAgents
             {
                 if (p?.LeaderHero == null || p.LeaderHero.StringId != (string)row["lord"]) return;
                 ToRuler(p, p.LeaderHero, realm, (string)row["source"] ?? "agent", (int?)row["poke"] ?? -1);
-                if (WithRuler.TryGetValue(p, out Marching m)) m.Raided |= (bool?)row["raided"] ?? false;
+                if (!WithRuler.TryGetValue(p, out Marching m)) return;
+                m.Raided |= (bool?)row["raided"] ?? false;
+                m.Waits = (bool?)row["waits"] ?? false;
                 return;
             }
             if (p?.Army == null || leader == null || p.Army.LeaderParty != leader || realm == null || p.LeaderHero?.StringId != (string)row["lord"]) return;
