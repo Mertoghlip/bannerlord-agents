@@ -55,8 +55,11 @@ namespace BannerlordAgents
         internal static void KeepDraft(string words)
         {
             if (string.IsNullOrWhiteSpace(words)) return;
+            _fromBattle = words.Trim();
             if (IsOpen) _vm.InputText = Joined(_vm.InputText, words); else _draft = Joined(_draft, words);
         }
+        /// <summary>What a battle left in the draft: another game that is loaded has nothing of that battle.</summary>
+        private static string _fromBattle;
         private static string Joined(string a, string b) => string.IsNullOrWhiteSpace(a) ? b.Trim() : a.TrimEnd() + " " + b.Trim();
 
         /// <summary>Enter was pressed on the campaign map (from the game's chat box's look at its keys, mid-frame): the window opens next frame.</summary>
@@ -70,6 +73,8 @@ namespace BannerlordAgents
             if (IsOpen) Close();
             Lines.Clear();
             _openAsked = false;
+            if (_fromBattle != null && _draft.TrimEnd().EndsWith(_fromBattle, StringComparison.Ordinal)) _draft = _draft.TrimEnd().Substring(0, _draft.TrimEnd().Length - _fromBattle.Length).TrimEnd();
+            _fromBattle = null;
         }
 
         /// <summary>

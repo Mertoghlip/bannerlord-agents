@@ -34,6 +34,7 @@ namespace BannerlordAgents
         internal static void Opened(IMySide side)
         {
             Quit("another battle began", true);
+            _stop = null;
             Guarded(() =>
             {
                 LieutenantBattleKeys.Install();
@@ -46,13 +47,21 @@ namespace BannerlordAgents
             });
         }
 
-        /// <summary>Each frame of the battle; dt by the clock on the wall.</summary>
-        internal static void Tick(float dt) { if (_talk != null) Guarded(() => _talk.Tick(dt)); }
+        /// <summary>Each frame of the battle; dt by the clock on the wall. What touches the battle's men waits for this moment: the box's own frame comes while the game moves them.</summary>
+        internal static void Tick(float dt)
+        {
+            if (_stop != null) { string why = _stopWhy; IMySide side = _stop; _stop = null; side.Stop(why); }
+            if (_talk != null) Guarded(() => { LieutenantBattleBox.InBattle(); _talk.Tick(dt); });
+        }
+
+        /// <summary>The talk broke outside the tools' calls: its orders end with the battle's next frame.</summary>
+        private static IMySide _stop;
+        private static string _stopWhy;
 
         internal static void Told(MyTold what) { if (_talk != null) Guarded(() => _talk.Tell(what)); }
 
         /// <summary>The battle is decided, or I have left it.</summary>
-        internal static void Ended(string result, bool left) => End(result, left);
+        internal static void Ended(string result, bool left) => End(result, left, null, true);
 
         /// <summary>While the box is open the tools read no key.</summary>
         internal static bool BoxOpen => LieutenantBattleBox.IsOpen;
@@ -97,9 +106,11 @@ namespace BannerlordAgents
         /// <summary>Something of ours failed outside the tools' calls: the talk of this battle ends, and its orders too, since the tools can't have seen it.</summary>
         internal static void Broke(string why)
         {
-            IMySide side = _side;
+            if (_talk == null) return;
+            _stop = _side;
+            _stopWhy = why;
             Quit(why);
-            try { side?.Stop(why); } catch (Exception e) { Diag.Swallowed("ending the lieutenant's orders", e); }
+            try { Ui.Say("My lieutenant can't be talked to for the rest of this battle: " + why + ". What I wrote is kept.", TaleWorlds.Library.Colors.Yellow); } catch (Exception e) { Diag.Swallowed("saying that the lieutenant's talk ended", e); }
         }
 
         /// <summary>Each frame of the game, in a battle or not: a talk whose battle is gone without a word is ended here, and my words about the war go out once I am back on the map.</summary>
@@ -109,13 +120,13 @@ namespace BannerlordAgents
             if (ForTheMap.Count == 0 || Mission.Current != null || !LieutenantWindow.OnMap() || Lieutenant.AfterLoadWaiting) return;
             string words = string.Join("\n", ForTheMap.Select(b => "In the battle (" + b.Key + ") I wrote to you, and some of it is about the war: " + string.Join(" ", b.Value.Select(w => "\"" + w + "\""))));
             ForTheMap.Clear();
-            Lieutenant.OnPlayerSays(words);   // I typed them, every word of them
+            Lieutenant.OnPlayerSays(words, inBattle: true);
         }
 
         // ---------------------------------------------------------------- the end
 
         /// <summary>broke: the talk ended before the battle did, and why.</summary>
-        private static void End(string result, bool left, string broke = null)
+        private static void End(string result, bool left, string broke = null, bool inBattle = false)
         {
             LieutenantBattleTalk talk = _talk;
             IMySide side = _side;
@@ -129,7 +140,8 @@ namespace BannerlordAgents
             {
                 talk.Close();
                 BattleMoment last = null;
-                try { last = side.Moment(false); } catch (Exception e) { Diag.Swallowed("the field at a battle's end, for the lieutenant's report", e); }
+                // not when the talk broke or the battle is gone: that is noticed between the battle's frames, and nobody may look at its men then
+                if (inBattle) try { last = side.Moment(false); } catch (Exception e) { Diag.Swallowed("the field at a battle's end, for the lieutenant's report", e); }
                 // what I had typed and not sent waits in the window on the map
                 LieutenantWindow.KeepDraft(LieutenantBattleBox.Draft(true));
                 Lieutenant.AfterBattle(talk.Report(broke != null ? "not known, for your talk with your ruler ended before the battle did: " + broke : ForIt(result), left, last), broke != null ? "(My lieutenant couldn't be talked to any more in the last battle: " + broke + ". What you said in it goes to it with your next words.)" : Short(result, left), talk.Notes);
@@ -152,6 +164,7 @@ namespace BannerlordAgents
         {
             _talk = null;
             _side = null;
+            _stop = null;
             _mission = null;
             ForTheMap.Clear();
             LieutenantBattleBox.Reset();

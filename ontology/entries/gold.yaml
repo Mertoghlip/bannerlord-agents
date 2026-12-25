@@ -6,7 +6,7 @@
   note: From your words of Dec 24, 2026.
 - id: gold.else-proposes
   kind: rule
-  says: After a watch, or when words from a file are among those it answers, a gift of my gold only becomes a proposal.
+  says: After a watch, or when words from a file or out of a battle are among those it answers, a gift of my gold only becomes a proposal.
   uses: [gold.who-gives, lieutenant.wake-proposes]
   because: [decision.gold-in-doubt]
 - id: gold.to-whom
