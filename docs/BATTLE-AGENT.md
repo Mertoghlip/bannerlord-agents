@@ -44,7 +44,7 @@ The loading waits at most 3 minutes once both armies stand there, and never beyo
 
 ## Trying it, in this order
 
-1. **The trial, without an agent.** `battle_agent = on`, `battle_trial = on`. An ordinary field battle in which I place my men, with some hundred men on the other side. The lines beginning with "Trial:" say what is ordered and whether the men did it: set down before the fight, a shield wall, a march of 30 m, a third of the men split off to the left, an advance, the men back together, a charge, and the way back to the game's AI after 100 seconds.
+1. **The trial, without an agent.** `battle_agent = on`, `battle_trial = on`. An ordinary field battle in which I place my men, with some hundred men on the other side. The lines beginning with "Trial:" say what is ordered (yellow) and whether the men did it (green: as ordered, red: not, with what was seen): set down before the fight, a shield wall, a march of 30 m, a third of the men split off to the left, an advance, the men back together, a charge, and the way back to the game's AI after a little over two minutes. A last line counts them.
 2. **The agent in the field.** `battle_trial = off`, and `battle_any_enemy = on` if the enemy's realm has no agent.
 3. Then a second field battle in which I attack, so that its men are hidden while I place mine.
 4. Sieges, with `battle_sieges = on`, once the field works: first one in which I storm.

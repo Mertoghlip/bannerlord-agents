@@ -120,7 +120,7 @@ namespace BannerlordAgents.Battle
         }
         private static bool Num(string v, double min, double max, ref double to)
         {
-            if (!double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out double d) || double.IsNaN(d)) return false;
+            if (!double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out double d) || double.IsNaN(d) || double.IsInfinity(d)) return false;
             to = Math.Max(min, Math.Min(max, d));
             return true;
         }
@@ -130,9 +130,10 @@ namespace BannerlordAgents.Battle
         {
             var o = new BattleOptions();
             var odd = new List<string>();
-            foreach (string raw in lines)
+            foreach (string raw in lines ?? new string[0])
             {
-                string l = raw.Trim();
+                // some editors leave a mark at a file's beginning
+                string l = (raw ?? "").Trim().TrimStart('\uFEFF').Trim();
                 if (l.Length == 0 || l[0] == '#') continue;
                 int i = l.IndexOf('=');
                 if (i < 1 || !o.Set(l.Substring(0, i).Trim().ToLowerInvariant(), l.Substring(i + 1).Trim())) odd.Add(l);

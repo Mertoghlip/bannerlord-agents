@@ -450,6 +450,7 @@ namespace BannerlordAgents.Battle
             Send(_channel, w);
             _desk.Sent(t);
             Record("wake " + w.N, string.Join("; ", why));
+            if (w.Last.Count > 0) Record("what became of the last answer", string.Join("; ", w.Last));
         }
 
         /// <summary>The castle as it stands now, in one line: sent again when it has changed.</summary>

@@ -149,7 +149,7 @@ namespace BannerlordAgents.Battle
         {
             bool pos = false, neg = false;
             for (int i = 0; i < 4; i++) { double k = Turn(c[i], c[(i + 1) % 4], p); if (k > 0) pos = true; if (k < 0) neg = true; }
-            return !(pos && neg);
+            return pos != neg;   // neither: a block without width or depth, in which nothing lies
         }
 
         private static double Turn(double[] a, double[] b, double[] p) => (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);

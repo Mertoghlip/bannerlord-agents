@@ -164,7 +164,13 @@ namespace BannerlordAgents.Battle
             if (l == null) return false;
             if (_placed) return true;
             _placed = true;
-            foreach (CastlePlace p in l) if (!string.IsNullOrWhiteSpace(p.Name) && !_named.ContainsKey(p.Name)) _named[p.Name] = p;
+            foreach (CastlePlace p in l)
+            {
+                if (string.IsNullOrWhiteSpace(p.Name)) continue;
+                // at a gate or breach the game's own mark stands some metres behind; the narrow line itself is a place of its own, for those who shall close it
+                string name = !_named.ContainsKey(p.Name) ? p.Name : p.Kind == "gate" ? "passage of the " + p.Name : p.Kind == "breach" ? "opening in the " + p.Name : null;
+                if (name != null && !_named.ContainsKey(name)) _named[name] = p;
+            }
             return true;
         }
 

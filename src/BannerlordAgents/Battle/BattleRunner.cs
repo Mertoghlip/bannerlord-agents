@@ -129,11 +129,12 @@ namespace BannerlordAgents.Battle
             var filled = (JObject)BattleWritten.Filled(_step.Order, (text, field) =>
             {
                 JToken v = Json(Safe(Expr.Parse(text), scope));
-                if (v == null) missing = true;
+                // without its place, target or man an order leads nowhere; a width or facing that can't be had is only left out
+                if (v == null && field != "width" && field != "face" && field != "shoot" && field != "shape" && field != "ride") missing = true;
                 return v;
             });
             BattleOrder o = missing ? null : BattleAnswers.One(filled, _order.Formation, null);
-            if (o == null || (o.Target != null && BattleMoment.Gone(now.TheirsBy(o.Target))) || (o.Whom != null && !BattleText.Same(o.Whom, "general") && BattleMoment.Gone(now.OwnBy(o.Whom))))
+            if (o == null || (o.Target != null && BattleMoment.Gone(now.TheirsBy(o.Target))) || (o.At?.Where != null && BattleMoment.Gone(now.OwnBy(o.At.Of) ?? now.TheirsBy(o.At.Of))) || (o.Whom != null && !BattleText.Same(o.Whom, "general") && BattleMoment.Gone(now.OwnBy(o.Whom))))
                 o = new BattleOrder { Formation = _order.Formation, Do = "stop" };
             if (_first)
             {
@@ -211,7 +212,7 @@ namespace BannerlordAgents.Battle
                     case "nearest": return Nearest(null)?.Name;
                     case "nearest_distance": { BattleFormation n = Nearest(null); return n == null ? null : Gap(_me, n); }
                     case "in_contact": return _me.Contact != null && _me.Contact.Count > 0;
-                    case "enemies": return (double)_now.Theirs.Count(f => !BattleMoment.Gone(f));
+                    case "enemies": return (double)Theirs.Count(f => !BattleMoment.Gone(f));
                     case "general_there": return _now.General != null;
                     case "infantry": case "archers": case "cavalry": return name.ToLowerInvariant();
                     case "horse_archers": return "horse archers";
@@ -232,7 +233,7 @@ namespace BannerlordAgents.Battle
                     {
                         double[] p = Point(a[0] as BattleSpot);
                         double line = Expr.Number(a[1]);
-                        return p == null ? null : new BattleSpot { Point = new[] { double.IsNaN(line) ? p[0] : Math.Max(p[0], line), p[1] } };
+                        return p == null || double.IsNaN(line) ? null : new BattleSpot { Point = new[] { Math.Max(p[0], line), p[1] } };
                     }
                 }
                 BattleFormation f = a[0] is string s ? _now.OwnBy(s) ?? _now.TheirsBy(s) : null;
@@ -249,8 +250,8 @@ namespace BannerlordAgents.Battle
                     case "distance": return Gap(_me, f);
                     case "coming":
                     {
-                        if (f.At == null || _me.At == null) return null;
-                        if (f.Heading == null || f.Speed == null) return 0.0;
+                        if (f.At == null || _me.At == null || Known(f.Speed) == null) return null;
+                        if (f.Heading == null) return 0.0;
                         double[] m = Middle(_me), x = Middle(f);
                         double dx = m[0] - x[0], dy = m[1] - x[1], l = Math.Sqrt(dx * dx + dy * dy);
                         return l < 1e-6 ? 0.0 : f.Speed.Value * (f.Heading[0] * dx + f.Heading[1] * dy) / l;
@@ -258,21 +259,17 @@ namespace BannerlordAgents.Battle
                     case "near":
                     {
                         double metres = Expr.Number(a[1]);
-                        object gap = Gap(_me, f);
-                        if (double.IsNaN(metres) || gap == null) return null;
-                        // along the line between the two middles, by as much as the ground between the blocks differs from what is wanted
-                        double[] m = Middle(_me), x = Middle(f);
-                        double dx = m[0] - x[0], dy = m[1] - x[1], l = Math.Sqrt(dx * dx + dy * dy);
-                        if (l < 1e-6) { dx = -1; dy = 0; l = 1; }
-                        double by = metres - (double)gap;
-                        return new BattleSpot { Point = new[] { _me.At[0] + dx / l * by, _me.At[1] + dy / l * by } };
+                        if (double.IsNaN(metres) || metres < 0 || _me.At == null || f.At == null) return null;
+                        return new BattleSpot { Point = BattlePlaces.Near(f, _me.At, metres) };
                     }
                 }
                 return null;
             }
 
+            private IEnumerable<BattleFormation> Theirs => _now.Theirs ?? Enumerable.Empty<BattleFormation>();
+
             private BattleFormation Nearest(string kind)
-                => _me.At == null ? null : _now.Theirs.Where(f => !BattleMoment.Gone(f) && f.At != null && (kind == null || BattleText.Same(f.Kind, kind))).OrderBy(f => (double)Gap(_me, f)).FirstOrDefault();
+                => _me.At == null ? null : Theirs.Where(f => !BattleMoment.Gone(f) && f.At != null && (kind == null || BattleText.Same(f.Kind, kind))).OrderBy(f => (double)Gap(_me, f)).FirstOrDefault();
 
             /// <summary>The order's place as it is now: beside a formation, beside where that one stands now; a point goes along with whom as far as that one has moved.</summary>
             private BattleSpot Spot()
@@ -307,6 +304,21 @@ namespace BannerlordAgents.Battle
 
         /// <summary>The ground between two blocks, edge to edge.</summary>
         internal static double Gap(BattleFormation a, BattleFormation b) => BattleDesk.Between(Middle(a), Face(a), Size(a.Width), Size(a.Depth), Middle(b), Face(b), Size(b.Width), Size(b.Depth));
+
+        /// <summary>The point on the line from the block's middle towards that place which lies so many metres from the block itself.</summary>
+        internal static double[] Near(BattleFormation of, double[] towards, double metres)
+        {
+            double[] m = Middle(of), d = Face(of);
+            double dx = towards[0] - m[0], dy = towards[1] - m[1], l = Math.Sqrt(dx * dx + dy * dy);
+            if (l < 1e-6) { dx = d[0]; dy = d[1]; l = 1; }
+            dx /= l; dy /= l;
+            double[] at(double t) => new[] { m[0] + dx * t, m[1] + dy * t };
+            double far(double t) => BattleDesk.Between(at(t), new[] { 1.0, 0 }, 0, 0, m, d, Size(of.Width), Size(of.Depth));
+            // the distance grows steadily along the line, so halving finds the point
+            double lo = 0, hi = metres + Size(of.Width) + Size(of.Depth) + 1;
+            for (int i = 0; i < 60; i++) { double t = (lo + hi) / 2; if (far(t) < metres) lo = t; else hi = t; }
+            return at((lo + hi) / 2);
+        }
 
         /// <summary>Where a block of this width and depth has the middle of its front when by metres lie between it and the formation. Sides are the formation's own; facing (ahead, beside): right of (1, 0) is (0, 1).</summary>
         internal static double[] Beside(string where, double by, BattleFormation of, double width, double depth)

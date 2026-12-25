@@ -26,6 +26,9 @@ namespace BannerlordAgents.Common
         /// sceneFolder: the folder that holds terrain.bin, navmesh.bin, flora.bin, scene.xscene. siege: tells the two levels apart; without it Walk holds only 0 and 1.
         /// Never throws: what can't be read is left empty and named in Fault.
         public static FieldMap Read(string sceneFolder, double minX, double minY, double maxX, double maxY, double step, bool siege);
+        /// The same, told what only the game knows. levels: the map's levels in force ("level_1 siege", the game's Mission.SceneLevels), because a castle's files hold every stage of its
+        /// walls; without it the highest stage is read. closed: the groups of walking ground shut in this battle (under a breach's rubble, over a wall that stands); null: none.
+        public static FieldMap Read(string sceneFolder, double minX, double minY, double maxX, double maxY, double step, bool siege, string levels, ICollection<int> closed);
 
         /// True when at least 90 of 100 asked points lie within 0.5 m of the game's own height, and at least five points could be compared.
         public static bool Agrees(FieldMap map, IEnumerable<double[]> points /* x, y, the game's height */);
@@ -89,3 +92,4 @@ The page shows woods where they are known, and otherwise the words "woods not kn
 6. Outside a siege an obstacle made from a wall loses its `side`; wall rows are merged first, gates never; idle machines are left out there too; null gives an empty list.
 7. On a wall: more than 2 m above the ground there. Checks take clear places only, and may read the three maps named in the entries in the game's install, passing over those that aren't there. They copy nothing. The 10,535 trees of Dec 23, 12:00 are all of that map's; 7,955 lie in the box round the field's edge. `Wood` is null for that field.
 8. `Pack` takes 0 to 15 (a to p) and throws for more. Empty or null gives "" and an empty array; a run of one is "a1". Broken text ("3a", "a", "a-1") throws in both languages.
+9. A castle's files hold every stage of its walls, and the stages differ a lot. A check against a recorded storm has to name the stage it was fought at; recordings before version 4 don't say it, so there it is the stage whose ground fits the soldiers best. `terrain.bin` can't be read without the lowest and highest height from `scene.xscene`; when that one is broken, both are named.
