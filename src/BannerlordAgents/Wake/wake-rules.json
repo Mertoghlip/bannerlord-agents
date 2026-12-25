@@ -6,7 +6,7 @@
     ["starving", "has food for 0 days and lost"],
     ["shelter", "is sheltering|changes his shelter from|comes out of .* at the camp of"],
     ["fallback", "is falling back|falling back\\.$|pulling back"],
-    ["relief_ride", "rides with all haste to relieve|turns back from the fight against"],
+    ["relief_ride", "rides with all haste to relieve|turns back from (helping .* against|the fight against)"],
     ["watch_sees_army", "sees an enemy army"],
     ["watch_sees_lord", "keeping watch.*sees an enemy lord"],
     ["watch", "shadowing|keeping watch|taken up the watch|lost sight|lost track|in sight again|screen near"],
@@ -24,7 +24,7 @@
     ["siege_note", "is besieged by|is taken"],
     ["strike_note", "too weak to strike|too strong for|has lost strength|raids .*; striking"],
     ["food_low", "food runs low in"],
-    ["on_guard", "goes on guard at|is fit for him to guard now"]
+    ["on_guard", "goes on guard at|is fit for him to guard now|goes on guard once the siege is over|goes on with the order his ruler left|does not go on guard after all"]
   ],
   "rules": [
     { "name": "first_look", "kinds": ["first_look"], "lane": "now", "locked": true },
