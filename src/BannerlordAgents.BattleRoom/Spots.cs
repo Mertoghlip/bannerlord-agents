@@ -58,7 +58,7 @@ namespace BannerlordAgents.BattleRoom
             return a;
         }
 
-        private static JToken Place(JToken t) => Js.Pair(t) is double[] p ? new JArray(p[0], p[1]) : t?.Type == JTokenType.String && !string.IsNullOrWhiteSpace((string)t) ? new JValue(((string)t).Trim()) : null;
+        private static JToken Place(JToken t) => Js.Pair(t) != null ? t.DeepClone() : t?.Type == JTokenType.String && !string.IsNullOrWhiteSpace((string)t) ? new JValue(((string)t).Trim()) : null;
 
         private static List<JToken> Places(JToken t, out bool odd)
         {
@@ -212,10 +212,10 @@ namespace BannerlordAgents.BattleRoom
             }
             List<KeyValuePair<(int f, int r), double[]>> stand = at.OrderBy(p => p.Key.Item2).ThenBy(p => Math.Abs(p.Key.Item1 - mid)).Take(men).ToList();
             var c = new Candidate { At = at[(mid, 0)], Face = face, Width = width, Room = stand.Count };
-            // six men spread over the block: the middle and both ends of the front, and of the last rank that is at least half full; the first three already lie as far apart as they can
+            // six men spread over the block: both ends and the middle of the front and of the last rank; the first three already lie as far apart as they can
             List<KeyValuePair<(int f, int r), double[]>> front = stand.Where(p => p.Key.r == 0).OrderBy(p => p.Key.f).ToList();
-            List<KeyValuePair<(int f, int r), double[]>> rear = stand.GroupBy(p => p.Key.r).Where(g => 2 * g.Count() >= front.Count).OrderByDescending(g => g.Key).First().OrderBy(p => p.Key.f).ToList();
-            foreach (KeyValuePair<(int f, int r), double[]> p in new[] { front[front.Count / 2], rear[0], front[^1], rear[rear.Count / 2], front[0], rear[^1] })
+            List<KeyValuePair<(int f, int r), double[]>> rear = stand.GroupBy(p => p.Key.r).OrderByDescending(g => g.Key).First().OrderBy(p => p.Key.f).ToList();
+            foreach (KeyValuePair<(int f, int r), double[]> p in new[] { front[0], front[^1], rear[rear.Count / 2], front[front.Count / 2], rear[0], rear[^1] })
                 if (!c.Stands.Contains(p.Value)) c.Stands.Add(p.Value);
             return c;
         }
@@ -510,9 +510,9 @@ namespace BannerlordAgents.BattleRoom
             if (c != null)
             {
                 sb.Append(c.Room >= men ? "Room for all " + men + " men" : "Room for " + c.Room + " of " + men + " men").Append(", ").Append(Js.N(c.Width)).Append(" m wide, facing ").Append(Js.At(_f.TurnFromMap(c.Face[0], c.Face[1]), 1)).Append(". ");
-                double way = Js.Num(r["way"]), pace = Js.Num(((answer["for"] ?? answer["from"]) as JObject)?["pace"]);
+                double way = Js.Num(r["way"]), pace = Js.Num((answer["for"] as JObject ?? answer["from"] as JObject)?["pace"]);
                 if (!double.IsNaN(way)) sb.Append("The way there is ").Append(Js.N(way)).Append(" m").Append(pace > 0.3 ? ", about " + Js.N(way / pace) + " s in line" : "").Append(from == null ? "" : ", for " + from + ", the nearest of your formations").Append(". ");
-                else if (from == null && answer["for"] == null) sb.Append("Whether a way leads there isn't known. ");
+                else if (from == null && answer["for"] is not JObject) sb.Append("Whether a way leads there isn't known. ");
             }
             sb.Append(Front(r["front"] as JArray)).Append('\n');
         }
@@ -560,7 +560,7 @@ namespace BannerlordAgents.BattleRoom
             if (who != null) sb.Append(range > 0 ? "Bows of " + who + " reach " + Js.N(range) + " m on average. " : "No bow of " + who + " has anything to shoot, so only seeing counts. ");
             if (answer["reach"] is JObject reach)
                 foreach (JProperty p in reach.Properties().Where(p => !string.Equals(p.Name, who, StringComparison.OrdinalIgnoreCase))) sb.Append(Js.Num(p.Value) > 0 ? "Bows of " + p.Name + " reach " + Js.N(Js.Num(p.Value)) + " m. " : "No bow of " + p.Name + " has anything to shoot. ");
-            sb.Append("A sight line runs straight, in the field as it is loaded, from the eyes of a man in the block to the breast of one of the others: ground, trunks, houses and walls cut it. Men in between and the arc of an arrow are not counted. It holds for where everybody stands now.");
+            sb.Append("A sight line runs straight, in the field as it is loaded, from the eyes of a man in the block to the breast of one of the others: ground, trunks, houses and walls cut it. Men in between and the arc of an arrow are not counted. All of this holds only as long as nobody moves.");
             if (!(ask.One && Js.Rows(answer["spots"]).All(r => Js.Str(r["name"]) == (string)(ask.At as JValue)))) sb.Append(" In an order a spot's name can stand as \"at\"; without a \"face\" the men look the way the spot was measured.");
         }
     }

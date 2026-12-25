@@ -138,7 +138,7 @@ namespace BannerlordAgents.BattleRoom
 
 `Walls`: it is a castle. Where one floor lies more than 2 m above the bare ground, the wall's body fills what is below it and cuts a line. Two floors at one place are an arch or a passage, and a line may go through. And where not all men find room, the block may be turned up to 60 degrees away from the target when more of them do. Men have room only where they stand as the middle of the front does: up on the wall, at most 2 m higher or lower than it, or down on the ground. Where the bare ground's height isn't known, the 2 m count everywhere.
 
-`Stands` are up to six men spread over the block, front and rear, left, middle and right; the first three already lie apart. Among places with room for all, one from which something of the target is in reach (`InReach`) comes before one from which it is only seen, however exposed it is.
+`Stands` are up to six men spread over the block, both ends and the middle of the front, and the same of the last rank, however few stand in it; the first three already lie apart. Among places with room for all, one from which something of the target is in reach (`InReach`) comes before one from which it is only seen, however exposed it is.
 
 The answer's words are the builder's. They hold, for each spot: its name, its place, how high above the target, how far from it, how many of how many lines are free and how many of these within reach, the same for whom it hides from, how many men have room, the way and its time, and what lies in front.
 
@@ -157,4 +157,4 @@ A piece that hangs together with a joined group counts whole. A closed group nev
 
 `SpotFinder.At` without a height takes the lowest floor. When the agent names both `men` and `for`, `men` wins, and the width still comes from the formation.
 
-For a hand-made map: `map.Faces = new MapFaces(corners, faces)`, with `corners` x, y, z one after another (`float[]`) and `faces` lists of three or four corner numbers (`List<int[]>`).
+For a hand-made map, `MapFaces` judges nothing itself: it holds the faces that `MapReach.Of(corners, faces, groups, joined, out shut)` lets count (`bool[]`, one for each face; `groups` a `List<int>`). So: `map.Faces = new MapFaces(corners, the faces that count)`, with `corners` x, y, z one after another (`float[]`) and `faces` lists of three or four corner numbers (`List<int[]>`).
