@@ -1,0 +1,88 @@
+# The test series: which runs are compared, what stays frozen in them, and when a run counts.
+- id: series.run
+  kind: term
+  says: A run of the series is one war in which the kingdom's agent rules alone against the game's own AI. Nobody plays. Every run begins from the same save.
+- id: series.days
+  kind: setting
+  says: How long a run of the series lasts.
+  because: [decision.series-one-difference]
+  value: 200
+  min: 200
+  max: 200
+  unit: days
+- id: series.runs-each
+  kind: setting
+  says: How many runs each kind of instructions gets.
+  value: 10
+  min: 10
+  max: 10
+  unit: runs
+- id: series.tools-frozen
+  kind: rule
+  says: The series is played with the tools, the instructions and the model it began with. What is mended or built since reaches only my own games.
+  because: [decision.series-one-difference]
+- id: series.mods-frozen
+  kind: rule
+  says: The other mods and their settings, the starting save, the game's version and Claude Code are frozen for the series too.
+  because: [decision.series-one-difference]
+- id: series.compared
+  kind: rule
+  says: Before a run starts or goes on, everything it loads is compared with the list of the freeze. If anything differs, the run doesn't start and the difference is named.
+  uses: [series.mods-frozen, series.not-compared]
+- id: series.not-compared
+  kind: rule
+  says: Pictures, key bindings, logs and mods that aren't switched on may differ. They change whenever I play and can't change a war nobody watches.
+- id: series.list-stays
+  kind: rule
+  says: The list of the freeze is made anew only on purpose, with the reason written down and every change in it named.
+- id: series.begins-empty
+  kind: rule
+  says: The agent begins each run without orders of its own making and without memories of an earlier war.
+- id: series.no-help
+  kind: rule
+  says: During a run nobody answers for the agent, changes its instructions or tells it a plan.
+- id: series.my-word
+  kind: rule
+  says: A run of the series starts only on my word. One word may cover several runs.
+- id: series.by-turns
+  kind: rule
+  says: The two kinds of instructions take turns, so that whatever changes over the weeks touches both alike.
+  because: [decision.series-one-difference]
+- id: series.next-run
+  kind: rule
+  says: The next run starts once the last one is finished, its record checked and its backup made.
+- id: series.counts
+  kind: rule
+  says: A run counts if it was played from the first day to the last with the frozen tools and no day is missing from its record. A weak result is no reason to leave it out.
+  uses: [series.tools-frozen, series.days]
+- id: series.goes-on
+  kind: rule
+  says: After a crash or a pause a run goes on from its own newest save, and it still counts.
+- id: series.same-instructions
+  kind: rule
+  says: A paused run goes on only with the instructions it began with and from one of its own saves.
+- id: series.crash-again
+  kind: rule
+  says: If a run crashes twice at the same place, it waits for me.
+- id: series.mine-back
+  kind: rule
+  says: When a run ends or pauses, my own mods and settings go back into the game, without anything the run wrote into them.
+- id: series.my-changes
+  kind: rule
+  says: What I change in the mods' settings while I play belongs to my own game. It never reaches a run, and I never lose it to one.
+- id: series.result
+  kind: rule
+  says: The result of a run is the kingdom's strength on the last day. Its castles, towns, villages and battles are told with it.
+  open: Every comparison so far ranks the runs by strength. Is that the number the paper should rest on? By castles and towns the order is quite different.
+- id: series.claude-code
+  kind: fact
+  says: Claude Code updates itself with VS Code. Versions 2.1.348 and 2.1.357 send the ruling agent's calls alike; only their own stamp and an unused billing entry differ.
+  known_from: tried
+  where: docs/CLAUDE-CODE-VERSIONS.md
+  version: 1.4.8
+- id: series.thinking
+  kind: fact
+  says: The limit for thinking in our settings never reaches Opus 5.5. Claude Code sends high effort and lets the model choose how long it thinks.
+  known_from: tried
+  where: docs/CLAUDE-CODE-VERSIONS.md
+  version: 1.4.8

@@ -239,3 +239,4 @@
   kind: rule
   says: The order ends when the place is taken, is no longer an enemy's, or a camp of ours stood there and is gone. The lord is free and the agent is told which.
   uses: [orders.free]
+  note: A camp of ours that is gone without the place's fall has failed, so his next order doesn't start (orders.next-order). Dec 24, 2026.
