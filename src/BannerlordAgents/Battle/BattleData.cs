@@ -19,6 +19,8 @@ namespace BannerlordAgents.Battle
         // only its own
         public int? Had, Fallen, Fled, Running, Arrows, Shields, Spears, Javelins, Mounted, Morale;
         public bool? Shooting;
+        /// <summary>Of its men who can shoot and have a target, by the engine's own last look: how many of a hundred have a clear shot, and how many a man of their own side in the way.</summary>
+        public int? ClearShot, FriendInWay;
         public string Order, Captain;
         public List<string> Contact;
         /// <summary>Its men's middle and its facing on the map, for the distance between two blocks. Not written.</summary>
@@ -56,6 +58,11 @@ namespace BannerlordAgents.Battle
         public double? Width, Hp;
         /// <summary>Stones or bolts left, of its own engines.</summary>
         public int? Shots;
+        /// <summary>Of a place found in the map's files: what lies on its two sides, the room behind a front (m), the most men who can close it in a shield wall, the men in one rank on a stretch of wall, and which other places are seen from it.</summary>
+        public string Says;
+        public double? Deep;
+        public int? PlugMen, Line;
+        public List<string> Sees;
     }
 
     internal sealed class BattleGround
@@ -64,6 +71,8 @@ namespace BannerlordAgents.Battle
         public string Scene, Folder, Levels;
         /// <summary>Some x, y with the game's own height there: a map's files are only trusted when they agree with them.</summary>
         public List<double[]> Points;
+        /// <summary>Groups of walking ground that are shut in this battle: under a breach's rubble, or over a wall that stands.</summary>
+        public List<int> Closed;
         /// <summary>x, y pairs on the map, flattened.</summary>
         public double[] Edge, Zone;
         public bool Siege;

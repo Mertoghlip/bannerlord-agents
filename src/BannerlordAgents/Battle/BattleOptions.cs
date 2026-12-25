@@ -6,6 +6,9 @@ using System.Text;
 
 namespace BannerlordAgents.Battle
 {
+    /// <summary>The kinds of battle I can be in, as far as the agent cares.</summary>
+    internal enum BattleKind { Field, Storm, Ambush, Hideout, Sea, LordsHall }
+
     /// <summary>
     /// The battle agent's settings: battle.txt in the battle folder (%LOCALAPPDATA%\BannerlordAgents\battle), one "key = value" a line, written with its defaults the first time and
     /// read again as each battle opens. Every part has a switch of its own, and the first one switches off everything.
@@ -88,6 +91,21 @@ namespace BannerlordAgents.Battle
                 case "battle_room_fresh": return Num(v, 5, 60, ref RoomFresh);
                 case "battle_room": Room = v; return true;
                 default: return false;
+            }
+        }
+
+        /// <summary>Why the agent, and the trial too, stays out of a battle of this kind; null when it may join. An ambush is mine out of a besieged place against its besiegers.</summary>
+        internal string StaysOut(BattleKind kind)
+        {
+            if (!Agent) return "it is switched off";
+            switch (kind)
+            {
+                case BattleKind.Field: return null;
+                case BattleKind.Storm: return Sieges ? null : "it is a siege (battle_sieges = off)";
+                case BattleKind.Ambush: return "an ambush from inside a besieged place isn't built yet";
+                case BattleKind.Hideout: return "it is a bandits' hideout";
+                case BattleKind.Sea: return "it is fought at sea";
+                default: return "the fight in the lords' hall is the game's own";
             }
         }
 

@@ -33,15 +33,21 @@ namespace BannerlordAgents.Battle
             public Formation Target;
             public Agent Whom;
             public int Renewed;
+            /// <summary>Where the game holds the order's point after we gave it: somebody else's march shows by it.</summary>
+            public Vec2 Ordered;
             /// <summary>A written order: its rules, and the game order it has given last.</summary>
             public BattleRunner Rules;
             public BattleOrder Now;
             public bool NowOver;
+            /// <summary>The step's order is one of the game's ready ways: the AI stays on while it lasts.</summary>
+            public bool NowReady;
             public int Slow;
             /// <summary>One of the game's ready ways carries it out: the formation's AI stays on (sieges). Without an order: it goes on in the way the game had it in.</summary>
             public bool Ready;
             /// <summary>The thing it strikes, or goes along with; and of a named place its width and the way it looks.</summary>
             public GameEntity Entity;
+            /// <summary>The machine it works: when it no longer does, the order is done.</summary>
+            public UsableMachine Machine;
             public double? Width;
             public Vec2 Dir;
             /// <summary>When its line closes up into a shield wall (battle time); 0: not to happen; below 0: done.</summary>
@@ -52,6 +58,8 @@ namespace BannerlordAgents.Battle
         private readonly BattleField _field;
         private readonly Held[] _held = new Held[8];
         private readonly Formation[] _wentTo = new Formation[8];
+        /// <summary>The men the agent moved out of each place: only they are sent on when the game puts them back there.</summary>
+        private readonly HashSet<Agent>[] _sent = new HashSet<Agent>[8];
         private readonly Queue<Func<Func<bool>, bool>> _todo = new Queue<Func<Func<bool>, bool>>();
         private readonly List<string> _told = new List<string>(), _things = new List<string>();
         private readonly Stopwatch _sw = new Stopwatch();
@@ -110,7 +118,7 @@ namespace BannerlordAgents.Battle
                 Formation f = _field.Of(s);
                 if (f.CountOfUnits == 0) continue;
                 // in a siege whoever has no order yet goes on in the way the game had him in: on a wall, holding the ground means more than standing still
-                if (_held[s] == null && Castle != null && f.IsAIControlled) _held[s] = new Held { Ready = true };
+                if (_held[s] == null && Castle != null && f.IsAIControlled && !BattleSiege.Leaving(f)) _held[s] = new Held { Ready = true };
                 else if (_held[s] == null) Hold(f);
                 else if (f.IsAIControlled && !_held[s].Ready) f.SetControlledByAI(false);
             }
@@ -134,6 +142,7 @@ namespace BannerlordAgents.Battle
             _todo.Clear();
             bool forced = _mission.ForceTickOccasionally;
             Array.Clear(_wentTo, 0, _wentTo.Length);
+            Array.Clear(_sent, 0, _sent.Length);
             for (int s = 0; s < 8; s++)
             {
                 _held[s] = null;
@@ -184,9 +193,8 @@ namespace BannerlordAgents.Battle
 
         /// <summary>
         /// Its formations are looked over: whom the game or another mod gave back to the AI is taken again with the order he has, an order that can't go on ends and its next one
-        /// begins, men in a place that was empty become a new formation that holds its ground.
+        /// begins, men in a place that was empty become a new formation that holds its ground. look: it is time to read the rules of written orders.
         /// </summary>
-        /// <summary>look: it is time to read the rules of written orders.</summary>
         internal void Watch(Func<BattleMoment> now, BattleGround ground, bool look)
         {
             if (!Leads || Busy) return;
@@ -204,17 +212,25 @@ namespace BannerlordAgents.Battle
                 if (h == null)
                 {
                     Formation to = _wentTo[s];
-                    if (to != null && to.CountOfUnits > 0) { Return(f, to); continue; }
+                    if (to != null && to.CountOfUnits > 0) Return(f, to, _sent[s]);
+                    if (f.CountOfUnits == 0) continue;
                     Hold(f);
                     _things.Add("men came into an empty formation: " + _field.Names.Own(s, BattleField.Kind(f)) + ", " + f.CountOfUnits + " so far; it has no order and holds its ground where they arrive");
                     continue;
                 }
-                if (h.Ready) { if (!f.IsAIControlled) f.SetControlledByAI(true); continue; }
+                if (h.Ready)
+                {
+                    string done = look && h.Order != null ? Done(f, h) : null;
+                    if (done != null) End(f, h, done, now, ground);
+                    else if (!f.IsAIControlled) f.SetControlledByAI(true);
+                    continue;
+                }
                 if (h.Rules != null)
                 {
-                    if (!h.NowOver && h.Now.Do != "go" && Over(f, h) != null) Stand(f, h);
+                    if (!h.NowReady && !h.NowOver && h.Now.Do != "go" && Over(f, h) != null) Stand(f, h);
                     if (look) Run(f, h, now(), ground);
                     if (_held[s] != h) continue;
+                    if (h.NowReady) { if (!f.IsAIControlled) f.SetControlledByAI(true); continue; }
                 }
                 else
                 {
@@ -225,15 +241,20 @@ namespace BannerlordAgents.Battle
                 {
                     h.CloseAt = -1;
                     f.SetArrangementOrder(ArrangementOrder.ArrangementOrderShieldWall);
-                    if (h.Width.HasValue) Width(f, h.Width.Value);
+                    if (h.Width.HasValue) Width(f, h.Width.Value, true);
                 }
                 bool ai = f.IsAIControlled;
-                if (!ai && f.GetReadonlyMovementOrderReference().OrderEnum == h.Move) continue;
+                bool moved = h.Move == MovementOrder.MovementOrderEnum.Move && h.Renewed < 20 && f.OrderPosition.Distance(h.Ordered) > 3f;
+                if (!ai && !moved && f.GetReadonlyMovementOrderReference().OrderEnum == h.Move) continue;
                 if (++h.Renewed == 20) Log.Line("the battle agent: " + _field.Names.Own(s, BattleField.Kind(f)) + " was taken from it 20 times (its AI switched on, or its order changed)");
                 f.SetControlledByAI(false);
                 Apply(f, h);
             }
         }
+
+        /// <summary>The two of the game's ready ways that have an end: a side is taken back, and archers at a post have nothing left to shoot.</summary>
+        private string Done(Formation f, Held h)
+            => h.Order.Do == "take back" && Castle.Retaken(h.Order.Side) ? "the side is yours again" : h.Order.Do == "shoot from" && !BattleSiege.Shooters(f) ? "nobody in it has anything left to shoot" : null;
 
         /// <summary>Why this order can't go on or is done; null while it stands.</summary>
         private string Over(Formation f, Held h)
@@ -249,6 +270,12 @@ namespace BannerlordAgents.Battle
                     return "nobody of theirs is inside, and on a charge the men would open your own gates";
                 case "strike":
                     return f.GetReadonlyMovementOrderReference().OrderEnum != MovementOrder.MovementOrderEnum.AttackEntity ? o.Thing + " is destroyed or gone" : null;
+                case "work" when h.Machine is CastleGate gate && !gate.IsUsedByFormation(f):
+                    return o.Thing + " is " + (gate.IsDestroyed ? "destroyed" : gate.IsGateOpen ? "open" : "shut") + " now";
+                case "work" when h.Machine != null && !h.Machine.IsUsedByFormation(f):
+                    return "it no longer works at " + o.Thing + (h.Machine.IsDestroyed ? ", which is destroyed" : "");
+                case "leave" when o.Then != null:
+                    return "it has left " + o.Thing;
                 case "work" when h.Move == MovementOrder.MovementOrderEnum.FollowEntity:
                     return f.GetReadonlyMovementOrderReference().OrderEnum != MovementOrder.MovementOrderEnum.FollowEntity ? o.Thing + " has arrived, or is gone" : null;
                 case "charge":
@@ -297,7 +324,13 @@ namespace BannerlordAgents.Battle
             {
                 string s = Castle.Ready(o, f);
                 if (s != null && s.Length > 0) return s;
-                if (s != null) { _held[f.Index] = new Held { Order = o, Key = key, Ready = true }; return null; }
+                if (s != null)
+                {
+                    _held[f.Index] = new Held { Order = o, Key = key, Ready = true };
+                    if (o.Shape != null || o.Width.HasValue || o.Fit || o.Face != null || o.Shoot.HasValue || o.Ride != null) Tell(o.Said + ": the game itself chooses shape, width, facing and shooting in this way of fighting");
+                    if (o.Then != null && o.Do != "take back" && o.Do != "shoot from") Tell(o.Said + ": this order has no end of its own, so the next one after it won't come");
+                    return null;
+                }
             }
             if (o.Do == "rules") return Start(o, f, key, now, ground);
             var h = new Held { Order = o, Key = key };
@@ -314,6 +347,14 @@ namespace BannerlordAgents.Battle
         {
             switch (o.Do)
             {
+                case "hold side":
+                    // nothing threatens that side: the men go to its place and stand there
+                    string place = Castle?.PlaceOf(o.Side);
+                    if (place == null) return "the castle has no place to hold on the " + o.Side;
+                    string gone = Spot(new BattleSpot { Name = place }, f, h);
+                    if (gone != null) return gone;
+                    h.Move = MovementOrder.MovementOrderEnum.Move;
+                    break;
                 case "go":
                 case "shoot from":
                     string where = Spot(o.At, f, h);
@@ -330,7 +371,7 @@ namespace BannerlordAgents.Battle
                 case "work":
                 case "leave":
                     if (Castle == null) return "there is nothing here to work at";
-                    string no = Castle.Work(o, f, out h.Entity);
+                    string no = Castle.Work(o, f, out h.Entity, out h.Machine);
                     if (no != null) return no;
                     h.Move = h.Entity != null ? MovementOrder.MovementOrderEnum.FollowEntity : MovementOrder.MovementOrderEnum.Move;
                     if (h.Entity == null) h.At = Here(f);
@@ -390,7 +431,7 @@ namespace BannerlordAgents.Battle
         {
             if (h.Rules.LooksAtMen && Full != null) now = Full();
             var sw = Stopwatch.StartNew();
-            bool done = Over(f, h) != null || h.NowOver;
+            bool done = !h.NowReady && (h.NowOver || Over(f, h) != null);
             BattleRun run = h.Rules.Look(now, done);
             foreach (string c in run.Calls) _things.Add(h.Order.Formation + " calls: " + c);
             if (run.Ended != null) { End(f, h, run.Ended, () => now, ground); return; }
@@ -408,12 +449,18 @@ namespace BannerlordAgents.Battle
         {
             string no = BattleCheck.Order(o, now, ground);
             if (no != null) return no;
+            if (Castle != null)
+            {
+                string s = Castle.Ready(o, f);
+                if (s != null && s.Length > 0) return s;
+                if (s != null) { h.Now = o; h.NowReady = true; h.NowOver = false; h.Target = null; h.Whom = null; return null; }
+            }
             var n = new Held();
             no = Ways(o, f, n);
             if (no != null) return no;
-            bool same = h.Now != null && h.Now.Do == o.Do && h.Move == n.Move && h.Target == n.Target && h.Whom == n.Whom && o.Shape == null && o.Face == null && o.Width == null && o.Ride == null && o.Shoot == null;
+            bool same = h.Now != null && !h.NowReady && h.Now.Do == o.Do && h.Entity == n.Entity && h.Move == n.Move && h.Target == n.Target && h.Whom == n.Whom && o.Shape == null && o.Face == null && o.Width == null && o.Ride == null && o.Shoot == null;
             if (same && (n.Move != MovementOrder.MovementOrderEnum.Move || o.Do == "stop" || h.At.AsVec2.Distance(n.At.AsVec2) < 3f)) return null;
-            h.Now = o; h.NowOver = false; h.Move = n.Move; h.At = n.At; h.Target = n.Target; h.Whom = n.Whom;
+            h.Now = o; h.NowOver = false; h.NowReady = false; h.Move = n.Move; h.At = n.At; h.Target = n.Target; h.Whom = n.Whom; h.Entity = n.Entity; h.Machine = n.Machine; h.Width = n.Width; h.Dir = n.Dir; h.CloseAt = 0;
             if (f.IsAIControlled) f.SetControlledByAI(false);
             Apply(f, h);
             return null;
@@ -423,7 +470,7 @@ namespace BannerlordAgents.Battle
         private void Stand(Formation f, Held h)
         {
             h.Now = new BattleOrder { Formation = h.Order.Formation, Do = "stop" };
-            h.NowOver = true; h.Move = MovementOrder.MovementOrderEnum.Move; h.At = Here(f); h.Target = null; h.Whom = null;
+            h.NowOver = true; h.NowReady = false; h.Move = MovementOrder.MovementOrderEnum.Move; h.At = Here(f); h.Target = null; h.Whom = null; h.Entity = null; h.Machine = null; h.Width = null; h.Dir = Vec2.Zero; h.CloseAt = 0;
             Apply(f, h);
         }
 
@@ -448,11 +495,15 @@ namespace BannerlordAgents.Battle
                 case MovementOrder.MovementOrderEnum.Advance: f.SetMovementOrder(MovementOrder.MovementOrderAdvance); break;
                 case MovementOrder.MovementOrderEnum.FallBack: f.SetMovementOrder(MovementOrder.MovementOrderFallBack); break;
                 case MovementOrder.MovementOrderEnum.Retreat: f.SetMovementOrder(MovementOrder.MovementOrderRetreat); break;
+                // without the thing itself the game would fail on its own thread: then the formation stays where it is
+                case MovementOrder.MovementOrderEnum.AttackEntity when h.Entity == null:
+                case MovementOrder.MovementOrderEnum.FollowEntity when h.Entity == null: h.Move = MovementOrder.MovementOrderEnum.Move; h.At = Here(f); f.SetMovementOrder(MovementOrder.MovementOrderMove(h.At)); break;
                 case MovementOrder.MovementOrderEnum.AttackEntity: f.SetMovementOrder(MovementOrder.MovementOrderAttackEntity(h.Entity, h.Entity.GetFirstScriptOfType<CastleGate>() == null)); break;
                 case MovementOrder.MovementOrderEnum.FollowEntity: f.SetMovementOrder(MovementOrder.MovementOrderFollowEntity(h.Entity)); break;
                 case MovementOrder.MovementOrderEnum.Follow: f.SetMovementOrder(MovementOrder.MovementOrderFollow(h.Whom)); break;
             }
             if (h.Target != null) f.SetTargetFormation(h.Target);
+            h.Ordered = f.OrderPosition;
         }
 
         /// <summary>
@@ -464,17 +515,18 @@ namespace BannerlordAgents.Battle
             bool close = o.Shape == "shield wall" || (o.Shape == null && f.ArrangementOrder.OrderEnum == ArrangementOrder.ArrangementOrderEnum.ShieldWall);
             if (h.CloseAt < 0) close = false;   // has closed up already
             Look(f, close ? "line" : o.Shape, o.Ride, o.Shoot, null, o.Face);
-            Width(f, h.Width.Value);
+            Width(f, h.Width.Value, !close);
             if (!close) return;
             h.CloseAt = _mission.CurrentTime + Math.Max(3f, Math.Min(8f, 0.5f * (float)Math.Sqrt(f.CountOfUnits)));
         }
 
-        private void Width(Formation f, double ground)
+        /// <summary>say: tell the agent when the formation has too many men for it; as a line on its way to a shield wall it doesn't matter yet.</summary>
+        private void Width(Formation f, double ground, bool say)
         {
             float man = f.UnitDiameter, step = man + f.Interval;
-            int files = (int)Math.Floor(ground / step) + 1;
+            int files = (int)Math.Floor(ground / step) + 1, least = Math.Max(1, (int)Math.Sqrt(f.CountOfUnitsWithoutDetachedOnes));
             float width = (files - 1) * step + man + 0.02f;
-            if (width < f.MinimumWidth - 0.05f) Tell(_field.Names.Own(f.Index, BattleField.Kind(f)) + " has too many men to stand as narrow as that place: " + ((files + 1) * (files + 1) - 1) + " can, it has " + f.CountOfUnits);
+            if (say && files < least) Tell(_field.Names.Own(f.Index, BattleField.Kind(f)) + " has too many men to stand as narrow as that place: " + ((files + 1) * (files + 1) - 1) + " can, it has " + f.CountOfUnits);
             f.SetFormOrder(FormOrder.FormOrderCustom(Math.Max(width, f.MinimumWidth)));
         }
 
@@ -518,9 +570,16 @@ namespace BannerlordAgents.Battle
         {
             if (f.IsAIControlled) f.SetControlledByAI(false);
             var h = new Held { Move = MovementOrder.MovementOrderEnum.Move, At = Here(f) };
+            // on a narrow wall the middle of its front may lie beside the walk: there a named place close by is taken, at its own height
+            BattleStand s = Castle != null && Castle.Inside(f) && !Firm(f, h.At) ? Castle.Nearest(f, Near) : null;
+            if (s != null) { h.At = s.At; h.Dir = s.Dir; }
+            else if (Castle != null && !Firm(f, h.At)) h.At = f.CachedMedianPosition;
             _held[f.Index] = h;
             Apply(f, h);
         }
+
+        /// <summary>Men can stand there, on the level on which the formation stands.</summary>
+        private bool Firm(Formation f, WorldPosition p) => _mission.IsOrderPositionAvailable(in p, Own) && Math.Abs(p.GetGroundZ() - f.CachedMedianPosition.GetGroundZ()) < 1.5f;
 
         private static WorldPosition Here(Formation f)
         {
@@ -547,19 +606,26 @@ namespace BannerlordAgents.Battle
                 return null;
             }
             Formation level = at.Where != null ? _field.By(at.Of) ?? _field.TheirsBy(at.Of) : f;
-            if (Good(level, v, out h.At))
-                return Castle != null && at.Point != null && Castle.InsideCastle(Ground(v)) ? "inside the castle a place is named, not given in metres" : null;
+            bool good = Good(level, v, out h.At);
+            if (good && Inside(at, v, h.At)) return "inside the castle a place is named, not given in metres";
+            if (good && Way(f, h.At)) return null;
+            int ways = 0;
             for (float r = 5f; r <= Near; r += 5f)
                 for (int i = 0; i < 12; i++)
                 {
                     double a = i * Math.PI / 6;
                     var w = new Vec2(v.x + r * (float)Math.Cos(a), v.y + r * (float)Math.Sin(a));
-                    if (!Good(level, w, out h.At)) continue;
-                    Tell("nobody can stand at " + at + ": " + BattleText.At(_field.FromMap(w)) + " is taken instead");
+                    if (!Good(level, w, out h.At) || Inside(at, w, h.At) || ways++ >= 12 || !Way(f, h.At)) continue;
+                    Tell(_field.Names.Own(f.Index, BattleField.Kind(f)) + " can't stand at " + at + " or can't get there: " + BattleText.At(_field.FromMap(w)) + " is taken instead");
                     return null;
                 }
-            return "nobody can stand at " + at + " or within " + Near + " m of it";
+            return "nobody can stand at " + at + " or within " + Near + " m of it, or there is no way there";
         }
+
+        private bool Inside(BattleSpot at, Vec2 v, WorldPosition p) => Castle != null && at.Point != null && (Castle.InsideCastle(Ground(v)) || Castle.InsideCastle(p));
+
+        /// <summary>There is a way on foot from where the formation stands; the game asks the same of its own orders.</summary>
+        private bool Way(Formation f, WorldPosition p) => _mission.Scene.DoesPathExistBetweenPositions(p, f.CachedMedianPosition);
 
         private bool Good(Formation f, Vec2 v, out WorldPosition p)
         {
@@ -575,7 +641,10 @@ namespace BannerlordAgents.Battle
         private Vec2 Beside(BattleSpot at, Formation f)
         {
             Formation of = _field.By(at.Of) ?? _field.TheirsBy(at.Of);
-            Vec2 front = of.CurrentPosition, dir = of.Direction, right = dir.RightVec();
+            // set down in the same answer, its men only jump to their new places a moment later: what counts is where it was sent
+            Held h = of.Team == Own && of.Index < 8 ? _held[of.Index] : null;
+            Vec2 front = _mission.IsTeleportingAgents && h != null && h.Move == MovementOrder.MovementOrderEnum.Move && h.At.IsValid ? h.At.AsVec2 : of.CurrentPosition;
+            Vec2 dir = of.Direction, right = dir.RightVec();
             float by = (float)at.By;
             switch (at.Where)
             {
@@ -600,6 +669,8 @@ namespace BannerlordAgents.Battle
             BattleStand stand = no == null && p.At.Name != null ? Castle?.Stand(p.At.Name) : null;
             if (no == null && p.At.Name != null && stand == null) no = "there is no place called \"" + p.At.Name + "\" here";
             if (no == null && stand != null && !_mission.IsOrderPositionAvailable(in stand.At, Own)) no = "nobody can stand at " + p.At.Name;
+            if (no == null && stand != null && !InZone(stand.At.AsVec2)) no = p.At.Name + " lies outside your zone";
+            if (no == null && p.At.Point != null && Castle != null && Castle.InsideCastle(Ground(_field.ToMap(p.At.Point)))) no = "inside the castle a place is named, not given in metres";
             if (no != null) { Tell(p.Said + ": not done, " + no); return; }
             bool ai = f.IsAIControlled;
             if (ai) f.SetControlledByAI(false);
@@ -607,7 +678,7 @@ namespace BannerlordAgents.Battle
             if (stand != null)
             {
                 Vec2 looks = p.Face != null && !BattleText.Same(p.Face.Word, "enemy") ? Direction(p.Face) : stand.Dir.Length > 0.5f ? stand.Dir : f.Direction;
-                if (p.Fit && stand.Width.HasValue) Width(f, stand.Width.Value);
+                if (p.Fit && stand.Width.HasValue) Width(f, stand.Width.Value, true);
                 Set(f, stand.At, looks);
                 _held[f.Index] = new Held { Move = MovementOrder.MovementOrderEnum.Move, At = stand.At };
                 Carried();
@@ -661,7 +732,11 @@ namespace BannerlordAgents.Battle
 
         private bool Open(Formation f, Vec2 v, out WorldPosition p)
         {
-            if (!Good(f, v, out p)) return false;
+            return Good(f, v, out p) && InZone(v);
+        }
+
+        private bool InZone(Vec2 v)
+        {
             IMissionDeploymentPlan plan = _mission.DeploymentPlan;
             return plan == null || !plan.HasDeploymentBoundaries(Own) || plan.IsPositionInsideDeploymentBoundaries(Own, in v);
         }
@@ -694,6 +769,7 @@ namespace BannerlordAgents.Battle
                         if (!_field.Names.Call(slot, m.To)) { Tell(m.Said + ": not done, the name \"" + m.To + "\" was used before in this battle"); return true; }
                         to = _field.Of(slot);
                         _wentTo[slot] = null;
+                        _sent[slot] = null;
                     }
                 }
                 from.OnMassUnitTransferStart();
@@ -707,6 +783,7 @@ namespace BannerlordAgents.Battle
                         a.Formation = to;
                         if (a.Formation != to) continue;   // another mod may refuse (Bodyguards keeps its guards)
                         _field.Moved(a, from, to);
+                        (_sent[from.Index] ?? (_sent[from.Index] = new HashSet<Agent>())).Add(a);
                         if (gone++ == 0 && fresh) Begin(to, from);
                     }
                 }
@@ -764,10 +841,11 @@ namespace BannerlordAgents.Battle
         }
 
         /// <summary>Men the game puts back into a formation the agent has emptied (warg and elephant riders) go on to where its men went.</summary>
-        private void Return(Formation f, Formation to)
+        private void Return(Formation f, Formation to, HashSet<Agent> sent)
         {
             var men = new List<Agent>();
-            f.ApplyActionOnEachUnit(a => men.Add(a));
+            if (sent != null) f.ApplyActionOnEachUnit(a => { if (sent.Contains(a)) men.Add(a); });
+            if (men.Count == 0) return;
             f.OnMassUnitTransferStart();
             to.OnMassUnitTransferStart();
             try { foreach (Agent a in men) if (a.IsActive() && !a.IsRunningAway) a.Formation = to; }

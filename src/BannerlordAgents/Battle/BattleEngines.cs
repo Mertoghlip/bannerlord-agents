@@ -11,6 +11,8 @@ namespace BannerlordAgents.Battle
         public ITargetable Thing;
         public Vec3? Spot;
         public bool Hold;
+        /// <summary>It names something to aim at; else it only holds its fire.</summary>
+        internal bool Aims => Men != null || Thing != null || Spot.HasValue;
         /// <summary>In words, as the agent named it.</summary>
         public string Said;
     }
@@ -63,7 +65,7 @@ namespace BannerlordAgents.Battle
             {
                 _steady = 0f;
                 _without += dt;
-                if (_without > GiveUp && !a.Hold) { _aim = null; _gaveUp = a.Said + ": " + _why; }
+                if (_without > GiveUp && a.Aims) { _aim = null; _gaveUp = a.Said + ": " + _why; FindNextTarget(); }
                 return;
             }
             _without = 0;
