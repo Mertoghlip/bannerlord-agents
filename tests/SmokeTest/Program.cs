@@ -1346,9 +1346,9 @@ namespace SmokeTest
             var host2 = Foe("ar2", "Mauhur", 157, 161, 400);
             host2.ArmyLeader = "p_ar2"; host2.ArmyMen = 700; host2.ArmyParties = 3; host2.ArmyStrength = 1200;
             Brain.OnHour(ToolWorld(7620, thal2, hrak2, host2));
-            Runner.Start(1303, new ToolOrder { Tool = "engage", Lord = "lord_thl2", LordName = "Thalion II", Party = "p_thl2", Target = "p_hk2" });
             thens.Clear();
             moves.Clear();
+            Runner.Start(1303, new ToolOrder { Tool = "engage", Lord = "lord_thl2", LordName = "Thalion II", Party = "p_thl2", Target = "p_hk2" });
             for (int h = 7621; h <= 7623; h++) Brain.OnHour(ToolWorld(h, thal2, hrak2, host2));
             Check(!Notices().Contains("Thalion II is sheltering in") && !Notices().Contains("Thalion II is falling back") && !moves.Any(m => m.Key == 1303 && m.Value.Verb == "enter") && OnGuard(thens, 1303),
                   "the army his target marches to join (1,200, 5 away) would be in that fight: he breaks the attack off by its bar and goes on guard, and does not ride into it (" + string.Join("; ", moves.Where(m => m.Key == 1303).Select(m => m.Value.ToString()))
