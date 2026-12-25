@@ -24,9 +24,9 @@ namespace BannerlordAgents.BattleRoom
                     case "ask": return Moment(args, true);
                     case "once": return Once(args);
                     case "rehearse":
-                        if (Arg(args, "--recording") == null || Arg(args, "--out") == null) { Console.Error.WriteLine("usage: BattleRoom rehearse --recording <file> --out <folder> [--every <s>] [--wakes <most>] [--map <scene folder>] [--real]"); return 2; }
+                        if (Arg(args, "--recording") == null || Arg(args, "--out") == null) { Console.Error.WriteLine("usage: BattleRoom rehearse --recording <file> --out <folder> [--from <s>] [--every <s>] [--wakes <most>] [--map <scene folder> [--levels <\"level_1 siege\">]] [--real]"); return 2; }
                         return Rehearsal.Run(Arg(args, "--recording"), Arg(args, "--out"), double.TryParse(Arg(args, "--every"), NumberStyles.Float, CultureInfo.InvariantCulture, out double every) ? Math.Max(5, every) : 60,
-                            int.TryParse(Arg(args, "--wakes"), out int most) ? most : 6, Arg(args, "--map"), args.Contains("--real"));
+                            double.TryParse(Arg(args, "--from"), NumberStyles.Float, CultureInfo.InvariantCulture, out double from) ? from : 0, int.TryParse(Arg(args, "--wakes"), out int most) ? most : 6, Arg(args, "--map"), Arg(args, "--levels"), args.Contains("--real"));
                     case "selftest": return SelfTest.Run();
                     default:
                         Console.WriteLine("BattleRoom " + Version + ": the program beside the game that speaks with the enemy's battle commander (docs/BATTLE-AGENT.md)");

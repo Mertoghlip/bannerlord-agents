@@ -20,6 +20,9 @@ namespace BannerlordAgents.BattleRoom
         private string OrdersDir => Path.Combine(_folder, "orders");
         private string NotesDir => Path.Combine(_folder, "notes");
         private string SummaryPath => Path.Combine(_folder, "summary.md");
+        /// <summary>A step in this folder that Windows refuses (a virus scanner that looks at a file just written) is tried up to ten times 20 ms apart, and then a few times more over about a second.</summary>
+        private static readonly int[] Again = Enumerable.Repeat(20, 9).Concat(new[] { 60, 120, 250, 500 }).ToArray();
+
         private string WasDir(string battle) => Path.Combine(_folder, "was", battle);
 
         /// <summary>What a new conversation begins with: every own order whole, and the summary. Never the notes. "" when there is nothing.</summary>
@@ -59,13 +62,17 @@ namespace BannerlordAgents.BattleRoom
             if (first >= 0) Restore(state, all.Skip(first).ToList());
         }
 
-        /// <summary>A battle opens at this hour of the campaign, in this load of a save. The folder is kept as it stands now; a second call for the same battle keeps the first copy.</summary>
+        /// <summary>
+        /// A battle opens at this hour of the campaign, in this load of a save. The folder is kept as it stands now, and only then the battle is written into the state; a second call for
+        /// the same battle keeps the first copy.
+        /// </summary>
         internal void BattleBegins(string battle, double hours, string load)
         {
             JObject state = State();
             if (Find(state, battle) != null) return;
-            if (!Directory.Exists(WasDir(battle))) Keep(battle);
-            ((JArray)state["battles"]).Add(new JObject { ["battle"] = battle, ["hours"] = double.IsFinite(hours) ? (JToken)hours : null, ["load"] = load, ["session"] = false });
+            // a copy that lies there without the battle in the state was broken off or belongs to nothing: it is made anew
+            Keep(battle);
+            Into((JArray)state["battles"], new JObject { ["battle"] = battle, ["hours"] = double.IsFinite(hours) ? (JToken)hours : null, ["load"] = load, ["session"] = false }, b => Js.Str(b["battle"]));
             Save(state);
         }
 
@@ -74,10 +81,18 @@ namespace BannerlordAgents.BattleRoom
         {
             JObject state = State();
             JObject b = Find(state, battle);
-            if (b == null) ((JArray)state["battles"]).Add(b = new JObject { ["battle"] = battle, ["hours"] = null, ["load"] = null, ["session"] = false });
+            if (b == null) Into((JArray)state["battles"], b = new JObject { ["battle"] = battle, ["hours"] = null, ["load"] = null, ["session"] = false }, x => Js.Str(x["battle"]));
             if (Js.Yes(b["session"]) || Js.Lines(state["waiting"]).Contains(battle)) return;
-            ((JArray)state["waiting"]).Add(battle);
+            Into((JArray)state["waiting"], battle, Js.Str);
             Save(state);
+        }
+
+        /// <summary>Put in by the battles' names, which are the times of their openings: the oldest stays first, whichever is told first.</summary>
+        private static void Into(JArray list, JToken item, Func<JToken, string> name)
+        {
+            int at = list.Count;
+            while (at > 0 && string.CompareOrdinal(name(list[at - 1]), name(item)) > 0) at--;
+            list.Insert(at, item);
         }
 
         /// <summary>
@@ -125,7 +140,7 @@ namespace BannerlordAgents.BattleRoom
             if (Js.Yes(o["drop"]))
             {
                 if (old == null) return "order " + name + ": there is none of this name to throw away";
-                Disk.Try(() => File.Delete(old));
+                Disk.Try(() => File.Delete(old), Again);
                 return "order " + name + ": thrown away";
             }
             if (o["definition"] is not JObject d || d.Count == 0) return "order " + name + ": refused: it has no definition";
@@ -134,7 +149,7 @@ namespace BannerlordAgents.BattleRoom
             catch (Exception e) { fault = "it could not be checked (" + e.Message + ")"; }
             if (!string.IsNullOrWhiteSpace(fault)) return "order " + name + ": refused: " + fault.Trim();
             Put(path, text);
-            if (old != null && old != path && Directory.GetFiles(OrdersDir, "*.json").Contains(old)) Disk.Try(() => File.Move(old, path, true));
+            if (old != null && old != path && Directory.GetFiles(OrdersDir, "*.json").Contains(old)) Disk.Try(() => File.Move(old, path, true), Again);
             return "order " + name + (old != null ? ": changed" : ": kept");
         }
 
@@ -169,7 +184,7 @@ namespace BannerlordAgents.BattleRoom
         private static void Put(string path, string text)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path));
-            Disk.Replace(path, text);
+            Disk.Replace(path, text, Again);
         }
 
         private static JObject Find(JObject state, string battle) => Js.Rows(state["battles"]).FirstOrDefault(b => Js.Str(b["battle"]) == battle);
@@ -178,16 +193,16 @@ namespace BannerlordAgents.BattleRoom
         private void Keep(string battle)
         {
             string to = WasDir(battle), part = to + ".part";
-            if (Directory.Exists(part)) Directory.Delete(part, true);
+            if (Directory.Exists(part)) Disk.Try(() => Directory.Delete(part, true), Again);
             Directory.CreateDirectory(part);
             foreach (string file in Own(_folder))
             {
                 string at = Path.Combine(part, Path.GetRelativePath(_folder, file));
                 Directory.CreateDirectory(Path.GetDirectoryName(at));
-                Disk.Try(() => File.Copy(file, at, true));
+                Disk.Try(() => File.Copy(file, at, true), Again);
             }
-            if (Directory.Exists(to)) Directory.Delete(to, true);
-            Disk.Try(() => Directory.Move(part, to));
+            if (Directory.Exists(to)) Disk.Try(() => Directory.Delete(to, true), Again);
+            Disk.Try(() => Directory.Move(part, to), Again);
         }
 
         /// <summary>The folder as it stood before the first of these battles; without a copy of then only the battles themselves are struck out.</summary>
@@ -199,12 +214,12 @@ namespace BannerlordAgents.BattleRoom
             {
                 // the state goes last: broken off half way, the old state still names the undone battles, and it is all done again
                 List<string> then = Own(from).Select(f => Path.GetRelativePath(from, f)).OrderBy(f => f == "state.json").ToList();
-                foreach (string file in Own(_folder).Where(f => !then.Contains(Path.GetRelativePath(_folder, f), StringComparer.OrdinalIgnoreCase)).OrderBy(f => f == StatePath).ToList()) Disk.Try(() => File.Delete(file));
+                foreach (string file in Own(_folder).Where(f => !then.Contains(Path.GetRelativePath(_folder, f), StringComparer.OrdinalIgnoreCase)).OrderBy(f => f == StatePath).ToList()) Disk.Try(() => File.Delete(file), Again);
                 foreach (string rel in then)
                 {
                     string at = Path.Combine(_folder, rel);
                     Directory.CreateDirectory(Path.GetDirectoryName(at));
-                    Disk.Try(() => File.Copy(Path.Combine(from, rel), at, true));
+                    Disk.Try(() => File.Copy(Path.Combine(from, rel), at, true), Again);
                 }
             }
             else
@@ -213,7 +228,7 @@ namespace BannerlordAgents.BattleRoom
                 foreach (JObject b in undone) b.Remove();
                 Save(state);
             }
-            foreach (string b in gone) if (Directory.Exists(WasDir(b))) Disk.Keep("An undone battle's copy of the memory", () => Directory.Delete(WasDir(b), true));
+            foreach (string b in gone) if (Directory.Exists(WasDir(b))) Disk.Keep("An undone battle's copy of the memory", () => Disk.Try(() => Directory.Delete(WasDir(b), true), Again));
         }
 
         /// <summary>The files that make up the memory: orders, notes, the summary and the state, but not the copies of earlier days.</summary>

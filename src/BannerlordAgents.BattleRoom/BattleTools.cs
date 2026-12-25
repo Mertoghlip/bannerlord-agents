@@ -93,8 +93,9 @@ namespace BannerlordAgents.BattleRoom
             {
                 if (tool != ShowFormation && tool != ShowField) return ("There is no tool called " + tool + ".", None);
                 if (_notNow?.Invoke() is string why) return (why, None);
+                if (Asked > _c.LooksMost) return ("You have looked " + _c.LooksMost + " times for this answer, and no further look is possible before the next wake. Write your answer.", None);
                 bool one = tool == ShowFormation;
-                if (one && string.IsNullOrWhiteSpace(name)) return ("Name the formation, as your message writes it.", None);
+                if (one &&string.IsNullOrWhiteSpace(name)) return ("Name the formation, as your message writes it.", None);
                 JObject o = Look(one ? "formation" : "field", one ? name.Trim() : null);
                 if (o == null) return ("The game has not answered within " + Js.N(WaitSeconds, 1) + " seconds, so nothing newer than your message can be shown.", None);
                 if (o["moment"] is not JObject moment) return ("The game answered without the field: " + (Js.Str(o["why"]) ?? "no reason given") + ".", None);

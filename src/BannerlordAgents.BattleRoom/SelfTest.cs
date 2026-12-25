@@ -27,7 +27,7 @@ namespace BannerlordAgents.BattleRoom
             Directory.CreateDirectory(_root);
             try
             {
-                foreach (Action test in new Action[] { Replies, Directions, SettingsFile, Memories, Pages, Pictures, WholeBattle, OpeningCut, Unreadable, NoClaude, LostConversation, SessionBroken, Undone, Tools, OneAtATime, Strikers, WrittenOrders, StartedLate })
+                foreach (Action test in new Action[] { Replies, Directions, SettingsFile, Memories, Pages, Pictures, WholeBattle, OpeningCut, Unreadable, NoClaude, LostConversation, SessionBroken, Undone, Tools, OneAtATime, Strikers, WrittenOrders, StartedLate, CallsMost, FailsMost, Barred, SessionAttempts, EndsForCertain })
                 {
                     try { test(); }
                     catch (Exception e) { Check(false, test.Method.Name + " broke off: " + e); }
@@ -88,12 +88,17 @@ namespace BannerlordAgents.BattleRoom
 
         private static string NewRoot(string name) { string r = Path.Combine(_root, name); Directory.CreateDirectory(r); return r; }
 
-        private static Room NewRoom(string root, out GameWatch game)
+        private static Room NewRoom(string root, out GameWatch game, Settings c = null)
         {
             game = new GameWatch { Look = () => (true, DateTime.UtcNow.AddHours(-1)) };
-            var room = new Room(root, new Settings(), game, l => { lock (Log) Log.Add(l); });
+            var room = new Room(root, c ?? new Settings(), game, l => { lock (Log) Log.Add(l); });
             return room;
         }
+
+        private static void End(string root, string battle) => Disk.Replace(Path.Combine(root, battle, "over.json"), "{\"t\": 100, \"result\": \"lost\", \"recording\": null}");
+
+        /// <summary>A few more looks into the folder, for what must not happen.</summary>
+        private static void Steps(Room room, int n = 25) { for (int i = 0; i < n; i++) { room.Step(); Thread.Sleep(10); } }
 
         private static bool Until(Room room, Func<bool> done, double seconds = 20)
         {
@@ -158,11 +163,17 @@ namespace BannerlordAgents.BattleRoom
             Check(m.Opening().Contains("s1") && m.Opening().Contains("\"x\": 1") && m.Waiting.Count == 0 && !File.Exists(Path.Combine(dir, "notes", "b.md")) && File.Exists(Path.Combine(dir, "notes", "a.md")), "undone battles take the folder back to before the earliest");
             File.WriteAllText(Path.Combine(dir, "state.json"), "{broken");
             Check(m.Waiting.Count == 0 && m.Opening().Contains("s1"), "a broken state leaves the rest");
+            Directory.CreateDirectory(Path.Combine(dir, "was", "d", "orders"));
+            File.WriteAllText(Path.Combine(dir, "was", "d", "orders", "from a crash.json"), "{}");
             m.BattleBegins("d", 40, null);
+            Check(!File.Exists(Path.Combine(dir, "was", "d", "orders", "from a crash.json")) && File.Exists(Path.Combine(dir, "was", "d", "summary.md")), "a copy broken off in a crash is made anew");
             m.BattleOver("d");
             Check(m.Waiting.Count == 1 && m.SessionDone(new[] { "d" }, null, null).Count == 0 && m.Waiting.Count == 1, "no answer: it keeps waiting");
             m.SessionDone(new[] { "d" }, new JObject(), null);
             Check(m.Waiting.Count == 0 && m.Opening().Contains("s1"), "an empty answer ends the waiting and leaves the summary");
+            m.BattleOver("20260201-101500");
+            m.BattleOver("20260201-091500");
+            Check(m.Waiting.SequenceEqual(new[] { "20260201-091500", "20260201-101500" }), "the oldest battle comes first, whichever end is told first");
         }
 
         private static void Pages()
@@ -406,6 +417,128 @@ namespace BannerlordAgents.BattleRoom
             module.Join();
         }
 
+        // ---------- nothing may run away ----------
+
+        private static void CallsMost()
+        {
+            Check(new Settings().CallsMost == 100 && new Settings().FailsMost == 4 && new Settings().LooksMost == 6 && new Settings().Text().Contains("calls_most = 100") && new Settings().Text().Contains("fails_most = 4"), "the limits' defaults, and that they are written down");
+            string root = NewRoot("calls"), battle = "20260114-000000";
+            var c = new Settings { CallsMost = 3 };
+            Room room = NewRoom(root, out _, c);
+            int calls = 0;
+            Claude.Fake = (p, s) => { Interlocked.Increment(ref calls); return Said(p.Contains("session after it") ? "{\"summary\": \"S\"}" : "{\"wake\": 1}"); };
+            for (int n = 1; n <= 4; n++)
+            {
+                Lay(root, battle, n, Wake(battle, n, n == 1 ? "field" : "event", n * 30));
+                Until(room, () => Answer(root, battle, n) != null);
+            }
+            Check(calls == 3 && Js.Yes(Answer(root, battle, 3)["ok"]) && !Js.Yes(Answer(root, battle, 4)["ok"]) && Js.Str(Answer(root, battle, 4)["why"]) == "the limit of calls for one battle is reached", "after the most calls the next wake is refused without one: " + Answer(root, battle, 4)?["why"]);
+            room = NewRoom(root, out _, c);
+            Lay(root, battle, 5, Wake(battle, 5, "event", 200));
+            Check(Until(room, () => Answer(root, battle, 5) != null) && calls == 3 && !Js.Yes(Answer(root, battle, 5)["ok"]), "a new start of the program doesn't begin to count again");
+            End(root, battle);
+            Check(Until(room, () => new BattleMemory(Path.Combine(root, "memory", "camp")).Opening().Contains("S")) && calls == 4, "the session is counted apart");
+            var b = new Battle(Path.Combine(root, battle));
+            var t = new BattleTools(b, new Settings { LooksMost = 2 }, () => null, () => null, null, default);
+            double wait = BattleTools.WaitSeconds;
+            BattleTools.WaitSeconds = 0.05;
+            t.Ask(BattleTools.ShowField, null);
+            t.Ask(BattleTools.ShowField, null);
+            Check(t.Ask(BattleTools.ShowField, null).text.Contains("no further look"), "looks for one answer have their limit");
+            BattleTools.WaitSeconds = wait;
+        }
+
+        private static void FailsMost()
+        {
+            string root = NewRoot("fails"), battle = "20260115-000000";
+            Room room = NewRoom(root, out _);
+            int calls = 0;
+            Claude.Fake = (p, s) => { Interlocked.Increment(ref calls); return new CallResult { Error = "stalled: nothing came for 45 s", Stalled = true, Seconds = 45 }; };
+            for (int n = 1; n <= 6; n++)
+            {
+                Lay(root, battle, n, Wake(battle, n, n == 1 ? "field" : "event", n * 30));
+                Until(room, () => Answer(root, battle, n) != null);
+            }
+            Check(calls == 4 && Js.Str(Answer(root, battle, 6)["why"]).Contains("the limit of failed calls in a row is reached") && !Js.Yes(Answer(root, battle, 6)["ok"]), "after four failures in a row no further call: " + calls + ", " + Answer(root, battle, 6)?["why"]);
+            // an answer in between begins the count anew, and a wake never costs more than two calls
+            string other = "20260115-010000";
+            calls = 0;
+            Claude.Fake = (p, s) => { int k = Interlocked.Increment(ref calls); return k % 3 == 0 ? Said("{\"wake\": 1}") : Said("no object at all"); };
+            for (int n = 1; n <= 6; n++)
+            {
+                int before = calls;
+                Lay(root, other, n, Wake(other, n, n == 1 ? "field" : "event", n * 30));
+                Until(room, () => Answer(root, other, n) != null);
+                Check(calls - before is 1 or 2, "a wake costs one call or two: " + (calls - before));
+            }
+            Check(Js.ReadFile(Path.Combine(root, other, "talk.json"), out _)["Stopped"].Type == JTokenType.Null, "failures that don't follow one another stop nothing");
+        }
+
+        private static void Barred()
+        {
+            CallResult Said2(string error) => new CallResult { Error = "Claude Code reported an error: " + error, Reported = true, Raw = "{\"type\":\"assistant\"}", Seconds = 2 };
+            foreach (string words in new[] { "You've hit your session limit · resets 10:50pm (Europe/Berlin)", "You've hit your weekly limit · resets Mon 9am", "Claude AI usage limit reached|1766700000", "5-hour limit reached ∙ resets 3am", "Credit balance is too low" })
+                Check(Room.Barred(Said2(words))?.StartsWith("the usage limit of the Claude subscription is reached") == true && Room.Barred(Said2(words)).Contains(words.Substring(0, 12)), "known as a usage limit: " + words);
+            foreach (string words in new[] { "Invalid API key · Please run /login", "OAuth token has expired. Please obtain a new token or refresh your existing token.", "Not logged in · Please run /login", "Failed to authenticate. API Error: 401" })
+                Check(Room.Barred(Said2(words))?.StartsWith("Claude Code is signed out") == true, "known as a lost sign-in: " + words);
+            Check(Room.Barred(new CallResult { Error = "stalled: nothing came for 45 s" }) == null && Room.Barred(Said("{\"wake\": 2, \"note\": \"we hit our session limit\"}")) == null, "neither a stalled call nor an answer is taken for one");
+            Check(Room.Barred(Said("You've hit your session limit · resets 3am")) != null, "also when Claude Code gives it out as an answer");
+
+            string root = NewRoot("barred"), battle = "20260116-000000";
+            Room room = NewRoom(root, out _);
+            int calls = 0;
+            Claude.Fake = (p, s) => Interlocked.Increment(ref calls) == 1 ? Said("{\"wake\": 1}") : Said2("You've hit your session limit · resets 10:50pm (Europe/Berlin)");
+            for (int n = 1; n <= 4; n++)
+            {
+                Lay(root, battle, n, Wake(battle, n, n == 1 ? "field" : "event", n * 30));
+                Until(room, () => Answer(root, battle, n) != null);
+            }
+            Check(calls == 2 && Js.Str(Answer(root, battle, 2)["why"]).Contains("10:50pm") && Js.Str(Answer(root, battle, 4)["why"]).Contains("usage limit"), "a usage limit: one call meets it, none follows: " + calls + ", " + Answer(root, battle, 4)?["why"]);
+            End(root, battle);
+            Steps(room);
+            var m = new BattleMemory(Path.Combine(root, "memory", "camp"));
+            Check(calls == 2 && m.Waiting.Count == 1 && !room.Busy && !room.Waits, "no session in this run, but the battle waits for one");
+            Claude.Fake = (p, s) => { Interlocked.Increment(ref calls); return Said("{\"summary\": \"LATER\"}"); };
+            room = NewRoom(root, out _);
+            Check(Until(room, () => m.Opening().Contains("LATER")) && calls == 3 && m.Waiting.Count == 0, "at the next start it is held");
+        }
+
+        private static void SessionAttempts()
+        {
+            string root = NewRoot("attempts"), battle = "20260117-000000";
+            Room room = NewRoom(root, out _);
+            int sessions = 0;
+            Claude.Fake = (p, s) => { if (!p.Contains("Asked: what you want to know")) return Said("{\"wake\": 1}"); Interlocked.Increment(ref sessions); return new CallResult { Error = "the call took over 300 s and was stopped", Seconds = 300 }; };
+            Lay(root, battle, 1, Wake(battle, 1, "field"));
+            Until(room, () => Answer(root, battle, 1) != null);
+            End(root, battle);
+            Until(room, () => sessions == 1);
+            Steps(room);
+            var m = new BattleMemory(Path.Combine(root, "memory", "camp"));
+            Check(sessions == 1 && m.Waiting.Count == 1, "a session that fails is tried once in a run");
+            room = NewRoom(root, out _);
+            Until(room, () => sessions == 2);
+            Check(Until(room, () => m.Waiting.Count == 0) && sessions == 2, "and once more at a later start; then the battle stays without one");
+            room = NewRoom(root, out _);
+            Steps(room);
+            Check(sessions == 2, "and never again");
+        }
+
+        private static void EndsForCertain()
+        {
+            string root = NewRoot("ends"), battle = "20260118-000000";
+            Room room = NewRoom(root, out _);
+            Claude.Fake = (p, s) => Said("{\"wake\": 1}");
+            Lay(root, battle, 1, Wake(battle, 1, "field"));
+            Until(room, () => Answer(root, battle, 1) != null);
+            Room.EndAfterMinutes = 0;
+            Check(room.Step(), "a battle that is on keeps the program, however quiet it is");
+            Room.EndHours = 0;
+            Check(!room.Step(), "but not beyond the hours without a new file");
+            Room.EndHours = 3;
+            Room.EndAfterMinutes = 20;
+        }
+
         private static void OneAtATime()
         {
             string root = NewRoot("one"), battle = "20260110-000000";
@@ -428,7 +561,13 @@ namespace BannerlordAgents.BattleRoom
             Room.EndAfterMinutes = 0;
             Check(!room.Step(), "with nothing left to do it may end");
             Room.EndAfterMinutes = 20;
+            Room.GameEvery = 0;
             Check(room.Step(), "but not before its time is up");
+            game.Look = () => (false, null);
+            Check(!room.Step(), "when the game has closed it ends at once");
+            var alone = new Room(NewRoot("alone"), new Settings(), new GameWatch { Look = () => (false, null) });
+            Check(alone.Step() && alone.Step(), "where the game never ran, nothing ends by it");
+            Room.GameEvery = 60;
         }
 
         /// <summary>The one JSON object in a text that follows this beginning.</summary>

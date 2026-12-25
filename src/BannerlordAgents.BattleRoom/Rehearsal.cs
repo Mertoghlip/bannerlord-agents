@@ -14,7 +14,7 @@ namespace BannerlordAgents.BattleRoom
     /// </summary>
     internal static class Rehearsal
     {
-        internal static int Run(string recording, string outDir, double every, int most, string map, bool real)
+        internal static int Run(string recording, string outDir, double every, double from, int most, string map, string levels, bool real)
         {
             string root = Path.Combine(Path.GetFullPath(outDir), "battle"), name = DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture), dir = Path.Combine(root, name);
             Directory.CreateDirectory(dir);
@@ -31,6 +31,7 @@ namespace BannerlordAgents.BattleRoom
             int n = 0, bad = 0;
             void Ask(JObject wake)
             {
+                if (levels != null && wake["ground"] is JObject g) g["levels"] = levels;
                 wake["n"] = ++n;
                 wake["battle"] = name;
                 if (n > 2) ((JArray)wake["last"]).Add("your orders are not carried out: this is a recorded battle, which goes its own way");
@@ -43,7 +44,7 @@ namespace BannerlordAgents.BattleRoom
             JObject field = first.Wake("field", map, true), about = (JObject)field["about"];
             Ask(new JObject { ["kind"] = "opening", ["t"] = 0, ["asks"] = "nothing", ["why"] = new JArray("a battle opens; the field is being loaded"), ["about"] = about.DeepClone() });
             Ask(field);
-            for (double t = 1; n < most + 2; t += every)
+            for (double t = 1; n < most + 2 && room.Blocked == null; t = t <= 1 && from > 1 ? from : t + every)
             {
                 Volatile.Write(ref now, t);
                 Recording r = Recording.Read(recording, t);
@@ -57,7 +58,8 @@ namespace BannerlordAgents.BattleRoom
             Disk.Replace(Path.Combine(dir, "over.json"), new JObject { ["t"] = end.End?["t"], ["result"] = end.End?["result"], ["recording"] = Path.GetFullPath(recording), ["moment"] = end.Wake("event", null, false)["moment"] }.ToString(Formatting.None));
             var memory = new BattleMemory(Path.Combine(root, "memory", "test"));
             var wait = Stopwatch.StartNew();
-            do { room.Step(); Thread.Sleep(100); } while ((room.Busy || memory.Waiting.Count > 0 || wait.Elapsed.TotalSeconds < 2) && wait.Elapsed.TotalMinutes < 6);
+            do { room.Step(); Thread.Sleep(100); } while ((room.Busy || room.Waits || wait.Elapsed.TotalSeconds < 2) && wait.Elapsed.TotalMinutes < 6);
+            if (room.Blocked != null) Console.WriteLine("Stopped: " + room.Blocked);
             Volatile.Write(ref stop, true);
             module.Join();
             Console.WriteLine(n + " wakes, " + bad + " without an answer; the session " + (memory.Waiting.Count == 0 ? "was held" : "was not held") + ". All of it lies in " + dir);
