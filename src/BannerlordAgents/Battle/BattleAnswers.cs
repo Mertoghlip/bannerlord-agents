@@ -64,7 +64,7 @@ namespace BannerlordAgents.Battle
         {
             get
             {
-                string s = Do == "rules" ? Rules : Do;
+                string s = Do == "rules" ? "rules \"" + Rules + "\"" : Do;
                 if (Do == "go") s += " to " + At;
                 else if (Do == "shoot from") s += " " + At;
                 else if (Target != null) s += " " + Target;
@@ -183,7 +183,7 @@ namespace BannerlordAgents.Battle
 
         private static double[] Pair(JToken t)
         {
-            if (!(t is JArray a) || a.Count < 2) return null;
+            if (!(t is JArray a) || a.Count != 2) return null;
             double? x = Number(a[0]), y = Number(a[1]);
             return x.HasValue && y.HasValue ? new[] { x.Value, y.Value } : null;
         }
@@ -198,11 +198,14 @@ namespace BannerlordAgents.Battle
                 foreach (string b in Besides)
                 {
                     string f = Text(Field(o, b)) ?? Text(Field(o, b.Replace(' ', '_')));
-                    if (f != null) return new BattleSpot { Where = b, Of = f, By = Math.Abs(Number(Field(o, "by")) ?? 20) };
+                    if (f == null) continue;
+                    JToken by = Field(o, "by");
+                    double? m = by == null ? 20 : Number(by);
+                    return m.HasValue ? new BattleSpot { Where = b, Of = f, By = Math.Abs(m.Value) } : null;
                 }
                 return null;
             }
-            string s = Text(t);
+            string s = t.Type == JTokenType.String ? Text(t) : null;
             return s == null ? null : new BattleSpot { Name = s };
         }
 
@@ -298,6 +301,7 @@ namespace BannerlordAgents.Battle
                 Ride = OneOf(Text(Field(o, "ride")), Rides)
             };
             if (Field(o, "ride") != null && d.Ride == null) a.Faults.Add(who + ": \"ride\" is mount, dismount or free");
+            if (Field(o, "shoot") != null && d.Shoot == null) a.Faults.Add(who + ": \"shoot\" is true or false");
             string side = Text(Field(o, "side"));
             d.Side = OneOf(side, Sides);
             Wide(o, who, a, out d.Width, out d.Fit);
@@ -348,7 +352,7 @@ namespace BannerlordAgents.Battle
             {
                 BattleFormation c = now.OwnBy(o.Whom);
                 if (BattleMoment.Gone(c)) return "there is no formation called \"" + o.Whom + "\" to follow";
-                if (BattleText.Same(o.Whom, o.Formation)) return "a formation can't follow itself";
+                if (BattleText.Same(o.Whom, o.Formation)) return o.Formation + " can't follow itself";
             }
             if (o.Whom != null && BattleText.Same(o.Whom, "general") && now.General == null) return "the general is not on the field";
             if (o.Side != null)
@@ -358,7 +362,7 @@ namespace BannerlordAgents.Battle
             }
             else if (o.Do == "storm" || o.Do == "hold side" || o.Do == "take back") return "it names no side";
             if (o.Thing != null && ground?.By(o.Thing) == null) return "there is nothing called \"" + o.Thing + "\" here";
-            if (o.Fit && ground?.By(o.At?.Name)?.Width == null) return "\"fit\" is for a named place that has a width";
+            if (o.Fit && !((ground?.By(o.At?.Name)?.Width ?? -1) > 0)) return "\"fit\" needs a named place whose width is known, and that of " + (o.At == null ? "the place" : o.At.ToString()) + " isn't";
             return Spot(o.At, now, ground) ?? Width(o.Width);
         }
 
@@ -368,6 +372,7 @@ namespace BannerlordAgents.Battle
             if (who != null) return who;
             if (BattleText.Same(m.From, m.To)) return "the men are in " + m.From + " already";
             if (BattleText.Same(m.To, "general")) return "the general's formation takes no men";
+            if (now.TheirsBy(m.To) != null || m.To.Trim().StartsWith("their ", StringComparison.OrdinalIgnoreCase)) return m.To + " is none of yours";
             BattleFormation to = now.OwnBy(m.To);
             if (BattleMoment.Gone(to) && freeFormations <= 0) return "all eight formations are in use, so \"" + m.To + "\" can't be made";
             return null;

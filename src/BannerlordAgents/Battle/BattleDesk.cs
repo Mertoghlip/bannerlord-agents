@@ -26,7 +26,7 @@ namespace BannerlordAgents.Battle
         internal bool Waiting { get; private set; }
 
         /// <summary>Formations the agent emptied itself (all their men moved out): their end is no news.</summary>
-        internal void Emptied(string name) { _known.Remove(name); _emptied.Add(name); }
+        internal void Emptied(string name) { name = name?.Trim() ?? ""; _known.Remove(name); _emptied.Add(name); }
 
         internal List<string> Look(BattleMoment now, IEnumerable<string> things)
         {
@@ -85,7 +85,7 @@ namespace BannerlordAgents.Battle
                 BattleFormation f = now.OwnBy(b.Name);
                 if (BattleMoment.Gone(f)) { c.Add(b.Name + " is gone (it had " + b.Men + " men)"); continue; }
                 int fallen = Up(b.Fallen, f.Fallen), fled = Up(b.Fled, f.Fled), joined = Up(b.Had, f.Had);
-                if (fallen + fled > 0) c.Add(b.Name + ": " + string.Join(", ", new[] { fallen > 0 ? fallen + " fell" : null, fled > 0 ? fled + " fled" : null }.Where(x => x != null)) + " (" + f.Men + " left)");
+                if (fallen + fled > 0) c.Add(b.Name + ": " + (fallen + fled) + " men lost (" + fallen + " fell, " + fled + " fled), " + f.Men + " left");
                 if (joined > 0) c.Add(b.Name + ": " + joined + " men joined (" + f.Men + " now)");
                 Moved(b, f, c);
                 List<string> was = b.Contact ?? new List<string>(), is_ = f.Contact ?? new List<string>();

@@ -1,0 +1,169 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Threading;
+using Newtonsoft.Json.Linq;
+
+namespace BannerlordAgents.Battle
+{
+    /// <summary>A question the agent asks while it writes its answer: the field as it is now, or one formation man by man.</summary>
+    internal sealed class BattleAsk
+    {
+        public string Id, What, Name;
+    }
+
+    internal sealed class BattleOver
+    {
+        public double T;
+        public string Result, Recording;
+        public BattleMoment Moment;
+    }
+
+    /// <summary>
+    /// The way between the game and the battle room: files in one folder (ontology/contracts/battle-talk.md). A thread of its own, below the game's in rank, writes and reads
+    /// them; the game's thread only puts finished records in a queue and takes finished answers out of one, so a slow disk or a missing room never holds a frame.
+    /// </summary>
+    internal sealed class BattleChannel
+    {
+        private readonly ConcurrentQueue<Action> _out = new ConcurrentQueue<Action>();
+        private readonly ConcurrentQueue<BattleReply> _replies = new ConcurrentQueue<BattleReply>();
+        private readonly ConcurrentQueue<BattleAsk> _asks = new ConcurrentQueue<BattleAsk>();
+        private readonly HashSet<string> _asked = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<int> _open = new HashSet<int>();
+        private readonly List<Action> _again = new List<Action>();
+        private readonly string _room;
+        private readonly Stopwatch _clock = Stopwatch.StartNew();
+        private readonly BattlePost _post;
+        private volatile bool _closing, _alive, _met;
+        private double _nextRoom, _startedAt = -1;
+        private int _failed;
+        /// <summary>Why nothing will come any more; null while all is well. Read by the game's thread.</summary>
+        internal volatile string Dead;
+
+        internal readonly string Battle, Folder;
+        /// <summary>The battle room gave a sign of life in the last seconds.</summary>
+        internal bool RoomAlive => _alive;
+        /// <summary>It can't be started, or it was there and is there no more.</summary>
+        internal bool RoomGone => Dead != null || (_met && !_alive);
+
+        internal BattleChannel(string battle, string room, double roomFresh)
+        {
+            _post = new BattlePost(BattleOptions.Folder, roomFresh);
+            Battle = battle;
+            Folder = Path.Combine(BattleOptions.Folder, battle);
+            _room = room;
+            new Thread(Run) { IsBackground = true, Priority = ThreadPriority.BelowNormal, Name = "battle channel" }.Start();
+        }
+
+        // ---------------------------------------------------------------- the game's thread
+
+        /// <summary>The record is written as it is now: nobody may change it afterwards.</summary>
+        internal void Send(BattleWake w)
+        {
+            _out.Enqueue(() =>
+            {
+                Put(BattlePost.Name("wake", w.N), Json.Line(w));
+                if (w.Asks != "nothing") _open.Add(w.N);
+            });
+        }
+
+        /// <summary>Written now, or tried again at the next turns for a while: a file can be locked for a moment.</summary>
+        private void Put(string name, string text, int tried = 0)
+        {
+            if (_post.Write(Battle, name, text)) return;
+            if (tried < 40) _again.Add(() => Put(name, text, tried + 1));
+            else Log.Line("the battle agent: " + name + " could not be written");
+        }
+
+        internal void Send(BattleAsk ask, BattleMoment moment, List<double[]> men)
+            => _out.Enqueue(() => Put("look-" + ask.Id + ".out.json", Json.Line(new { ask.Id, Moment = moment, Men = men })));
+
+        internal void Send(BattleOver over) => _out.Enqueue(() => Put("over.json", Json.Line(over)));
+
+        internal bool Take(out BattleReply r) => _replies.TryDequeue(out r);
+        internal bool Take(out BattleAsk a) => _asks.TryDequeue(out a);
+
+        /// <summary>What is still queued is written, then the thread ends.</summary>
+        internal void Close() => _closing = true;
+
+        // ---------------------------------------------------------------- the channel's thread
+
+        private void Run()
+        {
+            try
+            {
+                Directory.CreateDirectory(Folder);
+                while (true)
+                {
+                    bool last = _closing;
+                    var again = new List<Action>(_again);
+                    _again.Clear();
+                    foreach (Action a in again) Try("writing for the battle room", a);
+                    while (_out.TryDequeue(out Action a)) Try("writing for the battle room", a);
+                    if (last) return;
+                    Try("reading the battle room's answers", Read);
+                    if (_clock.Elapsed.TotalSeconds >= _nextRoom) { _nextRoom = _clock.Elapsed.TotalSeconds + 1; Try("looking after the battle room", Room); }
+                    Thread.Sleep(50);
+                }
+            }
+            catch (Exception e) { Dead = "the way to the battle room broke: " + e.Message; Diag.Error("the battle agent's channel", e, true); }
+        }
+
+        private void Try(string what, Action a)
+        {
+            try { a(); _failed = 0; }
+            catch (Exception e)
+            {
+                Diag.Swallowed("the battle agent: " + what, e);
+                if (++_failed >= 100) throw;   // five seconds of nothing but failures
+            }
+        }
+
+        private void Read()
+        {
+            if (_open.Count > 0)
+                foreach (int n in new List<int>(_open))
+                {
+                    BattleReply r = _post.Answer(Battle, n, DateTime.UtcNow);
+                    if (r == null) continue;
+                    _open.Remove(n);
+                    _replies.Enqueue(r);
+                }
+            foreach (string path in Directory.GetFiles(Folder, "look-*.json"))
+            {
+                string name = Path.GetFileName(path);
+                if (name.EndsWith(".out.json", StringComparison.OrdinalIgnoreCase) || !_asked.Add(name)) continue;
+                JObject o = JObject.Parse(File.ReadAllText(path));
+                _asks.Enqueue(new BattleAsk { Id = (string)o["id"], What = (string)o["what"], Name = (string)o["name"] });
+            }
+        }
+
+        /// <summary>Is the room there? If not, it is started once, and once more after half a minute.</summary>
+        private void Room()
+        {
+            _alive = _post.RoomAlive(DateTime.UtcNow);
+            if (_alive) _met = true;
+            double now = _clock.Elapsed.TotalSeconds;
+            if (_alive) Dead = null;
+            if (_alive || (_startedAt >= 0 && now - _startedAt < 30)) return;
+            if (_startedAt >= 0 && now > 60) { Dead = Dead ?? "the battle room doesn't start"; return; }
+            _startedAt = now;
+            string exe = string.IsNullOrWhiteSpace(_room) ? Beside() : _room.Trim();
+            if (exe == null || !File.Exists(exe)) { Dead = "the battle room's program is missing" + (exe == null ? "" : " (" + exe + ")"); return; }
+            Dead = null;
+            // through the shell, so that it inherits none of the game's open files and can outlive the game
+            Process.Start(new ProcessStartInfo(exe, "run") { UseShellExecute = true, WindowStyle = ProcessWindowStyle.Hidden, WorkingDirectory = Path.GetDirectoryName(exe) })?.Dispose();
+            Diag.Event("battle", "the battle room was started", new { exe });
+        }
+
+        /// <summary>The program's place in the installed module: BattleRoom\BattleRoom.exe in the module's own folder.</summary>
+        private static string Beside()
+        {
+            string bin = Path.GetDirectoryName(typeof(BattleChannel).Assembly.Location);
+            string module = bin == null ? null : Path.GetDirectoryName(Path.GetDirectoryName(bin));
+            return module == null ? null : Path.Combine(module, "BattleRoom", "BattleRoom.exe");
+        }
+    }
+}
