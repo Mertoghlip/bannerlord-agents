@@ -26,9 +26,10 @@ namespace BannerlordAgents.BattleRoom
         public double[] Face;
 
         /// <summary>Null when it can't be asked like that; fault says why, for the agent.</summary>
-        internal static SpotAsk Read(bool one, JObject args, out string fault)
+        internal static SpotAsk Read(string tool, JObject args, out string fault)
         {
             fault = null;
+            bool one = tool == BattleTools.CheckSpot;
             args ??= new JObject();
             var a = new SpotAsk { One = one };
             string at = one ? "at" : "around";

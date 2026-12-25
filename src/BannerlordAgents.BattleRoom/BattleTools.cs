@@ -148,7 +148,7 @@ namespace BannerlordAgents.BattleRoom
             try
             {
                 if (_notNow?.Invoke() is string why && why != BeforeTheFight) return why;
-                SpotAsk ask = SpotAsk.Read(one, args, out string fault);
+                SpotAsk ask = SpotAsk.Read(one ? CheckSpot : FindSpots, args, out string fault);
                 if (ask == null) return "That can't be asked: " + fault + ".";
                 if (_spots >= _c.SpotsMost) return "You have asked for spots " + _c.SpotsMost + " times for this answer, and no further question is possible before the next wake. Write your answer.";
                 string text = new SpotSearch(_b, _c, _map(), q => Look(q, SpotSeconds)).Answer(ask, out bool counted);

@@ -153,4 +153,8 @@ public double Shut;                                  // square metres of walking
 
 A piece of walking ground is one with another when they share an edge (corners at one place are one corner). The largest piece counts, and any at least a tenth as large (`MapReach.LargeToo`). A breach's ground counts when the breach is open: its groups come in `joined`, a last argument of `MapFiles.Read` (a collection of group numbers, null for none).
 
+A piece that hangs together with a joined group counts whole. A closed group never counts, also when it is in `joined`, and what is reached only through it is shut too; its own ground isn't in `Shut`.
+
+`SpotFinder.At` without a height takes the lowest floor. When the agent names both `men` and `for`, `men` wins, and the width still comes from the formation.
+
 For a hand-made map: `map.Faces = new MapFaces(corners, faces)`, with `corners` x, y, z one after another (`float[]`) and `faces` lists of three or four corner numbers (`List<int[]>`).

@@ -50,7 +50,7 @@ namespace BannerlordAgents.BattleRoom
         }
 
         public static string Str(JToken t) => t == null || t.Type == JTokenType.Null || t is JContainer ? null
-            : t.Type == JTokenType.String ? (string)t : ((IFormattable)((JValue)t).Value).ToString(null, CultureInfo.InvariantCulture);
+            : t.Type == JTokenType.String ? (string)t : t.Type == JTokenType.Boolean ? (bool)t ? "true" : "false" : ((JValue)t).Value is IFormattable v ? v.ToString(null, CultureInfo.InvariantCulture) : ((JValue)t).Value?.ToString();
 
         /// <summary>A number, or NaN.</summary>
         public static double Num(JToken t)
