@@ -2118,7 +2118,9 @@ namespace SmokeTest
                     Hours(1);
                     List<string> told = Told().Where(t => new[] { "Grishnakh", "Lagduf", "Radbug" }.Any(t.Contains)).ToList();
                     string went = string.Join("; ", _nexts.Select(n => n.Key + ": " + Show(n.Value)));
-                    Check(_nexts.Count == want.Length && want.All(w => _nexts.Count(n => n.Key == w.Lord && (w.At == null ? (string)n.Value["do"] == "hold" : GuardAt(n.Value, w.At))) == 1), "orders.rulers-waiting: " + what + " (" + went + ")");
+                    // one without a party may be told to hold or nothing at all: the game hands over only lords who lead one
+                    int counted = _nexts.Count(n => _parties.Any(p => p.Name == n.Key) || (string)n.Value["do"] != "hold");
+                    Check(counted == want.Length && want.All(w => _nexts.Count(n => n.Key == w.Lord && (w.At == null ? (string)n.Value["do"] == "hold" : GuardAt(n.Value, w.At))) == 1), "orders.rulers-waiting: " + what + " (" + went + ")");
                     Check(want.Length == 0 ? told.Count == 0 : told.Count == 1 && want.All(w => told[0].Contains(w.Lord) && (w.Place == null || told[0].Contains(w.Place))), "orders.goes-on-guard: " + what + ": " + (want.Length == 0 ? "and nothing is said" : "one message names each lord" + (want.All(w => w.Place != null) ? " and where he goes" : "")) + " (" + string.Join(" / ", told) + ")");
                 }
                 (string, string, string) keep = ("Grishnakh", "castle_two", "Orc Keep"), castle = ("Lagduf", "castle_orc", "Orc Castle"), town = ("Radbug", "town_orc", "Orc Town");
