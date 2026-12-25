@@ -59,9 +59,9 @@
   },
   "on": "2026-12-25",
   "outputs": {
-   "src/BannerlordAgents/Battle/BattleDesk.cs": "9a8d6be8fe681882",
+   "src/BannerlordAgents/Battle/BattleDesk.cs": "76f30df481ddc532",
    "src/BannerlordAgents/Battle/BattleForming.cs": "a87e35e39b735fa0",
-   "src/BannerlordAgents/Battle/BattleHands.cs": "c26bc6d7cc125381"
+   "src/BannerlordAgents/Battle/BattleHands.cs": "d61d61fce8682aea"
   }
  },
  "battle-loading": {
@@ -108,7 +108,7 @@
   },
   "on": "2026-12-25",
   "outputs": {
-   "src/BannerlordAgents/Battle/BattleAgent.cs": "506bade9c0a3a57e",
+   "src/BannerlordAgents/Battle/BattleAgent.cs": "578585e7e03676ca",
    "src/BannerlordAgents/Battle/BattleHold.cs": "2d5935847055c3d4",
    "src/BannerlordAgents/Battle/BattleLead.cs": "66b06039e151c385"
   }
@@ -141,7 +141,7 @@
    "battle-words.its-formations": "1509df5903013471",
    "battle-words.leads": "484880e331574b08",
    "battle-words.look": "06c0d7b5d9cee5b3",
-   "battle-words.place": "44fb25e0e52bbf5d",
+   "battle-words.place": "99cb60c4d2c4da92",
    "battle-words.step": "e5bb2315d43280b2",
    "battle-words.told": "18f7ebf14056d625",
    "battle-words.written-order": "0ee8628d0e1129d2",
@@ -231,10 +231,67 @@
   },
   "on": "2026-12-25",
   "outputs": {
-   "src/BannerlordAgents/Battle/BattleAgent.cs": "506bade9c0a3a57e",
-   "src/BannerlordAgents/Battle/BattleChannel.cs": "516c0cef45434271",
+   "src/BannerlordAgents/Battle/BattleAgent.cs": "578585e7e03676ca",
+   "src/BannerlordAgents/Battle/BattleChannel.cs": "f3bad6472a616f45",
    "src/BannerlordAgents/Battle/BattleLead.cs": "66b06039e151c385",
    "src/BannerlordAgents/Battle/BattlePost.cs": "cb190a953b439a8e"
+  }
+ },
+ "battle-spots": {
+  "by": "command-center",
+  "entries": {
+   "battle-game.ten-places": "823f1c40e89fff39",
+   "battle-orders.given-back": "29c3d791494585e3",
+   "battle-orders.trial": "8a40be7eeca38a9c",
+   "battle-picture.no-single-men": "7a9adefeb509391a",
+   "battle-placing.blind": "99812c3d84b3c934",
+   "battle-siege.wall-height": "45651ef110f710cd",
+   "battle-spots.along-a-wall": "057cceb528a86f4f",
+   "battle-spots.asks-most": "70aed90d671ee52f",
+   "battle-spots.best-first": "4b3851625b84f977",
+   "battle-spots.files-half": "8383985a32ffdd01",
+   "battle-spots.finds-itself": "1d27dea0d116581c",
+   "battle-spots.hidden-now": "b6dc8bc4b7910638",
+   "battle-spots.in-a-siege": "3433812590032a62",
+   "battle-spots.in-orders": "c3d85ae414f1d6c2",
+   "battle-spots.light": "eac0784babb5cd41",
+   "battle-spots.line-time": "2f4e964388f62a87",
+   "battle-spots.lines-decide": "0c61e76dafe14c79",
+   "battle-spots.may-know": "d113bf7db180e9a1",
+   "battle-spots.ms-a-frame": "36f402d555aa7b20",
+   "battle-spots.on-the-field": "71f6914ca43df52b",
+   "battle-spots.one-spot": "bbc9c525e7a0f50c",
+   "battle-spots.out-of-reach": "4a49752cdc00d4b2",
+   "battle-spots.own-trouble": "834fb5f21cbe09a4",
+   "battle-spots.points": "292e3726e8c140b5",
+   "battle-spots.question": "16c346a0b960f7d0",
+   "battle-spots.room-on-a-wall": "c4365ad32119a5b4",
+   "battle-spots.same-walk-most": "69bdab195258f627",
+   "battle-spots.shown": "cdca25250ae820d5",
+   "battle-spots.sight-line": "c828d7550f7121a9",
+   "battle-spots.spot": "0bf67dfc7bcdd2bf",
+   "battle-spots.stands": "b69541ad56bef849",
+   "battle-spots.straight": "7960a435e6e08175",
+   "battle-spots.told-ground": "421b2b2aea5ccd0e",
+   "battle-spots.told-sight": "83187a50be633b96",
+   "battle-spots.trial": "9dd73f9cf745b9b9",
+   "battle-spots.tried": "43eee04311601b3f",
+   "battle-spots.turn-most": "977207c9ae2acc46",
+   "battle-spots.way-for-men": "ff8254cf724955f7",
+   "battle-spots.within": "6f6676327e49c551",
+   "battle-talk.not-where-i-am": "5660e21655663b0f",
+   "battle-words.agent": "4cbd9f5cf227b9be",
+   "battle-words.fight-begins": "f4f1ce35817539d8",
+   "battle-words.formation": "e7dd2bce0a9fc643",
+   "battle-words.its-formations": "1509df5903013471",
+   "battle-words.leads": "484880e331574b08",
+   "battle-words.place": "99cb60c4d2c4da92"
+  },
+  "on": "2026-12-25",
+  "outputs": {
+   "src/BannerlordAgents.BattleRoom/Spots.cs": "5181c6e7f8c51695",
+   "src/BannerlordAgents/Battle/BattleSpotScene.cs": "3fd41805fc276451",
+   "src/BannerlordAgents/Battle/BattleSpots.cs": "d68c7cfb7a76fe4d"
   }
  },
  "battle-talk": {
@@ -292,13 +349,13 @@
   },
   "on": "2026-12-25",
   "outputs": {
-   "src/BannerlordAgents.BattleRoom/Page.cs": "11fc64f9a4aacc7a",
-   "src/BannerlordAgents.BattleRoom/Room.cs": "c89c3a7610f87add",
-   "src/BannerlordAgents/Battle/BattleDesk.cs": "9a8d6be8fe681882"
+   "src/BannerlordAgents.BattleRoom/Page.cs": "3f17dbf9ed901fb8",
+   "src/BannerlordAgents.BattleRoom/Room.cs": "7cd79dbc23f979b1",
+   "src/BannerlordAgents/Battle/BattleDesk.cs": "76f30df481ddc532"
   }
  },
  "order-any": {
-  "by": "campaign-agents",
+  "by": "command-center",
   "entries": {
    "game.relief-battle": "242743485f41cfc1",
    "guard.calm": "e5cfe8291447665e",
@@ -351,7 +408,7 @@
   },
   "on": "2026-12-25",
   "outputs": {
-   "src/BannerlordAgents/Tools/Runner.cs#any-order": "f88690430f32b831"
+   "src/BannerlordAgents/Tools/Runner.cs#any-order": "60b9a498d867c9ee"
   }
  },
  "order-besiege": {
@@ -1029,6 +1086,7 @@
  "recorder-ground": {
   "by": "battle-agent",
   "entries": {
+   "battle-picture.can-get-there": "98243195c73bcd96",
    "battle-picture.check-points": "b167db5642c608f9",
    "battle-picture.file-trusted": "ea104ac9033ed904",
    "battle-picture.not-known": "85e423edac86827f",
@@ -1041,7 +1099,7 @@
    "recorder.only-reads": "b8b839714e7c7633",
    "recorder.scenery-apart": "bd644daf5d2f731c",
    "recorder.two-levels": "48391536104e50a9",
-   "recorder.under-a-roof": "053a8e7c3b104d53",
+   "recorder.under-a-roof": "218aa2f429e25df6",
    "recorder.wall-once": "79a50c1b5e7e6f9f",
    "recorder.which-ground": "df2bb6886cc52307",
    "recorder.woods-kept": "df08d004ac1939f1"
@@ -1049,10 +1107,10 @@
   "on": "2026-12-25",
   "outputs": {
    "scripts/battle-replay.py#recorder-ground": "49f412aa357cc8a3",
-   "src/BannerlordAgents/BattleGroundSurvey.cs#recorder-ground": "8668c21dd51280b5",
+   "src/BannerlordAgents/BattleGroundSurvey.cs#recorder-ground": "cc6d33093aef3564",
    "src/BannerlordAgents/BattleRecord.cs#recorder-ground": "aa60573d0b21adf0",
-   "src/BannerlordAgents/BattleRecorder.cs#recorder-ground": "5927747ae4aee32c",
-   "src/Common/BattleMapFiles.cs": "30d4c9ac354f21d4"
+   "src/BannerlordAgents/BattleRecorder.cs#recorder-ground": "894407dd422f6b38",
+   "src/Common/BattleMapFiles.cs": "35fd7435fe1452c9"
   }
  },
  "recorder-strikers": {
