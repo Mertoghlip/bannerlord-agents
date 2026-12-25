@@ -1,0 +1,496 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+
+namespace BannerlordAgents.Battle
+{
+    /// <summary>A place as the agent names it: metres, the name of a thing, or a point beside one of its formations.</summary>
+    internal sealed class BattleSpot
+    {
+        public double[] Point;
+        public string Name;
+        /// <summary>ahead of, behind, left of, right of (Where) a formation (Of), By metres.</summary>
+        public string Where, Of;
+        public double By;
+        public override string ToString() => Point != null ? BattleText.At(Point) : Name ?? BattleText.N(By) + " m " + Where + " " + Of;
+    }
+
+    /// <summary>A facing: a direction in the army's own measure, or enemy, ahead, back.</summary>
+    internal sealed class BattleFacing
+    {
+        public double[] Dir;
+        public string Word;
+        public override string ToString() => Word ?? BattleText.At(Dir);
+    }
+
+    internal sealed class BattleMove
+    {
+        public string From, To;
+        /// <summary>Null: all of them.</summary>
+        public int? Men;
+        public List<string> Kind;
+        /// <summary>True: the best trained first; false: the least; null: the rear ranks.</summary>
+        public bool? Best;
+        public string Said => (Men.HasValue ? Men + " men" + (Kind != null && Kind.Count > 0 ? " (" + string.Join(", ", Kind) + ")" : "") : "all men") + " from " + From + " to " + To;
+    }
+
+    internal sealed class BattlePlacing
+    {
+        public string Formation, Shape;
+        public BattleSpot At;
+        public BattleFacing Face;
+        public double? Width;
+        public bool Fit;
+        public string Said => Formation + ": placed at " + At;
+    }
+
+    internal sealed class BattleOrder
+    {
+        public string Formation, Do, Target, Whom, Side, Thing, Rules, Shape, Ride, Why;
+        public BattleSpot At;
+        public BattleFacing Face;
+        public double? Width;
+        public bool Fit, Alone;
+        public bool? Shoot;
+        public Dictionary<string, double> Settings;
+        public BattleOrder Then;
+
+        /// <summary>In words, as the agent hears of it again.</summary>
+        public string Said => (Formation == null ? "" : Formation + ": ") + Words;
+        internal string Words
+        {
+            get
+            {
+                string s = Do == "rules" ? "rules \"" + Rules + "\"" : Do;
+                if (Do == "go") s += " to " + At;
+                else if (Do == "shoot from") s += " " + At;
+                else if (Target != null) s += " " + Target;
+                else if (Whom != null) s += " " + Whom;
+                else if (Side != null) s += " " + Side;
+                else if (Thing != null) s += " " + Thing;
+                if (Fit) s += ", as wide as the place"; else if (Width.HasValue) s += ", " + BattleText.N(Width.Value) + " m wide";
+                if (Shape != null) s += ", " + Shape;
+                if (Shoot == false) s += ", not shooting";
+                return s;
+            }
+        }
+    }
+
+    /// <summary>What an engine of its own shall aim at (sieges). Hold: without shooting. Free: the game chooses again.</summary>
+    internal sealed class BattleEngineOrder
+    {
+        public string Engine;
+        public BattleSpot At;
+        public bool Hold, Free;
+        public string Said => Engine + ": " + (Free ? "free to choose" : At == null ? "hold its fire" : (Hold ? "aim, without shooting, at " : "aim at ") + At);
+    }
+
+    internal sealed class BattleAnswer
+    {
+        public List<BattleMove> Men = new List<BattleMove>();
+        public List<BattlePlacing> Place = new List<BattlePlacing>();
+        public List<BattleOrder> Orders = new List<BattleOrder>();
+        /// <summary>A line for each thing that could not be read. The rest still counts.</summary>
+        public List<string> Faults = new List<string>();
+        public string Note;
+        public List<BattleEngineOrder> Engines = new List<BattleEngineOrder>();
+        /// <summary>Written orders of its own, new or changed: the name and the definition as text.</summary>
+        public List<KeyValuePair<string, string>> Write = new List<KeyValuePair<string, string>>();
+        /// <summary>It says something to do: with it the agent leads.</summary>
+        public bool Leads => Men.Count + Place.Count + Orders.Count > 0;
+    }
+
+    /// <summary>Reads what the agent wrote (ontology/contracts/battle-talk.md, "An answer"). Never throws: what can't be read is a fault, and the rest counts.</summary>
+    internal static class BattleAnswers
+    {
+        internal const int LongestChain = 5;
+        internal static readonly string[] Shapes = { "line", "shield wall", "loose", "circle", "square", "wedge", "column", "scattered" };
+        internal static readonly string[] Kinds = { "shield", "spear", "javelins", "bow", "mounted", "foot" };
+        private static readonly string[] Rides = { "mount", "dismount", "free" }, Sides = { "left", "gate", "right" }, FaceWords = { "enemy", "ahead", "back" }, Besides = { "ahead of", "behind", "left of", "right of" };
+        /// <summary>Each thing to do, and what it needs.</summary>
+        internal static readonly Dictionary<string, string> Needs = new Dictionary<string, string>
+        {
+            ["go"] = "at", ["charge"] = null, ["advance"] = null, ["fall back"] = null, ["follow"] = "whom", ["stop"] = null, ["retreat"] = null,
+            ["storm"] = "side", ["hold side"] = "side", ["take back"] = "side", ["shoot from"] = "at", ["strike"] = "thing", ["work"] = "thing", ["leave"] = "thing", ["rules"] = "order"
+        };
+
+        internal static BattleAnswer Read(string json)
+        {
+            var a = new BattleAnswer();
+            try
+            {
+                JObject o;
+                try
+                {
+                    using (var r = new JsonTextReader(new System.IO.StringReader(json ?? "")) { DateParseHandling = DateParseHandling.None }) o = JToken.ReadFrom(r) as JObject;
+                }
+                catch (JsonException) { o = null; }
+                if (o == null) { a.Faults.Add("the answer is no JSON object"); return a; }
+                a.Note = Text(Field(o, "note"));
+                foreach (JObject w in Rows(o, "write", a))
+                {
+                    string name = Text(Field(w, "name"));
+                    if (name == null || !(Field(w, "definition") is JObject d)) { a.Faults.Add("a written order needs \"name\" and \"definition\""); continue; }
+                    a.Write.Add(new KeyValuePair<string, string>(name, d.ToString(Formatting.None)));
+                }
+                foreach (JObject m in Rows(o, "men", a)) Guard(a, "men", () => { BattleMove x = Move(m, a); if (x != null) a.Men.Add(x); });
+                foreach (JObject p in Rows(o, "place", a)) Guard(a, "place", () => { BattlePlacing x = Placing(p, a); if (x != null) a.Place.Add(x); });
+                foreach (JObject e in Rows(o, "engines", a)) Guard(a, "engines", () =>
+                {
+                    string engine = Field(e, "engine")?.Type == JTokenType.String ? Text(Field(e, "engine")) : null;
+                    if (engine == null) { a.Faults.Add("an order for an engine doesn't name it"); return; }
+                    JToken aim = Field(e, "aim");
+                    var x = new BattleEngineOrder { Engine = engine, Hold = Yes(Field(e, "hold")) == true, Free = Yes(Field(e, "free")) == true, At = Spot(aim) };
+                    foreach (string yes in new[] { "hold", "free" }) if (Field(e, yes) != null && Yes(Field(e, yes)) == null) a.Faults.Add(engine + ": \"" + yes + "\" is true or false");
+                    if (aim != null && x.At == null) { a.Faults.Add(engine + ": what it shall aim at can't be read"); return; }
+                    if (aim == null && !x.Hold && !x.Free) { a.Faults.Add(engine + ": it needs \"aim\", \"hold\" or \"free\""); return; }
+                    a.Engines.Add(x);
+                });
+                foreach (JObject d in Rows(o, "orders", a)) Guard(a, "orders", () =>
+                {
+                    string who = Text(Field(d, "formation"));
+                    if (who == null) { a.Faults.Add("an order names no formation"); return; }
+                    BattleOrder x = Order(d, who, a, 1);
+                    if (x != null) { x.Formation = who; a.Orders.Add(x); }
+                });
+            }
+            catch (Exception e) { a.Faults.Add("the answer could not be read: " + e.Message); }
+            return a;
+        }
+
+        private static void Guard(BattleAnswer a, string part, Action read)
+        {
+            try { read(); }
+            catch (Exception e) { a.Faults.Add("a line of \"" + part + "\" could not be read: " + e.Message); }
+        }
+
+        private static JToken Field(JObject o, string name) => o.TryGetValue(name, StringComparison.OrdinalIgnoreCase, out JToken t) && t.Type != JTokenType.Null ? t : null;
+
+        private static IEnumerable<JObject> Rows(JObject o, string name, BattleAnswer a)
+        {
+            JToken t = Field(o, name);
+            if (t == null) yield break;
+            if (t is JObject one) { yield return one; yield break; }
+            if (!(t is JArray list)) { a.Faults.Add("\"" + name + "\" is no list"); yield break; }
+            foreach (JToken x in list)
+                if (x is JObject row) yield return row;
+                else a.Faults.Add("a line of \"" + name + "\" is no object");
+        }
+
+        private static string Text(JToken t)
+        {
+            if (t == null || t is JContainer) return null;
+            string s = Convert.ToString(((JValue)t).Value, CultureInfo.InvariantCulture)?.Trim();
+            return string.IsNullOrEmpty(s) ? null : s;
+        }
+
+        private static double? Number(JToken t)
+        {
+            if (t == null || t is JContainer) return null;
+            object v = ((JValue)t).Value;
+            if (v is string s) return double.TryParse(s.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double d) && Finite(d) ? d : (double?)null;
+            if (v is bool || v == null) return null;
+            try { double d = Convert.ToDouble(v, CultureInfo.InvariantCulture); return Finite(d) ? d : (double?)null; }
+            catch (Exception e) when (e is FormatException || e is InvalidCastException || e is OverflowException) { return null; }
+        }
+
+        private static bool Finite(double d) => !double.IsNaN(d) && !double.IsInfinity(d);
+
+        private static bool? Yes(JToken t)
+        {
+            if (t == null) return null;
+            if (t.Type == JTokenType.Boolean) return (bool)t;
+            string s = Text(t);
+            return Is(s, "true") || Is(s, "yes") ? true : Is(s, "false") || Is(s, "no") ? false : (bool?)null;
+        }
+
+        private static bool Is(string a, string b) => BattleText.Same(a, b);
+        private static string OneOf(string s, string[] words) => s == null ? null : words.FirstOrDefault(w => Is(w, s.Replace('_', ' ')));
+
+        private static double[] Pair(JToken t)
+        {
+            if (!(t is JArray a) || a.Count != 2) return null;
+            double? x = Number(a[0]), y = Number(a[1]);
+            return x.HasValue && y.HasValue ? new[] { x.Value, y.Value } : null;
+        }
+
+        private static BattleSpot Spot(JToken t)
+        {
+            if (t == null) return null;
+            double[] p = Pair(t);
+            if (p != null) return new BattleSpot { Point = p };
+            if (t is JObject o)
+            {
+                foreach (string b in Besides)
+                {
+                    string f = Text(Field(o, b)) ?? Text(Field(o, b.Replace(' ', '_')));
+                    if (f == null) continue;
+                    JToken by = Field(o, "by");
+                    double? m = by == null ? 20 : Number(by);
+                    return m.HasValue ? new BattleSpot { Where = b, Of = f, By = Math.Abs(m.Value) } : null;
+                }
+                return null;
+            }
+            string s = t.Type == JTokenType.String ? Text(t) : null;
+            return s == null ? null : new BattleSpot { Name = s };
+        }
+
+        private static BattleFacing Face(JObject o, string who, BattleAnswer a)
+        {
+            JToken t = Field(o, "face");
+            BattleFacing f = Facing(t);
+            if (t != null && f == null) a.Faults.Add((who ?? "an order") + ": the facing can't be read");
+            return f;
+        }
+
+        private static BattleFacing Facing(JToken t)
+        {
+            if (t == null) return null;
+            double[] p = Pair(t);
+            if (p != null)
+            {
+                double l = Math.Sqrt(p[0] * p[0] + p[1] * p[1]);
+                return l < 1e-6 ? null : new BattleFacing { Dir = new[] { p[0] / l, p[1] / l } };
+            }
+            string w = OneOf(Text(t), FaceWords);
+            return w == null ? null : new BattleFacing { Word = w };
+        }
+
+        private static BattleMove Move(JObject o, BattleAnswer a)
+        {
+            string from = Text(Field(o, "from")), to = Text(Field(o, "to"));
+            if (from == null || to == null) { a.Faults.Add("a move of men needs \"from\" and \"to\""); return null; }
+            var m = new BattleMove { From = from, To = to, Best = Yes(Field(o, "best")) };
+            JToken men = Field(o, "men");
+            if (men != null)
+            {
+                double? n = Number(men);
+                if (n.HasValue)
+                {
+                    if (n.Value < 1) { a.Faults.Add("men from " + from + " to " + to + ": the number is under one"); return null; }
+                    m.Men = (int)Math.Min(100000, Math.Round(n.Value));
+                }
+                else if (!Is(Text(men), "all")) { a.Faults.Add("men from " + from + " to " + to + ": \"men\" is no number"); return null; }
+            }
+            JToken kind = Field(o, "kind");
+            if (kind != null)
+            {
+                m.Kind = new List<string>();
+                foreach (JToken k in kind is JArray list ? list.ToList() : new List<JToken> { kind })
+                {
+                    string w = OneOf(Text(k), Kinds);
+                    if (w == null) { a.Faults.Add("men from " + from + " to " + to + ": there is no kind of men called \"" + (Text(k) ?? "?") + "\""); return null; }
+                    if (!m.Kind.Contains(w)) m.Kind.Add(w);
+                }
+            }
+            return m;
+        }
+
+        private static BattlePlacing Placing(JObject o, BattleAnswer a)
+        {
+            string who = Text(Field(o, "formation"));
+            if (who == null) { a.Faults.Add("a placing names no formation"); return null; }
+            var p = new BattlePlacing { Formation = who, At = Spot(Field(o, "at")), Face = Face(o, who, a) };
+            if (p.At == null) { a.Faults.Add(who + ": the placing has no \"at\""); return null; }
+            Wide(o, who, a, out p.Width, out p.Fit);
+            p.Shape = Shape(o, who, a);
+            return p;
+        }
+
+        private static void Wide(JObject o, string who, BattleAnswer a, out double? width, out bool fit)
+        {
+            width = null; fit = false;
+            JToken w = Field(o, "width");
+            if (w == null) return;
+            if (Is(Text(w), "fit")) { fit = true; return; }
+            width = Number(w);
+            if (width == null) a.Faults.Add((who ?? "an order") + ": the width is no number");
+        }
+
+        private static string Shape(JObject o, string who, BattleAnswer a)
+        {
+            string said = Text(Field(o, "shape"));
+            if (said == null) return null;
+            string s = OneOf(said, Shapes);
+            if (s == null) a.Faults.Add((who ?? "an order") + ": there is no shape called \"" + said + "\"");
+            return s;
+        }
+
+        /// <summary>One order by itself, as a written order's step holds it; faults: what couldn't be read.</summary>
+        internal static BattleOrder One(JObject o, string who, List<string> faults)
+        {
+            var a = new BattleAnswer();
+            BattleOrder d = Order(o, who, a, 1);
+            if (d != null) d.Formation = who;
+            faults?.AddRange(a.Faults);
+            return d;
+        }
+
+        private static BattleOrder Order(JObject o, string who, BattleAnswer a, int depth)
+        {
+            string said = Text(Field(o, "do")), what = said == null ? null : Needs.Keys.FirstOrDefault(k => Is(k, said.Replace('_', ' ')));
+            if (what == null) { a.Faults.Add(who + ": " + (said == null ? "the order says nothing to do" : "there is no order called \"" + said + "\"")); return null; }
+            var d = new BattleOrder
+            {
+                Do = what, Target = Text(Field(o, "target")), Whom = Text(Field(o, "whom")), Thing = Text(Field(o, "thing")), Rules = Text(Field(o, "order")), Why = Text(Field(o, "why")),
+                At = Spot(Field(o, "at")), Face = Face(o, who, a), Shoot = Yes(Field(o, "shoot")), Alone = Yes(Field(o, "alone")) == true,
+                Ride = OneOf(Text(Field(o, "ride")), Rides)
+            };
+            if (Field(o, "ride") != null && d.Ride == null) a.Faults.Add(who + ": \"ride\" is mount, dismount or free");
+            if (Field(o, "shoot") != null && d.Shoot == null) a.Faults.Add(who + ": \"shoot\" is true or false");
+            string side = Text(Field(o, "side"));
+            d.Side = OneOf(side, Sides);
+            Wide(o, who, a, out d.Width, out d.Fit);
+            d.Shape = Shape(o, who, a);
+            string need = Needs[what];
+            bool has = need == null || (need == "at" ? d.At != null : need == "whom" ? d.Whom != null : need == "side" ? d.Side != null : need == "thing" ? d.Thing != null : d.Rules != null);
+            if (what == "shoot from" && has && d.At.Name == null) { a.Faults.Add(who + ": \"shoot from\" needs the name of a place"); return null; }
+            if (!has)
+            {
+                a.Faults.Add(who + ": \"" + what + "\" needs \"" + need + "\"" + (need == "side" ? " (left, gate or right)" : ""));
+                return null;
+            }
+            if (Field(o, "settings") is JObject set)
+            {
+                d.Settings = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+                foreach (JProperty p in set.Properties())
+                {
+                    double? v = Number(p.Value);
+                    if (v.HasValue) d.Settings[p.Name] = v.Value;
+                    else a.Faults.Add(who + ": the setting \"" + p.Name + "\" is no number");
+                }
+            }
+            if (Field(o, "then") is JToken then)
+            {
+                if (depth >= LongestChain) a.Faults.Add(who + ": more than " + LongestChain + " orders follow one another; the rest is left out");
+                else if (then is JObject next) d.Then = Order(next, who, a, depth + 1);
+                else a.Faults.Add(who + ": \"then\" is no order");
+            }
+            return d;
+        }
+    }
+
+    /// <summary>Whether something can be done now. Null when it can, else why not, in words for the agent.</summary>
+    internal static class BattleCheck
+    {
+        internal const double Narrowest = 1, Widest = 1000;
+
+        internal static string Order(BattleOrder o, BattleMoment now, BattleGround ground)
+        {
+            string who = Own(o.Formation, now);
+            if (who != null) return who;
+            if (o.Target != null)
+            {
+                BattleFormation t = now.TheirsBy(o.Target);
+                if (BattleMoment.Gone(t)) return "there is no formation of theirs called \"" + o.Target + "\" on the field";
+            }
+            if (o.Whom != null && !BattleText.Same(o.Whom, "general"))
+            {
+                BattleFormation c = now.OwnBy(o.Whom);
+                if (BattleMoment.Gone(c)) return "there is no formation called \"" + o.Whom + "\" to follow";
+                if (BattleText.Same(o.Whom, o.Formation)) return o.Formation + " can't follow itself";
+            }
+            if (o.Whom != null && BattleText.Same(o.Whom, "general") && now.General == null) return "the general is not on the field";
+            if (o.Side != null)
+            {
+                if (ground == null || !ground.Siege) return "this is no siege: there is no side \"" + o.Side + "\"";
+                if (ground.Things?.Any(t => BattleText.Same(t.Side, o.Side)) != true) return "the castle has no side \"" + o.Side + "\"";
+            }
+            else if (o.Do == "storm" || o.Do == "hold side" || o.Do == "take back") return "it names no side";
+            if (o.Thing != null && (ground?.Siege != true || ground.By(o.Thing) == null)) return "there is nothing called \"" + o.Thing + "\" here";
+            if (o.Do == "shoot from" && o.At?.Name != null && ground?.By(o.At.Name) is BattleThing from && from.Kind != "post" && from.Kind != "place") return "men shoot from a post or a place, and " + o.At.Name + " is neither";
+            if (o.Fit && !((ground?.By(o.At?.Name)?.Width ?? -1) > 0)) return "\"fit\" needs a named place whose width is known, and that of " + (o.At == null ? "the place" : o.At.ToString()) + " isn't";
+            return Spot(o.At, now, ground) ?? Width(o.Width);
+        }
+
+        /// <summary>An order for an engine of its own. Whose a gate, ram or tower is the ground doesn't say: the castle's part asks that once more.</summary>
+        internal static string Engine(BattleEngineOrder o, BattleMoment now, BattleGround ground)
+        {
+            if (ground == null || !ground.Siege) return "this is no siege: there is no engine \"" + o.Engine + "\"";
+            BattleThing e = ground.By(o.Engine);
+            if (e == null || e.Kind != "engine") return "there is no engine called \"" + o.Engine + "\"";
+            if (Mine(e.Name)) return o.Engine + " is none of yours";
+            if (Broken(e)) return o.Engine + " is " + e.State;
+            if (o.Free || (o.At == null && o.Hold)) return null;
+            if (o.At == null) return o.Engine + " is told nothing to aim at";
+            if (o.At.Name == null || now.TheirsBy(o.At.Name) != null) return o.At.Name == null ? Spot(o.At, now, ground) : BattleMoment.Gone(now.TheirsBy(o.At.Name)) ? "there is no man left in " + o.At.Name : null;
+            if (now.OwnBy(o.At.Name) != null) return o.At.Name + " is your own";
+            BattleThing at = ground.By(o.At.Name);
+            if (at == null) return Spot(o.At, now, ground);
+            if (at.Kind == "engine" && !Mine(at.Name)) return o.At.Name + " is your own";
+            return Broken(at) ? o.At.Name + " is " + at.State : null;
+        }
+
+        private static bool Mine(string name) => name != null && name.Trim().StartsWith("their ", StringComparison.OrdinalIgnoreCase);
+        private static bool Broken(BattleThing t) => t.State != null && (t.State.StartsWith("destroyed", StringComparison.OrdinalIgnoreCase) || t.State.StartsWith("out of use", StringComparison.OrdinalIgnoreCase));
+
+        internal static string Move(BattleMove m, BattleMoment now, int freeFormations)
+        {
+            string who = Own(m.From, now);
+            if (who != null) return who;
+            if (BattleText.Same(m.From, m.To)) return "the men are in " + m.From + " already";
+            if (BattleText.Same(m.To, "general")) return "the general's formation takes no men";
+            if (now.TheirsBy(m.To) != null || m.To.Trim().StartsWith("their ", StringComparison.OrdinalIgnoreCase)) return m.To + " is none of yours";
+            BattleFormation to = now.OwnBy(m.To);
+            if (BattleMoment.Gone(to) && freeFormations <= 0) return "all eight formations are in use, so \"" + m.To + "\" can't be made";
+            return null;
+        }
+
+        internal static string Placing(BattlePlacing p, BattleMoment now) => Own(p.Formation, now) ?? Spot(p.At, now, null, true) ?? Width(p.Width);
+
+        private static string Own(string name, BattleMoment now)
+        {
+            BattleFormation f = name == null ? null : now.OwnBy(name);
+            return BattleMoment.Gone(f) ? "there is no formation called \"" + name + "\" with men in it" : null;
+        }
+
+        private static string Width(double? w) => w.HasValue && (w.Value < Narrowest || w.Value > Widest) ? "a width of " + BattleText.N(w.Value) + " m can't be stood in" : null;
+
+        /// <summary>placing: a place named while men are set down is looked up in the game's part, which knows the ground.</summary>
+        private static string Spot(BattleSpot at, BattleMoment now, BattleGround ground, bool placing = false)
+        {
+            if (at == null) return null;
+            if (at.Where != null)
+            {
+                BattleFormation f = now.OwnBy(at.Of) ?? now.TheirsBy(at.Of);
+                return BattleMoment.Gone(f) ? "there is no formation called \"" + at.Of + "\" to stand beside" : f.At == null ? "it is not known where " + at.Of + " stands" : null;
+            }
+            if (at.Name != null) return !placing && (ground == null || !Known(at.Name, ground)) ? "there is no place called \"" + at.Name + "\" here" : null;
+            if (ground?.Edge == null) return null;
+            double[] m = ground.ToMap(at.Point);
+            return Inside(ground.Edge, m[0], m[1]) ? null : BattleText.At(at.Point) + " lies outside the field";
+        }
+
+        /// <summary>A name men can be sent to. On an open field a castle's things are scenery, and only places count.</summary>
+        private static bool Known(string name, BattleGround ground)
+        {
+            BattleThing t = ground.By(name);
+            return ground.Siege ? t != null || Behind(name, ground) : t?.Kind == "place";
+        }
+
+        /// <summary>The place where men wait behind a gate or a wall that is there.</summary>
+        private static bool Behind(string name, BattleGround ground)
+        {
+            string n = name.Trim();
+            if (!n.StartsWith("behind the ", StringComparison.OrdinalIgnoreCase)) return false;
+            BattleThing t = ground.By(n.Substring(11));
+            return t != null && (t.Kind == "gate" || t.Kind == "wall");
+        }
+
+        /// <summary>Whether a point of the map lies inside the field's edge; true when the edge isn't known.</summary>
+        internal static bool Inside(IList<double> edge, double x, double y)
+        {
+            if (edge == null || edge.Count < 6) return true;
+            bool inside = false;
+            for (int i = 0, n = edge.Count / 2, j = n - 1; i < n; j = i++)
+            {
+                double xi = edge[2 * i], yi = edge[2 * i + 1], xj = edge[2 * j], yj = edge[2 * j + 1];
+                if (yi > y != yj > y && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+            }
+            return inside;
+        }
+    }
+}

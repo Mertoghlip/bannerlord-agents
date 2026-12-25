@@ -1,0 +1,119 @@
+# The game's own orders to a formation: What each order makes the men do. The agent can give all of them.
+- id: battle-moves.go
+  kind: fact
+  says: "Go to a place: the formation marches there in its ranks and stays. Men step out only for an enemy right beside them. The order never ends by itself."
+  known_from: read
+  where: MovementOrder.MovementOrderMove, HumanAIComponent (behaviour values)
+  version: 1.4.8
+- id: battle-moves.charge
+  kind: fact
+  says: "Charge: the ranks break up and each man picks his own enemy. It goes on while any enemy is left on the field."
+  known_from: read
+  where: MovementOrder.MovementOrderCharge, HumanAIComponent.GetDesiredSpeedInFormation
+  version: 1.4.8
+- id: battle-moves.charge-one
+  kind: fact
+  says: "Charge one formation: a charge in which every man is told the number of the enemy formation. If an allied army fights beside mine, two formations have that number."
+  uses: [battle-game.target-wiped, battle-game.target-lost]
+  known_from: read
+  where: OrderController.SetOrderWithFormation, Formation.SetTargetFormation
+  version: 1.4.8
+- id: battle-moves.advance
+  kind: fact
+  says: "Advance: the formation goes in its ranks at a named enemy formation, or else the nearest, up to its middle. Archers, mounted ones too, stay at shooting range and draw back when it comes closer."
+  known_from: read
+  where: MovementOrder.GetPositionAux
+  version: 1.4.8
+- id: battle-moves.fall-back
+  kind: fact
+  says: "Fall back: the formation keeps backing away, 7 m at a time, from a named enemy formation or else the nearest, for as long as the order stands. At the field's edge this can turn into flight."
+  known_from: read
+  where: MovementOrder.GetPositionAux
+  version: 1.4.8
+- id: battle-moves.stop
+  kind: fact
+  says: "Stop: every man stands where he is at that moment, without forming up."
+  uses: [battle-game.stop-trap]
+  known_from: read
+  where: MovementOrder.MovementOrderStop, Formation.GetOrderPositionOfUnit
+  version: 1.4.8
+- id: battle-moves.follow
+  kind: fact
+  says: "Follow: the formation lines up on one named man, the middle of its front rank. Once he stands, it moves again when he is over 2.5 m away (4 m for riders) or has walked on for a second. It also follows him when he flees."
+  uses: [battle-game.order-swapped]
+  known_from: read
+  where: MovementOrder.MovementOrderFollow
+  version: 1.4.8
+- id: battle-moves.retreat
+  kind: fact
+  says: "Retreat: the men run for the field's edge, and those who reach it are out of the battle. Any other order turns round those still on the field, but not those who panicked."
+  known_from: read
+  where: MovementOrder.RetreatAux, CommonAIComponent.Retreat
+  version: 1.4.8
+- id: battle-moves.facing
+  kind: fact
+  says: "Facing: one fixed direction, or towards the enemies' middle, near ones counting most. It stops turning when that point is closer than 0.2 m for each of its men. Riders who follow a moving man face his way. Circle and square face all ways."
+  known_from: read
+  where: FacingOrder.GetDirectionAux, Team.GetWeightedAverageOfEnemies
+  version: 1.4.8
+- id: battle-moves.line
+  kind: fact
+  says: Line is the usual shape and marches at up to 0.8 of its men's speed, a wedge at 0.9, a column without a limit. No shape's limit counts in a charge or a retreat, or while the ranks are scattered.
+  known_from: read
+  where: ArrangementOrder (constructor), Formation.CacheMovementSpeedOfUnits, HumanAIComponent.GetDesiredSpeedInFormation
+  version: 1.4.8
+- id: battle-moves.shield-wall
+  kind: fact
+  says: "Shield wall and square: the men stand without gaps (riders almost), shields up, and march at 0.3 of their speed. In a square, archers are made to hold shields only while shooting is held; in a shield wall always."
+  known_from: read
+  where: ArrangementOrder (constructor), ArrangementOrder.GetShieldDirectionOfUnit
+  version: 1.4.8
+- id: battle-moves.circle
+  kind: fact
+  says: "Circle: the men face outwards with shields up, with the gaps of a line, and march at half their speed. Archers are made to hold shields only while shooting is held."
+  known_from: read
+  where: ArrangementOrder (constructor), Agent.EnforceShieldUsage
+  version: 1.4.8
+- id: battle-moves.loose
+  kind: fact
+  says: "Loose: three times the gaps of a line for men on foot, about twice for riders. Scattered has the gaps of a line, but men may use spots the map marks for archers. Both march at 0.9 of the men's speed."
+  known_from: read
+  where: ArrangementOrder.GetUnitSpacingOf, Formation.InfantryInterval
+  version: 1.4.8
+- id: battle-moves.width
+  kind: fact
+  says: "Width: deep, wide, wider or a number of metres. A square takes none, and a line has a least width. Given the way I give mine, the metres are measured from where I stand, so the enemy's are set on the formation itself."
+  known_from: read
+  where: FormOrder, OrderController.GetOrderFormCustomWidth, Formation.SetFormOrder
+  version: 1.4.8
+- id: battle-moves.shooting
+  kind: fact
+  says: "Shooting: at will, or held until another order."
+  known_from: read
+  where: FiringOrder, Formation.SetFiringOrder
+  version: 1.4.8
+- id: battle-moves.riding
+  kind: fact
+  says: Mount, dismount, or as the men like. Only under 'mount' do men on foot who came with a horse look for a free one within 80 m.
+  known_from: read
+  where: RidingOrder, HumanAIComponent.FindReservedMount
+  version: 1.4.8
+- id: battle-moves.names-only
+  kind: fact
+  says: The game has names for three orders to keep together more or less, but nothing carries them out.
+  known_from: read
+  where: OrderType (CohesionHigh, CohesionMedium, CohesionLow)
+  version: 1.4.8
+- id: battle-moves.strike-thing
+  kind: fact
+  says: "Attack a thing: the men gather at a gate or an engine and strike it until it is destroyed. Then the game turns the order into a charge."
+  uses: [battle-game.order-swapped]
+  known_from: read
+  where: MovementOrder.MovementOrderAttackEntity
+  version: 1.4.8
+- id: battle-moves.work-thing
+  kind: fact
+  says: "Work a thing: the formation sends men to an engine, a ladder, a stone pile or a gate. At a gate one man is enough, and he shuts an open one or opens a shut one."
+  known_from: read
+  where: Formation.StartUsingMachine, CastleGate.OnTick
+  version: 1.4.8

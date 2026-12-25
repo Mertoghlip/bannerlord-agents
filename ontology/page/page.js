@@ -1,27 +1,47 @@
 {
-const { MINE, LONGEST, empty, wording, digest, approved, wrong, closure } = Onto;
+const { MINE, LONGEST, empty, wording, digest, approved, wrong, closure, sha } = Onto;
 const $ = i => document.getElementById(i);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const KIND = { rule: 'Rule', decision: 'Decision', term: 'Term', setting: 'Setting', fact: 'Fact' };
 const COLOURS = ['#0a5cff', '#e6261f', '#00914f', '#8a3ffc', '#d6127e', '#b35c00'];
 // a pack holds many new entries, units and areas in one document, as the command center brings them; what has a document of its own counts before it
-const LIVE = ['entries', 'units', 'areas', 'meta', 'packs'], raw = Object.fromEntries(LIVE.map(c => [c, new Map]));
-const S = { entries: new Map, units: new Map, areas: new Map, meta: new Map }, got = new Set;
-const ui = { open: null, q: '', kind: '', form: null, kept: {}, groups: null };
+const LIVE = ['entries', 'units', 'areas', 'meta', 'packs', 'plan', 'review', 'notes'], raw = Object.fromEntries(LIVE.map(c => [c, new Map]));
+const S = { entries: new Map, units: new Map, areas: new Map, meta: new Map, plan: new Map, review: new Map, notes: new Map }, got = new Set;
+const ui = { tab: 'campaign', sub: 'plan', typed: {}, open: null, q: '', kind: '', form: null, kept: {}, groups: null, part: null };
 let db = null, undo = null, timer = 0, queued = false;
 
 const day = d => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(d || ''); return m ? new Date(+m[1], m[2] - 1, +m[3]).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : ''; };
 const today = () => { const d = new Date, p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
 const n = (k, one, many) => `${k} ${k === 1 ? one : many}`;
 const list = m => [...m.values()].sort((a, b) => (a.order ?? 1e6) - (b.order ?? 1e6) || (a.id < b.id ? -1 : 1));
-const live = () => list(S.entries).filter(e => !e.removed);
+const every = () => list(S.entries).filter(e => !e.removed);
+// two agents, two tabs. An area names its side; one marked "both" (choices, facts about the game) shows an entry where a part of that side leans on it, or on both when none does
+const TABS = {
+  campaign: { name: 'Campaign agent', lead: 'What the tools of the agent that rules a realm on the campaign map must do, said in short entries. Change one, and the code is built again from it.' },
+  battle: { name: 'Battle agent', lead: 'The agent that commands formations in a battle: how it is meant to work, step by step, and the entries its tools are built from.' }
+};
+// the battle tab has pages of its own
+const SUBS = { plan: 'The plan', decisions: 'Decisions', notes: 'Build notes', rules: 'Rules and entries' }, page = () => ui.tab === 'battle' ? ui.sub : 'rules';
+const unitSide = u => u.side || S.areas.get(S.entries.get(u.entries?.[0])?.area)?.side || 'campaign';
+let sides = new Map;
+function sort() {
+  const by = { campaign: new Set, battle: new Set };
+  for (const u of S.units.values()) for (const i of closure(u.entries || [], S.entries)) by[unitSide(u)]?.add(i);
+  sides = new Map([...S.entries.values()].map(e => { const a = S.areas.get(e.area)?.side || 'campaign', c = by.campaign.has(e.id), b = by.battle.has(e.id); return [e.id, a !== 'both' ? a : c === b ? 'both' : c ? 'campaign' : 'battle']; }));
+}
+const here = e => ['both', ui.tab].includes(sides.get(e.id));
+const live = () => every().filter(here);
+const units = () => list(S.units).filter(u => unitSide(u) === ui.tab);
+const areasHere = () => list(S.areas).filter(a => ['both', ui.tab].includes(a.side || 'campaign'));
 const mine = e => MINE.includes(e.kind);
-const forYou = e => !e.removed && (!empty(e.open) || (mine(e) && !approved(e))) && !e.remark;
+// a rule the battle agent's chat settled on my word counts for building, and still comes to me to look over
+const byAgent = e => mine(e) && approved(e) && e.approval.by !== 'owner';
+const forYou = e => !e.removed && (!empty(e.open) || (mine(e) && (!approved(e) || byAgent(e)))) && !e.remark;
 const unsettled = e => !approved(e) || !empty(e.open) || !!e.remark;
 const inProject = e => (S.meta.get('project')?.entries || {})[e.id] === digest(e);
-const colour = area => { const a = []; for (const u of list(S.units)) { const x = S.entries.get(u.entries?.[0])?.area; if (x && !a.includes(x)) a.push(x); } const i = a.indexOf(area); return i < 0 ? 'var(--other)' : COLOURS[i % COLOURS.length]; };
+const colour = area => { const a = []; for (const u of units()) { const x = S.entries.get(u.entries?.[0])?.area; if (x && !a.includes(x)) a.push(x); } const i = a.indexOf(area); return i < 0 ? 'var(--other)' : COLOURS[i % COLOURS.length]; };
 const name = u => u.title || u.what;
-const usedBy = id => live().filter(e => [...(e.uses || []), ...(e.because || [])].includes(id));
+const usedBy = id => every().filter(e => [...(e.uses || []), ...(e.because || [])].includes(id));
 const builtInto = id => list(S.units).filter(u => closure(u.entries || [], S.entries).includes(id));
 
 // ---------- drawing ----------
@@ -38,7 +58,7 @@ function stops(u) {
 }
 function drawLines() {
   const under = u => u.built || closure(u.entries || [], S.entries).every(i => approved(S.entries.get(i)));
-  const all = list(S.units), rest = all.filter(u => !under(u));
+  const all = units(), rest = all.filter(u => !under(u));
   $('lines').innerHTML = all.filter(under).map(u => {
     const s = stops(u);
     return `<div style="--c:${colour(S.entries.get(u.entries?.[0])?.area)}"><h3>${esc(name(u))}</h3><p class="small soft">${esc(u.title ? u.what : '')}</p><div class="track">${s.map(([t, k, x], i) =>
@@ -58,7 +78,7 @@ function drawAsks() {
   const order = [CLASH, ...list(S.areas).map(a => a.id), ...groups.keys()].filter((a, i, all) => groups.has(a) && all.indexOf(a) === i);
   // when the group being read is done, the next one opens by itself; a group closed by hand stays closed
   if (order.length && (!ui.groups || (ui.groups.length && !ui.groups.some(g => order.includes(g))))) ui.groups = [order[0]];
-  $('waithead').textContent = w.length ? `${n(w.length, 'entry waits', 'entries wait')} for you` : 'Nothing waits for you';
+  $('waithead').textContent = w.length ? `${n(w.length, 'entry waits', 'entries wait')} for you` : planHere().some(partWaits) ? 'No entry waits for you' : 'Nothing waits for you';
   $('waitnote').textContent = w.length ? (order.length > 1 ? `They stand in ${order.length} groups. Press a group's name to open it; the next one opens when a group is done. ` : '') + 'A rule is only built once you have approved its wording. If one is wrong or unclear, change it or leave a remark.' + (w.some(e => e.flag) ? ' A yellow note marks the ones to look at more closely; the others say what the orders do today.' : '') : 'Every rule and decision here has your approval.';
   $('asks').innerHTML = order.map(a => {
     const es = groups.get(a), open = ui.groups.includes(a), marked = es.filter(e => e.flag || e.open).length, plain = es.filter(easy), id = esc(a);
@@ -69,7 +89,7 @@ function drawAsks() {
 const easy = e => empty(e.open) && !e.flag && !wrong(e, S.entries).length;
 const ask = e => {
   const id = esc(e.id), set = (e.uses || []).map(i => S.entries.get(i)).filter(x => x?.kind === 'setting');
-  return `<article class="ask1"><p class="says">${esc(e.says)}</p>${e.flag ? `<p class="flag">${esc(e.flag)}</p>` : ''}${e.example ? `<p><b>Example.</b> ${esc(e.example)}</p>` : ''}${set.length ? `<ul class="nums">${set.map(x => `<li>${esc(x.says)} <b>${value(x)}</b></li>`).join('')}</ul>` : ''}${e.note ? `<p class="small">${esc(e.note)}</p>` : ''}
+  return `<article class="ask1"><p class="says">${esc(e.says)}</p>${byAgent(e) ? '<p class="small soft">Decided by the battle agent\'s chat while you slept. It builds on it unless you say otherwise.</p>' : ''}${e.flag ? `<p class="flag">${esc(e.flag)}</p>` : ''}${e.example ? `<p><b>Example.</b> ${esc(e.example)}</p>` : ''}${set.length ? `<ul class="nums">${set.map(x => `<li>${esc(x.says)} <b>${value(x)}</b></li>`).join('')}</ul>` : ''}${e.note ? `<p class="small">${esc(e.note)}</p>` : ''}
     ${e.open ? `<p><b>Question for you.</b> ${esc(e.open)}</p>` : ''}
     <div class="acts">${e.open ? '' : `<button class="b go" id="ok-${id}" data-do="approve" data-id="${id}">Approve</button>`}<button class="b" id="ch-${id}" data-do="edit" data-id="${id}">Change</button><button class="b" id="re-${id}" data-do="remark" data-id="${id}">${e.open ? 'Answer' : 'Leave a remark'}</button></div></article>`;
 };
@@ -77,6 +97,7 @@ function tag(e) {
   if (e.remark) return ['Your remark waits', 0];
   if (e.open) return ['Question for you', 1];
   if (!approved(e)) return mine(e) ? ['Waits for you', 1] : ['Waits for the command center', 0];
+  if (byAgent(e)) return ["Decided by the battle agent's chat", 1];
   if (!inProject(e)) return ['Not in the project yet', 0];
   return null;
 }
@@ -87,20 +108,20 @@ function details(e) {
     ['Leans on', links(e.uses || [])], ['Because of', links(e.because || [])], ['Used by', links(by)], ['Built into', esc(into.map(name).join(', '))],
     ['Known from', e.kind === 'fact' ? esc({ read: "Read in the game's code", seen: 'Seen in play', tried: 'Tried on purpose', disputed: 'Disputed' }[e.known_from] || '') + (e.where ? ': ' + esc(e.where) : '') + (e.version ? ` (game ${esc(e.version)})` : '') : ''],
     ['Look at this', !approved(e) ? esc(e.flag) : ''], ['Note', esc(e.note)],
-    ['Approved', ok ? `${a.by === 'owner' ? 'By you' : 'By the command center'}, ${day(a.on)}` : a ? 'An earlier wording was, this one not yet' : 'Not yet'],
+    ['Approved', ok ? `${a.by === 'owner' ? 'By you' : a.by === 'command-center' ? 'By the command center' : "By the battle agent's chat, on your word; for you to look over"}, ${day(a.on)}` : a ? 'An earlier wording was, this one not yet' : 'Not yet'],
     ['Id', esc(e.id)]
   ].filter(r => r[1]);
   const old = [...(e.history || [])].reverse().map((h, i) => `<div class="old small"><p>${h.at ? esc(day(h.at)) + ': ' : ''}${esc(h.entry.says)}${empty(h.entry.value) ? '' : ` <b>${esc(h.entry.value)}</b>`}</p><button class="link" data-do="putback" data-id="${esc(e.id)}" data-i="${e.history.length - 1 - i}">Put this wording back</button></div>`).join('');
   return `<div class="more"><dl>${rows.map(r => `<dt>${r[0]}</dt><dd>${r[1]}</dd>`).join('')}</dl>
-    <div class="acts">${!ok && !e.open ? `<button class="b go" id="dok-${esc(e.id)}" data-do="approve" data-id="${esc(e.id)}">Approve</button>` : ''}<button class="b" id="dch-${esc(e.id)}" data-do="edit" data-id="${esc(e.id)}">Change</button><button class="b" id="dre-${esc(e.id)}" data-do="remark" data-id="${esc(e.id)}">Leave a remark</button><button class="b quiet" id="drm-${esc(e.id)}" data-do="remove" data-id="${esc(e.id)}">Remove</button></div>
+    <div class="acts">${(!ok || byAgent(e)) && !e.open ? `<button class="b go" id="dok-${esc(e.id)}" data-do="approve" data-id="${esc(e.id)}">Approve</button>` : ''}<button class="b" id="dch-${esc(e.id)}" data-do="edit" data-id="${esc(e.id)}">Change</button><button class="b" id="dre-${esc(e.id)}" data-do="remark" data-id="${esc(e.id)}">Leave a remark</button><button class="b quiet" id="drm-${esc(e.id)}" data-do="remove" data-id="${esc(e.id)}">Remove</button></div>
     ${old ? `<details><summary>Earlier wordings</summary>${old}</details>` : ''}</div>`;
 }
 function drawList() {
   const q = ui.q.toLowerCase().split(/\s+/).filter(Boolean), all = live();
   const hit = e => (!ui.kind || (ui.kind === '!' ? unsettled(e) : e.kind === ui.kind)) && q.every(w => [e.id, e.says, e.example, e.note, KIND[e.kind]].join(' ').toLowerCase().includes(w));
-  const show = all.filter(hit), areas = list(S.areas);
+  const show = all.filter(hit), areas = areasHere();
   for (const e of all) if (!areas.some(a => a.id === e.area)) areas.push({ id: e.area, title: e.area });
-  const gone = [...S.entries.values()].filter(e => e.removed && !ui.q && !ui.kind);
+  const gone = [...S.entries.values()].filter(e => e.removed && here(e) && !ui.q && !ui.kind);
   $('list').innerHTML = areas.map(a => {
     const es = show.filter(e => e.area === a.id);
     return es.length ? `<div class="area" style="--c:${colour(a.id)}"><h3>${esc(a.title || a.id)}</h3><p class="soft small">${esc(a.about)}</p>${es.map(e => {
@@ -108,31 +129,119 @@ function drawList() {
       return `<div class="e" id="e-${esc(e.id)}"><button class="row" id="r-${esc(e.id)}" data-do="open" data-id="${esc(e.id)}" aria-expanded="${open}"><span class="dot ${approved(e) ? 'full' : ''}"></span><span><span class="t">${esc(e.says)}</span><small>${esc(KIND[e.kind] || e.kind)}${value(e) ? ': ' + value(e) : ''}</small></span>${t ? `<span class="tag ${t[1] ? 'y' : ''}">${t[0]}</span>` : ''}</button>${open ? details(e) : ''}</div>`;
     }).join('')}</div>` : '';
   }).join('') + (gone.length ? `<div class="area" style="--c:var(--pale)"><h3>Removed</h3>${gone.map(e => `<div class="e"><p style="padding-top:12px"><s>${esc(e.says)}</s></p><button class="link" id="back-${esc(e.id)}" data-do="restore" data-id="${esc(e.id)}" style="min-height:44px">Put it back</button></div>`).join('')}</div>` : '')
-    || (all.length ? '<p id="none">No entry matches. Try fewer words, or choose All kinds.</p>' : '<p id="none">No entries yet. Add the first one, or ask the command center to fill the page.</p>');
-  const later = all.filter(e => !inProject(e)).length + [...S.entries.values()].filter(e => e.removed && (S.meta.get('project')?.entries || {})[e.id]).length, p = S.meta.get('project');
+    || (all.length ? '<p id="none">No entry matches. Try fewer words, or choose All kinds.</p>' : `<p id="none">${ui.tab === 'battle' ? 'No entries yet. The battle chat is writing the first ones.' : 'No entries yet. Add the first one, or ask the command center to fill the page.'}</p>`);
+  const later = all.filter(e => !inProject(e)).length + [...S.entries.values()].filter(e => e.removed && here(e) && (S.meta.get('project')?.entries || {})[e.id]).length, p = S.meta.get('project');
   $('project').textContent = !p ? '' : `${all.length} entries. ` + (later ? `${n(later, 'change here is', 'changes here are')} not in the project yet; the command center last took changes over on ${day(p.at)}.` : `The project has them all, as of ${day(p.at)}.`);
 }
 function draw() {
   queued = false;
   if (!LIVE.every(c => got.has(c))) return;
-  const at = document.activeElement?.id, w = live().filter(forYou).length;
-  const again = list(S.units).filter(u => u.built && stops(u)[1][1] === 'ask').length;
-  $('lead').textContent = `What the Bannerlord tools must do, said in short entries. Change one, and the code is built again from it. `
-    + (w ? `Right now ${n(w, 'entry waits', 'entries wait')} for you` : 'Right now nothing waits for you') + (again ? `, and ${n(again, 'part has', 'parts have')} to be built again.` : '.');
-  const st = S.meta.get('status');
-  $('sofar').hidden = !st;
+  sort();
+  const box = document.activeElement, at = box?.id, caret = box?.tagName === 'TEXTAREA' ? [box.selectionStart, box.selectionEnd] : null, w = live().filter(forYou).length;
+  const again = units().filter(u => u.built && stops(u)[1][1] === 'ask').length, parts = planHere().filter(partWaits).length;
+  for (const t of Object.keys(TABS)) {
+    const k = every().filter(e => ['both', t].includes(sides.get(e.id)) && forYou(e)).length + list(S.plan).filter(x => x.side === t && partWaits(x)).length + ['review', 'notes'].flatMap(c => list(S[c])).filter(x => x.side === t && cardWaits(x)).length;
+    $('tab-' + t).setAttribute('aria-selected', ui.tab === t); $('tab-' + t).tabIndex = ui.tab === t ? 0 : -1;
+    $('tab-' + t).innerHTML = `${TABS[t].name}${k ? `<span class="n">${k}<span class="sr"> waiting for you</span></span>` : ''}`;
+  }
+  const kinds = [w ? n(w, 'entry', 'entries') : '', parts ? n(parts, 'part of the plan', 'parts of the plan') : '', ...['review', 'notes'].map(c => { const k = cards(c).filter(cardWaits).length; return k ? c === 'review' ? n(k, 'decision', 'decisions') : n(k, 'build note', 'build notes') : ''; })].filter(Boolean);
+  const wait = kinds.length > 1 ? kinds.slice(0, -1).join(', ') + ' and ' + kinds.at(-1) : kinds[0] || '';
+  $('lead').textContent = TABS[ui.tab].lead + ' ' + (wait ? `Right now ${wait} ${/^1 [^,]*$/.test(wait) && kinds.length === 1 ? 'waits' : 'wait'} for you` : 'Right now nothing waits for you') + (again ? `, and ${n(again, 'part has', 'parts have')} to be built again.` : '.');
+  const st = S.meta.get(ui.tab === 'campaign' ? 'status' : 'status-' + ui.tab);
+  const pg = page(), rules = pg === 'rules';
+  $('sofar').hidden = $('to-sofar').hidden = !st || !rules;
+  $('waiting').hidden = !rules || !live().length; $('entries').hidden = $('lines').hidden = !rules;
+  $('nav').hidden = ui.tab === 'battle'; $('subs').hidden = ui.tab !== 'battle';
+  const open = { plan: parts, decisions: cards('review').filter(cardWaits).length, notes: cards('notes').filter(cardWaits).length, rules: w };
+  $('subs').innerHTML = Object.entries(SUBS).map(([k, t]) => `<button role="tab" id="sub-${k}" data-do="sub" data-id="${k}" aria-selected="${ui.sub === k}">${t}${open[k] ? `<span class="n">${open[k]}<span class="sr"> for you</span></span>` : ''}</button>`).join('');
   $('sofardate').textContent = st ? `As of ${day(st.on)}` : '';
   $('points').innerHTML = (st?.points || []).map(p => `<div><h3>${esc(p.title)}</h3><p>${esc(p.text)}</p></div>`).join('');
+  drawPlan(); drawCards();
   drawLines(); drawAsks(); drawList();
-  if (at && document.activeElement?.id !== at && !$('dlg').open) $(at)?.focus({ preventScroll: true });
+  if (at && document.activeElement?.id !== at && !$('dlg').open) { $(at)?.focus({ preventScroll: true }); if (caret) $(at)?.setSelectionRange?.(...caret); }
 }
 function merge() {
-  for (const c of ['entries', 'units', 'areas']) {
+  for (const c of ['entries', 'units', 'areas', 'plan']) {
     S[c] = new Map;
     for (const p of raw.packs.values()) for (const [id, d] of Object.entries(p[c] || {})) S[c].set(id, { ...d, id });
     for (const [id, d] of raw[c]) S[c].set(id, d);
   }
-  S.meta = raw.meta;
+  S.meta = raw.meta; S.review = raw.review; S.notes = raw.notes;
+}
+
+// ---------- the plan ----------
+const partText = p => sha(`${p.title}\n${p.text}`).slice(0, 16), partOk = p => p.approval?.by === 'owner' && p.approval.text === partText(p), partAgent = p => p.approval && p.approval.by !== 'owner' && p.approval.text === partText(p), partWaits = p => !p.removed && !partOk(p) && !p.remark && p.state !== 'done';
+const planHere = () => list(S.plan).filter(p => p.side === ui.tab && !p.removed);
+const paras = t => String(t || '').split(/\n\s*\n/).map(x => `<p>${esc(x)}</p>`).join('');
+const STATE = { done: 'Done', work: 'In work', next: 'Next', later: 'Later' };
+function part(p) {
+  const id = esc(p.id), q = p.group === 'open', ok = partOk(p);
+  return `<article class="part ${p.group === 'steps' ? 'step st-' + (p.state || 'later') : ''}" id="p-${id}"><h4>${esc(p.title)}${p.group === 'steps' ? `<span class="tag ${p.state === 'next' ? 'y' : ''}">${STATE[p.state] || 'Later'}</span>` : ''}${p.fresh && !ok && !p.remark ? `<span class="tag">${p.fresh === 'new' ? 'New' : 'Changed'}</span>` : ''}</h4>${partAgent(p) ? '<p class="small soft">Decided by the battle agent\'s chat while you slept.</p>' : ''}${(p.you_wrote || []).map(t => `<details class="wrote"><summary>Answers your remark</summary><p>${esc(t)}</p></details>`).join('')}${paras(p.text)}
+    ${p.needs ? `<p class="small"><b>Needs from you:</b> ${esc(p.needs)}</p>` : ''}${p.remark ? `<p class="flag"><b>Your ${q ? 'answer' : 'remark'}:</b> ${esc(p.remark.text)}</p>` : ''}
+    <div class="acts">${ok ? `<span class="okd">${q ? 'You chose the recommendation' : 'Approved'}, ${day(p.approval.on)}</span>` : p.state === 'done' ? '' : `<button class="b go" id="pok-${id}" data-do="partok" data-id="${id}">${q ? 'Go with the recommendation' : 'Approve'}</button>`}<button class="b" id="pre-${id}" data-do="partremark" data-id="${id}">${p.remark ? 'Change your ' + (q ? 'answer' : 'remark') : q ? 'Answer it yourself' : 'Leave a remark'}</button><button class="b quiet" id="pch-${id}" data-do="partedit" data-id="${id}">Change the text</button></div></article>`;
+}
+function drawPlan() {
+  const ps = planHere(), m = S.meta.get('plan-' + ui.tab), of = g => { const x = ps.filter(p => p.group === g); return g === 'open' ? [...x.filter(partWaits), ...x.filter(p => !partWaits(p))] : x; };
+  $('plan').hidden = page() !== 'plan';
+  $('planlead').textContent = m?.lead || (ps.length ? '' : 'The battle chat is working on the plan. Its parts will stand here for you to read, change and approve one by one.');
+  $('plandate').textContent = m?.on ? `As of ${day(m.on)}` : '';
+  const block = (g, title, about) => of(g).length ? `<div class="pg"><h3>${title}</h3>${about ? `<p class="soft">${about}</p>` : ''}<div class="${g}">${of(g).map(part).join('')}</div>${g !== 'open' && of(g).filter(partWaits).length > 1 ? `<div class="acts all"><button class="b go" id="pall-${g}" data-do="partall" data-id="${g}">Approve the ${of(g).filter(partWaits).length} parts above that still wait</button></div>` : ''}</div>` : '';
+  $('parts').innerHTML = block('open', 'Choices for you', 'Each one comes with a recommendation.') + block('shape', 'How it works', '') + block('steps', 'Order of work', 'Each step can stop the project before the next one costs anything.');
+}
+// ---------- decisions and build notes: cards with room for a comment ----------
+const COLS = { review: ['decided', 'why', 'other', 'affects', 'revised'], notes: ['built', 'checked', 'not_checked', 'look_at', 'changed'] };
+const cards = c => list(S[c]).filter(x => x.side === ui.tab && !x.removed);
+const cardText = x => sha(JSON.stringify(['title', ...COLS.review, ...COLS.notes].map(k => x[k] || ''))).slice(0, 16);
+const seen = x => x.ok?.text === cardText(x), cardWaits = x => !x.removed && !seen(x) && !x.comment;
+const LABEL = { decided: 'Decided', why: 'Why', other: 'The other ways', affects: 'What it affects', revised: 'Changed since', built: 'What was built', checked: 'What was checked', not_checked: 'Not tried yet', look_at: 'Look at this first', changed: 'How the ontology changed' };
+const CARDSTATE = { decided: 'Decided', revised: 'Changed while building', built: 'Built' };
+function card(c, x) {
+  const id = esc(x.id), key = `${c}/${x.id}`, text = ui.typed[key] ?? x.comment?.text ?? '';
+  const rows = COLS[c].filter(k => x[k]).map(k => `<div class="r-${k}"><dt>${LABEL[k]}</dt><dd>${paras(x[k])}</dd></div>`).join('');
+  const ents = (x.entries || []).filter(i => S.entries.has(i)), decs = (x.decisions || []).filter(i => S.review.has(i));
+  return `<article class="card" id="${c}-${id}"><h4>${x.step ? `<span class="tag">Step ${esc(x.step)}</span>` : ''}${esc(x.title)}${CARDSTATE[x.state] ? `<span class="tag">${CARDSTATE[x.state]}</span>` : ''}</h4><dl>${rows}</dl>
+    ${ents.length ? `<details class="wrote"><summary>${n(ents.length, 'entry', 'entries')} it touches</summary>${links(ents)}</details>` : ''}${decs.length ? `<p class="small">${decs.map(i => `<button class="link" data-do="todecision" data-id="${esc(i)}">${esc(S.review.get(i).title)}</button>`).join('')}</p>` : ''}
+    <label for="c-${c}-${id}">Your comment<textarea id="c-${c}-${id}" data-c="${esc(key)}" rows="2" placeholder="What you would do differently, or a question">${esc(text)}</textarea></label>
+    <div class="acts"><button class="b" id="cs-${c}-${id}" data-do="comment" data-id="${esc(key)}">Save the comment</button>${seen(x) ? `<span class="okd">Fine with you, ${day(x.ok.on)}</span>` : `<button class="b go" id="ck-${c}-${id}" data-do="fine" data-id="${esc(key)}">${c === 'review' ? 'Fine with me' : 'I have read it'}</button>`}${x.ok && !seen(x) ? '<span class="okd">Changed since you looked</span>' : ''}${x.comment ? `<span class="okd">Comment saved ${day(x.comment.at)}</span>` : ''}</div></article>`;
+}
+function drawCards() {
+  for (const [c, sec, none] of [['review', 'review', 'No decisions yet. They will stand here once the battle chat has revised its plan.'], ['notes', 'notes', 'No build notes yet. There will be one for each step that is built.']]) {
+    $(sec).hidden = page() !== (c === 'review' ? 'decisions' : 'notes');
+    const xs = cards(c), m = S.meta.get(`${c}-${ui.tab}`), groups = [...new Set(xs.map(x => x.group || ''))];
+    $(sec + 'lead').textContent = m?.lead || (xs.length ? '' : none);
+    $(sec + 'date').textContent = m?.on ? `As of ${day(m.on)}` : '';
+    $(sec + 'list').innerHTML = groups.map(g => { const of = xs.filter(x => (x.group || '') === g), left = of.filter(cardWaits).length; return `<div class="pg">${g ? `<h3>${esc(g)}</h3>` : ''}<div class="cards">${of.map(x => card(c, x)).join('')}</div></div>`; }).join('');
+  }
+}
+const clip = x => { const { id: _, ...rest } = x; return rest; };
+const parse = key => { const i = key.indexOf('/'); return [key.slice(0, i), key.slice(i + 1)]; };
+async function saveComment(key, fine) {
+  const [c, id] = parse(key), x = S[c].get(id); if (!x) return;
+  const text = (ui.typed[key] ?? x.comment?.text ?? '').trim(), doc = clip(x);
+  if (text) doc.comment = x.comment?.text === text ? x.comment : { text, at: new Date().toISOString() }; else delete doc.comment;
+  if (fine) doc.ok = { by: 'owner', on: today(), text: cardText(x) };
+  if (await write([[c, id, doc]], fine ? 'Noted.' : text ? 'Comment saved.' : 'Comment taken away.')) { delete ui.typed[key]; keep(); }
+}
+function openPart(id, focus, was) {
+  const p = S.plan.get(id); if (!p) return;
+  ui.part = was || ui.kept['plan/' + id] || { id, title: p.title, text: p.text, remark: p.remark?.text || '', from: partText(p) };
+  for (const k of ['title', 'text', 'remark']) $('p-f-' + k).value = ui.part[k];
+  $('pword').textContent = p.group === 'open' ? 'Your answer' : 'Your remark to the command center';
+  $('pnote').textContent = ui.part.from !== partText(p) ? 'This part changed while you had it open. Saving replaces the new text.' : '';
+  if (!$('pdlg').open) $('pdlg').showModal();
+  $(focus || 'p-f-text').focus();
+}
+const partDoc = (p, f, yes) => {
+  const doc = { ...p, ...f }, moved = doc.title !== p.title || doc.text !== p.text;
+  if (moved) { doc.history = [...(p.history || []), { at: today(), title: p.title, text: p.text }].slice(-8); doc.changed = { by: 'owner', at: new Date().toISOString() }; }
+  if (yes || (moved && !p.remark)) doc.approval = { by: 'owner', on: today(), text: partText(doc) };
+  for (const k of Object.keys(doc)) if (empty(doc[k])) delete doc[k];
+  const { id: _, ...rest } = doc; return rest;
+};
+async function savePart() {
+  const f = ui.part, p = S.plan.get(f.id), text = f.remark.trim();
+  const remark = text ? (p.remark?.text === text ? p.remark : { text, at: new Date().toISOString() }) : null;
+  if (await write([['plan', f.id, partDoc(p, { title: f.title.trim(), text: f.text.trim(), remark }, false)]], 'Saved.')) { delete ui.kept['plan/' + f.id]; ui.part = null; keep(); $('pdlg').close(); }
 }
 const redraw = () => { if (!queued) { queued = true; setTimeout(draw, 0); } };
 
@@ -171,7 +280,7 @@ const approveOps = es => es.map(e => ['entries', e.id, next(e, {}, true)]);
 
 // ---------- the form ----------
 const TEXT = ['says', 'value', 'min', 'max', 'known_from', 'where', 'version', 'example', 'note', 'remark'];
-const prefix = area => { const e = live().find(x => x.area === area); return e ? e.id.split('.')[0] : area; };
+const prefix = area => { const e = every().find(x => x.area === area); return e ? e.id.split('.')[0] : area; };
 const slug = s => s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const formEntry = () => {
   const f = ui.form, e = { kind: f.kind, says: f.says, example: f.example, note: f.note, uses: f.uses, because: f.because };
@@ -187,8 +296,8 @@ function openForm(form, focus) {
   for (const x of d.querySelectorAll('[data-new]')) x.hidden = !f.isNew;
   $('dtitle').textContent = f.isNew ? 'Add an entry' : `Change this ${KIND[f.kind].toLowerCase()}`;
   $('dsub').textContent = f.isNew ? 'One entry says one thing, in plain words.' : f.id;
-  $('f-area').innerHTML = list(S.areas).map(a => `<option value="${esc(a.id)}">${esc(a.title || a.id)}</option>`).join('');
-  $('f-unit').innerHTML = '<option value="">Nothing yet</option>' + list(S.units).map(u => `<option value="${esc(u.id)}">${esc(name(u))}</option>`).join('');
+  $('f-area').innerHTML = areasHere().map(a => `<option value="${esc(a.id)}">${esc(a.title || a.id)}</option>`).join('');
+  $('f-unit').innerHTML = '<option value="">Nothing yet</option>' + units().map(u => `<option value="${esc(u.id)}">${esc(name(u))}</option>`).join('');
   $('f-kind').value = f.kind; $('f-area').value = f.area; $('f-unit').value = f.into || ''; $('f-name').value = f.name || ''; $('f-unit2').value = f.unit || '';
   for (const k of TEXT) $('f-' + k).value = f[k] || (k === 'known_from' ? 'read' : '');
   fresh();
@@ -200,7 +309,7 @@ function fresh() {
   for (const x of $('dlg').querySelectorAll('[data-kinds]')) x.hidden = x.dataset.kinds !== f.kind;
   for (const k of ['uses', 'because']) {
     $('c-' + k).innerHTML = f[k].map(i => `<button type="button" class="chip" data-drop="${k}" data-id="${esc(i)}" aria-label="Take away: ${esc(i)}">${esc(i)} ×</button>`).join('');
-    $('f-' + k).innerHTML = `<option value="">Add one</option>` + live().filter(e => e.id !== f.id && !f[k].includes(e.id) && (k === 'uses' || ['decision', 'fact'].includes(e.kind))).map(e => `<option value="${esc(e.id)}">${esc(e.id)}: ${esc(e.says.slice(0, 70))}</option>`).join('');
+    $('f-' + k).innerHTML = `<option value="">Add one</option>` + every().filter(e => e.id !== f.id && !f[k].includes(e.id) && (k === 'uses' || ['decision', 'fact'].includes(e.kind))).map(e => `<option value="${esc(e.id)}">${esc(e.id)}: ${esc(e.says.slice(0, 70))}</option>`).join('');
   }
   judge();
 }
@@ -232,18 +341,29 @@ async function saveForm(yes) {
   } else judge();
 }
 function jump(id) {
+  if (sides.has(id) && !here({ id })) setTab(sides.get(id));
+  if (ui.tab === 'battle') setSub('rules');
   ui.open = id; ui.q = ''; ui.kind = ''; $('q').value = ''; $('kind').value = '';
   draw(); $('e-' + id)?.scrollIntoView({ block: 'center' });
 }
 // unsaved words outlive a reload on this device
-const state = () => ({ open: ui.open, q: ui.q, kind: ui.kind, form: ui.form, kept: ui.kept, groups: ui.groups });
-const keep = () => { try { localStorage.setItem('onto-draft', JSON.stringify({ form: ui.form, kept: ui.kept })); } catch { } };
+const state = () => ({ tab: ui.tab, sub: ui.sub, typed: ui.typed, part: ui.part, open: ui.open, q: ui.q, kind: ui.kind, form: ui.form, kept: ui.kept, groups: ui.groups });
+const keep = () => { try { localStorage.setItem('onto-draft', JSON.stringify({ form: ui.form, kept: ui.kept, part: ui.part, tab: ui.tab, sub: ui.sub, typed: ui.typed })); } catch { } };
 
 // ---------- events ----------
+function setTab(t) { if (!TABS[t] || t === ui.tab) return; Object.assign(ui, { tab: t, open: null, groups: null, q: '', kind: '' }); $('q').value = $('kind').value = ''; keep(); address(); }
+const address = () => { try { history.replaceState(null, '', '#' + (ui.tab === 'battle' && ui.sub !== 'plan' ? 'battle-' + ui.sub : ui.tab)); } catch { } };
+const setSub = k => { if (SUBS[k] && k !== ui.sub) { ui.sub = k; keep(); address(); } };
+const byHash = () => { const [t, k] = location.hash.slice(1).split('-'); if (!TABS[t]) return false; setTab(t); if (t === 'battle') setSub(SUBS[k] ? k : 'plan'); return true; };
 const DO = {
+  tab: id => { setTab(id); draw(); }, sub: id => { setSub(id); draw(); }, comment: key => saveComment(key, false), fine: key => saveComment(key, true),
+  todecision: id => { setSub('decisions'); draw(); $('review-' + id)?.scrollIntoView({ block: 'start' }); }, go: id => $(id)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }),
+  partok: id => write([['plan', id, partDoc(S.plan.get(id), { remark: null }, true)]], 'Approved.'),
+  partall: g => { const ps = planHere().filter(p => p.group === g && partWaits(p)); write(ps.map(p => ['plan', p.id, partDoc(p, {}, true)]), `Approved ${ps.length}.`); },
+  partremark: id => openPart(id, 'p-f-remark'), partedit: id => openPart(id, 'p-f-text'), partsave: () => savePart(), partshut: () => shutPart(),
   open: id => { ui.open = ui.open === id ? null : id; draw(); },
   jump, edit, remark: id => edit(id, 'f-remark'),
-  new: () => openForm(ui.kept['+'] || { isNew: true, kind: 'rule', area: list(S.areas)[0]?.id || 'general', name: '', into: '', says: '', example: '', note: '', remark: '', value: '', min: '', max: '', unit: '', known_from: 'read', where: '', version: '', uses: [], because: [] }, 'f-name'),
+  new: () => openForm(ui.kept['+'] || { isNew: true, kind: 'rule', area: areasHere()[0]?.id || 'general', name: '', into: '', says: '', example: '', note: '', remark: '', value: '', min: '', max: '', unit: '', known_from: 'read', where: '', version: '', uses: [], because: [] }, 'f-name'),
   approve: id => { const e = S.entries.get(id), bad = wrong(e, S.entries); bad.length ? (edit(id), toast('Settle what the form shows in red first.')) : write(approveOps([e]), 'Approved.'); },
   group: id => { ui.groups = ui.groups.includes(id) ? ui.groups.filter(g => g !== id) : [...ui.groups, id]; drawAsks(); $('g-' + id)?.focus({ preventScroll: true }); },
   approveall: (id, every) => { const es = live().filter(e => forYou(e) && !e.clash && e.area === id && (easy(e) || (every && empty(e.open) && !wrong(e, S.entries).length))); write(approveOps(es), `Approved ${es.length}.`); },
@@ -264,6 +384,13 @@ $('f').addEventListener('input', ev => {
   f.touched = true; keep();
 });
 $('f').addEventListener('submit', ev => ev.preventDefault());
+const shutPart = () => { const f = ui.part, p = f && S.plan.get(f.id); if (f && p && (f.title !== p.title || f.text !== p.text || f.remark !== (p.remark?.text || ''))) { ui.kept['plan/' + f.id] = f; toast('Closed without saving. Your words are kept here and come back when you open it again.'); } ui.part = null; keep(); $('pdlg').close(); };
+$('pf').addEventListener('input', ev => { if (ui.part) { ui.part[ev.target.id.slice(4)] = ev.target.value; keep(); } });
+$('pf').addEventListener('submit', ev => ev.preventDefault());
+$('pdlg').addEventListener('cancel', ev => { ev.preventDefault(); shutPart(); });
+$('tabs').addEventListener('keydown', ev => { if (!['ArrowLeft', 'ArrowRight'].includes(ev.key)) return; const t = Object.keys(TABS).find(k => k !== ui.tab); DO.tab(t); $('tab-' + t).focus(); });
+window.addEventListener('hashchange', () => { if (byHash()) draw(); });
+document.addEventListener('input', ev => { const k = ev.target.dataset?.c; if (k) { ui.typed[k] = ev.target.value; keep(); } });
 $('s-yes').addEventListener('click', () => saveForm(true));
 $('s-draft').addEventListener('click', () => saveForm(false));
 const shut = () => { const f = ui.form; if (f?.touched) { ui.kept[f.isNew ? '+' : f.id] = f; toast('Closed without saving. Your words are kept here and come back when you open it again.'); } ui.form = null; keep(); $('dlg').close(); };
@@ -277,7 +404,8 @@ $('tu').addEventListener('click', () => { const u = undo; $('toast').hidden = tr
 async function start(was) {
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem('onto-draft')); } catch { }
-  Object.assign(ui, { kept: saved?.kept || {}, form: saved?.form || null }, was && 'q' in was ? was : {});
+  Object.assign(ui, { kept: saved?.kept || {}, form: saved?.form || null, part: saved?.part || null, tab: TABS[saved?.tab] ? saved.tab : 'campaign', sub: SUBS[saved?.sub] ? saved.sub : 'plan', typed: saved?.typed || {} }, was && 'q' in was ? was : {});
+  { const [t, k] = location.hash.slice(1).split('-'); if (TABS[t]) { ui.tab = t; if (t === 'battle') ui.sub = SUBS[k] ? k : 'plan'; } }
   $('q').value = ui.q; $('kind').value = ui.kind;
   const slow = setTimeout(() => { if (got.size < LIVE.length) $('lead').textContent = 'The entries have not come yet. The page keeps trying.'; }, 10000);
   db = await (window.claude?.use?.('db') ?? null);
@@ -288,6 +416,7 @@ async function start(was) {
       clearTimeout(slow); redraw();
       if (ui.form && !$('dlg').open) setTimeout(() => ui.form && !$('dlg').open && (ui.form.isNew || S.entries.has(ui.form.id)) && openForm(ui.form), 0);
       else if (ui.form) judge();
+      if (ui.part && !$('pdlg').open) setTimeout(() => ui.part && !$('pdlg').open && openPart(ui.part.id, null, ui.part), 0);
     }
   }, () => { clearTimeout(slow); $('lead').textContent = 'The connection to the entries was lost. Load the page again to go on.'; });
 }

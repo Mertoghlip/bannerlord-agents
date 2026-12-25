@@ -1,0 +1,56 @@
+# New formations, and moving men: Splitting, merging and moving men between the agent's formations.
+- id: battle-forming.makes
+  kind: rule
+  says: The agent can make a new formation from men of its others as long as one of the ordinary formations is empty. If none is, nothing is made and it is told why.
+  uses: [battle-words.its-formations, battle-words.told]
+  because: [battle-game.ten-places]
+- id: battle-forming.moves
+  kind: rule
+  says: It can also move men between two of its formations, and merge two into one.
+  uses: [battle-words.its-formations]
+- id: battle-forming.which-men
+  kind: rule
+  says: "The agent says how many men, from which formation and of what kind: with shield, spear, javelins or a bow and something left to shoot, mounted or on foot. If it names several of these, a man must fit them all."
+  uses: [battle-game.kinds, battle-words.spear]
+- id: battle-forming.who-first
+  kind: rule
+  says: When more men fit than it asked for, those from the rear ranks go first, or the best or the least trained if the agent asks for them.
+  because: [battle-game.who-is-moved]
+- id: battle-forming.only-that-kind
+  kind: rule
+  says: If fewer men of that kind are there than it asked for, only those go, and the agent is told how many went. If none is there, nothing is done.
+  uses: [battle-words.told]
+  because: [battle-game.who-is-moved]
+- id: battle-forming.starts-with
+  kind: rule
+  says: A new formation starts with the order the same answer gives it, and never with the order its men had before. If the answer gives none, it is without an order.
+  uses: [battle-orders.without-order]
+  because: [battle-game.split-on-top, battle-game.old-order-wakes]
+- id: battle-forming.men-first
+  kind: rule
+  says: In an answer, men are moved first, in the order the answer names the moves. Only then are its orders checked and given.
+  uses: [battle-orders.checked]
+- id: battle-forming.come-back
+  kind: rule
+  says: Warg riders and elephant riders whom the game puts into a formation that the agent has emptied are moved on to the one its men went to.
+  because: [battle-game.warg-riders, battle-game.elephants]
+- id: battle-forming.captain-stays
+  kind: rule
+  says: A captain stays with his formation when men are moved out of it, and so does the general if he stands in it, unless all of them go.
+  because: [battle-game.captain-lost]
+- id: battle-forming.names
+  kind: rule
+  says: Every formation has a name that no other gets in that battle, and keeps it until it is gone. The agent names those it makes. Code names all others after their kind.
+  uses: [battle-words.gone]
+- id: battle-forming.frame-time
+  kind: setting
+  says: How long moving men may take in any frame of the game.
+  value: 5
+  min: 1
+  max: 30
+  unit: ms
+- id: battle-forming.spread-out
+  kind: rule
+  says: A move of many men is spread over as many frames as it takes to keep within its time, so that the battle doesn't stutter. What comes after it, in this answer or the next, waits until it is done.
+  uses: [battle-forming.frame-time]
+  because: [battle-game.moving-costs]

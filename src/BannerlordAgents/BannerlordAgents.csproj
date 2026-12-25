@@ -31,6 +31,10 @@
     <Compile Include="..\Common\MarchClock.cs" Link="Common\MarchClock.cs" />
     <!-- the copy of the game's own way-finder over the walking mesh copied out of the engine (docs/PLAN-ways.md, Phase 2) -->
     <Compile Include="..\Common\NavCopy.cs" Link="Common\NavCopy.cs" />
+    <!-- a battlefield's own files: heights, walking ground, trees (the battle recorder; later the battle room too) -->
+    <Compile Include="..\Common\BattleMapFiles.cs" Link="Common\BattleMapFiles.cs" />
+    <!-- a castle's passages, stairs and stretches of wall, found in the map's files for the battle agent's orders -->
+    <Compile Include="..\Common\CastlePlaces.cs" Link="Common\CastlePlaces.cs" />
     <!-- which chronicle lines a report shows (0.13.16), one rule for the bridge and the war room -->
     <Compile Include="..\Common\RecentHistory.cs" Link="Common\RecentHistory.cs" />
   </ItemGroup>

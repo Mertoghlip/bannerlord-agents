@@ -1,0 +1,112 @@
+# The conversation and its wakes: When the agent is woken, what it is told, and what happens when it is silent.
+- id: battle-talk.one-conversation
+  kind: decision
+  says: The battle agent begins a new conversation for each battle. All wakes of that battle and the session after it stand in it. What lasts from one battle to the next is its folder.
+  uses: [battle-after.folder]
+- id: battle-talk.knows-facts-only
+  kind: decision
+  says: The agent is taught how battles work and what each order does, never how to fight well.
+- id: battle-talk.wake
+  kind: term
+  says: A wake is a message in the agent's conversation that says what caused it and asks for an answer.
+- id: battle-talk.whole-picture
+  kind: term
+  says: "The whole picture is everything the agent is shown of a battle at once: both armies, the ground, its orders in force, and the picture of the field from above."
+  uses: [battle-picture.ground-picture]
+- id: battle-talk.answer-times
+  kind: fact
+  says: The realms' agents took about 10 seconds for an answer of half a page and 24 for a full plan, 95 of 100 plans under 41. Each 100,000 tokens of conversation added half a second.
+  known_from: seen
+  where: the war rooms' logs, 10,371 answers, Dec 7 to 24
+  version: 1.4.8
+  note: "After more than an hour without a wake the first answer took about 11 seconds, at most 29: 31 cases."
+- id: battle-talk.least-gap
+  kind: setting
+  says: The least time between two wakes within a battle.
+  value: 20
+  min: 5
+  max: 120
+  unit: seconds
+- id: battle-talk.quiet-most
+  kind: setting
+  says: The longest time in a fight without a wake.
+  value: 120
+  min: 30
+  max: 600
+  unit: seconds
+- id: battle-talk.silence
+  kind: setting
+  says: How long a wake may stay unanswered in a fight before the agent counts as silent.
+  value: 60
+  min: 20
+  max: 300
+  unit: seconds
+- id: battle-talk.lost-share
+  kind: setting
+  says: The share of all the men it has had that have fallen or fled at which a formation counts as heavily hit.
+  uses: [battle-talk.men-it-has-had]
+  value: 0.5
+  min: 0.1
+  max: 0.9
+- id: battle-talk.men-it-has-had
+  kind: term
+  says: The men a formation has had are all who stood in it at the start or joined it later, whether they are still there or not.
+- id: battle-talk.full-at-start
+  kind: rule
+  says: The agent gets the whole picture when both armies stand on the field, without the places of my men. It gets it again, with them, when the fight begins, and whenever it asks for it.
+  uses: [battle-talk.whole-picture, battle-placing.blind]
+- id: battle-talk.wake-says
+  kind: rule
+  says: A wake in a fight says what caused it, what became of the last answer, and what has changed on the field since the last wake. What is unchanged is left out.
+  uses: [battle-talk.wake]
+- id: battle-talk.whom-it-plays
+  kind: rule
+  says: With the first wake of a battle the agent gets the plan of the realm's agent and the orders of the lords who fight, without waiting for that agent.
+- id: battle-talk.causes
+  kind: rule
+  says: "These wake it in a fight: its start, first contact, a formation gone that it didn't empty, one formed by itself, one heavily hit for the first time, its general fallen, an order that ended or calls, a watch come true, a set time without a wake."
+  uses: [battle-words.contact, battle-words.gone, battle-talk.lost-share, battle-talk.men-it-has-had, battle-talk.quiet-most]
+  note: Watches are not built. A written order can call the agent when something comes true.
+- id: battle-talk.causes-siege
+  kind: rule
+  says: In a siege it is also woken when a ladder first stands on a side, a tower or the ram arrives, a gate falls, stormers first stand on the wall or in the yard, and when the last of them there are gone.
+  uses: [battle-siege.side]
+- id: battle-talk.gap
+  kind: rule
+  says: Two wakes in a battle are a set time apart, and there are never two at once. What happens in between is told in the next one.
+  uses: [battle-talk.least-gap]
+- id: battle-talk.sees-all
+  kind: rule
+  says: The agent sees every ordinary formation on the field, whether its men could see it or not. It never learns my orders or where they send my men.
+- id: battle-talk.not-where-i-am
+  kind: rule
+  says: The agent is not told which formation I am in, neither in words nor in the picture. My captains' names, my guards and a formation of me alone are left out, because they would give it away.
+- id: battle-talk.silent
+  kind: rule
+  says: If a wake in a fight stays unanswered too long, the army is handed back to the game's AI. The next answer of which something is carried out makes the agent lead again.
+  uses: [battle-talk.silence, battle-orders.given-back, battle-words.leads]
+- id: battle-talk.general-falls
+  kind: rule
+  says: When its general falls, the agent carries on.
+- id: battle-talk.earlier-save
+  kind: rule
+  says: When I load an earlier save, the agent's folder goes back to where it stood then. A battle that is undone by it gets no session any more. Which battles are undone is read from the history the save itself holds, not from the hour.
+  uses: [battle-after.folder]
+- id: battle-talk.all-recorded
+  kind: rule
+  says: Every wake, answer, order and refusal is kept in the battle's recording.
+- id: battle-talk.for-whom
+  kind: rule
+  says: The agent commands only when I have switched it on, and only an army whose leader belongs to a realm that has an agent, unless I allow it every enemy. The plan it is given is that realm's.
+- id: battle-talk.battle-clock
+  kind: rule
+  says: Times within a fight run with the battle's own time. When I stop the game, they stand still too. An answer that arrives meanwhile is carried out when it runs again.
+  uses: [battle-talk.least-gap, battle-talk.quiet-most, battle-talk.silence]
+- id: battle-talk.begins-with
+  kind: rule
+  says: A new conversation begins with what the agent is taught, all orders in its folder, whole, and its summary. The notes themselves are not given to it.
+  uses: [battle-after.folder]
+- id: battle-talk.folder-rests
+  kind: rule
+  says: During a battle nothing is written into the agent's folder.
+  uses: [battle-after.folder]

@@ -66,6 +66,39 @@ namespace BannerlordAgents
         private long _heard;
         private double _fellAt;
         // ontology:end recorder-strikers
+        // ontology:begin recorder-counts
+        /// <summary>How long after the start of one count the next is due (seconds of battle time), and the counting's time in each game frame used for it (ms).</summary>
+        public const double CountEverySeconds = 5.0, CountBudgetMs = 0.3;
+        // the count; the men it looks through (its own copy is made from this list), each formation's id, whether both armies have stood on the field, and when
+        // this frame's time for counting is used up (Stopwatch ticks); the game's own keeper of the men still to come
+        private readonly BattleKitCount<Agent> _count = new BattleKitCount<Agent>(CountEverySeconds);
+        private readonly List<Agent> _onField = new List<Agent>();
+        private readonly Dictionary<Formation, string> _ids = new Dictionary<Formation, string>();
+        private bool _bothStood;
+        private long _countUntil;
+        private IBattleMissionAgentSpawnLogic _spawn;
+        // what the count asks with, made once and not in every game frame
+        private readonly Func<IReadOnlyList<Agent>> _askField;
+        private readonly Func<Agent, KeyValuePair<string, BattleKit>?> _askMan;
+        private readonly Func<bool> _askTime;
+
+        internal BattleRecorder()
+        {
+            _askField = OnField;
+            _askMan = Kit;
+            _askTime = () => Stopwatch.GetTimestamp() < _countUntil;
+        }
+        // ontology:end recorder-counts
+        // ontology:begin recorder-ground
+        // a castle is fought over (a siege, or a sally out of one); the garrison comes out or a relief strikes the camp; what is needed to read the map's files; the
+        // ground's record, surveyed and waiting to be written; the castle's and siege's objects that take part, once that is settled: their rows for that record,
+        // and for each object the row it stands under (a wall section's pieces share one)
+        private bool _castle, _sallyOut, _settled;
+        private BattleGroundSurvey.MapAsk _mapAsk;
+        private BattleGroundScan _ground;
+        private List<BattleObjectRow> _objectRows;
+        private readonly Dictionary<MissionObject, BattleObjectRow> _standsUnder = new Dictionary<MissionObject, BattleObjectRow>();
+        // ontology:end recorder-ground
 
         /// <summary>From SubModule.OnMissionBehaviorInitialize: a recorder for a campaign battle the player is in, when battle_record is on.</summary>
         public static void Attach(Mission mission)
@@ -79,8 +112,6 @@ namespace BannerlordAgents
             }
             catch (Exception e) { Diag.Error("attaching the battle recorder", e); }
         }
-
-        public override MissionBehaviorType BehaviorType => MissionBehaviorType.Other;
 
         public override void EarlyStart()
         {
@@ -110,20 +141,14 @@ namespace BannerlordAgents
                     if (!AnySoldiers()) return;
                     Start();
                 }
-                if (_survey != null && !_survey.Done)
+                // ontology:begin recorder-ground
+                if (_survey != null || _ground != null)
                 {
-                    if (_survey.Step(SurveyBudgetMs))
-                    {
-                        BattleGroundScan g = _survey.Result;
-                        _survey = null;
-                        if (g != null)
-                        {
-                            Background.Post("the battle recorder's ground", () => BattleLog.Add(g));
-                            Diag.Event("battle", "ground surveyed", new { points = g.Points, ms = g.Ms, frames = g.Frames, places = g.Places?.Count ?? 0, objects = g.Objects?.Count ?? 0, materials = g.Materials?.Count ?? 0, check = g.MaterialCheck });
-                        }
-                    }
+                    if (_survey != null && _survey.Step(SurveyBudgetMs)) { _ground = _survey.Result; _survey = null; }
+                    if (_ground != null && Settled()) WriteGround();
                     t0 = Stopwatch.GetTimestamp();   // the survey's time is its own (SurveyBudgetMs), not the recorder's budget
                 }
+                // ontology:end recorder-ground
                 // ontology:begin recorder-strikers
                 t0 -= _heard;   // what hearing of hits and losses took since the last tick counts towards this one's time
                 _heard = 0;
@@ -138,6 +163,9 @@ namespace BannerlordAgents
                 }
                 else
                 {
+                    // ontology:begin recorder-counts
+                    Count(t0);
+                    // ontology:end recorder-counts
                     double ms = Ms(t0);
                     if (ms > _tickMax) _tickMax = ms;
                     if (ms > TickBudgetMs)
@@ -309,6 +337,11 @@ namespace BannerlordAgents
             if (Settings.BattleGround && h.Boundary != null && Mission.Scene != null) _survey = new BattleGroundSurvey(Mission, minX, minY, maxX, maxY);
             foreach (MissionObject o in Mission.MissionObjects)
                 if (o is CastleGate || o is WallSegment || o is SiegeWeapon) _objects.Add(o);
+            // ontology:begin recorder-ground
+            _castle = Mission.IsSiegeBattle || Mission.IsSallyOutBattle;
+            _sallyOut = Mission.GetMissionBehavior<SallyOutMissionController>() != null;   // a relief's battle has one too, and counts as a siege
+            if (_survey != null) _mapAsk = AskForMap(h, minX, minY, maxX, maxY);
+            // ontology:end recorder-ground
             string dir = Paths.Data(Bridge.CampaignId);
             DateTime wall = DateTime.Now;
             Background.Post("the battle recorder's start", () =>
@@ -316,6 +349,11 @@ namespace BannerlordAgents
                 string path = BattleLog.Start(dir, h, wall);
                 Diag.Event("battle", "recording", new { file = System.IO.Path.GetFileName(path), scene = h.Scene, kind = h.Kind, generated = h.Generated });
             });
+            // ontology:begin recorder-ground
+            // the map's files are read right away, beside the survey, so that this is over as early in the battle as can be; no game frame waits for them
+            BattleGroundSurvey.MapAsk ask = _mapAsk;
+            if (ask != null) Background.Post("the battle recorder's map files", () => BattleGroundSurvey.ReadFiles(ask));
+            // ontology:end recorder-ground
         }
 
         /// <summary>The battle's edge (the game's boundary), and its corners for the ground's survey.</summary>
@@ -339,6 +377,81 @@ namespace BannerlordAgents
             }
             catch (Exception e) { h.Boundary = null; Diag.Swallowed("the battle recorder's edge", e); }
         }
+
+        // ontology:begin recorder-ground
+        // ---------------------------------------------------------------- the ground and what stands on it
+
+        /// <summary>
+        /// What the helper needs to read the map's files: names and folders the game holds in its managed lists, the corners the survey uses, the game's height at
+        /// a few places to check them by, and the ground that is shut. Which walls are breached was settled before the first frame (SiegeMissionPreparationHandler).
+        /// </summary>
+        private BattleGroundSurvey.MapAsk AskForMap(BattleHeader h, float minX, float minY, float maxX, float maxY)
+        {
+            var ask = new BattleGroundSurvey.MapAsk
+            {
+                Scene = h.Scene, Edge = h.Boundary, Castle = _castle,
+                MinX = Math.Round((double)minX, 1), MinY = Math.Round((double)minY, 1), MaxX = Math.Round((double)maxX, 1), MaxY = Math.Round((double)maxY, 1)
+            };
+            try
+            {
+                ask.Levels = Mission.SceneLevels;
+                ask.AllMods = BasePath.Name + "Modules/";
+                foreach (TaleWorlds.ModuleManager.ModuleInfo m in TaleWorlds.ModuleManager.ModuleHelper.GetActiveModules()) ask.Mods.Add(m.FolderPath);
+            }
+            catch (Exception e) { Diag.Swallowed("the battle recorder's search for the map", e); }
+            BattleGroundSurvey.AskHeights(Mission.Scene, ask);
+            if (_castle) ask.Shut = BattleGroundSurvey.ShutGround(_objects);
+            return ask;
+        }
+
+        /// <summary>
+        /// The ground's line, written by the helper once the survey is whole and it is known which machines take part. The helper has read the map's files by then,
+        /// since it does its work in turn. As the battle closes this is called as well, for a ground that was still waiting for the machines: then it goes without
+        /// them.
+        /// </summary>
+        private void WriteGround()
+        {
+            BattleGroundScan g = _ground;
+            List<BattleObjectRow> rows = _objectRows;
+            BattleGroundSurvey.MapAsk ask = _mapAsk;
+            _ground = null;
+            Background.Post("the battle recorder's ground", () =>
+            {
+                g.Objects = rows;
+                try { g.Keep(ask.Map, ask.Why, ask.Edge); }
+                catch (Exception e) { Diag.Swallowed("the battle recorder's map", e); g.Fault = "keeping what the map's files hold failed: " + e.GetType().Name; }   // the survey still goes out
+                ask.Map = null;
+                BattleLog.Add(g);
+                Diag.Event("battle", "ground surveyed", new { points = g.Points, ms = g.Ms, frames = g.Frames, places = g.Places?.Count ?? 0, objects = g.Objects?.Count ?? 0, source = g.Source, woods = g.Woods, trees = (g.Trees?.Count ?? 0) / 2, files_ms = ask.TookMs, fault = g.Fault });
+            });
+        }
+
+        /// <summary>
+        /// Who takes part among the castle's and siege's objects, found out once: in a battle for a castle when the placing is over, since until then ladders and
+        /// towers, and engines, are still chosen; elsewhere at once. True when it is settled.
+        /// </summary>
+        private bool Settled()
+        {
+            if (_settled) return true;
+            if (_castle && Mission.Mode == MissionMode.Deployment) return false;
+            _settled = true;
+            var rows = new List<KeyValuePair<BattleObjectRow, bool>>();
+            for (int k = 0; k < _objects.Count; k++)
+            {
+                BattleObjectRow r = BattleGroundSurvey.Describe(_objects[k], k);
+                if (r == null) continue;
+                Vec3? section = BattleGroundSurvey.SectionPlace(_objects[k]);
+                if (section != null) { r.X = R1(section.Value.x); r.Y = R1(section.Value.y); r.Z = R1(section.Value.z); }
+                rows.Add(new KeyValuePair<BattleObjectRow, bool>(r, BattleGroundSurvey.Idle(_objects[k], _sallyOut)));
+                _objectWas[_objects[k]] = r;
+            }
+            var stands = new Dictionary<BattleObjectRow, BattleObjectRow>();
+            _objectRows = BattleObjects.Tidy(rows, _castle, stands);
+            foreach (MissionObject o in _objects)
+                if (_objectWas.TryGetValue(o, out BattleObjectRow r) && stands.TryGetValue(r, out BattleObjectRow under)) _standsUnder[o] = under;
+            return true;
+        }
+        // ontology:end recorder-ground
 
         // ---------------------------------------------------------------- every frame: what changed
 
@@ -388,6 +501,10 @@ namespace BannerlordAgents
         private double WriteFrame(long t0)
         {
             var fr = new BattleFrame { N = ++_frames, T = Tm() };
+            // ontology:begin recorder-counts
+            fr.ToCome = ToCome();
+            fr.Count = _count.Take();
+            // ontology:end recorder-counts
             // one pass over the soldiers: morale and runners by formation, and a thin sample of positions
             _men.Clear();
             var agents = Mission.Agents;
@@ -455,15 +572,23 @@ namespace BannerlordAgents
         }
 
         /// <summary>
-        /// As the battle closes: the men lost after the last frame, in one last frame that holds nothing else. From the recorder's own numbers; the game is
-        /// asked nothing (its behaviours hear of the end before it clears the soldiers away, and it announces none of the survivors as removed).
+        /// As the battle closes: the men lost after the last frame, and a count no frame has taken, in one last frame that holds nothing else. From the recorder's
+        /// own numbers; the game is asked nothing (its behaviours hear of the end before it clears the soldiers away, and it announces none of the survivors as
+        /// removed).
         /// </summary>
         private void WriteLastLosses()
         {
-            if (_losses.Count == 0) return;
+            // ontology:begin recorder-counts
+            // a count still running is dropped, and one no frame has taken yet comes along, or makes a last frame of its own
+            _count.End(Tm());
+            BattleCountRow count = _count.Take();
+            if (_losses.Count == 0 && count == null) return;
+            // ontology:end recorder-counts
             long t0 = Stopwatch.GetTimestamp() - _heard;
             _heard = 0;
-            var fr = new BattleFrame { N = ++_frames, T = _fellAt };
+            // ontology:begin recorder-counts
+            var fr = new BattleFrame { N = ++_frames, T = _losses.Count > 0 ? _fellAt : count.To, Count = count };   // the men still to come stay not known
+            // ontology:end recorder-counts
             LossesLeft(fr);
             double ms = Ms(t0);
             fr.Ms = R2(ms);
@@ -481,6 +606,104 @@ namespace BannerlordAgents
             Diag.Alarm("battle_recorder_slow", "The battle recorder took " + ms.ToString("0.00") + " ms on the game's thread for one frame (budget " + FrameBudgetMs + " ms).", false, new { ms });
         }
         // ontology:end recorder-strikers
+
+        // ontology:begin recorder-counts
+        // ---------------------------------------------------------------- what the men have, and the men still to come
+
+        /// <summary>
+        /// The count's turn in a game frame without a snapshot: at most CountBudgetMs, and it ends a little before the recorder's whole time in this frame
+        /// (TickBudgetMs) is used up. t0: when that time began.
+        /// </summary>
+        private void Count(long t0)
+        {
+            try
+            {
+                if (!_bothStood && !(_bothStood = BothStand())) return;
+                _countUntil = Math.Min(Stopwatch.GetTimestamp() + Ticks(CountBudgetMs), t0 + Ticks(TickBudgetMs * 0.9));
+                _count.Tick(Tm(), _askField, _askMan, _askTime);
+                _onField.Clear();   // the count holds its own copy
+            }
+            catch (Exception e) { Diag.Swallowed("the battle recorder's count", e); }
+        }
+
+        private bool BothStand()
+        {
+            bool attacker = false, defender = false;
+            foreach (Team t in _teams)
+            {
+                if (t.ActiveAgents.Count == 0) continue;
+                if (t.Side == BattleSideEnum.Attacker) attacker = true; else defender = true;
+            }
+            return attacker && defender;
+        }
+
+        /// <summary>All men on the field now, asked as a count begins.</summary>
+        private IReadOnlyList<Agent> OnField()
+        {
+            _onField.Clear();
+            try { foreach (Agent a in Mission.Agents) if (a.IsHuman) _onField.Add(a); }
+            catch (Exception e) { Diag.Swallowed("the battle recorder's men to count", e); throw; }   // the count is then marked as not known
+            return _onField;
+        }
+
+        /// <summary>
+        /// A man's formation and what he has, from the game's own managed records alone. He may have fallen since the count began, and the engine's part of him
+        /// may be gone: he is asked nothing that reads the engine's memory (his state, his flags, his place). The game takes a man who falls or flees out of his
+        /// formation at once, so one without a formation is left out.
+        /// </summary>
+        private KeyValuePair<string, BattleKit>? Kit(Agent a)
+        {
+            try { return KitOf(a); }
+            catch (Exception e) { Diag.Swallowed("the battle recorder's look at a man", e); throw; }   // the count leaves him out
+        }
+
+        private KeyValuePair<string, BattleKit>? KitOf(Agent a)
+        {
+            Formation f = a.Formation;
+            if (f == null) return null;
+            if (!_ids.TryGetValue(f, out string id))
+            {
+                if (f.Team == null || !_teamIndex.TryGetValue(f.Team, out int ti)) return null;
+                _ids[f] = id = Id(ti, f);
+            }
+            var kit = new BattleKit { Mounted = a.MountAgent != null, Step = a.Character?.GetBattleTier() ?? BattleKitRow.NotKnown };
+            MissionEquipment has = a.Equipment;
+            for (EquipmentIndex i = EquipmentIndex.WeaponItemBeginSlot; i < EquipmentIndex.NumAllWeaponSlots; i++)
+            {
+                MissionWeapon w = has[i];
+                if (w.Item == null) continue;
+                switch (w.Item.ItemType)
+                {
+                    case ItemObject.ItemTypeEnum.Arrows:
+                    case ItemObject.ItemTypeEnum.Bolts: kit.Arrows += w.Amount; break;
+                    case ItemObject.ItemTypeEnum.Bow:
+                    case ItemObject.ItemTypeEnum.Crossbow: kit.Bow = true; kit.Arrows += w.Ammo; break;   // the one already on the string or in the crossbow
+                    case ItemObject.ItemTypeEnum.Shield: kit.Shield = true; break;
+                    case ItemObject.ItemTypeEnum.Polearm: kit.Spear = true; break;
+                    case ItemObject.ItemTypeEnum.Thrown: kit.Javelins += w.Amount; break;
+                }
+            }
+            return new KeyValuePair<string, BattleKit>(id, kit);
+        }
+
+        /// <summary>
+        /// By side, the men not on the field yet whom the game would still send in: the game's own number, and those of its first men who don't stand there yet.
+        /// Not known where the battle has no such keeper (a keep's hall, a hideout). Plain managed numbers; the engine is asked nothing.
+        /// </summary>
+        private Dictionary<string, int> ToCome()
+        {
+            int attacker = BattleKitRow.NotKnown, defender = BattleKitRow.NotKnown;
+            try
+            {
+                if (_spawn == null) _spawn = Mission?.GetMissionBehavior<IBattleMissionAgentSpawnLogic>();
+                if (_spawn != null) { attacker = Left(_spawn.AttackerActivePhase); defender = Left(_spawn.DefenderActivePhase); }
+            }
+            catch (Exception e) { Diag.Swallowed("the battle recorder's men still to come", e); }
+            return new Dictionary<string, int> { ["attacker"] = attacker, ["defender"] = defender };
+        }
+
+        private static int Left(MissionSpawnPhase p) => p == null ? BattleKitRow.NotKnown : Math.Max(0, p.InitialSpawnNumber + p.RemainingSpawnNumber);
+        // ontology:end recorder-counts
 
         private BattleFormationRow Row(int ti, Formation f)
         {
@@ -597,11 +820,17 @@ namespace BannerlordAgents
         /// <summary>The castle's and siege's objects (0.34.1): a change of state, a destruction or a tenth of hit points lost is an event.</summary>
         private void Objects()
         {
+            // ontology:begin recorder-ground
+            // only those that take part, each under the name of the row it stands under in the ground's record
+            if (!Settled()) return;
             for (int k = 0; k < _objects.Count; k++)
             {
                 MissionObject o = _objects[k];
+                if (!_standsUnder.TryGetValue(o, out BattleObjectRow under)) continue;
                 BattleObjectRow now = BattleGroundSurvey.Describe(o, k);
                 if (now == null) continue;
+                now.Id = under.Id; now.Kind = under.Kind; now.Side = under.Side;
+                // ontology:end recorder-ground
                 _objectWas.TryGetValue(o, out BattleObjectRow was);
                 int tenth(BattleObjectRow r) => r?.Hp == null || r.MaxHp == null || r.MaxHp <= 0 ? -1 : (int)(r.Hp.Value * 10 / r.MaxHp.Value);
                 if (was != null && was.State == now.State && was.Destroyed == now.Destroyed && tenth(was) == tenth(now)) continue;
@@ -696,6 +925,9 @@ namespace BannerlordAgents
                 if (_subscribed) foreach (Team t in _teams) t.OnOrderIssued -= OnOrderIssued;
                 if (!_started) { _finished = true; return; }
                 FlushEvents();
+                // ontology:begin recorder-ground
+                if (_ground != null) WriteGround();
+                // ontology:end recorder-ground
                 // ontology:begin recorder-strikers
                 WriteLastLosses();
                 // ontology:end recorder-strikers
@@ -732,6 +964,9 @@ namespace BannerlordAgents
         /// <summary>Battle time to the hundredth, without a float's noise (0.34.1).</summary>
         private double Tm() => Math.Round((double)(Mission?.CurrentTime ?? 0f), 2);
 
+        // ontology:begin recorder-counts
+        private static long Ticks(double ms) => (long)(ms * Stopwatch.Frequency / 1000.0);
+        // ontology:end recorder-counts
         private static double Ms(long t0) => (Stopwatch.GetTimestamp() - t0) * 1000.0 / Stopwatch.Frequency;
         private static float R1(float v) => (float)Math.Round(v, 1);
         private static float R2(float v) => (float)Math.Round(v, 2);

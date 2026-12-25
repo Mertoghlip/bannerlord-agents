@@ -81,13 +81,13 @@ In each agent's folder (outside this repository; [docs/WARROOM.md](../docs/WARRO
 
 ## Battle recording (0.34)
 
-One battle I fight in a scene, written by the read-only battle recorder (`BattleRecorder` on the game's thread, `BattleLog` on the helper) only while `settings.txt` has `battle_record = on`, into `data\<campaign id>\battle-<yyyyMMdd-HHmmss>.jsonl`. JSON Lines, snake_case, empty fields left out (a missing number is 0, a missing flag false). Every line has `k`: `header` first, then `frame` and `event` lines in the order they happened, (0.34.1) one `ground` line among them once the ground's survey is whole, `end` last. Positions are the battle scene's metres (x east, y north); times `t` are seconds of battle time (`Mission.CurrentTime`). A formation's id is `t<team>f<slot>` (slot: the game's FormationClass index, 0-7 the eight regular slots, 8 General, 9 Bodyguard). `scripts/battle-replay.py` turns a file into a replay page and pictures.
+One battle I fight in a scene, written by the read-only battle recorder (`BattleRecorder` on the game's thread, `BattleLog` on the helper) only while `settings.txt` has `battle_record = on`, into `data\<campaign id>\battle-<yyyyMMdd-HHmmss>.jsonl`. JSON Lines, snake_case, empty fields left out (up to version 3 a missing number is 0, a missing flag false; the fields new in version 4 are always written, also when they are 0, and a number that couldn't be had is -1). Every line has `k`: `header` first, then `frame` and `event` lines in the order they happened, (0.34.1) one `ground` line among them once the ground's survey is whole, `end` last. Positions are the battle scene's metres (x east, y north); times `t` are seconds of battle time (`Mission.CurrentTime`). A formation's id is `t<team>f<slot>` (slot: the game's FormationClass index, 0-7 the eight regular slots, 8 General, 9 Bodyguard). `scripts/battle-replay.py` turns a file into a replay page and pictures.
 
 **header**
 
 | Field | Meaning |
 |---|---|
-| `version` | 1 (0.34.0: the ground's heights in `ground` here); 2 (0.34.1: no ground here; the whole survey is the `ground` line); 3 (a formation's row names who struck its men down, `by`) |
+| `version` | 1 (0.34.0: the ground's heights in `ground` here); 2 (0.34.1: no ground here; the whole survey is the `ground` line); 3 (a formation's row names who struck its men down, `by`); 4 (a frame has the men still to come, `to_come`, and brings the counts of what the men have, `count`; the `ground` line keeps the woods and the walking ground from the map's own files) |
 | `wall`, `hours`, `date`, `load`, `run` | when (the computer's clock; the campaign's hour and date), the save's history label, the test run if one is open |
 | `kind`, `place`, `scene`, `generated`, `siege` | field, storm, sally, siege outside, raid or hideout; the holding fought over; the scene's name; `generated`: ground made from the campaign map (`scn_generated...`); a siege battle |
 | `hz` | frames a second (`battle_record_hz`) |
@@ -97,20 +97,27 @@ One battle I fight in a scene, written by the read-only battle recorder (`Battle
 
 **ground** (0.34.1)
 
-The survey of the battle's ground (off with `battle_ground = off`, 0.34.2), taken a little each frame from the battle's start (at most 0.3 ms of the game's thread a frame, apart from the recorder's own budget) and written once whole, usually during deployment. A grid over the edge, about 150 points along its longer side and never closer than 4 m; each list has one value a point, row by row (y outer).
+The survey of the battle's ground (off with `battle_ground = off`, 0.34.2), taken a little each frame from the battle's start (at most 0.3 ms of the game's thread a frame, apart from the recorder's own budget) and written once whole, usually during deployment; since version 4 in a battle for a castle only when the placing is over, because until then ladders, towers and engines are still chosen. A grid over the edge, about 150 points along its longer side and never closer than 4 m; each list has one value a point, row by row (y outer).
 
 | Field | Meaning |
 |---|---|
 | `x0`, `y0`, `step`, `nx`, `ny`, `points` | the grid |
 | `heights` | the terrain's height (m) |
 | `surface` | how far anything standing on the ground rises above it (m): walls, buildings, rocks, trees' trunks (`Scene.GetHeightAtPoint`); 0 for none |
-| `walk` | one character a point: `1` soldiers can walk there (the walking map has a face there, at the top of whatever stands on it), `0` not (cliffs, deep water, walls' sides, rocks) |
+| `walk` | one character a point: `1` soldiers can walk there, `0` not (cliffs, deep water, walls' sides, rocks). Since version 4 a point is `1` when they can walk at the ground itself, whatever stands above it (a gate passage, a roof, a tree), or on top of what stands there; before, only the top was looked at, so gate passages and ground under roofs read `0` |
 | `water` | the water's depth (m), 0 for none; left out when there is no water at all |
 | `materials`, `material` | 0.34.1 only: the ground's physics materials by name, and one index into them a point, read from the terrain's own node grid. Since 0.34.2 left out: those calls are the editor's and aborted the game in a siege. |
 | `material_check` | 0.34.1: how the material grid was checked; since 0.34.2 a note that the material is not read |
 | `places` | the places the map's maker marked for the game's AI: `what` position (`kind` Regional, HighGround, ChokePoint, Cliff, SpecialMissionPosition; `region` it belongs to; `x`, `y`, `dx`, `dy` facing, `width`, `slope`, `insurmountable`) or region (`kind` Forest, DifficultTerrain, Opening; `x`, `y`, `radius`) |
-| `objects` | the castle's and the siege's objects as they stood: `id`, `kind` (gate, wall, ram, tower, ladder, and the catapults and ballistas by class), `side`, `x`, `y`, `z`, `state` (the game's own: a gate Open or Closed, a ram's or tower's or ladder's stage, a wall whole or breached; destroyed), `hp`, `max_hp`, `destroyed` |
+| `objects` | the castle's and the siege's objects as they stood: `id`, `kind` (gate, wall, ram, tower, ladder, and the catapults and ballistas by class), `side`, `x`, `y`, `z`, `state` (the game's own: a gate Open or Closed, a ram's or tower's or ladder's stage, a wall whole or breached; destroyed), `hp`, `max_hp`, `destroyed`. Since version 4 each section of a wall stands there once, only ladders, towers, rams and engines that take part (when a garrison comes out or a relief strikes the camp: all that stand there, a catapult or ballista then in the state `unmanned`, since the game lets nobody work it), and outside a battle for a castle a wall or gate has the kind `obstacle` and no side: scenery, a thing in the way. Left out when the battle closed while the men were still being placed |
 | `t`, `ms`, `frames` | the battle time it was whole, its cost on the game's thread in all (ms), and over how many frames |
+| `source`, `fault` | (version 4) which of the two the walking ground is from: `files`, the map's own (`walk_runs`), or `survey`, this one (`walk`). `fault`: why the files, or a part of them, were not used; left out when all of them were |
+| `walk_x0`, `walk_y0`, `walk_step`, `walk_nx`, `walk_ny`, `walk_runs` | (version 4) the walking ground from the files on a grid of 1 m, row by row (y outer): 0 nobody can stand there, 1 on the ground, 2 on a wall (more than 2 m above the ground), 3 on both; 2 and 3 only in a battle for a castle. Packed: each run of equal points as the value's letter (a = 0, b = 1, c = 2, d = 3) and its length, `a120b45` |
+| `woods` | (version 4) `listed`: the map lists its trees one by one; `painted`: it paints them in as areas, whose outline is known and their number only roughly (listed trees may stand besides); `none known`: which isn't the same as no trees |
+| `trees` | (version 4) x, y pairs of the listed trees within the field's edge, flattened, one decimal; empty when none stands there, left out when the map lists none |
+| `wood_step`, `wood_nx`, `wood_ny`, `wood_runs` | (version 4) how thickly painted trees stand, on a grid from `walk_x0`, `walk_y0`, packed the same way: letters a to p for 0 to 15 (the paint's strength, 0 to 255, divided by 17) |
+
+**The map's own files** (version 4). Each battlefield is a folder `SceneObj\<scene>` of a mod, with its heights and paints (`terrain.bin`), walking ground (`navmesh.bin`), plants (`flora.bin`) and a description (`scene.xscene`). `src/Common/BattleMapFiles.cs` reads them without the game, on the helper, as the battle starts, beside the survey. They are used only when their heights agree with the game's at 20 points spread over the field (at least 90 of 100 within 0.5 m), asked for on their own at the start; a later battle writes over the files of ground made from the campaign map, and an older form isn't read (`ZGR4`, `ZGR5`). They show the castle as it is before the battle, so the walls of the stage in force are taken (`Mission.SceneLevels`), and the ground that a breach shuts or opens as the game has set it.
 
 **frame**
 
@@ -121,6 +128,8 @@ The survey of the battle's ground (off with `battle_ground = off`, 0.34.2), take
 | `f` | each formation with men: `id`, `team`, `slot`, `class`, `men`; `x`, `y` (average position), `dx`, `dy` (the facing it holds), `w`, `d` (width, depth); its orders: `move` (Move, Charge, ChargeToTarget, Stop, Advance, FallBack, Retreat, Follow, FollowEntity, AttackEntity), `tx`, `ty` (where a Move points), `target` (the formation it targets), `arrangement` (Line, ShieldWall, Loose, Circle, Square, Skein, Column, Scatter), `facing` (LookAtEnemy, LookAtDirection), `firing` (FireAtWill, HoldYourFire), `form` (Deep, Wide, Wider, Custom); `ai` (its orders come from the game's AI); `behavior` and `behavior_weight` (the formation AI's active behaviour and the weight its tactic gave it), `weights` (every behaviour the tactic switched on, with its weight); `morale` (its men's average, 0-100), `routing` (men running away), `killed`, `wounded`, `fled` (since the frame before), `captain`; (version 3) `by`: its killed and knocked out since the frame before by striker, as striker name to number of men, adding up to `killed` and `wounded` (left out when there are none; those who fled have no striker). A formation emptied since the frame before appears with `slot` -1 and only its losses; men in no formation are under `t<team>fx`. |
 | `a` | a thin sample of soldiers, flattened as x, y, team (every one when 300 or fewer, else an even share) |
 | `sight` | each team's `seen` and `hidden` enemy formation ids by the recorder's stand-in (within 40 m, or a ray from its nearest formation at eye height to the enemy's centre meets nothing first; at most 48 rays a frame, pairs past that in neither list) |
+| `to_come` | (version 4) by side, `attacker` and `defender`, the men not on the field yet whom the game would still send in, by the game's own number; -1 where it can't be had (a keep's hall, a hideout). An ally's men stand in it together with mine. |
+| `count` | (version 4) the count that ended since the frame before, below; left out when none did |
 | `ms`, `rays` | the recorder's own time on the game's thread for this frame, and the rays it cast |
 
 Striker names in `by` (version 3):
@@ -132,9 +141,28 @@ Striker names in `by` (version 3):
 | `engines:attacker`, `engines:defender` | that side's catapults and ballistas, their fire and blasts, by the game's own mark on the hit; also an engine I work myself. Stones dropped by hand count for the man's formation. The men lost with a siege tower an engine destroys count for the shooter's formation, since the game doesn't mark them. |
 | `unknown` | the game named nobody, or the fallen man himself (a fall, drowning), or a horse with no rider left |
 
-Men lost after the last frame and before the battle closes come in one last frame (version 3) that holds only their rows, as an emptied formation's: `teams` is empty, and there are no men or positions. `t` is when the last of them fell.
+Men lost after the last frame and before the battle closes come in one last frame (version 3) that holds only their rows, as an emptied formation's: `teams` is empty, and there are no men or positions. `t` is when the last of them fell. Since version 4 that frame also brings the `count` that was still running as the battle closed or had not been written yet, and is written for such a count alone too, `f` then empty. Its `to_come` is -1 on both sides, since the game is asked nothing any more. The replay passes over such a frame: the field stays as the frame before shows it.
 
-`battle-replay.py` shows each side's losses by striker, up to the moment shown and for the whole battle, or says that a recording doesn't name strikers (versions 1 and 2). With `--every N`, a kept frame carries the losses of the frames left out before it, in the page and in the `--trim-out` file.
+**What the men have** (`count`, version 4)
+
+Every 5 seconds of battle time from when both armies stand on the field, also while I still place my men, the recorder goes once through all men, at most 0.3 ms in a game frame and never in one that writes a frame of the recording. A man counts for the formation he is in when his turn comes; whoever falls, flees or arrives meanwhile may be missing.
+
+| Field | Meaning |
+|---|---|
+| `from`, `to` | battle time at which the count began and ended |
+| `known` | false: it wasn't finished when the next was due or the battle ended, or no man could be asked, and was dropped whole; there is no `f` then, and its numbers are not known |
+| `f` | a row for each formation that had at least one man counted, the generals' and guards' too, by its id |
+
+| In a row | Meaning |
+|---|---|
+| `arrows`, `archers`, `dry` | arrows and bolts left, added up (the one on the string or in the crossbow too); men with a bow or crossbow; those of them with nothing left to shoot |
+| `shields`, `spears`, `mounted` | men with a shield; with a pole weapon, also one that can be thrown; on any beast |
+| `javelins`, `throwers` | thrown weapons left, added up (javelins, axes, knives); men who have at least one |
+| `steps` | men on each of the game's eight steps of training (`GetBattleTier`), step 0 first; lords and companions stand on step 7 |
+
+What a weapon is goes by the game's own sorting of it (`ItemObject.ItemType`).
+
+`battle-replay.py` shows each side's losses by striker, up to the moment shown and for the whole battle, or says that a recording doesn't name strikers (versions 1 and 2). With `--every N`, a kept frame carries the losses of the frames left out before it, in the page and in the `--trim-out` file. It also shows, for the moment shown, each side's men still to come and the latest count with its time, or says that a recording doesn't count them (versions 1 to 3); a kept frame without a count of its own brings along the latest one of the frames left out before it. The ground is drawn from the map's files where the recording holds them (listed trees as dots, painted woods as areas, walls men can stand on), else from the survey, and the page says "woods not known" where they aren't. A crash can cut a recording off in the middle of its last line: that line is left out, the page and the output say so, and a `--trim-out` copy keeps it in mind as `last_line_cut` in its header. A line that can't be read anywhere else is an error.
 
 **event**
 
@@ -147,9 +175,9 @@ Men lost after the last frame and before the battle closes come in one last fram
 | `from`, `to`, `text`, `weights` | a tactic or behaviour change: the old and new class names; for a tactic the team's own power ratios then, for a behaviour `ai` or `player` (who gives the formation its orders) and the tactic's weights |
 | `x`, `y` | `contact`: where two enemy formations met (centres within their half-depths and 15 m) |
 | `count`, `text` | `rout`: men running when a quarter of a formation runs; (0.34.1) `retreat` instead when they run on an order (a Retreat order, or the retreat behaviour of a tactic's run for the border); the text gives the share and the morale |
-| `target`, `from`, `to`, `x`, `y`, `text` | (0.34.1) `object`: a gate's, wall's or siege engine's change of state, its destruction, or a tenth of its hit points lost (`target` its id in the ground's `objects`) |
+| `target`, `from`, `to`, `x`, `y`, `text` | (0.34.1) `object`: a gate's, wall's or siege engine's change of state, its destruction, or a tenth of its hit points lost (`target` its id in the ground's `objects`; since version 4 a wall section's always under the section's one id) |
 | `from`, `to`, `text` | (0.34.1) `stage`: a tactic's stage changed (`text` the tactic) |
-| `text` | (0.34.1) `result`: the battle's result as the game announced it (`OnMissionResultReady`) |
+| `text` | (0.34.1) `result`: the battle's result as the game announced it (`OnMissionResultReady`); up to version 3 the recorder was never told, so no such line is there |
 
 **end**
 

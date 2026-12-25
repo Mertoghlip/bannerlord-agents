@@ -1,0 +1,280 @@
+# What the game does in a battle: Facts of the game's battle code that the battle agent's rules lean on. Most are known from reading and not yet seen in play.
+- id: battle-game.ten-places
+  kind: fact
+  says: "Every army has ten formations: eight ordinary ones, the general's and his guard's. None can be added in a battle. A new one is made by putting men into an empty one."
+  known_from: read
+  where: Team.Initialize, Team.FormationsIncludingEmpty
+  version: 1.4.8
+- id: battle-game.starts-with-five
+  kind: fact
+  says: In my four recorded field battles the enemy started with four or five of the eight ordinary formations, and with all its infantry in one of them.
+  known_from: seen
+  where: recordings of Dec 21, 18:20; Dec 22, 01:33; Dec 23, 12:00 and 17:07
+  version: 1.4.8
+- id: battle-game.ai-writes-over
+  kind: fact
+  says: While a formation's AI is on, it writes its movement anew twice a second, mostly its facing, often its shape. Width and shooting change mostly with its way of fighting, so such an order from outside can last a while. A movement order doesn't.
+  known_from: read
+  where: FormationAI.Tick, FormationAI.TickOccasionally
+  version: 1.4.8
+- id: battle-game.ai-off
+  kind: fact
+  says: In a field battle the game's AI gives a formation whose AI is off no orders and takes no men from it. But the game still swaps an order that can't go on, ends a stop when deployment ends, and stops the winner's formations.
+  known_from: read
+  where: Formation.Tick, Formation.SetControlledByAI, Formation.IsAIOwned, TacticComponent.SplitFormationClassIntoGivenNumber
+  version: 1.4.8
+  note: It holds because the game marks the enemy's army as led by a player. Nothing in the game or in TAOM changes that for the enemy; another mod could.
+- id: battle-game.ai-takes-back
+  kind: fact
+  says: When a formation loses its last man in the fight, its AI goes on again and leads whoever joins later. Only the game's transfer call out of a formation whose AI is off switches it off again.
+  known_from: read
+  where: Formation.RemoveUnit
+  version: 1.4.8
+  note: So code has to watch all eight ordinary formations, also the empty ones.
+- id: battle-game.order-swapped
+  kind: fact
+  says: The game swaps an order that can't go on. A charge with no enemy left on the field becomes a stop, and stays one if new enemies arrive. Following a man who has fallen becomes a charge.
+  known_from: read
+  where: MovementOrder.IsApplicable, MovementOrder.GetSubstituteOrder, Formation.Tick
+  version: 1.4.8
+- id: battle-game.target-lost
+  kind: fact
+  says: When the formation that a charge or advance was aimed at has no men left, the order goes on against whoever is near.
+  known_from: read
+  where: Formation.Tick (TargetFormation), MovementOrder.GetPositionAux
+  version: 1.4.8
+- id: battle-game.target-wiped
+  kind: fact
+  says: Every new order to move wipes the enemy formation a charge was aimed at. The target has to be set after the order, and the game's own way of naming it inside the order loses it at once.
+  known_from: read
+  where: Formation.SetMovementOrder, Formation.SetTargetFormation
+  version: 1.4.8
+- id: battle-game.stop-trap
+  kind: fact
+  says: After a stop, a new shape, deep or wide, 'face the enemy', mounting or dismounting, given the way I give mine, starts a march to the last place the formation was ordered to. So does the end of deployment. A fixed facing or a width in metres doesn't.
+  known_from: read
+  where: OrderController.TryCancelStopOrder, Formation.OnDeploymentFinished, Formation.CreateNewOrderWorldPosition
+  version: 1.4.8
+- id: battle-game.place-swapped
+  kind: fact
+  says: When an order names a place off the field or where nobody can stand, the game takes another place for it and says nothing.
+  known_from: read
+  where: MovementOrder.GetPosition, Mission.GetAlternatePositionForNavmeshlessOrOutOfBoundsPosition, Formation.SetPositioning
+  version: 1.4.8
+- id: battle-game.place-is-front
+  kind: fact
+  says: The place in an order is where the middle of the front rank goes, not the middle of the men.
+  known_from: read
+  where: Formation.CurrentPosition, LineFormation
+  version: 1.4.8
+  note: Sent to the middle of its own men, a formation goes back by half its depth each time.
+- id: battle-game.panic
+  kind: fact
+  says: A man who panics leaves his formation and runs, whatever its order is. No order reaches him any more.
+  known_from: read
+  where: CommonAIComponent.Panic, MissionAgentPanicHandler.OnPreMissionTick
+  version: 1.4.8
+- id: battle-game.joins-order
+  kind: fact
+  says: A man who joins a formation takes over its order at once.
+  known_from: read
+  where: Formation.AddUnit
+  version: 1.4.8
+- id: battle-game.new-men-go
+  kind: fact
+  says: Men who arrive during the battle join a formation that holds their kind (over half of it, or a quarter if no kind is over half), rather a small one near the army's start. If none does, they fill an empty one. They join none that retreats.
+  known_from: read
+  where: MissionReinforcementsHelper.GetReinforcementAssignments
+  version: 1.4.8
+- id: battle-game.split-archers
+  kind: fact
+  says: Archers split off into a formation of their own may get no new men, because the game's search for a formation can stop at the first one that holds archers.
+  known_from: read
+  where: MissionReinforcementsHelper.GetReinforcementAssignments
+  version: 1.4.8
+- id: battle-game.split-on-top
+  kind: fact
+  says: Men moved by the game's own call into an empty formation bring the order, shape and place of the one they come from. Both then stand in the same spot.
+  known_from: read
+  where: Formation.TransferUnitsAux, Formation.CopyOrdersFrom
+  version: 1.4.8
+- id: battle-game.old-order-wakes
+  kind: fact
+  says: Men put one by one into a formation emptied in the fight find its old order and place, but its AI is on again and soon gives a new one. In a formation never used they get a stop, at the first man's spot.
+  known_from: read
+  where: Agent.Formation (setter), Formation.AddUnit, Team.Tick
+  version: 1.4.8
+- id: battle-game.split-fails-silently
+  kind: fact
+  says: With a formation's AI off, the call by which the game's AI moves men moves none, yet still announces the transfer as if it had. The call that my own transfers use works.
+  known_from: read
+  where: Formation.TransferUnits, Formation.TransferUnitsAux, OrderController.SetOrderWithFormationAndNumber
+  version: 1.4.8
+- id: battle-game.who-is-moved
+  kind: fact
+  says: "The game's own calls move men by place in the ranks, or by a kind that it only prefers: when too few fit, others go too. Code can also name each man itself."
+  known_from: read
+  where: Formation.GetUnitsToPop, Formation.GetUnitsToPopWithPriorityFunction, Agent.Formation (setter)
+  version: 1.4.8
+- id: battle-game.kinds
+  kind: fact
+  says: The game can tell of each man whether he rides, has a bow with arrows left, a shield, a pole weapon, javelins (perhaps all thrown) or heavy armour, and how well trained he is.
+  known_from: read
+  where: Agent.GetTraitsMask, BasicCharacterObject.GetBattleTier
+  version: 1.4.8
+- id: battle-game.kind-by-men
+  kind: fact
+  says: A formation's kind follows from what its men are now. Archers without arrows and men with javelins count as foot soldiers.
+  known_from: read
+  where: FormationQuerySystem.MainClass, Agent.IsRangedCached
+  version: 1.4.8
+- id: battle-game.mixed
+  kind: fact
+  says: From one rider in ten men on, a whole formation takes the wider spacing of cavalry. Foot and horse in one formation march at one pace.
+  known_from: read
+  where: Formation.CalculateHasSignificantNumberOfMounted, Formation.CacheMovementSpeedOfUnits
+  version: 1.4.8
+- id: battle-game.captain-lost
+  kind: fact
+  says: A captain who falls, flees or is moved out is not replaced, and a new formation has none.
+  known_from: read
+  where: GeneralsAndCaptainsAssignmentLogic.OnTeamDeployed, Formation.RemoveUnit
+  version: 1.4.8
+- id: battle-game.moving-costs
+  kind: fact
+  says: For every man moved, the game counts both formations anew, however many are moved at once. Without its call for large moves it also rebuilds the ranks for every man.
+  known_from: read
+  where: Formation.AddUnit, Formation.RemoveUnit, Formation.OnMassUnitTransferStart
+  version: 1.4.8
+- id: battle-game.deployment
+  kind: fact
+  says: When a battle begins, the game's AI places the enemy's men once and then rests until the fight begins.
+  known_from: read
+  where: DeploymentMissionController.SetupAIOfEnemyTeam, DeploymentMissionController.FinishDeployment
+  version: 1.4.8
+- id: battle-game.no-deployment
+  kind: fact
+  says: I place my men before a battle only if I lead my side, march in another lord's army or defend a place of my own clan, have at least 20 men, and it is no sortie from a siege. Otherwise the fight starts at once.
+  known_from: read
+  where: SandboxBattleInitializationModel.CanPlayerSideDeployWithOrderOfBattleAux, DeploymentMissionController.SetupTeams
+  version: 1.4.8
+- id: battle-game.general-follows
+  kind: fact
+  says: The enemy general, led by the game's AI, stays close behind his army's main infantry, wherever it goes.
+  known_from: read
+  where: BehaviorGeneral.CalculateCurrentOrder
+  version: 1.4.8
+  note: Behind the formation the game marked as the main one. If that has no men, behind the middle of the army.
+- id: battle-game.all-running
+  kind: fact
+  says: "When every enemy on the field, the general and his guards too, has been running away for about 4 seconds, the game ends the battle as won for me. Not when I storm a castle: that ends only when the last of them is off the field."
+  uses: [battle-moves.retreat]
+  known_from: read
+  where: BattleEndLogic.CheckIsEnemySideRetreatingOrOneSideDepleted, DefaultBattleMissionAgentSpawnLogic.GetReinforcementInterval
+  version: 1.4.8
+  note: It is 3 seconds and the time between two looks for new men, which my mods set to 1 second.
+- id: battle-game.ai-gathers
+  kind: fact
+  says: When the game's AI leads an army, it gathers it into one formation of infantry, one of archers, one or two of cavalry and one of mounted archers, except while its plan is that everyone charges.
+  known_from: read
+  where: TacticComponent.ManageFormationCounts, TacticComponent.SplitFormationClassIntoGivenNumber
+  version: 1.4.8
+- id: battle-game.guard-changed
+  kind: fact
+  says: "As the fight begins, one of my mods sends the men of the enemy general's guard into the ordinary formations and gives him up to five guards of its own: the strongest ordinary soldiers, taken from any formation."
+  known_from: seen
+  where: Bodyguards, AddBodyguardsMissionBehavior.OnMissionModeChange; recordings of Dec 22, 01:33 and Dec 23, 17:07
+  version: 1.4.8
+- id: battle-game.warg-riders
+  kind: fact
+  says: A warg rider leaves his formation while his beast rages. After that, or when it is killed, he goes back to the one he had at the start, even if he was moved since. One who arrived later stays without a formation.
+  known_from: read
+  where: TAOM 2.0.26, the warg's rage component
+  version: 1.4.8
+- id: battle-game.my-markers
+  kind: fact
+  says: With the marker key held or the order menu open, I see a marker over every ordinary enemy formation that has men.
+  known_from: read
+  where: MissionFormationMarkerVM, MissionGauntletFormationMarker
+  version: 1.4.8
+- id: battle-game.safe-moment
+  kind: fact
+  says: The game's battle AI runs right after the mods' battle turn. Orders given and men moved in that turn, or in the one before it, don't collide with it. In a screen's or the program's own turn they can.
+  known_from: read
+  where: Mission.OnTick, Mission.TickAgentsAndTeamsAsync, Mission.OnPreTick
+  version: 1.4.8
+- id: battle-game.wrong-controller
+  kind: fact
+  says: "Making a second set of order controls for the enemy's army switches the AI of all its ordinary formations at once: on if no owner is named, off if one is. The set it already has does no such thing."
+  known_from: read
+  where: OrderController (constructor), Formation.PlayerOwner, Team.MasterOrderController
+  version: 1.4.8
+- id: battle-game.men-to-come
+  kind: fact
+  says: The game keeps, for each side, the number of men it would still send into the battle, and lowers it with every man who arrives.
+  known_from: read
+  where: DefaultBattleMissionAgentSpawnLogic.NumberOfRemainingDefenderTroops, NumberOfRemainingAttackerTroops, CheckReinforcementSpawn
+  version: 1.4.8
+  note: It is one number for a side. My allies' men stand in it together with mine.
+- id: battle-game.arrows-by-man
+  kind: fact
+  says: The game knows of each man how many arrows or bolts he has left, but keeps no number for a formation.
+  known_from: read
+  where: Agent.Equipment, MissionWeapon.Amount
+  version: 1.4.8
+- id: battle-game.broken-shield
+  kind: fact
+  says: A shield that breaks is taken from its man at once. He is without one until he picks another up; men on foot who lost theirs look for one lying near them by themselves.
+  known_from: read
+  where: Agent.OnShieldDamaged, Agent.RemoveEquippedWeapon
+  version: 1.4.8
+- id: battle-game.spear-means
+  kind: fact
+  says: By the game's test a man has a spear when the last listed use of a weapon he carries is as a pole weapon. Javelins that also stab count; a spear that can also be thrown may not.
+  known_from: read
+  where: WeaponComponentData.IsPolearm, MissionEquipment.ContainsSpear, Agent.HasSpearCached
+  version: 1.4.8
+- id: battle-game.training-steps
+  kind: fact
+  says: The game puts every man on one of eight steps of training by his level, a step for every five levels, from 0 to 7. Every lord and companion stands on step 7.
+  known_from: read
+  where: BasicCharacterObject.GetBattleTier
+  version: 1.4.8
+- id: battle-game.retreat-stops-new-men
+  kind: fact
+  says: While every ordinary formation of a side that has men is on a retreat, no new men arrive for it. They come again as soon as one of these formations gets another order.
+  known_from: read
+  where: BattleReinforcementsSpawnController.IsBattleSideRetreating, BattleReinforcementsSpawnController.UpdateSide
+  version: 1.4.8
+- id: battle-game.elephants
+  kind: fact
+  says: TAOM puts the rider of an elephant with a tower on its back into the army's third formation, the cavalry's, when he appears. The men in the tower are in no formation while they sit there, and get no orders.
+  known_from: read
+  where: TAOM 2.0.26, ElephantMissionBehavior.TryInstantiateHowdah and the tower's seat
+  version: 1.4.8
+  note: A man who leaves the tower goes back to the formation he had. I have not seen an army with elephants in my recordings.
+- id: battle-game.weapon-sorts
+  kind: fact
+  says: "The game sorts every weapon once: pole weapon, thrown weapon, bow and so on. A spear that can also be thrown and a javelin that can also stab each keep their one sort."
+  known_from: read
+  where: ItemObject.ItemType, CraftingTemplate.ItemType
+  version: 1.4.8
+- id: battle-game.cuts-through
+  kind: fact
+  says: One of my mods lets me, my bodyguards and every named man on both sides cut through several men with one swing. Everyone else's blade stops as the game decides. In tournaments, arena duels and practice fights only I do.
+  known_from: read
+  where: TFAOMFixes CutThrough.cs, 05baf41, build bc10ba082b8ecf2e
+  version: 1.4.8
+  note: The agent is taught this.
+- id: battle-game.new-men-trickle
+  kind: fact
+  says: New men arrive in a trickle, at most eight a second for each side. That is a setting of one of my mods.
+  known_from: read
+  where: TFAOMFixes Reinforcements.cs
+  version: 1.4.8
+- id: battle-game.end-told-to-few
+  kind: fact
+  says: The game tells how a battle ended only to parts of a mod that are signed on as battle logic. My recorder was signed on as something else and never heard it.
+  known_from: seen
+  where: MB\Mission.cs:4647-4660, 4803-4809; no result in 11 recordings
+  version: 1.4.8

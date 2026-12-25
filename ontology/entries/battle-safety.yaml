@@ -1,0 +1,116 @@
+# When something goes wrong: What happens when the agent, its program, a file or our own code fails. The battle goes on under the game's AI.
+- id: battle-safety.off
+  kind: rule
+  says: "While the agent is switched off, nothing of it runs: no part of ours joins a battle, no loading waits and no program is started."
+- id: battle-safety.ai-first
+  kind: rule
+  says: Until something of an answer of the agent's has been carried out, the enemy fights under the game's AI, as in any battle.
+  uses: [battle-words.leads]
+- id: battle-safety.room
+  kind: term
+  says: The battle room is the program beside the game in which the agent answers. The game and the room pass files to each other.
+- id: battle-safety.room-fresh
+  kind: setting
+  says: How long the battle room may give no sign of life before it counts as gone.
+  value: 15
+  min: 5
+  max: 60
+  unit: seconds
+  note: The room gives one every second. By the clock on the wall.
+- id: battle-safety.room-gone
+  kind: term
+  says: The battle room is gone when it can't be started, or when too long has passed since its last sign of life or, before the first one, since it was started.
+  uses: [battle-safety.room-fresh, battle-safety.room]
+- id: battle-safety.room-started
+  kind: rule
+  says: When a battle for the agent opens and the battle room is gone, it is started. Nothing in the game waits for that. If it can't be started, the loading isn't held, and the game's AI leads.
+  uses: [battle-safety.room-gone]
+- id: battle-safety.gone-while-loading
+  kind: rule
+  says: When the battle room is gone while the loading waits for the agent, the wait ends at once.
+  uses: [battle-safety.room-gone, battle-placing.waits]
+- id: battle-safety.gone-in-a-fight
+  kind: rule
+  says: When the battle room is gone in a fight, the army goes back to the game's AI at once, and the room is started again. The next answer of which something is carried out makes the agent lead again.
+  uses: [battle-safety.room-gone, battle-orders.given-back, battle-words.leads]
+- id: battle-safety.unreadable
+  kind: rule
+  says: "An answer that can't be read, or word from the battle room that none came, closes its wake. One such answer changes nothing: the orders in force stand, and the next wake says what was wrong."
+  uses: [battle-safety.lost-answer, battle-safety.lost-in-a-row]
+- id: battle-safety.all-refused
+  kind: rule
+  says: When nothing of an answer can be carried out, the orders in force stand, and an agent that didn't lead doesn't begin to. The next wake says why each part was refused.
+  uses: [battle-orders.checked, battle-words.leads]
+- id: battle-safety.late
+  kind: rule
+  says: An answer that comes late is checked against the field as it is then, and carried out. One that comes after the battle is decided is only kept. No answer is carried out twice.
+  uses: [battle-orders.checked, battle-orders.battle-over]
+- id: battle-safety.error
+  kind: rule
+  says: When our own code fails during a battle, the army goes back to the game's AI at once, and no loading is held for the agent any more in that battle. The battle runs on, and the log says what failed.
+  uses: [battle-orders.given-back]
+- id: battle-safety.errors-most
+  kind: setting
+  says: At how many failures of our code in one battle the agent is out for the rest of it.
+  value: 3
+  min: 1
+  max: 10
+  unit: failures
+- id: battle-safety.out
+  kind: rule
+  says: "After too many failures in one battle the agent is out for the rest of it: it is woken no more, and nothing it still answers is carried out."
+  uses: [battle-safety.errors-most, battle-safety.error]
+- id: battle-safety.my-key
+  kind: rule
+  says: With keys of mine I can hand the army back to the game's AI at any moment of a battle. The agent is then out for the rest of it.
+  uses: [battle-orders.given-back, battle-safety.out]
+  note: Ctrl and Delete together.
+- id: battle-safety.hold-most
+  kind: setting
+  says: How long after a battle opens its loading may still be held.
+  because: [battle-placing.stuck-check]
+  value: 600
+  min: 300
+  max: 660
+  unit: seconds
+  note: By the clock on the wall. A first large battle after a start of the game took 223 to 315 seconds to load. The game's own check for a stuck loading comes after 720.
+- id: battle-safety.hold-ends
+  kind: rule
+  says: No loading is held beyond the longest time since the battle opened, whatever the other settings or the battle room say.
+  uses: [battle-safety.hold-most]
+- id: battle-safety.step-by-step
+  kind: rule
+  says: The army is handed back formation by formation. A step that fails doesn't keep the others from being done.
+  uses: [battle-orders.given-back]
+- id: battle-safety.files
+  kind: rule
+  says: A file that is locked, half written or missing is tried again a moment later. No frame of the game waits for a file, and a file that can't be had is no failure that hands the army back.
+- id: battle-safety.told-on-screen
+  kind: rule
+  says: When the army goes back to the game's AI, or the agent is out, a line on my screen says so and why.
+- id: battle-safety.lost-answer
+  kind: term
+  says: An answer is lost when it never came or nothing in it could be read. One that could be read is not lost, also when it orders nothing.
+- id: battle-safety.lost-most
+  kind: setting
+  says: How many answers may be lost in a row before the agent counts as silent.
+  value: 2
+  min: 1
+  max: 5
+  unit: answers
+- id: battle-safety.lost-in-a-row
+  kind: rule
+  says: When the agent leads and too many answers in a row were lost, the army goes back to the game's AI. An answer that could be read begins the count anew. The next one of which something is carried out makes the agent lead again.
+  uses: [battle-safety.lost-answer, battle-safety.lost-most]
+- id: battle-safety.lost-plan
+  kind: rule
+  says: When the plan is lost while the loading waits for it, the wait ends at once, because nobody is left who would make one.
+  uses: [battle-safety.lost-answer, battle-placing.waits]
+- id: battle-safety.never-without-commander
+  kind: rule
+  says: At each look code makes sure that every enemy formation has somebody to command it. One whose AI is off while the agent doesn't lead goes back to the game's AI at once.
+  uses: [battle-words.look]
+- id: battle-safety.guard-outside
+  kind: rule
+  says: A guard apart from the battle watches over a loading that is held. If a hold has gone on well past its longest time, whatever the reason, the guard ends it.
+  uses: [battle-placing.longest-wait]

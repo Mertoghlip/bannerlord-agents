@@ -182,3 +182,69 @@
   outputs: [src/BannerlordAgents/Tools/Library/garrison.json]
   tests: [tests/SmokeTest/OrderGarrison.cs]
   references: [docs/TOOLS.md (The language)]
+- id: recorder-counts
+  what: The battle recorder and its replay show how many men are still to come, and each formation's arrows, shields, spears, javelins, riders and training.
+  owner: battle agent
+  entries: [recorder.men-to-come, recorder.notes-men-to-come, recorder.arrows-left, recorder.count, recorder.counts-arrows, recorder.counts-shields, recorder.counts-spears, recorder.counts-javelins, recorder.counts-riders, recorder.counts-training, recorder.counts-on, recorder.count-spread, recorder.count-meanwhile, recorder.count-dropped, recorder.not-known, recorder.count-written, recorder.thinning-keeps-counts, recorder.replay-shows-counts, recorder.old-without-counts, recorder.only-reads, recorder.keeps-its-time]
+  outputs: [src/BannerlordAgents/BattleRecorder.cs#recorder-counts, src/BannerlordAgents/BattleRecord.cs#recorder-counts, scripts/battle-replay.py#recorder-counts]
+  tests: [tests/SmokeTest/RecorderCounts.cs, tests/ontology/recorder_counts_test.py]
+- id: recorder-ground
+  what: The battle recorder keeps each field's woods and walking ground, and its survey no longer shows what isn't so.
+  owner: battle agent
+  entries: [recorder.ground-kept, recorder.woods-kept, recorder.two-levels, recorder.which-ground, recorder.ground-beside, recorder.under-a-roof, recorder.wall-once, recorder.machines-in-battle, recorder.scenery-apart, recorder.older-ground]
+  outputs: [src/Common/BattleMapFiles.cs, src/BannerlordAgents/BattleGroundSurvey.cs#recorder-ground, src/BannerlordAgents/BattleRecord.cs#recorder-ground, src/BannerlordAgents/BattleRecorder.cs#recorder-ground, scripts/battle-replay.py#recorder-ground]
+  tests: [tests/SmokeTest/RecorderGround.cs, tests/ontology/recorder_ground_test.py]
+- id: battle-hands
+  what: Code takes the enemy's formations over from the game's AI, gives them the game's own orders, and hands them back.
+  owner: battle agent
+  entries: [battle-orders.both-kinds, battle-orders.given-back, battle-orders.fair-play, battle-orders.one-order, battle-orders.same-again, battle-orders.without-order, battle-orders.stands, battle-orders.checked, battle-orders.place-moved, battle-orders.stop, battle-orders.when-it-ends, battle-orders.swapped, battle-orders.gone, battle-orders.target-gone, battle-orders.filled-again, battle-orders.new-men, battle-orders.general-apart, battle-moves.go, battle-moves.charge, battle-moves.charge-one, battle-moves.advance, battle-moves.fall-back, battle-moves.stop, battle-moves.follow, battle-moves.retreat, battle-moves.facing, battle-moves.line, battle-moves.shield-wall, battle-moves.circle, battle-moves.loose, battle-moves.width, battle-moves.shooting, battle-moves.riding, battle-moves.names-only, battle-game.safe-moment, battle-game.wrong-controller, battle-game.deployment, battle-game.no-deployment, battle-game.guard-changed, battle-game.general-follows, battle-game.warg-riders, battle-game.all-running, battle-orders.when-taken, battle-orders.stays-taken, battle-orders.battle-over, battle-orders.retreat-told, battle-moves.strike-thing, battle-moves.work-thing, battle-orders.moment-to-moment, battle-orders.plan-aside, battle-siege.sortie-taken, battle-orders.go-ends, battle-orders.trial]
+  outputs: [src/BannerlordAgents/Battle/BattleHands.cs, src/BannerlordAgents/Battle/BattleAnswers.cs, src/BannerlordAgents/Battle/BattleField.cs, src/BannerlordAgents/Battle/BattleTrial.cs]
+  tests: [tests/SmokeTest/BattleHandsUnit.cs]
+- id: battle-forming
+  what: The agent makes new formations, merges them and moves men between them.
+  owner: battle agent
+  entries: [battle-forming.makes, battle-forming.moves, battle-forming.which-men, battle-forming.who-first, battle-forming.only-that-kind, battle-forming.starts-with, battle-forming.men-first, battle-forming.come-back, battle-forming.captain-stays, battle-forming.names, battle-forming.spread-out, battle-game.starts-with-five, battle-game.split-fails-silently, battle-game.split-archers, battle-game.kind-by-men, battle-game.mixed, battle-game.my-markers]
+  outputs: [src/BannerlordAgents/Battle/BattleForming.cs, src/BannerlordAgents/Battle/BattleHands.cs, src/BannerlordAgents/Battle/BattleDesk.cs]
+  tests: [tests/SmokeTest/BattleFormingUnit.cs]
+- id: battle-runner
+  what: Reads the rules of written orders against the field and carries them out between two answers.
+  owner: battle agent
+  entries: [battle-orders.read, battle-orders.calls-once, battle-orders.same-field, battle-orders.when-it-ends, battle-orders.swapped, battle-orders.target-gone, battle-orders.too-slow, battle-words.contact, battle-game.panic, battle-written.hold-a-place, battle-written.hold-goes-back, battle-written.hold-reach, battle-written.hold-leash, battle-written.hold-time, battle-written.hold-rest, battle-written.strike, battle-written.strike-gathers, battle-written.strike-beaten, battle-written.strike-time, battle-written.stay-by, battle-written.stay-anew, battle-written.shoot-away, battle-written.shoot-goes-nearer, battle-written.shoot-closest, battle-written.shoot-range, battle-written.shoot-line, battle-written.shoot-slack, battle-written.steps-most, battle-written.rules-most, battle-written.length-most, battle-written.checked-whole, battle-written.every-word, battle-written.way-on, battle-written.names, battle-written.one-step-a-look, battle-written.never-at-nobody, battle-written.place-fixed, battle-written.looks-with-first]
+  outputs: [src/BannerlordAgents/Battle/BattleWritten.cs, src/BannerlordAgents/Battle/BattleRunner.cs, src/BannerlordAgents/Battle/BattleOurOrders.cs]
+  tests: [tests/SmokeTest/BattleRunnerUnit.cs]
+- id: battle-loading
+  what: The loading waits for the agent, and the enemy's men are set down where it says.
+  owner: battle agent
+  entries: [battle-placing.thinks-early, battle-placing.waits, battle-placing.says-so, battle-placing.places, battle-placing.fits, battle-placing.no-place-named, battle-placing.blind, battle-placing.no-jumping, battle-placing.at-once, battle-placing.time-stands-still, battle-placing.ready-question, battle-placing.stuck-check, battle-placing.known-at-opening, battle-placing.enemy-first, battle-placing.zone-field, battle-placing.set-down, battle-placing.quiet-while-placing, battle-placing.stay-put, battle-placing.what-i-see, battle-placing.under-the-picture, battle-placing.engines-first, battle-placing.for-the-armies]
+  outputs: [src/BannerlordAgents/Battle/BattleLead.cs, src/BannerlordAgents/Battle/BattleHold.cs, src/BannerlordAgents/Battle/BattleAgent.cs]
+  tests: [tests/SmokeTest/BattleSafetyUnit.cs]
+- id: battle-siege
+  what: The agent's orders in a storm and in a defence.
+  owner: battle agent
+  entries: [battle-siege.where-it-commands, battle-siege.names-places, battle-siege.by-ready-ways, battle-siege.crew-named, battle-siege.gates, battle-siege.on-a-wall, battle-siege.ladders-go, battle-siege.ways-up, battle-siege.crews, battle-siege.crews-stay, battle-siege.ladders-raise, battle-siege.only-with-ai, battle-siege.ready-ways, battle-siege.storm-charge, battle-siege.breach-crowd, battle-siege.defenders-charge, battle-siege.plan-counts-ours, battle-siege.who-gives-up, battle-siege.keep, battle-siege.lords-hall, battle-siege.sortie, battle-siege.camp-battles, battle-siege.on-foot, battle-siege.wall-height, battle-siege.word-for-ladders, battle-siege.aims, battle-siege.aims-at-middle, battle-siege.aim-gives-up, battle-siege.cant-aim, battle-siege.free-orders, battle-siege.place-facts, battle-siege.as-wide-as-the-place, battle-siege.files-with-ground, battle-siege.line-first, battle-siege.too-many-men, battle-siege.off-at-first, battle-siege.shields-to-front, battle-siege.least-width, battle-siege.crowding, battle-siege.front-closes-up, battle-siege.over-the-shield-wall, battle-siege.single-posts, battle-siege.room-on-a-wall]
+  outputs: [src/BannerlordAgents/Battle/BattleSiege.cs, src/BannerlordAgents/Battle/BattleEngines.cs]
+  tests: [tests/SmokeTest/BattleSiegeUnit.cs]
+- id: battle-picture
+  what: The field from above, drawn from the map's files and the game.
+  owner: battle agent
+  entries: [battle-picture.file-trusted, battle-picture.field-shows, battle-picture.siege-shows, battle-picture.armies-show, battle-picture.names-same, battle-picture.edges-numbered, battle-picture.which-way-up, battle-picture.not-known, battle-picture.words-too, battle-picture.when-sent, battle-picture.map-files, battle-picture.every-tree, battle-picture.painted-trees, battle-picture.forest-marks, battle-picture.walkable, battle-picture.survey-errs, battle-picture.wall-from-ground, battle-picture.states-from-game, battle-picture.token-size, battle-picture.close-look, battle-picture.no-single-men]
+  outputs: [src/BannerlordAgents.BattleRoom/BattlePictures.cs, src/BannerlordAgents.BattleRoom/Canvas.cs, src/BannerlordAgents.BattleRoom/Ground.cs]
+  tests: [tests/BattleTests/PictureUnit.cs]
+- id: battle-talk
+  what: Wakes the agent, tells it what it needs, and hands the army back when it is silent.
+  owner: battle agent
+  entries: [battle-talk.one-conversation, battle-talk.knows-facts-only, battle-talk.full-at-start, battle-talk.wake-says, battle-talk.whom-it-plays, battle-talk.causes, battle-talk.causes-siege, battle-talk.gap, battle-talk.sees-all, battle-talk.not-where-i-am, battle-talk.silent, battle-talk.general-falls, battle-talk.earlier-save, battle-talk.all-recorded, battle-talk.for-whom, battle-talk.battle-clock, battle-talk.answer-times, battle-talk.begins-with, battle-talk.folder-rests]
+  outputs: [src/BannerlordAgents/Battle/BattleDesk.cs, src/BannerlordAgents.BattleRoom/Room.cs, src/BannerlordAgents.BattleRoom/Page.cs]
+  tests: [tests/SmokeTest/BattleWakesUnit.cs]
+- id: battle-after
+  what: The session after each battle.
+  owner: battle agent
+  entries: [battle-after.session, battle-after.sees, battle-after.writes, battle-after.battle-first, battle-after.kept, battle-after.summary, battle-talk.earlier-save, battle-after.how-it-ended]
+  outputs: [src/BannerlordAgents.BattleRoom/BattleMemory.cs, src/BannerlordAgents.BattleRoom/After.cs]
+  tests: [tests/BattleTests/AfterChecks.cs]
+- id: battle-safety
+  what: What happens when the agent, its program, a file or our own code fails.
+  owner: battle agent
+  entries: [battle-safety.off, battle-safety.ai-first, battle-safety.room-fresh, battle-safety.room-started, battle-safety.gone-while-loading, battle-safety.gone-in-a-fight, battle-safety.unreadable, battle-safety.all-refused, battle-safety.late, battle-safety.error, battle-safety.errors-most, battle-safety.out, battle-safety.my-key, battle-safety.hold-most, battle-safety.hold-ends, battle-safety.step-by-step, battle-safety.files, battle-safety.told-on-screen, battle-orders.given-back, battle-talk.silent, battle-placing.waits, battle-placing.longest-wait, battle-safety.lost-in-a-row, battle-safety.lost-most, battle-safety.lost-plan, battle-safety.never-without-commander, battle-safety.guard-outside]
+  outputs: [src/BannerlordAgents/Battle/BattleLead.cs, src/BannerlordAgents/Battle/BattlePost.cs, src/BannerlordAgents/Battle/BattleAgent.cs, src/BannerlordAgents/Battle/BattleChannel.cs]
+  tests: [tests/SmokeTest/BattleSafetyUnit.cs]

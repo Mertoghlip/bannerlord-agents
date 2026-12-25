@@ -27,6 +27,9 @@
 - id: recorder.sums-agree
   kind: rule
   says: For each formation, the losses by striker add up to its killed and knocked out, in every snapshot and over the whole battle.
+- id: recorder.counts-before-the-fights
+  kind: decision
+  says: Before the comparison fights the recorder learns to note men still to come and what each formation's men carry, ride and can do. Then these fights can later be used to try the battle agent's whole page and needn't be fought twice.
 - id: recorder.only-reads
   kind: rule
   says: The recorder gives no order, moves no man and never slows the battle. It calls only what the game's own battle code calls.
@@ -35,27 +38,173 @@
   says: The recorder's time limit for each snapshot it writes, on the game's thread.
   value: 2
   unit: ms
+- id: recorder.men-to-come
+  kind: term
+  says: Men still to come are the men of a side who are not on the field yet and whom the game would still send in.
+  because: [battle-game.men-to-come]
 - id: recorder.between-time
   kind: setting
   says: Its time limit in any game frame between two snapshots, while it only watches.
   value: 0.5
   unit: ms
+- id: recorder.notes-men-to-come
+  kind: rule
+  says: Every snapshot holds, for each side, how many men are still to come.
+  uses: [recorder.men-to-come]
+  because: [recorder.counts-before-the-fights]
+- id: recorder.arrows-left
+  kind: term
+  says: A formation's arrows left are all arrows and bolts its men still carry, added up. Javelins and other thrown weapons are not among them.
+  because: [battle-game.arrows-by-man]
 - id: recorder.keeps-its-time
   kind: rule
   says: The recorder keeps within its time on the game's thread, and raises an alarm in the log when it doesn't.
   uses: [recorder.frame-time, recorder.between-time]
+- id: recorder.count
+  kind: term
+  says: A count is one pass through the men on the field that notes, for each formation of both sides, what the counting rules ask for. The generals' and guards' formations are counted too.
 - id: recorder.last-losses
   kind: rule
   says: Men who fall after the last snapshot and before the battle closes are recorded too.
   note: Until Dec 23, 2026 it stood only in the contract.
+- id: recorder.counts-arrows
+  kind: rule
+  says: A count gives for each formation its arrows left, how many of its men have a bow or crossbow, and how many of these have nothing left to shoot.
+  uses: [recorder.count, recorder.arrows-left]
+  because: [recorder.counts-before-the-fights]
 - id: recorder.thinning-loses-no-one
   kind: rule
   says: A replay or a copy made with snapshots left out still counts every man lost in them.
   note: "Until Dec 23, 2026 it stood only in the contract. Found by the tester: today's tool dropped them."
+- id: recorder.counts-shields
+  kind: rule
+  says: A count gives for each formation how many of its men still carry a shield.
+  uses: [recorder.count]
+  because: [recorder.counts-before-the-fights, battle-game.broken-shield]
 - id: recorder.old-recordings
   kind: rule
   says: Recordings made before strikers were named still play, and the replay says that they don't name them.
+- id: recorder.counts-spears
+  kind: rule
+  says: A count gives for each formation how many of its men have a spear or another pole weapon.
+  uses: [recorder.count, battle-words.spear]
+  because: [recorder.counts-before-the-fights]
 - id: recorder.replay-shows-strikers
   kind: rule
   says: The replay shows each side's losses by striker, up to the moment shown and for the whole battle.
   uses: [recorder.striker]
+- id: recorder.counts-javelins
+  kind: rule
+  says: A count gives for each formation how many javelins, throwing axes and throwing knives its men have left, added up, and how many of its men have any.
+  uses: [recorder.count, battle-words.spear]
+  because: [recorder.counts-before-the-fights]
+- id: recorder.counts-riders
+  kind: rule
+  says: A count gives for each formation how many of its men are mounted at that moment, whatever beast they ride.
+  uses: [recorder.count]
+  because: [recorder.counts-before-the-fights]
+- id: recorder.counts-training
+  kind: rule
+  says: A count gives for each formation how many of its men stand on each step of training.
+  uses: [recorder.count]
+  because: [recorder.counts-before-the-fights, battle-game.training-steps]
+- id: recorder.count-every
+  kind: setting
+  says: How long after the start of one count the next one is due.
+  value: 5
+  min: 1
+  max: 60
+  unit: seconds
+  note: Seconds of battle time.
+- id: recorder.counts-on
+  kind: rule
+  says: The first count begins as soon as both armies stand on the field, also while I still place my men. After that a new one begins whenever it is due, until the battle ends.
+  uses: [recorder.count, recorder.count-every]
+- id: recorder.count-time
+  kind: setting
+  says: The time limit for counting, for everything together, in each game frame that is used for it.
+  value: 0.3
+  min: 0.05
+  max: 0.5
+  unit: ms
+- id: recorder.count-spread
+  kind: rule
+  says: A count that needs longer than its time in one frame of the game goes on in the next ones. It counts each man once, and rests in a frame in which a snapshot is taken.
+  uses: [recorder.count, recorder.count-time, recorder.keeps-its-time]
+- id: recorder.count-meanwhile
+  kind: rule
+  says: A man is counted in the formation he is in when his turn comes. Men who fall, flee or arrive while a count runs may be missing from it, and it isn't made again for them.
+  uses: [recorder.count-spread]
+- id: recorder.count-dropped
+  kind: rule
+  says: A count that isn't finished when the next one is due or the battle ends is left out as a whole, and its numbers are marked as not known. The next one begins afresh.
+  uses: [recorder.count-every, recorder.not-known]
+- id: recorder.not-known
+  kind: rule
+  says: A number that couldn't be had is marked as not known. It is never left to look like none, and no older or guessed number takes its place.
+- id: recorder.count-written
+  kind: rule
+  says: A finished count is written once, with the next snapshot, and says when it began and when it ended. The snapshots until the next count carry none.
+  uses: [recorder.count]
+- id: recorder.thinning-keeps-counts
+  kind: rule
+  says: In a replay or a copy made with snapshots left out, each snapshot that is kept brings along the latest count from those left out before it.
+  uses: [recorder.count-written]
+- id: recorder.replay-shows-counts
+  kind: rule
+  says: For the moment shown, the replay gives each side's men still to come, and for each formation all numbers of the latest count, with the time of that count.
+  uses: [recorder.men-to-come, recorder.count-written, recorder.not-known]
+- id: recorder.old-without-counts
+  kind: rule
+  says: Recordings from before these numbers were noted can still be replayed, and the replay says that they don't have them.
+- id: recorder.ground-kept
+  kind: rule
+  says: The recording keeps the field's woods and the ground men can walk on, so that the picture of that field can be drawn later from the recording alone.
+  uses: [recorder.ground-step]
+  because: [battle-picture.written-over, recorder.counts-before-the-fights]
+- id: recorder.ground-step
+  kind: setting
+  says: How far apart the points are at which the ground men can walk on is kept.
+  value: 1
+  min: 0.5
+  max: 4
+  unit: m
+  note: My largest field, 840 by 840 m, adds 0.7 MB to a recording of 7 MB, and its trees 0.1. A castle adds 0.2 MB to one of 38 MB. Packed, all of it is under 50 KB.
+- id: recorder.woods-kept
+  kind: rule
+  says: Where a map lists its trees, the recording keeps the place of each within the field's edge. Where trees are painted in as areas, it keeps how thickly they stand. Where neither is known, it says so.
+  uses: [recorder.not-known]
+  because: [battle-picture.every-tree, battle-picture.painted-trees]
+- id: recorder.two-levels
+  kind: rule
+  says: In a siege the recording says of each point whether men can stand on the ground there, on the wall above it, or on both.
+  because: [battle-picture.wall-from-ground]
+- id: recorder.which-ground
+  kind: rule
+  says: If the map's files can't be read or aren't to be trusted, the recorder's own survey is kept instead. The recording says which of the two it holds.
+  uses: [battle-picture.file-trusted]
+  because: [battle-picture.map-files]
+- id: recorder.ground-beside
+  kind: rule
+  says: The map's files are read and the ground is worked out beside the game. No frame of the game waits for it.
+  uses: [recorder.only-reads]
+- id: recorder.under-a-roof
+  kind: rule
+  says: Ground counts as passable wherever men can walk on it, also in a gate passage, under a roof or under a tree, whatever stands above.
+  because: [battle-picture.survey-errs]
+- id: recorder.wall-once
+  kind: rule
+  says: Each section of a castle's wall stands in the recording once, whole or breached as it is in that battle.
+  because: [battle-picture.wall-pieces]
+- id: recorder.machines-in-battle
+  kind: rule
+  says: Only the ladders, towers, rams and engines that take part in the battle stand in the recording.
+  because: [battle-picture.idle-machines]
+- id: recorder.scenery-apart
+  kind: rule
+  says: Outside a siege, walls and gates are recorded as things in the way, not as those of a castle.
+  because: [battle-picture.castle-scenery]
+- id: recorder.older-ground
+  kind: rule
+  says: The picture of an older recording is drawn from what that recording holds, and says what isn't known, such as the woods.
+  uses: [recorder.not-known, battle-picture.not-known]

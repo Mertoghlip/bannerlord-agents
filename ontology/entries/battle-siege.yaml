@@ -1,0 +1,296 @@
+# Sieges: What the game does in a storm and in a defence, and what holds for the agent there.
+- id: battle-siege.side
+  kind: term
+  says: "A castle's sides are its ways in: the left, the gate and the right, as the stormers see them. The game names them so, too. A castle may lack one."
+- id: battle-siege.marked-place
+  kind: term
+  says: "A marked place is one the map's maker set for the game's AI: where a side is held, where men wait behind it, where archers stand. The yard is the ground inside the walls."
+- id: battle-siege.ways-up
+  kind: fact
+  says: A ladder is a way up as soon as it leans on the wall, a tower once a man in it has let its ramp down. Men whose way leads over one line up for it by themselves, whatever their order is.
+  known_from: read
+  where: SiegeLadder, SiegeTower, LadderQueueManager
+  version: 1.4.8
+- id: battle-siege.crews
+  kind: fact
+  says: Ram, towers, catapults and ballistas call crews from the nearest formation of their side that isn't retreating, also if its AI is off. To give a machine to one formation alone, code has to stop its calling first and then name that one.
+  known_from: read
+  where: SiegeWeapon.TickAux, DetachmentManager, Formation.StartUsingMachine
+  version: 1.4.8
+- id: battle-siege.crews-stay
+  kind: fact
+  says: No order but a retreat takes men off a machine. They also leave it when its work is done, when it is wrecked, or when one of my men comes within 5 to 11 m of it.
+  known_from: read
+  where: Formation.TickDetachments, UsableMachine, SiegeWeapon
+  version: 1.4.8
+- id: battle-siege.ladders-raise
+  kind: fact
+  says: A ladder is raised by any storming formation whose middle comes within 20 m of it, whether it was told to or not.
+  known_from: read
+  where: SiegeLadder.OnTick
+  version: 1.4.8
+- id: battle-siege.only-with-ai
+  kind: fact
+  says: Throwing stones, pushing ladders off, shutting an open gate and stepping up to a side when it is attacked are done only by formations whose AI is on, or when code tells a formation each of them by itself.
+  known_from: read
+  where: BehaviorDefendCastleKeyPosition, StonePile, SiegeLadder
+  version: 1.4.8
+- id: battle-siege.ready-ways
+  kind: fact
+  says: The game has ready ways to storm by a side, to hold one, to take one back and to shoot from the wall. For each, code can choose the formation, the side and the archers' place.
+  known_from: read
+  where: BehaviorAssaultWalls, BehaviorUseSiegeMachines, BehaviorWaitForLadders, BehaviorDefendCastleKeyPosition, BehaviorRetakeCastleKeyPosition, BehaviorShootFromCastleWalls, FormationAI.Side
+  version: 1.4.8
+- id: battle-siege.storm-charge
+  kind: fact
+  says: Stormers on a charge go to the nearest ladder while no side is open, or hack at the gate if none is left. Once a side is open or one of my formations stands outside the walls, each man finds his own way.
+  known_from: read
+  where: MovementOrder.TickOccasionally
+  version: 1.4.8
+- id: battle-siege.breach-crowd
+  kind: fact
+  says: In two recorded storms more than 1,000 men on a charge stood crowded at the foot of a breach I held, for many minutes.
+  known_from: seen
+  where: recordings of Dec 22, 00:05 and 00:41
+  version: 1.4.8
+  note: For me and the builder. It stays out of the agent's text.
+- id: battle-siege.defenders-charge
+  kind: fact
+  says: Defenders told to charge open their own gates, first the inner, then the outer, as long as no formation of mine has two fifths of its men inside and no breach, gate or tower leads out yet.
+  known_from: read
+  where: MovementOrder.TickOccasionally, TeamAISiegeComponent
+  version: 1.4.8
+- id: battle-siege.plan-counts-ours
+  kind: fact
+  says: The game's own siege plan counts formations whose AI is off as holding a side and pours men of others into them. When it gives a storm up, no machine calls a crew any more.
+  known_from: read
+  where: TacticBreachWalls, TacticDefendCastle, TacticComponent.ConsolidateFormations
+  version: 1.4.8
+- id: battle-siege.who-gives-up
+  kind: fact
+  says: Only the game's own siege plan gives a storm up. It then sends the formations whose AI is on into retreat, and those whose AI is off fight on. If that plan is set aside, nobody gives up.
+  known_from: read
+  where: TacticBreachWalls.TickOccasionally
+  version: 1.4.8
+- id: battle-siege.keep
+  kind: fact
+  says: A garrison gets to the keep only by running away. If I storm and at least 20 of its men got away, the fight in the lords' hall follows.
+  known_from: read
+  where: BehaviorRetreatToKeep, BattleEndLogic, DefaultSiegeLordsHallFightModel
+  version: 1.4.8
+- id: battle-siege.lords-hall
+  kind: fact
+  says: In the lords' hall the enemy's men belong to no formation, and the game moves them from post to post itself.
+  known_from: read
+  where: LordsHallFightMissionController
+  version: 1.4.8
+- id: battle-siege.sortie
+  kind: fact
+  says: If I choose 'Ambush' in a castle I defend, nobody places men. 8 seconds later the game switches on the AI of all the besiegers' formations. Those seconds also run under the loading picture. A sally from the gate is an ordinary field battle.
+  known_from: read
+  where: SallyOutMissionController.ActivateBesiegers, SandboxBattleInitializationModel
+  version: 1.4.8
+- id: battle-siege.camp-battles
+  kind: fact
+  says: A battle at a siege camp and a sally from the gate, mine or the enemy's, are ordinary field battles for the game. I place my men there under the same conditions as in any field battle.
+  known_from: read
+  where: MenuHelper.EncounterAttackConsequence, PlayerEncounter
+  version: 1.4.8
+- id: battle-siege.on-foot
+  kind: fact
+  says: In a storm everyone fights on foot, and new men arrive at places the map fixes.
+  known_from: read
+  where: SandBoxSiegeMissionSpawnHandler, DefaultMissionDeploymentPlan
+  version: 1.4.8
+- id: battle-siege.wall-height
+  kind: fact
+  says: A place on a wall has to come from the wall's own marks. Worked out from where the men stand now, it can lie in the yard below.
+  known_from: read
+  where: WorldPosition.SetVec2, TacticalPosition.Position
+  version: 1.4.8
+- id: battle-siege.where-it-commands
+  kind: rule
+  says: The agent commands in field battles, when its army storms my walls, when it defends its own, and when I ambush the besiegers from inside. The fight in the lords' hall is left to the game.
+  because: [battle-siege.lords-hall]
+  note: "Not built yet: the ambush from inside. The game's AI commands the enemy there."
+- id: battle-siege.names-places
+  kind: rule
+  says: "In a siege code finds the places and names them: the sides, the marked places, the yard, passages, stretches of wall and overlooks. The agent orders by these names, or in metres on open ground. It gives no bare point on a wall."
+  uses: [battle-siege.side, battle-siege.marked-place, battle-siege.passage, battle-siege.wall-stretch, battle-siege.overlook]
+  because: [battle-siege.wall-height]
+  note: "Built so far: gates, wall pieces, ladders, machines, archers' posts and the yard. Passages, stretches of wall and overlooks are being built."
+- id: battle-siege.by-ready-ways
+  kind: rule
+  says: Only our orders to storm by a side, to hold one, to take one back and to shoot from the wall are carried out in the game's own ready ways. All others in a siege are the game's ordinary orders.
+  uses: [battle-siege.side]
+  because: [battle-siege.ready-ways, battle-siege.only-with-ai, battle-siege.breach-crowd]
+- id: battle-siege.crew-named
+  kind: rule
+  says: The agent can name the formation that works a machine, or say that nobody shall. Without a word from it, or when the named formation is gone, the machine calls its crew itself.
+  because: [battle-siege.crews]
+- id: battle-siege.gates
+  kind: rule
+  says: The enemy's gates are opened only when the agent says so. Holding the gate includes shutting it. A charge that would make defenders open their own gates isn't given, and the agent is told why.
+  because: [battle-siege.defenders-charge]
+- id: battle-siege.sortie-taken
+  kind: rule
+  says: When I ambush the besiegers from inside, the agent's men are not set down. Code takes its formations over once the game has switched on their AI.
+  uses: [battle-orders.stays-taken]
+  because: [battle-siege.sortie]
+  note: Not built yet. The game's AI commands the enemy in an ambush from inside.
+- id: battle-siege.on-a-wall
+  kind: rule
+  says: On a wall, a formation that holds its ground does so at the named place nearest to it.
+  uses: [battle-siege.names-places, battle-words.holds-ground]
+  because: [battle-siege.wall-height]
+  note: "Not built this way yet: it holds the ground where it stands."
+- id: battle-siege.word-for-ladders
+  kind: fact
+  says: Stormers who wait with their ladders get the word to go only from the game's own siege plan. If that plan is set aside, they wait for ever unless code gives the word.
+  known_from: read
+  where: TacticBreachWalls, BehaviorWaitForLadders, TeamAISiegeComponent.SetAreLaddersReady
+  version: 1.4.8
+- id: battle-siege.ladders-go
+  kind: rule
+  says: While the game's siege plan is set aside, code gives the word for the ladders by the same measure as that plan, or sooner when the agent says so.
+  uses: [battle-orders.plan-aside]
+  because: [battle-siege.word-for-ladders]
+- id: battle-siege.aiming
+  kind: fact
+  says: The game's own orders can't tell an engine what to shoot at. But code can give an engine of the enemy's an aiming part of ours, which aims at a formation, a gate, a machine or a point, and can hold its fire.
+  known_from: read
+  where: UsableMachine.SetAI, RangedSiegeWeaponAi.UpdateAim, RangedSiegeWeapon.AimAtTarget
+  version: 1.4.8
+- id: battle-siege.walls-stay
+  kind: fact
+  says: Shots open no wall. Which parts are breached is fixed before the battle. Shots hurt the men on a wall, and do damage to gates and machines.
+  known_from: read
+  where: SiegeMissionPreparationHandler, WallSegment, DestructableComponent
+  version: 1.4.8
+- id: battle-siege.engine-reach
+  kind: fact
+  says: By the code a catapult shoots about 160 m far and a trebuchet about 200, less through the air. A ballista reaches farther than any field. Unless the map says otherwise they turn 60, 40 and 45 degrees to each side.
+  known_from: read
+  where: Mangonel, Trebuchet, Ballista, RangedSiegeWeapon.DirectionRestriction
+  version: 1.4.8
+- id: battle-siege.engine-slow
+  kind: fact
+  says: A trebuchet needs about ten seconds to turn by 57 degrees, a catapult of the defenders about four, a ballista one. Men who walk across its line are often followed without a shot.
+  known_from: read
+  where: RangedSiegeWeapon.HandleUserAiming, turning speeds of Mangonel, Trebuchet, Ballista
+  version: 1.4.8
+- id: battle-siege.engine-spread
+  kind: fact
+  says: Shots spread around the point aimed at, at 100 m by up to 7 m in length and 3 to the side for a catapult. By that a block of 20 by 6 m is mostly hit, a thin line or a single man seldom.
+  known_from: read
+  where: RangedSiegeWeapon.ShootProjectileAux, MaximumBallisticError
+  version: 1.4.8
+- id: battle-siege.engine-needs-crew
+  kind: fact
+  says: An engine aims and shoots only while a formation works it.
+  known_from: read
+  where: Formation.TickDetachments, RangedSiegeWeaponAi.OnTick
+  version: 1.4.8
+- id: battle-siege.aims
+  kind: rule
+  says: The agent can tell each engine of its army to shoot at one of my formations, a gate, a machine or a named place, or to hold its fire. That stands until the agent says otherwise or lets the engine choose by itself.
+  because: [battle-siege.aiming]
+- id: battle-siege.aims-at-middle
+  kind: rule
+  says: An engine told to shoot at a formation aims at its middle, ahead of it if it moves.
+  uses: [battle-siege.aims]
+- id: battle-siege.aim-gives-up
+  kind: setting
+  says: How long an engine may be unable to hit what it was told to before it chooses by itself again.
+  value: 10
+  min: 3
+  max: 60
+  unit: seconds
+- id: battle-siege.cant-aim
+  kind: rule
+  says: An engine that can't hit its target for too long, because it is gone, too far, outside its arc or behind something, chooses by itself again, and the agent is told why.
+  uses: [battle-siege.aim-gives-up, battle-siege.aims]
+- id: battle-siege.free-orders
+  kind: rule
+  says: In a siege too the agent can send any formation to any named place, before the wall, on it or behind it, with any shape, facing and width, by the game's ordinary orders. The ready ways are there beside these.
+  uses: [battle-siege.names-places]
+- id: battle-siege.passage
+  kind: term
+  says: "A passage is a narrow place men must go through: a gate, a breach, a stair, a gap between houses. Its width is measured on the ground men can walk on."
+- id: battle-siege.wall-stretch
+  kind: term
+  says: A wall stretch is a piece of the way along the top of a wall between two towers, corners or stairs, on which men can stand in a line.
+- id: battle-siege.overlook
+  kind: term
+  says: An overlook of a place is higher ground, mostly a wall stretch, from which archers can see and shoot at men in that place.
+- id: battle-siege.place-facts
+  kind: rule
+  says: With each named place the agent is told its width, its height, whether it lies before, on or behind the wall, how many men can stand there in ranks, and which other named places can be shot at from it.
+  uses: [battle-siege.names-places]
+  note: "Built so far: the width, the state and the side of gates, walls and posts. Passages, stretches of wall, overlooks and how many men fit are being built."
+- id: battle-siege.as-wide-as-the-place
+  kind: rule
+  says: A formation can be told to be as wide as the place it is sent to. Its front then reaches from one side of the place to the other. When it loses men, the front stays as wide and the ranks behind it become fewer.
+  uses: [battle-siege.passage]
+- id: battle-siege.files-with-ground
+  kind: rule
+  says: "As wide as a place means: as many men side by side as have ground under their feet there, so that nobody can slip past at the sides."
+  uses: [battle-siege.as-wide-as-the-place]
+  because: [battle-siege.least-width]
+- id: battle-siege.line-first
+  kind: rule
+  says: A shield wall that is to be as wide as a place forms up there as a line first and closes up some seconds later.
+  uses: [battle-siege.as-wide-as-the-place]
+  because: [battle-siege.shields-to-front]
+- id: battle-siege.too-many-men
+  kind: rule
+  says: A formation with too many men to stand as narrow as its place stands as narrow as it can. The agent is told how many men could stand there.
+  uses: [battle-siege.files-with-ground]
+  because: [battle-siege.least-width]
+- id: battle-siege.off-at-first
+  kind: rule
+  says: Sieges have a switch of their own. Until I turn it on, the game's AI commands the enemy in every siege, as it always did.
+  uses: [battle-safety.off]
+- id: battle-siege.shields-to-front
+  kind: fact
+  says: In a line, men with shields make their way to the front by themselves, about one rank in half a second. In a shield wall they no longer do.
+  known_from: read
+  where: MB\LineFormation.cs:2566-2627
+  version: 1.4.8
+- id: battle-siege.least-width
+  kind: fact
+  says: "No formation stands narrower than about the square root of its men: a hundred men are at least 10 abreast. In a shield wall a man takes 0.76 m, in a line 1.52."
+  known_from: seen
+  where: MB\LineFormation.cs:133-144; 21,998 rows of my recorded storms
+  version: 1.4.8
+- id: battle-siege.crowding
+  kind: fact
+  says: Men who find no ground in the ranks crowd round the middle of the front. On a wall, some then stand on its stairs or down in the yard.
+  known_from: seen
+  where: MB\Formation.cs:1222-1240; my recorded storms
+  version: 1.4.8
+- id: battle-siege.front-closes-up
+  kind: fact
+  says: When a man of the front rank falls, the one behind him steps up, and the front stays closed. With few ranks the formation can become two men narrower for good.
+  known_from: read
+  where: MB\LineFormation.cs:770-791, 901-935
+  version: 1.4.8
+- id: battle-siege.over-the-shield-wall
+  kind: fact
+  says: Archers don't shoot through their own men. Behind a standing shield wall on level ground they need about 10 m to shoot over it, and reach nobody nearer than about 45 m.
+  known_from: read
+  where: worked out from the game's sizes and an arrow of 85 m a second
+  version: 1.4.8
+  note: The arrow's speed is assumed. Not tried.
+- id: battle-siege.single-posts
+  kind: fact
+  says: "Castles have single spots for archers, mostly for one man each: 71 to 154 on the four I looked at. Most are set for shooting outwards. Scattered archers take those within 40 m of them."
+  known_from: read
+  where: the maps' files; MB\StrategicArea.cs:142-145, props_siege.xml:6327
+  version: 1.4.8
+- id: battle-siege.room-on-a-wall
+  kind: fact
+  says: On a stretch of wall 30 m long and 2.8 m deep about 40 archers stand in a line, or 10 in loose order.
+  known_from: read
+  where: worked out from the game's sizes
+  version: 1.4.8

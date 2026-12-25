@@ -26,18 +26,29 @@ import sys
 # ontology:begin recorder-strikers
 from html import escape
 # ontology:end recorder-strikers
+# ontology:begin recorder-ground
+import re
+# ontology:end recorder-ground
 from pathlib import Path
 
 
 def load(path):
-    header, frames, events, end, ground = None, [], [], None, None
+    """A recording's header, frames, events, end and ground. A crash can cut the file off in the middle of its last line: that line is left out and the
+    header says so ("last_line_cut"). A line that can't be read anywhere else is an error."""
+    header, frames, events, end, ground, cut = None, [], [], None, None, None
     opener = gzip.open if str(path).endswith(".gz") else open
-    with opener(path, "rt", encoding="utf-8") as f:
+    with opener(path, "rb") as f:   # as bytes: the cut may lie inside a letter
         for line in f:
             line = line.strip()
             if not line:
                 continue
-            r = json.loads(line)
+            if cut is not None:
+                raise cut   # it wasn't the last one
+            try:
+                r = json.loads(line.decode("utf-8"))
+            except ValueError as e:
+                cut = e
+                continue
             k = r.get("k")
             if k == "header":
                 header = r
@@ -50,8 +61,13 @@ def load(path):
             elif k == "ground":
                 ground = r
     if header is None or not frames:
-        raise SystemExit(f"{path}: no header or no frames")
+        raise SystemExit(f"{path}: no header or no frames" + ("; its last line is cut off" if cut else ""))
+    if cut is not None:
+        header["last_line_cut"] = True
     return header, frames, events, end, ground
+
+
+LAST_LINE_CUT = "The recording's last line was cut off, as by a crash, and is left out."
 
 
 def key_frames(header, frames, events):
@@ -115,21 +131,37 @@ def thin(frames, every):
     if every <= 1:
         return frames
     kept, owed = [], {}
+    # ontology:begin recorder-counts
+    count = None   # the latest count of the frames left out since the kept one before
+    # ontology:end recorder-counts
     last = len(frames) - 1
     field = last - 1 if only_losses(frames[last]) else last   # the last look at the field is kept as well
     for i, f in enumerate(frames):
         if i % every and i not in (field, last):
             for r in f.get("f") or []:
                 add_losses(owed.setdefault(r["id"], {"team": r.get("team", 0)}), r)
+            # ontology:begin recorder-counts
+            count = f.get("count") or count
+            # ontology:end recorder-counts
             continue
         kept.append(with_losses(f, owed))
         owed = {}
+        # ontology:begin recorder-counts
+        if count and not f.get("count"):
+            kept[-1] = dict(kept[-1], count=count)
+        count = None
+        # ontology:end recorder-counts
     return kept
 
 
 def only_losses(f):
     """The recording's last frame may hold nothing but the men lost after the frame before it: no teams, no formation with men, no field to show."""
     rows = f.get("f") or []
+    # ontology:begin recorder-counts
+    # with no man lost since, that last frame may be there only for the count the battle's end broke off, or one no frame had taken yet
+    if f.get("count") and f.get("teams") == [] and f.get("f") == [] and not f.get("a"):
+        return True
+    # ontology:end recorder-counts
     return bool(rows) and not f.get("teams") and not any(r.get("men") for r in rows)
 
 
@@ -192,6 +224,72 @@ def strikers_html(header, frames):
 # ontology:end recorder-strikers
 
 
+# ontology:begin recorder-counts
+def counts_noted(header):
+    """True when this recording notes the men still to come and counts what each formation's men have (since the header's version 4)."""
+    return header.get("version", 1) >= 4
+
+
+def count_at(frames, n):
+    """The latest count up to and including the frame numbered n, finished or dropped ("known" false); None when there is none yet."""
+    latest = None
+    for f in frames:
+        if f.get("n", 0) <= n and f.get("count"):
+            latest = f["count"]
+    return latest
+
+
+def to_come_at(frames, n):
+    """The men each side has still to come in the frame numbered n, -1 where not known; None in a recording without them."""
+    f = next((f for f in frames if f.get("n", 0) == n), None)
+    if f is None or f.get("to_come") is None:
+        return None
+    return {side: f["to_come"].get(side, -1) for side in SIDES}
+
+
+def counts_html(header):
+    """What the page's "counts" element holds before the page fills it for the moment shown; for a recording without these numbers, that it has none."""
+    return "" if counts_noted(header) else "This recording doesn't count men still to come, arrows and shields."
+# ontology:end recorder-counts
+
+
+# ontology:begin recorder-ground
+def unpack_runs(text):
+    """The recorder's packed grids (walk_runs, wood_runs): each run as its value's letter (a = 0 to p = 15) and its length; "a3b2" -> [0, 0, 0, 1, 1]."""
+    text = text or ""
+    if not re.fullmatch(r"(?:[a-p]0*[1-9][0-9]*)*", text, re.ASCII):
+        raise ValueError(f"not a packed grid: {text[:40]!r}")
+    out = []
+    for value, length in re.findall(r"([a-p])([0-9]+)", text):
+        out.extend([ord(value) - ord("a")] * int(length))
+    return out
+
+
+def woods_known(ground):
+    """What a recording knows of the field's woods: "listed", "painted" or "none known"; None for a recording from before they were kept (version 3 and older, or no ground)."""
+    return ground.get("woods") if ground else None
+
+
+def ground_html(ground):
+    """What the page's "woods" element holds: what is known of the woods, and where the walking ground is from."""
+    known = woods_known(ground)
+    trees = len((ground or {}).get("trees") or []) // 2
+    if known == "listed":
+        out = f"Woods: each of the {trees:,} trees the map lists within the field's edge, by its place."
+    elif known == "painted":
+        out = "Woods: painted in as areas, the darker the thicker they stand; the map doesn't say where each tree is." + (f" Besides, {trees:,} trees by their place." if trees else "")
+    else:
+        out = "woods not known" + ("." if ground and ground.get("source") else "")
+    if ground and ground.get("source") == "files":
+        out += " Walking ground: from the map's own files, greyed where nobody can walk" + (", reddish on a wall." if ground.get("walk_runs") and re.search("[cd]", ground["walk_runs"]) else ".")
+    elif ground and ground.get("source"):
+        out += " Walking ground: from the recorder's survey."
+    if ground and ground.get("fault"):
+        out += f" The map's files: {ground['fault']}."
+    return escape(out, quote=False)
+# ontology:end recorder-ground
+
+
 PAGE = r"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>__TITLE__</title>
 <style>
@@ -207,14 +305,19 @@ PAGE = r"""<!doctype html>
  .k { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:4px; vertical-align:-1px; }
  body.snap .bar, body.snap aside .evs { display:none; } body.snap main { grid-template-columns: minmax(0,1fr) 300px; }
 </style></head><body>
-<header><h1 id="title"></h1><div class="sub" id="sub"></div></header>
+<header><h1 id="title"></h1><div class="sub" id="sub"></div><div class="sub" id="cut">__CUT__</div></header>
 <div class="bar"><button id="play">Play</button><input id="slider" type="range" min="0" value="0"><span id="clock" class="t"></span>
  <select id="speed"><option value="1">1x</option><option value="4" selected>4x</option><option value="10">10x</option></select></div>
 <main><canvas id="c" width="1100" height="860"></canvas>
-<aside><div id="teams"></div><h2>Tactics now</h2><div id="tactics"></div>
+<!-- ontology:begin recorder-ground -->
+<aside><div id="woods">__WOODS__</div><div id="teams"></div>
+<!-- ontology:end recorder-ground --><h2>Tactics now</h2><div id="tactics"></div>
 <!-- ontology:begin recorder-strikers -->
 <h2>Losses by striker</h2><div id="strikers">__STRIKERS__</div>
 <!-- ontology:end recorder-strikers -->
+<!-- ontology:begin recorder-counts -->
+<h2>Men to come, and what the men have</h2><div id="counts">__COUNTS__</div>
+<!-- ontology:end recorder-counts -->
 <h2>This frame</h2><div id="frame"></div><div class="evs"><h2>Events</h2><div id="events"></div></div></aside></main>
 <script>
 const REC = __DATA__;
@@ -261,7 +364,9 @@ function buildGround() {
     const m = G.material ? mats[G.material[k]] : null;
     if (m) rgb = rgb.map((v, x) => v*0.7 + m[x]*0.3);
     rgb = rgb.map(v => v*shade);
-    const water = G.water ? G.water[k] : 0, surf = G.surface ? G.surface[k] : 0, walk = G.walk ? G.walk[k] : '1';
+    // ontology:begin recorder-ground
+    const water = G.water ? G.water[k] : 0, surf = G.surface ? G.surface[k] : 0, walk = G.walk && !G.walk_runs ? G.walk[k] : '1';   // the files' ground is laid over it below
+    // ontology:end recorder-ground
     if (water > 0) rgb = [90, 140, 190 - Math.min(60, water*15)];
     else if (surf > 1.5) rgb = [95, 75, 60];
     else if (walk === '0') rgb = rgb.map(v => v*0.55 + 40);
@@ -269,6 +374,9 @@ function buildGround() {
     const x0 = G.x0 + i*st - st/2, y0 = G.y0 + j*st - st/2;
     q.fillRect(X(x0), Y(y0 + st), st*sc + 1, st*sc + 1);
   }
+  // ontology:begin recorder-ground
+  mapGround(q);
+  // ontology:end recorder-ground
   // contour lines every 2 m (5 m on steep or tall ground), by the marching squares' edges
   const ci = span > 60 ? 5 : 2; q.strokeStyle = 'rgba(70,60,40,.28)'; q.lineWidth = 1; q.beginPath();
   for (let j = 0; j < ny-1; j++) for (let i = 0; i < nx-1; i++) {
@@ -295,6 +403,19 @@ function buildGround() {
   });
   return pc;
 }
+// ontology:begin recorder-ground
+// what the map's own files gave: ground men can't walk on (greyed as the survey's), walls men can stand on, painted woods and listed trees
+function mapGround(q) {
+  const runs = (text, nx, st, draw) => { let k = 0;
+    for (const m of (text||'').matchAll(/([a-p])(\d+)/g)) { const v = m[1].charCodeAt(0) - 97; let n = +m[2];
+      while (n > 0) { const i = k % nx, j = (k - i)/nx, len = Math.min(n, nx - i); if (v || draw.zero) draw(v, X(G.walk_x0 + (i - .5)*st), Y(G.walk_y0 + (j + .5)*st), len*st*sc, st*sc); k += len; n -= len; } } };
+  const ground = (v, x, y, w, h) => { if (v === 1) return; q.fillStyle = v ? 'rgba(120,70,45,.75)' : 'rgba(89,89,89,.45)'; q.fillRect(x, y, w, h); }; ground.zero = true;
+  runs(G.walk_runs, G.walk_nx, G.walk_step, ground);
+  runs(G.wood_runs, G.wood_nx, G.wood_step, (v, x, y, w, h) => { q.fillStyle = `rgba(40,95,45,${(v/15*.55).toFixed(2)})`; q.fillRect(x, y, w, h); });
+  const T = G.trees || [], r = Math.max(.8, 1.2*sc); q.fillStyle = 'rgba(40,95,45,.6)';
+  for (let k = 0; k < T.length; k += 2) { q.beginPath(); q.arc(X(T[k]), Y(T[k+1]), r, 0, 2*Math.PI); q.fill(); }
+}
+// ontology:end recorder-ground
 function objects(f) {
   if (!G || !G.objects) return;
   const state = {}, at = {}; G.objects.forEach(o => { state[o.id] = o.state; at[o.id] = [o.x, o.y]; });
@@ -302,6 +423,9 @@ function objects(f) {
   G.objects.forEach(o => {
     const s = state[o.id] || '', down = /destroyed|breached|open/i.test(s);
     if (/inactive/i.test(s)) return;   // the scene's spare engine places, never set up
+    // ontology:begin recorder-ground
+    if (o.kind === 'obstacle') { g.fillStyle = '#7d776a'; g.fillRect(X(at[o.id][0]) - 3, Y(at[o.id][1]) - 3, 6, 6); return; }   // a castle's walls as scenery: only things in the way
+    // ontology:end recorder-ground
     g.fillStyle = o.side === 'attacker' ? '#264f80' : '#6b2a22'; g.strokeStyle = '#111'; g.lineWidth = 1;
     const x = X(at[o.id][0]), y = Y(at[o.id][1]), r = o.kind === 'wall' ? 3 : 5;
     g.globalAlpha = down ? 0.45 : 1; g.fillRect(x - r, y - r, 2*r, 2*r); g.strokeRect(x - r, y - r, 2*r, 2*r); g.globalAlpha = 1;
@@ -340,7 +464,10 @@ function formation(r) {
 function draw() {
   // ontology:begin recorder-strikers
   // the last frame may hold only the losses since the one before: the field (f) stays as it was then, while the page names and counts the frame it is on (now)
-  const now = F[i], f = i && !(now.teams||[]).length && (now.f||[]).length && now.f.every(r => !r.men) ? F[i-1] : now;
+  // ontology:begin recorder-counts
+  // (or only a count: see only_losses in the script)
+  const now = F[i], bare = now.count && now.teams && now.f && !(now.a||[]).length, f = i && !(now.teams||[]).length && ((now.f||[]).length || bare) && now.f.every(r => !r.men) ? F[i-1] : now;
+  // ontology:end recorder-counts
   // ontology:end recorder-strikers
   g.clearRect(0, 0, c.width, c.height); ground(); edge();
   const A = f.a || []; for (let k = 0; k < A.length; k += 3) { g.fillStyle = COL(ROLE[A[k+2]]); g.globalAlpha = .55; g.fillRect(X(A[k]) - 1, Y(A[k+1]) - 1, 2.2, 2.2); } g.globalAlpha = 1;
@@ -365,6 +492,9 @@ function draw() {
   // ontology:begin recorder-strikers
   strikers();
   // ontology:end recorder-strikers
+  // ontology:begin recorder-counts
+  counts();
+  // ontology:end recorder-counts
 }
 // ontology:begin recorder-strikers
 // each side's losses by striker up to the frame shown, summed as the frames go by (from the start again after a step back)
@@ -378,6 +508,26 @@ function strikers() {
   cells.forEach(td => td.textContent = fell[td.dataset.by] || 0);
 }
 // ontology:end recorder-strikers
+// ontology:begin recorder-counts
+// at the frame shown: each side's men still to come, and every number of the latest count with its time; -1 and a dropped count are not known
+function counts() {
+  if (!((H.version||1) >= 4)) return;
+  const num = v => v === undefined || v === null || v < 0 ? 'not known' : v, come = F[i].to_come || {};
+  let html = '<table>' + ['attacker', 'defender'].map(s => `<tr><td><b>${s}</b> <span class="t">${(H.teams||[]).filter(t => t.side === s).map(t => t.role).join(', ')}</span> still to come</td><td>${num(come[s])}</td></tr>`).join('') + '</table>';
+  let k = i; while (k >= 0 && !F[k].count) k--;
+  const q = k < 0 ? null : F[k].count;
+  if (!q) html += '<div>What the men have: not known <span class="t">(no count yet)</span></div>';
+  else if (!q.known) html += `<div>What the men have: not known <span class="t">(the count begun at ${q.from} s wasn't finished, ended ${q.to} s)</span></div>`;
+  else {
+    html += `<div>What the men had at ${q.from} s <span class="t">(counted until ${q.to} s)</span></div><table>`;
+    Object.keys(q.f||{}).sort().forEach(id => { const r = q.f[id];
+      html += `<tr><td style="vertical-align:top;white-space:nowrap"><span class="k" style="background:${COL(ROLE[+id.slice(1, id.indexOf('f'))])}"></span>${id}</td><td>arrows ${num(r.arrows)}, archers ${num(r.archers)} (${num(r.dry)} with none left) \u00b7 shields ${num(r.shields)} \u00b7 spears ${num(r.spears)}`
+        + ` \u00b7 javelins ${num(r.javelins)} (${num(r.throwers)} men) \u00b7 mounted ${num(r.mounted)}<div class="t">men on training steps 0 to 7: ${(r.steps||[]).map(num).join(', ')}</div></td></tr>`; });
+    html += '</table>';
+  }
+  document.getElementById('counts').innerHTML = html;
+}
+// ontology:end recorder-counts
 function side(f) {
   const tac = {}; E.filter(e => e.what === 'tactic' && e.t <= f.t).forEach(e => tac[e.team] = e.to);
   document.getElementById('tactics').innerHTML = (f.teams||[]).map(t => `<div><span class="k" style="background:${COL(ROLE[t.team])}"></span>${ROLE[t.team]}: ${(t.tactic||tac[t.team]||'none').replace('Tactic','')}${t.stage ? ' (' + t.stage + ')' : ''} \u00b7 ${t.men} men</div>`).join('');
@@ -421,6 +571,15 @@ def page(header, frames, events, end, ground, title):
     data = json.dumps({"header": header, "frames": frames, "events": events, "end": end, "ground": ground}, separators=(",", ":"))
     # ontology:begin recorder-strikers
     named = PAGE.replace("__STRIKERS__", strikers_html(header, frames))
+    # ontology:begin recorder-counts
+    named = named.replace("__COUNTS__", counts_html(header))
+    # ontology:end recorder-counts
+    # ontology:begin recorder-ground
+    named = named.replace("__WOODS__", ground_html(ground))
+    # ontology:end recorder-ground
+    # ontology:end recorder-strikers
+    named = named.replace("__CUT__", LAST_LINE_CUT if header.get("last_line_cut") else "")
+    # ontology:begin recorder-strikers
     return named.replace("__TITLE__", title).replace("__DATA__", data.replace("</", "<\\/"))
     # ontology:end recorder-strikers
 
@@ -446,6 +605,8 @@ def main():
     a = ap.parse_args()
     rec = Path(a.recording)
     header, frames, events, end, ground = load(rec)
+    if header.get("last_line_cut"):
+        print(LAST_LINE_CUT)
     # ontology:begin recorder-strikers
     frames = thin(frames, a.every)
     # ontology:end recorder-strikers

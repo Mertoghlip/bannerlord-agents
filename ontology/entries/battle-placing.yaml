@@ -1,0 +1,142 @@
+# The loading, and placing the men: How the loading waits for the agent, and how the enemy's men are set down before the fight.
+- id: battle-placing.ready-question
+  kind: fact
+  says: Before the game takes a battle's loading picture away, it asks every part of the battle screen, frame after frame, whether it is ready. It waits for as long as one says no.
+  known_from: read
+  where: MissionScreen.BeforeMissionTick, MissionView.IsReady
+  version: 1.4.8
+  note: If our own answer fails with an error, the game doesn't catch it. So it has to say yes then.
+- id: battle-placing.stuck-check
+  kind: fact
+  says: When a loading picture goes up, the game starts a check for a loading that is stuck, set to 12 minutes. What it does then can't be read.
+  known_from: read
+  where: GauntletDefaultLoadingWindowManager, Utilities.StartLoadingStuckCheckState
+  version: 1.4.8
+- id: battle-placing.known-at-opening
+  kind: fact
+  says: When a battle opens, before the field is loaded, the game already knows both sides' lords and men and the kind of ground, and in a siege the walls' state and the engines that were built.
+  known_from: read
+  where: MapEvent, MissionInitializerRecord, PlayerSiege.StartSiegeMission
+  version: 1.4.8
+- id: battle-placing.enemy-first
+  kind: fact
+  says: The game sets the enemy's men on the field, and its AI places them, before a single man of mine stands there.
+  known_from: read
+  where: DeploymentMissionController.SetupTeams
+  version: 1.4.8
+- id: battle-placing.zone
+  kind: term
+  says: An army's zone is the ground on which the game lets it place its men before the fight.
+  because: [battle-placing.zone-field]
+- id: battle-placing.zone-field
+  kind: fact
+  says: In the field an army's zone ends 10 m before its foremost planned formation and reaches back to the field's edge. It is at least 100 m wide, and 1.5 m wider for each man of the first wave. The game keeps the enemy to his, too, until the fight begins.
+  known_from: read
+  where: DefaultTeamDeploymentPlan, MovementOrder.GetPosition, Mission.IsPositionInsideDeploymentBoundaries
+  version: 1.4.8
+- id: battle-placing.set-down
+  kind: fact
+  says: Until the fight begins, a formation that is ordered to a place stands there within a frame or two, in its ranks.
+  known_from: read
+  where: Agent.TrySetFormationFrame, Agent.Tick, Mission.IsTeleportingAgents, BattleDeploymentMissionController
+  version: 1.4.8
+- id: battle-placing.quiet-while-placing
+  kind: fact
+  says: While I place my men, no man moves by himself, nobody can die and no new men arrive.
+  known_from: read
+  where: DeploymentMissionController.SetupTeams, BattleDeploymentMissionController
+  version: 1.4.8
+- id: battle-placing.stay-put
+  kind: fact
+  says: When the fight begins, formations whose AI is off stay where they were placed. Those whose AI is on leave at once for places of the AI's choosing.
+  uses: [battle-game.ai-off]
+  known_from: read
+  where: DeploymentMissionController.FinishDeployment, Formation.OnDeploymentFinished, TeamAIComponent.Tick
+  version: 1.4.8
+- id: battle-placing.what-i-see
+  kind: fact
+  says: While I place my men, I see the enemy's when he attacks. When he defends, they are hidden until the fight begins. Markers then stand over my own formations, but over none of his.
+  known_from: read
+  where: DeploymentMissionController.HideAgentsOfSide, MissionGauntletFormationMarker
+  version: 1.4.8
+- id: battle-placing.under-the-picture
+  kind: fact
+  says: Where I place nobody, the fight begins under the loading picture, some frames before I see the field. Code can stop the battle's time there.
+  uses: [battle-game.no-deployment]
+  known_from: read
+  where: DeploymentMissionController.SetupTeams, MissionState.Paused
+  version: 1.4.8
+- id: battle-placing.engines-first
+  kind: fact
+  says: In a siege the game picks the places of the enemy's engines in the battle's first moment, before his men stand there, and removes the rest. With two breaches or more, a storming enemy gets no ram and no towers.
+  known_from: read
+  where: SiegeDeploymentHandler.DeployAllSiegeWeaponsOfAi, SiegeWeaponAutoDeployer
+  version: 1.4.8
+- id: battle-placing.longest-wait
+  kind: setting
+  says: How long the loading may wait for the agent once both armies stand on the field.
+  value: 180
+  min: 10
+  max: 300
+  unit: seconds
+  note: Seconds of the clock on the wall, not of the battle.
+- id: battle-placing.thinks-early
+  kind: rule
+  says: The agent is woken as soon as a battle opens, with all that is known then, so that it can think while the game loads. Its answer to that is short and holds no orders.
+  uses: [battle-talk.wake]
+  because: [battle-placing.known-at-opening]
+- id: battle-placing.waits
+  kind: rule
+  says: The loading picture stays until the agent's men are placed and its first plan is there, but never beyond the longest wait, whatever goes wrong. A key of mine ends the wait sooner.
+  uses: [battle-placing.longest-wait]
+  because: [battle-placing.ready-question, battle-placing.stuck-check]
+- id: battle-placing.says-so
+  kind: rule
+  says: While the loading waits, the picture says that the enemy commander is thinking, for how long already, and which key ends the wait.
+  uses: [battle-placing.waits]
+- id: battle-placing.places
+  kind: rule
+  says: Before the fight the agent gives the ordinary formations of its army a place, a facing, a width and a shape within the army's zone. It can also make, merge and refill formations then.
+  uses: [battle-placing.zone, battle-forming.makes, battle-forming.moves]
+  because: [battle-placing.set-down]
+- id: battle-placing.fits
+  kind: rule
+  says: A formation that would stand partly outside the zone or where men can't stand is set down at the nearest place where all its ranks fit. If there is none near enough, it stays where it is. The agent is told in either case.
+  uses: [battle-placing.zone, battle-placing.search, battle-words.told]
+- id: battle-placing.no-place-named
+  kind: rule
+  says: A formation the agent names no place for stays where the game's AI has placed it.
+- id: battle-placing.blind
+  kind: rule
+  says: Until the fight begins, the agent is shown whom I bring, but not where my formations stand.
+  uses: [battle-words.fight-begins]
+  because: [battle-placing.enemy-first]
+- id: battle-placing.no-jumping
+  kind: rule
+  says: "Men are set down only while the loading waits for the agent. An answer that comes later, or where nothing waits, sets nobody down: its places become orders to march when the fight begins."
+  uses: [battle-words.fight-begins]
+  because: [battle-placing.what-i-see]
+- id: battle-placing.at-once
+  kind: rule
+  says: The agent's first orders are given as soon as the fight begins, without a new answer from it.
+  uses: [battle-orders.when-taken]
+- id: battle-placing.time-stands-still
+  kind: rule
+  says: Where I place nobody, the loading waits only if I have switched that on. The battle's time then stands still under the picture until the wait is over. The plan's places become marches there, waited for or not.
+  uses: [battle-placing.waits]
+  because: [battle-placing.under-the-picture]
+- id: battle-placing.search
+  kind: setting
+  says: How far from the place it named the agent's formation may be set down when it doesn't fit there.
+  value: 150
+  min: 20
+  max: 500
+  unit: m
+- id: battle-placing.for-the-armies
+  kind: setting
+  says: How long the loading is held for both armies to come onto the field.
+  value: 20
+  min: 5
+  max: 60
+  unit: seconds
+  note: "For each time the game asks, a second at most is counted: setting the men down can take over a minute in one go, once 95 seconds."
