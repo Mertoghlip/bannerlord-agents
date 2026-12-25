@@ -1,4 +1,4 @@
-"""Tests of series.ps1 and arm.ps1 on made-up folders, above all their exit codes: python -I tests/modset/test_scripts.py (the game must be closed)"""
+"""Tests of series.ps1 and arm.ps1 on made-up folders, above all their exit codes: python -I tests/modset/test_scripts.py"""
 import os, shutil, subprocess, sys, time, unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from made_up import *
@@ -9,9 +9,9 @@ $from = Join-Path (Split-Path -Parent $PSScriptRoot) 'agent'; if ($Instructions 
 foreach ($n in 'warroom-system', 'warroom-continuous', 'warroom-files') { [IO.File]::WriteAllText("$Workspace\$n.md", [IO.File]::ReadAllText("$from\$n.template.md").Replace(' X', ' Arnor')) }
 $f = "$Workspace\warroom.txt"; [IO.File]::WriteAllText($f, ([IO.File]::ReadAllText($f) -replace 'chances_page = \w+', ('chances_page = ' + $(if ($Instructions -eq 'facts') { 'off' } else { 'on' }))))
 '''
-OVERNIGHT = r'''$b = $env:MADEUP_BASE; New-Item -ItemType Directory -Force "$b\RECORDS\runs\R1" | Out-Null
+OVERNIGHT = r'''$b = $env:MADEUP_BASE; New-Item -ItemType Directory -Force "$b\RECORDS\runs\R1-C2" | Out-Null; [IO.File]::WriteAllText("$b\RECORDS\runs\R1-C2\run.json", '{"status":"running"}')
 $chances = if ([IO.File]::ReadAllText("$b\KINGDOM\warroom.txt") -match 'chances_page = on') { 'on' } else { 'off' }
-if ($args -notcontains '-Resume') { [IO.File]::WriteAllText("$b\RECORDS\runs\R1\setup.json", '{"agents":[{"realm":"new_kingdom","war_room":{"chances_page":"' + $chances + '"}}]}'); [IO.File]::WriteAllText("$b\RECORDS\runs\current.txt", 'R1') }
+if ($args -notcontains '-Resume') { [IO.File]::WriteAllText("$b\RECORDS\runs\R1-C2\setup.json", '{"agents":[{"realm":"new_kingdom","war_room":{"chances_page":"' + $chances + '"}}]}'); [IO.File]::WriteAllText("$b\RECORDS\runs\current.txt", 'R1-C2') }
 [IO.File]::WriteAllText("$b\played.txt", [IO.File]::ReadAllText("$b\GAME\Modules\Fix\bin\Fix.dll") + '|' + ($args -join ' '))
 if ($env:MADEUP_CHANGE) { [IO.File]::WriteAllText("$b\$($env:MADEUP_CHANGE)", 'by the run') }
 if ($env:MADEUP_BREAK) { Remove-Item "$b\STORE\list.json" }
@@ -37,7 +37,7 @@ class Scripts(MadeUp):
     def played(self):
         f = os.path.join(self.tmp.name, 'played.txt'); return m.text_of(f) if os.path.exists(f) else None
     def mine_again(self): self.assertEqual((self.set_in(), self.read(DLL), self.read(SIZE)), ('own', 'bow', '3600')); self.assertIn('claude_path = \r\n', self.read(WARROOM)); self.run_('check', 'own')
-    def notes(self): return [(x['when'], x['set'], x['differences']) for x in m.read_json(m.path('RECORDS/runs/R1/modset.json'), [])]
+    def notes(self): return [(x['when'], x['set'], x['differences']) for x in m.read_json(m.path('RECORDS/runs/R1-C2/modset.json'), [])]
 
 
 class Series(Scripts):
@@ -47,6 +47,13 @@ class Series(Scripts):
         while len(self.notes()) < 2 and time.time() - t < 15: time.sleep(.5)
         self.assertEqual(sorted(self.notes()), [('end', 'series', []), ('start', 'series', [])])
     def test_the_runs_own_code_comes_through(self): self.series('-Instructions', 'facts', code=4, MADEUP_CODE='4'); self.mine_again()
+    def test_the_reminder_at_the_end(self): self.assertIn('BEFORE MY OWN GAME: arm.ps1 -Arm A', self.series('-Instructions', 'facts'))   # second reading 2
+    def test_a_run_that_leaves_the_game_open(self):   # second reading 1: refused because the game is open, so a program of its own waits
+        f = os.path.join(self.repo, 'modset.py'); os.rename(f, os.path.join(self.repo, 'real.py')); log = os.path.join(self.tmp.name, 'asked.txt')
+        with open(f, 'w') as s: s.write("import runpy, sys, os\nh = os.path.dirname(os.path.abspath(__file__)); open(%r, 'a').write(' '.join(sys.argv[3:]) + '\\n')\nif 'own' in sys.argv and '--when-closed' not in sys.argv: print('The game is open.'); sys.exit(2)\nif '--when-closed' in sys.argv: sys.argv.append('--assume-closed')\nrunpy.run_path(os.path.join(h, 'real.py'), run_name='__main__')\n" % log)
+        self.assertIn('go back in by themselves', self.series('-Instructions', 'facts', code=3, MADEUP_CODE='3')); t = time.time()
+        while self.set_in() != 'own' and time.time() - t < 20: time.sleep(.5)
+        self.assertIn('use own --when-closed 172800', m.text_of(log)); self.assertEqual((self.set_in(), self.read(DLL)), ('own', 'bow'))
     def test_what_changed_under_the_run_is_noted(self):
         self.series('-Instructions', 'facts', MADEUP_CHANGE='GAME\\Modules\\Big\\data.xml'); self.assertTrue(any(w == 'end' and 'data.xml' in str(d) for w, _, d in self.notes()), self.notes()); self.mine_again()
     def test_an_end_that_could_not_be_compared(self):
@@ -74,6 +81,7 @@ class Resumes(Scripts):
     def test_with_the_others(self):
         before = self.read('KINGDOM/warroom-system.md'); self.assertIn('was started on the doctrine', self.series('-Resume', '-Instructions', 'facts', code=3)); self.assertIsNone(self.played()); self.assertEqual(self.read('KINGDOM/warroom-system.md'), before); self.mine_again()
     def test_after_a_facts_run_between(self): self.write('KINGDOM/warroom-system.md', TEXTS['facts'].replace(' X', ' Arnor')); self.series('-Resume', '-Instructions', 'doctrine'); self.assertIn('DOCTRINE', self.read('KINGDOM/warroom-system.md')); self.assertIsNotNone(self.played())
+    def test_from_another_runs_save(self): self.assertIn('is not a save of', self.series('-Resume', '-ResumeFrom', 'TEST KEPT C2 R9-C2 d160', '-Instructions', 'doctrine', code=3)); self.assertIsNone(self.played())
     def test_dry_run(self):
         self.assertIn('Dry run', self.series('-DryRun', '-Instructions', 'doctrine', '-Resume')); self.series('-DryRun', '-Instructions', 'facts', '-Resume', code=3); self.write('GAME/Modules/Big/data.xml', '<b/>'); self.series('-DryRun', '-Instructions', 'doctrine', code=3); self.assertIsNone(self.played()); self.assertEqual(self.read(DLL), 'bow')
 

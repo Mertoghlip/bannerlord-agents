@@ -16,7 +16,9 @@
        kingdom's instructions included: one difference, and it names it and does not start (code 3);
     4. runs the copy's overnight.ps1 with the rest: its arm.ps1 and autopilot.ps1 put the copy's module into the game and start the copy's war rooms;
        the comparison goes into the run's folder (modset.json) at the start, and once more, made anew, at the end;
-    5. puts my own set back, however it ends: after the run, a pause or a refusal (not if this window is killed: then arm.ps1 -Arm A does it).
+    5. puts my own set back, however it ends: after the run, a pause or a refusal. If the game was left open (a crash the autopilot will not decide
+       alone), a program of its own waits for it to be closed and does it then. Only if this window is killed it stays: then arm.ps1 -Arm A does it.
+  Before I play my own game, arm.ps1 -Arm A is needed all the same: the frozen module and the C2 agents are still in.
   -Instructions is needed for every start and every resume; a resume with other instructions than the run began with is refused.
   -DryRun stops, starts and changes nothing: it says which files would change and whether the set would be right.
   To play my own game afterwards, this repository's arm.ps1 puts its own module and my own set of mod files back (tooling.ps1 sees a different build installed) and agents.ps1
@@ -57,7 +59,7 @@ $modset = @('-I', (Join-Path $PSScriptRoot 'modset.py')); $closed = @()
 if ($Roots) { $modset += @('--roots', $Roots); $closed = @('--assume-closed') }
 if (-not $Instructions) { Write-Host 'Say which instructions the run has: -Instructions doctrine or -Instructions facts (a resume too).' -ForegroundColor Red; exit 1 }
 if (@($Arms | Where-Object { $_ -ne 'C2' }).Count) { Write-Host 'The series is arm C2: only the kingdom''s agent calls the kept Claude Code.' -ForegroundColor Red; exit 1 }
-$resumed = @(); if ($Resume) { $resumed = @('--resume') }
+$resumed = @(); if ($Resume) { $resumed = @('--resume'); if ($ResumeFrom) { $resumed += @('--resume-from', $ResumeFrom) } }
 if ($DryRun) {
     & $python @modset use series --dry-run | Out-Host
     $planned = $LASTEXITCODE
@@ -67,13 +69,13 @@ if ($DryRun) {
     exit $(if ($planned) { 3 } else { 0 })
 }
 $open = Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match '^(Bannerlord(\.Native)?|Bannerlord\.BLSE\.\w+|TaleWorlds\.MountAndBlade\.Launcher\w*)$' }
-if ($open) { Write-Host 'The game is open: close it first.' -ForegroundColor Red; exit 2 }
+if ($open -and -not $Roots) { Write-Host 'The game is open: close it first.' -ForegroundColor Red; exit 2 }
 
 # everything between the two switches; its answer is the exit code, all else goes straight to the screen
 function Invoke-Series {
     # a resume is looked at before anything is touched: other instructions than the run began with never reach the kingdom's folder
     if ($Resume) {
-        & $python @modset check series --planned --instructions $Instructions --resume | Out-Host
+        & $python @modset check series --planned --instructions $Instructions @resumed | Out-Host
         if ($LASTEXITCODE -ne 0) { Write-Host 'The run cannot go on like this (see above): nothing touched.' -ForegroundColor Red; return 3 }
     }
 
@@ -86,7 +88,7 @@ function Invoke-Series {
 
     # 3. the series' own mod files, and everything a run reads compared with the list
     $script:switched = $true
-    & $python @modset use series @closed | Out-Host
+    & $python @modset use series --caller $PID @closed | Out-Host
     if ($LASTEXITCODE -ne 0) { Write-Host "The series' mod files could not be put in (code $LASTEXITCODE): not starting." -ForegroundColor Red; return 3 }
     $since = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() / 1000
     & $python @modset check series --instructions $Instructions @resumed | Out-Host
@@ -115,8 +117,14 @@ catch { Write-Host "STOPPED: $($_.Exception.Message)" -ForegroundColor Red }
 finally {
     # 5. my own set back, so the game started by hand is mine again
     if ($script:switched) {
-        & $python @modset use own @closed | Out-Host
-        if ($LASTEXITCODE -ne 0) { Write-Host "My own mod files are NOT back (code $LASTEXITCODE): close the game and run  python -I scripts\modset.py use own  before I play." -ForegroundColor Red; if ($code -eq 0) { $code = 5 } }
+        & $python @modset use own --caller $PID @closed | Out-Host
+        if ($LASTEXITCODE -eq 2) {
+            # the autopilot leaves the game open on purpose after a crash it will not decide alone: my own set goes in once it is closed
+            Start-Process $python -WindowStyle Hidden -ArgumentList ((@($modset | ForEach-Object { '"' + $_ + '"' }) + @('use', 'own', '--when-closed', 172800)) -join ' ') | Out-Null
+            Write-Host 'The game is still open: my own mod files go back in by themselves once it is closed. Do not start the game again before that (modset.py show says which set is in).' -ForegroundColor Yellow
+        }
+        elseif ($LASTEXITCODE -ne 0) { Write-Host "My own mod files are NOT back (code $LASTEXITCODE): see above, mend it and run  python -I scripts\modset.py use own  before I play." -ForegroundColor Red; if ($code -eq 0) { $code = 5 } }
     }
+    Write-Host 'BEFORE MY OWN GAME: arm.ps1 -Arm A. The frozen module 0.31.4 and the agents of arm C2 are still in; only the other mods'' files are mine again.' -ForegroundColor Yellow
 }
 exit $code
