@@ -23,12 +23,11 @@ namespace BannerlordAgents
         public int Trebuchets = 4;
         /// <summary>With the drill and the human player defending in person: swap the trebuchets one by one for fire onagers once his engines are silenced.</summary>
         public bool Fire = true;
-        /// <summary>By the last hour's picture this lord decides at his camp (Runner.Decider).</summary>
-        public bool First;
 
         public static readonly DrillRule Default = new DrillRule();
 
-        public bool Same(DrillRule o) => o != null && o.Mode == Mode && o.Trebuchets == Trebuchets && o.Fire == Fire && o.First == First;
+        public bool Same(DrillRule o) => o != null && o.Mode == Mode && o.Trebuchets == Trebuchets && o.Fire == Fire;
+        public bool IsDefault => Same(Default);
 
         public override string ToString() => Mode == 0 ? "the game's own engines" : Mode == 2 ? "rams and towers only"
             : "the siege drill (" + Trebuchets + (Trebuchets == 1 ? " trebuchet" : " trebuchets") + " massed" + (Fire ? "" : ", no fire onagers against the player") + ")";
@@ -53,43 +52,21 @@ namespace BannerlordAgents
         public const string Trebuchet = "trebuchet", FireOnager = "fire_onager", FireCatapult = "fire_catapult", Tower = "siege_tower_level1", Ram = "ram";
         public const int Towers = 2, FireNeeded = 4;
 
-        // ---------- the rules, by the party of each lord with a siege order who besieges (written by the tools' worker each hour, read on the game's thread) ----------
+        // ---------- the rules, by the party of each lord with a siege order who besieges; only that of a camp's leader counts (written by the tools' worker each hour, read on the game's thread) ----------
 
         private static readonly ConcurrentDictionary<string, DrillRule> Rules = new ConcurrentDictionary<string, DrillRule>(StringComparer.Ordinal);
 
-        /// <summary>Sets (or with null, clears) a party's rule; a null party clears every rule. The default drill is kept too: that he has a rule says that he has a siege order (Decider).</summary>
+        /// <summary>Sets (or with null or the default drill, clears) a party's rule; a null party clears every rule.</summary>
         public static void Set(string party, DrillRule r)
         {
             if (party == null) { Rules.Clear(); return; }
-            if (r == null) { Rules.TryRemove(party, out _); return; }
+            if (r == null || r.IsDefault) { Rules.TryRemove(party, out _); return; }
             if (Rules.TryGetValue(party, out DrillRule old) && old.Same(r)) return;
             Rules[party] = r;
             Diag.Event("drill", "rule", new { party, rule = r.ToString() });
         }
 
         public static DrillRule For(string party) => party != null && Rules.TryGetValue(party, out DrillRule r) ? r : DrillRule.Default;
-
-        public static bool Has(string party) => party != null && Rules.ContainsKey(party);
-        public static int Count => Rules.Count;
-
-        /// <summary>
-        /// Whose rule holds at a camp: its leader's (besiege.leader-decides). When he has no siege order the default drill and the game's own storm test hold; only with Settings.StrongestDecides (a
-        /// proposal, besiege.leaderless), of the lords in it who have one, the rule of the one the last hour's picture found (First), or of the strongest.
-        /// </summary>
-        public static string Decider(string leader, IEnumerable<string> camp, Func<string, double> strength)
-        {
-            if (leader == null || !Settings.StrongestDecides || Has(leader)) return leader;
-            string best = null;
-            double most = double.NegativeInfinity;
-            foreach (string p in camp)
-            {
-                if (p == null || !Rules.TryGetValue(p, out DrillRule r)) continue;
-                if (r.First) return p;
-                double s = strength(p);
-                if (best == null || s > most || (s == most && string.CompareOrdinal(p, best) < 0)) { best = p; most = s; }
-            }
-            return best ?? leader;
-        }
 
         /// <summary>How many of a side's engines stand in their spots and work: what besiege.storm-engines counts. One in reserve can't be used in a storm, though the game's own count has it.</summary>
         public static int Standing(SideView v)
@@ -372,31 +349,6 @@ namespace BannerlordAgents
             return n;
         }
 
-        /// <summary>The party whose siege order decides at a camp (SiegeDrill.Decider): its leader; with Settings.StrongestDecides, where he has none and isn't the human player, the strongest of his own realm who has one. The game's thread.</summary>
-        public static string Decider(BesiegerCamp camp)
-        {
-            MobileParty lead = camp?.LeaderParty;
-            if (lead == null || lead == MobileParty.MainParty || !Settings.StrongestDecides || SiegeDrill.Count == 0 || SiegeDrill.Has(lead.StringId)) return lead?.StringId;
-            // asked every frame, for the camps of realms without an agent too: nothing is made before a lord with a siege order is found
-            Dictionary<string, MobileParty> there = null;
-            foreach (PartyBase x in camp.GetInvolvedPartiesForEventType())
-            {
-                MobileParty p = x?.MobileParty;
-                if (p == null || p.AttachedTo != null || p.MapFaction != lead.MapFaction || !SiegeDrill.Has(p.StringId)) continue;
-                if (there == null) there = new Dictionary<string, MobileParty>(StringComparer.Ordinal);
-                there[p.StringId] = p;
-            }
-            return there == null ? lead.StringId : SiegeDrill.Decider(lead.StringId, there.Keys, id => WithHis(there[id]));
-        }
-
-        /// <summary>A lord's strength with those who march in his army, as the hour's picture counts it (World.StrengthOf).</summary>
-        private static double WithHis(MobileParty p)
-        {
-            double sum = p.Party.CalculateCurrentStrength();
-            foreach (MobileParty a in p.AttachedParties) if (a?.Party != null) sum += a.Party.CalculateCurrentStrength();
-            return sum;
-        }
-
         /// <summary>The player is in the siege's camp (leading it or in an army that does): the defenders face his own storm.</summary>
         public static bool PlayerBesieges(SiegeEvent ev)
         {
@@ -440,7 +392,7 @@ namespace BannerlordAgents
                     var camp = side as BesiegerCamp;
                     MobileParty lead = camp?.LeaderParty;
                     if (lead == null || lead == MobileParty.MainParty) return true;
-                    DrillRule r = SiegeDrill.For(Decider(camp));
+                    DrillRule r = SiegeDrill.For(lead.StringId);   // the leader's order alone decides (besiege.leader-decides); without one, the default drill
                     if (r.Mode == 0) return true;
                     Fill(Scratch, side.SiegeEngines, camp.IsPreparationComplete, 3);
                     string key = Key(ev);

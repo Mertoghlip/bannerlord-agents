@@ -236,8 +236,6 @@ namespace BannerlordAgents.Tools
             Handed.Clear();
             Later.Clear();
             ShutIn.Clear();
-            Waiting.Clear();
-            Deciding.Clear();
             StormSink(null, null);
             DrillSink(null, null);
         }
@@ -953,7 +951,7 @@ namespace BannerlordAgents.Tools
             }
             Issue(t, w);
             if (t.Settings.ContainsKey("storm")) StormSink(t.Order.Party, StormRuleOf(t, w));
-            if (t.Settings.ContainsKey("engines")) DrillSink(t.Order.Party, DrillRuleOf(t, w));
+            if (t.Settings.ContainsKey("engines")) DrillSink(t.Order.Party, DrillRuleOf(t));
             return own;
         }
 
@@ -961,7 +959,7 @@ namespace BannerlordAgents.Tools
         /// A besieging tool's engine rule this hour (0.20.0): only while it besieges, from its engines settings (engines 1 the siege drill, 0 the game's
         /// own strategy, 2 rams and towers only; trebuchets to mass; fire onagers against the player). Null otherwise, which clears it.
         /// </summary>
-        private static DrillRule DrillRuleOf(ToolInstance t, World w = null)
+        private static DrillRule DrillRuleOf(ToolInstance t)
         {
             if (!Besieges(t)) return null;
             double Num(string k, double dflt) => t.Settings.TryGetValue(k, out double v) ? v : dflt;
@@ -969,8 +967,7 @@ namespace BannerlordAgents.Tools
             {
                 Mode = (int)Math.Round(Num("engines", 1)),
                 Trebuchets = Math.Max(1, Math.Min(4, (int)Math.Round(Num("trebuchets", 4)))),
-                Fire = Num("fire", 1) > 0.5,
-                First = w != null && Decider(w.S, w.Realm, t.Order.At) == t.Order.Party
+                Fire = Num("fire", 1) > 0.5
             };
         }
 
@@ -979,11 +976,17 @@ namespace BannerlordAgents.Tools
             => !t.Finished && t.Shelter == null && t.ReliefOf == null && t.State != null && t.Def.States.TryGetValue(t.State, out StateDef st) && st.Do?.Verb == "besiege";
 
         /// <summary>
-        /// Whose order decides on the engines and the storm of our camp at a place: its leader's (besiege.leader-decides). Null: nobody's, and the game's commander does: he has no siege order, the human
-        /// player leads the camp, or none of this realm stands there. Only with settings.txt's siege_strongest_decides on (a proposal, besiege.leaderless) does the order of the strongest there who has one
-        /// take the place of a leader without one; the game's side picks by the same rule (SiegeDrillGame.Decider).
+        /// Whose order decides on the engines and the storm of our camp at a place: its leader's, and nobody else's (besiege.leader-decides). Null: nobody's, and the game's commander does: he has no
+        /// siege order, the human player leads the camp, or none of this realm stands there.
         /// </summary>
-        internal static string Decider(Snapshot s, string realm, string place) => AtCamp(s, realm, place, out bool leads) is string id && (leads || Settings.StrongestDecides) ? id : null;
+        internal static string Decider(Snapshot s, string realm, string place) => OurCampLeader(s, realm, place) is string lead && SiegesAt(realm, place).Any(t => t.Order.Party == lead) ? lead : null;
+
+        /// <summary>The leader of our camp at a place; null in one the human player leads, in an ally's, and where none stands.</summary>
+        private static string OurCampLeader(Snapshot s, string realm, string place)
+        {
+            if (s == null || realm == null || place == null || !s.SettlementById.TryGetValue(place, out SettlementRow h) || h.Besieger == null || h.Besieger == s.PlayerParty) return null;
+            return s.PartyById.TryGetValue(h.Besieger, out PartyRow lead) && lead.Faction == realm ? lead.Id : null;
+        }
 
         /// <summary>A realm's siege orders whose lords besiege a place now.</summary>
         private static IEnumerable<ToolInstance> SiegesAt(string realm, string place)
@@ -1001,31 +1004,17 @@ namespace BannerlordAgents.Tools
             if (t.Memory.ContainsKey(UnledKey) && !ToldUnled(t) && Besieges(t) && SiegesAt(w.Realm, t.Order.At).Any(o => o != t && ToldUnled(o))) t.Memory[UnledKey] = 1.0;
         }
 
-        /// <summary>The lord whose order tells the agent, once, that the leader of our camp there has no siege order, so that no order of its decides on the engines and the storm: the strongest who has one.</summary>
-        internal static string Unled(Snapshot s, string realm, string place) => AtCamp(s, realm, place, out bool leads) is string id && !leads && !Settings.StrongestDecides ? id : null;
-
         /// <summary>
-        /// The leader of our camp at a place when he has a siege order (leads), else the strongest of our lords in it who has one; null in a camp the human player leads and where nobody has one. Who was chosen in an hour before goes on while he is in the camp with his order: two lords about as strong would take turns, each asking the agent and each building by his own plan. (Within the hour the choice is open: of several orders given together, the first isn't kept for being first.)
+        /// The lord whose order tells the agent, once, that the leader of our camp there has no siege order, so that no order of its decides on the engines and the storm (besiege.unled-told): the
+        /// strongest who has one.
         /// </summary>
-        private static string AtCamp(Snapshot s, string realm, string place, out bool leads)
+        internal static string Unled(Snapshot s, string realm, string place)
         {
-            leads = false;
-            if (s == null || realm == null || place == null || !s.SettlementById.TryGetValue(place, out SettlementRow h) || h.Besieger == null || h.Besieger == s.PlayerParty) return null;
-            if (!s.PartyById.TryGetValue(h.Besieger, out PartyRow lead) || lead.Faction != realm) return null;
-            IEnumerable<ToolInstance> sieges = SiegesAt(realm, place);
-            string key = realm + "|" + place;
-            if (sieges.Any(t => t.Order.Party == lead.Id)) { leads = true; Deciding[key] = new KeyValuePair<string, double>(lead.Id, s.Hours); return lead.Id; }
-            var orders = new HashSet<string>(sieges.Select(t => t.Order.Party));
-            List<PartyRow> there = s.Parties.Where(r => r.Kind == "lord" && !r.Attached && r.Besieging == place && r.Faction == realm && orders.Contains(r.Id)).ToList();
-            if (there.Count == 0) { Deciding.TryRemove(key, out _); return null; }
-            if (Deciding.TryGetValue(key, out KeyValuePair<string, double> last) && last.Value < s.Hours - 1e-6 && there.Any(r => r.Id == last.Key)) return last.Key;
-            string first = there.OrderByDescending(World.StrengthOf).ThenBy(r => r.Id, StringComparer.Ordinal).First().Id;
-            Deciding[key] = new KeyValuePair<string, double>(first, s.Hours);
-            return first;
+            if (!(OurCampLeader(s, realm, place) is string lead)) return null;
+            var orders = new HashSet<string>(SiegesAt(realm, place).Select(t => t.Order.Party));
+            if (orders.Count == 0 || orders.Contains(lead)) return null;
+            return s.Parties.Where(r => r.Kind == "lord" && !r.Attached && r.Besieging == place && r.Faction == realm && orders.Contains(r.Id)).OrderByDescending(World.StrengthOf).ThenBy(r => r.Id, StringComparer.Ordinal).FirstOrDefault()?.Id;
         }
-
-        /// <summary>Who was chosen to decide at each camp of a realm's own, and in which hour, by realm and place (Decider).</summary>
-        private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, KeyValuePair<string, double>> Deciding = new System.Collections.Concurrent.ConcurrentDictionary<string, KeyValuePair<string, double>>(StringComparer.Ordinal);
 
         /// <summary>
         /// A besieging tool's storm rule this hour (0.7.4): only while it besieges (its state's move is besiege), from its storm
@@ -1715,24 +1704,13 @@ namespace BannerlordAgents.Tools
             PartyRow who = w.Party(t.Order.Party);
             if (Shut(who, w) is SettlementRow shut)
             {
-                // out of a besieged place he would ride into the camp, and the defenders would lose him (orders.over-in-siege); before what waits for him elsewhere, since a backup order always does
-                string stays = lord + " stays inside " + w.Name(shut.Id) + " while it is besieged, and " + (!string.IsNullOrEmpty(who.Waits) ? "goes on with the order waiting for him in Party AI Controls (" + who.Waits + ")" : "goes on guard") + " once the siege is over";
+                // out of a besieged place he would ride into the camp, and the defenders would lose him (orders.over-in-siege)
+                string stays = lord + " stays inside " + w.Name(shut.Id) + " while it is besieged, and goes on guard once the siege is over";
                 if (where != null) where.Add(stays);
                 else if (!told) Tell(t, says + " " + stays + ".", w);
                 t.GuardDue = "";
                 t.Pending = new Move { Verb = "hold" };
                 t.HasPending = true;
-                return;
-            }
-            if (!string.IsNullOrEmpty(who?.Waits))
-            {
-                // what waits for him in Party AI Controls is his next order (orders.rulers-waiting): the hold ends, and it starts there
-                string goes = lord + " goes on with the order waiting for him in Party AI Controls: " + who.Waits;
-                if (where != null) where.Add(goes);
-                else if (!told) Tell(t, says + " " + goes + ".", w);
-                t.Left = true;
-                Waiting[t.Id] = true;
-                ReleaseSink(t.Id, "the order waiting for him in Party AI Controls leads him now (" + who.Waits + ")");
                 return;
             }
             SettlementRow h = GuardPlace(who, w, given, at);
@@ -1786,25 +1764,9 @@ namespace BannerlordAgents.Tools
         /// <summary>The castle or town he is shut in by a siege; null when he is in none.</summary>
         private static SettlementRow Shut(PartyRow me, World w) => me?.InSettlement != null && w.Holding(me.InSettlement) is SettlementRow h && World.IsFort(h) && w.Besieged(h) ? h : null;
 
-        // the ended orders whose lords go on with what waits for them in Party AI Controls, until the game's side has seen that it still does (any thread)
-        private static readonly System.Collections.Concurrent.ConcurrentDictionary<int, bool> Waiting = new System.Collections.Concurrent.ConcurrentDictionary<int, bool>();
-
-        /// <summary>Is this the end of an order whose lord goes on with one waiting for him in Party AI Controls (asked once, by Orders.ToolRelease)?</summary>
-        internal static bool TakeWaiting(int id) => Waiting.TryRemove(id, out _);
-
-        /// <summary>What waited for him in Party AI Controls was taken back since the last hour's picture: he goes on guard after all.</summary>
-        public static void NothingWaits(int id)
-        {
-            if (!ById.TryGetValue(id, out ToolInstance t) || !t.Left) return;
-            t.Left = false;
-            Snapshot s = t.Owner?.Latest ?? Brain.LatestFor(t.Order.Realm);
-            if (s != null && s.PartyById.TryGetValue(t.Order.Party, out PartyRow r)) r.Waits = null;   // this hour's copy still shows it
-            OnGuardNow(t, "No order waits for " + (t.Order.LordName ?? t.Order.Lord) + " in Party AI Controls any more.");
-        }
-
-        /// <summary>Lords who went on with an order in Party AI Controls, and whom nothing leads there any more (Orders.OutOfArmies): they go on guard.</summary>
+        /// <summary>Lords who gave way to an order of their ruler's own (Orders.GivesWay), which is over now (Orders.OutOfArmies): they go on guard.</summary>
         public static void RulersOver(List<ToolOrder> lords)
-            => GuardAfter(lords, (lords.Count == 1 ? lords[0].LordName + " has" : string.Join(", ", lords.Select(l => l.LordName)) + " have") + " no order left in Party AI Controls.", "when his orders in Party AI Controls were over");
+            => GuardAfter(lords, (lords.Count == 1 ? lords[0].LordName + " has" : string.Join(", ", lords.Select(l => l.LordName)) + " have") + " no order of the ruler's own left in Party AI Controls.", "when the ruler's own order to him was over");
 
         /// <summary>
         /// The next order was carried out and holds nobody (disband, Orders.ToolThen): the hold he is still under is that of the order before it, which is over, so he goes on guard.
@@ -1866,7 +1828,6 @@ namespace BannerlordAgents.Tools
                     ShutIn.Add(new KeyValuePair<ToolOrder, string>(o, after));
                     continue;
                 }
-                if (!string.IsNullOrEmpty(who?.Waits)) { where.Add(o.LordName + " goes on with the order waiting for him in Party AI Controls: " + who.Waits); continue; }
                 SettlementRow h = w == null ? null : GuardPlace(who, w, null, null);
                 where.Add(o.LordName + (h != null ? " goes on guard at " + w.Name(h.Id) + " [" + h.Id + "]"
                                                   : " holds where he is" + (w != null ? " (no holding of yours is fit for him to guard now)" : "")));
@@ -2316,15 +2277,17 @@ namespace BannerlordAgents.Tools
         /// Whom the rule sends to a fight, of those who could be there in time. One bar for everybody: our side with all of them must be stronger than every enemy who could be in it, and for one who
         /// comes out of a shelter, than the enemies he hides from as well; when only that is missing he alone stays, and the others are weighed again without him. Then lords with nothing pressing
         /// go, the nearest first, until our side is Library.ReliefEnough times the enemy, and busy ones only while it is under Library.ReliefWinBar. Nobody sets out whom his own order would turn
-        /// back at once (help_back_at).
+        /// back at once (help_back_at). Nobody goes at all when our side with those who really go wouldn't be the stronger.
         /// </summary>
         private static void Send(World w, Fray f, List<Helper> could)
         {
-            List<Helper> asked = LessThanHalf(w, could.OrderBy(h => h.Hours).ThenBy(h => h.Row.Id, StringComparer.Ordinal).ToList());
+            List<Helper> asked = could.OrderBy(h => h.Hours).ThenBy(h => h.Row.Id, StringComparer.Ordinal).ToList();
             while (true)
             {
                 f.Sent.Clear();
                 f.Emptied.Clear();
+                // anew each time: a camp's leader whom his own order turns back can't be sent, and then only a part of his camp may go, if that is enough (orders.camp-leader-stays)
+                asked = LessThanHalf(w, asked);
                 double all = f.Ours + asked.Sum(h => h.Strength);
                 f.Wins = all > f.Theirs;
                 if (!f.Wins) return;
@@ -2332,6 +2295,13 @@ namespace BannerlordAgents.Tools
                 if (stays == null)
                 {
                     Choose(w, f, asked);
+                    if (f.With <= f.Theirs)
+                    {
+                        f.Sent.Clear();
+                        f.Emptied.Clear();
+                        f.Wins = false;
+                        return;
+                    }
                     double odds = f.Theirs / Math.Max(1, f.With);
                     stays = f.Sent.FirstOrDefault(h => TurnsBack(h.Order, odds));
                     if (stays == null) return;
@@ -2341,8 +2311,8 @@ namespace BannerlordAgents.Tools
         }
 
         /// <summary>
-        /// A siege camp whose leader isn't among those asked (the player's own, or one led by a lord without an order of ours) is never given up (orders.camp-leader-stays): of its lords only the nearest
-        /// are asked, less than half of its strength.
+        /// A siege camp whose leader isn't among those asked (the player's own, one led by a lord without an order of ours, or by one whose own order would turn him back) is never given up
+        /// (orders.camp-leader-stays): of its lords only the nearest are asked, less than half of its strength, and they go only if our side is the stronger with them (Send).
         /// </summary>
         private static List<Helper> LessThanHalf(World w, List<Helper> asked)
         {

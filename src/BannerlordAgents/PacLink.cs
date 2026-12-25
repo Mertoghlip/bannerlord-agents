@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Text;
 using Newtonsoft.Json.Linq;
 using TaleWorlds.CampaignSystem;
@@ -24,9 +25,11 @@ namespace BannerlordAgents
     ///   shown in Party AI Controls as that lord's order: the nearest of its own kinds (PacRules.MirrorOf), or none where it has no
     ///   such kind (raid, shadow, a watch post, armies). It replaces the order he held there; his queue and backup order stay.
     ///   While it runs, Party AI Controls' hourly look and its settlement-entry check pass him by (GameHooks), so the two never pull
-    ///   against each other; when it ends, the next order of his queue starts there, or his backup order once he is free.
-    /// - If the ruler gives such a lord another order in Party AI Controls (its panel, or the "I have orders for you" talk) while
-    ///   the lieutenant's runs, the ruler's wins: the lieutenant's order ends (Skip, Hourly).
+    ///   against each other. When it ends, what waits for him there counts for nothing (Dec 25, orders.rulers-waiting): he goes on
+    ///   guard. Only one the lieutenant hands back to the game goes on with his queue, or his backup order.
+    /// - If the ruler gives such a lord another order in Party AI Controls by hand (its panel, or the "I have orders for you" talk)
+    ///   while the lieutenant's runs, the ruler's wins: the lieutenant's order ends (Skip, Hourly). What comes into force there by
+    ///   itself, out of his queue, as his backup order or as its own recruiting, never ends it (PacRules.ByHand).
     /// - The lieutenant's party_ai order (Apply) sets his Party AI Controls order itself (carried out by Party AI Controls), his
     ///   queue, his backup order, his troop template (or a new one), his troop mix and every option of the panel.
     /// - A vassal Party AI Controls does not manage is made manageable the way the ruler's own talk makes him: TFAOMFixes' list
@@ -49,6 +52,8 @@ namespace BannerlordAgents
             /// <summary>The order object we put in his settings (null: none shown, his old one cleared).</summary>
             public object Mirror;
             public string Key = "";
+            /// <summary>What stood in his queue at our last look: one of these in force later may have moved up by itself.</summary>
+            public List<object> Waited = new List<object>();
         }
 
         private static bool _resolved, _gaveUp;
@@ -73,6 +78,8 @@ namespace BannerlordAgents
         private static readonly List<KeyValuePair<Hero, object>> StrippedEntries = new List<KeyValuePair<Hero, object>>();
         private static readonly List<string> StrippedAdded = new List<string>();
         private static string _file;
+        // recruiting orders Party AI Controls' own hourly look put in force (Looked), kept as long as the game keeps them
+        private static readonly ConditionalWeakTable<object, object> ItsOwn = new ConditionalWeakTable<object, object>();
 
         public static string Status = "not looked for yet";
 
@@ -308,7 +315,7 @@ namespace BannerlordAgents
                 Diag.Error("showing the lieutenant's order in Party AI Controls", e);
                 return " (not shown in Party AI Controls: " + e.Message + ")";
             }
-            var d = new Drive { Lord = lord, Party = party, OrderId = orderId, Mirror = mirror, Key = KeyOf(mirror) };
+            var d = new Drive { Lord = lord, Party = party, OrderId = orderId, Mirror = mirror, Key = KeyOf(mirror), Waited = WaitingIn(s) };
             Driving[party] = d;
             if (old != null && Ours.TryGetValue(lord.StringId, out string was) && was.Length > 0) JustCleared.Add(lord.StringId + "#" + was);
             Ours[lord.StringId] = d.Key;
@@ -316,22 +323,22 @@ namespace BannerlordAgents
             return note;
         }
 
-        /// <summary>One of our orders ended (Orders.End): its mirror goes, and his next queued order starts there unless it was replaced by one of the lieutenant's party_ai orders.</summary>
+        /// <summary>One of our orders ended (Orders.End): its mirror goes. Only a lord handed back to the game goes on with the next order of his queue there; any other goes on guard, or on to another order of ours.</summary>
         public static void OnOrderEnded(MobileParty party, int orderId, string key)
         {
             if (party == null || !Driving.TryGetValue(party, out Drive d) || d.OrderId != orderId) return;
             Driving.Remove(party);
-            Unshow(d, key != "party ai order");
+            Unshow(d, key == "released" || key == "released by you");
         }
 
-        /// <summary>The mirror comes off (if it is still ours): the next order of his queue starts, or none; a vassal managed only for it is handed back.</summary>
+        /// <summary>The mirror comes off (if it is still ours), with what has come into force by itself in its place: none is in force then, or, when next is true, the next order of his queue; a vassal managed only for it is handed back.</summary>
         private static void Unshow(Drive d, bool next)
         {
             object s = Existing(d.Lord);
             if (s == null) return;
             object current = Prop(s, "Order");
             string id = d.Lord.StringId;
-            if (current == null || ReferenceEquals(current, d.Mirror))
+            if (current == null || ReferenceEquals(current, d.Mirror) || (!next && Active(current) && !ByHand(d, s, current)))
             {
                 object following = null;
                 IList q = Queue(s);
@@ -385,8 +392,9 @@ namespace BannerlordAgents
             foreach (Drive d in Driving.Values.ToList())
             {
                 if (TakenBack(d)) continue;
-                if (d.Mirror == null) continue;
                 object s = Existing(d.Lord);
+                d.Waited = WaitingIn(s);
+                if (d.Mirror == null) continue;
                 if (s != null && Prop(s, "Order") == null && d.Party.Army == null)
                 {
                     try { SetOrder(s, d.Mirror); }
@@ -395,12 +403,19 @@ namespace BannerlordAgents
             }
         }
 
+        /// <summary>Has the ruler given him another order by hand? Then ours ends. One that came into force there by itself goes instead, and ours shows again.</summary>
         private static bool TakenBack(Drive d)
         {
             object s = Existing(d.Lord);
             object current = s != null ? Prop(s, "Order") : null;
             if (current == null || ReferenceEquals(current, d.Mirror) || !Active(current)) return false;
             string words = WordsOf(current);
+            if (!ByHand(d, s, current))
+            {
+                SetOrder(s, d.Party.Army == null ? d.Mirror : null);   // in an army none is shown (Hourly puts it back afterwards)
+                Diag.Event("pac", "put back", new { lord = d.Lord.StringId, order = d.OrderId, was = KeyOf(current) });
+                return false;
+            }
             Driving.Remove(d.Party);
             Ours.Remove(d.Lord.StringId);
             // the panel puts the order it replaces first in his queue: ours would come back from there as if it were the ruler's (Dec 25)
@@ -410,8 +425,38 @@ namespace BannerlordAgents
             Created.Remove(d.Lord.StringId);
             Added.Remove(d.Lord.StringId);
             Diag.Event("pac", "taken back", new { lord = d.Lord.StringId, order = d.OrderId, now = KeyOf(current) });
-            Orders.EndFor(d.Party, "Party AI Controls now holds another order for him (" + words + "): yours, or the next of his queue", "taken back");
+            Orders.EndFor(d.Party, "Party AI Controls now holds another order for him (" + words + ")", "taken back");
             return true;
+        }
+
+        /// <summary>Is the order in force for a lord our order holds, not the one we show, his ruler's own (PacRules.ByHand)?</summary>
+        private static bool ByHand(Drive d, object s, object current)
+            => PacRules.ByHand(current, d.Mirror, d.Waited, Queue(s), Prop(s, "FallbackOrder"), TakenOff(d), ItsOwn.TryGetValue(current, out _));
+
+        /// <summary>Has something happened by which Party AI Controls itself takes the order we show off (and so puts the next of his queue in force): he joined another lord's army, the party it goes at is gone, the place it besieges is no longer an enemy's?</summary>
+        private static bool TakenOff(Drive d)
+        {
+            if (d.Party.Army != null && d.Party.Army.LeaderParty != d.Party) return true;
+            object target = Prop(d.Mirror, "Target");
+            if (target is MobileParty p) return !p.IsActive;
+            return target is Settlement h && d.Key.StartsWith("BesiegeSettlement|", StringComparison.Ordinal) && !FactionManager.IsAtWarAgainstFaction(d.Lord.MapFaction, h.MapFaction);
+        }
+
+        private static List<object> WaitingIn(object s) => Queue(s)?.Cast<object>().ToList() ?? new List<object>();
+
+        /// <summary>The order in force for this party's lord there, whoever's; null for none. Never makes an entry. Around Party AI Controls' hourly look (GameHooks).</summary>
+        public static object InForce(MobileParty p) => p?.LeaderHero is Hero h && Existing(h) is object s ? Prop(s, "Order") : null;
+
+        /// <summary>
+        /// Its hourly look at him is over (before: the order in force then): a recruiting order it put in force is its own doing (its auto-recruit), not the ruler's. Put before an order the ruler gave
+        /// by hand, which goes on after it, it counts as part of that one.
+        /// </summary>
+        public static void Looked(MobileParty p, object before)
+        {
+            object now = InForce(p);
+            if (now == null || ReferenceEquals(now, before) || !KeyOf(now).StartsWith("RecruitFromTemplate|", StringComparison.Ordinal)) return;
+            if (Active(before) && PacRules.ByHand(before, null, null, null, Prop(Existing(p.LeaderHero), "FallbackOrder"), false, ItsOwn.TryGetValue(before, out _))) return;
+            ItsOwn.GetOrCreateValue(now);
         }
 
         // ---------- saves ----------
@@ -473,18 +518,18 @@ namespace BannerlordAgents
         }
 
         /// <summary>
-        /// The order waiting for a lord here (Dec 25, orders.rulers-waiting): his own order in force, not one of our mirrors, else the first of his queue, else his backup order, in words; null for none,
-        /// or for a lord Party AI Controls doesn't manage. An order of the lieutenant's that ends then gives way to it (OnOrderEnded starts it). Never makes an entry.
+        /// The order his ruler gave a lord by hand, in force here now, in words (PacRules.ByHand); null for none, or for a lord Party AI Controls doesn't manage. A lord whose order of ours is over goes on
+        /// guard, but not over such an order (orders.ruler-first). Never makes an entry.
         /// </summary>
-        public static string Waits(Hero h)
+        public static string ByHand(Hero h)
         {
             object s = Existing(h);
             if (s == null || !Manageable(h)) return null;
             object now = Prop(s, "Order");
-            if (Active(now) && !Driving.Values.Any(d => ReferenceEquals(d.Mirror, now))) return WordsOf(now);
-            if (Queue(s) is IList q && q.Count > 0 && Active(q[0])) return WordsOf(q[0]);
-            object backup = Prop(s, "FallbackOrder");
-            return Active(backup) ? WordsOf(backup) : null;
+            if (!Active(now)) return null;
+            Drive d = Driving.Values.FirstOrDefault(x => x.Lord == h);
+            bool his = d != null ? ByHand(d, s, now) : PacRules.ByHand(now, null, null, null, Prop(s, "FallbackOrder"), false, ItsOwn.TryGetValue(now, out _));
+            return his ? WordsOf(now) : null;
         }
 
         // ---------- the playerless switch (Playerless) ----------
@@ -675,7 +720,7 @@ namespace BannerlordAgents
                 {
                     endOurs = true;
                     plan.Add(s => SetOrder(s, null));
-                    said.Add("no order (his queue, then his backup order, then the game's own AI)");
+                    said.Add("no order (handed back to the game: his backup order leads him if he has one, else its own AI)");
                 }
                 else
                 {
@@ -1033,6 +1078,23 @@ namespace BannerlordAgents
         };
 
         /// <summary>
+        /// Did the ruler give this order by hand (Dec 25, orders.rulers-waiting, orders.ruler-first)? now: the order in force for a lord in Party AI Controls; mirror: ours that was shown there (null:
+        /// none); waited: what stood in his queue at our last look; queue: what stands there now; backup: his backup order; takenOff: something has happened by which Party AI Controls takes an order off
+        /// by itself (he joined another lord's army, its enemy is gone, its place is no longer an enemy's) and puts the next of the queue in force; itsOwn: its own hourly look set it. Moved up by hand
+        /// out of the queue, it leaves ours waiting behind it. Where nothing shows which it was, it is the ruler's own.
+        /// </summary>
+        public static bool ByHand(object now, object mirror, IEnumerable waited, IEnumerable queue, object backup, bool takenOff, bool itsOwn)
+        {
+            if (now == null || itsOwn || ReferenceEquals(now, mirror) || ReferenceEquals(now, backup)) return false;
+            bool In(IEnumerable list, object order)
+            {
+                if (list != null) foreach (object o in list) if (ReferenceEquals(o, order)) return true;
+                return false;
+            }
+            return mirror == null || !takenOff || !In(waited, now) || In(queue, mirror);
+        }
+
+        /// <summary>
         /// What Party AI Controls' panel shows for one of our tools: the nearest of its own kinds (null: it has none, and shows no
         /// order). A watch, rest or garrison at a holding shows; a watch post on open ground does not.
         /// </summary>
@@ -1131,11 +1193,11 @@ namespace BannerlordAgents
             var sb = new StringBuilder();
             sb.AppendLine();
             sb.AppendLine("Party AI Controls (your ruler's own command panel; only you have these):");
-            sb.AppendLine("- Every order you give one of the realm's lords shows in Party AI Controls as his order: defend, patrol, stay, besiege, follow, attack, recruit or visit, whichever is nearest (a raid, a shadow, a watch post on open ground and armies have no such order there, so it shows none). It replaces the order he held there; his queue and backup order stay, and when your order ends the next order of his queue starts there, or his backup order once he is free. If the ruler gives him another order there meanwhile, the ruler's wins and yours ends.");
+            sb.AppendLine("- Every order you give one of the realm's lords shows in Party AI Controls as his order: defend, patrol, stay, besiege, follow, attack, recruit or visit, whichever is nearest (a raid, a shadow, a watch post on open ground and armies have no such order there, so it shows none). It replaces the order he held there. His queue and backup order stay, but count for nothing while he is yours to order: when your order is over he goes on with the next order you named (then), or on guard. They lead him only once you hand him back to the game (free). If the ruler gives him another order there by hand meanwhile, the ruler's wins and yours ends.");
             sb.AppendLine("- **party_ai** (one lord; any of these, all checked before any is set):");
             sb.AppendLine("  - order: a Party AI Controls order that Party AI Controls itself carries out, replacing whatever he does now (yours included), or \"none\";");
-            sb.AppendLine("  - queue: a list of such orders, each started when the one before ends ([] empties it);");
-            sb.AppendLine("  - fallback: his backup order, started whenever he is free and out of an army, or \"none\";");
+            sb.AppendLine("  - queue: a list of such orders: the first starts when the Party AI Controls order he is on ends, or when you hand him back to the game (free), and each of the others when the one before it ends. None starts because an order of yours is over ([] empties it);");
+            sb.AppendLine("  - fallback: his backup order, or \"none\": it leads him, out of an army, once you have handed him back to the game (free) or the Party AI Controls order he was on has ended with nothing left in his queue. It doesn't start because an order of yours is over;");
             sb.AppendLine("  - template: the name of a troop template, which he recruits and upgrades towards, or \"none\"; new_template {\"name\", \"troops\": [troop ids]} makes one and gives it to him;");
             sb.AppendLine("  - composition: his troop mix in %, {\"infantry\", \"ranged\", \"cavalry\", \"horse_archers\"}, which he recruits towards when he has no template;");
             sb.AppendLine("  - options: {name: value}, any of: " + string.Join("; ", Options.Select(o => o.Word + " (" + o.About + (o.Type == "bool" ? ", true or false" : o.Type == "percent" ? ", %" : ", a number") + ")")) + ";");
