@@ -90,10 +90,12 @@ namespace BannerlordAgents
         }
         // ontology:end recorder-counts
         // ontology:begin recorder-ground
-        // a castle is fought over (a siege, or a sally out of one); what is needed to read the map's files; the castle's and siege's objects that take part, once
-        // that is settled: their rows for the ground's record, and for each object the row it stands under (a wall section's pieces share one)
-        private bool _castle, _settled;
+        // a castle is fought over (a siege, or a sally out of one); the garrison comes out or a relief strikes the camp; what is needed to read the map's files; the
+        // ground's record, surveyed and waiting to be written; the castle's and siege's objects that take part, once that is settled: their rows for that record,
+        // and for each object the row it stands under (a wall section's pieces share one)
+        private bool _castle, _sallyOut, _settled;
         private BattleGroundSurvey.MapAsk _mapAsk;
+        private BattleGroundScan _ground;
         private List<BattleObjectRow> _objectRows;
         private readonly Dictionary<MissionObject, BattleObjectRow> _standsUnder = new Dictionary<MissionObject, BattleObjectRow>();
         // ontology:end recorder-ground
@@ -140,9 +142,10 @@ namespace BannerlordAgents
                     Start();
                 }
                 // ontology:begin recorder-ground
-                if (_survey != null)
+                if (_survey != null || _ground != null)
                 {
-                    if (_survey.Step(SurveyBudgetMs) && Settled()) WriteGround();
+                    if (_survey != null && _survey.Step(SurveyBudgetMs)) { _ground = _survey.Result; _survey = null; }
+                    if (_ground != null && Settled()) WriteGround();
                     t0 = Stopwatch.GetTimestamp();   // the survey's time is its own (SurveyBudgetMs), not the recorder's budget
                 }
                 // ontology:end recorder-ground
@@ -336,6 +339,7 @@ namespace BannerlordAgents
                 if (o is CastleGate || o is WallSegment || o is SiegeWeapon) _objects.Add(o);
             // ontology:begin recorder-ground
             _castle = Mission.IsSiegeBattle || Mission.IsSallyOutBattle;
+            _sallyOut = Mission.GetMissionBehavior<SallyOutMissionController>() != null;   // a relief's battle has one too, and counts as a siege
             if (_survey != null) _mapAsk = AskForMap(h, minX, minY, maxX, maxY);
             // ontology:end recorder-ground
             string dir = Paths.Data(Bridge.CampaignId);
@@ -345,6 +349,11 @@ namespace BannerlordAgents
                 string path = BattleLog.Start(dir, h, wall);
                 Diag.Event("battle", "recording", new { file = System.IO.Path.GetFileName(path), scene = h.Scene, kind = h.Kind, generated = h.Generated });
             });
+            // ontology:begin recorder-ground
+            // the map's files are read right away, beside the survey, so that this is over as early in the battle as can be; no game frame waits for them
+            BattleGroundSurvey.MapAsk ask = _mapAsk;
+            if (ask != null) Background.Post("the battle recorder's map files", () => BattleGroundSurvey.ReadFiles(ask));
+            // ontology:end recorder-ground
         }
 
         /// <summary>The battle's edge (the game's boundary), and its corners for the ground's survey.</summary>
@@ -372,7 +381,10 @@ namespace BannerlordAgents
         // ontology:begin recorder-ground
         // ---------------------------------------------------------------- the ground and what stands on it
 
-        /// <summary>What the helper needs to read the map's files: names and folders the game holds in its managed lists, and the corners the survey uses.</summary>
+        /// <summary>
+        /// What the helper needs to read the map's files: names and folders the game holds in its managed lists, the corners the survey uses, the game's height at
+        /// a few places to check them by, and the ground that is shut. Which walls are breached was settled before the first frame (SiegeMissionPreparationHandler).
+        /// </summary>
         private BattleGroundSurvey.MapAsk AskForMap(BattleHeader h, float minX, float minY, float maxX, float maxY)
         {
             var ask = new BattleGroundSurvey.MapAsk
@@ -387,29 +399,30 @@ namespace BannerlordAgents
                 foreach (TaleWorlds.ModuleManager.ModuleInfo m in TaleWorlds.ModuleManager.ModuleHelper.GetActiveModules()) ask.Mods.Add(m.FolderPath);
             }
             catch (Exception e) { Diag.Swallowed("the battle recorder's search for the map", e); }
+            BattleGroundSurvey.AskHeights(Mission.Scene, ask);
+            if (_castle) ask.Shut = BattleGroundSurvey.ShutGround(_objects);
             return ask;
         }
 
         /// <summary>
-        /// The ground's line, from the survey and the map's files. The files are read on the helper, and the line is written there too; no game frame waits for
-        /// them. As the battle closes it is called as well, for a survey that was still waiting for the machines: then it goes without them.
+        /// The ground's line, written by the helper once the survey is whole and it is known which machines take part. The helper has read the map's files by then,
+        /// since it does its work in turn. As the battle closes this is called as well, for a ground that was still waiting for the machines: then it goes without
+        /// them.
         /// </summary>
         private void WriteGround()
         {
-            BattleGroundScan g = _survey.Result;
-            List<double[]> checks = _survey.Checks;
-            _survey = null;
-            if (g == null) return;
-            g.Objects = _objectRows;
+            BattleGroundScan g = _ground;
+            List<BattleObjectRow> rows = _objectRows;
             BattleGroundSurvey.MapAsk ask = _mapAsk;
-            if (_castle) ask.Shut = BattleGroundSurvey.ShutGround(_objects);
+            _ground = null;
             Background.Post("the battle recorder's ground", () =>
             {
-                long t0 = Stopwatch.GetTimestamp();
-                BattleGroundSurvey.FromFiles(g, ask, checks);
-                double files = R2(Ms(t0));
+                g.Objects = rows;
+                try { g.Keep(ask.Map, ask.Why, ask.Edge); }
+                catch (Exception e) { Diag.Swallowed("the battle recorder's map", e); g.Fault = "keeping what the map's files hold failed: " + e.GetType().Name; }   // the survey still goes out
+                ask.Map = null;
                 BattleLog.Add(g);
-                Diag.Event("battle", "ground surveyed", new { points = g.Points, ms = g.Ms, frames = g.Frames, places = g.Places?.Count ?? 0, objects = g.Objects?.Count ?? 0, source = g.Source, woods = g.Woods, trees = (g.Trees?.Count ?? 0) / 2, files_ms = files, fault = g.Fault });
+                Diag.Event("battle", "ground surveyed", new { points = g.Points, ms = g.Ms, frames = g.Frames, places = g.Places?.Count ?? 0, objects = g.Objects?.Count ?? 0, source = g.Source, woods = g.Woods, trees = (g.Trees?.Count ?? 0) / 2, files_ms = ask.TookMs, fault = g.Fault });
             });
         }
 
@@ -429,7 +442,7 @@ namespace BannerlordAgents
                 if (r == null) continue;
                 Vec3? section = BattleGroundSurvey.SectionPlace(_objects[k]);
                 if (section != null) { r.X = R1(section.Value.x); r.Y = R1(section.Value.y); r.Z = R1(section.Value.z); }
-                rows.Add(new KeyValuePair<BattleObjectRow, bool>(r, BattleGroundSurvey.Idle(_objects[k])));
+                rows.Add(new KeyValuePair<BattleObjectRow, bool>(r, BattleGroundSurvey.Idle(_objects[k], _sallyOut)));
                 _objectWas[_objects[k]] = r;
             }
             var stands = new Dictionary<BattleObjectRow, BattleObjectRow>();
@@ -913,7 +926,7 @@ namespace BannerlordAgents
                 if (!_started) { _finished = true; return; }
                 FlushEvents();
                 // ontology:begin recorder-ground
-                if (_survey != null && _survey.Done) WriteGround();
+                if (_ground != null) WriteGround();
                 // ontology:end recorder-ground
                 // ontology:begin recorder-strikers
                 WriteLastLosses();

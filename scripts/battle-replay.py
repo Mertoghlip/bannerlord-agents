@@ -33,14 +33,22 @@ from pathlib import Path
 
 
 def load(path):
-    header, frames, events, end, ground = None, [], [], None, None
+    """A recording's header, frames, events, end and ground. A crash can cut the file off in the middle of its last line: that line is left out and the
+    header says so ("last_line_cut"). A line that can't be read anywhere else is an error."""
+    header, frames, events, end, ground, cut = None, [], [], None, None, None
     opener = gzip.open if str(path).endswith(".gz") else open
-    with opener(path, "rt", encoding="utf-8") as f:
+    with opener(path, "rb") as f:   # as bytes: the cut may lie inside a letter
         for line in f:
             line = line.strip()
             if not line:
                 continue
-            r = json.loads(line)
+            if cut is not None:
+                raise cut   # it wasn't the last one
+            try:
+                r = json.loads(line.decode("utf-8"))
+            except ValueError as e:
+                cut = e
+                continue
             k = r.get("k")
             if k == "header":
                 header = r
@@ -53,8 +61,13 @@ def load(path):
             elif k == "ground":
                 ground = r
     if header is None or not frames:
-        raise SystemExit(f"{path}: no header or no frames")
+        raise SystemExit(f"{path}: no header or no frames" + ("; its last line is cut off" if cut else ""))
+    if cut is not None:
+        header["last_line_cut"] = True
     return header, frames, events, end, ground
+
+
+LAST_LINE_CUT = "The recording's last line was cut off, as by a crash, and is left out."
 
 
 def key_frames(header, frames, events):
@@ -292,7 +305,7 @@ PAGE = r"""<!doctype html>
  .k { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:4px; vertical-align:-1px; }
  body.snap .bar, body.snap aside .evs { display:none; } body.snap main { grid-template-columns: minmax(0,1fr) 300px; }
 </style></head><body>
-<header><h1 id="title"></h1><div class="sub" id="sub"></div></header>
+<header><h1 id="title"></h1><div class="sub" id="sub"></div><div class="sub" id="cut">__CUT__</div></header>
 <div class="bar"><button id="play">Play</button><input id="slider" type="range" min="0" value="0"><span id="clock" class="t"></span>
  <select id="speed"><option value="1">1x</option><option value="4" selected>4x</option><option value="10">10x</option></select></div>
 <main><canvas id="c" width="1100" height="860"></canvas>
@@ -564,6 +577,9 @@ def page(header, frames, events, end, ground, title):
     # ontology:begin recorder-ground
     named = named.replace("__WOODS__", ground_html(ground))
     # ontology:end recorder-ground
+    # ontology:end recorder-strikers
+    named = named.replace("__CUT__", LAST_LINE_CUT if header.get("last_line_cut") else "")
+    # ontology:begin recorder-strikers
     return named.replace("__TITLE__", title).replace("__DATA__", data.replace("</", "<\\/"))
     # ontology:end recorder-strikers
 
@@ -589,6 +605,8 @@ def main():
     a = ap.parse_args()
     rec = Path(a.recording)
     header, frames, events, end, ground = load(rec)
+    if header.get("last_line_cut"):
+        print(LAST_LINE_CUT)
     # ontology:begin recorder-strikers
     frames = thin(frames, a.every)
     # ontology:end recorder-strikers
