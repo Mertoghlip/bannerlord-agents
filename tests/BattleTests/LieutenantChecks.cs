@@ -46,6 +46,9 @@ namespace BattleTests
                 Program.Part("battle-lieutenant.one-set: the enemy's agent as before", EnemyAsBefore);
                 Program.Part("battle-lieutenant.one-set: the enemy's answers as before", EnemyAnswers);
                 Program.Part("contract: what a wake brings to the lieutenant", WhatItIsTold);
+                Program.Part("contract: what it is taught", WhatItIsTaught);
+                Program.Part("contract: when the field can be looked at", WhenItCanLook);
+                Program.Part("battle-lieutenant.one-set: a conversation begun anew", BegunAnew);
                 Program.Part("contract: newer words", NewerWords);
                 Program.Part("contract: the answer as it was written", AsWritten);
                 Program.Part("battle-lieutenant.own-shelf: what it keeps", Shelf);
@@ -53,6 +56,7 @@ namespace BattleTests
                 Program.Part("contract: earlier saves, campaigns, unfinished battles", SavesAndCampaigns);
                 Program.Part("battle-lieutenant.by-key: spots without a call", FindsWithoutCall);
                 Program.Part("contract: questions that can't be answered", FindsThatFail);
+                Program.Part("battle-lieutenant.afterwards: a battle to be read", Review);
             }
             finally
             {
@@ -190,6 +194,22 @@ namespace BattleTests
                 Settings mine = Settings.Load(w.Mine.Dir), enemy = Settings.Load(w.Enemy.Dir);
                 Check(mine.Effort == "low" && mine.LooksMost == 1 && enemy.Effort == new Settings().Effort && enemy.LooksMost == new Settings().LooksMost, "contract: each has a battleroom.txt of its own (" + mine.Effort + " and " + enemy.Effort + ")");
             }
+
+            // and each side's calls are made with them; what I change counts from the next battle on, as before
+            using (var w = new World(more: "effort = low\n"))
+            {
+                w.Answer = m => Said(m.Contains("MINE") ? MineAnswer(m) : m.Contains("session after it") ? "{\"summary\": \"S\"}" : EnemyAnswer());
+                string[] Efforts(Side s) => (Js.ReadText(Path.Combine(s.Dir, "calls.jsonl")) ?? "").Split('\n').Where(l => l.Trim().Length > 0).Select(l => Js.Str(Js.Parse(l)["effort"])).ToArray();
+                w.Mine.Ask(One, 1, MineWake(One, 1, "opening"));
+                w.Enemy.Ask(One, 1, EnemyWake(One, 1, "opening"));
+                File.WriteAllText(Path.Combine(w.Mine.Dir, Settings.FileName), "effort = medium\n");
+                w.Mine.Ask(One, 2, MineWake(One, 2, "words"));
+                w.Mine.End(One);
+                w.Steps();
+                w.Mine.Ask(Two, 1, MineWake(Two, 1, "opening"));
+                w.Enemy.Ask(Two, 1, EnemyWake(Two, 1, "opening"));
+                Check(Efforts(w.Mine).SequenceEqual(new[] { "low", "low", "medium" }) && Efforts(w.Enemy).All(e => e == new Settings().Effort) && Efforts(w.Enemy).Length == 2, "battle-lieutenant.apart: each side's calls are made with its own settings (" + Words(Efforts(w.Mine)) + " / " + Words(Efforts(w.Enemy)) + ")");
+            }
         }
 
         /// <summary>The finished program itself: each room once, side by side.</summary>
@@ -318,6 +338,9 @@ namespace BattleTests
             }
             string all = Told(null), opening = all.Split(new[] { "\n=====\n" }, StringSplitOptions.None)[0], words = all.Substring(Math.Min(all.Length, opening.Length));
             Check(opening.Contains("MINEWAR"), "contract: with the battle's opening it is told how the war stands (" + Short(opening) + ")");
+            Check(new[] { "MINEREALM", "MINELORD", "980", "1500" }.All(opening.Replace(",", "").Contains), "contract: and who fights: my realm, my lords and the men of both sides");
+            Check(words.Contains("MINELAST2"), "contract: with my words it is told what became of its orders");
+            Check(words.Contains("MINECHANGE2"), "battle-lieutenant.one-set: and what has changed on the field since the last wake");
             Check(words.Contains("MINESAID2"), "contract: my newest words come through to it (" + Short(words) + ")");
             Check(new[] { "infantry", "archers", "their infantry" }.All(words.Contains), "battle-lieutenant.sees-mine: with my words it sees both armies");
             string earlier = Told(w => w["earlier"] = new JArray("MINEFIRSTWORDS", "MINESECONDWORDS"));
@@ -331,8 +354,75 @@ namespace BattleTests
             Check(by != hand, "battle-lieutenant.sees-mine: of each formation it sees whether the order is mine or its own");
             string guards = Told(w => ((JObject)w["moment"]["own"][1])["guards"] = true);
             Check(guards != plain, "contract: and which are my bodyguards");
+            string hidden = Told(w => { w["fight"] = false; w["moment"]["theirs"] = new JArray(); });
+            Check(hidden.Contains("MINESAID2") && hidden.Contains("archers") && !hidden.Contains("their infantry"), "contract: while the game hides the enemy from me my words are answered all the same, and it names no formation of theirs");
             string allied = Told(w => w["moment"]["allies"] = new JArray(Row("MINEALLIES", 4, 60, -40, 40, true)));
             Check(allied.Contains("MINEALLIES"), "contract: others on my side are shown to it");
+        }
+
+        private static void WhatItIsTaught()
+        {
+            Role role = Role.For("lieutenant");
+            string text = role.Instructions("English") ?? "";
+            string[] fields = { "say", "take", "give_back", "guards", "tell", "keep", "mark", "wrong", "note", "war", "men", "place", "orders", "write" }, missing = fields.Where(f => !Regex.IsMatch(text, @"[""`]" + f + @"[""`]")).ToArray();
+            Check(missing.Length == 0, "contract: my lieutenant is taught every part an answer of its may have (missing: " + Words(missing) + ")");
+            Check(!Regex.IsMatch(text, @"[""`]engines[""`]"), "contract: and nothing of orders for engines, which it hasn't got");
+            string[] unknown = BattleWritten.OurNames.Where(n => !text.Contains("\"" + n + "\"")).ToArray(), doings = new[] { "go", "charge", "advance", "fall back", "follow", "stop", "retreat", "rules" }.Where(d => !Regex.IsMatch(text, @"[""`]" + d + @"[""`]")).ToArray();
+            Check(BattleWritten.OurNames.Any() && unknown.Length == 0 && doings.Length == 0, "battle-lieutenant.one-set: it is taught the same orders as the enemy's agent, the written ones too (missing: " + Words(unknown.Concat(doings)) + ")");
+            string[] tools = new[] { "show_formation", "show_field", "find_spots", "check_spot" }.Where(t => !text.Contains(t)).ToArray();
+            Check(tools.Length == 0, "battle-lieutenant.one-set: and the same tools (missing: " + Words(tools) + ")");
+            string other = role.Instructions("Turkish") ?? "";
+            Check(other != text && other.Contains("Turkish") && !text.Contains("Turkish"), "contract: in the language its settings name");
+            using (var w = new World(enemy: false))
+            {
+                w.Answer = m => Said(MineAnswer(m));
+                w.Mine.Ask(One, 1, MineWake(One, 1, "opening"));
+                Check(text.Length > 1000 && w.Mine.Texts().Values.Any(t => t.Trim() == text.Trim()), "contract: just this is what its conversation is begun with");
+            }
+        }
+
+        private static void WhenItCanLook()
+        {
+            foreach (Role role in new[] { Role.Enemy, Role.For("lieutenant") })
+                using (var w = new World(enemy: false, mine: false))
+                {
+                    bool mine = role is LieutenantRole;
+                    string whose = mine ? "my lieutenant" : "the enemy's agent", dir = Path.Combine(w.Dir, One);
+                    Directory.CreateDirectory(dir);
+                    var b = new Battle(dir);
+                    JObject Wake(int n, string kind) => mine ? MineWake(One, n, kind) : EnemyWake(One, n, kind);
+                    b.Take(1, Wake(1, "opening"));
+                    string loading = role.NotNow("opening", b);
+                    string fight = mine ? "words" : "fight";
+                    b.Take(2, Wake(2, fight));
+                    string now = role.NotNow(fight, b);
+                    File.WriteAllText(Path.Combine(dir, "over.json"), "{}");
+                    string over = role.NotNow(fight, b);
+                    Check(!string.IsNullOrWhiteSpace(loading) && now == null && !string.IsNullOrWhiteSpace(over) && over != loading, "contract: " + whose + " can look at the field in the fight, and is told why not while it loads and when all is over (" + (loading ?? "null") + " / " + (now ?? "it can") + " / " + (over ?? "null") + ")");
+                }
+        }
+
+        private static void BegunAnew()
+        {
+            // a conversation that has grown too long, and one that Claude Code can't carry on
+            foreach (bool lost in new[] { false, true })
+                using (var w = new World(enemy: false))
+                {
+                    bool once = false;
+                    w.Answer = m =>
+                    {
+                        if (m.Contains("MINESAID4") && lost && !once) { once = true; return new CallResult { Error = "no answer: No conversation found", Died = true }; }
+                        CallResult r = Said(m.Contains("MINESAID2") && !m.Contains("MINESAID4") ? "{\"say\": \"MINESAY2\", \"write\": [" + Written("first") + "]}" : "{\"say\": \"MINESAY\"}");
+                        if (!lost && m.Contains("MINESAID3")) r.LastContext = 160000;
+                        return r;
+                    };
+                    w.Mine.Ask(One, 1, MineWake(One, 1, "opening"));
+                    string[] before = null;
+                    for (int n = 2; n <= 4; n++) { if (n == 4) before = w.Sessions(w.Mine); w.Mine.Ask(One, n, MineWake(One, n, "words")); }
+                    string told = w.Messages.Last(), why = lost ? "one that was lost" : "one that had grown too long";
+                    string[] missing = new[] { "MINESAID4", "MINEWAR", "MINEREALM", "MINESAID2", "MINESAY2", "MINESAID3", "DOES-first", "infantry" }.Where(t => !told.Contains(t)).ToArray();
+                    Check(Js.Yes(w.Mine.AnswerOf(One, 4)?["ok"]) && !w.Sessions(w.Mine).SequenceEqual(before) && missing.Length == 0, "battle-lieutenant.one-set: a conversation begun anew in the middle of a battle, after " + why + ", is told everything at once: the war, who fights, what I have said and it has answered, the orders it has written (missing: " + Words(missing) + ")");
+                }
         }
 
         private static void NewerWords()
@@ -366,6 +456,24 @@ namespace BattleTests
                 Check(new[] { 2, 3, 4 }.All(n => !Js.Yes(w.Mine.AnswerOf(One, n)["ok"])) && !w.Mine.Texts().Where(f => Regex.IsMatch(f.Key, @"answer-\d+\.json$")).Any(f => f.Value.Contains("MINELATE")), "contract: what the stopped answers bring later is thrown away");
                 w.Mine.Ask(One, 6, MineWake(One, 6, "words", "MINESAID6 now"));
                 Check(Js.Yes(w.Mine.AnswerOf(One, 6)?["ok"]), "contract: and the talk goes on");
+            }
+
+            // words don't wait for the opening either
+            using (var w = new World(enemy: false))
+            {
+                var hold = new ManualResetEventSlim(false);
+                w.Answer = m => { if (!m.Contains("MINESAID2")) { hold.Wait(8000); return Said("{\"say\": \"MINELATE\"}"); } return Said(MineAnswer(m)); };
+                w.Mine.Lay(One, 1, MineWake(One, 1, "opening"));
+                w.UntilOf(w.Mine, () => w.Messages.Count == 1);
+                w.StepsOf(w.Mine, 5);
+                bool under = !w.Mine.Has(One, 1);
+                w.Mine.Lay(One, 2, MineWake(One, 2, "words"));
+                bool soon = w.UntilOf(w.Mine, () => w.Mine.Has(One, 2), 5);
+                JObject first = w.Mine.AnswerOf(One, 1);
+                Check(under && soon && Js.Yes(w.Mine.AnswerOf(One, 2)?["ok"]) && first != null && !Js.Yes(first["ok"]) && Js.Str(first["why"]) == "overtaken" && first["last"] == null, "contract: words that come while the opening is still being answered stop it, and are answered without waiting for it (" + Short(first?.ToString(Formatting.None)) + ")");
+                hold.Set();
+                w.StepsOf(w.Mine, 20);
+                Check(!w.Mine.AnswerOf(One, 1).ToString().Contains("MINELATE") && Js.Str(w.Mine.AnswerOf(One, 2)["answer"]?["say"]) == "MINESAY", "contract: and what the opening's answer brings later changes nothing");
             }
 
             // the enemy's rule stays its own: an event waits until the one before is answered
@@ -496,6 +604,19 @@ namespace BattleTests
                 Check(w.Messages.Last().Contains("DOES-first") && !w.Messages.Last().Contains("DOES-second"), "contract: what I had it keep is kept also when its room was closed at the battle's end (" + Words(w.Mine.Shelf("camp")) + ")");
             }
 
+            // the same, and another battle has opened before the room runs again
+            using (var w = new World(enemy: false))
+            {
+                w.Answer = m => Said(m.Contains("MINESAID2") ? "{\"say\": \"s\", \"write\": [" + Written("first") + ", " + Written("second") + "], \"keep\": [\"first\"]}" : "{\"say\": \"s\"}");
+                w.Mine.Ask(One, 1, MineWake(One, 1, "opening"));
+                w.Mine.Ask(One, 2, MineWake(One, 2, "words"));
+                w.Mine.End(One);
+                w.Mine.Lay(Two, 1, MineWake(Two, 1, "opening"));
+                w.NewMine();
+                w.UntilOf(w.Mine, () => w.Mine.Has(Two, 1));
+                Check(w.Mine.Shelf("camp").SequenceEqual(new[] { "first" }) && w.Messages.Last().Contains("DOES-first"), "battle-lieutenant.own-shelf: nor is it lost when the next battle has opened before its room runs again (" + Words(w.Mine.Shelf("camp")) + ")");
+            }
+
             // a battle the game never finished, with words left unanswered long ago
             using (var w = new World(enemy: false))
             {
@@ -558,6 +679,13 @@ namespace BattleTests
                 w.Mine.Find(One, "k6", FindFile("k6", "find", Question("{\"around\": \"archers\", \"see\": \"their infantry\", \"for\": \"archers\"}")));
                 w.UntilOf(w.Mine, () => w.Mine.Found(One, "k6") != null);
                 Check(w.Mine.Found(One, "k6") != null && w.Messages.Count == 1, "battle-lieutenant.by-key: a key works in the middle of a talk, too, and the one call was the talk's");
+
+                // the next battle counts its questions from the beginning again
+                w.Mine.End(One);
+                w.StepsOf(w.Mine, 10);
+                w.Mine.Find(Two, "k1", FindFile("k1", "find", Question("{\"around\": \"infantry\", \"see\": \"their infantry\", \"for\": \"infantry\"}")));
+                w.UntilOf(w.Mine, () => w.Mine.Found(Two, "k1") != null, 12);
+                Check(Regex.IsMatch(Js.Str(w.Mine.Found(Two, "k1")?["text"]) ?? "", @"spot \d"), "battle-lieutenant.by-key: the next battle's first question is answered though it is called as the last one's (" + Short(w.Mine.Found(Two, "k1")?.ToString(Formatting.None)) + ")");
             }
         }
 
@@ -603,6 +731,59 @@ namespace BattleTests
             Check(!string.IsNullOrWhiteSpace(text) && !Regex.IsMatch(text, @"spot \d") && w.Messages.Count == 0, "contract: " + what + ": my question gets an answer with the reason, and nothing hangs (" + (text ?? "no answer") + ")");
             w.StepsOf(w.Mine, 5);
             Check(!w.Mine.Room.Busy, "contract: and the room is free again, " + what);
+        }
+
+        // ---------------------------------------------------------------- a battle that is over, to be read
+
+        private static void Review()
+        {
+            string exe = Path.Combine(AppContext.BaseDirectory, "BattleRoom.exe");
+            if (!File.Exists(exe)) { Console.WriteLine("  passed over: BattleRoom.exe doesn't lie beside this program"); return; }
+            using (var w = new World())
+            {
+                // gives the page it wrote, or null; what it said and how it ended stand beside
+                string Read(Side side, string arguments, out string said)
+                {
+                    string page = Path.Combine(side.Dir, One, "review.html");
+                    File.Delete(page);
+                    var psi = new ProcessStartInfo(exe, "review " + arguments) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+                    psi.Environment["BANNERLORD_AGENTS_ROOT"] = w.Dir;
+                    using (Process p = Process.Start(psi))
+                    {
+                        string error = null;
+                        var second = new Thread(() => error = p.StandardError.ReadToEnd()) { IsBackground = true };
+                        second.Start();
+                        said = p.StandardOutput.ReadToEnd();
+                        if (!p.WaitForExit(20000)) { p.Kill(true); said += " (it had to be stopped)"; }
+                        second.Join(2000);
+                        said = (said + error).Trim() + " (ended with " + p.ExitCode + ")";
+                    }
+                    return File.Exists(page) ? File.ReadAllText(page) : null;
+                }
+
+                w.Answer = m => Said(m.Contains("MINE") ? MineAnswer(m) : m.Contains("session after it") ? "{\"notes\": \"ENEMYNOTES\", \"summary\": \"S\"}" : EnemyAnswer());
+                w.Enemy.Ask(One, 1, EnemyWake(One, 1, "field"));
+                w.Enemy.Ask(One, 2, EnemyWake(One, 2, "fight"));
+                w.Mine.Ask(One, 1, MineWake(One, 1, "opening"));
+                w.Mine.Ask(One, 2, MineWake(One, 2, "words"));
+
+                // the battle goes on
+                foreach ((Side side, string arguments, string whose) in new[] { (w.Enemy, "", "the enemy's agent's"), (w.Mine, "--for lieutenant", "my lieutenant's"), (w.Enemy, "--battle \"" + Path.Combine(w.Enemy.Dir, One) + "\"", "the enemy's agent's, its folder named"), (w.Mine, "--for lieutenant --battle \"" + Path.Combine(w.Mine.Dir, One) + "\"", "my lieutenant's, its folder named") })
+                {
+                    string page = Read(side, arguments, out string said);
+                    Check(page == null && said.Length > 20, "battle-lieutenant.afterwards: while the battle goes on nothing of it can be read, " + whose + " (" + Short(said) + ")");
+                }
+
+                w.Enemy.End(One);
+                w.Mine.End(One);
+                w.Until(() => !w.Enemy.Room.Waits && !w.Enemy.Room.Busy && !w.Mine.Room.Busy);
+                w.Steps();
+                string enemy = Read(w.Enemy, "", out string first), mine = Read(w.Mine, "--for lieutenant", out string second);
+                Check(enemy != null && enemy.Contains("ENEMYORDER") && enemy.Contains("ENEMYWHY2"), "battle-lieutenant.afterwards: once it is over I can read what the enemy's agent was told and ordered (" + Short(first) + ")");
+                Check(mine != null && mine.Contains("MINESAID2") && mine.Contains("MINESAY"), "contract: and with --for lieutenant the talk with my lieutenant (" + Short(second) + ")");
+                Check(enemy != null && !enemy.Contains("MINE"), "battle-lieutenant.apart: nothing of my lieutenant stands in the enemy's");
+                Check(mine != null && !mine.Contains("ENEMY"), "battle-lieutenant.apart: and nothing of the enemy's agent in my lieutenant's");
+            }
         }
 
         // ---------------------------------------------------------------- both rooms in one made-up folder
@@ -802,8 +983,8 @@ namespace BattleTests
             w["frame"] = FrameOf();
             w["ground"] = GroundOf();
             w["moment"] = Moment(n * 10.0, kind != "field");
-            w["last"] = new JArray(word + "LAST: given");
-            w["changes"] = new JArray(word + "CHANGE");
+            w["last"] = new JArray(word + "LAST" + n + ": given");
+            w["changes"] = new JArray(word + "CHANGE" + n);
             return w;
         }
 
@@ -821,6 +1002,8 @@ namespace BattleTests
         {
             JObject w = Bare(battle, n, kind, kind == "opening" ? "nothing" : "answer", "MINE");
             w["about"] = About(undone == null ? new string[0] : new[] { undone });
+            w["about"]["realm"] = "MINEREALM";
+            w["about"]["lords"] = new JArray(new JObject { ["name"] = "MINELORD", ["men"] = 300 });
             w["level"] = "orders";
             if (kind == "opening") { w["war"] = "MINEWAR: the war stands well"; return w; }
             w["said"] = said ?? "MINESAID" + n + " archers up the hill";
