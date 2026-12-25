@@ -143,7 +143,7 @@ def only_losses(f):
     rows = f.get("f") or []
     # ontology:begin recorder-counts
     # with no man lost since, that last frame may be there only for the count the battle's end broke off, or one no frame had taken yet
-    if f.get("count") and f.get("teams") == [] and f.get("f") == [] and "a" not in f:
+    if f.get("count") and f.get("teams") == [] and f.get("f") == [] and not f.get("a"):
         return True
     # ontology:end recorder-counts
     return bool(rows) and not f.get("teams") and not any(r.get("men") for r in rows)
@@ -390,7 +390,7 @@ function draw() {
   // the last frame may hold only the losses since the one before: the field (f) stays as it was then, while the page names and counts the frame it is on (now)
   // ontology:begin recorder-counts
   // (or only a count: see only_losses in the script)
-  const now = F[i], bare = now.count && now.teams && now.f && !now.a, f = i && !(now.teams||[]).length && ((now.f||[]).length || bare) && now.f.every(r => !r.men) ? F[i-1] : now;
+  const now = F[i], bare = now.count && now.teams && now.f && !(now.a||[]).length, f = i && !(now.teams||[]).length && ((now.f||[]).length || bare) && now.f.every(r => !r.men) ? F[i-1] : now;
   // ontology:end recorder-counts
   // ontology:end recorder-strikers
   g.clearRect(0, 0, c.width, c.height); ground(); edge();
@@ -440,10 +440,10 @@ function counts() {
   let html = '<table>' + ['attacker', 'defender'].map(s => `<tr><td><b>${s}</b> <span class="t">${(H.teams||[]).filter(t => t.side === s).map(t => t.role).join(', ')}</span> still to come</td><td>${num(come[s])}</td></tr>`).join('') + '</table>';
   let k = i; while (k >= 0 && !F[k].count) k--;
   const q = k < 0 ? null : F[k].count;
-  if (!q) html += '<div class="t">No count of what the men have yet.</div>';
-  else if (!q.known) html += `<div>What the men have: not known. <span class="t">The count begun at ${q.from.toFixed(1)} s was broken off at ${q.to.toFixed(1)} s.</span></div>`;
+  if (!q) html += '<div>What the men have: not known <span class="t">(no count yet)</span></div>';
+  else if (!q.known) html += `<div>What the men have: not known <span class="t">(the count begun at ${q.from} s wasn't finished, ended ${q.to} s)</span></div>`;
   else {
-    html += `<div>What the men had at ${q.from.toFixed(1)} s <span class="t">(counted until ${q.to.toFixed(1)} s)</span></div><table>`;
+    html += `<div>What the men had at ${q.from} s <span class="t">(counted until ${q.to} s)</span></div><table>`;
     Object.keys(q.f||{}).sort().forEach(id => { const r = q.f[id];
       html += `<tr><td style="vertical-align:top;white-space:nowrap"><span class="k" style="background:${COL(ROLE[+id.slice(1, id.indexOf('f'))])}"></span>${id}</td><td>arrows ${num(r.arrows)}, archers ${num(r.archers)} (${num(r.dry)} with none left) \u00b7 shields ${num(r.shields)} \u00b7 spears ${num(r.spears)}`
         + ` \u00b7 javelins ${num(r.javelins)} (${num(r.throwers)} men) \u00b7 mounted ${num(r.mounted)}<div class="t">men on training steps 0 to 7: ${(r.steps||[]).map(num).join(', ')}</div></td></tr>`; });

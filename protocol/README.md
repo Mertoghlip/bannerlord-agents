@@ -134,7 +134,7 @@ Striker names in `by` (version 3):
 | `engines:attacker`, `engines:defender` | that side's catapults and ballistas, their fire and blasts, by the game's own mark on the hit; also an engine I work myself. Stones dropped by hand count for the man's formation. The men lost with a siege tower an engine destroys count for the shooter's formation, since the game doesn't mark them. |
 | `unknown` | the game named nobody, or the fallen man himself (a fall, drowning), or a horse with no rider left |
 
-Men lost after the last frame and before the battle closes come in one last frame (version 3) that holds only their rows, as an emptied formation's: `teams` is empty, and there are no men or positions. `t` is when the last of them fell. Since version 4 that frame also has `to_come`, and `count` when a count was still running as the battle closed or had not been written yet; with such a count and nobody lost, the frame holds only these (`teams` and `f` are empty, `a` is left out).
+Men lost after the last frame and before the battle closes come in one last frame (version 3) that holds only their rows, as an emptied formation's: `teams` is empty, and there are no men or positions. `t` is when the last of them fell. Since version 4 that frame also brings the `count` that was still running as the battle closed or had not been written yet, and is written for such a count alone too, `f` then empty. Its `to_come` is -1 on both sides, since the game is asked nothing any more. The replay passes over such a frame: the field stays as the frame before shows it.
 
 **What the men have** (`count`, version 4)
 
@@ -143,7 +143,7 @@ Every 5 seconds of battle time from when both armies stand on the field, also wh
 | Field | Meaning |
 |---|---|
 | `from`, `to` | battle time at which the count began and ended |
-| `known` | false: it wasn't finished when the next was due or the battle ended, and was dropped whole; there is no `f` then, and its numbers are not known |
+| `known` | false: it wasn't finished when the next was due or the battle ended, or no man could be asked, and was dropped whole; there is no `f` then, and its numbers are not known |
 | `f` | a row for each formation that had at least one man counted, the generals' and guards' too, by its id |
 
 | In a row | Meaning |

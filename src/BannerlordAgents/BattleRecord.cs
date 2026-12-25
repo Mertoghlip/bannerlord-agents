@@ -208,8 +208,8 @@ namespace BannerlordAgents
         public List<float> A;
         public List<BattleSightRow> Sight;
         // ontology:begin recorder-counts
-        /// <summary>By side ("attacker", "defender"), the men the game would still send in; BattleKitRow.NotKnown when it can't be had.</summary>
-        public Dictionary<string, int> ToCome;
+        /// <summary>By side, the men the game would still send in; BattleKitRow.NotKnown, as a new frame starts, until it is had.</summary>
+        public Dictionary<string, int> ToCome = new Dictionary<string, int> { ["attacker"] = BattleKitRow.NotKnown, ["defender"] = BattleKitRow.NotKnown };
         /// <summary>The count that ended since the frame before, finished or dropped; null (left out) when none did.</summary>
         public BattleCountRow Count;
         // ontology:end recorder-counts
@@ -276,7 +276,7 @@ namespace BannerlordAgents
         private readonly double _every;
         private readonly List<T> _men = new List<T>();
         private Dictionary<string, BattleKitRow> _rows;
-        private int _next;
+        private int _next, _failed;
         private double _from;
         private bool _begun, _running, _over;
         private BattleCountRow _ended;
@@ -298,7 +298,9 @@ namespace BannerlordAgents
             }
             if (!_running) return;
             for (bool more = true; more && _next < _men.Count; more = timeLeft()) Look(_men[_next++], read);
-            if (_next >= _men.Count) Stop(new BattleCountRow { From = _from, To = t, Known = true, F = _rows });
+            if (_next < _men.Count) return;
+            if (_failed > 0 && _failed == _men.Count) Drop(t);   // nobody could be asked: that isn't the same as nobody having anything
+            else Stop(new BattleCountRow { From = _from, To = t, Known = true, F = _rows });
         }
 
         /// <summary>The count that ended last, finished or dropped, and not yet taken; else null. Taking forgets it.</summary>
@@ -331,7 +333,7 @@ namespace BannerlordAgents
             if (had && _men.Count == 0 && !_begun) return false;
             _begun = _running = true;
             _from = t;
-            _next = 0;
+            _next = _failed = 0;
             _rows = new Dictionary<string, BattleKitRow>();
             if (!had) Drop(t);
             return had;
@@ -341,7 +343,7 @@ namespace BannerlordAgents
         {
             KeyValuePair<string, BattleKit>? r;
             try { r = read(man); }
-            catch (Exception) { return; }   // left out, like a man who is gone
+            catch (Exception) { _failed++; return; }   // left out, like a man who is gone
             if (r == null || r.Value.Key == null) return;
             if (!_rows.TryGetValue(r.Value.Key, out BattleKitRow row)) _rows[r.Value.Key] = row = new BattleKitRow();
             row.Add(r.Value.Value);

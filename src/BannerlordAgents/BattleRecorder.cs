@@ -485,9 +485,9 @@ namespace BannerlordAgents
         }
 
         /// <summary>
-        /// As the battle closes: the men lost after the last frame, in one last frame that holds nothing else but the men still to come and a count no frame has
-        /// taken. From the recorder's own numbers and the game's managed ones; the engine is asked nothing (the behaviours hear of the end before it clears the
-        /// soldiers away, and it announces none of the survivors as removed).
+        /// As the battle closes: the men lost after the last frame, and a count no frame has taken, in one last frame that holds nothing else. From the recorder's
+        /// own numbers; the game is asked nothing (its behaviours hear of the end before it clears the soldiers away, and it announces none of the survivors as
+        /// removed).
         /// </summary>
         private void WriteLastLosses()
         {
@@ -500,7 +500,7 @@ namespace BannerlordAgents
             long t0 = Stopwatch.GetTimestamp() - _heard;
             _heard = 0;
             // ontology:begin recorder-counts
-            var fr = new BattleFrame { N = ++_frames, T = _losses.Count > 0 ? _fellAt : count.To, ToCome = ToCome(), Count = count };
+            var fr = new BattleFrame { N = ++_frames, T = _losses.Count > 0 ? _fellAt : count.To, Count = count };   // the men still to come stay not known
             // ontology:end recorder-counts
             LossesLeft(fr);
             double ms = Ms(t0);
