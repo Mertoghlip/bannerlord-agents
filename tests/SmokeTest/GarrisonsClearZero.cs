@@ -154,6 +154,16 @@ namespace SmokeTest
             Check(!none.Empty && GarrisonBook.FromJson(JObject.Parse(none.ToJson().ToString())).IsNew("castle_b"), "new holding: it is written down at a save even before there is any plan");
             loaded.PutPlan("castle_won", true, new HoldingPlan(), new string[0], Id);
             Check(kept && !loaded.IsNew("castle_won") && loaded.Effective("castle_won", true, out _).Rule("dismiss") == "misfit" && loaded.HeldBack("castle_won", true, Id) == null, "new holding: a day, a save and a load leave it so; an order for its plan ends it");
+            // won, or given to another clan, while my lieutenant was off and nobody looked: a save knows what the realm held at the last look, one made before that was written down doesn't
+            book = Book();
+            book.Look(new[] { At("castle_old", "mine"), At("town_v", "vassal_1") });
+            JObject saved = JObject.Parse(book.ToJson().ToString()), older = (JObject)saved.DeepClone();
+            older.Remove("realm_held");
+            KeyValuePair<string, string>[] later = { At("castle_old", "mine"), At("town_v", "mine"), At("castle_won", "mine") };
+            GarrisonBook knows = GarrisonBook.FromJson(saved);
+            List<string> since = knows.Look(later), before = GarrisonBook.FromJson(older).Look(later);
+            Check(since.OrderBy(x => x).SequenceEqual(new[] { "castle_won", "town_v" }) && knows.Effective("castle_won", true, out _).Rule("dismiss") == null && knows.Effective("castle_old", true, out _).Rule("dismiss") == "misfit" && before.Count == 0,
+                  "new holding: a save knows what the realm held, so what came with nobody looking is new at the first look after a load (" + string.Join(", ", since) + " | " + before.Count + ")");
             // given to another clan of the realm; lost and won back; a clan that joins with its castle
             book = Book();
             book.Look(new[] { At("castle_a", "vassal_1"), At("castle_b", "vassal_1") });

@@ -56,7 +56,10 @@ namespace BannerlordAgents.Garrisons
         /// something else, "keep three hundred men there", ends none of it: the default would dismiss in the same call (Dec 25, found by a reader). Written down with the plans.
         /// </summary>
         private readonly Dictionary<string, HashSet<string>> _new = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
-        /// <summary>The realm's castles and towns as last looked at, each with its clan (null: not looked at since the load, so what is there then is not new).</summary>
+        /// <summary>
+        /// The realm's castles and towns as last looked at, each with its clan (null: never, so what is there at the first look is not new). Written down with the plans (Dec 25, found by the
+        /// Tester): without it, what came while my lieutenant was switched off, and nobody looked, counted as held from the start, and the default plan could have dismissed its men.
+        /// </summary>
         private Dictionary<string, string> _known;
 
         public bool IsNew(string holding) => holding != null && _new.ContainsKey(holding);
@@ -213,6 +216,7 @@ namespace BannerlordAgents.Garrisons
             if (ForClan != null) j["clan"] = ForClan;
             if (_waiting.Count > 0) j["dismiss_waits"] = new JArray(_waiting.OrderBy(x => x, StringComparer.OrdinalIgnoreCase).Cast<object>().ToArray());
             if (_new.Count > 0) j["new_holdings"] = new JObject(_new.OrderBy(x => x.Key, StringComparer.OrdinalIgnoreCase).Select(x => new JProperty(x.Key, new JArray(x.Value.OrderBy(p => p, StringComparer.Ordinal).Cast<object>().ToArray()))));
+            if (_known != null) j["realm_held"] = new JObject(_known.OrderBy(x => x.Key, StringComparer.OrdinalIgnoreCase).Select(x => new JProperty(x.Key, x.Value)));
             return j;
         }
 
@@ -232,6 +236,11 @@ namespace BannerlordAgents.Garrisons
             foreach (JToken w in o["dismiss_waits"] as JArray ?? new JArray()) if (w.Type == JTokenType.String) b._waiting.Add((string)w);
             foreach (JProperty p in (o["new_holdings"] as JObject ?? new JObject()).Properties())
                 b._new[p.Name] = new HashSet<string>((p.Value as JArray ?? new JArray()).Where(x => x.Type == JTokenType.String).Select(x => (string)x), StringComparer.OrdinalIgnoreCase);
+            if (o["realm_held"] is JObject held)
+            {
+                b._known = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                foreach (JProperty p in held.Properties()) b._known[p.Name] = p.Value.Type == JTokenType.String ? (string)p.Value : null;
+            }
             return b;
         }
     }

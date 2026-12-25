@@ -264,6 +264,7 @@
    "gold.changed-too-late": "3792dee71160fc94",
    "gold.else-proposes": "e36bdd8c10c1726c",
    "gold.keep": "00dd918b48956dbf",
+   "gold.late-answer": "9b4932026f7f1ccf",
    "gold.once": "7c9676942e7d2b6d",
    "gold.seen": "af31a68c708089e6",
    "gold.to-whom": "5d8a9e9333efe822",
@@ -282,7 +283,7 @@
   "on": "2026-12-25",
   "outputs": {
    "src/BannerlordAgents/Garrisons/Projects.cs#ruler-gold": "b672eb66796e1a7a",
-   "src/BannerlordAgents/LieutenantGold.cs": "340b2341ae138a77"
+   "src/BannerlordAgents/LieutenantGold.cs": "e6fe12d4fccd32cb"
   }
  }
 }

@@ -185,7 +185,7 @@
 - id: ruler-gold
   what: Gifts of gold from my purse, and gold set aside for building at my castles and towns.
   owner: lieutenant
-  entries: [gold.who-gives, gold.else-proposes, gold.to-whom, gold.whole-name, gold.all-or-none, gold.changed, gold.changed-too-late, gold.once, gold.unread-answer, gold.after-save, gold.asked-again, gold.told, gold.seen, gold.building-whole, gold.building-guarded, gold.building-rest]
+  entries: [gold.who-gives, gold.else-proposes, gold.to-whom, gold.whole-name, gold.all-or-none, gold.changed, gold.changed-too-late, gold.once, gold.unread-answer, gold.late-answer, gold.after-save, gold.asked-again, gold.told, gold.seen, gold.building-whole, gold.building-guarded, gold.building-rest]
   outputs: [src/BannerlordAgents/LieutenantGold.cs, src/BannerlordAgents/Garrisons/Projects.cs#ruler-gold]
   tests: [tests/SmokeTest/LieutenantGoldGifts.cs, tests/SmokeTest/BuildingGold.cs]
   references: [ontology/contracts/ruler-gold.md, docs/LIEUTENANT.md (Gold from my purse)]

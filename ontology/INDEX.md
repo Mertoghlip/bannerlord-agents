@@ -16,7 +16,7 @@ Written by `onto.py index`; don't edit. An id is the bold word and a name after 
 
 **gather.** breaks-up, far, forms, left-out, next, ready, refused, wait-hours (setting)
 
-**gold.** after-save, after-save-hours (setting), all-or-none, asked-again, building-guarded, building-rest, building-whole, changed, changed-too-late, else-proposes, keep (setting), once, seen, to-whom, told, unread-answer, who-gives, whole-name
+**gold.** after-save, after-save-hours (setting), all-or-none, asked-again, building-guarded, building-rest, building-whole, changed, changed-too-late, else-proposes, keep (setting), late-answer, once, seen, to-whom, told, unread-answer, who-gives, whole-name
 
 **goto.** arrives, close (setting)
 

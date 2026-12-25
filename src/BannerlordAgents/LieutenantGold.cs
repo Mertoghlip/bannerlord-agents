@@ -77,8 +77,8 @@ namespace BannerlordAgents
 
         private static bool ForBuilding(string verb) => string.Equals((verb ?? "").Trim(), "projects", StringComparison.OrdinalIgnoreCase);
 
-        /// <summary>An answer's gifts of mine, agreed to in my words. again: an answer to that message was taken before.</summary>
-        public static void Agree(int chat, bool again, List<AgentChannel.AgentOrder> orders, string realm)
+        /// <summary>An answer's gifts of mine, agreed to in my words. late: the answer to later words of mine was taken before it.</summary>
+        public static void Agree(int chat, bool late, List<AgentChannel.AgentOrder> orders, string realm)
         {
             List<GoldBook.Gift> mine = orders.Where(o => FromMe(o.Do, o.Lord)).Select(o => new GoldBook.Gift
             {
@@ -88,16 +88,16 @@ namespace BannerlordAgents
             {
                 Order = o, Building = true, Target = Plain(o.At ?? Str(o.Raw["holding"])), Wanted = Garrisons.Projects.Whole(o.Raw).Value, Keep = KeepOf(o)
             })).ToList();
-            if (mine.Count > 0) Agree(chat, again, mine, realm);
+            if (mine.Count > 0) Agree(chat, late, mine, realm);
         }
 
         private static double KeepOf(AgentChannel.AgentOrder o) => o.Settings.TryGetValue("keep", out double keep) && !double.IsNaN(keep) ? Math.Max(0, keep) : Tools.ToolDef.GiftKeep;
 
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private static void Agree(int chat, bool again, List<GoldBook.Gift> mine, string realmId)
+        private static void Agree(int chat, bool late, List<GoldBook.Gift> mine, string realmId)
         {
             Kingdom realm = Bridge.SeatOf(realmId);
-            Book.Agree(chat, again, mine, g => Find(g, realm));
+            Book.Agree(chat, late, mine, g => Find(g, realm));
             // told at once, while the clock may still stand: what will not be made, taken back or changed, before anything is paid
             foreach (GoldBook.Gift g in mine)
             {
@@ -472,8 +472,11 @@ namespace BannerlordAgents
 
         private const string OnTop = "Give more only if your ruler asks for more on top of that";
 
-        /// <summary>An answer's gifts are agreed to. find: who gets one, or why he cannot.</summary>
-        public void Agree(int chat, bool again, List<Gift> gifts, Func<Gift, string> find)
+        /// <summary>
+        /// An answer's gifts are agreed to. find: who gets one, or why he cannot. outOfTurn: it came in after the answer to later words of mine, which may have changed its gold ("make it 30,000"),
+        /// so none of it is given (Dec 25; until then the refusal said that the message had been answered before). The book refuses a second answer to one message the same way.
+        /// </summary>
+        public void Agree(int chat, bool outOfTurn, List<Gift> gifts, Func<Gift, string> find)
         {
             var answer = new Answer { Chat = chat, Gifts = gifts };
             foreach (Gift g in gifts) g.Of = answer;
@@ -487,7 +490,12 @@ namespace BannerlordAgents
                 if (none != null && (no != null || !g.Frees)) g.Refuse(none, m != null ? "Propose it, and give it on your ruler's own yes" : null);
                 if (no != null) g.Refuse(no);
                 g.OnlyFrees = none != null;
-                if (!again) continue;
+                if (!outOfTurn) continue;
+                if (!_all.Any(p => p.Of != answer && p.Of.Chat == chat))
+                {
+                    g.Refuse("the answer to later words of your ruler's was taken before this one, and those words may have changed it", "Propose it, and give it on your ruler's own yes");
+                    continue;
+                }
                 Gift first = _all.LastOrDefault(p => p.Of != answer && p.Of.Chat == chat && p.To == g.To && !p.Withdraws && (p.Paid || (p.Waiting && p.Refusal == null)));
                 g.Refuse("message #" + chat + " had been answered already" + (first != null ? ", and " + N(first.Amount) + " to " + first.Name + (first.Paid ? " has been given" : " is on its way") + " by that answer" : "") + "; its gold is given once", OnTop);
             }
