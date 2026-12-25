@@ -62,7 +62,7 @@ Written by `onto.py index`; don't edit. An id is the bold word and a name after 
 
 **patrol.** radius (setting), rides
 
-**plans.** building, cleared, dismisses, keeper, lords-take, misfit (term), new-holding, plan (term), sends-on, size, size-zero, where
+**plans.** building, cleared, dismisses, keeper, lords-take, misfit (term), new-holding, orders-alone, plan (term), sends-on, size, size-zero, where, who-orders
 
 **raid.** avoid-hours (setting), avoid-ratio (setting), ends, loots, pulls-back, reach (setting)
 

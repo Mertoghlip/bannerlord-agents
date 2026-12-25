@@ -3254,6 +3254,11 @@
   "on": "2026-12-25",
   "text": "8895d67757abd505"
  },
+ "plans.orders-alone": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "9842b72c9d5187b9"
+ },
  "plans.plan": {
   "by": "command-center",
   "on": "2026-12-25",
@@ -3278,6 +3283,11 @@
   "by": "lieutenant",
   "on": "2026-12-25",
   "text": "096f2eeb574fe4c9"
+ },
+ "plans.who-orders": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "555dbe329261d25a"
  },
  "raid.avoid-hours": {
   "by": "command-center",
