@@ -550,20 +550,35 @@ namespace BannerlordAgents
     /// <summary>
     /// Party AI Controls' hourly look at one party (its first argument): held before it, woken by it, held again if the lord is ours.
     /// Since 0.11.1 a lord one of the lieutenant's orders holds is passed by altogether (PacLink.Skip), so Party AI Controls does
-    /// not carry out, nor end, the order it shows for him, nor start his backup order or a recruiting trip meanwhile.
+    /// not carry out, nor end, the order it shows for him, nor start his backup order or a recruiting trip meanwhile. A recruiting
+    /// trip it sets for any other lord by itself is noted as its own doing, not the ruler's order (PacLink.Looked).
     /// </summary>
     internal static class KeepHeldPatch
     {
-        private static bool Prefix(MobileParty __0, out bool __state)
+        /// <summary>Before its look: was his AI off, and which order was in force for him there; Looked: it did look.</summary>
+        internal struct State { public bool Held, Looked; public object Order; }
+
+        private static bool Prefix(MobileParty __0, out State __state)
         {
-            __state = __0?.Ai != null && __0.Ai.DoNotMakeNewDecisions;
-            try { return !PacLink.Skip(__0); }
-            catch (Exception e) { Diag.Swallowed("the lieutenant's lords in Party AI Controls' hourly look", e); return true; }
+            __state = new State { Held = __0?.Ai != null && __0.Ai.DoNotMakeNewDecisions };
+            try
+            {
+                if (PacLink.Skip(__0)) return false;
+                __state.Order = PacLink.InForce(__0);
+                __state.Looked = true;
+            }
+            catch (Exception e) { Diag.Swallowed("the lieutenant's lords in Party AI Controls' hourly look", e); }
+            return true;
         }
 
-        private static void Postfix(MobileParty __0, bool __state)
+        private static void Postfix(MobileParty __0, State __state)
         {
-            if (!__state || __0?.Ai == null || __0.Ai.DoNotMakeNewDecisions) return;
+            if (__state.Looked)
+            {
+                try { PacLink.Looked(__0, __state.Order); }
+                catch (Exception e) { Diag.Swallowed("what Party AI Controls' hourly look put in force", e); }
+            }
+            if (!__state.Held || __0?.Ai == null || __0.Ai.DoNotMakeNewDecisions) return;
             try { Orders.KeepHeld(__0); }
             catch (Exception e) { Diag.Swallowed("keeping a held lord held", e); }
         }

@@ -54,17 +54,11 @@
 - id: besiege.leader-decides
   kind: rule
   says: The leader of the camp decides on the engines and the storm by his own order. The order of any other lord there decides only when he himself withdraws.
-- id: besiege.leaderless
-  kind: rule
-  says: "Proposed, not decided: when the leader of our camp has no siege order, whoever decided on the engines and the storm before goes on while he is there with his order. If nobody did, our strongest lord there who has one decides. Never where I lead."
-  uses: [besiege.leader-decides]
-  open: "Should another lord's siege order decide when the camp's leader has none: whoever decided there before, else the strongest?"
-  note: "Dec 25, 2026: built and switched off (siege_strongest_decides in the mod's settings.txt). It would change besiege.leader-decides, which I approved: only the leader's own order decides. Found by a reader: a harasser who joins the camp can become its leader. Our camp is one of our own realm, not an ally's. Whoever decided before goes on, so that two lords about as strong don't take turns. Of several orders given within one hour, the strongest lord's counts, not the first one given."
 - id: besiege.unled-told
   kind: rule
-  says: When the camp's leader has no siege order, the agent is told once that what its siege orders there say about the engines and the storm doesn't count. In a camp that I lead it isn't told.
+  says: When the camp's leader has no siege order, the agent is told once who leads the camp, and that a siege order decides on the engines and the storm only when it is given to the leader. In a camp that I lead it isn't told.
   uses: [besiege.leader-decides]
-  note: "Dec 25, 2026: the game's commander decides then, and the agent used to hear nothing of it."
+  note: "Dec 25, 2026: the game's commander decides then, and the agent used to hear nothing of it. Said more fully after my remark: everything about the siege goes through the leader."
 - id: besiege.withdraw-at
   kind: setting
   says: "The relief's odds at which he lifts the siege (0: never)."

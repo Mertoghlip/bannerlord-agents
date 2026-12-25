@@ -381,8 +381,6 @@ namespace BannerlordAgents
                 r.FoodEats = Math.Max(0f, -p.FoodChange);
                 r.Clan = leader?.Clan?.StringId;
                 if (leader != null) Purse.Fill(r, p);
-                // the order waiting for him in Party AI Controls, for a lord of the lieutenant's realm (Dec 25)
-                if (leader != null && r.Faction != null && Lieutenant.IsRealm(r.Faction)) r.Waits = PacLink.Waits(leader);
             }
             r.Leader = leader?.StringId;
             Settlement inside = p.CurrentSettlement;
@@ -723,7 +721,7 @@ namespace BannerlordAgents
                     }
                     catch (Exception e) { Diag.Swallowed("copying a siege's engines", e); }
                     MobileParty lead = camp.LeaderParty;
-                    DrillRule rule = SiegeDrill.For(SiegeDrillGame.Decider(camp));
+                    DrillRule rule = SiegeDrill.For(lead?.StringId);
                     g.Drill = !Settings.SiegeDrill || !GameHooks.DrillInstalled ? "off" : lead == MobileParty.MainParty || camp.SiegeStrategy == DefaultSiegeStrategies.Custom ? "player"
                               : rule.Mode == 0 ? "game" : rule.Mode == 2 ? "rams" : "drill";
                     g.DrillTrebuchets = rule.Trebuchets;
