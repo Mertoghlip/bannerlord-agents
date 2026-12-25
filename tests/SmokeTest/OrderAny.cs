@@ -2102,6 +2102,7 @@ namespace SmokeTest
                 Is(true, "a new order after one was taken off", fresh, ours, Q(first), Q(first), true);
                 Is(true, "I moved the first of his queue up, and ours stands in the queue now", first, ours, Q(first, second), Q(ours, second));
                 Is(true, "I moved the second of his queue up, and ours stands in the queue now", second, ours, Q(first, second), Q(first, ours));
+                Is(true, "the first of his queue is in force, ours stands in the queue, and one was taken off as well: with both signs it is mine", first, ours, Q(first, second), Q(ours, second), true);
                 Is(true, "the first of his queue is in force, and nothing shows how it got there", first, ours, Q(first, second), Q(second));
                 Is(true, "the same, and none of ours was shown", first, null, Q(first), Q());
                 // the same object, not one that is like it
