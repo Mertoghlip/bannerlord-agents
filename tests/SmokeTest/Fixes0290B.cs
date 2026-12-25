@@ -84,7 +84,8 @@ namespace SmokeTest
                       + ToolDef.Num(Math.Round(toWalls.Hours, 1)) + " hours, the storm " + ToolDef.Num(Math.Round(storm, 1)) + "): strength " + ToolDef.Num(Math.Round(c.ReliefStrength)) + " counted");
             }
 
-            // ---------- 7: rest and garrison lords and lords under half their ranks ride to no fight; the reason names the bar ----------
+            // ---------- 7: who rides to a fight: those with nothing pressing first, however empty their ranks, then the nearest busy ones, and only as many as it takes (orders.helps-enough,
+            //            orders.all-help); the reason names the bar ----------
             {
                 Runner.Reset();
                 moves.Clear();
@@ -121,11 +122,11 @@ namespace SmokeTest
                 Hour(World7(h + 1, true));
                 string said = Notices().Substring(mark);
                 bool guardRides = Engaged(29071, foe.Id), busyRides = Engaged(29075, foe.Id);
-                bool othersStay = !Engaged(29072, foe.Id) && !Engaged(29073, foe.Id) && !Engaged(29074, foe.Id);
+                bool weakRides = Engaged(29074, foe.Id), othersStay = !Engaged(29072, foe.Id) && !Engaged(29073, foe.Id);
                 bool restNotFree = !Runner.FreeToRide(Inst(29072)) && Runner.FreeToRide(Inst(29071));
-                Check(guardRides && busyRides && othersStay && restNotFree,
-                      "KNOWN-FAULTS 7: a guard at full ranks rides to Ulf's fight, and a lord from another order to tip it; the resting Amarië (92 of 647), the garrison lord Lek and a guard under half his ranks do not; rest is no longer free to ride ("
-                      + guardRides + ", " + busyRides + ", " + othersStay + ", " + restNotFree + ")");
+                Check(guardRides && weakRides && busyRides && othersStay && restNotFree,
+                      "KNOWN-FAULTS 7: both guards ride to Ulf's fight, the one under half his ranks too, and the nearest lord from another order to tip it; with him it is one and a half times the enemy, so the resting Amarië and the garrison lord Lek, who are farther, stay; one who rests is busy ("
+                      + guardRides + ", " + weakRides + ", " + busyRides + ", " + othersStay + ", " + restNotFree + ")");
                 // 13: the reason is the bar it is, not a forecast of the fight
                 Check(said.Contains("Dramthak rides with all haste to relieve Ulf") && said.Contains("your lords in the fight are under 1.5 times the enemy") && !said.Contains("would not win alone")
                       && said.Contains("with the riders coming in"),
@@ -356,7 +357,7 @@ namespace SmokeTest
                 Runner.Ended(29401, "test over");
             }
 
-            // ---------- 41: the general safety rule keeps the shelter until he is inside, or the danger could not reach where his order sends him ----------
+            // ---------- 41: the rule for shelter under any order keeps him to his shelter for six hours, also while he is still on his way there, and lets him out by the guard's rule alone ----------
             {
                 Runner.Reset();
                 moves.Clear();
@@ -375,22 +376,24 @@ namespace SmokeTest
                 Runner.Start(29411, Order("goto", oro, "castle_two"));
                 Hour(World41(h + 1));
                 bool went = Inst(29411)?.Shelter == "castle_orc";
-                bool keptOutside = true;
+                bool keptOutside = true;   // the raiders are out of his range from the second hour on
                 var trace41 = new List<string>();
+                string early = "";
                 for (int k = 2; k <= 8; k++)
                 {
                     oro.X = Math.Max(100, 135 - 4.2f * (k - 1));
                     Hour(World41(h + k));
-                    keptOutside &= Inst(29411)?.Shelter == "castle_orc";
+                    if (k <= 5) keptOutside &= Inst(29411)?.Shelter == "castle_orc";
+                    if (k == 5) early = Notices().Substring(mark);
                     trace41.Add(k + ":" + (Inst(29411)?.Shelter ?? "none") + ":" + Inst(29411)?.LastStep);
                 }
                 oro.X = 100; oro.InSettlement = "castle_orc";
                 Hour(World41(h + 9));
                 bool outInside = Inst(29411)?.Shelter == null;
-                string said = Notices().Substring(mark);
-                Check(went && keptOutside && outInside && Count(said, "Oropherion is sheltering in Orc Castle") == 1,
-                      "KNOWN-FAULTS 41: once the raiders are out of his range on the way to Westoft he is not let out while their reach still covers where his order sends him; he comes out once inside, after 6 hours, "
-                      + "and is told of the shelter once (" + went + ", " + keptOutside + ", " + outInside + ", told " + Count(said, "Oropherion is sheltering in Orc Castle") + (keptOutside ? "" : ", " + string.Join(" ; ", trace41)) + ")");
+                int told41 = Count(early, "Oropherion") > 0 ? early.Split('\n').Count(l => l.Contains("Oropherion") && l.Contains("Orc Castle")) : 0;
+                Check(went && keptOutside && outInside && told41 == 1,
+                      "KNOWN-FAULTS 41: once the raiders are out of his range on the way to Westoft he doesn't turn back at once: he keeps to his shelter for six hours (guard.inside-hours, guard.comes-out), then he is out again, and the agent is told of the shelter once ("
+                      + went + ", " + keptOutside + ", " + outInside + ", told " + told41 + (keptOutside ? "" : ", " + string.Join(" ; ", trace41)) + ")");
                 Runner.Ended(29411, "test over");
             }
 

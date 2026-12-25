@@ -26,7 +26,8 @@ namespace SmokeTest
             var released = new List<KeyValuePair<int, string>>();
             Runner.MoveSink = (id, m) => moves.Add(new KeyValuePair<int, Move>(id, m));
             Runner.ReleaseSink = (id, why) => released.Add(new KeyValuePair<int, string>(id, why));
-            Runner.ThenSink = (id, then) => { };
+            var guards = new List<KeyValuePair<int, JObject>>();
+            Runner.ThenSink = (id, then) => guards.Add(new KeyValuePair<int, JObject>(id, then));
             var bolg = new PartyRow { Id = "p_bolg", Leader = "lord_bolg", Name = "Bolg", Faction = "orcs", Kind = "lord", Men = 300, SizeLimit = 320, Strength = 400, Speed = 5, FoodDays = 10, X = 104, Y = 100, Doing = "Hold", Spottable = true };
             var azog = new PartyRow { Id = "p_azog", Leader = "lord_azog", Name = "Azog", Faction = "orcs", Kind = "lord", Men = 200, SizeLimit = 250, Strength = 260, Speed = 5, FoodDays = 10, X = 130, Y = 100, Doing = "Hold", Spottable = true };
             Diag.Hours = 50000;
@@ -214,13 +215,13 @@ namespace SmokeTest
                   "a tool of the agent's calls back at most 6 times an in-game day; the rest are held and summed in one when the day is out (" + told.Count + " notices)");
             Runner.Ended(9700, "test over");
 
-            // the time guard: over the limit three hours running, it is stopped and the lord let go
+            // the time guard: over the limit three hours running, it is stopped and the lord goes on guard
             double keptMs = Runner.SlowMs;
             Runner.SlowMs = -1;
             Runner.Start(9701, new ToolOrder { Tool = "chatter", Def = chatter, Lord = "lord_chat", LordName = "Mauhur", Party = "p_chat", Realm = "orcs" });
             for (int h = 52825; h <= 52828; h++) Brain.OnHour(ToolWorld(h, chat));
             Runner.SlowMs = keptMs;
-            Check(released.Any(r => r.Key == 9701 && r.Value.Contains("was stopped: it took too long each hour")), "a tool of the agent's that takes too long each hour, three hours running, is stopped and its lord let go");
+            Check(!released.Any(r => r.Key == 9701) && OnGuard(guards, 9701), "a tool of the agent's that takes too long each hour, three hours running, is stopped and its lord goes on guard");
             Runner.Ended(9701, "test over");
 
             // the try: on the realm's newest hour, for a lord, moving no one; and through the channel, as the war room asks for it

@@ -114,7 +114,8 @@ namespace SmokeTest
             var released = new List<KeyValuePair<int, string>>();
             Runner.MoveSink = (id, m) => moves.Add(new KeyValuePair<int, Move>(id, m));
             Runner.ReleaseSink = (id, why) => released.Add(new KeyValuePair<int, string>(id, why));
-            Runner.ThenSink = (id, then) => { };
+            var guards = new List<KeyValuePair<int, JObject>>();
+            Runner.ThenSink = (id, then) => guards.Add(new KeyValuePair<int, JObject>(id, then));
             Settings.AgentDir = Path.Combine(root, "language-agent");
             Brain.Reset("smoketest-language", double.NaN, "orcs", null);
             Move? Last(int id) => moves.Where(m => m.Key == id).Select(m => (Move?)m.Value).LastOrDefault();
@@ -143,9 +144,9 @@ namespace SmokeTest
             for (int h = 39017; h <= 39018; h++) Brain.OnHour(ToolWorld(h, ug));
             Check(Last(9401)?.Verb == "wait" && Math.Abs(Last(9401).Value.R - 6) < 0.01, "with no recruits in two hours it waits six (" + Last(9401) + ")");
             for (int h = 39019; h <= 39023; h++) Brain.OnHour(ToolWorld(h, ug));
-            Check(!released.Any(r => r.Key == 9401), "and has not arrived five hours into its wait");
+            Check(!released.Any(r => r.Key == 9401) && !guards.Any(g => g.Key == 9401), "and has not arrived five hours into its wait");
             Brain.OnHour(ToolWorld(39024, ug));
-            Check(released.Any(r => r.Key == 9401 && r.Value == "the rest_here is done"), "six hours on, the wait has arrived and the tool is done");
+            Check(!released.Any(r => r.Key == 9401) && OnGuard(guards, 9401), "six hours on, the wait has arrived and the tool is done: its lord goes on guard");
 
             CircuitTests(circuit, moves, released);
             CarryOnTests(moves, released);

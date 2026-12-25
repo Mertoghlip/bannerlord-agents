@@ -51,7 +51,7 @@ namespace SmokeTest
             Check(harass != null && harass.Valid && harass.At == "enemy_fort" && harass.Lords && harass.Settings.ContainsKey("standoff") && harass.Settings.ContainsKey("storm_margin")
                   && reserve != null && reserve.Valid && reserve.Target == "own_lord" && reserve.Settings.ContainsKey("keep") && reserve.Settings.ContainsKey("away")
                   && Library.Text().Contains("- **harass** (at: an enemy castle or town") && Library.Text().Contains("- **reserve** (target: one of your lords")
-                  && Library.Text().Contains("A lord on reserve rides to no other fight"),
+                  && !Library.Text().Contains("A lord on reserve rides to no other fight"),   // he rides to help by the same rule as any lord (reserve.cant)
                   "harass (at an enemy castle or town, with a group) and reserve (on a lord of yours) pass the checker and are in the library the agents read: "
                   + string.Join("; ", (harass?.Problems ?? new List<string>()).Concat(reserve?.Problems ?? new List<string>())));
 
@@ -237,9 +237,12 @@ namespace SmokeTest
             Check(joins && staysOut && ourSiege && Math.Abs(need - 600 * Math.Pow(2, 1.25)) < 1.5 && Math.Abs(sodds - 1000 / (600 * Math.Pow(2, 1.25))) < 0.01,
                   "harass joins your camp for the storm when the camp is short of the game's assault test (1,000 against the " + ToolDef.Num(Math.Round(need)) + " it asks with no ram or tower built: "
                   + ToolDef.Num(Math.Round(sodds, 2)) + "), and keeps its post when the camp is far past it (5,000) (" + joins + ", " + staysOut + ", " + ourSiege + ")");
+            var ended = new List<KeyValuePair<int, JObject>>();
+            Action<int, JObject> thenWas = Runner.ThenSink;
+            Runner.ThenSink = (id, then) => ended.Add(new KeyValuePair<int, JObject>(id, then));
             Hour(h5 + 22, s => { s.SettlementById["castle_men"].Faction = "orcs"; }, snaga);
-            Check(released.Contains(9999) && StateOf(9999) == "done",
-                  "harass ends, its lord let go (or his next order started), once the place falls to his realm (" + released.Contains(9999) + ")");
+            Runner.ThenSink = thenWas;
+            Check(!released.Contains(9999) && OnGuard(ended, 9999, "castle_men"), "harass ends once the place falls to his realm, and its lord goes on guard there (" + string.Join("; ", ended.Select(t => t.Value.ToString(Newtonsoft.Json.Formatting.None))) + ")");
             Runner.Reset();
 
             ReserveTests(moves, released);
