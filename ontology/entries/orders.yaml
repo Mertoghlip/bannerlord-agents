@@ -206,6 +206,11 @@
   says: A guard order a lord goes on by himself never replaces an order I gave him, nor takes him out of an army or off the way to one. He goes on guard once he is out of that army.
   uses: [orders.goes-on-guard]
   note: "Dec 25, 2026: found by a reader."
+- id: orders.later-word
+  kind: rule
+  says: What I do with a lord myself is a later word than what I wrote before it. An order that answers older words of mine doesn't take him out of an army I have called him to since; I am told. One that answers later words does.
+  uses: [orders.ruler-first]
+  note: "Dec 25, 2026: found by a reader. Such an order may have waited while I had the game paused. Told apart by the number of my message, not by a clock. The next order a lord carries was named before my call too, so it doesn't start. An army the game's own AI formed is another matter: out of that my lieutenant takes a lord, as I wished on Oct 29. For the version after 0.37.0."
 - id: orders.over-in-siege
   kind: rule
   says: A lord whose order is over inside a castle or town under siege stays there until the siege is over. Only then does he go on guard. The agent is told once.

@@ -7,6 +7,7 @@ using BannerlordAgents;
 using BannerlordAgents.Tools;
 using Newtonsoft.Json.Linq;
 using TaleWorlds.CampaignSystem;
+using TaleWorlds.CampaignSystem.GameComponents;
 using TaleWorlds.CampaignSystem.Map;
 using TaleWorlds.CampaignSystem.Party;
 using TaleWorlds.CampaignSystem.Party.PartyComponents;
@@ -32,12 +33,19 @@ namespace SmokeTest
                   "orders.rulers-waiting: what stood in his queue before, and ours in it, is nothing I have added");
             Check(ReferenceEquals(PacRules.Added(new[] { a, b, c }, new[] { a }, ours), b) && ReferenceEquals(PacRules.Added(new[] { b, a }, new[] { a }, null), b) && ReferenceEquals(PacRules.Added(new[] { c }, null, ours), c),
                   "orders.rulers-waiting: what is new in his queue since the last look is an order I gave, the first of several");
-            string Did(bool order, bool raids, bool commanded, bool was) => PacRules.Did(order, raids, commanded, was).ToString();
+            string Did(bool order, bool raids, bool commanded, bool was, bool called = false) => PacRules.Did(order, raids, commanded, was, called).ToString();
             Check(Did(false, false, true, true) == "Nothing" && Did(false, false, false, false) == "Nothing" && Did(true, false, true, true) == "Order" && Did(true, false, false, true) == "Order" && Did(false, true, true, false) == "Raid" && Did(true, true, true, true) == "Raid"
-                  && Did(false, false, false, true) == "LetGo" && Did(false, true, false, true) == "LetGo", "orders.ruler-first: what I have done by hand: nothing, an order, a raid, or let him go (off the list of those I order, also in the middle of a raid)");
-            string Stands(bool order, bool raids, bool commanded, bool raided) => PacRules.Stands(order, raids, commanded, raided).ToString();
+                  && Did(false, false, false, true) == "LetGo" && Did(false, true, false, true) == "LetGo"
+                  && Did(false, false, true, true, true) == "LetGo" && Did(true, true, true, true, true) == "LetGo", "orders.ruler-first: what I have done by hand: nothing, an order, a raid, or let him go (off the list of those I order, also in the middle of a raid; or called to the army I lead)");
+            string Stands(bool order, bool raids, bool commanded, bool raided, bool leads = false, bool waited = false) => PacRules.Stands(order, raids, commanded, raided, leads, waited).ToString();
             Check(Stands(true, false, true, false) == "Order" && Stands(false, true, true, true) == "Raid" && Stands(false, false, true, false) == "Over" && Stands(false, false, true, true) == "Over" && Stands(false, false, false, true) == "Over"
                   && Stands(false, false, false, false) == "LetGo" && Stands(false, true, false, true) == "LetGo", "orders.over: my own order to him goes on, is over (a raid's end takes him off that list by itself), or I let him go");
+            Check(Stands(false, false, true, true, true) == "Waits" && Stands(false, false, true, false, true, true) == "Waits" && Stands(false, false, true, false, true) == "Over" && Stands(false, false, true, false, false, true) == "Over"
+                  && Stands(false, false, false, false, true, true) == "LetGo" && Stands(true, false, true, false, true, true) == "Order" && Stands(false, true, true, false, true, true) == "Raid",
+                  "orders.over: a lord who leads an army I raised waits for my orders after a raid, until I give one, the army is no more, or I let him go; after another order of mine he goes on guard");
+
+            Check(OrderRules.ChatOf("chat-12.json") == 12 && OrderRules.ChatOf(@"C:\orders\chat-7.json") == 7 && OrderRules.ChatOf("then") == null && OrderRules.ChatOf("order-12.json") == null && OrderRules.ChatOf("chat-.json") == null && OrderRules.ChatOf("chat-1b.json") == null && OrderRules.ChatOf(null) == null,
+                  "which of my messages an order answers is read from its answer's file, and from no other");
 
             AppDomain own = AppDomain.CreateDomain("the ruler's own orders", null, AppDomain.CurrentDomain.SetupInformation);
             try
@@ -93,6 +101,25 @@ namespace SmokeTest
                     if (!f.IsStatic && f.FieldType.IsGenericType && f.FieldType.GetGenericTypeDefinition() == typeof(MBList<>) && f.GetValue(of) == null) f.SetValue(of, Activator.CreateInstance(f.FieldType));
         }
 
+        /// <summary>What the bridge hears of armies from the game (BridgeBehavior).</summary>
+        private sealed class Heard : CampaignEventReceiver
+        {
+            public override void OnPartyJoinedArmy(MobileParty p) => Orders.JoinedArmy(p);
+            public override void OnPartyRemovedFromArmy(MobileParty p) => Orders.LeftArmy(p);
+        }
+
+        /// <summary>Calling a lord to an army costs nothing here, and nobody is too far away for it.</summary>
+        private sealed class FreeCalls : DefaultArmyManagementCalculationModel
+        {
+            public override int CalculatePartyInfluenceCost(MobileParty armyLeaderParty, MobileParty party) => 0;
+            public override float MaximumDistanceToCallToArmy => float.MaxValue;
+        }
+
+        private sealed class NoRoads : DefaultMapDistanceModel
+        {
+            public override (Settlement, bool) GetClosestEntranceToFace(PathFaceRecord face, MobileParty.NavigationType navigationCapabilities) => (null, false);
+        }
+
         /// <summary>My realm with a castle and vassals, my lieutenant, and a village of Mordor's.</summary>
         private sealed class Walk
         {
@@ -101,6 +128,8 @@ namespace SmokeTest
             private readonly MBList<Hero> _heroes = new MBList<Hero>();
             private Kingdom _my;
             private Settlement _castle, _other, _village;
+            private Campaign _campaign;
+            private Clan _mine;
             private int _lords;
 
             public Walk(Action<bool, string> check) => _check = check;
@@ -108,7 +137,7 @@ namespace SmokeTest
             public void Run()
             {
                 World();
-                foreach (Action part in new Action[] { AddedToTheQueue, InForce, BeforeASave, Raid, LetGo, MineIsOver, CalledToAnArmy, TheLieutenantsLater, NothingByHand })
+                foreach (Action part in new Action[] { AddedToTheQueue, InForce, BeforeASave, Raid, LetGo, MineIsOver, CalledToAnArmy, LeadsAnArmy, OnMyArmyScreen, MyClanInAnothersArmy, TheLaterWord, TheLaterWordForArmies, NoLongerMine, TheGamesEvents, TheLieutenantsLater, NothingByHand })
                     try { part(); }
                     catch (Exception e) { _check(false, "the ruler's own orders: " + part.Method.Name + " could be walked to its end: " + e.ToString().Replace("\r\n", " | ")); }
             }
@@ -122,19 +151,28 @@ namespace SmokeTest
                 Put(null, "TimeTicksPerHour", 1000L, typeof(CampaignTime));
                 Put(time, "_numTicks", Field(typeof(CampaignTime), "_numTicks").GetValue(CampaignTime.Hours(112000)));
                 Put(campaign, "MapTimeTracker", time);
+                Put(campaign, "CampaignEventDispatcher", Activator.CreateInstance(typeof(CampaignEventDispatcher), All, null, new object[] { new CampaignEventReceiver[] { new Heard() } }, null));
+                var models = Bare<GameModels>();
+                Put(models, "ArmyManagementCalculationModel", Bare<FreeCalls>());
+                Put(models, "MapDistanceModel", Bare<NoRoads>());
+                Put(models, "PartyNavigationModel", Bare<DefaultPartyNavigationModel>());
+                Put(campaign, "_gameModels", models);
                 var objects = Bare<CampaignObjectManager>();
                 Put(objects, "_mobileParties", _parties);
                 Put(objects, "_lordParties", _parties);
                 Type kinds = typeof(CampaignObjectManager).GetNestedType("CampaignObjectType`1", BindingFlags.NonPublic).MakeGenericType(typeof(Hero));
                 Array finders = Array.CreateInstance(typeof(CampaignObjectManager).GetNestedType("ICampaignObjectType", BindingFlags.NonPublic), 5);
                 finders.SetValue(Activator.CreateInstance(kinds, All, null, new object[] { _heroes }, null), 1);
+                Type partyKinds = typeof(CampaignObjectManager).GetNestedType("CampaignObjectType`1", BindingFlags.NonPublic).MakeGenericType(typeof(MobileParty));
+                finders.SetValue(Activator.CreateInstance(partyKinds, All, null, new object[] { _parties }, null), 4);
                 Put(objects, "_objects", finders);
                 Put(campaign, "CampaignObjectManager", objects);
                 Put(null, "Current", campaign, typeof(Campaign));
+                _campaign = campaign;
 
                 Kingdom Realm(string id) { var k = Bare<Kingdom>(); k.StringId = id; Put(k, "_clans", new MBList<Clan>()); Lists(k); return k; }
                 _my = Realm("player_k");
-                Clan mine = House("clan_mine", _my);
+                Clan mine = _mine = House("clan_mine", _my);
                 Put(_my, "_rulingClan", mine);
                 Hero me = Bare<Hero>();
                 me.StringId = "main_hero";
@@ -156,6 +194,7 @@ namespace SmokeTest
                 Bridge.Seats = new List<Kingdom> { _my };
                 Bridge.Configs = new List<AgentConfig> { new AgentConfig { Realm = "player_k", Kind = "lieutenant", Mode = "live" } };
                 PartyAIControls.SubModule.PartySettingsManager = new PartyAIControls.CampaignBehaviors.PartyAIClanPartySettingsManager();
+                Settings.Agent = "live";
                 PacLink.Reset(null);
             }
 
@@ -170,14 +209,14 @@ namespace SmokeTest
             }
 
             /// <summary>A vassal of mine with a party of his own, whom nobody has ordered yet.</summary>
-            private Hero Lord(out MobileParty p)
+            private Hero Lord(out MobileParty p, bool mine = false)
             {
                 string id = "vassal_" + ++_lords;
-                Clan of = House("clan_" + id, _my);
+                Clan of = mine ? _mine : House("clan_" + id, _my);
                 var h = Bare<Hero>();
                 h.StringId = id;
                 Put(h, "_clan", of);
-                Put(of, "_leader", h);
+                if (!mine) Put(of, "_leader", h);
                 ((MBList<Hero>)of.Heroes).Add(h);
                 _heroes.Add(h);
                 p = Bare<MobileParty>();
@@ -434,6 +473,227 @@ namespace SmokeTest
                 _check(ended && during.Mine + during.Army == 0 && after.Army == 1, "orders.ruler-first: I call him to an army: ours ends, and he goes on guard once he is out of that army (" + during.Army + ", " + after.Army + ", " + lead.StringId + ")");
             }
 
+            private void LeadsAnArmy()
+            {
+                Hero h = Lord(out MobileParty p);
+                Lieutenant(h, p);
+                Joins(Lord(out _).PartyBelongedTo, p);
+                Tell(h, Order("PatrolAroundPoint", _other));
+                PacLink.LookAtAll();
+                long during = Hour().Mine + Hour().Mine;
+                Panel(h).ClearOrder();
+                long after = Hour().Mine;
+                _check(during == 0 && after == 1, "orders.over: he leads an army himself, and my own order to him is over: he goes on guard like any other (" + during + ", " + after + ")");
+                // an army I raised, after a raid
+                h = Lord(out p);
+                Lieutenant(h, p);
+                Joins(Lord(out _).PartyBelongedTo, p);
+                TFAOMFixes.VassalArmies.Raised.Add(h.StringId);
+                TellToRaid(h, p);
+                PacLink.LookAtAll();
+                during = Hour().Mine;
+                TFAOMFixes.VassalArmies.Raiding.Remove(h.StringId);   // the talk's own end of a raid for such an army: he holds, still commanded, his AI still off
+                long waits = Hour().Mine + Hour().Mine + Hour().Mine;
+                JObject row = Written(h).FirstOrDefault();
+                Leaves(p);
+                TFAOMFixes.VassalArmies.Raised.Remove(h.StringId);
+                after = Hour().Mine;
+                _check(during == 0 && waits == 0 && (bool?)row?["waits"] == true && after == 1,
+                       "orders.over: the army I raised is done with its raid: its leader waits for my orders, also over a save, and goes on guard once that army is no more (" + during + ", " + waits + ", " + row?.ToString(Newtonsoft.Json.Formatting.None) + ", " + after + ")");
+                h = Lord(out p);
+                Lieutenant(h, p);
+                Joins(Lord(out _).PartyBelongedTo, p);
+                TFAOMFixes.VassalArmies.Raised.Add(h.StringId);
+                TellToRaid(h, p);
+                PacLink.LookAtAll();
+                Hour();
+                TFAOMFixes.VassalArmies.Raiding.Remove(h.StringId);
+                Hour();
+                TellAsHeSeesFit(h, p);   // I disband that army
+                Leaves(p);
+                TFAOMFixes.VassalArmies.Raised.Remove(h.StringId);
+                _check(Hour().Mine == 0, "orders.ruler-first: I disband the army that waits: its leader is the game's, as I tell him");
+            }
+
+            private void OnMyArmyScreen()
+            {
+                Hero h = Lord(out MobileParty p), before = Lord(out MobileParty q);
+                MobileParty mine = Bare<MobileParty>(), others = Lord(out _).PartyBelongedTo;
+                Put(_campaign, "MainParty", mine);
+                try
+                {
+                    Joins(q, mine);
+                    Lieutenant(h, p);
+                    Lieutenant(before, q);
+                    Joins(p, others);
+                    Orders.JoinedArmy(p);
+                    PacLink.LookAtAll();
+                    bool byTheGame = Orders.Holds(p);
+                    Put(p, "_army", mine.Army);
+                    Orders.JoinedArmy(p);
+                    bool listed = TFAOMFixes.VassalOrders.Commanded.Contains(h.StringId);   // the screen knows nothing of the talk's list
+                    PacLink.LookAtAll();
+                    bool ended = !Orders.Holds(p), stays = Orders.Holds(q);
+                    (long Mine, long Army) during = Hour();
+                    Leaves(p);
+                    (long Mine, long Army) after = Hour();
+                    _check(byTheGame && listed && ended && during.Mine + during.Army == 0 && after.Army == 1,
+                           "orders.ruler-first: I call him to my own army on the game's army screen: ours ends, as after a call in a talk, and he goes on guard once he is out of it; an army the game calls him to doesn't end it (" + byTheGame + ", " + ended + ", " + during.Army + ", " + after.Army + ")");
+                    _check(stays, "a lord who was in my army already when my lieutenant ordered him isn't called there anew: his order goes on (" + Say(before, q) + ")");
+                    Leaves(q);
+                    Orders.EndFor(q, "it is over", "tool done");
+                }
+                finally { Put(_campaign, "MainParty", null); }
+            }
+
+            /// <summary>A lord of my own clan stands on no list of commanded vassals: that I called him shows only in the army he is in.</summary>
+            private void MyClanInAnothersArmy()
+            {
+                Hero h = Lord(out MobileParty p, true), lead = Lord(out MobileParty leader);
+                Lieutenant(h, p);
+                bool was = Orders.Holds(p);
+                TellAsHeSeesFit(h, p);   // the talk lets the lords it calls go
+                Joins(p, leader);
+                Orders.JoinedArmy(p);
+                TFAOMFixes.VassalArmies.Raised.Add(lead.StringId);   // the talk's order: the army first, then its leader's name
+                Orders.KeepOurs();
+                bool ended = !Orders.Holds(p) && !p.Ai.DoNotMakeNewDecisions;
+                (long Mine, long Army) during = Hour();
+                Leaves(p);
+                (long Mine, long Army) after = Hour();
+                TFAOMFixes.VassalArmies.Raised.Remove(lead.StringId);
+                _check(was && ended && during.Army == 0 && after.Army == 1, "orders.ruler-first: I call a lord of my own clan to the army a vassal leads for me: ours ends on the next tick, and he goes on guard once he is out of it (" + ended + ", " + during.Army + ", " + after.Army + ")");
+            }
+
+            /// <summary>What waits for the clock while I call him on the army screen: his next order, and an answer to words of mine from before and from after the call.</summary>
+            private void TheLaterWord()
+            {
+                MobileParty mine = Bare<MobileParty>();
+                Put(_campaign, "MainParty", mine);
+                try
+                {
+                    var next = new JObject { ["do"] = "defend", ["at"] = "castle_mine" };
+                    Hero h = Lord(out MobileParty p);
+                    Lieutenant(h, p);
+                    Joins(p, mine);
+                    Orders.JoinedArmy(p);
+                    Next(h, next);
+                    _check(!Orders.Holds(p) && p.Army == mine.Army, "orders.ruler-first: his next order was named before I called him to my army: it doesn't start, and he comes (" + Say(h, p) + ")");
+                    h = Lord(out p);
+                    Lieutenant(h, p);
+                    Joins(p, Lord(out _).PartyBelongedTo);
+                    Orders.JoinedArmy(p);
+                    Next(h, next);
+                    _check(Orders.Holds(p), "in an army the game's own AI has called him to, my lieutenant's next order doesn't give way (" + Say(h, p) + ")");
+                    Leaves(p);
+                    Orders.EndFor(p, "it is over", "tool done");
+
+                    h = Lord(out p);
+                    BannerlordAgents.Lieutenant.Sent(5);
+                    Joins(p, mine);
+                    Orders.JoinedArmy(p);
+                    BannerlordAgents.Lieutenant.Sent(6);
+                    string before = Answered(h, 5), after = Answered(h, 6);
+                    _check(before.StartsWith("refused", StringComparison.Ordinal) && before.Contains("the later word holds") && before.Contains("#5") && !after.Contains("the later word holds"),
+                           "an answer to words I wrote before I called him leaves him in my army and says so; one to words I wrote after it doesn't give way (" + before + " | " + after + ")");
+                }
+                finally { Put(_campaign, "MainParty", null); }
+            }
+
+            /// <summary>The same for what my lieutenant orders the leader of an army I raised: to let lords go, to break it up, to call one; and for what comes after a gift.</summary>
+            private void TheLaterWordForArmies()
+            {
+                Hero lead = Lord(out MobileParty leader), h = Lord(out MobileParty p), third = Lord(out MobileParty q);
+                BannerlordAgents.Lieutenant.Sent(7);
+                Joins(p, leader);
+                Orders.JoinedArmy(p);
+                TFAOMFixes.VassalArmies.Raised.Add(lead.StringId);
+                BannerlordAgents.Lieutenant.Sent(8);
+                string release = Answered(lead, 7, "release", h), later = Answered(lead, 8, "release", h);
+                _check(release.StartsWith("refused", StringComparison.Ordinal) && release.Contains("#7") && release.Contains("the later word holds") && !later.Contains("the later word holds"),
+                       "orders.later-word: an older answer lets a lord go whom I have called to the army I raised: he stays, and it is said; a later one isn't held up (" + release + " | " + later + ")");
+                Joins(p, leader);
+                Orders.JoinedArmy(p);   // called again: after message 8
+                BannerlordAgents.Lieutenant.Sent(9);
+                string disband = Answered(lead, 8, "disband");
+                _check(disband.StartsWith("refused", StringComparison.Ordinal) && disband.Contains("stays together") && disband.Contains("#8") && leader.Army != null && p.Army == leader.Army,
+                       "orders.later-word: an older answer breaks up the army I have raised since: it stays together, and it is said (" + disband + ")");
+                h.Gold = 500000;
+                string gift = Answered(h, 8, "gift", third, new JObject { ["do"] = "defend", ["at"] = "castle_mine" }), then = Answered(h, 9, "gift", third, new JObject { ["do"] = "defend", ["at"] = "castle_mine" });
+                _check(gift.StartsWith("applied", StringComparison.Ordinal) && gift.Contains("#8") && gift.Contains("the later word holds") && !then.Contains("the later word holds"),
+                       "orders.later-word: what comes after a gift answers the same words as the gift: the gift is given, and he stays in the army (" + gift + " | " + then + ")");
+                // one my lieutenant itself calls to that army is no call of mine
+                Joins(p, leader);
+                object place = default(CampaignVec2);
+                Put(place, "_isPositionCacheValid", true);
+                foreach (MobileParty x in new[] { leader, q }) Put(x, "_position", place);
+                string add, older;
+                bool came;
+                Put(_campaign, "MainParty", Bare<MobileParty>());
+                try
+                {
+                    add = Answered(lead, 9, "add", third);
+                    came = q.Army == leader.Army;
+                    older = Answered(third, 9);
+                }
+                finally { Put(_campaign, "MainParty", null); }
+                _check(add.StartsWith("applied", StringComparison.Ordinal) && came && !older.Contains("the later word holds"), "a lord my lieutenant calls to the army I raised isn't taken for one I called: its orders for him aren't held up (" + add + " | " + older + ")");
+                TFAOMFixes.VassalArmies.Raised.Remove(lead.StringId);
+            }
+
+            /// <summary>An order out of my lieutenant's answer to this message of mine comes to him: what is said of it.</summary>
+            private string Answered(Hero h, int chat, string order = "defend", Hero other = null, JObject then = null)
+            {
+                string said = "nothing";
+                var a = new AgentChannel.AgentOrder { File = "chat-" + chat + ".json", Lord = h.StringId, Do = order, Realm = "player_k", Then = then };
+                if (order == "defend") a.At = "castle_mine";
+                if (order == "gift") { a.Target = other.StringId; a.Settings["amount"] = 1000; a.Raw = new JObject { ["lord"] = h.StringId, ["do"] = "gift", ["target"] = other.StringId, ["amount"] = 1000 }; }
+                else if (other != null) a.Lords.Add(other.StringId);
+                Orders.FromAgent(a, (status, reason) => said = status + ": " + reason);
+                return said;
+            }
+
+            /// <summary>Party AI Controls takes the order it shows off by itself and switches the game's AI on: seen on the next tick, not at the next hour.</summary>
+            private void TheGamesEvents()
+            {
+                Hero h = Lord(out MobileParty p), other = Lord(out MobileParty q);
+                Lieutenant(h, p);
+                Lieutenant(other, q);
+                Orders.KeepOurs();
+                bool quiet = !Orders.KeepDue && Orders.Holds(p) && p.Ai.DoNotMakeNewDecisions;
+                Panel(h).ClearOrder();
+                bool on = !p.Ai.DoNotMakeNewDecisions;
+                TellAsHeSeesFit(other, q);
+                Orders.Stirred();
+                bool due = Orders.KeepDue;
+                Orders.KeepOurs();
+                _check(quiet && on && due && !Orders.KeepDue && Orders.Holds(p) && p.Ai.DoNotMakeNewDecisions, "a party is gone, and Party AI Controls switches the game's AI on for a lord of ours: on the next tick it is off again, and our order goes on (" + Say(h, p) + ")");
+                _check(!Orders.Holds(q) && !q.Ai.DoNotMakeNewDecisions, "orders.ruler-first: one I have let go meanwhile stays the game's (" + Say(other, q) + ")");
+                Orders.EndFor(p, "it is over", "tool done");
+            }
+
+            private void NoLongerMine()
+            {
+                Hero h = Lord(out MobileParty p);
+                Panel(h).OrderQueue.Add(Order("PatrolClanLands"));
+                Lieutenant(h, p);
+                Put(h, "_heroState", Hero.CharacterStates.Prisoner);
+                Panel(h).ClearOrder();
+                Panel(h).OrderQueue.Clear();
+                PacLink.LookAtAll();
+                bool holds = Orders.Holds(p);
+                Orders.EndFor(p, "the lord was taken prisoner", "captured");
+                _check(holds && Shows(h) == "nothing" && Written(h).Count == 0, "he is taken prisoner, and the first of his queue moves up by itself: that is no order of mine; ours ends as taken prisoner, and nothing stays in force (" + holds + ", " + Say(h, p) + ")");
+                h = Lord(out p);
+                Lieutenant(h, p);
+                Put(h.Clan, "_kingdom", null);
+                TFAOMFixes.VassalOrders.Commanded.Remove(h.StringId);   // the talk's list drops one who isn't of my realm any more
+                PacLink.LookAtAll();
+                holds = Orders.Holds(p);
+                Orders.EndFor(p, "the lord is no longer in the realm", "left the realm");
+                _check(holds && Written(h).Count == 0, "his clan has left my realm: that isn't \"Act as you see fit\"; ours ends for what it is (" + holds + ")");
+            }
+
             private void TheLieutenantsLater()
             {
                 Hero h = Lord(out MobileParty p);
@@ -569,5 +829,6 @@ namespace TFAOMFixes
     internal static class VassalArmies
     {
         public static readonly Dictionary<string, string> Raiding = new Dictionary<string, string>(StringComparer.Ordinal);
+        public static readonly HashSet<string> Raised = new HashSet<string>(StringComparer.Ordinal);
     }
 }

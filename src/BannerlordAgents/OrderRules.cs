@@ -37,6 +37,15 @@ namespace BannerlordAgents
         /// <summary>What a lord spends on food at one market at most (orders.food): half the gold he has when he comes.</summary>
         public static int FoodPurse(int gold) => Math.Max(0, gold) / 2;
 
+        /// <summary>The number of the ruler's message an answer's file answers ("chat-12.json": 12); null for any other file.</summary>
+        public static int? ChatOf(string file)
+        {
+            const string head = "chat-", tail = ".json";
+            string name = System.IO.Path.GetFileName(file ?? "");
+            return name.Length > head.Length + tail.Length && name.StartsWith(head, StringComparison.OrdinalIgnoreCase) && name.EndsWith(tail, StringComparison.OrdinalIgnoreCase)
+                   && int.TryParse(name.Substring(head.Length, name.Length - head.Length - tail.Length), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int n) ? n : (int?)null;
+        }
+
         /// <summary>
         /// Does a lord who stands in a place he may recruit in take its volunteers now (orders.volunteers): when he arrives, and again every so many hours while he stays? Not one on the recruit
         /// order, which sweeps by itself, nor a guard of a group on their loop, who take them in turns (inside a shelter there are no turns).

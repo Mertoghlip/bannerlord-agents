@@ -43,6 +43,8 @@ namespace BannerlordAgents
         internal sealed class AgentOrder
         {
             public string File;
+            /// <summary>For the next order of one done at once (a gift): the file of the answer both came in by; null for any other.</summary>
+            public string Of;
             public int Index;
             public int Poke = -1;
             public string Lord, Do, Target, At, Why;
