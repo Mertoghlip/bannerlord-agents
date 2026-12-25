@@ -280,6 +280,10 @@ namespace SmokeTest
             BattleSafetyUnitTests(root);
             BattleFormingUnitTests();
             BattleSpotsUnitTests();
+            BattleSideUnitTests();   // Dec 25: my lieutenant in a battle I fight: how much of it runs where
+            BattleMarksUnitTests();
+            BattleMySideUnitTests();   // whose men they are, and my own hand
+            LieutenantBattleUnitTests(root);   // the talk, the box and the pace
             RecorderCountsTests(root);
             RecorderGroundTests(root);
             BattleRunnerUnitTests();
