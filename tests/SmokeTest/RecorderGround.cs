@@ -224,14 +224,17 @@ namespace SmokeTest
 
             // ---------------------------------------------------------------- reading a map's files
 
-            /// <summary>One reading, on a thread of its own as the recorder does it: what it threw, or that it isn't back after two minutes, is kept in place of the map.</summary>
-            private static FieldMap Read(string folder, double minX, double minY, double maxX, double maxY, double step, bool siege, out string threw, string language = "")
+            /// <summary>
+            /// One reading, on a thread of its own as the recorder does it: what it threw, or that it isn't back after two minutes, is kept in place of the map. told: by the form that
+            /// is told the levels in force and the ground that is shut.
+            /// </summary>
+            private static FieldMap Read(string folder, double minX, double minY, double maxX, double maxY, double step, bool siege, out string threw, string language = "", bool told = false, string levels = null, ICollection<int> closed = null)
             {
                 FieldMap map = null;
                 string stopped = "not back after two minutes";
                 var t = new Thread(() =>
                 {
-                    try { map = MapFiles.Read(folder, minX, minY, maxX, maxY, step, siege); stopped = map == null ? "gave no map" : null; }
+                    try { map = told ? MapFiles.Read(folder, minX, minY, maxX, maxY, step, siege, levels, closed) : MapFiles.Read(folder, minX, minY, maxX, maxY, step, siege); stopped = map == null ? "gave no map" : null; }
                     catch (Exception e) { stopped = "threw " + e.GetType().Name + ": " + e.Message; }
                 }) { IsBackground = true, CurrentCulture = new CultureInfo(language) };
                 t.Start();
@@ -244,6 +247,13 @@ namespace SmokeTest
             {
                 FieldMap map = Read(folder, minX, minY, maxX, maxY, step, siege, out string threw, language);
                 if (map == null) throw new InvalidOperationException("reading " + folder + " " + threw);
+                return map;
+            }
+
+            private static FieldMap ReadTold(string folder, double minX, double minY, double maxX, double maxY, double step, bool siege, string levels, ICollection<int> closed = null)
+            {
+                FieldMap map = Read(folder, minX, minY, maxX, maxY, step, siege, out string threw, told: true, levels: levels, closed: closed);
+                if (map == null) throw new InvalidOperationException("reading " + folder + " at " + (levels ?? "no level") + " " + threw);
                 return map;
             }
 
@@ -340,6 +350,7 @@ namespace SmokeTest
                 public List<double[]> Men = new List<double[]>();
                 /// <summary>The survey's points and their grid read from the files: point k of both lies at the same place.</summary>
                 public FieldMap OnItsGrid(string folder, bool siege) => Must(folder, X0, Y0, X0 + (Nx - 1.5) * Step, Y0 + (Ny - 1.5) * Step, Step, siege);
+                public FieldMap OnItsGrid(string folder, string levels, ICollection<int> closed = null) => ReadTold(folder, X0, Y0, X0 + (Nx - 1.5) * Step, Y0 + (Ny - 1.5) * Step, Step, true, levels, closed);
                 public double X(int k) => X0 + k % Nx * Step;
                 public double Y(int k) => Y0 + k / Nx * Step;
             }
@@ -472,6 +483,9 @@ namespace SmokeTest
                 Check(siege.Walk.All(v => v <= 3) && siege.Walk.Zip(coarse.Walk, (a, b) => a != 0 == (b == 1)).All(s => s), "recorder.two-levels: read as a siege, men can stand at the same points, on whichever level");
                 Check(siege.Walk.Count(v => (v & 1) != 0) > 0.9 * siege.Walk.Count(v => v != 0), "recorder.two-levels: and on an open field that is the ground, not a wall (" + Share(siege.Walk.Count(v => (v & 1) != 0), siege.Walk.Count(v => v != 0)) + ")");
 
+                bool same(string levels, int[] closed) => ReadTold(FieldFolder, 500, 620, 900, 760, 1, false, levels, closed).Walk?.SequenceEqual(part.Walk) == true;
+                Check(same(null, null) && same("", new int[0]), "contract: a field that has no stages and nothing shut reads the same when just that is told");
+
                 // past the map's end nobody stands and nothing has a height
                 FieldMap past = Must(FieldFolder, -100, 700, 60, 740, 4, false);
                 Check(past.Nx == 41 && Enumerable.Range(0, past.Walk.Length).Where(k => past.X0 + k % past.Nx * past.Step < 0).All(k => past.Walk[k] == 0), "recorder.ground-kept: nobody can stand past the map's end");
@@ -601,6 +615,7 @@ namespace SmokeTest
                     if (f == "navmesh.bin") return !NoWalk(m) ? "a walking ground" : !heights(m) ? "the heights are gone too" : flora && !trees(m) ? "the trees are gone too" : null;
                     if (f == "flora.bin") return !NoTrees(m) ? m.Trees.Count + " trees, listed " + m.TreesListed : !heights(m) || !walks(m) ? "more than the trees is gone" : null;
                     // the scene says how high the heights reach: without it a height is not known, or right all the same, never a wrong one
+                    if (noHeights(m) && !Names(m, "terrain.bin")) return "terrain.bin, which can't be read without it, isn't named: " + m.Fault;
                     return !noHeights(m) && !heights(m) ? "wrong heights" : !NoWalk(m) && !walks(m) ? "another walking ground" : null;
                 }
                 var how = new Dictionary<string, Func<byte[], byte[]>>
@@ -675,38 +690,116 @@ namespace SmokeTest
                 {
                     string folder = InGame(c[0]), file = Find(c[1]);
                     if (folder == null || file == null) PassedOver(c[0] + ": " + (folder == null ? "the map isn't in the game's folder" : "its recording isn't here"));
-                    else Castle(c[0], folder, Recording(file));
+                    else Alone(c[0], () => Castle(c[0], folder, Recording(file)));
                 }
                 string village = InGame("sturgia_village_h"), fight = Find("battle-20261223-170741");
                 if (village == null || fight == null) PassedOver("sturgia_village_h: " + (village == null ? "the map isn't in the game's folder" : "its recording isn't here"));
-                else Village(village, Recording(fight));
+                else Alone("sturgia_village_h", () => Village(village, Recording(fight)));
             }
 
+            /// <summary>What one map trips over is its own failure: the others are still looked at.</summary>
+            private static void Alone(string name, Action look)
+            {
+                try { look(); }
+                catch (Exception e) { Check(false, "recorder.which-ground: " + name + ": stopped by " + e.GetType().Name + ": " + e.Message); }
+            }
+
+            /// <summary>A castle read at one stage of its walls: on the survey's grid and at 1 m, how many of the storm's soldiers it carries, and at how many of the high places it has a wall.</summary>
+            private sealed class Stage
+            {
+                public string Levels;
+                public FieldMap Grid, Fine;
+                public int Men, High;
+            }
+
+            /// <summary>
+            /// A castle's files hold every stage of its walls, and recordings before version 4 don't say at which one the storm was fought. So each stage is read, the one whose ground
+            /// carries the most soldiers is taken, and everything is held against that one. Which ground was shut these recordings don't say either: none is named, so the ground of a
+            /// breached wall is open.
+            /// </summary>
             private static void Castle(string name, string folder, Recorded r)
             {
-                FieldMap m = r.OnItsGrid(folder, true);
-                Check(m.Fault == null && m.Walk?.Length == r.Walk.Length, "recorder.which-ground: " + name + " is read whole, without a fault (" + (m.Fault ?? "none") + ")");
-                Heights(name, m, r);
-                Check(m.Walk.All(v => v <= 3) && Must(folder, r.X0, r.Y0, r.X0 + 400, r.Y0 + 400, 4, false).Walk.All(v => v <= 1), "recorder.two-levels: " + name + ": 0 to 3 in a siege, only 0 and 1 without");
-
                 // clear places only: open ground, and what the survey found men could walk on more than 4 m above the ground
                 List<int> all = Enumerable.Range(0, r.Walk.Length).ToList(), open = all.Where(k => r.Surface[k] == 0 && r.Walk[k] == '1').ToList(), high = all.Where(k => r.Surface[k] > 4 && r.Walk[k] == '1').ToList(), closed = all.Where(k => r.Surface[k] == 0 && r.Walk[k] == '0').ToList();
-                Check(open.Count(k => (m.Walk[k] & 1) != 0) >= 0.9 * open.Count && open.Count(k => (m.Walk[k] & 2) != 0) <= 0.05 * open.Count, "recorder.two-levels: " + name + ": open ground is ground (" + Share(open.Count(k => (m.Walk[k] & 1) != 0), open.Count) + "), with no wall above it ("
-                      + Share(open.Count(k => (m.Walk[k] & 2) != 0), open.Count) + ")");
-                Check(high.Count(k => (m.Walk[k] & 2) != 0) >= 0.75 * high.Count, "recorder.two-levels: " + name + ": where men can walk more than 4 m above the ground, they stand on a wall (" + Share(high.Count(k => (m.Walk[k] & 2) != 0), high.Count) + ")");
-                Check(closed.Count(k => m.Walk[k] == 0) >= 0.75 * closed.Count, "battle-picture.walkable: " + name + ": open ground the game let nobody walk on stays closed (" + Share(closed.Count(k => m.Walk[k] == 0), closed.Count) + ")");
-
-                FieldMap fine = Must(folder, r.MinX, r.MinY, r.MaxX, r.MaxY, 1, true);
-                Check(r.Men.Count(p => At(fine, p[0], p[1]) != 0) >= 0.96 * r.Men.Count, "recorder.under-a-roof: " + name + ": the storm's soldiers stood on that ground, in gates and under roofs too, where the survey sees none (" + Share(r.Men.Count(p => At(fine, p[0], p[1]) != 0), r.Men.Count) + ")");
-                InPlace("battle-picture.walkable", name + ": the walking ground", (dx, dy) => open.Concat(closed).Count(k => (At(fine, r.X(k) + dx, r.Y(k) + dy) != 0) != (r.Walk[k] == '1')));
-                IEnumerable<byte> round(JObject o, double far) => from i in Enumerable.Range(0, fine.Nx) from j in Enumerable.Range(0, fine.Ny)
-                                                                  where Math.Pow(fine.X0 + i * fine.Step - (double)o["x"], 2) + Math.Pow(fine.Y0 + j * fine.Step - (double)o["y"], 2) <= far * far select fine.Walk[j * fine.Nx + i];
                 List<JObject> gates = r.Objects.Where(o => (string)o["kind"] == "gate").ToList(), walls = r.Objects.Where(o => (string)o["kind"] == "wall").GroupBy(o => Math.Round((double)o["x"]) + "/" + Math.Round((double)o["y"])).Select(g => g.First()).ToList();
-                string[] passages = gates.Select(g => { List<byte> p = round(g, 3).ToList(); return (p.Count(v => (v & 1) != 0) * 4 >= p.Count ? "" : "! ") + (string)g["id"] + " " + p.Count(v => (v & 1) != 0) + " of " + p.Count; }).ToArray();
-                Check(passages.Length == 2 && passages.All(p => p[0] != '!'), "recorder.under-a-roof: " + name + ": men can stand on the ground in both gate passages (" + string.Join("; ", passages) + ")");
-                int up = walls.Count(w => round(w, 4).Any(v => (v & 2) != 0));
-                Check(up >= 0.7 * walls.Count, "recorder.two-levels: " + name + ": there is a wall to stand on by the recorded sections (" + Share(up, walls.Count) + ")");
-                Check(fine.Walk.Any(v => v == 3) && fine.Walk.Any(v => v == 2), "recorder.two-levels: " + name + ": some points are both, the ground below and the wall above (" + fine.Walk.Count(v => v == 3) + " both, " + fine.Walk.Count(v => v == 2) + " wall alone)");
+                List<byte> round(FieldMap f, JObject o, int far)
+                {
+                    double x = (double)o["x"], y = (double)o["y"];
+                    int i0 = (int)((x - f.X0) / f.Step), j0 = (int)((y - f.Y0) / f.Step);
+                    return (from i in Enumerable.Range(i0 - far - 1, 2 * far + 3) from j in Enumerable.Range(j0 - far - 1, 2 * far + 3)
+                            where i >= 0 && j >= 0 && i < f.Nx && j < f.Ny && Math.Pow(f.X0 + i * f.Step - x, 2) + Math.Pow(f.Y0 + j * f.Step - y, 2) <= far * far select f.Walk[j * f.Nx + i]).ToList();
+                }
+                string[] passages(FieldMap f) => gates.Select(g => { List<byte> p = round(f, g, 3); return (p.Count > 0 && p.Count(v => (v & 1) != 0) * 4 >= p.Count ? "" : "! ") + (string)g["id"] + " " + p.Count(v => (v & 1) != 0) + " of " + p.Count; }).ToArray();
+                int up(FieldMap f) => walls.Count(w => round(f, w, 4).Any(v => (v & 2) != 0));
+
+                var stages = new List<Stage>();
+                foreach (string levels in new[] { "level_1 siege", "level_2 siege", "level_3 siege" })
+                {
+                    var s = new Stage { Levels = levels, Grid = r.OnItsGrid(folder, levels), Fine = ReadTold(folder, r.MinX, r.MinY, r.MaxX, r.MaxY, 1, true, levels) };
+                    bool whole = s.Grid.Fault == null && s.Fine.Fault == null && s.Grid.Walk?.Length == r.Walk.Length && s.Fine.Walk?.Length == s.Fine.Nx * s.Fine.Ny;
+                    Check(whole, "recorder.which-ground: " + name + " is read whole at " + levels + ", without a fault (" + (s.Grid.Fault ?? s.Fine.Fault ?? "none") + ")");
+                    if (!whole) return;
+                    s.Men = r.Men.Count(p => At(s.Fine, p[0], p[1]) != 0);
+                    s.High = high.Count(k => (s.Grid.Walk[k] & 2) != 0);
+                    stages.Add(s);
+                    Console.WriteLine("  tried: " + name + " at " + levels + ": carries " + Share(s.Men, r.Men.Count) + " of the soldiers; a wall at " + Share(s.High, high.Count) + " of the high places; open ground is ground at " + Share(open.Count(k => (s.Grid.Walk[k] & 1) != 0), open.Count)
+                        + ", under a wall at " + open.Count(k => (s.Grid.Walk[k] & 2) != 0) + "; closed ground stays closed at " + Share(closed.Count(k => s.Grid.Walk[k] == 0), closed.Count) + "; gates " + string.Join(", ", passages(s.Fine)) + "; a wall by " + up(s.Fine) + " of " + walls.Count + " sections");
+                }
+
+                // not by accident: three real stages, each with ground that the others don't have, and one of them fits best whichever way it is asked
+                var pairs = new List<string>();
+                bool apart = true;
+                foreach (int[] p in new[] { new[] { 0, 1 }, new[] { 0, 2 }, new[] { 1, 2 } })
+                {
+                    byte[] a = stages[p[0]].Fine.Walk, b = stages[p[1]].Fine.Walk;
+                    int first = Enumerable.Range(0, a.Length).Count(k => a[k] != 0 && b[k] == 0), second = Enumerable.Range(0, a.Length).Count(k => a[k] == 0 && b[k] != 0);
+                    apart &= first > 0 && second > 0 && first + second >= 100;
+                    pairs.Add("only " + (p[0] + 1) + ", not " + (p[1] + 1) + ": " + first + ", the other way " + second);
+                }
+                Check(apart, "contract: " + name + ": its three stages can be walked on at different places (points of a metre: " + string.Join("; ", pairs) + ")");
+                Stage best = stages.OrderByDescending(s => s.Men).ThenByDescending(s => s.High).First();
+                int most = stages.Max(s => s.High);
+                Check(best.High == most, "contract: " + name + ": the soldiers and the high places point to the same stage (the soldiers to " + best.Levels + "; the high places to " + string.Join(" and ", stages.Where(s => s.High == most).Select(s => s.Levels)) + ")");
+                Untold(name, folder, r, stages);
+                string fought = name + " at " + best.Levels;
+
+                FieldMap m = best.Grid, fine = best.Fine;
+                Heights(fought, m, r);
+                Check(m.Walk.All(v => v <= 3) && Must(folder, r.X0, r.Y0, r.X0 + 400, r.Y0 + 400, 4, false).Walk.All(v => v <= 1) && ReadTold(folder, r.X0, r.Y0, r.X0 + 400, r.Y0 + 400, 4, false, best.Levels).Walk.All(v => v <= 1), "recorder.two-levels: " + fought + ": 0 to 3 in a siege, only 0 and 1 without");
+                Check(open.Count(k => (m.Walk[k] & 1) != 0) >= 0.9 * open.Count && open.Count(k => (m.Walk[k] & 2) != 0) <= 0.05 * open.Count, "recorder.two-levels: " + fought + ": open ground is ground (" + Share(open.Count(k => (m.Walk[k] & 1) != 0), open.Count) + "), with no wall above it ("
+                      + Share(open.Count(k => (m.Walk[k] & 2) != 0), open.Count) + ")");
+                Check(best.High >= 0.75 * high.Count, "recorder.two-levels: " + fought + ": where men can walk more than 4 m above the ground, they stand on a wall (" + Share(best.High, high.Count) + ")");
+                Check(closed.Count(k => m.Walk[k] == 0) >= 0.75 * closed.Count, "battle-picture.walkable: " + fought + ": open ground the game let nobody walk on stays closed (" + Share(closed.Count(k => m.Walk[k] == 0), closed.Count) + ")");
+                Check(best.Men >= 0.96 * r.Men.Count, "recorder.under-a-roof: " + fought + ": the storm's soldiers stood on that ground, in gates and under roofs too, where the survey sees none (" + Share(best.Men, r.Men.Count) + ")");
+                InPlace("battle-picture.walkable", fought + ": the walking ground", (dx, dy) => open.Concat(closed).Count(k => (At(fine, r.X(k) + dx, r.Y(k) + dy) != 0) != (r.Walk[k] == '1')));
+                Check(gates.Count == 2 && passages(fine).All(p => p[0] != '!'), "recorder.under-a-roof: " + fought + ": men can stand on the ground in both gate passages (" + string.Join("; ", passages(fine)) + ")");
+                Check(up(fine) >= 0.7 * walls.Count, "recorder.two-levels: " + fought + ": there is a wall to stand on by the recorded sections (" + Share(up(fine), walls.Count) + ")");
+                Check(fine.Walk.Any(v => v == 3) && fine.Walk.Any(v => v == 2), "recorder.two-levels: " + fought + ": some points are both, the ground below and the wall above (" + fine.Walk.Count(v => v == 3) + " both, " + fine.Walk.Count(v => v == 2) + " wall alone)");
+            }
+
+            /// <summary>The second form against the first, and what it does when what it is told is odd.</summary>
+            private static void Untold(string name, string folder, Recorded r, List<Stage> stages)
+            {
+                FieldMap first = r.OnItsGrid(folder, true), none = r.OnItsGrid(folder, null);
+                Check(none.Walk != null && first.Walk != null && none.Walk.SequenceEqual(first.Walk), "contract: " + name + ": told no stage, the second form reads what the first does");
+                int[] off = stages.Select(s => Enumerable.Range(0, s.Grid.Walk.Length).Count(k => s.Grid.Walk[k] != first.Walk[k])).ToArray();
+                Check(off[2] < off[0] && off[2] < off[1], "contract: " + name + ": without a stage the highest one is read (points that differ from stage 1, 2 and 3: " + string.Join(", ", off) + ")");
+
+                // the numbers of the shut ground aren't recorded: with every one from 0 to 100,000 shut, much must go and nothing may open
+                FieldMap shut = r.OnItsGrid(folder, "level_3 siege", new HashSet<int>(Enumerable.Range(0, 100001))), nothing = r.OnItsGrid(folder, "level_3 siege", new List<int>());
+                byte[] was = stages[2].Grid.Walk;
+                bool read = shut.Walk?.Length == was.Length && nothing.Walk?.Length == was.Length;
+                Check(read && Enumerable.Range(0, was.Length).All(k => (shut.Walk[k] & ~was[k]) == 0) && shut.Walk.Count(v => v != 0) < was.Count(v => v != 0) && nothing.Walk.SequenceEqual(was),
+                      "contract: " + name + ": ground that is shut can't be walked on, no other opens for it, and an empty list shuts none (" + (read ? was.Count(v => v != 0) + " points open, " + shut.Walk.Count(v => v != 0) + " with all shut" : shut.Fault ?? nothing.Fault) + ")");
+
+                var odd = new List<string>();
+                foreach (string levels in new[] { "", "  ", "siege", "level_9 siege", "level_1", "level_1 level_2 siege", "siege  level_2 ", "level_1;siege", "nonsense" })
+                {
+                    FieldMap m = Read(folder, r.X0, r.Y0, r.X0 + 200, r.Y0 + 200, 8, true, out string threw, told: true, levels: levels);
+                    string wrong = threw ?? (m.Fault == null && (m.Walk?.Length != m.Nx * m.Ny || m.Walk.Any(v => v > 3)) ? "no ground, and no fault either" : null);
+                    if (wrong != null) odd.Add("\"" + levels + "\": " + wrong);
+                }
+                Check(odd.Count == 0, "contract: " + name + ": levels the map doesn't have, or none that can be made out, never stop the reading with an error (" + (odd.Count == 0 ? "9 ways" : string.Join("; ", odd.Take(3))) + ")");
             }
 
             private static void Village(string folder, Recorded r)
