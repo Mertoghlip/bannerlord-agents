@@ -13,7 +13,7 @@ They are checked in a domain of its own that finds the game's DLLs, set up as in
 
 ## What can come next, and what can't
 
-- Orders done the moment they are given: a gift from one lord to another, `disband`, `boost`, `add`, and `release` with `lords`. Any order can follow them.
+- Orders done the moment they are given: a gift from one lord to another, `disband`, `boost`, `add`, and `release` with `lords`. Any order can follow them but one for a garrison or a building.
 - Orders that take no next one: `free`, `wages`, `adjust`, `party_ai`, `my_army`, `release` without `lords`, a gift from my own purse (`"lord": "ruler"`), and every order for a garrison or a building.
 - All others keep their lord busy (`goto`, `defend`, `besiege`, `gather`, my lieutenant's own). Only another of these can follow, or `free` or `disband`. The game refuses any other there, a gift and `wages` too.
 - A name nobody knows is one that is none of the game's orders, none my lieutenant keeps (`Tools.OwnLibrary`) and none the same answer brings along in its `tools`.
