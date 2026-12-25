@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Bannerlord ontology</title>
-<meta name="claude:search" content="A rule book you can edit: short entries that say what a game mod's tools must do, and the code is built from them. One tab for the agent on the campaign map, one for the agent in battle with its plan. Approve, change, add or remove entries, leave remarks, and search by word or kind. Coloured metro lines at the top show how far each part has come, from approved rules to the running game.">
+<meta name="claude:search" content="A rule book you can edit: short entries that say what a game mod's tools must do, and the code is built from them. One tab for the agent on the campaign map, one for the agent in battle with its plan, one for the player's own helper. Approve, change, add or remove entries, leave remarks, and search by word or kind. Coloured metro lines at the top show how far each part has come, from approved rules to the running game.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap">
 <style>
@@ -30,13 +30,28 @@ button{cursor:pointer}
 .b.quiet{border-color:transparent;padding-inline:10px;text-decoration:underline;text-underline-offset:3px}
 :focus-visible{outline:3px solid #0a5cff;outline-offset:2px}
 .acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-nav{display:flex;flex-wrap:wrap;gap:4px 20px;margin-top:20px}
+nav{display:flex;flex-wrap:wrap;gap:4px 20px;margin-top:12px}
 nav button{border:0;background:none;font-weight:600;padding:10px 0;min-height:44px;text-decoration:underline;text-underline-offset:4px}
 #tabs{display:flex;flex-wrap:wrap;gap:0 28px;margin:18px 0 20px;border-bottom:4px solid var(--pale)}
 #tabs button{border:0;background:none;min-height:52px;padding:8px 0;margin-bottom:-4px;border-bottom:4px solid transparent;font-size:20px;font-weight:800;color:var(--soft);display:flex;gap:10px;align-items:center}
 #tabs [aria-selected=true]{color:var(--ink);border-color:var(--ink)}
 .n{background:var(--wait);color:#0b0c0f;border-radius:13px;min-width:26px;padding:0 8px;font-size:15px;line-height:26px;text-align:center}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+
+#subs{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px}
+#subs button{border:2px solid var(--pale);background:none;border-radius:22px;min-height:44px;padding:6px 16px;font-weight:600;display:flex;gap:8px;align-items:center}
+#subs [aria-selected=true]{background:var(--ink);color:var(--on);border-color:var(--ink)}
+
+/* decisions and notes */
+#review,#notes{background:var(--field)}
+.cards{display:grid;gap:0;margin-top:14px}
+.card{border-top:2px solid var(--ink);padding:20px 0 26px;display:grid;gap:12px}
+.card h4{margin:0;font-size:19px;line-height:1.3;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center}
+.card dl{margin:0;display:grid;gap:10px}.card dl>div{display:grid;grid-template-columns:150px minmax(0,1fr);gap:4px 20px}
+.card dt{font-weight:600;color:var(--soft)}.card dd{margin:0;display:grid;gap:8px}
+.r-decided dd,.r-built dd{font-weight:600}.r-not_checked,.r-look_at,.r-revised{background:var(--waitfield);border-radius:8px;padding:8px 12px;margin-inline:-12px}
+.card label{max-width:720px}.card .tag{background:var(--bg)}
+@media(max-width:600px){.card dl>div{grid-template-columns:minmax(0,1fr)}}
 
 /* the plan */
 #plan{background:var(--field)}#planlead{margin-top:6px}
@@ -127,9 +142,10 @@ label small,.lab small{font-weight:400;color:var(--soft)}
 <body>
 <header class="band"><div class="in">
   <h1>Bannerlord ontology</h1>
-  <div id="tabs" role="tablist" aria-label="Which agent"><button role="tab" id="tab-campaign" data-do="tab" data-id="campaign" aria-selected="true">Campaign agent</button><button role="tab" id="tab-battle" data-do="tab" data-id="battle" aria-selected="false" tabindex="-1">Battle agent</button></div>
+  <div id="tabs" role="tablist" aria-label="Which agent"><button role="tab" id="tab-campaign" data-do="tab" data-id="campaign" aria-selected="true">Campaign agent</button><button role="tab" id="tab-battle" data-do="tab" data-id="battle" aria-selected="false" tabindex="-1">Battle agent</button><button role="tab" id="tab-lieutenant" data-do="tab" data-id="lieutenant" aria-selected="false" tabindex="-1">Lieutenant</button></div>
   <p class="lead" id="lead">Loading the entries.</p>
-  <nav aria-label="On this tab"><button data-do="go" data-id="plan" id="to-plan">The plan</button><button data-do="go" data-id="waiting" id="to-waiting">Waits for you</button><button data-do="go" data-id="sofar" id="to-sofar">So far</button><button data-do="go" data-id="entries" id="to-entries">All entries</button></nav>
+  <nav id="nav" aria-label="On this tab"><button data-do="go" data-id="waiting" id="to-waiting">Waits for you</button><button data-do="go" data-id="sofar" id="to-sofar">So far</button><button data-do="go" data-id="entries" id="to-entries">All entries</button></nav>
+  <div id="subs" role="tablist" aria-label="Pages of this tab"></div>
   <div id="lines"></div>
 </div></header>
 
@@ -138,6 +154,20 @@ label small,.lab small{font-weight:400;color:var(--soft)}
   <p class="lead" id="planlead"></p>
   <p class="soft small" id="plandate"></p>
   <div id="parts"></div>
+</div></section>
+
+<section class="band" id="review" hidden><div class="in">
+  <h2>Decisions to look over</h2>
+  <p class="lead" id="reviewlead"></p>
+  <p class="soft small" id="reviewdate"></p>
+  <div id="reviewlist"></div>
+</div></section>
+
+<section class="band" id="notes" hidden><div class="in">
+  <h2>Build notes</h2>
+  <p class="lead" id="noteslead"></p>
+  <p class="soft small" id="notesdate"></p>
+  <div id="noteslist"></div>
 </div></section>
 
 <section class="band" id="waiting"><div class="in">
