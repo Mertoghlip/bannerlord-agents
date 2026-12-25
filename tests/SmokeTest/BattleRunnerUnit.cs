@@ -11,8 +11,9 @@ namespace SmokeTest
     {
         /// <summary>
         /// The unit battle-runner (ontology/contracts/battle-runner.md): written orders read and refused, their expressions, what a look does with their rules, and when things are
-        /// worked out. Written from the entries and the contract alone; each check begins with the id of the entry it tests, or with "contract". Words for the agent are looked at
-        /// for the names and numbers in them, never for their wording.
+        /// worked out; then my own four orders, played through second by second on a made-up field.
+        /// Written from the entries and the contract alone; each check begins with the id of the entry it tests, or with "contract". Words for the agent are looked at for the names
+        /// and numbers in them, never for their wording.
         /// </summary>
         private static void BattleRunnerUnitTests() => new BattleRunnerBench().Run();
 
@@ -26,7 +27,8 @@ namespace SmokeTest
                     NamesOfThis, NamesUnknown, NamesOfField, Arithmetic, Functions, Nearest, GoneOnes, BeforeTheFight, OddValues, Places, Words,
                     FirstLook, FirstRuleWins, CallsOnce, AFreshStep, Memory, SameField,
                     WhenWorkedOut, Again, PlaceAndSpot, NamedPlace, Everywhere, NobodyToAimAt,
-                    Refused, GoesWithTheFirst, FormationGone, Done, Ends, OtherLanguage
+                    Refused, GoesWithTheFirst, FormationGone, Done, Ends, OtherLanguage,
+                    HoldAPlace, Strike, StayBy, ShootAndKeepAway
                 })
                 {
                     // a part that throws doesn't stop the checks of the others
@@ -1157,6 +1159,346 @@ namespace SmokeTest
                     Check(BattleWritten.Ours("STRIKE") != null && BattleWritten.Ours("SHOOT AND KEEP AWAY") != null, "contract, on a Turkish computer: my orders are found by name");
                 }
                 finally { CultureInfo.CurrentCulture = before; }
+            }
+
+            // ---------- my four orders played through ----------
+
+            /// <summary>A block of men on a made-up field: its men, how fast it marches, what it loses a second while an enemy is at it, and where it walks.</summary>
+            private sealed class Unit
+            {
+                public BattleFormation F; public double Men, Pace = 2.5, Loses, Speed; public double[] Heading = { 1, 0 }; public Func<Play, double[]> Goes;
+            }
+
+            private static Unit Men(string name, double ahead, double beside, double men = 300, double loses = 0, double pace = 2.5, Func<Play, double[]> goes = null, double width = 40, double depth = 8) =>
+                new Unit { F = Block(name, ahead, beside, name.StartsWith("their") ? -1 : 1, 0, width, depth, (int)men), Men = men, Loses = loses, Pace = pace, Goes = goes };
+
+            /// <summary>
+            /// One of my orders carried out on that field: a look every half second, the marches in between. A march is over within 6 m of its place and at rest, as the entries
+            /// battle-orders.arrived-within and at-rest say; Short is how far from it these men come to rest.
+            /// </summary>
+            private sealed class Play
+            {
+                public double T, Short, Wall = double.MaxValue, EndedAt = -1;
+                public bool Keeps;                       // a formation without men stays in the list
+                public Unit Me; public List<Unit> Own, Theirs; public Action<Play> Script;
+                public BattleOrder Now; public double[] To; public bool? Shoot; public BattleFacing Face;
+                public string Ended, Refused;
+                public readonly List<(double T, BattleOrder Give)> Gives = new List<(double, BattleOrder)>();
+                public readonly List<double> Arrivals = new List<double>(), Turns = new List<double>();   // Turns: when the order was another than before, or led the other way
+                public readonly List<(double T, double[] At, double Gap, double Speed)> Way = new List<(double, double[], double, double)>();
+
+                public Unit Foe(string name) => Theirs.FirstOrDefault(u => Same(u.F.Name, name));
+                public Unit Nearest => Theirs.Where(u => u.Men > 0).OrderBy(u => Gap(Me.F, u.F)).FirstOrDefault();
+                public string Orders => Text(Gives.Select(g => N(g.T) + " s " + Told(g.Give))) + (Ended == null ? "" : "; ended at " + N(EndedAt) + " s: " + Ended);
+                private static double Between(double[] a, double[] b) => Math.Sqrt((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]));
+                public double From(double ahead, double beside) => Between(Me.F.At, new[] { ahead, beside });
+
+                private BattleMoment Moment()
+                {
+                    BattleFormation Seen(Unit u, List<Unit> foes) => new BattleFormation
+                    {
+                        Name = u.F.Name, Kind = u.F.Kind, Shape = "line", Men = (int)Math.Ceiling(Math.Max(0, u.Men)), At = u.F.At.ToArray(), Map = u.F.At.ToArray(), Facing = u.F.Facing.ToArray(), Heading = u.Heading.ToArray(), Width = u.F.Width, Depth = u.F.Depth, Speed = u.Speed,
+                        Contact = foes?.Where(x => x.Men > 0 && Gap(u.F, x.F) <= 15).Select(x => x.F.Name).ToList()
+                    };
+                    return new BattleMoment { T = 1000 + T, Own = Own.Where(u => Keeps || u.Men > 0).Select(u => Seen(u, Theirs)).ToList(), Theirs = Theirs.Where(u => Keeps || u.Men > 0).Select(u => Seen(u, null)).ToList() };
+                }
+
+                private static void Walk(Unit u, double[] goal, double way, double stop)
+                {
+                    double l = Between(u.F.At, goal);
+                    if (l <= stop + 1e-9) return;
+                    double k = Math.Min(way, l - stop) / l;
+                    u.F.At = new[] { u.F.At[0] + (goal[0] - u.F.At[0]) * k, u.F.At[1] + (goal[1] - u.F.At[1]) * k };
+                }
+                private static double[] Middle(BattleFormation f) { double[][] c = Corners(f); return new[] { c.Average(p => p[0]), c.Average(p => p[1]) }; }
+                private static void Turn(BattleFormation f, double[] towards)
+                {
+                    double x = towards[0] - f.At[0], y = towards[1] - f.At[1], l = Math.Sqrt(x * x + y * y);
+                    if (l > 1) f.Facing = new[] { x / l, y / l };
+                }
+
+                private void March(double dt)
+                {
+                    string what = Now?.Do?.Trim().ToLowerInvariant();
+                    if (what == "go" && To != null) Walk(Me, To, Me.Pace * dt, Short);
+                    else if (what == "charge" || what == "advance" || what == "fall back")
+                    {
+                        Unit foe = Now.Target == null ? Nearest : Foe(Now.Target);
+                        if (foe == null || foe.Men <= 0) return;
+                        double gap = Gap(Me.F, foe.F);
+                        double[] m = Middle(foe.F);
+                        if (what == "fall back") Walk(Me, new[] { 2 * Me.F.At[0] - m[0], 2 * Me.F.At[1] - m[1] }, Me.Pace * dt, 0);
+                        else { Turn(Me.F, m); if (gap > 1) Walk(Me, m, Math.Min((what == "charge" ? 1.4 : 1) * Me.Pace * dt, gap - 0.9), 0); }
+                    }
+                    if (Me.F.At[0] > Wall) Me.F.At[0] = Wall;
+                }
+
+                private void Go(double dt)
+                {
+                    foreach (Unit u in Own.Concat(Theirs).Where(x => x.Men > 0))
+                    {
+                        double[] before = u.F.At.ToArray();
+                        if (u == Me) March(dt); else if (u.Goes?.Invoke(this) is double[] goal) Walk(u, goal, u.Pace * dt, 0);
+                        double way = Between(before, u.F.At);
+                        u.Speed = way / dt;
+                        if (way > 1e-6) u.Heading = new[] { (u.F.At[0] - before[0]) / way, (u.F.At[1] - before[1]) / way };
+                    }
+                    foreach (Unit x in Theirs.Where(x => x.Men > 0 && Me.Men > 0 && Gap(Me.F, x.F) <= 2)) { x.Men -= x.Loses * dt; Me.Men -= Me.Loses * dt; }
+                    T = Math.Round(T + dt, 6);
+                }
+
+                public Play Run(string order, BattleOrder agent, double seconds)
+                {
+                    BattleRunner r = Start(BattleWritten.Ours(order), agent, Moment(), out Refused);
+                    if (r == null) return this;
+                    bool was = false;
+                    for (int look = 0; look <= seconds * 2; look++)
+                    {
+                        Script?.Invoke(this);
+                        string what = Now?.Do?.Trim().ToLowerInvariant();
+                        bool done = what == "go" ? To != null && Between(Me.F.At, To) <= 6 && Me.Speed <= 0.5 : (what == "charge" || what == "advance" || what == "fall back") && (Now.Target == null ? Nearest == null : !(Foe(Now.Target)?.Men > 0));
+                        if (done && !was && what == "go") Arrivals.Add(T);
+                        was = done;
+                        BattleMoment m = Moment();
+                        Way.Add((T, Me.F.At.ToArray(), Nearest == null ? double.MaxValue : Gap(Me.F, Nearest.F), Me.Speed));
+                        BattleRun run = Look(r, m, done);
+                        if (run.Give != null)
+                        {
+                            double[] to = Same(run.Give.Do, "go") ? Goal(run.Give.At, m, Me.F) : null, at = Me.F.At;
+                            bool otherWay = to != null && To != null && Between(to, To) > 5 && (to[0] - at[0]) * (To[0] - at[0]) + (to[1] - at[1]) * (To[1] - at[1]) < 0;
+                            if (Now == null || otherWay || !Same(Now.Do, run.Give.Do) || !Same(Now.Target ?? "", run.Give.Target ?? "")) Turns.Add(T);
+                            Gives.Add((T, run.Give)); Now = run.Give; To = to; was = false;
+                            Shoot = Now.Shoot ?? Shoot; Face = Now.Face ?? Face;
+                        }
+                        if (run.Ended != null && Ended == null) { Ended = run.Ended; EndedAt = T; Now = null; seconds = Math.Min(seconds, T + 5); }
+                        if (Face?.Dir != null) Me.F.Facing = Face.Dir; else if (Face?.Word == "enemy" && Nearest != null && Now != null && !Same(Now.Do, "charge")) Turn(Me.F, Middle(Nearest.F));
+                        else if (Face?.Word == "ahead" || Face?.Word == "back") Me.F.Facing = new[] { Face.Word == "ahead" ? 1.0 : -1, 0 };
+                        for (int k = 0; k < 5; k++) Go(0.1);
+                    }
+                    return this;
+                }
+            }
+
+            private static Play Played(string order, BattleOrder agent, double seconds, Unit me, Unit[] theirs, Unit[] own = null, Action<Play> script = null, double shortBy = 0, bool keeps = false, double wall = double.MaxValue) =>
+                new Play { Me = me, Own = new[] { me }.Concat(own ?? new Unit[0]).ToList(), Theirs = theirs.ToList(), Script = script, Short = shortBy, Keeps = keeps, Wall = wall }.Run(order, agent, seconds);
+
+            /// <summary>No swinging: it is never sent another way at three looks running, and never more than so often in ten seconds. A place worked out anew on the way counts only when it lies the other way.</summary>
+            private static void Steady(Play p, string says, int most = 4)
+            {
+                int busiest = p.Turns.Count == 0 ? 0 : p.Turns.Max(t => p.Turns.Count(x => x >= t && x < t + 10));
+                bool three = p.Turns.Any(t => p.Turns.Any(x => Math.Abs(x - t - 0.5) < 1e-6) && p.Turns.Any(x => Math.Abs(x - t - 1) < 1e-6));
+                Check(!three && busiest <= most && p.Gives.All(g => g.Give.Then == null && Same(g.Give.Formation, p.Me.F.Name)), says + ": it doesn't swing between orders (at most " + busiest + " in 10 s" + (three ? ", three looks running" : "") + "; " + p.Gives.Count + " orders in all)");
+            }
+
+            /// <summary>Another value than the usual one for a setting, within its limits.</summary>
+            private static double Other(string order, string key, double wish)
+            {
+                BattleSetting s = null;
+                if (BattleWritten.Ours(order)?.Settings?.TryGetValue(key, out s) != true) { Check(false, "contract, " + order + ": there is a setting " + key); return wish; }
+                if (wish < s.Min || wish > s.Max) Check(false, "contract, " + order + ": " + key + " can be set to " + N(wish) + " (its limits are " + N(s.Min) + " to " + N(s.Max) + ")");
+                return Math.Max(s.Min, Math.Min(s.Max, wish));
+            }
+
+            private static bool To(BattleOrder o, double ahead, double beside) => Same(o?.Do, "go") && At(o.At?.Point, ahead, beside);
+            private static bool Charges(BattleOrder o, string whom) => Same(o?.Do, "charge") && Same(o.Target, whom);
+            private static BattleOrder Agent(string order, string formation = "infantry", string target = null, string whom = null, BattleSpot at = null, params (string, double)[] settings) =>
+                new BattleOrder { Formation = formation, Do = "rules", Rules = order, Target = target, Whom = whom, At = at, Settings = settings.Length == 0 ? null : settings.ToDictionary(s => s.Item1, s => s.Item2) };
+
+            private void HoldAPlace()
+            {
+                const string hold = "hold a place", says = "contract, hold a place";
+                Play p = Played(hold, Agent(hold, at: Spot(60, 0)), 150, Men("infantry", 0, 0, 400), new[] { Men("their infantry", 85, 0, 300, 60) }, shortBy: 4);
+                double there = p.Arrivals.FirstOrDefault();
+                Check(p.Gives.Count > 0 && p.Gives[0].T == 0 && To(p.Gives[0].Give, 60, 0), says + ": first it goes to its place (" + p.Orders + ")");
+                Check(there > 20 && p.Gives.Count > 1 && Charges(p.Gives[1].Give, "their infantry") && p.Gives[1].T >= there + 10 && p.Gives[1].T <= there + 11, says + ": after it has stood there for 10 s it charges the enemy within 30 m (there at " + N(there) + "; " + p.Orders + ")");
+                double gone = p.Gives.Count > 1 ? p.Way.First(w => w.T > p.Gives[1].T && w.Gap == double.MaxValue).T : 0;
+                Check(p.Gives.Count == 3 && To(p.Gives[2].Give, 60, 0) && p.Gives[2].T - gone <= 0.5 && p.From(60, 0) <= 6 && p.Ended == null, says + ": when that one is gone it goes back and stays, and the order goes on (gone at " + N(gone) + "; " + p.Orders + "; stands at " + Point(p.Me.F.At) + ")");
+                Steady(p, says);
+
+                p = Played(hold, Agent(hold, at: Spot(200, 0)), 150, Men("infantry", 0, 0, 400), new[] { Men("their infantry", 100, 40, width: 20) });
+                Check(p.Gives.Count == 1 && p.Way.Count(w => w.Gap <= 30) > 40, says + ": on the march it passes an enemy within 30 m for " + N(p.Way.Count(w => w.Gap <= 30) / 2.0) + " s without charging, since it hasn't stood at its place (" + p.Orders + ")");
+
+                foreach (var (gap, charges) in new[] { (29.5, true), (30.6, false) })
+                {
+                    p = Played(hold, Agent(hold, at: Spot(0, 0)), 60, Men("infantry", 0, 0, 400), new[] { Men("their infantry", gap, 0) });
+                    Check(p.Gives.Any(g => Same(g.Give.Do, "charge")) == charges, says + ": an enemy " + N(gap) + " m away is " + (charges ? "" : "not ") + "charged (" + p.Orders + ")");
+                }
+
+                double[] Flees(Play x) => x.Gives.Any(g => Same(g.Give.Do, "charge")) ? new[] { 1000.0, 0 } : null;
+                p = Played(hold, Agent(hold, at: Spot(0, 0)), 150, Men("infantry", 0, 0, 400), new[] { Men("their infantry", 25, 0, pace: 3.4, goes: Flees) });
+                double[] turned = p.Gives.Count > 2 ? p.Way.First(w => w.T == p.Gives[2].T).At : null;
+                Check(p.Gives.Count == 3 && To(p.Gives[2].Give, 0, 0) && turned[0] > 60 && turned[0] < 62.5 && p.From(0, 0) <= 6, says + ": it follows one that runs no further than 60 m from the place, and goes back (turned at " + Point(turned) + "; " + p.Orders + ")");
+                Steady(p, says + ", an enemy that runs");
+
+                p = Played(hold, Agent(hold, at: Spot(0, 0)), 220, Men("infantry", 0, 0, 400), new[] { Men("their infantry", 25, 0) }, shortBy: 3);
+                var charge = p.Gives.Where(g => Same(g.Give.Do, "charge")).ToList(); var back = p.Gives.Where(g => Same(g.Give.Do, "go")).Skip(1).ToList();
+                Check(charge.Count >= 2 && back.Count >= 1 && back[0].T - charge[0].T >= 45 && back[0].T - charge[0].T <= 46 && To(back[0].Give, 0, 0), says + ": a fight without an end is left after 45 s (" + p.Orders + ")");
+                double again = charge.Count >= 2 ? p.Arrivals.Where(a => a < charge[1].T).DefaultIfEmpty(-1).Last() : -1;
+                Check(charge.Count >= 2 && back.Count >= 1 && again > back[0].T && charge[1].T >= again + 10 && charge[1].T <= again + 11, says + ": back at the place it stands for 10 s again before it charges the next time (back at " + N(again) + "; " + p.Orders + ")");
+                Steady(p, says + ", a fight without an end");
+
+                p = Played(hold, Agent(hold, at: Spot(0, 0)), 90, Men("infantry", 0, 0, 400), new[] { Men("their infantry", 28, 0, 300, 10), Men("their cavalry", 20, 0, 100, 10, width: 20, goes: x => null) }, script: x => { if (x.T > 14) x.Foe("their infantry").F.At = new[] { 12.0, 0 }; });
+                Check(p.Gives.Count >= 3 && Charges(p.Gives[1].Give, "their cavalry") && To(p.Gives[2].Give, 0, 0) && p.Gives[2].T >= p.Gives[1].T + 5, says + ": of two within reach it charges the nearer, stays with that one though the other comes nearer, and goes back before it charges the other (" + p.Orders + ")");
+                Steady(p, says + ", two enemies");
+
+                p = Played(hold, Agent(hold, at: Spot(0, 0)), 200, Men("infantry", 0, 0, 400), new[] { Men("their cavalry", 30, 0, pace: 8, goes: x => new[] { 30 + 8 * Math.Sin(x.T), 0.0 }) });
+                Check(p.Gives.Any(g => Same(g.Give.Do, "charge")), says + ": an enemy that comes and goes at the edge of its reach is charged (" + p.Gives.Count + " orders)");
+                Steady(p, says + ", an enemy that comes and goes at the edge of its reach");
+
+                p = Played(hold, Agent(hold, at: Spot(60, 0)), 90, Men("infantry", 0, 0, 400), new[] { Men("their infantry", 50, 0) }, wall: 30);
+                Check(p.Gives.Count == 1 && p.Ended == null, says + ": a place that can't be reached: it never stood there, so it charges nobody, and gets no order again and again (" + p.Orders + ")");
+
+                p = Played(hold, Agent(hold, at: Spot("behind", "archers", 20)), 90, Men("infantry", 0, 60, 400), new[] { Men("their infantry", 43, 60, 200, 60) }, new[] { Men("archers", 40, 60, depth: 5, goes: x => x.T > 5 ? new[] { 40.0, 300.0 } : null) });
+                Check(p.Gives.Count == 3 && Charges(p.Gives[1].Give, "their infantry") && p.From(15, 60) <= 6, says + ": a place behind its archers stays where it was when the order was given, though they march off (stands at " + Point(p.Me.F.At) + ", [15, 60] expected; " + p.Orders + ")");
+
+                double reach = Other(hold, "reach", 60), rest = Other(hold, "rest", 3), leash = Other(hold, "leash", 90), time = Other(hold, "time", 12);
+                p = Played(hold, Agent(hold, at: Spot(0, 0), settings: new[] { ("reach", reach), ("rest", rest), ("leash", leash) }), 90, Men("infantry", 0, 0, 400), new[] { Men("their infantry", 50, 0, pace: 3.4, goes: Flees) });
+                there = p.Arrivals.FirstOrDefault(); turned = p.Gives.Count > 2 ? p.Way.First(w => w.T == p.Gives[2].T).At : null;
+                Check(p.Gives.Count > 1 && Charges(p.Gives[1].Give, "their infantry") && p.Gives[1].T >= there + 3 && p.Gives[1].T <= there + 4, says + ": reach 60 and rest 3 count when the agent sets them (" + p.Orders + ")");
+                Check(turned != null && turned[0] > 90 && turned[0] < 92.5, says + ": leash 90 counts when the agent sets it (turned at " + Point(turned) + ")");
+                p = Played(hold, Agent(hold, at: Spot(0, 0), settings: new[] { ("time", time) }), 60, Men("infantry", 0, 0, 400), new[] { Men("their infantry", 25, 0) });
+                Check(p.Gives.Count > 2 && p.Gives[2].T - p.Gives[1].T >= 12 && p.Gives[2].T - p.Gives[1].T <= 13, says + ": time 12 counts when the agent sets it (" + p.Orders + ")");
+            }
+
+            private void Strike()
+            {
+                const string strike = "strike", says = "contract, strike";
+                Unit Target(double men = 300, double loses = 30, Func<Play, double[]> goes = null, double pace = 2.5) => Men("their infantry", 80, 0, men, loses, pace, goes);
+                Play p = Played(strike, Agent(strike, target: "their infantry", at: Spot(-30, 20)), 150, Men("infantry", 0, 0, 400), new[] { Target(), Men("their cavalry", 70, 60, 80) }, shortBy: 4);
+                Check(p.Gives.Count == 2 && p.Gives[0].T == 0 && Charges(p.Gives[0].Give, "their infantry"), says + ": it charges its target at once, and nobody else (" + p.Orders + ")");
+                double left = p.Foe("their infantry").Men;
+                Check(p.Gives.Count == 2 && To(p.Gives[1].Give, -30, 20) && left <= 150 && left > 110, says + ": when the target has half its men or less it goes to its place (" + N(left) + " of 300 left; " + p.Orders + ")");
+                Check(p.Ended != null && p.Arrivals.Count == 1 && p.EndedAt == p.Arrivals[0] && p.From(-30, 20) <= 6, says + ": the order ends when it has arrived there, not before (there at " + Text(p.Arrivals.Select(N)) + "; " + p.Orders + ")");
+                Steady(p, says);
+
+                p = Played(strike, Agent(strike, target: "their infantry"), 150, Men("infantry", 10, 5, 400), new[] { Target() });
+                Check(p.Gives.Count == 2 && To(p.Gives[1].Give, 10, 5) && p.Ended != null && p.From(10, 5) <= 6, says + ": without a place it goes back to where it stood when the order began (" + p.Orders + ")");
+
+                p = Played(strike, Agent(strike, target: "their infantry"), 200, Men("infantry", 0, 0, 400), new[] { Target(loses: 0) });
+                Check(p.Gives.Count == 2 && p.Gives[1].T >= 60 && p.Gives[1].T <= 61 && p.Ended != null, says + ": it leaves a target it can't beat after 60 s (" + p.Orders + ")");
+                p = Played(strike, Agent(strike, target: "their infantry"), 250, Men("infantry", 0, 0, 400), new[] { Target(loses: 0, pace: 5, goes: x => new[] { 80 + 60 * Math.Sin(x.T / 12), 60 * Math.Cos(x.T / 12) - 60 }) });
+                Check(p.Gives.Count == 2 && p.Gives[1].T >= 60 && p.Gives[1].T <= 61 && p.Ended != null, says + ": also one that rides in circles (" + p.Orders + ")");
+                Steady(p, says + ", a target that rides in circles");
+
+                foreach (bool keeps in new[] { false, true })
+                {
+                    p = Played(strike, Agent(strike, target: "their infantry"), 100, Men("infantry", 0, 0, 400), new[] { Target(), Men("their cavalry", 60, 50, 80) }, script: x => { if (x.T >= 10) x.Foe("their infantry").Men = 0; }, keeps: keeps);
+                    Check(p.Gives.Count == 2 && p.Gives[1].T == 10 && To(p.Gives[1].Give, 0, 0) && p.Ended != null, says + ": a target that is gone (" + (keeps ? "0 men" : "missing") + ") sends it back at the same look, and it takes no other (" + p.Orders + ")");
+                }
+                p = Played(strike, Agent(strike, target: "their archers", at: Spot(20, 0)), 60, Men("infantry", 0, 0, 400), new[] { Target() });
+                Check(!p.Gives.Any(g => Same(g.Give.Do, "charge") || Same(g.Give.Do, "advance")) && (p.Refused != null || p.Ended != null), says + ": a target that is gone from the start is no reason to charge another; it is refused, or it goes to its place and ends (" + (p.Refused ?? p.Orders) + ")");
+
+                p = Played(strike, Agent(strike, target: "their infantry", settings: new[] { ("beaten", Other(strike, "beaten", 0.8)) }), 150, Men("infantry", 0, 0, 400), new[] { Target() });
+                left = p.Foe("their infantry").Men;
+                Check(p.Gives.Count == 2 && left <= 240 && left > 200, says + ": beaten 0.8 counts when the agent sets it (" + N(left) + " of 300 left; " + p.Orders + ")");
+                p = Played(strike, Agent(strike, target: "their infantry", settings: new[] { ("time", Other(strike, "time", 20)) }), 150, Men("infantry", 0, 0, 400), new[] { Target(loses: 0) });
+                Check(p.Gives.Count == 2 && p.Gives[1].T >= 20 && p.Gives[1].T <= 21, says + ": time 20 counts when the agent sets it (" + p.Orders + ")");
+            }
+
+            private void StayBy()
+            {
+                const string stay = "stay by", says = "contract, stay by";
+                // 20 m of free ground left of 40 m of archers, for a line of 40 m: 60 m from middle to middle
+                BattleOrder agent = Agent(stay, whom: "archers", at: Spot("left of", "archers", 20));
+                Unit Whom(Func<Play, double[]> goes = null) => Men("archers", 60, 0, pace: 2, goes: goes, depth: 5);
+                Unit[] foe = { Men("their infantry", 600, 0) };
+                Play p = Played(stay, agent, 90, Men("infantry", 0, 0, 400), foe, new[] { Whom() }, shortBy: 4);
+                Check(p.Gives.Count == 1 && p.From(60, -60) <= 6 && p.Ended == null, says + ": beside one that stands it goes to its place, once, and stays (" + p.Orders + "; stands at " + Point(p.Me.F.At) + ")");
+
+                double furthest = 0; double? least = null;
+                p = Played(stay, agent, 130, Men("infantry", 0, 0, 400), foe, new[] { Whom(x => x.T > 40 ? new[] { 160.0, 0 } : null) }, script: x => { if (x.T > 50 && x.T < 90) furthest = Math.Max(furthest, x.From(x.Own[1].F.At[0], -60)); });
+                for (int i = 1; i < p.Gives.Count; i++) least = Math.Min(least ?? 99, p.Gives[i].T - p.Gives[i - 1].T);
+                Check(p.From(160, -60) <= 6 && furthest <= 12, says + ": it goes along with one that marches (at most " + N(furthest) + " m behind its place on the way; stands at " + Point(p.Me.F.At) + ", [160, -60] expected)");
+                Check(p.Gives.Count(g => g.T > 41 && g.T < 89) >= 40 && least >= 1 - 1e-6, says + ": its place is worked out anew every second on the way, and not more often (" + p.Gives.Count + " orders, at least " + N(least ?? 0) + " s apart)");
+                Check(!p.Gives.Any(g => g.T > 95), says + ": when the other one has come to rest there are no new orders (" + p.Gives.Count(g => g.T > 95) + ")");
+
+                p = Played(stay, agent, 160, Men("infantry", 60, -60, 400), foe, new[] { Whom() }, script: x => { if (x.T >= 20) x.Own[1].F.Facing = new[] { 0.0, 1.0 }; });
+                Check(p.From(120, 0) <= 6, says + ": when the other one turns to its right, its left is where ahead was (stands at " + Point(p.Me.F.At) + ", [120, 0] expected)");
+
+                p = Played(stay, Agent(stay, whom: "archers", at: Spot(30, 10)), 130, Men("infantry", 0, 0, 400), foe, new[] { Whom(x => x.T > 20 ? new[] { 120.0, 50 } : null) });
+                Check(p.From(90, 60) <= 6, says + ": a place given as a point goes along as far as the other one has marched (stands at " + Point(p.Me.F.At) + ", [90, 60] expected)");
+
+                foreach (bool keeps in new[] { false, true })
+                {
+                    p = Played(stay, agent, 60, Men("infantry", 0, 0, 400), foe, new[] { Whom(x => new[] { 160.0, 0 }) }, script: x => { if (x.T >= 30) x.Own[1].Men = 0; }, keeps: keeps);
+                    Check(p.Ended != null && p.EndedAt == 30 && !p.Gives.Any(g => g.T >= 30), says + ": it ends when the other one is gone (" + (keeps ? "0 men" : "missing") + "; " + (p.Ended == null ? "goes on" : "ended at " + N(p.EndedAt)) + ")");
+                }
+            }
+
+            private void ShootAndKeepAway()
+            {
+                const string shoot = "shoot and keep away", says = "contract, shoot and keep away";
+                Unit Archers() => Men("archers", 0, 0, pace: 3, depth: 5);
+                Unit Foe(double gap, double pace = 1.5, Func<Play, double[]> goes = null, string name = "their infantry", double beside = 0) => Men(name, gap, beside, pace: pace, goes: goes);
+                double[] AtMe(Play x) => x.Me.F.At;
+                bool Shoots(Play x) => x.Shoot == true && x.Me.Speed <= 0.5 && x.Nearest != null && x.Me.F.Facing[0] * (x.Nearest.F.At[0] - x.Me.F.At[0]) + x.Me.F.Facing[1] * (x.Nearest.F.At[1] - x.Me.F.At[1]) > 0.9 * Math.Sqrt(Math.Pow(x.Nearest.F.At[0] - x.Me.F.At[0], 2) + Math.Pow(x.Nearest.F.At[1] - x.Me.F.At[1], 2));
+                string State(Play x) => "at " + Point(x.Me.F.At) + ", nearest " + N(x.Way.Last().Gap) + " m, shoot " + (x.Shoot?.ToString() ?? "never set") + ", facing " + Point(x.Me.F.Facing);
+                double Before(Play x, double t) => x.Gives.Count(g => g.T >= t);
+
+                foreach (double rest in new[] { 0.0, 5 })
+                {
+                    Play n = Played(shoot, Agent(shoot, "archers"), 120, Archers(), new[] { Foe(150) }, shortBy: rest);
+                    Check(n.Way.Last().Gap <= 110 && n.Way.Last().Gap >= 80 && Shoots(n), says + ": from an enemy 150 m away it goes nearer until about 100 m lie between them, stops and shoots, facing him (its march ends " + N(rest) + " m short; " + State(n) + ")");
+                    Check(Before(n, 60) == 0 && n.Ended == null, says + ": with him standing still no new order comes once it is at rest (" + Before(n, 60) + " after a minute; " + n.Gives.Count + " in all)");
+                    Steady(n, says + ", an enemy who stands");
+                }
+                foreach (var (gap, goes) in new[] { (100.0, false), (109, false), (112, true), (62, false) })
+                {
+                    Play n = Played(shoot, Agent(shoot, "archers"), 60, Archers(), new[] { Foe(gap) });
+                    Check((n.Me.F.At[0] > 1) == goes && n.Me.F.At[0] > -1 && (goes || n.Gives.Count == 1) && Shoots(n), says + ": an enemy who stands " + N(gap) + " m away " + (goes ? "makes it go nearer" : "is shot at from where it stands") + " (" + State(n) + "; " + n.Gives.Count + " orders)");
+                }
+
+                Play p = Played(shoot, Agent(shoot, "archers"), 30, Archers(), new[] { Men("their infantry", -70, -50) });
+                Check(p.Me.F.Facing[0] < -0.3 && p.Me.F.Facing[1] < -0.3 && Shoots(p), says + ": an enemy behind it, to the left, makes it turn round to shoot (" + State(p) + ")");
+
+                p = Played(shoot, Agent(shoot, "archers"), 300, Archers(), new[] { Foe(130, goes: AtMe) });
+                double low = p.Way.Min(w => w.Gap);
+                int times = 0; bool under = false; double most = 999, worst = 999;
+                foreach (var w in p.Way) { if (w.Gap < 60 && !under) { if (times > 0) worst = Math.Min(worst, most); times++; under = true; most = 0; } if (w.Gap >= 60) under = false; most = Math.Max(most, w.Gap); }
+                Check(low < 60 && low >= 57 && times >= 2, says + ": from one who comes on it draws back as soon as he is within 60 m (never nearer than " + N(low) + " m, " + times + " times)");
+                Check(times >= 2 && worst >= 90, says + ": and until 100 m lie between them before it stands again (at least " + N(worst) + " m)");
+                Steady(p, says + ", an enemy who comes on");
+
+                double line = Other(shoot, "line", -40);
+                p = Played(shoot, Agent(shoot, "archers", settings: new[] { ("line", line) }), 240, Archers(), new[] { Foe(100, goes: x => new[] { 0.0, 0 }) });
+                double behind = p.Way.Min(w => w.At[0]);
+                Check(behind >= -41 && behind <= -30 && p.Gives.All(g => g.Give.At?.Point == null || g.Give.At.Point[0] >= -40.01), says + ": it doesn't draw back behind its line at -40 (furthest back " + N(behind) + ")");
+                Check(Before(p, 150) == 0 && Shoots(p) && p.Way.Last().Gap < 60, says + ": at its line it stands and shoots at an enemy 40 m away, without a new order (" + Before(p, 150) + " in the last 90 s; " + State(p) + ")");
+                Steady(p, says + ", at its line");
+                foreach (var (at, back) in new[] { (-9.0, false), (-12.0, true), (30.0, false) })
+                {
+                    p = Played(shoot, Agent(shoot, "archers", settings: new[] { ("line", Other(shoot, "line", at)) }), 60, Archers(), new[] { Foe(50) });
+                    Check((p.Me.F.At[0] < -1) == back && p.Me.F.At[0] >= Math.Min(0, at) - 1 && p.Me.F.At[0] < 1 && Before(p, 30) == 0 && Shoots(p), says + ": with its line at " + N(at) + " and an enemy 50 m away it " + (back ? "draws back" : "stays where it is") + " (" + State(p) + "; " + p.Gives.Count + " orders)");
+                }
+
+                Unit[] Two() => new[] { Foe(200, name: "their archers"), Foe(60, name: "their infantry", beside: -150) };
+                p = Played(shoot, Agent(shoot, "archers", target: "their archers"), 120, Archers(), Two());
+                double to = Gap(p.Me.F, p.Foe("their archers").F);
+                Check(to <= 110 && to >= 80 && Before(p, 90) == 0, says + ": with a target it goes nearer to that one, though another is nearer (" + N(to) + " m from the target; " + State(p) + ")");
+                p = Played(shoot, Agent(shoot, "archers"), 120, Archers(), Two());
+                to = Gap(p.Me.F, p.Foe("their infantry").F);
+                Check(to <= 110 && to >= 80 && Before(p, 90) == 0, says + ": without one it goes nearer to the nearest (" + N(to) + " m from it; " + State(p) + ")");
+                foreach (bool keeps in new[] { false, true })
+                {
+                    p = Played(shoot, Agent(shoot, "archers", target: "their archers"), 150, Archers(), new[] { Foe(140, name: "their archers"), Foe(260) }, script: x => { if (x.T >= 40) x.Foe("their archers").Men = 0; }, keeps: keeps);
+                    Check(p.Ended == null && p.Way.Last().Gap <= 110 && p.Way.Last().Gap >= 80, says + ": when its target is gone (" + (keeps ? "0 men" : "missing") + ") it goes nearer to the nearest (" + State(p) + (p.Ended == null ? "" : "; " + p.Ended) + ")");
+                    p = Played(shoot, Agent(shoot, "archers"), 60, Archers(), new[] { Foe(140) }, script: x => { if (x.T >= 20) x.Theirs[0].Men = 0; }, keeps: keeps);
+                    Check(p.Ended != null && p.EndedAt >= 20 && p.EndedAt <= 21 && p.Gives.All(g => g.T <= 20.5), says + ": it ends when no enemy is left (" + (keeps ? "0 men" : "missing") + "; " + (p.Ended == null ? "goes on" : "ended at " + N(p.EndedAt)) + ")");
+                }
+                p = Played(shoot, Agent(shoot, "archers", target: "their archers"), 60, Archers(), new[] { Foe(100, name: "their archers"), Foe(90, 8, x => new[] { 40.0, 60 }, "their cavalry", 60) });
+                double away = p.Way.Where(w => w.T > 8).Max(w => w.Gap);
+                Check(p.Way.Min(w => w.Gap) < 60 && away >= 90, says + ": it draws back from any enemy who comes near, not only from its target (as near as " + N(p.Way.Min(w => w.Gap)) + " m, then " + N(away) + ")");
+                Steady(p, says + ", its target on one side and riders on the other");
+
+                p = Played(shoot, Agent(shoot, "archers"), 200, Archers(), new[] { Foe(60, 8, x => new[] { x.Me.F.At[0] + 60 + 6 * Math.Sin(x.T / 1.5), 0.0 }) });
+                Steady(p, says + ", an enemy who comes and goes at 60 m");
+                p = Played(shoot, Agent(shoot, "archers"), 120, Archers(), new[] { Foe(200, 9, AtMe, "their cavalry") });
+                Steady(p, says + ", riders faster than it is");
+
+                double closest = Other(shoot, "closest", 30), range = Other(shoot, "range", 60);
+                p = Played(shoot, Agent(shoot, "archers", settings: new[] { ("closest", closest), ("range", range) }), 200, Archers(), new[] { Foe(150, goes: x => x.T > 60 ? x.Me.F.At : null) });
+                double stood = p.Way.First(w => w.T == 60).Gap; low = p.Way.Min(w => w.Gap);
+                Check(stood <= 70 && stood >= 45 && low >= 27 && low < 30, says + ": closest 30 and range 60 count when the agent sets them (stood " + N(stood) + " m away, let him come as near as " + N(low) + ")");
             }
         }
     }
