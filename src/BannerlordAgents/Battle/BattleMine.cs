@@ -15,18 +15,26 @@ namespace BannerlordAgents.Battle
 {
     /// <summary>
     /// My own side of a battle I fight, for my lieutenant (contract battle-lieutenant): the tools the enemy's agent has, turned round. At the first step it only shows: by a key, spots
-    /// from which one of my formations sees the enemy are marked on the field, without Claude and without moving anybody.
+    /// from which one of my formations sees the enemy are marked on the field, without Claude and without moving anybody. At the next my lieutenant sees my side through it and answers
+    /// me (IMySide; the talk's half is LieutenantBattle).
     ///
-    /// The first rule here: my men are mine. Nothing in this file gives an order, and whatever fails takes the marks away and leaves the battle as it is.
+    /// The first rule here: my men are mine. Whatever fails ends the talk, takes the marks away and leaves the battle as it is.
     /// </summary>
-    internal sealed class BattleMine : MissionLogic
+    internal sealed class BattleMine : MissionLogic, IMySide
     {
         private const int ErrorsMost = 3;
         /// <summary>How often the sight lines of the spot I look at are looked up anew (s, by the clock on the wall): the enemy moves.</summary>
         private const double SightsEvery = 2;
 
         private readonly BattleOptions _opt;
-        private readonly MyLevel _level;
+        private MyLevel _level;
+        private readonly BattleMyMen _men;
+        private readonly BattleWatch _watch = new BattleWatch();
+        /// <summary>The talk is on in this battle: it is told of each frame until it has been told of the end.</summary>
+        private bool _talks;
+        private Agent _me;
+        private int _n;
+        private double _nextLook;
         private readonly BattleChannel _channel;
         private readonly BattleAbout _about;
         private readonly BattleMarkBook _book = new BattleMarkBook();
@@ -61,9 +69,12 @@ namespace BannerlordAgents.Battle
             if (o.Lieutenant == MyLevel.Off) return;
             MyLevel level = o.LevelIn(BattleAgent.KindOf(MapEvent.PlayerMapEvent, mission));
             if (level == MyLevel.Off) { Log.Line(Who + ": it stays out of a battle of this kind"); return; }
+            if (level >= MyLevel.Talk && !LieutenantBattle.Wanted()) { level = MyLevel.Marks; Log.Line(Who + ": no lieutenant serves in this game, so there are only the keys for spots"); }
+            if (level > MyLevel.Talk) { level = MyLevel.Talk; Log.Line(Who + ": giving orders isn't built yet, so it only answers and shows"); }
             var mine = new BattleMine(o, level);
             mission.AddMissionBehavior(mine);
             mine._view = BattleMarksView.Attach(mission, mine._book);
+            if (level >= MyLevel.Talk) mine.Open();
             Diag.Event("battle", "my side attached", new { scene = mission.SceneName, battle = mine._channel.Battle, level = level.ToString() });
         }
 
@@ -71,6 +82,7 @@ namespace BannerlordAgents.Battle
         {
             _opt = o;
             _level = level;
+            _men = new BattleMyMen(level);
             if (o.Problem != null) Log.Line(o.Problem);
             _keys = Read(o.Keys) ?? Read(BattleOptions.UsualKeys);
             _about = BattleAgent.About(MapEvent.PlayerMapEvent, true, out _);
@@ -101,8 +113,10 @@ namespace BannerlordAgents.Battle
             {
                 Quietly("noting an error", () => Diag.Error(Who + ": " + what, e));
                 Quietly("taking the marks away", _book.Clear);
+                Quietly("ending the lieutenant's orders", () => Stop("our own code failed"));
                 if (++_errors < ErrorsMost) return;
                 _out = true;
+                Quietly("ending the talk", () => TalkEnds(true));
                 Quietly("saying so", () => Ui.Say("My lieutenant's part stays out of this battle after an error (" + what + ").", Colors.Yellow));
             }
         }
@@ -118,10 +132,10 @@ namespace BannerlordAgents.Battle
 
         private void Tick(float dt)
         {
-            if (!_there) { if (Settled()) There(); else return; }
-            if (_field != null && !_field.Seat.Stands) { _out = true; _book.Clear(); Log.Line(Who + ": it is out, the sides were switched"); return; }
-            Keys();
-            if (_over) return;
+            if (!_there) { if (Settled()) Stand(); else { if (_talks) Talk("a frame of the talk", () => LieutenantBattle.Tick(dt)); return; } }
+            if (_field != null && !_field.Seat.Stands) { _out = true; _book.Clear(); TalkEnds(true); Log.Line(Who + ": it is out, the sides were switched"); return; }
+            Pressed();
+            if (_over) { TalkEnds(false); return; }
             _asker.Frame(dt);
             Names();
             while (_channel.Found(out string id, out string text)) Found(id, text);
@@ -131,6 +145,8 @@ namespace BannerlordAgents.Battle
                 _find = null;
             }
             Sights();
+            Look();
+            if (_talks) Talk("a frame of the talk", () => LieutenantBattle.Tick(dt));
         }
 
         /// <summary>Both armies are set down and have stood there for a moment, so that places can be read.</summary>
@@ -145,9 +161,10 @@ namespace BannerlordAgents.Battle
             return true;
         }
 
-        private void There()
+        private void Stand()
         {
             _there = true;
+            _me = Mission.MainAgent;
             bool siege = Mission.IsSiegeBattle;
             _field.SetFrame(siege);
             _ground = _field.Ground();
@@ -165,7 +182,7 @@ namespace BannerlordAgents.Battle
                     _castle = castle;
                 });
             _spots = new BattleSpotScene(Mission, _field, () => !_field.Seat.Hidden);
-            _asker = new BattleAsker(_field.Seat, _channel, _field, _spots, _ground, _castle) { Moment = () => _field.Moment(true, true, null), Looked = _book.Looked };
+            _asker = new BattleAsker(_field.Seat, _channel, _field, _spots, _ground, _castle) { Moment = () => Moment(true), Looked = _book.Looked };
             Ui.Say("Ctrl+" + _keys[0] + " marks spots from which the formation you have chosen sees the enemy, Ctrl+" + _keys[1] + " looks at the point in front of you, Ctrl+" + _keys[2] + " notes that a tool was wrong.", Colors.Cyan);
         }
 
@@ -180,14 +197,21 @@ namespace BannerlordAgents.Battle
 
         // ---------------------------------------------------------------- the keys
 
-        private void Keys()
+        private void Pressed()
         {
             // in fast forward the battle ticks several times for one picture, and each time the same key would count as pressed
             int picture = TaleWorlds.Engine.Utilities.EngineFrameNo;
             if (picture == _keysAt) return;
             _keysAt = picture;
             if (_view != null && _view.Photo) return;
+            if (_talks && LieutenantBattle.BoxOpen) return;   // then every letter belongs to what I write
             if (!Input.IsKeyDown(InputKey.LeftControl) && !Input.IsKeyDown(InputKey.RightControl)) return;
+            if (_level >= MyLevel.Talk && Input.IsKeyPressed(_keys[3]))
+            {
+                Stop("by your key");
+                if (_level < MyLevel.Orders) Ui.Say("What you wanted to be told of is forgotten. At this step nobody is ordered by your lieutenant.", Colors.Cyan);
+                return;
+            }
             if (Input.IsKeyPressed(_keys[2])) { Noted(Wrong(null, _book.Chosen?.Name, false)); return; }
             if (_over) return;
             if (Input.IsKeyPressed(_keys[0])) { if (_book.Shown.Count > 0) _book.Clear(); else Ask(null); }
@@ -246,6 +270,142 @@ namespace BannerlordAgents.Battle
             Ui.Say(_book.Last.Count == 0 ? (text ?? "").Split('\n')[0] : n + (n == 1 ? " spot is" : " spots are") + " marked. Ctrl+" + _keys[0] + " takes the marks away.", Colors.Cyan);
         }
 
+        // ---------------------------------------------------------------- the talk
+
+        private void Open()
+        {
+            _talks = true;
+            Talk("a battle opens", () => LieutenantBattle.Opened(this));
+        }
+
+        /// <summary>Every call to the talk goes through this: an error that comes out of it ends the talk and the lieutenant's orders, and nothing else.</summary>
+        private void Talk(string what, Action a)
+        {
+            try { a(); }
+            catch (Exception e)
+            {
+                _talks = false;
+                Quietly("the battle's own speed", BattlePace.Off);
+                Quietly("noting an error", () => Diag.Error(Who + ": the talk, " + what, e));
+                Quietly("ending the lieutenant's orders", () => Stop("our own code failed"));
+                Quietly("saying so", () => Ui.Say("My lieutenant can't be talked to for the rest of this battle: our own code failed.", Colors.Yellow));
+            }
+        }
+
+        /// <summary>Told once, whichever way it ends. left: I left it before it was decided.</summary>
+        private void TalkEnds(bool left)
+        {
+            if (!_talks) return;
+            _talks = false;
+            Quietly("the talk's end", () => LieutenantBattle.Ended(_result ?? (_there ? "it was left before it was decided" : "it was left while it was loading"), left));
+            Quietly("the battle's own speed", BattlePace.Off);
+        }
+
+        /// <summary>Twice a second: who commands what, and what I wanted to be told of. What has happened to the lieutenant's orders goes on to me.</summary>
+        private void Look()
+        {
+            if (_level < MyLevel.Talk) return;
+            double t = Mission.CurrentTime;
+            if (t >= _nextLook || t < _nextLook - 5)
+            {
+                _nextLook = t + _opt.LookEvery;
+                WhoseMen();
+                if (_watch.Count > 0) foreach (string say in _watch.Look(Moment(_watch.LooksAtMen))) _men.Tell("asked", say);
+            }
+            foreach (MyTold told in _men.Told()) { MyTold x = told; if (_talks) Talk("telling me something", () => LieutenantBattle.Told(x)); }
+        }
+
+        /// <summary>The formations I command go into the book, with my guards' among them.</summary>
+        private void WhoseMen()
+        {
+            var mine = new List<string>();
+            string guards = null;
+            foreach (int s in _field.Seat.Places)
+            {
+                Formation f = _field.Of(s);
+                if (f.CountOfUnits == 0 || !_field.Seat.Commands(f, _me)) continue;
+                string name = _field.Name(f);
+                mine.Add(name);
+                if (guards == null && _field.Seat.Guards(f)) guards = name;
+            }
+            _men.Fight = Fight;
+            _men.Field(mine, guards);
+        }
+
+        // ---------------------------------------------------------------- my side, as the talk sees it (IMySide)
+
+        public MyLevel Level => _level;
+        public double Pace => _opt.Pace;
+        public double Old => _opt.Old;
+        public bool There => _there;
+        public bool Fight => _there && Mission.IsDeploymentFinished && Mission.Mode != MissionMode.Deployment;
+        public bool Over => _over || _finished || _out;
+        public double T => Math.Round((double)(Mission?.CurrentTime ?? 0), 1);
+        public BattleAbout About => _about;
+        public BattleFrameOfReference Frame => _there ? _field.Frame : null;
+        public BattleGround Ground => _there ? _ground : null;
+        public List<string> Given => _men.Given;
+        public List<string> Since() => _men.Since();
+        public string[] Keys => _keys.Select(k => k.ToString()).ToArray();
+        public string Gone => _channel.RoomGone ? _channel.Dead ?? "its program gives no sign of life" : null;
+        public bool Answer(out BattleReply r) => _channel.Take(out r);
+        public void Mark(List<string> spots) => _book.Show(spots);
+
+        public BattleMoment Moment(bool full)
+        {
+            BattleMoment m = _field.Moment(full, true, Doing);
+            foreach (BattleFormation f in m.Own) f.By = _men.Has(f.Name) ? "you" : _field.Seat.Commands(_field.Of(f.Slot), _me) ? "me" : "another";
+            return m;
+        }
+
+        public int Send(BattleWake w)
+        {
+            w.N = ++_n;
+            w.Battle = _channel.Battle;
+            _channel.Send(w);
+            return w.N;
+        }
+
+        /// <summary>What a formation of mine is doing, by whoever's order.</summary>
+        private string Doing(int slot)
+        {
+            Formation f = _field.Of(slot);
+            string s;
+            switch (f.GetReadonlyMovementOrderReference().OrderEnum)
+            {
+                case MovementOrder.MovementOrderEnum.Move: s = "go to " + BattleText.At(_field.FromMap(f.OrderPosition)); break;
+                case MovementOrder.MovementOrderEnum.Charge: s = "charge"; break;
+                case MovementOrder.MovementOrderEnum.ChargeToTarget: s = "charge" + (f.TargetFormation != null && _field.Seat.Sees(f.TargetFormation) ? " " + _field.Names.Theirs(f.TargetFormation.Team.TeamIndex, f.TargetFormation.Index, BattleField.Kind(f.TargetFormation)) : ""); break;
+                case MovementOrder.MovementOrderEnum.Follow: s = "follow"; break;
+                case MovementOrder.MovementOrderEnum.Advance: s = "advance"; break;
+                case MovementOrder.MovementOrderEnum.FallBack: s = "fall back"; break;
+                case MovementOrder.MovementOrderEnum.Retreat: s = "retreat"; break;
+                case MovementOrder.MovementOrderEnum.Stop: s = "stop"; break;
+                case MovementOrder.MovementOrderEnum.AttackEntity: s = "strike a thing"; break;
+                case MovementOrder.MovementOrderEnum.FollowEntity: s = "work at a thing"; break;
+                default: s = "no order"; break;
+            }
+            return s + (f.FiringOrder.OrderEnum == FiringOrder.RangedWeaponUsageOrderEnum.HoldYourFire ? ", not shooting" : "") + (f.IsAIControlled ? " (the game's AI leads it)" : "");
+        }
+
+        public MySideTaken Take(BattleAnswer a, double wordsAt)
+        {
+            var taken = new MySideTaken();
+            if (!_there) { taken.Refused.Add("the field is still loading: nothing can be ordered yet"); return taken; }
+            WhoseMen();
+            MyPart p = _men.Take(a, wordsAt, Moment(false));
+            foreach (BattleTell t in p.Tell) _watch.Add(t, Mission.CurrentTime);
+            taken.Refused.AddRange(p.Refused);
+            return taken;
+        }
+
+        public void Stop(string why)
+        {
+            _watch.Clear();
+            if (_level < MyLevel.Orders) return;
+            _men.Stop(why, Mission?.CurrentTime ?? 0);
+        }
+
         // ---------------------------------------------------------------- the sight lines of the spot I look at
 
         private void Sights()
@@ -272,12 +432,12 @@ namespace BannerlordAgents.Battle
         // ---------------------------------------------------------------- "this was wrong"
 
         /// <summary>The moment is kept with all that belongs to the last question; null when it couldn't be.</summary>
-        internal string Wrong(string words, string spot, bool right)
+        public string Wrong(string words, string spot, bool right)
         {
             try
             {
                 string name = "note-" + (_notes + 1).ToString("000", CultureInfo.InvariantCulture);
-                BattleMoment now = _field?.Frame == null ? null : _field.Moment(true, true, null);
+                BattleMoment now = _field?.Frame == null ? null : Moment(true);
                 _channel.Keep(name + ".json", Json.Line(new
                 {
                     At = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture), T = Math.Round((double)Mission.CurrentTime, 1), Right = right, Words = words, Spot = spot,
@@ -301,6 +461,7 @@ namespace BannerlordAgents.Battle
             Quietly("the battle's result", () => _result = r == null ? null : r.PlayerVictory ? "you won" : r.PlayerDefeated ? "they won" : r.EnemyRetreated ? "they retreated" : r.BattleState.ToString());
             _over = true;
             Quietly("taking the marks away", _book.Clear);
+            Quietly("no more orders", () => { _men.Decided(); _watch.Clear(); });
         }
 
         protected override void OnEndMission() => Finish();
@@ -310,7 +471,9 @@ namespace BannerlordAgents.Battle
         private void Finish()
         {
             if (_finished) return;
+            Quietly("ending the talk", () => TalkEnds(!_over));
             _finished = true;
+            Quietly("the battle's own speed", BattlePace.Off);
             Quietly("taking the marks away", _book.Clear);
             Quietly("the end's word", () =>
             {

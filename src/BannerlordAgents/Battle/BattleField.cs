@@ -22,8 +22,8 @@ namespace BannerlordAgents.Battle
         private readonly Team _own;
         private readonly List<Team> _theirs;
         // of each of its formations: every man it has had, those who fled from it, and how many fell in it. Men are kept as such, because the engine gives a dead man's number to another
-        private readonly HashSet<Agent>[] _had = new HashSet<Agent>[8], _fled = new HashSet<Agent>[8];
-        private readonly int[] _fell = new int[8];
+        private readonly HashSet<Agent>[] _had = new HashSet<Agent>[BattleSeat.Slots], _fled = new HashSet<Agent>[BattleSeat.Slots];
+        private readonly int[] _fell = new int[BattleSeat.Slots];
         private readonly Dictionary<string, string> _fates = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         private readonly DefaultBattleMissionAgentSpawnLogic _spawner;
 
@@ -49,6 +49,8 @@ namespace BannerlordAgents.Battle
 
         /// <summary>Its ordinary formations, the places 0 to 7; the general's own and his guard are not the agent's.</summary>
         internal Formation Of(int slot) => _own.GetFormation((FormationClass)slot);
+        /// <summary>The name one of its formations has; a new one is named by what its men are, my bodyguards by that.</summary>
+        internal string Name(Formation f) => Names.Own(f.Index, _seat.Mine && _seat.Guards(f) ? "guards" : Kind(f));
         internal Formation By(string name) { int? s = Names.Slot(name); return s.HasValue ? Of(s.Value) : null; }
 
         internal Formation TheirsBy(string name)
@@ -166,7 +168,7 @@ namespace BannerlordAgents.Battle
         {
             Formation f = a?.Formation;
             slot = f?.Index ?? -1;
-            return f != null && f.Team == _own && slot < 8 && a.IsHuman;
+            return f != null && f.Team == _own && _seat.Has(slot) && a.IsHuman;
         }
 
         /// <summary>A man is out of the battle; he still stands in his formation when the game says so.</summary>
@@ -209,12 +211,13 @@ namespace BannerlordAgents.Battle
         internal BattleMoment Moment(bool withMen, bool seen, Func<int, string> order)
         {
             var m = new BattleMoment { T = Math.Round(_mission.CurrentTime, 1) };
-            for (int s = 0; s < 8; s++)
+            foreach (int s in _seat.Places)
             {
                 Formation f = Of(s);
                 if (f.CountOfUnits == 0) { if (Names.Has(s) != null) Gone(s); continue; }
                 Note(s, f);
-                BattleFormation b = Block(f, Names.Own(s, Kind(f)), true);
+                BattleFormation b = Block(f, Name(f), true);
+                if (_seat.Mine && _seat.Guards(f)) b.Guards = true;
                 b.Had = _had[s].Count;
                 b.Fallen = _fell[s];
                 b.Fled = _fled[s]?.Count ?? 0;
