@@ -855,7 +855,21 @@ namespace BannerlordAgents.Tools
         /// it join a side, those in armies come with their leader, and the clock stands still until it ends (3.75 while he is in a siege; a storm he
         /// leads or defends takes only the siege camp and those inside).
         /// </summary>
-        public const double Ring = 3;
+        public const double FieldRing = 3, SiegeRing = 3.75;
+
+        /// <summary>
+        /// That ring as it is now: the game's encounter joining radius, or while he is in a siege, at either side of the walls, one and a quarter times the radius in which defenders wait (Dec 25: until
+        /// then every sum took 3, though the texts always told of 3.75).
+        /// </summary>
+        public double Ring
+        {
+            get
+            {
+                PartyRow p = S.HumanPlays && S.PlayerParty != null ? Party(S.PlayerParty) : null;
+                if (p == null) return FieldRing;
+                return p.Besieging != null || Lead(p)?.Besieging != null || Besieged(Holding(p.InSettlement)) ? SiegeRing : FieldRing;
+            }
+        }
 
         /// <summary>Is this the human player's own party, or an army he leads, or a lord marching in it (0.17.3)?</summary>
         public bool InPerson(string id)
@@ -871,12 +885,12 @@ namespace BannerlordAgents.Tools
         public double RingSide(PartyRow me)
         {
             if (me == null) return 0;
-            double sum = StrengthOf(me);
+            double sum = StrengthOf(me), ring = Ring;
             foreach (PartyRow r in S.Parties)
             {
                 if (r.Kind != "lord" || r.Attached || r.Id == me.Id || r.InSettlement != null || r.InBattle || !(Own(r) || (Ally(r.Faction) && Visible(r)))) continue;
                 double d = Distance(me.Id, r.Id);
-                if (!double.IsNaN(d) && d <= Ring) sum += StrengthOf(r);
+                if (!double.IsNaN(d) && d <= ring) sum += StrengthOf(r);
             }
             return sum;
         }
@@ -1203,8 +1217,10 @@ namespace BannerlordAgents.Tools
         ///   near its holding), into the nearest other castle or town not under siege.
         /// Null when there is nowhere to go.
         /// nearest (Dec 25, orders.shelter-where): when none would hold, the nearest place he reaches before the danger instead, to go into all the same.
+        /// soonest (Dec 25, harass.shelters): tried in the order he reaches them at his own pace, not by the straight distance; except: never this one.
         /// </summary>
-        public SettlementRow ChooseRefuge(string me, string preferred, double radius, PartyRow danger, out bool holds, out bool running, double groupStrength = -1, ICollection<string> group = null, bool nearest = false)
+        public SettlementRow ChooseRefuge(string me, string preferred, double radius, PartyRow danger, out bool holds, out bool running, double groupStrength = -1, ICollection<string> group = null, bool nearest = false,
+                                          bool soonest = false, string except = null)
         {
             holds = running = false;
             if (!Where(me, out float mx, out float my)) return null;
@@ -1234,8 +1250,11 @@ namespace BannerlordAgents.Tools
                 return members.All(d => myHours <= Eta(MarchTo(SeenOf(d), h)));
             }
             List<SettlementRow> places = S.Settlements
-                .Where(h => IsFort(h) && (h.Faction == Realm || Ally(h.Faction)) && (!Besieged(h) || (h.Id == preferred && danger == null)))
+                .Where(h => IsFort(h) && h.Id != except && (h.Faction == Realm || Ally(h.Faction)) && (!Besieged(h) || (h.Id == preferred && danger == null)))
                 .OrderBy(h => h.Id == preferred ? -1 : DistTo(h, mx, my)).ToList();
+            if (soonest && mySeen != null)
+                places = places.Where(h => DistTo(h, mx, my) < 2 || DistTo(h, mx, my) / fastest <= RefugeHours + 0.01)
+                               .OrderBy(h => DistTo(h, mx, my) < 2 ? 0 : Eta(MarchTo(mySeen, h))).ToList();
             foreach (SettlementRow h in places)
             {
                 if (!Reachable(h)) continue;
@@ -1724,6 +1743,17 @@ namespace BannerlordAgents.Tools
             bool ourCamp = g.BesiegerFaction == Realm || Ally(g.BesiegerFaction);
             List<EngineRow> rows = ourCamp ? g.DefEngines : g.Engines;
             return rows?.Count(e => e != null && !e.Reserve && e.Ranged && e.Progress >= 1f && e.Redeploy >= 1f && e.Hitpoints > 0) ?? 0;
+        }
+
+        /// <summary>
+        /// Do the camp's throwing engines fight the human player's at a siege of ours he defends in person (Dec 25, besiege.engines-hold): the camp's have rolled out, and some of his still work? Null
+        /// when the realm can't see into the siege.
+        /// </summary>
+        public bool? EnginesFight(string place)
+        {
+            SiegeRow g = SeenInto(place);
+            if (g == null || !(g.BesiegerFaction == Realm || Ally(g.BesiegerFaction))) return null;
+            return g.PlayerInside && (g.RolledOut || g.Engines.Count(e => e != null && !e.Reserve && e.Ranged && e.Progress >= 1f) >= 2) && EnemyEngines(place) > 0;
         }
 
         /// <summary>Is a storm of the place being fought now (a siege the realm can know of)?</summary>

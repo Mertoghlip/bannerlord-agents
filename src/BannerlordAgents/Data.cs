@@ -369,6 +369,8 @@ namespace BannerlordAgents
         public int Gold = -1;
         /// <summary>Its gold's change a day by the game's own reckoning (the clan screen's number; 0.9.4); int.MinValue when not worked out.</summary>
         public int Daily = int.MinValue;
+        /// <summary>The purse below which the game keeps the clan's lords, but not its leader, from recruiting (Dec 25; HeroHelper.StartRecruitingMoneyLimitForClanLeader); 0 for none (the player's clan).</summary>
+        public int RecruitFloor;
         public bool Ruler;
     }
 

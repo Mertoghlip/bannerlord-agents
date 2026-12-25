@@ -69,6 +69,9 @@ namespace BannerlordAgents
 
         private static bool AntiPersonnel(string type) => type == "ballista" || type == "fire_ballista";
 
+        /// <summary>A camp that doesn't build by the drill: its storm waits for the walls alone.</summary>
+        private static readonly DrillRule NoDrill = new DrillRule { Mode = 0 };
+
         public static Forecast.SiegeClock Run(SiegeRow g, double now, StormRule rule)
         {
             var c = new Forecast.SiegeClock { Now = now, Rule = rule != null && (rule.Mode != 0 || rule.Now) ? rule : null };
@@ -217,7 +220,9 @@ namespace BannerlordAgents
                     // the agent's rule in place of the game's roll (StormGate): storm at the first check it is met, or never
                     bool met = c.Rule.Now
                                || (c.Rule.Mode == 1 && b >= c.Rule.Engines && (c.Rule.Ratio <= 0 || d <= 0 || attackers / d >= c.Rule.Ratio))
-                               || (c.Rule.Mode == 3 && down && (!fireCase || (def.ActiveRanged() == 0 && att.ActiveOf(SiegeDrill.FireOnager) >= SiegeDrill.FireNeeded)));
+                               || (c.Rule.Mode == 3 && SiegeDrill.Storms(mode == "drill" || mode == "rams" ? drill : NoDrill, down, g.PlayerInside, def.ActiveRanged(), att.ActiveOf(SiegeDrill.FireOnager),
+                                                                                         att.Melee.Count(x => x != null && x.Built && x.Redeploy >= 1 && x.Type == SiegeDrill.Tower),
+                                                                                         att.Melee.Any(x => x != null && x.Built && x.Redeploy >= 1 && SiegeDrill.IsRam(x.Type)), out _));
                     p = met ? 1 : 0;
                     if (met && double.IsNaN(c.RuleStormAt)) c.RuleStormAt = t;
                     if (d > 0 && t <= now + Step) c.RatioNow = attackers / (d * Math.Pow(adv, e2));

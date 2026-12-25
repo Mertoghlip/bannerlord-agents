@@ -293,6 +293,24 @@ namespace BannerlordAgents
         /// </summary>
         private static string Issue(AgentChannel.AgentOrder a, Kingdom realm, string source, bool forceLive, ref string status)
         {
+            string said = IssueOne(a, realm, source, forceLive, ref status);
+            string verb = (a.Do ?? "").Trim().ToLowerInvariant();
+            if (a.Then == null || status != "applied" || !(DoneAtOnce.Contains(verb) || Garrisons.GarrisonOrders.IsVerb(a.Do))) return said;
+            // done the moment it is given, so what comes after it comes now (Dec 25, ticket C3: until then its next order was dropped without a word)
+            string next = ((string)a.Then["do"] ?? (string)a.Then["order"] ?? "").Trim();
+            bool leads = verb == "disband" || verb == "boost" || verb == "add" || (verb == "release" && a.Lords.Count > 0);
+            Hero lord = leads ? FindLord(realm, a.Lord, out _) : null;
+            if (lord == null) return said + " (its next order, " + next + ", is not carried out: " + verb + " takes none)";
+            string refused = null;
+            StartNext(lord, realm, source, a.Poke, a.Then, null, why => refused = why);
+            return said + (refused != null ? ". His next order, " + next + ", was refused: " + refused : ". His next order, " + next + ", starts now");
+        }
+
+        /// <summary>The orders that are done the moment they are given and hold nobody.</summary>
+        private static readonly HashSet<string> DoneAtOnce = new HashSet<string>(StringComparer.Ordinal) { "disband", "boost", "add", "release", "free", "wages", "my_army", "party_ai" };   // a gift starts its next order itself
+
+        private static string IssueOne(AgentChannel.AgentOrder a, Kingdom realm, string source, bool forceLive, ref string status)
+        {
             // the ruler's own army, formed or added to by the lieutenant (0.13.9): the order needs no lord of its own
             if (string.Equals((a.Do ?? "").Trim(), "my_army", StringComparison.OrdinalIgnoreCase)) return RulersArmy(a, realm, source, forceLive, ref status);
             // the realm's garrisons and the ruler's clan's buildings (0.32.0, Garrisons): orders that name a holding, the ruler's lieutenant's only
@@ -463,7 +481,7 @@ namespace BannerlordAgents
                 a.ToolRun = same.ToolId;
                 Diag.Count("order:kept as it was");
                 Diag.Event("order", "kept", new { id = same.Id, source, poke = a.Poke, lord = lord.StringId, tool = def.Name });
-                return name + " already holds this very order (" + same.ToolText + "): it goes on as it was, not started again";
+                return name + " already holds this very order (" + same.ToolText + "): it goes on as it was, not started again, unless it was over";
             }
             // our siege order again for the place he already besieges or marches on, with new numbers, partners or next order (0.17.5, Nov 8, test A1:
             // Dol Guldur gave its siege orders again three times in forty minutes to change them, and each new order took the lords out of the camp,
@@ -669,7 +687,7 @@ namespace BannerlordAgents
                 }
                 notes.Add("no places were given, so the loop is " + string.Join(", ", o.Places.Select(id => Names.Settlement(Settlement.Find(id)))));
             }
-            else if (def.Places != null)
+            else if (def.Places != null && !(a.Places.Count == 0 && def.PlacesDefault == "none"))
             {
                 if (a.Places.Count == 0) { error = def.Name + " needs \"places\": a list, each " + ToolDef.Plain(def.Places) + "."; return null; }
                 foreach (string w in a.Places)
@@ -681,7 +699,7 @@ namespace BannerlordAgents
                     if (!o.Places.Contains(s.StringId)) o.Places.Add(s.StringId);
                 }
             }
-            else if (a.Places.Count > 0) notes.Add(def.Name + " takes no places, so they were left out");
+            else if (def.Places == null && a.Places.Count > 0) notes.Add(def.Name + " takes no places, so they were left out");
             foreach (KeyValuePair<string, double> kv in a.Settings)
             {
                 if (!def.Settings.TryGetValue(kv.Key, out SettingDef sd))
