@@ -95,6 +95,8 @@ namespace BannerlordAgents.Battle
                 MyMark m = Measured(q, p.Key, p.Value);
                 _spots[m.Name] = m;
                 Last.Add(m);
+                // with too little room for all, and still the best there was: once it has a name it is no refused place
+                _refused.RemoveAll(x => Math.Abs(x.At[0] - m.At[0]) < 2 && Math.Abs(x.At[1] - m.At[1]) < 2 && Math.Abs(x.At[2] - m.At[2]) < 1.5);
             }
         }
 
@@ -110,7 +112,7 @@ namespace BannerlordAgents.Battle
 
         private MyMark Measured(SpotQuestion q, SpotTry t, SpotRow r)
         {
-            var m = new MyMark { Name = r.Name, At = r.At, Face = r.Face, Width = r.Width, Stands = t.Stands, Asked = q, Rows = NewestRows };
+            var m = new MyMark { Name = r.Name, At = r.At, Face = r.Face ?? t.Face, Width = r.Width ?? t.Width, Stands = t.Stands, Asked = q, Rows = NewestRows };
             SpotSeen see = r.See?.FirstOrDefault(), hidden = r.Hidden?.OrderByDescending(h => h.Free).FirstOrDefault();
             if (see != null)
             {
@@ -173,7 +175,7 @@ namespace BannerlordAgents.Battle
         }
 
         /// <summary>
-        /// The sight lines of one spot, evenly taken from all there are between its men and their targets. free: how far a line gets from one point to another, by share of its length;
+        /// The sight lines of one spot, taken from all there are between its men and their targets so that they spread over both. free: how far a line gets from one point to another, by share of its length;
         /// 1 when nothing cuts it.
         /// </summary>
         internal static List<MySight> Between(IReadOnlyList<double[]> eyes, IReadOnlyList<double[]> breasts, Func<double[], double[], double> free)
@@ -182,8 +184,7 @@ namespace BannerlordAgents.Battle
             int all = eyes.Count * breasts.Count, n = Math.Min(SightsMost, all);
             for (int i = 0; i < n; i++)
             {
-                int k = (int)((i + 0.5) * all / n);
-                double[] a = eyes[k / breasts.Count], b = breasts[k % breasts.Count];
+                double[] a = eyes[n == all ? i / breasts.Count : (int)((i + 0.5) * eyes.Count / n)], b = breasts[n == all ? i % breasts.Count : (int)((i + 0.5) * 0.6180339887 % 1 * breasts.Count)];
                 double far = free(a, b);
                 l.Add(new MySight { From = a, To = b, Cut = far >= 1 ? null : new[] { a[0] + (b[0] - a[0]) * far, a[1] + (b[1] - a[1]) * far, a[2] + (b[2] - a[2]) * far } });
             }

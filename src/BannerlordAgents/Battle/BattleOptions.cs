@@ -139,9 +139,10 @@ namespace BannerlordAgents.Battle
 
         private static bool Step(string v, ref MyLevel to)
         {
-            if (!Enum.TryParse(v, true, out MyLevel l) || !Enum.IsDefined(typeof(MyLevel), l) || char.IsDigit(v[0])) return false;
-            to = l;
-            return true;
+            // only the four words: Enum.TryParse would add up "talk, orders" and take numbers
+            foreach (MyLevel l in new[] { MyLevel.Off, MyLevel.Marks, MyLevel.Talk, MyLevel.Orders })
+                if (string.Equals(v, l.ToString(), StringComparison.OrdinalIgnoreCase)) { to = l; return true; }
+            return false;
         }
 
         private static string On(bool b) => b ? "on" : "off";
