@@ -36,20 +36,22 @@ namespace BannerlordAgents.Battle
         private readonly string _room;
         private readonly Stopwatch _clock = Stopwatch.StartNew();
         private readonly BattlePost _post;
-        private volatile bool _closing, _alive, _met;
+        private volatile bool _closing, _alive, _met, _late;
+        private readonly double _fresh;
         private double _nextRoom, _startedAt = -1;
-        private int _failed;
+        private int _failed, _tries;
         /// <summary>Why nothing will come any more; null while all is well. Read by the game's thread.</summary>
         internal volatile string Dead;
 
         internal readonly string Battle, Folder;
         /// <summary>The battle room gave a sign of life in the last seconds.</summary>
         internal bool RoomAlive => _alive;
-        /// <summary>It can't be started, or it was there and is there no more.</summary>
-        internal bool RoomGone => Dead != null || (_met && !_alive);
+        /// <summary>It can't be started, it doesn't show itself in time, or it was there and is there no more.</summary>
+        internal bool RoomGone => Dead != null || (!_alive && (_met || _late));
 
         internal BattleChannel(string battle, string room, double roomFresh)
         {
+            _fresh = roomFresh;
             _post = new BattlePost(BattleOptions.Folder, roomFresh);
             Battle = battle;
             Folder = Path.Combine(BattleOptions.Folder, battle);
@@ -140,16 +142,18 @@ namespace BannerlordAgents.Battle
             }
         }
 
-        /// <summary>Is the room there? If not, it is started once, and once more after half a minute.</summary>
+        /// <summary>Is the room there? If not, it is started; as long as it gives no sign of life, twice more, half a minute apart.</summary>
         private void Room()
         {
             _alive = _post.RoomAlive(DateTime.UtcNow);
-            if (_alive) _met = true;
             double now = _clock.Elapsed.TotalSeconds;
-            if (_alive) Dead = null;
-            if (_alive || (_startedAt >= 0 && now - _startedAt < 30)) return;
-            if (_startedAt >= 0 && now > 60) { Dead = Dead ?? "the battle room doesn't start"; return; }
+            if (_alive) _met = true;
+            else if (_startedAt >= 0 && now - _startedAt > _fresh) _late = true;   // started, and no sign of it yet
+            if (_alive) { Dead = null; _tries = 0; return; }
+            if (_startedAt >= 0 && now - _startedAt < 30) return;
+            if (_tries >= 3) { Dead = Dead ?? "the battle room doesn't start"; return; }   // it is still looked for: started by hand, it counts again
             _startedAt = now;
+            _tries++;
             string exe = string.IsNullOrWhiteSpace(_room) ? Beside() : _room.Trim();
             if (exe == null || !File.Exists(exe)) { Dead = "the battle room's program is missing" + (exe == null ? "" : " (" + exe + ")"); return; }
             Dead = null;

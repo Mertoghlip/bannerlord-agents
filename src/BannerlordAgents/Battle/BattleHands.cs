@@ -33,6 +33,11 @@ namespace BannerlordAgents.Battle
             public Formation Target;
             public Agent Whom;
             public int Renewed;
+            /// <summary>A written order: its rules, and the game order it has given last.</summary>
+            public BattleRunner Rules;
+            public BattleOrder Now;
+            public bool NowOver;
+            public int Slow;
             /// <summary>One of the game's ready ways carries it out: the formation's AI stays on (sieges).</summary>
             public bool Ready;
         }
@@ -54,6 +59,8 @@ namespace BannerlordAgents.Battle
         /// <summary>The castle's part: takes an order it knows and gives the reason why not, "" when it was given; null when the order is none of its own.</summary>
         internal Func<BattleOrder, Formation, string> Siege;
         internal bool MayForm = true;
+        /// <summary>The field with arrows, shields and morale, for written orders that ask about them.</summary>
+        internal Func<BattleMoment> Full;
 
         internal BattleHands(Mission mission, BattleField field) { _mission = mission; _field = field; }
 
@@ -72,6 +79,7 @@ namespace BannerlordAgents.Battle
         internal void Take(BattleAnswer a, Func<BattleMoment> now, BattleGround ground)
         {
             foreach (string f in a.Faults) Tell("not understood: " + f);
+            foreach (KeyValuePair<string, string> w in a.Write) Keep(w.Key, w.Value);
             foreach (BattleMove m in a.Men) Queue(m, now);
             foreach (BattleOrder o in a.Orders)
             {
@@ -153,7 +161,8 @@ namespace BannerlordAgents.Battle
         /// Its formations are looked over: whom the game or another mod gave back to the AI is taken again with the order he has, an order that can't go on ends and its next one
         /// begins, men in a place that was empty become a new formation that holds its ground.
         /// </summary>
-        internal void Watch(Func<BattleMoment> now, BattleGround ground)
+        /// <summary>look: it is time to read the rules of written orders.</summary>
+        internal void Watch(Func<BattleMoment> now, BattleGround ground, bool look)
         {
             if (!Leads || Busy) return;
             for (int s = 0; s < 8; s++)
@@ -175,8 +184,17 @@ namespace BannerlordAgents.Battle
                     continue;
                 }
                 if (h.Ready) continue;
-                string over = Over(f, h);
-                if (over != null) { End(f, h, over, now, ground); continue; }
+                if (h.Rules != null)
+                {
+                    if (!h.NowOver && h.Now.Do != "go" && Over(f, h) != null) Stand(f, h);
+                    if (look) Run(f, h, now(), ground);
+                    if (_held[s] != h) continue;
+                }
+                else
+                {
+                    string over = Over(f, h);
+                    if (over != null) { End(f, h, over, now, ground); continue; }
+                }
                 bool ai = f.IsAIControlled;
                 if (!ai && f.GetReadonlyMovementOrderReference().OrderEnum == h.Move) continue;
                 if (++h.Renewed == 20) Log.Line("the battle agent: " + _field.Names.Own(s, BattleField.Kind(f)) + " was taken from it 20 times (its AI switched on, or its order changed)");
@@ -188,16 +206,17 @@ namespace BannerlordAgents.Battle
         /// <summary>Why this order can't go on or is done; null while it stands.</summary>
         private string Over(Formation f, Held h)
         {
-            if (h.Order == null) return null;
-            if (h.Target != null && h.Target.CountOfUnits == 0) return h.Order.Target + " is gone";
-            switch (h.Order.Do)
+            BattleOrder o = h.Now ?? h.Order;
+            if (o == null) return null;
+            if (h.Target != null && h.Target.CountOfUnits == 0) return o.Target + " is gone";
+            switch (o.Do)
             {
                 case "follow":
-                    return h.Whom == null || !h.Whom.IsActive() ? h.Order.Whom + (BattleText.Same(h.Order.Whom, "general") ? " has fallen or left the field" : " has lost its captain") : null;
+                    return h.Whom == null || !h.Whom.IsActive() ? o.Whom + (BattleText.Same(o.Whom, "general") ? " has fallen or left the field" : " has lost its captain") : null;
                 case "charge":
                     return h.Target == null && f.GetReadonlyMovementOrderReference().OrderEnum == MovementOrder.MovementOrderEnum.Stop ? "no enemy is left on the field" : null;
                 case "go":
-                    return h.Order.Then != null && f.CurrentPosition.Distance(h.At.AsVec2) <= Arrived && f.CachedCurrentVelocity.Length < Standing ? "it has arrived" : null;
+                    return (h.Now != null || o.Then != null) && f.CurrentPosition.Distance(h.At.AsVec2) <= Arrived && f.CachedCurrentVelocity.Length < Standing ? "it has arrived" : null;
                 default: return null;
             }
         }
@@ -221,7 +240,7 @@ namespace BannerlordAgents.Battle
         {
             Held h = _held[slot];
             if (h == null) return Leads ? null : "the game's AI leads it";
-            return h.Order == null ? "holds its ground" : h.Order.Words;
+            return h.Order == null ? "holds its ground" : h.Rules == null ? h.Order.Words : h.Order.Words + " (step " + h.Rules.Step + ": " + h.Now.Words + ")";
         }
 
         // ---------------------------------------------------------------- one order
@@ -246,7 +265,19 @@ namespace BannerlordAgents.Battle
                     return null;
                 }
             }
+            if (o.Do == "rules") return Start(o, f, key, now, ground);
             var h = new Held { Order = o, Key = key };
+            no = Ways(o, f, h);
+            if (no != null) return no;
+            if (f.IsAIControlled) f.SetControlledByAI(false);
+            _held[f.Index] = h;
+            Apply(f, h);
+            return null;
+        }
+
+        /// <summary>What an order comes to in the game: its movement, place, target and man. Null, or why it can't be given.</summary>
+        private string Ways(BattleOrder o, Formation f, Held h)
+        {
             switch (o.Do)
             {
                 case "go":
@@ -265,14 +296,84 @@ namespace BannerlordAgents.Battle
                     if (h.Whom.Formation == f) return "a formation can't follow a man of its own";
                     h.Move = MovementOrder.MovementOrderEnum.Follow;
                     break;
-                case "rules": return "there is no written order called \"" + o.Rules + "\"";
                 default: return "\"" + o.Do + "\" is not possible here";
             }
             if (o.Target != null && (h.Target = _field.TheirsBy(o.Target)) == null) return "there is no formation of theirs called \"" + o.Target + "\"";
-            if (f.IsAIControlled) f.SetControlledByAI(false);
+            return null;
+        }
+
+        // ---------------------------------------------------------------- written orders
+
+        /// <summary>The agent's own written orders by name; mine are looked up after them.</summary>
+        internal readonly Dictionary<string, BattleWritten> Shelf = new Dictionary<string, BattleWritten>(StringComparer.OrdinalIgnoreCase);
+        /// <summary>A look at one written order may take so long (ms), and be too slow at so many looks running before it is stopped.</summary>
+        private const double RuleMs = 1.0;
+        private const int SlowLooks = 3;
+
+        /// <summary>A written order of the agent's own, new or changed: checked as a whole before it can ever run.</summary>
+        internal void Keep(string name, string definition, bool quiet = false)
+        {
+            BattleWritten w = BattleWritten.Read(definition, out List<string> faults);
+            if (w != null && !BattleText.Same(w.Name, name)) faults.Add("its definition calls it \"" + w.Name + "\"");
+            if (w != null && BattleWritten.Ours(name) != null) faults.Add("one of the orders that are always there has that name");
+            if (faults.Count > 0) { Tell("the written order \"" + name + "\" was refused: " + string.Join("; ", faults)); return; }
+            Shelf[w.Name] = w;
+            if (!quiet) Tell("the written order \"" + w.Name + "\" can be used");
+        }
+
+        private string Start(BattleOrder o, Formation f, string key, BattleMoment now, BattleGround ground)
+        {
+            if (!Shelf.TryGetValue(o.Rules.Trim(), out BattleWritten def)) def = BattleWritten.Ours(o.Rules);
+            BattleRunner r = BattleRunner.Start(def, o, now, out string refused);
+            if (r == null) return refused;
+            BattleRun first = r.Look(now, false);
+            if (first.Ended != null) return "it ended at once: " + first.Ended;
+            var h = new Held { Order = o, Key = key, Rules = r };
+            string no = Inner(f, h, first.Give ?? new BattleOrder { Formation = o.Formation, Do = "stop" }, now, ground);
+            if (no != null) return no;
             _held[f.Index] = h;
+            return null;
+        }
+
+        private void Run(Formation f, Held h, BattleMoment now, BattleGround ground)
+        {
+            var sw = Stopwatch.StartNew();
+            bool done = Over(f, h) != null || h.NowOver;
+            if (h.Rules.LooksAtMen && Full != null) now = Full();
+            BattleRun run = h.Rules.Look(now, done);
+            foreach (string c in run.Calls) _things.Add(h.Order.Formation + " calls: " + c);
+            if (run.Ended != null) { End(f, h, run.Ended, () => now, ground); return; }
+            if (run.Give != null)
+            {
+                string no = Inner(f, h, run.Give, now, ground);
+                if (no != null) { Tell(h.Order.Said + ", step " + h.Rules.Step + ": " + run.Give.Words + " can't be done, " + no); Stand(f, h); }
+            }
+            h.Slow = sw.Elapsed.TotalMilliseconds > RuleMs ? h.Slow + 1 : 0;
+            if (h.Slow >= SlowLooks) End(f, h, "its rules took too much of the game's time", () => now, ground);
+        }
+
+        /// <summary>A step's order for the game. One that asks for what the formation is doing already isn't given again.</summary>
+        private string Inner(Formation f, Held h, BattleOrder o, BattleMoment now, BattleGround ground)
+        {
+            string no = BattleCheck.Order(o, now, ground);
+            if (no != null) return no;
+            var n = new Held();
+            no = Ways(o, f, n);
+            if (no != null) return no;
+            bool same = h.Now != null && h.Now.Do == o.Do && h.Move == n.Move && h.Target == n.Target && h.Whom == n.Whom && o.Shape == null && o.Face == null && o.Width == null && o.Ride == null && o.Shoot == null;
+            if (same && (n.Move != MovementOrder.MovementOrderEnum.Move || o.Do == "stop" || h.At.AsVec2.Distance(n.At.AsVec2) < 3f)) return null;
+            h.Now = o; h.NowOver = false; h.Move = n.Move; h.At = n.At; h.Target = n.Target; h.Whom = n.Whom;
+            if (f.IsAIControlled) f.SetControlledByAI(false);
             Apply(f, h);
             return null;
+        }
+
+        /// <summary>Within a written order: what it did can't go on, and it stands where it is until the order's rules go on.</summary>
+        private void Stand(Formation f, Held h)
+        {
+            h.Now = new BattleOrder { Formation = h.Order.Formation, Do = "stop" };
+            h.NowOver = true; h.Move = MovementOrder.MovementOrderEnum.Move; h.At = Here(f); h.Target = null; h.Whom = null;
+            Apply(f, h);
         }
 
         private static string Key(BattleOrder o)
@@ -285,7 +386,7 @@ namespace BannerlordAgents.Battle
         /// <summary>The game's own calls for an order: shape, horses, shooting, width and facing first, the movement next, the target last (every movement order clears it).</summary>
         private void Apply(Formation f, Held h)
         {
-            BattleOrder o = h.Order;
+            BattleOrder o = h.Now ?? h.Order;
             if (o != null) Look(f, o.Shape, o.Ride, o.Shoot, o.Width, o.Face);
             switch (h.Move)
             {
@@ -498,8 +599,9 @@ namespace BannerlordAgents.Battle
                     {
                         Agent a = men[next++];
                         if (!a.IsActive() || a.Formation != from || a.IsRunningAway) continue;
-                        _field.Moved(a, from, to);
                         a.Formation = to;
+                        if (a.Formation != to) continue;   // another mod may refuse (Bodyguards keeps its guards)
+                        _field.Moved(a, from, to);
                         if (gone++ == 0 && fresh) Begin(to, from);
                     }
                 }
