@@ -14,7 +14,8 @@ namespace BannerlordAgents.BattleRoom
     /// <summary>Whether the game runs, and since when. Looked at every few seconds, since asking Windows for all programs costs something.</summary>
     internal sealed class GameWatch
     {
-        private static readonly Regex Game = new Regex(@"^(Bannerlord(\.Native)?|Bannerlord\.BLSE\.\w+)$", RegexOptions.Compiled);
+        /// <summary>The game under any of its programs: Bannerlord, Bannerlord.Native, Bannerlord.BLSE.Standalone ...</summary>
+        private static readonly Regex Game = new Regex(@"^Bannerlord", RegexOptions.Compiled | RegexOptions.IgnoreCase);
         private DateTime _at = DateTime.MinValue;
         private bool _runs;
         private DateTime? _since;
@@ -59,17 +60,24 @@ namespace BannerlordAgents.BattleRoom
     {
         /// <summary>How long the plan waits for the few words of the opening before that turn is cut short.</summary>
         internal static double OpeningGrace = 3;
-        /// <summary>How long after the battle's end its session begins, so that the recording is whole; the time between two tries; and how many tries there are.</summary>
-        internal static double SessionDelay = 8, SessionAgain = 60;
-        internal const int SessionTries = 2;
+        /// <summary>How long after the battle's end its session begins, so that the recording is whole; and at how many failed attempts a battle stays without one.</summary>
+        internal static double SessionDelay = 8;
+        internal const int SessionMost = 2;
         internal static double EndAfterMinutes = 20;
+        /// <summary>How often the program looks whether the game it was started for has closed (seconds), and after how long without a new file it ends whatever else is the matter (hours).</summary>
+        internal static double GameEvery = 60, EndHours = 3;
 
         private readonly string _root;
         private readonly GameWatch _game;
         private readonly Action<string> _echo;
         private readonly object _gate = new object();
         private readonly Dictionary<string, string> _unwritten = new Dictionary<string, string>();   // answers Windows refused to take, by path
-        private readonly Dictionary<string, (int tries, DateTime last)> _sessions = new Dictionary<string, (int, DateTime)>();
+        /// <summary>A session may be tried: once after the program's start and once after each battle's end.</summary>
+        private bool _due;
+        /// <summary>A usage limit or a sign-in that ran out, in Claude Code's own words: no session until the next start. A new battle may try one call.</summary>
+        private string _blocked;
+        /// <summary>The calls under way, also those given up, so that the program's end waits for them to be stopped.</summary>
+        private readonly List<Task> _tasks = new List<Task>();
         private Settings _c;
         private string _exe;
         private Battle _battle;
@@ -78,6 +86,8 @@ namespace BannerlordAgents.BattleRoom
         private int _wakesSeen;
         private DateTime _lastSign = DateTime.UtcNow, _planSeen = DateTime.MinValue, _overSeen = DateTime.MinValue;
         private int _planWake;
+        private bool _gameSeen;
+        private DateTime _gameLooked = DateTime.MinValue;
         private Task<Prepared> _ready;
         private int _readyFor;
 
@@ -116,6 +126,10 @@ namespace BannerlordAgents.BattleRoom
         }
 
         internal bool Busy => _job != null;
+        /// <summary>A session is still to be tried in this run.</summary>
+        internal bool Waits => NextSession(out _, out _) != null;
+        /// <summary>The usage limit or lost sign-in that was met, in words; null when none was.</summary>
+        internal string Blocked => _blocked;
 
         // ---------- the loop ----------
 
@@ -138,7 +152,10 @@ namespace BannerlordAgents.BattleRoom
                 }
                 Thread.Sleep(_battle != null && On() ? 150 : 500);
             }
+            // no Claude Code is left behind
             _job?.Cancel.Cancel();
+            try { Task.WaitAll(_tasks.ToArray(), 5000); }
+            catch (AggregateException) { }
             Say("the battle room ends");
         }
 
@@ -202,14 +219,27 @@ namespace BannerlordAgents.BattleRoom
         {
             if (_battle == null || _battle.IsOver || !_game.Runs) return false;
             if (_game.SinceUtc is DateTime since && Directory.GetCreationTimeUtc(_battle.Folder) < since.AddSeconds(-5)) return false;
-            return (DateTime.UtcNow - _lastSign).TotalHours < 3;
+            return (DateTime.UtcNow - _lastSign).TotalHours < EndHours;
         }
 
         private bool Stay(bool on)
         {
+            if ((DateTime.UtcNow - _lastSign).TotalHours >= EndHours) { Say("nothing new for " + Js.N(EndHours, 1) + " hours"); if (_job != null) Cut("the battle room ends"); return false; }
+            bool gone = GameGone();
             if (_job != null || on || _unwritten.Count > 0) return true;
-            if (_game.Runs && NextSession(out _, out _) != null) return true;
+            bool waits = NextSession(out _, out _) != null;
+            if (_game.Runs && waits) return true;
+            if (gone && !waits) { Say("the game has closed"); return false; }   // its files would lie locked in the module's folder when the next version is installed
             return (DateTime.UtcNow - _lastSign).TotalMinutes < EndAfterMinutes;
+        }
+
+        /// <summary>The game was there and is no more, looked at once a minute. Where it never ran (a trial on another computer) nothing ends by it.</summary>
+        private bool GameGone()
+        {
+            if ((DateTime.UtcNow - _gameLooked).TotalSeconds < GameEvery) return false;
+            _gameLooked = DateTime.UtcNow;
+            if (_game.Runs) { _gameSeen = true; return false; }
+            return _gameSeen;
         }
 
         private static readonly Regex Named = new Regex(@"^\d{8}-\d{6}", RegexOptions.Compiled);
@@ -238,6 +268,7 @@ namespace BannerlordAgents.BattleRoom
             if (!first) { _c = Settings.Load(_root, Say); _exe = Claude.Find(_c.ClaudePath); }   // settings changed since count from this battle on
             _lastSign = DateTime.UtcNow;
             if (!first) return;
+            _due = true;
             // what happened while this program wasn't running: a wake of long ago is answered for good, and a battle that ended then waits for its session
             if (!Alive(_battle.Folder)) foreach (int n in Battle.Numbers(_battle.Folder).open) Refuse(_battle, n, "the battle room was not running");
             foreach (string name in Directory.EnumerateDirectories(_root).Select(Path.GetFileName).Where(d => Named.IsMatch(d) && d != newest).OrderBy(d => d, StringComparer.Ordinal).TakeLast(5))
@@ -277,7 +308,47 @@ namespace BannerlordAgents.BattleRoom
                 _talk.Save();
             }
             foreach (int k in open.Take(open.Count - 1).Where(k => !Answered(k))) Refuse(_battle, k, "overtaken");
+            if (NoMore(_talk) is string no) { Refuse(_battle, n, no); return; }
             Start(n);
+        }
+
+        /// <summary>Why no further call may be made in this battle, or null. What stops them is kept with the battle, so that a new start of the program doesn't begin to count again.</summary>
+        private string NoMore(Talk talk)
+        {
+            if (talk.Stopped == null && talk.Calls >= _c.CallsMost) Stop(talk, "the limit of calls for one battle is reached");
+            return talk.Stopped;
+        }
+
+        private void Stop(Talk talk, string why)
+        {
+            if (talk.Stopped != null) return;
+            talk.Stopped = why;
+            talk.Save();
+            Say("no further call is made in this battle: " + why);
+        }
+
+        /// <summary>One more call of this battle brought nothing that could be used; after a few in a row no further one is made in it.</summary>
+        private void Failed(Talk talk, string why)
+        {
+            lock (_gate)
+            {
+                talk.Fails++;
+                if (talk.Fails >= _c.FailsMost) Stop(talk, "the limit of failed calls in a row is reached (" + talk.Fails + "; the last: " + why + ")");
+                talk.Save();
+            }
+        }
+
+        private static readonly Regex UsageLimit = new Regex(@"hit your [^""\n]{0,40}limit|\b(usage|session|weekly|daily|hourly|hour|opus|sonnet) limit\b|\blimit reached\b|out of (extra )?usage|credit balance is too low", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        private static readonly Regex SignedOut = new Regex(@"/login\b|log ?in again|sign ?in again|not (logged|signed) in|invalid (api key|bearer token)|oauth (access )?(token|session)[^""\n]{0,40}(expired|revoked|invalid)|authentication_error|failed to authenticate", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+        /// <summary>A usage limit or a sign-in that ran out, told in plain words with Claude Code's own beside them; null for anything else. An answer that is one is never taken for it.</summary>
+        internal static string Barred(CallResult r)
+        {
+            string said = r.Ok ? (r.Text != null && r.Text.Length < 400 && !r.Text.Contains('{') ? r.Text : "") : string.Join("\n", r.Error, r.Text, r.ErrorOutput);
+            string plain = UsageLimit.IsMatch(said) ? "the usage limit of the Claude subscription is reached" : SignedOut.IsMatch(said) ? "Claude Code is signed out and needs a new sign-in" : null;
+            if (plain == null) return null;
+            string words = said.Split('\n').Select(l => l.Trim()).First(l => UsageLimit.IsMatch(l) || SignedOut.IsMatch(l)).Replace("Claude Code reported an error: ", "");
+            return plain + " (" + (words.Length > 200 ? words.Substring(0, 200) + "..." : words) + ")";
         }
 
         private void Start(int n)
@@ -286,6 +357,13 @@ namespace BannerlordAgents.BattleRoom
             JObject w = _battle.ReadTo(n, out _);
             job.Kind = Js.Str(w?["kind"]) ?? "";
             job.Task = new Task(() => Guard(job, () => Answer(job)), TaskCreationOptions.LongRunning);
+            Begin(job);
+        }
+
+        private void Begin(Job job)
+        {
+            _tasks.RemoveAll(t => t.IsCompleted);
+            _tasks.Add(job.Task);
             _job = job;
             job.Task.Start();
         }
@@ -379,7 +457,8 @@ namespace BannerlordAgents.BattleRoom
             CallResult r = null;
             JObject answer = null;
             string why = null;
-            for (int round = 0; round < 2; round++)
+            bool again = false;   // whatever goes wrong with a wake is asked again at most once
+            while (true)
             {
                 bool first = !talk.Started;
                 string message = Page.Compose(b, n, wake, new Page.Extra
@@ -391,21 +470,34 @@ namespace BannerlordAgents.BattleRoom
                 r = Call(job, n.ToString("000"), message, ready.Pictures, cap, _c.LongestSeconds, () => kind == "opening" ? "The field is still loading; there is nothing to see yet." : b.IsOver ? "The battle is over." : null);
                 if (job.Dead) return;
                 // a conversation that Claude Code can't carry on (its record is gone) is begun anew, once
-                if (!r.Ok && !first && round == 0 && !r.Stalled && !r.Runaway && !Reached(r) && r.Seconds < 20) { Say("wake " + n + ": the conversation could not be carried on (" + r.Error + "); a new one begins"); lock (_gate) { talk.Renew(); talk.Save(); } continue; }
+                if (!r.Ok && !first && !again && talk.Stopped == null && !r.Stalled && !r.Runaway && !Reached(r) && r.Seconds < 20)
+                {
+                    again = true;
+                    Say("wake " + n + ": the conversation could not be carried on (" + r.Error + "); a new one begins");
+                    lock (_gate) { talk.Renew(); talk.Save(); }
+                    continue;
+                }
                 break;
             }
-            if (!r.Ok) { Finish(job, null, Why(r), r); return; }
+            if (!r.Ok) { Finish(job, null, talk.Stopped ?? Why(r), r); return; }
             answer = Reply.Read(r.Text, out fault);
             if (answer == null && kind == "opening") answer = new JObject { ["wake"] = n, ["note"] = r.Text.Trim() };   // nothing was asked but a few words
-            if (answer == null)
+            if (answer == null) Failed(talk, "the answer could not be read");
+            if (answer == null && (again || talk.Stopped != null)) why = talk.Stopped ?? "the answer could not be read: " + fault;
+            else if (answer == null)
             {
                 Say("wake " + n + ": the answer could not be read (" + fault + "); asked once more");
                 r = Call(job, n.ToString("000") + "b", "Your answer to wake " + n + " could not be read: " + fault + ". Nothing of it was carried out. Write it again: one JSON object and nothing else, \"wake\": " + n + ".", null, _c.ThinkingCap, _c.LongestSeconds,
                     () => b.IsOver ? "The battle is over." : null);
                 if (job.Dead) return;
-                if (!r.Ok) why = Why(r);
-                else { answer = Reply.Read(r.Text, out fault); if (answer == null) why = "the answer could not be read twice: " + fault; }
+                if (!r.Ok) why = talk.Stopped ?? Why(r);
+                else
+                {
+                    answer = Reply.Read(r.Text, out fault);
+                    if (answer == null) { Failed(talk, "the answer could not be read"); why = talk.Stopped ?? "the answer could not be read twice: " + fault; }
+                }
             }
+            if (answer != null) lock (_gate) { talk.Fails = 0; talk.Save(); }
             Finish(job, answer, why, r);
         }
 
@@ -495,6 +587,11 @@ namespace BannerlordAgents.BattleRoom
             lock (_gate)
             {
                 if (job.Dead) return new CallResult { Error = "cancelled" };
+                if (!job.Session)
+                {
+                    if (NoMore(talk) is string no) return new CallResult { Error = no };
+                    talk.Calls++;
+                }
                 if (talk.SystemFile == null || !File.Exists(talk.SystemFile))
                 {
                     string text = Instructions(_c.Language), path = Path.Combine(job.Battle.Folder, "instructions.md");
@@ -515,9 +612,18 @@ namespace BannerlordAgents.BattleRoom
             var tools = new BattleTools(job.Battle, _c, () => job.Battle.Map(), notNow, Say, job.Cancel.Token);
             double before = job.Clock.Elapsed.TotalSeconds;
             CallResult r = Claude.Run(_exe, talk.SystemFile, message, _c.Model, _c.Effort, _root, false, longest, thinkingCap, session, resume, job.Cancel.Token, tools, Env, _c.StallSeconds, forkAt, forkTo, pictures);
+            string barred = Barred(r);
             lock (_gate)
             {
                 double cost = r.Cost;
+                if (barred != null)
+                {
+                    // neither the next wake nor a session can do better, and each try would only knock at the same door
+                    _blocked = barred;
+                    if (r.Ok) { r.Ok = false; r.Error = barred; }
+                    if (job.Session) Say(barred); else Stop(talk, barred);
+                }
+                if (!r.Ok && !job.Dead && !job.Session) Failed(talk, Why(r));
                 if (!job.Dead)
                 {
                     if (r.Ok)
@@ -595,6 +701,7 @@ namespace BannerlordAgents.BattleRoom
             if (_talk.Answers > 0) Kept(() => { BattleMemory m = Memory(_battle); KeepWritten(m, _battle); m.BattleOver(_battle.Name); });
             _talk.Over = true;
             _talk.Save();
+            _due = true;
             Say("battle " + _battle.Name + " is over" + (_talk.Answers > 0 ? "" : "; the agent never answered in it, so there is no session"));
         }
 
@@ -610,20 +717,21 @@ namespace BannerlordAgents.BattleRoom
             Say("written in battle " + b.Name + ": " + string.Join("; ", m.KeepOrders(last.Values, OrderFault(last.Values))));
         }
 
-        /// <summary>The battles that wait, when a session for them may be tried now or later in this run; null when there is none.</summary>
+        /// <summary>
+        /// The battles that wait, when a session for them may still be tried in this run: one attempt after the program's start and one after each battle's end, and none once a usage
+        /// limit or a lost sign-in was met. Null when there is none.
+        /// </summary>
         private List<string> NextSession(out BattleMemory memory, out bool now)
         {
             memory = null;
             now = false;
-            if (_battle == null) return null;
+            if (_battle == null || !_due || _blocked != null) return null;
             List<string> waiting = null;
             BattleMemory m = Memory(_battle);
             Kept(() => waiting = m.Waiting.ToList());
             if (waiting == null || waiting.Count == 0) return null;
             memory = m;
-            (int tries, DateTime last) = _sessions.GetValueOrDefault(waiting[waiting.Count - 1]);
-            if (tries >= SessionTries) return null;
-            now = (DateTime.UtcNow - last).TotalSeconds >= SessionAgain && (DateTime.UtcNow - _overSeen).TotalSeconds >= SessionDelay;
+            now = (DateTime.UtcNow - _overSeen).TotalSeconds >= SessionDelay;
             return waiting;
         }
 
@@ -634,39 +742,59 @@ namespace BannerlordAgents.BattleRoom
             List<string> waiting = NextSession(out BattleMemory memory, out bool now);
             if (waiting == null || !now) return;
             List<Battle> battles = waiting.Select(w => new Battle(Path.Combine(_root, w))).Where(b => Directory.Exists(b.Folder)).ToList();
-            string newest = waiting[waiting.Count - 1];
-            _sessions[newest] = (_sessions.GetValueOrDefault(newest).tries + 1, DateTime.UtcNow);
+            _due = false;
             if (battles.Count == 0) { Kept(() => memory.SessionDone(waiting, new JObject(), null)); return; }   // their folders are gone: there is nothing to look back at
             Battle last = battles[battles.Count - 1];
             var job = new Job { Battle = last, Talk = last.Name == _battle.Name ? _talk : Talk.Load(last.Folder), Session = true, Kind = "session" };
-            job.Task = new Task(() => Guard(job, () => Session(job, waiting, battles, memory)), TaskCreationOptions.LongRunning);
-            _job = job;
-            job.Task.Start();
+            job.Task = new Task(() => Guard(job, () =>
+            {
+                bool held = false;
+                try { held = Session(job, waiting, battles, memory); }
+                finally { if (!held) lock (_gate) if (!job.Dead) NotHeld(job, battles, memory); }
+            }), TaskCreationOptions.LongRunning);
+            Begin(job);
         }
 
-        private void Session(Job job, List<string> waiting, List<Battle> battles, BattleMemory memory)
+        /// <summary>An attempt that failed counts for each of its battles; at the second one a battle stays without a session and no longer waits. One broken off by a battle doesn't count.</summary>
+        private void NotHeld(Job job, List<Battle> battles, BattleMemory memory)
+        {
+            var leave = new List<string>();
+            foreach (Battle b in battles)
+            {
+                Talk t = b.Name == job.Battle.Name ? job.Talk : Talk.Load(b.Folder);
+                t.SessionTries++;
+                t.Save();
+                if (t.SessionTries >= SessionMost) leave.Add(b.Name);
+            }
+            if (leave.Count == 0) { Say("one more attempt at this session is made after the next battle or the next start"); return; }
+            Kept(() => memory.SessionDone(leave, new JObject(), null));
+            Say("without a session after " + SessionMost + " attempts, and no longer waiting: " + string.Join(", ", leave));
+        }
+
+        private bool Session(Job job, List<string> waiting, List<Battle> battles, BattleMemory memory)
         {
             foreach (Battle b in battles) b.ReadTo(int.MaxValue, out _);
             string message = After.Compose(battles, job.Battle, !job.Talk.Started ? Opening(memory) : null, job.Talk.Started);
             Say("the session for " + string.Join(", ", waiting) + " begins");
             CallResult r = Call(job, "session", message, null, _c.PlanThinkingCap, _c.SessionSeconds, () => "The battle is over.");
-            if (job.Dead) return;
-            if (!r.Ok) { Say("the session failed: " + Why(r)); return; }
+            if (job.Dead) return false;
+            if (!r.Ok) { Say("the session failed: " + Why(r)); return false; }
             JObject answer = Reply.Read(r.Text, out string fault);
             if (answer == null)
             {
                 r = Call(job, "session-b", "Your answer could not be read: " + fault + ". Write it again: one JSON object and nothing else.", null, _c.ThinkingCap, _c.SessionSeconds, () => "The battle is over.");
-                if (job.Dead) return;
+                if (job.Dead) return false;
                 answer = r.Ok ? Reply.Read(r.Text, out fault) : null;
-                if (answer == null) { Say("the session failed: " + (r.Ok ? "its answer could not be read twice: " + fault : Why(r))); return; }
+                if (answer == null) { Say("the session failed: " + (r.Ok ? "its answer could not be read twice: " + fault : Why(r))); return false; }
             }
             lock (_gate)
             {
-                if (job.Dead) return;
+                if (job.Dead) return false;
                 if (answer["orders"] == null && answer["write"] != null) answer["orders"] = answer["write"];   // the name a battle's answer has for the same thing
                 List<string> lines = memory.SessionDone(waiting, answer, OrderFault(answer["orders"] is JObject one ? new[] { one } : Js.Rows(answer["orders"])));
                 Say("the session for " + string.Join(", ", waiting) + " is done in " + Js.N(job.Clock.Elapsed.TotalSeconds) + " s" + (lines.Count > 0 ? ": " + string.Join("; ", lines) : ""));
                 _lastSign = DateTime.UtcNow;
+                return true;
             }
         }
 

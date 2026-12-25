@@ -181,6 +181,8 @@ namespace BannerlordAgents.BattleRoom
                     o["at"] = Two(at); o["map"] = Two(new[] { x, y }); o["facing"] = Two(face, 2); o["width"] = f["w"] ?? -1; o["depth"] = f["d"] ?? -1; o["shape"] = Shape(Js.Str(f["arrangement"]));
                     o["speed"] = Math.Round(speed, 1); o["heading"] = go == null ? null : Two(go, 2);
                 }
+                // a recording doesn't say who is inside the castle: taken by the line of the gate
+                if (Siege && Gate() is double[] g && (mine || !blind)) o["where"] = _f.FromMap(N(f["x"]), N(f["y"]))[0] > g[0] ? "inside" : "outside";
                 if (mine)
                 {
                     double men = N(f["men"]);
@@ -259,6 +261,9 @@ namespace BannerlordAgents.BattleRoom
 
         // ---------- a siege's things ----------
 
+        /// <summary>The outer gate's place, in the army's own metres; null without one.</summary>
+        private double[] Gate() => Js.Rows(GroundLine?["objects"]).Where(o => Js.Str(o["kind"]) == "gate").Select(o => _f.FromMap(N(o["x"]), N(o["y"]))).OrderBy(p => p[0]).FirstOrDefault();
+
         /// <summary>
         /// The objects of the survey as the module would name them: each wall section once (rows closer than 5 m are one, breached if one of them is), engines that stand ready, and
         /// each thing's state at that time.
@@ -270,7 +275,7 @@ namespace BannerlordAgents.BattleRoom
             var state = new Dictionary<string, JObject>();
             foreach (JObject e in Events.Where(e => Js.Str(e["what"]) == "object" && Js.Num(e["t"]) <= t)) state[Js.Str(e["target"]) ?? ""] = e;
             var names = new Dictionary<string, int>();
-            void Add(string name, string kind, JObject o, string st, double width, double[] facing)
+            void Add(string name, string kind, JObject o, string st, double width, double[] facing, string side)
             {
                 int n = names[name] = names.GetValueOrDefault(name) + 1;
                 state.TryGetValue(Js.Str(o["id"]) ?? "", out JObject e);
@@ -282,11 +287,14 @@ namespace BannerlordAgents.BattleRoom
                 }
                 things.Add(new JObject
                 {
-                    ["name"] = n == 1 ? name : name + " " + n, ["kind"] = kind, ["side"] = o["side"], ["state"] = st, ["x"] = e?["x"] ?? o["x"], ["y"] = e?["y"] ?? o["y"], ["z"] = o["z"],
+                    ["name"] = n == 1 ? name : name + " " + n, ["kind"] = kind, ["side"] = side, ["state"] = st, ["x"] = e?["x"] ?? o["x"], ["y"] = e?["y"] ?? o["y"], ["z"] = o["z"],
                     ["facing"] = new JArray(facing.Select(v => Math.Round(v, 2))), ["width"] = width, ["hp"] = Math.Round(hp, 2), ["crew"] = null
                 });
             }
             double[] back = { -_f.Ax, -_f.Ay }, ahead = { _f.Ax, _f.Ay };
+            // left and right of the gate, as the stormers see them
+            double[] gate = Gate();
+            string Side(JObject o) => _f.FromMap(N(o["x"]), N(o["y"]))[1] < (gate?[1] ?? 0) ? "left" : "right";
             List<JObject> rows = Js.Rows(GroundLine["objects"]).ToList();
             var walls = new List<List<JObject>>();
             foreach (JObject o in rows.Where(o => Js.Str(o["kind"]) == "wall"))
@@ -298,7 +306,7 @@ namespace BannerlordAgents.BattleRoom
             foreach (List<JObject> w in walls.Where(w => w.Any(o => Js.Str(o["state"]) == "breached")))
             {
                 JObject o = w.First(x => Js.Str(x["state"]) == "breached");
-                Add(_f.FromMap(N(o["x"]), N(o["y"]))[1] < 0 ? "left wall" : "right wall", "wall", o, "breached", 12, back);
+                Add(Side(o) + " wall", "wall", o, "breached", 12, back, Side(o));
             }
             foreach (JObject o in rows)
             {
@@ -308,13 +316,17 @@ namespace BannerlordAgents.BattleRoom
                 {
                     case "gate":
                         double other = rows.Where(x => Js.Str(x["kind"]) == "gate" && x != o).Select(x => _f.FromMap(N(x["x"]), N(x["y"]))[0]).DefaultIfEmpty(double.MaxValue).Min();
-                        Add(_f.FromMap(N(o["x"]), N(o["y"]))[0] <= other ? "outer gate" : "inner gate", "gate", o, now == "Closed" ? "shut" : now?.ToLowerInvariant(), 5, back);
+                        Add(_f.FromMap(N(o["x"]), N(o["y"]))[0] <= other ? "outer gate" : "inner gate", "gate", o, now == "Closed" ? "shut" : now?.ToLowerInvariant(), 5, back, "gate");
                         break;
-                    case "ladder": Add("ladder", "ladder", o, now == "OnLand" ? "on the ground" : now == "OnWall" ? "on the wall" : "being raised", 2, ahead); break;
-                    case "tower": Add("tower", "tower", o, now == "destroyed" ? "destroyed" : "standing", 6, ahead); break;
-                    case "ram": Add("ram", "ram", o, now == "destroyed" ? "destroyed" : "standing", 4, ahead); break;
+                    case "ladder": Add(Side(o) + " ladder", "ladder", o, now == "OnLand" ? "on the ground" : now == "OnWall" ? "standing" : now == "destroyed" ? "destroyed" : "on the move", 2, ahead, Side(o)); break;
+                    case "tower": Add(Side(o) + " tower", "tower", o, now == "destroyed" ? "destroyed" : now == "Open" ? "ramp down" : "on its way", 6, ahead, Side(o)); break;
+                    case "ram": Add("ram", "ram", o, now == "destroyed" ? "destroyed" : "on its way", 4, ahead, "gate"); break;
                     case "wall": break;
-                    default: if (st != "inactive") Add(Js.Str(o["side"]) == "attacker" == (Js.Str(OwnTeam["side"]) == "attacker") ? kind : "their " + kind, "engine", o, now, 4, Js.Str(o["side"]) == "attacker" ? ahead : back); break;
+                    default:
+                        if (st == "inactive") break;
+                        string engine = kind.Contains("trebuchet") ? "trebuchet" : kind.Contains("ballista") ? "ballista" : "catapult";
+                        Add(Js.Str(o["side"]) == Js.Str(OwnTeam["side"]) ? engine : "their " + engine, "engine", o, now == "destroyed" ? "destroyed" : null, 4, Js.Str(o["side"]) == "attacker" ? ahead : back, null);
+                        break;
                 }
             }
             return things;

@@ -125,7 +125,7 @@ namespace BannerlordAgents.BattleRoom
             double come = Js.Had(moment["to_come"]);
             sb.Append("Your men still to come: ").Append(double.IsNaN(come) ? "not known" : Js.N(come)).Append('\n');
 
-            Things(sb, b, l.F);
+            Things(sb, b, l.F, whole);
             if (whole) GroundWords(sb, b, l.G, l.F, l.Edge, placing);
 
             sb.Append("\nORDERS IN FORCE\n");
@@ -170,7 +170,7 @@ namespace BannerlordAgents.BattleRoom
             {
                 ("name", r => Js.Str(r["name"])), ("kind", Kind), ("men", r => Num(r, "men")), ("has had", r => Num(r, "had")), ("fallen", r => Num(r, "fallen")), ("fled", r => Num(r, "fled")), ("running now", r => Num(r, "running")),
                 ("front at", r => B(r) is { } q ? Js.At(q.At) : null), ("faces", r => Js.Pair(r["facing"]) is double[] d ? Js.At(d, 1) : null), ("wide x deep, m", Size), ("shape", r => Js.Str(r["shape"])), ("moves", Moves),
-                ("morale", r => Num(r, "morale")), ("may shoot", r => r["shooting"] == null || r["shooting"].Type != JTokenType.Boolean ? null : Js.Yes(r["shooting"]) ? "yes" : "no"), ("arrows left", r => Num(r, "arrows")), ("men with shields", r => Num(r, "shields")),
+                ("morale", r => Num(r, "morale")), ("may shoot", r => r["shooting"] == null || r["shooting"].Type != JTokenType.Boolean ? null : Js.Yes(r["shooting"]) ? "yes" : "no"), ("arrows left", r => Num(r, "arrows")), ("clear shot, % of those aiming", r => Num(r, "clear_shot")), ("own men in the way, %", r => Num(r, "friend_in_way")), ("men with shields", r => Num(r, "shields")),
                 ("men with spears", r => Num(r, "spears")), ("javelins left", r => Num(r, "javelins")), ("mounted", r => Num(r, "mounted")), ("captain", r => Js.Str(r["captain"]) ?? "-"),
                 ("stands on", r => On(B(r), G, F)), ("where", r => Js.Str(r["where"])), ("in contact with", r => Js.Lines(r["contact"]) is { Count: > 0 } c ? string.Join(", ", c) : B(r) == null ? null : "-"), ("nearest of theirs", r => Near(B(r), _blocks.Values, false))
             });
@@ -221,28 +221,44 @@ namespace BannerlordAgents.BattleRoom
         }
 
         /// <summary>Rows with the same columns. A column of which nothing is known is left out; with tell, it is named under the table.</summary>
-        private static void Table(StringBuilder sb, List<JObject> rows, (string head, Func<JObject, string> cell)[] columns, bool tell = true)
+        private static void Table(StringBuilder sb, List<JObject> rows, (string head, Func<JObject, string> cell)[] columns, bool tell = true, string none = "?")
         {
             var cells = columns.Select(c => (c.head, v: rows.Select(c.cell).ToList())).ToList();
             var known = cells.Where(c => c.v.Any(v => v != null) && !(c.head == "kind" && c.v.All(v => v == "same" || v == null)) && !(c.head == "captain" && c.v.All(v => v == "-"))).ToList();
             sb.Append(string.Join(" | ", known.Select(c => c.head))).Append('\n');
-            for (int i = 0; i < rows.Count; i++) sb.Append(string.Join(" | ", known.Select(c => c.v[i] ?? "?"))).Append('\n');
-            string[] silent = { "stands on", "where", "kind", "nearest of theirs", "nearest of yours", "in contact with" };
+            for (int i = 0; i < rows.Count; i++) sb.Append(string.Join(" | ", known.Select(c => c.v[i] ?? none))).Append('\n');
+            string[] silent = { "stands on", "where", "clear shot, % of those aiming", "own men in the way, %", "kind", "nearest of theirs", "nearest of yours", "in contact with" };
             List<string> not = cells.Where(c => c.v.All(v => v == null) && !silent.Contains(c.head)).Select(c => c.head).ToList();
             if (tell && not.Count > 0) sb.Append("not known: ").Append(string.Join(", ", not)).Append('\n');
         }
 
-        private static void Things(StringBuilder sb, Battle b, Frame f)
+        /// <summary>
+        /// What stands there: gates, walls, ladders and machines at every wake, since they change; the places to stand at only with the whole picture, since they don't. A dash is for
+        /// what a thing hasn't got.
+        /// </summary>
+        private static void Things(StringBuilder sb, Battle b, Frame f, bool whole)
         {
-            List<JObject> things = Js.Rows(b.Ground?["things"]).ToList();
-            if (things.Count == 0) return;
-            double[] At(JObject t) { double x = Js.Num(t["x"]), y = Js.Num(t["y"]); return double.IsNaN(x) || double.IsNaN(y) ? Js.Pair(t["at"]) : f.FromMap(x, y); }
-            sb.Append(b.Siege ? "\nTHE CASTLE AND THE ENGINES\n" : "\nNAMED PLACES\n");
-            Table(sb, things, new (string, Func<JObject, string>)[]
+            string[] still = { "place", "post", "stones" };
+            List<JObject> all = Js.Rows(b.Ground?["things"]).ToList(), places = all.Where(t => still.Contains(Js.Str(t["kind"]) ?? "place")).ToList(), things = all.Except(places).ToList();
+            string At(JObject t) { double x = Js.Num(t["x"]), y = Js.Num(t["y"]); double[] p = double.IsNaN(x) || double.IsNaN(y) ? Js.Pair(t["at"]) : f.FromMap(x, y); return p == null ? null : Js.At(p); }
+            string Many(JObject t, string k) => Js.Had(t[k]) > 0 ? Js.N(Js.Num(t[k]), 1) : null;
+            string Text(JObject t, string k) => Js.Str(t[k]) is string s && s.Trim().Length > 0 ? s.Trim() : null;
+            if (things.Count > 0)
             {
-                ("name", t => Js.Str(t["name"])), ("what", t => Js.Str(t["kind"])), ("side", t => Js.Str(t["side"])), ("state", t => Js.Str(t["state"]) is string s && s.Length > 0 ? s : null), ("at", t => At(t) is double[] p ? Js.At(p) : null),
-                ("wide, m", t => Js.Had(t["width"]) > 0 ? Js.N(Js.Num(t["width"])) : null), ("still whole", t => Js.Had(t["hp"]) >= 0 ? Js.N(Js.Num(t["hp"]) * 100) + "%" : null), ("shots left", t => Js.Had(t["shots"]) >= 0 ? Js.N(Js.Num(t["shots"])) : null), ("crew", t => Js.Str(t["crew"]) is string c && c.Length > 0 ? c : null)
-            }, false);
+                sb.Append(b.Siege ? "\nTHE CASTLE AND THE ENGINES\n" : "\nTHINGS ON THE FIELD\n");
+                Table(sb, things, new (string, Func<JObject, string>)[]
+                {
+                    ("name", t => Js.Str(t["name"])), ("what", t => Js.Str(t["kind"])), ("side", t => Text(t, "side")), ("state", t => Text(t, "state")), ("at", At), ("wide, m", t => Many(t, "width")),
+                    ("still whole", t => Js.Had(t["hp"]) >= 0 ? Js.N(Js.Num(t["hp"]) * 100) + "%" : null), ("shots left", t => Js.Had(t["shots"]) >= 0 ? Js.N(Js.Num(t["shots"])) : null), ("crew", t => Text(t, "crew"))
+                }, false, "-");
+            }
+            if (places.Count == 0 || !whole) return;
+            sb.Append("\nNAMED PLACES\n");
+            Table(sb, places, new (string, Func<JObject, string>)[]
+            {
+                ("name", t => Js.Str(t["name"])), ("what", t => Js.Str(t["kind"])), ("side", t => Text(t, "side")), ("state", t => Text(t, "state")), ("at", At), ("wide, m", t => Many(t, "width")), ("deep, m", t => Many(t, "deep")),
+                ("most men who can close it in a shield wall", t => Many(t, "plug_men")), ("men in one rank", t => Many(t, "line")), ("probably seen from it", t => Js.Lines(t["sees"]) is { Count: > 0 } l ? string.Join(", ", l) : null), ("where it lies", t => Text(t, "says"))
+            }, false, "-");
         }
 
         /// <summary>The heights on a grid over the field, with wood and ground nobody can cross marked: what the picture shows in lines, once more in numbers.</summary>

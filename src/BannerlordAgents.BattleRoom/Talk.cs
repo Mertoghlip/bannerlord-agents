@@ -16,6 +16,12 @@ namespace BannerlordAgents.BattleRoom
         public int Answers, LastTold;
         public double CostSoFar;
         public long Tokens;
+        /// <summary>Calls made for this battle's wakes, and how many of the last ones in a row failed. They outlive a new conversation and a new start of the program.</summary>
+        public int Calls, Fails;
+        /// <summary>Why no further call is made in this battle; null while calls may be made.</summary>
+        public string Stopped;
+        /// <summary>Attempts at a session for this battle that failed.</summary>
+        public int SessionTries;
 
         [JsonIgnore] public string Path;
 
@@ -30,7 +36,9 @@ namespace BannerlordAgents.BattleRoom
             return t;
         }
 
-        public void Save() => Disk.Keep("The conversation's state", () => Disk.Replace(Path, JsonConvert.SerializeObject(this, Formatting.Indented)));
+        private readonly object _saving = new object();
+
+        public void Save() { lock (_saving) Disk.Keep("The conversation's state", () => Disk.Replace(Path, JsonConvert.SerializeObject(this, Formatting.Indented))); }
 
         /// <summary>A new conversation: the next message tells everything from the start.</summary>
         public void Renew()

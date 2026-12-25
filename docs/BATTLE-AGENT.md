@@ -61,6 +61,8 @@ An order can be a small set of rules that a formation follows between two answer
 - Each battle is one conversation: begun when the battle opens, carried on at every wake, used once more for the session after the battle. A new one begins with the instructions, the agent's own written orders and its summary of its notes.
 - The plan before the fight waits at most three seconds for the opening's few words. That turn is then cut, and the plan is asked for in a new conversation that is told everything.
 - A wake that can't be answered (Claude Code missing, silent for 45 seconds, an answer that can't be read twice) gets `"ok": false` with the reason at once.
+- Nothing may run away, since the room runs on the same subscription as my test runs. A battle gets at most 100 calls, its session apart, and none after four failed ones in a row; whatever goes wrong is asked again once at most. A usage limit or a lost sign-in, known by Claude Code's own words, ends the calls for that battle and the sessions until the next start. A session has one attempt after its battle and one after the next battle or start; then the battle stays without one. All of this is kept with the battle, so a new start doesn't count again.
+- The program ends after 20 minutes without work, within a minute of the game's closing when no session waits, and in any case after three hours without a new file.
 - During a battle nothing is written into the agent's folder (`memory\<campaign>\`). The orders it wrote are put there when the battle is over, its notes and its summary after the session.
 
 **What the agent is told.** `Instructions.md` holds facts only: how battles work in this game, what each order does, how to answer. The orders that are always there are filled in from the module's own code. I give no advice on how to fight. The pictures (`BattlePictures.cs`) are made for a model to read: flat colours, names on the things themselves, the agent's own metres along the edges, ahead up. Heights, woods and the ground men can walk on come from the map's files, and what isn't known is written on the picture. In a siege a second picture shows the castle from closer by. While it writes, the agent can look again: `show_formation` and `show_field` ask the module for the field as it is at that moment.
@@ -82,6 +84,9 @@ Its settings are in `battleroom.txt` in the battle folder, written with their de
 | `thinking_cap`, `plan_thinking_cap` | 3000, 8000 | the most it may think, in tokens: a wake in a fight; the plan and the session |
 | `stall_seconds` | 45 | a call from which nothing comes for so long is stopped |
 | `longest_seconds`, `session_seconds` | 120, 300 | the longest an answer and a session may take |
+| `calls_most` | 100 | the most calls to the model in one battle, its session apart |
+| `fails_most` | 4 | failed calls in a row after which no further one is made in that battle |
+| `looks_most` | 6 | looks the agent may take for one answer |
 | `claude_path` | empty | the newest Claude Code in VS Code's extension folder |
 | `language` | English | of its notes |
 | `large_picture`, `small_picture` | 1008, 672 | sides in points |
