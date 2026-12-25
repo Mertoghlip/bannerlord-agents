@@ -898,7 +898,7 @@ namespace BannerlordAgents
             // what waits for the player's next words: a proposal of its own, or what he wanted changed, changed (beside the orders given)
             if (gate == "propose" || gate == "carry+propose")
             {
-                _pending = gate == "propose" ? Make(n, say, propose ?? new JArray(), now, tools, diplomacy, letters) : Make(n, say, propose ?? new JArray(), now);
+                _pending = gate == "propose" ? Make(n, say, propose ?? new JArray(), now, tools, diplomacy, letters) : Make(n, say, propose ?? new JArray(), now, brought: tools);
                 Keep("proposal", _pending.List, n, _pending.Orders, say, _pending);
             }
             if (gate == "drop")
@@ -940,7 +940,7 @@ namespace BannerlordAgents
             }
         }
 
-        private static Proposal Make(int chat, string say, JArray orders, double hours, JArray tools = null, JArray diplomacy = null, JArray letters = null)
+        private static Proposal Make(int chat, string say, JArray orders, double hours, JArray tools = null, JArray diplomacy = null, JArray letters = null, JArray brought = null)
         {
             var lines = new List<string>();
             // a tool it writes is shown with what it does, its settings and the checker's result before you approve it (0.13, B5)
@@ -961,65 +961,13 @@ namespace BannerlordAgents
                 string text = Str(o["text"]) ?? "";
                 lines.Add("- A letter to " + (Str(o["to"]) ?? "?") + ": \"" + (text.Length > 300 ? text.Substring(0, 300) + "..." : text) + "\"" + (o["plan"] is JObject p ? " (with a joint plan: " + Str(p["what"]) + (Str(p["where"]) != null ? " at " + Str(p["where"]) : "") + ")" : o["plan_id"] != null ? " (plan " + Str(o["plan_id"]) + ": " + Str(o["state"]) + ")" : "") + ".");
             }
-            foreach (JObject o in orders.OfType<JObject>())
-            {
-                string lord = Str(o["lord"]), what = Str(o["do"]);
-                Hero h = lord != null ? Hero.Find(lord) : null;
-                if (string.Equals(what, "party_ai", StringComparison.OrdinalIgnoreCase))
-                {
-                    lines.Add("- " + (h != null ? Names.Hero(h) : lord) + ": " + PartyAiWords(o));
-                    continue;
-                }
-                // the realm's garrisons and the ruler's clan's buildings (0.32.0): orders that name a holding
-                if (Garrisons.GarrisonOrders.IsVerb(what))
-                {
-                    lines.Add("- " + Garrisons.GarrisonOrders.Words(o));
-                    continue;
-                }
-                if (LieutenantGold.Words(o) is string gold) { lines.Add("- " + gold); continue; }   // from my purse (Dec 24)
-                // the ruler's own army (0.13.9)
-                if (string.Equals(what, "my_army", StringComparison.OrdinalIgnoreCase))
-                {
-                    var called = (o["lords"] as JArray ?? new JArray()).Select(x => Str(x)).Where(x => x != null).Select(x => Hero.Find(x) is Hero c ? Names.Hero(c) : x).ToList();
-                    Settlement gather = Str(o["at"]) is string g ? Settlement.Find(g) : null;
-                    lines.Add("- Your army" + (gather != null ? " (gathering at " + Names.Settlement(gather) + ")" : "") + ": call " + (called.Count > 0 ? string.Join(", ", called) : "no one"));
-                    continue;
-                }
-                string at = Str(o["at"] ?? o["place"]), target = Str(o["target"]);
-                Settlement s = at != null ? Settlement.Find(at) : null;
-                Hero t = target != null ? Hero.Find(target) : null;
-                lines.Add("- " + (h != null ? Names.Hero(h) : lord) + ": " + what + (s != null ? " " + Names.Settlement(s) : at != null ? " " + at : "")
-                          + (t != null ? " " + Names.Hero(t) : target != null && s == null ? " " + target : ""));
-            }
+            Func<string, bool> own = LieutenantWords.Own(Agent?.Realm, tools ?? brought);   // brought: tools the same answer has just carried out
+            foreach (JObject o in orders.OfType<JObject>()) lines.Add("- " + LieutenantWords.Line(o, own));
             string list = string.Join("\n", lines);
             return new Proposal { Chat = chat, Say = say, Orders = orders, Tools = tools, Diplomacy = diplomacy, Letters = letters, Hours = hours, List = list, Words = "Waiting for your answer:\n" + list };
         }
 
         private static string Str(JToken t) => t == null || t.Type == JTokenType.Null || t is JContainer ? null : ((string)t)?.Trim().Trim('[', ']');
-
-        /// <summary>A party_ai order in words, for the proposal's box (names where the ids are known).</summary>
-        private static string PartyAiWords(JObject o)
-        {
-            string Place(JToken t)
-            {
-                string id = Str(t);
-                if (id == null) return "";
-                Settlement s = Settlement.Find(id);
-                Hero h = s == null ? Hero.Find(id) : null;
-                return " " + (s != null ? Names.Settlement(s) : h != null ? Names.Hero(h) : id);
-            }
-            string One(JToken t) => t is JObject j ? (Str(j["do"]) ?? "?").Replace('_', ' ') + Place(j["at"] ?? j["target"]) : (Str(t) ?? "?");
-            var parts = new List<string>();
-            if (o["order"] != null) parts.Add("order " + One(o["order"]));
-            if (o["queue"] is JArray q) parts.Add(q.Count == 0 ? "queue emptied" : "queue " + string.Join(", then ", q.Select(One)));
-            if (o["fallback"] != null) parts.Add("backup order " + One(o["fallback"]));
-            if (o["new_template"] is JObject nt) parts.Add("new template " + Str(nt["name"]));
-            else if (o["template"] != null) parts.Add("template " + Str(o["template"]));
-            if (o["composition"] is JObject c) parts.Add("troop mix " + string.Join(", ", c.Properties().Select(p => p.Name.Replace('_', ' ') + " " + p.Value + "%")));
-            if (o["options"] is JObject op) parts.Add(string.Join(", ", op.Properties().Select(p => p.Name.Replace('_', ' ') + " " + (p.Value.Type == JTokenType.Boolean ? ((bool)p.Value ? "yes" : "no") : p.Value.ToString()))));
-            if (o["managed"] != null && o["managed"].Type == JTokenType.Boolean && !(bool)o["managed"]) parts.Add("handed back to the game's own AI");
-            return "in Party AI Controls, " + (parts.Count > 0 ? string.Join("; ", parts) : "nothing");
-        }
 
         /// <summary>
         /// What the player agreed to (game's thread): its orders through the door every agent's go through; its tools into your realm's library,
@@ -1154,7 +1102,8 @@ namespace BannerlordAgents
             // stood still would be gone after a load, and the last word on it would be that it was sent.
             int load = _loads;   // its lines in the window are this game's
             // about: whose order it is by its ids, as receipts.log has it, so that the lieutenant's message can bring the report's lines on them (WakeReport)
-            void Say(string text, uint colour, bool amiss = true, string about = null) => Background.ToUi.Enqueue(() => { if (load != _loads) return; if (colour == Refused && amiss) LieutenantWakes.Refused(chat, (about != null ? about + ": " : "") + text.Trim('(', ')')); if (ShowLog) LieutenantWindow.Add(text, colour, true); Keep(colour == Refused ? "refused" : "heard", text.Trim('(', ')'), chat); });
+            // next: of an order's next one, which counts as one more of the answer's (lieutenant.refused-next)
+            void Say(string text, uint colour, bool amiss = true, string about = null, bool next = false) => Background.ToUi.Enqueue(() => { if (load != _loads) return; if (colour == Refused && amiss) LieutenantWakes.Refused(chat, (about != null ? about + ": " : "") + text.Trim('(', ')'), next); if (ShowLog) LieutenantWindow.Add(text, colour, true); Keep(colour == Refused ? "refused" : "heard", text.Trim('(', ')'), chat); });
             string About(AgentChannel.AgentOrder order) => string.Join(" ", new[] { order.Lord, order.Do, order.Target ?? order.At }.Where(x => !string.IsNullOrWhiteSpace(x)));
             void Give(AgentChannel.AgentOrder order)
             {
@@ -1167,7 +1116,7 @@ namespace BannerlordAgents
                     else if (status == "applied" && reason != null && reason.Contains(Garrisons.Projects.NoGold)) Say("(" + reason + ")", Refused, !LieutenantGold.Changed(order), about);
                     // gold of mine: kept in the call that paid it, so that no save falls between the two
                     else if (status == "applied" && LieutenantGold.Paid(order) is JObject gold) Keep("heard", reason, chat, gold: gold);
-                });
+                }, refused => Say("(" + refused + ")", Refused, true, about, true));
             }
             // an answer with tools of its own (0.13.13): its tools first, on the helper's thread where the realm's library lives, then its
             // orders, so an order can name a tool written in the same answer, as an agent's answer does (AgentChannel, A8). Oct 30,
@@ -1177,12 +1126,13 @@ namespace BannerlordAgents
             int i = 0;
             var orders = new List<AgentChannel.AgentOrder>();
             var unread = new List<KeyValuePair<AgentChannel.AgentOrder, string>>();
-            // orders for garrisons and buildings chained to another by "then" (Dec 25, plans.orders-alone): left out here, where the answer is taken, so that the order they hang on is given
-            // all the same and the lieutenant hears of it now, not when that order is over
-            var chained = new List<KeyValuePair<AgentChannel.AgentOrder, AgentChannel.AgentOrder>>();
+            // next orders (then) that can't be given (Dec 25, LieutenantWords.Cut: orders for garrisons and buildings, what is written after an order that takes none, what nobody knows or can read):
+            // left out here, where the answer is taken, so that the order they hang on is given all the same and the lieutenant hears of it now
+            Func<string, bool> own = LieutenantWords.Own(realmId, p.Tools);
+            var chained = new List<(AgentChannel.AgentOrder Of, JToken Next, string Why)>();
             foreach (JObject written in (p.Orders ?? new JArray()).OfType<JObject>())
             {
-                JObject o = Garrisons.GarrisonOrders.Apart(written, out JObject next);
+                JObject o = LieutenantWords.Cut(written, own, out JToken next, out string never);
                 // one that cannot be read ("why" written as a list, say) is refused by itself: thrown here, it would leave the rest of the answer half taken
                 AgentChannel.AgentOrder order;
                 string why = null;
@@ -1194,19 +1144,15 @@ namespace BannerlordAgents
                 }
                 order.Index = ++i;
                 order.Realm = realmId;
-                if (next != null)
-                    chained.Add(new KeyValuePair<AgentChannel.AgentOrder, AgentChannel.AgentOrder>(order, new AgentChannel.AgentOrder
-                    {
-                        File = "then", Index = i, Poke = -1, Received = DateTime.Now, Realm = realmId, Lord = Str(next["lord"]) ?? order.Lord, Do = Garrisons.GarrisonOrders.VerbOf(next), Raw = next
-                    }));
                 if (why == null)
                 {
+                    if (next != null) chained.Add((order, next, never));
                     orders.Add(order);
                     _handed.Add(order, null);
                 }
                 else unread.Add(new KeyValuePair<AgentChannel.AgentOrder, string>(order, why));
             }
-            LieutenantWakes.Given(chat, Objects(p.Orders) + chained.Count + Objects(p.Diplomacy) + Objects(p.Letters));
+            LieutenantWakes.Given(chat, Objects(p.Orders) + Objects(p.Diplomacy) + Objects(p.Letters));
             foreach (AgentChannel.AgentOrder order in orders) order.Siblings = orders;   // Dec 7: a join beside the gather that forms its army
             LieutenantGold.Agree(chat, late, orders, realmId);   // Dec 24: gifts from my own purse, which only these orders can make
             Diag.Count("lieutenant:orders carried out", i);
@@ -1267,11 +1213,13 @@ namespace BannerlordAgents
                         finally { Started(chat, 1, AnAct); }
                     }, act);
                 }
-                foreach (KeyValuePair<AgentChannel.AgentOrder, AgentChannel.AgentOrder> x in chained)
+                foreach ((AgentChannel.AgentOrder of, JToken next, string never) in chained)
                 {
-                    string why = (x.Value.Do ?? "an order") + ", written as its next order, was not given" + (x.Value.Raw["then"] is JObject ? ", nor what was to follow it" : "") + ": " + Garrisons.GarrisonOrders.Alone;
-                    AgentChannel.Receipt(x.Value, "refused", why, Diag.Hours);
-                    Say("(" + why + ")", Refused, true, About(x.Key));
+                    string what = LieutenantWords.Called(next), rest = (next as JObject)?["then"] is JContainer ? ", nor what was to follow it" : "";
+                    // the receipt names the answer, so that the war room knows whose next order it was (LieutenantRoom.LastAnswer)
+                    AgentChannel.Receipt(new AgentChannel.AgentOrder { File = "then", Index = of.Index, Poke = -1, Received = DateTime.Now, Realm = realmId, Lord = Str((next as JObject)?["lord"]) ?? of.Lord, Do = what, Raw = next as JObject },
+                                         "refused", what + ", written as its next order in " + file + ", was not given" + rest + ": " + never, Diag.Hours);
+                    Say("(" + what + ", written as its next order, was not given" + rest + ": " + never + ")", Refused, true, About(of), true);
                 }
                 foreach (KeyValuePair<AgentChannel.AgentOrder, string> x in unread)
                 {

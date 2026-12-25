@@ -47,27 +47,6 @@ namespace BannerlordAgents.Garrisons
             return a.File == "then" && Lieutenant.IsRealm(realm.StringId) ? verb + " was not given: " + Alone : verb + " is only for the ruler's lieutenant, in an answer to its ruler";
         }
 
-        /// <summary>What an order as written is to do.</summary>
-        internal static string VerbOf(JObject o) => Str(o?["do"] ?? o?["order"] ?? o?["verb"]);
-
-        /// <summary>
-        /// An order of my lieutenant's without what can't be chained to it (plans.orders-alone): a garrison order among its next ones (then), with what comes after that, or the next one of a
-        /// garrison order. next: what was left out; null for an order that has none, which comes back as it is.
-        /// </summary>
-        internal static JObject Apart(JObject o, out JObject next)
-        {
-            next = null;
-            int kept = 0;
-            for (JObject at = o; next == null && at["then"] is JObject then; at = then, kept++)
-                if (IsVerb(VerbOf(at)) || IsVerb(VerbOf(then))) next = then;
-            if (next == null) return o;
-            var rest = (JObject)o.DeepClone();
-            JObject last = rest;
-            for (int i = 1; i < kept; i++) last = (JObject)last["then"];
-            last.Remove("then");
-            return rest;
-        }
-
         /// <summary>One order of the lieutenant's. Sets status: applied, checked (shadow) or refused.</summary>
         public static string Issue(AgentChannel.AgentOrder a, Kingdom realm, bool shadow, bool live, ref string status)
         {
@@ -397,9 +376,9 @@ namespace BannerlordAgents.Garrisons
             string Settings()
             {
                 var parts = new List<string>();
-                if (o["set"] is JObject set) parts.AddRange(set.Properties().Select(p => p.Name + " " + Short(p.Value)));
-                foreach (JProperty p in o.Properties()) if (PlanFields.Find(p.Name) != null) parts.Add(p.Name + " " + Short(p.Value));
-                if (o["clear"] != null) parts.Add("clear " + string.Join(", ", List(o["clear"])));
+                if (o["set"] is JObject set) parts.AddRange(set.Properties().Select(p => p.Name.Replace('_', ' ') + " " + Short(p.Value)));
+                foreach (JProperty p in o.Properties()) if (PlanFields.Find(p.Name) != null) parts.Add(p.Name.Replace('_', ' ') + " " + Short(p.Value));
+                if (o["clear"] != null) parts.Add("clear " + string.Join(", ", List(o["clear"])).Replace('_', ' '));
                 return string.Join(", ", parts);
             }
             switch (verb)

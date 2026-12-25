@@ -152,6 +152,26 @@ namespace BannerlordAgents.WarRoom
             next = b.Answer(OverlapTalk);
             Check(next.Contains("Not started yet (all 4)") && next.Contains("only while its clock runs") && next.Contains("Do not give any of these again") && !next.Contains("- Started ("),
                   "the clock stands still: the orders wait, and are not to be given again");
+
+            // what was to come after an order was refused at once (Dec 25): one that can't be given at all has a receipt of its own, one the game refused stands in the receipt of the order before it
+            b = new OverlapBench(root, "next");
+            b.Write(1, "Guard Gwigar, pay Brand and let the army go.");
+            b.Answer("{\"say\": \"Done.\", \"carry_out\": true, \"orders\": [{\"lord\": \"lord_a\", \"do\": \"defend\", \"at\": \"castle_M2\", \"then\": {\"do\": \"garrison_plan\", \"at\": \"castle_M2\"}}, {\"lord\": \"lord_b\", \"do\": \"gift\", \"target\": \"lord_c\", \"amount\": 5000, \"then\": {\"do\": \"rest\"}}, "
+                     + "{\"lord\": \"lord_d\", \"do\": \"disband\", \"then\": {\"do\": \"besiege\", \"at\": \"castle_S5\"}}, {\"lord\": \"lord_e\", \"do\": \"rest\", \"then\": [{\"do\": \"defend\"}]}, {\"lord\": \"lord_f\", \"do\": \"disband\", \"then\": {\"do\": \"rest\"}}]}",
+                     () => b.Write(2, "Good.", earlier: new[] { "Guard Gwigar, pay Brand and let the army go." }));
+            string Own(int i, string what, string chat, string why) => "09:00:05  poke #-1, then order " + i + " (" + what + "): REFUSED. " + why.Replace("ORDER", "written as its next order in chat-" + chat + ".json, was not given") + ". (The file gave no poke number, so the answer time is unknown.)\n";
+            File.AppendAllText(Path.Combine(b.Channel, "receipts.log"), Own(1, "lord_a garrison_plan", "1", "garrison_plan, ORDER: an order for a holding stands by itself") + Own(4, "lord_e a list", "1", "a list, ORDER: \"then\" holds one order")
+                               + Own(5, "lord_f garrison_plan", "11", "garrison_plan, ORDER: another answer's") + Own(5, "lord_f rest", "1", "a next order of another day, refused when its turn came"));
+            b.Receipt(1, 2, "lord_b gift lord_c", "APPLIED", "Balin gives 5,000 to Brand. His next order (then) was not given: he is a prisoner");
+            b.Receipt(1, 3, "lord_d disband", "APPLIED", "Dain's army breaks up. His next order, besiege, was refused: Torndal is ours");
+            b.Receipt(1, 5, "lord_f disband", "APPLIED", "Fili's army breaks up. His next order, rest, starts now");
+            next = b.Answer(OverlapTalk);
+            string part = next.Contains("- What was to come after") ? next.Substring(next.IndexOf("- What was to come after", StringComparison.Ordinal)).Replace("\r", "") : "(nothing)";
+            Check(next.Contains("Started (3 of 5)") && next.Contains("Not started yet (2 of 5)") && part.StartsWith("- What was to come after these 4 was refused; the orders themselves stand:\n"
+                  + "  - defend castle_M2, then garrison_plan castle_M2: lord_a: garrison_plan, written as its next order, was not given: an order for a holding stands by itself.\n"
+                  + "  - gift lord_c (5000), then rest: lord_b: His next order (then) was not given: he is a prisoner.\n  - disband, then besiege castle_S5: lord_d: His next order, besiege, was refused: Torndal is ours.\n"
+                  + "  - rest, then defend: lord_e: a list, written as its next order, was not given: \"then\" holds one order.\nDo not give any of these again", StringComparison.Ordinal),
+                  "what was to come after an order and was refused at once is named as refused, never as started, and only this answer's (" + part.Split("Do not")[0].Trim() + ")");
         }
 
         /// <summary>The orders-waiting lines beside it, and receipts that come a moment after the answer.</summary>
