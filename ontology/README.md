@@ -13,7 +13,7 @@ On a page of my own on claude.ai (`page/` holds its code). There I read them, ch
 - New wordings from the chats go onto the page first, where I see them.
 - After a build or a merge, `onto.py page-out` gives the page what it needs to know from here: when each unit was built, and which entries the files hold.
 - The page never marks a wording as approved by me unless I pressed the button or said so.
-- Since Dec 25, 2026 the battle agent's chat may settle rules and decisions of its own areas itself (`battle-agent`). They count for building, and the page shows them to me to look over, beside a page of its decisions and one of its build notes.
+- Since Dec 25, 2026 each chat may settle rules and decisions of its own part itself, on my word (`battle-agent`, `campaign-agents`, `lieutenant`, `testing`, `my-game`). They count for building, and the page shows them to me to look over, with the name of the chat. What I have said or approved myself, a chat changes only where I left a remark that asks for it.
 
 ## Entries
 

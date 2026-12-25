@@ -36,7 +36,8 @@ const live = () => every().filter(here);
 const units = () => list(S.units).filter(u => unitSide(u) === ui.tab);
 const areasHere = () => list(S.areas).filter(a => ['both', ui.tab].includes(a.side || 'campaign'));
 const mine = e => MINE.includes(e.kind);
-// a rule the battle agent's chat settled on my word counts for building, and still comes to me to look over
+// a rule a chat settled on my word counts for building, and still comes to me to look over
+const CHAT = { 'battle-agent': "battle agent's chat", 'campaign-agents': 'campaign chat', lieutenant: 'lieutenant chat', testing: 'Testing chat', tester: 'Tester chat', 'my-game': 'My game chat', 'command-center': 'command center' }, who = by => CHAT[by] || by;
 const byAgent = e => mine(e) && approved(e) && e.approval.by !== 'owner';
 const forYou = e => !e.removed && (!empty(e.open) || (mine(e) && (!approved(e) || byAgent(e)))) && !e.remark;
 const unsettled = e => !approved(e) || !empty(e.open) || !!e.remark;
@@ -91,7 +92,7 @@ function drawAsks() {
 const easy = e => empty(e.open) && !e.flag && !wrong(e, S.entries).length;
 const ask = e => {
   const id = esc(e.id), set = (e.uses || []).map(i => S.entries.get(i)).filter(x => x?.kind === 'setting');
-  return `<article class="ask1"><p class="says">${esc(e.says)}</p>${byAgent(e) ? '<p class="small soft">Decided by the battle agent\'s chat while you slept. It builds on it unless you say otherwise.</p>' : ''}${e.flag ? `<p class="flag">${esc(e.flag)}</p>` : ''}${e.example ? `<p><b>Example.</b> ${esc(e.example)}</p>` : ''}${set.length ? `<ul class="nums">${set.map(x => `<li>${esc(x.says)} <b>${value(x)}</b></li>`).join('')}</ul>` : ''}${e.note ? `<p class="small">${esc(e.note)}</p>` : ''}
+  return `<article class="ask1"><p class="says">${esc(e.says)}</p>${byAgent(e) ? `<p class="small soft">Decided by the ${who(e.approval.by)} on your word. It builds on it unless you say otherwise.</p>` : ''}${e.flag ? `<p class="flag">${esc(e.flag)}</p>` : ''}${e.example ? `<p><b>Example.</b> ${esc(e.example)}</p>` : ''}${set.length ? `<ul class="nums">${set.map(x => `<li>${esc(x.says)} <b>${value(x)}</b></li>`).join('')}</ul>` : ''}${e.note ? `<p class="small">${esc(e.note)}</p>` : ''}
     ${e.open ? `<p><b>Question for you.</b> ${esc(e.open)}</p>` : ''}
     <div class="acts">${e.open ? '' : `<button class="b go" id="ok-${id}" data-do="approve" data-id="${id}">Approve</button>`}<button class="b" id="ch-${id}" data-do="edit" data-id="${id}">Change</button><button class="b" id="re-${id}" data-do="remark" data-id="${id}">${e.open ? 'Answer' : 'Leave a remark'}</button></div></article>`;
 };
@@ -99,7 +100,7 @@ function tag(e) {
   if (e.remark) return ['Your remark waits', 0];
   if (e.open) return ['Question for you', 1];
   if (!approved(e)) return mine(e) ? ['Waits for you', 1] : ['Waits for the command center', 0];
-  if (byAgent(e)) return ["Decided by the battle agent's chat", 1];
+  if (byAgent(e)) return [`Decided by the ${who(e.approval.by)}`, 1];
   if (!inProject(e)) return ['Not in the project yet', 0];
   return null;
 }
@@ -110,7 +111,7 @@ function details(e) {
     ['Leans on', links(e.uses || [])], ['Because of', links(e.because || [])], ['Used by', links(by)], ['Built into', esc(into.map(name).join(', '))],
     ['Known from', e.kind === 'fact' ? esc({ read: "Read in the game's code", seen: 'Seen in play', tried: 'Tried on purpose', disputed: 'Disputed' }[e.known_from] || '') + (e.where ? ': ' + esc(e.where) : '') + (e.version ? ` (game ${esc(e.version)})` : '') : ''],
     ['Look at this', !approved(e) ? esc(e.flag) : ''], ['Note', esc(e.note)],
-    ['Approved', ok ? `${a.by === 'owner' ? 'By you' : a.by === 'command-center' ? 'By the command center' : "By the battle agent's chat, on your word; for you to look over"}, ${day(a.on)}` : a ? 'An earlier wording was, this one not yet' : 'Not yet'],
+    ['Approved', ok ? `${a.by === 'owner' ? 'By you' : a.by === 'command-center' && !mine(e) ? 'By the command center' : `By the ${who(a.by)}, on your word; for you to look over`}, ${day(a.on)}` : a ? 'An earlier wording was, this one not yet' : 'Not yet'],
     ['Id', esc(e.id)]
   ].filter(r => r[1]);
   const old = [...(e.history || [])].reverse().map((h, i) => `<div class="old small"><p>${h.at ? esc(day(h.at)) + ': ' : ''}${esc(h.entry.says)}${empty(h.entry.value) ? '' : ` <b>${esc(h.entry.value)}</b>`}</p><button class="link" data-do="putback" data-id="${esc(e.id)}" data-i="${e.history.length - 1 - i}">Put this wording back</button></div>`).join('');
@@ -178,7 +179,7 @@ const paras = t => String(t || '').split(/\n\s*\n/).map(x => `<p>${esc(x)}</p>`)
 const STATE = { done: 'Done', work: 'In work', next: 'Next', later: 'Later' };
 function part(p) {
   const id = esc(p.id), q = p.group === 'open', ok = partOk(p);
-  return `<article class="part ${p.group === 'steps' ? 'step st-' + (p.state || 'later') : ''}" id="p-${id}"><h4>${esc(p.title)}${p.group === 'steps' ? `<span class="tag ${p.state === 'next' ? 'y' : ''}">${STATE[p.state] || 'Later'}</span>` : ''}${p.fresh && !ok && !p.remark ? `<span class="tag">${p.fresh === 'new' ? 'New' : 'Changed'}</span>` : ''}</h4>${partAgent(p) ? '<p class="small soft">Decided by the battle agent\'s chat while you slept.</p>' : ''}${(p.you_wrote || []).map(t => `<details class="wrote"><summary>Answers your remark</summary><p>${esc(t)}</p></details>`).join('')}${paras(p.text)}
+  return `<article class="part ${p.group === 'steps' ? 'step st-' + (p.state || 'later') : ''}" id="p-${id}"><h4>${esc(p.title)}${p.group === 'steps' ? `<span class="tag ${p.state === 'next' ? 'y' : ''}">${STATE[p.state] || 'Later'}</span>` : ''}${p.fresh && !ok && !p.remark ? `<span class="tag">${p.fresh === 'new' ? 'New' : 'Changed'}</span>` : ''}</h4>${partAgent(p) ? `<p class="small soft">Decided by the ${who(p.approval.by)} on your word.</p>` : ''}${(p.you_wrote || []).map(t => `<details class="wrote"><summary>Answers your remark</summary><p>${esc(t)}</p></details>`).join('')}${paras(p.text)}
     ${p.needs ? `<p class="small"><b>Needs from you:</b> ${esc(p.needs)}</p>` : ''}${p.remark ? `<p class="flag"><b>Your ${q ? 'answer' : 'remark'}:</b> ${esc(p.remark.text)}</p>` : ''}
     <div class="acts">${ok ? `<span class="okd">${q ? 'You chose the recommendation' : 'Approved'}, ${day(p.approval.on)}</span>` : p.state === 'done' ? '' : `<button class="b go" id="pok-${id}" data-do="partok" data-id="${id}">${q ? 'Go with the recommendation' : 'Approve'}</button>`}<button class="b" id="pre-${id}" data-do="partremark" data-id="${id}">${p.remark ? 'Change your ' + (q ? 'answer' : 'remark') : q ? 'Answer it yourself' : 'Leave a remark'}</button><button class="b quiet" id="pch-${id}" data-do="partedit" data-id="${id}">Change the text</button></div></article>`;
 }
@@ -204,7 +205,7 @@ function card(c, x) {
   return `<article class="card" id="${c}-${id}"><h4>${x.step ? `<span class="tag">Step ${esc(x.step)}</span>` : ''}${esc(x.title)}${CARDSTATE[x.state] ? `<span class="tag">${CARDSTATE[x.state]}</span>` : ''}</h4><dl>${rows}</dl>
     ${ents.length ? `<details class="wrote"><summary>${n(ents.length, 'entry', 'entries')} it touches</summary>${links(ents)}</details>` : ''}${decs.length ? `<p class="small">${decs.map(i => `<button class="link" data-do="todecision" data-id="${esc(i)}">${esc(S.review.get(i).title)}</button>`).join('')}</p>` : ''}
     <label for="c-${c}-${id}">Your comment<textarea id="c-${c}-${id}" data-c="${esc(key)}" rows="2" placeholder="What you would do differently, or a question">${esc(text)}</textarea></label>
-    <div class="acts"><button class="b" id="cs-${c}-${id}" data-do="comment" data-id="${esc(key)}">Save the comment</button>${seen(x) ? `<span class="okd">Fine with you, ${day(x.ok.on)}</span>` : `<button class="b go" id="ck-${c}-${id}" data-do="fine" data-id="${esc(key)}">${c === 'review' ? 'Fine with me' : 'I have read it'}</button>`}${x.ok && !seen(x) ? '<span class="okd">Changed since you looked</span>' : ''}${x.comment ? `<span class="okd">Comment saved ${day(x.comment.at)}</span>` : ''}${x.by ? `<span class="small soft">By the ${esc(x.by)}</span>` : ''}</div></article>`;
+    <div class="acts"><button class="b" id="cs-${c}-${id}" data-do="comment" data-id="${esc(key)}">Save the comment</button>${seen(x) ? `<span class="okd">Fine with you, ${day(x.ok.on)}</span>` : `<button class="b go" id="ck-${c}-${id}" data-do="fine" data-id="${esc(key)}">${c === 'review' ? 'Fine with me' : 'I have read it'}</button>`}${x.ok && !seen(x) ? '<span class="okd">Changed since you looked</span>' : ''}${x.comment ? `<span class="okd">Comment saved ${day(x.comment.at)}</span>` : ''}${x.by ? `<span class="small soft">By the ${esc(who(x.by))}</span>` : ''}</div></article>`;
 }
 function drawCards() {
   for (const [c, sec, none] of [['review', 'review', 'No decisions yet. What a chat decides in your stead will stand here for you to look over.'], ['notes', 'notes', 'No build notes yet. There will be one for each step that is built.']]) {
