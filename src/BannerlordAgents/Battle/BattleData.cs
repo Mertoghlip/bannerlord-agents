@@ -24,6 +24,9 @@ namespace BannerlordAgents.Battle
         /// <summary>Of its men who can shoot and have a target, by the engine's own last look: how many of a hundred have a clear shot, and how many a man of their own side in the way.</summary>
         public int? ClearShot, FriendInWay;
         public string Order, Captain;
+        /// <summary>Only on my own side: my bodyguards; and whose order it has, "me" or "you" (my lieutenant).</summary>
+        public bool? Guards;
+        public string By;
         public List<string> Contact;
         /// <summary>Its men's middle and its facing on the map, for the distance between two blocks. Not written.</summary>
         [Newtonsoft.Json.JsonIgnore] public double[] Middle, MapFacing;

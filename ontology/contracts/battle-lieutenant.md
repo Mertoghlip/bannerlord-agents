@@ -216,7 +216,8 @@ internal sealed class BattleMyMen
     MyPart Take(BattleAnswer a, double wordsAt, BattleMoment now);
     bool Stands(string name, int ticket);                      // asked again when an order's turn comes: my hand has not come between
     void Gone(string name); void Named(string was, string now);
-    void Stop(string why); void Decided();
+    void Stop(string why, double t); void Decided();
+    bool Fight;                                                // set when the fight begins: no `place` from then on
     List<string> Given { get; } List<string> Since(); List<MyTold> Told();   // both empty themselves
     List<string> Fell();                                       // I fell: these are taken back from the game's AI, no other
 }
@@ -234,9 +235,12 @@ internal sealed class MyPart                                   // what may be ca
 4. My guards: `take` never takes them. With `guards: true` an order that names them is given once; then they are mine again. A written order, a `then` and a move of men into or out of them are refused even so. No other formation gets their name.
 5. `give_back` with an order for the same formation: the order is given once, then it is mine. `take` and `give_back` together: mine.
 6. Below `orders`, orders, places, men, `take` and `write` give nothing and come back in `Refused`; `tell` works, for it moves nobody. After the battle is decided nothing works.
-7. `place` only before the fight.
-8. When I fall, the formations it has are taken back from the game's AI. New words of mine may still give it others.
+7. `place` only before the fight. Orders may come before it too; they are given when it begins, unless my hand has come between.
+8. When I fall, the formations it has are taken back from the game's AI, and what they were ordered stands. New words of mine may still give it others.
 9. What is given back, for whatever reason, keeps what it was told last; only a written order ends with the men standing where they are. Nothing here ever switches the game's AI on, changes how they shoot or ride, or touches a formation it wasn't given.
+10. `Stop` at `t` counts like my hand on every formation, also those never given: words up to `t` move nobody.
+11. A formation that is no longer among `mine` in `Field` is no longer given, and its tickets don't stand. `mine` holds the guards' formation too.
+12. A move of men that isn't made gives neither formation.
 
 **The conditions of `tell`:** `BattleWatch` with `static BattleTell Read(JToken t, out string fault)`, `void Add(BattleTell t, double at)`, `List<string> Look(BattleMoment now)` (what came true, each once), `void Clear()`. One that is true already is told at the next look. Giving a formation back or ordering it by hand leaves them; `Stop`, an error of ours and the battle's end clear them.
 
