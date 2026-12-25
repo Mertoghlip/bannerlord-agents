@@ -23,7 +23,7 @@ namespace BannerlordAgents
         public int Trebuchets = 4;
         /// <summary>With the drill and the human player defending in person: swap the trebuchets one by one for fire onagers once his engines are silenced.</summary>
         public bool Fire = true;
-        /// <summary>By the last hour's picture this lord decides at his camp (Runner.Decider): he leads it, or its leader has no siege order and he is the strongest who has one.</summary>
+        /// <summary>By the last hour's picture this lord decides at his camp (Runner.Decider).</summary>
         public bool First;
 
         public static readonly DrillRule Default = new DrillRule();
@@ -73,12 +73,12 @@ namespace BannerlordAgents
         public static int Count => Rules.Count;
 
         /// <summary>
-        /// Whose rule holds at a camp (besiege.leader-decides, besiege.leaderless): its leader's when he has a siege order; else, of the lords in it who have one, the one the last hour's picture found
-        /// (First), or the strongest. The leader himself when nobody has one: then the default drill and the game's own storm test hold.
+        /// Whose rule holds at a camp: its leader's (besiege.leader-decides). When he has no siege order the default drill and the game's own storm test hold; only with Settings.StrongestDecides (a
+        /// proposal, besiege.leaderless), of the lords in it who have one, the rule of the one the last hour's picture found (First), or of the strongest.
         /// </summary>
         public static string Decider(string leader, IEnumerable<string> camp, Func<string, double> strength)
         {
-            if (leader == null || Has(leader)) return leader;
+            if (leader == null || !Settings.StrongestDecides || Has(leader)) return leader;
             string best = null;
             double most = double.NegativeInfinity;
             foreach (string p in camp)
@@ -372,15 +372,29 @@ namespace BannerlordAgents
             return n;
         }
 
-        /// <summary>The party whose siege order decides at a camp (SiegeDrill.Decider), of the leader's own realm only; its leader where the human player leads. The game's thread.</summary>
+        /// <summary>The party whose siege order decides at a camp (SiegeDrill.Decider): its leader; with Settings.StrongestDecides, where he has none and isn't the human player, the strongest of his own realm who has one. The game's thread.</summary>
         public static string Decider(BesiegerCamp camp)
         {
             MobileParty lead = camp?.LeaderParty;
-            if (lead == null || lead == MobileParty.MainParty || SiegeDrill.Count == 0 || SiegeDrill.Has(lead.StringId)) return lead?.StringId;
-            var there = new Dictionary<string, PartyBase>(StringComparer.Ordinal);
+            if (lead == null || lead == MobileParty.MainParty || !Settings.StrongestDecides || SiegeDrill.Count == 0 || SiegeDrill.Has(lead.StringId)) return lead?.StringId;
+            // asked every frame, for the camps of realms without an agent too: nothing is made before a lord with a siege order is found
+            Dictionary<string, MobileParty> there = null;
             foreach (PartyBase x in camp.GetInvolvedPartiesForEventType())
-                if (x?.MobileParty != null && x.MobileParty.MapFaction == lead.MapFaction && SiegeDrill.Has(x.MobileParty.StringId)) there[x.MobileParty.StringId] = x;
-            return there.Count == 0 ? lead.StringId : SiegeDrill.Decider(lead.StringId, there.Keys, p => there[p].CalculateCurrentStrength());
+            {
+                MobileParty p = x?.MobileParty;
+                if (p == null || p.AttachedTo != null || p.MapFaction != lead.MapFaction || !SiegeDrill.Has(p.StringId)) continue;
+                if (there == null) there = new Dictionary<string, MobileParty>(StringComparer.Ordinal);
+                there[p.StringId] = p;
+            }
+            return there == null ? lead.StringId : SiegeDrill.Decider(lead.StringId, there.Keys, id => WithHis(there[id]));
+        }
+
+        /// <summary>A lord's strength with those who march in his army, as the hour's picture counts it (World.StrengthOf).</summary>
+        private static double WithHis(MobileParty p)
+        {
+            double sum = p.Party.CalculateCurrentStrength();
+            foreach (MobileParty a in p.AttachedParties) if (a?.Party != null) sum += a.Party.CalculateCurrentStrength();
+            return sum;
         }
 
         /// <summary>The player is in the siege's camp (leading it or in an army that does): the defenders face his own storm.</summary>

@@ -1,4 +1,9 @@
 {
+ "besiege.after-a-load": {
+  "by": "campaign-agents",
+  "on": "2026-12-25",
+  "text": "ac7a0fbfa6cc6da3"
+ },
  "besiege.already-camped": {
   "by": "owner",
   "on": "2026-12-24",
@@ -58,6 +63,11 @@
   "by": "owner",
   "on": "2026-12-24",
   "text": "77d5fceac1a216ae"
+ },
+ "besiege.guard-goes-on": {
+  "by": "campaign-agents",
+  "on": "2026-12-25",
+  "text": "ad6452d6c5f0d1d4"
  },
  "besiege.guard-holds": {
   "by": "owner",
@@ -193,6 +203,11 @@
   "by": "command-center",
   "on": "2026-12-24",
   "text": "c3c15ab89d0f76c0"
+ },
+ "besiege.unled-told": {
+  "by": "campaign-agents",
+  "on": "2026-12-25",
+  "text": "072792d05f8ae53d"
  },
  "besiege.wait-hours": {
   "by": "command-center",

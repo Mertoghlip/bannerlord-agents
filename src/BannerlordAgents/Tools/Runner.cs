@@ -237,6 +237,7 @@ namespace BannerlordAgents.Tools
             Later.Clear();
             ShutIn.Clear();
             Waiting.Clear();
+            Deciding.Clear();
             StormSink(null, null);
             DrillSink(null, null);
         }
@@ -977,20 +978,37 @@ namespace BannerlordAgents.Tools
             => !t.Finished && t.Shelter == null && t.ReliefOf == null && t.State != null && t.Def.States.TryGetValue(t.State, out StateDef st) && st.Do?.Verb == "besiege";
 
         /// <summary>
-        /// Whose order decides on the engines and the storm of our camp at a place (besiege.leader-decides, besiege.leaderless): its leader's, or when he has no siege order that of the strongest of
-        /// our lords in the camp who has one. Null: nobody's (no camp of this realm there, one the human player leads, or no siege order in it). The game's side picks by the same rule
-        /// (SiegeDrillGame.Decider).
+        /// Whose order decides on the engines and the storm of our camp at a place: its leader's (besiege.leader-decides). Null: nobody's, and the game's commander does: he has no siege order, the human
+        /// player leads the camp, or none of this realm stands there. Only with settings.txt's siege_strongest_decides on (a proposal, besiege.leaderless) does the order of the strongest there who has one
+        /// take the place of a leader without one; the game's side picks by the same rule (SiegeDrillGame.Decider).
         /// </summary>
-        internal static string Decider(Snapshot s, string realm, string place)
+        internal static string Decider(Snapshot s, string realm, string place) => AtCamp(s, realm, place, out bool leads) is string id && (leads || Settings.StrongestDecides) ? id : null;
+
+        /// <summary>The lord whose order tells the agent, once, that the leader of our camp there has no siege order, so that no order of its decides on the engines and the storm: the strongest who has one.</summary>
+        internal static string Unled(Snapshot s, string realm, string place) => AtCamp(s, realm, place, out bool leads) is string id && !leads && !Settings.StrongestDecides ? id : null;
+
+        /// <summary>
+        /// The leader of our camp at a place when he has a siege order (leads), else the strongest of our lords in it who has one; null in a camp the human player leads and where nobody has one. Who was chosen in an hour before goes on while he is in the camp with his order: two lords about as strong would take turns, each asking the agent and each building by his own plan. (Within the hour the choice is open: of several orders given together, the first isn't kept for being first.)
+        /// </summary>
+        private static string AtCamp(Snapshot s, string realm, string place, out bool leads)
         {
+            leads = false;
             if (s == null || realm == null || place == null || !s.SettlementById.TryGetValue(place, out SettlementRow h) || h.Besieger == null || h.Besieger == s.PlayerParty) return null;
             if (!s.PartyById.TryGetValue(h.Besieger, out PartyRow lead) || lead.Faction != realm) return null;
             IEnumerable<ToolInstance> sieges = (Agents.Serving(realm)?.Tools.Values ?? Enumerable.Empty<ToolInstance>()).Where(t => t.Order.At == place && t.Settings.ContainsKey("storm") && Besieges(t));
-            if (sieges.Any(t => t.Order.Party == lead.Id)) return lead.Id;
+            string key = realm + "|" + place;
+            if (sieges.Any(t => t.Order.Party == lead.Id)) { leads = true; Deciding[key] = new KeyValuePair<string, double>(lead.Id, s.Hours); return lead.Id; }
             var orders = new HashSet<string>(sieges.Select(t => t.Order.Party));
-            return s.Parties.Where(r => r.Kind == "lord" && !r.Attached && r.Besieging == place && r.Faction == realm && orders.Contains(r.Id))
-                            .OrderByDescending(World.StrengthOf).ThenBy(r => r.Id, StringComparer.Ordinal).FirstOrDefault()?.Id;
+            List<PartyRow> there = s.Parties.Where(r => r.Kind == "lord" && !r.Attached && r.Besieging == place && r.Faction == realm && orders.Contains(r.Id)).ToList();
+            if (there.Count == 0) { Deciding.TryRemove(key, out _); return null; }
+            if (Deciding.TryGetValue(key, out KeyValuePair<string, double> last) && last.Value < s.Hours - 1e-6 && there.Any(r => r.Id == last.Key)) return last.Key;
+            string first = there.OrderByDescending(World.StrengthOf).ThenBy(r => r.Id, StringComparer.Ordinal).First().Id;
+            Deciding[key] = new KeyValuePair<string, double>(first, s.Hours);
+            return first;
         }
+
+        /// <summary>Who was chosen to decide at each camp of a realm's own, and in which hour, by realm and place (Decider).</summary>
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, KeyValuePair<string, double>> Deciding = new System.Collections.Concurrent.ConcurrentDictionary<string, KeyValuePair<string, double>>(StringComparer.Ordinal);
 
         /// <summary>
         /// A besieging tool's storm rule this hour (0.7.4): only while it besieges (its state's move is besiege), from its storm
@@ -5423,6 +5441,7 @@ namespace BannerlordAgents.Tools
                             return nl[i < 0 ? 0 : (i + 1) % nl.Count];
                         }
                     case "decides_siege": { string x = Id(a[0]); return me != null && x != null && Decider(_w.S, _w.Realm, x) == me.Id; }
+                    case "siege_unled": { string x = Id(a[0]); return me != null && x != null && Unled(_w.S, _w.Realm, x) == me.Id; }
                     case "stops_on":
                         {
                             if (!(a[0] is List<object> sl) || sl.Count == 0) return 1d;

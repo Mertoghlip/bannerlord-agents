@@ -54,6 +54,17 @@
 - id: besiege.leader-decides
   kind: rule
   says: The leader of the camp decides on the engines and the storm by his own order. The order of any other lord there decides only when he himself withdraws.
+- id: besiege.leaderless
+  kind: rule
+  says: "Proposed, not decided: when the camp's leader has no siege order, the strongest of our lords in the camp who has one decides on the engines and the storm. Only in a camp of our own realm, and never in one that I lead."
+  uses: [besiege.leader-decides]
+  open: Should the strongest lord with a siege order decide when the camp's leader has none?
+  note: "Dec 25, 2026: built and switched off (siege_strongest_decides in the mod's settings.txt). It would change besiege.leader-decides, which I approved: only the leader's own order decides. Found by a reader: a harasser who joins the camp can become its leader."
+- id: besiege.unled-told
+  kind: rule
+  says: When the camp's leader has no siege order, the agent is told once that what its siege orders there say about the engines and the storm doesn't count. In a camp that I lead it isn't told.
+  uses: [besiege.leader-decides]
+  note: "Dec 25, 2026: the game's commander decides then, and the agent used to hear nothing of it."
 - id: besiege.withdraw-at
   kind: setting
   says: "The relief's odds at which he lifts the siege (0: never)."
@@ -183,6 +194,7 @@
   kind: rule
   says: If my engines aren't silenced within a set number of days, the agent is told and decides.
   uses: [besiege.engine-days]
+  note: "Read as: when I defend the place in person, as in besiege.fire-onagers. Only then does the camp hold its storm until my engines are silent. Dec 25, 2026, campaign chat and command center."
 - id: besiege.guard-share
   kind: setting
   says: "The smallest share of our men that must be left after a storm for the storm guard to allow it (0: guard off)."
@@ -195,6 +207,11 @@
   kind: rule
   says: The storm guard holds a storm while enemies who could arrive before its end, from anywhere and in the worse of the two ways, would beat it or leave us fewer than a set share of our men. The agent is told.
   uses: [besiege.guard-share]
+- id: besiege.guard-goes-on
+  kind: rule
+  says: Every siege order of ours at the place weighs the storm guard for itself, so the storm stays held when the camp gets another leader. Only the leader's order tells the agent.
+  uses: [besiege.guard-holds, besiege.leader-decides]
+  note: "Dec 25, 2026: found by a reader. For up to an hour the new leader's camp could have stormed into a relief, as at Dale."
 - id: besiege.guard-stands
   kind: setting
   says: How long a decision of the storm guard stands, unless new enemies come within reach.
@@ -209,6 +226,11 @@
   kind: rule
   says: When the storm guard no longer holds the storm, the camp storms by its order's usual rule, and the agent is told. Each decision stands for a set time, but new enemies within reach bring the guard back at once.
   uses: [besiege.guard-stands, besiege.guard-new]
+- id: besiege.after-a-load
+  kind: rule
+  says: After a save is loaded, no camp of ours storms until its siege orders have looked at the siege once. The engines go on by the order from the first moment.
+  uses: [besiege.leader-decides, besiege.engines]
+  note: "Dec 25, 2026: found by a reader. For up to an hour the game's commander decided, also where the order lets nobody storm."
 - id: besiege.whole-realm
   kind: setting
   says: What the camp does when whole realms could arrive before a storm ends (0 asks, 1 asks only about other realms, 2 storms).
@@ -220,6 +242,7 @@
   kind: rule
   says: If a storm would last long enough for every lord of the place's realm, or of another realm that would help it, to arrive, the camp holds it and asks the agent, once a day until it answers. A camp told not to storm asks nothing.
   uses: [besiege.whole-realm, besiege.storm]
+  note: A camp told not to storm, but with a bar for storming (besiege.storms-at-bar), has been told to storm once the relief meets that bar. It asks then too, or the storm would be held and nobody would know. Dec 25, 2026, campaign chat and command center.
 - id: besiege.tell-at
   kind: setting
   says: How strong the relief must be, as a share of our side, for the agent to be told.
