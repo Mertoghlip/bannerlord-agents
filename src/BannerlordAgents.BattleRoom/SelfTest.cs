@@ -882,6 +882,9 @@ namespace BannerlordAgents.BattleRoom
             var m = new BattleMemory(Path.Combine(mine, "memory", "camp"));
             Check(Until(my, () => m.Opening().Contains("the anvil")) && !m.Opening().Contains("go and wait"), "only the order I asked it to keep stays: " + m.Opening());
             Steps(my);
+            string page = Review.Write(Path.Combine(mine, battle), out string why);
+            Check(page != null && File.ReadAllText(page).Contains("wrote the order &quot;the anvil&quot;") && File.ReadAllText(page).Contains("Everything it was told"), "a battle that is over can be read: " + why);
+            Check(Review.Write(Path.Combine(root, "nowhere"), out why) == null && why != null, "one that isn't there can't");
             Check(asked.Count == 1 && m.Waiting.Count == 0 && !my.Waits && !Directory.Exists(Path.Combine(root, "memory")), "and no session is held after the battle");
         }
 

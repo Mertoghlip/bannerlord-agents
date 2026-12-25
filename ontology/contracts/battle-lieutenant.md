@@ -260,3 +260,7 @@ A `call` in a written order on my side is told to me at that moment (kind `asked
 `Role` (`src/BannerlordAgents.BattleRoom/Role.cs`) says whom a room serves; the rest of the room is the same for both. `LieutenantRole` is the lieutenant's; the talk overrides in a part of its own (`LieutenantRole.cs`): `Fresh()` (its settings' defaults), `Instructions(language)`, `Compose(battle, n, wake, extra)` (a wake in words), `Opening(memory)`, `NotNow(kind, battle)` (why the field can't be looked at), `Read(answer)`, `Overtakes(kind)` (a newer wake stops this answer). It has no session after a battle.
 
 `Role.For(name)` gives the role, `role.Root()` its folder (below `BANNERLORD_AGENTS_ROOT` when that is set), `new Room(root, settings, gameWatch, echo, role)` a room for it. `Finds.Look(battle, settings, cancel)` answers the open `find` files, `Busy` until it has; `Finds.Map` stands in for the map's files in a check.
+
+## 12. A battle that is over, to be read
+
+`BattleRoom.exe review [--battle <folder>] [--for lieutenant]` writes `review.html` into the battle's folder: message by message what the agent was told, what it asked and was answered (`talk\<n>-questions.txt`: `ASKED <tool> <question>`, then the answer in words), what it ordered, and what became of it. Not while the battle goes on. `scripts\battle.ps1 review` and `my-review` open the last one.

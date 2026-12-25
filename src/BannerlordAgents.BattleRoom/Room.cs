@@ -702,7 +702,7 @@ namespace BannerlordAgents.BattleRoom
             Disk.Keep("The call's folder", () => Directory.CreateDirectory(dir));
             Disk.Record(Path.Combine(dir, name + "-message.txt"), message);
             for (int i = 0; pictures != null && i < pictures.Count; i++) { byte[] png = pictures[i]; Disk.Keep("The call's picture", () => File.WriteAllBytes(Path.Combine(dir, name + "-picture" + (i == 0 ? "" : (i + 1).ToString()) + ".png"), png)); }
-            var tools = new BattleTools(job.Battle, _c, () => job.Battle.Map(), notNow, Say, job.Cancel.Token);
+            var tools = new BattleTools(job.Battle, _c, () => job.Battle.Map(), notNow, Say, job.Cancel.Token) { Keep = Path.Combine(dir, name + "-questions.txt") };
             double before = job.Clock.Elapsed.TotalSeconds;
             CallResult r = Claude.Run(_exe, talk.SystemFile, message, _c.Model, _c.Effort, _root, false, longest, thinkingCap, session, resume, job.Cancel.Token, tools, Env, _c.StallSeconds, forkAt, forkTo, pictures);
             string barred = Barred(r), near = barred == null ? Near(r.Raw, _c.UsageMost) : null;
