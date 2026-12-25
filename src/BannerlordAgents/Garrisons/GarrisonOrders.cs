@@ -54,7 +54,7 @@ namespace BannerlordAgents.Garrisons
                 case "projects":
                     Settlement s = Holding(a, o, realm, out string err);
                     if (s == null) return err;
-                    return Projects.Order(o, s, shadow, ref status);
+                    return Projects.Order(a, o, s, shadow, ref status);
             }
             return "'" + verb + "' is not a garrison order";
         }

@@ -515,7 +515,7 @@ namespace BannerlordAgents
                 // the orders the loaded save did not hold (0.19.2), until an answer to a message that said so is taken (LoadTold)
                 NotInSave = _lostAtLoad > 0 ? new { Save = _lostSave, Orders = _lostAtLoad, Answers = _lostAnswersAtLoad } : null,
                 // Dec 24: my purse as I write, for gifts of my gold, and those agreed to that wait for the clock (LieutenantGold)
-                RulerGold = Hero.MainHero?.Gold, GoldWaiting = LieutenantGold.WaitingWords(), GoldOnlyProposed = fromFile || LieutenantGold.Book.FileWordsOpen(_lastAnswered) ? true : (bool?)null,
+                RulerGold = Hero.MainHero?.Gold, GoldWaiting = LieutenantGold.WaitingWords(), BuildingGold = LieutenantGold.BuildingWords(), GoldOnlyProposed = fromFile || LieutenantGold.Book.FileWordsOpen(_lastAnswered) ? true : (bool?)null,
                 // 0.31.0: who wrote it (words: the ruler; watch: its watches alone, the ruler said nothing) and its watches' news not yet answered
                 Kind = fromWatch ? "watch" : "words", WatchNews = news
             };

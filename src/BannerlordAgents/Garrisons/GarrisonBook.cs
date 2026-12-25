@@ -208,6 +208,9 @@ namespace BannerlordAgents.Garrisons
         public static int? MoneyCap(double income, double otherCosts, double floor, double wagePerMan)
             => wagePerMan > 0 ? (int?)(int)Math.Floor(Math.Max(0, (income - otherCosts - floor) / wagePerMan)) : null;
 
+        /// <summary>How many of a garrison's men lords may take by its plan: none where it lets no lord take any (draw off), else those above its draw_floor, wounded counted (no floor named: all).</summary>
+        public static int LordsMayTake(GarrisonPlan plan, int men) => plan.Switch("draw") == false ? 0 : (int)Math.Max(0, men - Math.Ceiling(plan.Number("draw_floor") ?? 0));
+
         /// <summary>The garrison's size target by the plan, and how it was found (null: the plan sets none).</summary>
         public static int? Target(GarrisonPlan p, HoldingNumbers n, out string why)
         {

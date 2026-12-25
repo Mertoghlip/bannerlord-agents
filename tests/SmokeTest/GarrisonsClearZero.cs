@@ -17,6 +17,10 @@ namespace SmokeTest
         private static void GarrisonsClearZeroTests()
         {
             GarrisonsClearTests();
+            GarrisonPlan Floor(string json) { var p = new GarrisonPlan(); p.Set(JObject.Parse(json)); return p; }
+            Check(GarrisonMath.LordsMayTake(Floor("{\"draw_floor\": 250}"), 300) == 50 && GarrisonMath.LordsMayTake(Floor("{\"draw_floor\": 250}"), 250) == 0 && GarrisonMath.LordsMayTake(Floor("{\"draw_floor\": 250}"), 90) == 0
+                  && GarrisonMath.LordsMayTake(Floor("{\"draw\": false}"), 300) == 0 && GarrisonMath.LordsMayTake(Floor("{\"draw\": true}"), 300) == 300 && GarrisonMath.LordsMayTake(Floor("{\"max_size\": 100}"), 300) == 300,
+                  "a garrison plan's number for lords who take men: what is above it, none where no lord may take any, all where it names none");
             GarrisonsWaitTests();
             GarrisonsZeroTests();
         }

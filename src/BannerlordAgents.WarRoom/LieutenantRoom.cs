@@ -184,8 +184,9 @@ namespace BannerlordAgents.WarRoom
             if (chat["ruler_gold"] == null) return;
             sb.AppendLine("YOUR RULER'S PURSE");
             sb.AppendLine(((int)Num(chat["ruler_gold"])).ToString("N0", CultureInfo.InvariantCulture) + " gold when this message was sent (YOUR PURSE in report.txt has every clan's)."
-                          + (Str(chat["gold_waiting"]) is string waiting ? " Not counted in it, gifts from it that wait for the clock and are paid by themselves when it runs: " + waiting
-                                                                         + ". Until then a new gift to one of these lords takes the place of his, so its amount is the new whole (20,000 more is the sum of both), and an amount of 0 takes his back." : ""));
+                          + (Str(chat["gold_waiting"]) is string waiting ? " Not counted in it, gold from it that waits for the clock and leaves it by itself when it runs: " + waiting
+                                                                         + ". Until then a new gift to one of these lords takes the place of his, so its amount is the new whole (20,000 more is the sum of both), and an amount of 0 takes his back; a new amount for a holding takes the place of the one that waits." : ""));
+            if (Str(chat["building_gold"]) is string lies) sb.AppendLine("Set aside for building, out of the purse already: " + lies + ".");
             sb.AppendLine();
         }
 

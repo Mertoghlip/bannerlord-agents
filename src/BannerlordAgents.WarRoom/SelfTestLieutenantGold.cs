@@ -24,12 +24,13 @@ namespace BannerlordAgents.WarRoom
                     string how = continuous ? " (one conversation)" : " (a call each)";
                     var b = new OverlapBench(root, "gold-" + (continuous ? "on" : "each"), continuous);
                     // what the module writes beside the words
-                    void Purse(int gold, string waiting)
+                    void Purse(int gold, string waiting, string building = null)
                     {
                         string file = Path.Combine(b.Channel, "chat.json");
                         var chat = (JsonObject)JsonNode.Parse(File.ReadAllText(file));
                         chat["ruler_gold"] = gold;
                         chat["gold_waiting"] = waiting;
+                        if (building != null) chat["building_gold"] = building;
                         File.WriteAllText(file, chat.ToJsonString());
                     }
                     b.Write(1, "Give Girion 50,000.", taken: -1);
@@ -38,15 +39,15 @@ namespace BannerlordAgents.WarRoom
                     b.Receipt(1, 1, "ruler gift lord_2_1", "APPLIED", "your ruler gave 50,000 to Girion [lord_2_1], leader of House of Girion: Girion now has 462,409, and 463,859 is left in your ruler's purse");
                     string second = b.Answer(OverlapTalk);
                     b.Write(3, "Give Brand 20,000 too.", ordersWaiting: 1, answersWaiting: 1, taken: 2);
-                    Purse(463859, "20,000 to Brand [lord_2_5]");
+                    Purse(463859, "20,000 to Brand [lord_2_5]", "Baracharn [castle_R4] 42,500");
                     string third = b.Answer(OverlapTalk);
                     b.Write(4, "Well?", taken: 3);
                     string fourth = b.Answer(OverlapTalk);
-                    Check(first.Contains("YOUR RULER'S PURSE") && first.Contains("513,859 gold when this message was sent") && !first.Contains("wait for the clock and are paid"), "each message says what the ruler's purse holds" + how);
+                    Check(first.Contains("YOUR RULER'S PURSE") && first.Contains("513,859 gold when this message was sent") && !first.Contains("waits for the clock and leaves"), "each message says what the ruler's purse holds" + how);
                     Check(second.Contains("YOUR LAST ANSWER, TO MESSAGE #1, STANDS") && second.Contains("Started (all 1): gift lord_2_1 (50000): ruler") && second.Contains("a gift is paid twice"),
                           "a message sent before the answer that gave the ruler's gold had come says it was given" + how);
-                    Check(third.Contains("463,859 gold") && third.Contains("gifts from it that wait for the clock and are paid by themselves when it runs: 20,000 to Brand [lord_2_5]. Until then a new gift to one of these lords takes the place of his, so its amount is the new whole")
-                          && third.Contains("an amount of 0 takes his back") && !first.Contains("takes the place of his"), "and what is promised and not yet paid, and how it can still be changed" + how);
+                    Check(third.Contains("463,859 gold") && third.Contains("gold from it that waits for the clock and leaves it by itself when it runs: 20,000 to Brand [lord_2_5]. Until then a new gift to one of these lords takes the place of his, so its amount is the new whole")
+                          && third.Contains("Set aside for building, out of the purse already: Baracharn [castle_R4] 42,500.") && !first.Contains("Set aside for building") && third.Contains("an amount of 0 takes his back") && !first.Contains("takes the place of his"), "and what is promised and not yet paid, and how it can still be changed" + how);
                     Check(!fourth.Contains("YOUR RULER'S PURSE"), "a game that does not say what the purse holds is told of no purse" + how);
                     // the clock stood still, so the gift of the answer he had not read still waits: it can be changed
                     b.Write(5, "Give Girion 50,000 more.", taken: 4);
@@ -65,6 +66,7 @@ namespace BannerlordAgents.WarRoom
                 }
                 string system = File.Exists(TemplatePath("lieutenant-system.template.md")) ? File.ReadAllText(TemplatePath("lieutenant-system.template.md")) : "";
                 Check(system.Contains("**Gold from the ruler's purse**") && system.Contains("\"lord\": \"ruler\"") && system.Contains("YOUR RULER'S PURSE, in each message"), "the lieutenant's instructions say how the ruler's gold is given and where its purse stands");
+                Check(system.Contains("`\"reserve\": 50000`") && system.Contains("5,000 more") && !system.Contains("deposit") && !system.Contains("withdraw\""), "the instructions say gold for building as a whole amount, and no more as gold added or taken out");
                 Check(system.Contains("An amount of 0 takes it back") && system.Contains("its amount is the new whole"), "and how a gift that still waits is changed or taken back");
                 // every instruction a realm's agent can get: the whole one, the one conversation's, the files', the news', and the facts-only ones
                 string agents = Path.GetDirectoryName(TemplatePath("warroom-system.template.md"));

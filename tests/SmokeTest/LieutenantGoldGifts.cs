@@ -9,8 +9,11 @@ using BannerlordAgents;
 using Newtonsoft.Json.Linq;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.Party;
+using TaleWorlds.CampaignSystem.Settlements;
+using TaleWorlds.CampaignSystem.Settlements.Buildings;
 using TaleWorlds.Core;
 using TaleWorlds.Library;
+using TaleWorlds.ObjectSystem;
 
 namespace SmokeTest
 {
@@ -525,6 +528,135 @@ namespace SmokeTest
             Answer(w1, Gift("lord_brand", 25000));
             Settle();
             check(Gold() == "500000/0/0/0", "nor does a second answer to that message (" + Gold() + ")");
+
+            // ---------- gold for building at my castles (Dec 25): the whole amount that is to lie there ----------
+            Bridge.Configs = new List<AgentConfig> { new AgentConfig { Realm = "player_k", Kind = "lieutenant", Mode = "live" } };
+            MBObjectManager.Init();
+            MBObjectManager.Instance.RegisterType<Settlement>("Settlement", "Settlements", 4u);
+            Town Castle(string id, Clan of)
+            {
+                var t = Bare<Town>();
+                Put(t, "_isCastle", true);
+                Put(t, "_ownerClan", of);
+                Put(t, "Buildings", new MBList<Building>());
+                Put(t, "BuildingsInProgress", new Queue<Building>());
+                var s = Bare<Settlement>();
+                s.StringId = id;
+                s.Town = t;
+                Put(s, "SettlementComponent", t);
+                Put(t, "_owner", Bare<PartyBase>());
+                Put(Field(typeof(Town), "_owner").GetValue(t), "Settlement", s);
+                MBObjectManager.Instance.RegisterObject(s);
+                return t;
+            }
+            Town keep = Castle("castle_mine", mine), hold = Castle("castle_two", mine), theirs = Castle("castle_theirs", girion);
+            Put(mine, "_fiefsCache", new MBList<Town> { keep, hold });
+            string Lay(string at2, int whole, string more = "") => "{\"do\": \"projects\", \"at\": \"" + at2 + "\", \"reserve\": " + whole + more + "}";
+            string Lies() => me.Gold + "/" + keep.BoostBuildingProcess + "/" + hold.BoostBuildingProcess;
+            void Empty(int my) { Purses(my); keep.BoostBuildingProcess = hold.BoostBuildingProcess = theirs.BoostBuildingProcess = 0; }
+
+            Empty(100000);
+            int g1 = Asked(Lay("castle_mine", 50000));
+            string laid0 = Lies(), laidWaits = LieutenantGold.WaitingWords();
+            Settle();
+            string laid = Receipt(g1);
+            check(laid0 == "100000/0/0" && laidWaits == "gold for building at castle_mine [castle_mine] to 50,000" && Lies() == "50000/50000/0" && LieutenantGold.BuildingWords() == "castle_mine [castle_mine] 50,000"
+                  && laid.Contains(": APPLIED. ") && laid.Contains("gold for building 0 to 50,000 (50,000 from your ruler's purse, which holds 50,000 now)"),
+                  "building: gold I asked for waits for the clock, then lies at the castle, and the receipt says so (" + laid0 + " | " + laidWaits + " | " + Lies() + " | " + laid + ")");
+            // the same order again, read by me, unread, and by a second answer to one message: nothing more is taken
+            int g2 = Say(), g3 = Say();
+            Answer(g2, Lay("castle_mine", 50000));
+            Settle();
+            Answer(g3, Lay("castle_mine", 50000) + ", " + Lay("castle_mine", 50000));
+            Answer(g3, Lay("castle_mine", 50000));
+            Settle();
+            check(Lies() == "50000/50000/0" && Receipt(g3, 2).Contains("stays at 50,000"), "building: the same amount said again takes nothing (" + Lies() + " | " + Receipt(g3, 2) + ")");
+            // some of it spent since: it is filled up; a smaller amount and zero give back what is not spent
+            keep.BoostBuildingProcess = 45000;
+            Asked(Lay("castle_mine", 48000));
+            Settle();
+            string filled = Lies();
+            Asked(Lay("castle_mine", 20000));
+            Settle();
+            string less = Lies();
+            Asked(Lay("castle_mine", 0));
+            Settle();
+            check(filled == "47000/48000/0" && less == "75000/20000/0" && Lies() == "95000/0/0", "building: only what is missing is taken, and a smaller amount or zero gives back the rest (" + filled + " | " + less + " | " + Lies() + ")");
+            // changed while it waits: the last amount counts, and the gold moves once
+            Empty(100000);
+            int g4 = Asked(Lay("castle_mine", 80000));
+            Asked(Lay("castle_mine", 30000));
+            string changed = LieutenantGold.WaitingWords();
+            Settle();
+            check(Lies() == "70000/30000/0" && changed == "gold for building at castle_mine [castle_mine] to 30,000" && Receipt(g4).Contains("no gold was set aside at castle_mine: the answer to message #"), "building: a new amount takes the place of one that waits (" + Lies() + " | " + Receipt(g4) + ")");
+
+            // too little gold: weighed with what else the answer takes; what the order says about the buildings is done all the same
+            Empty(60000);
+            int g5 = Asked(Gift("lord_girion", 30000) + ", " + Lay("castle_mine", 30000));
+            Settle();
+            string both2 = Lies() + "/" + g.Gold;
+            int g6 = Asked(Lay("castle_mine", 30000) + ", " + Lay("castle_two", 25000));
+            Settle();
+            string twoCastles = Lies();
+            int g7 = Asked(Lay("castle_mine", 55000, ", \"queue\": []"));
+            Settle();
+            string rest = Receipt(g7);
+            Asked(Lay("castle_mine", 55000, ", \"keep\": 5000"));
+            Settle();
+            check(both2 == "60000/0/0/0" && twoCastles == "60000/0/0" && Receipt(g5, 2).Contains("no gold was set aside at castle_mine: what this answer gives and sets aside comes to 60,000, and the purse holds 60,000 and keeps at least 10,000, so it can give 50,000 at most: none of it was done")
+                  && Receipt(g6).Contains(": REFUSED. ") && Lies() == "5000/55000/0", "building: weighed with the gifts and with each other, all of it or none, and never below what stays in my purse (" + both2 + " | " + twoCastles + " | " + Receipt(g5, 2) + " | " + Lies() + ")");
+            check(rest.Contains(": APPLIED. castle_mine: queue now empty; no gold was set aside: 55,000 more are needed, and the purse holds 60,000"), "building: the rest of the order is done when the gold can't be (" + rest + ")");
+            // taking back is never refused for the purse's sake
+            me.Gold = 0;
+            Asked(Lay("castle_mine", 10000));
+            Settle();
+            check(Lies() == "45000/10000/0", "building: gold can be taken back with an empty purse (" + Lies() + ")");
+
+            // only by my lieutenant, on words I typed
+            Empty(500000);
+            string byAgent = Agent(Lay("castle_mine", 1000)), byWatch;
+            int g8 = Say();
+            fromWatches[g8] = false;
+            Answer(g8, Lay("castle_mine", 1000));
+            Settle();
+            byWatch = Lies() + " " + Lieutenant.ProposalWords().Replace("\n", " ");
+            int g9 = Say(true);
+            Answer(g9, Lay("castle_mine", 1000, ", \"queue\": []"));
+            Settle();
+            string byFile = Lies() + " " + Lieutenant.ProposalWords().Replace("\n", " ");
+            int g10 = Say();
+            Answer(g10, Lay("castle_mine", 1000));
+            Settle();
+            check(byAgent.StartsWith("refused: ", StringComparison.Ordinal) && byAgent.Contains("only by the lieutenant's own answer") && byWatch.StartsWith("500000/0/0 Waiting for your answer: - castle_mine: have 1,000 of your own gold lie ready for building in all", StringComparison.Ordinal)
+                  && byFile.StartsWith("500000/0/0 Waiting for your answer: - castle_mine: have 1,000", StringComparison.Ordinal) && !byFile.Contains("queue") && Receipt(g9).Contains(": APPLIED. castle_mine: queue now empty") && Lies() == "499000/1000/0",
+                  "building: another agent takes none; a watch or a file only proposes, and the file's other orders are given; my yes does it (" + byAgent + " | " + byWatch + " | " + byFile + " | " + Receipt(g9) + " | " + Lies() + ")");
+            // the old way of saying it, a vassal's castle, less than nothing
+            int g11 = Asked("{\"do\": \"projects\", \"at\": \"castle_mine\", \"deposit\": 5000}, " + Lay("castle_theirs", 1000) + ", " + Lay("castle_mine", -5) + ", {\"do\": \"projects\", \"at\": \"castle_mine\", \"withdraw\": 400}");
+            Settle();
+            check(Lies() == "499000/1000/0" && theirs.BoostBuildingProcess == 0 && Receipt(g11).Contains(": REFUSED. ") && Receipt(g11).Contains("1,000 lies there now, so with this order it would be 6,000") && Receipt(g11, 2).Contains("not your clan's")
+                  && Receipt(g11, 3).Contains(": REFUSED. ") && Receipt(g11, 4).Contains("it would be 600"), "building: gold added or taken out is refused with the whole to say, and none goes to a vassal's castle (" + Lies() + " | " + Receipt(g11) + " | " + Receipt(g11, 2) + " | " + Receipt(g11, 3) + ")");
+            // "not Girion, put it into the castle": too late for the first, so nothing is taken for the second
+            Empty(500000);
+            Asked(Gift("lord_girion", 50000));
+            int g12 = Say();
+            Settle();
+            Answer(g12, Gift("lord_girion", 0) + ", " + Lay("castle_mine", 50000));
+            Settle();
+            check(Lies() == "450000/0/0", "building: gold meant in place of a gift already paid is not taken (" + Lies() + " | " + Receipt(g12, 2) + ")");
+            // something else fails on the payment, between the purse and the castle
+            Empty(100000);
+            fails.Now = true;
+            int g13 = Asked(Lay("castle_mine", 50000));
+            Settle();
+            fails.Now = false;
+            check(Lies() == "50000/50000/0" && Receipt(g13).Contains(": APPLIED. "), "building: gold that left the purse lies at the castle even when something else fails on it (" + Lies() + " | " + Receipt(g13) + ")");
+            // left waiting at a load
+            Empty(100000);
+            Asked(Lay("castle_mine", 50000));
+            Load();
+            Settle();
+            check(Lies() == "100000/0/0", "building: what waits when a save is loaded is not taken there (" + Lies() + ")");
+            Purses(500000);
 
             // ---------- a save loaded ----------
             int l1 = Say();

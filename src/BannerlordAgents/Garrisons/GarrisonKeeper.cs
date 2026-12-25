@@ -556,6 +556,12 @@ namespace BannerlordAgents.Garrisons
         /// <summary>Does the plan at this holding say who takes troops (draw set either way)? Then the game's rule and TFAOMFixes' stand aside here.</summary>
         public static bool DrawOwns(Settlement s) => PlanAt(s)?.Plan.Switch("draw").HasValue == true;
 
+        /// <summary>
+        /// How many men lords may still take out of this garrison by the plan in force, for an order that takes men by a limit of its own (a recruiting order's garrison_floor, which until
+        /// Dec 25 never looked at the plan). No plan here: no limit.
+        /// </summary>
+        public static int LordsMayTake(Settlement s) => PlanAt(s) is Planned p ? GarrisonMath.LordsMayTake(p.Plan, s.Town?.GarrisonParty?.MemberRoster.TotalManCount ?? 0) : int.MaxValue;
+
         /// <summary>May lords leave troops here by the game's own rule? (A plan's lords_leave; true where none says.)</summary>
         public static bool LeaveAllowed(Settlement s) => PlanAt(s)?.Plan.Switch("lords_leave") != false;
 
