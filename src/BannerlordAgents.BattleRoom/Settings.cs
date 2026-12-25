@@ -9,7 +9,7 @@ namespace BannerlordAgents.BattleRoom
     {
         public string Model = "claude-opus-5-5", Effort = "high", ClaudePath = "", Language = "English";
         public int ThinkingCap = 3000, PlanThinkingCap = 8000, StallSeconds = 45, LongestSeconds = 120, SessionSeconds = 300;
-        public HashSet<string> LargePictureAt = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "field" };
+        public HashSet<string> LargePictureAt = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "field", "fight" };
         public int Large = 1008, Small = 672;
         /// <summary>In a siege a second picture shows the castle from closer by, where all its things stand within a few metres.</summary>
         public bool SiegeNear = true;

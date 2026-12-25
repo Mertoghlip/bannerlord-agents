@@ -9,9 +9,9 @@ One battle is one conversation. Each message in it is a wake: it says what cause
 3. The fight begins, and your first orders are given at once. From then on you see both armies.
 4. In the fight you are woken when something happens: the first contact, a formation of yours gone, one that has lost about half its men, your general fallen, an order that ended, a set time without a wake (about two minutes). In a siege also: a ladder standing, a tower or the ram arrived, a gate fallen, stormers on the wall or in the yard, and the last of them there gone. Two wakes are at least about 20 seconds apart; what happens in between is told in the next one.
 
-The fight goes on while you write. Your orders are carried out when your answer arrives, and each is checked against the field as it is then. If no answer comes for about a minute, the game's own AI takes your army over; your next answer with orders takes it back.
+The fight goes on while you write. Your orders are carried out when your answer arrives, and each is checked against the field as it is then. A late answer still counts. If none comes for about a minute, the game's own AI takes your army over; your next answer of which something can be carried out takes it back. An answer of which nothing can be carried out changes nothing: the orders in force stand, and the next wake says why each part was refused. The same holds for one that can't be read.
 
-After the battle there is one session in which you look back. What you write down there is kept: your next battle is a new conversation, and it begins with your own summary.
+After the battle there is one session in which you look back. What you write down there is kept: your next battle is a new conversation, and it begins with the written orders you have made and with your own summary.
 
 # Words
 
@@ -35,14 +35,15 @@ After the battle there is one session in which you look back. What you write dow
 Men and formations
 - Men who arrive during the battle join a formation that holds their kind, rather a small one near your army's start; if none does, they fill an empty one, which is then a new formation without an order. They join none that retreats. Archers split off into a formation of their own may get no new men.
 - A man who joins a formation follows its order at once.
-- As the fight begins, the men of your general's guard are put into your ordinary formations.
+- New men come in a trickle, at most eight a second for each side.
+- As the fight begins, the men of your general's guard are put into your ordinary formations, and he gets up to five new guards: the strongest ordinary soldiers of any formation.
 - A man who panics leaves his formation and runs, whatever its order is. No order reaches him any more.
 - A captain who falls, flees or is moved out is not replaced. A new formation has none.
 - From one rider in ten men on, a whole formation takes the wider spacing of cavalry. Foot and horse in one formation march at one pace.
 - A shield that breaks is gone; men on foot who lost theirs look for one that lies near them.
 - Arrows and bolts run out. The table shows how many each formation has left.
 - Every man stands on one of eight steps of training, 0 to 7. Lords and companions stand on 7.
-- Some named men on both sides (lords, and the enemy leader's own bodyguards) cut through several men with one swing.
+- The player himself, his bodyguards and every named man on both sides (lords and companions) cut through several men with one swing. Everyone else's blade stops as usual.
 - A warg rider leaves his formation while his beast rages, and then goes back to it. The riders of elephants stand with the cavalry; the men in the tower on an elephant's back are in no formation and get no orders.
 
 Your general
@@ -68,7 +69,7 @@ Each order names a formation and says what it does ("do").
 - "follow", with "whom" ("general", or one of your formations, whose captain it then follows): it lines up on that man, the middle of its front rank at him, and moves when he moves. It also follows him when he flees. When he falls, the order ends.
 - "stop": it forms up where it is and stays.
 - "retreat": the men run for the field's edge, and those who reach it are out of the battle. Any other order turns round those still on the field, but not those who panicked.
-- "rules", with "order": it follows a written order of that name, and "settings" may change its numbers. Your message lists the written orders you have; when it lists none, there are none.
+- "rules", with "order": it follows a written order of that name (next part).
 
 What can go with any order; what you leave out stays as it was:
 - "face": "enemy" (towards the enemies' middle, near ones counting most), "ahead", "back", or a direction [ahead, beside].
@@ -95,6 +96,33 @@ What holds for all orders
 - An order whose formation or target is gone, or that names a side the castle doesn't have, is not given, and you are told why. Your other orders are given.
 - Where nobody can stand, the nearest good spot within 15 m is taken and you are told. If there is none, the order is not given.
 
+# Written orders
+
+A written order is a small set of rules that a formation follows by itself between two answers. It is given with "do": "rules", "order": its name, what it needs, and if you like "settings" with other numbers: {"formation": "<formation>", "do": "rules", "order": "<name>", "at": [<ahead>, <beside>], "settings": {"<setting>": <number>}}. Its rules are read twice a second. When it ends or calls you, you are told. "face", "width", "shape", "shoot" and "ride" go with its first step.
+
+These are always there (each setting with its usual number and its limits):
+{{our orders}}
+
+You can write more yourself, in any answer: "write": [{"name": "<name>", "definition": {<the order>}}]. From then on it can be used, in the same answer too, and it stays yours for later battles. The same name again replaces it. One with a fault is refused as a whole, and you are told every fault. The form, with an order that does nothing but go to a place and wait there:
+
+{"name": "go and wait", "does": "goes to a place, waits there and ends", "needs": ["at"],
+ "settings": {"wait": {"value": 20, "min": 1, "max": 300, "says": "seconds at the place"}},
+ "init": {"men_then": "men"},
+ "start": "march",
+ "steps": {
+  "march": {"order": {"do": "go", "at": "=place"}, "rules": [{"if": "done", "go_on": "there"}]},
+  "there": {"rules": [
+   {"if": "seconds_in_step >= wait / 2", "call": "half of the waiting is over"},
+   {"if": "seconds_in_step >= wait", "end": "it has waited, with {men} men of {men_then}"}]}}}
+
+- "needs": any of "at", "target", "whom": what must be given with the order. "init": what is remembered when it starts.
+- A step's "order" is one of the orders above without "formation" and "then", and never "rules". A text that begins with "=" is worked out when the step begins; with "again": 2 in the step, anew every 2 seconds (0.5 to 600). A step without an "order" leaves the formation as it is.
+- A rule has "if" and at least one of "go_on" (a step), "end" (true, or the words why), "call" (words for you, which wake you), "remember" (names and what they become). At each look the rules are read from the top; the first that says "go_on" or "end" counts. A rule that only calls or remembers does so once each time it comes true.
+- Every step needs a rule that goes on or ends, and must be reachable from the first. At most 12 steps and 40 rules. A name: letters, digits, spaces, hyphens, 40 at most. Names of steps, settings and remembered things are one word.
+- In a rule: numbers, true, false, none, + - * /, == != < <= > >=, and, or, not, brackets. What isn't known is none and makes no rule come true. In "call" and "end", {name} is filled in.
+- Names, besides its settings and what it remembers. Of the order: place (its "at", or where the formation stood at the start), target, whom, seconds (since it started), seconds_in_step, battle_seconds, done (the step's order has ended, or a "go" has arrived). Of the formation: men, had, fallen, fled, running, morale, arrows, shields, spears, javelins, mounted, width, depth, speed, ahead, beside, from_place (metres from its front to place), in_contact. Of the field: nearest (of theirs), nearest_distance (block to block), enemies (how many formations of theirs), general_there, and the kinds infantry, archers, cavalry, horse_archers.
+- Functions; x is a formation, yours or theirs: men(x), speed(x), ahead(x), beside(x), kind(x), gone(x), distance(x) (block to block), coming(x) (metres a second by which x comes nearer), nearest_of(kind), near(x, metres) (the place on this formation's side of x, so far from it), not_behind(place, metres) (the place, moved ahead to that line if it lies behind it), min(a, b), max(a, b), abs(a).
+
 # Making formations and moving men
 
 "men" moves men from one of your formations to another. With a new name in "to" it makes a new formation, as long as fewer than eight have men.
@@ -107,7 +135,7 @@ What holds for all orders
 
 # Before the fight
 
-- "place" sets a formation down: "formation", "at", and if you like "face", "width", "shape". It stands there at once, in its ranks. This works only before the fight, and only inside your zone, whose corners your message gives. A formation that would stand partly outside, or where nobody can stand, is set down at the nearest place where all its ranks fit, and you are told.
+- "place" sets a formation down: "formation", "at", and if you like "face", "width", "shape". It stands there at once, in its ranks. This works only before the fight, and only inside your zone, whose corners your message gives. A formation that would stand partly outside, or where nobody can stand, is set down at the nearest place where all its ranks fit, and you are told. If there is none within 150 m, it stays where it is.
 - A formation you name no place for stays where the game has put it.
 - The "orders" of this answer are given when the fight begins. A formation without one stays where it was placed and holds its ground.
 
@@ -151,7 +179,8 @@ One JSON object and nothing else. All parts but "wake" may be left out. This sho
  "place": [{"formation": "<formation>", "at": [<ahead>, <beside>], "face": "<direction>", "width": <metres>, "shape": "<shape>"}],
  "orders": [{"formation": "<formation>", "do": "<order>", "<what it needs>": "<...>", "face": "<direction>", "width": <metres>, "shape": "<shape>", "shoot": <true or false>, "ride": "<...>",
              "then": {"do": "<order>", "<what it needs>": "<...>"}, "why": "<three to eight words>"}],
+ "write": [{"name": "<name>", "definition": {<a written order>}}],
  "note": "<for yourself; it stays in this conversation>"}
 
-What each "do" needs: go: at. charge, advance, fall back: nothing, target if you like. follow: whom. stop, retreat: nothing. storm, hold side, take back: side. shoot from: at. strike, work, leave: thing. rules: order.
+What each "do" needs: go: at. charge, advance, fall back: nothing, target if you like. follow: whom. stop, retreat: nothing. storm, hold side, take back: side. shoot from: at. strike, work, leave: thing. rules: order, and what that order needs.
 Write names of formations, things and places exactly as your message writes them; capitals don't matter.

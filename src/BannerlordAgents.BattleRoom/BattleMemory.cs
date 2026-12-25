@@ -81,6 +81,12 @@ namespace BannerlordAgents.BattleRoom
         }
 
         /// <summary>
+        /// Written orders the agent made in a battle that is over are kept, by the same rules as a session's. During a battle nothing is written into the folder; the module holds what
+        /// was written then.
+        /// </summary>
+        internal List<string> KeepOrders(IEnumerable<JObject> orders, Func<string, string> check) => orders.Select(o => One(o, check)).ToList();
+
+        /// <summary>
         /// What the session's answer holds is written down, for those of the battles that wait. Gives one line for each order kept, changed, refused (with its faults) or thrown away.
         /// An empty answer counts: the battles no longer wait. No answer (null) changes nothing.
         /// </summary>

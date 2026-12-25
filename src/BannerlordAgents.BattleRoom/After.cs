@@ -16,9 +16,10 @@ namespace BannerlordAgents.BattleRoom
             if (!string.IsNullOrWhiteSpace(memory)) sb.Append(memory.Trim()).Append("\n\n");
             sb.Append(battles.Count == 1 ? "THE BATTLE IS OVER. This is the session after it: look back at it.\n" : "THIS IS THE SESSION FOR " + battles.Count + " BATTLES THAT ARE OVER: look back at them.\n");
             foreach (Battle b in battles) One(sb, b, battles.Count > 1, !(known && b == here));
-            sb.Append("\nAsked: what you want to know in later battles. Each battle has a conversation of its own, and a new one begins with your summary and nothing else of this. Answer with one JSON object:\n")
+            sb.Append("\nAsked: what you want to know in later battles. Each battle has a conversation of its own, and a new one begins with your written orders and your summary, and nothing else of this. Answer with one JSON object:\n")
               .Append("{\"notes\": \"what you write down about ").Append(battles.Count == 1 ? "this battle" : "these battles").Append("\", \"summary\": \"the new summary of all your notes; it replaces the old one\"}\n")
-              .Append("The notes are kept but not shown to you again; the summary is. Left out, the old summary stays. Keep the summary under 6,000 characters.\n");
+              .Append("The notes are kept but not shown to you again; the summary is. Left out, the old summary stays. Keep the summary under 6,000 characters.\n")
+              .Append("The written orders in your folder are shown whole at the beginning of each battle, those you wrote in this battle included. To add, change or throw away one, put \"orders\" into the same object: [{\"name\": \"...\", \"definition\": {a written order}}, {\"name\": \"...\", \"drop\": true}].\n");
             return sb.ToString();
         }
 

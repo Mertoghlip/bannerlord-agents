@@ -23,6 +23,10 @@ namespace BannerlordAgents.BattleRoom
                     case "page": return Moment(args, false);
                     case "ask": return Moment(args, true);
                     case "once": return Once(args);
+                    case "rehearse":
+                        if (Arg(args, "--recording") == null || Arg(args, "--out") == null) { Console.Error.WriteLine("usage: BattleRoom rehearse --recording <file> --out <folder> [--every <s>] [--wakes <most>] [--map <scene folder>] [--real]"); return 2; }
+                        return Rehearsal.Run(Arg(args, "--recording"), Arg(args, "--out"), double.TryParse(Arg(args, "--every"), NumberStyles.Float, CultureInfo.InvariantCulture, out double every) ? Math.Max(5, every) : 60,
+                            int.TryParse(Arg(args, "--wakes"), out int most) ? most : 6, Arg(args, "--map"), args.Contains("--real"));
                     case "selftest": return SelfTest.Run();
                     default:
                         Console.WriteLine("BattleRoom " + Version + ": the program beside the game that speaks with the enemy's battle commander (docs/BATTLE-AGENT.md)");
@@ -30,6 +34,7 @@ namespace BannerlordAgents.BattleRoom
                         Console.WriteLine("  page --recording <file> --t <s> --out <folder>  a moment of a recorded battle as the agent would get it, in words and as a picture");
                         Console.WriteLine("  ask --recording <file> --t <s> --out <folder>   the same, and one real call for it");
                         Console.WriteLine("  once --wake <file>                              answers one wake file with a real call");
+                        Console.WriteLine("  rehearse --recording <file> --out <folder>      a whole recorded battle through the room, with made-up answers; --real asks the model");
                         Console.WriteLine("  selftest                                        its own checks, without a real call");
                         return args.FirstOrDefault() is "help" or "--help" or "-h" ? 0 : 2;
                 }

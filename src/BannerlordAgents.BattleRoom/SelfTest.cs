@@ -1,4 +1,5 @@
 using System.Text;
+using BannerlordAgents.Battle;
 using BannerlordAgents.Common;
 using BannerlordAgents.WarRoom;
 using Newtonsoft.Json.Linq;
@@ -26,7 +27,7 @@ namespace BannerlordAgents.BattleRoom
             Directory.CreateDirectory(_root);
             try
             {
-                foreach (Action test in new Action[] { Replies, Directions, SettingsFile, Memories, Pages, Pictures, WholeBattle, OpeningCut, Unreadable, NoClaude, LostConversation, SessionBroken, Undone, Tools, OneAtATime, Strikers })
+                foreach (Action test in new Action[] { Replies, Directions, SettingsFile, Memories, Pages, Pictures, WholeBattle, OpeningCut, Unreadable, NoClaude, LostConversation, SessionBroken, Undone, Tools, OneAtATime, Strikers, WrittenOrders, StartedLate })
                 {
                     try { test(); }
                     catch (Exception e) { Check(false, test.Method.Name + " broke off: " + e); }
@@ -418,6 +419,57 @@ namespace BannerlordAgents.BattleRoom
             Check(!room.Step(), "with nothing left to do it may end");
             Room.EndAfterMinutes = 20;
             Check(room.Step(), "but not before its time is up");
+        }
+
+        /// <summary>The one JSON object in a text that follows this beginning.</summary>
+        private static string ObjectAt(string text, string begins)
+        {
+            int at = text.IndexOf(begins, StringComparison.Ordinal), depth = 0;
+            for (int i = at; at >= 0 && i < text.Length; i++) { if (text[i] == '{') depth++; else if (text[i] == '}' && --depth == 0) return text.Substring(at, i - at + 1); }
+            return null;
+        }
+
+        private static void WrittenOrders()
+        {
+            string text = Room.Instructions("English");
+            Check(!BattleWritten.OurFaults.Any() && BattleWritten.OurNames.Count() >= 4 && BattleWritten.OurNames.All(n => text.Contains("- \"" + n + "\"")) && !text.Contains("{{"), "the instructions name every order that is always there");
+            Check(text.Length < 24000, "the instructions keep their length: " + text.Length);
+            string example = ObjectAt(text, "{\"name\": \"go and wait\"");
+            BattleWritten w = BattleWritten.Read(example, out List<string> faults);
+            Check(w != null, "the example of a written order is one: " + string.Join("; ", faults));
+            foreach (string n in BattleWritten.Names) Check(text.Contains(n), "the instructions name \"" + n + "\"");
+            foreach (string n in BattleWritten.Functions.Keys) Check(text.Contains(n + "("), "the instructions name the function \"" + n + "\"");
+            foreach (string d in new[] { "go", "charge", "advance", "fall back", "follow", "stop", "retreat", "storm", "hold side", "take back", "shoot from", "strike", "work", "leave", "rules" }) Check(text.Contains("\"" + d + "\""), "the instructions name the order \"" + d + "\"");
+            // written in a battle: into the folder only when it is over
+            string root = NewRoot("written"), battle = "20260112-000000";
+            Room room = NewRoom(root, out _);
+            Claude.Fake = (p, s) => Said(p.Contains("session after it") ? "{\"summary\": \"S\"}" : "{\"wake\": 1, \"write\": [{\"name\": \"Go and Wait\", \"definition\": " + example + "}, {\"name\": \"strike\", \"definition\": " + example + "}]}");
+            Lay(root, battle, 1, Wake(battle, 1, "field"));
+            Until(room, () => Answer(root, battle, 1) != null);
+            var m = new BattleMemory(Path.Combine(root, "memory", "camp"));
+            Check(m.Opening() == "", "during a battle nothing is written into the folder");
+            Disk.Replace(Path.Combine(root, battle, "over.json"), "{\"t\": 10, \"result\": \"x\", \"recording\": null}");
+            Check(Until(room, () => m.Opening().Contains("SUMMARY")) && m.Opening().Contains("go and wait") && Directory.GetFiles(Path.Combine(root, "memory", "camp", "orders")).Length == 1, "after it the orders it wrote are kept, those with a fault aside: " + m.Opening() + string.Join("\n", Log.TakeLast(6)));
+        }
+
+        private static void StartedLate()
+        {
+            // a battle is under way when the program starts: the newest wake that asks something is answered, older ones are passed over
+            string root = NewRoot("late"), old = "20260113-000000", battle = "20260113-010000", over = "20260113-020000";
+            Lay(root, old, 1, Wake(old, 1, "field"));
+            Lay(root, battle, 1, Wake(battle, 1, "opening"));
+            JObject fight = Wake(battle, 4, "field", 70);   // a wake of the fight that brings everything
+            fight["kind"] = "fight"; fight["asks"] = "orders"; fight["moment"] = Moment(70, false);
+            Lay(root, battle, 3, Wake(battle, 3, "event", 50));
+            Lay(root, battle, 4, fight);
+            Lay(root, over, 1, Wake(over, 1, "field"));
+            Disk.Replace(Path.Combine(root, over, "over.json"), "{\"t\": 1, \"result\": \"x\", \"recording\": null}");
+            Room room = NewRoom(root, out _);
+            string told = null;
+            Claude.Fake = (p, s) => { told ??= p; return Said("{\"wake\": 4}"); };
+            // "over" is newer, but it is over
+            Check(Until(room, () => Answer(root, battle, 4) != null) && Js.Yes(Answer(root, battle, 4)["ok"]) && !Js.Yes(Answer(root, battle, 3)["ok"]) && !Js.Yes(Answer(root, battle, 1)["ok"]), "started late, it answers the newest wake");
+            Check(told.Contains("Aragorn 900") && told.Contains("THE GROUND") && told.Contains("the fight begins"), "with the whole picture, in a new conversation");
         }
 
         private static void Strikers()

@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
+using BannerlordAgents.Battle;
 using BannerlordAgents.Common;
 using BannerlordAgents.WarRoom;
 using Newtonsoft.Json;
@@ -196,8 +197,12 @@ namespace BannerlordAgents.BattleRoom
         private void Newest()
         {
             if (!Directory.Exists(_root)) return;
-            string newest = Directory.EnumerateDirectories(_root).Select(Path.GetFileName).Where(n => Named.IsMatch(n)).Max(StringComparer.Ordinal);
-            if (newest == null || newest == _battle?.Name) return;
+            // the newest one that isn't over and in which something was written in the last ten minutes, also when this program was started while it was under way; else the newest
+            List<string> newer = Directory.EnumerateDirectories(_root).Select(Path.GetFileName).Where(n => Named.IsMatch(n) && (_battle == null || string.CompareOrdinal(n, _battle.Name) > 0)).OrderByDescending(n => n, StringComparer.Ordinal).Take(5).ToList();
+            if (newer.Count == 0) return;
+            string newest = newer.FirstOrDefault(n => !File.Exists(Path.Combine(_root, n, "over.json")) && Alive(Path.Combine(_root, n)));
+            if (newest == null && _battle != null && !_battle.IsOver) return;
+            newest ??= newer[0];
             bool first = _battle == null;
             if (_battle != null)
             {
@@ -213,17 +218,23 @@ namespace BannerlordAgents.BattleRoom
             _lastSign = DateTime.UtcNow;
             if (!first) return;
             // what happened while this program wasn't running: a wake of long ago is answered for good, and a battle that ended then waits for its session
-            foreach (int n in Battle.Numbers(_battle.Folder).open)
-                if ((DateTime.UtcNow - File.GetLastWriteTimeUtc(_battle.WakePath(n))).TotalMinutes > 5) Refuse(_battle, n, "the battle room was not running");
+            if (!Alive(_battle.Folder)) foreach (int n in Battle.Numbers(_battle.Folder).open) Refuse(_battle, n, "the battle room was not running");
             foreach (string name in Directory.EnumerateDirectories(_root).Select(Path.GetFileName).Where(d => Named.IsMatch(d) && d != newest).OrderBy(d => d, StringComparer.Ordinal).TakeLast(5))
             {
                 var old = new Battle(Path.Combine(_root, name));
                 Talk talk = old.IsOver && File.Exists(Path.Combine(old.Folder, "talk.json")) ? Talk.Load(old.Folder) : null;
                 if (talk == null || talk.Over) continue;
-                if (talk.Answers > 0) Kept(() => new BattleMemory(Path.Combine(_root, "memory", SafeName(talk.Campaign))).BattleOver(name));
+                if (talk.Answers > 0) Kept(() => { var m = new BattleMemory(Path.Combine(_root, "memory", SafeName(talk.Campaign))); KeepWritten(m, old); m.BattleOver(name); });
                 talk.Over = true;
                 talk.Save();
             }
+        }
+
+        /// <summary>Something was written in this battle's folder in the last ten minutes.</summary>
+        private static bool Alive(string folder)
+        {
+            try { return Directory.EnumerateFiles(folder).Select(File.GetLastWriteTimeUtc).DefaultIfEmpty(DateTime.MinValue).Max() > DateTime.UtcNow.AddMinutes(-10); }
+            catch (Exception e) when (Disk.Refused(e)) { return false; }
         }
 
         private bool Answered(int n) => File.Exists(_battle.AnswerPath(n)) || _unwritten.ContainsKey(_battle.AnswerPath(n));
@@ -391,8 +402,10 @@ namespace BannerlordAgents.BattleRoom
                 if (answer == null) { Refuse(job.Battle, job.Wake, why ?? "no answer"); return; }
                 double s = job.Clock.Elapsed.TotalSeconds;
                 Put(job.Battle.AnswerPath(job.Wake), new JObject { ["n"] = job.Wake, ["ok"] = true, ["seconds"] = Math.Round(s, 1), ["answer"] = answer }.ToString(Formatting.None));
-                int orders = (answer["orders"] as JArray)?.Count ?? 0, places = (answer["place"] as JArray)?.Count ?? 0, moves = (answer["men"] as JArray)?.Count ?? 0;
-                Say("wake " + job.Wake + " (" + job.Kind + ") answered in " + Js.N(s, 1) + " s: " + orders + " orders, " + places + " places, " + moves + " moves of men");
+                // read as the module will read it, for the log
+                BattleAnswer a = BattleAnswers.Read(answer.ToString(Formatting.None));
+                Say("wake " + job.Wake + " (" + job.Kind + ") answered in " + Js.N(s, 1) + " s: " + a.Orders.Count + " orders, " + a.Place.Count + " places, " + a.Men.Count + " moves of men, " + a.Write.Count + " written orders"
+                    + (a.Faults.Count > 0 ? "; not understood: " + string.Join("; ", a.Faults) : ""));
                 _lastSign = DateTime.UtcNow;
             }
         }
@@ -431,8 +444,22 @@ namespace BannerlordAgents.BattleRoom
         {
             using Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream("BannerlordAgents.BattleRoom.Instructions.md");
             using var r = new StreamReader(s, Encoding.UTF8);
-            string text = r.ReadToEnd().Replace("\r\n", "\n").Trim() + "\n";
+            string text = r.ReadToEnd().Replace("\r\n", "\n").Trim().Replace("{{our orders}}", OurOrders()) + "\n";
             return string.Equals(language, "English", StringComparison.OrdinalIgnoreCase) ? text : text + "\nWrite \"note\", \"why\", \"notes\" and \"summary\" in " + language + ". Everything else in an answer stays as it is described here.\n";
+        }
+
+        /// <summary>The written orders that are always there, from the module's own code: what each needs, does and can be set to.</summary>
+        internal static string OurOrders()
+        {
+            var sb = new StringBuilder();
+            foreach (string name in BattleWritten.OurNames)
+            {
+                BattleWritten w = BattleWritten.Ours(name);
+                sb.Append(sb.Length > 0 ? "\n" : "").Append("- \"").Append(w.Name).Append("\"").Append(w.Needs.Count > 0 ? ", with " + string.Join(" and ", w.Needs.Select(n => "\"" + n + "\"")) : "").Append(": ").Append(w.Does).Append('.');
+                foreach (KeyValuePair<string, BattleSetting> s in w.Settings)
+                    sb.Append("\n  - ").Append(s.Key).Append(": ").Append(Js.N(s.Value.Value, 2)).Append(" (").Append(Js.N(s.Value.Min, 2)).Append(" to ").Append(Js.N(s.Value.Max, 2)).Append(") ").Append(s.Value.Says);
+            }
+            return sb.ToString();
         }
 
         /// <summary>
@@ -544,10 +571,22 @@ namespace BannerlordAgents.BattleRoom
             if (_talk.Over) return;
             _overSeen = _lastSign = DateTime.UtcNow;
             _battle.ReadTo(int.MaxValue, out _);
-            if (_talk.Answers > 0) Kept(() => Memory(_battle).BattleOver(_battle.Name));
+            if (_talk.Answers > 0) Kept(() => { BattleMemory m = Memory(_battle); KeepWritten(m, _battle); m.BattleOver(_battle.Name); });
             _talk.Over = true;
             _talk.Save();
             Say("battle " + _battle.Name + " is over" + (_talk.Answers > 0 ? "" : "; the agent never answered in it, so there is no session"));
+        }
+
+        /// <summary>The written orders of its answers in this battle go into its folder now that the battle is over, the last of each name.</summary>
+        private void KeepWritten(BattleMemory m, Battle b)
+        {
+            var last = new Dictionary<string, JObject>(StringComparer.OrdinalIgnoreCase);
+            foreach (int n in Battle.Numbers(b.Folder).all)
+                if (Js.ReadFile(b.AnswerPath(n), out _) is JObject a && Js.Yes(a["ok"]) && a["answer"] is JObject said)
+                    foreach (JObject w in said["write"] is JObject one ? new[] { one } : Js.Rows(said["write"]))
+                        last[(Js.Str(w["name"]) ?? "").Trim()] = w;
+            if (last.Count == 0) return;
+            Say("written in battle " + b.Name + ": " + string.Join("; ", m.KeepOrders(last.Values, OrderFault(last.Values))));
         }
 
         /// <summary>The battles that wait, when a session for them may be tried now or later in this run; null when there is none.</summary>
@@ -603,14 +642,30 @@ namespace BannerlordAgents.BattleRoom
             lock (_gate)
             {
                 if (job.Dead) return;
-                List<string> lines = memory.SessionDone(waiting, answer, OrderFault);
+                if (answer["orders"] == null && answer["write"] != null) answer["orders"] = answer["write"];   // the name a battle's answer has for the same thing
+                List<string> lines = memory.SessionDone(waiting, answer, OrderFault(answer["orders"] is JObject one ? new[] { one } : Js.Rows(answer["orders"])));
                 Say("the session for " + string.Join(", ", waiting) + " is done in " + Js.N(job.Clock.Elapsed.TotalSeconds) + " s" + (lines.Count > 0 ? ": " + string.Join("; ", lines) : ""));
                 _lastSign = DateTime.UtcNow;
             }
         }
 
-        /// <summary>Written orders of the agent's own have no language and no checker yet: none is kept.</summary>
-        internal static string OrderFault(string definition) => "written orders can't be carried out yet";
+        /// <summary>
+        /// The check of a written order: the module's own, which will read it again when a battle opens, and with it that the definition bears the name it is given under and takes none
+        /// of the names that are always there. Null for no fault.
+        /// </summary>
+        internal static Func<string, string> OrderFault(IEnumerable<JObject> given)
+        {
+            List<JObject> left = given.ToList();   // asked about in their order, so the same definition under two names is told apart
+            return text =>
+            {
+                JObject d = Js.Parse(text), entry = left.FirstOrDefault(g => JToken.DeepEquals(g["definition"], d));
+                if (entry != null) left.Remove(entry);
+                BattleWritten w = BattleWritten.Read(text, out List<string> faults);
+                if (w == null) return string.Join("; ", faults);
+                if (BattleWritten.Ours(w.Name) != null) return "one of the orders that are always there has that name";
+                return entry == null || BattleText.Same(Js.Str(entry["name"]), w.Name) ? null : "its definition calls it \"" + w.Name + "\"";
+            };
+        }
 
         // ---------- one wake by hand, and the log ----------
 
