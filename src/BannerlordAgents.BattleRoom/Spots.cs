@@ -304,6 +304,7 @@ namespace BannerlordAgents.BattleRoom
             string who = ask.For ?? (ask.One && ask.At.Type == JTokenType.String && Row("own", (string)ask.At, _b.Last) != null ? (string)ask.At : null);
             JObject told = Look(new JObject { ["for"] = who, ["hidden"] = new JArray(ask.Hidden.Where(t => t.Type == JTokenType.String && (Row("own", (string)t, _b.Last) ?? Row("theirs", (string)t, _b.Last))?["at"] != null).Select(t => new JObject { ["name"] = t.DeepClone() })) });
             _moment = told["moment"] as JObject ?? _b.Last ?? new JObject();
+            if (ask.For != null && Row("own", ask.For, _moment) == null) throw new Fault("\"for\" must be one of your own formations, and you have none called \"" + ask.For + "\"");
             JObject m = told["for"] as JObject;
             int men = ask.Men ?? (int)Or(Js.Num(m?["men"]), 0);
             double file = Or(Js.Num(m?["file"]), 1.52), rank = Or(Js.Num(m?["rank"]), 1.56), range = Or(Js.Num(m?["range"]), 0);
