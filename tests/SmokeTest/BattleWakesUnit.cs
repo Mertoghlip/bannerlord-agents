@@ -75,6 +75,7 @@ namespace SmokeTest
                 BattleOrder o = a.Orders[0];
                 Check(o.Formation == "infantry" && o.Do == "go" && o.At != null && Pair(o.At.Point, 60, 0) && o.Face != null && o.Face.Word == "enemy" && o.Width == 120 && !o.Fit && o.Shape == "line" && o.Shoot == true && o.Why == "three to eight words"
                       && o.Then != null && o.Then.Do == "advance" && o.Then.Target == "their infantry" && o.Then.Then == null, "contract, orders: an order with everything it holds, and the one that follows it");
+                Check(o.Then != null && o.Then.Formation == null, "contract, orders: the one that follows carries no formation's name of its own (" + (o.Then?.Formation ?? "none") + ")");
                 Check(Says(o.Said, "infantry", "go") && Number(o.Said, 60) && Number(o.Said, 0), "battle-talk.wake-says: said in words, the order names the formation, what it does and where (" + o.Said + ")");
             }
 
