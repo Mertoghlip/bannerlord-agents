@@ -22,7 +22,7 @@ const TABS = {
   lieutenant: { name: 'Lieutenant', lead: 'My own helper in my own realm: whose word counts for it, what it may do with my gold, and how it keeps the garrisons.' }
 };
 // each tab has pages of its own; the first one is where it opens
-const PAGES = { campaign: { rules: 'Rules and entries', decisions: 'Decisions' }, battle: { plan: 'The plan', decisions: 'Decisions', notes: 'Build notes', rules: 'Rules and entries' }, lieutenant: { rules: 'Rules and entries', decisions: 'Decisions' } };
+const PAGES = { campaign: { rules: 'Rules and entries', decisions: 'Decisions', notes: 'Build notes' }, battle: { plan: 'The plan', decisions: 'Decisions', notes: 'Build notes', rules: 'Rules and entries' }, lieutenant: { rules: 'Rules and entries', decisions: 'Decisions', notes: 'Build notes' } };
 const first = t => Object.keys(PAGES[t])[0], page = () => PAGES[ui.tab][ui.subs[ui.tab]] ? ui.subs[ui.tab] : first(ui.tab);
 const unitSide = u => u.side || S.areas.get(S.entries.get(u.entries?.[0])?.area)?.side || 'campaign';
 let sides = new Map;
