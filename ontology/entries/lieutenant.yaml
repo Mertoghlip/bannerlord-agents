@@ -70,6 +70,10 @@
   kind: rule
   says: If I write again before I could read its last answer, it is told what that answer gave and what became of it, and gives none of it a second time.
   note: On Dec 21, 2026 two messages close together cost 293,973 gold in gifts made twice.
+- id: lieutenant.never-reached
+  kind: rule
+  says: If an answer never reached me, because its file couldn't be written, my lieutenant is told so with my next words, also after its program was started again. It gives again what still stands.
+  note: "Dec 25, 2026: until then a restart lost it."
 - id: lieutenant.refused
   kind: rule
   says: If the game refuses orders of an answer, my lieutenant is woken once, after all orders of that answer have had their turn, and tells me in a line what didn't go through. What it would do instead it proposes.
@@ -95,3 +99,17 @@
 - id: lieutenant.really-sent
   kind: rule
   says: A message has one answer. It counts only when that message was sent since the last load, and only from my lieutenant's own folder.
+- id: lieutenant.handover
+  kind: rule
+  says: "When its conversation has grown long, my lieutenant hands it over: it writes down all it must still know, and its next conversation begins with that."
+  note: It does so as a battle of mine begins or I close the game, at the latest before a message that would be too much for one conversation.
+- id: lieutenant.handover-own-game
+  kind: rule
+  says: It hands a conversation over only while that conversation's own game is loaded, not another campaign or a save from before its last words. If it can't tell which game is loaded, it waits for the next occasion.
+  uses: [lieutenant.handover]
+  note: "Dec 25, 2026: found by a reader. In my games until then it had not happened, in 33 handovers."
+- id: lieutenant.handover-unread
+  kind: rule
+  says: "A handover that can't be read is never taken for none. No conversation begins without it: I am told that it couldn't answer, and my next words begin one with it."
+  uses: [lieutenant.handover]
+  note: Dec 25, 2026.

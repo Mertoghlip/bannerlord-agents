@@ -90,13 +90,11 @@ namespace BannerlordAgents.WarRoom
             object[] mark = _talk.Mark();
             CatchUp(chat, written);   // a message sent before the last answer had reached the game
             string report = Room.ReadShared(Path.Combine(_c.ChannelDir, "report.txt")) ?? "(The realm's report is not written yet: the game writes it every in-game hour.)";
-            string told = LostNote(chat);
-            if (told != null && !opening) carried = carried != null ? told + "\n\n" + carried : told;
             string prompt = (opening ? Opening(chat, memDir, report, hours) : Later(chat, report, carried, hours)).Replace("\r\n", "\n");
             Say("Message #" + n + ": " + (IsWatchMessage(chat) ? "(from its watches)" : "\"" + Short(said, 80) + "\"") + ": " + (opening ? "a new conversation" : "in the conversation (" + _talk.Tokens.ToString("N0", CultureInfo.InvariantCulture) + " tokens)") + "...");
             CallResult r = Converse(prompt, opening ? "opening" : "chat", n, hours, out string folder);
             if (!Reached(r)) _talk.Restore(mark);
-            else if (told != null) _lost = null;
+            else _talk.Unsent = null;   // told
             JsonObject answer = null;
             string problem = r.Ok ? ExtractAnswer(r.Text, out answer) : r.Error;
             bool retried = false;
@@ -157,6 +155,8 @@ namespace BannerlordAgents.WarRoom
             }
             else sb.AppendLine("(No handover yet: this is your first conversation in this campaign. The conversation in this save so far, your chronicle and the report below are your memory.)");
             sb.AppendLine();
+            // the conversation that wrote the handover took that answer for given
+            if (_talk.Unsent != null) sb.AppendLine(_talk.Unsent).AppendLine();
             string past = PastTalk.OpeningLine(memDir, _talk.Past);
             if (past != null) sb.AppendLine(past).AppendLine();
             List<string> receipts = Tail(Path.Combine(_c.ChannelDir, "receipts.log"), 12);
@@ -173,6 +173,7 @@ namespace BannerlordAgents.WarRoom
         {
             var sb = new StringBuilder();
             if (carried != null) sb.AppendLine(carried).AppendLine();
+            if (_talk.Unsent != null) sb.AppendLine(_talk.Unsent).AppendLine();   // an answer of its that never reached me (Give)
             string library = Room.ReadShared(Path.Combine(_c.ChannelDir, "tools.txt"));
             string own = library != null ? Room.OwnToolsChange(_talk, library) : null;
             if (own != null) sb.AppendLine(own).AppendLine();
@@ -479,6 +480,7 @@ namespace BannerlordAgents.WarRoom
                 Say("Memory: a save from after the handover of " + back + " was loaded: the next message begins a new conversation from it.");
                 return null;
             }
+            _talk.Unsent = null;   // of a game that did not happen
             _talk.Reset("the game was loaded from a save of " + Program.When(point) + ", earlier than your last conversation reached, so what it held after that day did not happen; you begin from what you knew then");
             _talk.LoadId = loadId;
             _talk.LastHours = point;
@@ -487,7 +489,10 @@ namespace BannerlordAgents.WarRoom
             return null;
         }
 
-        /// <summary>The newest handover of the campaign written at or before this hour and not set aside, or null.</summary>
+        /// <summary>
+        /// The newest handover of the campaign written at or before this hour and not set aside, or null when there is none. Throws when the list or that handover is there and can't be read:
+        /// it counted as none (until Dec 25), so a new conversation began with no memory, or with an older one, and nothing said so.
+        /// </summary>
         internal static string NewestHandover(string memDir, double hours, out string date)
         {
             date = "";
@@ -497,7 +502,7 @@ namespace BannerlordAgents.WarRoom
                 double at = Hours(h["hours"]);
                 if (!double.IsNaN(hours) && !double.IsNaN(at) && at > hours + 0.5) continue;
                 string file = Path.Combine(memDir, Str(h["file"]) ?? "");
-                string text = Room.ReadShared(file);
+                string text = Str(h["file"]) != null ? Disk.Read(file) : null;
                 if (string.IsNullOrWhiteSpace(text)) continue;
                 date = Str(h["date"]) ?? "";
                 return text;
@@ -534,7 +539,7 @@ namespace BannerlordAgents.WarRoom
         private static List<JsonObject> ReadHandovers(string memDir)
         {
             var list = new List<JsonObject>();
-            string text = Room.ReadShared(Path.Combine(memDir, HandoverList));
+            string text = Disk.Read(Path.Combine(memDir, HandoverList));
             if (text == null) return list;
             foreach (string l in text.Split('\n'))
             {
@@ -618,6 +623,11 @@ namespace BannerlordAgents.WarRoom
         internal bool Handover(string why, int n)
         {
             if (_talk == null || !_talk.Started || _talkDir == null) return false;
+            if (NotItsGame() is string other)
+            {
+                Say("Handover: put off, NOT ASKED for: " + other + ", so the report here may be another game's. The conversation carries on.");
+                return false;
+            }
             // paid for only when it could be kept (Dec 25): with its list held, every message past the ceiling paid for one
             if (Disk.CannotAdd(Path.Combine(_talkDir, HandoverList)) is string held)
             {

@@ -56,7 +56,7 @@ Written by `onto.py index`; don't edit. An id is the bold word and a name after 
 
 **leave.** steps-out
 
-**lieutenant.** all-by-my-word, last-answer, my-word (term), only-on-word, own-game, really-sent, refused, replaces-panel, reports-hours (setting), reports-together, save-while-waiting, told-of-load, unread-proposal, waits (term), wake-proposes, wake-short, watch, watch-held, what-wakes, who-obeys, window, yes-in-part
+**lieutenant.** all-by-my-word, handover, handover-own-game, handover-unread, last-answer, my-word (term), never-reached, only-on-word, own-game, really-sent, refused, replaces-panel, reports-hours (setting), reports-together, save-while-waiting, told-of-load, unread-proposal, waits (term), wake-proposes, wake-short, watch, watch-held, what-wakes, who-obeys, window, yes-in-part
 
 **orders.** all-help, army-helps, at-worst (term), attack-together, bandit-fight (term), camp-food, camp-leader-stays, caution (setting), fails (term), food, free (term), free-hands (term), friendly (term), from-garrison, garrison-floor (setting), goes-on-guard (term), gone (term), guard-again (setting), guard-refused, help-back (setting), help-busy (setting), help-enough (setting), help-from-camp, helps, helps-at-camps, helps-enough, idle, idle-days (setting), join-hours (setting), leaves-weak-place, lost-track, next-order, odds (term), one-fight, our-side (term), over, over-in-siege, place-lost, ruler-first, rulers-waiting, search, shelter-where, shelters, sight (term), stands (term), target-danger, target-gone, their-side (term), time-to-spare (setting), volunteers, which-first
 
