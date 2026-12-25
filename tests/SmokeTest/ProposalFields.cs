@@ -152,7 +152,7 @@ namespace SmokeTest
                 foreach (string o in new[]
                 {
                     "{\"lord\": \"lord_girion\", \"do\": \"gift\", \"target\": \"lord_beorn\"}", "{\"lord\": \"lord_girion\", \"do\": \"gift\", \"amount\": 500}", "{\"lord\": \"ruler\", \"do\": \"gift\", \"amount\": 500}", "{\"lord\": \"ruler\", \"do\": \"gift\", \"target\": \"lord_beorn\"}",
-                    "{\"lord\": \"lord_girion\", \"do\": \"wages\"}", "{\"lord\": \"lord_girion\", \"do\": \"add\"}", "{\"do\": \"my_army\", \"at\": \"castle_mine\"}", "{\"lord\": \"lord_girion\", \"do\": \"party_ai\"}",
+                    "{\"lord\": \"lord_girion\", \"do\": \"wages\"}", "{\"lord\": \"lord_girion\", \"do\": \"add\"}", "{\"lord\": \"lord_girion\", \"do\": \"gather\", \"at\": \"castle_mine\"}", "{\"do\": \"my_army\", \"at\": \"castle_mine\"}", "{\"lord\": \"lord_girion\", \"do\": \"party_ai\"}",
                     "{\"do\": \"garrison_plan\", \"set\": {\"max_size\": 300}}", "{\"do\": \"garrison_template\", \"set\": {\"max_size\": 300}}", "{\"do\": \"garrison_defaults\"}", "{\"do\": \"garrison_party\", \"party\": \"guards\", \"action\": \"out\", \"men\": 50}",
                     "{\"do\": \"garrison_party\", \"at\": \"castle_mine\", \"party\": \"guards\", \"action\": \"out\"}", "{\"do\": \"garrison_party\", \"at\": \"castle_mine\", \"party\": \"transfer\", \"men\": 80}", "{\"do\": \"garrison_party\", \"at\": \"castle_mine\", \"party\": \"transfer\", \"to\": \"castle_far\"}",
                     "{\"do\": \"garrison_party\", \"at\": \"castle_mine\", \"party\": \"dismiss\"}", "{\"do\": \"projects\", \"at\": \"castle_mine\"}", "{\"do\": \"projects\", \"queue\": []}"
@@ -188,9 +188,9 @@ namespace SmokeTest
                 // the same behind a "then"
                 string next = "what comes next goes by the same rules";
                 JObject gift = O(Gift("lord_girion", "lord_beorn", 700));
-                sheet.Add(next, With(gift, "then", O("{\"do\": \"gather\", \"at\": \"castle_far\", \"wait_hours\": 500}")), l => Steps(l).Last().Contains("wait hours 120, not 500") && !l.Contains(Mark) ? null : "not there: \"wait hours 120, not 500\"");
-                sheet.Add(next, With(gift, "then", O("{\"do\": \"gather\", \"at\": \"castle_far\", \"no_such_number\": 5}")), l => Marked(Steps(l).Last()) ? null : "not marked");
-                sheet.Add(next, With(gift, "then", O("{\"do\": \"gather\"}")), l => Marked(Steps(l).Last()) ? null : "not marked");
+                sheet.Add(next, With(gift, "then", O("{\"do\": \"gather\", \"at\": \"castle_far\", \"lords\": [\"lord_beorn\"], \"wait_hours\": 500}")), l => Steps(l).Last().Contains("wait hours 120, not 500") && !l.Contains(Mark) ? null : "not there: \"wait hours 120, not 500\"");
+                sheet.Add(next, With(gift, "then", O("{\"do\": \"gather\", \"at\": \"castle_far\", \"lords\": [\"lord_beorn\"], \"no_such_number\": 5}")), l => Marked(Steps(l).Last()) ? null : "not marked");
+                sheet.Add(next, With(gift, "then", O("{\"do\": \"gather\", \"at\": \"castle_far\"}")), l => Marked(Steps(l).Last()) ? null : "not marked");
                 sheet.Add(next, With(gift, "then", O("{\"do\": \"goto\", \"at\": \"castle_far\", \"lords\": [\"lord_shagrat\"]}")), l => Missing(VainPart(Steps(l).Last()), "lord_shagrat").Count == 0 && !l.Contains(Mark) ? null : "not named as not used");
                 sheet.Add(next, With(gift, "then", O("{\"do\": \"gift\", \"target\": \"lord_beorn\"}")), l => Marked(Steps(l).Last()) ? null : "not marked");
                 // the first of a line marked: what follows it is shown, without a mark of its own

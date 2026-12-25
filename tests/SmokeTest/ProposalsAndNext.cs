@@ -474,7 +474,8 @@ namespace SmokeTest
                 }
                 foreach (var (what, first, next) in new[]
                 {
-                    ("a ride to nowhere", Goto("lord_girion"), "{\"do\": \"goto\"}"), ("a gift without its amount", Gift("lord_girion", "lord_beorn", 700), "{\"do\": \"gift\", \"target\": \"lord_beorn\"}"), ("a number its kind doesn't have", Goto("lord_girion"), "{\"do\": \"gather\", \"at\": \"castle_far\", \"no_such_number\": 5}"),
+                    ("a ride to nowhere", Goto("lord_girion"), "{\"do\": \"goto\"}"), ("a gift without its amount", Gift("lord_girion", "lord_beorn", 700), "{\"do\": \"gift\", \"target\": \"lord_beorn\"}"), ("a number its kind doesn't have", Goto("lord_girion"), "{\"do\": \"gather\", \"at\": \"castle_far\", \"lords\": [\"lord_beorn\"], \"no_such_number\": 5}"),
+                    ("an army that calls nobody", Goto("lord_girion"), "{\"do\": \"gather\", \"at\": \"castle_far\"}"),
                     ("a gift from my own purse", Gift("lord_girion", "lord_beorn", 700), Gift("ruler", "lord_beorn", 500)), ("a gift from my own purse, after an army broke up", "{\"lord\": \"lord_girion\", \"do\": \"disband\"}", Gift("ruler", "lord_beorn", 500)),
                     ("an order nobody knows, named under \"order\"", Goto("lord_girion"), "{\"order\": \"no_such_order\"}"), ("wages after a ride, named under \"verb\"", Goto("lord_girion"), "{\"verb\": \"wages\", \"cap\": 3000}")
                 })
@@ -482,7 +483,7 @@ namespace SmokeTest
                     List<AgentChannel.AgentOrder> given = Given(out List<string> lines, Then(first, next));
                     _check(given.Count == 1 && given[0].Then == null && RefusedLine(lines) != null, "lieutenant.refused-next: " + what + " can't come next: refused while the clock still stands (" + Shown(given) + "; " + string.Join(" / ", lines) + ")");
                 }
-                foreach (var (what, next) in new[] { ("a number beyond its limits", "{\"do\": \"gather\", \"at\": \"castle_far\", \"wait_hours\": 500}"), ("a guard, named under \"order\"", "{\"order\": \"defend\", \"at\": \"castle_far\"}"), ("a guard, named under \"verb\"", "{\"verb\": \"defend\", \"at\": \"castle_far\"}") })
+                foreach (var (what, next) in new[] { ("a number beyond its limits", "{\"do\": \"gather\", \"at\": \"castle_far\", \"lords\": [\"lord_beorn\"], \"wait_hours\": 500}"), ("a guard, named under \"order\"", "{\"order\": \"defend\", \"at\": \"castle_far\"}"), ("a guard, named under \"verb\"", "{\"verb\": \"defend\", \"at\": \"castle_far\"}") })
                 {
                     List<AgentChannel.AgentOrder> given = Given(out List<string> lines, Then(Goto("lord_girion"), next));
                     _check(given.Count == 1 && given[0].Then != null && RefusedLine(lines) == null, "lieutenant.refused-next: " + what + " can come next: it goes with his order (" + Shown(given) + "; " + string.Join(" / ", lines) + ")");
