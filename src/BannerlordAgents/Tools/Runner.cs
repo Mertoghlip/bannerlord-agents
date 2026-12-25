@@ -3258,7 +3258,7 @@ namespace BannerlordAgents.Tools
         {
             if (!t.Finished && w.Hours <= t.Started) return false;
             if (!MoveNow(t, out Move m) || m.Verb == null || m.Verb == "hold" || m.Verb == "wait") return true;
-            return m.Place == h.Id && m.Verb != "near" && m.Verb != "patrol";
+            return m.Place == h.Id && m.Verb != "patrol";   // near it too: he is inside it already
         }
 
         /// <summary>The enemy marching on a castle or town (guard.marched-on, by the reach of his own order when he guards, else a guard's usual one; null: none), and whether it would hold against
@@ -3420,6 +3420,9 @@ namespace BannerlordAgents.Tools
             if (danger == null) return false;
             // inside a castle or town that would hold he is in shelter already (or the order tells him to stay in its own holding); one whose defenders we can't see is never called weak
             if (inside != null && ((alwaysOwn && inside.Id == own.Id) || !w.SeesInside(inside) || w.Holds(inside, me.Id, danger.Strength + w.ThreatStrength(inside.Id, World.HoldRadius, danger.Ids)))) return false;
+            // no place would hold and the nearest is the one his order keeps him in: he is there by his order, not for shelter, and leaves it in time when an enemy marches on it (orders.leaves-weak-place)
+            if (inside != null && StaysIn(t, inside, w)
+                && w.ChooseRefuge(me.Id, preferred, World.HoldRadius, danger.Lead, out _, out _, danger.Strength, danger.Ids, nearest: true)?.Id == inside.Id) return false;
             t.ShelterReach = reach;
             t.ShelterFloor = floor;
             return Shelter(t, me, w, danger, alwaysOwn ? own : null, preferred, again: false);
