@@ -88,9 +88,9 @@
   note: "Not yet covered: new numbers for an order in force (adjust), whose refusal comes later. If another message is still being answered when the last order has had its turn, it is told after that answer, or with my next words if they come first; never twice."
 - id: lieutenant.refused-next
   kind: rule
-  says: What a lord is to do next counts as an order of the answer when it is refused at once, because the order before it was done the moment it was given, or takes none after it. One refused later reaches my lieutenant with the next message.
+  says: "What a lord is to do next counts as an order of the answer when it is refused at once: it can't be read, or the order before it was done the moment it was given or takes none after it. One refused later reaches my lieutenant with the next message."
   uses: [lieutenant.refused, orders.next-order, lieutenant.what-wakes]
-  note: Dec 25, 2026. Done at once are gifts between lords, and breaking up an army, adding lords to one, letting some go or buying it cohesion.
+  note: Dec 25, 2026. The order before it is given all the same. Done at once are gifts between lords, and breaking up an army, adding lords to one, letting some go or buying it cohesion.
 - id: lieutenant.unread-proposal
   kind: rule
   says: My words are never a yes to a proposal I hadn't read when I wrote them.

@@ -8,6 +8,7 @@ They are checked in a domain of its own that finds the game's DLLs, set up as in
 
 - `{"lord": "<lord id>", "do": "gather", "at": "<holding id>", "lords": ["<lord id>"], "places": ["<holding id>"], "wait_hours": 72, "then": {order}}`. `target` is a lord. Numbers stand at the top or in `"settings": {}`. `why` is the reason and no part of what is given.
 - `then` is what the lord does next. It can have a `then` of its own. It names no lord, for it is the same one's. If it does name one, it is that lord's.
+- What can't be read as a next order: a list (`"then": [{"do": "rest"}]`), and an order whose `do` isn't a word (`"then": {"do": ["rest"]}`). An empty `then` (`{}`, `[]`, `""`, `null`) is none.
 - An order that names no lord: `my_army` (with `lords`), and those for garrisons and buildings.
 - An order for Party AI Controls: `{"lord": "<lord id>", "do": "party_ai", "order": {...}, "queue": [...]}`.
 
@@ -23,6 +24,7 @@ They are checked in a domain of its own that finds the game's DLLs, set up as in
 ## lieutenant.refused-next
 
 - Done the moment it is given, and followed at once by its next order: a gift from one lord to another, `disband`, `boost`, `add`, and `release` with `lords`. A gift needs the fewest of the game's types.
+- What can't be read, and what follows an order that takes none, is refused as the answer is carried out, with the game's clock still standing.
 - A next order that the game refuses on bare types: one whose order nobody knows, `{"do": "no_such_order"}`, or a gift to a lord nobody knows.
 - `Orders.FromAgent(order, (status, reason) => ..., refused => ...)`: the third is called once for each next order refused in the same call. It can be left out.
-- What my lieutenant is told is `refused` in the next `chat.json`, once all orders of the answer have had their turn. Its text begins `"Of the <n> orders in your answer to message #<number>"`, and a next order refused at once is one of the n.
+- What my lieutenant is told is `refused` in the next `chat.json`, once all orders of the answer have had their turn. Its text begins `"Of the <n> orders in your answer to message #<number>"`, and a next order refused at once is one of the n. Whatever else the answer holds, its other orders and its letters, goes its way.
