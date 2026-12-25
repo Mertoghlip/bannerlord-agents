@@ -13,6 +13,7 @@ On a page of my own on claude.ai (`page/` holds its code). There I read them, ch
 - New wordings from the chats go onto the page first, where I see them.
 - After a build or a merge, `onto.py page-out` gives the page what it needs to know from here: when each unit was built, and which entries the files hold.
 - The page never marks a wording as approved by me unless I pressed the button or said so.
+- Since Dec 25, 2026 the battle agent's chat may settle rules and decisions of its own areas itself (`battle-agent`). They count for building, and the page shows them to me to look over, beside a page of its decisions and one of its build notes.
 
 ## Entries
 
@@ -37,11 +38,15 @@ On a page of my own on claude.ai (`page/` holds its code). There I read them, ch
 
 ## A change
 
+This holds for every change and every plan, also where no unit builds the code yet: the entries house my rules, so they are asked first.
+
 1. **Say it as entries.** `find` shows what is said already. New or changed entries go to the command center, which looks for clashes.
 2. **Approval** of the new wording.
 3. **Two chats work from the same `pack`:** one builds the unit's outputs, another writes its tests. Neither sees the other's work before both are done.
 4. **Meet.** A failed test means one of them misread an entry, or the entry is unclear. The entry is settled first, then the code or the test.
 5. All of the project's tests and `check` pass, a second reader looks, and the command center merges. `built` notes the entries and outputs as they stand.
+
+6. **Look back.** After each feature or part of a plan, the entries it touches are read once more against what was really built. What doesn't fit is mended, in the code or, where the entry was wrong, in the entry. Whatever was decided in my stead, a rule read more exactly than it is written included, goes onto the page "Decisions" of its agent's tab, with why, the other ways and what it affects, for me to look over.
 
 An everyday change alters only what the changed entries ask for. A **clean rebuild** is made by a chat that has only `pack <unit> --blind` and never sees the old code. It shows whether the entries say everything.
 
