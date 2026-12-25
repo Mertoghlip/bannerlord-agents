@@ -210,3 +210,7 @@
   kind: rule
   says: The picture of an older recording is drawn from what that recording holds, and says what isn't known, such as the woods.
   uses: [recorder.not-known, battle-picture.not-known]
+- id: recorder.ways-off
+  kind: rule
+  says: The recorder asks the game once for each separate piece of ground whether a way leads there. That can be switched off by itself; then ground nobody can get to counts as passable in its own survey, as before.
+  uses: [recorder.under-a-roof]

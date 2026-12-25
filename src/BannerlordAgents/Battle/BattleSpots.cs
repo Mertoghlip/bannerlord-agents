@@ -29,8 +29,8 @@ namespace BannerlordAgents.Battle
     {
         internal const int TriesMost = 60, AimsMost = 4, StandsMost = 12, PointsMost = 16;
 
-        /// <summary>The formation that shall stand there; null when only a number of men was named.</summary>
-        public string For;
+        /// <summary>The formation that shall stand there; null when only a number of men was named. From: the formation from which a way is looked for; null for the same one.</summary>
+        public string For, From;
         public List<SpotAim> See = new List<SpotAim>(), Hidden = new List<SpotAim>();
         public List<SpotTry> Try = new List<SpotTry>();
         /// <summary>At how many places a formation is looked at.</summary>
@@ -44,6 +44,7 @@ namespace BannerlordAgents.Battle
             var q = new SpotQuestion();
             if (o == null) return q;
             q.For = Text(o["for"]);
+            q.From = Text(o["from"]);
             q.See = Aims(o["see"]);
             q.Hidden = Aims(o["hidden"]);
             foreach (JObject t in Rows(o["try"]).Take(TriesMost))
@@ -74,7 +75,9 @@ namespace BannerlordAgents.Battle
         private static IEnumerable<double[]> Places(JToken t) => ((t as JArray) ?? new JArray()).Select(Place).Where(p => p != null);
         private static string Text(JToken t) => t?.Type == JTokenType.String && !string.IsNullOrWhiteSpace((string)t) ? ((string)t).Trim() : null;
         private static double? Number(JToken t) => t != null && (t.Type == JTokenType.Integer || t.Type == JTokenType.Float) && !double.IsNaN((double)t) && !double.IsInfinity((double)t) ? (double)t : (double?)null;
-        private static double[] Place(JToken t) => t is JArray a && a.Count == 3 && Number(a[0]) is double x && Number(a[1]) is double y && Number(a[2]) is double z ? new[] { x, y, z } : null;
+        /// <summary>No map is that large: what lies beyond is no place, and never reaches the engine.</summary>
+        private const double Farthest = 100000;
+        private static double[] Place(JToken t) => t is JArray a && a.Count == 3 && Number(a[0]) is double x && Number(a[1]) is double y && Number(a[2]) is double z && Math.Abs(x) <= Farthest && Math.Abs(y) <= Farthest && Math.Abs(z) <= Farthest ? new[] { x, y, z } : null;
     }
 
     /// <summary>One man as a sight line needs him.</summary>
@@ -198,12 +201,13 @@ namespace BannerlordAgents.Battle
                     yield return true;
                     if (at == null) { row.No = "nobody can stand there"; continue; }
                     row.At = at;
-                    if (_q.For != null)
+                    string from = _q.From ?? _q.For;
+                    if (from != null)
                     {
-                        bool there = _scene.Reach(_q.For, at);
+                        bool there = _scene.Reach(from, at);
                         yield return true;
-                        if (!there) { row.No = "there is no way there for " + _q.For; continue; }
-                        if (_q.Keep) { double way = _scene.Way(_q.For, at); if (way >= 0) row.Way = way; yield return true; }
+                        if (!there) { row.No = "there is no way there for " + from; continue; }
+                        if (_q.Keep) { double way = _scene.Way(from, at); if (way >= 0) row.Way = way; yield return true; }
                     }
                     stands = new List<SpotMan>();
                     foreach (double[] p in s.Stands.Count > 0 ? s.Stands : new List<double[]> { at })

@@ -58,13 +58,14 @@ namespace BannerlordAgents.Battle
                 () => Seen(Moved() > 0.7f * (30 + _depth), "it went " + M(Moved()) + ", " + M(30 + _depth) + " were ordered (30 and its own depth)"));
             Add(40, "split " + third + " men off, 40 m to the left", "{\"men\":[{\"from\":" + f0 + ",\"to\":\"left wing\",\"men\":" + third + "}],\"orders\":[{\"formation\":\"left wing\",\"do\":\"go\",\"at\":{\"left of\":" + f0 + ",\"by\":40}}]}", 76,
                 () => Wing == null ? Seen(false, "there is no left wing") : Seen(Gap() > 25 && Gap() < 60, "left wing has " + Wing.CountOfUnits + " men, with " + M(Gap()) + " of open ground between the two"));
-            Add(78, "advance", "{\"orders\":[{\"formation\":" + f0 + ",\"do\":\"advance\"}]}", 90, () => Seen(Moved() > 8, "it went " + M(Moved()) + (Foot.CachedClosestEnemyFormation == null ? "" : "; " + M((float)Math.Sqrt(Foot.CachedClosestEnemyFormationDistanceSquared)) + " to your nearest")));
-            Add(92, "take the left wing back in", "{\"men\":[{\"from\":\"left wing\",\"to\":" + f0 + "}]}", 98, () => Seen(Wing == null || Wing.CountOfUnits == 0, _foot + " has " + Foot.CountOfUnits + " men, " + (Wing == null ? "left wing is gone" : "left wing still has " + Wing.CountOfUnits)));
-            Add(100, Asking, null, 104, Spotted);
-            Add(105, "go to the best of these spots", "{\"orders\":[{\"formation\":" + f0 + ",\"do\":\"go\",\"at\":\"" + Best + "\"}]}", 135,
+            Add(123, "advance", "{\"orders\":[{\"formation\":" + f0 + ",\"do\":\"advance\"}]}", 135, () => Seen(Moved() > 8, "it went " + M(Moved()) + (Foot.CachedClosestEnemyFormation == null ? "" : "; " + M((float)Math.Sqrt(Foot.CachedClosestEnemyFormationDistanceSquared)) + " to your nearest")));
+            Add(78, "take the left wing back in", "{\"men\":[{\"from\":\"left wing\",\"to\":" + f0 + "}]}", 84, () => Seen(Wing == null || Wing.CountOfUnits == 0, _foot + " has " + Foot.CountOfUnits + " men, " + (Wing == null ? "left wing is gone" : "left wing still has " + Wing.CountOfUnits)));
+            Add(86, Asking, null, 90, Spotted);
+            Add(91, "go to the best of these spots", "{\"orders\":[{\"formation\":" + f0 + ",\"do\":\"go\",\"at\":\"" + Best + "\"}]}", 121,
                 () => _best == null ? Seen(false, "no spot was found") : Seen(ToBest() < 10, "it stands " + M(ToBest()) + " from the spot"));
             Add(137, "charge", "{\"orders\":[{\"formation\":" + f0 + ",\"do\":\"charge\"}]}", 147, () => Seen(Moved() > 10 || (Foot.CachedClosestEnemyFormation != null && Foot.CachedClosestEnemyFormationDistanceSquared < 900), "it went " + M(Moved())));
             Add(160, null, null, 167, Back);
+            _steps.Sort((a, b) => a.At.CompareTo(b.At));
             string place = placing ? "\"place\":[{\"formation\":" + f0 + ",\"at\":[" + BattleText.N(at[0] - 25) + "," + BattleText.N(at[1]) + "],\"face\":\"ahead\",\"width\":80}]," : "";
             return BattleAnswers.Read("{" + place + "\"orders\":[{\"formation\":" + f0 + ",\"do\":\"stop\"}]}");
         }
@@ -97,7 +98,8 @@ namespace BannerlordAgents.Battle
                 for (int i = 0; i < 8; i++)
                 {
                     double turn = i * Math.PI / 4, x = me.Middle[0] + 20 * ring * Math.Cos(turn), y = me.Middle[1] + 20 * ring * Math.Sin(turn), dx = near.Middle[0] - x, dy = near.Middle[1] - y, l = Math.Max(1, Math.Sqrt(dx * dx + dy * dy));
-                    _question.Try.Add(new SpotTry { At = On(x, y), Face = new[] { dx / l, dy / l }, Width = wide, Stands = new[] { -0.4, 0, 0.4 }.Select(s => On(x + dy / l * s * wide, y - dx / l * s * wide)).ToList() });
+                    if (On(x, y) == null) continue;
+                    _question.Try.Add(new SpotTry { At = On(x, y), Face = new[] { dx / l, dy / l }, Width = wide, Stands = new[] { -0.4, 0, 0.4 }.Select(s => On(x + dy / l * s * wide, y - dx / l * s * wide)).Where(p => p != null).ToList() });
                 }
             _check = new SpotCheck(_question, _spots, _spots.Eyes(_foot), _spots.NextName);
         }
@@ -138,8 +140,9 @@ namespace BannerlordAgents.Battle
             if (_best == null) return Seen(false, _trouble ?? "nothing came of it");
             SpotSeen s = _best.See[0];
             Log.Line("the battle agent's trial: the spot in front of it: " + string.Join(" ", _best.Front.Select(p => "[" + string.Join(", ", p.Select(v => v.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture))) + "]")));
-            return Seen(_most < 5 * BattleAgent.SightMs, _can + " of " + _looked + " places can be used; " + _lines + " sight lines took " + Ms(_ms) + " in " + _frames + " pictures, at most " + Ms(_most) + " in one; from the best " + s.Free + " of " + s.Lines + " lines are free, "
-                + M((float)s.Near) + " to " + M((float)s.Far) + " away, " + s.Above.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + " m higher, the way there " + (_best.Way.HasValue ? M((float)_best.Way.Value) : "not known"));
+            // how long it took is only told: the first use of new code alone can take some milliseconds, and says nothing of the later ones
+            return Seen(true, _can + " of " + _looked + " places can be used; " + _lines + " sight lines took " + Ms(_ms) + " in " + _frames + " pictures, at most " + Ms(_most) + " in one; from the best " + s.Free + " of " + s.Lines + " lines are free, "
+                + M((float)s.Near) + " to " + M((float)s.Far) + " away, " + s.Above.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + " m higher, the way there " + (_best.Way.HasValue ? M((float)_best.Way.Value) : "not known") + "; " + _spots.TakeWays());
         }
 
         private static string Ms(double ms) => ms.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " ms";

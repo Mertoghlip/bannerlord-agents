@@ -486,6 +486,17 @@ namespace BannerlordAgents.BattleRoom
             FieldMap ledge = Squares((300, 300, 8, 6, 0));
             c = SpotFinder.At(ledge, 304, 303, null, new[] { 0.0, 1 }, 120, 45, 1.52, 1.56);
             Check(c.Room is > 5 and < 20, "on a ledge of 8 by 6 m only some of them: " + c.Room);
+            foreach (int men in new[] { 30, 120, 144, 150, 600 })
+            {
+                c = SpotFinder.At(map, 500, 500, null, new[] { 1.0, 0 }, men, 33, 1.52, 1.56);
+                double left = c.Stands.Max(p => p[1]) - 500, right = 500 - c.Stands.Min(p => p[1]), deep = 500 - c.Stands.Min(p => p[0]);
+                Check(left > 12 && right > 12 && c.Stands.Count(p => p[0] > 499.9) >= 2 && deep >= (men / 22 - 1) * 1.56 - 0.1, men + " men are looked from both sides, front and rear: " + left + ", " + right + ", " + deep);
+            }
+            c = SpotFinder.At(map, 500, 500, null, new[] { 1.0, 0 }, 120, 45, 1.52, 1.56, (x, y) => y <= 500);
+            Check(c.Room is > 50 and < 75 && SpotFinder.At(map, 500, 501, null, new[] { 1.0, 0 }, 120, 45, 1.52, 1.56, (x, y) => y <= 500) == null, "beyond the field's edge nobody has room: " + c.Room);
+            // on open ground what lies in reach comes first, and nothing beyond the edge
+            List<Candidate> l = SpotFinder.Find(map, new[] { 500.0, 500 }, 100, new List<List<double[]>> { new List<double[]> { new[] { 640.0, 500, 0 } } }, new List<List<double[]>>(), 60, 30, 1.52, 1.56, 8, out int looked, new SpotLimits { Range = 90, Field = (x, y) => y < 520 });
+            Check(l.Count == 8 && l.Take(3).All(x => x.At[0] > 550) && l.All(x => x.At[1] < 520), "in reach before out of reach: " + string.Join(" ", l.Select(x => Js.N(x.At[0]) + "," + Js.N(x.At[1]))));
             Check(SpotFinder.At(map, 900, 900, null, new[] { 1.0, 0 }, 10, 5, 1.52, 1.56) == null, "and none where nobody can stand");
 
             string root = NewRoot("spots"), battle = "20260110-000000";
@@ -505,7 +516,7 @@ namespace BannerlordAgents.BattleRoom
                     {
                         JObject o = Js.ReadFile(q, out _);
                         lock (asked) asked.Add(o);
-                        var a = new JObject { ["id"] = o["id"], ["moment"] = Moment(90, false), ["for"] = new JObject { ["men"] = 120, ["file"] = 1.52, ["rank"] = 1.56, ["range"] = 131, ["pace"] = 2.4, ["eye"] = 1.7, ["width"] = 45 }, ["reach"] = new JObject { ["archers"] = 131 } };
+                        var a = new JObject { ["id"] = o["id"], ["moment"] = Moment(90, false), ["for"] = o["for"] == null || o["for"].Type == JTokenType.Null ? null : new JObject { ["men"] = 120, ["file"] = 1.52, ["rank"] = 1.56, ["range"] = 131, ["pace"] = 2.4, ["eye"] = 1.7, ["width"] = 45 }, ["reach"] = new JObject { ["archers"] = 131 } };
                         var rows = new JArray();
                         foreach (JObject s in Js.Rows(o["try"]))
                         {
@@ -528,16 +539,19 @@ namespace BannerlordAgents.BattleRoom
             Check(text.Contains("spot 1") && text.Contains("of 48 sight lines are free") && text.Contains("Room for all 120 men") && text.Contains("about 58 s in line") && text.Contains("water up to 1.2 m deep") && text.Contains("not counted") && text.Contains("Bows of archers reach 131 m"), "the best spots with their numbers: " + text);
             Check(b.Spots.Count == 5 && asked.Count == 3 && Js.Rows(asked[1]["try"]).Count() == 24 && Js.Rows(asked[2]["try"]).Count() == 5 && Js.Yes(asked[2]["keep"]) && !Js.Yes(asked[1]["keep"]), "24 are looked at, 5 told by name: " + asked.Count);
             text = t.Spots(true, Q("{\"at\": \"spot 2\", \"see\": [\"their infantry\"], \"men\": 30}"));
-            Check(text.StartsWith("spot 2, looked at") && text.Contains("Room for all 30 men"), "a spot can be named in the next question: " + text);
+            Check(text.StartsWith("spot 2, looked at") && text.Contains("Room for all 30 men") && text.Contains("the nearest of your formations") && Js.Str(asked[^1]["from"]) is "infantry" or "archers", "a spot can be named in the next question: " + text);
             text = t.Spots(true, Q("{\"at\": \"archers\", \"see\": [\"their infantry\"]}"));
             Check(text.StartsWith("archers as it stands now") && text.Contains("20 of 48"), "a formation as it stands: " + text);
             blind = true;
             text = t.Spots(false, Q("{\"around\": [0, 0], \"see\": [\"their infantry\"], \"men\": 30}"));
             Check(text.StartsWith("None of the 24 places"), "nothing to be seen is said: " + text);
             Check(t.Spots(false, Q("{\"around\": [0, 0], \"see\": [\"their infantry\"], \"men\": 30}")).Contains("no further question"), "questions for one answer have their limit");
-            t = new BattleTools(b, new Settings(), () => map, () => notNow, null, default);
+            Check(new Battle(b.Folder).Spots.Count == b.Spots.Count, "the spots' names outlive a new start");
+            Check(t.Ask(BattleTools.ShowField, null).png.Count == 1, "questions for spots don't use up the looks");
+            t = new BattleTools(b, new Settings { SpotsMost = 1 }, () => map, () => notNow, null, default);
             foreach ((string q, string says) in new[] { ("{}", "\"around\" is needed"), ("{\"around\": [0, 0]}", "\"see\" is needed"), ("{\"around\": [0, 0], \"see\": [[9, 9]]}", "who shall stand there"), ("{\"around\": \"nowhere\", \"see\": [[9, 9]], \"men\": 5}", "nothing called \"nowhere\"") })
                 Check(t.Spots(false, Q(q)) is string no && no.Contains("That can't be asked") && no.Contains(says), "refused with the reason: " + t.Spots(false, Q(q)));
+            t = new BattleTools(b, new Settings(), () => map, () => notNow, null, default);
             notNow = BattleTools.BeforeTheFight;
             blind = false;
             Check(t.Spots(false, Q("{\"around\": [0, 0], \"see\": [[60, 0]], \"men\": 30}")).Contains("spot "), "before the fight a place can be asked about");
@@ -547,6 +561,13 @@ namespace BannerlordAgents.BattleRoom
             Check(((Stj.JsonArray)r["result"]["tools"]).Count == 4, "the two tools are offered with the others");
             Volatile.Write(ref stop, true);
             module.Join();
+            double wait = BattleTools.SpotSeconds;
+            BattleTools.SpotSeconds = 0.1;
+            notNow = null;
+            t = new BattleTools(b, new Settings { SpotsMost = 1 }, () => map, () => notNow, null, default);
+            text = t.Spots(false, Q("{\"around\": [0, 0], \"see\": [[60, 0]], \"men\": 30}"));
+            Check(text.Contains("has not answered") && !text.Contains("can't be asked") && t.Spots(false, Q("{\"around\": [0, 0], \"see\": [[60, 0]], \"men\": 30}")).Contains("no further question"), "a game that stands still is told as such, and counts: " + text);
+            BattleTools.SpotSeconds = wait;
         }
 
         // ---------- nothing may run away ----------

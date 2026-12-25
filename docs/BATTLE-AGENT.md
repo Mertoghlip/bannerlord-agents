@@ -15,7 +15,7 @@ They pass files in `%LOCALAPPDATA%\BannerlordAgents\battle\`, a folder for each 
 
 The battle goes on whatever happens. The enemy fights under the game's AI until something the agent ordered has been carried out, and goes back to it when
 
-- the agent hasn't answered for 60 seconds in a fight, or its program is gone (its next answer takes the army again),
+- the agent hasn't answered for 60 seconds in a fight (a question it asks meanwhile begins them anew, up to two minutes), or its program is gone (its next answer takes the army again),
 - our own code fails (after the third time for the rest of the battle),
 - I press **Ctrl+Delete** (for the rest of the battle),
 - the battle is decided.
@@ -44,7 +44,7 @@ The loading waits at most 3 minutes once both armies stand there, and never beyo
 
 ## Trying it, in this order
 
-1. **The trial, without an agent.** `battle_agent = on`, `battle_trial = on`. An ordinary field battle in which I place my men, with some hundred men on the other side. The lines beginning with "Trial:" say what is ordered (yellow) and whether the men did it (green: as ordered, red: not, with what was seen): set down before the fight, a shield wall, a march of 30 m, a third of the men split off to the left, an advance, the men back together, a look for good places to shoot from (how many sight lines, how much of the game's time), a march to the best of them, a charge, and the way back to the game's AI after a little under three minutes. A last line counts them.
+1. **The trial, without an agent.** `battle_agent = on`, `battle_trial = on`. An ordinary field battle in which I place my men, with some hundred men on the other side. The lines beginning with "Trial:" say what is ordered (yellow) and whether the men did it (green: as ordered, red: not, with what was seen): set down before the fight, a shield wall, a march of 30 m, a third of the men split off to the left, the men back together, a look for good places to shoot from (how many sight lines, how much of the game's time), a march to the best of them, an advance, a charge, and the way back to the game's AI after a little under three minutes. A last line counts them.
 2. **The agent in the field.** `battle_trial = off`, and `battle_any_enemy = on` if the enemy's realm has no agent.
 3. Then a second field battle in which I attack, so that its men are hidden while I place mine.
 4. Sieges, with `battle_sieges = on`, once the field works: first one in which I storm.
@@ -63,7 +63,7 @@ Code names no high places. The agent asks: from where can these men see and shoo
 2. The module looks at them in the loaded field with real sight lines, a millisecond in each of the game's pictures at most. The call is the one the recorder's sight uses, passing over what an arrow passes over.
 3. The best five are looked at once more with 48 lines for each target, get a name ("spot 3") and are told with their numbers: height, how much is seen and in reach, how much the others see and reach, room, way and time, and what lies in front. An order can name them.
 
-The lines are straight: men in between and an arrow's arc aren't counted, and the answer says so. How many lines were looked at and how long that took stands in `helper.log` and in the recording.
+The lines are straight: men in between and an arrow's arc aren't counted, and the answer says so. How many lines were looked at and how long that took stands in `helper.log` and in the recording, the searches for a way apart, since one of them can't be spread over several pictures. The recorder asks for ways too, once for each separate piece of ground; `battle_ground_ways = off` in the module's settings stops that alone.
 
 Ground counts as passable only where men can get to (`MapReach` in `src/Common/BattleMapFiles.cs`). The maps have no walking ground under closed houses, but castles and towns have small pieces that no way leads to; these are closed on the picture, in the recording and for the castle's places.
 

@@ -39,7 +39,7 @@
 - id: battle-spots.told-ground
   kind: rule
   says: "It is also told how many of the men have room there, whether they can get there and how long it takes, and what lies in front: water, a steep slope, a wall."
-  note: "Dec 25, 2026: my way, said and approved in the command center's chat."
+  note: What lies in front is the battle chat's choice; see the card battle-spots-front.
 - id: battle-spots.lines-decide
   kind: rule
   says: The map's files only find spots worth a look. Before the answer goes out, real sight lines through the loaded field decide, from several men's places in the block. The agent is told on how many lines each number rests.
@@ -54,7 +54,7 @@
   kind: rule
   says: An order can send a formation to a spot by its name, with a shape, a width and a facing. Without a facing the men look the way the spot was measured.
   uses: [battle-spots.spot, battle-words.place]
-  note: "Dec 25, 2026: my way, said and approved in the command center's chat."
+  note: The facing is the battle chat's choice; see the card battle-spots-front.
 - id: battle-spots.straight
   kind: rule
   says: Men in between and the arc of an arrow are not counted in the sight lines, because neither can be told reliably. The answer says so.
@@ -73,7 +73,7 @@
   uses: [battle-spots.ms-a-frame]
 - id: battle-spots.own-trouble
   kind: rule
-  says: When a question goes wrong, the agent is told so and the battle goes on under its command. A question that can't be asked at all is refused with the reason and doesn't count.
+  says: When a question goes wrong, or the game doesn't answer it in time, the agent is told so and the battle goes on under its command. A question that can't be asked at all is refused with the reason and doesn't count.
 - id: battle-spots.ms-a-frame
   kind: setting
   says: How much of each of the game's pictures the sight lines may take while I see the battle.
@@ -128,3 +128,15 @@
   kind: rule
   says: The trial asks once by itself, says on the screen how many sight lines it took and how much of the game's time, and sends the formation to the best spot.
   uses: [battle-orders.trial]
+- id: battle-spots.out-of-reach
+  kind: rule
+  says: A place from which the target is seen but out of bowshot counts little. When such a place is told, the answer says that nothing there is in reach.
+  uses: [battle-spots.best-first]
+- id: battle-spots.way-for-men
+  kind: rule
+  says: When the agent names only a number of men, the way is looked for from the nearest of its formations, and the answer says from which.
+  uses: [battle-spots.told-ground]
+- id: battle-spots.on-the-field
+  kind: rule
+  says: Spots lie inside the field's edge, and only men who stand inside it count as having room.
+  uses: [battle-spots.spot]

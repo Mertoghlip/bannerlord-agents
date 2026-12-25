@@ -420,11 +420,18 @@ namespace BannerlordAgents.Common
         private const double Square = 8;
         private readonly float[] _v;
         private readonly List<int[]> _faces;
-        private readonly Dictionary<long, List<int>> _at = new Dictionary<long, List<int>>();
+        private Dictionary<long, List<int>> _at;
 
-        internal MapFaces(float[] v, List<int[]> faces)
+        internal MapFaces(float[] v, List<int[]> faces) { _v = v; _faces = faces; }
+
+        /// <summary>Which faces lie in which square; made when somebody first asks, because the recorder never does.</summary>
+        private Dictionary<long, List<int>> Squares()
         {
-            _v = v; _faces = faces;
+            Dictionary<long, List<int>> had = System.Threading.Volatile.Read(ref _at);
+            if (had != null) return had;
+            var at = new Dictionary<long, List<int>>();
+            float[] v = _v;
+            List<int[]> faces = _faces;
             for (int i = 0; i < faces.Count; i++)
             {
                 float x0 = float.MaxValue, y0 = float.MaxValue, x1 = float.MinValue, y1 = float.MinValue;
@@ -434,10 +441,12 @@ namespace BannerlordAgents.Common
                     for (int x = Of(x0); x <= Of(x1); x++)
                     {
                         long key = Key(x, y);
-                        if (!_at.TryGetValue(key, out List<int> l)) _at[key] = l = new List<int>(4);
+                        if (!at.TryGetValue(key, out List<int> l)) at[key] = l = new List<int>(4);
                         l.Add(i);
                     }
             }
+            System.Threading.Volatile.Write(ref _at, at);
+            return at;
         }
 
         private static int Of(double v) => (int)Math.Floor(v / Square);
@@ -446,7 +455,7 @@ namespace BannerlordAgents.Common
         internal List<double> At(double x, double y)
         {
             var z = new List<double>(2);
-            if (!_at.TryGetValue(Key(Of(x), Of(y)), out List<int> l)) return z;
+            if (!Squares().TryGetValue(Key(Of(x), Of(y)), out List<int> l)) return z;
             foreach (int i in l)
             {
                 int[] f = _faces[i];

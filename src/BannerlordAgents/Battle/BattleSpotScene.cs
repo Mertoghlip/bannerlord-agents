@@ -49,8 +49,12 @@ namespace BannerlordAgents.Battle
         private static Vec3 V(double[] p) => new Vec3((float)p[0], (float)p[1], (float)p[2]);
         private static double[] P(Vec3 v) => new double[] { v.x, v.y, v.z };
 
-        /// <summary>The bare ground at a point of the map.</summary>
-        internal double[] OnGround(double x, double y) => new[] { x, y, _mission.Scene.GetTerrainHeight(new Vec2((float)x, (float)y)) };
+        /// <summary>The bare ground at a point of the field; null off it, where the engine isn't asked.</summary>
+        internal double[] OnGround(double x, double y)
+        {
+            var p = new Vec2((float)x, (float)y);
+            return _mission.IsPositionInsideBoundaries(p) ? new[] { x, y, _mission.Scene.GetTerrainHeight(p) } : null;
+        }
 
         /// <summary>A map's file and the loaded field can differ by some centimetres; another floor is another place.</summary>
         private const float SameFloor = 1.5f;
@@ -60,13 +64,17 @@ namespace BannerlordAgents.Battle
             WorldPosition w = Of(p);
             if (!_mission.IsPositionInsideBoundaries(w.AsVec2) || !_mission.IsOrderPositionAvailable(in w, _field.Own)) return null;
             Vec3 g = w.GetGroundVec3();
-            return Math.Abs(g.z - (float)p[2]) > SameFloor ? null : P(g);
+            return !(Math.Abs(g.z - (float)p[2]) <= SameFloor) ? null : P(g);   // written so that a height the game doesn't know (NaN) is no place either
         }
 
         public bool Reach(string formation, double[] to)
         {
             Formation f = _field.By(formation);
-            return f != null && f.CountOfUnits > 0 && _mission.Scene.DoesPathExistBetweenPositions(Of(to), f.CachedMedianPosition);
+            if (f == null || f.CountOfUnits == 0) return false;
+            _way.Restart();
+            bool there = _mission.Scene.DoesPathExistBetweenPositions(Of(to), f.CachedMedianPosition);
+            Count();
+            return there;
         }
 
         public double Way(string formation, double[] to)
@@ -74,7 +82,24 @@ namespace BannerlordAgents.Battle
             Formation f = _field.By(formation);
             if (f == null || f.CountOfUnits == 0) return -1;
             WorldPosition from = f.CachedMedianPosition, there = Of(to);
-            return _mission.Scene.GetPathDistanceBetweenPositions(ref from, ref there, 0.1f, out float metres) && metres >= 0f && !float.IsInfinity(metres) ? metres : -1;
+            _way.Restart();
+            bool found = _mission.Scene.GetPathDistanceBetweenPositions(ref from, ref there, 0.1f, out float metres);
+            Count();
+            return found && metres >= 0f && !float.IsInfinity(metres) ? metres : -1;
+        }
+
+        // a search for a way is one call that can't be spread over frames: how long the longest took is told with the question
+        private readonly System.Diagnostics.Stopwatch _way = new System.Diagnostics.Stopwatch();
+        private int _ways;
+        private double _waysMs, _longest;
+        private void Count() { double ms = _way.Elapsed.TotalMilliseconds; _ways++; _waysMs += ms; _longest = Math.Max(_longest, ms); }
+
+        /// <summary>The searches for a way since the last time this was asked, in words.</summary>
+        internal string TakeWays()
+        {
+            string s = _ways + " searches for a way took " + _waysMs.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " ms, the longest " + _longest.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " ms";
+            _ways = 0; _waysMs = _longest = 0;
+            return s;
         }
 
         public List<SpotMan> Men(string formation, int most)

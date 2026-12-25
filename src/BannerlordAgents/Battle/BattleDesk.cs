@@ -71,9 +71,14 @@ namespace BannerlordAgents.Battle
         private void Add(string why) { if (!_why.Contains(why)) _why.Add(why); }
 
         /// <summary>A wake with the gathered reasons went out.</summary>
-        internal void Sent(double t) { _sent = t; Waiting = true; _why.Clear(); }
+        internal void Sent(double t) { _sent = _heard = t; Waiting = true; _why.Clear(); }
+        /// <summary>The agent asks something while it writes its answer: it is there and at work.</summary>
+        internal void Asked(double t) { if (Waiting) _heard = Math.Max(_heard, t); }
+        private double _heard;
+        /// <summary>However much it asks, an answer that takes longer than this comes no more (seconds; the battle room ends it then).</summary>
+        internal const double LongestAnswer = 120;
         internal void Answered(double t) => Waiting = false;
-        internal bool Silent(double t) => Waiting && t - _sent > _silence;
+        internal bool Silent(double t) => Waiting && (t - _heard > _silence || t - _sent > Math.Max(_silence, LongestAnswer));
 
         /// <summary>What changed on the field between two moments, a line each; nothing for what is as it was.</summary>
         internal static List<string> Changes(BattleMoment before, BattleMoment now)
