@@ -92,6 +92,8 @@ namespace BannerlordAgents
         public static bool SiegeFood = true;
         /// <summary>The garrison keeper (0.32.0, Garrisons): the lieutenant's garrison plans kept, its garrison and holding orders taken. It acts only while the lieutenant is live.</summary>
         public static bool Garrisons = true;
+        /// <summary>My lieutenant is woken when the game refused orders of its answer, to tell me in a line (Dec 25, LieutenantWakes; "lieutenant_refusals").</summary>
+        public static bool LieutenantRefusals = true;
         /// <summary>0.24.6 (RulingClanUpkeep): in a playerless run the ruling clan (the game's player clan, which the player does not lead then) gets the game's daily clan upkeep too.</summary>
         public static bool RulingClanUpkeep = true;
         /// <summary>The siege drill (0.20.0, SiegeDrill): the computer's camps build every tower and the ram, then mass trebuchets in reserve and roll them out together; defenders against the player keep fire catapults up.</summary>
@@ -232,6 +234,7 @@ namespace BannerlordAgents
                         case "lieutenant_pause": LieutenantPause = On(value, LieutenantPause); break;
                         case "siege_food": SiegeFood = On(value, SiegeFood); break;
                         case "garrisons": Garrisons = On(value, Garrisons); break;
+                        case "lieutenant_refusals": LieutenantRefusals = On(value, LieutenantRefusals); break;
                         case "ruling_clan_upkeep": RulingClanUpkeep = On(value, RulingClanUpkeep); break;
                         case "siege_drill": SiegeDrill = On(value, SiegeDrill); break;
                         case "map_speed":
@@ -291,7 +294,7 @@ namespace BannerlordAgents
                     }
                 }
                 // a file from an older version gets the new keys written in, so they can be found and changed
-                foreach (string k in new[] { "sighting_distance", "detail", "witness", "ai_reasons", "screen_alarms", "answer_alarm_minutes", "freeze_probe", "dashboard", "keep_loads", "lieutenant_pause", "siege_food", "garrisons", "ruling_clan_upkeep", "siege_drill", "map_speed", "map_speed_asleep", "chronicler_awake", "recruit_all_reachable", "fallen_join", "route_threads", "memory_tidy", "memory_tidy_mb", "memory_tidy_running_mb", "battle_record", "battle_record_hz", "battle_ground",
+                foreach (string k in new[] { "sighting_distance", "detail", "witness", "ai_reasons", "screen_alarms", "answer_alarm_minutes", "freeze_probe", "dashboard", "keep_loads", "lieutenant_pause", "siege_food", "garrisons", "lieutenant_refusals", "ruling_clan_upkeep", "siege_drill", "map_speed", "map_speed_asleep", "chronicler_awake", "recruit_all_reachable", "fallen_join", "route_threads", "memory_tidy", "memory_tidy_mb", "memory_tidy_running_mb", "battle_record", "battle_record_hz", "battle_ground",
                                              "perf_record_hours", "perf_record_after", "run_save", "run_days", "run_rivals", "run_kingdom", "backup", "war_room" })
                     if (!seen.Contains(k)) missing = true;
                 if (missing) Save();
@@ -335,6 +338,8 @@ namespace BannerlordAgents
                 sb.AppendLine("siege_food = " + (SiegeFood ? "on" : "off"));
                 sb.AppendLine("# 0.32.0: the garrison keeper: your lieutenant's garrison plans for your realm's castles and towns (Improved Garrisons' settings, transfers, guard parties, the lords' draw) kept each day, and its garrison and building orders taken; only while your lieutenant is live (off: none of it)");
                 sb.AppendLine("garrisons = " + (Garrisons ? "on" : "off"));
+                sb.AppendLine("# your lieutenant is woken once when the game refused orders of its answer, and tells you in a line what did not go through (each time one more call of its; off: it learns it with your next words)");
+                sb.AppendLine("lieutenant_refusals = " + (LieutenantRefusals ? "on" : "off"));
                 sb.AppendLine("# 0.24.6: in a playerless run the ruling clan (the game's player clan, which the player does not lead then) gets the game's daily clan upkeep too: wage limits by gold, governors, garrison wages and recruiting");
                 sb.AppendLine("ruling_clan_upkeep = " + (RulingClanUpkeep ? "on" : "off"));
                 sb.AppendLine("# the siege drill: the computer's camps build every siege tower and the ram, then mass trebuchets in reserve and roll them out together, and against you in person swap them for fire onagers; defenders against your own siege keep fire catapults up (the game's own siege strategies: off)");

@@ -247,5 +247,42 @@
   "outputs": {
    "src/BannerlordAgents/Tools/Runner.cs#relief-together": "b450d8e022bbc196"
   }
+ },
+ "ruler-gold": {
+  "by": "lieutenant",
+  "entries": {
+   "game.building-gold": "307c860027136880",
+   "game.clan-purse": "63c2847fdb21c7af",
+   "gold.after-save": "aa9fc8a0981dcc0a",
+   "gold.after-save-hours": "ab6a1a226ad2d1eb",
+   "gold.all-or-none": "d57a967b9727999e",
+   "gold.asked-again": "f5adeb240fd17d46",
+   "gold.building-guarded": "d81000136d927355",
+   "gold.building-rest": "362434bef077f0ce",
+   "gold.building-whole": "df429a38abe1fb39",
+   "gold.changed": "cf8378d25958ce9c",
+   "gold.changed-too-late": "3792dee71160fc94",
+   "gold.else-proposes": "e36bdd8c10c1726c",
+   "gold.keep": "00dd918b48956dbf",
+   "gold.once": "7c9676942e7d2b6d",
+   "gold.seen": "af31a68c708089e6",
+   "gold.to-whom": "5d8a9e9333efe822",
+   "gold.told": "d9096587d88d4cdc",
+   "gold.unread-answer": "ad05153d387fb54f",
+   "gold.who-gives": "8bdbed5814893263",
+   "gold.whole-name": "947f855e822ee72a",
+   "lieutenant.last-answer": "3e1fe9761372ce7e",
+   "lieutenant.my-word": "c16c519c96af2f4a",
+   "lieutenant.only-on-word": "34d588edac825e52",
+   "lieutenant.save-while-waiting": "516d1ab831db2d1f",
+   "lieutenant.waits": "18508771620430b8",
+   "lieutenant.wake-proposes": "4e43e10d18ae7e63",
+   "lieutenant.watch": "64ccfe6df630de25"
+  },
+  "on": "2026-12-25",
+  "outputs": {
+   "src/BannerlordAgents/Garrisons/Projects.cs#ruler-gold": "b672eb66796e1a7a",
+   "src/BannerlordAgents/LieutenantGold.cs": "340b2341ae138a77"
+  }
  }
 }

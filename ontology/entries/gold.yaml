@@ -1,0 +1,86 @@
+# Gifts of my gold: to other clans of my realm.
+- id: gold.who-gives
+  kind: rule
+  says: Only my lieutenant can give gold from my purse, and only in an answer to words I typed. No other agent can, not even one of my own realm.
+  uses: [game.clan-purse, lieutenant.my-word]
+  note: From your words of Dec 24, 2026.
+- id: gold.else-proposes
+  kind: rule
+  says: After a watch, or when words from a file are among those it answers, a gift of my gold only becomes a proposal.
+  uses: [gold.who-gives, lieutenant.wake-proposes]
+  because: [decision.gold-in-doubt]
+- id: gold.to-whom
+  kind: rule
+  says: My gold goes to another clan of my realm, to its leader or to a lord of it whom I name. It never goes to my own clan.
+  uses: [game.clan-purse]
+  note: Clans hired for pay count as clans of my realm, as the game counts them. See the decisions.
+- id: gold.whole-name
+  kind: rule
+  says: A gift names its lord by his id or his whole name. If only a part fits, or several lords have the name, it is refused and those it could mean are named.
+  because: [decision.gold-in-doubt]
+- id: gold.keep
+  kind: setting
+  says: How much gold stays in my purse at least when the order names no other amount.
+  value: 10000
+  min: 0
+  unit: gold
+  note: The same as for every other lord who gives. The order's option keep.
+- id: gold.all-or-none
+  kind: rule
+  says: The gifts of one answer and the gold it sets aside for building are weighed together. If my purse can't pay it all and still keep what must stay, none of it is done, and the refusal says what I have and can give.
+  uses: [gold.keep, gold.building-whole]
+  because: [decision.gold-in-doubt]
+- id: gold.changed
+  kind: rule
+  says: While a gift waits, a new one to the same lord takes its place, so its amount is the new whole. An amount of zero takes the gift back.
+  example: "Given 50,000 for Girion still waits: 'make it 30,000' pays him 30,000, '20,000 more' pays him 70,000, 'Brand instead' pays only Brand."
+  uses: [lieutenant.waits]
+- id: gold.changed-too-late
+  kind: rule
+  says: A change that comes after the gift was paid is refused. If it would have made that gift smaller or taken it back, the other gifts of the same answer are refused too.
+  example: Given 50,000 for Girion is paid before 'split it with Brand' is answered, Brand gets nothing until I say so again.
+  uses: [gold.changed]
+  because: [decision.gold-in-doubt]
+- id: gold.once
+  kind: rule
+  says: One answer gives a lord gold once, and a second answer to the same message gives none.
+- id: gold.unread-answer
+  kind: rule
+  says: If a clan got gold by an answer I hadn't read when I wrote, the next answer gives that clan none, except to change a gift that still waits. Other clans get theirs.
+  uses: [gold.changed, lieutenant.last-answer]
+  because: [decision.gold-in-doubt]
+- id: gold.after-save-hours
+  kind: setting
+  says: How long a gift paid just before a save stands in the way of the same gift after that save is loaded.
+  value: 48
+  min: 0
+  unit: hours
+- id: gold.after-save
+  kind: rule
+  says: If a save holds an answer's gold but not all of its orders, my lieutenant is told which gold was paid, and the same gift again is refused once within a set time.
+  uses: [gold.after-save-hours, lieutenant.save-while-waiting]
+  because: [decision.gold-in-doubt]
+- id: gold.asked-again
+  kind: rule
+  says: A gift refused because gold was given before goes through when I ask for it again in later words.
+  uses: [gold.changed-too-late, gold.unread-answer, gold.after-save]
+- id: gold.told
+  kind: rule
+  says: Each gift paid, changed, taken back or refused is said in the game's message log at the bottom left. The lieutenant's window stays as it is.
+- id: gold.seen
+  kind: rule
+  says: Each message tells my lieutenant how much my purse holds and which gifts still wait.
+  uses: [lieutenant.waits]
+- id: gold.building-whole
+  kind: rule
+  says: Gold for building is always said as the whole amount that is to lie at a holding. So the same order given twice takes it once, and zero takes back all that isn't spent.
+  uses: [game.building-gold]
+- id: gold.building-guarded
+  kind: rule
+  says: Gold for building leaves my purse only as a gift does, by my lieutenant alone, on words I typed, and never below what must stay in my purse. Nobody else moves it, in either direction. I am told each time.
+  uses: [gold.who-gives, gold.else-proposes, gold.keep, gold.told]
+  because: [decision.gold-in-doubt]
+- id: gold.building-rest
+  kind: rule
+  says: If the gold can't be set aside, what the same order says about the buildings themselves is still done.
+  uses: [gold.building-guarded]

@@ -237,7 +237,7 @@ namespace BannerlordAgents
             Clan clan = p.LeaderHero?.Clan;
             if (clan == null || s.OwnerClan != clan) return false;
             PartyBase g = s.Town.GarrisonParty?.Party;
-            if (g == null || g.EstimatedStrength <= floor) return false;
+            if (g == null || g.EstimatedStrength <= floor || Garrisons.GarrisonKeeper.LordsMayTake(s) <= 0) return false;   // a garrison plan's number holds whatever his order says (plans.lords-take)
             int limit = p.Party.PartySizeLimit, men = p.Party.NumberOfAllMembers;
             if (limit <= 0 || men >= limit) return false;
             foreach (TroopRosterElement e in g.MemberRoster.GetTroopRoster())
@@ -263,7 +263,7 @@ namespace BannerlordAgents
             PartyBase g = s.Town.GarrisonParty.Party;
             int limit = p.Party.PartySizeLimit, got = 0;
             float before = g.EstimatedStrength;
-            while (p.Party.NumberOfAllMembers < limit)
+            while (p.Party.NumberOfAllMembers < limit && Garrisons.GarrisonKeeper.LordsMayTake(s) > 0)
             {
                 int men = p.Party.NumberOfAllMembers;
                 CharacterObject pick = null;

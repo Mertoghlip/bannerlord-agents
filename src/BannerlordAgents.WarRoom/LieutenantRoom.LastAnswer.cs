@@ -38,7 +38,7 @@ namespace BannerlordAgents.WarRoom
         private string _toldLoad;
 
         private static IEnumerable<string> OfTheLoad(JsonObject chat)
-            => ((chat["notes"] as JsonArray)?.Select(Str).Where(x => x != null) ?? Enumerable.Empty<string>()).Concat(chat["not_in_save"] is JsonObject lost ? new[] { lost.ToJsonString() } : new string[0]);
+            => new[] { "notes", "letters", "refused" }.SelectMany(k => (chat[k] as JsonArray)?.Select(Str).Where(x => x != null) ?? Enumerable.Empty<string>()).Concat(chat["not_in_save"] is JsonObject lost ? new[] { lost.ToJsonString() } : new string[0]);
 
         /// <summary>
         /// How long after an answer the next message waits, at most, for the game to say what became of its orders. The game leaves an answer file alone for 0.3 s and writes its
@@ -97,8 +97,9 @@ namespace BannerlordAgents.WarRoom
             if (!Missed(chat, written, a)) return;
             // what an answered message has told already is not told again: "give again what he still wants", read a second time, asks once more for what that answer gave
             if (chat["not_in_save"] is JsonObject lost && _told.Contains(lost.ToJsonString())) chat.Remove("not_in_save");
-            if (chat["notes"] is JsonArray notes)
-                for (int i = notes.Count - 1; i >= 0; i--) if (Str(notes[i]) is string note && _told.Contains(note)) notes.RemoveAt(i);
+            foreach (string key in new[] { "notes", "letters", "refused" })
+                if (chat[key] is JsonArray told)
+                    for (int i = told.Count - 1; i >= 0; i--) if (Str(told[i]) is string one && _told.Contains(one)) told.RemoveAt(i);
             JsonObject answer = a.Answer;
             JsonArray List(string key) => answer[key] as JsonArray ?? new JsonArray();
             // the game's own rule (LieutenantRules.Gate, WatchProposal): an answer to the watches gives nothing, and what it would give waits as a proposal

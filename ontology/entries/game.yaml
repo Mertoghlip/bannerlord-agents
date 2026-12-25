@@ -45,3 +45,16 @@
   where: Mission.OnAgentHit and MissionBehavior.OnScoreHit (isSiegeEngineHit); RangedSiegeWeapon (LastShooterAgent)
   version: 1.4.8
   note: Corrected Dec 23, 2026. A ballista's bolt has an arrow's class, and a stone dropped from a wall has a catapult's. The men on a siege tower an engine destroys are not marked, so they count for the shooter's formation. Not yet seen in a recording.
+- id: game.clan-purse
+  kind: fact
+  says: A clan's gold is its leader's purse, so my clan's treasury is my own purse.
+  known_from: read
+  where: Clan.cs (Gold)
+  version: 1.4.8
+- id: game.building-gold
+  kind: fact
+  says: The game spends the gold set aside for building day by day to build faster, 500 a day in a town and 250 in a castle. What isn't spent yet can go back into my purse.
+  known_from: read
+  where: DefaultBuildingConstructionModel (TownBoostCost, CastleBoostCost), BuildingHelper.BoostBuildingProcessWithGold
+  version: 1.4.8
+  note: Whether the Lord of the Rings pack changes these numbers was not looked at.
