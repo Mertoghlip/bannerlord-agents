@@ -72,6 +72,14 @@ namespace SmokeTest
             f.SetValue(f.IsStatic ? null : o, value);
         }
 
+        /// <summary>The lists a clan or a realm always has in the game (its fiefs, its parties, ...), empty where the bench gives none.</summary>
+        private static void Lists(object of)
+        {
+            for (Type t = of.GetType(); t != null; t = t.BaseType)
+                foreach (FieldInfo f in t.GetFields(All))
+                    if (!f.IsStatic && f.FieldType.IsGenericType && f.FieldType.GetGenericTypeDefinition() == typeof(MBList<>) && f.GetValue(of) == null) f.SetValue(of, Activator.CreateInstance(f.FieldType));
+        }
+
         /// <summary>One campaign: my clan and Girion's in my realm, my lieutenant, and two agents of other folders.</summary>
         private sealed class Walk
         {
@@ -137,12 +145,13 @@ namespace SmokeTest
                 realm.StringId = "player_k";
                 var clans = new MBList<Clan>();
                 Put(realm, "_clans", clans);
+                Lists(realm);
                 Clan House(string id)
                 {
                     var c = Bare<Clan>();
                     c.StringId = id;
                     Put(c, "_kingdom", realm);
-                    Put(c, "_heroesCache", new MBList<Hero>());
+                    Lists(c);
                     clans.Add(c);
                     return c;
                 }
