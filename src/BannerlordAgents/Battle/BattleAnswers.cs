@@ -99,6 +99,12 @@ namespace BannerlordAgents.Battle
         public List<BattleEngineOrder> Engines = new List<BattleEngineOrder>();
         /// <summary>Written orders of its own, new or changed: the name and the definition as text.</summary>
         public List<KeyValuePair<string, string>> Write = new List<KeyValuePair<string, string>>();
+        // only from my lieutenant (contract battle-lieutenant): formations given to it and back to me, whether my words named my guards, and what I want to be told of
+        public List<string> Take = new List<string>(), GiveBack = new List<string>();
+        public bool Guards;
+        /// <summary>Written orders I told it to remember, by name.</summary>
+        public List<string> Keep = new List<string>();
+        public List<BattleTell> Tell = new List<BattleTell>();
         /// <summary>There was something in it, orders or not.</summary>
         internal bool Asks => Leads || Engines.Count + Write.Count > 0 || Note != null;
         /// <summary>It says something to do: with it the agent leads.</summary>
@@ -119,7 +125,10 @@ namespace BannerlordAgents.Battle
             ["storm"] = "side", ["hold side"] = "side", ["take back"] = "side", ["shoot from"] = "at", ["strike"] = "thing", ["work"] = "thing", ["leave"] = "thing", ["rules"] = "order"
         };
 
-        internal static BattleAnswer Read(string json)
+        internal static BattleAnswer Read(string json) => Read(json, false);
+
+        /// <summary>mine: it comes from my own lieutenant, who has a few fields more.</summary>
+        internal static BattleAnswer Read(string json, bool mine)
         {
             var a = new BattleAnswer();
             try
@@ -132,6 +141,7 @@ namespace BannerlordAgents.Battle
                 catch (JsonException) { o = null; }
                 if (o == null) { a.Faults.Add("the answer is no JSON object"); return a; }
                 a.Note = Text(Field(o, "note"));
+                if (mine) Mine(o, a);
                 foreach (JObject w in Rows(o, "write", a))
                 {
                     string name = Text(Field(w, "name"));
@@ -161,6 +171,29 @@ namespace BannerlordAgents.Battle
             }
             catch (Exception e) { a.Faults.Add("the answer could not be read: " + e.Message); }
             return a;
+        }
+
+        private static void Mine(JObject o, BattleAnswer a)
+        {
+            a.Take = Texts(o, "take", a);
+            a.GiveBack = Texts(o, "give_back", a);
+            a.Keep = Texts(o, "keep", a);
+            a.Guards = Yes(Field(o, "guards")) == true;
+            foreach (JObject t in Rows(o, "tell", a))
+            {
+                BattleTell x = BattleWatch.Read(t, out string fault);
+                if (x == null) a.Faults.Add(fault); else a.Tell.Add(x);
+            }
+        }
+
+        private static List<string> Texts(JObject o, string name, BattleAnswer a)
+        {
+            var l = new List<string>();
+            JToken t = Field(o, name);
+            foreach (JToken x in t is JArray many ? many.ToList() : t == null ? new List<JToken>() : new List<JToken> { t })
+                if (x.Type == JTokenType.String && Text(x) != null) l.Add(Text(x));
+                else a.Faults.Add("a line of \"" + name + "\" holds no name");
+            return l;
         }
 
         private static void Guard(BattleAnswer a, string part, Action read)

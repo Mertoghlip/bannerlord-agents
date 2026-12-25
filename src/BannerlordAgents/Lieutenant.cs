@@ -41,7 +41,7 @@ namespace BannerlordAgents
     /// waiting; each message carries the latest of them (chat.json's history) and the whole conversation is conversation.txt
     /// in the channel, for the lieutenant to read. Nothing of it is in the save. Only the lieutenant's.
     /// </summary>
-    internal static class Lieutenant
+    internal static partial class Lieutenant
     {
         public const string Name = "Lieutenant";
         private const uint Voice = 0xFFE6C36Au, You = 0xFFC8C8C8u, Aside = 0xFF8FB3D9u, Refused = 0xFFD98F8Fu, Post = 0xFFB8D98Fu, Alarm = 0xFFEFA25Au;
@@ -167,11 +167,13 @@ namespace BannerlordAgents
             Unanswered.Clear();
             Notes.Clear();
             Mail.Clear();
+            Battles.Clear();
             Thread.Clear();
             _unansweredFrom = -1;
             _chatFile = null;
             WatchNews.Clear();
             WatchMessages.Clear();
+            BattleWords.Clear();
             _lastWritten = _lastAnswered = _newsFrom = -1;
             SentNow.Clear();
             AnsweredNow.Clear();
@@ -180,6 +182,7 @@ namespace BannerlordAgents
             LieutenantWakes.Reset();
             RefusalNews.Clear();
             LieutenantWindow.Reset();
+            LieutenantBattle.Reset();
         }
 
         /// <summary>
@@ -284,7 +287,7 @@ namespace BannerlordAgents
         /// <summary>What message n tells the lieutenant of what I did since its last answer, the load first: that again with every message until it is answered (LoadTold).</summary>
         internal static List<string> NotesFor(int n)
         {
-            List<string> load = LoadNotes(), all = load.Concat(Notes).ToList();
+            List<string> load = LoadNotes(), all = load.Concat(Notes).Concat(BattlesFor(n)).ToList();
             Notes.Clear();
             if (_loadToldIn < 0 && (load.Count > 0 || _lostAtLoad > 0)) _loadToldIn = n;
             return all;
@@ -350,6 +353,7 @@ namespace BannerlordAgents
             // allies' letters that came after its last answer: it has not read them yet, so they go with my next words (Dec 25)
             int read = Thread.FindLastIndex(l => (string)l["k"] == "lt");
             foreach (JObject l in Thread.Skip(read + 1).Where(l => (string)l["k"] == "letter")) Mail.Add(new WatchNote { Text = (string)l["t"] });
+            foreach (JObject l in Thread.Skip(read + 1).Where(l => (string)l["k"] == "battle")) Battles.Add(new WatchNote { Text = (string)l["t"] });   // and a battle's report (Dec 25)
             // a proposal is still waiting when nothing answered it before the save
             int last = Thread.FindLastIndex(l => (string)l["k"] == "proposal");
             if (last >= 0 && !Thread.Skip(last + 1).Any(l => Resolves((string)l["k"])))
@@ -496,6 +500,7 @@ namespace BannerlordAgents
                 case "refused": return ShowLog ? new KeyValuePair<string, uint>("(" + t + ")", Refused) : (KeyValuePair<string, uint>?)null;
                 case "heard": return ShowLog ? new KeyValuePair<string, uint>(Name + ": " + t, Aside) : (KeyValuePair<string, uint>?)null;
                 case "letter": return new KeyValuePair<string, uint>(t, Post);
+                case "battle": return l["say"] != null ? new KeyValuePair<string, uint>((string)l["say"], Aside) : (KeyValuePair<string, uint>?)null;   // Dec 25: the report itself is the lieutenant's
                 // 0.31.0: what its watches turned up, and the watches it set or ended
                 case "watch": return new KeyValuePair<string, uint>(t, Alarm);
                 case "watch_set": return new KeyValuePair<string, uint>("(" + t + ")", (string)l["say"] == "refused" ? Refused : Aside);
@@ -521,6 +526,7 @@ namespace BannerlordAgents
                 case "refused": return "  (an order was refused: " + t + ")";
                 case "heard": return "  (what became of an order: " + t + ")";
                 case "letter": return date + " · " + t;
+                case "battle": return date + " · (what you were told of a battle: " + (whole || t.Length <= 500 ? t : t.Substring(0, 500) + " [cut; the rest is in conversation.txt]") + ")";
                 case "watch": return date + " · (your watches: " + t + ")";
                 case "watch_set": return "  (" + t + ")";
                 default: return null;
@@ -529,8 +535,8 @@ namespace BannerlordAgents
 
         // ---------- the player speaks ----------
 
-        /// <summary>What the player sent in the lieutenant's window: shown, and written for the lieutenant. fromFile: words left for a load (WordsFile), sent as his but not typed by him.</summary>
-        public static void OnPlayerSays(string text, bool fromFile = false)
+        /// <summary>What the player sent in the lieutenant's window: shown, and written for the lieutenant. fromFile: words left for a load (WordsFile), sent as his but not typed by him. inBattle: I typed them, but in a battle (LieutenantBattle), so they are no yes to a proposal that waited here and give no gold.</summary>
+        public static void OnPlayerSays(string text, bool fromFile = false, bool inBattle = false)
         {
             text = (text ?? "").Trim();
             if (text.Length == 0) return;
@@ -548,7 +554,8 @@ namespace BannerlordAgents
             Unanswered.Add(text);
             Keep("you", text, n);
             Recorder.OnToLieutenant(n, text);
-            Send(ag, realm, n, text, false, fromFile);
+            if (inBattle) BattleWords[n] = _pending != null;
+            Send(ag, realm, n, text, false, fromFile, inBattle);
             Diag.Count("lieutenant:said");
             Diag.Event("lieutenant", "said", new { chat = n, text, pending = _pending?.Chat });
         }
@@ -557,7 +564,7 @@ namespace BannerlordAgents
         /// One message for the lieutenant (game's thread): the ruler's words (said), or since 0.31.0 its watches' news alone (fromWatch, said empty). Either carries the watch news
         /// not yet answered and the watches as they stand (YOUR WATCHES, read on the helper's thread).
         /// </summary>
-        private static void Send(RealmAgent ag, Kingdom realm, int n, string text, bool fromWatch, bool fromFile = false)
+        private static void Send(RealmAgent ag, Kingdom realm, int n, string text, bool fromWatch, bool fromFile = false, bool inBattle = false)
         {
             double hours = CampaignTime.Now.ToHours;
             // the conversation of this save before the words and watch news not yet answered (0.11.1): its latest lines go with the message, all of it into conversation.txt
@@ -588,12 +595,12 @@ namespace BannerlordAgents
                 // the orders the loaded save did not hold (0.19.2), until an answer to a message that said so is taken (LoadTold)
                 NotInSave = _lostAtLoad > 0 ? new { Save = _lostSave, Orders = _lostAtLoad, Answers = _lostAnswersAtLoad } : null,
                 // Dec 24: my purse as I write, for gifts of my gold, and those agreed to that wait for the clock (LieutenantGold)
-                RulerGold = Hero.MainHero?.Gold, GoldWaiting = LieutenantGold.WaitingWords(), BuildingGold = LieutenantGold.BuildingWords(), GoldOnlyProposed = fromFile || LieutenantGold.Book.FileWordsOpen(_lastAnswered) ? true : (bool?)null,
+                RulerGold = Hero.MainHero?.Gold, GoldWaiting = LieutenantGold.WaitingWords(), BuildingGold = LieutenantGold.BuildingWords(), GoldOnlyProposed = fromFile || inBattle || LieutenantGold.Book.FileWordsOpen(_lastAnswered) ? true : (bool?)null,
                 // 0.31.0: who wrote it (words: the ruler; watch: its watches alone, the ruler said nothing) and its watches' news not yet answered
-                Kind = fromWatch ? "watch" : "words", WatchNews = news, Refused = refusals.Count > 0 ? refusals : null
+                InBattle = BattleWords.Keys.Any(k => k > _lastAnswered) ? true : (bool?)null, Kind = fromWatch ? "watch" : "words", WatchNews = news, Refused = refusals.Count > 0 ? refusals : null
             };
             Thinking = true;
-            Sent(n, fromFile);
+            Sent(n, fromFile || inBattle);
             LieutenantWindow.Refresh();
             Channel ch = ag.Channel;
             // no hour copied since this load (the clock has not run since the save was loaded): copy one now and write the realm's report
@@ -897,7 +904,7 @@ namespace BannerlordAgents
             bool late = n < _lastAnswered;   // the answer to later words of his was taken before this one: a file held for a moment (a second answer to a message comes no further than AnsweredNow)
             // 0.31.0: still thinking while a newer message waits for its answer (a watch's news can go in while the ruler's words are answered, and the other way round)
             _lastAnswered = Math.Max(_lastAnswered, n);
-            if ((bool?)a["failed"] != true) { LoadTold(n); Mail.RemoveAll(l => l.Chat >= 0 && l.Chat <= n); RefusalNews.RemoveAll(l => l.Chat >= 0 && l.Chat <= n); }   // a call that failed read nothing
+            if ((bool?)a["failed"] != true) { LoadTold(n); Mail.RemoveAll(l => l.Chat >= 0 && l.Chat <= n); Battles.RemoveAll(l => l.Chat >= 0 && l.Chat <= n); RefusalNews.RemoveAll(l => l.Chat >= 0 && l.Chat <= n); }   // a call that failed read nothing
             Thinking = !Idle;
             if (!string.IsNullOrWhiteSpace(say))
             {
@@ -923,6 +930,8 @@ namespace BannerlordAgents
                 LieutenantWindow.Add("(Your lieutenant's proposal before could not be shown (" + _pending.Unshown + "), so your words were no yes to it and nothing was given. What it would give now waits for your answer.)", Refused, true);
                 Notes.Add("Your proposal of message #" + answered + " could not be shown to the ruler (" + _pending.Unshown + "), so his words were no yes to it: nothing of your answer to message #" + n + " was given. What it held is shown to him as a proposal and waits for his answer.");
             }
+            drop = LieutenantRules.InBattle(BattleWords, n, _pending != null, extras, ref carry, drop, ref orders, ref propose, out bool heldBack);
+            if (heldBack) LieutenantWindow.Add("(You wrote this in a battle, while a proposal waited here. So nothing was given: it waits for your answer.)", Aside, true);
             string gate = LieutenantRules.Gate(carry, (orders?.Count ?? 0) + (carry ? extras : 0), (propose?.Count ?? 0) + (carry ? 0 : extras), drop);
             // the orders the player's words asked for or agreed to: given now (0.13.8: in words only, no buttons)
             if (gate == "carry" || gate == "carry+propose")
@@ -1470,6 +1479,24 @@ namespace BannerlordAgents
             if (propose != null) foreach (JToken o in propose) all.Add(o.DeepClone());
             return all.Count > 0 ? all : null;
         }
+
+        /// <summary>
+        /// An answer to words I wrote in a battle (Dec 25; battle-lieutenant.war-words). They inform, and what they ask for is given, but they are no yes to a proposal: I may have meant
+        /// something of the battle, and had the proposal not before me. So when one waited here as they were sent, or waits now, nothing is given and all of it becomes the proposal; and
+        /// they never take a waiting one back. battle: the messages with such words, and whether a proposal waited then. Gives whether the answer still drops the waiting proposal.
+        /// </summary>
+        public static bool InBattle(IDictionary<int, bool> battle, int n, bool waits, int extras, ref bool carry, bool drop, ref JArray orders, ref JArray propose, out bool heldBack)
+        {
+            heldBack = false;
+            if (!battle.TryGetValue(n, out bool waited)) return drop;
+            battle.Remove(n);
+            if (!carry || !(waited || waits)) return false;
+            heldBack = (orders?.Count ?? 0) + extras > 0;
+            propose = WatchProposal(orders, propose, true);
+            orders = null;
+            carry = false;
+            return false;
+        }
     }
 
     /// <summary>
@@ -1489,7 +1516,9 @@ namespace BannerlordAgents
         {
             try
             {
-                if (Campaign.Current == null || Mission.Current != null || GameNetwork.IsMultiplayer || !Lieutenant.Active) return true;
+                if (Campaign.Current == null || GameNetwork.IsMultiplayer) return true;
+                if (Mission.Current != null) return !LieutenantBattleBox.TakesEnter(____dataSource != null && (____dataSource.IsTypingText || ____dataSource.IsInspectingMessages));   // Dec 25: in a battle, the lieutenant's box there
+                if (!Lieutenant.Active) return true;
                 if (LieutenantWindow.IsOpen) return false;
                 if (____dataSource == null || ____dataSource.IsTypingText || ____dataSource.IsInspectingMessages) return true;
                 TaleWorlds.ScreenSystem.ScreenBase top = TaleWorlds.ScreenSystem.ScreenManager.TopScreen;

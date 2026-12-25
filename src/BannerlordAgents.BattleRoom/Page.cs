@@ -121,7 +121,7 @@ namespace BannerlordAgents.BattleRoom
             if (l.Own.Count == 0) sb.Append("none\n");
             else l.OwnTable(sb, l.Own);
             bool blind = l.Theirs.Count > 0 && l.Theirs.All(r => l.B(r) == null);
-            sb.Append("\nTHEIR FORMATIONS").Append(blind || placing ? " (where they stand is not known before the fight begins)" : "").Append('\n');
+            sb.Append("\nTHEIR FORMATIONS").Append(blind || (placing && l.Theirs.Count == 0) ? " (where they stand is not known before the fight begins)" : "").Append('\n');
             if (l.Theirs.Count == 0) sb.Append(placing ? "not known\n" : "none\n");
             else l.TheirTable(sb, l.Theirs);
 

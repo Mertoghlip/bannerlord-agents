@@ -96,6 +96,12 @@ namespace BannerlordAgents.BattleRoom
         public void Take(int n, JObject wake)
         {
             Wakes[n] = wake;
+            Learn(wake);
+        }
+
+        /// <summary>The same from something that is no wake.</summary>
+        public void Learn(JObject wake)
+        {
             if (wake["about"] is JObject a) foreach (JProperty p in a.Properties()) if (p.Value.Type != JTokenType.Null || About[p.Name] == null) About[p.Name] = p.Value.DeepClone();
             if (wake["frame"] is JObject f) Frame = f;
             if (wake["ground"] is JObject g) Ground = Merge(Ground, g);

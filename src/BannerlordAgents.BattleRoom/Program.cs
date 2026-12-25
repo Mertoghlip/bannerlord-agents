@@ -19,7 +19,7 @@ namespace BannerlordAgents.BattleRoom
             {
                 switch (args.FirstOrDefault())
                 {
-                    case null: case "run": return Run();
+                    case null: case "run": return Run(args.Contains("--for") ? Arg(args, "--for") ?? "?" : null);
                     case "page": return Moment(args, false);
                     case "ask": return Moment(args, true);
                     case "once": return Once(args);
@@ -27,14 +27,16 @@ namespace BannerlordAgents.BattleRoom
                         if (Arg(args, "--recording") == null || Arg(args, "--out") == null) { Console.Error.WriteLine("usage: BattleRoom rehearse --recording <file> --out <folder> [--from <s>] [--every <s>] [--wakes <most>] [--map <scene folder> [--levels <\"level_1 siege\">]] [--real]"); return 2; }
                         return Rehearsal.Run(Arg(args, "--recording"), Arg(args, "--out"), double.TryParse(Arg(args, "--every"), NumberStyles.Float, CultureInfo.InvariantCulture, out double every) ? Math.Max(5, every) : 60,
                             double.TryParse(Arg(args, "--from"), NumberStyles.Float, CultureInfo.InvariantCulture, out double from) ? from : 0, int.TryParse(Arg(args, "--wakes"), out int most) ? most : 6, Arg(args, "--map"), Arg(args, "--levels"), args.Contains("--real"));
+                    case "review": return Reviewed(args);
                     case "selftest": return SelfTest.Run();
                     default:
-                        Console.WriteLine("BattleRoom " + Version + ": the program beside the game that speaks with the enemy's battle commander (docs/BATTLE-AGENT.md)");
-                        Console.WriteLine("  run                                             wait for battles (also without a verb)");
+                        Console.WriteLine("BattleRoom " + Version + ": the program beside the game that speaks with the enemy's battle commander, or with my lieutenant in a battle (docs/BATTLE-AGENT.md)");
+                        Console.WriteLine("  run                                             wait for battles (also without a verb); --for lieutenant: my own lieutenant's battles");
                         Console.WriteLine("  page --recording <file> --t <s> --out <folder>  a moment of a recorded battle as the agent would get it, in words and as a picture");
                         Console.WriteLine("  ask --recording <file> --t <s> --out <folder>   the same, and one real call for it");
                         Console.WriteLine("  once --wake <file>                              answers one wake file with a real call");
                         Console.WriteLine("  rehearse --recording <file> --out <folder>      a whole recorded battle through the room, with made-up answers; --real asks the model");
+                        Console.WriteLine("  review [--battle <folder>] [--for lieutenant]   a battle that is over, to be read message by message: review.html in its folder; without a folder the last one");
                         Console.WriteLine("  selftest                                        its own checks, without a real call");
                         return args.FirstOrDefault() is "help" or "--help" or "-h" ? 0 : 2;
                 }
@@ -53,15 +55,17 @@ namespace BannerlordAgents.BattleRoom
             catch (Exception e) when (Disk.Refused(e)) { return null; }
         }
 
-        private static int Run()
+        private static int Run(string whom)
         {
-            string root = Room.DefaultRoot();
+            Role role = Role.For(whom);
+            if (role == null) { Console.Error.WriteLine("usage: BattleRoom run [--for lieutenant]"); return 2; }
+            string root = role.Root();
             using FileStream held = Hold(root);
             if (held == null) { Console.WriteLine("A battle room runs already."); return 0; }
             Native.Self();   // below normal priority and in efficiency mode: the game comes first
             var waiting = new List<string>();
-            Settings c = Settings.Load(root, waiting.Add);
-            var room = new Room(root, c, null, Console.WriteLine);
+            Settings c = Settings.Load(root, waiting.Add, role.Fresh());
+            var room = new Room(root, c, null, Console.WriteLine, role);
             Disk.Say = room.Say;
             foreach (string w in waiting) room.Say(w);
             AppDomain.CurrentDomain.UnhandledException += (s, e) => room.Say("the battle room breaks down: " + e.ExceptionObject);
@@ -72,12 +76,25 @@ namespace BannerlordAgents.BattleRoom
             return 0;
         }
 
+        private static int Reviewed(string[] args)
+        {
+            string folder = Arg(args, "--battle");
+            Role role = Role.For(args.Contains("--for") ? Arg(args, "--for") ?? "?" : null);
+            if (folder == null && role != null && Directory.Exists(role.Root()))
+                folder = Directory.EnumerateDirectories(role.Root()).Where(d => System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(d), @"^\d{8}-\d{6}")).OrderByDescending(d => d, StringComparer.Ordinal).FirstOrDefault();
+            if (folder == null || !Directory.Exists(folder)) { Console.Error.WriteLine("There is no battle to read yet."); return 2; }
+            string path = Review.Write(Path.GetFullPath(folder), out string fault);
+            Console.WriteLine(path ?? fault);
+            return path == null ? 1 : 0;
+        }
+
         private static int Once(string[] args)
         {
             string wake = Arg(args, "--wake");
             if (wake == null || !File.Exists(wake)) { Console.Error.WriteLine("usage: BattleRoom once --wake <file>"); return 2; }
             string root = Path.GetDirectoryName(Path.GetDirectoryName(Path.GetFullPath(wake)));
-            var room = new Room(root, Settings.Load(root, Console.WriteLine), null, Console.WriteLine);
+            Role role = Role.Of(root);
+            var room = new Room(root, Settings.Load(root, Console.WriteLine, role.Fresh()), null, Console.WriteLine, role);
             Disk.Say = room.Say;
             JObject answer = room.Once(wake);
             Console.WriteLine(answer?.ToString(Formatting.Indented) ?? "no answer was written");

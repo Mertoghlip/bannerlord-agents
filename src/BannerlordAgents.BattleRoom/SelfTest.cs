@@ -27,7 +27,7 @@ namespace BannerlordAgents.BattleRoom
             Directory.CreateDirectory(_root);
             try
             {
-                foreach (Action test in new Action[] { Replies, Directions, SettingsFile, Memories, Pages, Pictures, WholeBattle, OpeningCut, Unreadable, NoClaude, LostConversation, SessionBroken, Undone, Tools, Spots, OneAtATime, Strikers, WrittenOrders, StartedLate, CallsMost, FailsMost, Barred, SessionAttempts, OddOrders, EndsForCertain })
+                foreach (Action test in new Action[] { Replies, Directions, SettingsFile, Memories, Pages, Pictures, WholeBattle, OpeningCut, Unreadable, NoClaude, LostConversation, SessionBroken, Undone, Tools, Spots, OneAtATime, Strikers, WrittenOrders, StartedLate, CallsMost, FailsMost, Barred, SessionAttempts, OddOrders, EndsForCertain, MyLieutenant, LieutenantSays })
                 {
                     try { test(); }
                     catch (Exception e) { Check(false, test.Method.Name + " broke off: " + e); }
@@ -38,6 +38,9 @@ namespace BannerlordAgents.BattleRoom
             Console.WriteLine(_bad == 0 ? "all " + _good + " checks passed" : _bad + " of " + (_good + _bad) + " checks failed");
             return _bad == 0 ? 0 : 1;
         }
+
+        /// <summary>What my lieutenant is told and how its messages read (LieutenantSelfTest.cs).</summary>
+        private static void LieutenantSays() => LieutenantSelfTest.Run(NewRoot("lieutenant-says"), Check);
 
         // ---------- the module's side, by hand ----------
 
@@ -558,6 +561,20 @@ namespace BannerlordAgents.BattleRoom
             Check(b.Spots.Count == 5 && asked.Count == 3 && Js.Rows(asked[1]["try"]).Count() == 24 && Js.Rows(asked[2]["try"]).Count() == 5 && Js.Yes(asked[2]["keep"]) && !Js.Yes(asked[1]["keep"]), "24 are looked at, 5 told by name: " + asked.Count);
             text = t.Spots(true, Q("{\"at\": \"spot 2\", \"see\": [\"their infantry\"], \"men\": 30}"));
             Check(text.StartsWith("spot 2, looked at") && text.Contains("Room for all 30 men") && text.Contains("the nearest of your formations") && Js.Str(asked[^1]["from"]) is "infantry" or "archers", "a spot can be named in the next question: " + text);
+            // a question of my own keys: the same search without Claude, of several the newest, and a point I look at
+            Claude.Fake = (p, _) => { Check(false, "Claude was asked"); return Said("{}"); };
+            var finds = new Finds(_ => { }) { Map = _ => map };
+            JObject Found(string id) { finds.Look(b, new Settings(), default); for (int i = 0; i < 400 && finds.Busy; i++) Thread.Sleep(10); return Js.ReadFile(Path.Combine(b.Folder, "find-" + id + ".out.json"), out _); }
+            string find = "\"find\": {\"around\": \"archers\", \"see\": \"their infantry\", \"for\": \"archers\"}, \"moment\": " + Moment(95, false).ToString(Newtonsoft.Json.Formatting.None) + "}";
+            Disk.Replace(Path.Combine(b.Folder, "find-k1.json"), "{\"id\": \"k1\", " + find);
+            File.SetLastWriteTimeUtc(Path.Combine(b.Folder, "find-k1.json"), DateTime.UtcNow.AddSeconds(-2));
+            Disk.Replace(Path.Combine(b.Folder, "find-k2.json"), "{\"id\": \"k2\", " + find);
+            JObject told = Found("k2");
+            Check(Js.Str(told?["text"])?.Contains("sight lines are free") == true && !File.Exists(Path.Combine(b.Folder, "find-k1.out.json")) && Js.Str(asked[^1]["find"]) == "k2" && Js.Num(asked[^1]["men"]) == 120 && Js.Rows(asked[^1]["try"]).All(r => Js.Num(r["room"]) > 0) && !Js.Yes(asked[^1]["one"]), "my own question is answered, the newest one: " + told);
+            Disk.Replace(Path.Combine(b.Folder, "find-k3.json"), "{\"id\": \"k3\", \"check\": {\"at\": \"the point\", \"see\": \"their infantry\", \"for\": \"archers\"}, \"point\": [500, 500, 0]}");
+            told = Found("k3");
+            Check(Js.Str(told?["text"])?.StartsWith("the point, looked at") == true && Js.Yes(asked[^1]["one"]), "and the point I look at is measured: " + told);
+            Claude.Fake = null;
             text = t.Spots(true, Q("{\"at\": \"archers\", \"see\": [\"their infantry\"]}"));
             Check(text.StartsWith("archers as it stands now") && text.Contains("20 of 48"), "a formation as it stands: " + text);
             blind = true;
@@ -843,6 +860,32 @@ namespace BannerlordAgents.BattleRoom
             Check(m.Opening() == "", "during a battle nothing is written into the folder");
             Disk.Replace(Path.Combine(root, battle, "over.json"), "{\"t\": 10, \"result\": \"x\", \"recording\": null}");
             Check(Until(room, () => m.Opening().Contains("SUMMARY")) && m.Opening().Contains("go and wait") && Directory.GetFiles(Path.Combine(root, "memory", "camp", "orders")).Length == 1, "after it the orders it wrote are kept, those with a fault aside: " + m.Opening() + string.Join("\n", Log.TakeLast(6)));
+        }
+
+        /// <summary>The same room for my lieutenant: a folder of its own, no session after a battle, and an order it wrote stays only when I said so.</summary>
+        private static void MyLieutenant()
+        {
+            Check(Role.For(null) == Role.Enemy && Role.For("enemy") == Role.Enemy && Role.For("Lieutenant") == LieutenantRole.One && Role.For("somebody") == null, "whom the program is started for");
+            Check(LieutenantRole.One.Root() == Path.Combine(Role.Enemy.Root(), "lieutenant") && Role.Of(LieutenantRole.One.Root()) == LieutenantRole.One && Role.Of(Role.Enemy.Root()) == Role.Enemy, "each has its folder");
+            string example = ObjectAt(Room.Instructions("English"), "{\"name\": \"go and wait\""), other = example.Replace("go and wait", "the anvil");
+            string root = NewRoot("both"), mine = Path.Combine(root, "lieutenant"), battle = "20260120-000000";
+            Directory.CreateDirectory(mine);
+            Room his = NewRoom(root, out GameWatch game), my = new Room(mine, new Settings(), game, l => { lock (Log) Log.Add(l); }, LieutenantRole.One);
+            var asked = new List<string>();
+            Claude.Fake = (p, s) => { lock (asked) asked.Add(p); return Said("{\"wake\": 1, \"say\": \"yes\", \"keep\": [\"The Anvil\"], \"write\": [{\"name\": \"go and wait\", \"definition\": " + example + "}, {\"name\": \"the anvil\", \"definition\": " + other + "}]}"); };
+            Room.SessionDelay = 0;
+            Lay(mine, battle, 1, Wake(battle, 1, "field"));
+            Steps(his);
+            Check(asked.Count == 0 && Answer(mine, battle, 1) == null, "the enemy's room doesn't look into my lieutenant's folder");
+            Check(Until(my, () => Answer(mine, battle, 1) != null) && Js.Yes(Answer(mine, battle, 1)["ok"]), "my lieutenant's room answers there");
+            End(mine, battle);
+            var m = new BattleMemory(Path.Combine(mine, "memory", "camp"));
+            Check(Until(my, () => m.Opening().Contains("the anvil")) && !m.Opening().Contains("go and wait"), "only the order I asked it to keep stays: " + m.Opening());
+            Steps(my);
+            string page = Review.Write(Path.Combine(mine, battle), out string why);
+            Check(page != null && File.ReadAllText(page).Contains("wrote the order &quot;the anvil&quot;") && File.ReadAllText(page).Contains("Everything it was told"), "a battle that is over can be read: " + why);
+            Check(Review.Write(Path.Combine(root, "nowhere"), out why) == null && why != null, "one that isn't there can't");
+            Check(asked.Count == 1 && m.Waiting.Count == 0 && !my.Waits && !Directory.Exists(Path.Combine(root, "memory")), "and no session is held after the battle");
         }
 
         private static void StartedLate()

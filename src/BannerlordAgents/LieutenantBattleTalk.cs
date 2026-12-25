@@ -1,0 +1,411 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
+using BannerlordAgents.Battle;
+using Newtonsoft.Json.Linq;
+
+namespace BannerlordAgents
+{
+    /// <summary>A wake for my lieutenant's battle room: what every wake holds, and my words (contract battle-lieutenant, 6).</summary>
+    internal sealed class LieutenantWake : BattleWake
+    {
+        /// <summary>opening: how the war stands, our last talk on the map, how I like my battles fought.</summary>
+        public string War;
+        /// <summary>words: my newest words, and those before them that got no answer yet.</summary>
+        public string Said;
+        public List<string> Earlier;
+        public bool? Fight;
+        public List<string> Given;
+        public string Level;
+        /// <summary>words: from where I look as I send them and which way, in the army's own metres: "the hill on the left" is left for my eyes.</summary>
+        public double[] LookFrom, LookTo;
+        /// <summary>words: what is marked on the field as I send them, a line each: "the second one" is one of these.</summary>
+        public List<string> Marks;
+    }
+
+    /// <summary>
+    /// The talk of one battle, without the game in it, so that the checks run it by themselves (the entries battle-lieutenant.does-what-i-say, at-once, where-shows, not-unasked and
+    /// answer-old). My words go out the moment I send them. When I write again before the answer is there, the new words go out with the old ones beside them, and only the answer to both
+    /// counts. An answer that comes too late by the battle's own time is shown and nothing of it is carried out. Whatever I wrote ends in an answer, or in a line that says none came.
+    /// </summary>
+    internal sealed class LieutenantBattleTalk
+    {
+        /// <summary>me; it (its words to me); told (what code tells me: refused, broken down, asked for); aside (small print, only in the box).</summary>
+        internal sealed class Line
+        {
+            public string Kind, Text;
+            /// <summary>Until when it stands on the screen by itself (s of this talk's clock); 0: only in the box.</summary>
+            public double Until;
+        }
+
+        /// <summary>Words of mine on their way.</summary>
+        private sealed class Sent
+        {
+            public int N;
+            public string Words;
+            /// <summary>The battle's time as I sent them, and the wall's.</summary>
+            public double T, Wall;
+            /// <summary>The battle's time of the oldest words that went with them: my hand has been newer than some of these words, when it moved since then.</summary>
+            public double Oldest;
+        }
+
+        /// <summary>One exchange, for the report.</summary>
+        internal sealed class Said
+        {
+            public double T;
+            public string Me, It, Why;
+            public List<string> Given = new List<string>(), Refused = new List<string>();
+        }
+
+        /// <summary>After so many seconds without an answer the box says that it is still waiting; after so many it gives the answer up (the battle room itself gives up long before).</summary>
+        internal const double StillWaiting = 20, GiveUp = 300;
+        /// <summary>So long a line stands on the screen (s): the shortest, and the longest for much to read.</summary>
+        internal const double Shortest = 10, Longest = 20;
+        /// <summary>On the screen at most so many letters of one line; the rest is in the box.</summary>
+        private const int MostOnScreen = 420, MostLines = 200, MostNote = 400;
+
+        /// <summary>The parts of an answer that the tools carry out.</summary>
+        private static readonly string[] Doing = { "take", "give_back", "men", "place", "orders", "write", "engines", "tell" };
+
+        private readonly IMySide _side;
+        private readonly Action<object> _kept;
+        private readonly string _war;
+        /// <summary>From where I look and which way, on the map: x, y, dx, dy; null when it isn't known.</summary>
+        internal Func<double[]> View;
+        private readonly List<string> _unsent = new List<string>(), _last = new List<string>();
+        private readonly List<Sent> _sent = new List<Sent>();
+        private double _wall;
+        private bool _stillTold, _closed;
+        private string _dead;
+
+        internal readonly List<Line> Lines = new List<Line>();
+        internal readonly List<Said> Talked = new List<Said>();
+        /// <summary>What it noted about how I like my battles fought, and my words about the war, for the campaign's conversation.</summary>
+        internal readonly List<string> Notes = new List<string>(), War = new List<string>();
+        /// <summary>What code told me in the fight, for the report.</summary>
+        internal readonly List<string> Told = new List<string>();
+        internal int Wrongs, Rights;
+        /// <summary>Counts up with every change of the lines, and with every change of what stands on the screen.</summary>
+        internal int Turn { get; private set; }
+        internal int ShownTurn { get; private set; }
+
+        /// <summary>war: what the opening tells of the war. kept: gets a record of everything said, as it is said.</summary>
+        internal LieutenantBattleTalk(IMySide side, string war, Action<object> kept = null)
+        {
+            _side = side;
+            _war = war;
+            _kept = kept;
+        }
+
+        /// <summary>The battle begins to load: its conversation begins too, so that my first words don't wait for it.</summary>
+        internal void Open()
+            => _side.Send(new LieutenantWake { Kind = "opening", Asks = "nothing", T = _side.T, Why = new List<string> { "a battle begins" }, About = _side.About, War = _war, Level = Level });
+
+        private string Level => _side.Level == MyLevel.Orders ? "orders" : "talk";
+
+        /// <summary>Words of mine have no answer yet.</summary>
+        internal bool Waiting => _sent.Count + _unsent.Count > 0;
+
+        /// <summary>What the box says under the lines.</summary>
+        internal string Status
+        {
+            get
+            {
+                if (_closed) return "";
+                if (_unsent.Count > 0) return _side.There ? "Your lieutenant is thinking..." : "Your words go out as soon as both armies stand on the field.";
+                if (_sent.Count == 0) return "";
+                double s = _wall - _sent[_sent.Count - 1].Wall;
+                return s < StillWaiting ? "Your lieutenant is thinking..." : "Still waiting for your lieutenant, " + N(s) + " seconds now.";
+            }
+        }
+
+        /// <summary>The last lines for the box: as many as fit in it, the newest always.</summary>
+        internal List<Line> Recent
+        {
+            get
+            {
+                var l = new List<Line>();
+                int rows = 0;
+                for (int i = Lines.Count - 1; i >= 0; i--)
+                {
+                    int r = Lines[i].Text.Split('\n').Sum(x => 1 + x.Length / 62);
+                    if (l.Count > 0 && rows + r > 12) break;
+                    rows += r;
+                    l.Insert(0, Lines[i]);
+                }
+                return l;
+            }
+        }
+
+        /// <summary>What stands on the screen now while the box is shut.</summary>
+        internal List<Line> Shown => Lines.Where(l => l.Until > _wall).Reverse().Take(4).Reverse()
+            .Select(l => l.Text.Length <= MostOnScreen ? l : new Line { Kind = l.Kind, Until = l.Until, Text = l.Text.Substring(0, MostOnScreen).TrimEnd() + "... (the rest is in the box)" }).ToList();
+
+        private void Add(string kind, string text, bool screen)
+        {
+            text = (text ?? "").Trim();
+            if (text.Length == 0) return;
+            Lines.Add(new Line { Kind = kind, Text = text, Until = screen ? _wall + Math.Max(Shortest, Math.Min(Longest, text.Length / 14.0)) : 0 });
+            if (Lines.Count > MostLines) Lines.RemoveRange(0, Lines.Count - MostLines);
+            Turn++;
+            if (screen) ShownTurn++;
+        }
+
+        // ---------------------------------------------------------------- my words
+
+        /// <summary>I pressed Enter. The words are kept before anything else is done with them, and go out with the battle's next frame.</summary>
+        internal void Says(string words)
+        {
+            words = (words ?? "").Trim();
+            if (words.Length == 0 || _closed || Over) return;
+            _kept?.Invoke(new { t = _side.T, me = words });
+            Add("me", "You: " + words, false);
+            Talked.Add(new Said { T = _side.T, Me = words });
+            if (_dead != null) { None(words, _dead); return; }
+            if (_side.Gone is string gone) { None(words, gone); return; }
+            _unsent.Add(words);   // the battle's next frame sends them (Tick): the box's own comes while the game moves its men, and nobody may look at them then
+        }
+
+        private void Send()
+        {
+            if (_unsent.Count == 0 || !_side.There) return;
+            // words of mine that have waited too long already would be carried out too late with these new ones: I am told, and only the newer ones go
+            foreach (Sent old in _sent.Where(s => _side.T - s.T > _side.Old).ToList()) { _sent.Remove(old); None(old.Words, "none came in time"); }
+            List<Sent> before = _sent.ToList();
+            List<string> earlier = before.Select(s => s.Words).Concat(_unsent.Take(_unsent.Count - 1)).ToList();
+            string words = _unsent[_unsent.Count - 1];
+            _last.InsertRange(0, _side.Since() ?? new List<string>());
+            var w = new LieutenantWake
+            {
+                Kind = "words", Asks = "answer", T = _side.T, Why = new List<string> { "I wrote to you" }, About = _side.About, Frame = _side.Frame, Ground = _side.Ground, Moment = _side.Moment(true),
+                Said = words, Earlier = earlier.Count > 0 ? earlier : null, Fight = _side.Fight, Given = _side.Given ?? new List<string>(), Marks = _side.Marks is List<string> m && m.Count > 0 ? new List<string>(m) : null, Level = Level, Last = new List<string>(_last)
+            };
+            double[] v = null;
+            try { v = View?.Invoke(); } catch (Exception e) { Diag.Swallowed("where I look, for the lieutenant", e); }
+            if (v != null && v.Length == 4 && _side.Frame is BattleFrameOfReference f && v[2] * v[2] + v[3] * v[3] > 1e-6) { w.LookFrom = f.FromMap(v[0], v[1]); w.LookTo = f.TurnFromMap(v[2], v[3]); }
+            int n = _side.Send(w);
+            _last.Clear();
+            var sent = new Sent { N = n, Words = words, T = _side.T, Wall = _wall, Oldest = before.Select(s => s.Oldest).DefaultIfEmpty(_side.T).Min() };
+            // what went along with the new words waits with them; the newest wake answers for all
+            _unsent.Clear();
+            _sent.Add(sent);
+            _stillTold = false;
+            Turn++;
+        }
+
+        /// <summary>No answer came to these words, or none can come.</summary>
+        private void None(string words, string why)
+        {
+            why = (why ?? "").Trim().TrimEnd('.');
+            Said x = Talked.LastOrDefault(s => s.Me == words && s.It == null && s.Why == null);
+            foreach (Said s in Talked.Where(s => s.It == null && s.Why == null && (x == null || s.T <= x.T))) s.Why = why.Length > 0 ? why : "no answer came";
+            Add("told", "No answer to \"" + Short(words, 60) + "\"" + (why.Length > 0 ? ": " + why : "") + ". Your men keep the orders they have.", true);
+            _last.Add("my words \"" + Short(words, 200) + "\" got no answer from you, and nothing was done about them");
+            _kept?.Invoke(new { t = _side.T, no_answer = words, why });
+        }
+
+        // ---------------------------------------------------------------- each frame
+
+        /// <summary>The battle is decided, or I have left it: from the first look at it that says so on, nothing is sent, taken or marked any more.</summary>
+        internal bool Over { get; private set; }
+
+        /// <summary>dt: seconds by the clock on the wall, whatever the battle's speed.</summary>
+        internal void Tick(double dt)
+        {
+            if (_closed) return;
+            if (!Over && _side.Over) Over = true;
+            if (Over) return;
+            double before = _wall;
+            _wall += Math.Max(0, dt);
+            if (_unsent.Count > 0) Send();
+            while (_side.Answer(out BattleReply r)) On(r);
+            if (_sent.Count + _unsent.Count > 0 && _side.Gone is string gone) GiveAllUp(gone);
+            if (_sent.Count > 0)
+            {
+                double s = _wall - _sent[_sent.Count - 1].Wall;
+                if (s >= GiveUp) GiveAllUp("nothing came for " + N(GiveUp / 60) + " minutes");
+                else if (s >= StillWaiting && !_stillTold) { _stillTold = true; Add("aside", "(Still waiting for your lieutenant's answer.)", true); }
+            }
+            for (int i = Math.Max(0, Lines.Count - 12); i < Lines.Count; i++) if (Lines[i].Until > before && Lines[i].Until <= _wall) { ShownTurn++; break; }
+        }
+
+        private void GiveAllUp(string why)
+        {
+            string words = _unsent.Count > 0 ? _unsent[_unsent.Count - 1] : _sent[_sent.Count - 1].Words;
+            _sent.Clear();
+            _unsent.Clear();
+            None(words, why);
+        }
+
+        private void On(BattleReply r)
+        {
+            Sent s = _sent.FirstOrDefault(x => x.N == r.N);
+            if (s == null)
+            {
+                // the opening's: nothing was asked. That no answer can come in this battle I am told when I write
+                if (!r.Ok && r.Last) _dead = r.Why ?? "it can't answer in this battle";
+                return;
+            }
+            bool newest = _sent[_sent.Count - 1] == s;
+            if (!r.Ok)
+            {
+                if (r.Last) _dead = r.Why ?? "it can't answer any more in this battle";
+                if (newest || r.Last) GiveAllUp(r.Why);   // else overtaken by newer words of mine, which hold these too: their answer is still to come
+                return;
+            }
+            // I have written again since: the newer words hold these too, and only their answer counts
+            if (!newest) { _kept?.Invoke(new { t = _side.T, answer_to_older_words = r.N, answer = r.Raw }); return; }
+            _sent.Clear();
+            Take(s, r);
+        }
+
+        // ---------------------------------------------------------------- its answer
+
+        private void Take(Sent s, BattleReply r)
+        {
+            JObject a = Object(r.Raw);
+            List<Said> of = Talked.Where(x => x.It == null && x.Why == null).ToList();
+            Said mine = of.LastOrDefault() ?? new Said { T = s.T, Me = s.Words };
+            string say = Text(a?["say"]);
+            foreach (Said x in of) x.It = x == mine ? say ?? "" : "(answered with the next)";
+            bool acts = r.Answer != null && (a == null || Doing.Any(k => a[k] is JToken t && t.Type != JTokenType.Null && !(t is JContainer c && c.Count == 0)));
+            double age = _side.T - s.T;
+            bool late = acts && age > _side.Old;
+            MySideTaken taken = null;
+            if (acts && !late) taken = _side.Take(r.Answer, s.Oldest);
+            mine.Given = taken?.Given ?? new List<string>();
+            mine.Refused = taken?.Refused ?? new List<string>();
+            if (say != null) Add("it", "Lieutenant: " + say, true);
+            if (late)
+            {
+                Add("told", "That took " + N(age) + " seconds of the battle, so nothing of it was carried out. Say it again if you still want it.", true);
+                mine.Refused.Add("nothing was carried out: the answer came after " + N(age) + " s of battle");
+                _last.Add("your last answer came " + N(age) + " s of battle after my words, and nothing of it was carried out");
+            }
+            if (mine.Given.Count > 0) Add("aside", "(Given: " + string.Join("; ", mine.Given) + ".)", say == null);
+            if (taken != null && taken.Refused.Count > 0) Add("told", "Not done: " + string.Join("; ", taken.Refused.Select(x => x.TrimEnd('.'))) + ".", true);
+            if (say == null && mine.Given.Count + mine.Refused.Count == 0) Add("aside", "(Your lieutenant answered without a word to you.)", true);
+            if (a != null)
+            {
+                if (a["mark"] is JToken mark && mark.Type != JTokenType.Null) _side.Mark(Texts(mark));
+                if (a["wrong"] is JObject wrong) Wrong(wrong);
+                foreach (string note in Texts(a["note"]).Select(x => Short(x, MostNote)).Where(x => !Notes.Contains(x)))
+                {
+                    Notes.Add(note);
+                    Add("aside", "(Noted, how you like your battles fought: " + note + ")", false);
+                }
+                foreach (string war in Texts(a["war"])) About(war, s.Words);
+            }
+            _kept?.Invoke(new { t = _side.T, to = r.N, seconds = r.Seconds, say, given = mine.Given, refused = mine.Refused, late, answer = r.Raw });
+        }
+
+        private void Wrong(JObject o)
+        {
+            bool right = o["right"]?.Type == JTokenType.Boolean && (bool)o["right"];
+            string name = _side.Wrong(Text(o["words"]), Text(o["spot"]), right);
+            if (name == null) { Add("told", "That could not be kept as a note.", true); return; }
+            if (right) Rights++; else Wrongs++;
+            Add("aside", "(Kept as a note: " + name + ".)", false);
+        }
+
+        /// <summary>
+        /// My words about the war, for the campaign's conversation. They count there as mine, so the whole message goes in which I wrote them, never the piece it has picked out: "don't send
+        /// Boromir" must not arrive as "send Boromir". A piece that stands in none of my messages brings the one it has just answered.
+        /// </summary>
+        private void About(string war, string words)
+        {
+            string mine = Talked.LastOrDefault(x => Plain(x.Me).Contains(Plain(war)))?.Me ?? words;
+            if (War.Contains(mine)) return;
+            War.Add(mine);
+            Add("aside", "(For after the battle: \"" + Short(mine, 200) + "\")", false);
+        }
+
+        private static string Plain(string s) => Regex.Replace((s ?? "").ToLowerInvariant(), @"[\s""']+", " ").Trim().TrimEnd('.', '!', '?');
+
+        // ---------------------------------------------------------------- what the tools tell me
+
+        internal void Tell(MyTold t)
+        {
+            string text = (t?.Text ?? "").Trim();
+            if (text.Length == 0 || _closed) return;   // also when the battle is over: that its orders ended is told at that moment
+            _kept?.Invoke(new { t = _side.T, told = t.Kind, text });
+            // that I took a formation back by hand I know myself: it stands in the box, for whoever looks (not-unasked)
+            if (t.Kind == "hand") { Add("aside", "(" + text.TrimEnd('.') + ".)", false); return; }
+            Add("told", t.Kind == "refused" ? "Not done: " + text : text, true);
+            Told.Add(N(_side.T) + " s: " + (t.Kind == "refused" ? "not done: " : "") + text);
+        }
+
+        // ---------------------------------------------------------------- the end
+
+        /// <summary>The battle is over: nothing more is sent, shown or taken. Words still without an answer stay without one.</summary>
+        internal void Close()
+        {
+            _closed = true;
+            foreach (Said s in Talked.Where(s => s.It == null && s.Why == null)) s.Why = "the battle ended first";
+            _sent.Clear();
+            _unsent.Clear();
+        }
+
+        internal const int MostTold = 12;
+
+        /// <summary>
+        /// The report to the campaign's conversation, made by code from what was said and done: who fought and how it ended, what I wanted and what came of it, what to remember. Null when I
+        /// said nothing in the battle: then there is nothing it doesn't learn from the campaign itself.
+        /// </summary>
+        internal string Report(string result, bool left, BattleMoment last)
+        {
+            if (Talked.Count == 0) return null;
+            var sb = new StringBuilder("Your ruler fought a battle and spoke with you in it. You don't remember it, because a battle has a conversation of its own; this is what it leaves you.\n");
+            BattleAbout a = _side.About;
+            var head = new[] { a?.Kind, a?.Place, a?.Date }.Where(x => !string.IsNullOrWhiteSpace(x)).ToList();
+            if (head.Count > 0) sb.Append("  Which: ").Append(string.Join(", ", head)).Append(a.Side != null ? "; we were the " + a.Side : "").Append(".\n");
+            if (a != null && a.OwnMen + a.TheirMen > 0) sb.Append("  Men: ").Append(a.OwnMen).Append(" of ours, ").Append(a.TheirMen).Append(" of theirs").Append(a.TheirLords?.Count > 0 ? " (" + string.Join(", ", a.TheirLords.Take(6).Select(l => l.Name)) + ")" : "").Append(".\n");
+            sb.Append("  How it ended: ").Append(string.IsNullOrWhiteSpace(result) ? left ? "your ruler left it before it was decided" : "not known" : result.Trim().TrimEnd('.') + (left && !result.Contains("left") ? " (your ruler left it)" : "")).Append('.');
+            int fallen = last?.Own?.Sum(f => Math.Max(0, f.Fallen ?? 0)) ?? 0;
+            if (fallen > 0) sb.Append(" Fallen of ours by the end: ").Append(fallen).Append('.');
+            sb.Append("\n  What your ruler said in it, and what came of it:\n");
+            if (Talked.Count > MostTold) sb.Append("  - (").Append(Talked.Count - MostTold).Append(" earlier messages left out)\n");
+            foreach (Said s in Talked.Skip(Math.Max(0, Talked.Count - MostTold)))
+            {
+                sb.Append("  - \"").Append(Short(s.Me, 200)).Append("\": ");
+                sb.Append(s.Why != null ? "no answer (" + Short(s.Why, 100) + ")" : string.IsNullOrWhiteSpace(s.It) ? "done without a word" : "you said \"" + Short(s.It, 200) + "\"");
+                if (s.Refused.Count > 0) sb.Append("; not done: ").Append(Short(string.Join("; ", s.Refused), 200));
+                sb.Append('\n');
+            }
+            if (Told.Count > 0) sb.Append("  What was told in it: ").Append(string.Join("; ", Told.Skip(Math.Max(0, Told.Count - 6)).Select(t => Short(t, 160)))).Append(".\n");
+            if (Notes.Count > 0) sb.Append("  How your ruler likes battles fought, from what was said (it is kept for the next one): ").Append(string.Join("; ", Notes)).Append(".\n");
+            if (War.Count > 0) sb.Append("  What your ruler said in it about the war comes to you as words of its own.\n");
+            return sb.ToString().TrimEnd();
+        }
+
+        // ---------------------------------------------------------------- small things
+
+        internal static string Short(string s, int most)
+        {
+            s = Regex.Replace(s ?? "", @"\s+", " ").Trim();
+            return s.Length <= most ? s : s.Substring(0, most).TrimEnd() + "...";
+        }
+
+        private static string N(double v) => Math.Round(v).ToString("0", CultureInfo.InvariantCulture);
+
+        private static JObject Object(string text)
+        {
+            try { return text == null ? null : Json.Raw(text); }
+            catch (Newtonsoft.Json.JsonException) { return null; }
+        }
+
+        private static string Text(JToken t)
+        {
+            if (t is JArray l) { string all = string.Join("\n", Texts(l)); return all.Length > 0 ? all : null; }
+            if (!(t is JValue v) || v.Value == null) return null;
+            string s = Convert.ToString(v.Value, CultureInfo.InvariantCulture).Trim();
+            return s.Length > 0 ? s : null;
+        }
+
+        private static List<string> Texts(JToken t)
+            => (t is JArray l ? l.Where(x => x is JValue).Select(Text) : new[] { Text(t is JContainer ? null : t) }).Where(x => x != null).ToList();
+    }
+}

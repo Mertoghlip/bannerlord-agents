@@ -22,6 +22,14 @@ namespace BannerlordAgents.BattleRoom
         private readonly Func<string> _notNow;
         private readonly Action<string> _log;
         private readonly CancellationToken _cancel;
+        /// <summary>The question of my own keys these looks belong to; null: an agent asks.</summary>
+        internal string Find;
+        /// <summary>Where each question and its answer in words are kept, for my reading after the battle; null: nowhere.</summary>
+        internal string Keep;
+        private void Kept(string tool, string asked, string told)
+        {
+            if (Keep != null) Disk.Keep("The agent's question", () => Disk.Append(Keep, "ASKED " + tool + " " + asked + "\n" + (told ?? "").Trim() + "\n\n"));
+        }
         /// <summary>All that was asked, for the log; the looks and the questions for spots each have a limit of their own.</summary>
         public int Asked;
         private int _looks, _spots;
@@ -59,11 +67,12 @@ namespace BannerlordAgents.BattleRoom
                     string name = (string)msg["params"]?["name"];
                     if (name == FindSpots || name == CheckSpot)
                     {
-                        result = new Stj.JsonObject { ["content"] = new Stj.JsonArray(new Stj.JsonObject { ["type"] = "text", ["text"] = Spots(name == CheckSpot, Js.Parse((msg["params"]?["arguments"] as Stj.JsonObject)?.ToJsonString() ?? "{}")) }) };
+                        result = new Stj.JsonObject { ["content"] = new Stj.JsonArray(new Stj.JsonObject { ["type"] = "text", ["text"] = AskSpots(name == CheckSpot, (msg["params"]?["arguments"] as Stj.JsonObject)?.ToJsonString() ?? "{}") }) };
                         break;
                     }
                     string of = msg["params"]?["arguments"] is Stj.JsonObject args && args["name"] is Stj.JsonValue v && v.TryGetValue(out string s) ? s : null;
                     (string text, List<byte[]> png) = Ask(name, of);
+                    Kept(name, of, text);
                     var content = new Stj.JsonArray();
                     foreach (byte[] p in png) content.Add(new Stj.JsonObject { ["type"] = "image", ["data"] = Convert.ToBase64String(p), ["mimeType"] = "image/png" });
                     content.Add(new Stj.JsonObject { ["type"] = "text", ["text"] = text });
@@ -142,6 +151,13 @@ namespace BannerlordAgents.BattleRoom
             return o;
         }
 
+        private string AskSpots(bool one, string args)
+        {
+            string text = Spots(one, Js.Parse(args));
+            Kept(one ? CheckSpot : FindSpots, args, text);
+            return text;
+        }
+
         /// <summary>The question for spots. One that can't be asked costs nothing.</summary>
         internal string Spots(bool one, JObject args)
         {
@@ -195,14 +211,18 @@ namespace BannerlordAgents.BattleRoom
         private JObject Look(JObject q, double seconds)
         {
             string id = null, path = null;
-            for (int i = 1; id == null; i++)
+            if (Find != null) q["find"] = Find;
+            lock (_b)   // an agent and my own keys can ask at the same moment
             {
-                path = Path.Combine(_b.Folder, "look-a" + i + ".json");
-                if (!File.Exists(path) && !File.Exists(path + Late) && !File.Exists(Path.Combine(_b.Folder, "look-a" + i + ".out.json"))) id = "a" + i;
+                for (int i = 1; id == null; i++)
+                {
+                    path = Path.Combine(_b.Folder, "look-a" + i + ".json");
+                    if (!File.Exists(path) && !File.Exists(path + Late) && !File.Exists(Path.Combine(_b.Folder, "look-a" + i + ".out.json"))) id = "a" + i;
+                }
+                q["id"] = id;
+                Disk.Replace(path, q.ToString(Formatting.None));
             }
             string answer = Path.Combine(_b.Folder, "look-" + id + ".out.json");
-            q["id"] = id;
-            Disk.Replace(path, q.ToString(Formatting.None));
             var sw = System.Diagnostics.Stopwatch.StartNew();
             while (sw.Elapsed.TotalSeconds < seconds && !_cancel.IsCancellationRequested)
             {

@@ -10,19 +10,20 @@ using TaleWorlds.MountAndBlade;
 namespace BannerlordAgents.Battle
 {
     /// <summary>
-    /// The field as the agent is shown it, read from the game in the safe moment of a frame (OnMissionTick). It only reads. Left out on purpose: which formation I am in, my
-    /// captains and guards, my orders, and before the fight where my men stand.
+    /// The field as an agent is shown it from its own side (BattleSeat), read from the game in the safe moment of a frame (OnMissionTick). It only reads. For the enemy's agent
+    /// left out on purpose: which formation I am in, my captains and guards, my orders, and before the fight where my men stand.
     /// </summary>
     internal sealed class BattleField
     {
         internal const float ContactGap = 15f;
 
         private readonly Mission _mission;
+        private readonly BattleSeat _seat;
         private readonly Team _own;
-        private readonly List<Team> _theirs = new List<Team>();
+        private readonly List<Team> _theirs;
         // of each of its formations: every man it has had, those who fled from it, and how many fell in it. Men are kept as such, because the engine gives a dead man's number to another
-        private readonly HashSet<Agent>[] _had = new HashSet<Agent>[8], _fled = new HashSet<Agent>[8];
-        private readonly int[] _fell = new int[8];
+        private readonly HashSet<Agent>[] _had = new HashSet<Agent>[BattleSeat.Slots], _fled = new HashSet<Agent>[BattleSeat.Slots];
+        private readonly int[] _fell = new int[BattleSeat.Slots];
         private readonly Dictionary<string, string> _fates = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         private readonly DefaultBattleMissionAgentSpawnLogic _spawner;
 
@@ -30,15 +31,16 @@ namespace BannerlordAgents.Battle
         internal BattleFrameOfReference Frame;
         /// <summary>In a siege: whether a formation stands inside or outside.</summary>
         internal Func<Formation, string> Where;
+        internal BattleSeat Seat => _seat;
         internal Team Own => _own;
         internal IReadOnlyList<Team> Theirs => _theirs;
 
-        internal BattleField(Mission mission)
+        internal BattleField(Mission mission, BattleSeat seat)
         {
             _mission = mission;
-            _own = mission.PlayerEnemyTeam;
-            if (mission.PlayerTeam != null) _theirs.Add(mission.PlayerTeam);
-            if (mission.PlayerAllyTeam != null) _theirs.Add(mission.PlayerAllyTeam);
+            _seat = seat;
+            _own = seat.Own;
+            _theirs = seat.Theirs;
             _spawner = mission.GetMissionBehavior<DefaultBattleMissionAgentSpawnLogic>();
         }
 
@@ -47,6 +49,8 @@ namespace BannerlordAgents.Battle
 
         /// <summary>Its ordinary formations, the places 0 to 7; the general's own and his guard are not the agent's.</summary>
         internal Formation Of(int slot) => _own.GetFormation((FormationClass)slot);
+        /// <summary>The name one of its formations has; a new one is named by what its men are, my bodyguards by that.</summary>
+        internal string Name(Formation f) => Names.Own(f.Index, _seat.Mine && _seat.Guards(f) ? "guards" : Kind(f));
         internal Formation By(string name) { int? s = Names.Slot(name); return s.HasValue ? Of(s.Value) : null; }
 
         internal Formation TheirsBy(string name)
@@ -55,7 +59,7 @@ namespace BannerlordAgents.Battle
                 for (int s = 0; s < 8; s++)
                 {
                     Formation f = t.GetFormation((FormationClass)s);
-                    if (Shown(f) && BattleText.Same(Names.Theirs(t.TeamIndex, s, Kind(f)), name)) return f;
+                    if (_seat.Sees(f) && BattleText.Same(Names.Theirs(t.TeamIndex, s, Kind(f)), name)) return f;
                 }
             return null;
         }
@@ -164,7 +168,7 @@ namespace BannerlordAgents.Battle
         {
             Formation f = a?.Formation;
             slot = f?.Index ?? -1;
-            return f != null && f.Team == _own && slot < 8 && a.IsHuman;
+            return f != null && f.Team == _own && _seat.Has(slot) && a.IsHuman;
         }
 
         /// <summary>A man is out of the battle; he still stands in his formation when the game says so.</summary>
@@ -203,16 +207,17 @@ namespace BannerlordAgents.Battle
         /// <summary>What became of the men of a formation that is gone; "" when it isn't known.</summary>
         internal string Fate(string name) => _fates.TryGetValue(name, out string f) ? f : "";
 
-        /// <summary>withMen: arrows, shields and morale too, which takes a look at every man. seen: the fight has begun, so the places of mine are shown.</summary>
+        /// <summary>withMen: arrows, shields and morale too, which takes a look at every man. seen: the places of the other side are shown; to the enemy's agent only once the fight has begun.</summary>
         internal BattleMoment Moment(bool withMen, bool seen, Func<int, string> order)
         {
             var m = new BattleMoment { T = Math.Round(_mission.CurrentTime, 1) };
-            for (int s = 0; s < 8; s++)
+            foreach (int s in _seat.Places)
             {
                 Formation f = Of(s);
                 if (f.CountOfUnits == 0) { if (Names.Has(s) != null) Gone(s); continue; }
                 Note(s, f);
-                BattleFormation b = Block(f, Names.Own(s, Kind(f)), true);
+                BattleFormation b = Block(f, Name(f), true);
+                if (_seat.Mine && _seat.Guards(f)) b.Guards = true;
                 b.Had = _had[s].Count;
                 b.Fallen = _fell[s];
                 b.Fled = _fled[s]?.Count ?? 0;
@@ -227,21 +232,23 @@ namespace BannerlordAgents.Battle
                 {
                     Formation f = t.GetFormation((FormationClass)s);
                     if (f.CountOfUnits == 0) { Names.GoneTheirs(t.TeamIndex, s); continue; }
-                    if (Shown(f)) m.Theirs.Add(Block(f, Names.Theirs(t.TeamIndex, s, Kind(f)), seen));
+                    if (_seat.Sees(f)) m.Theirs.Add(Block(f, Names.Theirs(t.TeamIndex, s, Kind(f)), seen));
                 }
             if (seen)
                 foreach (BattleFormation o in m.Own)
                     foreach (BattleFormation x in m.Theirs)
                         if (BattleDesk.Between(o.Middle, o.MapFacing, o.Width ?? 1, o.Depth ?? 1, x.Middle, x.MapFacing, x.Width ?? 1, x.Depth ?? 1) <= ContactGap) (o.Contact ?? (o.Contact = new List<string>())).Add(x.Name);
-            Agent g = _own.GeneralAgent;
+            foreach (Team t in _seat.Allies)
+                for (int s = 0; s < 8; s++)
+                {
+                    Formation f = t.GetFormation((FormationClass)s);
+                    if (f.CountOfUnits > 0) (m.Allies ?? (m.Allies = new List<BattleFormation>())).Add(Block(f, "allied " + Kind(f) + " " + (s + 1), true));
+                }
+            Agent g = _seat.General;
             if (g != null && g.IsActive() && !g.IsRunningAway) m.General = new BattleGeneral { Name = g.Name, At = FromMap(g.Position.AsVec2), Map = Pair(g.Position.AsVec2) };
             if (_spawner != null) m.ToCome = _own.Side == BattleSideEnum.Attacker ? _spawner.NumberOfRemainingAttackerTroops : _spawner.NumberOfRemainingDefenderTroops;
             return m;
         }
-
-        /// <summary>A formation of mine that the agent may see: not one in which I stand alone, nor my guards, who follow me wherever another mod puts them: both would tell where I am.</summary>
-        private bool Shown(Formation f) => f.AI?.ActiveBehavior?.GetType().Name != "BehaviorProtectVIPAgent" && Several(f);
-        private bool Several(Formation f) => f.CountOfUnits > 1 || (f.CountOfUnits == 1 && !f.HasUnitsWithCondition(a => a == _mission.MainAgent));
 
         private BattleFormation Block(Formation f, string name, bool places)
         {

@@ -51,6 +51,17 @@ namespace BannerlordAgents
 
         public static bool IsOpen => _layer != null;
 
+        /// <summary>What was typed in a battle's box and not sent when the battle ended (Dec 25): it waits in this window, under what already waits in it.</summary>
+        internal static void KeepDraft(string words)
+        {
+            if (string.IsNullOrWhiteSpace(words)) return;
+            _fromBattle = words.Trim();
+            if (IsOpen) _vm.InputText = Joined(_vm.InputText, words); else _draft = Joined(_draft, words);
+        }
+        /// <summary>What a battle left in the draft: another game that is loaded has nothing of that battle.</summary>
+        private static string _fromBattle;
+        private static string Joined(string a, string b) => string.IsNullOrWhiteSpace(a) ? b.Trim() : a.TrimEnd() + " " + b.Trim();
+
         /// <summary>Enter was pressed on the campaign map (from the game's chat box's look at its keys, mid-frame): the window opens next frame.</summary>
         public static void AskOpen() => _openAsked = true;
 
@@ -62,6 +73,8 @@ namespace BannerlordAgents
             if (IsOpen) Close();
             Lines.Clear();
             _openAsked = false;
+            if (_fromBattle != null && _draft.TrimEnd().EndsWith(_fromBattle, StringComparison.Ordinal)) _draft = _draft.TrimEnd().Substring(0, _draft.TrimEnd().Length - _fromBattle.Length).TrimEnd();
+            _fromBattle = null;
         }
 
         /// <summary>
@@ -94,6 +107,7 @@ namespace BannerlordAgents
         /// <summary>Every frame (SubModule.OnApplicationTick): opens on request, closes when the map is gone, and Enter and Esc.</summary>
         public static void Frame()
         {
+            BattleFrame();
             try
             {
                 // the lieutenant's after-load work, on the map once its agent is set up (0.16: its talks in other saves, the words left for this load; a flag's check otherwise)
@@ -122,7 +136,18 @@ namespace BannerlordAgents
             catch (Exception e) { Diag.Error("the lieutenant's window", e); }
         }
 
-        private static bool OnMap() => Campaign.Current != null && TaleWorlds.MountAndBlade.Mission.Current == null && ScreenManager.TopScreen?.GetType().Name == "MapScreen";
+        /// <summary>The same in a battle (Dec 25, LieutenantBattleBox), behind a door of its own: a class that can't be loaded there is told once and is no trouble here.</summary>
+        private static void BattleFrame()
+        {
+            if (_battleOff) return;
+            try { BattleBox(); }
+            catch (Exception e) { _battleOff = true; Diag.Error("the lieutenant's box in battles: off until the game is started again", e); }
+        }
+        private static bool _battleOff;
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private static void BattleBox() => LieutenantBattleBox.Frame();
+
+        internal static bool OnMap() => Campaign.Current != null && TaleWorlds.MountAndBlade.Mission.Current == null && ScreenManager.TopScreen?.GetType().Name == "MapScreen";
 
         /// <summary>The conversation's view is at its newest line (or all of it fits, the scrollbar hidden).</summary>
         private static bool AtEnd() => _scrollbar == null || !_scrollbar.IsVisible || _scrollbar.ValueFloat >= _scrollbar.MaxValue - 4f;

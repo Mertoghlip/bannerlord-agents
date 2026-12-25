@@ -24,6 +24,9 @@ namespace BannerlordAgents.Battle
         /// <summary>Of its men who can shoot and have a target, by the engine's own last look: how many of a hundred have a clear shot, and how many a man of their own side in the way.</summary>
         public int? ClearShot, FriendInWay;
         public string Order, Captain;
+        /// <summary>Only on my own side: my bodyguards; and whose order it has, "me" or "you" (my lieutenant).</summary>
+        public bool? Guards;
+        public string By;
         public List<string> Contact;
         /// <summary>Its men's middle and its facing on the map, for the distance between two blocks. Not written.</summary>
         [Newtonsoft.Json.JsonIgnore] public double[] Middle, MapFacing;
@@ -42,6 +45,8 @@ namespace BannerlordAgents.Battle
         /// <summary>Men of its side still to come; -1 when not known.</summary>
         public int ToCome = -1;
         public List<BattleFormation> Own = new List<BattleFormation>(), Theirs = new List<BattleFormation>();
+        /// <summary>Formations of others who fight on the same side and take no orders from here; null when there are none.</summary>
+        public List<BattleFormation> Allies;
         public BattleGeneral General;
 
         /// <summary>Gone: not there, or no man left. A number that isn't known (-1) is not gone.</summary>
@@ -118,7 +123,7 @@ namespace BannerlordAgents.Battle
         public List<string> Undone = new List<string>();
     }
 
-    internal sealed class BattleWake
+    internal class BattleWake
     {
         public int N;
         public string Battle, Kind, Asks;

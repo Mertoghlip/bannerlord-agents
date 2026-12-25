@@ -1,0 +1,294 @@
+# My lieutenant in battles: What holds when my lieutenant commands my own men on my word, and shows me on the field what the tools answer.
+- id: battle-lieutenant.does-what-i-say
+  kind: decision
+  says: In a battle my lieutenant does what my words ask of my own men, with the tools the enemy's agent has. It moves nobody of its own accord, and proposes something only when I ask for advice.
+  uses: [lieutenant.only-on-word]
+  note: "Dec 25, 2026: my plan \"Lieutenant:\" on this tab, approved by my word in the command center's chat."
+- id: battle-lieutenant.whose-men
+  kind: rule
+  says: All my formations are mine until I give it one, by a word of mine or by an order for that formation. It can order no other.
+  note: "Dec 25, 2026: my plan \"Lieutenant:\" on this tab, approved by my word in the command center's chat."
+- id: battle-lieutenant.my-hand
+  kind: rule
+  says: As soon as I order a formation by hand, whatever the order, the lieutenant's order for it is over and the formation is mine again. An order by hand to all formations counts for each. It is told so.
+  uses: [battle-lieutenant.hand-is-told]
+  note: "Dec 25, 2026: my plan \"Lieutenant:\" on this tab, approved by my word in the command center's chat."
+- id: battle-lieutenant.older-words
+  kind: rule
+  says: Words I sent before my hand ordered a formation can't move that formation any more, however late their answer comes. Newer words of mine can give it back.
+  uses: [battle-lieutenant.my-hand]
+  note: "Dec 25, 2026: my plan \"Lieutenant:\" on this tab, approved by my word in the command center's chat."
+- id: battle-lieutenant.guards
+  kind: rule
+  says: My bodyguards are never ordered unless my words name them, and nobody is moved into their formation or out of it.
+  note: "Dec 25, 2026: my plan \"Lieutenant:\" on this tab, approved by my word in the command center's chat."
+- id: battle-lieutenant.as-guest
+  kind: rule
+  says: When I fight in another lord's army it may have only the formations I command there.
+  note: "Dec 25, 2026: my plan \"Lieutenant:\" on this tab, approved by my word in the command center's chat."
+- id: battle-lieutenant.others-change
+  kind: rule
+  says: "When the game or another mod changes an order the lieutenant gave, it isn't given again: the formation is mine again, and I am told."
+  uses: [battle-lieutenant.whose-men]
+  note: The enemy's agent takes such a formation back; with my own men I would rather lose an order than fight over one.
+- id: battle-lieutenant.no-ai
+  kind: rule
+  says: The game's AI is never switched on for my formations because of the lieutenant, neither by an order nor by what goes wrong.
+  note: "Dec 25, 2026: my plan \"Lieutenant:\" on this tab, approved by my word in the command center's chat."
+- id: battle-lieutenant.sees-mine
+  kind: rule
+  says: "Of my side it sees everything: each formation with its men, losses, place, order, arrows, shields and morale, whether the order is mine or its own, and where I am."
+  note: "Dec 25, 2026: my plan \"Lieutenant:\" on this tab, approved by my word in the command center's chat."
+- id: battle-lieutenant.sees-theirs
+  kind: rule
+  says: "Of the enemy it learns what the game shows me: each formation's kind, men, place, facing, width, depth, shape and which way it moves. No order, captain or single man of theirs. When it asks for a hidden place it is told how far their bows reach."
+  uses: [battle-lieutenant.markers]
+  note: "Dec 25, 2026: my plan \"Lieutenant:\" on this tab. Facing, width, depth and shape by my word of the same day in the command center's chat: \"Yes it can.\""
+- id: battle-lieutenant.at-once
+  kind: decision
+  says: "What I say as an order is carried out at once, and a line says how it was understood. It asks first only about what can't be taken back: running from the field, opening a gate, giving up a wall."
+  note: "Dec 25, 2026: my plan \"Lieutenant:\" on this tab, approved by my word in the command center's chat."
+- id: battle-lieutenant.where-shows
+  kind: rule
+  says: When I ask where, it shows the places and moves nobody.
+  note: "Dec 25, 2026: my plan \"Lieutenant:\" on this tab, approved by my word in the command center's chat."
+- id: battle-lieutenant.not-unasked
+  kind: decision
+  says: It doesn't speak up unasked. Without new words of mine I only hear what I asked to be told of, and when something I ordered couldn't be given or has broken down.
+  note: "Dec 25, 2026: my plan \"Lieutenant:\" on this tab, approved by my word in the command center's chat."
+- id: battle-lieutenant.answer-old
+  kind: setting
+  says: How long after my words, by the battle's own time, an answer is still carried out. A later one is only shown.
+  value: 60
+  min: 10
+  max: 600
+  unit: s
+  note: "Dec 25, 2026: my plan \"Lieutenant:\" on this tab, approved by my word in the command center's chat."
+- id: battle-lieutenant.while-i-write
+  kind: decision
+  says: While I write to it, the battle runs at a part of its speed. As soon as I send, or close the box, it runs at full speed again.
+  uses: [battle-lieutenant.pace, battle-lieutenant.pace-goes-back]
+  note: "Dec 25, 2026: my plan \"Lieutenant:\" on this tab, approved by my word in the command center's chat."
+- id: battle-lieutenant.pace
+  kind: setting
+  says: At what part of its speed the battle runs while I write.
+  value: 0.25
+  min: 0.1
+  max: 1
+  note: "Dec 25, 2026: my plan \"Lieutenant:\" on this tab, approved by my word in the command center's chat."
+- id: battle-lieutenant.pace-goes-back
+  kind: rule
+  says: "A slowed battle goes back to full speed whatever ends the writing: the box closed in any way, the battle over, my fall, an error, or a box that is gone without a word."
+  uses: [battle-lieutenant.lowest-speed]
+  note: "Dec 25, 2026: my plan \"Lieutenant:\" on this tab, approved by my word in the command center's chat."
+- id: battle-lieutenant.tell-me
+  kind: rule
+  says: What I want to be told of is a condition that code reads at each look, as in a written order. I am told once, when it comes true, without a question to Claude.
+  uses: [battle-words.written-order]
+  note: "Dec 25, 2026: my plan \"Lieutenant:\" on this tab, approved by my word in the command center's chat."
+- id: battle-lieutenant.goes-on
+  kind: rule
+  says: It can give my formations written orders, which go on without another answer. The line it writes to me says in words what the order will do.
+  uses: [battle-words.written-order]
+  note: "Dec 25, 2026: my plan \"Lieutenant:\" on this tab, approved by my word in the command center's chat."
+- id: battle-lieutenant.own-shelf
+  kind: rule
+  says: The written orders it keeps lie apart from those of the enemy's agent, and it keeps one only when I say so.
+  note: "Dec 25, 2026: my plan \"Lieutenant:\" on this tab, approved by my word in the command center's chat."
+- id: battle-lieutenant.my-places
+  kind: rule
+  says: Before the fight it sets my men down only on my word, and only inside my zone.
+  uses: [battle-placing.zone-field]
+  note: "Dec 25, 2026: my plan \"Lieutenant:\" on this tab, approved by my word in the command center's chat."
+- id: battle-lieutenant.marks
+  kind: rule
+  says: "The spots a tool has found for me are marked on the field: a flag with its name, its numbers beside it, and small flags where some of the men would stand."
+  uses: [battle-lieutenant.flags, battle-spots.told-sight, battle-spots.told-ground]
+  note: "Dec 25, 2026: my plan \"Lieutenant:\" on this tab, approved by my word in the command center's chat."
+- id: battle-lieutenant.marks-refused
+  kind: rule
+  says: Places that were looked at and refused are marked too, small, each with its reason.
+  note: "Dec 25, 2026: my plan \"Lieutenant:\" on this tab, approved by my word in the command center's chat."
+- id: battle-lieutenant.marks-lines
+  kind: rule
+  says: "Of one spot at a time, the one I look at, the sight lines are drawn: a free one whole, a cut one up to where something stands in its way, and the two in different colours."
+  uses: [battle-spots.sight-line]
+  note: "Dec 25, 2026: my plan \"Lieutenant:\" on this tab, approved by my word in the command center's chat."
+- id: battle-lieutenant.marks-mine
+  kind: rule
+  says: I can point at a place of my own. It is looked at like the others and marked beside them.
+  note: "Dec 25, 2026: my plan \"Lieutenant:\" on this tab, approved by my word in the command center's chat."
+- id: battle-lieutenant.marks-go
+  kind: rule
+  says: The marks go when I say so, when something new is asked, and when the battle ends.
+  note: "Dec 25, 2026: my plan \"Lieutenant:\" on this tab, approved by my word in the command center's chat."
+- id: battle-lieutenant.spots-most
+  kind: setting
+  says: How many spots are marked at once.
+  value: 8
+  min: 1
+  max: 20
+- id: battle-lieutenant.refused-most
+  kind: setting
+  says: How many refused places are marked at once.
+  value: 12
+  min: 0
+  max: 40
+- id: battle-lieutenant.flags-most
+  kind: setting
+  says: How many small flags stand on the field at once.
+  value: 96
+  min: 0
+  max: 300
+- id: battle-lieutenant.lines-most
+  kind: setting
+  says: How many sight lines are drawn at once.
+  value: 12
+  min: 0
+  max: 60
+  note: Drawn on a real field, 24 lines looked like scattered points.
+- id: battle-lieutenant.by-key
+  kind: rule
+  says: By a key I get the spots from which the formation I have chosen sees the nearest enemy. Claude isn't asked and nobody is moved.
+  uses: [battle-lieutenant.marks]
+  note: "Dec 25, 2026: my plan \"Lieutenant:\" on this tab, approved by my word in the command center's chat."
+- id: battle-lieutenant.was-wrong
+  kind: rule
+  says: "By a word or a key I can note that a tool was wrong, or exactly right. Kept with it: my words, the question, its answer with the numbers, the marks, where everybody stood, and where I looked from."
+  note: "Dec 25, 2026: my plan \"Lieutenant:\" on this tab, approved by my word in the command center's chat. The picture from above is drawn afterwards from what is kept."
+- id: battle-lieutenant.steps
+  kind: rule
+  says: "How much of the lieutenant's part runs in a battle: off, marks, talk or orders. Each holds what stands before it. Off: nothing of it runs and no program is started."
+  note: "It ships as off. Marks: only spots by a key. Talk: it answers and shows, and orders nothing. Orders: it orders, in field battles."
+- id: battle-lieutenant.sieges-show
+  kind: rule
+  says: In a siege it shows spots and answers, and orders nothing, until the siege tools have been seen to work on the enemy's side.
+  note: "Dec 25, 2026: my plan \"Lieutenant:\" on this tab, approved by my word in the command center's chat."
+- id: battle-lieutenant.no-answer
+  kind: rule
+  says: If no answer comes or its program stops, its formations keep the order they have, and written orders go on by themselves.
+  uses: [battle-lieutenant.no-ai]
+  note: "Dec 25, 2026: my plan \"Lieutenant:\" on this tab, approved by my word in the command center's chat."
+- id: battle-lieutenant.our-error
+  kind: rule
+  says: When our own code fails, all its orders end and its formations are mine again. Those under a written order stand where they are, the others keep the last order. A line says so.
+  uses: [battle-lieutenant.no-ai]
+  note: "Dec 25, 2026: my plan \"Lieutenant:\" on this tab, approved by my word in the command center's chat."
+- id: battle-lieutenant.stop
+  kind: rule
+  says: By a word or a key I end all its orders at once. Its formations are mine again, as when our own code fails.
+  uses: [battle-lieutenant.our-error]
+  note: "Dec 25, 2026: my plan \"Lieutenant:\" on this tab, approved by my word in the command center's chat. Words I sent before I stopped it move nobody any more, as after an order of my own."
+- id: battle-lieutenant.i-fall
+  kind: decision
+  says: When I fall it keeps the formations it has and still acts only on my words. Our code takes just these back from the game's AI, in the battle's next frame.
+  uses: [battle-lieutenant.fall-ai]
+  note: "Dec 25, 2026: my plan \"Lieutenant:\" on this tab, approved by my word in the command center's chat."
+- id: battle-lieutenant.decided
+  kind: rule
+  says: When the battle is decided it gives no more orders, and its formations are mine again.
+  note: "Dec 25, 2026: my plan \"Lieutenant:\" on this tab, approved by my word in the command center's chat."
+- id: battle-lieutenant.apart
+  kind: rule
+  says: The enemy's agent and my lieutenant each have a program, a folder and a conversation of their own. Neither gets anything of the other's questions, orders or answers, nor what I say to my lieutenant.
+  note: "Dec 25, 2026: my plan \"Lieutenant:\" on this tab, approved by my word in the command center's chat."
+- id: battle-lieutenant.one-set
+  kind: rule
+  says: "Both use the same tools. What depends on the side is handed in from outside: whom one may command, what one sees, what wakes one, where the men go at the end, and the placing before the fight."
+  note: "Dec 25, 2026: my plan \"Lieutenant:\" on this tab, approved by my word in the command center's chat."
+- id: battle-lieutenant.one-time
+  kind: rule
+  says: What sight lines may take of one of the game's pictures counts for both agents together.
+  uses: [battle-spots.ms-a-frame]
+  note: "Dec 25, 2026: my plan \"Lieutenant:\" on this tab, approved by my word in the command center's chat."
+- id: battle-lieutenant.afterwards
+  kind: decision
+  says: What the enemy's agent asked, was told and ordered I can read after the battle, one after the other. In the fight nothing of it is shown to me.
+  note: "Dec 25, 2026: my plan \"Lieutenant:\" on this tab, approved by my word in the command center's chat."
+- id: battle-lieutenant.measured
+  kind: decision
+  says: In fights that compare the enemy's agent with the game's AI my lieutenant doesn't help. A battle in which it gave an order is marked as such in the recording, so that nobody counts it by mistake.
+  note: "Dec 25, 2026: my plan \"Lieutenant:\" on this tab, approved by my word in the command center's chat."
+- id: battle-lieutenant.hand-is-told
+  kind: fact
+  says: The game tells our code of every order given through my own order menu, at that moment and with the formations it is for. Orders our code gives straight to a formation don't come that way.
+  known_from: seen
+  where: Team.OnOrderIssued, OrderController.SetOrder; the player rows of my recorded battles
+  version: 1.4.8
+- id: battle-lieutenant.fall-ai
+  kind: fact
+  says: When I fall, the game switches its AI on for all formations of my team.
+  known_from: read
+  where: Mission.OnAgentRemoved, Team.DelegateCommandToAI
+  version: 1.4.8
+- id: battle-lieutenant.lowest-speed
+  kind: fact
+  says: Several parts of the game can ask for a slower battle at once, each under a number of its own. The lowest speed asked for counts, until that number is taken back.
+  known_from: read
+  where: Mission.AddTimeSpeedRequest, Mission.RemoveTimeSpeedRequest
+  version: 1.4.8
+- id: battle-lieutenant.markers
+  kind: fact
+  says: The game shows me a marker over every enemy formation in a battle, with its kind and how many men it has, however far away it stands.
+  known_from: read
+  where: MissionFormationMarkerVM, MissionFormationMarkerTargetVM
+  version: 1.4.8
+- id: battle-lieutenant.flags
+  kind: fact
+  says: While I draw a line for my men, the game sets a small flag on the ground for each man's place, and takes them away again.
+  known_from: read
+  where: OrderTroopPlacer.AddOrderPositionEntity, order_flag_small
+  version: 1.4.8
+- id: battle-lieutenant.taom-charge
+  kind: fact
+  says: TAOM replaces a part of the game's charge and of its charge at one formation, for the riders of my team alone.
+  known_from: read
+  where: TAOM.dll, its patch of Formation.SetMovementOrder
+  version: 2.0.26
+- id: battle-lieutenant.newer-words
+  kind: rule
+  says: When I write again before its answer is there, both messages are answered together. Where they disagree the newer counts. An answer to the older one alone is not carried out.
+  note: "Dec 25, 2026: from my plan \"Lieutenant:\" on this tab. That the call under way is stopped for it was settled by the lieutenant's chat."
+- id: battle-lieutenant.words-answered
+  kind: rule
+  says: Every message of mine ends in an answer, or in a line that says that none came and why. One that got none is not carried out later by itself.
+  note: "Settled by the lieutenant's chat: in a fight I have to know at once whether to say something again."
+- id: battle-lieutenant.typed-alone
+  kind: rule
+  says: What I type in its box is heard by nothing else in the battle. As soon as the box is shut, for whatever reason, every key is mine again.
+  uses: [battle-lieutenant.raw-keys]
+  note: "Dec 25, 2026: from my plan \"Lieutenant:\" on this tab (\"the keys no longer steer me\"); that it holds for my other mods too was settled by the lieutenant's chat."
+- id: battle-lieutenant.raw-keys
+  kind: fact
+  says: "RTS Camera and TAOM ask the keyboard for some letters themselves, past the window that has it: H, J, K, L, E, V and the semicolon. They hear them while I type, too."
+  known_from: read
+  where: MissionLibrary, GameKeySequence.IsKeyPressed without an input; TAOM, AbilityInputAdapter and MixedFormationsMissionBehavior; my key settings of Dec 25
+  version: 1.4.8, TAOM 2.0.26
+- id: battle-lieutenant.own-talk
+  kind: rule
+  says: "Each battle has a conversation of its own. It begins while the battle loads: how the war stands, who fights, what we last said on the map, and how I like my battles fought."
+  note: "Dec 25, 2026: from my plan \"Lieutenant:\" on this tab."
+- id: battle-lieutenant.report
+  kind: rule
+  says: "After a battle in which I wrote to it, a report goes to the campaign's conversation with my next words: how it ended, what I said and what came of it. Code writes it, and it wakes nobody."
+  note: "Dec 25, 2026: from my plan \"Lieutenant:\" on this tab."
+- id: battle-lieutenant.war-words
+  kind: rule
+  says: "What I say about the war in a battle goes to the campaign's conversation as my words, once I am back on the map: the whole message as I wrote it. It is no yes to a proposal that waited there, and no gold is given on it."
+  note: "Dec 25, 2026: from my plan \"Lieutenant:\" on this tab. Settled by the lieutenant's chat: the whole message, since a piece of it can say the opposite. That it is no yes and gives no gold: the command center, after a reader."
+- id: battle-lieutenant.likes
+  kind: rule
+  says: How I like my battles fought it notes from what I say, without being told to. The next battle's conversation begins with these notes; of two that disagree the newer counts.
+  note: "Dec 25, 2026: from my plan \"Lieutenant:\" on this tab."
+- id: battle-lieutenant.load-undoes
+  kind: rule
+  says: What was said and noted in a battle belongs to the save it was played in. A load of an earlier one takes it back.
+  note: "Dec 25, 2026: from my plan \"Lieutenant:\" on this tab."
+- id: battle-lieutenant.seen-from
+  kind: rule
+  says: My words carry from where I look and which way as I send them. "The hill on the left" is the one on my left.
+  note: Settled by the lieutenant's chat, for how well it hits the hill I mean.
+- id: battle-lieutenant.hidden-enemy
+  kind: rule
+  says: While I place my men as the attacker, the game hides the enemy from me. Until the fight begins nothing of them is told, asked or marked on my side, and the keys for spots say why they do nothing.
+  uses: [battle-lieutenant.sees-theirs]

@@ -97,6 +97,18 @@ namespace BannerlordAgents.WarRoom
                 var out11 = (JsonObject)JsonNode.Parse(File.ReadAllText(Path.Combine(b.Channel, "orders", "chat-11.json")));
                 Check(out11["carry_out"]?.ToJsonString() == "true" && out11["drop"] == null && after.Contains("It gave 1 order."), "\"carry_out\": \"yes\" is a yes, in the file and in what is told of that answer");
 
+                // words the ruler wrote in a battle (Dec 25): no yes to the proposal that waits, no refusal of it, and no gold
+                b.Write(13, "In the battle (field battle, Osgiliath) I wrote to you, and some of it is about the war: \"Yes. Send Luda to Bree.\"", taken: 12, hours: 700);
+                string battleFile = Path.Combine(b.Channel, "chat.json");
+                var fromBattle = (JsonObject)JsonNode.Parse(File.ReadAllText(battleFile));
+                fromBattle["in_battle"] = true;
+                fromBattle["gold_only_proposed"] = true;
+                fromBattle["pending"] = new JsonObject { ["chat"] = 11, ["say"] = "Luda could go to Ash.", ["orders"] = new JsonArray(new JsonObject { ["lord"] = "lord_luda", ["do"] = "hold" }) };
+                File.WriteAllText(battleFile, fromBattle.ToJsonString());
+                string shout = b.Answer(OverlapTalk);
+                Check(shout.Contains("They are no yes to a proposal of yours, and no gold is given on them") && shout.Contains("What your ruler wrote in a battle is no yes to it and no refusal") && !shout.Contains("were left in a file") && !shout.Contains("If your ruler's words below agree to all or some of it")
+                      && shout.IndexOf("YOUR PROPOSAL WAITING FOR YOUR RULER'S ANSWER") < shout.IndexOf("YOUR RULER SAYS (message #13"), "words written in a battle are told as such: no yes to the proposal that waits, and no gold on them");
+
                 string system = File.Exists(TemplatePath("lieutenant-system.template.md")) ? File.ReadAllText(TemplatePath("lieutenant-system.template.md")) : "";
                 Check(system.Contains("## Orders the game refuses") && system.Contains("first hour"), "its instructions tell of refused orders and of watches given right after a load");
             }

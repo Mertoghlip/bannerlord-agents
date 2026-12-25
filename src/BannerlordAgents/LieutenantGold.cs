@@ -383,7 +383,7 @@ namespace BannerlordAgents
         {
             /// <summary>The last answer I had when I wrote it (-1: none in this load).</summary>
             public int Seen;
-            /// <summary>Its words were left in a file for this load, not typed.</summary>
+            /// <summary>Its words were left in a file for this load, not typed; or (Dec 25) I typed them in a battle.</summary>
             public bool FromFile;
             /// <summary>The gifts that waited for the clock when it was sent.</summary>
             public List<Gift> Waiting;
@@ -483,7 +483,7 @@ namespace BannerlordAgents
             List<Gift> ahead = Standing;
             _all.AddRange(gifts);
             if (_sent.TryGetValue(chat, out Message m)) { answer.Seen = m.Seen; answer.WaitedThen = m.Waiting; }
-            string none = m == null ? "no message #" + chat + " was sent in this game" : OnlyProposes(chat) ? "the words of message #" + chat + " were left in a file, not typed" : null;
+            string none = m == null ? "no message #" + chat + " was sent in this game" : OnlyProposes(chat) ? "the words of message #" + chat + " were left in a file, or written in a battle, not typed here" : null;
             foreach (Gift g in gifts)
             {
                 string no = Ask(find, g);

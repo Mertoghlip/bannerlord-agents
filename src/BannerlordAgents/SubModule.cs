@@ -111,7 +111,23 @@ namespace BannerlordAgents
             base.OnMissionBehaviorInitialize(mission);
             if (Settings.BattleRecord) BattleRecorder.Attach(mission);
             if (!_battleOff) Battle(mission);
+            if (!_mineOff) Mine(mission);
         }
+
+        /// <summary>My lieutenant's part in a battle, on my own side (battle.txt: battle_lieutenant), behind a door of its own like the battle agent's: neither can take the other out.</summary>
+        private static void Mine(Mission mission)
+        {
+            try { MineAttach(mission); }
+            catch (Exception e)
+            {
+                _mineOff = true;
+                try { Diag.Error("my lieutenant in battles: off until the game is started again", e); } catch { }
+            }
+        }
+
+        private static bool _mineOff;
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private static void MineAttach(Mission mission) => BannerlordAgents.Battle.BattleMine.Attach(mission);
 
         /// <summary>
         /// The battle agent (docs/BATTLE-AGENT.md), behind a door of its own: what goes wrong in there, a class that can't be loaded included, is logged once and

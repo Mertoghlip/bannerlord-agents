@@ -311,7 +311,7 @@ namespace BannerlordAgents.BattleRoom
             double width = ask.Width ?? (Js.Num(m?["width"]) > 0 ? Js.Num(m["width"]) : (Math.Ceiling(2 * Math.Sqrt(Math.Max(1, men))) - 1) * file);
             var see = ask.See.Select(t => Target(t)).ToList();
             var hidden = ask.Hidden.Select(t => Target(t)).ToList();
-            var question = new JObject { ["for"] = who, ["see"] = new JArray(see.Select(t => t.Aim)), ["hidden"] = new JArray(hidden.Select(t => t.Aim)) };
+            var question = new JObject { ["for"] = who, ["men"] = men, ["one"] = ask.One, ["see"] = new JArray(see.Select(t => t.Aim)), ["hidden"] = new JArray(hidden.Select(t => t.Aim)) };
             List<List<double[]>> seePoints = see.Select(t => t.Points).ToList();
 
             // a formation as it stands: its own men are the ones who look
@@ -410,7 +410,7 @@ namespace BannerlordAgents.BattleRoom
             int n = Math.Min(stands, c.Stands.Count);
             return new JObject
             {
-                ["at"] = Spot(c.At), ["face"] = new JArray(Math.Round(c.Face[0], 4), Math.Round(c.Face[1], 4)), ["width"] = Math.Round(c.Width, 1),
+                ["at"] = Spot(c.At), ["face"] = new JArray(Math.Round(c.Face[0], 4), Math.Round(c.Face[1], 4)), ["width"] = Math.Round(c.Width, 1), ["room"] = c.Room,
                 ["stands"] = new JArray(c.Stands.Take(n).Select(Spot))
             };
         }

@@ -1,0 +1,44 @@
+<Prefab>
+  <!-- Bannerlord Agents: the marks of my lieutenant's tools on the field in a battle (contract battle-lieutenant): the dots of one spot's sight lines, a small line at each refused
+       place, and a board over each spot. Laid over the field like the game's own formation markers (Native\GUI\Prefabs\Mission\FormationMarker.xml); it takes no clicks.
+       BattleMarksView.cs opens it and puts everything in its place; the data is BattleMarksVM. -->
+  <Window>
+    <Widget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent">
+      <Children>
+
+        <Widget DataSource="{Dots}" DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent">
+          <ItemTemplate>
+            <Widget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="@Size" SuggestedHeight="@Size" PositionXOffset="@X" PositionYOffset="@Y" Sprite="BlankWhiteCircle" Color="@Color" />
+          </ItemTemplate>
+        </Widget>
+
+        <Widget DataSource="{Refused}" DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent">
+          <ItemTemplate>
+            <Widget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="240" SuggestedHeight="24" PositionXOffset="@X" PositionYOffset="@Y">
+              <Children>
+                <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Brush="NameMarker.Distance.Text" Brush.FontSize="16" Brush.FontColor="#C9A9A0FF" Brush.TextHorizontalAlignment="Center" Text="@Title" />
+              </Children>
+            </Widget>
+          </ItemTemplate>
+        </Widget>
+
+        <Widget DataSource="{Spots}" DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent">
+          <ItemTemplate>
+            <Widget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="@Width" SuggestedHeight="@Height" PositionXOffset="@X" PositionYOffset="@Y">
+              <Children>
+                <Widget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Sprite="BlankWhiteSquare_9" Color="#000000FF" AlphaFactor="@Shade" />
+                <ListPanel DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="6" MarginRight="6" MarginTop="4" StackLayout.LayoutMethod="VerticalTopToBottom">
+                  <Children>
+                    <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="26" Brush="NameMarker.Distance.Text" Brush.FontSize="22" Brush.FontColor="#F4DE9CFF" Brush.TextHorizontalAlignment="Center" Text="@Title" />
+                    <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Brush="NameMarker.Distance.Text" Brush.FontSize="16" Brush.FontColor="#FFFFFFFF" Brush.TextHorizontalAlignment="Center" Brush.TextVerticalAlignment="Top" Text="@Body" />
+                  </Children>
+                </ListPanel>
+              </Children>
+            </Widget>
+          </ItemTemplate>
+        </Widget>
+
+      </Children>
+    </Widget>
+  </Window>
+</Prefab>

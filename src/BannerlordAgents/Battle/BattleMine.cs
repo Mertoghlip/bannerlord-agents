@@ -1,0 +1,636 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.Linq;
+using TaleWorlds.CampaignSystem;
+using TaleWorlds.CampaignSystem.MapEvents;
+using TaleWorlds.Core;
+using TaleWorlds.InputSystem;
+using TaleWorlds.Library;
+using TaleWorlds.MountAndBlade;
+using TaleWorlds.MountAndBlade.Source.Missions.Handlers;
+
+namespace BannerlordAgents.Battle
+{
+    /// <summary>
+    /// My own side of a battle I fight, for my lieutenant (contract battle-lieutenant): the tools the enemy's agent has, turned round. At the first step it only shows: by a key, spots
+    /// from which one of my formations sees the enemy are marked on the field, without Claude and without moving anybody. At the next my lieutenant sees my side through it and answers
+    /// me (IMySide; the talk's half is LieutenantBattle). At the last it carries out what I tell it to, through the book of whose men they are (BattleMyMen, BattleHandsMine).
+    ///
+    /// The first rule here: my men are mine. My own order always wins, at once; nothing moves without a word of mine; and whatever fails ends the talk and the lieutenant's orders,
+    /// takes the marks away and leaves every formation with what it was told last.
+    /// </summary>
+    internal sealed class BattleMine : MissionLogic, IMySide
+    {
+        private const int ErrorsMost = 3;
+        /// <summary>How often the sight lines of the spot I look at are looked up anew (s, by the clock on the wall): the enemy moves.</summary>
+        private const double SightsEvery = 2;
+
+        private readonly BattleOptions _opt;
+        private MyLevel _level;
+        private readonly BattleMyMen _men;
+        private readonly BattleWatch _watch = new BattleWatch();
+        /// <summary>The talk is on in this battle: it is told of each frame until it has been told of the end.</summary>
+        private bool _talks;
+        private Agent _me;
+        /// <summary>Every body I have had in this battle: my camera mod lets me go on in another soldier's when I fall.</summary>
+        private readonly HashSet<Agent> _bodies = new HashSet<Agent>();
+        private int _n;
+        private double _nextLook;
+        private readonly BattleChannel _channel;
+        private readonly BattleAbout _about;
+        private readonly BattleMarkBook _book = new BattleMarkBook();
+        private readonly InputKey[] _keys;
+        private readonly Stopwatch _sinceFrame = new Stopwatch(), _sinceSights = new Stopwatch();
+        private BattleMarksView _view;
+        private BattleField _field;
+        private BattleGround _ground;
+        private BattleSiege _castle;
+        private BattleSpotScene _spots;
+        private BattleHands _hands;
+        /// <summary>Orders that came while the men are still being placed: they are given when the fight begins.</summary>
+        private readonly List<MyPart> _later = new List<MyPart>();
+        private bool _fought, _fell, _hears, _ordered, _let;
+        private string _failedElsewhere;
+        private BattleAsker _asker;
+        private DeploymentMissionController _deployment;
+        private int _settled, _errors, _finds, _notes;
+        private bool _there, _over, _out, _finished, _named;
+        private string _find, _said, _result;
+        private bool _add;
+        private double _nextNames;
+        private int _keysAt = -1;
+        private readonly Stopwatch _sinceAsked = new Stopwatch();
+        /// <summary>So long I wait for the battle room's answer to a question of my keys before I am told that none has come (s).</summary>
+        private const double AnswerMost = 8;
+
+        private const string Who = "my lieutenant in this battle";
+
+        // ---------------------------------------------------------------- the door from SubModule
+
+        /// <summary>The battle's parts are being put together: mine joins when it is switched on and this is a battle for it.</summary>
+        internal static void Attach(Mission mission)
+        {
+            if (mission == null || Campaign.Current == null || MapEvent.PlayerMapEvent == null || mission.GetMissionBehavior<DefaultBattleMissionAgentSpawnLogic>() == null) return;
+            BattleOptions o = BattleOptions.Load();
+            if (o.Lieutenant == MyLevel.Off) return;
+            MyLevel level = o.LevelIn(BattleAgent.KindOf(MapEvent.PlayerMapEvent, mission));
+            if (level == MyLevel.Off) { Log.Line(Who + ": it stays out of a battle of this kind"); return; }
+            if (level >= MyLevel.Talk && !LieutenantBattle.Wanted()) { level = MyLevel.Marks; Log.Line(Who + ": no lieutenant serves in this game, so there are only the keys for spots"); }
+            var mine = new BattleMine(o, level, BattleAgent.About(MapEvent.PlayerMapEvent, true, out _),
+                new BattleChannel(DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture), o.Room, o.RoomFresh, BattleSeat.FolderOf(true), BattleSeat.StartOf(true), t => BattleAnswers.Read(t, true)));
+            mission.AddMissionBehavior(mine);
+            mine._view = BattleMarksView.Attach(mission, mine._book);
+            if (level >= MyLevel.Talk) mine.Open();
+            Diag.Event("battle", "my side attached", new { scene = mission.SceneName, battle = mine._channel.Battle, level = level.ToString() });
+        }
+
+        internal BattleMine(BattleOptions o, MyLevel level, BattleAbout about, BattleChannel channel)
+        {
+            _opt = o;
+            _level = level;
+            _men = new BattleMyMen(level);
+            if (o.Problem != null) Log.Line(o.Problem);
+            _keys = Read(o.Keys) ?? Read(BattleOptions.UsualKeys);
+            _about = about;
+            _channel = channel;
+        }
+
+        private static InputKey[] Read(string[] names)
+        {
+            var l = new List<InputKey>();
+            foreach (string n in names) { if (!Enum.TryParse(n, true, out InputKey k) || !Enum.IsDefined(typeof(InputKey), k)) { Log.Line(Who + ": the game has no key called \"" + n + "\"; the usual four stand"); return null; } l.Add(k); }
+            return l.ToArray();
+        }
+
+        // ---------------------------------------------------------------- when something fails
+
+        private static void Quietly(string what, Action a)
+        {
+            try { a(); }
+            catch (Exception e) { try { Diag.Swallowed(Who + ": " + what, e); } catch { } }
+        }
+
+        /// <summary>Everything the game calls here goes through this. After a few errors my side's part is out for this battle.</summary>
+        private void Guard(string what, Action a)
+        {
+            if (_out || _finished) return;
+            try { a(); }
+            catch (Exception e)
+            {
+                Quietly("noting an error", () => Diag.Error(Who + ": " + what, e));
+                Quietly("taking the marks away", _book.Clear);
+                Quietly("ending the lieutenant's orders", () => { Stop("our own code failed"); LetGo(); });
+                if (++_errors < ErrorsMost) return;
+                _out = true;
+                Quietly("ending the talk", () => TalkEnds(true));
+                Quietly("saying so", () => Ui.Say("My lieutenant's part stays out of this battle after an error (" + what + ").", Colors.Yellow));
+            }
+        }
+
+        // ---------------------------------------------------------------- the battle's frames
+
+        public override void OnMissionTick(float dt)
+        {
+            float wall = _sinceFrame.IsRunning ? (float)Math.Min(0.25, _sinceFrame.Elapsed.TotalSeconds) : 0f;
+            _sinceFrame.Restart();
+            Guard("a frame of the battle", () => Tick(wall));
+        }
+
+        private void Tick(float dt)
+        {
+            if (Mission.MainAgent != null) { _me = Mission.MainAgent; _bodies.Add(_me); }
+            if (!_there) { if (Settled()) Stand(); else { if (_talks) Talk("a frame of the talk", () => LieutenantBattle.Tick(dt)); return; } }
+            if (_field != null && !_field.Seat.Stands)
+            {
+                _out = true;
+                _book.Clear();
+                _men.Decided();
+                _hands?.LetAll(false);   // whoever has these men now: not one of them is touched
+                TalkEnds(true);
+                Log.Line(Who + ": it is out, the sides were switched");
+                return;
+            }
+            Pressed();
+            if (_over) { TalkEnds(false); return; }
+            if (_failedElsewhere != null) { string what = _failedElsewhere; _failedElsewhere = null; throw new InvalidOperationException("an error while " + what); }
+            Orders();
+            _asker.Frame(dt);
+            Names();
+            while (_channel.Found(out string id, out string text)) Found(id, text);
+            if (_find != null && _sinceAsked.Elapsed.TotalSeconds > AnswerMost)
+            {
+                Ui.Say("No answer has come for " + _said + (_channel.RoomAlive ? "." : ": the battle room's program isn't there yet, or no more. Try once more in a moment."), Colors.Yellow);
+                _find = null;
+            }
+            Sights();
+            Look();
+            if (_talks) Talk("a frame of the talk", () => LieutenantBattle.Tick(dt));
+        }
+
+        /// <summary>Both armies are set down and have stood there for a moment, so that places can be read.</summary>
+        private bool Settled()
+        {
+            if (_field == null) _field = new BattleField(Mission, BattleSeat.My(Mission));
+            if (!_field.BothThere) return false;
+            if (_deployment == null) _deployment = Mission.GetMissionBehavior<DeploymentMissionController>();
+            if (_deployment != null && !_deployment.TeamSetupOver && !Mission.IsDeploymentFinished) return false;
+            if (++_settled < 3) return false;
+            _field.Refresh();
+            return true;
+        }
+
+        private void Stand()
+        {
+            _there = true;
+            bool siege = Mission.IsSiegeBattle;
+            _field.SetFrame(siege);
+            _ground = _field.Ground();
+            _about.Siege = siege;
+            Quietly("the kind of ground", () => { if (Mission.HasValidTerrainType) _about.Terrain = Mission.TerrainType.ToString().ToLowerInvariant(); });
+            if (siege)
+                Quietly("the castle's names", () =>
+                {
+                    var castle = new BattleSiege(Mission, _field, false);
+                    if (!castle.Usable) return;
+                    _field.Where = f => castle.Inside(f) ? "inside" : "outside";
+                    _ground.Closed = castle.Closed(_ground.Joined = new List<int>());
+                    castle.Search(_ground.Folder, _ground.Levels, _ground.Closed);
+                    _ground.Things = castle.Things();
+                    _castle = castle;
+                });
+            _spots = new BattleSpotScene(Mission, _field, () => !_field.Seat.Hidden);
+            _asker = new BattleAsker(_field.Seat, _channel, _field, _spots, _ground, _castle) { Moment = () => Moment(true), Looked = _book.Looked };
+            if (_level >= MyLevel.Orders)
+            {
+                _hands = new BattleHands(Mission, _field) { Book = _men, Spots = _spots.Stand, Full = () => _field.Moment(true, true, null) };
+                Quietly("the orders I had it remember", Shelf);
+                _field.Own.OnOrderIssued += Hand;
+                _hears = true;
+            }
+            Ui.Say("Ctrl+" + _keys[0] + " marks spots from which the formation you have chosen sees the enemy, Ctrl+" + _keys[1] + " looks at the point in front of you, Ctrl+" + _keys[2] + " notes that a tool was wrong.", Colors.Cyan);
+        }
+
+        /// <summary>The castle's places are searched for beside the game; they are there some seconds later.</summary>
+        private void Names()
+        {
+            if (_castle == null || _named || Mission.CurrentTime < _nextNames) return;
+            _nextNames = Mission.CurrentTime + 0.5;
+            _named = _castle.Found();
+            _ground.Things = _castle.Things();
+        }
+
+        // ---------------------------------------------------------------- the keys
+
+        private void Pressed()
+        {
+            // in fast forward the battle ticks several times for one picture, and each time the same key would count as pressed
+            int picture = TaleWorlds.Engine.Utilities.EngineFrameNo;
+            if (picture == _keysAt) return;
+            _keysAt = picture;
+            if (_view != null && _view.Photo) return;
+            if (_talks && LieutenantBattle.BoxOpen) return;   // then every letter belongs to what I write
+            if (!Input.IsKeyDown(InputKey.LeftControl) && !Input.IsKeyDown(InputKey.RightControl)) return;
+            if (_level >= MyLevel.Talk && Input.IsKeyPressed(_keys[3]))
+            {
+                Stop("by your key");
+                if (_level < MyLevel.Orders) Ui.Say("What you wanted to be told of is forgotten. At this step nobody is ordered by your lieutenant.", Colors.Cyan);
+                return;
+            }
+            if (Input.IsKeyPressed(_keys[2])) { Noted(Wrong(null, _book.Chosen?.Name, false)); return; }
+            if (_over) return;
+            if (Input.IsKeyPressed(_keys[0])) { if (_book.Shown.Count > 0) _book.Clear(); else Ask(null); }
+            else if (Input.IsKeyPressed(_keys[1]))
+            {
+                if (_view != null && _view.Point(out Vec3 at)) Ask(at);
+                else Ui.Say("There is no ground at the point you look at.", Colors.Yellow);
+            }
+        }
+
+        /// <summary>A question for spots without Claude: for the formation I have chosen, against the enemy nearest to it. at: this one place instead of a search round the formation.</summary>
+        private void Ask(Vec3? at)
+        {
+            if (_channel.RoomGone) { Ui.Say("No spots can be looked for: " + (_channel.Dead ?? "the battle room's program gives no sign of life") + ".", Colors.Yellow); return; }
+            if (_field.Seat.Hidden) { Ui.Say("While you place your men as the attacker the game hides the enemy from you, so no spots can be measured against them. They can once the fight begins.", Colors.Yellow); return; }
+            Formation f = Chosen();
+            if (f == null) { Ui.Say("You have no formation with men in it.", Colors.Yellow); return; }
+            BattleMoment m = _field.Moment(false, true, null);
+            string mine = _field.Names.Own(f.Index, BattleField.Kind(f));
+            BattleFormation me = m.OwnBy(mine), near = Nearest(m, me, null), bows = Nearest(m, me, "archers") ?? Nearest(m, me, "horse archers");
+            if (me == null || near == null) { Ui.Say("No enemy formation stands on the field.", Colors.Yellow); return; }
+            var q = new Dictionary<string, object> { ["see"] = near.Name, ["for"] = mine };
+            if (bows != null) q["hidden_from"] = bows.Name;
+            if (at.HasValue) q["at"] = "the point"; else q["around"] = mine;
+            _find = "k" + ++_finds;
+            _add = at.HasValue;
+            _said = at.HasValue ? "the point you look at" : "spots for " + mine;
+            _channel.Find(_find, new Dictionary<string, object>
+            {
+                ["id"] = _find, [at.HasValue ? "check" : "find"] = q, ["point"] = at.HasValue ? new[] { Math.Round(at.Value.x, 1), Math.Round(at.Value.y, 1), Math.Round(at.Value.z, 1) } : null,
+                ["about"] = _about, ["frame"] = _field.Frame, ["ground"] = _ground, ["moment"] = m
+            });
+            _sinceAsked.Restart();
+            Ui.Say("Looking at " + _said + ", against " + near.Name + ".", Colors.Cyan);
+        }
+
+        /// <summary>The first formation I have chosen; with none chosen my archers, else my largest.</summary>
+        private Formation Chosen()
+        {
+            Formation f = Mission.PlayerTeam?.PlayerOrderController?.SelectedFormations?.FirstOrDefault(x => x != null && x.CountOfUnits > 0 && x.Team == _field.Own && x.Index < 8);
+            if (f != null) return f;
+            List<Formation> all = Enumerable.Range(0, 8).Select(_field.Of).Where(x => x.CountOfUnits > 0).ToList();
+            return all.FirstOrDefault(x => BattleField.Kind(x) == "archers") ?? all.OrderByDescending(x => x.CountOfUnits).FirstOrDefault();
+        }
+
+        private static BattleFormation Nearest(BattleMoment m, BattleFormation me, string kind)
+            => me?.At == null ? null : m.Theirs.Where(t => t.At != null && t.Men > 0 && (kind == null || t.Kind == kind)).OrderBy(t => BattlePlaces.Gap(me, t)).FirstOrDefault();
+
+        /// <summary>The battle room is done with a question of mine: what the game saw meanwhile is marked, and when there is nothing to mark, the words say why.</summary>
+        private void Found(string id, string text)
+        {
+            if (id != _find) return;   // I have asked anew, or was told that no answer came
+            _find = null;
+            if (!_book.ShowFound(id, _add)) { Ui.Say((text ?? "Nothing was found.").Split('\n')[0], Colors.Yellow); return; }
+            int n = _book.Shown.Count(m => m.Spot);
+            Ui.Say(_book.Last.Count == 0 ? (text ?? "").Split('\n')[0] : n + (n == 1 ? " spot is" : " spots are") + " marked. Ctrl+" + _keys[0] + " takes the marks away.", Colors.Cyan);
+        }
+
+        // ---------------------------------------------------------------- the talk
+
+        private void Open()
+        {
+            _talks = true;
+            Talk("a battle opens", () => LieutenantBattle.Opened(this));
+        }
+
+        /// <summary>Every call to the talk goes through this: an error that comes out of it ends the talk and the lieutenant's orders, and nothing else.</summary>
+        private void Talk(string what, Action a)
+        {
+            try { a(); }
+            catch (Exception e)
+            {
+                _talks = false;
+                Quietly("the battle's own speed", BattlePace.Off);
+                Quietly("noting an error", () => Diag.Error(Who + ": the talk, " + what, e));
+                Quietly("ending the lieutenant's orders", () => Stop("our own code failed"));
+                Quietly("saying so", () => Ui.Say("My lieutenant can't be talked to for the rest of this battle: our own code failed.", Colors.Yellow));
+            }
+        }
+
+        /// <summary>Told once, whichever way it ends. left: I left it before it was decided.</summary>
+        private void TalkEnds(bool left)
+        {
+            if (!_talks) return;
+            _talks = false;
+            Quietly("the talk's end", () => LieutenantBattle.Ended(_result ?? (_there ? "it was left before it was decided" : "it was left while it was loading"), left));
+            Quietly("the battle's own speed", BattlePace.Off);
+        }
+
+        /// <summary>Twice a second: who commands what, and what I wanted to be told of. What has happened to the lieutenant's orders goes on to me.</summary>
+        private void Look()
+        {
+            if (_level < MyLevel.Talk) return;
+            double t = Mission.CurrentTime;
+            if (t >= _nextLook || t < _nextLook - 5)
+            {
+                _nextLook = t + _opt.LookEvery;
+                WhoseMen();
+                if (_watch.Count > 0) foreach (string say in _watch.Look(_field.Moment(_watch.LooksAtMen, true, null))) _men.Tell("asked", say);
+            }
+            foreach (MyTold told in _men.Told()) { MyTold x = told; if (_talks) Talk("telling me something", () => LieutenantBattle.Told(x)); }
+        }
+
+        /// <summary>The formations I command go into the book, with my guards' among them.</summary>
+        private void WhoseMen()
+        {
+            var mine = new List<string>();
+            string guards = null;
+            foreach (int s in _field.Seat.Places)
+            {
+                Formation f = _field.Of(s);
+                if (f.CountOfUnits == 0) { _field.Seat.Empty(f); continue; }
+                bool guard = _field.Seat.Guards(f);   // asked of each, so that it is remembered
+                if (!_field.Seat.Commands(f, _bodies)) continue;
+                string name = _field.Name(f);
+                mine.Add(name);
+                if (guards == null && guard) guards = name;
+            }
+            _men.Fight = Fight;
+            _men.Field(_hands == null ? mine : mine.Concat(_hands.Making), guards);
+        }
+
+        // ---------------------------------------------------------------- my side, as the talk sees it (IMySide)
+
+        public MyLevel Level => _level;
+        public double Pace => _opt.Pace;
+        public double Old => _opt.Old;
+        public bool There => _there;
+        public bool Fight => _there && Mission.IsDeploymentFinished && Mission.Mode != MissionMode.Deployment;
+        public bool Over => _over || _finished || _out;
+        public double T => Math.Round((double)(Mission?.CurrentTime ?? 0), 1);
+        public BattleAbout About => _about;
+        public BattleFrameOfReference Frame => _there ? _field.Frame : null;
+        public BattleGround Ground => _there ? _ground : null;
+        public List<string> Given => _men.Given;
+        public List<string> Since() => _men.Since();
+        public string[] Keys => _keys.Select(k => k.ToString()).ToArray();
+        public string Gone => _channel.RoomGone ? _channel.Dead ?? "its program gives no sign of life" : null;
+        public bool Answer(out BattleReply r) => _channel.Take(out r);
+        public void Mark(List<string> spots) => _book.Show(spots);
+        public List<string> Marks => _there ? _book.Said(_field.Frame) : new List<string>();
+
+        /// <summary>As my lieutenant sees it.</summary>
+        public BattleMoment Moment(bool full)
+        {
+            BattleMoment m = _field.Moment(full, true, Doing);
+            foreach (BattleFormation f in m.Own) f.By = _men.Has(f.Name) ? "you" : _field.Seat.Commands(_field.Of(f.Slot), _bodies) ? "me" : "another";
+            return m;
+        }
+
+        public int Send(BattleWake w)
+        {
+            w.N = ++_n;
+            w.Battle = _channel.Battle;
+            _channel.Send(w);
+            return w.N;
+        }
+
+        /// <summary>What a formation of mine is doing, by whoever's order.</summary>
+        private string Doing(int slot)
+        {
+            if (_hands != null && _hands.Holds(slot)) return _hands.Doing(slot);
+            Formation f = _field.Of(slot);
+            string s;
+            switch (f.GetReadonlyMovementOrderReference().OrderEnum)
+            {
+                case MovementOrder.MovementOrderEnum.Move: s = "go to " + BattleText.At(_field.FromMap(f.OrderPosition)); break;
+                case MovementOrder.MovementOrderEnum.Charge: s = "charge"; break;
+                case MovementOrder.MovementOrderEnum.ChargeToTarget: s = "charge" + (f.TargetFormation != null && _field.Seat.Sees(f.TargetFormation) ? " " + _field.Names.Theirs(f.TargetFormation.Team.TeamIndex, f.TargetFormation.Index, BattleField.Kind(f.TargetFormation)) : ""); break;
+                case MovementOrder.MovementOrderEnum.Follow: s = "follow"; break;
+                case MovementOrder.MovementOrderEnum.Advance: s = "advance"; break;
+                case MovementOrder.MovementOrderEnum.FallBack: s = "fall back"; break;
+                case MovementOrder.MovementOrderEnum.Retreat: s = "retreat"; break;
+                case MovementOrder.MovementOrderEnum.Stop: s = "stop"; break;
+                case MovementOrder.MovementOrderEnum.AttackEntity: s = "strike a thing"; break;
+                case MovementOrder.MovementOrderEnum.FollowEntity: s = "work at a thing"; break;
+                default: s = "no order"; break;
+            }
+            return s + (f.FiringOrder.OrderEnum == FiringOrder.RangedWeaponUsageOrderEnum.HoldYourFire ? ", not shooting" : "") + (f.IsAIControlled ? " (the game's AI leads it)" : "");
+        }
+
+        public MySideTaken Take(BattleAnswer a, double wordsAt)
+        {
+            var taken = new MySideTaken();
+            if (!_there) { taken.Refused.Add("the field is still loading: nothing can be ordered yet"); return taken; }
+            WhoseMen();
+            if (a == null) return taken;
+            BattleMoment now = _field.Moment(false, true, null);
+            MyPart p = _men.Take(a, wordsAt, now);
+            foreach (BattleTell t in p.Tell) _watch.Add(t, Mission.CurrentTime);
+            taken.Refused.AddRange(p.Refused);
+            taken.Any = a.Take.Count > 0 && _men.Given.Count > 0;
+            if (_hands == null) return taken;
+            foreach (string n in p.Back) if (!p.Once.Contains(n)) _hands.Let(n, true);
+            // what can be known now is said now; an order for a formation that the same answer makes is only looked at when its turn comes
+            foreach (BattleOrder o in p.Orders.ToList())
+            {
+                if (p.Men.Any(m => BattleText.Same(m.To, o.Formation))) continue;
+                string no = BattleCheck.Order(o, now, _ground);
+                if (no == null) continue;
+                p.Orders.Remove(o);
+                taken.Refused.Add(o.Said + ": not given, " + no);
+            }
+            foreach (BattlePlacing x in p.Place)
+            {
+                _hands.SetDown(x, now);
+                if (p.Once.Contains(x.Formation.Trim())) _hands.Let(x.Formation, false);
+            }
+            string when = Fight ? "" : ", when the fight begins";
+            taken.Given.AddRange(p.Men.Select(m => m.Said + when).Concat(p.Orders.Select(o => o.Said + when)));
+            taken.Any |= p.Men.Count + p.Orders.Count + p.Place.Count > 0;
+            if (taken.Any) NotForComparing();
+            foreach (string k in a.Keep)
+                if (!_hands.Knows(k) && !p.Write.Any(w => BattleText.Same(w.Key, k))) taken.Refused.Add("\"" + k + "\" can't be remembered: no written order has that name");
+            if (p.Men.Count + p.Orders.Count + p.Write.Count == 0) return taken;
+            if (Fight) _hands.TakeMine(p, Now, _ground);
+            else
+            {
+                _later.Add(p);
+                foreach (BattleMove m in p.Men) if (_field.By(m.To) == null) _hands.Making.Add(m.To.Trim());
+            }
+            return taken;
+        }
+
+        /// <summary>A battle in which the lieutenant gave an order says so in its recording, so that nobody counts it among the fights that measure the enemy's agent.</summary>
+        private void NotForComparing()
+        {
+            if (_ordered) return;
+            _ordered = true;
+            Log.Line(Who + ": it gives orders in this battle, which therefore doesn't count for comparing the enemy's agent");
+            if (!Settings.BattleRecord) return;
+            var e = new BattleEvent { What = "note", T = T, Path = "lieutenant", Text = "my lieutenant gave orders in this battle: it doesn't count for comparing the enemy's agent" };
+            Background.Post("the lieutenant's line in the recording", () => BattleLog.Add(e));
+        }
+
+        /// <summary>The written orders I had it remember in earlier battles of this campaign: a shelf of its own.</summary>
+        private void Shelf()
+        {
+            string dir = System.IO.Path.Combine(BattleSeat.FolderOf(true), "memory", _about.Campaign ?? "test", "orders");
+            if (!System.IO.Directory.Exists(dir)) return;
+            foreach (string file in System.IO.Directory.GetFiles(dir, "*.json")) _hands.Keep(System.IO.Path.GetFileNameWithoutExtension(file), System.IO.File.ReadAllText(file), true);
+        }
+
+        /// <summary>The field for our own code: how orders are checked and carried out.</summary>
+        private BattleMoment Now() => _field.Moment(false, true, null);
+
+        /// <summary>One frame of the orders: what waits is given, the formations it has are looked over, and what became of it goes into the book.</summary>
+        private void Orders()
+        {
+            if (_hands == null) return;
+            if (_let) LetGo();
+            if (_fell) { _fell = false; _hands.TakeBack(_men.Fell()); }
+            if (!Fight) { Told(); return; }
+            if (!_fought)
+            {
+                _fought = true;
+                WhoseMen();
+                foreach (MyPart p in _later) _hands.TakeMine(p, Now, _ground);
+                _later.Clear();
+            }
+            _hands.Work(false);
+            _hands.WatchMine(Now, _ground, Mission.CurrentTime >= _nextLook);
+            Told();
+        }
+
+        /// <summary>After a stop, or an error of ours: nothing is held any more, and men under a written order stand where they are. Only in the battle's own turn.</summary>
+        private void LetGo()
+        {
+            _let = false;
+            Exception e = _hands?.LetAll(true);
+            if (e != null) Diag.Error(Who + ": a step of giving my formations back", e, true);
+        }
+
+        private void Told()
+        {
+            foreach (string line in _hands.TakeTold()) if (BattleHands.Failed(line)) _men.Tell("refused", line); else _men.Note(line);
+        }
+
+        /// <summary>
+        /// Every order given through a team's order menu comes by here at that moment, after the formations have it; the AI's own can come from another thread and are passed over. Mine
+        /// ends whatever the lieutenant had for that formation. Nothing of the formation is touched here.
+        /// </summary>
+        private void Hand(OrderType type, MBReadOnlyList<Formation> formations, OrderController controller, params object[] p)
+        {
+            if (_finished || _hands == null || controller == null || controller != _field.Own.PlayerOrderController) return;
+            try
+            {
+                List<Formation> l = (formations ?? new MBReadOnlyList<Formation>()).Concat((p ?? new object[0]).OfType<Formation>()).Where(f => f != null && f.Team == _field.Own && _field.Seat.Has(f.Index)).Distinct().ToList();
+                if (l.Count == 0) return;
+                foreach (Formation f in l) _hands.Let(f.Index, false);
+                List<string> names = l.Select(f => _field.Name(f)).ToList(), had = names.Where(_men.Has).ToList();
+                _men.Hand(names, Mission.CurrentTime);
+                if (type != OrderType.HoldFire) foreach (string n in had) { string stays = _hands.Stays(n); if (stays.Length > 0) _men.Tell("hand", n + ":" + stays, n); }
+            }
+            catch (Exception e)
+            {
+                Quietly("noting an error", () => Diag.Error(Who + ": an order of mine", e));
+                _failedElsewhere = "hearing an order of mine";   // in the battle's next frame everything it has is mine again
+            }
+        }
+
+        public void Stop(string why)
+        {
+            _watch.Clear();
+            if (_level < MyLevel.Orders) return;
+            _later.Clear();
+            _men.Stop(why, Mission?.CurrentTime ?? 0);
+            _let = true;   // the book is closed at once; the men are only touched in the battle's own turn, and this can come from outside it
+        }
+
+        // ---------------------------------------------------------------- the sight lines of the spot I look at
+
+        private void Sights()
+        {
+            MyMark m = _book.Chosen;
+            if (m == null || m.Asked == null) { _book.SightsOf = null; return; }
+            if (ReferenceEquals(m, _book.SightsOf) && _sinceSights.Elapsed.TotalSeconds < SightsEvery) return;
+            _sinceSights.Restart();
+            SpotAim aim = m.Asked.See.FirstOrDefault();
+            if (aim == null) return;
+            List<double[]> targets = aim.Name != null ? _spots.Men(aim.Name, m.Asked.Points)?.Select(t => t.Breast).ToList() : aim.Points.Select(p => Up(p, SpotCheck.PointBreast)).ToList();
+            if (m.Eyes == null)
+            {
+                double eye = _spots.Eyes(m.Asked.For);
+                m.Eyes = m.Stands.Select(p => _spots.Ground(p)).Where(p => p != null).Select(p => Up(p, eye > 0 ? eye : SpotCheck.PointEyes)).ToList();
+            }
+            List<double[]> eyes = m.Eyes.Count > 0 ? m.Eyes : _spots.Men(m.Name, 6)?.Select(x => x.Eyes).ToList();
+            _book.Sights = targets == null || eyes == null || targets.Count == 0 || eyes.Count == 0 ? new List<MySight>() : BattleMarkBook.Between(eyes, targets, _spots.Gets);
+            _book.SightsOf = m;
+        }
+
+        private static double[] Up(double[] p, double by) => new[] { p[0], p[1], p[2] + by };
+
+        // ---------------------------------------------------------------- "this was wrong"
+
+        /// <summary>The moment is kept with all that belongs to the last question; null when it couldn't be.</summary>
+        public string Wrong(string words, string spot, bool right)
+        {
+            try
+            {
+                string name = "note-" + (_notes + 1).ToString("000", CultureInfo.InvariantCulture);
+                BattleMoment now = _field?.Frame == null ? null : _field.Moment(true, true, Doing);
+                // the question of the spot it is about; without one the newest, also when nothing came of it
+                MyMark about = _book.By(spot);
+                bool newest = about == null || ReferenceEquals(about.Asked, _book.Newest);
+                _channel.Keep(name + ".json", Json.Line(new
+                {
+                    At = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture), T = Math.Round((double)Mission.CurrentTime, 1), Right = right, Words = words, Spot = spot,
+                    Question = about?.Asked ?? _book.Newest, Answer = about?.Rows ?? _book.NewestRows, First = newest ? _book.First : null, FirstAnswer = newest ? _book.FirstRows : null, Marks = _book.Shown, About = _about, Frame = _field?.Frame, Ground = _ground, Moment = now, Camera = _view?.Camera(), Recording = BattleLog.File
+                }));
+                _notes++;
+                return name;
+            }
+            catch (Exception e) { Diag.Swallowed(Who + ": a note", e); return null; }
+        }
+
+        private void Noted(string name) => Ui.Say(name == null ? "The note could not be written." : "Noted as " + name + ": this was wrong. Tell the battle chat afterwards what it was.", name == null ? Colors.Yellow : Colors.Cyan);
+
+        // ---------------------------------------------------------------- the end
+
+        public override void OnAgentRemoved(Agent affected, Agent affector, AgentState state, KillingBlow blow) => Quietly("a man's end", () =>
+        {
+            if (_finished) return;
+            if (affected != null && affected == _me) _fell = true;   // the game now gives all my formations to its AI: in the battle's next frame the lieutenant's are taken back
+            _field?.Removed(affected, state);
+        });
+        public override void OnAgentFleeing(Agent affected) => Quietly("a man's flight", () => { if (!_finished) _field?.Flees(affected); });
+
+        public override void OnMissionResultReady(MissionResult r)
+        {
+            Quietly("the battle's result", () => _result = r == null ? null : r.PlayerVictory ? "you won" : r.PlayerDefeated ? "they won" : r.EnemyRetreated ? "they retreated" : r.BattleState.ToString());
+            _over = true;
+            Quietly("taking the marks away", _book.Clear);
+            Quietly("no more orders", () => { _men.Decided(); _watch.Clear(); _later.Clear(); _hands?.LetAll(false); });
+        }
+
+        protected override void OnEndMission() => Finish();
+        public override void OnMissionStateFinalized() => Finish();
+        public override void OnRemoveBehavior() { Finish(); base.OnRemoveBehavior(); }
+
+        private void Finish()
+        {
+            if (_finished) return;
+            Quietly("ending the talk", () => TalkEnds(!_over));
+            _finished = true;
+            Quietly("hearing no more orders of mine", () => { if (_hears) { _hears = false; _field.Own.OnOrderIssued -= Hand; } });
+            Quietly("the battle's own speed", BattlePace.Off);
+            Quietly("taking the marks away", _book.Clear);
+            Quietly("the end's word", () =>
+            {
+                _channel.Send(new BattleOver { T = Math.Round((double)(Mission?.CurrentTime ?? 0), 1), Result = !_there ? "it was left while it was loading" : _result ?? "it was left before it was decided", Recording = BattleLog.File });
+                _channel.Close();
+            });
+        }
+    }
+}

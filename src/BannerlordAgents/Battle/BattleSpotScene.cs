@@ -166,6 +166,14 @@ namespace BannerlordAgents.Battle
         /// </summary>
         public bool Free(double[] from, double[] to) => !_mission.Scene.RayCastForClosestEntityOrTerrain(V(from), V(to), out float _, 0.01f, BodyFlags.CommonCollisionExcludeFlagsForMissile);
 
+        /// <summary>The same line for my eyes: how far it gets, by share of its length; 1 when nothing cuts it.</summary>
+        internal double Gets(double[] from, double[] to)
+        {
+            Vec3 a = V(from), b = V(to);
+            float all = a.Distance(b);
+            return !_mission.Scene.RayCastForClosestEntityOrTerrain(a, b, out float far, 0.01f, BodyFlags.CommonCollisionExcludeFlagsForMissile) || float.IsNaN(far) || all < 0.1f ? 1 : Math.Max(0, Math.Min(0.999, far / all));
+        }
+
         /// <summary>Ground, water and whether men can walk, with the survey's own calls (BattleGroundSurvey.Point). On a bridge the bridge counts, and no water.</summary>
         public double[] Look(double x, double y)
         {
