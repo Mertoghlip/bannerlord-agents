@@ -291,3 +291,7 @@
   known_from: read
   where: worked out from the game's sizes
   version: 1.4.8
+- id: battle-siege.trial
+  kind: rule
+  says: "The trial has two lists of its own for sieges: one for the garrison when I storm, one for the stormers when I hold the walls. It runs in sieges only when these are switched on as well."
+  uses: [battle-orders.trial, battle-siege.off-at-first]

@@ -184,6 +184,16 @@
   "on": "2026-12-25",
   "text": "dd03a5ef546f682f"
  },
+ "battle-game.guards-closed": {
+  "by": "battle-agent",
+  "on": "2026-12-25",
+  "text": "d7be711fb3167844"
+ },
+ "battle-game.guards-live": {
+  "by": "battle-agent",
+  "on": "2026-12-25",
+  "text": "2906c34b20d75286"
+ },
  "battle-game.joins-order": {
   "by": "command-center",
   "on": "2026-12-25",
@@ -1284,6 +1294,11 @@
   "on": "2026-12-25",
   "text": "de93ac4e0df99c52"
  },
+ "battle-siege.trial": {
+  "by": "battle-agent",
+  "on": "2026-12-25",
+  "text": "73c94607c5ac20b0"
+ },
  "battle-siege.wall-height": {
   "by": "battle-agent",
   "on": "2026-12-25",
@@ -1319,6 +1334,11 @@
   "on": "2026-12-25",
   "text": "49b3811718b76283"
  },
+ "battle-spots.along-a-wall": {
+  "by": "battle-agent",
+  "on": "2026-12-25",
+  "text": "72c4f47d445ccbfe"
+ },
  "battle-spots.asks-most": {
   "by": "battle-agent",
   "on": "2026-12-25",
@@ -1343,6 +1363,11 @@
   "by": "owner",
   "on": "2026-12-25",
   "text": "b6dc8bc4b7910638"
+ },
+ "battle-spots.in-a-siege": {
+  "by": "battle-agent",
+  "on": "2026-12-25",
+  "text": "3433812590032a62"
  },
  "battle-spots.in-orders": {
   "by": "battle-agent",

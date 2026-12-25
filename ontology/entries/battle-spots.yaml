@@ -140,3 +140,11 @@
   kind: rule
   says: Spots lie inside the field's edge, and only men who stand inside it count as having room.
   uses: [battle-spots.spot]
+- id: battle-spots.in-a-siege
+  kind: rule
+  says: In a siege the question looks on the walls and in the yard as well as outside, and tells of each spot whether it lies inside the castle. A spot keeps its own height, so men can be sent to it by its name.
+  uses: [battle-spots.in-orders, battle-siege.wall-height]
+- id: battle-spots.along-a-wall
+  kind: rule
+  says: In a castle a block may line up as much as 40 degrees away from the target when more of its men find room that way. The agent is told which way the block faces.
+  uses: [battle-spots.told-ground]
