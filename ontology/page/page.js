@@ -7,7 +7,7 @@ const COLOURS = ['#0a5cff', '#e6261f', '#00914f', '#8a3ffc', '#d6127e', '#b35c00
 // a pack holds many new entries, units and areas in one document, as the command center brings them; what has a document of its own counts before it
 const LIVE = ['entries', 'units', 'areas', 'meta', 'packs', 'plan', 'review', 'notes'], raw = Object.fromEntries(LIVE.map(c => [c, new Map]));
 const S = { entries: new Map, units: new Map, areas: new Map, meta: new Map, plan: new Map, review: new Map, notes: new Map }, got = new Set;
-const ui = { tab: 'campaign', subs: { campaign: 'rules', battle: 'plan' }, typed: {}, open: null, q: '', kind: '', form: null, kept: {}, groups: null, part: null };
+const ui = { tab: 'campaign', subs: { campaign: 'rules', battle: 'plan', lieutenant: 'rules' }, typed: {}, open: null, q: '', kind: '', form: null, kept: {}, groups: null, part: null };
 let db = null, undo = null, timer = 0, queued = false;
 
 const day = d => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(d || ''); return m ? new Date(+m[1], m[2] - 1, +m[3]).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : ''; };
@@ -15,22 +15,23 @@ const today = () => { const d = new Date, p = n => String(n).padStart(2, '0'); r
 const n = (k, one, many) => `${k} ${k === 1 ? one : many}`;
 const list = m => [...m.values()].sort((a, b) => (a.order ?? 1e6) - (b.order ?? 1e6) || (a.id < b.id ? -1 : 1));
 const every = () => list(S.entries).filter(e => !e.removed);
-// two agents, two tabs. An area names its side; one marked "both" (choices, facts about the game) shows an entry where a part of that side leans on it, or on both when none does
+// a tab for each agent. An area names its side, and so can an entry; one marked "both" (choices, facts about the game) shows an entry where a part of that side leans on it, or everywhere when none does
 const TABS = {
   campaign: { name: 'Campaign agent', lead: 'What the tools of the agent that rules a realm on the campaign map must do, said in short entries. Change one, and the code is built again from it.' },
-  battle: { name: 'Battle agent', lead: 'The agent that commands formations in a battle: how it is meant to work, step by step, and the entries its tools are built from.' }
+  battle: { name: 'Battle agent', lead: 'The agent that commands formations in a battle: how it is meant to work, step by step, and the entries its tools are built from.' },
+  lieutenant: { name: 'Lieutenant', lead: 'My own helper in my own realm: whose word counts for it, what it may do with my gold, and how it keeps the garrisons.' }
 };
 // each tab has pages of its own; the first one is where it opens
-const PAGES = { campaign: { rules: 'Rules and entries', decisions: 'Decisions' }, battle: { plan: 'The plan', decisions: 'Decisions', notes: 'Build notes', rules: 'Rules and entries' } };
+const PAGES = { campaign: { rules: 'Rules and entries', decisions: 'Decisions' }, battle: { plan: 'The plan', decisions: 'Decisions', notes: 'Build notes', rules: 'Rules and entries' }, lieutenant: { rules: 'Rules and entries', decisions: 'Decisions' } };
 const first = t => Object.keys(PAGES[t])[0], page = () => PAGES[ui.tab][ui.subs[ui.tab]] ? ui.subs[ui.tab] : first(ui.tab);
 const unitSide = u => u.side || S.areas.get(S.entries.get(u.entries?.[0])?.area)?.side || 'campaign';
 let sides = new Map;
 function sort() {
-  const by = { campaign: new Set, battle: new Set };
+  const all = Object.keys(TABS), by = Object.fromEntries(all.map(t => [t, new Set]));
   for (const u of S.units.values()) for (const i of closure(u.entries || [], S.entries)) by[unitSide(u)]?.add(i);
-  sides = new Map([...S.entries.values()].map(e => { const a = S.areas.get(e.area)?.side || 'campaign', c = by.campaign.has(e.id), b = by.battle.has(e.id); return [e.id, a !== 'both' ? a : c === b ? 'both' : c ? 'campaign' : 'battle']; }));
+  sides = new Map([...S.entries.values()].map(e => { const a = e.side || S.areas.get(e.area)?.side || 'campaign', on = all.filter(t => by[t].has(e.id)); return [e.id, a !== 'both' ? [a] : on.length ? on : all]; }));
 }
-const here = e => ['both', ui.tab].includes(sides.get(e.id));
+const here = e => !!sides.get(e.id)?.includes(ui.tab);
 const live = () => every().filter(here);
 const units = () => list(S.units).filter(u => unitSide(u) === ui.tab);
 const areasHere = () => list(S.areas).filter(a => ['both', ui.tab].includes(a.side || 'campaign'));
@@ -141,7 +142,7 @@ function draw() {
   const box = document.activeElement, at = box?.id, caret = box?.tagName === 'TEXTAREA' ? [box.selectionStart, box.selectionEnd] : null, w = live().filter(forYou).length;
   const again = units().filter(u => u.built && stops(u)[1][1] === 'ask').length, parts = planHere().filter(partWaits).length;
   for (const t of Object.keys(TABS)) {
-    const k = every().filter(e => ['both', t].includes(sides.get(e.id)) && forYou(e)).length + list(S.plan).filter(x => x.side === t && partWaits(x)).length + ['review', 'notes'].flatMap(c => list(S[c])).filter(x => x.side === t && cardWaits(x)).length;
+    const k = every().filter(e => sides.get(e.id)?.includes(t) && forYou(e)).length + list(S.plan).filter(x => x.side === t && partWaits(x)).length + ['review', 'notes'].flatMap(c => list(S[c])).filter(x => x.side === t && cardWaits(x)).length;
     $('tab-' + t).setAttribute('aria-selected', ui.tab === t); $('tab-' + t).tabIndex = ui.tab === t ? 0 : -1;
     $('tab-' + t).innerHTML = `${TABS[t].name}${k ? `<span class="n">${k}<span class="sr"> waiting for you</span></span>` : ''}`;
   }
@@ -203,7 +204,7 @@ function card(c, x) {
   return `<article class="card" id="${c}-${id}"><h4>${x.step ? `<span class="tag">Step ${esc(x.step)}</span>` : ''}${esc(x.title)}${CARDSTATE[x.state] ? `<span class="tag">${CARDSTATE[x.state]}</span>` : ''}</h4><dl>${rows}</dl>
     ${ents.length ? `<details class="wrote"><summary>${n(ents.length, 'entry', 'entries')} it touches</summary>${links(ents)}</details>` : ''}${decs.length ? `<p class="small">${decs.map(i => `<button class="link" data-do="todecision" data-id="${esc(i)}">${esc(S.review.get(i).title)}</button>`).join('')}</p>` : ''}
     <label for="c-${c}-${id}">Your comment<textarea id="c-${c}-${id}" data-c="${esc(key)}" rows="2" placeholder="What you would do differently, or a question">${esc(text)}</textarea></label>
-    <div class="acts"><button class="b" id="cs-${c}-${id}" data-do="comment" data-id="${esc(key)}">Save the comment</button>${seen(x) ? `<span class="okd">Fine with you, ${day(x.ok.on)}</span>` : `<button class="b go" id="ck-${c}-${id}" data-do="fine" data-id="${esc(key)}">${c === 'review' ? 'Fine with me' : 'I have read it'}</button>`}${x.ok && !seen(x) ? '<span class="okd">Changed since you looked</span>' : ''}${x.comment ? `<span class="okd">Comment saved ${day(x.comment.at)}</span>` : ''}</div></article>`;
+    <div class="acts"><button class="b" id="cs-${c}-${id}" data-do="comment" data-id="${esc(key)}">Save the comment</button>${seen(x) ? `<span class="okd">Fine with you, ${day(x.ok.on)}</span>` : `<button class="b go" id="ck-${c}-${id}" data-do="fine" data-id="${esc(key)}">${c === 'review' ? 'Fine with me' : 'I have read it'}</button>`}${x.ok && !seen(x) ? '<span class="okd">Changed since you looked</span>' : ''}${x.comment ? `<span class="okd">Comment saved ${day(x.comment.at)}</span>` : ''}${x.by ? `<span class="small soft">By the ${esc(x.by)}</span>` : ''}</div></article>`;
 }
 function drawCards() {
   for (const [c, sec, none] of [['review', 'review', 'No decisions yet. What a chat decides in your stead will stand here for you to look over.'], ['notes', 'notes', 'No build notes yet. There will be one for each step that is built.']]) {
@@ -342,7 +343,7 @@ async function saveForm(yes) {
   } else judge();
 }
 function jump(id) {
-  if (sides.has(id) && !here({ id })) setTab(sides.get(id));
+  if (sides.has(id) && !here({ id })) setTab(sides.get(id)[0]);
   setSub('rules');
   ui.open = id; ui.q = ''; ui.kind = ''; $('q').value = ''; $('kind').value = '';
   draw(); $('e-' + id)?.scrollIntoView({ block: 'center' });
@@ -389,7 +390,7 @@ const shutPart = () => { const f = ui.part, p = f && S.plan.get(f.id); if (f && 
 $('pf').addEventListener('input', ev => { if (ui.part) { ui.part[ev.target.id.slice(4)] = ev.target.value; keep(); } });
 $('pf').addEventListener('submit', ev => ev.preventDefault());
 $('pdlg').addEventListener('cancel', ev => { ev.preventDefault(); shutPart(); });
-$('tabs').addEventListener('keydown', ev => { if (!['ArrowLeft', 'ArrowRight'].includes(ev.key)) return; const t = Object.keys(TABS).find(k => k !== ui.tab); DO.tab(t); $('tab-' + t).focus(); });
+$('tabs').addEventListener('keydown', ev => { if (!['ArrowLeft', 'ArrowRight'].includes(ev.key)) return; const k = Object.keys(TABS), t = k[(k.indexOf(ui.tab) + (ev.key === 'ArrowRight' ? 1 : k.length - 1)) % k.length]; DO.tab(t); $('tab-' + t).focus(); });
 window.addEventListener('hashchange', () => { if (byHash()) draw(); });
 document.addEventListener('input', ev => { const k = ev.target.dataset?.c; if (k) { ui.typed[k] = ev.target.value; keep(); } });
 $('s-yes').addEventListener('click', () => saveForm(true));

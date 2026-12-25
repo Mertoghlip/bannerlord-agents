@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Bannerlord ontology</title>
-<meta name="claude:search" content="A rule book you can edit: short entries that say what a game mod's tools must do, and the code is built from them. One tab for the agent on the campaign map, one for the agent in battle with its plan. Approve, change, add or remove entries, leave remarks, and search by word or kind. Coloured metro lines at the top show how far each part has come, from approved rules to the running game.">
+<meta name="claude:search" content="A rule book you can edit: short entries that say what a game mod's tools must do, and the code is built from them. One tab for the agent on the campaign map, one for the agent in battle with its plan, one for the player's own helper. Approve, change, add or remove entries, leave remarks, and search by word or kind. Coloured metro lines at the top show how far each part has come, from approved rules to the running game.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap">
 <style>
@@ -142,7 +142,7 @@ label small,.lab small{font-weight:400;color:var(--soft)}
 <body>
 <header class="band"><div class="in">
   <h1>Bannerlord ontology</h1>
-  <div id="tabs" role="tablist" aria-label="Which agent"><button role="tab" id="tab-campaign" data-do="tab" data-id="campaign" aria-selected="true">Campaign agent</button><button role="tab" id="tab-battle" data-do="tab" data-id="battle" aria-selected="false" tabindex="-1">Battle agent</button></div>
+  <div id="tabs" role="tablist" aria-label="Which agent"><button role="tab" id="tab-campaign" data-do="tab" data-id="campaign" aria-selected="true">Campaign agent</button><button role="tab" id="tab-battle" data-do="tab" data-id="battle" aria-selected="false" tabindex="-1">Battle agent</button><button role="tab" id="tab-lieutenant" data-do="tab" data-id="lieutenant" aria-selected="false" tabindex="-1">Lieutenant</button></div>
   <p class="lead" id="lead">Loading the entries.</p>
   <nav id="nav" aria-label="On this tab"><button data-do="go" data-id="waiting" id="to-waiting">Waits for you</button><button data-do="go" data-id="sofar" id="to-sofar">So far</button><button data-do="go" data-id="entries" id="to-entries">All entries</button></nav>
   <div id="subs" role="tablist" aria-label="Pages of this tab"></div>

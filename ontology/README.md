@@ -8,7 +8,7 @@ I want to see how that changes the work. It covers one unit after another. Code 
 
 On a page of my own on claude.ai (`page/` holds its code). There I read them, change them, add and remove some, approve a wording and leave remarks. **The page is their home, and the files here are the copy that builds and checks use.** Nobody changes an entry in the files.
 
-- **Two tabs, one for each agent.** The campaign agent's entries stand on one, the battle agent's on the other, together with its plan, which I approve part by part. An area names its side (`side`: `campaign`, `battle`, or `both` for choices and facts about the game).
+- **A tab for each agent:** the campaign agent, the battle agent with its plan, which I approve part by part, and my lieutenant. An area names its side (`side`: `campaign`, `battle`, `lieutenant`, or `both` for choices and facts about the game), and an entry can name its own. Each tab has a page "Decisions" for what was decided in my stead.
 - Before any work on the ontology, the command center saves the page's `entries`, `units` and `areas` and runs `onto.py page-in`: it writes the entries, the approvals and each unit's list of entries into the files, and says what changed and which remarks wait.
 - New wordings from the chats go onto the page first, where I see them.
 - After a build or a merge, `onto.py page-out` gives the page what it needs to know from here: when each unit was built, and which entries the files hold.
