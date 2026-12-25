@@ -136,12 +136,19 @@
   kind: rule
   says: The large picture comes with the whole picture, the small one with every further wake in a fight. Each shows the field as it is then.
   uses: [battle-picture.large, battle-picture.small, battle-talk.whole-picture]
+- id: battle-picture.close-look
+  kind: rule
+  says: "While it writes an answer, the agent can ask for the field as it is at that moment, or for one of its own formations man by man: where each stands and which way he faces, with the width and depth of the whole."
 - id: battle-picture.written-over
   kind: fact
   says: "The files of ground made from the campaign map are used again: a later battle writes over them. Two of my recorded fields can no longer be read that way."
   known_from: tried
   where: ProceduralScenes, SceneObj; recordings of Dec 21, 18:20 and Dec 22, 01:33
   version: 1.4.8
+- id: battle-picture.no-single-men
+  kind: rule
+  says: Of my formations no single men are shown, because they could give away which one I am in.
+  uses: [battle-talk.not-where-i-am]
 - id: battle-picture.wall-pieces
   kind: fact
   says: The game keeps a wall section's whole form and its breached one side by side in the map. A look at everything there finds one section 3 to 9 times.
@@ -154,6 +161,9 @@
   known_from: read
   where: SiegeWeapon.IsDeactivated; survey of sturgia_castle_003
   version: 1.4.8
+- id: battle-picture.not-a-screenshot
+  kind: decision
+  says: The pictures are drawn by our own program from the map's files and the game's data. Nothing is taken from my screen.
 - id: battle-picture.castle-scenery
   kind: fact
   says: On ground made from the campaign map, a castle can stand as scenery, with walls like those of a siege. On Dec 22 one stood within the field.

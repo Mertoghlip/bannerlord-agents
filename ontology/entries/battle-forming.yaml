@@ -36,7 +36,7 @@
   because: [battle-game.warg-riders, battle-game.elephants]
 - id: battle-forming.captain-stays
   kind: rule
-  says: A captain stays with his formation when men are moved out of it, unless all of them go.
+  says: A captain stays with his formation when men are moved out of it, and so does the general if he stands in it, unless all of them go.
   because: [battle-game.captain-lost]
 - id: battle-forming.names
   kind: rule

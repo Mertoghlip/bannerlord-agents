@@ -181,7 +181,7 @@
   version: 1.4.8
 - id: battle-game.guard-changed
   kind: fact
-  says: As the fight begins, one of my mods sends the men of the enemy general's guard into the ordinary formations and gives him up to five guards of its own.
+  says: "As the fight begins, one of my mods sends the men of the enemy general's guard into the ordinary formations and gives him up to five guards of its own: the strongest ordinary soldiers, taken from any formation."
   known_from: seen
   where: Bodyguards, AddBodyguardsMissionBehavior.OnMissionModeChange; recordings of Dec 22, 01:33 and Dec 23, 17:07
   version: 1.4.8
@@ -258,4 +258,17 @@
   says: "The game sorts every weapon once: pole weapon, thrown weapon, bow and so on. A spear that can also be thrown and a javelin that can also stab each keep their one sort."
   known_from: read
   where: ItemObject.ItemType, CraftingTemplate.ItemType
+  version: 1.4.8
+- id: battle-game.cuts-through
+  kind: fact
+  says: One of my mods lets me, my bodyguards and every named man on both sides cut through several men with one swing. Everyone else's blade stops as the game decides.
+  known_from: read
+  where: TFAOMFixes CutThrough.cs, 888935a
+  version: 1.4.8
+  note: The agent is taught this.
+- id: battle-game.new-men-trickle
+  kind: fact
+  says: New men arrive in a trickle, at most eight a second for each side. That is a setting of one of my mods.
+  known_from: read
+  where: TFAOMFixes Reinforcements.cs
   version: 1.4.8

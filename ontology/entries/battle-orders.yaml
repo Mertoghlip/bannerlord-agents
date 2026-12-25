@@ -146,6 +146,28 @@
   because: [battle-game.all-running, battle-game.retreat-stops-new-men]
 - id: battle-orders.plan-aside
   kind: rule
-  says: "While the agent leads, the game's own battle plan for its army is set aside: no AI gives its formations orders of its own, moves its men or calls off its crews. The plan is put back when the army is handed back."
+  says: While the agent leads, the game's own plan for its army gives its formations no orders, moves none of their men and calls off no crews. In the field it runs on with nobody to command. In a siege it is set aside until the army is handed back.
   uses: [battle-words.leads, battle-orders.given-back]
   because: [battle-game.ai-off, battle-game.ai-gathers, battle-siege.plan-counts-ours]
+- id: battle-orders.go-ends
+  kind: rule
+  says: An order to go that carries a next one ends once the formation stands at the place and has come to rest. Without a next one it goes on until another order.
+  uses: [battle-orders.when-it-ends, battle-words.formation-place, battle-orders.arrived-within, battle-orders.at-rest]
+- id: battle-orders.trial
+  kind: rule
+  says: Without an agent, a fixed list of orders can be run by the battle's clock instead. The log and my screen say of each whether the men did it, and at the end the army goes back to the game's AI.
+  uses: [battle-orders.given-back]
+- id: battle-orders.arrived-within
+  kind: setting
+  says: How close to its place a formation's front must stand for its march to be over.
+  value: 6
+  min: 2
+  max: 30
+  unit: m
+- id: battle-orders.at-rest
+  kind: setting
+  says: How slowly a formation must move to count as having come to rest.
+  value: 0.5
+  min: 0.1
+  max: 2
+  unit: m a second
