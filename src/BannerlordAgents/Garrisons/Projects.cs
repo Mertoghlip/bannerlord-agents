@@ -14,7 +14,8 @@ namespace BannerlordAgents.Garrisons
     /// The building projects of the ruler's own clan's holdings (module 0.32.0, Dec 18: I want to order my lieutenant to build projects, put gold into the
     /// building reserve and set the daily project, for my clan's holdings only). The game's own calls: BuildingHelper.ChangeCurrentBuildingQueue (the queue),
     /// ChangeDefaultBuilding (the daily project, the work done while the queue is empty) and BoostBuildingProcessWithGold (the reserve, which the game takes
-    /// from or gives back to the ruler's purse and spends each day to speed the building). Game's thread.
+    /// from or gives back to the ruler's purse and spends each day to speed the building). The gold is said as the whole that is to lie there (Dec 25; LieutenantGold.SetAside has the
+    /// rules on my purse). Game's thread.
     /// </summary>
     internal static class Projects
     {
@@ -41,8 +42,45 @@ namespace BannerlordAgents.Garrisons
             return null;
         }
 
-        /// <summary>The order: queue (replace), add, first, remove, daily, deposit, withdraw, reserve. Null fields are left as they are.</summary>
-        public static string Order(JObject o, Settlement s, bool shadow, ref string status)
+        // ontology:begin ruler-gold
+        /// <summary>How an order done but for its gold says so.</summary>
+        internal const string NoGold = "no gold was set aside";
+        private static readonly string[] Works = { "queue", "add", "first", "remove", "daily" }, Gold = { "reserve", "deposit", "withdraw", "keep" };
+
+        /// <summary>The whole amount of gold an order wants to lie at the holding; null when it says none, or says it as gold added or taken out.</summary>
+        internal static double? Whole(JObject o) => o == null || Num(o["deposit"]) != null || Num(o["withdraw"]) != null ? null : Num(o["reserve"]);
+
+        /// <summary>What an order written the old way would add to what lies there (from "reserve", when it names one as well, nothing is worked out).</summary>
+        internal static double Added(JObject o) => (Num(o["deposit"]) ?? 0) - (Num(o["withdraw"]) ?? 0);
+
+        private static bool SaysGold(JObject o) => Num(o["reserve"]) != null || Num(o["deposit"]) != null || Num(o["withdraw"]) != null;
+
+        /// <summary>Would this order take gold out of the purse (as much is to lie there as does now or more, since the game spends some each day; or the holding is not known)?</summary>
+        internal static bool Takes(JObject o)
+        {
+            if (!SaysGold(o)) return false;
+            Town t = Settlement.Find(Str(o["at"]) ?? Str(o["place"]) ?? Str(o["holding"]) ?? "")?.Town;
+            return t == null || !(Whole(o) < t.BoostBuildingProcess);
+        }
+
+        /// <summary>The order's gold alone, as an order of its own; and the order without it (null: nothing else is in it).</summary>
+        internal static JObject GoldOf(JObject o)
+        {
+            var g = (JObject)o.DeepClone();
+            foreach (string k in Works) g.Remove(k);
+            return g;
+        }
+        internal static JObject WithoutGold(JObject o)
+        {
+            if (Works.All(k => o[k] == null)) return null;
+            var w = (JObject)o.DeepClone();
+            foreach (string k in Gold) w.Remove(k);
+            return w;
+        }
+        // ontology:end ruler-gold
+
+        /// <summary>The order: queue (replace), add, first, remove, daily, reserve (the whole gold that is to lie there). Null fields are left as they are.</summary>
+        public static string Order(AgentChannel.AgentOrder a, JObject o, Settlement s, bool shadow, ref string status)
         {
             if (!GarrisonKeeper.IsOwnClan(s)) return Names.Settlement(s) + " is not your clan's: building orders are for your clan's holdings only";
             Town t = s.Town;
@@ -100,22 +138,29 @@ namespace BannerlordAgents.Garrisons
                 if (!daily.BuildingType.IsDailyProject) return Name(daily) + " is not a daily project; daily projects here: " + string.Join(", ", t.Buildings.Where(b => b.BuildingType.IsDailyProject).Select(Name));
                 said.Add("daily project " + Name(daily));
             }
-            int reserve = t.BoostBuildingProcess, newReserve = reserve;
-            if (Num(o["reserve"]) is double r0) newReserve = (int)Math.Round(r0);
-            if (Num(o["deposit"]) is double d0) newReserve += (int)Math.Round(d0);
-            if (Num(o["withdraw"]) is double w0) newReserve -= (int)Math.Round(w0);
-            if (newReserve < 0) return "the reserve holds " + Text.N(reserve) + " gold, so that much at most can be taken out";
-            if (newReserve - reserve > Hero.MainHero.Gold) return "your purse holds " + Text.N(Hero.MainHero.Gold) + " gold, short of the " + Text.N(newReserve - reserve) + " to put in";
-            if (newReserve != reserve) said.Add("gold kept for building " + Text.N(reserve) + " to " + Text.N(newReserve) + (newReserve > reserve ? " (from your purse)" : " (back to your purse)"));
-            if (said.Count == 0) return "the projects order changes nothing: give queue, add, first, remove, daily, deposit, withdraw or reserve";
+            bool works = said.Count > 0, gold = SaysGold(o);
+            if (!works && !gold) return "the projects order changes nothing: give queue, add, first, remove, daily or reserve (the whole gold that is to lie there for building)";
+            if (!shadow)
+            {
+                if (o["queue"] != null || o["remove"] != null || o["add"] != null || o["first"] != null) BuildingHelper.ChangeCurrentBuildingQueue(queue, t);
+                if (daily != null) BuildingHelper.ChangeDefaultBuilding(daily, t);
+            }
+            // ontology:begin ruler-gold
+            // the gold last: what else the order says is done whether or not it can be set aside, and nothing after it can make a payment read as refused
+            if (gold)
+            {
+                bool done = LieutenantGold.SetAside(a, s, shadow, out string how);
+                if (!done && !works) return NoGold + " at " + Names.Settlement(s) + ": " + how;
+                said.Add(done ? how : NoGold + ": " + how);
+            }
+            // ontology:end ruler-gold
             if (shadow) { status = "checked"; return "valid: " + Names.Settlement(s) + ": " + string.Join("; ", said) + " (shadow mode: not carried out)"; }
-            if (o["queue"] != null || o["remove"] != null || o["add"] != null || o["first"] != null) BuildingHelper.ChangeCurrentBuildingQueue(queue, t);
-            if (daily != null) BuildingHelper.ChangeDefaultBuilding(daily, t);
-            if (newReserve != reserve) BuildingHelper.BoostBuildingProcessWithGold(newReserve, t);
-            Diag.Event("garrison", "projects", new { holding = s.StringId, queue = t.BuildingsInProgress.Select(b => b.BuildingType.StringId).ToList(), daily = t.CurrentDefaultBuilding?.BuildingType.StringId, reserve = t.BoostBuildingProcess });
             status = "applied";
-            GarrisonFacts.Publish();
-            return Names.Settlement(s) + ": " + string.Join("; ", said) + ". " + Short(s) + ".";
+            Diag.Event("garrison", "projects", new { holding = s.StringId, queue = t.BuildingsInProgress.Select(b => b.BuildingType.StringId).ToList(), daily = t.CurrentDefaultBuilding?.BuildingType.StringId, reserve = t.BoostBuildingProcess });
+            string now = "";
+            try { GarrisonFacts.Publish(); now = " " + Short(s) + "."; }
+            catch (Exception e) { Diag.Error("the holding's pages after a building order", e); }
+            return Names.Settlement(s) + ": " + string.Join("; ", said) + "." + now;
         }
 
         /// <summary>The holding's building in a line: what is being built, the daily project, the reserve.</summary>
@@ -176,9 +221,10 @@ namespace BannerlordAgents.Garrisons
             if (Str(o["first"]) is string f) parts.Add(f + " first");
             if (o["remove"] != null) parts.Add("take out " + string.Join(", ", List(o["remove"])));
             if (Str(o["daily"]) is string d) parts.Add("daily project " + d);
-            if (Num(o["deposit"]) is double dep) parts.Add("put " + Text.N((int)dep) + " gold into building");
-            if (Num(o["withdraw"]) is double wd) parts.Add("take " + Text.N((int)wd) + " gold back from building");
-            if (Num(o["reserve"]) is double rs) parts.Add("keep " + Text.N((int)rs) + " gold for building");
+            // ontology:begin ruler-gold
+            if (Whole(o) is double rs) parts.Add("have " + rs.ToString("N0", Text.Inv) + " of your own gold lie ready for building in all, keeping at least " + (Num(o["keep"]) ?? Tools.ToolDef.GiftKeep).ToString("N0", Text.Inv) + " in your purse");
+            else if (SaysGold(o)) parts.Add((Added(o) < 0 ? "take " : "add ") + Math.Abs(Added(o)).ToString("N0", Text.Inv) + (Added(o) < 0 ? " gold back from building" : " gold for building"));
+            // ontology:end ruler-gold
             return parts.Count > 0 ? string.Join("; ", parts) : "projects (nothing)";
         }
     }

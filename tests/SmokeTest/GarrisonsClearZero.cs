@@ -17,6 +17,30 @@ namespace SmokeTest
         private static void GarrisonsClearZeroTests()
         {
             GarrisonsClearTests();
+            // Dec 25: its own rule cleared while no template works there; a template switched on the same day waits too
+            string OwnRule(Action<GarrisonBook> then)
+            {
+                var book = new GarrisonBook();
+                var top = new GarrisonPlan();
+                top.Set(JObject.Parse("{\"dismiss\": \"misfit\"}"));
+                book.Templates["top"] = top;
+                var own = new GarrisonPlan();
+                own.Set(JObject.Parse("{\"dismiss\": \"tier < 2\"}"));
+                book.PutPlan("castle_x", true, new HoldingPlan { Own = own }, new string[0], x => x);
+                then(book);
+                book.ForClan = "top";
+                string that = book.Effective("castle_x", true, out _)?.Rule("dismiss") ?? "none";
+                book.NewDay();
+                return that + ", " + (book.Effective("castle_x", true, out _)?.Rule("dismiss") ?? "none");
+            }
+            string cleared = OwnRule(b => b.PutPlan("castle_x", true, new HoldingPlan(), new[] { "dismiss" }, x => x)), dropped = OwnRule(b => b.DropPlan("castle_x", true, x => x)),
+                   off = OwnRule(b => { b.PutPlan("castle_x", true, new HoldingPlan { Off = true }, new[] { "dismiss" }, x => x); b.Holdings["castle_x"].Off = false; });
+            Check(cleared == "none, misfit" && dropped == "none, misfit" && off == "none, misfit", "a dismiss rule cleared while no template works there: one switched on the same day dismisses nobody until the next day's keeping (" + cleared + " | " + dropped + " | " + off + ")");
+            GarrisonsNewHoldingTests();
+            GarrisonPlan Floor(string json) { var p = new GarrisonPlan(); p.Set(JObject.Parse(json)); return p; }
+            Check(GarrisonMath.LordsMayTake(Floor("{\"draw_floor\": 250}"), 300) == 50 && GarrisonMath.LordsMayTake(Floor("{\"draw_floor\": 250}"), 250) == 0 && GarrisonMath.LordsMayTake(Floor("{\"draw_floor\": 250}"), 90) == 0
+                  && GarrisonMath.LordsMayTake(Floor("{\"draw\": false}"), 300) == 0 && GarrisonMath.LordsMayTake(Floor("{\"draw\": true}"), 300) == 300 && GarrisonMath.LordsMayTake(Floor("{\"max_size\": 100}"), 300) == 300,
+                  "a garrison plan's number for lords who take men: what is above it, none where no lord may take any, all where it names none");
             GarrisonsWaitTests();
             GarrisonsZeroTests();
         }
@@ -76,6 +100,74 @@ namespace SmokeTest
             string root = FindRepo();
             string lt = root != null ? File.ReadAllText(Path.Combine(root, "agent", "lieutenant-system.template.md")) : "";
             Check(lt.Contains(words) && lt.Contains("goes back to the template's value"), "the lieutenant's instructions say the same of clearing, for dismiss and for every setting");
+        }
+
+        /// <summary>
+        /// Dec 25: a castle or town that comes to my realm, or to another of its clans, keeps every man until there is an order for its plan. At Dannenglor my clan's default dismissed 316 of
+        /// the 320 men in it.
+        /// </summary>
+        private static void GarrisonsNewHoldingTests()
+        {
+            GarrisonPlan Plan(string json) { var p = new GarrisonPlan(); p.Set(JObject.Parse(json)); return p; }
+            GarrisonBook Book()
+            {
+                var b = new GarrisonBook { ForClan = "top", ForVassals = "vassal" };
+                b.Templates["top"] = Plan("{\"dismiss\": \"misfit\", \"dismiss_floor\": 50, \"send_to\": [\"castle_front\"], \"list_only\": true, \"recruit\": true, \"max_size\": 300}");
+                b.Templates["vassal"] = Plan("{\"recruit\": true, \"max_size\": 250}");
+                return b;
+            }
+            KeyValuePair<string, string> At(string holding, string clan) => new KeyValuePair<string, string>(holding, clan);
+            string Id(string x) => x;
+            GarrisonBook book = Book();
+            List<string> first = book.Look(new[] { At("castle_old", "mine"), At("town_v", "vassal_1") });
+            GarrisonPlan old = book.Effective("castle_old", true, out _);
+            List<string> came = book.Look(new[] { At("castle_old", "mine"), At("town_v", "vassal_1"), At("castle_won", "mine") }), again = book.Look(new[] { At("castle_old", "mine"), At("town_v", "vassal_1"), At("castle_won", "mine") });
+            GarrisonPlan won = book.Effective("castle_won", true, out _);
+            Check(first.Count == 0 && old.Rule("dismiss") == "misfit" && old.Holdings("send_to").Count == 1, "new holding: what the realm holds when the plans are first laid out is not new");
+            Check(came.SequenceEqual(new[] { "castle_won" }) && again.Count == 0 && won.Rule("dismiss") == null && won.Holdings("send_to").Count == 0 && won.Switch("list_only") == false && won.Switch("recruit") == true && won.Number("max_size") == 300,
+                  "new holding: a castle won keeps every man, and all else of the default plan works there at once");
+            string held = book.HeldBack("castle_won", true, Id);
+            Check(held != null && held.Contains("\"misfit\"") && held.Contains("list_only") && held.Contains("castle_front") && book.HeldBack("castle_old", true, Id) == null, "new holding: what its plan would do to its men is said (" + held + ")");
+            // the day's keeping, a save and a load do not end it; an order for its plan does, whatever it says
+            book.NewDay();
+            GarrisonBook loaded = GarrisonBook.FromJson(JObject.Parse(book.ToJson().ToString()));
+            bool kept = loaded.IsNew("castle_won") && loaded.Look(new[] { At("castle_old", "mine"), At("castle_won", "mine") }).Count == 0 && loaded.IsNew("castle_won") && loaded.Effective("castle_won", true, out _).Rule("dismiss") == null;
+            // an order for something else ends none of it; one that speaks of dismissing ends that alone
+            loaded.PutPlan("castle_won", true, new HoldingPlan { Own = Plan("{\"max_size\": 300}") }, new string[0], Id, GarrisonOrders.SpeaksOf(JObject.Parse("{\"do\": \"garrison_plan\", \"at\": \"castle_won\", \"set\": {\"max_size\": 300}}")));
+            GarrisonPlan sized = loaded.Effective("castle_won", true, out _);
+            string stillHeld = loaded.HeldBack("castle_won", true, Id);
+            loaded.PutPlan("castle_won", true, new HoldingPlan { Own = Plan("{\"max_size\": 300, \"dismiss\": \"tier < 2\"}") }, new string[0], Id, GarrisonOrders.SpeaksOf(JObject.Parse("{\"at\": \"castle_won\", \"dismiss\": \"tier < 2\"}")));
+            GarrisonPlan spoken = GarrisonBook.FromJson(JObject.Parse(loaded.ToJson().ToString())).Effective("castle_won", true, out _);
+            Check(sized.Number("max_size") == 300 && sized.Rule("dismiss") == null && sized.Holdings("send_to").Count == 0 && stillHeld == held && spoken.Rule("dismiss") == "tier < 2" && spoken.Holdings("send_to").Count == 0 && spoken.Switch("list_only") == false,
+                  "new holding: \"keep 300 men there\" dismisses nobody; an order that speaks of dismissing ends that alone, over a save too (" + stillHeld + " | " + loaded.HeldBack("castle_won", true, Id) + ")");
+            // "no, forget that again": the default is not let loose by it
+            GarrisonBook forgotten = GarrisonBook.FromJson(JObject.Parse(book.ToJson().ToString()));
+            forgotten.PutPlan("castle_won", true, new HoldingPlan { Own = Plan("{\"max_size\": 300}") }, new string[0], Id, new[] { "max_size" });
+            forgotten.DropPlan("castle_won", true, Id);
+            Check(forgotten.IsNew("castle_won") && forgotten.Effective("castle_won", true, out _).Rule("dismiss") == null && forgotten.HeldBack("castle_won", true, Id) == held, "new holding: an order that drops its own plan again dismisses nobody either");
+            bool Whole(string json, bool wasOff = false) => GarrisonOrders.OfTheWhole(JObject.Parse(json), wasOff);
+            Check(Whole("{\"use\": \"default\"}") && Whole("{\"use\": \"none\"}") && Whole("{\"off\": true}") && Whole("{\"off\": false}", true) && !Whole("{\"off\": false, \"max_size\": 300}") && !Whole("{\"use\": null, \"max_size\": 300}") && !Whole("{\"max_size\": 300}"),
+                  "new holding: only a template named, or a plan really switched off or on, speaks of the plan as a whole");
+            var none = new GarrisonBook();
+            none.Look(new[] { At("castle_a", "mine") });
+            none.Look(new[] { At("castle_a", "mine"), At("castle_b", "mine") });
+            Check(!none.Empty && GarrisonBook.FromJson(JObject.Parse(none.ToJson().ToString())).IsNew("castle_b"), "new holding: it is written down at a save even before there is any plan");
+            loaded.PutPlan("castle_won", true, new HoldingPlan(), new string[0], Id);
+            Check(kept && !loaded.IsNew("castle_won") && loaded.Effective("castle_won", true, out _).Rule("dismiss") == "misfit" && loaded.HeldBack("castle_won", true, Id) == null, "new holding: a day, a save and a load leave it so; an order for its plan ends it");
+            // given to another clan of the realm; lost and won back; a clan that joins with its castle
+            book = Book();
+            book.Look(new[] { At("castle_a", "vassal_1"), At("castle_b", "vassal_1") });
+            book.PutPlan("castle_b", false, new HoldingPlan { Own = Plan("{\"dismiss\": \"tier < 2\"}") }, new string[0], Id);
+            List<string> given = book.Look(new[] { At("castle_a", "mine"), At("castle_b", "mine"), At("castle_joined", "vassal_9") });
+            book.Look(new[] { At("castle_a", "mine") });
+            bool left = !book.IsNew("castle_joined");
+            List<string> back = book.Look(new[] { At("castle_a", "mine"), At("castle_b", "mine") });
+            Check(given.OrderBy(x => x).SequenceEqual(new[] { "castle_a", "castle_joined" }) && left && back.SequenceEqual(new[] { "castle_b" }),
+                  "new holding: one given to another clan is new unless it has a plan of its own; one that came with a clan is; one lost and won back is, its own plan or not (" + string.Join(", ", given) + " | " + string.Join(", ", back) + ")");
+            // a default with nothing to hold back
+            book.ForVassals = "vassal";
+            book.Look(new[] { At("castle_a", "mine"), At("castle_b", "mine"), At("town_new", "vassal_2") });
+            Check(book.IsNew("town_new") && book.HeldBack("town_new", false, Id) == null, "new holding: nothing is said when its plan touches no man");
         }
 
         /// <summary>

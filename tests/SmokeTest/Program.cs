@@ -2019,6 +2019,8 @@ namespace SmokeTest
                   "the lieutenant gives the orders the player's words agreed to, and what he wanted changed waits beside them as the new proposal");
             LieutenantLoadTests(channel);
             LieutenantGoldTests(channel);
+            LieutenantWakesTests();
+            BuildingGoldTests(channel);
             CatchUpLieutenantTests(Seated, channel);
             Settings.AgentFolders.Clear();
             Settings.AgentDir = agentDir;
