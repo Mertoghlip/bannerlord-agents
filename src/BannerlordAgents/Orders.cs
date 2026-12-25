@@ -1038,7 +1038,7 @@ namespace BannerlordAgents
         public static void ToolThen(int toolId, JObject then)
         {
             HandOrder o = Active.FirstOrDefault(x => x.ToolId == toolId);
-            if (o == null || o.Lord == null) return;
+            if (!Runner.TakeHanded(toolId, then) || o == null || o.Lord == null) return;
             StartNext(o.Lord, o.Realm ?? Bridge.Watched, o.Source, o.Poke, then, Runner.TakeGuard(toolId), reason =>
             {
                 // the next order no longer fits: he is held still, and the runner sends him on guard and tells the agent why (a guard order refused: he holds where he is)

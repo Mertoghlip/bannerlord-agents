@@ -229,6 +229,7 @@ namespace BannerlordAgents.Tools
             CoursesNoted.Clear();
             EmptiedTold.Clear();
             Guards.Clear();
+            Handed.Clear();
             StormSink(null, null);
             DrillSink(null, null);
         }
@@ -307,6 +308,8 @@ namespace BannerlordAgents.Tools
                 ReleaseSink(id, "no agent serves that realm");
                 return;
             }
+            Handed.TryRemove(id, out _);   // an ended run started again under its id: nothing it was handed on to comes any more
+            Guards.TryRemove(id, out _);
             var t = new ToolInstance { Id = id, Order = o, Def = def, Started = Diag.Hours, Owner = owner };
             foreach (SettingDef s in def.Settings.Values) t.Settings[s.Name] = o.Settings.TryGetValue(s.Name, out double v) ? Math.Max(s.Min, Math.Min(s.Max, v)) : s.Default;
             ById[id] = t;
@@ -702,7 +705,7 @@ namespace BannerlordAgents.Tools
         public static void GivenAgain(int id, ToolOrder o)
         {
             string who = o.LordName ?? o.Lord;
-            if (!ById.TryGetValue(id, out ToolInstance t) || t.Left)
+            if (!ById.TryGetValue(id, out ToolInstance t))
             {
                 NoteForReceipt(id, who + "'s siege order from before ended in the same moment, so this one was not carried out: give it again");
                 Diag.Event("tool", "given again, but it had ended", new { id, tool = o.Tool, lord = o.Lord });
@@ -1615,8 +1618,15 @@ namespace BannerlordAgents.Tools
             t.OnGuard = guard;
             t.Next = next;
             if (guard) Guards[t.Id] = "when his " + t.Def.Name + " order ended";
+            Handed[t.Id] = next;
             ThenSink(t.Id, next);
         }
+
+        // the order each ended one was handed on to, until the game's side starts it or an order of the agent's to the same lord comes first (any thread)
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<int, JObject> Handed = new System.Collections.Concurrent.ConcurrentDictionary<int, JObject>();
+
+        /// <summary>Is this still what the lord of that run goes on to, asked once by the game's side as it starts it? Not when the agent gave the ended order again in the meantime (GivenAgain).</summary>
+        internal static bool TakeHanded(int id, JObject next) => Handed.TryRemove(id, out JObject kept) && ReferenceEquals(kept, next);
 
         private static JObject GuardOrder(SettlementRow h) => new JObject { ["do"] = "defend", ["at"] = h.Id };
 
