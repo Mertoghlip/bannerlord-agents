@@ -13,7 +13,7 @@ namespace BannerlordAgents.Battle
     /// <summary>One thing with a place on the screen: a spot's board, a refused place's line, or a dot of a sight line.</summary>
     internal sealed class BattleMarkVM : ViewModel
     {
-        private float _x = Away, _y = Away, _size = 6f, _height = 30f, _shade = 0.45f;
+        private float _x = Away, _y = Away, _size = 6f, _height = 30f, _width = 300f, _shade = 0.45f;
         private string _title = "", _body = "", _color = "#FFFFFFFF";
         internal const float Away = -10000f;
 
@@ -30,6 +30,7 @@ namespace BannerlordAgents.Battle
         [DataSourceProperty] public float Y { get => _y; set => Put(ref _y, value, "Y"); }
         [DataSourceProperty] public float Size { get => _size; set => Put(ref _size, value, "Size"); }
         [DataSourceProperty] public float Height { get => _height; set => Put(ref _height, value, "Height"); }
+        [DataSourceProperty] public float Width { get => _width; set => Put(ref _width, value, "Width"); }
         [DataSourceProperty] public float Shade { get => _shade; set => Put(ref _shade, value, "Shade", 0.01f); }
         [DataSourceProperty] public string Title { get => _title; set { if (_title != value) { _title = value; OnPropertyChangedWithValue(value, "Title"); } } }
         [DataSourceProperty] public string Body { get => _body; set { if (_body != value) { _body = value; OnPropertyChangedWithValue(value, "Body"); } } }
@@ -52,7 +53,7 @@ namespace BannerlordAgents.Battle
     /// </summary>
     internal sealed class BattleMarksView : MissionView
     {
-        private const int DotsALine = 6, ErrorsMost = 3;
+        private const int DotsALine = 12, ErrorsMost = 3;
         private const string Free = "#8CF078FF", Cut = "#FF5A46FF";
 
         private readonly BattleMarkBook _book;
@@ -143,10 +144,18 @@ namespace BannerlordAgents.Battle
             for (int i = 0; i < spots.Count; i++)
             {
                 _vm.Spots[i].Title = spots[i].Name;
-                _vm.Spots[i].Body = string.Join("\n", spots[i].Lines);
-                _vm.Spots[i].Height = 38f + 19f * spots[i].Lines.Count;
+                Board(_vm.Spots[i], spots[i], false);
             }
             for (int i = 0; i < refused.Count; i++) _vm.Refused[i].Title = "x  " + refused[i].No;
+        }
+
+        /// <summary>All the numbers stand at the spot I look at, and one line at each other, so that the boards don't cover one another.</summary>
+        private static void Board(BattleMarkVM vm, MyMark m, bool whole)
+        {
+            vm.Body = whole ? string.Join("\n", m.Lines) : m.Short;
+            vm.Height = 38f + 19f * (whole ? m.Lines.Count : 1);
+            vm.Width = whole ? 300f : 210f;
+            vm.Shade = whole ? 0.7f : 0.35f;
         }
 
         private void Flags(List<GameEntity> have, string mesh, List<double[]> at, float scale)
@@ -230,14 +239,14 @@ namespace BannerlordAgents.Battle
             {
                 BattleMarkVM vm = m.Spot ? _vm.Spots[spot++] : _vm.Refused[no++];
                 if (!On(V(m.At, m.Spot ? 4.5f : 1f), out float x, out float y)) { vm.Leave(); continue; }
-                vm.X = x - (m.Spot ? 150f : 120f);
+                vm.X = x - (m.Spot ? vm.Width / 2 : 120f);
                 vm.Y = y - (m.Spot ? vm.Height : 24f);
                 float far = (x - midX) * (x - midX) + (y - midY) * (y - midY);
                 if (m.Spot && far < best) { best = far; chosen = m; }
             }
             _book.Chosen = chosen;
             spot = 0;
-            foreach (MyMark m in _book.Shown) if (m.Spot) _vm.Spots[spot++].Shade = m == chosen ? 0.7f : 0.35f;
+            foreach (MyMark m in _book.Shown) if (m.Spot) Board(_vm.Spots[spot++], m, m == chosen);
             int dot = 0;
             if (chosen != null && ReferenceEquals(_book.SightsOf, chosen))
                 foreach (MySight l in _book.Sights)

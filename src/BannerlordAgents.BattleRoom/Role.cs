@@ -58,6 +58,7 @@ namespace BannerlordAgents.BattleRoom
         internal override bool Overtakes(string kind) => true;
         internal override bool Finds => true;
         internal override bool LooksBack => false;
+        internal override BattleAnswer Read(string answer) => BattleAnswers.Read(answer, true);
         internal override IEnumerable<JObject> Keeps(Dictionary<string, JObject> written, IEnumerable<JObject> answers)
         {
             var said = new HashSet<string>(answers.SelectMany(a => Js.Lines(a["keep"])), StringComparer.OrdinalIgnoreCase);

@@ -19,8 +19,9 @@ namespace BannerlordAgents.Battle
         public string Name;
         public double[] At, Face;
         public double? Width;
-        /// <summary>For its board, short: how high, what is seen from it, who sees it, the room and the way.</summary>
+        /// <summary>For its board: how high, what is seen from it, who sees it, the room and the way. Short: what stands there while I look at another one.</summary>
         public List<string> Lines = new List<string>();
+        public string Short = "";
         /// <summary>Why it was refused.</summary>
         public string No;
         /// <summary>Where some of the men would stand.</summary>
@@ -38,7 +39,7 @@ namespace BannerlordAgents.Battle
     /// </summary>
     internal sealed class BattleMarkBook
     {
-        internal const int SpotsMost = 8, RefusedMost = 12, FlagsMost = 96, SightsMost = 24;
+        internal const int SpotsMost = 8, RefusedMost = 12, FlagsMost = 96, SightsMost = 12;
 
         private readonly Dictionary<string, MyMark> _spots = new Dictionary<string, MyMark>(StringComparer.OrdinalIgnoreCase);
         private List<MyMark> _refused = new List<MyMark>();
@@ -105,14 +106,17 @@ namespace BannerlordAgents.Battle
             if (see != null)
             {
                 m.Lines.Add(Math.Abs(see.Above) < 0.5 ? "as high as the target" : N(Math.Abs(see.Above)) + " m " + (see.Above > 0 ? "higher" : "lower"));
-                m.Lines.Add("sees " + see.Free + " of " + see.Lines + (see.InRange < 0 ? "" : see.InRange == see.Free ? ", all in reach" : see.InRange == 0 ? ", none in reach" : ", " + see.InRange + " in reach") + " (" + N(see.Near) + " to " + N(see.Far) + " m)");
+                m.Short = "sees " + Part(see.Free, see.Lines) + " of them" + (see.InRange < 0 || see.Free == 0 ? "" : ", " + Part(see.InRange, see.Lines) + " in bow range");
+                m.Lines.Add(m.Short);
+                m.Lines.Add(N(see.Near) + " to " + N(see.Far) + " m away" + (r.Way.HasValue ? ", " + N(r.Way.Value) + " m to walk" : ""));
             }
-            if (hidden != null) m.Lines.Add("they see " + hidden.Free + " of " + hidden.Lines + (hidden.InRange <= 0 || hidden.Free == 0 ? "" : ", " + hidden.InRange + " in reach"));
-            string room = t.Of != null || t.Room == null || q.Men == null ? null : t.Room >= q.Men ? "room for all " + q.Men : "room for " + t.Room + " of " + q.Men, way = r.Way.HasValue ? N(r.Way.Value) + " m to go" : null;
-            if (room != null || way != null) m.Lines.Add(room == null ? way : way == null ? room : room + ", " + way);
+            if (hidden != null) m.Lines.Add("they see " + Part(hidden.Free, hidden.Lines) + " of you" + (hidden.InRange < 0 || hidden.Free == 0 ? "" : ", " + Part(hidden.InRange, hidden.Lines) + " in range"));
+            if (t.Of == null && t.Room != null && q.Men != null) m.Lines.Add(t.Room >= q.Men ? "room for all " + q.Men : "room for " + t.Room + " of " + q.Men);
             return m;
         }
 
+        /// <summary>A share in percent; nothing and everything only when it is that.</summary>
+        private static string Part(int n, int of) => n <= 0 || of <= 0 ? "none" : n >= of ? "all" : Math.Max(1, Math.Min(99, (int)Math.Round(100.0 * n / of))) + "%";
         private static string N(double v) => Math.Round(v).ToString("0", CultureInfo.InvariantCulture);
 
         // ---------------------------------------------------------------- what is marked
