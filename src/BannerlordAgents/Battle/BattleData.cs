@@ -19,6 +19,8 @@ namespace BannerlordAgents.Battle
         public bool? Shooting;
         public string Order, Captain;
         public List<string> Contact;
+        /// <summary>Its men's middle and its facing on the map, for the distance between two blocks. Not written.</summary>
+        [Newtonsoft.Json.JsonIgnore] public double[] Middle, MapFacing;
     }
 
     internal sealed class BattleGeneral
@@ -59,7 +61,7 @@ namespace BannerlordAgents.Battle
         public double[] Edge, Zone;
         public bool Siege;
         /// <summary>The army's own measure on the map: its origin, and the unit vector of ahead (BattleFrameOfReference).</summary>
-        public double X, Y, Ax = 1, Ay;
+        [Newtonsoft.Json.JsonIgnore] public double X, Y, Ax = 1, Ay;
         public List<BattleThing> Things = new List<BattleThing>();
 
         internal double[] ToMap(double[] p) => new[] { X + p[0] * Ax + p[1] * Ay, Y + p[0] * Ay - p[1] * Ax };
@@ -83,13 +85,15 @@ namespace BannerlordAgents.Battle
     /// <summary>What is known when a battle opens.</summary>
     internal sealed class BattleAbout
     {
-        public string Kind, Side, Realm, Place, Date, Campaign, PlanFile, Terrain, Walls;
+        public string Kind, Side, Realm, Place, Date, Campaign, Load, PlanFile, Terrain, Walls;
         public bool Siege;
         public double Hours;
         public List<BattleLord> Lords = new List<BattleLord>(), TheirLords = new List<BattleLord>();
         public int OwnMen, TheirMen;
         /// <summary>What the realm's agent had these lords doing, a line each.</summary>
         public List<string> TheirOrders;
+        /// <summary>Battles the agent's memory holds that don't stand in the save now played.</summary>
+        public List<string> Undone = new List<string>();
     }
 
     internal sealed class BattleWake

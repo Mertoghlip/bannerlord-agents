@@ -99,17 +99,39 @@ namespace BannerlordAgents
             MemoryTidy.Frame();
             CarryOn.Frame();
             Autopilot.Frame();
+            if (!_battleOff) Battle(null);
         }
 
         /// <summary>
         /// A battle's behaviours are being set up (0.34.0): the read-only battle recorder joins a campaign battle the player is in, only with
-        /// battle_record = on (docs/BATTLE-DISCOVERY.md). Nothing else of this module acts inside a battle.
+        /// battle_record = on (docs/BATTLE-DISCOVERY.md). Only the battle agent acts inside a battle, and only with battle.txt's battle_agent = on.
         /// </summary>
         public override void OnMissionBehaviorInitialize(Mission mission)
         {
             base.OnMissionBehaviorInitialize(mission);
             if (Settings.BattleRecord) BattleRecorder.Attach(mission);
+            if (!_battleOff) Battle(mission);
         }
+
+        /// <summary>
+        /// The battle agent (docs/BATTLE-AGENT.md), behind a door of its own: what goes wrong in there, a class that can't be loaded included, is logged once and
+        /// closes the door for this launch, and the battle goes on under the game's AI. A mission: its behaviours are being set up; null: one more frame.
+        /// </summary>
+        private static void Battle(Mission mission)
+        {
+            try { if (mission != null) BattleAttach(mission); else BattleFrame(); }
+            catch (Exception e)
+            {
+                _battleOff = true;
+                try { Diag.Error("the battle agent: off until the game is started again", e); } catch { }
+            }
+        }
+
+        private static bool _battleOff;
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private static void BattleAttach(Mission mission) => BannerlordAgents.Battle.BattleAgent.Attach(mission);
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private static void BattleFrame() => BannerlordAgents.Battle.BattleAgent.Frame();
 
         protected override void OnGameStart(Game game, IGameStarter gameStarterObject)
         {

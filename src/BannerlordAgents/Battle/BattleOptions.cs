@@ -13,7 +13,7 @@ namespace BannerlordAgents.Battle
     internal sealed class BattleOptions
     {
         public bool Agent, Wait = true, Place = true, Orders = true, Form = true, Sieges = true, Engines = true, WaitUnplaced, AnyEnemy, Trial;
-        public double WaitSeconds = 180, LeastGap = 20, QuietMost = 120, Silence = 60, LostShare = 0.5, LookEvery = 0.5;
+        public double WaitSeconds = 180, LeastGap = 20, QuietMost = 120, Silence = 60, LostShare = 0.5, LookEvery = 0.5, RoomFresh = 15;
         public string Room = "";
         internal string Problem;
 
@@ -37,6 +37,7 @@ namespace BannerlordAgents.Battle
             new[] { "battle_quiet_most", "seconds in a fight without a wake at most" },
             new[] { "battle_silence", "seconds a wake may stay unanswered before the game's AI takes the army back" },
             new[] { "battle_lost_share", "the share of its men a formation has lost when the agent is woken for it" },
+            new[] { "battle_room_fresh", "seconds without a sign of life after which the battle room counts as gone" },
             new[] { "battle_room", "the battle room's program (BattleRoom.exe). Empty: it has to be started by hand" }
         };
 
@@ -59,6 +60,7 @@ namespace BannerlordAgents.Battle
                 case "battle_quiet_most": return N(QuietMost);
                 case "battle_silence": return N(Silence);
                 case "battle_lost_share": return N(LostShare);
+                case "battle_room_fresh": return N(RoomFresh);
                 case "battle_room": return Room;
                 default: return null;
             }
@@ -83,6 +85,7 @@ namespace BannerlordAgents.Battle
                 case "battle_quiet_most": return Num(v, 30, 600, ref QuietMost);
                 case "battle_silence": return Num(v, 20, 300, ref Silence);
                 case "battle_lost_share": return Num(v, 0.1, 0.9, ref LostShare);
+                case "battle_room_fresh": return Num(v, 5, 60, ref RoomFresh);
                 case "battle_room": Room = v; return true;
                 default: return false;
             }

@@ -1,0 +1,572 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using Newtonsoft.Json;
+using TaleWorlds.Core;
+using TaleWorlds.Engine;
+using TaleWorlds.Library;
+using TaleWorlds.MountAndBlade;
+
+namespace BannerlordAgents.Battle
+{
+    /// <summary>
+    /// Carries the agent's words out on its formations with the orders the game itself has (ontology areas battle-orders, battle-forming, battle-placing), and hands them back to
+    /// the game's AI. Used only from OnMissionTick, when the soldiers' own update isn't running. Work waits in a queue and is done in small portions, so no frame grows long.
+    /// </summary>
+    internal sealed class BattleHands
+    {
+        /// <summary>Time in a frame for giving orders, and for moving men between formations (ms).</summary>
+        private const double OrderMs = 1.0, FormMs = 5.0;
+        /// <summary>How far from a named place where nobody can stand a good spot may lie (m).</summary>
+        private const float Near = 15f;
+        /// <summary>A go with a next order has arrived when its front stands this close to the place and hardly moves (m, m/s).</summary>
+        private const float Arrived = 6f, Standing = 0.5f;
+
+        /// <summary>What one of its formations is doing for the agent.</summary>
+        private sealed class Held
+        {
+            /// <summary>Null: it holds its ground.</summary>
+            public BattleOrder Order;
+            public string Key;
+            public MovementOrder.MovementOrderEnum Move;
+            public WorldPosition At;
+            public Formation Target;
+            public Agent Whom;
+            public int Renewed;
+            /// <summary>One of the game's ready ways carries it out: the formation's AI stays on (sieges).</summary>
+            public bool Ready;
+        }
+
+        private readonly Mission _mission;
+        private readonly BattleField _field;
+        private readonly Held[] _held = new Held[8];
+        private readonly Formation[] _wentTo = new Formation[8];
+        private readonly Queue<Func<Func<bool>, bool>> _todo = new Queue<Func<Func<bool>, bool>>();
+        private readonly List<string> _told = new List<string>(), _things = new List<string>();
+        private readonly Stopwatch _sw = new Stopwatch();
+
+        /// <summary>Its formations are under its orders now.</summary>
+        internal bool Leads { get; private set; }
+        /// <summary>Called when an order, a place or a move of men was carried out: with the first one the agent leads.</summary>
+        internal Action Carried = () => { };
+        /// <summary>Formations it emptied itself: their end is no news for the desk.</summary>
+        internal Action<string> Emptied = n => { };
+        /// <summary>The castle's part: takes an order it knows and gives the reason why not, "" when it was given; null when the order is none of its own.</summary>
+        internal Func<BattleOrder, Formation, string> Siege;
+        internal bool MayForm = true;
+
+        internal BattleHands(Mission mission, BattleField field) { _mission = mission; _field = field; }
+
+        private Team Own => _field.Own;
+
+        /// <summary>What became of the last answer, a line each, for the next wake.</summary>
+        internal List<string> TakeTold() { var l = new List<string>(_told); _told.Clear(); return l; }
+        /// <summary>Causes for a wake: orders that ended.</summary>
+        internal List<string> TakeThings() { var l = new List<string>(_things); _things.Clear(); return l; }
+        internal void Tell(string line) => _told.Add(line);
+        internal bool Busy => _todo.Count > 0;
+
+        // ---------------------------------------------------------------- an answer
+
+        /// <summary>Men first, then the orders, in the answer's own order. now and ground: read afresh when their turn comes.</summary>
+        internal void Take(BattleAnswer a, Func<BattleMoment> now, BattleGround ground)
+        {
+            foreach (string f in a.Faults) Tell("not understood: " + f);
+            foreach (BattleMove m in a.Men) Queue(m, now);
+            foreach (BattleOrder o in a.Orders)
+            {
+                BattleOrder order = o;
+                _todo.Enqueue(_ => { string no = Give(order, now(), ground); if (string.IsNullOrEmpty(no)) Carried(); Tell(order.Said + ": " + (no == null ? "given" : no.Length == 0 ? "as before" : "not given, " + no)); return true; });
+            }
+        }
+
+        /// <summary>The army is taken over: the game's AI lets go of each of its formations, which hold their ground until an order comes.</summary>
+        internal void TakeOver()
+        {
+            if (Leads) return;
+            Leads = true;
+            for (int s = 0; s < 8; s++)
+            {
+                Formation f = _field.Of(s);
+                if (f.CountOfUnits == 0) continue;
+                if (_held[s] == null) Hold(f);
+                else if (f.IsAIControlled && !_held[s].Ready) f.SetControlledByAI(false);
+            }
+        }
+
+        /// <summary>
+        /// The fight has begun, and the game and other mods have just changed formations: whoever has no order of the agent's holds his ground, and each is taken in hand anew at
+        /// the next look over them (Watch).
+        /// </summary>
+        internal void TakeAgain() { Leads = false; TakeOver(); }
+
+        /// <summary>
+        /// The way back, and the one part that must always work: every formation goes back to the game's AI, which plans for them at once. Each step stands alone, so that
+        /// one that fails doesn't keep the others from being done. Gives what failed, null when nothing did.
+        /// </summary>
+        internal Exception Release()
+        {
+            Exception first = null;
+            bool any = Leads;
+            Leads = false;
+            _todo.Clear();
+            for (int s = 0; s < 8; s++)
+            {
+                _held[s] = null;
+                Formation f = null;
+                Alone(() => f = _field.Of(s), ref first);
+                if (f == null) continue;
+                bool ours = false;
+                Alone(() => ours = !f.IsAIControlled, ref first);
+                if (!ours) continue;
+                any = true;
+                Alone(() => { if (f.CountOfUnits > 0) f.SetFiringOrder(FiringOrder.FiringOrderFireAtWill); }, ref first);
+                Alone(() => { if (f.CountOfUnits > 0) f.SetRidingOrder(RidingOrder.RidingOrderFree); }, ref first);
+                Alone(() => f.SetControlledByAI(true), ref first);
+            }
+            if (any) Alone(() => { if (Own.ActiveAgents.Count > 0) Own.ResetTactic(); }, ref first);
+            return first;
+        }
+
+        private static void Alone(Action a, ref Exception first)
+        {
+            try { a(); }
+            catch (Exception e) { first = first ?? e; }
+        }
+
+        // ---------------------------------------------------------------- each frame
+
+        /// <summary>What waits is done as far as the frame's time goes. all: everything at once, under the loading picture.</summary>
+        internal void Work(bool all)
+        {
+            if (_todo.Count == 0) return;
+            _sw.Restart();
+            while (_todo.Count > 0)
+            {
+                if (!all && _sw.Elapsed.TotalMilliseconds > OrderMs) return;
+                if (_todo.Peek()(() => all || _sw.Elapsed.TotalMilliseconds < FormMs)) _todo.Dequeue();
+                else if (!all) return;
+            }
+        }
+
+        /// <summary>
+        /// Its formations are looked over: whom the game or another mod gave back to the AI is taken again with the order he has, an order that can't go on ends and its next one
+        /// begins, men in a place that was empty become a new formation that holds its ground.
+        /// </summary>
+        internal void Watch(Func<BattleMoment> now, BattleGround ground)
+        {
+            if (!Leads || Busy) return;
+            for (int s = 0; s < 8; s++)
+            {
+                Formation f = _field.Of(s);
+                Held h = _held[s];
+                if (f.CountOfUnits == 0)
+                {
+                    if (h == null) continue;
+                    _held[s] = null;
+                    _field.Gone(s);
+                    continue;
+                }
+                if (h == null)
+                {
+                    Formation to = _wentTo[s];
+                    if (to != null && to.CountOfUnits > 0) { Return(f, to); continue; }
+                    Hold(f);
+                    continue;
+                }
+                if (h.Ready) continue;
+                string over = Over(f, h);
+                if (over != null) { End(f, h, over, now, ground); continue; }
+                bool ai = f.IsAIControlled;
+                if (!ai && f.GetReadonlyMovementOrderReference().OrderEnum == h.Move) continue;
+                if (++h.Renewed == 20) Log.Line("the battle agent: " + _field.Names.Own(s, BattleField.Kind(f)) + " was taken from it 20 times (its AI switched on, or its order changed)");
+                f.SetControlledByAI(false);
+                Apply(f, h);
+            }
+        }
+
+        /// <summary>Why this order can't go on or is done; null while it stands.</summary>
+        private string Over(Formation f, Held h)
+        {
+            if (h.Order == null) return null;
+            if (h.Target != null && h.Target.CountOfUnits == 0) return h.Order.Target + " is gone";
+            switch (h.Order.Do)
+            {
+                case "follow":
+                    return h.Whom == null || !h.Whom.IsActive() ? h.Order.Whom + (BattleText.Same(h.Order.Whom, "general") ? " has fallen or left the field" : " has lost its captain") : null;
+                case "charge":
+                    return h.Target == null && f.GetReadonlyMovementOrderReference().OrderEnum == MovementOrder.MovementOrderEnum.Stop ? "no enemy is left on the field" : null;
+                case "go":
+                    return h.Order.Then != null && f.CurrentPosition.Distance(h.At.AsVec2) <= Arrived && f.CachedCurrentVelocity.Length < Standing ? "it has arrived" : null;
+                default: return null;
+            }
+        }
+
+        private void End(Formation f, Held h, string why, Func<BattleMoment> now, BattleGround ground)
+        {
+            string name = _field.Names.Own(f.Index, BattleField.Kind(f)), line = h.Order.Said + " ended: " + why;
+            BattleOrder next = h.Order.Then;
+            string no = null;
+            if (next != null)
+            {
+                next.Formation = name;
+                no = Give(next, now(), ground);
+            }
+            if (next == null || !string.IsNullOrEmpty(no)) Hold(f);
+            _things.Add(line + (next == null ? "; it holds its ground" : string.IsNullOrEmpty(no) ? "; now: " + next.Said : "; its next order wasn't given (" + next.Said + "): " + no + "; it holds its ground"));
+        }
+
+        /// <summary>What a formation is doing for the agent, in words.</summary>
+        internal string Doing(int slot)
+        {
+            Held h = _held[slot];
+            if (h == null) return Leads ? null : "the game's AI leads it";
+            return h.Order == null ? "holds its ground" : h.Order.Words;
+        }
+
+        // ---------------------------------------------------------------- one order
+
+        /// <summary>Null: given. "": the formation is doing just that already. Else why it can't be given, in words for the agent.</summary>
+        internal string Give(BattleOrder o, BattleMoment now, BattleGround ground)
+        {
+            string no = BattleCheck.Order(o, now, ground);
+            if (no != null) return no;
+            Formation f = _field.By(o.Formation);
+            if (f == null || f.CountOfUnits == 0) return "there is no formation called \"" + o.Formation + "\" with men in it";
+            string key = Key(o);
+            Held was = _held[f.Index];
+            if (was != null && was.Key == key) return "";
+            if (Siege != null)
+            {
+                string s = Siege(o, f);
+                if (s != null)
+                {
+                    if (s.Length > 0) return s;
+                    _held[f.Index] = new Held { Order = o, Key = key, Ready = f.IsAIControlled, Move = f.GetReadonlyMovementOrderReference().OrderEnum };
+                    return null;
+                }
+            }
+            var h = new Held { Order = o, Key = key };
+            switch (o.Do)
+            {
+                case "go":
+                    string where = Spot(o.At, f, out h.At);
+                    if (where != null) return where;
+                    h.Move = MovementOrder.MovementOrderEnum.Move;
+                    break;
+                case "stop": h.Move = MovementOrder.MovementOrderEnum.Move; h.At = Here(f); break;
+                case "charge": h.Move = MovementOrder.MovementOrderEnum.Charge; break;
+                case "advance": h.Move = MovementOrder.MovementOrderEnum.Advance; break;
+                case "fall back": h.Move = MovementOrder.MovementOrderEnum.FallBack; break;
+                case "retreat": h.Move = MovementOrder.MovementOrderEnum.Retreat; break;
+                case "follow":
+                    h.Whom = BattleText.Same(o.Whom, "general") ? Own.GeneralAgent : _field.By(o.Whom)?.Captain;
+                    if (h.Whom == null || !h.Whom.IsActive()) return BattleText.Same(o.Whom, "general") ? "the general is not on the field" : o.Whom + " has no captain to follow";
+                    if (h.Whom.Formation == f) return "a formation can't follow a man of its own";
+                    h.Move = MovementOrder.MovementOrderEnum.Follow;
+                    break;
+                case "rules": return "there is no written order called \"" + o.Rules + "\"";
+                default: return "\"" + o.Do + "\" is not possible here";
+            }
+            if (o.Target != null && (h.Target = _field.TheirsBy(o.Target)) == null) return "there is no formation of theirs called \"" + o.Target + "\"";
+            if (f.IsAIControlled) f.SetControlledByAI(false);
+            _held[f.Index] = h;
+            Apply(f, h);
+            return null;
+        }
+
+        private static string Key(BattleOrder o)
+        {
+            var c = new Dictionary<string, object> { ["o"] = o };
+            string s = JsonConvert.SerializeObject(c);
+            return o.Why == null ? s : s.Replace(JsonConvert.SerializeObject(o.Why), "null");
+        }
+
+        /// <summary>The game's own calls for an order: shape, horses, shooting, width and facing first, the movement next, the target last (every movement order clears it).</summary>
+        private void Apply(Formation f, Held h)
+        {
+            BattleOrder o = h.Order;
+            if (o != null) Look(f, o.Shape, o.Ride, o.Shoot, o.Width, o.Face);
+            switch (h.Move)
+            {
+                case MovementOrder.MovementOrderEnum.Move: f.SetMovementOrder(MovementOrder.MovementOrderMove(h.At)); break;
+                case MovementOrder.MovementOrderEnum.Charge: f.SetMovementOrder(MovementOrder.MovementOrderCharge); break;
+                case MovementOrder.MovementOrderEnum.Advance: f.SetMovementOrder(MovementOrder.MovementOrderAdvance); break;
+                case MovementOrder.MovementOrderEnum.FallBack: f.SetMovementOrder(MovementOrder.MovementOrderFallBack); break;
+                case MovementOrder.MovementOrderEnum.Retreat: f.SetMovementOrder(MovementOrder.MovementOrderRetreat); break;
+                case MovementOrder.MovementOrderEnum.Follow: f.SetMovementOrder(MovementOrder.MovementOrderFollow(h.Whom)); break;
+            }
+            if (h.Target != null) f.SetTargetFormation(h.Target);
+        }
+
+        private void Look(Formation f, string shape, string ride, bool? shoot, double? width, BattleFacing face)
+        {
+            if (shape != null) f.SetArrangementOrder(Shape(shape));
+            if (ride != null) f.SetRidingOrder(ride == "mount" ? RidingOrder.RidingOrderMount : ride == "dismount" ? RidingOrder.RidingOrderDismount : RidingOrder.RidingOrderFree);
+            if (shoot.HasValue) f.SetFiringOrder(shoot.Value ? FiringOrder.FiringOrderFireAtWill : FiringOrder.FiringOrderHoldYourFire);
+            if (width.HasValue && f.ArrangementOrder.OrderEnum != ArrangementOrder.ArrangementOrderEnum.Square) f.SetFormOrder(FormOrder.FormOrderCustom(Between((float)width.Value, f.MinimumWidth, f.MaximumWidth)));
+            if (face != null)
+            {
+                if (BattleText.Same(face.Word, "enemy")) f.SetFacingOrder(FacingOrder.FacingOrderLookAtEnemy);
+                else f.SetFacingOrder(FacingOrder.FacingOrderLookAtDirection(Direction(face)));
+            }
+        }
+
+        private static float Between(float v, float min, float max) => max < min ? min : Math.Max(min, Math.Min(max, v));
+
+        private Vec2 Direction(BattleFacing face) => _field.TurnToMap(face.Dir ?? (BattleText.Same(face.Word, "back") ? new[] { -1.0, 0 } : new[] { 1.0, 0 }));
+
+        internal static ArrangementOrder Shape(string s)
+        {
+            switch (s)
+            {
+                case "shield wall": return ArrangementOrder.ArrangementOrderShieldWall;
+                case "loose": return ArrangementOrder.ArrangementOrderLoose;
+                case "circle": return ArrangementOrder.ArrangementOrderCircle;
+                case "square": return ArrangementOrder.ArrangementOrderSquare;
+                case "wedge": return ArrangementOrder.ArrangementOrderSkein;
+                case "column": return ArrangementOrder.ArrangementOrderColumn;
+                case "scattered": return ArrangementOrder.ArrangementOrderScatter;
+                default: return ArrangementOrder.ArrangementOrderLine;
+            }
+        }
+
+        /// <summary>
+        /// No order: it stays in its ranks where it is. Given to the game as a march to where it stands, because the game's own stop leaves an older place in force that a later
+        /// change of shape or width would send it to.
+        /// </summary>
+        private void Hold(Formation f)
+        {
+            if (f.IsAIControlled) f.SetControlledByAI(false);
+            var h = new Held { Move = MovementOrder.MovementOrderEnum.Move, At = Here(f) };
+            _held[f.Index] = h;
+            Apply(f, h);
+        }
+
+        private static WorldPosition Here(Formation f)
+        {
+            WorldPosition p = f.CachedMedianPosition;
+            p.SetVec2(f.CurrentPosition);
+            return p;
+        }
+
+        // ---------------------------------------------------------------- places
+
+        /// <summary>Null and the point, or why it can't be had. A spot where nobody can stand is moved to a good one close by, and the agent is told.</summary>
+        private string Spot(BattleSpot at, Formation f, out WorldPosition p)
+        {
+            Vec2 v;
+            if (at.Point != null) v = _field.ToMap(at.Point);
+            else if (at.Where != null) v = Beside(at, f);
+            else { p = WorldPosition.Invalid; return "there is no place called \"" + at.Name + "\" here"; }
+            if (Good(f, v, out p)) return null;
+            for (float r = 5f; r <= Near; r += 5f)
+                for (int i = 0; i < 12; i++)
+                {
+                    double a = i * Math.PI / 6;
+                    var w = new Vec2(v.x + r * (float)Math.Cos(a), v.y + r * (float)Math.Sin(a));
+                    if (!Good(f, w, out p)) continue;
+                    Tell("nobody can stand at " + at + ": " + BattleText.At(_field.FromMap(w)) + " is taken instead");
+                    return null;
+                }
+            return "nobody can stand at " + at + " or within " + Near + " m of it";
+        }
+
+        private bool Good(Formation f, Vec2 v, out WorldPosition p)
+        {
+            p = f.CachedMedianPosition;
+            p.SetVec2(v);
+            return _mission.IsOrderPositionAvailable(in p, Own);
+        }
+
+        /// <summary>A place beside a formation, as it stands now: By metres lie between the two blocks. Its sides are its own, as its men see them.</summary>
+        private Vec2 Beside(BattleSpot at, Formation f)
+        {
+            Formation of = _field.By(at.Of) ?? _field.TheirsBy(at.Of);
+            Vec2 front = of.CurrentPosition, dir = of.Direction, right = dir.RightVec();
+            float by = (float)at.By;
+            switch (at.Where)
+            {
+                case "ahead of": return front + dir * (by + f.Depth);
+                case "behind": return front - dir * (of.Depth + by);
+                case "left of": return front - right * (of.Width / 2 + by + f.Width / 2);
+                default: return front + right * (of.Width / 2 + by + f.Width / 2);
+            }
+        }
+
+        // ---------------------------------------------------------------- setting down before the fight
+
+        /// <summary>
+        /// While the loading picture is up and the game still sets men down at once: a formation gets its place, facing, width and shape. All its ranks must fit into the army's
+        /// zone on ground men can stand on; else the nearest place where they do is taken, and the agent is told.
+        /// </summary>
+        internal void SetDown(BattlePlacing p, BattleMoment now)
+        {
+            string no = BattleCheck.Placing(p, now);
+            Formation f = no == null ? _field.By(p.Formation) : null;
+            if (no == null && f == null) no = "there is no formation called \"" + p.Formation + "\"";
+            if (no != null) { Tell(p.Said + ": not done, " + no); return; }
+            if (f.IsAIControlled) f.SetControlledByAI(false);
+            Look(f, p.Shape, null, null, p.Width, null);
+            Vec2 dir = p.Face == null ? f.Direction : BattleText.Same(p.Face.Word, "enemy") ? _field.TurnToMap(new[] { 1.0, 0 }) : Direction(p.Face);
+            Vec2 want = p.At.Point != null ? _field.ToMap(p.At.Point) : Beside(p.At, f);
+            if (!Room(f, want, dir, out WorldPosition at, out Vec2 got)) { Tell(p.Said + ": not done, there is no room for it there or anywhere within 150 m"); return; }
+            Set(f, at, dir);
+            _held[f.Index] = new Held { Order = null, Move = MovementOrder.MovementOrderEnum.Move, At = at };
+            Carried();
+            float moved = got.Distance(want);
+            Tell(moved < 1f ? p.Said : p.Said + ": it didn't fit there and stands at " + BattleText.At(_field.FromMap(got)));
+        }
+
+        private void Set(Formation f, WorldPosition at, Vec2 dir)
+        {
+            f.SetFacingOrder(FacingOrder.FacingOrderLookAtDirection(dir));
+            f.SetMovementOrder(MovementOrder.MovementOrderMove(at));
+            f.SetPositioning(at, dir, f.ArrangementOrder.GetUnitSpacing());
+            f.ApplyActionOnEachUnitViaBackupList(a => a.ForceUpdateCachedAndFormationValues(true, false));
+            f.SetHasPendingUnitPositions(false);
+        }
+
+        private bool Room(Formation f, Vec2 want, Vec2 dir, out WorldPosition at, out Vec2 got)
+        {
+            float w = f.Width, d = f.Depth;
+            got = want;
+            if (Fits(f, want, dir, w, d, out at)) return true;
+            for (float r = 5f; r <= 150f; r += r < 50f ? 5f : 10f)
+                for (int i = 0; i < 16; i++)
+                {
+                    double a = i * Math.PI / 8;
+                    got = new Vec2(want.x + r * (float)Math.Cos(a), want.y + r * (float)Math.Sin(a));
+                    if (Fits(f, got, dir, w, d, out at)) return true;
+                }
+            return false;
+        }
+
+        /// <summary>The front's middle and ends and the last rank's lie in the zone, on ground men can stand on.</summary>
+        private bool Fits(Formation f, Vec2 front, Vec2 dir, float w, float d, out WorldPosition at)
+        {
+            if (!Open(f, front, out at)) return false;
+            Vec2 right = dir.RightVec();
+            foreach (float back in new[] { 0f, d })
+                foreach (float side in new[] { -w / 2, 0f, w / 2 })
+                    if ((back > 0 || side != 0) && !Open(f, front - dir * back + right * side, out _)) return false;
+            return true;
+        }
+
+        private bool Open(Formation f, Vec2 v, out WorldPosition p)
+        {
+            if (!Good(f, v, out p)) return false;
+            IMissionDeploymentPlan plan = _mission.DeploymentPlan;
+            return plan == null || !plan.HasDeploymentBoundaries(Own) || plan.IsPositionInsideDeploymentBoundaries(Own, in v);
+        }
+
+        // ---------------------------------------------------------------- men from one formation to another
+
+        private void Queue(BattleMove m, Func<BattleMoment> now)
+        {
+            List<Agent> men = null;
+            Formation from = null, to = null;
+            int next = 0, gone = 0;
+            bool fresh = false;
+            string toName = m.To;
+            _todo.Enqueue(time =>
+            {
+                if (men == null)
+                {
+                    string no = !MayForm ? "forming is switched off" : BattleCheck.Move(m, now(), Free());
+                    from = no == null ? _field.By(m.From) : null;
+                    if (no == null && from == null) no = "there is no formation called \"" + m.From + "\"";
+                    if (no != null) { Tell(m.Said + ": not done, " + no); return true; }
+                    to = _field.By(m.To);
+                    fresh = to == null || to.CountOfUnits == 0;
+                    men = Choose(from, m);
+                    if (men.Count == 0) { Tell(m.Said + ": not done, none of its men is of that kind"); return true; }
+                    if (fresh)
+                    {
+                        int slot = FirstFree();
+                        if (slot < 0) { Tell(m.Said + ": not done, all eight places for formations are taken"); return true; }
+                        if (!_field.Names.Call(slot, m.To)) { Tell(m.Said + ": not done, the name \"" + m.To + "\" was used before in this battle"); return true; }
+                        to = _field.Of(slot);
+                        _wentTo[slot] = null;
+                    }
+                }
+                from.OnMassUnitTransferStart();
+                to.OnMassUnitTransferStart();
+                try
+                {
+                    while (next < men.Count && (time() || next == 0))
+                    {
+                        Agent a = men[next++];
+                        if (!a.IsActive() || a.Formation != from || a.IsRunningAway) continue;
+                        _field.Moved(a, from, to);
+                        a.Formation = to;
+                        if (gone++ == 0 && fresh) Begin(to, from);
+                    }
+                }
+                finally
+                {
+                    from.OnMassUnitTransferEnd();
+                    to.OnMassUnitTransferEnd();
+                }
+                if (next < men.Count) return false;
+                Own.TriggerOnFormationsChanged(from);
+                Own.TriggerOnFormationsChanged(to);
+                if (fresh && to.CountOfUnits > 0) Hold(to);
+                if (from.CountOfUnits == 0)
+                {
+                    Emptied(m.From);
+                    _wentTo[from.Index] = to;
+                    _held[from.Index] = null;
+                    _field.Gone(from.Index);
+                }
+                if (gone > 0) Carried();
+                Tell(m.Said + ": " + (m.Men.HasValue && gone < m.Men.Value ? "only " + gone + " men went" : gone + " men went") + ", " + toName + " has " + to.CountOfUnits + " now");
+                return true;
+            });
+        }
+
+        /// <summary>A new formation starts out standing among the men it was made of, under the agent's hand, with their shape and facing.</summary>
+        private void Begin(Formation to, Formation from)
+        {
+            to.SetControlledByAI(false);
+            to.SetArrangementOrder(from.ArrangementOrder);
+            to.SetFiringOrder(from.FiringOrder);
+            to.SetRidingOrder(from.RidingOrder);
+            to.SetFacingOrder(FacingOrder.FacingOrderLookAtDirection(from.Direction));
+            WorldPosition here = Here(from);
+            to.SetMovementOrder(MovementOrder.MovementOrderMove(here));
+            to.SetPositioning(here, from.Direction, from.ArrangementOrder.GetUnitSpacing());
+        }
+
+        private int Free() { int n = 0; for (int s = 0; s < 8; s++) if (_field.Of(s).CountOfUnits == 0) n++; return n; }
+        private int FirstFree() { for (int s = 0; s < 8; s++) if (_field.Of(s).CountOfUnits == 0) return s; return -1; }
+
+        private List<Agent> Choose(Formation from, BattleMove m)
+        {
+            var men = new List<Agent>();
+            from.ApplyActionOnEachUnit(a => men.Add(a));
+            return BattleForming.Choose(men, a =>
+            {
+                BattleField.Kit k = BattleField.Has(a);
+                return new BattleMan
+                {
+                    Shield = k.Shield, Spear = k.Spear, Javelins = k.Javelins > 0, Bow = k.Bow && k.Arrows > 0, Mounted = a.HasMount, Stays = a == from.Captain || a == Own.GeneralAgent,
+                    Tier = a.Character?.GetBattleTier() ?? 0, Rank = ((IFormationUnit)a).FormationRankIndex
+                };
+            }, m);
+        }
+
+        /// <summary>Men the game puts back into a formation the agent has emptied (warg and elephant riders) go on to where its men went.</summary>
+        private void Return(Formation f, Formation to)
+        {
+            var men = new List<Agent>();
+            f.ApplyActionOnEachUnit(a => men.Add(a));
+            f.OnMassUnitTransferStart();
+            to.OnMassUnitTransferStart();
+            try { foreach (Agent a in men) if (a.IsActive() && !a.IsRunningAway) a.Formation = to; }
+            finally { f.OnMassUnitTransferEnd(); to.OnMassUnitTransferEnd(); }
+            Own.TriggerOnFormationsChanged(f);
+            Own.TriggerOnFormationsChanged(to);
+        }
+    }
+}
