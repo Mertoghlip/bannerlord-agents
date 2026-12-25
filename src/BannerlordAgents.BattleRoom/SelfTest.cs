@@ -223,6 +223,24 @@ namespace BannerlordAgents.BattleRoom
             string marks = string.Join(" | ", castle.Marks.Select(m => m.Kind + ":" + m.Text));
             foreach (string want in new[] { "gate:outer gate, shut 80%", "breach:left wall, breached", "ladder:ladder 1, standing", "engine:their catapult 1", "engine:catapult 1", "place:stones 1", "place:yard" }) Check(marks.Contains(want), "in a siege \"" + want + "\" is drawn: " + marks);
             Check(!castle.Marks.Any(m => m.Kind == "wall"), "a breached wall is no wall as well");
+            // nothing of a formation is drawn beyond its front, whichever way it moves
+            foreach (double[] go in new[] { new[] { 1.0, 0 }, new[] { 0.7, 0.7 }, new[] { 0.0, 1 }, new[] { -1.0, 0 } })
+            {
+                var lone = new JObject { ["t"] = 5, ["own"] = new JArray(Formation("infantry", 0, "infantry", 780, 0, 0, true)), ["theirs"] = new JArray() };
+                lone["own"][0]["heading"] = new JArray(go[0], go[1]);
+                lone["own"][0]["speed"] = 3;
+                Picture f1 = BattlePictures.Field(b.Whole(e), lone, null, 1008);
+                using var ms = new MemoryStream(f1.Png);
+                using var bmp = new System.Drawing.Bitmap(ms);
+                double[] front = f1.ToPicture(0, 0);
+                int blue = 0, inside = 0;
+                for (int dx = -40; dx <= 40; dx++)
+                {
+                    for (int dy = 3; dy <= 14; dy++) if (Blue(bmp.GetPixel((int)front[0] + dx, (int)front[1] - dy))) blue++;
+                    if (Blue(bmp.GetPixel((int)front[0] + dx, (int)front[1] + 1))) inside++;
+                }
+                Check(blue == 0 && inside > 40, "nothing beyond the front, moving to [" + go[0] + ", " + go[1] + "]: " + blue + " points beyond, " + inside + " on it");
+            }
             foreach (PictureMark r in p.Marks.Where(m => m.Kind == "ruler"))
             {
                 double v = double.Parse(r.Text, System.Globalization.CultureInfo.InvariantCulture);
@@ -244,6 +262,8 @@ namespace BannerlordAgents.BattleRoom
             p = BattlePictures.Field(new JObject(), Moment(5, false), null, 672);
             Check(p.NotKnown.Contains("the field's edge") && p.Marks.Any(m => m.Kind == "own"), "a picture without a ground");
         }
+
+        private static bool Blue(System.Drawing.Color c) => c.B > 90 && c.B > c.R + 50 && c.B > c.G + 30;
 
         private static void WholeBattle()
         {
@@ -340,6 +360,13 @@ namespace BannerlordAgents.BattleRoom
             Lay(root, battle, 2, Wake(battle, 2, "event", 40));
             Check(Until(room, () => Answer(root, battle, 2) != null) && Js.Yes(Answer(root, battle, 2)["ok"]), "a conversation that is gone is begun anew");
             Check(prompts.Count == 3 && prompts[2].s != prompts[1].s && prompts[2].p.Contains("Aragorn 900"), "and told everything");
+            // one that has grown past its limit is not carried on either
+            string grown = "20260106-010000";
+            prompts.Clear();
+            Claude.Fake = (p, s) => { prompts.Add((p, s)); CallResult r = Said("{\"wake\": 1, \"note\": \"NOTE " + prompts.Count + "\"}"); r.LastContext = 151000; return r; };
+            for (int n = 1; n <= 2; n++) { Lay(root, grown, n, Wake(grown, n, n == 1 ? "field" : "event", n * 40)); Until(room, () => Answer(root, grown, n) != null); }
+            Check(prompts.Count == 2 && prompts[1].s != prompts[0].s && prompts[1].p.Contains("Aragorn 900") && prompts[1].p.Contains("wake 1: NOTE 1") && !prompts[1].p.Contains("FROM WAKE 1"), "a conversation that has grown too long gives way to a new one, told everything and its own notes");
+            battle = "20260106-020000";
             // a call that stalls: the wake is refused, the next one tells what was missed
             Claude.Fake = (p, s) => new CallResult { Error = "stalled: nothing came for 45 s", Stalled = true, Seconds = 45 };
             Lay(root, battle, 3, Wake(battle, 3, "event", 80));

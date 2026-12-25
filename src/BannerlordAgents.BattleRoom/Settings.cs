@@ -11,6 +11,8 @@ namespace BannerlordAgents.BattleRoom
         public int ThinkingCap = 3000, PlanThinkingCap = 8000, StallSeconds = 45, LongestSeconds = 120, SessionSeconds = 300;
         /// <summary>So that nothing runs away: the most calls in one battle, its session apart; failed calls in a row after which no further one is made in it; looks for one answer.</summary>
         public int CallsMost = 100, FailsMost = 4, LooksMost = 6;
+        /// <summary>A conversation longer than this is not carried on: the next wake begins a new one that is told everything. The model's own window holds 200,000.</summary>
+        public int TokensMost = 150000;
         public HashSet<string> LargePictureAt =new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "field", "fight" };
         public int Large = 1008, Small = 672;
         /// <summary>In a siege a second picture shows the castle from closer by, where all its things stand within a few metres.</summary>
@@ -54,6 +56,7 @@ namespace BannerlordAgents.BattleRoom
                 case "calls_most": return Whole(1, 1000, ref CallsMost);
                 case "fails_most": return Whole(1, 50, ref FailsMost);
                 case "looks_most": return Whole(0, 50, ref LooksMost);
+                case "tokens_most": return Whole(30000, 900000, ref TokensMost);
                 case "claude_path": ClaudePath = v; return true;
                 case "language": if (v.Length == 0) return false; Language = v; return true;
                 case "large_picture": if (!Whole(504, 1512, ref Large)) return false; Large = Large / 28 * 28; return true;
@@ -83,6 +86,8 @@ namespace BannerlordAgents.BattleRoom
             sb.AppendLine("calls_most = " + I(CallsMost));
             sb.AppendLine("fails_most = " + I(FailsMost));
             sb.AppendLine("looks_most = " + I(LooksMost));
+            sb.AppendLine("# a conversation longer than this (tokens) isn't carried on: the next wake begins a new one that is told everything; the model's window holds 200,000");
+            sb.AppendLine("tokens_most = " + I(TokensMost));
             sb.AppendLine("# empty: the newest Claude Code in VS Code's extension folder, else claude on the path");
             sb.AppendLine("claude_path = " + ClaudePath);
             sb.AppendLine("# the language of its notes");
