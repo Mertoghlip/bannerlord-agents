@@ -128,7 +128,7 @@ namespace BannerlordAgents.BattleRoom
         /// middle: x, y on the map. see, hidden: points x, y, z on the map, one list for each asked. Best first, no two closer than half a front (10 m at least).
         internal static List<Candidate> Find(FieldMap map, double[] middle, double within, List<List<double[]>> see, List<List<double[]>> hidden, int men, double width, double file, double rank, int most, out int looked, SpotLimits limits = null);
         /// One place measured: room, stands and all; null when nobody can stand there. field: whether a point lies on the field; null: everywhere.
-        internal static Candidate At(FieldMap map, double x, double y, double? z, double[] face, int men, double width, double file, double rank, Func<double, double, bool> field = null);
+        internal static Candidate At(FieldMap map, double x, double y, double? z, double[] face, int men, double width, double file, double rank, Func<double, double, bool> field = null, bool walls = false);
     }
 
     /// Field: the edge; nobody stands beyond it. Range: how far those who shall stand there shoot; Reach: how far each of those it hides from does; 0: nothing to shoot, then seeing counts alone.
@@ -136,7 +136,7 @@ namespace BannerlordAgents.BattleRoom
 }
 ```
 
-`Walls`: it is a castle. Where one floor lies more than 2 m above the bare ground, the wall's body fills what is below it and cuts a line. Two floors at one place are an arch or a passage, and a line may go through. And where not all men find room, the block may be turned up to 40 degrees away from the target when more of them do.
+`Walls`: it is a castle. Where one floor lies more than 2 m above the bare ground, the wall's body fills what is below it and cuts a line. Two floors at one place are an arch or a passage, and a line may go through. And where not all men find room, the block may be turned up to 60 degrees away from the target when more of them do. Men have room only where they stand as the middle of the front does: up on the wall, at most 2 m higher or lower than it, or down on the ground. Where the bare ground's height isn't known, the 2 m count everywhere.
 
 `Stands` are up to six men spread over the block, front and rear, left, middle and right; the first three already lie apart. Among places with room for all, one from which something of the target is in reach (`InReach`) comes before one from which it is only seen, however exposed it is.
 

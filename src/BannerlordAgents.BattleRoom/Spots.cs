@@ -102,8 +102,10 @@ namespace BannerlordAgents.BattleRoom
         private const double Eyes = 1.7, Breast = 1.2;
         /// <summary>The most places the files are asked for; a larger area is gone over in wider steps.</summary>
         private const int LookedMost = 1500;
-        /// <summary>20 and 40 degrees to either side.</summary>
-        private static readonly double[] Turns = { 20 * Math.PI / 180, -20 * Math.PI / 180, 40 * Math.PI / 180, -40 * Math.PI / 180 };
+        /// <summary>20, 40 and 60 degrees to either side (battle-spots.turn-most).</summary>
+        private static readonly double[] Turns = new[] { 20, -20, 40, -40, 60, -60 }.Select(d => d * Math.PI / 180).ToArray();
+        /// <summary>On a wall the men of one block stand at most so much higher or lower than the middle of its front (m).</summary>
+        private const double SameWalk = 2;
 
         /// <summary>
         /// The places in an area by what the files let expect, the best first: how much of what must be seen lies open and in reach, by the share of the men who have room, less how much
@@ -127,7 +129,7 @@ namespace BannerlordAgents.BattleRoom
                         looked++;
                         double fx = aim[0] - x, fy = aim[1] - y, far = Math.Sqrt(fx * fx + fy * fy);
                         double[] face = far < 1 ? new[] { 1.0, 0 } : new[] { fx / far, fy / far };
-                        Candidate c = At(map, x, y, z, face, men, width, file, rank, limits?.Field);
+                        Candidate c = At(map, x, y, z, face, men, width, file, rank, limits?.Field, limits?.Walls == true);
                         if (c == null) continue;
                         // a wall seldom runs square to the target: there the block may be turned a little, when more men find room that way
                         if (limits?.Walls == true)
@@ -135,7 +137,7 @@ namespace BannerlordAgents.BattleRoom
                             {
                                 if (c.Room >= men) break;
                                 double cos = Math.Cos(turn), sin = Math.Sin(turn);
-                                Candidate t = At(map, x, y, z, new[] { face[0] * cos - face[1] * sin, face[0] * sin + face[1] * cos }, men, width, file, rank, limits.Field);
+                                Candidate t = At(map, x, y, z, new[] { face[0] * cos - face[1] * sin, face[0] * sin + face[1] * cos }, men, width, file, rank, limits.Field, true);
                                 if (t != null && t.Room > c.Room) c = t;
                             }
                         double[] seen = Open(map, c, see, true, limits?.Walls == true, _ => limits?.Range ?? 0), found = Open(map, c, hidden, false, limits?.Walls == true, i => limits?.Reach != null && i < limits.Reach.Count ? limits.Reach[i] : 0);
@@ -158,8 +160,11 @@ namespace BannerlordAgents.BattleRoom
             return best;
         }
 
-        /// <summary>One place measured: its room, and where some of the men would stand. z: which floor, null for the lowest. Null when nobody can stand there.</summary>
-        internal static Candidate At(FieldMap map, double x, double y, double? z, double[] face, int men, double width, double file, double rank, Func<double, double, bool> field = null)
+        /// <summary>
+        /// One place measured: its room, and where some of the men would stand. z: which floor, null for the lowest. Null when nobody can stand there. walls: it is a castle, where the
+        /// ground can be followed from a wall down a stair into the yard: men count only where they stand as the middle of the front does, up on the wall or down on the ground.
+        /// </summary>
+        internal static Candidate At(FieldMap map, double x, double y, double? z, double[] face, int men, double width, double file, double rank, Func<double, double, bool> field = null, bool walls = false)
         {
             if (field != null && !field(x, y)) return null;
             List<double> floors = map.StandAt(x, y);
@@ -169,6 +174,15 @@ namespace BannerlordAgents.BattleRoom
             file = Math.Max(0.5, file); rank = Math.Max(0.5, rank);
             int files = Math.Max(1, (int)(width / file) + 1), ranks = (men + files - 1) / files;
             double rx = face[1], ry = -face[0];   // to the right of those who face that way
+            double? bare = walls ? map.HeightAt(x, y) : null;
+            bool up = bare.HasValue && h - bare.Value > MapFiles.WallAbove;
+            bool Alike(double px, double py, double g)
+            {
+                if (!walls) return true;
+                double? below = map.HeightAt(px, py);
+                if (bare == null || below == null) return Math.Abs(g - h) <= SameWalk;   // without the bare ground's height a wall can't be told from a slope
+                return g - below.Value > MapFiles.WallAbove == up && (!up || Math.Abs(g - h) <= SameWalk);
+            }
             // from the middle of the front the ground is followed from man to man, so that a drop or a wall ends it; one missing place (a trunk, a stone) doesn't
             var at = new Dictionary<(int, int), double[]>();
             var turn = new Queue<(int f, int r)>();
@@ -188,7 +202,7 @@ namespace BannerlordAgents.BattleRoom
                         double px = x + rx * (k.Item1 - mid) * file - face[0] * k.Item2 * rank, py = y + ry * (k.Item1 - mid) * file - face[1] * k.Item2 * rank;
                         if (field != null && !field(px, py)) continue;
                         double can = 0.7 * far * (df != 0 ? file : rank) + 0.3, best = double.NaN;
-                        foreach (double g in map.StandAt(px, py)) if (Math.Abs(g - from[2]) <= can && !(Math.Abs(best - from[2]) <= Math.Abs(g - from[2]))) best = g;
+                        foreach (double g in map.StandAt(px, py)) if (Math.Abs(g - from[2]) <= can && Alike(px, py, g) && !(Math.Abs(best - from[2]) <= Math.Abs(g - from[2]))) best = g;
                         if (double.IsNaN(best)) continue;
                         at[k] = new[] { px, py, best };
                         turn.Enqueue(k);
@@ -326,7 +340,7 @@ namespace BannerlordAgents.BattleRoom
             if (ask.One)
             {
                 double[] aim = SpotFinder.Middle(seePoints), face = ask.Face != null ? _f.TurnToMap(ask.Face[0], ask.Face[1]) : Unit(aim[0] - at[0], aim[1] - at[1]);
-                Candidate c = SpotFinder.At(_map, at[0], at[1], floor, face, men, width, file, rank, field);
+                Candidate c = SpotFinder.At(_map, at[0], at[1], floor, face, men, width, file, rank, field, _b.Siege);
                 if (c == null) return "Nobody can stand at " + Said(ask.At) + ", no way leads there, or it lies outside the field, by the map's files.";
                 tried.Add(c);
             }

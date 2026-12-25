@@ -178,13 +178,13 @@ namespace BannerlordAgents.BattleRoom
                 ("front at", r => B(r) is { } q ? Js.At(q.At) : null), ("faces", r => Js.Pair(r["facing"]) is double[] d ? Js.At(d, 1) : null), ("wide x deep, m", Size), ("shape", r => Js.Str(r["shape"])), ("moves", Moves),
                 ("morale", r => Num(r, "morale")), ("may shoot", r => r["shooting"] == null || r["shooting"].Type != JTokenType.Boolean ? null : Js.Yes(r["shooting"]) ? "yes" : "no"), ("arrows left", r => Num(r, "arrows")), ("clear shot, % of those aiming", r => Num(r, "clear_shot")), ("own men in the way, %", r => Num(r, "friend_in_way")), ("men with shields", r => Num(r, "shields")),
                 ("men with spears", r => Num(r, "spears")), ("javelins left", r => Num(r, "javelins")), ("mounted", r => Num(r, "mounted")), ("captain", r => Js.Str(r["captain"]) ?? "-"),
-                ("stands on", r => On(B(r), G, F)), ("where", r => Js.Str(r["where"])), ("in contact with", r => Js.Lines(r["contact"]) is { Count: > 0 } c ? string.Join(", ", c) : B(r) == null ? null : "-"), ("nearest of theirs", r => Near(B(r), _blocks.Values, false))
+                ("stands on", r => On(B(r), G, F, r)), ("where", r => Js.Str(r["where"])), ("in contact with", r => Js.Lines(r["contact"]) is { Count: > 0 } c ? string.Join(", ", c) : B(r) == null ? null : "-"), ("nearest of theirs", r => Near(B(r), _blocks.Values, false))
             });
 
             public void TheirTable(StringBuilder sb, List<JObject> rows) => Table(sb, rows, new (string, Func<JObject, string>)[]
             {
                 ("name", r => Js.Str(r["name"])), ("kind", Kind), ("men", r => Num(r, "men")), ("front at", r => B(r) is { } q ? Js.At(q.At) : null), ("faces", r => Js.Pair(r["facing"]) is double[] d ? Js.At(d, 1) : null), ("wide x deep, m", Size),
-                ("shape", r => Js.Str(r["shape"])), ("moves", r => B(r) == null ? null : Moves(r)), ("stands on", r => On(B(r), G, F)), ("where", r => Js.Str(r["where"])), ("nearest of yours", r => Near(B(r), _blocks.Values, true))
+                ("shape", r => Js.Str(r["shape"])), ("moves", r => B(r) == null ? null : Moves(r)), ("stands on", r => On(B(r), G, F, r)), ("where", r => Js.Str(r["where"])), ("nearest of yours", r => Near(B(r), _blocks.Values, true))
             }, false);
         }
 
@@ -209,11 +209,13 @@ namespace BannerlordAgents.BattleRoom
             return v < 0.3 ? "stands" : Js.N(v, 1) + " m/s" + (Js.Pair(r["heading"]) is double[] h ? " to " + Js.At(h, 1) : "");
         }
 
-        private static string On(BattlePictures.Block q, Ground g, Frame f)
+        private static string On(BattlePictures.Block q, Ground g, Frame f, JObject r)
         {
-            if (q == null || g == null || (!g.HeightKnown && !g.WoodKnown)) return null;
+            if (q == null || g == null || (!g.HeightKnown && !g.WoodKnown && r["z"] == null)) return null;
             double[] m = f.ToMap(q.Middle[0], q.Middle[1]);
-            string s = g.HeightKnown ? Js.N(g.Height(m[0], m[1])) + " m high" : "";
+            // in a siege the formation's own height counts: the files' heights are those of the bare ground under a wall
+            double own = Js.Num(r["z"]), bare = g.HeightKnown ? g.Height(m[0], m[1]) : double.NaN;
+            string s = !double.IsNaN(own) ? Js.N(own) + " m high" + (own - bare > MapFiles.WallAbove ? ", " + Js.N(own - bare) + " m above the bare ground" : "") : double.IsNaN(bare) ? "" : Js.N(bare) + " m high";
             if (g.InWood(m[0], m[1])) s += (s.Length > 0 ? ", " : "") + "wood";
             if (g.Water(m[0], m[1]) > 0.3 && !g.Bridge(m[0], m[1])) s += (s.Length > 0 ? ", " : "") + "water";
             return s.Length > 0 ? s : "open ground";

@@ -1429,6 +1429,16 @@
   "on": "2026-12-25",
   "text": "16c346a0b960f7d0"
  },
+ "battle-spots.room-on-a-wall": {
+  "by": "battle-agent",
+  "on": "2026-12-25",
+  "text": "c4365ad32119a5b4"
+ },
+ "battle-spots.same-walk-most": {
+  "by": "battle-agent",
+  "on": "2026-12-25",
+  "text": "69bdab195258f627"
+ },
  "battle-spots.shown": {
   "by": "battle-agent",
   "on": "2026-12-25",
@@ -1477,7 +1487,7 @@
  "battle-spots.turn-most": {
   "by": "battle-agent",
   "on": "2026-12-25",
-  "text": "68866450095858be"
+  "text": "977207c9ae2acc46"
  },
  "battle-spots.way-for-men": {
   "by": "battle-agent",
@@ -1563,6 +1573,11 @@
   "by": "battle-agent",
   "on": "2026-12-25",
   "text": "14061d2a61716926"
+ },
+ "battle-talk.height-in-a-siege": {
+  "by": "battle-agent",
+  "on": "2026-12-25",
+  "text": "8a7f8f7c7c4abf05"
  },
  "battle-talk.knows-facts-only": {
   "by": "battle-agent",
