@@ -39,10 +39,6 @@ namespace BannerlordAgents
         /// <summary>At how many points a map's files are held against the game's heights, and how far apart the walking ground is kept (m).</summary>
         public const int CheckPoints = 20;
         public const double GroundStep = 1.0;
-        private readonly HashSet<int> _checkAt = new HashSet<int>();
-
-        /// <summary>The heights the files are held against, as this survey had them from the game: x, y, height.</summary>
-        public readonly List<double[]> Checks = new List<double[]>();
         // ontology:end recorder-ground
 
         public bool Done { get; private set; }
@@ -62,10 +58,6 @@ namespace BannerlordAgents
                 Heights = new List<float>(_total), Surface = new List<float>(_total), Water = new List<float>(_total)
             };
             _walk = new StringBuilder(_total);
-            // ontology:begin recorder-ground
-            // spread over the whole field: steps of the golden ratio never fall into one line
-            for (int i = 0; i < CheckPoints; i++) _checkAt.Add((int)((i + 0.5) * 0.6180339887498949 % 1.0 * _total));
-            // ontology:end recorder-ground
         }
 
         /// <summary>Surveys points until budgetMs is spent; true once the whole grid is done (then Result holds it, places and objects included).</summary>
@@ -98,9 +90,6 @@ namespace BannerlordAgents
             float x = _g.X0 + ix * _g.Step, y = _g.Y0 + iy * _g.Step;
             var p = new Vec2(x, y);
             float h = _scene.GetTerrainHeight(p);
-            // ontology:begin recorder-ground
-            if (_checkAt.Contains(i)) Checks.Add(new double[] { x, y, h });
-            // ontology:end recorder-ground
             float top = h, hh = h;
             // 0.34.2: only calls the game's own battle code makes, with its arguments (BoundaryWallView, AlarmedBehaviorGroup, MissionAgentHandler)
             if (_scene.GetHeightAtPoint(p, BodyFlags.CommonCollisionExcludeFlagsForCombat, ref hh) && hh > top) top = hh;
@@ -286,30 +275,58 @@ namespace BannerlordAgents
             /// <summary>A castle is fought over: its ground has two levels.</summary>
             public bool Castle;
             public HashSet<int> Shut;
-            /// <summary>How long the helper took to read the files (ms); written and read on the helper.</summary>
+            /// <summary>The heights the files are held against, from the game: x, y, height.</summary>
+            public List<double[]> Checks = new List<double[]>();
+
+            // the answer, written and read on the helper alone: the map when it can be trusted, else null and why not; how long the reading took (ms)
+            public FieldMap Map;
+            public string Why = "the map's files were not read";
             public double TookMs;
         }
 
         /// <summary>
-        /// On the helper: puts what the map's files hold into the ground's record when their heights agree with the game's, or why they can't be used. Of
-        /// several mods with a map of this name the one loaded last comes first. Never throws.
+        /// The game's height at CheckPoints places spread over the whole field, asked for at once as the battle starts, with the call the survey makes at each of
+        /// its points. One coordinate goes up in even steps, the other by the golden ratio, so the places never lie in one line.
         /// </summary>
-        internal static void FromFiles(BattleGroundScan g, MapAsk ask, List<double[]> checks)
+        internal static void AskHeights(Scene scene, MapAsk ask)
         {
-            string why = "no folder of this map was found";
+            try
+            {
+                for (int i = 0; i < CheckPoints; i++)
+                {
+                    double along = (i + 0.5) / CheckPoints, across = (i + 0.5) * 0.6180339887498949 % 1.0;
+                    var p = new Vec2((float)(ask.MinX + along * (ask.MaxX - ask.MinX)), (float)(ask.MinY + across * (ask.MaxY - ask.MinY)));
+                    ask.Checks.Add(new double[] { p.x, p.y, scene.GetTerrainHeight(p) });
+                }
+            }
+            catch (Exception e) { Diag.Swallowed("the battle recorder's heights to check the map by", e); }
+        }
+
+        /// <summary>
+        /// On the helper: reads the map's files and keeps them when their heights agree with the game's, or why they can't be used. Of several mods with a map of
+        /// this name the one loaded last comes first. Never throws.
+        /// </summary>
+        internal static void ReadFiles(MapAsk ask)
+        {
+            ask.Why = "no folder of this map was found";
             var time = Stopwatch.StartNew();
             try
             {
                 foreach (string folder in Folders(ask))
                 {
                     FieldMap map = MapFiles.Read(folder, ask.MinX, ask.MinY, ask.MaxX, ask.MaxY, GroundStep, ask.Castle, ask.Levels, ask.Shut);
-                    if (MapFiles.Agrees(map, checks)) { g.Keep(map, null, ask.Edge); return; }
-                    why = map.Fault ?? "the heights in the map's files don't agree with the game's";
+                    if (MapFiles.Agrees(map, ask.Checks))
+                    {
+                        map.Heights = null;   // megabytes that nobody needs any more, while the map waits for the survey and the machines
+                        ask.Map = map;
+                        ask.Why = null;
+                        break;
+                    }
+                    ask.Why = map.Fault ?? "the heights in the map's files don't agree with the game's";
                 }
             }
-            catch (Exception e) { Diag.Swallowed("the battle recorder's map files", e); why = "reading the map's files failed: " + e.GetType().Name; }
-            finally { ask.TookMs = Math.Round(time.Elapsed.TotalMilliseconds, 1); }
-            g.Keep(null, why, ask.Edge);
+            catch (Exception e) { Diag.Swallowed("the battle recorder's map files", e); ask.Map = null; ask.Why = "reading the map's files failed: " + e.GetType().Name; }
+            ask.TookMs = Math.Round(time.Elapsed.TotalMilliseconds, 1);
         }
 
         private static IEnumerable<string> Folders(MapAsk ask)

@@ -144,7 +144,7 @@ namespace BannerlordAgents
                 // ontology:begin recorder-ground
                 if (_survey != null || _ground != null)
                 {
-                    if (_survey != null && _survey.Step(SurveyBudgetMs)) ReadMap();
+                    if (_survey != null && _survey.Step(SurveyBudgetMs)) { _ground = _survey.Result; _survey = null; }
                     if (_ground != null && Settled()) WriteGround();
                     t0 = Stopwatch.GetTimestamp();   // the survey's time is its own (SurveyBudgetMs), not the recorder's budget
                 }
@@ -349,6 +349,11 @@ namespace BannerlordAgents
                 string path = BattleLog.Start(dir, h, wall);
                 Diag.Event("battle", "recording", new { file = System.IO.Path.GetFileName(path), scene = h.Scene, kind = h.Kind, generated = h.Generated });
             });
+            // ontology:begin recorder-ground
+            // the map's files are read right away, beside the survey, so that this is over as early in the battle as can be; no game frame waits for them
+            BattleGroundSurvey.MapAsk ask = _mapAsk;
+            if (ask != null) Background.Post("the battle recorder's map files", () => BattleGroundSurvey.ReadFiles(ask));
+            // ontology:end recorder-ground
         }
 
         /// <summary>The battle's edge (the game's boundary), and its corners for the ground's survey.</summary>
@@ -376,7 +381,10 @@ namespace BannerlordAgents
         // ontology:begin recorder-ground
         // ---------------------------------------------------------------- the ground and what stands on it
 
-        /// <summary>What the helper needs to read the map's files: names and folders the game holds in its managed lists, and the corners the survey uses.</summary>
+        /// <summary>
+        /// What the helper needs to read the map's files: names and folders the game holds in its managed lists, the corners the survey uses, the game's height at
+        /// a few places to check them by, and the ground that is shut. Which walls are breached was settled before the first frame (SiegeMissionPreparationHandler).
+        /// </summary>
         private BattleGroundSurvey.MapAsk AskForMap(BattleHeader h, float minX, float minY, float maxX, float maxY)
         {
             var ask = new BattleGroundSurvey.MapAsk
@@ -391,28 +399,15 @@ namespace BannerlordAgents
                 foreach (TaleWorlds.ModuleManager.ModuleInfo m in TaleWorlds.ModuleManager.ModuleHelper.GetActiveModules()) ask.Mods.Add(m.FolderPath);
             }
             catch (Exception e) { Diag.Swallowed("the battle recorder's search for the map", e); }
+            BattleGroundSurvey.AskHeights(Mission.Scene, ask);
+            if (_castle) ask.Shut = BattleGroundSurvey.ShutGround(_objects);
             return ask;
         }
 
         /// <summary>
-        /// The survey is whole: the helper reads the map's files at once, so that in a siege this falls into the placing and not into the first seconds of the
-        /// storm. Which walls are breached was settled before the first frame (SiegeMissionPreparationHandler). No game frame waits for the files.
-        /// </summary>
-        private void ReadMap()
-        {
-            BattleGroundScan g = _survey.Result;
-            List<double[]> checks = _survey.Checks;
-            _survey = null;
-            if (g == null) return;
-            BattleGroundSurvey.MapAsk ask = _mapAsk;
-            if (_castle) ask.Shut = BattleGroundSurvey.ShutGround(_objects);
-            Background.Post("the battle recorder's map files", () => BattleGroundSurvey.FromFiles(g, ask, checks));
-            _ground = g;   // from here on the helper's; what is still missing is added there, after the reading
-        }
-
-        /// <summary>
-        /// The ground's line, written by the helper once it is known which machines take part. It has read the files by then, since it does its work in turn. As
-        /// the battle closes this is called as well, for a ground that was still waiting for the machines: then it goes without them.
+        /// The ground's line, written by the helper once the survey is whole and it is known which machines take part. The helper has read the map's files by then,
+        /// since it does its work in turn. As the battle closes this is called as well, for a ground that was still waiting for the machines: then it goes without
+        /// them.
         /// </summary>
         private void WriteGround()
         {
@@ -423,6 +418,9 @@ namespace BannerlordAgents
             Background.Post("the battle recorder's ground", () =>
             {
                 g.Objects = rows;
+                try { g.Keep(ask.Map, ask.Why, ask.Edge); }
+                catch (Exception e) { Diag.Swallowed("the battle recorder's map", e); g.Fault = "keeping what the map's files hold failed: " + e.GetType().Name; }   // the survey still goes out
+                ask.Map = null;
                 BattleLog.Add(g);
                 Diag.Event("battle", "ground surveyed", new { points = g.Points, ms = g.Ms, frames = g.Frames, places = g.Places?.Count ?? 0, objects = g.Objects?.Count ?? 0, source = g.Source, woods = g.Woods, trees = (g.Trees?.Count ?? 0) / 2, files_ms = ask.TookMs, fault = g.Fault });
             });
