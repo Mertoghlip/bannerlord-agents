@@ -261,9 +261,9 @@
   version: 1.4.8
 - id: battle-game.cuts-through
   kind: fact
-  says: One of my mods lets me, my bodyguards and every named man on both sides cut through several men with one swing. Everyone else's blade stops as the game decides.
+  says: One of my mods lets me, my bodyguards and every named man on both sides cut through several men with one swing. Everyone else's blade stops as the game decides. In tournaments, arena duels and practice fights only I do.
   known_from: read
-  where: TFAOMFixes CutThrough.cs, 888935a
+  where: TFAOMFixes CutThrough.cs, 05baf41, build bc10ba082b8ecf2e
   version: 1.4.8
   note: The agent is taught this.
 - id: battle-game.new-men-trickle
@@ -271,4 +271,10 @@
   says: New men arrive in a trickle, at most eight a second for each side. That is a setting of one of my mods.
   known_from: read
   where: TFAOMFixes Reinforcements.cs
+  version: 1.4.8
+- id: battle-game.end-told-to-few
+  kind: fact
+  says: The game tells how a battle ended only to parts of a mod that are signed on as battle logic. My recorder was signed on as something else and never heard it.
+  known_from: seen
+  where: MB\Mission.cs:4647-4660, 4803-4809; no result in 11 recordings
   version: 1.4.8

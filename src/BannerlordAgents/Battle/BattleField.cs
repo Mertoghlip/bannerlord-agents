@@ -20,9 +20,10 @@ namespace BannerlordAgents.Battle
         private readonly Mission _mission;
         private readonly Team _own;
         private readonly List<Team> _theirs = new List<Team>();
-        // of each of its formations: every man it has had, by his number in the battle, and how many of them fell in it
-        private readonly HashSet<int>[] _had = new HashSet<int>[8];
-        private readonly int[] _fell = new int[8], _movedOut = new int[8];
+        // of each of its formations: every man it has had, those who fled from it, and how many fell in it. Men are kept as such, because the engine gives a dead man's number to another
+        private readonly HashSet<Agent>[] _had = new HashSet<Agent>[8], _fled = new HashSet<Agent>[8];
+        private readonly int[] _fell = new int[8];
+        private readonly Dictionary<string, string> _fates = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         private readonly DefaultBattleMissionAgentSpawnLogic _spawner;
 
         internal readonly BattleNames Names = new BattleNames();
@@ -143,31 +144,64 @@ namespace BannerlordAgents.Battle
 
         // ---------------------------------------------------------------- a moment
 
-        /// <summary>Before anything else touches the men of a look: who stands in its formations now is noted among those they have had.</summary>
+        /// <summary>The game's own averages are brought up to date: just after the men were set down they can still be those from before.</summary>
+        internal void Refresh()
+        {
+            for (int s = 0; s < 8; s++) { Formation f = Of(s); if (f.CountOfUnits > 0) f.ForceCalculateCaches(); }
+        }
+
+        /// <summary>Who stands in a formation now is noted among those it has had; whoever fled and is back in its ranks no longer counts as fled.</summary>
         private void Note(int slot, Formation f)
         {
-            HashSet<int> had = _had[slot] ?? (_had[slot] = new HashSet<int>());
-            f.ApplyActionOnEachUnit(a => had.Add(a.Index));
+            HashSet<Agent> had = Had(slot), fled = _fled[slot];
+            f.ApplyActionOnEachUnit(a => { had.Add(a); if (fled != null && fled.Count > 0) fled.Remove(a); });
+        }
+
+        private HashSet<Agent> Had(int slot) => _had[slot] ?? (_had[slot] = new HashSet<Agent>());
+        private HashSet<Agent> Fled(int slot) => _fled[slot] ?? (_fled[slot] = new HashSet<Agent>());
+
+        private bool Ours(Agent a, out int slot)
+        {
+            Formation f = a?.Formation;
+            slot = f?.Index ?? -1;
+            return f != null && f.Team == _own && slot < 8 && a.IsHuman;
         }
 
         /// <summary>A man is out of the battle; he still stands in his formation when the game says so.</summary>
         internal void Removed(Agent a, AgentState state)
         {
-            Formation f = a?.Formation;
-            if (f == null || f.Team != _own || f.Index > 7 || !a.IsHuman) return;
-            (_had[f.Index] ?? (_had[f.Index] = new HashSet<int>())).Add(a.Index);
-            if (state == AgentState.Killed || state == AgentState.Unconscious) _fell[f.Index]++;
+            if (!Ours(a, out int s)) return;
+            Had(s).Add(a);
+            if (state == AgentState.Killed || state == AgentState.Unconscious) _fell[s]++;
+            else Fled(s).Add(a);
         }
 
-        /// <summary>The agent moves this man from one formation to another: he neither fell nor fled.</summary>
+        /// <summary>A man panics and leaves his formation; the game says so while he still has it. Men whom somebody moves to another formation neither fell nor fled.</summary>
+        internal void Flees(Agent a)
+        {
+            if (!Ours(a, out int s)) return;
+            Had(s).Add(a);
+            Fled(s).Add(a);
+        }
+
+        /// <summary>The agent moves this man from one formation to another.</summary>
         internal void Moved(Agent a, Formation from, Formation to)
         {
-            if (from != null && from.Index < 8) { (_had[from.Index] ?? (_had[from.Index] = new HashSet<int>())).Add(a.Index); _movedOut[from.Index]++; }
-            if (to != null && to.Index < 8 && !(_had[to.Index] ?? (_had[to.Index] = new HashSet<int>())).Add(a.Index) && _movedOut[to.Index] > 0) _movedOut[to.Index]--;
+            if (from != null && from.Index < 8) Had(from.Index).Add(a);
+            if (to != null && to.Index < 8) Had(to.Index).Add(a);
         }
 
         /// <summary>A formation is gone: its name is not used again, and the next men in its place are a new one.</summary>
-        internal void Gone(int slot) { Names.Gone(slot); _had[slot] = null; _fell[slot] = 0; _movedOut[slot] = 0; }
+        internal void Gone(int slot)
+        {
+            string name = Names.Has(slot);
+            if (name != null && _had[slot] != null) _fates[name] = ": of the " + _had[slot].Count + " men it has had " + _fell[slot] + " fell and " + (_fled[slot]?.Count ?? 0) + " fled";
+            Names.Gone(slot);
+            _had[slot] = null; _fled[slot] = null; _fell[slot] = 0;
+        }
+
+        /// <summary>What became of the men of a formation that is gone; "" when it isn't known.</summary>
+        internal string Fate(string name) => _fates.TryGetValue(name, out string f) ? f : "";
 
         /// <summary>withMen: arrows, shields and morale too, which takes a look at every man. seen: the fight has begun, so the places of mine are shown.</summary>
         internal BattleMoment Moment(bool withMen, bool seen, Func<int, string> order)
@@ -176,12 +210,12 @@ namespace BannerlordAgents.Battle
             for (int s = 0; s < 8; s++)
             {
                 Formation f = Of(s);
-                if (f.CountOfUnits == 0) continue;
+                if (f.CountOfUnits == 0) { if (Names.Has(s) != null) Gone(s); continue; }
                 Note(s, f);
                 BattleFormation b = Block(f, Names.Own(s, Kind(f)), true);
                 b.Had = _had[s].Count;
                 b.Fallen = _fell[s];
-                b.Fled = Math.Max(0, _had[s].Count - f.CountOfUnits - _fell[s] - _movedOut[s]);
+                b.Fled = _fled[s]?.Count ?? 0;
                 b.Order = order?.Invoke(s);
                 b.Captain = f.Captain?.Name;
                 b.Shooting = f.FiringOrder.OrderEnum != FiringOrder.RangedWeaponUsageOrderEnum.HoldYourFire;
@@ -205,8 +239,9 @@ namespace BannerlordAgents.Battle
             return m;
         }
 
-        /// <summary>A formation of mine that the agent may see: not one in which I stand alone, since that would tell where I am.</summary>
-        private bool Shown(Formation f) => f.CountOfUnits > 1 || (f.CountOfUnits == 1 && !f.HasUnitsWithCondition(a => a == _mission.MainAgent));
+        /// <summary>A formation of mine that the agent may see: not one in which I stand alone, nor my guards, who follow me wherever another mod puts them: both would tell where I am.</summary>
+        private bool Shown(Formation f) => f.AI?.ActiveBehavior?.GetType().Name != "BehaviorProtectVIPAgent" && Several(f);
+        private bool Several(Formation f) => f.CountOfUnits > 1 || (f.CountOfUnits == 1 && !f.HasUnitsWithCondition(a => a == _mission.MainAgent));
 
         private BattleFormation Block(Formation f, string name, bool places)
         {
@@ -258,7 +293,7 @@ namespace BannerlordAgents.Battle
 
         private static void Men(Formation f, BattleFormation b)
         {
-            int arrows = 0, shields = 0, spears = 0, javelins = 0, mounted = 0, running = 0, n = 0;
+            int arrows = 0, shields = 0, spears = 0, javelins = 0, mounted = 0, running = 0, n = 0, aiming = 0, clear = 0, friend = 0;
             double morale = 0;
             f.ApplyActionOnEachUnit(a =>
             {
@@ -268,9 +303,17 @@ namespace BannerlordAgents.Battle
                 if (k.Spear) spears++;
                 if (a.HasMount) mounted++;
                 if (a.IsRunningAway) running++;
+                if (k.Bow && k.Arrows > 0 && a.IsActive() && a.IsAIControlled)
+                {
+                    AITargetVisibilityState v = a.GetLastTargetVisibilityState();
+                    if (v == AITargetVisibilityState.TargetIsClear) { aiming++; clear++; }
+                    else if (v == AITargetVisibilityState.FriendInWay) { aiming++; friend++; }
+                    else if (v == AITargetVisibilityState.CantShootInThatDir) aiming++;
+                }
                 morale += a.GetMorale(); n++;
             });
             b.Arrows = arrows; b.Shields = shields; b.Spears = spears; b.Javelins = javelins; b.Mounted = mounted; b.Running = running;
+            if (aiming > 0) { b.ClearShot = 100 * clear / aiming; b.FriendInWay = 100 * friend / aiming; }
             b.Morale = n == 0 ? -1 : (int)Math.Round(morale / n);
         }
 

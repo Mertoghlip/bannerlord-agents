@@ -52,10 +52,9 @@ namespace BannerlordAgents.Battle
  ""steps"": {
   ""stand"": {""order"": {""do"": ""stop"", ""shoot"": true, ""face"": ""enemy""}, ""rules"": [
    {""if"": ""enemies == 0"", ""end"": ""no enemy is left on the field""},
-   {""if"": ""target != none and not gone(target)"", ""remember"": {""foe"": ""target""}},
-   {""if"": ""target == none or gone(target)"", ""remember"": {""foe"": ""nearest""}},
    {""if"": ""nearest_distance < closest and ahead > line + 10"", ""remember"": {""foe"": ""nearest""}, ""go_on"": ""back""},
-   {""if"": ""distance(foe) > range + 10"", ""go_on"": ""closer""}]},
+   {""if"": ""target != none and distance(target) > range + 10"", ""remember"": {""foe"": ""target""}, ""go_on"": ""closer""},
+   {""if"": ""(target == none or gone(target)) and nearest_distance > range + 10"", ""remember"": {""foe"": ""nearest""}, ""go_on"": ""closer""}]},
   ""back"": {""order"": {""do"": ""go"", ""at"": ""=not_behind(near(foe, range), line)""}, ""again"": 3, ""rules"": [
    {""if"": ""gone(foe) or done or nearest_distance >= range"", ""go_on"": ""stand""}]},
   ""closer"": {""order"": {""do"": ""go"", ""at"": ""=near(foe, range)""}, ""again"": 3, ""rules"": [

@@ -49,3 +49,4 @@ namespace BannerlordAgents.BattleRoom
 4. `men` is [x, y, facing, mounted]: the map's metres, facing in radians counter-clockwise from the map's x, mounted 0 or 1. The dots are no marks. Width and depth stand in a `words` mark. Neighbours are `own` or `theirs` marks when they lie inside the picture.
 5. A formation of mine ("their ...") is drawn as a block without dots, whatever `men` holds, and `NotKnown` holds "its single men". The module never sends `men` for one. An unknown name gives null.
 6. A hand-made `FieldMap` gives no heights, and then "heights" is not known. A side that is no multiple of 28 is rounded down to one.
+7. A thing of the kind `stones` is drawn with the kind `place`, under its own name.

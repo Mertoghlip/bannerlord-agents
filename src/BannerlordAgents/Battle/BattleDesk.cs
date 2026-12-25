@@ -181,6 +181,8 @@ namespace BannerlordAgents.Battle
             return n;
         }
 
+        /// <summary>The name the formation in this slot has; null when it has none. Gives no new one.</summary>
+        internal string Has(int slot) => _own.TryGetValue(slot, out string n) ? n : null;
         internal void Gone(int slot) => _own.Remove(slot);
         internal void GoneTheirs(int team, int slot) => _theirs.Remove(Key(team, slot));
 

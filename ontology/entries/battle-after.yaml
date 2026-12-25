@@ -24,3 +24,8 @@
   kind: rule
   says: At the end of each session the agent writes its summary of all notes anew. So nothing has to be summarised while a battle loads.
   uses: [battle-after.folder, battle-after.session]
+- id: battle-after.how-it-ended
+  kind: rule
+  says: How a battle ended is taken from the game's own word. If I leave before it is decided, that is what the agent is told.
+  uses: [battle-after.sees]
+  because: [battle-game.end-told-to-few]

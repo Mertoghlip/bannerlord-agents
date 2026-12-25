@@ -43,7 +43,27 @@ internal sealed class BattleReply { public int N; public bool Ok; public string 
 - An answer's file that can't be read is tried again; after 3 seconds it counts as an answer that can't be read (`Ok` false, `Why` says so).
 - `Ok` true with an `answer` that is no object: `Answer` holds a fault and nothing to do, as `BattleAnswers.Read` gives it.
 
+```csharp
+internal enum BattleKind { Field, Storm, Ambush, Hideout, Sea, LordsHall }
+
+/// The settings of a battle (battle.txt). Read never throws; what it doesn't understand is named in Problem and leaves its default.
+internal sealed class BattleOptions
+{
+    public bool Agent, Wait, Place, Orders, Form, Sieges, Engines, WaitUnplaced, AnyEnemy, Trial;
+    public double WaitSeconds, LeastGap, QuietMost, Silence, LostShare, RoomFresh;
+    public string Room;
+    internal string Problem;
+    internal static BattleOptions Read(IEnumerable<string> lines);
+    internal string Written();                          // the whole file with every setting, which Read reads back as it is
+    internal string StaysOut(BattleKind kind);          // why the agent, and the trial too, stays out of a battle of this kind; null when it may join
+}
+```
+
+- At first everything is as the table in docs/BATTLE-AGENT.md says: `Agent`, `Trial`, `Sieges`, `WaitUnplaced` and `AnyEnemy` off, the rest on.
+- `StaysOut`: switched off means out of everything. A field battle, also at a village or a siege camp and a sally from a gate: it may join. A storm, whoever storms: only with `Sieges`. An ambush out of a besieged place, a hideout, a battle at sea, the lords' hall: never.
+
 ## In the game (a reader checks it)
 
 - The program missing, or not there within a minute though it was started: nothing waits, and the game's AI leads. The program that was there and gives no sign of life any more: the loading stops waiting; in a fight the army goes back at once. It is started again, and is then woken with the whole picture.
 - In a fight nobody is woken while the program is gone.
+- `StaysOut` is asked twice: as the battle opens, by what the campaign knows, before anything is started; and again once the armies stand there, by what the battle itself says, before anything of the castle's part runs.

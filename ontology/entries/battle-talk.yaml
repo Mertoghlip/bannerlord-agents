@@ -64,8 +64,9 @@
   says: With the first wake of a battle the agent gets the plan of the realm's agent and the orders of the lords who fight, without waiting for that agent.
 - id: battle-talk.causes
   kind: rule
-  says: "These wake it in a fight: its beginning, the first contact, a formation of its gone that it didn't empty itself, one heavily hit for the first time, its general fallen, an order that ended or calls, a watch come true, and a set time without a wake."
+  says: "These wake it in a fight: its start, first contact, a formation gone that it didn't empty, one formed by itself, one heavily hit for the first time, its general fallen, an order that ended or calls, a watch come true, a set time without a wake."
   uses: [battle-words.contact, battle-words.gone, battle-talk.lost-share, battle-talk.men-it-has-had, battle-talk.quiet-most]
+  note: Watches are not built. A written order can call the agent when something comes true.
 - id: battle-talk.causes-siege
   kind: rule
   says: In a siege it is also woken when a ladder first stands on a side, a tower or the ram arrives, a gate falls, stormers first stand on the wall or in the yard, and when the last of them there are gone.

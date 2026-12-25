@@ -40,7 +40,7 @@ The module turns the map's coordinates into the army's own before anything is wr
            "plan_file": "<path of the realm agent's plan, or null>", "their_orders": ["Zaya: guard Umbar"], "terrain": "plain", "walls": null,
            "campaign": "Ah2auppicLLJ", "hours": 2192540.4, "load": "20261225-010700-706", "undone": []},
  "frame": {"x": 0, "y": 0, "ax": 1, "ay": 0},
- "ground": {"scene": "scn_generated_terrain1", "folder": "<path or null>", "levels": "<the map's levels in force>", "points": [[x, y, the game's height], ...], "edge": [x, y, ...], "zone": [x, y, ...], "siege": false, "things": [ ... ]},
+ "ground": {"scene": "scn_generated_terrain1", "folder": "<path or null>", "levels": "<the map's levels in force>", "points": [[x, y, the game's height], ...], "closed": [group, ...], "edge": [x, y, ...], "zone": [x, y, ...], "siege": false, "things": [ ... ]},
  "moment": { ... },
  "last": ["infantry: go to [120, 0]: given", "cavalry: charge their archers: not given, they are gone"],
  "changes": ["infantry lost 120 men (780 left)", "their cavalry 2 is gone"]}
@@ -52,7 +52,7 @@ The module turns the map's coordinates into the army's own before anything is wr
 - `at` of a formation is the middle of its front rank, as in the game's own orders; its block reaches `depth` back from there.
 - `about` comes with `opening` and `field`. `ground` comes with `field` and, where a thing's state changed, with later wakes. Its coordinates are the map's own, for drawing.
 - In a siege a formation of either side also has `"where"`: `inside` (the castle, its walls too) or `outside`.
-- `things`: a castle's and a siege's: `{"name": "outer gate", "kind": "gate", "side": "gate", "state": "shut", "x": .., "y": .., "z": .., "facing": [x, y], "width": 4.0, "hp": 0.8, "crew": "archers"}`. Kinds: `gate` (`shut`, `open`, `destroyed`), `wall` (`whole`, `breached`), `ladder` (`on the ground`, `on the move`, `standing`, `destroyed`), `tower` (`on its way`, `at the wall`, `ramp down`, `destroyed`), `ram` (`on its way`, `at the gate`, `destroyed`), `engine` (state null when it works, `out of use`, `destroyed`; one of its own that has an order says it; `shots`: stones or bolts left, only of its own), `stones` (a pile to throw from), `post` (a marked place for archers), `place` (the yard, and places that code found). The place of a gate or wall is where it is held from inside; `"behind the <gate or wall>"` is the place where men wait behind it. Engines of mine are called `their ...`.
+- `things`: a castle's and a siege's: `{"name": "outer gate", "kind": "gate", "side": "gate", "state": "shut", "x": .., "y": .., "z": .., "facing": [x, y], "width": 4.0, "hp": 0.8, "crew": "archers"}`. Kinds: `gate` (`shut`, `open`, `destroyed`), `wall` (`whole`, `breached`), `ladder` (`on the ground`, `on the move`, `standing`, `destroyed`), `tower` (`on its way`, `at the wall`, `ramp down`, `destroyed`), `ram` (`on its way`, `at the gate`, `destroyed`), `engine` (state null when it works, `out of use`, `destroyed`; one of its own that has an order says it; `shots`: stones or bolts left, only of its own), `stones` (a pile to throw from), `post` (a marked place for archers), `place` (the yard, and places that code found). The place of a gate or wall is where it is held from inside; `"behind the <gate or wall>"` is the place where men wait behind it. Engines of mine are called `their ...`. A `place` found in the map's files also has `says` (between what and what, its height), `deep` (m of room behind a front), `plug_men` (the most men who can close it in a shield wall), `line` (men in one rank, on a stretch of wall) and `sees` (other places that can probably be seen and shot at from it).
 
 ## A moment
 
@@ -66,6 +66,7 @@ The module turns the map's coordinates into the army's own before anything is wr
 ```
 
 - A number that couldn't be had is -1. `theirs` has only the fields shown.
+- `clear_shot`, `friend_in_way`: of a formation's men who can shoot and have a target, how many of a hundred have a clear shot by the engine's own last look, and how many have a man of their own side in the way. Left out when nobody of it aims.
 - Before the fight begins `theirs` has no `at`, `map`, `facing`, `width`, `depth`, `shape`, `speed`, `heading`.
 - Kinds: `infantry`, `archers`, `cavalry`, `horse archers`.
 - Shapes: `line`, `shield wall`, `loose`, `circle`, `square`, `wedge`, `column`, `scattered`.
