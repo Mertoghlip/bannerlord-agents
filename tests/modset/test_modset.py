@@ -56,6 +56,10 @@ class Switching(MadeUp):
         self.use('own'); shutil.move(m.path('DOCS'), m.path('DOCS') + '-away')
         for which in ('series', 'own'): self.assertIn("can't be read", self.use(which, code=1))
         self.assertIn("can't be read", self.take('ARCHIVE/new.dll', DLL, code=1)); self.assertRaises(SystemExit, self.run_, 'check', 'series'); shutil.move(m.path('DOCS') + '-away', m.path('DOCS')); self.use('series'); self.run_('check', 'series'); self.assertEqual(len(m.sets()['files']), 4)
+    def test_one_folder_of_settings_missing(self):   # third reading, 1
+        self.use('own'); shutil.move(m.path('DOCS/TFAOMFixes'), self.tmp.name + '/away')
+        for which in ('series', 'own'): self.assertIn('a whole folder of settings is missing', self.use(which, code=1))
+        shutil.move(self.tmp.name + '/away', m.path('DOCS/TFAOMFixes')); self.assertEqual(self.read(CRUSH), 'on'); self.use('series')
     def test_a_build_of_neither_set_stops_it(self):   # review 3
         self.write(DLL, 'neither'); self.write(SHARED, 'mine, newer')
         for which in ('series', 'own'): self.assertIn('belongs to neither set', self.use(which, code=1)); self.assertEqual((self.read(DLL), self.set_in(), self.read(SIZE)), ('neither', 'own', '3600'))
@@ -104,10 +108,16 @@ class Comparing(MadeUp):
     def test_the_launchers_numbers_do_not_count(self): self.launcher('Fix', 'Big Mod', 'BannerlordAgents', version='v2.4.3.251'); self.run_('check', 'series')   # second reading 3
     def test_a_list_that_has_the_numbers(self): f = m.store('list.json'); o = m.read_json(f); o['values']['the ticked mods, in order'] = ['Fix v1.0', 'Big Mod v2.4.2.248', 'BannerlordAgents']; m.write_json(f, o); self.run_('check', 'series'); self.launcher('Big Mod', 'Fix', 'BannerlordAgents'); self.named('ticked')
     def test_a_steam_update(self): self.write('STEAMAPPS/appmanifest_261550.acf', '"buildid" "2"\n"BetaKey" "v1"\n'); self.named('Steam build')
-    def test_our_settings(self): self.write('RECORDS/settings.txt', 'memory_tidy = off\nmap_speed = 4\n'); self.named('memory_tidy')
+    def test_our_settings(self): self.write('RECORDS/settings.txt', 'memory_tidy = off\nmap_speed = 0.5\n'); self.named('memory_tidy')
+    def test_the_maps_pace(self):   # third reading B
+        for x in ('1', ''): self.write('RECORDS/settings.txt', 'memory_tidy = on\n' + (f'map_speed = {x}\n' if x else '')); self.named('map_speed'); self.named('map_speed', '--planned')
+        self.use('own'); self.run_('check', 'own')
+    def test_our_module_after_a_run(self):   # third reading A
+        self.write('SERIES/build/Modules/BannerlordAgents/bin/a.dll', 'series'); f = m.store('list.json'); o = m.read_json(f); o['files']['SERIES/build/Modules/BannerlordAgents/bin/a.dll'] = dict(size=6, time=0, sha256=m.sha(m.path('SERIES/build/Modules/BannerlordAgents/bin/a.dll'))); m.write_json(f, o)
+        self.run_('check', 'series'); self.named("not the series' module", '--module'); self.write('GAME/Modules/BannerlordAgents/bin/a.dll', 'play'); self.named("not the series' module", '--module'); self.write('GAME/Modules/BannerlordAgents/bin/a.dll', 'series'); self.run_('check', 'series', '--module')
     def test_a_setting_the_series_does_not_know(self):
         self.write('SERIES/src/BannerlordAgents/Settings.cs', 'case "memory_tidy": case "map_speed":'); self.write('RECORDS/settings.txt', 'memory_tidy = on\nmap_speed = 0.5\nbattle_record = on\n'); self.run_('check', 'series')
-        self.write('RECORDS/settings.txt', 'memory_tidy = off\nbattle_record = on\n'); self.named('memory_tidy')
+        self.write('RECORDS/settings.txt', 'memory_tidy = off\nmap_speed = 0.5\nbattle_record = on\n'); self.named('memory_tidy')
     def test_logs_and_the_last_save_do_not_count(self):
         self.write('GAME/Modules/Fix/a.log', 'more'); self.write('DOCS/TFAOMFixes/pss_log.txt', 'more'); self.write('DOCS/Configs/BannerlordConfig.txt', 'BattleSize=6\nLatestSaveGameName=b\n'); self.write('GAME/Modules/Not/x.xml', 'other'); self.run_('check', 'series')
     def test_the_model_of_the_agent(self): self.write(WARROOM, self.read(WARROOM).replace('opus-5-5', 'opus-5-6')); self.named('model')

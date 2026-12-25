@@ -105,7 +105,7 @@ function Invoke-Series {
     $ended = $LASTEXITCODE
     # what changed under the run, if anything did: written down, no reason to stop now. Only a comparison made after the run counts
     $since = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() / 1000
-    & $python @modset check series --instructions $Instructions | Out-Host
+    & $python @modset check series --instructions $Instructions --module | Out-Host
     & $python @modset note end --checked-since $since.ToString([Globalization.CultureInfo]::InvariantCulture) | Out-Host
     return $ended
 }

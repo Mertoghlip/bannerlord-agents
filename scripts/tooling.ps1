@@ -12,7 +12,7 @@
   -Use copies that set's module into the game's Modules folder, names its war room in settings.txt (war_room, which the game
   starts at a load when a war room is missing), and writes the choice to tooling.txt in the records folder. scripts\agents.ps1
   reads tooling.txt to start the matching war rooms, dashboard and archive keeper.
-  It refuses while the game is open. When the set changes it stops the running war rooms first and starts them again with the
+  It refuses while the game is open, and while a test run is on that did not call it. When the set changes it stops the running war rooms first and starts them again with the
   new set afterwards (unless -NoRestart).
   arm.ps1 calls it and autopilot.ps1 makes sure of the set before a run (both -Tools fixed by default since Dec 10, -Tools frozen
   to repeat a series run; from Dec 7 to Dec 9 the C arms always took the frozen set).
@@ -129,6 +129,11 @@ if ($named -eq $Use -and $fits -contains $Use -and (Get-Setting 'war_room') -eq 
     Write-Host "Already in use: $($set.what)." -ForegroundColor Green
     exit 0
 }
+
+# Never while a run that did not call this is on: during its memory restarts the game is closed, and the run would go on with the other tools
+. (Join-Path $PSScriptRoot 'run-on.ps1')
+$on = @(Get-OtherRun)
+if ($on.Count) { Write-Host "A test run is on ($($on -join ', ')): the tools stay as they are." -ForegroundColor Red; exit 2 }
 
 # Never touch game files while the game is open. Under BLSE the game itself runs as Bannerlord.BLSE.Launcher or .Standalone.
 $open = Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match '^(Bannerlord(\.Native)?|Bannerlord\.BLSE\.\w+|TaleWorlds\.MountAndBlade\.Launcher\w*)$' }

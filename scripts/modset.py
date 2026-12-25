@@ -71,7 +71,9 @@ SETTINGS = ['TFAOMFixes/*.txt', 'LevelScalingTFAOM/config.txt', 'TFAOMGunshi/*.t
 SETTINGS_LOGS = {'tfaomfixes/boot_log.txt', 'tfaomfixes/pss_log.txt'}
 # the game's own config is rewritten at every start: only the lines that could touch a campaign nobody plays
 CONFIG_KEYS = ['Language', 'BattleSize', 'ReinforcementWaveCount', 'UnitSpawnPrioritization', 'AutoSaveInterval', 'StopGameOnFocusLost', 'PlayerReceivedDamageDifficulty', 'AutoTrackAttackedSettlements']
-# lines the run scripts set themselves (a line the frozen programs do not know is left out by itself)
+# the map's pace: overnight.ps1 leaves whatever stands there for arm C2, and every run of the series had this
+MAP_SPEED = '0.5'
+# lines the run scripts set themselves, and the map's pace, which has its own look below (a line the frozen programs do not know is left out by itself)
 OUR_KEYS_LEFT = {'run_days', 'map_speed', 'run_rivals', 'fallen_join', 'war_room'}
 # the kingdom's instructions: the copy's template, the file in the kingdom's folder (chances_page goes with them: on for doctrine, off for facts)
 INSTRUCTIONS = [('warroom-system.template.md', 'warroom-system.md'), ('warroom-continuous.template.md', 'warroom-continuous.md'), ('warroom-files.template.md', 'warroom-files.md')]
@@ -418,6 +420,12 @@ def instructions_wrong(which, resume, planned, resume_from=''):
     return out
 
 
+def module_wrong():
+    """after a run: is the series' own module still in the game? Before one it need not be, the run puts it in itself"""
+    ours, there = 'SERIES/build/Modules/BannerlordAgents', 'GAME/Modules/BannerlordAgents'
+    return ["not the series' module in the game: " + there + f[len(ours):] for f in walk(ours) if sha_or_missing(path(there + f[len(ours):])) != sha(path(f))]
+
+
 def current_run():
     try: run = text_of(path('RECORDS/runs/current.txt')).strip()
     except FileNotFoundError: return ''
@@ -453,6 +461,9 @@ def compare(which, planned):
     now = values_read(); k = 'the ticked mods, in order'; lst['values'][k] = [re.sub(r' v?[0-9][0-9.]*$', '', x) for x in lst['values'].get(k) or []]   # the first lists had the versions
     for k in sorted(set(lst['values']) | set(now)):
         if lst['values'].get(k) != now.get(k): diff.append(f'changed: {k}: {lst["values"].get(k)} -> {now.get(k)}')
+    if which == 'series':
+        pace = keys_of(path('RECORDS/settings.txt')).get('map_speed')
+        if pace != MAP_SPEED: diff.append(f'map_speed = {pace} in settings.txt: the series is played at {MAP_SPEED}')
     if which == 'series' and all_sets.get('claude'):
         if not os.path.isfile(pinned()) or sha(pinned()) != all_sets['claude']['sha256']: diff.append('the kept Claude Code is missing or changed: ' + pinned())
         named = keys_of(path('KINGDOM/warroom.txt')).get('claude_path', '')
@@ -464,6 +475,7 @@ def compare(which, planned):
 def check(a):
     began = time.time(); diff, mark, read = compare(a.set, a.planned)
     if a.instructions: diff += instructions_wrong(a.instructions, a.resume, a.planned, a.resume_from)
+    if a.module: diff += module_wrong()
     stops = [d for d in diff if d.startswith("not the own set's")] if a.set == 'own' else diff   # my own game may differ from the series' list: told, but only its own files must be right
     for d in diff: print(('DIFFERENT  ' if d in stops else 'note       ') + d)
     result = dict(at=time.strftime('%Y-%m-%d %H:%M:%S'), began=began, set=a.set, fingerprint=mark, differences=diff, instructions=a.instructions or '',
@@ -547,6 +559,8 @@ def use(a):
 
 def switch(a):
     if no_settings(): print('Nothing changed:', no_settings()); return 1
+    gone = sorted({os.path.dirname(path(f)) for f in (read_json(store('list.json')) or {'files': {}})['files'] if f.startswith('DOCS/') and not os.path.isdir(os.path.dirname(path(f)))})
+    if gone: print('Nothing changed: a whole folder of settings is missing, and each of its files would count as deleted by me:', ', '.join(gone)); return 1
     s, was, stamp = sets(), state(), now_stamp(); aside = store('kept', f'{stamp}-before-{a.set}'); moved = 0
     # 1. every reason not to, before anything is touched
     for w in s['files']:
@@ -638,7 +652,7 @@ def main(argv=None):
     c = p.add_subparsers(dest='what', required=True)
     c.add_parser('init'); c.add_parser('show'); x = c.add_parser('list'); x.add_argument('--again', action='store_true'); x.add_argument('--because', default='')
     x = c.add_parser('use'); x.add_argument('set', choices=['series', 'own']); x.add_argument('--dry-run', action='store_true'); x.add_argument('--when-closed', type=float, default=0, metavar='SECONDS', help='wait this long for the game to be closed and the run to end'); x.add_argument('--caller', type=int, default=0, help='the series.ps1 that asks, by its process number'); x.add_argument('--put-aside', action='store_true', help='a build of neither set in the game is kept aside instead of stopping'); x.add_argument('--assume-closed', action='store_true', help='only with --roots')
-    x = c.add_parser('check'); x.add_argument('set', choices=['series', 'own']); x.add_argument('--planned', action='store_true', help='as if the set were in'); x.add_argument('--instructions', choices=['doctrine', 'facts']); x.add_argument('--resume', action='store_true'); x.add_argument('--resume-from', default='')
+    x = c.add_parser('check'); x.add_argument('set', choices=['series', 'own']); x.add_argument('--planned', action='store_true', help='as if the set were in'); x.add_argument('--instructions', choices=['doctrine', 'facts']); x.add_argument('--resume', action='store_true'); x.add_argument('--resume-from', default=''); x.add_argument('--module', action='store_true', help="the series' own module in the game too (after a run)")
     x = c.add_parser('take'); x.add_argument('file'); x.add_argument('--target', required=True); x.add_argument('--sha', required=True); x.add_argument('--commit', default='')
     x = c.add_parser('note'); x.add_argument('when', choices=['start', 'resume', 'end']); x.add_argument('--since', type=float, default=0); x.add_argument('--checked-since', type=float, default=0); x.add_argument('--wait', type=float, default=0)
     a = p.parse_args(argv)
