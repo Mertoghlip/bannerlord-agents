@@ -2869,6 +2869,11 @@
   "on": "2026-12-25",
   "text": "7d4e498206ef8576"
  },
+ "lieutenant.proposal-whole": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "8aad5629a3caa62d"
+ },
  "lieutenant.really-sent": {
   "by": "lieutenant",
   "on": "2026-12-25",
@@ -2878,6 +2883,11 @@
   "by": "lieutenant",
   "on": "2026-12-25",
   "text": "ec9a85bca35c0554"
+ },
+ "lieutenant.refused-next": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "c9559f4e23c63e9e"
  },
  "lieutenant.replaces-panel": {
   "by": "lieutenant",

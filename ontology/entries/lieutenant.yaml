@@ -17,6 +17,12 @@
   says: I answer a proposal in words. It gives what I agree to, leaves out what I refuse, and proposes again, changed, what I want changed.
   uses: [lieutenant.only-on-word]
   note: From your words of Oct 29, 2026.
+- id: lieutenant.proposal-whole
+  kind: rule
+  says: "A proposal's list shows each order just as it would be given: who, where or against whom, with whom, the numbers it names, and all that the lord is to do next. A next order that can't be given is marked, with the reason."
+  uses: [lieutenant.only-on-word]
+  because: [decision.i-decide]
+  note: Dec 25, 2026. Until then it showed only the order with its place or its enemy. Of 162 proposals 37 held next orders it left out, and 60 gifts between lords stood there without their amount.
 - id: lieutenant.who-obeys
   kind: rule
   says: It may order every lord of my realm who leads a party, my own clan's too, but never my own party. A lord who marches in another's army leaves it first.
@@ -80,6 +86,11 @@
   says: If the game refuses orders of an answer, my lieutenant is woken once, after all orders of that answer have had their turn, and tells me in a line what didn't go through. What it would do instead it proposes.
   uses: [lieutenant.wake-proposes]
   note: "Not yet covered: new numbers for an order in force (adjust), whose refusal comes later. If another message is still being answered when the last order has had its turn, it is told after that answer, or with my next words if they come first; never twice."
+- id: lieutenant.refused-next
+  kind: rule
+  says: What a lord is to do next counts as an order of the answer when it is refused at once, because the order before it was done the moment it was given, or takes none after it. One refused later reaches my lieutenant with the next message.
+  uses: [lieutenant.refused, orders.next-order, lieutenant.what-wakes]
+  note: Dec 25, 2026. Done at once are gifts between lords, and breaking up an army, adding lords to one, letting some go or buying it cohesion.
 - id: lieutenant.unread-proposal
   kind: rule
   says: My words are never a yes to a proposal I hadn't read when I wrote them.
