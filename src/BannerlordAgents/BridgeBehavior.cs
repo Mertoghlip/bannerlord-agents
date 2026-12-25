@@ -400,6 +400,7 @@ namespace BannerlordAgents
                 if (FallenJoin.Due) Guard("fallen realms' houses", FallenJoin.Drain);
                 if (!Bridge.Running || !Settings.Bridge) return;
                 if (Orders.SwitchDue) Guard("orders after a player switch", Orders.ResumeSwitched);
+                if (Orders.KeepDue) Guard("our lords after the game's events", Orders.KeepOurs);
                 Notices.Flush();
                 Recorder.Poll();
                 LordWatch.Tick();
@@ -574,6 +575,7 @@ namespace BannerlordAgents
         private void OnOwnerChanged(Settlement s, bool open, Hero newOwner, Hero oldOwner, Hero capturer, ChangeOwnerOfSettlementAction.ChangeOwnerOfSettlementDetail d)
             => Guard("holding notice", () =>
             {
+                Orders.Stirred();
                 Notices.OnOwnerChanged(s, open, newOwner, oldOwner, capturer, d);
                 Run.OnOwnerChanged(s, newOwner, oldOwner, d);
                 Recorder.OnOwnerChanged(s, newOwner, oldOwner, d);
@@ -585,8 +587,8 @@ namespace BannerlordAgents
 
         private void OnArmyCreated(Army a) => Guard("army", () => { Recorder.OnArmyCreated(a); Notices.OnArmyCreated(a); Run.OnArmy(a, true); });
         private void OnArmyDispersed(Army a, Army.ArmyDispersionReason r, bool mine) => Guard("army notice", () => { Notices.OnArmyDispersed(a, r, mine); Run.OnArmy(a, false, r.ToString()); Recorder.OnArmyDispersed(a, r); });
-        private void OnPartyJoinedArmy(MobileParty p) => Guard("army", () => Recorder.OnPartyJoinedArmy(p));
-        private void OnPartyDestroyed(MobileParty p, PartyBase by) => Guard("party notice", () => Notices.OnPartyDestroyed(p, by));
+        private void OnPartyJoinedArmy(MobileParty p) { Orders.Stirred(); Guard("army", () => Recorder.OnPartyJoinedArmy(p)); }
+        private void OnPartyDestroyed(MobileParty p, PartyBase by) { Orders.Stirred(); Guard("party notice", () => Notices.OnPartyDestroyed(p, by)); }
 
         private void OnBattleStarted(MapEvent me, PartyBase attacker, PartyBase defender) => Guard("battle", () => { Notices.OnBattleStarted(me, attacker, defender); Recorder.OnBattleStarted(me, attacker, defender); Run.OnBattleStarted(me); PlayerBattles.OnStarted(me); });
         private void OnBattleEnded(MapEvent me) => Guard("battle notice", () => { Notices.OnBattleEnded(me); Run.OnBattleEnded(me); BattleForOutcomes(me); PlayerBattles.OnEnded(me); BattleEnds.OnEnded(me); });

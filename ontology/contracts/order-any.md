@@ -142,7 +142,7 @@ The option `help_back_at` on every order, offered and kept like `caution`, with 
 - **The army I raised** in the talk waits after a raid for my next order. Then its leader (`leads`, and `commanded`) stands as `Waits` instead of `Over`, from the end of the raid on (`raided`, afterwards `waited`), until I give him one, let him go, or the army is no more.
 - **A lord who is no longer mine to order** (dead, a prisoner, without that party, or gone to another realm) has been given nothing by hand and isn't let go, whatever stands in his entry there: ours ends for what happened to him.
 - A next order an agent had named before I gave him mine doesn't start either: mine is the later word.
-- `tests/SmokeTest/RulersOwnOrder.cs` walks this on the game's own types, with small stand-ins for Party AI Controls and my talk. What it can't reach is when the game asks: each hour before the orders' own look, before a move of ours, after a talk and before a save.
+- `tests/SmokeTest/RulersOwnOrder.cs` walks this on the game's own types, with small stand-ins for Party AI Controls and my talk. What it can't reach is when the game asks: each hour before the orders' own look, before a move of ours, after a talk, before a save, and on the tick after a party is gone, a lord has joined an army or a holding has changed hands. Then Party AI Controls may have switched the game's AI on for a lord of ours: it goes off again, and his order goes on.
 
 **A part of a siege camp** (orders.camp-leader-stays)
 - "Can be sent": he has an order of ours and could be there in time, nothing holds him back, and his own order wouldn't turn him back at once (`help_back_at`).

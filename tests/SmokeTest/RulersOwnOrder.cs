@@ -113,7 +113,7 @@ namespace SmokeTest
             public void Run()
             {
                 World();
-                foreach (Action part in new Action[] { AddedToTheQueue, InForce, BeforeASave, Raid, LetGo, MineIsOver, CalledToAnArmy, LeadsAnArmy, OnMyArmyScreen, NoLongerMine, TheLieutenantsLater, NothingByHand })
+                foreach (Action part in new Action[] { AddedToTheQueue, InForce, BeforeASave, Raid, LetGo, MineIsOver, CalledToAnArmy, LeadsAnArmy, OnMyArmyScreen, NoLongerMine, TheGamesEvents, TheLieutenantsLater, NothingByHand })
                     try { part(); }
                     catch (Exception e) { _check(false, "the ruler's own orders: " + part.Method.Name + " could be walked to its end: " + e.ToString().Replace("\r\n", " | ")); }
             }
@@ -509,6 +509,25 @@ namespace SmokeTest
                     Orders.EndFor(q, "it is over", "tool done");
                 }
                 finally { Put(_campaign, "MainParty", null); }
+            }
+
+            /// <summary>Party AI Controls takes the order it shows off by itself and switches the game's AI on: seen on the next tick, not at the next hour.</summary>
+            private void TheGamesEvents()
+            {
+                Hero h = Lord(out MobileParty p), other = Lord(out MobileParty q);
+                Lieutenant(h, p);
+                Lieutenant(other, q);
+                Orders.KeepOurs();
+                bool quiet = !Orders.KeepDue && Orders.Holds(p) && p.Ai.DoNotMakeNewDecisions;
+                Panel(h).ClearOrder();
+                bool on = !p.Ai.DoNotMakeNewDecisions;
+                TellAsHeSeesFit(other, q);
+                Orders.Stirred();
+                bool due = Orders.KeepDue;
+                Orders.KeepOurs();
+                _check(quiet && on && due && !Orders.KeepDue && Orders.Holds(p) && p.Ai.DoNotMakeNewDecisions, "a party is gone, and Party AI Controls switches the game's AI on for a lord of ours: on the next tick it is off again, and our order goes on (" + Say(h, p) + ")");
+                _check(!Orders.Holds(q) && !q.Ai.DoNotMakeNewDecisions, "orders.ruler-first: one I have let go meanwhile stays the game's (" + Say(other, q) + ")");
+                Orders.EndFor(p, "it is over", "tool done");
             }
 
             private void NoLongerMine()

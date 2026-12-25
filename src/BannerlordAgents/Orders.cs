@@ -166,6 +166,7 @@ namespace BannerlordAgents
             Active.Clear();
             InArmies.Clear();
             WithRuler.Clear();
+            KeepDue = false;
             LetGo.Clear();
             AfterRelease.Clear();
             Toggled.Clear();
@@ -2200,6 +2201,30 @@ namespace BannerlordAgents
             if (p == null || p == MobileParty.MainParty || p.Ai.DoNotMakeNewDecisions || !Active.Any(o => o.Party == p)) return;
             p.Ai.SetDoNotMakeNewDecisions(true);
             Diag.Count("order:kept held against Party AI Controls");
+        }
+
+        /// <summary>Has one of those events come since the last tick after which Party AI Controls takes an order off by itself (Stirred)?</summary>
+        public static bool KeepDue { get; private set; }
+
+        /// <summary>
+        /// A party is gone, a lord has joined an army or a holding has changed hands: Party AI Controls then takes the order it shows for a lord off, if it was about that, and switches the game's AI on for
+        /// him, before or after we hear of the event. On the next tick our lords are looked at (KeepOurs), or the game would lead such a lord until the hour's look.
+        /// </summary>
+        public static void Stirred() { if (Active.Count > 0) KeepDue = true; }
+
+        /// <summary>
+        /// The lords our orders hold whom the game's AI has been switched on for, or who are in an army: his ruler's by now, if he has called him or given him an order by hand (PacLink.LookAt); else his
+        /// AI goes off again, and he stays on the move he had.
+        /// </summary>
+        public static void KeepOurs()
+        {
+            KeepDue = false;
+            foreach (HandOrder o in Active.ToList())
+            {
+                MobileParty p = o.Party;
+                if (p == null || !p.IsActive || p == MobileParty.MainParty || (p.Ai.DoNotMakeNewDecisions && p.Army == null)) continue;
+                if (!PacLink.LookAt(p)) KeepHeld(p);
+            }
         }
 
         /// <summary>
