@@ -1074,14 +1074,14 @@ namespace SmokeTest
             Lines("who, where, with whom, the numbers and all that comes after it, or why that can't be",
                 ("{\"lord\": \"lord_girion\", \"do\": \"gather\", \"at\": \"castle_mine\", \"lords\": [\"lord_son\", \"lord_brand\"], \"wait_hours\": 72, \"settings\": {\"caution\": 0.5}, \"why\": \"a secret\", \"then\": {\"do\": \"besiege\", \"at\": \"castle_two\", \"then\": {\"lord\": \"lord_son\", \"do\": \"rest\", \"at\": \"castle_mine\"}}}",
                  "lord_girion: gather castle_mine, with lord_son, lord_brand (caution 0.5, wait hours 72); then besiege castle_two; then lord_son: rest castle_mine"),
-                ("{\"lord\": \"lord_girion\", \"do\": \"gift\", \"target\": \"lord_brand\", \"amount\": 50000}", "lord_girion: gift lord_brand (amount 50,000)"),
+                ("{\"lord\": \"lord_girion\", \"do\": \"gift\", \"target\": \"lord_brand\", \"amount\": 50000}", "lord_girion: gift lord_brand (amount 50,000, keep 10,000)"),
                 ("{\"do\": \"my_army\", \"lords\": [\"lord_son\"], \"at\": \"castle_mine\"}", "Your army (gathering at castle_mine): call lord_son"),
                 ("{\"lord\": \"lord_brand\", \"do\": \"release\", \"lords\": [\"lord_son\"]}", "lord_brand: release lord_son"),
                 ("{\"lord\": \"lord_brand\", \"do\": \"defend\", \"at\": \"castle_two\", \"places\": [\"castle_two\", \"nowhere\"], \"then\": " + Template("fourth") + "}", "lord_brand: defend castle_two, places castle_two, nowhere; then Garrison template 'fourth': max size 300 " + alone),
                 ("{\"lord\": \"lord_brand\", \"do\": \"rest\", \"at\": \"castle_two\", \"then\": [{\"do\": \"harass\"}]}", "lord_brand: rest castle_two; then [{\"do\":\"harass\"}] (won't be given: a list can't come next, only one order, which can have a next one of its own)"),
                 ("{\"lord\": \"lord_son\", \"do\": [1]}", "lord_son: ? (won't be given: it doesn't say what to do: \"do\" is one word)"),
                 (Chained(JObject.Parse("{\"lord\": \"lord_son\", \"do\": \"gift\", \"target\": \"lord_brand\", \"amount\": 5}"), JObject.Parse(Gift("lord_brand", 1000)), "rest"),
-                 "lord_son: gift lord_brand (amount 5); then 1,000 gold from your own purse to lord_brand (clan_brand), keeping at least 10,000 (won't be given, nor what follows it: a gift from the ruler's purse stands by itself in the answer); then rest castle_mine"));
+                 "lord_son: gift lord_brand (amount 5, keep 10,000); then 1,000 gold from your own purse to lord_brand (clan_brand), keeping at least 10,000 (won't be given, nor what follows it: a gift from the ruler's purse stands by itself in the answer); then rest castle_mine"));
             Lines("what is written in vain, numbers beyond their limits, and orders the game would refuse whole",
                 ("{\"lord\": \"lord_girion\", \"do\": \"goto\", \"at\": \"castle_mine\", \"lords\": [\"lord_son\"], \"places\": [\"castle_two\"], \"target\": \"lord_brand\", \"storm\": true}", "lord_girion: goto castle_mine (not used: lords lord_son; places castle_two; target lord_brand; storm yes)"),
                 ("{\"lord\": \"lord_girion\", \"do\": \"gather\", \"at\": \"castle_mine\", \"lords\": [\"lord_son\", \"lord_girion\"], \"wait_hours\": 5000}", "lord_girion: gather castle_mine, with lord_son (wait hours 120, not 5,000) (not used: lords lord_girion himself)"),
@@ -1148,8 +1148,63 @@ namespace SmokeTest
             check(brings == "- lord_girion: my loop castle_mine (rounds 20, not 50)" && !Marked(nowHas, "kept loop") && !Marked(nowHas, "once loop") && Marked(nowHas, "bad loop") && !Marked(firstLoad, "kept loop") && Marked(firstLoad, "once loop") && Marked(firstLoad, "bad loop"),
                   "a proposal's list: my lieutenant's own orders as the library has them when the list is read (" + brings + " | " + nowHas.Replace("\n", " ") + " | " + firstLoad.Replace("\n", " ") + ")");
 
+            // a tool with a value of the wrong kind (Dec 25: ToolDef.FromJson threw on it at every reading of the list, and my next words never got out): the checker doesn't pass it, all else goes on
+            string[] odd =
+            {
+                "\"about\": [\"Waits.\"]", "\"lords\": \"own_lords\"", "\"at\": {\"kind\": \"own_fort\"}", "\"target\": [1]", "\"places\": {}", "\"places_default\": [2]", "\"kind\": [3]", "\"calls_back\": {\"a\": 1}", "\"safety\": \"perhaps\"", "\"shelter\": [4]", "\"start\": {\"b\": 2}",
+                "\"tool\": [5]", "\"takes\": {\"at\": {\"kind\": [6]}}", "\"settings\": {\"rounds\": [5, 1, 20, [\"how often\"]]}", "\"init\": {\"x\": [7]}", "\"states\": {\"stay\": {\"do\": [\"hold\"]}}", "\"states\": {\"stay\": {\"about\": [8]}}", "\"states\": {\"stay\": {\"end\": {}}}",
+                "\"states\": {\"stay\": {\"do\": \"hold\", \"when\": [{\"if\": [9], \"go\": {\"c\": 3}}]}}", "\"states\": {\"stay\": {\"guard_at\": [10]}}"
+            };
+            var shut = new List<string>();
+            string heard = null;
+            FieldInfo view = Field(typeof(LieutenantWindow), "_vm"), layer = Field(typeof(LieutenantWindow), "_layer");
+            foreach (bool given in new[] { false, true })
+                for (int x = 0; x < odd.Length; x++)
+                {
+                    string which = (given ? "given, " : "proposed, ") + odd[x];
+                    try
+                    {
+                        Woken();
+                        view.SetValue(null, null);
+                        layer.SetValue(null, null);
+                        string oddTool = "{\"name\": \"odd_loop\", \"keep\": true, \"definition\": {" + odd[x] + "}}", itsOrder = "{\"lord\": \"lord_girion\", \"do\": \"odd_loop\", \"at\": \"castle_mine\"}", template = "odd" + (given ? "g" : "p") + x;
+                        Lieutenant.Sent(at = 1000 + (given ? 100 : 0) + x);
+                        Answer(at, given ? itsOrder + ", " + Template(template) : "", "\"tools\": [" + oddTool + "], " + (given ? "\"carry_out\": true, \"letters\": [{\"to\": \"rohan\", \"text\": \"Ride.\"}]" : "\"propose\": [" + itsOrder + ", " + Template(template) + "]"));
+                        Settle();
+                        Settle();
+                        // the window opened anew, and my next words, sent with it open
+                        var opened = new LieutenantVM();
+                        opened.Show(new List<KeyValuePair<string, uint>>());
+                        string shownNow = Lieutenant.ProposalWords();
+                        if (!given && !(opened.ProposalText == shownNow && shownNow.Contains("so it would be refused") && shownNow.Contains("Garrison template '" + template + "'"))) shut.Add(which + ": the list: " + shownNow);
+                        if (given && !(Named().Contains(template) && Mailed(at, 1).Length > 0 && Lieutenant.WaitingOrders == 0)) shut.Add(which + ": " + Named() + ", " + Mailed(at, 1) + ", " + Lieutenant.WaitingOrders + " waiting");
+                        view.SetValue(null, opened);
+                        layer.SetValue(null, FormatterServices.GetUninitializedObject(layer.FieldType));
+                        Woken();
+                        Lieutenant.OnPlayerSays("And now?");
+                        Settle();
+                        heard = (string)Woken()?["said"];
+                        if (heard != "And now?") shut.Add(which + ": my next words: " + (heard ?? "nothing"));
+                    }
+                    catch (Exception e) { shut.Add(which + ": " + (e.InnerException ?? e).GetType().Name + " " + (e.InnerException ?? e).Message + (e.StackTrace ?? "").Split('\n')[0]); }
+                }
+            view.SetValue(null, null);
+            layer.SetValue(null, null);
+            check(shut.Count == 0, "a tool with a value of the wrong kind doesn't pass the checker, and nothing else stops: the list, the window, the answer's other orders and letters, my next words (" + (shut.Count == 0 ? 2 * odd.Length + " ways" : shut.Count + ": " + string.Join(" | ", shut.Take(6))) + ")");
+            at = 719;
+
             // a next order refused in the same call counts as an order of the answer, and those after an unreadable one, and its letter, still go their way
             Woken();
+            // the war room finds such refusals in the receipts by the module's own words: its patterns, and the receipt its self-test writes, are held against them here
+            string repo = AppDomain.CurrentDomain.BaseDirectory;
+            while (repo != null && !File.Exists(Path.Combine(repo, "agent", "lieutenant-system.template.md"))) repo = Path.GetDirectoryName(repo);
+            string Source(string file) => File.ReadAllText(Path.Combine(repo, "src", "BannerlordAgents.WarRoom", file));
+            string Pattern(string name) => System.Text.RegularExpressions.Regex.Match(Source("LieutenantRoom.LastAnswer.cs"), " " + name + " = new Regex\\(@\"(.*?)\", RegexOptions").Groups[1].Value;
+            string byGift = Orders.ItsNext("besiege", "Torndal is ours"), further = "starts now" + Orders.Further(byGift), found = System.Text.RegularExpressions.Regex.Match(further, Pattern("NextRefused")).Value;
+            string cutLine = Told().Split('\n').Last(l => l.Contains("then order 1 (") && l.Contains("written as its next order in chat-620.json")).TrimEnd('\r');
+            var cutFound = System.Text.RegularExpressions.Regex.Match(cutLine, Pattern("NextLine"));
+            check(found == "his next order, besiege, was refused: Torndal is ours" && Source("SelfTestLieutenantOverlap.cs").Contains(further) && cutFound.Success && cutFound.Groups[3].Value == "620",
+                  "next orders: the war room reads the words the module writes, and its self-test uses them (" + found + " | " + further + " | " + cutLine + ")");
             g.Gold = 60000;
             b.Gold = 0;
             Lieutenant.Sent(720);

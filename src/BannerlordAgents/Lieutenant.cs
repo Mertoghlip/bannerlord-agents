@@ -55,7 +55,15 @@ namespace BannerlordAgents
             /// What it is, a line an order, as the game would take it now: made each time it is read, since what my lieutenant has written and kept can change, and is not known yet while a
             /// save's talk is brought back at the first load (Dec 25).
             /// </summary>
-            public string List => InWords(this);
+            public string List
+            {
+                get
+                {
+                    // whatever is written in it: the window and my next words wait for this list (Dec 25)
+                    try { return InWords(this); }
+                    catch (Exception e) { Diag.Error("putting the lieutenant's proposal into words", e); return "(It can't be put into words: " + e.Message.TrimEnd('.') + ".)"; }
+                }
+            }
             public string Words => "Waiting for your answer:\n" + List;
             /// <summary>The tools of the same answer that were carried out at once, until the helper has taken them into the library (Carry).</summary>
             public JArray Brought;
@@ -957,27 +965,29 @@ namespace BannerlordAgents
         private static string InWords(Proposal p)
         {
             var lines = new List<string>();
+            // one part that can't be put into words stands there as written, and the rest as ever
+            void Add(JObject written, Func<string> words)
+            {
+                try { lines.Add("- " + words()); }
+                catch (Exception e) { Diag.Error("putting a part of the lieutenant's proposal into words", e); lines.Add("- " + written.ToString(Newtonsoft.Json.Formatting.None)); }
+            }
+            bool Yes(JToken t) => t != null && t.Type == JTokenType.Boolean && (bool)t;
             // a tool it writes is shown with what it does, its settings and the checker's result before you approve it (0.13, B5)
             foreach (JObject t in (p.Tools ?? new JArray()).OfType<JObject>())
             {
-                if ((bool?)t["retire"] == true) { lines.Add("- Retire your tool " + Str(t["name"]) + "."); continue; }
+                if (Yes(t["retire"])) { lines.Add("- Retire your tool " + Str(t["name"]) + "."); continue; }
                 Tools.ToolDef d = LieutenantWords.Definition(t, Realm);
-                lines.Add("- " + ((bool?)t["keep"] == true ? "Keep" : "Use once") + " a tool of your own: " + d.Describe().TrimStart('-', ' ')
+                Add(t, () => (Yes(t["keep"]) ? "Keep" : "Use once") + " a tool of your own: " + d.Describe().TrimStart('-', ' ')
                           + (d.Valid ? " The checker: it passes." : " The checker: " + d.Problems.Count + " problem" + (d.Problems.Count == 1 ? "" : "s") + ", so it would be refused (" + string.Join("; ", d.Problems.Take(3)) + ")."));
             }
-            foreach (JObject o in (p.Diplomacy ?? new JArray()).OfType<JObject>()) lines.Add("- Diplomacy: " + ActFrom(o, "chat-" + p.Chat + ".json", 0, out _) + (Str(o["why"]) != null ? " (" + Str(o["why"]) + ")" : "") + ".");
+            foreach (JObject o in (p.Diplomacy ?? new JArray()).OfType<JObject>()) Add(o, () => "Diplomacy: " + ActFrom(o, "chat-" + p.Chat + ".json", 0, out _) + (Str(o["why"]) != null ? " (" + Str(o["why"]) + ")" : "") + ".");
             foreach (JObject o in (p.Letters ?? new JArray()).OfType<JObject>())
             {
                 string text = Str(o["text"]) ?? "";
-                lines.Add("- A letter to " + (Str(o["to"]) ?? "?") + ": \"" + (text.Length > 300 ? text.Substring(0, 300) + "..." : text) + "\"" + (o["plan"] is JObject plan ? " (with a joint plan: " + Str(plan["what"]) + (Str(plan["where"]) != null ? " at " + Str(plan["where"]) : "") + ")" : o["plan_id"] != null ? " (plan " + Str(o["plan_id"]) + ": " + Str(o["state"]) + ")" : "") + ".");
+                Add(o, () => "A letter to " + (Str(o["to"]) ?? "?") + ": \"" + (text.Length > 300 ? text.Substring(0, 300) + "..." : text) + "\"" + (o["plan"] is JObject plan ? " (with a joint plan: " + Str(plan["what"]) + (Str(plan["where"]) != null ? " at " + Str(plan["where"]) : "") + ")" : o["plan_id"] != null ? " (plan " + Str(o["plan_id"]) + ": " + Str(o["state"]) + ")" : "") + ".");
             }
             Func<string, Tools.ToolDef> own = LieutenantWords.Own(Realm, p.Tools ?? p.Brought);
-            foreach (JObject o in (p.Orders ?? new JArray()).OfType<JObject>())
-            {
-                // the window reads the list each time it is drawn anew: one order that can't be put into words stands there as written, and the rest as ever
-                try { lines.Add("- " + LieutenantWords.Line(o, own)); }
-                catch (Exception e) { Diag.Error("putting an order of the lieutenant's into words", e); lines.Add("- " + o.ToString(Newtonsoft.Json.Formatting.None)); }
-            }
+            foreach (JObject o in (p.Orders ?? new JArray()).OfType<JObject>()) Add(o, () => LieutenantWords.Line(o, own));
             return string.Join("\n", lines);
         }
 

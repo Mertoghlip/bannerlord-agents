@@ -80,14 +80,25 @@ namespace BannerlordAgents
 
         // ---------- my lieutenant's own orders ----------
 
-        /// <summary>A tool as an answer writes it, read as the library will.</summary>
+        /// <summary>
+        /// A tool as an answer writes it, read as the library will. One with a value of the wrong kind ("about" as a list) can't be read: a tool the checker doesn't pass, with the reason. The list
+        /// is read whenever the window is drawn, and thrown from here it kept my next words from being written (Dec 25).
+        /// </summary>
         internal static ToolDef Definition(JObject t, string realm)
         {
             JObject def = t["definition"] as JObject ?? t;
             var json = (JObject)def.DeepClone();
             json["name"] = Str(t["name"]) ?? Str(def["name"]);
             if (json["about"] == null && t["about"] != null) json["about"] = t["about"];
-            return ToolDef.FromJson(json.ToString(), Str(json["name"]) ?? "tool", realm ?? "player");
+            string name = Str(json["name"]) ?? Str(t["tool"]) ?? "tool";
+            try { return ToolDef.FromJson(json.ToString(), name, realm ?? "player"); }
+            catch (Exception e)
+            {
+                Diag.Swallowed("reading a tool of the lieutenant's for the list", e);
+                var unread = new ToolDef { Name = name.ToLowerInvariant(), Author = realm ?? "player", About = "it can't be read" };
+                unread.Problems.Add("a value in it is of the wrong kind: " + e.Message.TrimEnd('.'));
+                return unread;
+            }
         }
 
         /// <summary>My lieutenant's own orders by name: those the same answer brings along (tools; one it retires is none), and those the realm keeps.</summary>
@@ -327,7 +338,8 @@ namespace BannerlordAgents
                     string to = a.Target != null ? Named("target") : At();
                     if (string.IsNullOrEmpty(to)) f.Refuse("it names nobody to give to");
                     if (Number("amount") is double amount && amount >= 1) Show("amount", Math.Round(amount), amount); else f.Refuse("it names no amount");
-                    if (Number("keep") is double keep) Show("keep", Math.Max(0, keep), keep);
+                    // what the giver holds back, as the game does when nothing is said: he gives less when he has not enough above it
+                    if (Number("keep") is double keep) Show("keep", Math.Max(0, keep), keep); else shown.Add("keep " + Text(ToolDef.GiftKeep));
                     return Done(kind + (string.IsNullOrEmpty(to) ? "" : " " + Name(to)));
             }
 

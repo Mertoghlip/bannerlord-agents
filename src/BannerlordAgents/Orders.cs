@@ -316,10 +316,14 @@ namespace BannerlordAgents
             int before = NextRefused.Count;
             StartNext(lord, realm, source, a.Poke, a.Then, null, why => refused = why);
             // one further down the chain, after a next one that was done at once too: its receipt is the next one's, so it is said here as well
-            string further = string.Concat(NextRefused.Skip(before).Select(x => ". Further on, h" + x.Substring(2)).ToList());
-            if (refused != null) NextRefused.Add("its next order, " + next + ", was refused: " + refused);
+            string further = string.Concat(NextRefused.Skip(before).Select(Further).ToList());
+            if (refused != null) NextRefused.Add(ItsNext(next, refused));
             return said + (refused != null ? ". His next order, " + next + ", was refused: " + refused : ". His next order, " + next + ", starts now" + further);
         }
+
+        /// <summary>How a next order refused at once is told, and how the receipt of an order further up the chain says it. The war room reads these words (LieutenantRoom.LastAnswer).</summary>
+        internal static string ItsNext(string next, string why) => "its next order, " + next + ", was refused: " + why;
+        internal static string Further(string itsNext) => ". Further on, his" + itsNext.Substring("its".Length);
 
         /// <summary>The orders that are done the moment they are given and hold nobody.</summary>
         internal static readonly HashSet<string> DoneAtOnce = new HashSet<string>(StringComparer.Ordinal) { "disband", "boost", "add", "release", "free", "wages", "my_army", "party_ai" };   // a gift starts its next order itself
@@ -1418,7 +1422,7 @@ namespace BannerlordAgents
             Diag.Event("order", "gift then", new { giver = giver.StringId, status = st, reason, next = a.Then.ToString(Newtonsoft.Json.Formatting.None) });
             if (st == "applied" || st == "checked") return ". Then, his next order: " + (reason ?? "").TrimEnd('.');
             if (st == "posted") return ". Then, his next order (" + ((string)a.Then["do"] ?? "?") + ") is answered in its own receipt";
-            NextRefused.Add("its next order, " + ((string)a.Then["do"] ?? "?") + ", was refused: " + (reason ?? "no reason given").TrimEnd('.'));
+            NextRefused.Add(ItsNext((string)a.Then["do"] ?? "?", (reason ?? "no reason given").TrimEnd('.')));
             return ". His next order (then) was not given: " + (reason ?? "refused").TrimEnd('.');
         }
 
