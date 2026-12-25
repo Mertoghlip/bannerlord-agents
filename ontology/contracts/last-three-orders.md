@@ -37,3 +37,32 @@ The moves a test sees: `patrol` round the place with its two distances, `toward`
 - **`caution`** stays an option of this order. When it is lower than `shelter_at`, it is the bar; at 0 only `shelter_at` counts. The rule for shelter under any order doesn't act beside his own.
 - **The ranks** are looked at also in shelter and at our siege.
 - **What comes first:** the order's end, danger, our siege of the place, going home, closing up, strikes, raids.
+
+## defend
+
+| | |
+|---|---|
+| Kind, given at | tool, `at`: a holding of ours, a village too |
+| `places` | his loop, friendly holdings in order; left out: the holding, then its villages, the nearest first |
+| `lords` | the other lords of his group |
+| Options (their numbers are in the settings) | `reach_hours` (guard.reach), `stay_hours`, `start_stop`, `turn`, `strike_below`, `shelter_at`, `days` (guard.food-days), `enough`, `stay_inside`, `idle_days` (orders.idle-days) |
+
+The moves a test sees: `goto` a stop, `hold` there, `recruit` its volunteers, `engage` an enemy, a band, a hideout or the camp's leader, `supply` the holding (his ride in with his spare food, and the trips for food), `enter` a shelter.
+
+### Settled for defend (Dec 25)
+
+- **Endings:** guard.ends and guard.moves-on end the order as `fail` (orders.place-lost). After guard.moves-on the holding he gave up isn't the one he goes on guard at.
+- **An enemy marching on the holding** (guard.first-things, guard.stands-siege): whether he "can't strike him by his bar" goes by the odds alone, or because he leaves him alone for a while. When the odds allow it he strikes him by the rule for strikes, as soon as that one is in his area and within his reach, and only if he is needed. Until then, and when others go, he keeps to his loop.
+- **A holding without walls** (a village) is never ridden into for a siege, nor given up for one: an enemy marching on it is one more danger.
+- **He rides in** (guard.stands-siege) also out of a shelter elsewhere, once for each time an enemy marches. If the enemy turns away before he is inside, he goes back to his loop.
+- **guard.nowhere-better** is asked where he would go on guard. One who stands a siege for want of anything better is told of once.
+- **A siege of the holding** (guard.siege-shelter): the reasons are that the odds are too bad, that he has too few men, that he is only just out of shelter, and that the camp is out of our sight. That he goes at the camp, and that he stands the siege inside, is told the same way: once for each siege, unless it changes. The end of a siege isn't told.
+- **Besieged inside the holding,** he comes out at the camp as soon as his bar allows (guard.comes-out), but not with too few men (guard.not-fit).
+- **guard.look-again:** in an hour he weighs the four weakest of a kind (lords and armies, hideouts, bands) that he doesn't leave alone. Those whose odds are too bad he weighs again two hours later. One who isn't needed against an enemy (guard.enough-go) looks again each hour.
+- **"Weakest"** is, for lords and armies, together with those who could join him, and for bands and hideouts by their own strength.
+- **On a chase** the danger that sends him into shelter is that of the others, measured against our side in that fight. The one he chases works only through guard.weighs-again and guard.chase-ends. A camp he goes at is left when the odds pass the bar for breaking off.
+- **A stop** that is besieged or no longer friendly is left out at once.
+- **His shelter** elsewhere: if it is lost or besieged before he is inside, he picks the next by the same rule. If it wouldn't hold against an enemy marching on it, orders.leaves-weak-place holds: a better one, or he stays. If it is besieged with him inside, guard.comes-out holds there too. If he can reach none before the enemy, he makes for his holding, or for the nearest castle or town if his holding has no walls or is besieged.
+- **The set time** of guard.comes-out counts from the hour he began to shelter, also when he changes his shelter.
+- **`caution`** as for harass: when it is lower than `shelter_at`, it is the bar; at 0 only `shelter_at` counts. The rule for shelter under any order doesn't act beside his own.
+- **Food:** "looks again two days later" holds for a trip that is too long and for one that adds too little. Neither is told. A siege, an enemy marching on the holding, danger and an enemy to strike break a food trip off.
