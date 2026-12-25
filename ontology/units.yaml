@@ -261,3 +261,27 @@
   entries: [battle-spots.finds-itself, battle-spots.spot, battle-spots.sight-line, battle-spots.files-half, battle-spots.line-time, battle-spots.question, battle-spots.one-spot, battle-spots.told-sight, battle-spots.told-ground, battle-spots.lines-decide, battle-spots.hidden-now, battle-spots.in-orders, battle-spots.straight, battle-spots.best-first, battle-spots.may-know, battle-spots.light, battle-spots.own-trouble, battle-spots.ms-a-frame, battle-spots.within, battle-spots.tried, battle-spots.shown, battle-spots.stands, battle-spots.points, battle-spots.asks-most, battle-spots.trial, battle-spots.out-of-reach, battle-spots.way-for-men, battle-spots.on-the-field, battle-spots.in-a-siege, battle-spots.along-a-wall, battle-spots.turn-most, battle-spots.same-walk-most, battle-spots.room-on-a-wall]
   outputs: [src/BannerlordAgents/Battle/BattleSpots.cs, src/BannerlordAgents/Battle/BattleSpotScene.cs, src/BannerlordAgents.BattleRoom/Spots.cs]
   tests: [tests/SmokeTest/BattleSpotsUnit.cs, tests/BattleTests/SpotChecks.cs]
+- id: battle-side
+  what: The battle tools take from outside which army they serve, so that the enemy's agent and my lieutenant can use the same ones.
+  owner: battle agent
+  entries: [battle-lieutenant.one-set, battle-lieutenant.apart, battle-lieutenant.one-time, battle-lieutenant.sees-mine, battle-lieutenant.sees-theirs, battle-lieutenant.as-guest]
+  outputs: [src/BannerlordAgents/Battle/BattleSeat.cs, src/BannerlordAgents/Battle/BattleAsker.cs, src/BannerlordAgents/Battle/BattleChannel.cs, src/BannerlordAgents.BattleRoom/Role.cs]
+  tests: [tests/SmokeTest/BattleSideUnit.cs]
+- id: battle-marks
+  what: By a key, spots for one of my formations are found and marked on the field, without Claude and without moving anybody.
+  owner: battle agent
+  entries: [battle-lieutenant.marks, battle-lieutenant.marks-refused, battle-lieutenant.marks-lines, battle-lieutenant.marks-mine, battle-lieutenant.marks-go, battle-lieutenant.spots-most, battle-lieutenant.refused-most, battle-lieutenant.flags-most, battle-lieutenant.lines-most, battle-lieutenant.by-key, battle-lieutenant.was-wrong, battle-lieutenant.steps, battle-lieutenant.flags]
+  outputs: [src/BannerlordAgents/Battle/BattleMarks.cs, src/BannerlordAgents/Battle/BattleMarksView.cs, src/BannerlordAgents.BattleRoom/Finds.cs]
+  tests: [tests/SmokeTest/BattleMarksUnit.cs]
+- id: battle-my-side
+  what: Carries out what my lieutenant answers, only for formations I gave it, and gives way to my own hand at once.
+  owner: battle agent
+  entries: [battle-lieutenant.whose-men, battle-lieutenant.my-hand, battle-lieutenant.older-words, battle-lieutenant.guards, battle-lieutenant.others-change, battle-lieutenant.no-ai, battle-lieutenant.tell-me, battle-lieutenant.goes-on, battle-lieutenant.own-shelf, battle-lieutenant.my-places, battle-lieutenant.sieges-show, battle-lieutenant.no-answer, battle-lieutenant.our-error, battle-lieutenant.stop, battle-lieutenant.i-fall, battle-lieutenant.decided, battle-lieutenant.afterwards, battle-lieutenant.measured, battle-lieutenant.hand-is-told, battle-lieutenant.fall-ai, battle-lieutenant.taom-charge]
+  outputs: [src/BannerlordAgents/Battle/BattleMySide.cs, src/BannerlordAgents/Battle/BattleMine.cs, src/BannerlordAgents/Battle/BattleWatch.cs]
+  tests: [tests/SmokeTest/BattleMySideUnit.cs]
+- id: lieutenant-in-battle
+  what: The box in the battle, my words and its answers, the pace while I write, and the report to the campaign's conversation.
+  owner: lieutenant
+  entries: [battle-lieutenant.does-what-i-say, battle-lieutenant.at-once, battle-lieutenant.where-shows, battle-lieutenant.not-unasked, battle-lieutenant.answer-old, battle-lieutenant.while-i-write, battle-lieutenant.pace, battle-lieutenant.pace-goes-back, battle-lieutenant.lowest-speed, battle-lieutenant.markers]
+  outputs: [src/BannerlordAgents/LieutenantBattle.cs, src/BannerlordAgents.BattleRoom/LieutenantInstructions.md]
+  tests: [tests/SmokeTest/LieutenantBattleUnit.cs]
