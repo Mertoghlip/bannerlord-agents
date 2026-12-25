@@ -12,7 +12,8 @@ namespace BannerlordAgents.Garrisons
 {
     /// <summary>
     /// The lieutenant's garrison and holding orders (module 0.32.0, docs/GARRISONS.md): they name a holding, not a lord, and only the ruler's lieutenant may give
-    /// them (on the ruler's word, through the same door as every order: Orders.Issue).
+    /// them (on the ruler's word, through the same door as every order: Orders.Issue). Since Dec 25 that means an order its answer handed in (NotGiven): until then any agent's order of a
+    /// realm with a lieutenant passed, and any agent's at all as a lord's next order, though the templates are the ruler's.
     /// - garrison_template: a named template's settings set, cleared or the template dropped;
     /// - garrison_defaults: the template every vassal's holding takes, and the one every holding of the ruler's clan takes;
     /// - garrison_plan: a holding's own plan: the template it takes, its own settings over it, or no plan at all here;
@@ -34,7 +35,40 @@ namespace BannerlordAgents.Garrisons
         private static bool? Bool(JToken t) => t != null && t.Type == JTokenType.Boolean ? (bool?)(bool)t : null;
         private static IEnumerable<string> List(JToken t) => t is JArray a ? a.Select(Str).Where(x => !string.IsNullOrEmpty(x)) : Str(t) is string s ? s.Split(',').Select(x => x.Trim()).Where(x => x.Length > 0) : Enumerable.Empty<string>();
 
-        /// <summary>One order of the lieutenant's (or typed by hand with forceLive). Sets status: applied, checked (shadow) or refused.</summary>
+        /// <summary>Why such an order is no lord's next order (then), and has none.</summary>
+        internal const string Alone = "an order for a holding stands by itself in the answer, beside the lords' orders";
+
+        /// <summary>Why this garrison order is not to be carried out, by whose it is; null for one my lieutenant's answer to my words handed in (plans.who-orders, plans.orders-alone).</summary>
+        internal static string NotGiven(AgentChannel.AgentOrder a, Kingdom realm)
+        {
+            if (Lieutenant.HandedIn(a)) return null;
+            string verb = a.Do.Trim();
+            Diag.Count("order:garrison order not the lieutenant's");
+            return a.File == "then" && Lieutenant.IsRealm(realm.StringId) ? verb + " was not given: " + Alone : verb + " is only for the ruler's lieutenant, in an answer to its ruler";
+        }
+
+        /// <summary>What an order as written is to do.</summary>
+        internal static string VerbOf(JObject o) => Str(o?["do"] ?? o?["order"] ?? o?["verb"]);
+
+        /// <summary>
+        /// An order of my lieutenant's without what can't be chained to it (plans.orders-alone): a garrison order among its next ones (then), with what comes after that, or the next one of a
+        /// garrison order. next: what was left out; null for an order that has none, which comes back as it is.
+        /// </summary>
+        internal static JObject Apart(JObject o, out JObject next)
+        {
+            next = null;
+            int kept = 0;
+            for (JObject at = o; next == null && at["then"] is JObject then; at = then, kept++)
+                if (IsVerb(VerbOf(at)) || IsVerb(VerbOf(then))) next = then;
+            if (next == null) return o;
+            var rest = (JObject)o.DeepClone();
+            JObject last = rest;
+            for (int i = 1; i < kept; i++) last = (JObject)last["then"];
+            last.Remove("then");
+            return rest;
+        }
+
+        /// <summary>One order of the lieutenant's. Sets status: applied, checked (shadow) or refused.</summary>
         public static string Issue(AgentChannel.AgentOrder a, Kingdom realm, bool shadow, bool live, ref string status)
         {
             string verb = (a.Do ?? "").Trim().ToLowerInvariant();

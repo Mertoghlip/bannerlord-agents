@@ -6,6 +6,17 @@
   kind: rule
   says: Plans hold for the castles and towns of my clan and of my vassals, and only in games where my lieutenant serves me.
   uses: [plans.plan]
+- id: plans.who-orders
+  kind: rule
+  says: Only my lieutenant gives orders for garrisons and for what is built, and only in its answers to me. No other agent can, not even one of my own realm.
+  uses: [lieutenant.only-on-word, lieutenant.really-sent]
+  because: [decision.i-decide]
+  note: Dec 25, 2026. What I approve with the button counts as its answer. Gold for building has a stricter rule of its own.
+- id: plans.orders-alone
+  kind: rule
+  says: An order for a garrison or for what is built stands by itself in the answer. Written as what a lord does next, it is refused as soon as his order is given, and my lieutenant is told. His own order is carried out as one that has no next order.
+  uses: [plans.who-orders, orders.over]
+  note: Dec 25, 2026. It names a holding, not a lord. What was to follow it is left out too, and so is anything written to follow a garrison order. One that already waits in a save is refused when its turn comes. My lieutenant never gave one as a next order up to that day.
 - id: plans.keeper
   kind: rule
   says: Every day the keeper holds each holding to its plan without asking me. A plan itself changes only on my word.

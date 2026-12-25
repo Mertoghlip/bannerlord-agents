@@ -6,6 +6,7 @@ using System.Reflection;
 using System.Runtime.Serialization;
 using System.Threading;
 using BannerlordAgents;
+using BannerlordAgents.Garrisons;
 using Newtonsoft.Json.Linq;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.Party;
@@ -654,7 +655,7 @@ namespace SmokeTest
             int g10 = Say();
             Answer(g10, Lay("castle_mine", 1000));
             Settle();
-            check(byAgent.StartsWith("refused: ", StringComparison.Ordinal) && byAgent.Contains("only by the lieutenant's own answer") && byWatch.StartsWith("500000/0/0 Waiting for your answer: - castle_mine: have 1,000 of your own gold lie ready for building in all", StringComparison.Ordinal)
+            check(byAgent.StartsWith("refused: ", StringComparison.Ordinal) && byAgent.Contains("only for the ruler's lieutenant") && byWatch.StartsWith("500000/0/0 Waiting for your answer: - castle_mine: have 1,000 of your own gold lie ready for building in all", StringComparison.Ordinal)
                   && byFile.StartsWith("500000/0/0 Waiting for your answer: - castle_mine: have 1,000", StringComparison.Ordinal) && !byFile.Contains("queue") && Receipt(g9).Contains(": APPLIED. castle_mine: queue now empty") && Lies() == "499000/1000/0",
                   "building: another agent takes none; a watch or a file only proposes, and the file's other orders are given; my yes does it (" + byAgent + " | " + byWatch + " | " + byFile + " | " + Receipt(g9) + " | " + Lies() + ")");
             // words from a file may give gold back, but take none, also not what was spent since they were answered
@@ -906,6 +907,90 @@ namespace SmokeTest
             Settle();
             JObject castle = Woken();
             check(castle != null && ((string)castle["refused"]?[0] ?? "").Contains("no gold was set aside: "), "refused: gold for building that could not be set aside is told, though the rest of the order was done (" + castle?["refused"]?.ToString(Newtonsoft.Json.Formatting.None) + ")");
+
+            // ---------- orders for garrisons and buildings (Dec 25): only out of its answer, and each by itself ----------
+            // as if Improved Garrisons were there: it is only asked whether it is
+            Put(null, "_tried", true, typeof(IgLink));
+            Put(null, "_settingsType", typeof(object), typeof(IgLink));
+            Put(null, "_getTownSettings", typeof(object).GetMethod("ToString"), typeof(IgLink));
+            Put(null, "_mainBehavior", typeof(string).GetProperty("Length"), typeof(IgLink));
+            Settings.Garrisons = true;
+            Put(realm, "_settlementsCache", new MBList<Settlement>());
+            GarrisonBook plans = GarrisonKeeper.Book;
+            string Template(string name, int most = 300) => "{\"do\": \"garrison_template\", \"name\": \"" + name + "\", \"set\": {\"max_size\": " + most + "}}";
+            const string drop = "{\"do\": \"garrison_template\", \"name\": \"front\", \"drop\": true}";
+            string Pays(string from, string to, string then) => "{\"lord\": \"" + from + "\", \"do\": \"gift\", \"target\": \"" + to + "\", \"amount\": 5, \"then\": " + then + "}";
+            string Named() => string.Join(",", plans.Templates.Keys.OrderBy(x => x));
+            string Told()
+            {
+                Background.Ask(() => { Files.FlushAll(); return true; }, 20000, out _);
+                using (var fs = new FileStream(Path.Combine(channel, "receipts.log"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) using (var sr = new StreamReader(fs)) return sr.ReadToEnd();
+            }
+            string Line(string of) => Told().Split('\n').LastOrDefault(l => l.Contains(of + " order 1 ("))?.Trim() ?? "(no receipt)";
+            Woken();
+            Lieutenant.Sent(610);
+            Answer(610, Template("front"));
+            Settle();
+            string own = Named();
+            Lieutenant.Sent(611);
+            Answer(611, "", "\"propose\": [" + Template("mine") + "]");
+            Settle();
+            string proposed = Named();
+            Lieutenant.Approve();
+            Settle();
+            check(own == "front" && proposed == "front" && Named() == "front,mine" && Line("chat-610.json").Contains(": APPLIED. "), "garrison orders: my lieutenant's are carried out, given at once or once I have approved them (" + own + " | " + proposed + " | " + Named() + " | " + Line("chat-610.json") + ")");
+            // the realm of another agent, with two lords
+            var orcs = Bare<Kingdom>();
+            orcs.StringId = "orcs";
+            Put(orcs, "_settlementsCache", new MBList<Settlement>());
+            Put(orcs, "_clans", new MBList<Clan>());
+            Clan horde = House("clan_orcs");
+            clans.Remove(horde);
+            Put(horde, "_kingdom", orcs);
+            ((MBList<Clan>)Field(typeof(Kingdom), "_clans").GetValue(orcs)).Add(horde);
+            Hero chief = Lord("lord_chief", horde, true, 60000), orc = Lord("lord_orc", horde, false, 0);
+            Bridge.Seats = new List<Kingdom> { realm, orcs };
+            Bridge.Configs = new List<AgentConfig> { serving.Config, new AgentConfig { Realm = "orcs", Kind = "realm", Mode = "live" } };
+            Put(null, "_all", new List<RealmAgent> { serving, new RealmAgent(new AgentConfig { Realm = "orcs", Kind = "realm", Mode = "live", ChannelDir = Path.Combine(dir, "orcs") }) }, typeof(Agents));
+            string Of(string of, string json)
+            {
+                AgentChannel.AgentOrder o = AgentChannel.OrderFrom(JObject.Parse(json), null, 7, "poke-7.json");
+                o.Realm = of;
+                string got = null;
+                Orders.FromAgent(o, (status, reason) => got = status + ": " + reason);
+                return got;
+            }
+            g.Gold = 60000;
+            b.Gold = 0;
+            var tried = new[] { Of("player_k", drop), Of("orcs", drop), Of("player_k", Pays("lord_girion", "lord_brand", drop)), Of("orcs", Pays("lord_chief", "lord_orc", drop)) };
+            Orders.MoveThen("lord_chief", "orcs", "agent", 7, JObject.Parse(drop));
+            Orders.MoveThen("lord_girion", "player_k", "agent", 7, JObject.Parse(drop));
+            Settle();
+            check(Named() == "front,mine" && tried[0].StartsWith("refused: ", StringComparison.Ordinal) && tried[1].StartsWith("refused: ", StringComparison.Ordinal) && tried[2].Contains("was not given") && tried[3].Contains("was not given") && b.Gold == 5 && orc.Gold == 5,
+                  "garrison orders: no agent of my own realm or of another gives one, neither by itself nor as what a lord does next, now or when his order is over (" + Named() + " | " + string.Join(" | ", tried) + ")");
+            // an answer file in its folder that answers no message of mine
+            Background.Ask(() => { serving.Channel.Scan(); return true; }, 20000, out _);
+            Directory.CreateDirectory(Path.Combine(channel, "orders"));
+            File.WriteAllText(Path.Combine(channel, "orders", "poke-7.json"), "{\"poke\": 7, \"orders\": [" + drop + "]}");
+            Thread.Sleep(500);
+            Background.Ask(() => { serving.Channel.Scan(); return true; }, 20000, out _);
+            Settle();
+            string stray = Line("poke-7.json");
+            check(Named() == "front,mine" && stray.Contains(": REFUSED. ") && stray.Contains("only for the ruler's lieutenant"), "garrison orders: nor does a file in my lieutenant's folder that answers no message of mine (" + stray + ")");
+            // my lieutenant's own, chained to a lord's order: that is given all the same, and it hears of the rest at once
+            Woken();
+            g.Gold = 60000;
+            b.Gold = 0;
+            Lieutenant.Sent(620);
+            Answer(620, Pays("lord_girion", "lord_brand", drop) + ", " + "{\"do\": \"garrison_template\", \"name\": \"third\", \"set\": {\"max_size\": 10}, \"then\": " + drop + "}");
+            Settle(false);
+            string early620 = Told();
+            Settle();
+            Settle();
+            JObject chained = Woken();
+            string what = (string)chained?["refused"]?[0] ?? "";
+            check(Named() == "front,mine,third" && b.Gold == 5 && early620.Contains("then order 1 (lord_girion garrison_template): REFUSED. ") && !early620.Contains("chat-620.json order 1") && what.StartsWith("Of the 4 orders in your answer to message #620", StringComparison.Ordinal) && what.Contains("the game refused 2: lord_girion gift lord_brand: garrison_template, written as its next order, was not given: an order for a holding stands by itself"),
+                  "garrison orders: chained to a lord's order or to another of its kind, one is refused before the clock runs, the order it hangs on is given, and my lieutenant is woken and told (" + Named() + " | " + what + ")");
         }
     }
 }
