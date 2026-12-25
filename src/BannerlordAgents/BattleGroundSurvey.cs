@@ -237,29 +237,53 @@ namespace BannerlordAgents
             catch (Exception e) { Diag.Swallowed("the battle recorder's wall section", e); return null; }
         }
 
-        private static readonly FieldInfo[] ShutWhenBreached = WallGround("_underDebrisOutsideNavmeshID", "_underDebrisInsideNavmeshID", "_underDebrisGenericNavmeshID", "_onSolidWallGenericNavmeshID");
-        private static readonly FieldInfo[] ShutWhenWhole = WallGround("_overDebrisOutsideNavmeshID", "_overDebrisInsideNavmeshID", "_overDebrisGenericNavmeshID");
+        private static readonly FieldInfo[] UnderRubble = WallGround("_underDebrisOutsideNavmeshID", "_underDebrisInsideNavmeshID", "_underDebrisGenericNavmeshID");
+        private static readonly FieldInfo[] OverRubble = WallGround("_overDebrisOutsideNavmeshID", "_overDebrisInsideNavmeshID", "_overDebrisGenericNavmeshID");
+        private static readonly FieldInfo[] OnSolidWall = WallGround("_onSolidWallGenericNavmeshID");
 
         private static FieldInfo[] WallGround(params string[] names) => Array.ConvertAll(names, n => typeof(WallSegment).GetField(n, BindingFlags.Instance | BindingFlags.NonPublic));
 
+        private static int[] Groups(WallSegment w, FieldInfo[] fields) => Array.ConvertAll(fields, f => f != null && f.GetValue(w) is int group ? group : -1);
+
         /// <summary>
-        /// The groups of walking ground that are shut in this battle, by what the game did with each section of the wall (WallSegment.OnChooseUsedWallSegment):
-        /// under the rubble and on the wall where it is breached, over the rubble where it is whole. Read from the sections' own fields; the engine is asked nothing.
+        /// The groups of walking ground that are shut in this battle, by what the game did with each section of the wall that has a breached form
+        /// (SiegeMissionPreparationHandler, WallSegment.OnChooseUsedWallSegment): the right one first, then the left. Some maps give both the same numbers.
         /// </summary>
         public static HashSet<int> ShutGround(IEnumerable<MissionObject> objects)
         {
             var shut = new HashSet<int>();
             try
             {
+                var sections = new List<WallSegment>();
                 foreach (MissionObject o in objects)
-                {
-                    if (!(o is WallSegment w) || w.IsDisabled || w.DefenseSide == FormationAI.BehaviorSide.BehaviorSideNotSet) continue;
-                    foreach (FieldInfo f in w.IsBreachedWall ? ShutWhenBreached : ShutWhenWhole)
-                        if (f != null && f.GetValue(w) is int group && group > 0) shut.Add(group);
-                }
+                    if (o is WallSegment w && !w.IsDisabled && w.DefenseSide != FormationAI.BehaviorSide.BehaviorSideNotSet && HasBreachedForm(w)) sections.Add(w);
+                sections.Sort((a, b) => ((int)b.DefenseSide).CompareTo((int)a.DefenseSide));
+                foreach (WallSegment w in sections) ShutOrOpen(shut, w.IsBreachedWall, Groups(w, UnderRubble), Groups(w, OverRubble), Groups(w, OnSolidWall));
             }
             catch (Exception e) { Diag.Swallowed("the battle recorder's shut ground", e); }
             return shut;
+        }
+
+        /// <summary>
+        /// What the game does to one section's ground, in its order, so that its last word on a number holds. Breached: under the rubble shut, over it open, on the
+        /// solid wall shut. Whole: over the rubble shut. TAOM's castles use one number for the ground under and over the rubble: in a breach that ground is open.
+        /// </summary>
+        internal static void ShutOrOpen(HashSet<int> shut, bool breached, int[] under, int[] over, int[] solid)
+        {
+            if (breached)
+            {
+                foreach (int g in under) if (g > 0) shut.Add(g);
+                foreach (int g in over) shut.Remove(g);
+                foreach (int g in solid) if (g > 0) shut.Add(g);
+            }
+            else foreach (int g in over) if (g > 0) shut.Add(g);
+        }
+
+        private static bool HasBreachedForm(WallSegment w)
+        {
+            if (!w.GameEntity.IsValid) return false;
+            foreach (WeakGameEntity piece in w.GameEntity.GetChildren()) if (piece.HasTag("broken_child")) return true;
+            return false;
         }
 
         /// <summary>What the helper needs to find and read a map's files, taken down on the game's thread as the battle starts.</summary>

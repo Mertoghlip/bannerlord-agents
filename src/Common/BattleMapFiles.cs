@@ -106,14 +106,15 @@ namespace BannerlordAgents.Common
             MapScene scene = null;
             Try("scene.xscene", faults, () => scene = MapScene.Read(Path.Combine(folder, "scene.xscene")));
             Try("flora.bin", faults, () => ReadTrees(map, Path.Combine(folder, "flora.bin"), maxX, maxY));
-            if (scene == null)
+            Try("terrain.bin", faults, () =>
             {
-                // the height file says nothing without the scene: not where its squares lie, and not how high its highest point is
-                if (!File.Exists(Path.Combine(folder, "terrain.bin"))) faults.Add("terrain.bin: not there");
-            }
-            else Try("terrain.bin", faults, () =>
-            {
-                byte[] file = MapBytes.All(Path.Combine(folder, "terrain.bin"));
+                string path = Path.Combine(folder, "terrain.bin");
+                if (scene == null)
+                {
+                    if (!File.Exists(path)) throw new FileNotFoundException();
+                    throw new InvalidDataException("can't be read without the lowest and highest height from scene.xscene");
+                }
+                byte[] file = MapBytes.All(path);
                 var heights = new MapHeights(file, scene);
                 heights.Need(map.X0, map.Y0, maxX, maxY);
                 map.Heights = heights;
