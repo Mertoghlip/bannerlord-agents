@@ -45,7 +45,7 @@ namespace SmokeTest
                       "once the swarm has gone he comes back to harassing, once, " + ToolDef.Num(Math.Round(firstOut - firstIn, 1)) + " hours after he went (" + leftTrace + ")");
 
                 // 3. a harasser still on his way, 30 from Fornost, shelters before he ever reached its ground: he gives up after twice withdraw_hours, not 12 hours. The swarm
-                // stands on his side of the walls, or by day, when he sees it as slower to reach him, he comes within the 12 of the place that count as having been there
+                // stands on his side of the walls, or by day, when his own way back to shelter is shorter, he dares to come within 12 of the place, and has been there
                 string wayTrace = HarassScene(now, 9884, 48, -1, out int wayIns, out int wayOuts, out string wayEnd, out double wayIn, out double wayOut, startX: 140, swarmX: -7);
                 Check(wayIns == 1 && wayOuts == 0 && wayEnd == "on guard" && GivesUpHour(wayTrace) >= 23,
                       "a harasser kept from ever reaching the place's ground gives his harassing up after a day sheltering, not half a day (" + wayTrace + ")");
