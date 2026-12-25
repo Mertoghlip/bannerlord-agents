@@ -303,6 +303,7 @@ namespace SmokeTest
                 GoHomeNeverThere();
                 CloseUp();
                 SiegePost();
+                SiegeHowFar();
                 SiegeStays();
                 Storm();
                 InCamp();
@@ -634,6 +635,16 @@ namespace SmokeTest
                 int both = Harass();
                 Hours(2);
                 Check(Raids(both, "village_combe"), "harass.raids-villages: 800 are 14 hours from Combe, and Radbug, 1,000 as he, harasses beside him: our side there is both of them, and he raids it (" + Did(both) + ")");
+                // one of his group who couldn't be there within eight hours isn't there
+                Fresh(396, 404);
+                _villages.Add("village_combe");
+                PartyRow late = Ours("b", "Radbug", 1000, 397, 404);
+                Off(late, 14, 400, 408, -1);
+                Off(Enemy("far", "Halbarad", 800, 0, 0), 14, 400, 408, 1);
+                Also(late);
+                int alone = Harass();
+                Hours(2);
+                Check(!Raids(alone, "village_combe"), "harass.raids-villages: the same with Radbug 14 hours away: he doesn't count there, 800 are too many for one, and he doesn't raid it (" + Did(alone) + ")");
 
                 // one after the other, and a looted one is left alone
                 Fresh(396, 404);
@@ -1149,6 +1160,25 @@ namespace SmokeTest
                     Hours(2);
                     List<string> told = Told();
                     Check(roamed && post && (strikes ? Strikes(id, foe) : Posts(id, camp)) && told.Count == 0, "harass.covers-siege: a siege of ours begins while he harasses Dale, he takes his post, and " + what + ": he " + (strikes ? "strikes him" : "stays at his post") + " (" + (post ? "" : "he never took a post; ") + Did(id) + "; " + Say(told) + ")");
+                }
+            }
+
+            /// <summary>Lords who come to relieve the place may be struck beyond his strike area, but no farther out than a chase may lead (harass.leash: three times his area).</summary>
+            private void SiegeHowFar()
+            {
+                foreach (var (x, strikes) in new[] { (433, true), (440, false) })
+                {
+                    Fresh(410, 398);
+                    int id = Harass(S(("reach_hours", 16)));
+                    Hours(1);
+                    PartyRow camp = Siege();
+                    Hours(2);
+                    bool post = Posts(id, camp);
+                    PartyRow foe = Enemy("one", "Halbarad", 300, x, 400);
+                    foe.Doing = "DefendSettlement";
+                    foe.TargetSettlement = Dale;
+                    Hours(2);
+                    Check(post && (strikes ? Strikes(id, foe) : Posts(id, camp)), "harass.leash: a weak enemy " + (x - 400) + " from the walls is on his way to relieve Dale, his area being 12 and his reach 16 hours: " + (strikes ? "he strikes him" : "farther than three times his area, so he stays at his post") + " (" + (post ? "" : "he never took his post; ") + Did(id) + ")");
                 }
             }
 
