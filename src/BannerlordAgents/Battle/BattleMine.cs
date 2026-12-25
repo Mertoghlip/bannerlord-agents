@@ -373,13 +373,12 @@ namespace BannerlordAgents.Battle
         public string Gone => _channel.RoomGone ? _channel.Dead ?? "its program gives no sign of life" : null;
         public bool Answer(out BattleReply r) => _channel.Take(out r);
         public void Mark(List<string> spots) => _book.Show(spots);
-        public List<string> Marked => _there ? _book.Said(_field.Frame) : new List<string>();
+        public List<string> Marks => _there ? _book.Said(_field.Frame) : new List<string>();
 
-        /// <summary>As my lieutenant sees it. Of a formation of theirs only what its rule says: kind, men, place and which way it moves; not how it is drawn up.</summary>
+        /// <summary>As my lieutenant sees it.</summary>
         public BattleMoment Moment(bool full)
         {
             BattleMoment m = _field.Moment(full, true, Doing);
-            foreach (BattleFormation f in m.Theirs) { f.Facing = null; f.Width = f.Depth = null; f.Shape = null; }
             foreach (BattleFormation f in m.Own) f.By = _men.Has(f.Name) ? "you" : _field.Seat.Commands(_field.Of(f.Slot), _me) ? "me" : "another";
             return m;
         }

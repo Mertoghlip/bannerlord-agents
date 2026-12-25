@@ -43,7 +43,7 @@ namespace BannerlordAgents.Battle
         /// <summary>These spots are marked on the field; none: the marks go.</summary>
         void Mark(List<string> spots);
         /// <summary>What is marked on the field now, by its answer or by my own keys, a line each with place and numbers.</summary>
-        List<string> Marked { get; }
+        List<string> Marks { get; }
         /// <summary>Keeps the moment with all that belongs to it. Gives the note's name, null when it couldn't.</summary>
         string Wrong(string words, string spot, bool right);
         /// <summary>Its orders are over for all formations, and they are mine again.</summary>

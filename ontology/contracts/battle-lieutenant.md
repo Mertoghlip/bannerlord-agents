@@ -54,7 +54,7 @@ namespace BannerlordAgents.Battle
         MySideTaken Take(BattleAnswer a, double wordsAt);
                                                // wordsAt: T when the words it answers went out
         void Mark(List<string> spots);         // these spots are marked on the field; empty: the marks go
-        List<string> Marked { get; }           // what is marked now, by an answer or by my keys, a line each with place and numbers
+        List<string> Marks { get; }           // what is marked now, by an answer or by my keys, a line each with place and numbers
         string Wrong(string words, string spot, bool right);
                                                // keeps the moment with all that belongs to it; right: "that was exactly right". Gives the note's name, null when it couldn't
         void Stop(string why);                 // its orders are over for all formations, and they are mine again; the men keep the last order they had
