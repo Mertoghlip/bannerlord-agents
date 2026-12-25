@@ -60,7 +60,10 @@ namespace BannerlordAgents.Battle
 
     internal sealed class BattleGround
     {
-        public string Scene, Folder;
+        /// <summary>Levels: the map's levels in force ("level_2 siege"): a castle's files hold every stage of its walls.</summary>
+        public string Scene, Folder, Levels;
+        /// <summary>Some x, y with the game's own height there: a map's files are only trusted when they agree with them.</summary>
+        public List<double[]> Points;
         /// <summary>x, y pairs on the map, flattened.</summary>
         public double[] Edge, Zone;
         public bool Siege;

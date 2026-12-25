@@ -40,7 +40,7 @@ The module turns the map's coordinates into the army's own before anything is wr
            "plan_file": "<path of the realm agent's plan, or null>", "their_orders": ["Zaya: guard Umbar"], "terrain": "plain", "walls": null,
            "campaign": "Ah2auppicLLJ", "hours": 2192540.4, "load": "20261225-010700-706", "undone": []},
  "frame": {"x": 0, "y": 0, "ax": 1, "ay": 0},
- "ground": {"scene": "scn_generated_terrain1", "folder": "<path or null>", "edge": [x, y, ...], "zone": [x, y, ...], "siege": false, "things": [ ... ]},
+ "ground": {"scene": "scn_generated_terrain1", "folder": "<path or null>", "levels": "<the map's levels in force>", "points": [[x, y, the game's height], ...], "edge": [x, y, ...], "zone": [x, y, ...], "siege": false, "things": [ ... ]},
  "moment": { ... },
  "last": ["infantry: go to [120, 0]: given", "cavalry: charge their archers: not given, they are gone"],
  "changes": ["infantry lost 120 men (780 left)", "their cavalry 2 is gone"]}

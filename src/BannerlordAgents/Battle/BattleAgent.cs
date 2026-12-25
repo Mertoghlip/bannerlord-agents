@@ -432,7 +432,7 @@ namespace BannerlordAgents.Battle
 
         /// <summary>The castle as it stands now, in one line: sent again when it has changed.</summary>
         private static string States(BattleGround g) => string.Join("|", g.Things.Select(t => t.Name + ":" + t.State + ":" + t.Crew + ":" + (t.Hp.HasValue ? (int)(t.Hp.Value * 10) : -1)));
-        private static BattleGround Copy(BattleGround g) => new BattleGround { Scene = g.Scene, Folder = g.Folder, Edge = g.Edge, Zone = g.Zone, Siege = g.Siege, X = g.X, Y = g.Y, Ax = g.Ax, Ay = g.Ay, Things = g.Things };
+        private static BattleGround Copy(BattleGround g) => new BattleGround { Scene = g.Scene, Folder = g.Folder, Levels = g.Levels, Points = g.Points, Edge = g.Edge, Zone = g.Zone, Siege = g.Siege, X = g.X, Y = g.Y, Ax = g.Ax, Ay = g.Ay, Things = g.Things };
 
         // ---------------------------------------------------------------- what comes from the battle room
 

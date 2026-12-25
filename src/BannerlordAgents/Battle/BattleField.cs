@@ -99,9 +99,31 @@ namespace BannerlordAgents.Battle
                         if (z.points != null && z.points.Count >= 3) { g.Zone = Flat(z.points); break; }
             }
             catch (Exception e) { Diag.Swallowed("the battle agent's own zone", e); }
+            try
+            {
+                g.Levels = _mission.SceneLevels;
+                g.Points = Heights(g.Edge);
+            }
+            catch (Exception e) { Diag.Swallowed("the battle agent's heights", e); }
             try { g.Folder = SceneFolder(g.Scene); }
             catch (Exception e) { Diag.Swallowed("the battle agent's scene folder", e); }
             return g;
+        }
+
+        /// <summary>Twenty points spread over the field, on a grid turned a little so that they don't all lie on the map's own lines.</summary>
+        private List<double[]> Heights(double[] edge)
+        {
+            if (edge == null) return null;
+            double minX = double.MaxValue, minY = double.MaxValue, maxX = double.MinValue, maxY = double.MinValue;
+            for (int i = 0; i + 1 < edge.Length; i += 2) { minX = Math.Min(minX, edge[i]); maxX = Math.Max(maxX, edge[i]); minY = Math.Min(minY, edge[i + 1]); maxY = Math.Max(maxY, edge[i + 1]); }
+            var l = new List<double[]>();
+            for (int i = 0; i < 400 && l.Count < 20; i++)
+            {
+                double x = minX + (maxX - minX) * (i * 0.6180339887 % 1), y = minY + (maxY - minY) * (i * 0.7548776662 % 1);
+                if (!BattleCheck.Inside(edge, x, y)) continue;
+                l.Add(new[] { Math.Round(x, 1), Math.Round(y, 1), Math.Round(_mission.Scene.GetTerrainHeight(new Vec2((float)Math.Round(x, 1), (float)Math.Round(y, 1))), 2) });
+            }
+            return l;
         }
 
         private static double[] Flat(IEnumerable<Vec2> points) => points.SelectMany(p => new[] { Math.Round(p.x, 1), Math.Round(p.y, 1) }).ToArray();

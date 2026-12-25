@@ -23,6 +23,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BannerlordAgents.Dashboard"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BannerlordAgents.Runs", "src\BannerlordAgents.Runs\BannerlordAgents.Runs.csproj", "{E1363001-4A4F-458F-AF0E-01A811BD5C7C}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BannerlordAgents.BattleRoom", "src\BannerlordAgents.BattleRoom\BannerlordAgents.BattleRoom.csproj", "{92105DF6-2740-4C18-979E-294468906F82}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -117,6 +119,18 @@ Global
 		{E1363001-4A4F-458F-AF0E-01A811BD5C7C}.Release|x64.Build.0 = Release|Any CPU
 		{E1363001-4A4F-458F-AF0E-01A811BD5C7C}.Release|x86.ActiveCfg = Release|Any CPU
 		{E1363001-4A4F-458F-AF0E-01A811BD5C7C}.Release|x86.Build.0 = Release|Any CPU
+		{92105DF6-2740-4C18-979E-294468906F82}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{92105DF6-2740-4C18-979E-294468906F82}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{92105DF6-2740-4C18-979E-294468906F82}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{92105DF6-2740-4C18-979E-294468906F82}.Debug|x64.Build.0 = Debug|Any CPU
+		{92105DF6-2740-4C18-979E-294468906F82}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{92105DF6-2740-4C18-979E-294468906F82}.Debug|x86.Build.0 = Debug|Any CPU
+		{92105DF6-2740-4C18-979E-294468906F82}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{92105DF6-2740-4C18-979E-294468906F82}.Release|Any CPU.Build.0 = Release|Any CPU
+		{92105DF6-2740-4C18-979E-294468906F82}.Release|x64.ActiveCfg = Release|Any CPU
+		{92105DF6-2740-4C18-979E-294468906F82}.Release|x64.Build.0 = Release|Any CPU
+		{92105DF6-2740-4C18-979E-294468906F82}.Release|x86.ActiveCfg = Release|Any CPU
+		{92105DF6-2740-4C18-979E-294468906F82}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -129,5 +143,6 @@ Global
 		{082EB8AB-E7E1-4BAA-AFF5-C0B104532B2B} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{A72B35A5-5F3B-4851-90CA-533FAFD313F6} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{E1363001-4A4F-458F-AF0E-01A811BD5C7C} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
+		{92105DF6-2740-4C18-979E-294468906F82} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 	EndGlobalSection
 EndGlobal
