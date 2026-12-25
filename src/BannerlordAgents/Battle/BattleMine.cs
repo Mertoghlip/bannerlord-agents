@@ -44,6 +44,10 @@ namespace BannerlordAgents.Battle
         private string _find, _said, _result;
         private bool _add;
         private double _nextNames;
+        private int _keysAt = -1;
+        private readonly Stopwatch _sinceAsked = new Stopwatch();
+        /// <summary>So long I wait for the battle room's answer to a question of my keys before I am told that none has come (s).</summary>
+        private const double AnswerMost = 8;
 
         private const string Who = "my lieutenant in this battle";
 
@@ -70,7 +74,7 @@ namespace BannerlordAgents.Battle
             if (o.Problem != null) Log.Line(o.Problem);
             _keys = Read(o.Keys) ?? Read(BattleOptions.UsualKeys);
             _about = BattleAgent.About(MapEvent.PlayerMapEvent, true, out _);
-            _channel = new BattleChannel(DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture), o.Room, o.RoomFresh, BattleSeat.FolderOf(true), BattleSeat.StartOf(true));
+            _channel = new BattleChannel(DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture), o.Room, o.RoomFresh, BattleSeat.FolderOf(true), BattleSeat.StartOf(true), t => BattleAnswers.Read(t, true));
         }
 
         private static InputKey[] Read(string[] names)
@@ -121,6 +125,11 @@ namespace BannerlordAgents.Battle
             _asker.Frame(dt);
             Names();
             while (_channel.Found(out string id, out string text)) Found(id, text);
+            if (_find != null && _sinceAsked.Elapsed.TotalSeconds > AnswerMost)
+            {
+                Ui.Say("No answer has come for " + _said + (_channel.RoomAlive ? "." : ": the battle room's program isn't there yet, or no more. Try once more in a moment."), Colors.Yellow);
+                _find = null;
+            }
             Sights();
         }
 
@@ -155,7 +164,7 @@ namespace BannerlordAgents.Battle
                     _ground.Things = castle.Things();
                     _castle = castle;
                 });
-            _spots = new BattleSpotScene(Mission, _field, () => true);
+            _spots = new BattleSpotScene(Mission, _field, () => !_field.Seat.Hidden);
             _asker = new BattleAsker(_field.Seat, _channel, _field, _spots, _ground, _castle) { Moment = () => _field.Moment(true, true, null), Looked = _book.Looked };
             Ui.Say("Ctrl+" + _keys[0] + " marks spots from which the formation you have chosen sees the enemy, Ctrl+" + _keys[1] + " looks at the point in front of you, Ctrl+" + _keys[2] + " notes that a tool was wrong.", Colors.Cyan);
         }
@@ -173,6 +182,11 @@ namespace BannerlordAgents.Battle
 
         private void Keys()
         {
+            // in fast forward the battle ticks several times for one picture, and each time the same key would count as pressed
+            int picture = TaleWorlds.Engine.Utilities.EngineFrameNo;
+            if (picture == _keysAt) return;
+            _keysAt = picture;
+            if (_view != null && _view.Photo) return;
             if (!Input.IsKeyDown(InputKey.LeftControl) && !Input.IsKeyDown(InputKey.RightControl)) return;
             if (Input.IsKeyPressed(_keys[2])) { Noted(Wrong(null, _book.Chosen?.Name, false)); return; }
             if (_over) return;
@@ -188,6 +202,7 @@ namespace BannerlordAgents.Battle
         private void Ask(Vec3? at)
         {
             if (_channel.RoomGone) { Ui.Say("No spots can be looked for: " + (_channel.Dead ?? "the battle room's program gives no sign of life") + ".", Colors.Yellow); return; }
+            if (_field.Seat.Hidden) { Ui.Say("While you place your men as the attacker the game hides the enemy from you, so no spots can be measured against them. They can once the fight begins.", Colors.Yellow); return; }
             Formation f = Chosen();
             if (f == null) { Ui.Say("You have no formation with men in it.", Colors.Yellow); return; }
             BattleMoment m = _field.Moment(false, true, null);
@@ -205,6 +220,7 @@ namespace BannerlordAgents.Battle
                 ["id"] = _find, [at.HasValue ? "check" : "find"] = q, ["point"] = at.HasValue ? new[] { Math.Round(at.Value.x, 1), Math.Round(at.Value.y, 1), Math.Round(at.Value.z, 1) } : null,
                 ["about"] = _about, ["frame"] = _field.Frame, ["ground"] = _ground, ["moment"] = m
             });
+            _sinceAsked.Restart();
             Ui.Say("Looking at " + _said + ", against " + near.Name + ".", Colors.Cyan);
         }
 
@@ -223,7 +239,8 @@ namespace BannerlordAgents.Battle
         /// <summary>The battle room is done with a question of mine: what the game saw meanwhile is marked, and when there is nothing to mark, the words say why.</summary>
         private void Found(string id, string text)
         {
-            if (id != _find) return;   // I have asked anew
+            if (id != _find) return;   // I have asked anew, or was told that no answer came
+            _find = null;
             if (!_book.ShowFound(id, _add)) { Ui.Say((text ?? "Nothing was found.").Split('\n')[0], Colors.Yellow); return; }
             int n = _book.Shown.Count(m => m.Spot);
             Ui.Say(_book.Last.Count == 0 ? (text ?? "").Split('\n')[0] : n + (n == 1 ? " spot is" : " spots are") + " marked. Ctrl+" + _keys[0] + " takes the marks away.", Colors.Cyan);

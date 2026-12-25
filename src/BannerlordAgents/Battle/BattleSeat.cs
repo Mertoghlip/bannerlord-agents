@@ -50,9 +50,14 @@ namespace BannerlordAgents.Battle
 
         /// <summary>
         /// A formation of the other side that may be seen. The enemy's agent doesn't see one in which I stand alone, nor my guards, who follow me wherever another mod puts them: both
-        /// would tell where I am. I see all of theirs: the game shows me a marker over each.
+        /// would tell where I am. I see all of theirs, for the game shows me a marker over each - but not while it hides them from me.
         /// </summary>
-        internal bool Sees(Formation f) => Mine ? f.CountOfUnits > 0 : !Guards(f) && Several(f);
+        internal bool Sees(Formation f) => Mine ? f.CountOfUnits > 0 && !Hidden : !Guards(f) && Several(f);
+
+        /// <summary>
+        /// While I place my men as the attacker, the game hides the defenders from me (DeploymentMissionController). Until the fight begins nothing of them is told or drawn on my side.
+        /// </summary>
+        internal bool Hidden => Mine && Own != null && Own.Side == BattleSideEnum.Attacker && !_mission.IsDeploymentFinished && _mission.GetMissionBehavior<DeploymentMissionController>() != null;
         private bool Several(Formation f) => f.CountOfUnits > 1 || (f.CountOfUnits == 1 && !f.HasUnitsWithCondition(a => a == _mission.MainAgent));
 
         /// <summary>My bodyguards, whichever place another mod gives them: they are led by the behaviour that protects somebody.</summary>
