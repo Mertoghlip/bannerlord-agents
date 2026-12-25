@@ -1731,6 +1731,17 @@ namespace BannerlordAgents.Tools
             return rows?.Count(e => e != null && !e.Reserve && e.Ranged && e.Progress >= 1f && e.Redeploy >= 1f && e.Hitpoints > 0) ?? 0;
         }
 
+        /// <summary>
+        /// Do the camp's throwing engines fight the human player's at a siege of ours he defends in person (Dec 25, besiege.engines-hold): the camp's have rolled out, and some of his still work? Null
+        /// when the realm can't see into the siege.
+        /// </summary>
+        public bool? EnginesFight(string place)
+        {
+            SiegeRow g = SeenInto(place);
+            if (g == null || !(g.BesiegerFaction == Realm || Ally(g.BesiegerFaction))) return null;
+            return g.PlayerInside && (g.RolledOut || g.Engines.Count(e => e != null && !e.Reserve && e.Ranged && e.Progress >= 1f) >= 2) && EnemyEngines(place) > 0;
+        }
+
         /// <summary>Is a storm of the place being fought now (a siege the realm can know of)?</summary>
         public bool Storming(string place) => Siege(place)?.Storming == true;
 

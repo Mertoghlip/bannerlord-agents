@@ -208,7 +208,9 @@ namespace BannerlordAgents.Tools
             // Dec 25 (harass from the ontology): the enemy he would strike near a place, or of those coming to it; the village he would raid; the shelter he reaches first that would hold; his group as a whole
             ["to_strike"] = 6, ["to_strike_coming"] = 6, ["village_to_raid"] = 4, ["shelter_for"] = 1, ["shelter_from"] = 1, ["mates_total"] = 0, ["nearest_mate_out"] = 2,
             // Dec 25 (defend from the ontology): the band or hideout he would strike, those found too strong, where a guard shelters, and where he would go on guard instead
-            ["band_to_strike"] = 6, ["hideout_to_strike"] = 6, ["too_strong"] = 0, ["guard_shelter"] = 3, ["guard_elsewhere"] = 1
+            ["band_to_strike"] = 6, ["hideout_to_strike"] = 6, ["too_strong"] = 0, ["guard_shelter"] = 3, ["guard_elsewhere"] = 1,
+            // Dec 25 (besiege from the ontology): the realm's own castle or town to withdraw into, the engines at a siege the human player defends, and the hours since the agent last changed the order
+            ["nearest_own_fort"] = 0, ["engines_fight"] = 1, ["hours_unchanged"] = 0
         };
 
         /// <summary>The functions in words, with what they take, for the instructions' and the library's account of the language (0.13).</summary>
@@ -281,6 +283,9 @@ namespace BannerlordAgents.Tools
             ["band_to_strike"] = "band_to_strike(hours, x, r, left, odds, enough): as to_strike, of the bands of bandits, the weakest first",
             ["hideout_to_strike"] = "hideout_to_strike(hours, x, r, left, odds, enough): as to_strike, of the bandit hideouts your lords have seen with bands inside (in the last 3 days, and not seen empty since), the weakest first",
             ["too_strong"] = "too_strong(): the enemies that to_strike, band_to_strike and hideout_to_strike have looked at for this order this hour and found too strong for the odds given, as a list; left[too_strong()] = now + 2 leaves them alone for 2 hours",
+            ["nearest_own_fort"] = "nearest_own_fort(): your own realm's nearest castle or town that isn't besieged (none when there is none)",
+            ["engines_fight"] = "engines_fight(h): whether the throwing engines of your or an ally's camp at h have rolled out and the human player, who defends it in person, still has engines that work (none when your realm can't see into the siege)",
+            ["hours_unchanged"] = "hours_unchanged(): the hours since this order was given or last changed by you (an adjust, or the same order given again with other options)",
             ["guard_shelter"] = "guard_shelter(h, hours, except): where a guard of h shelters from those who could reach him within that many hours (threat_within(me, hours)): h itself, if it has walls, isn't besieged and would hold against them with him inside; else the nearest castle or town of yours or an ally's, not besieged, that he reaches before them and that would hold; else the nearest he reaches before them; never except (none: no such place); none when he can reach none",
             ["guard_elsewhere"] = "guard_elsewhere(h): the holding of yours where this lord would go on guard if he gave up h: the one he reaches soonest that isn't besieged and would hold with him inside against an enemy marching on it (none when there is none)",
             ["to_strike"] = "to_strike(hours, x, r, left, odds, enough): the enemy lord or army within r of x (a place, or any of a list of places) to strike now: one this lord can reach and catch within that many hours of his own march, whose fight_odds are at most odds and for whom he is needed(p, enough); of several, the weakest together with those who could join its fight within join_hours, and only the four weakest are looked at; not one inside walls, nor one whom the table left leaves alone (left[p] later than now); none when there is none",

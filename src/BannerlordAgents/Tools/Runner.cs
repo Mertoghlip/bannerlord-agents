@@ -646,6 +646,8 @@ namespace BannerlordAgents.Tools
                 if (Math.Abs(v - kv.Value) > 1e-9) notes.Add(kv.Key + " kept to " + ToolDef.Num(v) + " (its range is " + ToolDef.Num(sd.Min) + " to " + ToolDef.Num(sd.Max) + ")");
                 t.Settings[sd.Name] = v;
             }
+            t.Memory[ChangedKey] = hours;
+            StormRuleNow(t);   // a siege's storm rule with its new numbers, not at the next hour's step
             Diag.Event("tool", "adjusted", new { id, tool = t.Def.Name, lord = t.Order.Lord, settings = new Dictionary<string, double>(t.Settings) });
             // a move that takes a number from the settings (a patrol's radius) is made again with the new one
             Snapshot s0 = t.Owner?.Latest ?? Brain.LatestFor(t.Order.Realm);
@@ -695,7 +697,7 @@ namespace BannerlordAgents.Tools
         private static bool OurSiege(ToolInstance t) => t.Def.Author == "ours" && string.Equals(t.Def.Name, "besiege", StringComparison.OrdinalIgnoreCase);
 
         /// <summary>Has our siege order lifted its siege by its withdraw bar: on his way into the refuge, or stopped there?</summary>
-        private static bool Lifted(ToolInstance t) => OurSiege(t) && (string.Equals(t.State, "withdraw", StringComparison.OrdinalIgnoreCase) || string.Equals(t.State, "out", StringComparison.OrdinalIgnoreCase));
+        private static bool Lifted(ToolInstance t) => OurSiege(t) && (new[] { "withdraw", "elsewhere", "stranded", "out" }.Contains(t.State, StringComparer.OrdinalIgnoreCase));
 
         /// <summary>
         /// A siege order given again for the place the run already besieges or marches on (0.17.5, Orders.Issue): the run keeps its state and
@@ -740,6 +742,7 @@ namespace BannerlordAgents.Tools
                 return;
             }
             var had = new Dictionary<string, double>(t.Settings, StringComparer.OrdinalIgnoreCase);
+            t.Memory[ChangedKey] = Diag.Hours;
             t.Order.Settings.Clear();
             foreach (KeyValuePair<string, double> kv in o.Settings) t.Order.Settings[kv.Key] = kv.Value;
             foreach (SettingDef sd in t.Def.Settings.Values)
@@ -1041,7 +1044,7 @@ namespace BannerlordAgents.Tools
         // ---------- the ten orders (Dec 24): what an order remembers of itself beside its rules' own values ----------
 
         // under names no rule can write, so they go with the rest of its memory into a save, and into the copy an order is tried on
-        private const string AsideKey = "(hours aside)", SeenKey = "(enemy last seen)";
+        private const string AsideKey = "(hours aside)", SeenKey = "(enemy last seen)", ChangedKey = "(changed)";
 
         /// <summary>The hours in which help, a shelter or a food trip kept him from his order (the language's hours_aside): those since the last look, when that one left him aside.</summary>
         private static void NoteAside(ToolInstance t, World w)
@@ -5111,6 +5114,9 @@ namespace BannerlordAgents.Tools
                     case "seen_ago": return SeenLater(_t, _w, Id(a[0])) is Dictionary<string, object> seen ? _w.Hours - Expr.Number(seen["at"]) : _w.SeenAgo(Id(a[0]));
                     case "gone": return _w.Gone(Id(a[0])) || NoEnemyNow(Id(a[0]));
                     case "nearest_fort": return _w.NearestFort(_t.Order.Party)?.Id;
+                    case "nearest_own_fort": return _w.NearestFort(_t.Order.Party, h => h.Faction == _w.Realm)?.Id;
+                    case "engines_fight": { bool? f = _w.EnginesFight(Id(a[0])); return f.HasValue ? (object)f.Value : null; }
+                    case "hours_unchanged": return _w.Hours - (_t.Memory.TryGetValue(ChangedKey, out object at) && at is double when ? when : _t.Started);
                     case "nearest_supply": return _w.NearestSupply(_t.Order.Party)?.Id;
                     case "ruler_target": return _w.RulerTarget();
                     case "next_village": return _w.NextVillage(Id(a[0]), Expr.Number(a[1]))?.Id;

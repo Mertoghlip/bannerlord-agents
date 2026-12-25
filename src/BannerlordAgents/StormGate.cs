@@ -16,7 +16,7 @@ namespace BannerlordAgents
     {
         /// <summary>0 the game's own commander decides; 1 storm once the camp is ready, Engines are built and the besiegers are Ratio times the defenders; 2 do not storm;
         /// 3 storm once both wall stretches are down (0.20.0), and when the human player defends in person under the siege drill, once his engines are all silenced
-        /// and four fire onagers stand in place too.</summary>
+        /// and four fire onagers stand in place too; a camp that builds only towers and a ram storms once they are built (SiegeDrill.Storms).</summary>
         public int Mode;
         public int Engines;
         public float Ratio;
@@ -80,15 +80,12 @@ namespace BannerlordAgents
             {
                 Settlement place = camp.SiegeEvent?.BesiegedSettlement;
                 DrillRule d = SiegeDrill.For(leader);
-                bool fire = d.Mode == 1 && d.Fire && SiegeDrillGame.PlayerDefends(camp.SiegeEvent);
                 int theirs = SiegeDrillGame.ActiveRanged(place?.SiegeEngines), fires = 0;
                 if (camp.SiegeEngines?.DeployedRangedSiegeEngines != null)
                     foreach (SiegeEvent.SiegeEngineConstructionProgress e in camp.SiegeEngines.DeployedRangedSiegeEngines)
                         if (e != null && e.IsActive && e.SiegeEngine?.StringId == SiegeDrill.FireOnager) fires++;
-                if (!SiegeDrillGame.WallsDown(place)) { storm = false; why = "the walls still stand"; }
-                else if (fire && theirs > 0) { storm = false; why = "the walls are down, but " + theirs + " of the player's engines still shoot"; }
-                else if (fire && fires < SiegeDrill.FireNeeded) { storm = false; why = "the walls are down, " + fires + " of " + SiegeDrill.FireNeeded + " fire onagers in place"; }
-                else { storm = true; why = fire ? "the walls are down, the player's engines silenced, four fire onagers in place" : "the walls are down"; }
+                storm = SiegeDrill.Storms(d, SiegeDrillGame.WallsDown(place), SiegeDrillGame.PlayerDefends(camp.SiegeEvent), theirs, fires, SiegeDrillGame.MeleeInPlace(camp.SiegeEngines, e => e == SiegeDrill.Tower),
+                                          SiegeDrillGame.MeleeInPlace(camp.SiegeEngines, SiegeDrill.IsRam) > 0, out why);
             }
             else if (r.Mode != 1) return null;
             else

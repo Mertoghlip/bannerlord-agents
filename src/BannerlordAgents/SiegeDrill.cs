@@ -34,12 +34,11 @@ namespace BannerlordAgents
     }
 
     /// <summary>
-    /// The siege drill (0.20.0, Nov 16). The best way to take walls: build every siege tower and the ram, then trebuchets, each held in reserve as it
-    /// is finished (an engine in reserve can neither shoot nor be shot), then roll them out all together to overwhelm the defenders' engines; build a
-    /// new trebuchet for each one that falls; storm once the walls are down. Against the human player defending in person, whose siege battle is
-    /// fought in a battle scene where fire onagers' bursts cut down the men massing at the breaches: once the trebuchets have silenced his engines,
-    /// one trebuchet at a time goes to reserve and a fire onager is built in its spot, so at least three engines keep firing, until four fire onagers
-    /// stand. Defenders against the player's own siege keep fire catapults in all four spots and build a new one for each that falls. Against
+    /// The siege drill (0.20.0, Nov 16; built from the entries besiege.engine-drill and besiege.fire-onagers since Dec 25, 2026). The best way to take walls: build trebuchets first, each held in
+    /// reserve as it is finished (an engine in reserve can neither shoot nor be shot), then roll them out all together to overwhelm the defenders' engines; build a new trebuchet for each one that
+    /// falls; then both siege towers and the ram; storm once the walls are down. Against the human player defending in person, whose siege battle is fought in a battle scene where fire onagers'
+    /// bursts cut down the men massing at the breaches: four fire onagers go into reserve too before the trebuchets roll out, and once these have silenced his engines, one trebuchet at a time goes
+    /// to reserve and a fire onager takes its spot, so at least three engines keep firing, until four fire onagers stand. Until Dec 25 the towers and the ram came first. Defenders against the player's own siege keep fire catapults in all four spots and build a new one for each that falls. Against
     /// computer camps the defenders keep the game's own choice, and every side the player leads is his.
     ///
     /// The game asks each side every frame what to do next (SiegeStrategyActionModel.GetLogicalActionForStrategy, which the game's own strategy
@@ -140,7 +139,7 @@ namespace BannerlordAgents
         /// <summary>The ram's spot among a camp's rams and towers (the towers take the others), as the game's own strategies leave them and the map draws them.</summary>
         public const int RamSpot = 0;
 
-        private static bool IsRam(string type) => type == Ram || type == "improved_ram";
+        internal static bool IsRam(string type) => type == Ram || type == "improved_ram";
 
         /// <summary>A ram outside its spot, or a tower in the ram's: a finished one to reserve (it comes back to its own spot), a half-built one scrapped.</summary>
         private static bool WrongSpot(SideView v, out Act a)
@@ -161,9 +160,10 @@ namespace BannerlordAgents
         /// <summary>Has the camp rolled its trebuchets out, as far as what it has shows (after a load, when nothing is remembered)?</summary>
         public static bool LooksRolledOut(SideView v, bool wallsTouched)
         {
+            // while the camp fills its reserve, never more than the one engine being finished stands in a spot
             int built = 0;
-            foreach (Slot s in v.Ranged) if (s.Type == Trebuchet && s.Built) built++;
-            return built >= 2 || v.InSpots(FireOnager) > 0 || wallsTouched;
+            foreach (Slot s in v.Ranged) if ((s.Type == Trebuchet || s.Type == FireOnager) && s.Built) built++;
+            return built >= 2 || wallsTouched;
         }
 
         /// <summary>
@@ -180,7 +180,8 @@ namespace BannerlordAgents
             if (WrongSpot(v, out Act fix)) return fix;
             if (Busy(v, out Act busy)) return busy;
             if (!v.PrepDone) return Act.Hold;
-            // every siege tower, then the ram
+            // the throwing engines first (with rule mode 2 there are none), then every siege tower, then the ram
+            if (r.Mode != 2 && Throwing(v, r, againstPlayer, rolledOut, enemyActive, out rollNow) is Act t) return t;
             int towers = 0;
             for (int j = 1; j < v.Melee.Length; j++) if (v.Melee[j].Type == Tower) towers++;
             bool ram = v.Melee.Length > RamSpot && IsRam(v.Melee[RamSpot].Type);
@@ -200,18 +201,26 @@ namespace BannerlordAgents
                 if (ri < 0) ri = ReserveIndex(v, "improved_ram");
                 return ri >= 0 ? Deploy(v.Reserve[ri], false, ri, RamSpot) : Build(Ram, false, RamSpot);
             }
-            if (r.Mode == 2) return Act.Hold;
+            return Act.Hold;
+        }
+
+        /// <summary>The next step with the throwing engines; null when nothing is left to do with them now.</summary>
+        private static Act? Throwing(SideView v, DrillRule r, bool againstPlayer, bool rolledOut, int enemyActive, out bool rollNow)
+        {
+            rollNow = false;
+            bool fire = againstPlayer && r.Fire;
             int n = Math.Max(1, Math.Min(4, r.Trebuchets));
             int free = FreeSlot(v.Ranged);
             if (!rolledOut)
             {
-                // massing: a trebuchet finished in its spot goes straight to reserve, where nothing can reach it
+                // massing: an engine of the drill finished in its spot goes straight to reserve, where nothing can reach it
                 for (int i = 0; i < v.Ranged.Length; i++)
-                    if (v.Ranged[i].Type == Trebuchet && v.Ranged[i].Active) return ToReserve(Trebuchet, true, i);
-                if (v.ReserveOf(Trebuchet) >= n) { rollNow = true; rolledOut = true; }
+                    if ((v.Ranged[i].Type == Trebuchet || (fire && v.Ranged[i].Type == FireOnager)) && v.Ranged[i].Active) return ToReserve(v.Ranged[i].Type, true, i);
+                bool massed = v.ReserveOf(Trebuchet) >= n;
+                if (massed && (!fire || v.ReserveOf(FireOnager) >= FireNeeded)) { rollNow = true; rolledOut = true; }
                 else
                 {
-                    if (free >= 0) return Build(Trebuchet, true, free);
+                    if (free >= 0) return Build(massed ? FireOnager : Trebuchet, true, free);
                     // every spot held by some other engine (built before the drill took over): one makes room, to reserve
                     for (int i = 0; i < v.Ranged.Length; i++)
                         if (v.Ranged[i].Active) return ToReserve(v.Ranged[i].Type, true, i);
@@ -219,12 +228,12 @@ namespace BannerlordAgents
                 }
             }
             // rolled out. Against the player in person, once his engines are silenced (and from then on), the trebuchets give way to fire onagers
-            bool swap = againstPlayer && r.Fire && (enemyActive == 0 || v.InSpots(FireOnager) > 0);
+            bool swap = fire && (enemyActive == 0 || v.InSpots(FireOnager) > 0);
             if (swap)
             {
                 int rf = ReserveIndex(v, FireOnager);
                 if (rf >= 0 && free >= 0) return Deploy(FireOnager, true, rf, free);
-                if (v.InSpots(FireOnager) >= FireNeeded) return Act.Hold;
+                if (v.InSpots(FireOnager) >= FireNeeded) return null;
                 if (free >= 0) return Build(FireOnager, true, free);
                 // one engine at a time to reserve (the next look builds a fire onager in its spot), so at least three keep firing
                 for (int i = 0; i < v.Ranged.Length; i++)
@@ -238,7 +247,29 @@ namespace BannerlordAgents
             if (free >= 0)
                 for (int i = 0; i < v.Reserve.Count; i++)
                     if (v.ReserveBuilt[i] && IsRanged(v.Reserve[i]) && v.Reserve[i] != FireOnager) return Deploy(v.Reserve[i], true, i, free);
-            return Act.Hold;
+            return null;
+        }
+
+        /// <summary>
+        /// Does a camp whose storm waits for the walls (storm 3) storm now (besiege.who-storms, besiege.quick-storm, besiege.fire-onagers)? Once both stretches are down; with the towers and the ram
+        /// alone also once they are built, since nothing will bring the walls down; against the player in person, under the drill with its fire onagers, only once his engines are silenced and four of
+        /// them stand. towers, ram: those built and in place. The storm hook and the siege's clock both ask it.
+        /// </summary>
+        public static bool Storms(DrillRule r, bool wallsDown, bool againstPlayer, int enemyActive, int fireInPlace, int towers, bool ram, out string why)
+        {
+            r = r ?? DrillRule.Default;
+            if (r.Mode == 2 && !wallsDown)
+            {
+                bool ready = towers >= Towers && ram;
+                why = ready ? "both towers and the ram are built" : towers + " of " + Towers + " towers" + (ram ? " and the ram" : ", no ram") + " built";
+                return ready;
+            }
+            bool fire = r.Mode == 1 && r.Fire && againstPlayer;
+            if (!wallsDown) { why = "the walls still stand"; return false; }
+            if (fire && enemyActive > 0) { why = "the walls are down, but " + enemyActive + " of the player's engines still shoot"; return false; }
+            if (fire && fireInPlace < FireNeeded) { why = "the walls are down, " + fireInPlace + " of " + FireNeeded + " fire onagers in place"; return false; }
+            why = fire ? "the walls are down, the player's engines silenced, four fire onagers in place" : "the walls are down";
+            return true;
         }
 
         /// <summary>The defenders' next step against the player's own siege: fire catapults in every spot, a new one for each that falls.</summary>
@@ -287,6 +318,16 @@ namespace BannerlordAgents
 
         private static SiegeDrill.Slot SlotOf(SiegeEvent.SiegeEngineConstructionProgress e) => e?.SiegeEngine == null ? default(SiegeDrill.Slot)
             : new SiegeDrill.Slot { Type = e.SiegeEngine.StringId, Built = e.IsConstructed, Redeploying = e.IsBeingRedeployed };
+
+        /// <summary>The working engines of one kind in place among a camp's rams and towers.</summary>
+        public static int MeleeInPlace(SiegeEvent.SiegeEnginesContainer c, Func<string, bool> kind)
+        {
+            int n = 0;
+            if (c?.DeployedMeleeSiegeEngines == null) return 0;
+            foreach (SiegeEvent.SiegeEngineConstructionProgress e in c.DeployedMeleeSiegeEngines)
+                if (e?.SiegeEngine != null && e.IsActive && kind(e.SiegeEngine.StringId)) n++;
+            return n;
+        }
 
         /// <summary>The working throwing engines in place of a side.</summary>
         public static int ActiveRanged(SiegeEvent.SiegeEnginesContainer c)
