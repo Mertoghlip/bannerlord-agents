@@ -1337,7 +1337,7 @@
  "battle-spots.along-a-wall": {
   "by": "battle-agent",
   "on": "2026-12-25",
-  "text": "72c4f47d445ccbfe"
+  "text": "057cceb528a86f4f"
  },
  "battle-spots.asks-most": {
   "by": "battle-agent",
@@ -1473,6 +1473,11 @@
   "by": "battle-agent",
   "on": "2026-12-25",
   "text": "43eee04311601b3f"
+ },
+ "battle-spots.turn-most": {
+  "by": "battle-agent",
+  "on": "2026-12-25",
+  "text": "68866450095858be"
  },
  "battle-spots.way-for-men": {
   "by": "battle-agent",

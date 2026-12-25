@@ -146,5 +146,12 @@
   uses: [battle-spots.in-orders, battle-siege.wall-height]
 - id: battle-spots.along-a-wall
   kind: rule
-  says: In a castle a block may line up as much as 40 degrees away from the target when more of its men find room that way. The agent is told which way the block faces.
-  uses: [battle-spots.told-ground]
+  says: In a castle a block may line up aslant to the target when more of its men find room that way. The agent is told which way the block faces.
+  uses: [battle-spots.told-ground, battle-spots.turn-most]
+- id: battle-spots.turn-most
+  kind: setting
+  says: How far from the direction of the target a block in a castle may be turned to find room.
+  value: 40
+  min: 0
+  max: 60
+  unit: degrees
