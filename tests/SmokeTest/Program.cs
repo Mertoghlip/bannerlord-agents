@@ -2020,6 +2020,7 @@ namespace SmokeTest
             LieutenantLoadTests(channel);
             LieutenantGoldTests(channel);
             LieutenantWakesTests();
+            BuildingGoldTests(channel);
             CatchUpLieutenantTests(Seated, channel);
             Settings.AgentFolders.Clear();
             Settings.AgentDir = agentDir;
