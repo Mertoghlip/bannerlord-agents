@@ -87,7 +87,7 @@
   says: A file that is locked, half written or missing is tried again a moment later. No frame of the game waits for a file, and a file that can't be had is no failure that hands the army back.
 - id: battle-safety.told-on-screen
   kind: rule
-  says: When the army goes back to the game's AI, or the agent is out, a line on my screen says so and why.
+  says: A line on my screen says so, and why, when the army goes back to the game's AI, when the agent is out, when nobody leads for it as the fight begins, and when it stays out of a battle.
 - id: battle-safety.lost-answer
   kind: term
   says: An answer is lost when it never came or nothing in it could be read. One that could be read is not lost, also when it orders nothing.

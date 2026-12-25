@@ -29,3 +29,21 @@
   says: How a battle ended is taken from the game's own word. If I leave before it is decided, that is what the agent is told.
   uses: [battle-after.sees]
   because: [battle-game.end-told-to-few]
+- id: battle-after.failed-most
+  kind: setting
+  says: At how many failed attempts a battle stays without a session.
+  value: 2
+  min: 1
+  max: 10
+  unit: attempts
+- id: battle-after.begun-most
+  kind: setting
+  says: How often a session may be begun for one battle, those broken off by the next battle included.
+  value: 4
+  min: 1
+  max: 20
+  unit: times
+- id: battle-after.none
+  kind: rule
+  says: A battle gets no session when I left it while it was loading, when the agent never answered in it, or when its session has failed or been begun too often. A usage limit met in a session doesn't count as an attempt.
+  uses: [battle-after.session, battle-after.failed-most, battle-after.begun-most]
