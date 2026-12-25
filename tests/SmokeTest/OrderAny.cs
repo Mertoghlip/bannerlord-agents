@@ -53,6 +53,7 @@ namespace SmokeTest
             private JObject _next;   // what starts after an order that ended on the game's side
             private readonly List<KeyValuePair<string, JObject>> _nexts = new List<KeyValuePair<string, JObject>>();   // the same, with whose it is
             private readonly Dictionary<int, string> _freed = new Dictionary<int, string>();
+            private readonly HashSet<int> _rulers = new HashSet<int>();   // runs whose lord goes on with an order his ruler left for him: only they may be let go
             private double _hour = 270000, _scale = 1;
             private int _id = 9100, _read;
             private bool _seen;
@@ -210,6 +211,7 @@ namespace SmokeTest
                 AttackTogether();
                 Armies();
                 FromACamp();
+                CampLeaderStays();
                 TurningBack();
                 TheEnemyHeGoesAt();
                 HowDangerous();
@@ -229,10 +231,15 @@ namespace SmokeTest
                 NextOrderRefused();
                 OutOfAnArmy();
                 OutOfAnArmyWithoutHim();
+                GuardTriedAgain();
+                NothingAfterIt();
+                RulersOrderWaits();
+                OverInASiege();
                 PlainSums();
                 AfterALoad();
                 OneAnswer();
-                Check(_freed.Count == 0, "orders.over: in all of this no lord was handed back to the game (" + (_freed.Count == 0 ? "none" : string.Join("; ", _freed.Select(f => f.Value).Distinct())) + ")");
+                string[] handed = _freed.Where(f => !_rulers.Contains(f.Key)).Select(f => f.Value).Distinct().ToArray();
+                Check(handed.Length == 0, "orders.over: in all of this no lord was handed back to the game, but for those who go on with an order of their ruler's (" + (handed.Length == 0 ? "none" : string.Join("; ", handed)) + ")");
             }
 
             // ---------- who helps ----------
@@ -804,6 +811,47 @@ namespace SmokeTest
                 double side = Ask(siege, "fight_side", "castle_men");
                 Check(Math.Abs(side - 1000) <= 1, "orders.helps-at-camps: a relief of 1,500 is on its way to our siege camp of 1,000, and a lord of 700 stands three hours off with nothing pressing: when the camp is weighed beforehand he doesn't count (our side " + N(side) + ")");
                 Check(rode, "orders.helps-at-camps: 1,000 of ours in their siege camp are attacked by 1,100: a lord of 700 four hours off rides to help (" + Did(helper) + ")");
+            }
+
+            /// <summary>The leader of our siege camp can't be sent to a fight: then the siege isn't given up for it, and less than half of the camp goes (orders.camp-leader-stays).</summary>
+            private void CampLeaderStays()
+            {
+                foreach (string leader in new[] { "a lord of ours", "the human player", "a lord without an order", "a lord in a battle of his own" })
+                {
+                    // 700 of ours fight 1,000; one and a half times takes 800 more, three of the four lords of 300, and that is more than half of a camp of 1,500
+                    Fresh();
+                    var camp = new List<PartyRow> { Ours("head", "Gorbag", 300, 168, 101) };
+                    for (int i = 0; i < 4; i++) camp.Add(Ours("l" + i, Names[i], 300, 168 - i * 0.5, 99));
+                    foreach (PartyRow p in camp) { p.Besieging = p.TargetSettlement = "castle_men"; p.Doing = "BesiegeSettlement"; }
+                    _more = s =>
+                    {
+                        if (camp.Any(p => p.Besieging != null)) { s.SettlementById["castle_men"].BesiegedBy = "orcs"; s.SettlementById["castle_men"].Besieger = "p_head"; s.SettlementById["castle_men"].GarrisonStrength = 100; }
+                        if (leader == "the human player") { s.PlayerParty = "p_head"; s.HumanPlays = true; }
+                    };
+                    Look();
+                    bool ordered = leader != "the human player" && leader != "a lord without an order";   // the leader has an order of ours, so he could be sent
+                    int[] ids = camp.Skip(ordered ? 0 : 1).Select(p => Calm(p, "besiege", "castle_men")).ToArray();
+                    if (leader == "a lord in a battle of his own") Fight(new[] { camp[0] }, new[] { Enemy("own", "Denethor", 100, camp[0].X, camp[0].Y, 0.3f) });
+                    Hours(2);
+                    Told();
+                    _moves.Clear();
+                    BattleRow b = War(700, 1000, 168, 107);
+                    Hours(2);
+                                        bool[] rides = ids.Select(id => Helps(id, b)).ToArray();
+                    double rode = 300 * rides.Count(r => r);
+                    if (leader == "a lord of ours") Check(ids.All(id => Helps(id, b)), "orders.help-from-camp: a camp of five lords of 300, and a fight that needs more than half of them: all go, their leader too (" + Did(ids) + ")");
+                    else Check(rode > 0 && rode < 750 && (!ordered || !rides[0]), "orders.camp-leader-stays: the same camp led by " + leader + ", who can't be sent: fewer than half of its strength go (" + rode + " of 1,500 ride; " + Did(ids) + ")");
+                    if (leader == "a lord of ours") continue;
+                    // the game takes the riders out of the camp; the fight ends, and they come back to it
+                    PartyRow[] who = camp.Skip(ordered ? 0 : 1).ToArray();
+                    for (int i = 0; i < ids.Length; i++) if (rides[i]) { who[i].Besieging = who[i].TargetSettlement = null; who[i].Doing = "EngageParty"; who[i].Y += 6; }
+                    Hours(1);
+                    _then.Clear();
+                    Over(b);
+                    Hours(2);
+                    Check(rides.Any(r => r) && _then.Count == 0 && ids.Where((id, i) => rides[i]).All(id => Last(id) is Move m && m.Verb == "besiege" && m.Place == "castle_men"), "orders.camp-leader-stays: the siege isn't given up: after the fight they come back to the camp led by " + leader + " (" + Did(ids) + "; "
+                          + string.Join(", ", _then.Select(t => NameOf(t.Key) + " then " + Show(t.Value))) + ")");
+                }
             }
 
             // ---------- turning back from a fight, and the enemy an order goes at ----------
@@ -1887,6 +1935,200 @@ namespace SmokeTest
                         s.SettlementById["castle_two"].Besieger = "p_camp";
                     };
                 }, p => new List<ToolOrder> { Of(p[0]), Of(p[2]) }, ("Grishnakh", null, null), ("Radbug", null, null));
+            }
+
+            private static bool GuardAt(JObject then, string at) => then != null && (string)then["do"] == "defend" && (at == null || (string)then["at"] == at);
+            private List<string> ToldOf(string name) => Told().Where(t => t.Contains(name)).ToList();
+
+            /// <summary>The game refuses the guard order he goes on by himself: he holds, and tries again every six hours (orders.guard-refused, orders.guard-again).</summary>
+            private void GuardTriedAgain()
+            {
+                Fresh();
+                PartyRow me = Ours("me", "Grishnakh", 700, 137, 106);
+                Look();
+                int id = Order(me, "wait_a_little", null, null, Ends("fail"), null, ("caution", 0));
+                Hours(4);
+                bool guards = _then.TryGetValue(id, out JObject g) && GuardAt(g, "castle_two");
+                Told();
+                for (int turn = 1; turn <= 3; turn++)
+                {
+                    _then.Clear();
+                    int before = _moves.Count;
+                    Runner.NextRefused(id, "the place takes nobody");
+                    Hours(5);
+                    bool holds = _then.Count == 0 && _moves.Skip(before).Where(m => m.Key == id).All(m => m.Value.Verb == "hold") && (turn > 1 || _moves.Skip(before).Any(m => m.Key == id));
+                    Hours(2);
+                    _then.TryGetValue(id, out JObject again);
+                    List<string> told = ToldOf("Grishnakh");
+                    Check(guards && holds && GuardAt(again, "castle_two"), "orders.guard-again: refused for the " + (turn == 1 ? "first" : turn == 2 ? "second" : "third") + " time, he holds where he is for six hours, and then the guard order is tried again (" + (holds ? "" : "he didn't hold; ") + "then " + Show(again) + "; "
+                          + string.Join(", ", _moves.Skip(before).Where(m => m.Key == id).Select(m => Say(m.Value))) + ")");
+                    Check(told.Count == (turn == 1 ? 1 : 0), "orders.guard-refused: the agent is told of it once, not again with the " + (turn == 1 ? "first" : turn == 2 ? "second" : "third") + " refusal (" + told.Count + ": " + string.Join(" / ", told) + ")");
+                }
+
+                // six hours later another holding is the nearest that will do
+                Fresh();
+                me = Ours("me", "Grishnakh", 700, 130, 103);
+                Look();
+                id = Order(me, "wait_a_little", null, null, Ends("fail"), null, ("caution", 0));
+                Hours(4);
+                _then.Clear();
+                Runner.NextRefused(id, "the place takes nobody");
+                Hours(2);
+                PartyRow camp = Enemy("camp", "Boromir", 2000, 141, 99, 0.3f);
+                camp.Besieging = camp.TargetSettlement = "castle_two";
+                camp.Doing = "BesiegeSettlement";
+                _more = s => { s.SettlementById["castle_two"].BesiegedBy = "player_k"; s.SettlementById["castle_two"].Besieger = "p_camp"; };
+                Hours(5);
+                _then.TryGetValue(id, out JObject other);
+                Check(GuardAt(other, "village_orc"), "orders.guard-refused: while he holds, Orc Keep is besieged: when he tries again it is at the nearest holding that will do by then (then " + Show(other) + ")");
+
+                // and a new order of the agent's in between ends it
+                Fresh();
+                me = Ours("me", "Grishnakh", 700, 137, 106);
+                Look();
+                id = Order(me, "wait_a_little", null, null, Ends("fail"), null, ("caution", 0));
+                Hours(4);
+                Runner.NextRefused(id, "the place takes nobody");
+                Hours(2);
+                Runner.Ended(id, "another order");
+                int fresh = Calm(me, "goto", "castle_orc");
+                _then.Clear();
+                Hours(8);
+                Check(_then.Count == 0 && Last(fresh) is Move w && w.Verb == "goto", "orders.goes-on-guard: another order of the agent's replaces it: nothing is tried again (" + string.Join("; ", _then.Select(t => Show(t.Value))) + "; " + Did(fresh) + ")");
+            }
+
+            /// <summary>His next order was carried out and holds nobody, as when he disbands his army: he goes on guard.</summary>
+            private void NothingAfterIt()
+            {
+                Fresh();
+                PartyRow me = Ours("me", "Grishnakh", 700, 137, 106);
+                Look();
+                var then = new JObject { ["do"] = "disband" };
+                int id = Order(me, "wait_a_little", null, null, Ends("free"), then, ("caution", 0));
+                Hours(4);
+                bool began = _then.TryGetValue(id, out JObject first) && JToken.DeepEquals(first, then);
+                _then.Clear();
+                Told();
+                int freed = _freed.Count;
+                Runner.NothingFollowed(id, "his army is disbanded");
+                Hours(2);
+                _then.TryGetValue(id, out JObject after);
+                List<string> told = ToldOf("Grishnakh");
+                Check(began && GuardAt(after, "castle_two") && _freed.Count == freed, "orders.over: his next order, to disband his army, is carried out and leaves him with nothing to do: he goes on guard (" + (began ? "" : "it never started; ") + "then " + Show(after) + ")");
+                Check(told.Count == 1 && told[0].Contains("Orc Keep"), "orders.goes-on-guard: and the agent is told once where (" + string.Join(" / ", told) + ")");
+            }
+
+            /// <summary>The ruler has left an order for this lord in Party AI Controls: it is his next order when the agent's names none (orders.rulers-waiting).</summary>
+            private void RulersOrderWaits()
+            {
+                const string Waits = "patrol round Orc Town";
+                void Over(string what, string waits, string end, JObject own, bool rulers, JObject starts = null, bool game = false)
+                {
+                    Fresh();
+                    PartyRow me = Ours("me", "Grishnakh", 700, 137, 106);
+                    me.Waits = waits;
+                    Look();
+                    int id = game ? Order(me, "recruit", "town_orc", null, null, own, ("caution", 0)) : Order(me, "wait_a_little", null, null, Ends(end), own, ("caution", 0));
+                    if (rulers) _rulers.Add(id);
+                    Hours(1);
+                    Told();
+                    _freed.Remove(id);
+                    _next = null;
+                    if (game) Runner.MoveEnded(id, "his ranks are full", true);
+                    Hours(3);
+                    _then.TryGetValue(id, out JObject after);
+                    after = after ?? _next;
+                    List<string> told = ToldOf("Grishnakh");
+                    if (rulers)
+                    {
+                        Check(_freed.ContainsKey(id) && after == null, "orders.rulers-waiting: " + what + ": he goes on with the order his ruler left for him, not on guard (" + (_freed.ContainsKey(id) ? "handed over" : "not handed over") + "; then " + Show(after) + ")");
+                        Check(told.Count == 1 && told[0].Contains(Waits), "orders.rulers-waiting: " + what + ": the agent is told once, and which order that is (" + string.Join(" / ", told) + ")");
+                    }
+                    else Check(!_freed.ContainsKey(id) && (starts != null ? JToken.DeepEquals(after, starts) : GuardAt(after, "castle_two")), "orders.rulers-waiting: " + what + ": " + (starts != null ? "his own next order starts" : "he goes on guard") + " (" + (_freed.ContainsKey(id) ? "handed over; " : "") + "then " + Show(after) + ")");
+                }
+                var next = new JObject { ["do"] = "goto", ["at"] = "town_orc" };
+                Over("an order of his ruler's waits, and his order is carried out", Waits, "free", null, true);
+                Over("an order of his ruler's waits, and his order fails", Waits, "fail", null, true);
+                Over("an order of his ruler's waits, and his order ends on the game's side", Waits, "free", null, true, null, true);
+                Over("an order of his ruler's waits, but the agent's names a next one of its own", Waits, "free", next, false, next);
+                Over("nothing waits", null, "free", null, false);
+                Over("what waits is empty", "", "free", null, false);
+            }
+
+            /// <summary>His order ends while he is inside a castle under siege: out there is the camp, so he stays until the siege is over (orders.over-in-siege).</summary>
+            private void OverInASiege()
+            {
+                int Inside(string end, JObject own, string waits, out PartyRow camp, out PartyRow me)
+                {
+                    Fresh();
+                    me = Ours("me", "Grishnakh", 300, 140, 100);
+                    me.InSettlement = "castle_two";
+                    me.Waits = waits;
+                    PartyRow c = camp = Enemy("camp", "Boromir", 6000, 141, 101, 0.3f);
+                    c.Besieging = c.TargetSettlement = "castle_two";
+                    c.Doing = "BesiegeSettlement";
+                    _more = s => { if (c.Besieging != null) { s.SettlementById["castle_two"].BesiegedBy = "player_k"; s.SettlementById["castle_two"].Besieger = c.Id; } };
+                    Look();
+                    int id = Order(me, "wait_a_little", null, null, Ends(end), own, ("caution", 0));
+                    Hours(1);
+                    Told();
+                    return id;
+                }
+                void Lift(PartyRow camp) { camp.Besieging = camp.TargetSettlement = null; camp.Doing = "Hold"; camp.X = 400; }
+
+                foreach (string end in new[] { "free", "fail" })
+                    foreach (string waits in new[] { null, "patrol round Orc Town" })
+                    {
+                        int id = Inside(end, null, waits, out PartyRow camp, out _);
+                        if (waits != null) _rulers.Add(id);
+                        _freed.Remove(id);
+                        Hours(14);
+                        string what = "his order " + (end == "free" ? "is carried out" : "fails") + " inside besieged Orc Keep" + (waits == null ? "" : ", and an order of his ruler's waits");
+                        List<string> told = ToldOf("Grishnakh");
+                        Check(!_then.ContainsKey(id) && !_freed.ContainsKey(id) && Last(id) is Move m && m.Verb == "hold", "orders.over-in-siege: " + what + ": he stays there as long as the siege lasts (then " + Show(_then.TryGetValue(id, out JObject early) ? early : null) + (_freed.ContainsKey(id) ? "; handed over" : "") + "; " + Did(id) + ")");
+                        Check(told.Count == 1, "orders.over-in-siege: " + what + ": the agent is told once (" + told.Count + ": " + string.Join(" / ", told) + ")");
+                        Lift(camp);
+                        Hours(1);
+                        _then.TryGetValue(id, out JObject after);
+                        List<string> more = ToldOf("Grishnakh");
+                        if (waits == null) Check(GuardAt(after, "castle_two") && more.Count == 0, "orders.over-in-siege: " + what + ": in the first hour after the siege he goes on guard, and the agent isn't told again (then " + Show(after) + "; " + string.Join(" / ", more) + ")");
+                        else Check(after == null && _freed.ContainsKey(id), "orders.over-in-siege: " + what + ": that order comes after the siege (" + (_freed.ContainsKey(id) ? "handed over" : "not handed over") + "; then " + Show(after) + ")");
+                    }
+
+                // his own next order starts as always when his order was carried out
+                var next = new JObject { ["do"] = "garrison", ["at"] = "castle_two" };
+                int goes = Inside("free", next, null, out _, out _);
+                Hours(3);
+                _then.TryGetValue(goes, out JObject begun);
+                Check(JToken.DeepEquals(begun, next), "orders.next-order: his order is carried out inside besieged Orc Keep and names a next one: that starts, siege or not (then " + Show(begun) + ")");
+
+                // the same after a save is loaded in the middle of the siege
+                int kept = Inside("free", null, null, out PartyRow besieger, out _);
+                Hours(5);
+                JObject saved = Runner.Export(kept);
+                saved = saved == null ? null : JObject.Parse(saved.ToString());
+                Runner.Ended(kept, "test: the game was closed");
+                bool carried = saved != null && Runner.Resume(saved, null) == null;
+                Told();
+                Hours(3);
+                bool still = !_then.ContainsKey(kept);
+                Lift(besieger);
+                Hours(2);
+                _then.TryGetValue(kept, out JObject guard);
+                Check(carried && still && GuardAt(guard, "castle_two") && ToldOf("Grishnakh").Count == 0, "orders.over-in-siege: a save is loaded while he waits for the siege to end: he waits on, goes on guard after it, and the agent isn't told a second time (" + (carried ? "" : "he wasn't carried over; ") + (still ? "" : "he left too soon; ") + "then " + Show(guard) + ")");
+
+                // one outside isn't held by it
+                Fresh();
+                PartyRow outside = Ours("me", "Grishnakh", 300, 122, 106);
+                PartyRow there = Enemy("camp", "Boromir", 2000, 141, 101, 0.3f);
+                there.Besieging = there.TargetSettlement = "castle_two";
+                there.Doing = "BesiegeSettlement";
+                _more = s => { s.SettlementById["castle_two"].BesiegedBy = "player_k"; s.SettlementById["castle_two"].Besieger = "p_camp"; };
+                Look();
+                int free = Order(outside, "wait_a_little", null, null, Ends("free"), null, ("caution", 0));
+                Hours(4);
+                _then.TryGetValue(free, out JObject away);
+                Check(GuardAt(away, "village_orc"), "orders.over-in-siege: a lord outside that castle isn't held by it: he goes on guard at once elsewhere (then " + Show(away) + ")");
             }
 
             /// <summary>One whose party is gone by then takes nobody's guard order with him.</summary>
