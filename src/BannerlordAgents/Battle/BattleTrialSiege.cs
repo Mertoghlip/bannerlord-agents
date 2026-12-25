@@ -90,10 +90,11 @@ namespace BannerlordAgents.Battle
             _question = new SpotQuestion { For = _bow, See = { new SpotAim { Name = _foot } } };
             foreach (BattleThing t in _ground.Things.Where(t => (t.Kind == "place" || t.Kind == "post") && t.Name != _passage?.Name).OrderBy(t => mid.DistanceSquared(new Vec2((float)t.X, (float)t.Y))).Take(24))
             {
-                double dx = mid.x - t.X, dy = mid.y - t.Y, l = Math.Max(1, Math.Sqrt(dx * dx + dy * dy)), wide = Math.Min(30, t.Width ?? 6), rx = dy / l, ry = -dx / l;
-                // along the way it looks, which for a stretch of wall is along the wall
-                if (t.Facing != null) { rx = t.Facing[1]; ry = -t.Facing[0]; }
-                _question.Try.Add(new SpotTry { At = new[] { t.X, t.Y, t.Z }, Face = new[] { dx / l, dy / l }, Width = wide, Stands = new[] { -0.35, 0, 0.35 }.Select(s => new[] { t.X + rx * s * wide, t.Y + ry * s * wide, t.Z }).ToList() });
+                double dx = mid.x - t.X, dy = mid.y - t.Y, l = Math.Max(1, Math.Sqrt(dx * dx + dy * dy)), wide = Math.Min(30, t.Width ?? 6), fx = dx / l, fy = dy / l;
+                // a place that looks somewhere, such as a stretch of wall, has room along its own line: the men stand there and look to that side on which the target lies
+                if (t.Facing != null && Math.Abs(t.Facing[0] * fx + t.Facing[1] * fy) > 0.3) { double to = t.Facing[0] * fx + t.Facing[1] * fy > 0 ? 1 : -1; fx = to * t.Facing[0]; fy = to * t.Facing[1]; }
+                double rx = fy, ry = -fx;
+                _question.Try.Add(new SpotTry { At = new[] { t.X, t.Y, t.Z }, Face = new[] { fx, fy }, Width = wide, Stands = new[] { -0.35, 0, 0.35 }.Select(s => new[] { t.X + rx * s * wide, t.Y + ry * s * wide, t.Z }).ToList() });
             }
             if (_question.Try.Count == 0) { _trouble = _named ? "this castle has no named place to look from" : "the castle's places aren't found yet"; return; }
             _check = new SpotCheck(_question, _spots, _spots.Eyes(_bow), _spots.NextName);

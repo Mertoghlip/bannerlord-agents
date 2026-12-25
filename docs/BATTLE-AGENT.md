@@ -24,12 +24,12 @@ The loading waits at most 3 minutes once both armies stand there, and never beyo
 
 ## Switching it on
 
-`scripts\battle.ps1 trial`, `agent`, `sieges` or `off` sets what the next battle does; without a word it shows what is set. An ordinary PowerShell window refuses scripts; `powershell -ExecutionPolicy Bypass -File scripts\battle.ps1 trial`, typed in the repository's folder, works in every one. By hand: the first battle after the install writes `battle.txt` into `%LOCALAPPDATA%\BannerlordAgents\battle\`, with everything off. It is read as each battle opens, so nothing has to be restarted.
+`scripts\battle.ps1 trial`, `agent`, `sieges`, `siege-trial` or `off` sets what the next battle does; without a word it shows what is set. An ordinary PowerShell window refuses scripts; `powershell -ExecutionPolicy Bypass -File scripts\battle.ps1 trial`, typed in the repository's folder, works in every one. By hand: the first battle after the install writes `battle.txt` into `%LOCALAPPDATA%\BannerlordAgents\battle\`, with everything off. It is read as each battle opens, so nothing has to be restarted.
 
 | Setting | At first | What |
 |---|---|---|
 | `battle_agent` | off | the whole thing |
-| `battle_trial` | off | no agent: a fixed list of orders, with a line on the screen for each on whether the men did it |
+| `battle_trial` | off | no agent: a fixed list of orders, with a line on the screen for each on whether the men did it; with `battle_sieges` on, in sieges too |
 | `battle_wait` | on | the loading waits for the plan |
 | `battle_wait_seconds` | 180 | how long at most (10 to 300) |
 | `battle_place` | on | the agent places its men |
@@ -47,7 +47,11 @@ The loading waits at most 3 minutes once both armies stand there, and never beyo
 1. **The trial, without an agent.** `battle_agent = on`, `battle_trial = on`. An ordinary field battle in which I place my men, with some hundred men on the other side. The lines beginning with "Trial:" say what is ordered (yellow) and whether the men did it (green: as ordered, red: not, with what was seen): set down before the fight, a shield wall, a march of 30 m, a third of the men split off to the left, the men back together, a look for good places to shoot from (how many sight lines, how much of the game's time), a march to the best of them, an advance, a charge, and the way back to the game's AI after a little under three minutes. A last line counts them.
 2. **The agent in the field.** `battle_trial = off`, and `battle_any_enemy = on` if the enemy's realm has no agent.
 3. Then a second field battle in which I attack, so that its men are hidden while I place mine.
-4. Sieges, with `battle_sieges = on`, once the field works: first one in which I storm.
+4. **The trial of a siege, without an agent** (`scripts\battle.ps1 siege-trial`: `battle_trial` and `battle_sieges` both on), once the field works. The list depends on the side:
+   - I storm, the enemy holds the walls (two and a half minutes): its infantry is set down in the yard, closes a passage with a shield wall as wide as it is, a question for spots looks from the castle's named places at that infantry, its archers go to the best one, an engine is aimed at my nearest formation, the infantry holds the gate's side in the game's own way, and the army goes back to the game's AI.
+   - I hold the walls, the enemy storms (two minutes): its infantry is set down 10 m further back, stands in a shield wall, a question for spots looks at my nearest formation, its archers go to the best one, an engine is aimed at the outer gate, the infantry storms by the gate in the game's own way, and the army goes back.
+   What a castle doesn't have (an engine, a passage of known width, a marked yard) is left out with a line that says so.
+5. The agent in sieges, `scripts\battle.ps1 sieges`: first one in which I storm.
 
 In both, after a battle: `helper.log` (lines "the battle agent"), and the battle's folder with every wake and answer. The recording holds the agent's wakes and orders too when `battle_record` is on.
 
@@ -62,6 +66,8 @@ Code names no high places. The agent asks: from where can these men see and shoo
 1. The battle room goes over the area in the map's files, up to 1,500 places, and takes the 24 best by the ground alone. These files know hills but no houses.
 2. The module looks at them in the loaded field with real sight lines, a millisecond in each of the game's pictures at most. The call is the one the recorder's sight uses, passing over what an arrow passes over.
 3. The best five are looked at once more with 48 lines for each target, get a name ("spot 3") and are told with their numbers: height, how much is seen and in reach, how much the others see and reach, room, way and time, and what lies in front. An order can name them.
+
+In a siege it is the same question: it looks on the walls and in the yard as well as outside. The battle room knows the walls' bodies from the ground on top of them, and lets a block turn up to 40 degrees to line up along a wall. A spot keeps its height, so an order can send men up there by its name, while bare metres inside a castle stay refused.
 
 The lines are straight: men in between and an arrow's arc aren't counted, and the answer says so. How many lines were looked at and how long that took stands in `helper.log` and in the recording, the searches for a way apart, since one of them can't be spread over several pictures. The recorder asks for ways too, once for each separate piece of ground; `battle_ground_ways = off` in the module's settings stops that alone.
 

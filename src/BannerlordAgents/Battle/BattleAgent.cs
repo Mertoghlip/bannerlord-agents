@@ -255,7 +255,14 @@ namespace BannerlordAgents.Battle
 
         // ---------------------------------------------------------------- the battle's frames
 
-        public override void OnMissionTick(float dt) { _dt = dt; Guard("a frame of the battle", Tick); }
+        public override void OnMissionTick(float dt)
+        {
+            // by the clock on the wall: in fast forward the battle's own time runs ahead of the pictures
+            _dt = _sinceFrame.IsRunning ? (float)Math.Min(0.25, _sinceFrame.Elapsed.TotalSeconds) : 0f;
+            _sinceFrame.Restart();
+            Guard("a frame of the battle", Tick);
+        }
+
 
         private void Tick()
         {
@@ -560,6 +567,7 @@ namespace BannerlordAgents.Battle
         /// <summary>Where the game runs slower than 40 pictures a second a millisecond in each would take too long: then a twenty-fifth of the picture's time, up to what the loading allows.</summary>
         internal static double Share(float dt) => Math.Min(SightMsLoading, Math.Max(SightMs, 40.0 * dt));
         private float _dt;
+        private readonly Stopwatch _sinceFrame = new Stopwatch();
         private BattleSpotScene _spots;
         private SpotCheck _check;
         private BattleSpotsTold _checkTold;
