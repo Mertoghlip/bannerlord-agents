@@ -43,6 +43,8 @@ namespace BannerlordAgents.Garrisons
         }
 
         // ontology:begin ruler-gold
+        /// <summary>How an order done but for its gold says so.</summary>
+        internal const string NoGold = "no gold was set aside";
         private static readonly string[] Works = { "queue", "add", "first", "remove", "daily" }, Gold = { "reserve", "deposit", "withdraw", "keep" };
 
         /// <summary>The whole amount of gold an order wants to lie at the holding; null when it says none, or says it as gold added or taken out.</summary>
@@ -148,8 +150,8 @@ namespace BannerlordAgents.Garrisons
             if (gold)
             {
                 bool done = LieutenantGold.SetAside(a, s, shadow, out string how);
-                if (!done && !works) return "no gold was set aside at " + Names.Settlement(s) + ": " + how;
-                said.Add(done ? how : "no gold was set aside: " + how);
+                if (!done && !works) return NoGold + " at " + Names.Settlement(s) + ": " + how;
+                said.Add(done ? how : NoGold + ": " + how);
             }
             // ontology:end ruler-gold
             if (shadow) { status = "checked"; return "valid: " + Names.Settlement(s) + ": " + string.Join("; ", said) + " (shadow mode: not carried out)"; }

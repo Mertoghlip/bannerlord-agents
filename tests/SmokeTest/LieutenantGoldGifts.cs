@@ -698,6 +698,95 @@ namespace SmokeTest
             Settle();
             fails.Now = false;
             check(Gold() == "50000/50000/0/0" && Receipt(x1).Contains(": APPLIED. "), "gold that has moved is told as given even when something else fails on it (" + Gold() + " | " + Receipt(x1) + ")");
+
+            // ---------- what the game refused of an answer wakes the lieutenant, once (Dec 25) ----------
+            Load();
+            string channel = Path.Combine(dir, "lieutenant");
+            var serving = new RealmAgent(new AgentConfig { Realm = "player_k", Kind = "lieutenant", Mode = "live", ChannelDir = channel });
+            Put(null, "_all", new List<RealmAgent> { serving }, typeof(Agents));
+            JObject Woken()
+            {
+                Background.Ask(() => { Files.FlushAll(); return true; }, 20000, out _);
+                string f = Path.Combine(channel, "chat.json");
+                if (!File.Exists(f)) return null;
+                JObject o = JObject.Parse(File.ReadAllText(f));
+                File.Delete(f);
+                return o;
+            }
+            Purses(500000);
+            at = 0;
+            Lieutenant.Sent(at = 400);
+            Answer(400, Gift("lord_nobody", 10) + ", " + Gift("lord_brand", 20) + ", " + Gift("main_hero", 30));
+            Until(() => Lieutenant.WaitingOrders == 3 && Background.ToMain.Count == 3, false);
+            Background.DrainToMain(1);
+            for (int i = 0; i < 20; i++) { Background.DrainToUi(50); Thread.Sleep(5); }
+            JObject early = Woken();
+            Settle();
+            Settle();
+            JObject woken = Woken();
+            check(early == null && woken != null && (string)woken["kind"] == "watch" && (string)woken["said"] == "" && woken["refused"] is JArray r && r.Count == 1 && ((string)r[0]).StartsWith("Of the 3 orders in your answer to message #400", StringComparison.Ordinal)
+                  && ((string)r[0]).Contains("the game refused 2: ") && ((string)r[0]).Contains("lord_nobody") && ((string)r[0]).Contains("cannot go back to the giver") && b.Gold == 20,
+                  "refused: the lieutenant is woken once, after the answer's last order, with what was refused and why (" + woken?["refused"]?.ToString(Newtonsoft.Json.Formatting.None) + ")");
+            // its answer to that only proposes, and wakes nobody again
+            int wake = (int?)woken?["number"] ?? -1;
+            Answer(wake, Gift("lord_nobody", 10));
+            Settle();
+            Settle();
+            check(Woken() == null && Lieutenant.ProposalWords().Contains("10 gold from your own purse"), "refused: what it answers to that is a proposal, and no order of it can be refused in turn");
+            // a gift I changed myself while it waited is no refusal to tell of; nor is anything with the switch off
+            Lieutenant.Sent(500);
+            Answer(500, Gift("lord_brand", 1000));
+            Settle(false);
+            Lieutenant.Sent(501);
+            Answer(501, Gift("lord_brand", 2000));
+            Settle();
+            Settle();
+            JObject byMe = Woken();
+            Settings.LieutenantRefusals = false;
+            Lieutenant.Sent(502);
+            Answer(502, Gift("lord_nobody", 10));
+            Settle();
+            Settle();
+            Settings.LieutenantRefusals = true;
+            check(byMe == null && b.Gold == 2020 && Woken() == null, "refused: a gift another took the place of is not told of, and with the switch off nothing is (" + byMe?["refused"] + ", " + b.Gold + ")");
+            // while my words wait for an answer it rides the next message
+            Lieutenant.Sent(503);
+            Answer(503, Gift("lord_nobody", 10));
+            Until(() => Background.ToMain.Count == 1, false);
+            Lieutenant.Sent(504);
+            Settle();
+            Settle();
+            JObject none504 = Woken();
+            Answer(504, "", "\"carry_out\": false");
+            Settle();
+            Settle();
+            JObject after = Woken();
+            check(none504 == null && after != null && ((string)after["refused"]?[0] ?? "").Contains("message #503"), "refused: while a message of mine waits for its answer it waits too (" + after?["refused"]?.ToString(Newtonsoft.Json.Formatting.None) + ")");
+            // a watch given while no hour has run since the load: kept, not refused, and set on the first hour
+            string beforeHour = (string)after?["watches"] ?? "";
+            Lieutenant.Sent(550);
+            Answer(550, "", "\"watch\": [{\"name\": \"bree\", \"check_every\": 12}, {\"name\": \"bad name\", \"check_every\": 12}]");
+            Settle();
+            Settle();
+            int setEarly = serving.Watches.Count;
+            JObject refusedEarly = Woken();
+            Background.Ask(() => { Lieutenant.TakeHeldWatches(serving, new Snapshot { Hours = 112000, Watched = "player_k" }, null); return true; }, 20000, out _);
+            Settle();
+            Settle();
+            JObject badOne = Woken();
+            check(beforeHour.Contains("has not run an hour since the load") && setEarly == 0 && refusedEarly == null && serving.Watches.Count == 1 && serving.Watches[0].Name == "bree" && serving.Watches[0].LastCheck == 112000 && ((string)badOne?["watch_news"]?[0] ?? "").Contains("bad name"),
+                  "watches: one given before the first hour after a load is set on that hour, and only one that is wrong is sent back then (" + setEarly + ", " + serving.Watches.Count + " | " + badOne?["watch_news"] + ")");
+            Answer((int?)badOne?["number"] ?? -1, "", "\"carry_out\": false");
+            Settle();
+            // the castle's gold refused in an order that was otherwise done
+            Answer((int?)after?["number"] ?? -1, "", "\"carry_out\": false");
+            Settle();
+            Lieutenant.Sent(600);
+            Answer(600, Lay("castle_mine", 9000000, ", \"queue\": []"));
+            Settle();
+            Settle();
+            JObject castle = Woken();
+            check(castle != null && ((string)castle["refused"]?[0] ?? "").Contains("no gold was set aside: "), "refused: gold for building that could not be set aside is told, though the rest of the order was done (" + castle?["refused"]?.ToString(Newtonsoft.Json.Formatting.None) + ")");
         }
     }
 }

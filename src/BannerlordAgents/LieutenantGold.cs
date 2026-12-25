@@ -122,6 +122,9 @@ namespace BannerlordAgents
         /// <summary>Is this order one the lieutenant's answer handed in, and not carried out yet?</summary>
         public static bool Holds(AgentChannel.AgentOrder a) => Book.Of(a) != null;
 
+        /// <summary>Did a newer answer take this gift's place? It is refused then, but nothing went wrong.</summary>
+        public static bool Changed(AgentChannel.AgentOrder a) => Book.WasReplaced(a);
+
         /// <summary>The order has had its turn: if it was refused before it came here (its realm no longer under watch, say), its gift waits no more.</summary>
         public static void Over(AgentChannel.AgentOrder a)
         {
@@ -446,6 +449,7 @@ namespace BannerlordAgents
         /// <summary>The gifts that will be paid when the clock runs.</summary>
         public List<Gift> Standing => _all.Where(g => g.Waiting && g.Refusal == null && !g.Withdraws).ToList();
         public Gift Of(object order) => _all.FirstOrDefault(g => g.Waiting && ReferenceEquals(g.Order, order));
+        public bool WasReplaced(object order) => _all.Any(g => g.Replaced && ReferenceEquals(g.Order, order));
         public Gift PaidBy(object order) => order == null ? null : _all.FirstOrDefault(g => g.Paid && ReferenceEquals(g.Order, order));
 
         /// <summary>A message goes out. seen: the last answer I had by then; fromFile: I did not type it.</summary>

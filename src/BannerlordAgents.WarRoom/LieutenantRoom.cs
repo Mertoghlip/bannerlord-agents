@@ -237,11 +237,14 @@ namespace BannerlordAgents.WarRoom
             // war room 0.27.0: a message the lieutenant's watches wrote, the ruler having said nothing
             if (IsWatchMessage(chat))
             {
-                sb.AppendLine("NO WORDS FROM YOUR RULER: THIS MESSAGE IS FROM YOUR WATCHES (message #" + (int)Num(chat["number"]) + ", " + Str(chat["date"]) + ")");
+                bool refused = chat["refused"] is JsonArray re && re.Count > 0, news = chat["watch_news"] is JsonArray wn && wn.Count > 0;
+                sb.AppendLine("NO WORDS FROM YOUR RULER: THIS MESSAGE IS " + (refused ? news ? "ABOUT ORDERS THE GAME REFUSED, AND FROM YOUR WATCHES" : "ABOUT ORDERS THE GAME REFUSED" : "FROM YOUR WATCHES") + " (message #" + (int)Num(chat["number"]) + ", " + Str(chat["date"]) + ")");
                 if (chat["earlier"] is JsonArray waiting && waiting.Count > 0)
                     foreach (JsonNode e in waiting) sb.AppendLine("(your ruler said just before) \"" + Str(e) + "\"");
-                sb.AppendLine("Your ruler saw each line of WHAT YOUR WATCHES TURNED UP at the top of the screen as it happened. Report it to them now (Watches, in your instructions): what it means in a sentence or two, with the numbers that matter. "
-                              + "Nothing you give in this answer is carried out: anything you would have done goes in \"propose\" and waits for their yes. Mend or end your watches in \"watch\" if this calls for it.");
+                if (refused)
+                    sb.AppendLine("Your ruler took these orders for given. Tell them now in one short sentence what did not go through and why, and what you would do instead if anything. An order your ruler has since changed or that no longer matters needs no word.");
+                if (news || !refused) sb.AppendLine("Your ruler saw each line of WHAT YOUR WATCHES TURNED UP at the top of the screen as it happened. Report it to them now (Watches, in your instructions): what it means in a sentence or two, with the numbers that matter. Mend or end your watches in \"watch\" if this calls for it.");
+                sb.AppendLine("Nothing you give in this answer is carried out: anything you would have done goes in \"propose\" and waits for their yes.");
                 return;
             }
             sb.AppendLine("YOUR RULER SAYS (message #" + (int)Num(chat["number"]) + ", " + Str(chat["date"]) + ")");
@@ -262,6 +265,12 @@ namespace BannerlordAgents.WarRoom
         /// </summary>
         internal static void WatchBlocks(StringBuilder sb, JsonObject chat, Talk talk, double hours)
         {
+            if (chat["refused"] is JsonArray refused && refused.Count > 0)
+            {
+                sb.AppendLine("WHAT THE GAME REFUSED OF YOUR ORDERS (your ruler has not been told)");
+                foreach (JsonNode l in refused) sb.AppendLine("- " + Str(l));
+                sb.AppendLine();
+            }
             if (chat["watch_news"] is JsonArray news && news.Count > 0)
             {
                 sb.AppendLine("WHAT YOUR WATCHES TURNED UP SINCE YOUR LAST ANSWER (oldest first; your ruler saw each as it happened)");
@@ -313,11 +322,13 @@ namespace BannerlordAgents.WarRoom
                 foreach (string part in new[] { "tools", "diplomacy", "letters" })
                     if (p[part] is JsonArray pa && pa.Count > 0) sb.AppendLine(part + ": " + pa.ToJsonString());
                 if (settled) sb.AppendLine("If his words below agree to any of it that your answer to #" + (int)Num(unseen["chat"]) + " did not already give, give that with \"carry_out\": true in \"orders\"; the rest of it is done with.");
+                else if (IsWatchMessage(chat)) sb.AppendLine("It still waits, and goes on waiting if you propose nothing. A proposal in this answer takes its place, so put in \"propose\" again what still stands of it.");
                 // 0.13.8 (Oct 29): answered in words only, all of it, some of it, or some with changes
                 else sb.AppendLine("If your ruler's words below agree to all or some of it, give what they agree to with \"carry_out\": true in \"orders\" (changed as they say),"
                               + " with its tools, diplomacy and letters in \"tools\", \"diplomacy\" and \"letters\" if they agree to those; what they want changed goes, changed, in \"propose\""
                               + " in the same answer, for their next words; what they refuse is left out.");
             }
+            else if (IsWatchMessage(chat)) sb.AppendLine("No proposal of yours is waiting.");
             else sb.AppendLine((unseen != null && unseen["proposes"] is JsonValue pv && pv.TryGetValue(out bool pr) && pr ? "No other" : "No") + " proposal of yours is waiting. Orders your ruler's words below tell you to give go in \"orders\" with \"carry_out\": true; anything of your own idea goes in \"propose\" for their yes.");
             sb.AppendLine();
         }

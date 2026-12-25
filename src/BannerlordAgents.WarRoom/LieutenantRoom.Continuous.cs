@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 
 namespace BannerlordAgents.WarRoom
 {
@@ -183,12 +184,21 @@ namespace BannerlordAgents.WarRoom
                 if (told != null) sb.AppendLine(told).AppendLine();
             }
             Middle(sb, chat, NewReceipts(Path.Combine(_c.ChannelDir, "receipts.log")), "WHAT BECAME OF ORDERS SINCE YOUR LAST ANSWER (receipts.log, newest last)", "- Nothing new.");
-            sb.AppendLine("THE REALM NOW (the report of the hour, less what this conversation holds: a section exactly as you last saw it is one line, and the big lists come whole every few hours; "
-                          + "the whole report of this hour is report.txt)");
-            sb.Append(SlimReport(_talk, report, hours)).AppendLine();
-            string index = ChronicleIndex(_c.ChannelDir);
+            bool wake = IsWatchMessage(chat);
+            if (wake)
+            {
+                sb.AppendLine("THE REALM NOW (only what has to do with what woke you; the whole report of this hour is report.txt)");
+                sb.Append(WakeReport(_talk, report, hours, IdsIn(chat))).AppendLine();
+            }
+            else
+            {
+                sb.AppendLine("THE REALM NOW (the report of the hour, less what this conversation holds: a section exactly as you last saw it is one line, and the big lists come whole every few hours; "
+                              + "the whole report of this hour is report.txt)");
+                sb.Append(SlimReport(_talk, report, hours)).AppendLine();
+            }
+            string index = wake ? null : ChronicleIndex(_c.ChannelDir);
             if (index != null) sb.AppendLine(index).AppendLine();
-            string pac = Str(chat["party_ai"]);
+            string pac = wake ? null : Str(chat["party_ai"]);
             if (pac != null && pac.Trim().Length > 0) sb.AppendLine(Room.ShownIn(_talk, "PARTY AI CONTROLS NOW", pac.Trim(), hours, true)).AppendLine();
             WatchBlocks(sb, chat, _talk, hours);   // war room 0.27.0
             Words(sb, chat);
@@ -256,6 +266,51 @@ namespace BannerlordAgents.WarRoom
                 }
                 sb.AppendLine(Room.ShownIn(talk, head, body, hours, true)).AppendLine();
             }
+            return sb.ToString().TrimEnd() + "\n";
+        }
+
+        // ---------- the report for a message without words of the ruler's (Dec 25) ----------
+
+        /// <summary>The parts of the report such a message has whole: where the realm stands in a line or two, the ruler himself, and the fights going on.</summary>
+        private static readonly string[] WakeWhole = { "SITUATION", "YOUR RULER", "SIEGES AND BATTLES" };
+        internal const int WakeLines = 12;
+        private static readonly Regex IdRule = new Regex(@"\b[A-Za-z]+(?:_[A-Za-z0-9]+)+\b", RegexOptions.CultureInvariant);
+
+        /// <summary>The ids of lords, armies and holdings that what woke it names: in the watches' news, in the watches these come from, and in the orders refused.</summary>
+        internal static HashSet<string> IdsIn(JsonObject chat)
+        {
+            var ids = new HashSet<string>(StringComparer.Ordinal);
+            void From(string text) { foreach (Match m in IdRule.Matches(text ?? "")) ids.Add(m.Value); }
+            List<string> news = (chat["watch_news"] as JsonArray)?.Select(Str).Where(x => x != null).ToList() ?? new List<string>();
+            foreach (string l in news) From(l);
+            foreach (JsonNode l in chat["refused"] as JsonArray ?? new JsonArray()) From(Str(l));
+            // a watch's own line under YOUR WATCHES has what its names stand for
+            foreach (string l in (Str(chat["watches"]) ?? "").Replace("\r", "").Split('\n'))
+                if (l.StartsWith("- ", StringComparison.Ordinal) && news.Any(n => n.Contains("\"" + l.Substring(2).Split(' ', ':')[0] + "\"", StringComparison.Ordinal))) From(l);
+            return ids;
+        }
+
+        /// <summary>
+        /// The report for a message from its watches or about refused orders: until Dec 25 it had nearly all of it, 86,000 letters on average for an answer of a sentence or two. Now the
+        /// ruler, the fights and what names those that woke it; the other parts are named, to be read in report.txt when the answer needs them. What is left out is not marked as shown, so the
+        /// ruler's next words bring it as they would have.
+        /// </summary>
+        internal static string WakeReport(Talk talk, string report, double hours, HashSet<string> ids)
+        {
+            var sb = new StringBuilder();
+            var left = new List<string>();
+            foreach (KeyValuePair<string, string> b in Room.Blocks(report))
+            {
+                if (b.Key == null) { sb.AppendLine(b.Value.TrimEnd()).AppendLine(); continue; }
+                string key = Room.Key(b.Key);
+                if (WakeWhole.Any(w => key.StartsWith(w, StringComparison.Ordinal))) { sb.AppendLine(Room.ShownIn(talk, b.Key, b.Value, hours, true)).AppendLine(); continue; }
+                List<string> lines = b.Value.Replace("\r", "").Split('\n').Select(l => l.TrimEnd()).Where(l => l.Length > 0 && IdRule.Matches(l).Any(m => ids.Contains(m.Value))).ToList();
+                if (lines.Count == 0) { left.Add(key); continue; }
+                sb.AppendLine(b.Key + " (only the lines on what woke you" + (lines.Count > WakeLines ? ", " + WakeLines + " of " + lines.Count : "") + ")");
+                foreach (string l in lines.Take(WakeLines)) sb.AppendLine(l);
+                sb.AppendLine();
+            }
+            if (left.Count > 0) sb.AppendLine("Not shown, all of it in report.txt: " + string.Join("; ", left) + ". PARTY AI CONTROLS comes with your ruler's words.");
             return sb.ToString().TrimEnd() + "\n";
         }
 
