@@ -9,3 +9,14 @@
 - id: decision.striker-before-the-test-fights
   kind: decision
   says: The recorder names strikers before the test fights for the battle commander, so that what my bow does can be told from what my troops do.
+- id: decision.i-decide
+  kind: decision
+  says: In my own games I decide and my lieutenant carries out. Nothing it thinks of by itself is done until I agree.
+  note: From your words of Oct 22 and Oct 29, 2026.
+- id: decision.gold-in-doubt
+  kind: decision
+  says: When it isn't certain that I want a gift of my gold, it is refused and I am told. It is never made smaller. Gold given twice is gone, but a refused gift is one message away.
+- id: decision.garrisons-open
+  kind: decision
+  says: Nothing about garrisons is fixed in the code. Every number and switch is a setting that I or my lieutenant can change.
+  note: From your words of Dec 18, 2026.
