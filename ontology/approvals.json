@@ -234,6 +234,11 @@
   "on": "2026-12-23",
   "text": "51cbe80ef80a2a9d"
  },
+ "decision.series-one-difference": {
+  "by": "testing",
+  "on": "2026-12-25",
+  "text": "1d50f7caa7f5fa62"
+ },
  "decision.striker-before-the-test-fights": {
   "by": "owner",
   "on": "2026-12-23",
@@ -1523,6 +1528,111 @@
   "by": "owner",
   "on": "2026-12-24",
   "text": "692b0c32528c5363"
+ },
+ "series.begins-empty": {
+  "by": "testing",
+  "on": "2026-12-25",
+  "text": "8b593ba629a97db8"
+ },
+ "series.by-turns": {
+  "by": "testing",
+  "on": "2026-12-25",
+  "text": "2c9b79755024337f"
+ },
+ "series.claude-code": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "fcea467b2fff8593"
+ },
+ "series.compared": {
+  "by": "testing",
+  "on": "2026-12-25",
+  "text": "471fa2be0973cdd7"
+ },
+ "series.counts": {
+  "by": "testing",
+  "on": "2026-12-25",
+  "text": "a2b69460517eba09"
+ },
+ "series.crash-again": {
+  "by": "testing",
+  "on": "2026-12-25",
+  "text": "a6223981b7ecaeac"
+ },
+ "series.days": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "870315db65d8d187"
+ },
+ "series.goes-on": {
+  "by": "testing",
+  "on": "2026-12-25",
+  "text": "bb00a0a8f18c2fa3"
+ },
+ "series.list-stays": {
+  "by": "testing",
+  "on": "2026-12-25",
+  "text": "b4c9a1f149bb0f0e"
+ },
+ "series.mine-back": {
+  "by": "testing",
+  "on": "2026-12-25",
+  "text": "4f9118ca7410c661"
+ },
+ "series.mods-frozen": {
+  "by": "testing",
+  "on": "2026-12-25",
+  "text": "38f2cfd53d0c9c86"
+ },
+ "series.my-changes": {
+  "by": "testing",
+  "on": "2026-12-25",
+  "text": "9476a3a2a87645c1"
+ },
+ "series.my-word": {
+  "by": "testing",
+  "on": "2026-12-25",
+  "text": "d4efc588ad606e7c"
+ },
+ "series.next-run": {
+  "by": "testing",
+  "on": "2026-12-25",
+  "text": "89e331a530d5dd4f"
+ },
+ "series.no-help": {
+  "by": "testing",
+  "on": "2026-12-25",
+  "text": "e22d17eee8b3f8ae"
+ },
+ "series.not-compared": {
+  "by": "testing",
+  "on": "2026-12-25",
+  "text": "c20a062273d61296"
+ },
+ "series.run": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "069247c1778662df"
+ },
+ "series.runs-each": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "9f8781c3b8f81ea8"
+ },
+ "series.same-instructions": {
+  "by": "testing",
+  "on": "2026-12-25",
+  "text": "93c47ce6a5b5765c"
+ },
+ "series.thinking": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "fda85a3dc136d552"
+ },
+ "series.tools-frozen": {
+  "by": "testing",
+  "on": "2026-12-25",
+  "text": "93e4eab4f95efb7c"
  },
  "shadow.keep": {
   "by": "command-center",

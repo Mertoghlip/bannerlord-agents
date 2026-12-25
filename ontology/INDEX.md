@@ -4,7 +4,7 @@ Written by `onto.py index`; don't edit. An id is the bold word and a name after 
 
 **besiege.** already-camped, asks-first, close (setting), ends, engine-days (setting), engine-drill, engines (setting), engines-hold, fire (setting), fire-onagers, gathers, guard-clears, guard-holds, guard-new (setting), guard-share (setting), guard-stands (setting), holds-off, leader-decides, no-leaving, no-storm, not-too-early, other-refuge, our-side (term), quick-storm, relief (term), relief-hours (setting), relief-odds (term), relief-radius (setting), settled-hours (setting), side-before (term), slow, storm (setting), storm-at (setting), storm-engines (setting), storm-ratio (setting), storms-at-bar, tell-at (setting), tells-relief, trebuchets (setting), wait-hours (setting), warned, who-storms, whole-realm (setting), withdraw-at (setting), withdraws
 
-**decision.** builder-and-tester-apart (decision), entries-are-the-source (decision), striker-before-the-test-fights (decision)
+**decision.** builder-and-tester-apart (decision), entries-are-the-source (decision), series-one-difference (decision), striker-before-the-test-fights (decision)
 
 **engage.** attacks, breaks-off, chase-hours (setting), give-up-odds (setting), gives-up, lose-hours (setting)
 
@@ -49,6 +49,8 @@ Written by `onto.py index`; don't edit. An id is the bold word and a name after 
 **screen.** again (setting), one-message (term), patrols, reach (setting), tells
 
 **sell.** loot, on-the-way, prisoners, purse
+
+**series.** begins-empty, by-turns, claude-code (fact), compared, counts, crash-again, days (setting), goes-on, list-stays, mine-back, mods-frozen, my-changes, my-word, next-run, no-help, not-compared, result, run (term), runs-each (setting), same-instructions, thinking (fact), tools-frozen
 
 **shadow.** keep (setting), lose-hours (setting), report-hours (setting), reports, sight, trails, turns-on-him
 
