@@ -503,7 +503,7 @@ namespace BannerlordAgents.BattleRoom
                 ["answer_began_ms"] = Math.Round(r.FirstTextMs), ["turns"] = r.Turns, ["looks"] = looks, ["tokens_in"] = r.InTokens, ["tokens_out"] = r.OutTokens, ["thinking"] = r.Thinking, ["cache_read"] = r.CacheRead, ["cache_write"] = r.CacheWrite,
                 ["cache_write_1h"] = r.CacheWrite1h, ["context_tokens"] = r.LastContext, ["cost_usd_list"] = Math.Round(cost, 5), ["message_chars"] = chars, ["pictures"] = pictures, ["session"] = job.Talk.SessionId, ["resumed"] = resumed, ["forked"] = forked ? true : null
             };
-            foreach (JProperty p in line.Properties().Where(p => p.Value.Type == JTokenType.Null).ToList()) p.Remove();
+            foreach (JProperty p in line.Properties().Where(p => p.Value is JValue { Value: null }).ToList()) p.Remove();
             Disk.Keep("The calls' record", () => Disk.Append(Path.Combine(_root, "calls.jsonl"), line.ToString(Formatting.None) + "\n"));
         }
 

@@ -84,7 +84,7 @@ What can go with any order; what you leave out stays as it was:
   In a charge or a retreat no shape limits the speed.
 - "shoot": true (at will) or false (held until another order).
 - "ride": "mount", "dismount" or "free" (as the men like). Only under "mount" do men on foot who came with a horse look for a free one, within 80 m.
-- "then": the next order, started when this one ends. It has the same fields without "formation", and may have a "then" of its own, five in a chain at most. "stop", "fall back" and "retreat" never end by themselves; "charge" and "advance" end when their target is gone, "follow" when the man it follows is gone.
+- "then": the next order, started when this one ends. It has the same fields without "formation", and may have a "then" of its own, five in a chain at most. An order aimed at a formation of theirs ends when that one is gone, "follow" when the man it follows is gone, a "charge" at nobody in particular when no enemy is left. "stop" and "retreat" never end by themselves.
 - "why": three to eight words.
 
 What holds for all orders
@@ -140,7 +140,7 @@ Inside the castle and on its walls, name a side, a post or a place; metres are o
 - Your formations are blue, theirs red, each in its true width and depth with its name and men. The point on its front shows which way it faces. An arrow shows which way it moves, longer the faster. The star is your general.
 - Brown lines join ground of the same height, 5 m apart; some carry the height. A triangle is a top. Green is wood: 100 trees or more on 100 by 100 m. Hatched grey can't be crossed by anybody. Dark purple is a castle's wall that men can stand on. Single trees are not drawn.
 - What isn't known of a field is written on the picture and in the words as not known.
-- While you write, you can look again: show_formation gives one formation from close by as it is now, show_field the whole field as it is now. Each look takes a few seconds, in which the fight goes on.
+- While you write, you can look again: show_formation gives one formation from close by as it is now, show_field the whole field as it is now. Each look takes a few seconds, in which the fight goes on. Before the fight nothing moves, so a look shows only what your message shows.
 
 # Your answer
 

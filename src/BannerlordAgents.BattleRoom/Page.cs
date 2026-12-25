@@ -245,6 +245,24 @@ namespace BannerlordAgents.BattleRoom
             }, false);
         }
 
+        /// <summary>The heights on a grid over the field, with wood and ground nobody can cross marked: what the picture shows in lines, once more in numbers.</summary>
+        private static void Grid(StringBuilder sb, Ground g, Frame f, List<double[]> edge)
+        {
+            double a0 = edge.Min(p => p[0]), a1 = edge.Max(p => p[0]), b0 = edge.Min(p => p[1]), b1 = edge.Max(p => p[1]);
+            int step = Math.Max(a1 - a0, b1 - b0) > 500 ? 100 : 50;
+            var beside = new List<double>();
+            for (double b = Math.Ceiling(b0 / step) * step; b <= b1; b += step) beside.Add(b);
+            sb.Append("Heights every ").Append(step).Append(" m (rows: metres ahead, columns: metres beside; w wood, x nobody can cross, - outside the field)\n");
+            sb.Append("ahead | ").Append(string.Join(" | ", beside.Select(b => Js.N(b)))).Append('\n');
+            for (double a = Math.Floor(a1 / step) * step; a >= a0; a -= step)
+                sb.Append(Js.N(a)).Append(" | ").Append(string.Join(" | ", beside.Select(b =>
+                {
+                    if (!GroundPieces.Inside(edge, a, b)) return "-";
+                    double[] m = f.ToMap(a, b);
+                    return Js.N(g.Height(m[0], m[1])) + (g.InWood(m[0], m[1]) ? "w" : "") + (g.Blocked(m[0], m[1]) ? "x" : "");
+                }))).Append('\n');
+        }
+
         /// <summary>The ground in words: the edge, the zone, the heights, and the larger pieces of wood, water and ground nobody can cross.</summary>
         internal static void GroundWords(StringBuilder sb, Battle b, Ground g, Frame f, List<double[]> edge, bool placing)
         {
@@ -267,6 +285,7 @@ namespace BannerlordAgents.BattleRoom
                 sb.Append('\n');
             }
             else not.Add("heights");
+            if (g.HeightKnown) Grid(sb, g, f, edge);
             void Pieces(string name, List<Patch> list, int most)
             {
                 if (list.Count == 0) { sb.Append(name).Append(": none.\n"); return; }
