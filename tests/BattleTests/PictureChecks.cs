@@ -115,7 +115,10 @@ namespace BattleTests
                         bool Seen(double forward, double aside) { double[] c = Corner(forward, aside); return with.Changed(without, c[0], c[1], 3); }
                         string what = side + " facing [" + Num(facing[0]) + ", " + Num(facing[1]) + "], " + f;
                         Check(Seen(0, -100) && Seen(0, 100) && Seen(-60, -100) && Seen(-60, 100), "contract: a formation's block is as wide as it is and reaches its depth back from the front rank, " + what + " (front " + Seen(0, -100) + ", " + Seen(0, 100) + "; back " + Seen(-60, -100) + ", " + Seen(-60, 100) + ")");
-                        Check(!Seen(60, -100) && !Seen(60, 100) && !Seen(-90, -100) && !Seen(-90, 100) && !Seen(-30, -130) && !Seen(-30, 130), "battle-picture.armies-show: and no farther, so that the way it faces is seen, " + what);
+                        // a block drawn too far reaches past a whole side; its name may stand at some spot beside it, but never all along
+                        double[] across = { -95, -45, 0, 45, 95 }, along = { -8, -22, -38, -52 };
+                        string[] over = new[] { (across.All(x => Seen(60, x)), "ahead of its front"), (across.All(x => Seen(-90, x)), "behind it"), (along.All(x => Seen(x, -130)), "to its left"), (along.All(x => Seen(x, 130)), "to its right") }.Where(o => o.Item1).Select(o => o.Item2).ToArray();
+                        Check(over.Length == 0, "battle-picture.armies-show: and no farther, so that the way it faces is seen, " + what + " (drawn all along: " + Words(over) + ")");
                     }
 
             var g = new Frame(400, 300, 77);
