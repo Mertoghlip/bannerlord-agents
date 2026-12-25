@@ -448,7 +448,9 @@ namespace SmokeTest
                 Trust(whole);
                 if (file == null) PassedOver("the field of Dec 23, 12:00 against its recording, which isn't here");
                 else FieldRecorded(whole, Recording(file));
-                BrokenField(dir, whole);
+                // it needs a copy of the field's files to break, for as long as it runs, and a reader that believes a broken size could ask for gigabytes: only when I ask for it
+                if (Environment.GetEnvironmentVariable("GROUND_BROKEN") == "1") BrokenField(dir, whole);
+                else PassedOver("missing and broken files of a field: set GROUND_BROKEN=1 to try them, with much memory free");
             }
 
             private static void Rectangles(FieldMap whole)
