@@ -119,7 +119,7 @@ namespace BannerlordAgents.Battle
         /// <summary>The army is taken over: the game's AI lets go of each of its formations, which hold their ground until an order comes.</summary>
         internal void TakeOver()
         {
-            if (Leads) return;
+            if (Leads || Book != null) return;
             Leads = true;
             Castle?.TakeOver();
             for (int s = 0; s < 8; s++)
@@ -145,6 +145,7 @@ namespace BannerlordAgents.Battle
         /// </summary>
         internal Exception Release()
         {
+            if (Book != null) return LetAll(true);
             Exception first = null;
             bool any = Leads;
             Leads = false;
@@ -164,7 +165,7 @@ namespace BannerlordAgents.Battle
                 any = true;
                 Alone(() => { if (f.CountOfUnits > 0) f.SetFiringOrder(FiringOrder.FiringOrderFireAtWill); }, ref first);
                 Alone(() => { if (f.CountOfUnits > 0) f.SetRidingOrder(RidingOrder.RidingOrderFree); }, ref first);
-                Alone(() => f.SetControlledByAI(true), ref first);
+                Alone(() => AiOn(f), ref first);
             }
             // the castle also when nobody leads any more: an engine that was aimed after the army had gone back would keep its aim
             bool castles = any;
@@ -174,6 +175,9 @@ namespace BannerlordAgents.Battle
             Alone(() => { if (_mission.ForceTickOccasionally != forced) _mission.ForceTickOccasionally = forced; }, ref first);
             return first;
         }
+
+        /// <summary>The one door through which the game's AI is switched on for a formation. On my own side it is shut: my men never go to it because of my lieutenant.</summary>
+        private void AiOn(Formation f) { if (Book == null) f.SetControlledByAI(true); }
 
         /// <summary>A formation with men has its AI off although nobody leads.</summary>
         internal bool Orphans()
@@ -209,7 +213,7 @@ namespace BannerlordAgents.Battle
         /// </summary>
         internal void Watch(Func<BattleMoment> now, BattleGround ground, bool look)
         {
-            if (!Leads || Busy) return;
+            if (!Leads || Busy || Book != null) return;
             // all orders are read against the same field: each of the two looks at it is made once at most, and only when one is needed
             BattleMoment plain = null, men = null;
             Func<BattleMoment> read = now, full = Full;
@@ -252,7 +256,7 @@ namespace BannerlordAgents.Battle
             {
                 string done = look && h.Order != null ? Done(f, h) : null;
                 if (done != null) End(f, h, done, now, ground);
-                else if (!f.IsAIControlled) f.SetControlledByAI(true);
+                else if (!f.IsAIControlled) AiOn(f);
                 return false;
             }
             if (h.Rules != null)
@@ -260,7 +264,7 @@ namespace BannerlordAgents.Battle
                 if (!h.NowReady && !h.NowOver && h.Now.Do != "go" && Over(f, h) != null) Stand(f, h);
                 if (look) Run(f, h, h.Rules.LooksAtMen ? withMen() : now(), ground);
                 if (_held[f.Index] != h) return false;
-                if (h.NowReady) { if (!f.IsAIControlled) f.SetControlledByAI(true); return false; }
+                if (h.NowReady) { if (!f.IsAIControlled) AiOn(f); return false; }
             }
             else
             {
@@ -746,7 +750,7 @@ namespace BannerlordAgents.Battle
             if (spot != null && p.Fit && spot.Width.HasValue) Width(f, spot.Width.Value, true);
             Vec2 dir = p.Face == null ? spot != null && spot.Dir.Length > 0.5f ? spot.Dir : f.Direction : BattleText.Same(p.Face.Word, "enemy") ? _field.TurnToMap(new[] { 1.0, 0 }) : Direction(p.Face);
             Vec2 want = spot != null ? spot.At.AsVec2 : p.At.Point != null ? _field.ToMap(p.At.Point) : Beside(p.At, f);
-            if (!Room(f, want, dir, out WorldPosition at, out Vec2 got)) { if (ai && Book == null && _held[f.Index] == null) f.SetControlledByAI(true); Tell(p.Said + ": not done, there is no room for it there or anywhere within 150 m"); return; }
+            if (!Room(f, want, dir, out WorldPosition at, out Vec2 got)) { if (ai && _held[f.Index] == null) AiOn(f); Tell(p.Said + ": not done, there is no room for it there or anywhere within 150 m"); return; }
             Set(f, at, dir);
             _held[f.Index] = new Held { Order = null, Move = MovementOrder.MovementOrderEnum.Move, At = at };
             Carried();
