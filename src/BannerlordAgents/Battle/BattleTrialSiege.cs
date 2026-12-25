@@ -117,7 +117,6 @@ namespace BannerlordAgents.Battle
         // ---------------------------------------------------------------- engines
 
         private string _engine;
-        private int _shots;
 
         /// <summary>at: null for my nearest formation.</summary>
         private string Engine(string at)
@@ -131,7 +130,6 @@ namespace BannerlordAgents.Battle
                 if (at == null) { _leftOut = "none of your formations is there to be aimed at"; return null; }
             }
             _engine = e.Name;
-            _shots = e.Shots ?? 0;
             _ground.Things = _castle.Things();
             return "{\"engines\":[{\"engine\":" + Q(e.Name) + ",\"aim\":" + Q(at) + "}]}";
         }
@@ -140,7 +138,7 @@ namespace BannerlordAgents.Battle
         {
             BattleThing e = Named(_engine);
             string state = e?.State ?? "it chooses for itself", gave = _castle.TakeGaveUp(_engine);
-            int fired = Math.Max(0, _shots - (e?.Shots ?? _shots));
+            int fired = _castle.Fired(_engine);
             // only a shot shows that it does what it was told: without a crew it would keep its order just as well
             return Seen(state.StartsWith("aims at", StringComparison.Ordinal) && state.IndexOf('(') < 0 && fired > 0, _engine + ": " + state + (gave == null ? "" : ", it gave its order up (" + gave + ")") + (e?.Crew == null ? ", no crew at it" : ", worked by " + e.Crew)
                 + "; " + (fired == 0 ? "no shot" : fired + (fired == 1 ? " shot" : " shots")) + " since the order, " + (e?.Shots ?? 0) + " left");

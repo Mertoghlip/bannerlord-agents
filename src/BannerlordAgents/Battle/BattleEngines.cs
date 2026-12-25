@@ -36,11 +36,18 @@ namespace BannerlordAgents.Battle
         internal BattleEngineAi(RangedSiegeWeapon w) : base(w) { InitializeThreatSeeker(); }
 
         internal BattleAim Aim => _aim;
+        /// <summary>
+        /// Shots at what it was told, since the last order: one is counted when the engine leaves its rest after it was asked to shoot. The game's own count of the stones left falls
+        /// earlier or later, when a man picks one up or loads it.
+        /// </summary>
+        internal int Shots => _shots;
+        private volatile int _shots;
+        private bool _asked;
         /// <summary>"" while it can shoot at what it was told, else what stands in the way.</summary>
         internal string Why => _why;
         /// <summary>Told once: why an order was given up.</summary>
         internal string TakeGaveUp() { string g = _gaveUp; _gaveUp = null; return g; }
-        internal void Order(BattleAim aim) { _why = ""; _without = 0; _look = 0; _aim = aim; }
+        internal void Order(BattleAim aim) { _shots = 0; _asked = false; _why = ""; _without = 0; _look = 0; _aim = aim; }
 
         protected override void UpdateAim(RangedSiegeWeapon w, float dt)
         {
@@ -58,6 +65,7 @@ namespace BannerlordAgents.Battle
 
         private void Work(RangedSiegeWeapon w, BattleAim a, float now, float dt)
         {
+            if (_asked && w.State != RangedSiegeWeapon.WeaponState.Idle) { _asked = false; _shots++; }
             if (w.State != RangedSiegeWeapon.WeaponState.Idle || w.UserCountNotInStruckAction == 0) { _idle = _steady = 0f; return; }
             _idle += dt;
             if (now >= _look) { _look = now + 0.5f; _can = Look(w, a); }
@@ -70,7 +78,7 @@ namespace BannerlordAgents.Battle
             }
             _without = 0;
             _steady = w.AimAtTarget(_spot) ? _steady + dt : 0f;
-            if (!a.Hold && _idle > (w is Ballista ? 1.2f : 2.5f) && _steady > 0.2f) w.AiRequestsShoot();
+            if (!a.Hold && _idle > (w is Ballista ? 1.2f : 2.5f) && _steady > 0.2f) { w.AiRequestsShoot(); _asked = true; }
         }
 
         private bool Look(RangedSiegeWeapon w, BattleAim a)
