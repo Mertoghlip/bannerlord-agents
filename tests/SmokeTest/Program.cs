@@ -2060,6 +2060,7 @@ namespace SmokeTest
             LieutenantWakesTests();
             BuildingGoldTests(channel);
             RefusedSentHeldChecks(channel);
+            GarrisonWhoOrdersChecks(channel);
             CatchUpLieutenantTests(Seated, channel);
             Settings.AgentFolders.Clear();
             Settings.AgentDir = agentDir;
