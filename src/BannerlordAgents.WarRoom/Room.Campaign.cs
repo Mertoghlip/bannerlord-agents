@@ -175,6 +175,9 @@ namespace BannerlordAgents.WarRoom
             _refusalMark = -1;
             MarkRefusals();
             _shelfReceiptsMark = -1;
+            // and the clock's last word may be of its hours: the next one written is the new game's
+            _clockDate = null;
+            try { _clockSeen = File.GetLastWriteTimeUtc(Path.Combine(_c.ChannelDir, "clock.txt")); } catch (Exception e) when (Disk.Refused(e)) { }
             ChronicleNext(double.NaN);
             lock (_councilGate)
             {

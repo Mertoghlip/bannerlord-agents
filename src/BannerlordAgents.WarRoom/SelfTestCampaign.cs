@@ -89,11 +89,13 @@ namespace BannerlordAgents.WarRoom
             b.Room.NotePoke(new PokeMeta { Number = 2, Hours = 1002, Campaign = "cr", SinceLast = new List<string> { "Orc Keep was lost to Aragorn." } });
             File.WriteAllText(Path.Combine(b.Channel, "receipts.log"), "20:10:00  poke #1, poke-1.json order 1 (lord_lek hold): REFUSED. he is in a battle.\n");
             b.Room.NoteOrderedForTest((JsonObject)JsonNode.Parse("{\"orders\": [{\"lord\": \"lord_lek\", \"do\": \"hold\"}]}"), 1001);
+            File.WriteAllText(Path.Combine(b.Channel, "clock.txt"), "9999\nWinter 9, 1099, 15:00");   // the old game's last hour
             b.Poke(3, 1003, campaign: "cb", load: "L9", loadedAt: 1003);
             b.Room.Wake(3, "Summer 1", b.Text);
+            b.Room.ReadClock();
             string told = b.Prompts.LastOrDefault() ?? "";
             string dueNow = b.Room.ReviewDue(1003);
-            Check(!told.Contains("Orc Keep") && !told.Contains("he is in a battle") && told.Contains(OtherLesson) && dueNow == null && !((System.Collections.IDictionary)FieldOf(b.Room, "_orderedAt")).Contains("lord_lek"),
+            Check(!told.Contains("Orc Keep") && !told.Contains("he is in a battle") && told.Contains(OtherLesson) && dueNow == null && b.Room.CouncilHoursNow == 1003 && !((System.Collections.IDictionary)FieldOf(b.Room, "_orderedAt")).Contains("lord_lek"),
                   "another campaign loaded: nothing the war room held of the one before is told or asked in it (a review due there: " + (dueNow ?? "none") + ")");
 
             // before the new campaign's first wake: the load is written down, and nothing of the campaign before begins, is given, or is answered
@@ -102,9 +104,9 @@ namespace BannerlordAgents.WarRoom
             b.Room.Wake(1, "Summer 1", b.Text);
             b.Room.TalkNow.NextReviewHours = 1001;
             double before = b.Room.NextReviewAt();
-            WriteLoad("cb", Path.Combine(root, "somebody-else"), DateTime.UtcNow.AddSeconds(5));
+            WriteLoad("cb", Path.Combine(root, "somebody-else"), DateTime.UtcNow.AddMinutes(20));
             string elsewhere = b.Room.OtherCampaign(true);
-            WriteLoad("cb", b.C.AgentDir + "\\", DateTime.UtcNow.AddSeconds(10));
+            WriteLoad("cb", b.C.AgentDir + "\\", DateTime.UtcNow.AddMinutes(40));
             string other = b.Room.OtherCampaign(true);
             double after = b.Room.NextReviewAt();
             int calls = b.Prompts.Count;
@@ -114,12 +116,12 @@ namespace BannerlordAgents.WarRoom
                 Task run = Task.Run(() => b.Room.RunContinuous(stop.Token));
                 Until(() => LogOf(b.Logs).Contains("Waiting for the next wake"), run);
                 // a wake of the old game's, still unanswered
+                File.SetLastWriteTimeUtc(LoadsFile("cb"), DateTime.UtcNow.AddHours(1));
                 b.Poke(2, 1002);
-                File.SetLastWriteTimeUtc(LoadsFile("cb"), DateTime.UtcNow.AddSeconds(20));
                 Until(() => LogOf(b.Logs).Contains("Wake #2: passed by") || b.Prompts.Count > calls, run);
                 bool quiet = b.Prompts.Count == calls;
                 b.Poke(3, 500, "First look since the campaign was loaded.", campaign: "cb", load: "L9", loadedAt: 500);
-                File.SetLastWriteTimeUtc(Path.Combine(b.Channel, "poke.json"), DateTime.UtcNow.AddSeconds(30));   // as a wake that comes after the load
+                File.SetLastWriteTimeUtc(Path.Combine(b.Channel, "poke.json"), DateTime.UtcNow.AddHours(2));   // as a wake that comes after the load
                 bool goesOn = b.Answered(3, run) && JsonOf(b.Orders("poke-3.json")) != null;
                 StopRoom(stop, run);
                 Check(before == 1001 && elsewhere == null && other == "cb" && double.IsNaN(after) && !sat && quiet && goesOn && JsonOf(b.Orders("poke-2.json")) == null && b.Prompts.Count == calls + 1,
@@ -129,7 +131,7 @@ namespace BannerlordAgents.WarRoom
             b = new RefusedRealm(root, "other-load-underway");
             File.Delete(LoadsFile("cb"));
             b.Poke(1, 1001);
-            b.Meanwhile = p => WriteLoad("cb", b.C.AgentDir, DateTime.UtcNow.AddSeconds(5));
+            b.Meanwhile = p => WriteLoad("cb", b.C.AgentDir, DateTime.UtcNow.AddMinutes(20));
             b.Room.Wake(1, "Summer 1", b.Text);
             Check(b.Prompts.Count == 1 && JsonOf(b.Orders("poke-1.json")) == null && LogOf(b.Logs).Contains("the game has loaded another campaign (cb) since"), "another campaign loaded while an answer is under way, its first wake still to come: the answer is not given (" + string.Join(", ", OrderFiles(b)) + ")");
             File.Delete(LoadsFile("cb"));
