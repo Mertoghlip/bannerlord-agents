@@ -113,6 +113,69 @@
    "src/BannerlordAgents/Battle/BattleLead.cs": "66b06039e151c385"
   }
  },
+ "battle-marks": {
+  "by": "battle-agent",
+  "entries": {
+   "battle-lieutenant.by-key": "89ee61a1261d121c",
+   "battle-lieutenant.flags": "31e8a425107c0faa",
+   "battle-lieutenant.flags-most": "8e4be7b7a3224f2c",
+   "battle-lieutenant.lines-most": "39f612fa82bc6f95",
+   "battle-lieutenant.marks": "93422af0527a86d3",
+   "battle-lieutenant.marks-go": "f54140ada1a3f182",
+   "battle-lieutenant.marks-lines": "a3f675848cf8cfc9",
+   "battle-lieutenant.marks-mine": "f83327d7ee81d4d5",
+   "battle-lieutenant.marks-refused": "f17364c9ae0ee35e",
+   "battle-lieutenant.refused-most": "e6675f10189b8549",
+   "battle-lieutenant.spots-most": "864f50df9ede97fc",
+   "battle-lieutenant.steps": "a3996fceaf468136",
+   "battle-lieutenant.was-wrong": "2fbaca2d0766dce6",
+   "battle-spots.sight-line": "c828d7550f7121a9",
+   "battle-spots.told-ground": "421b2b2aea5ccd0e",
+   "battle-spots.told-sight": "83187a50be633b96"
+  },
+  "on": "2026-12-25",
+  "outputs": {
+   "src/BannerlordAgents.BattleRoom/Finds.cs": "162fbb7179472f09",
+   "src/BannerlordAgents/Battle/BattleMarks.cs": "fbbecdf8c31ec69c",
+   "src/BannerlordAgents/Battle/BattleMarksView.cs": "df7be88f4b4b920a"
+  }
+ },
+ "battle-my-side": {
+  "by": "battle-agent",
+  "entries": {
+   "battle-lieutenant.afterwards": "2159d3f107416b55",
+   "battle-lieutenant.decided": "aad3e0ab15d8b326",
+   "battle-lieutenant.fall-ai": "8ad5a1b0e96a927a",
+   "battle-lieutenant.goes-on": "a236497b81653dd4",
+   "battle-lieutenant.guards": "4febf406e230c545",
+   "battle-lieutenant.hand-is-told": "3aab49f40760dbe6",
+   "battle-lieutenant.i-fall": "8878050d228efc9d",
+   "battle-lieutenant.measured": "f8f0b67753a5b84c",
+   "battle-lieutenant.my-hand": "a93227ad24e80ed7",
+   "battle-lieutenant.my-places": "82e37a9063e90679",
+   "battle-lieutenant.no-ai": "f8843814cdbef602",
+   "battle-lieutenant.no-answer": "358a30aa31010f63",
+   "battle-lieutenant.older-words": "dd896d9dd4778391",
+   "battle-lieutenant.others-change": "f265b36d0e6086d6",
+   "battle-lieutenant.our-error": "dadfa4e625d373d0",
+   "battle-lieutenant.own-shelf": "6fcac0ce446f11af",
+   "battle-lieutenant.sieges-show": "588c2835c7779746",
+   "battle-lieutenant.stop": "39de3e0d944bdb5d",
+   "battle-lieutenant.taom-charge": "257a6d60f821e521",
+   "battle-lieutenant.tell-me": "3d942f2796806bbd",
+   "battle-lieutenant.whose-men": "2cb7fe3c0a8e1522",
+   "battle-placing.zone-field": "944aeae2ad6353f0",
+   "battle-words.game-order": "e9a4ff06f65be0b3",
+   "battle-words.step": "e5bb2315d43280b2",
+   "battle-words.written-order": "0ee8628d0e1129d2"
+  },
+  "on": "2026-12-25",
+  "outputs": {
+   "src/BannerlordAgents/Battle/BattleMine.cs": "dfe8570853a6afd2",
+   "src/BannerlordAgents/Battle/BattleMySide.cs": "8e45bd50738e7711",
+   "src/BannerlordAgents/Battle/BattleWatch.cs": "16b38ea9165f27cd"
+  }
+ },
  "battle-runner": {
   "by": "battle-agent",
   "entries": {
@@ -237,6 +300,27 @@
    "src/BannerlordAgents/Battle/BattlePost.cs": "b5ba1f06a62eca06"
   }
  },
+ "battle-side": {
+  "by": "battle-agent",
+  "entries": {
+   "battle-lieutenant.apart": "67d234343f01f00e",
+   "battle-lieutenant.as-guest": "6c125c2abc6fcd42",
+   "battle-lieutenant.hidden-enemy": "600c1c11301d0803",
+   "battle-lieutenant.markers": "e7bc5c057dde02b9",
+   "battle-lieutenant.one-set": "512989699c24d988",
+   "battle-lieutenant.one-time": "d3a50b93e217e2d9",
+   "battle-lieutenant.sees-mine": "cac7a6c1a3d3c4c4",
+   "battle-lieutenant.sees-theirs": "e10d30218a1fb6da",
+   "battle-spots.ms-a-frame": "36f402d555aa7b20"
+  },
+  "on": "2026-12-25",
+  "outputs": {
+   "src/BannerlordAgents.BattleRoom/Role.cs": "51c750fa0b17d271",
+   "src/BannerlordAgents/Battle/BattleAsker.cs": "f7d260dffa233694",
+   "src/BannerlordAgents/Battle/BattleChannel.cs": "8b578dd01e578ae9",
+   "src/BannerlordAgents/Battle/BattleSeat.cs": "580a5363b23abbc7"
+  }
+ },
  "battle-spots": {
   "by": "battle-agent",
   "entries": {
@@ -352,6 +436,38 @@
    "src/BannerlordAgents.BattleRoom/Page.cs": "0f6ff2ac6ea46644",
    "src/BannerlordAgents.BattleRoom/Room.cs": "3c1fa446cb60dafe",
    "src/BannerlordAgents/Battle/BattleDesk.cs": "76f30df481ddc532"
+  }
+ },
+ "lieutenant-in-battle": {
+  "by": "battle-agent",
+  "entries": {
+   "battle-lieutenant.answer-old": "380697f2f1c3c943",
+   "battle-lieutenant.at-once": "a906a62e8ec88575",
+   "battle-lieutenant.does-what-i-say": "f00be3d11ab922d0",
+   "battle-lieutenant.likes": "a043b2a445b72df3",
+   "battle-lieutenant.load-undoes": "0043313dfa1ee6ff",
+   "battle-lieutenant.lowest-speed": "b131e8f6e0ebbbfa",
+   "battle-lieutenant.markers": "e7bc5c057dde02b9",
+   "battle-lieutenant.newer-words": "a4b162277ab52639",
+   "battle-lieutenant.not-unasked": "3775e2611ef1cdef",
+   "battle-lieutenant.own-talk": "6e05eca83b69801e",
+   "battle-lieutenant.pace": "ffa575992b948cfc",
+   "battle-lieutenant.pace-goes-back": "cd59119f5b7e31c0",
+   "battle-lieutenant.raw-keys": "f9c0b8e1459123e9",
+   "battle-lieutenant.report": "24be398c44944c37",
+   "battle-lieutenant.seen-from": "f6dafb5a0da859cc",
+   "battle-lieutenant.typed-alone": "64ad77022ea30636",
+   "battle-lieutenant.war-words": "c35b1c70f96129ff",
+   "battle-lieutenant.where-shows": "6a6a97d2df6faf6a",
+   "battle-lieutenant.while-i-write": "7963405680f965ae",
+   "battle-lieutenant.words-answered": "484f47a26c8d142d",
+   "lieutenant.my-word": "c16c519c96af2f4a",
+   "lieutenant.only-on-word": "34d588edac825e52"
+  },
+  "on": "2026-12-25",
+  "outputs": {
+   "src/BannerlordAgents.BattleRoom/LieutenantInstructions.md": "ab0162311c375d5a",
+   "src/BannerlordAgents/LieutenantBattle.cs": "c3879c291af0e785"
   }
  },
  "order-any": {
