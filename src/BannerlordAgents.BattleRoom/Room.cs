@@ -121,9 +121,10 @@ namespace BannerlordAgents.BattleRoom
         /// <summary>Runs until nothing is left to do. room.json has a thread of its own, so that it is written every second whatever else goes on.</summary>
         public void Run(CancellationToken stop)
         {
-            Say("the battle room " + Program.Version + " begins; Claude Code: " + _exe + ", " + _c.Model + ", effort " + _c.Effort);
-            var beat = new Thread(() => { while (!stop.IsCancellationRequested) { Beat(); Thread.Sleep(1000); } }) { IsBackground = true, Name = "room.json" };
+            // above the rest of this program: a room.json that is some seconds old means to the module that nobody is here
+            var beat = new Thread(() => { while (!stop.IsCancellationRequested) { Beat(); Thread.Sleep(900); } }) { IsBackground = true, Name = "room.json", Priority = ThreadPriority.Highest };
             beat.Start();
+            Say("the battle room " + Program.Version + " begins; Claude Code: " + _exe + ", " + _c.Model + ", effort " + _c.Effort);
             string last = null;
             while (!stop.IsCancellationRequested)
             {
