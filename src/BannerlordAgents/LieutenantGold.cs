@@ -410,6 +410,8 @@ namespace BannerlordAgents
             public bool Building;
             public double Lies;
             public bool Frees => Building && Amount <= 0;
+            /// <summary>Agreed to in words that can't take gold (from a file, or a message never sent): it may only give back.</summary>
+            public bool OnlyFrees;
             public double Hours;
             /// <summary>Its order has not had its turn yet; it stands when nothing refused it or took its place meanwhile.</summary>
             public bool Waiting = true, Paid;
@@ -476,6 +478,7 @@ namespace BannerlordAgents
                 string no = Ask(find, g);
                 if (none != null && (no != null || !g.Frees)) g.Refuse(none, m != null ? "Propose it, and give it on your ruler's own yes" : null);
                 if (no != null) g.Refuse(no);
+                g.OnlyFrees = none != null;
                 if (!again) continue;
                 Gift first = _all.LastOrDefault(p => p.Of != answer && p.Of.Chat == chat && p.To == g.To && !p.Withdraws && (p.Paid || (p.Waiting && p.Refusal == null)));
                 g.Refuse("message #" + chat + " had been answered already" + (first != null ? ", and " + N(first.Amount) + " to " + first.Name + (first.Paid ? " has been given" : " is on its way") + " by that answer" : "") + "; its gold is given once", OnTop);
@@ -533,6 +536,7 @@ namespace BannerlordAgents
         {
             if (!g.Of.Weighed) Weigh(g.Of, gold, hours, find);
             if (g.Building && Ask(find, g) is string no) g.Refuse(no);   // what lies there may have changed since
+            if (g.OnlyFrees && !g.Frees) g.Refuse("some of what lay there has been spent, so more would leave the purse now, and nobody typed words for that");
             if (!g.Withdraws && !g.Frees && g.Amount > gold - g.Keep) g.Refuse(TooLittle(new List<Gift> { g }, gold, g.Keep));   // the purse has shrunk since they were weighed
         }
 

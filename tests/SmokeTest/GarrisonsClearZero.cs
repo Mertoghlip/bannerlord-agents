@@ -132,6 +132,18 @@ namespace SmokeTest
             book.NewDay();
             GarrisonBook loaded = GarrisonBook.FromJson(JObject.Parse(book.ToJson().ToString()));
             bool kept = loaded.IsNew("castle_won") && loaded.Look(new[] { At("castle_old", "mine"), At("castle_won", "mine") }).Count == 0 && loaded.IsNew("castle_won") && loaded.Effective("castle_won", true, out _).Rule("dismiss") == null;
+            // an order for something else ends none of it; one that speaks of dismissing ends that alone
+            loaded.PutPlan("castle_won", true, new HoldingPlan { Own = Plan("{\"max_size\": 300}") }, new string[0], Id, GarrisonOrders.SpeaksOf(JObject.Parse("{\"do\": \"garrison_plan\", \"at\": \"castle_won\", \"set\": {\"max_size\": 300}}")));
+            GarrisonPlan sized = loaded.Effective("castle_won", true, out _);
+            string stillHeld = loaded.HeldBack("castle_won", true, Id);
+            loaded.PutPlan("castle_won", true, new HoldingPlan { Own = Plan("{\"max_size\": 300, \"dismiss\": \"tier < 2\"}") }, new string[0], Id, GarrisonOrders.SpeaksOf(JObject.Parse("{\"at\": \"castle_won\", \"dismiss\": \"tier < 2\"}")));
+            GarrisonPlan spoken = GarrisonBook.FromJson(JObject.Parse(loaded.ToJson().ToString())).Effective("castle_won", true, out _);
+            Check(sized.Number("max_size") == 300 && sized.Rule("dismiss") == null && sized.Holdings("send_to").Count == 0 && stillHeld == held && spoken.Rule("dismiss") == "tier < 2" && spoken.Holdings("send_to").Count == 0 && spoken.Switch("list_only") == false,
+                  "new holding: \"keep 300 men there\" dismisses nobody; an order that speaks of dismissing ends that alone, over a save too (" + stillHeld + " | " + loaded.HeldBack("castle_won", true, Id) + ")");
+            var none = new GarrisonBook();
+            none.Look(new[] { At("castle_a", "mine") });
+            none.Look(new[] { At("castle_a", "mine"), At("castle_b", "mine") });
+            Check(!none.Empty && GarrisonBook.FromJson(JObject.Parse(none.ToJson().ToString())).IsNew("castle_b"), "new holding: it is written down at a save even before there is any plan");
             loaded.PutPlan("castle_won", true, new HoldingPlan(), new string[0], Id);
             Check(kept && !loaded.IsNew("castle_won") && loaded.Effective("castle_won", true, out _).Rule("dismiss") == "misfit" && loaded.HeldBack("castle_won", true, Id) == null, "new holding: a day, a save and a load leave it so; an order for its plan ends it");
             book.DropPlan("castle_won", true, Id);

@@ -76,6 +76,20 @@ namespace BannerlordAgents.WarRoom
                 string two = b.Answer(OverlapTalk);
                 Check(one.Contains("(L1)") && !two.Contains("(L1)") && two.Contains("- A letter from Rohan (L2): \"Hold on.\""), "a letter an answered message has told is not told again by one written before that answer; a newer one is");
 
+                // refused orders the same: told once, though two close messages both carry them
+                void Refused(int n, int taken)
+                {
+                    b.Write(n, "And now?", taken: taken, hours: 500);
+                    string file = Path.Combine(b.Channel, "chat.json");
+                    var chat = (JsonObject)JsonNode.Parse(File.ReadAllText(file));
+                    chat["refused"] = new JsonArray("Of the 1 order in your answer to message #8 the game refused 1: lord_luda recruit castle_ash: his purse is empty.");
+                    chat["gold_only_proposed"] = true;
+                    File.WriteAllText(file, chat.ToJsonString());
+                }
+                Refused(9, 8);
+                string told = b.Answer(OverlapTalk, () => Refused(10, 8)), toldAgain = b.Answer(OverlapTalk);
+                Check(told.Contains("lord_luda recruit castle_ash") && !toldAgain.Contains("WHAT THE GAME REFUSED OF YOUR ORDERS") && told.Contains("or gold for building out of it, is not given by this answer"), "refused orders are not told a second time as news by a message written before that answer; words from a file name both kinds of gold");
+
                 string system = File.Exists(TemplatePath("lieutenant-system.template.md")) ? File.ReadAllText(TemplatePath("lieutenant-system.template.md")) : "";
                 Check(system.Contains("## Orders the game refuses") && system.Contains("first hour"), "its instructions tell of refused orders and of watches given right after a load");
             }

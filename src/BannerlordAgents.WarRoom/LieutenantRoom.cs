@@ -253,7 +253,7 @@ namespace BannerlordAgents.WarRoom
             sb.AppendLine("\"" + Str(chat["said"]) + "\"");
             // words left in a file for this load are among these (Dec 24)
             if (chat["gold_only_proposed"] is JsonValue g && g.TryGetValue(out bool only) && only)
-                sb.AppendLine("(These words, or some of them, were left in a file for this load, not typed by your ruler. A gift from your ruler's purse in this answer is not carried out: it waits as a proposal for your ruler's yes.)");
+                sb.AppendLine("(These words, or some of them, were left in a file for this load, not typed by your ruler. A gift from your ruler's purse, or gold for building out of it, is not given by this answer: it waits as a proposal for your ruler's yes.)");
         }
 
         /// <summary>War room 0.27.0: the message was written by the lieutenant's watches, not the ruler.</summary>

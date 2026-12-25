@@ -272,7 +272,7 @@ namespace BannerlordAgents.WarRoom
         // ---------- the report for a message without words of the ruler's (Dec 25) ----------
 
         /// <summary>The parts of the report such a message has whole: where the realm stands in a line or two, the ruler himself, and the fights going on.</summary>
-        private static readonly string[] WakeWhole = { "SITUATION", "YOUR RULER", "SIEGES AND BATTLES" };
+        private static readonly string[] WakeWhole = { "REPORT FOR", "SITUATION", "YOUR RULER", "SIEGES AND BATTLES" };
         internal const int WakeLines = 12;
         private static readonly Regex IdRule = new Regex(@"\b[A-Za-z]+(?:_[A-Za-z0-9]+)+\b", RegexOptions.CultureInvariant);
 

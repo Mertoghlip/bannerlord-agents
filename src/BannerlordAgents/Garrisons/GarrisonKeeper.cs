@@ -151,8 +151,8 @@ namespace BannerlordAgents.Garrisons
             string would = Book.HeldBack(s.StringId, IsOwnClan(s), GarrisonOrders.HoldingName), name = Names.Settlement(s), clan = Names.Faction(s.OwnerClan), realm = _realm.StringId;
             Diag.Event("garrison", "new holding", new { holding = s.StringId, clan = s.OwnerClan?.StringId, men = s.Town.GarrisonParty?.Party.NumberOfAllMembers ?? 0, held_back = would });
             if (would == null) return;
-            Ui.Say(name + " has come to " + clan + ". Its garrison keeps every man until you or your lieutenant order something for its plan.", TaleWorlds.Library.Colors.Yellow);
-            string line = "garrisons: " + name + " [" + s.StringId + "] has come to " + clan + ". Its default plan would " + would + "; it does not until there is an order for its plan (garrison_plan at it: \"use\": \"default\" takes the default as it is). "
+            Ui.Say(name + " has come to " + clan + ". Its garrison dismisses nobody and sends nobody away until you or your lieutenant order it.", TaleWorlds.Library.Colors.Yellow);
+            string line = "garrisons: " + name + " [" + s.StringId + "] has come to " + clan + ". Its default plan would " + would + "; it does not until an order at it speaks of that (dismiss, send_to, list_only) or gives it a template (\"use\"; \"default\" takes the default as it is). "
                           + "All else of the plan works. Your ruler was told that every man stays until then.";
             Background.Post("a new holding told", () => AgentChannel.Event(realm, line));
         }
@@ -715,6 +715,12 @@ namespace BannerlordAgents.Garrisons
             if (!taken) CarryOn.PlansNotTaken(save, why);
             CheckActive();
             GarrisonFacts.Publish();
+        }
+
+        /// <summary>Game's thread, a clan came to the realm or left it, with its castles (Dec 25): what came is new from this moment, so that a save made before the next day's keeping knows it.</summary>
+        public static void OnClanMoved()
+        {
+            if (_realm != null) Rebuild();
         }
 
         /// <summary>Game's thread, a holding changed hands: its plan follows its new owner's kind (or stops, out of the realm).</summary>

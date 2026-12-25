@@ -71,6 +71,13 @@ namespace SmokeTest
             var late = new GoldBook();
             late.FromSave(talk, cut);
             Check(Ask(late, 140, -1, 50000, 1001 + GoldBook.AfterSaveHours + 1) == null, "gold: nor is one asked for days later");
+            // the book itself refuses a second answer to one message, should one ever come this far (Lieutenant takes none)
+            var twice = new GoldBook();
+            Ask(twice, 5, -1, 10000, 10);
+            var again5 = new GoldBook.Gift { Order = new object(), Target = "lord_a", Wanted = 10000, Keep = 0 };
+            twice.Agree(5, true, new List<GoldBook.Gift> { again5 }, x => { x.To = x.Name = x.Target; x.Clan = x.ClanName = "clan_a"; return null; });
+            Check(again5.Refusal != null && again5.Refusal.Contains("message #5 had been answered already, and 10,000 to lord_a has been given by that answer; its gold is given once") && again5.Advice.StartsWith("Give more only if your ruler asks"),
+                  "gold: a second answer to one message gives none, and says what has been given (" + again5.Refusal + ")");
         }
     }
 
@@ -401,11 +408,11 @@ namespace SmokeTest
             string inOne = Gold();
             Answer(d1, Gift("lord_brand", 10000));
             Settle();
-            string second = Receipt(d1);
+            string second = Receipts().Split('\n').LastOrDefault(l => l.Contains("chat-" + d1 + ".json: "))?.Trim() ?? "";
             Answer(d1, Gift("lord_girion", 10000));
             Settle();
-            check(inOne == "490000/10000/0/0" && Gold() == inOne && second.Contains("had been answered already; its gold is given once"), "a lord named twice in an answer gets it once, and a second answer to the same message gives nothing (" + inOne + ", " + Gold() + " | " + second + ")");
-            check(Receipt(d1).Contains("and 10,000 to lord_girion has been given by that answer; its gold is given once. Give more only if your ruler asks for more on top of that"), "its refusal says the gold has been given, not that it is still to give (" + Receipt(d1) + ")");
+            check(inOne == "490000/10000/0/0" && Gold() == inOne && second.Contains("NOT TAKEN. Message #" + d1 + " has been answered already"), "a lord named twice in an answer gets it once, and a second answer to the same message gives nothing (" + inOne + ", " + Gold() + " | " + second + ")");
+            check(Receipts().Split('\n').Count(l => l.Contains("chat-" + d1 + ".json: NOT TAKEN")) == 1, "however often its file is read, that is said once");
 
             // ---------- a purse too small ----------
             Purses(55000);
@@ -630,6 +637,25 @@ namespace SmokeTest
             check(byAgent.StartsWith("refused: ", StringComparison.Ordinal) && byAgent.Contains("only by the lieutenant's own answer") && byWatch.StartsWith("500000/0/0 Waiting for your answer: - castle_mine: have 1,000 of your own gold lie ready for building in all", StringComparison.Ordinal)
                   && byFile.StartsWith("500000/0/0 Waiting for your answer: - castle_mine: have 1,000", StringComparison.Ordinal) && !byFile.Contains("queue") && Receipt(g9).Contains(": APPLIED. castle_mine: queue now empty") && Lies() == "499000/1000/0",
                   "building: another agent takes none; a watch or a file only proposes, and the file's other orders are given; my yes does it (" + byAgent + " | " + byWatch + " | " + byFile + " | " + Receipt(g9) + " | " + Lies() + ")");
+            // words from a file may give gold back, but take none, also not what was spent since they were answered
+            keep.BoostBuildingProcess = 1000;
+            int f2 = Say(true);
+            Answer(f2, Lay("castle_mine", 1000));
+            Settle();
+            string asItIs = Lies() + " " + Lieutenant.ProposalWords().Replace("\n", " ");
+            int f3 = Say(true);
+            Answer(f3, Lay("castle_mine", 900));
+            Settle(false);
+            keep.BoostBuildingProcess = 500;
+            Settle();
+            string spent = Lies();
+            int f4 = Say(true);
+            Answer(f4, Lay("castle_mine", 300));
+            Settle();
+            check(asItIs.StartsWith("499000/1000/0 Waiting for your answer: - castle_mine: have 1,000", StringComparison.Ordinal) && spent == "499000/500/0" && Receipt(f3).Contains("some of what lay there has been spent") && Lies() == "499200/300/0",
+                  "building: words from a file give gold back and take none, also when some was spent meanwhile (" + asItIs + " | " + spent + " | " + Receipt(f3) + " | " + Lies() + ")");
+            Purses(499000);
+            keep.BoostBuildingProcess = 1000;
             // the old way of saying it, a vassal's castle, less than nothing
             int g11 = Asked("{\"do\": \"projects\", \"at\": \"castle_mine\", \"deposit\": 5000}, " + Lay("castle_theirs", 1000) + ", " + Lay("castle_mine", -5) + ", {\"do\": \"projects\", \"at\": \"castle_mine\", \"withdraw\": 400}");
             Settle();
@@ -725,7 +751,7 @@ namespace SmokeTest
             Settle();
             JObject woken = Woken();
             check(early == null && woken != null && (string)woken["kind"] == "watch" && (string)woken["said"] == "" && woken["refused"] is JArray r && r.Count == 1 && ((string)r[0]).StartsWith("Of the 3 orders in your answer to message #400", StringComparison.Ordinal)
-                  && ((string)r[0]).Contains("the game refused 2: ") && ((string)r[0]).Contains("lord_nobody") && ((string)r[0]).Contains("cannot go back to the giver") && b.Gold == 20,
+                  && ((string)r[0]).Contains("the game refused 2: ruler gift lord_nobody: ") && ((string)r[0]).Contains("ruler gift main_hero: ") && ((string)r[0]).Contains("cannot go back to the giver") && b.Gold == 20,
                   "refused: the lieutenant is woken once, after the answer's last order, with what was refused and why (" + woken?["refused"]?.ToString(Newtonsoft.Json.Formatting.None) + ")");
             // its answer to that only proposes, and wakes nobody again
             int wake = (int?)woken?["number"] ?? -1;
@@ -733,6 +759,15 @@ namespace SmokeTest
             Settle();
             Settle();
             check(Woken() == null && Lieutenant.ProposalWords().Contains("10 gold from your own purse"), "refused: what it answers to that is a proposal, and no order of it can be refused in turn");
+            // its answer read a second time, as when the file can't be moved away: nothing of it is carried out, though the mark of the wake is gone
+            g.Gold = 50000;
+            string lords = "{\"lord\": \"lord_girion\", \"do\": \"gift\", \"target\": \"lord_brand\", \"amount\": 5}";
+            Answer(wake, lords);
+            Settle();
+            Answer(wake, lords);
+            Settle();
+            check(g.Gold == 50000 && b.Gold == 20, "refused: an answer to a wake read again is not carried out as if I had said it (" + g.Gold + ", " + b.Gold + ")");
+            Woken();
             // a gift I changed myself while it waited is no refusal to tell of; nor is anything with the switch off
             Lieutenant.Sent(500);
             Answer(500, Gift("lord_brand", 1000));
@@ -741,27 +776,44 @@ namespace SmokeTest
             Answer(501, Gift("lord_brand", 2000));
             Settle();
             Settle();
+            Lieutenant.Sent(510);
+            Answer(510, Lay("castle_mine", 700, ", \"queue\": []"));
+            Settle(false);
+            Lieutenant.Sent(511);
+            Answer(511, Lay("castle_mine", 600));
+            Settle();
+            Settle();
             JObject byMe = Woken();
             Settings.LieutenantRefusals = false;
-            Lieutenant.Sent(502);
-            Answer(502, Gift("lord_nobody", 10));
+            Lieutenant.Sent(520);
+            Answer(520, Gift("lord_nobody", 10));
             Settle();
             Settle();
             Settings.LieutenantRefusals = true;
             check(byMe == null && b.Gold == 2020 && Woken() == null, "refused: a gift another took the place of is not told of, and with the switch off nothing is (" + byMe?["refused"] + ", " + b.Gold + ")");
             // while my words wait for an answer it rides the next message
-            Lieutenant.Sent(503);
-            Answer(503, Gift("lord_nobody", 10));
+            Lieutenant.Sent(521);
+            Answer(521, Gift("lord_nobody", 10));
             Until(() => Background.ToMain.Count == 1, false);
-            Lieutenant.Sent(504);
+            Lieutenant.Sent(522);
             Settle();
             Settle();
-            JObject none504 = Woken();
-            Answer(504, "", "\"carry_out\": false");
+            JObject none522 = Woken();
+            Answer(522, "", "\"carry_out\": false");
             Settle();
             Settle();
             JObject after = Woken();
-            check(none504 == null && after != null && ((string)after["refused"]?[0] ?? "").Contains("message #503"), "refused: while a message of mine waits for its answer it waits too (" + after?["refused"]?.ToString(Newtonsoft.Json.Formatting.None) + ")");
+            check(none522 == null && after != null && ((string)after["refused"]?[0] ?? "").Contains("message #521"), "refused: while a message of mine waits for its answer it waits too (" + after?["refused"]?.ToString(Newtonsoft.Json.Formatting.None) + ")");
+            // the call to it failed: told again with the next message, but it wakes nobody by itself
+            int failing = (int?)after?["number"] ?? -1;
+            Answer(failing, "", "\"failed\": true");
+            Settle();
+            Settle();
+            JObject quiet = Woken();
+            check(quiet == null && ((List<string>)typeof(Lieutenant).GetMethod("RefusedFor", All).Invoke(null, new object[] { 540 })).Count == 1, "refused: when the call to it fails it goes with the next message, and isn't tried over and over");
+            Lieutenant.Sent(540);
+            Answer(540, "", "\"carry_out\": false");
+            Settle();
             // a watch given while no hour has run since the load: kept, not refused, and set on the first hour
             string beforeHour = (string)after?["watches"] ?? "";
             Lieutenant.Sent(550);
@@ -769,12 +821,25 @@ namespace SmokeTest
             Settle();
             Settle();
             int setEarly = serving.Watches.Count;
+            // a save made before that hour writes down what is held and what waits from the save before
+            JArray written = null;
+            Background.Ask(() => { Watches.SetPending(new Dictionary<string, JArray> { ["player_k"] = JArray.Parse("[{\"name\": \"old\", \"check_every\": 5}, {\"name\": \"bree\", \"check_every\": 7}]") }); written = Watches.ExportAll()["player_k"] as JArray; return true; }, 20000, out _);
+            check(written != null && written.Count == 3 && written.Any(w => (string)w["name"] == "old") && written.Any(w => (string)w["name"] == "bree" && (int)w["check_every"] == 12 && (double)w["until"] > (double)w["since"] + 71),
+                  "watches: a save made before the first hour keeps those of the save before and those given meanwhile (" + written?.ToString(Newtonsoft.Json.Formatting.None) + ")");
+            // the hour has run, but the save's watches are not taken up yet: one given now must not be wiped by them
+            serving.Latest = new Snapshot { Hours = 112000, Watched = "player_k" };
+            Lieutenant.Sent(551);
+            Answer(551, "", "\"watch\": [{\"name\": \"between\", \"check_every\": 12}]");
+            Settle();
+            Settle();
+            int between = serving.Watches.Count;
+            Background.Ask(() => { Watches.SetPending(null); serving.Latest = null; return true; }, 20000, out _);
             JObject refusedEarly = Woken();
             Background.Ask(() => { Lieutenant.TakeHeldWatches(serving, new Snapshot { Hours = 112000, Watched = "player_k" }, null); return true; }, 20000, out _);
             Settle();
             Settle();
             JObject badOne = Woken();
-            check(beforeHour.Contains("has not run an hour since the load") && setEarly == 0 && refusedEarly == null && serving.Watches.Count == 1 && serving.Watches[0].Name == "bree" && serving.Watches[0].LastCheck == 112000 && ((string)badOne?["watch_news"]?[0] ?? "").Contains("bad name"),
+            check(beforeHour.Contains("has not run an hour since the load") && setEarly == 0 && refusedEarly == null && between == 0 && serving.Watches.Count == 2 && serving.Watches[0].Name == "bree" && serving.Watches[1].Name == "between" && serving.Watches[0].LastCheck == 112000 && ((string)badOne?["watch_news"]?[0] ?? "").Contains("bad name"),
                   "watches: one given before the first hour after a load is set on that hour, and only one that is wrong is sent back then (" + setEarly + ", " + serving.Watches.Count + " | " + badOne?["watch_news"] + ")");
             Answer((int?)badOne?["number"] ?? -1, "", "\"carry_out\": false");
             Settle();
@@ -810,8 +875,6 @@ namespace SmokeTest
             check(crossed.Length == 0 || crossed.Contains(": REFUSED. it is of chat-570.json, from before the game was loaded again, so it was not sent"), "letters: one the helper only gets to after a load is not sent in the loaded game (" + crossed + ")");
 
             // the castle's gold refused in an order that was otherwise done
-            Answer((int?)after?["number"] ?? -1, "", "\"carry_out\": false");
-            Settle();
             Lieutenant.Sent(600);
             Answer(600, Lay("castle_mine", 9000000, ", \"queue\": []"));
             Settle();

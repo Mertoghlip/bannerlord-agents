@@ -86,6 +86,26 @@ namespace BannerlordAgents
 
         public static void Hold(JArray watch, int chat, bool afterFix, int load) => Waiting.Add(new Held { Watch = watch, Chat = chat, AfterFix = afterFix, Load = load });
 
+        /// <summary>For a save made before that hour: the watches held, put with those the save writes down (saved), as its load reads them: with the hour each ends, and in place of an older one of its name.</summary>
+        public static void WithHeld(JArray saved, double hours, int load)
+        {
+            foreach (Held h in Waiting.Where(x => x.Load == load))
+                foreach (JObject o in h.Watch.OfType<JObject>())
+                {
+                    string name = (o["name"] as JValue)?.ToString().Trim().ToLowerInvariant();
+                    foreach (JToken old in saved.Where(x => (string)x["name"] == name).ToList()) old.Remove();
+                    bool Is(string key) => o[key] is JValue v && v.Type == JTokenType.Boolean && (bool)v;
+                    if (string.IsNullOrEmpty(name) || Is("end") || Is("retire")) continue;
+                    var w = (JObject)o.DeepClone();
+                    double lasts = o["until"] is JValue u && (u.Type == JTokenType.Integer || u.Type == JTokenType.Float) && (double)u > 0 ? Math.Min((double)u, Watches.MaxHours) : Watches.DefaultHours;
+                    w["name"] = name;
+                    w["until"] = hours + lasts;
+                    w["since"] = hours;
+                    w["poke"] = h.Chat;
+                    saved.Add(w);
+                }
+        }
+
         /// <summary>Those of this load, in their order; none is kept after.</summary>
         public static List<Held> TakeHeld(int load)
         {

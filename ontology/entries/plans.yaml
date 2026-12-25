@@ -21,6 +21,7 @@
 - id: plans.lords-take
   kind: rule
   says: A lord fills his ranks only from his own clan's garrisons. He never takes one below the number its plan names, whatever his own order says.
+  note: "Not so in one case: if a plan names the number but not whether lords take men there at all, the game's own rule for lords passing by doesn't look at it."
 - id: plans.misfit
   kind: term
   says: A misfit is a man who can never be trained into a troop on the holding's troop list. A holding without a list has none.
@@ -39,7 +40,7 @@
   uses: [plans.size]
 - id: plans.new-holding
   kind: rule
-  says: When a castle or town comes to my realm, or to another of its clans, none of its men are dismissed or sent on until I order something for its plan. All else its default plan says holds at once. I am told.
+  says: None of the men in a castle or town new to my realm, or new to a clan of it and without a plan of its own, are dismissed or sent on until an order speaks of that or gives it a template. The rest of its default plan holds at once. I am told.
   uses: [plans.plan, plans.dismisses, plans.sends-on]
   note: At Dannenglor the default plan dismissed 316 of 320 men.
 - id: plans.building

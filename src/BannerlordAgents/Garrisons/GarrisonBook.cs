@@ -49,12 +49,26 @@ namespace BannerlordAgents.Garrisons
 
         // ---------- holdings new to the realm, or to another of its clans (Dec 25: at Dannenglor my clan's default dismissed 316 of the 320 men right after it was won) ----------
 
-        /// <summary>Those with no order for their plan since they came: nobody there is dismissed or sent on, and all else of the plan works. Written down with the plans.</summary>
-        private readonly HashSet<string> _new = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        /// <summary>What a plan can do to men that are there already.</summary>
+        private static readonly string[] OnMen = { "dismiss", "list_only", "send_to" };
+        /// <summary>
+        /// Those of OnMen that do not work yet at a holding since it came: each until an order speaks of it, or gives the holding a template or none. All else of the plan works. An order for
+        /// something else, "keep three hundred men there", ends none of it: the default would dismiss in the same call (Dec 25, found by a reader). Written down with the plans.
+        /// </summary>
+        private readonly Dictionary<string, HashSet<string>> _new = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
         /// <summary>The realm's castles and towns as last looked at, each with its clan (null: not looked at since the load, so what is there then is not new).</summary>
         private Dictionary<string, string> _known;
 
-        public bool IsNew(string holding) => holding != null && _new.Contains(holding);
+        public bool IsNew(string holding) => holding != null && _new.ContainsKey(holding);
+        private bool Holds(string holding, string part) => holding != null && _new.TryGetValue(holding, out HashSet<string> parts) && parts.Contains(part);
+
+        /// <summary>An order at a holding: the settings it speaks of (null: its whole plan) are no longer held back.</summary>
+        private void Spoken(string holding, IEnumerable<string> of)
+        {
+            if (!_new.TryGetValue(holding, out HashSet<string> parts)) return;
+            if (of != null) parts.ExceptWith(of);
+            if (of == null || parts.Count == 0) _new.Remove(holding);
+        }
 
         /// <summary>
         /// The realm's castles and towns as they stand now (id, its clan's id): returns those that came since the last look, won or with a clan that joined, or given to another clan of the
@@ -67,8 +81,8 @@ namespace BannerlordAgents.Garrisons
             List<string> came = _known == null ? new List<string>()
                 : seen.Where(kv => !_known.TryGetValue(kv.Key, out string clan) || (clan != kv.Value && !Holdings.ContainsKey(kv.Key))).Select(kv => kv.Key).ToList();
             _known = seen;
-            foreach (string h in came) _new.Add(h);
-            _new.RemoveWhere(h => !seen.ContainsKey(h));
+            foreach (string h in came) _new[h] = new HashSet<string>(OnMen, StringComparer.OrdinalIgnoreCase);
+            foreach (string h in _new.Keys.Where(h => !seen.ContainsKey(h)).ToList()) _new.Remove(h);
             return came;
         }
 
@@ -80,17 +94,20 @@ namespace BannerlordAgents.Garrisons
             if (h != null && h.Off) return null;
             GarrisonPlan p = (TemplateAt(h, ownClan, out _) ?? new GarrisonPlan()).Over(h?.Own);
             var would = new List<string>();
-            if (!DismissRule.Nobody(p.Rule("dismiss"))) would.Add("dismiss men by \"" + p.Rule("dismiss") + "\"");
-            if (p.Switch("list_only") == true) would.Add("dismiss those its troop list does not need (list_only)");
-            if (p.Holdings("send_to").Count > 0) would.Add("send men above its target to " + string.Join(" and ", p.Holdings("send_to").Select(holdingName)));
+            if (Holds(holding, "dismiss") && !DismissRule.Nobody(p.Rule("dismiss"))) would.Add("dismiss men by \"" + p.Rule("dismiss") + "\"");
+            if (Holds(holding, "list_only") && p.Switch("list_only") == true) would.Add("dismiss those its troop list does not need (list_only)");
+            if (Holds(holding, "send_to") && p.Holdings("send_to").Count > 0) would.Add("send men above its target to " + string.Join(" and ", p.Holdings("send_to").Select(holdingName)));
             return would.Count > 0 ? string.Join(", and ", would) : null;
         }
 
-        /// <summary>A holding's own plan kept, the settings an order cleared in it named (AfterClearing's words back, or null). A dismiss rule of its own ends the wait.</summary>
-        public string PutPlan(string holding, bool ownClan, HoldingPlan plan, IEnumerable<string> cleared, Func<string, string> holdingName)
+        /// <summary>
+        /// A holding's own plan kept, the settings an order cleared in it named (AfterClearing's words back, or null). A dismiss rule of its own ends the wait. speaksOf: the settings the order
+        /// names (null: the plan as a whole, by a template, none, or off), for a holding that is new.
+        /// </summary>
+        public string PutPlan(string holding, bool ownClan, HoldingPlan plan, IEnumerable<string> cleared, Func<string, string> holdingName, IEnumerable<string> speaksOf = null)
         {
             Holdings[holding] = plan;
-            _new.Remove(holding);
+            Spoken(holding, speaksOf);
             if (plan.Own.Has("dismiss")) _waiting.Remove(holding);
             return AfterClearing(holding, ownClan, cleared, holdingName, out _);
         }
@@ -100,11 +117,11 @@ namespace BannerlordAgents.Garrisons
         {
             bool ruled = Holdings.TryGetValue(holding, out HoldingPlan had) && had.Own.Has("dismiss");
             Holdings.Remove(holding);
-            _new.Remove(holding);
+            Spoken(holding, null);
             return AfterClearing(holding, ownClan, ruled ? new[] { "dismiss" } : null, holdingName, out _);
         }
 
-        public bool Empty => Templates.Count == 0 && ForVassals == null && ForClan == null && Holdings.Count == 0;
+        public bool Empty => Templates.Count == 0 && ForVassals == null && ForClan == null && Holdings.Count == 0 && _new.Count == 0;
 
         /// <summary>
         /// The plan in force at a holding: its template (its own "use", else its kind's default) with its own settings over it. Null: no plan applies (none
@@ -119,12 +136,9 @@ namespace BannerlordAgents.Garrisons
             if (basePlan == null && (h == null || h.Own.Count == 0)) return null;
             GarrisonPlan p = (basePlan ?? new GarrisonPlan()).Over(h?.Own);
             if (WaitingRule(holding, ownClan) != null) p.Values.Remove("dismiss");
-            if (IsNew(holding))
-            {
-                p.Values.Remove("dismiss");
-                p.Values.Remove("send_to");
-                if (p.Switch("list_only") == true) p.Values["list_only"] = false;
-            }
+            if (Holds(holding, "dismiss")) p.Values.Remove("dismiss");
+            if (Holds(holding, "send_to")) p.Values.Remove("send_to");
+            if (Holds(holding, "list_only") && p.Switch("list_only") == true) p.Values["list_only"] = false;
             var from = new List<string>();
             if (basePlan != null) from.Add("template '" + use + "'" + (h?.Use == null ? " (the default for " + (ownClan ? "your clan's" : "vassals'") + " holdings)" : ""));
             if (h != null && h.Own.Count > 0) from.Add("its own settings (" + h.Own.Count + ")");
@@ -199,7 +213,7 @@ namespace BannerlordAgents.Garrisons
             if (ForVassals != null) j["vassals"] = ForVassals;
             if (ForClan != null) j["clan"] = ForClan;
             if (_waiting.Count > 0) j["dismiss_waits"] = new JArray(_waiting.OrderBy(x => x, StringComparer.OrdinalIgnoreCase).Cast<object>().ToArray());
-            if (_new.Count > 0) j["new_holdings"] = new JArray(_new.OrderBy(x => x, StringComparer.OrdinalIgnoreCase).Cast<object>().ToArray());
+            if (_new.Count > 0) j["new_holdings"] = new JObject(_new.OrderBy(x => x.Key, StringComparer.OrdinalIgnoreCase).Select(x => new JProperty(x.Key, new JArray(x.Value.OrderBy(p => p, StringComparer.Ordinal).Cast<object>().ToArray()))));
             return j;
         }
 
@@ -217,7 +231,8 @@ namespace BannerlordAgents.Garrisons
             b.ForVassals = (string)o["vassals"];
             b.ForClan = (string)o["clan"];
             foreach (JToken w in o["dismiss_waits"] as JArray ?? new JArray()) if (w.Type == JTokenType.String) b._waiting.Add((string)w);
-            foreach (JToken w in o["new_holdings"] as JArray ?? new JArray()) if (w.Type == JTokenType.String) b._new.Add((string)w);
+            foreach (JProperty p in (o["new_holdings"] as JObject ?? new JObject()).Properties())
+                b._new[p.Name] = new HashSet<string>((p.Value as JArray ?? new JArray()).Where(x => x.Type == JTokenType.String).Select(x => (string)x), StringComparer.OrdinalIgnoreCase);
             return b;
         }
     }

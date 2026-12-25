@@ -149,6 +149,7 @@ namespace BannerlordAgents
             WatchMessages.Clear();
             _lastWritten = _lastAnswered = _newsFrom = -1;
             SentNow.Clear();
+            AnsweredNow.Clear();
             LieutenantGold.Reset();
             LieutenantWakes.Reset();
             RefusalNews.Clear();
@@ -212,15 +213,21 @@ namespace BannerlordAgents
         /// </summary>
         private static bool SentHere(int n) => SentNow.Contains(n);
 
+        /// <summary>
+        /// The messages of this load whose answer has been taken, and whether a second one was told of. A file that can't be moved away is read again every few seconds, and an answer to a
+        /// wake, whose orders only wait for my yes, was carried out at the second reading as if I had said it (Dec 25, found by a reader): one answer to a message, and no other.
+        /// </summary>
+        private static readonly Dictionary<int, bool> AnsweredNow = new Dictionary<int, bool>();
+
         private static int NextNumber(RealmAgent ag) => Math.Max(Math.Max(1, ag.Channel.LastChatNumber() + 1), _highest + 1);
 
         /// <summary>An answer to words said before this load, or to a message never sent: nothing in it is taken. The lieutenant reads so in receipts.log.</summary>
-        private static void LeaveBehind(JObject a, int n, string realmId)
+        private static void LeaveBehind(JObject a, int n, string realmId, bool second = false)
         {
             int orders = (a["orders"] as JArray)?.Count ?? 0;
             bool carry = (bool?)a["carry_out"] == true;
             int newest = Math.Max(_highest, _lastWritten);   // of this session (-1: nothing said yet, so it can only be older)
-            string line = "file chat-" + n + ".json: NOT TAKEN. It answers message #" + n + (newest >= 0 && n > newest ? ", which was never sent" : ", from before this game was loaded") + ", so nothing in it was carried out" + (carry && orders > 0 ? " (" + orders + " order" + (orders == 1 ? "" : "s") + ")" : "") + ".";
+            string line = "file chat-" + n + ".json: NOT TAKEN. " + (second ? "Message #" + n + " has been answered already" : "It answers message #" + n) + (second ? "" : newest >= 0 && n > newest ? ", which was never sent" : ", from before this game was loaded") + ", so nothing in it was carried out" + (carry && orders > 0 ? " (" + orders + " order" + (orders == 1 ? "" : "s") + ")" : "") + ".";
             Background.Post("an answer from before the load", () => AgentChannel.Event(realmId, line));
             Diag.Count("lieutenant:answers from before a load");
             Diag.Event("lieutenant", "answer from before the load", new { chat = n, first_here = _firstHere, carry_out = carry, orders });
@@ -262,6 +269,13 @@ namespace BannerlordAgents
         {
             foreach (WatchNote l in Mail) if (l.Chat < 0) l.Chat = n;
             return Mail.Select(l => l.Text).ToList();
+        }
+
+        /// <summary>What the game refused, as message n tells it: until a message that carried it is answered.</summary>
+        private static List<string> RefusedFor(int n)
+        {
+            foreach (WatchNote r in RefusalNews) if (r.Chat < 0) r.Chat = n;
+            return RefusalNews.Select(r => r.Text).ToList();
         }
 
         /// <summary>For a save (CarryOn.OnSaved): the orders an earlier save did not hold are not in this one either, and while the lieutenant has not been told, a load of this one must say so.</summary>
@@ -307,6 +321,9 @@ namespace BannerlordAgents
                 if (shown++ == 0) LieutenantWindow.Add("(Earlier in this save:)", Aside, false);
                 LieutenantWindow.Add(line.Value.Key, line.Value.Value, false, (string)l["k"] == "you");
             }
+            // allies' letters that came after its last answer: it has not read them yet, so they go with my next words (Dec 25)
+            int read = Thread.FindLastIndex(l => (string)l["k"] == "lt");
+            foreach (JObject l in Thread.Skip(read + 1).Where(l => (string)l["k"] == "letter")) Mail.Add(new WatchNote { Text = (string)l["t"] });
             // a proposal is still waiting when nothing answered it before the save
             int last = Thread.FindLastIndex(l => (string)l["k"] == "proposal");
             if (last >= 0 && !Thread.Skip(last + 1).Any(l => Resolves((string)l["k"])))
@@ -528,8 +545,7 @@ namespace BannerlordAgents
             catch (Exception e) { Diag.Error("reading Party AI Controls for the lieutenant", e); }
             foreach (WatchNote w in WatchNews) if (w.Chat < 0) w.Chat = n;
             List<string> news = WatchNews.Select(w => w.Text).ToList();
-            foreach (WatchNote r in RefusalNews) if (r.Chat < 0) r.Chat = n;
-            List<string> refusals = RefusalNews.Select(r => r.Text).ToList();
+            List<string> refusals = RefusedFor(n);
             var chat = new
             {
                 Number = n, Said = text, Earlier = Unanswered.Take(Math.Max(0, Unanswered.Count - (fromWatch ? 0 : 1))).ToList(), Notes = NotesFor(n), Letters = LettersFor(n), Hours = hours, Date = Text.When(hours),
@@ -571,7 +587,7 @@ namespace BannerlordAgents
             RealmAgent lt = ag;
             Background.Post("the lieutenant's papers before your words", () => Brain.LieutenantPapersNow(lt));
             string logged = fromWatch ? (news.Count > 0 ? "(its watches) " + string.Join(" | ", news) : "") + (refusals.Count > 0 ? "(refused) " + string.Join(" | ", refusals) : "") : text;
-            Background.Post("lieutenant chat", () => ch.WriteChat(n, chat, logged, whole, Watches.Section(lt.Watches, lt.Latest) + (lt.Latest == null ? LieutenantWakes.BeforeTheFirstHour : "")));
+            Background.Post("lieutenant chat", () => ch.WriteChat(n, chat, logged, whole, Watches.Section(lt.Watches, lt.Latest) + (BeforeFirstHour(lt) ? LieutenantWakes.BeforeTheFirstHour : "")));
         }
 
         // ---------- its watches (0.31.0) ----------
@@ -661,6 +677,12 @@ namespace BannerlordAgents
             SendWatchNews(false);
         }
 
+        /// <summary>Helper's thread: no hour has run since the load, or the save's watches, which that hour takes up first and in place of all others, still wait for it.</summary>
+        private static bool BeforeFirstHour(RealmAgent ag) => ag.Latest == null || Watches.HasPending(ag.Realm);
+
+        /// <summary>This load's number, for the watches held (LieutenantWakes).</summary>
+        internal static int LoadNumber => _loads;
+
         /// <summary>Helper's thread, the first hour after a load: the watches an answer gave before it, now that their names can be checked.</summary>
         internal static void TakeHeldWatches(RealmAgent ag, Snapshot v, Dictionary<string, ViewParty> seen)
         {
@@ -695,7 +717,7 @@ namespace BannerlordAgents
             Background.PostFirst("the lieutenant's watches", () =>
             {
                 if (load != _loads) return;   // a save was loaded since
-                if (ag.Latest == null) LieutenantWakes.Hold(watch, chat, afterFix, load);   // no hour yet to check its names on (Dec 25; refused until then, 4 of its first 9 refusals)
+                if (BeforeFirstHour(ag)) LieutenantWakes.Hold(watch, chat, afterFix, load);   // no hour yet to check its names on (Dec 25; refused until then, 4 of its first 9 refusals)
                 else TakeOn(ag, ag.Latest, ag.Memory.LastSeen, watch, chat, afterFix, load);
             });
         }
@@ -810,6 +832,13 @@ namespace BannerlordAgents
         {
             int n = (int?)a["chat"] ?? -1;
             if (!SentHere(n)) { LeaveBehind(a, n, realmId); return; }
+            if (AnsweredNow.TryGetValue(n, out bool said))
+            {
+                if (!said) LeaveBehind(a, n, realmId, true);   // told once, however often the file is read
+                AnsweredNow[n] = true;
+                return;
+            }
+            AnsweredNow[n] = false;
             string say = (string)a["say"], detail = (string)a["detail"];
             JArray orders = a["orders"] as JArray, propose = a["propose"] as JArray;
             // 0.31.0: an answer to its watches' news alone, which the ruler did not write: whatever it would give waits for his yes, as a proposal
@@ -831,7 +860,7 @@ namespace BannerlordAgents
             bool again = n <= _lastAnswered;   // a second answer to a message
             // 0.31.0: still thinking while a newer message waits for its answer (a watch's news can go in while the ruler's words are answered, and the other way round)
             _lastAnswered = Math.Max(_lastAnswered, n);
-            if ((bool?)a["failed"] != true) { LoadTold(n); Mail.RemoveAll(l => l.Chat >= 0 && l.Chat <= n); }   // a call that failed read nothing
+            if ((bool?)a["failed"] != true) { LoadTold(n); Mail.RemoveAll(l => l.Chat >= 0 && l.Chat <= n); RefusalNews.RemoveAll(l => l.Chat >= 0 && l.Chat <= n); }   // a call that failed read nothing
             Thinking = !Idle;
             if (!string.IsNullOrWhiteSpace(say))
             {
@@ -872,7 +901,6 @@ namespace BannerlordAgents
             }
             // 0.31.0: the watch news it has now answered; the watches it set, changed or ended; and news that came meanwhile, sent now that nothing waits
             WatchNews.RemoveAll(w => w.Chat >= 0 && w.Chat <= n);
-            RefusalNews.RemoveAll(w => w.Chat >= 0 && w.Chat <= n);
             if (WatchNews.Count == 0) _newsFrom = -1;
             if (a["watch"] is JArray watch && watch.Count > 0) TakeWatches(watch, n, fromWatch && wasFix);
             SendWatchNews(false);
@@ -1107,16 +1135,17 @@ namespace BannerlordAgents
             // load leaves each with its game and says so in receipts.log (Background.GameQueue). Until then the whole answer waited as one. Its letters wait too: one sent while the clock
             // stood still would be gone after a load, and the last word on it would be that it was sent.
             int load = _loads;   // its lines in the window are this game's
-            void Say(string text, uint colour, bool amiss = true) => Background.ToUi.Enqueue(() => { if (load != _loads) return; if (colour == Refused && amiss) LieutenantWakes.Refused(chat, text); if (ShowLog) LieutenantWindow.Add(text, colour, true); Keep(colour == Refused ? "refused" : "heard", text.Trim('(', ')'), chat); });
+            // about: whose order it is by its ids, as receipts.log has it, so that the lieutenant's message can bring the report's lines on them (WakeReport)
+            void Say(string text, uint colour, bool amiss = true, string about = null) => Background.ToUi.Enqueue(() => { if (load != _loads) return; if (colour == Refused && amiss) LieutenantWakes.Refused(chat, (about != null ? about + ": " : "") + text.Trim('(', ')')); if (ShowLog) LieutenantWindow.Add(text, colour, true); Keep(colour == Refused ? "refused" : "heard", text.Trim('(', ')'), chat); });
             void Give(AgentChannel.AgentOrder order)
             {
                 if (GivenForTest != null) { GivenForTest(order); return; }
-                string lord = order.Lord;
+                string lord = order.Lord, about = string.Join(" ", new[] { order.Lord, order.Do, order.Target ?? order.At }.Where(x => !string.IsNullOrWhiteSpace(x)));
                 Orders.FromAgent(order, (status, reason) =>
                 {
                     LieutenantGold.Over(order);
-                    if (status == "refused") Say("(" + (reason ?? "an order for " + lord + " was refused") + ")", Refused, !LieutenantGold.Changed(order));
-                    else if (status == "applied" && reason != null && reason.Contains(Garrisons.Projects.NoGold)) Say("(" + reason + ")", Refused);
+                    if (status == "refused") Say("(" + (reason ?? "an order for " + lord + " was refused") + ")", Refused, !LieutenantGold.Changed(order), about);
+                    else if (status == "applied" && reason != null && reason.Contains(Garrisons.Projects.NoGold)) Say("(" + reason + ")", Refused, !LieutenantGold.Changed(order), about);
                     // gold of mine: kept in the call that paid it, so that no save falls between the two
                     else if (status == "applied" && LieutenantGold.Paid(order) is JObject gold) Keep("heard", reason, chat, gold: gold);
                 });

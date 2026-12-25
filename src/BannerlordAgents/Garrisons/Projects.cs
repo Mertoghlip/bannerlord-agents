@@ -55,12 +55,12 @@ namespace BannerlordAgents.Garrisons
 
         private static bool SaysGold(JObject o) => Num(o["reserve"]) != null || Num(o["deposit"]) != null || Num(o["withdraw"]) != null;
 
-        /// <summary>Would this order take gold out of the purse (more is to lie there than does now, or the holding is not known)?</summary>
+        /// <summary>Would this order take gold out of the purse (as much is to lie there as does now or more, since the game spends some each day; or the holding is not known)?</summary>
         internal static bool Takes(JObject o)
         {
             if (!SaysGold(o)) return false;
             Town t = Settlement.Find(Str(o["at"]) ?? Str(o["place"]) ?? Str(o["holding"]) ?? "")?.Town;
-            return t == null || !(Whole(o) <= t.BoostBuildingProcess);
+            return t == null || !(Whole(o) < t.BoostBuildingProcess);
         }
 
         /// <summary>The order's gold alone, as an order of its own; and the order without it (null: nothing else is in it).</summary>
