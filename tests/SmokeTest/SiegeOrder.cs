@@ -121,11 +121,12 @@ namespace SmokeTest
             Check(began && kept && !waiting.Contains("was broken"),
                   "siege order: an army 9 hours on its way to the walls keeps its order, and no siege is told \"broken\" that never stood (" + began + ", " + kept + ", " + waiting.Contains("was broken") + ")");
             for (int k = 10; k <= 14; k++) SiegeHour(h + k, dain, dain);
+            SiegeHour(h + 15, null, dain);   // one hour without it in the picture ends nothing (besiege.ends)
             bool stands = Run0290(34301)?.State == "siege" && !Notices0290().Substring(mark).Contains("was broken");
-            SiegeHour(h + 15, null, dain);
+            SiegeHour(h + 16, null, dain);
             string gone = Notices0290().Substring(mark);
             Check(stands && gone.Contains("The siege of Fornost was broken.") && !released.Any(r => r.Key == 34301) && OnGuard(guards, 34301),
-                  "siege order: once its camp has stood, a siege that is really broken is told the hour after, and the order ends: its lord goes on guard (" + stands + ", " + gone.Contains("was broken") + ")");
+                  "siege order: once its camp has stood, a siege that is really broken is told an hour after it was first seen gone, and the order ends: its lord goes on guard (" + stands + ", " + gone.Contains("was broken") + ")");
             Runner.Ended(34301, "test over");
 
             // a siege that never begins is told once, after a day, and the order goes on
@@ -555,7 +556,7 @@ namespace SmokeTest
             for (int k = 13; k <= 15; k++) SiegeHour(h + k, dain, dain);
             List<string> verbs = moves.Where(m => m.Key == 34311).Select(m => m.Value.Verb).ToList();
             mark = Notices0290().Length;
-            SiegeHour(h + 16, null, dain);
+            for (int k = 16; k <= 17; k++) SiegeHour(h + k, null, dain);
             bool told = Notices0290().Substring(mark).Contains("The siege of Fornost was broken.");
             Check(why == null && verbs.Count > 0 && verbs.All(v => v == "besiege") && told, "siege order: saved in its camp and loaded, he goes on besieging, and a siege broken later is still told (" + string.Join(",", verbs) + ", " + told + ")");
             Runner.Ended(34311, "test over");

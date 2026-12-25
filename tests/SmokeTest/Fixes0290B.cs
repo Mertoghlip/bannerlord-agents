@@ -179,10 +179,12 @@ namespace SmokeTest
                 bool kept = Inst(29091)?.State == "siege";
                 camped = false;
                 Hour(Siege9(h + 15, false));
+                standing += Notices().Substring(mark + standing.Length);   // one hour without it in the picture ends nothing (besiege.ends)
+                Hour(Siege9(h + 16, false));
                 string gone = Notices().Substring(mark);
                 Check(kept && !standing.Contains("was broken") && gone.Contains("The siege of Fornost was broken."),
-                      "KNOWN-FAULTS 9: a siege lord 4.5 from the walls and not besieging keeps his order while the realm's camp stands (10 hours), and is told the siege broke only once no camp is left ("
-                      + kept + ")");
+                      "KNOWN-FAULTS 9: a siege lord 4.5 from the walls and not besieging keeps his order while the realm's camp stands (10 hours), and is told the siege broke only once no camp is left, the second hour that none shows ("
+                      + kept + ", " + standing.Contains("was broken") + ", " + gone.Contains("was broken") + ")");
                 Runner.Ended(29091, "test over");
             }
 

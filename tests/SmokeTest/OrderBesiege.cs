@@ -444,7 +444,7 @@ namespace SmokeTest
                     n = Until(() => Besieges(id), 3);
                     Hours(6);
                     told = Told();
-                    Check(waits && early.Count == 0 && n >= 0 && Besieges(id) && told.Count == 1 && Names(told[0], "Dale") && (Names(told[0], "Radbug") || told[0].Contains("0 of 1")), (set.Length == 0 ? "besiege.gathers: " : "besiege.wait-hours: " + With(set)) + "Radbug, named in the order, doesn't come: he " + (wait == 0 ? "besieges at once" : "waits near Dale for " + wait + " hours and then besieges")
+                    Check(waits && early.Count == 0 && n >= 0 && Besieges(id) && told.Count == 1 && (Names(told[0], "Radbug") || told[0].Contains("0 of 1") && Names(told[0], "Dale")), (set.Length == 0 ? "besiege.gathers: " : "besiege.wait-hours: " + With(set)) + "Radbug, named in the order, doesn't come: he " + (wait == 0 ? "besieges at once" : "waits near Dale for " + wait + " hours and then besieges")
                           + ", and the agent is told once that not everybody came (" + (waits ? "" : "didn't wait; ") + (early.Count == 0 ? "" : early.Count + " told before; ") + (n < 0 ? "not in time; " : "") + Did(id) + "; " + Say(told) + ")");
                 }
 
@@ -1274,11 +1274,13 @@ namespace SmokeTest
 
             // ---------- the engines ----------
 
-            private void Engines(bool rolledOut, bool mine)
+            /// <summary>The camp's four trebuchets, in reserve or rolled out, and my two catapults in a place I defend in person (inside).</summary>
+            private void Engines(bool rolledOut, bool mine, bool inside = true)
             {
                 _siege.Prep = 1;
                 _siege.PrepRate = 0;
                 _siege.RolledOut = rolledOut;
+                _siege.PlayerInside = inside;
                 _siege.Engines = Enumerable.Range(0, 4).Select(i => new EngineRow { Type = "trebuchet", Progress = 1, Hitpoints = 1000, Ranged = true, Reserve = !rolledOut, Slot = rolledOut ? i : -1 }).ToList();
                 _siege.DefEngines = mine ? Enumerable.Range(0, 2).Select(i => new EngineRow { Type = "catapult", Progress = 1, Hitpoints = 1000, Ranged = true, Slot = i }).ToList() : new List<EngineRow>();
             }
@@ -1303,6 +1305,13 @@ namespace SmokeTest
                     bool tells = how == "still work";
                     Check(Besieges(id) && early == 0 && later == 0 && (tells ? Once(told, "Dale") : told.Count == 0), "besiege.engines-hold: the camp's trebuchets roll out after 30 hours, and my engines " + how + ": " + (tells ? "five days after the roll-out the agent is told, once" : "nobody is told") + " (told " + early + " before, " + later + " later; " + Say(told) + ")");
                 }
+                // mine are those of a place I defend in person; elsewhere the camp storms once the walls are down, whatever still shoots
+                Fresh();
+                int away = Camped();
+                Engines(true, true, false);
+                Hours(150);
+                List<string> silent = Told();
+                Check(Besieges(away) && silent.Count == 0, "besiege.engines-hold: engines that still work in a place I don't defend in person are nothing to tell (" + Say(silent) + ")");
             }
 
             // ---------- whose order decides ----------
@@ -1469,6 +1478,26 @@ namespace SmokeTest
                     List<string> told = ToldAtEnd(id, 2);
                     Check(goes && End(id) == "fail" && Once(told, "Dale") && Storm() == null && Drill() == null, "besiege.ends: a camp of ours, " + whose + ", stood before Dale and is gone, and Dale is still the enemy's: the siege has failed, the order ends as fail, and the agent is told, once (" + Did(id) + "; " + Say(told) + ")");
                 }
+                // one hour without it in the picture is no end; and a camp gone within a marching lord's first hour is another's siege, not his
+                Fresh();
+                int gap = Camped();
+                Hours(3);
+                Told();
+                NoCamp();
+                Hours(1);
+                Camp(_me);
+                Hours(3);
+                List<string> none = Told();
+                Check(Besieges(gap) && none.Count == 0, "besiege.ends: for one hour no camp shows before Dale, and then it stands there as before: the order goes on, and nobody is told (" + Did(gap) + "; " + Say(none) + ")");
+                Fresh(370);
+                PartyRow handing = Ours("shagrat", "Shagrat", 3000, 397, DaleY);
+                Camp(handing);
+                Look();
+                gap = Besiege();
+                NoCamp();
+                Hours(5);
+                none = Told();
+                Check(Goes(gap) && none.Count == 0, "besiege.ends: Shagrat's camp is gone before the hour after his order: he takes the siege over, so he marches on, and nobody is told (" + Did(gap) + "; " + Say(none) + ")");
                 // which of the two it was; an ally takes it here, so that he goes on guard at the same place both times
                 Fresh();
                 int run = Camped();
