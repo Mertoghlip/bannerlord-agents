@@ -85,9 +85,9 @@ My lieutenant can use them for my own men (docs/LIEUTENANT.md "In a battle" has 
 
 **Whose men they are** is one book without the game (`BattleMyMen`), and only what comes out of it is carried out (`BattleHandsMine`):
 
-- A formation is his by a word of mine or by an order that names it. My own order for it, through the game's order menu, ends his at once, moves of men under way too, and words I sent before it never move that formation again. **Ctrl+C** ends all his orders, and so does an error of ours.
+- A formation is the lieutenant's by a word of mine or by an order that names it. My own order for it, through the game's order menu, ends the lieutenant's at once, moves of men under way too, and words I sent before it never move that formation again. **Ctrl+C** ends all its orders, and so does an error of ours.
 - An order that the game or another mod changes is not given again: the formation is mine, and I am told.
-- What the men were told last stays. Only men under a written order, which nobody follows any more, stand where they are. The game's AI is never switched on for them; after my fall the formations he has are taken back from it.
+- What the men were told last stays. Only men under a written order, which nobody follows any more, stand where they are. The game's AI is never switched on for them; after my fall the formations it has are taken back from it.
 - My bodyguards take one plain order at a time, and only when my words name them. Nobody is moved into their formation or out of it.
 - While I place my men as the attacker the game hides the enemy from me, and my side then knows nothing of them either.
 
