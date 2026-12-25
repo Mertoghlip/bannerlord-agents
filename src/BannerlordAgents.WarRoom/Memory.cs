@@ -585,7 +585,7 @@ namespace BannerlordAgents.WarRoom
             Disk.Replace(path, text);
         }
 
-        private static string Safe(string id)
+        internal static string Safe(string id)
         {
             var sb = new StringBuilder(id.Length);
             foreach (char c in id) sb.Append(char.IsLetterOrDigit(c) || c == '_' || c == '-' ? c : '_');

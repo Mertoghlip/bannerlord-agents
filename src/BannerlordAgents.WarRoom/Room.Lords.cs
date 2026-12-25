@@ -187,6 +187,7 @@ namespace BannerlordAgents.WarRoom
             string news = NewsOpening(meta, null);
             string ask = news + LordsQuestion(number, lords, when);
             DateTime began = DateTime.Now;
+            string answered = _lastUuid;
             CallResult r = Converse(ask, call + "-lords", number, _c.ContinuousTimeoutSeconds, meta, out string folder, out bool stall);
             if (!Reached(r)) KeepUnsentNews(news);
             JsonObject more = null;
@@ -211,6 +212,7 @@ namespace BannerlordAgents.WarRoom
             }
             if (lost != null)
             {
+                _lastUuid ??= answered;   // for another campaign's game (Give): the answer before this question stands, and a load goes back to it
                 KeepUnsentNews(lost);
                 foreach (Unordered l in lords) _askedAt.Remove(l.Id);   // no order of its answer counts, so they are asked about again
             }

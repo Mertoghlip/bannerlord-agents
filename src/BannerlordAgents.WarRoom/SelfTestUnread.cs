@@ -98,6 +98,7 @@ namespace BannerlordAgents.WarRoom
             try { m = Memory.Open(b.C, "cr", said.Add); } catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { broke = e.Message; }
             Check(m != null && m.Notes.Contains(UnreadLesson) && m.Story == UnreadHandover, "unread memory: notes and a story refused for a moment are read all the same (" + (broke ?? "read") + ")");
 
+            Until(() => { using (Shut(b.MemoryFile("notes.md"))) using (Shut(b.MemoryFile("story.md"))) return true; }, null);
             Memory none = Memory.Open(b.C, "brand-new", said.Add);
             File.Delete(b.MemoryFile("notes.md"));
             Memory without = Memory.Open(b.C, "cr", said.Add);

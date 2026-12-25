@@ -32,7 +32,7 @@ namespace BannerlordAgents.WarRoom
             Room.ReadAgainMs = 300;
             try
             {
-                foreach (Action<string> t in new Action<string>[] { RefusedWriteTests, RefusedLieutenantAnswers, RefusedLieutenantMemory, RefusedLieutenantHandover, RefusedWakes, RefusedReviews, RefusedOpenings, RefusedConversation, RefusedHandover, RefusedPaying, RefusedMarks, RefusedOlderRoom, UnreadFiles, UnreadMemory })
+                foreach (Action<string> t in new Action<string>[] { RefusedWriteTests, RefusedLieutenantAnswers, RefusedLieutenantMemory, RefusedLieutenantHandover, RefusedWakes, RefusedReviews, RefusedOpenings, RefusedConversation, RefusedHandover, RefusedPaying, RefusedMarks, RefusedOlderRoom, UnreadFiles, UnreadMemory, OtherCampaignTests })
                 {
                     try { t(root); }
                     catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { Check(false, "refused files: " + t.Method.Name + " broke off: " + e.Message); }

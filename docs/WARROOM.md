@@ -270,6 +270,11 @@ After run 20261125-0020-C2 (reports/C2 run of Nov 25 collapse root causes.md: th
   - a file that is not there at all is a new start, as before. If only `notes.md` is gone, the story and the pages stay;
   - a file that reads but was cut short is not mended by waiting: a copy is kept beside it (`pages.json.unreadable-<time>`) before anything is written in its place, and the log says so;
   - `WarRoom once`, `council`, `story` and `handover` end with a plain line instead of waiting.
+- **One campaign at a time (Dec 25, `Room.Campaign.cs`).** When I load another campaign, its realm has the same agent's folder and the same war room, but a memory and a conversation of its own. A strategy review more than 12 in-game hours overdue used to sit before the new campaign's first wake, still in the old campaign's conversation, and its orders went to the new game. Now no review, wake or order of one campaign reaches another:
+  - a wake's own campaign is taken up first, and what the war room itself held of the one before goes with it: a review a big event wanted, news and refusals not told yet, the lords it ordered or asked about, the councils' times. A wake whose `poke.json` can't be read, or is already the next wake's, waits until its campaign is known;
+  - while the game has another campaign loaded than the one taken up, nothing of its own begins: no review, handover, chronicle, council or question about lords, and its due mark goes. The war room knows it from the newest wake, and before the new campaign's first wake from the load the game writes down (`data\<campaign>\loads.jsonl`), when that load names this agent's folder;
+  - an answer that comes back after another campaign was loaded isn't given to the game or kept in the notes. Loaded again, its own campaign's conversation goes on from the answer before it. A wake of a campaign the game has left is passed by, which the log says;
+  - a memory let go while its files were held is still written once they are free.
 
 ## Logs (`%LOCALAPPDATA%\BannerlordAgents\logs\warroom`)
 

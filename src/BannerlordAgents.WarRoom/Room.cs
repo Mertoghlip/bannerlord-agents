@@ -139,6 +139,7 @@ namespace BannerlordAgents.WarRoom
                     if (newest > _lastAnswered && text != null && WaitsForMemory(stop)) continue;
                     if (newest > _lastAnswered && text != null && MayAsk())
                     {
+                        if (!WakeStands("Poke #" + newest, newest)) continue;
                         if (!MemoryUp("Poke #" + newest, () => EnsureMemory(ReadMeta(newest)))) continue;
                         try { Answer(newest, when, text); }
                         catch (Exception e) when (Disk.Refused(e) || e is InvalidOperationException || e is JsonException) { SayFailed("Poke #" + newest, newest, e); }
@@ -274,9 +275,13 @@ namespace BannerlordAgents.WarRoom
         private void SaveAgain()
         {
             bool memory = _mem?.Unsaved == true, talk = _talk?.Unsaved == true;
-            if ((!memory && !talk) || (DateTime.Now - _savedAgain).TotalMilliseconds < Disk.SaveAgainMs) return;
+            if ((!memory && !talk && _notWritten.Count == 0) || (DateTime.Now - _savedAgain).TotalMilliseconds < Disk.SaveAgainMs) return;
             _savedAgain = DateTime.Now;
-            if ((!memory || _mem.Save()) && (!talk || _talk.Save())) Say("What could not be written before is written now.");
+            bool all = (!memory || _mem.Save()) & (!talk || _talk.Save());
+            // those of a campaign let go meanwhile (Dec 25)
+            foreach ((Memory mem, Talk talk) x in _notWritten.ToList())
+                if ((!x.mem.Unsaved || x.mem.Save()) & (x.talk?.Unsaved != true || x.talk.Save())) _notWritten.Remove(x); else all = false;
+            if (all) Say("What could not be written before is written now.");
         }
 
         /// <summary>Answers one poke now (the loop, "once" and the replays). write: the orders and the memory are kept.</summary>
@@ -420,7 +425,8 @@ namespace BannerlordAgents.WarRoom
         internal string Message(string pokeText, PokeMeta meta, bool conversation, bool newConversation, out int gapLines, out int storyWords, string before = null)
         {
             gapLines = storyWords = 0;
-            _mem.View(out string story, out double storyHours, out string storyDate, out string notes, out _);
+            Memory mem = _mem ?? throw new InvalidOperationException("no campaign's memory is up");   // a council asks from its own thread
+            mem.View(out string story, out double storyHours, out string storyDate, out string notes, out _);
             var sb = new StringBuilder();
             if (conversation)
             {
@@ -489,22 +495,23 @@ namespace BannerlordAgents.WarRoom
             return all.Where(l => (double.IsNaN(storyHours) || l.Hours > storyHours + 1e-6) && !recent.Contains(l)).ToList();
         }
 
-        /// <summary>The answer into the notes; a snapshot when they changed. Returns what changed, in a few words.</summary>
-        private string Remember(JsonObject answer, int number, string when, PokeMeta meta)
+        /// <summary>The answer into the notes (mem: of the campaign it was asked in, when that may not be the one up any more); a snapshot when they changed. Returns what changed, in a few words.</summary>
+        private string Remember(JsonObject answer, int number, string when, PokeMeta meta, Memory mem = null)
         {
+            mem ??= _mem;
             string changed;
             if (_c.Files)
             {
                 // a files agent's pages (war room 0.20): each kept with when and why, the old one into its history; the receipts told on its shelf
-                List<string> notes = _mem.ApplyPages(answer, meta?.Hours ?? _pokeHours, meta?.Date ?? when);
+                List<string> notes = mem.ApplyPages(answer, meta?.Hours ?? _pokeHours, meta?.Date ?? when);
                 _lastWriteNotes = notes;
                 changed = string.Join(", ", notes);
             }
-            else changed = _mem.Apply(answer);
-            _mem.LastPoke = number;
-            if (meta != null && !double.IsNaN(meta.Hours)) _mem.LastHours = meta.Hours;
-            _mem.Save();
-            if (changed.Length > 0) _mem.Snapshot(_mem.LastHours, meta?.Date ?? when, number, "answer");
+            else changed = mem.Apply(answer);
+            mem.LastPoke = number;
+            if (meta != null && !double.IsNaN(meta.Hours)) mem.LastHours = meta.Hours;
+            mem.Save();
+            if (changed.Length > 0) mem.Snapshot(mem.LastHours, meta?.Date ?? when, number, "answer");
             return changed;
         }
 
@@ -520,7 +527,7 @@ namespace BannerlordAgents.WarRoom
             string campaign = meta?.Campaign ?? LatestCampaign() ?? _mem?.Campaign ?? "unknown";
             if (_mem == null || _mem.Campaign != campaign)
             {
-                _mem = Memory.Open(_c, campaign, Say, meta?.Hours ?? double.NaN);
+                TakeUp(campaign, meta?.Hours ?? double.NaN);
                 Say("Memory of campaign " + campaign + ": " + _mem.Dir + (_mem.Story.Length > 0 ? "; the story so far reaches " + _mem.StoryDate : "") + ".");
             }
             if (meta == null || string.IsNullOrEmpty(meta.LoadId) || meta.LoadId == _mem.LoadId) return;
@@ -590,7 +597,7 @@ namespace BannerlordAgents.WarRoom
         /// </summary>
         private void StoryIfDue(CancellationToken stop)
         {
-            if (_c.Conversation || _mem == null || (_story != null && !_story.IsCompleted)) return;
+            if (_c.Conversation || _mem == null || (_story != null && !_story.IsCompleted) || OtherCampaign() != null) return;
             if ((DateTime.Now - _storyFailedAt).TotalMinutes < 5 || (DateTime.Now - _lastCallEnded).TotalSeconds < 2) return;
             if ((DateTime.Now - _storyLooked).TotalSeconds < 5) return;   // the chronicle is read every few seconds at most
             _storyLooked = DateTime.Now;
@@ -841,7 +848,7 @@ namespace BannerlordAgents.WarRoom
         private void CouncilIfDue(CancellationToken stop)
         {
             bool offered = SpareOffered();   // seen once, even when no extra council comes of it
-            if (_mem == null || (_council != null && !_council.IsCompleted)) return;
+            if (_mem == null || (_council != null && !_council.IsCompleted) || OtherCampaign() != null) return;
             if ((DateTime.Now - _councilFailedAt).TotalMinutes < 5) return;
             ReadClock();
             string why = CouncilDue(_pokeHours);
@@ -857,6 +864,7 @@ namespace BannerlordAgents.WarRoom
                 catch (Exception e) when (Disk.Refused(e) || e is InvalidOperationException || e is JsonException)
                 {
                     if (extra) { Say("Extra council: it could not sit (" + e.Message + ")."); return; }   // it holds up no regular council
+                    if (token.IsCancellationRequested) return;   // let go with its campaign
                     _councilFailedAt = DateTime.Now;
                     Say("Council of war: it could not sit (" + e.Message + "); tried again in five minutes.");
                 }
@@ -943,7 +951,8 @@ namespace BannerlordAgents.WarRoom
         {
             DateTime began = DateTime.Now;
             PokeMeta meta = ReadMeta(-1);
-            if (meta == null || _mem == null) { Say("Council of war: no poke yet in this run, so it waits."); return false; }
+            Memory mem = _mem;   // its campaign's to the end, whatever the answers beside it take up meanwhile
+            if (meta == null || mem == null) { Say("Council of war: no poke yet in this run, so it waits."); return false; }
             int number = meta.Number;
             // between pokes (0.15): the hour and the date are the game's clock's, not the last poke's
             if (!double.IsNaN(_pokeHours) && _pokeHours > meta.Hours && _clockDate != null)
@@ -957,6 +966,7 @@ namespace BannerlordAgents.WarRoom
             string situation = ReadShared(Path.Combine(_c.ChannelDir, "report.txt")) ?? "";
             string council = CouncilText(why, meta, number, briefing, situation);
             string prompt = Message(council, meta, false, true, out int gapLines, out int storyWords, write ? TakeToolsWanted() : null);
+            if (_mem != mem) { Say("Council of war: not held. Another campaign has been loaded since it was called."); return false; }
             string folder = Path.Combine(_logDir, "calls", DateTime.Now.ToString("yyyyMMdd"), DateTime.Now.ToString("HHmmss") + "-council-" + number + (tag != null ? "-" + tag : ""));
             Directory.CreateDirectory(folder);
             Disk.Record(Path.Combine(folder, "prompt.txt"), prompt);
@@ -970,6 +980,8 @@ namespace BannerlordAgents.WarRoom
             int orders = 0;
             double? councilIn = null;
             string changed = "";
+            // Dec 25: the campaign it sat for is no longer the game's, and what it decided is not for another
+            if (answer != null && write && _mem != mem) { answer = null; problem = "another campaign was loaded while it sat, so nothing of it is given to that game"; }
             if (answer != null)
             {
                 lock (_councilGate)
@@ -987,7 +999,7 @@ namespace BannerlordAgents.WarRoom
                 // it has sat from here on, whatever becomes of its records: until Dec 23 an error among them had it sit again in five minutes, and its orders given twice
                 if (extra) SpareSat(meta.Hours, councilIn);
                 else CouncilSat(meta.Hours, councilIn);
-                if (write) changed = Remember(answer, number, meta.Date, meta);
+                if (write) changed = Remember(answer, number, meta.Date, meta, mem);
                 Disk.Record(Path.Combine(folder, "answer.json"), answer.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
             }
             KeepThinking(folder, r);
@@ -999,14 +1011,14 @@ namespace BannerlordAgents.WarRoom
                         _councilNote = "YOUR COUNCIL OF WAR (" + meta.Date + ") gave " + (orders + dropped.Count) + " orders; " + dropped.Count + " of them did not go out, because a faster answer of yours ordered those lords while it sat: "
                                        + string.Join("; ", dropped) + ".";
             }
-            else if (!extra) _councilFailedAt = DateTime.Now;
+            else if (!extra && _mem == mem) _councilFailedAt = DateTime.Now;
             Log(new
             {
                 kind = "council", extra, at = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture), poke = number, when = meta.Date, why, model = _c.Model, effort = _c.CouncilEffort,
                 thinking_cap = _c.CouncilThinkingCap, ok = answer != null, problem, seconds = Math.Round(seconds, 2), call_seconds = Math.Round(r.Seconds, 2), api_ms = r.ApiMs, ttft_ms = r.TtftMs, turns = r.Turns,
                 tokens_in = r.InTokens, tokens_out = r.OutTokens, thinking = r.Thinking, cache_read = r.CacheRead, cache_write = r.CacheWrite, cache_write_1h = r.CacheWrite1h, cost_usd_list = r.Cost,
                 context_tokens = r.InTokens + r.CacheRead + r.CacheWrite, story_words = storyWords, gap_lines = gapLines, briefing_chars = briefing.Length, situation_chars = situation.Length,
-                orders, dropped, council_in = councilIn, notes_changed = changed, campaign = _mem.Campaign, denied = r.Denied, folder, written = write && answer != null, ways_asked = routes?.Asked ?? 0, way_tool = routes != null,
+                orders, dropped, council_in = councilIn, notes_changed = changed, campaign = mem.Campaign, denied = r.Denied, folder, written = write && answer != null, ways_asked = routes?.Asked ?? 0, way_tool = routes != null,
                 run = meta.Run, arm = meta.Arm, realm = meta.Realm, system_hash = _systemHash, library_hash = LibraryHash(), thinking_chars = r.ThinkingText.Length,
                 tools = Count(answer, "tools"), diplomacy = Count(answer, "diplomacy"), letters = Count(answer, "letters")
             });
@@ -1014,7 +1026,7 @@ namespace BannerlordAgents.WarRoom
                 Say("Council of war: " + orders + " order" + (orders == 1 ? "" : "s") + " in " + seconds.ToString("0", CultureInfo.InvariantCulture) + " s ("
                     + r.Thinking.ToString("N0", CultureInfo.InvariantCulture) + " tokens of thinking)" + (dropped.Count > 0 ? "; " + dropped.Count + " left out, the lords ordered meanwhile" : "")
                     + (changed.Length > 0 ? ". Notes: " + changed : "") + ". Next council by " + Program.When(_nextCouncilHours) + " at the latest.");
-            else if (!cancel.IsCancellationRequested) Say("Council of war: NO ANSWER (" + problem + ") after " + seconds.ToString("0", CultureInfo.InvariantCulture) + " s; tried again in five minutes.");
+            else if (!cancel.IsCancellationRequested) Say("Council of war: NO ANSWER (" + problem + ") after " + seconds.ToString("0", CultureInfo.InvariantCulture) + " s" + (_mem == mem ? "; tried again in five minutes." : "."));
             return answer != null;
         }
 
@@ -1113,8 +1125,9 @@ namespace BannerlordAgents.WarRoom
         /// <summary>The agent's notes as they stand, for the book questions (list notes; a look-up of an enemy it has a note on).</summary>
         private string NotesNow()
         {
-            if (_mem == null) return "";
-            _mem.View(out _, out _, out _, out string notes, out _);
+            Memory mem = _mem;
+            if (mem == null) return "";
+            mem.View(out _, out _, out _, out string notes, out _);
             return notes;
         }
 
@@ -1817,12 +1830,19 @@ namespace BannerlordAgents.WarRoom
         }
 
         /// <summary>
-        /// An answer given to the game: its file written (WriteOrders). One that stays refused was not given (Dec 23): nothing of it counts, not its orders nor what it changes in the
+        /// An answer given to the game: its file written (WriteOrders). One for a campaign the game has left meanwhile is not (Dec 25). One that stays refused was not given (Dec 23): nothing of it counts, not its orders nor what it changes in the
         /// notes, the log says so, and lost holds what the conversation's next message tells the agent. what: the wake or review it answered.
         /// </summary>
         private bool Give(int number, JsonObject answer, string what, string suffix, string call, ref string problem, out string lost)
         {
             lost = null;
+            if (OtherCampaign(true) is string other)
+            {
+                problem = "the game has loaded another campaign (" + other + ") since, so nothing of its answer is given to it";
+                lost = OtherGameNote(what);
+                _lastUuid = null;   // no checkpoint of it: its own campaign, loaded again, goes on from the answer before
+                return false;
+            }
             try
             {
                 WriteOrders(number, answer, suffix, call);

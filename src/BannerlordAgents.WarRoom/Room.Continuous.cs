@@ -360,6 +360,7 @@ namespace BannerlordAgents.WarRoom
                     if (newest > _lastAnswered && text != null && WaitsForMemory(stop)) continue;
                     if (newest > _lastAnswered && text != null && MayAsk())
                     {
+                        if (!WakeStands("Wake #" + newest, newest)) continue;
                         // war room 0.22.5: the busy mark from taking the wake up to its answer written (the game keeps the steady pace while it is there)
                         BusyEnter("wake");
                         try
@@ -367,7 +368,8 @@ namespace BannerlordAgents.WarRoom
                             if (!MemoryUp("Wake #" + newest, () => _carried = Join(_carried, EnsureContinuous(ReadMeta(newest))))) continue;
                             // war room 0.22.0 (item 22): a strategy review more than 12 in-game hours overdue sits before a routine wake (one that is no siege, battle or capture)
                             double wakeHours = ReadMeta(newest)?.Hours ?? double.NaN;
-                            if (_mem != null && _talk != null && _talk.Started && ReviewBeforeWake(text, wakeHours) && Fresh(out _))
+                            // (Dec 25: in the wake's own campaign, taken up just above; and never before a load's first wake, which tells the conversation of the load)
+                            if (_mem != null && _talk != null && _talk.Started && _carried == null && ReviewBeforeWake(text, wakeHours) && Fresh(out _))
                             {
                                 Say("A strategy review " + Math.Round(ReviewOverdue(wakeHours)) + " in-game hours overdue sits before routine wake #" + newest + ".");
                                 try { if (!Review(ReviewDue(wakeHours) ?? "your strategy review is overdue")) _reviewFailedAt = DateTime.Now; }
@@ -553,7 +555,7 @@ namespace BannerlordAgents.WarRoom
             }
             // war room 0.22.0 (item 6): past the hard ceiling, the handover follows the answer, and the next conversation begins at once while no wake waits; Dec 7 (KNOWN-FAULTS 61):
             // the busy mark held over the handover and the opening together (the wake's own hold already covers them; held here too, so the gap between them is never unmarked)
-            else if (_talk.Started && HandoverTokens(_talk.Tokens) >= _c.CompactHardTokens && !RunFinished() && HandoverMayBeTried)
+            else if (_talk.Started && HandoverTokens(_talk.Tokens) >= _c.CompactHardTokens && !RunFinished() && HandoverMayBeTried && OtherCampaign(true) == null)
                 Hold("handover", () => HandoverThenOpen("this conversation is near the end of what one conversation can hold", meta));
             return r;
         }
@@ -1300,18 +1302,7 @@ namespace BannerlordAgents.WarRoom
             string campaign = meta?.Campaign ?? LatestCampaign() ?? _mem?.Campaign ?? "unknown";
             if (_mem == null || _mem.Campaign != campaign)
             {
-                // both or neither (Dec 23): with the memory taken up and its conversation refused, the next wake had none, or wrote the campaign's before over with this one's. Nor does the
-                // campaign's before stay up meanwhile: a review of its would answer the game now loaded
-                if (_mem?.Unsaved == true) _mem.Save();
-                if (_talk?.Unsaved == true) _talk.Save();
-                _mem = null;
-                _talk = null;
-                Memory mem = Memory.Open(_c, campaign, Say, meta?.Hours ?? double.NaN);
-                Talk talk = Talk.Load(mem.Dir);
-                _left = ReadLeft(mem.Dir);
-                _leftDir = mem.Dir;
-                _mem = mem;
-                _talk = talk;
+                TakeUp(campaign, meta?.Hours ?? double.NaN);
                 if (_talk.SessionId != null && _talk.SessionId != _mem.SessionId) _talk.Reset("your memory was found without the conversation it belonged to");
                 Say("Memory of campaign " + campaign + ": " + _mem.Dir + (_talk.Started ? "; its conversation holds " + _talk.Tokens.ToString("N0", CultureInfo.InvariantCulture) + " tokens" : "; no conversation yet") + ".");
             }
@@ -1406,7 +1397,7 @@ namespace BannerlordAgents.WarRoom
 
         private void ReviewIfDue()
         {
-            if (_mem == null || _talk == null || !_talk.Started || (DateTime.Now - _reviewFailedAt).TotalMinutes < 5 || RunFinished()) return;
+            if (_mem == null || _talk == null || !_talk.Started || (DateTime.Now - _reviewFailedAt).TotalMinutes < 5 || RunFinished() || OtherCampaign() != null) return;
             ReadClock();
             string why = ReviewDue(_pokeHours);
             if (why == null || !Fresh(out _) || !MayAsk()) return;
@@ -1416,17 +1407,18 @@ namespace BannerlordAgents.WarRoom
 
         /// <summary>
         /// War room 0.22.5 (the game's pace): the in-game hour the next strategy review falls due, by the same rules as ReviewDue: 0 when a big event wants one now, NaN when
-        /// none is set (no conversation yet, councils off, or a conversation of the other kind).
+        /// none is set (no conversation yet, councils off, a conversation of the other kind, or another campaign's loaded in the game).
         /// </summary>
         internal double NextReviewAt()
         {
-            if (!_c.Council || _talk == null || !_talk.Started) return double.NaN;
-            if ((_talk.Context ?? "report") != ContextMode) return double.NaN;
+            Talk talk = _talk;   // asked by the chronicler's thread too
+            if (!_c.Council || talk == null || !talk.Started || OtherCampaign() != null) return double.NaN;
+            if ((talk.Context ?? "report") != ContextMode) return double.NaN;
             if (_reviewWanted != null) return 0;
-            double at = _talk.NextReviewHours;
-            if (_c.ReviewEveryHours > 0 && !double.IsNaN(_talk.LastReviewHours))
+            double at = talk.NextReviewHours;
+            if (_c.ReviewEveryHours > 0 && !double.IsNaN(talk.LastReviewHours))
             {
-                double every = _talk.LastReviewHours + _c.ReviewEveryHours;
+                double every = talk.LastReviewHours + _c.ReviewEveryHours;
                 at = double.IsNaN(at) ? every : Math.Min(at, every);
             }
             return at;
@@ -1448,6 +1440,7 @@ namespace BannerlordAgents.WarRoom
             if (RunFinished()) return false;
             DateTime began = DateTime.Now;
             _lastUuid = null;
+            if (OtherCampaign(true) is string other) { Say("Strategy review: not held. The game has loaded campaign " + other + ", and this conversation is of " + _mem.Campaign + "."); return false; }
             PokeMeta meta = ReadMeta(-1);
             if (meta == null) return false;
             int number = meta.Number;
@@ -1597,7 +1590,7 @@ namespace BannerlordAgents.WarRoom
         {
             bool battle = SpareWord();
             bool closed = GameClosed();
-            if (_mem == null || _talk == null || !_talk.Started || RunFinished()) return;
+            if (_mem == null || _talk == null || !_talk.Started || RunFinished() || OtherCampaign() != null) return;
             long size = HandoverTokens(_talk.Tokens);
             // Dec 7 (KNOWN-FAULTS 61): each handover with the opening after it under one busy mark, as a review is (ReviewIfDue): between the two nothing marked the war room busy, and a
             // memory restart saved and quit there
