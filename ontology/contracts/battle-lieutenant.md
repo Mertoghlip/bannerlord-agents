@@ -180,6 +180,7 @@ internal sealed class MyMark
     public double[] At, Face;         // on the map
     public double? Width;
     public List<string> Lines;        // for its board: how high, what it sees, who sees it, room and way
+    public string Short;              // what stands at it while I look at another one
     public string No;                 // refused: why
     public List<double[]> Stands;     // where some of the men would stand, for small flags
 }
@@ -195,7 +196,7 @@ internal sealed class BattleMarkBook  // what a battle's questions have brought,
 }
 ```
 
-At most `SpotsMost` 8 spots, `RefusedMost` 12 refused places, `FlagsMost` 96 small flags and `SightsMost` 24 sight lines are drawn. All of it is gone when the battle is decided or left.
+At most `SpotsMost` 8 spots, `RefusedMost` 12 refused places, `FlagsMost` 96 small flags and `SightsMost` 12 sight lines are drawn. All of it is gone when the battle is decided or left.
 
 ## 8. The note "this was wrong"
 
