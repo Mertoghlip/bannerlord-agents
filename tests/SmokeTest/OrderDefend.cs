@@ -545,8 +545,25 @@ namespace SmokeTest
                 Ruler("who has 1,100 and is five hours from the castle", 1100, 5, true);
                 Ruler("who has 1,000 and is five hours off, though a lord of 100 is nearer", 1000, 5, true, true);
                 Ruler("who has 1,800, too many for both by his bar", 1800, 5, false);
-                Ruler("who has 1,100 and is fourteen hours off, farther than his own reach for others", 1100, 14, true);
                 Ruler("who has 1,100 and is forty hours off", 1100, 40, false);
+                // farther from the castle than he would strike anybody else, but within his own reach: 13 hours out he comes on an enemy 20 hours from the castle
+                foreach (bool ruler in new[] { true, false })
+                {
+                    Fresh();
+                    PartyRow me = Ours("me", "Grishnakh", 1000, 100, 143);
+                    int id = Guard(me, null, null, null, Castle, false);
+                    Hours(1);
+                    PartyRow prey = Party("prey", "Denethor", "player_k", ruler ? 1100 : 500, 100, 166, 2);
+                    if (ruler)
+                    {
+                        PartyRow azog = Party("azog", "Azog", "orcs", 1000, 100, 176);
+                        azog.Doing = "EngageParty";
+                        azog.TargetParty = prey.Id;
+                        _more = s => s.Clans.Add(new ClanRow { Id = "clan_azog", Name = "Azog's own", Leader = azog.Leader, Ruler = true });
+                    }
+                    Hours(3);
+                    Expect(At(id, prey) == ruler, "guard.ruler: he is 43 from the castle, and Denethor 66, outside his area but in his reach: " + (ruler ? "his ruler goes at Denethor, so he joins him" : "nobody goes at Denethor, who has only 500, and he lets him be"), Did(id));
+                }
             }
 
             private void Hideouts()
@@ -917,18 +934,22 @@ namespace SmokeTest
                 Where("guard.shelter-elsewhere", "he guards Orc Village, which has no walls, and Orc Keep would hold", Village, () => { Garrison(0); Garrison(3000, Keep); }, 2500, Keep);
             }
 
-            /// <summary>Grishnakh, 1,000, has gone into the castle he guards from an enemy of 2,000.</summary>
+            /// <summary>An enemy as many hours from Orc Village, where the guard stands. The walls are a little over three hours from it, and only who could be at him before he is behind them is a danger (guard.danger).</summary>
+            private PartyRow NearVillage(string id, string name, double strength, double hours) => Away(Party(id, name, "player_k", strength, 0, 0), hours, 60, 110, 104);
+
+            /// <summary>Grishnakh, 1,000, has gone into the castle he guards from an enemy of 2,000, who then stands three hours from it.</summary>
             private int Hidden(out PartyRow me, out PartyRow foe, params (string Name, double Value)[] settings)
             {
                 Fresh();
                 Garrison(1000);
                 me = Ours("me", "Grishnakh", 1000, 110, 104);
                 me.InSettlement = Village;
-                int id = Guard(me, new[] { Castle, Village }, null, null, Castle, true, settings);
+                int id = Guard(me, new[] { Village }, null, null, Castle, true, settings);
                 _leg = 1;
                 Hours(1);
-                foe = Enemy("a", "Theoden", 2000, 5, 90, 2);
+                foe = NearVillage("a", "Theoden", 2000, 2.5);
                 Hours(3);
+                Away(foe, 3, 90);
                 return id;
             }
 
@@ -944,7 +965,8 @@ namespace SmokeTest
                 bool notYet = !Ever(g, "goto", null, null, went + 0.5);
                 Hours(4);
                 Expect(asMeant == "" && still && notYet && Ever(g, "goto", null, null, went + 5.5), "guard.inside-hours: the enemy he hides from is gone within the hour: he stays inside for six hours, then rides his loop again", asMeant + (notYet ? "" : "he came out too soon; ") + Did(g));
-                Expect(!Told().Any(t => t.Contains("Grishnakh")), "guard.tells: and nobody is told that he went in or came out", Did(g));
+                List<string> said = Told().Where(t => t.Contains("Grishnakh")).ToList();
+                Expect(said.Count == 0, "guard.tells: and nobody is told that he went in or came out", Did(g) + "; " + Words(said));
 
                 // well under the bar: 0.6 of 1.2 times his 1,000 is 720
                 foreach (var (left, comes) in new[] { (800.0, false), (650, true) })
@@ -958,16 +980,15 @@ namespace SmokeTest
                     Expect(asMeant == "" && Ever(g, "goto", null, null, from) == comes, "guard.calm: of the enemy he hides from " + N(left) + " are left near by: twelve hours later he " + (comes ? "rides his loop again" : "is still inside, though he wouldn't have gone in for so few"), asMeant + Did(g));
                 }
 
-                // half as far ahead again: his look ahead for danger is at most his reach
-                foreach (var (hours, comes) in new[] { (13.0, false), (20, true) })
+                // half as far ahead again: he went in for what could reach him before he was behind walls, three hours off and two to spare
+                foreach (var (hours, comes) in new[] { (6.5, false), (20, true) })
                 {
                     g = Hidden(out me, out foe);
                     asMeant = In(g);
-                    foe.Speed = 4;
                     Away(foe, hours, 90);
                     double from = _hour;
                     Hours(10);
-                    Expect(asMeant == "" && Ever(g, "goto", null, null, from) == comes, "guard.comes-out: the enemy waits " + N(hours) + " hours from the castle, his reach being ten: he " + (comes ? "comes out" : "stays inside, for he looks half as far ahead again"), asMeant + Did(g));
+                    Expect(asMeant == "" && Ever(g, "goto", null, null, from) == comes, "guard.comes-out: the enemy waits " + N(hours) + " hours from the castle: he " + (comes ? "comes out" : "stays inside, for he looks half as far ahead again"), asMeant + Did(g));
                 }
 
                 // not while an enemy marches on the castle
@@ -1358,7 +1379,7 @@ namespace SmokeTest
                 }
                 First("the castle is besieged by 500, and an enemy of 100 stands near him", 500, () => { Camp(500); Enemy("a", "Theoden", 100, 3, 0); }, "engage", "p_camp", "the siege first");
                 First("600 march on the castle within his reach, and an enemy of 100 stands on the other side", 500, () => { Marches(Enemy("a", "Theoden", 600, 7, 90, 1), Castle); _hourWait(2); Enemy("b", "Boromir", 100, 6, 270); }, "engage", "p_a", "the one who marches on it first");
-                First("an enemy of 3,000 comes near, and one of 100 stands near him", 3000, () => { Enemy("a", "Theoden", 3000, 5, 90, 2); Enemy("b", "Boromir", 100, 4, 270); }, "enter", null, "his own danger first");
+                First("an enemy of 3,000 comes near, and one of 100 stands near him", 3000, () => { NearVillage("a", "Theoden", 3000, 2.5); Enemy("b", "Boromir", 100, 4, 270); }, "enter", null, "his own danger first");
                 First("an enemy of 300 near him, and the castle's stores nearly empty", 500, () => { Stores(30, 1000, 30, 500); Enemy("a", "Theoden", 300, 4, 90); }, "engage", "p_a", "the enemy before the food");
                 First("the castle's stores are nearly empty", 500, () => Stores(30, 1000, 30, 500), "supply", null, "the food before his loop");
 
@@ -1373,7 +1394,7 @@ namespace SmokeTest
                     int id = Guard(me, null, null, null, Castle, false);
                     Hours(4);
                     bool fetches = Goes(id, "supply", null, Castle);
-                    PartyRow who = why == "an enemy to strike" ? Enemy("a", "Theoden", 200, 5) : why == "danger" ? Enemy("a", "Theoden", 2500, 5, 90, 2) : Camp(1000);
+                    PartyRow who = why == "an enemy to strike" ? Enemy("a", "Theoden", 200, 5) : why == "danger" ? NearVillage("a", "Theoden", 2500, 2.5) : Camp(1000);
                     Hours(3);
                     Expect(fetches && (why == "danger" ? Goes(id, "enter") : At(id, who)), "contract, defend: he fetches food, and there is " + why + ": he breaks the trip off", (fetches ? "" : "he wasn't fetching food; ") + Did(id));
                 }
