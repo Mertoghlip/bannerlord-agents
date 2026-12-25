@@ -204,8 +204,12 @@ namespace BannerlordAgents
                         kind = "tower"; state = t.State.ToString(); destroyed = t.IsDestroyed; at = Pos(t); Hp(t, out hp, out max); side = t.Side.ToString().ToLowerInvariant(); break;
                     case SiegeLadder l:
                         kind = "ladder"; state = l.State.ToString(); destroyed = l.IsDestroyed; at = Pos(l); Hp(l, out hp, out max); side = l.Side.ToString().ToLowerInvariant(); break;
+                    // ontology:begin recorder-ground
                     case SiegeWeapon s:
-                        kind = s.GetType().Name.ToLowerInvariant(); state = s.IsDestroyed ? "destroyed" : s.IsDeactivated ? "inactive" : "ready"; destroyed = s.IsDestroyed; at = Pos(s); Hp(s, out hp, out max); side = s.Side.ToString().ToLowerInvariant(); break;
+                        // inactive: a spare place, nothing stands there. unmanned: it stands there, but the game lets nobody work it (the besiegers' engines in a sally out)
+                        kind = s.GetType().Name.ToLowerInvariant(); state = s.IsDestroyed ? "destroyed" : !s.IsDeactivated ? "ready" : Hidden(s) ? "inactive" : "unmanned";
+                        destroyed = s.IsDestroyed; at = Pos(s); Hp(s, out hp, out max); side = s.Side.ToString().ToLowerInvariant(); break;
+                    // ontology:end recorder-ground
                     default:
                         return null;
                 }
@@ -218,13 +222,16 @@ namespace BannerlordAgents
         // ontology:begin recorder-ground
         /// <summary>
         /// Whether a castle's or siege's object takes no part in the battle: the form of a wall section that isn't used, a ladder, tower, ram or engine that is
-        /// switched off or hidden. One destroyed took part.
+        /// switched off or hidden. One destroyed took part. sallyOut: the garrison comes out, or a relief strikes the camp. There the game switches every machine off
+        /// as the placing ends, so that nobody works them, but they still stand there and are what is fought over: only one that is hidden takes no part.
         /// </summary>
-        public static bool Idle(MissionObject o)
+        public static bool Idle(MissionObject o, bool sallyOut)
         {
-            try { return o.IsDisabled || o is SiegeWeapon s && s.IsDeactivated && !s.IsDestroyed; }
+            try { return o.IsDisabled || o is SiegeWeapon s && !s.IsDestroyed && (sallyOut ? Hidden(s) : s.IsDeactivated); }
             catch (Exception e) { Diag.Swallowed("the battle recorder's idle machine", e); return false; }
         }
+
+        private static bool Hidden(SiegeWeapon s) => s.IsDisabled || !s.GameEntity.IsValid || !s.GameEntity.IsVisibleIncludeParents();
 
         /// <summary>
         /// The game keeps a wall section's whole form and its breached one as pieces under the section, each a wall of its own, and the breached one can lie metres
@@ -279,6 +286,8 @@ namespace BannerlordAgents
             /// <summary>A castle is fought over: its ground has two levels.</summary>
             public bool Castle;
             public HashSet<int> Shut;
+            /// <summary>How long the helper took to read the files (ms); written and read on the helper.</summary>
+            public double TookMs;
         }
 
         /// <summary>
@@ -288,6 +297,7 @@ namespace BannerlordAgents
         internal static void FromFiles(BattleGroundScan g, MapAsk ask, List<double[]> checks)
         {
             string why = "no folder of this map was found";
+            var time = Stopwatch.StartNew();
             try
             {
                 foreach (string folder in Folders(ask))
@@ -298,6 +308,7 @@ namespace BannerlordAgents
                 }
             }
             catch (Exception e) { Diag.Swallowed("the battle recorder's map files", e); why = "reading the map's files failed: " + e.GetType().Name; }
+            finally { ask.TookMs = Math.Round(time.Elapsed.TotalMilliseconds, 1); }
             g.Keep(null, why, ask.Edge);
         }
 
