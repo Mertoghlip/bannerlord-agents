@@ -168,7 +168,7 @@ namespace BannerlordAgents
             {
                 ["type"] = "orders_at_save", ["save"] = save, ["hours"] = hours, ["date"] = Text.When(hours), ["load"] = load,
                 ["wall"] = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff", Text.Inv), ["wall_utc"] = DateTime.UtcNow.ToString("o", Text.Inv),
-                ["orders"] = orders, ["wages"] = new JArray(caps), ["watches"] = watches, ["pokes"] = pokes, ["answered"] = answered
+                ["orders"] = orders, ["marching"] = new JArray(held.Where(h => (bool?)h["marching"] == true)), ["wages"] = new JArray(caps), ["watches"] = watches, ["pokes"] = pokes, ["answered"] = answered
             };
             if (lieutenantWaiting > 0) o["lieutenant_waiting"] = new JObject { ["orders"] = lieutenantWaiting, ["answers"] = lieutenantAnswers, ["chats"] = new JArray(lieutenantChats ?? new List<int>()) };
             if (agentsWaiting != null) o["waiting"] = agentsWaiting;
@@ -235,6 +235,14 @@ namespace BannerlordAgents
                 }
                 if (reason != null) { Refuse(realm, what + " (" + reason + ")"); Diag.Event("order", "not carried on", new { save, lord = (string)hand["lord"], tool = (string)hand["tool"], why = reason }); }
                 else tools.Add(new KeyValuePair<JObject, JObject>(tool, e["record"] as JObject));
+            }
+            // the lords who march in an army an order brought them into: they go on guard when it breaks up, after the load too (Dec 25, Orders.OutOfArmies)
+            foreach (JObject m in (o["marching"] as JArray ?? new JArray()).OfType<JObject>())
+            {
+                AgentConfig serving = Bridge.Configs.FirstOrDefault(c => c.Realm == (string)m["realm"]);
+                if (serving == null || serving.Mode != "live") continue;
+                try { Orders.TakeMarching(m); }
+                catch (Exception x) { Diag.Error("a lord in an army, from the save", x); }
             }
             int caps = 0;
             foreach (JObject w in (o["wages"] as JArray ?? new JArray()).OfType<JObject>())
@@ -390,7 +398,8 @@ namespace BannerlordAgents
                 string what = ((string)kv.Key["order"]?["lord_name"] ?? "a lord") + "'s " + ((string)kv.Key["def"]?["name"] ?? "order");
                 if (realm != null) { if (!refused.TryGetValue(realm, out List<string> l)) refused[realm] = l = new List<string>(); l.Add(what + " (" + why + ")"); }
                 Diag.Event("tool", "not carried on", new { id, why });
-                if (id > 0) Runner.ReleaseSink(id, "its order could not be carried on from the save: " + why);
+                // held again already: he goes on guard at the realm's first hour, and only one without an agent to serve him is let go
+                if (id > 0 && !Runner.NotCarried(kv.Key, why)) Runner.ReleaseSink(id, "its order could not be carried on from the save: " + why);
             }
             foreach (string realm in carried.Keys.Concat(refused.Keys).Distinct())
             {

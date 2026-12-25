@@ -46,7 +46,7 @@ namespace SmokeTest
         {
             private const string Me = "p_me";
             private readonly List<KeyValuePair<int, Move>> _moves = new List<KeyValuePair<int, Move>>();
-            private readonly List<int> _released = new List<int>(), _next = new List<int>();
+            private readonly List<int> _released = new List<int>(), _next = new List<int>(), _guards = new List<int>();
             private readonly List<PartyRow> _parties = new List<PartyRow>();
             private readonly HashSet<string> _hidden = new HashSet<string>(), _unknown = new HashSet<string>();
             private readonly Dictionary<string, string> _holder = new Dictionary<string, string>();
@@ -152,10 +152,11 @@ namespace SmokeTest
                 _moves.Clear();
                 _released.Clear();
                 _next.Clear();
+                _guards.Clear();
                 var o = new ToolOrder { Tool = tool, Lord = _me.Leader, LordName = _me.Name, Party = _me.Id, At = at, Target = target };
                 o.Settings["caution"] = 0;
                 foreach ((string name, double value) in settings) o.Settings[name] = value;
-                if (next) o.Then = JObject.Parse("{\"do\":\"defend\",\"at\":\"castle_two\"}");
+                if (next) o.Then = JObject.Parse("{\"do\":\"goto\",\"at\":\"castle_two\"}");
                 Runner.Start(++_id, o);
                 return _id;
             }
@@ -175,15 +176,16 @@ namespace SmokeTest
             private static ToolInstance Now(int id) => Runner.All().FirstOrDefault(t => t.Id == id);
             private static bool Runs(int id) => Now(id) is ToolInstance t && !t.Finished;
             private Move Last(int id) => _moves.LastOrDefault(m => m.Key == id).Value;
-            private bool Stands(int id) => !Runs(id) && Last(id).Verb == "hold" && !_released.Contains(id) && !_next.Contains(id);
-            private bool Free(int id) => !Runs(id) && _released.Contains(id) && !_next.Contains(id);
-            private bool NextStarts(int id) => !Runs(id) && _next.Contains(id) && !_released.Contains(id);
+            private bool Stands(int id) => !Runs(id) && Last(id).Verb == "hold" && !_released.Contains(id) && !_next.Contains(id) && !_guards.Contains(id);
+            /// <summary>His order is over and none starts, so he goes on guard at a holding of ours (orders.over); he is never handed back to the game.</summary>
+            private bool Free(int id) => !Runs(id) && _guards.Contains(id) && !_next.Contains(id) && !_released.Contains(id);
+            private bool NextStarts(int id) => !Runs(id) && _next.Contains(id) && !_released.Contains(id) && !_guards.Contains(id);
             private static int Of(IEnumerable<string> told, params string[] names) => told.Count(t => names.All(n => t.IndexOf(n, StringComparison.Ordinal) >= 0));
             /// <summary>Is this number in the text, however it is written (1,234 or 1234), to within one?</summary>
             internal static bool Has(string text, double number) => Regex.Matches(text, @"(?<![\w.])\d{1,3}(,\d{3})+(\.\d+)?|(?<![\w.])\d+(\.\d+)?").Cast<Match>().Any(m => Math.Abs(double.Parse(m.Value.Replace(",", ""), CultureInfo.InvariantCulture) - number) <= 1);
             private static string Say(IEnumerable<string> told) => told.Any() ? "told: " + string.Join(" / ", told) : "told nothing";
             private string Did(int id) => string.Join(", ", _moves.Where(m => m.Key == id).Select(m => m.Value.Verb + " " + (m.Value.Party ?? m.Value.Place ?? (m.Value.Verb == "post" ? m.Value.X + ", " + m.Value.Y : ""))).DefaultIfEmpty("no move"))
-                                          + (Runs(id) ? ", goes on" : _next.Contains(id) ? ", next order" : _released.Contains(id) ? ", free" : ", over");
+                                          + (Runs(id) ? ", goes on" : _next.Contains(id) ? ", next order" : _guards.Contains(id) ? ", goes on guard" : _released.Contains(id) ? ", handed back to the game" : ", over");
 
             /// <summary>Every move so far leads into that place, or keeps him in it.</summary>
             private bool GoesInto(int id, string place) => _moves.Any(m => m.Key == id) && _moves.Where(m => m.Key == id).All(m => m.Value.Place == place && (m.Value.Verb == "goto" || m.Value.Verb == "enter" || m.Value.Verb == "recruit"));
@@ -192,7 +194,7 @@ namespace SmokeTest
             {
                 Runner.MoveSink = (id, m) => _moves.Add(new KeyValuePair<int, Move>(id, m));
                 Runner.ReleaseSink = (id, why) => _released.Add(id);
-                Runner.ThenSink = (id, then) => _next.Add(id);
+                Runner.ThenSink = (id, then) => ((string)then["do"] == "defend" ? _guards : _next).Add(id);   // no order here has a guard as its next one
                 Shapes();
                 GoTo();
                 WayBack();
@@ -333,7 +335,7 @@ namespace SmokeTest
                 {
                     if (tool == "sell" && place == "village_orc") continue;
                     Fresh();
-                    int id = Order(tool, place);
+                    int id = Order(tool, place, null, true);
                     Hours(2);
                     atPlace?.Invoke(place);
                     if (atPlace != null) Hours(2);
@@ -343,7 +345,7 @@ namespace SmokeTest
                     if (atPlace != null) To(place, 1);   // nobody stays inside a place that isn't friendly any more
                     Hours(2);
                     List<string> told = Told();
-                    Check(before && !Runs(id) && Of(told, name) >= 1, "orders.place-lost: " + tool + ": " + (atPlace == null ? "on his way to " : "while he is at ") + name + ", it " + how + ": the order ends and the agent is told (" + (before ? "" : "the order was over before; ") + Did(id) + "; " + Say(told) + ")");
+                    Check(before && Free(id) && Of(told, name) >= 1, "orders.place-lost: " + tool + ": " + (atPlace == null ? "on his way to " : "while he is at ") + name + ", it " + how + ": the order has failed, so he goes on guard and his next order doesn't start, and the agent is told (" + (before ? "" : "the order was over before; ") + Did(id) + "; " + Say(told) + ")");
                 }
             }
 
@@ -389,7 +391,7 @@ namespace SmokeTest
                     To(place, strange ? -5 : fort ? 0 : 0.4f, fort);
                     int moves = _moves.Count;
                     Hours(6);
-                    Check(_moves.Skip(moves).All(m => m.Value.Verb == "hold" || m.Value.Place == place) && !_released.Contains(id), "goto.arrives: and there he stays (" + Did(id) + ")");
+                    Check(_moves.Skip(moves).All(m => m.Value.Verb == "hold" || m.Value.Place == place) && !_released.Contains(id) && !_guards.Contains(id), "goto.arrives: and there he stays (" + Did(id) + ")");
                 }
                 // the same order again: when he isn't there it sends him there, when he is he stands
                 foreach (var (place, name) in new[] { ("castle_orc", "Orc Castle"), ("village_orc", "Orc Village") })

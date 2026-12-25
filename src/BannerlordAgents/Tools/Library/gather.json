@@ -1,21 +1,31 @@
 {
   "tool": "gather",
   "kind": "army",
-  "about": "Forms an army under this lord: the named lords march to the meeting place and join it there. The game charges the leader's clan its usual influence for each lord called. Lords too far away to be called yet are sent marching toward the army and join it once close enough (a join order each, paid when they join); lords who cannot come at all (in a battle, inside a besieged holding, besieging, already in an army) are left out. You are told who comes now, who marches first, and who cannot come.",
-  "calls_back": "the army has formed with every lord who was coming, it has waited wait_hours, or it broke up",
+  "about": "Forms an army under this lord: the named lords march to the meeting place and join it there. What the army does once it has gathered is the order's next order (then); without one it stands ready at the meeting place until you give this lord an order. The game charges the leader's clan its usual influence for each lord called. Lords too far away to be called yet are sent marching toward the army and join it once close enough (a join order each, paid when they join); lords who cannot come at all (in a battle, inside a besieged holding, besieging, already in an army) are left out. You are told who comes now, who marches first, and who cannot come. If the clan cannot pay for the lords called at once, or none can come, no army is begun. When nobody has come after wait_hours, he goes on alone. The order fails, and its next order does not start, when the army breaks up before it has gathered, or when, before then, the meeting place is no longer yours or an ally's or is besieged while he is outside it.",
+  "calls_back": "the order names no next order (at once, without ending); the army has gathered, with every lord who was coming or after wait_hours with those who came, and which order it now carries out; or, ending the order, it broke up before it had gathered, or its meeting place was lost or besieged",
   "at": "friendly_holding",
   "lords": true,
   "settings": {
     "wait_hours": [48, 6, 120, "how long to wait for the lords before going on with whoever came"]
   },
+  "init": { "reminded": "0" },
   "start": "wait",
   "states": {
     "wait": { "about": "waiting at {at} for the army: {army_lords} lords, {army_coming} still coming, {army_joining} marching to join", "do": "near at",
       "when": [
         { "if": "hours_in_state >= 1 and not leads_army", "go": "broke", "poke": "{me}'s army broke up before it formed." },
-        { "if": "army_complete and army_joining == 0", "go": "ready", "poke": "{me}'s army has formed at {at}: {army_lords} lords, {men} men, strength {strength}." },
-        { "if": "hours_in_state >= wait_hours", "go": "ready", "poke": "{me} waited {wait_hours} hours at {at}; going on with {army_lords} lords, {men} men ({army_coming} never came, {army_joining} still marching to join)." } ] },
+        { "if": "reminded == 0 and next_order == none", "go": "wait", "set": { "reminded": "1" }, "poke": "{me} gathers an army at {at}, but his order does not say what the army does once it has gathered (then): it will stand ready there until you give {me} an order." },
+        { "if": "army_complete and army_joining == 0 and next_order != none", "go": "ready", "poke": "{me}'s army has formed at {at} with every lord who was coming: {army_lords} lords, {men} men, strength {strength}. It now carries out its next order: {next_order}." },
+        { "if": "army_complete and army_joining == 0", "go": "ready", "poke": "{me}'s army has formed at {at} with every lord who was coming: {army_lords} lords, {men} men, strength {strength}. It has no next order, so it stands ready there until you give {me} one." },
+        { "if": "not friendly(at)", "go": "lost", "poke": "{at}, where {me} was gathering his army, is lost: it is no longer yours or an ally's, so the gathering is over." },
+        { "if": "besieged(at) and not inside(at) and besieger(at) != none", "go": "lost", "poke": "{at}, where {me} was gathering his army, is besieged by {besieger(at)} (strength {siege_strength(at)}) while he is outside it, so the gathering is over." },
+        { "if": "besieged(at) and not inside(at)", "go": "lost", "poke": "{at}, where {me} was gathering his army, is besieged while he is outside it (your realm does not see by whom), so the gathering is over." },
+        { "if": "hours_in_state >= wait_hours and army_lords - army_coming <= 1 and next_order != none", "go": "ready", "poke": "{me} waited {wait_hours} hours at {at} and nobody has come ({army_coming} never came, {army_joining} still marching to join), so he goes on alone: {men} men, strength {strength}. He now carries out his next order: {next_order}." },
+        { "if": "hours_in_state >= wait_hours and army_lords - army_coming <= 1", "go": "ready", "poke": "{me} waited {wait_hours} hours at {at} and nobody has come ({army_coming} never came, {army_joining} still marching to join): he is alone, {men} men, strength {strength}. He has no next order, so he stands ready there until you give him one." },
+        { "if": "hours_in_state >= wait_hours and next_order != none", "go": "ready", "poke": "{me} waited {wait_hours} hours at {at}, and his army goes on with those who came: {army_lords - army_coming} lords with him counted, {men} men, strength {strength} ({army_coming} never came, {army_joining} still marching to join). It now carries out its next order: {next_order}." },
+        { "if": "hours_in_state >= wait_hours", "go": "ready", "poke": "{me} waited {wait_hours} hours at {at}, and his army has gathered with those who came: {army_lords - army_coming} lords with him counted, {men} men, strength {strength} ({army_coming} never came, {army_joining} still marching to join). It has no next order, so it stands ready there until you give {me} one." } ] },
     "ready": { "about": "the army is ready at {at}, waiting for your order", "end": "hold" },
+    "lost": { "about": "its meeting place was lost", "end": "fail" },
     "broke": { "about": "the army broke up", "end": "fail" }
   }
 }

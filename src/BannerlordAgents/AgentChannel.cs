@@ -59,6 +59,10 @@ namespace BannerlordAgents
             public DateTime Received;
             /// <summary>The tool run the order started (0.13, the episode index), once the game's thread started it; 0 for none.</summary>
             public int ToolRun;
+            /// <summary>A guard order its lord goes on by himself, and after what (Runner.GoOnGuard): nobody gave it, so no receipt is written; null for an order given.</summary>
+            public string ByItself;
+            /// <summary>The next order of one that is over (then), or the guard its lord goes on: it starts even when it is the very order he still holds.</summary>
+            public bool Follows;
             /// <summary>The agent's own tool the order names, from its answer or its realm's library (0.13, OwnTools); null for ours.</summary>
             public Tools.ToolDef Tool;
             /// <summary>Every order of the same answer, this one among them (Dec 7, KNOWN-FAULTS 43: a join is taken only when its army exists or a gather of the same answer forms it); null for one alone.</summary>

@@ -61,8 +61,8 @@
           "poke": "{me} set out for the walls of {at} {round(hours_in_state)} hours ago and no siege camp of yours stands there yet (he is {round(distance(me, at))} from it). The order goes on." } ] },
     "withdraw": { "about": "withdrawing from {at} into {refuge}", "do": "enter refuge",
       "when": [
-        { "if": "refuge == none", "go": "out", "poke": "{me} lifted the siege of {at}, but no castle or town of yours is free to withdraw into; it holds where it is. Give it an order." },
-        { "if": "inside(refuge)", "go": "out", "poke": "{me} is inside {refuge}, out of the relief's way. Its next order does not start; give it one." } ] },
+        { "if": "refuge == none", "go": "out", "poke": "{me} lifted the siege of {at}, but no castle or town of yours is free to withdraw into." },
+        { "if": "inside(refuge)", "go": "out", "poke": "{me} is inside {refuge}, out of the relief's way." } ] },
     "out": { "about": "withdrawn from {at}", "end": "stop" },
     "over": { "about": "done", "end": "free" }
   }

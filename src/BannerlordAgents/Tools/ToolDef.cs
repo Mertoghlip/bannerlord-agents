@@ -41,6 +41,8 @@ namespace BannerlordAgents.Tools
     internal sealed class StateDef
     {
         public string Name, About, End;
+        /// <summary>For a state that ends the order: the holding of ours where he goes on guard afterwards, when he does (Runner.GoOnGuard; null: the nearest that will do).</summary>
+        public Expr GuardAt;
         public ActionDef Do;
         public readonly List<TransitionDef> When = new List<TransitionDef>();
     }
@@ -141,7 +143,9 @@ namespace BannerlordAgents.Tools
             // 0.16: whether the game lets him pay for a recruit now (his wage cap, his gold, his clan's purse)
             "can_recruit",
             // 0.27.7: the holding he has stayed inside, and the hours there with no siege of it and no battle of his
-            "idle_at", "idle_hours"
+            "idle_at", "idle_hours",
+            // Dec 24 (ten orders of the ontology): whether he is raiding a village now, whether his food is low, and the order's next order in words (none when it has none)
+            "raiding", "food_low", "next_order"
         };
 
         /// <summary>The functions, with how many values each takes.</summary>
@@ -189,7 +193,13 @@ namespace BannerlordAgents.Tools
             ["threat_within"] = 2, ["threat_besides"] = 2, ["would_hold_within"] = 2, ["fight_side"] = 1, ["catch_hours"] = 1,
             ["easiest_enemy_within"] = 1, ["weakest_bandit_within"] = 1, ["weakest_hideout_within"] = 1, ["strength_out"] = 0, ["came_out_of"] = 1, ["feed_hours"] = 1,
             // Dec 24 (the simple orders of the ontology): every enemy near a place and not only the strongest, which of them are to be told of, and a list of them in words
-            ["enemy_armies"] = 2, ["enemy_lords"] = 2, ["all_due"] = 3, ["out_of_sight"] = 2, ["sight_text"] = 2
+            ["enemy_armies"] = 2, ["enemy_lords"] = 2, ["all_due"] = 3, ["out_of_sight"] = 2, ["sight_text"] = 2,
+            // Dec 24 (ten orders of the ontology): the forces near a place themselves, without those who could join them
+            ["forces_near"] = 2, ["strongest_force_near"] = 2,
+            // Dec 24: an enemy marching on a place, leaving out one who only counts there from his own siege of it; the hours in which something else kept him from the order
+            ["marched_anew"] = 2, ["hours_aside"] = 0,
+            // Dec 25: whether a place would hold against one enemy alone, for a lord who leaves it or gives it up
+            ["would_hold_against"] = 2
         };
 
         /// <summary>The functions in words, with what they take, for the instructions' and the library's account of the language (0.13).</summary>
@@ -199,6 +209,12 @@ namespace BannerlordAgents.Tools
             ["item"] = "item(list, n): the item at position n, counting from 0 (list[n] is the same)", ["contains"] = "contains(list, x): whether x is in it",
             ["next"] = "next(list, x): the item after x, going round to the first after the last (the first when x is none or not in it)",
             ["nearest_of"] = "nearest_of(list): the item nearest the lord", ["next_due"] = "next_due(places, table, hours): the place of the list nearest the lord whose entry in the table is none or at least that many hours old (none when every one is done)",
+            ["forces_near"] = "forces_near(x, r): the strength of the forces within r of x, without those farther off who could join them: the enemy lords and armies in view there, with those seen there in the last 6 hours, or the strongest band of bandits there with the bands that could join its fight, whichever is more; none when x is not known",
+            ["strongest_force_near"] = "strongest_force_near(x, r): of the forces forces_near(x, r) counts, the strongest: an enemy lord or army, in view or seen there in the last 6 hours, or a band; none when there is none",
+            ["marched_anew"] = "marched_anew(h, r): marched_on(h, r), leaving out an enemy who counts there only from his own siege of h, under way or over; he counts again once he has headed for it anew for 2 hours",
+            ["would_hold_against"] = "would_hold_against(h, p): whether the defenders of your or an ally's castle or town h, with this lord inside, would hold it against the enemy p with those who march in his army (once p besieges h: against the whole camp), by the game's own test for whether besiegers should assault; nobody else near counts (would_hold_within counts them). True for a place whose defenders your realm can't see",
+            ["hours_aside"] = "hours_aside(): the hours since the order was given in which help, a shelter or a food trip kept him from it",
+            ["gone"] = "gone(p): whether p is no longer on the map (beaten, captured, dead or broken up; not merely out of sight), or, for an enemy, whether his realm is no longer at war with yours",
             ["enemy_armies"] = "enemy_armies(x, r): a list of every enemy army in view within r of x (a holding at its gate), nearest first, each by its leader's party; empty when there is none, none when x is not known",
             ["enemy_lords"] = "enemy_lords(x, r): the same for the enemy lords who march in no army (one still riding to join an army counts)",
             ["all_due"] = "all_due(list, table, hours): every item of the list whose entry in the table is none or at least that many hours old; with none for the hours, only those whose entry is none. A rule's set can mark them all at once: \"told[list]\": \"now\" sets an entry for each item of a list",
@@ -219,21 +235,22 @@ namespace BannerlordAgents.Tools
             ["lords_near"] = "lords_near(x, r): how many of the order's lords are within r of x",
             ["group_offers"] = "group_offers(h): offers(h) for the lord and each of the order's lords, added up (none when no count is known for any of them)",
             ["marching_on"] = "marching_on(h, r): the strongest enemy lord or army within r of h that is heading for h (none when none is)",
-            ["marched_on"] = "marched_on(h, r): the strongest enemy army within r of h, else the strongest enemy lord within r, that has been seen heading for h for 2 hours running; it goes on counting until it has stopped heading there for 6 hours (none when none is)",
+            ["marched_on"] = "marched_on(h, r): of the enemy lords and armies within r of h that have been seen heading for h for 2 hours running, the strongest; each goes on counting until it has stopped heading there for 6 hours (none when none is)",
             ["feed_gain"] = "feed_gain(h): how many days of a castle's or town's eating under siege a food trip of his would add to it: the food he can spare past 3 days of his own, and what the best market can sell up to what the holding still needs to last the order's days (the food each market has for sale for each extra hour on the road; a market that could add less than a day is passed over); none for a village or another realm's",
             ["group_within"] = "group_within(x, hours): the strength of the lord and the order's lords (and the realm's other lords on the same order at the same place) who can be at x within that many hours by the march clock; an army counts once, by its leader, and a lord falling back, sheltering, inside walls or fighting elsewhere counts for nothing",
             ["group_strength"] = "group_strength(x, r): the strength of the lord and the order's lords within r of x; an army counts once, by its leader, and a lord falling back, sheltering, inside walls or fighting elsewhere counts for nothing",
             // Dec 7
             ["threat_within"] = "threat_within(x, hours): the enemy strength that could reach x (a holding at its gate) within that many hours, each at its own pace by the march clock: the worse of two fights, never their sum: the enemy lords and armies in view that could (and those seen in the last 6 hours, from where they were seen), with every enemy lord and army in view that could join them within join_hours; or the bands of bandits that could, the strongest with those that could join its fight within two hours",
             ["threat_besides"] = "threat_besides(p, hours): threat_within(me, hours) leaving out p and the enemies who could join a fight with p (those fight_odds(p) already weighs): the danger to him besides the fight he chose",
-            ["would_hold_within"] = "would_hold_within(h, hours): whether the defenders of your castle or town h, with this lord inside, would hold it against threat_within(h, hours), by the game's own test for whether besiegers should assault",
+            ["would_hold_within"] = "would_hold_within(h, hours): whether the defenders of your castle or town h, with this lord inside, would hold it against threat_within(h, hours), by the game's own test for whether besiegers should assault. An ally's castle or town whose defenders your realm can't see counts as holding for a lord who is in it or whose order is for it, and as not holding for any other",
             ["relief_strength"] = "relief_strength(h): your side's strength in a fight with the besiegers of your castle or town h: the very number fight_side(besieger(h)) gives. Only at a camp the human player leads do the two differ: his battles are fought on the spot, so fight_side counts who would be there with him, and relief_strength he alone with the garrison and lords inside when they would come out",
-            ["fight_side"] = "fight_side(p): your side's strength in a fight with p, as fight_odds(p) counts it. At the besiegers of a castle or town of yours: he; your lords whose own orders send them at that camp too, by the odds each asks for (sent at it, waiting to relieve the place, on an order of your own that attacks its besieger, or guarding it), with those ordered to follow or join them, who would be there within " + ToolDef.Num(Library.HoursBehind.Default) + " hours of him; your allies' lords already fighting there; and the garrison and lords inside, once they and your own lords are over 1.5 times all enemies at the camp; not one who shelters, buys food or fights elsewhere (or would from this hour on), nor one whose order would keep him where he is, nor one who would come so late that more enemies are there by then and the others would not go with him, though they go without him. In the hour an order is given only those already on their way count, since the others look again at the next hour. At any other enemy party, only he, the lords of yours who could be there in time and are aimed at that very enemy, those marching with him, and the free lords of his group beside him (within 6, or for harass within keep_hours of his march)",
+            ["fight_side"] = "fight_side(p): your side's strength in a fight with p, as fight_odds(p) counts it. At the besiegers of a castle or town of yours: he; your lords whose own orders send them at that camp too, by the odds each asks for (sent at it, waiting to relieve the place, on an order of your own that attacks its besieger, or guarding it), with those ordered to follow or join them, who would be there within " + ToolDef.Num(Library.HoursBehind.Default) + " hours of him; your allies' lords already fighting there; and the garrison and lords inside, once they and your own lords are over 1.5 times all enemies at the camp; not one who shelters, buys food or fights elsewhere (or would from this hour on), nor one whose order would keep him where he is, nor one who would come so late that more enemies are there by then and the others would not go with him, though they go without him. In the hour an order is given only those already on their way count, since the others look again at the next hour. At any other enemy party: he, those who ride with him, the lords of yours who go at that very enemy now (by an order, or led there by the game) and are there before that fight should be over, and those the rule for help would send there in time, each lord counted in one place only; in a fight going on already, your side in it, those riding to it and he. At a siege camp of an ally's holding: he, the lords who could be there within join_hours and hold an order for the same place or enemy, and those marching with him",
             ["catch_hours"] = "catch_hours(p): about how many hours he needs to catch p, a lord, army or band in view, by the straight line at both paces, p held to where it marches and stopping there; none when it cannot be caught (it gets behind walls first, or is out of view)",
             ["easiest_enemy_within"] = "easiest_enemy_within(hours): of the enemy lords and armies in view he can reach and catch within that many hours of his march (by the march clock, and catch_hours), the one whose fight, with those who could join it within join_hours, is the weakest; none when none",
             ["weakest_bandit_within"] = "weakest_bandit_within(hours): the weakest band of bandits in view he can reach and catch within that many hours of his march; none when none",
             ["weakest_hideout_within"] = "weakest_hideout_within(hours): the weakest bandit hideout your lords have seen with bands inside (in the last 3 days, and not seen empty since) that he can reach within that many hours of his march; none when none. A hideout is a target that never moves: engage at it marches him to its gate and attacks every band inside it there",
-            ["strength_out"] = "strength_out(): his side's strength once out of the castle or town he is in: he, your lords in the field who would count for him there, the guards and harassers sheltering with him, who come out with him, and those who came out of it within the last hour; outside, side_strength(me) counts these same lords while they can reach him within join_hours and none of them has sheltered again",
+            ["side_strength"] = "side_strength(x): your side's strength. side_strength(me): by himself, as caution counts it (your side by him), against what could reach him now. For an enemy party, fight_side(x). For a holding: he and the lords who could be there within join_hours and are bound for it, and at a siege of yours every lord camped there",
+            ["strength_out"] = "strength_out(): his side's strength once out of the castle or town he is in: he, those who ride with him, your lords who would ride to help him there in time against what could then reach him, the guards and harassers sheltering with him, who come out with him, and those who came out of it within the last hour; outside, side_strength(me) counts these same lords while they can reach him within join_hours and none of them has sheltered again",
             ["came_out_of"] = "came_out_of(h): a guard or harasser of yours who came out of the castle or town h within the last hour (none when none did)",
             ["feed_hours"] = "feed_hours(h): about how many hours a food trip of his to your castle or town h would take: by way of the market feed_gain counts, else straight there by the march clock",
             // 0.19
@@ -252,7 +269,7 @@ namespace BannerlordAgents.Tools
             ["mates_strength"] = "mates_strength(x, r): the strength of the lord and his mates within r of x; an army counts once, by its leader, and a lord falling back, sheltering, inside walls or fighting elsewhere counts for nothing",
             ["could_reach"] = "could_reach(x, hours): the strength of the enemy lords and armies in view, and those seen in the last three days, that could march to x within that many hours, by the march clock (in view at their own pace for each stretch of ground and hour; seen earlier from where they were seen, at their pace then and a tenth faster, after a day no slower than speed 2.8 unless the order's unseen_floor is 0)",
             ["raid_hours"] = "raid_hours(v): about how many hours this lord would take to loot village v by the game's raid rule (each hour the raiders take the square root of their number + 5, over 900, of its health, from full health, or from what is left of it while it is being raided; an hour more for its militia first); a raid holds the raiders until it is done; none for anything but a village not looted",
-            ["fall_back"] = "fall_back(r): where the safety rule would take this lord from the forces within r of him (and those who could join them within join_hours): the first castle or town of yours or an ally's within a day's march, by a way over land, that he reaches before them whose defenders, with him, would hold it, else the nearest such place he reaches first that takes him farther from them; none when there is none",
+            ["fall_back"] = "fall_back(r): where this lord could fall back to from the forces within r of him (and those who could join them within join_hours): the first castle or town of yours or an ally's within a day's march, by a way over land, that he reaches before them whose defenders, with him, would hold it, else the nearest such place he reaches first that takes him farther from them; none when there is none",
             ["our_siege"] = "our_siege(h): whether h is besieged by a camp of yours or an ally's",
             ["camp_strength"] = "camp_strength(h): the strength of the lords camped in your (or an ally's) siege of h now; those still on their way are not counted, since a sally from the walls or a relief's attack comes against the camp as it stands (the lord's own strength when you have no siege there)",
             ["storm_need"] = "storm_need(h): the besiegers' strength the game's assault test asks for now at h (its defenders times the walls' worth, which weigh less after the fourth day of the siege and more while no ram or tower is built); only for a siege of yours or an ally's",
@@ -362,6 +379,7 @@ namespace BannerlordAgents.Tools
                     var st = new StateDef { Name = p.Name, About = (string)so["about"], End = (string)so["end"] };
                     string doText = (string)so["do"];
                     if (doText != null) st.Do = d.ParseAction(doText, "state " + p.Name);
+                    if (so["guard_at"] != null) st.GuardAt = d.Parse(Text(so["guard_at"]), "state " + p.Name + ", guard_at");
                     if (so["when"] is JArray rules)
                     {
                         int n = 0;
@@ -406,6 +424,8 @@ namespace BannerlordAgents.Tools
             if (!d.Settings.ContainsKey("garrison_floor")) d.Settings["garrison_floor"] = Library.GarrisonFloor;
             // how enemies seen more than a day ago are counted (0.21.0, the march clock), on every tool
             if (!d.Settings.ContainsKey("unseen_floor")) d.Settings["unseen_floor"] = Library.UnseenFloor;
+            // when a lord who rides to help turns back (Dec 25, orders.help-back), on every tool
+            if (!d.Settings.ContainsKey("help_back_at")) d.Settings["help_back_at"] = Library.HelpBack;
             return d;
         }
 
@@ -517,6 +537,11 @@ namespace BannerlordAgents.Tools
                     else if (arg != "none" && st.Do.ArgText == null) Problems.Add(where + ": " + st.Do.Verb + " needs " + (arg == "number" ? "a number of hours" : "a " + arg));
                     Names(st.Do.Arg, where + ", do");
                 }
+                if (st.GuardAt != null)
+                {
+                    if (st.End == null) Problems.Add(where + ": guard_at belongs to a state that ends the order (end)");
+                    Names(st.GuardAt, where + ", guard_at");
+                }
                 foreach (TransitionDef t in st.When)
                 {
                     string rule = where + ", rule " + t.Number + " (\"" + t.IfText + "\")";
@@ -598,7 +623,7 @@ namespace BannerlordAgents.Tools
         private static readonly object Gate = new object();
 
         /// <summary>The safety rule every tool and move carries unless it opts out.</summary>
-        public static readonly SettingDef Caution = new SettingDef { Name = "caution", Default = 1.5, Min = 0, Max = 10, About = "when anything hostile comes close to the lord, so a fight may start where he is, and the enemy lords, armies and bandits close to him, with every enemy lord and army in view that could reach him within join_hours, are this many times stronger together, shelter in the nearest castle or town of yours or an ally's within a day's march, by a way over land, that the lord can reach first and whose garrison, militia and lords, with this one, would hold it against them and everything else near it (the game's own test for whether besiegers should assault); if none would, fall back toward one within a day's march farther from the enemy and stay outside rather than be trapped, or with none, keep out of the enemy's reach in the open (lords camped in a siege the order is striking do not count; a lord inside a place that would not hold leaves it); 0 never shelters" };
+        public static readonly SettingDef Caution = new SettingDef { Name = "caution", Default = 1.5, Min = 0, Max = 10, About = "when the danger to him is this many times your side by him, he takes shelter. The danger is the worse of two fights, never their sum: the enemy lords and armies who could reach him before he is behind walls, with those who could join them within join_hours; or the strongest such band of bandits, with the bands that could join its fight. Your side by him is he, those who ride with him, the guards and harassers in the same shelter, your lords beside him whom the same enemy threatens or who go at that enemy, and every other lord of yours who would ride to help him in time, as long as you would then be the stronger; otherwise he counts alone. The enemy his order goes at or waits to strike, with everybody who would fight on that one's side, is left to the order's own bar for turning back; an order without such a bar goes on. He goes into the nearest castle or town of yours or an ally's within a day's march, by a way over land, that he can reach before the enemy and that would hold with him inside (the game's own test for whether besiegers should assault); if none would hold, into the nearest he can reach before the enemy; with none, he keeps out of reach in the open. A raid, a battle or a siege camp holds him where he is. 0: he never shelters" };
         public static readonly SettingDef DangerRadius = new SettingDef { Name = "danger_radius", Default = 8, Min = 2, Max = 30, About = "the distance within which any hostile party counts as close for caution, whatever its pace, in map units (danger_hours counts what could reach him in time from farther)" };
         /// <summary>The danger counted by the hours to shelter (0.16, the lieutenant's guard loop made a general rule): Runner.DangerReach.</summary>
         public static readonly SettingDef DangerHours = new SettingDef { Name = "danger_hours", Default = 3, Min = 0, Max = 24, About = "for caution, what could reach him before he could get behind walls: any hostile party in view that could reach him, at its own pace by the march clock, within the hours he needs to the nearest castle or town of yours or an ally's, plus 2, at most this many hours, counts as close, as does anything within danger_radius; 0 counts danger_radius alone. The guard order's own shelter rule (its shelter_at) counts what could reach him the same way, each party at its own pace by the march clock, not the distance he would ride himself in those hours" };
@@ -650,6 +675,12 @@ namespace BannerlordAgents.Tools
         /// </summary>
         public static readonly SettingDef UnseenFloor = new SettingDef { Name = "unseen_floor", Default = 1, Min = 0, Max = 1, About = "how the order counts enemy lords and armies last seen more than a day ago (in its caution, relief bars, storm guard and could_reach): 1, the default, at their pace when last seen +10% or speed 2.8, whichever is faster; 0, at their pace when last seen +10%, for when you judge they are still as slow as they were seen (an army dragging a siege camp, one you know is waiting for its lords). Seen within a day they always count at their pace then +10%; seen more than three days ago, not at all" };
 
+        /// <summary>How long a lord whose guard order the game refused holds before he tries again (orders.guard-again).</summary>
+        public const double GuardAgainHours = 6;
+
+        /// <summary>When a lord who rides to help turns back (Dec 25, the entry orders.help-back; Runner.TurnsBack), on every order as caution is.</summary>
+        public static readonly SettingDef HelpBack = new SettingDef { Name = "help_back_at", Default = 1, Min = 0, Max = 10, About = "while he rides to help one of your lords or an ally's in a fight, he turns back, and his order goes on, once the enemies in that fight with those who could join it in time are more than this many times your side there; 0: never, only the end of the fight or being too late for it stops him. Whatever it is, he sets out only when your side is the stronger, and not at odds at which he would turn back at once. For an army its leader's order counts" };
+
         /// <summary>
         /// How a siege of a castle or town of ours is weighed (Runner, ontology unit relief-together), the same for every lord there, so none of the three is an option of any order: how many
         /// hours apart two lords may reach the camp and still count each other (together.hours-behind), within how many hours' march of it an enemy counts whatever he does
@@ -660,7 +691,7 @@ namespace BannerlordAgents.Tools
         public static readonly SettingDef CloseBy = new SettingDef { Name = "close_by", Default = 5, Min = 0, Max = 15, About = "how near the besieged place an enemy must stand, in map units, to count as being there for its siege" };
 
         /// <summary>The settings every move and tool carries, described once in the library rather than with each (0.13.19).</summary>
-        public static bool Shared(string name) => name == "caution" || name == "danger_radius" || name == "danger_hours" || name == "join_hours" || name == "garrison_floor" || name == "unseen_floor";
+        public static bool Shared(string name) => name == "caution" || name == "danger_radius" || name == "danger_hours" || name == "join_hours" || name == "garrison_floor" || name == "unseen_floor" || name == "help_back_at";
 
         public static readonly SettingDef JoinHours = new SettingDef { Name = "join_hours", Default = 8, Min = 0, Max = 96, About = "how many hours ahead the order's fights count the enemy lords and armies in view that could join them: every one that could march to the fight within this many hours, by the march clock (its own pace for each stretch of ground and hour), counts with it, for caution (marching to the lord) and for a strike, a hunt or the threat near a holding (marching to the target or the holding); 0 counts only those already close. The fight at a siege of a castle or town of yours (fight_odds, fight_side, relief_strength) does not use it, except at a camp the human player leads: there every order counts the same enemies; his caution and threat_besides still do. The engagement question says how long a fight would last and who could reach it in time" };
 
@@ -712,7 +743,7 @@ namespace BannerlordAgents.Tools
             var sb = new StringBuilder();
             sb.AppendLine("ORDERS YOU CAN GIVE");
             sb.AppendLine();
-            sb.AppendLine("Moves (one step; when it is done, the lord stops or goes back to the game's own AI):");
+            sb.AppendLine("Moves (one step; when it is done, the lord's next order starts, or he stands there or goes on guard, as below):");
             foreach (ToolDef d in All.Values.Where(x => x.Kind == "move").OrderBy(x => x.Name)) sb.AppendLine(d.Describe());
             sb.AppendLine("- **free**: the lord goes back to the game's own AI.");
             sb.AppendLine();
@@ -723,7 +754,7 @@ namespace BannerlordAgents.Tools
             foreach (ToolDef d in All.Values.Where(x => x.Kind == "army").OrderBy(x => x.Name)) sb.AppendLine(d.Describe());
             sb.AppendLine("- **add** (lords): calls more lords into the leader's army, at the game's influence price. Lords too far away to be called yet are sent marching to join it (a join order each).");
             sb.AppendLine("- **release** (lords): lets lords go from the leader's army; they go back to the game's own AI. Without lords, release is the same as free.");
-            sb.AppendLine("- **disband**: breaks up the leader's army.");
+            sb.AppendLine("- **disband**: breaks up the leader's army. Its lords go on guard (see \"An order that is over\" below) unless you give them orders of their own; its leader keeps the order he holds.");
             sb.AppendLine("- **boost** (cohesion): buys cohesion for the leader's army with his clan's influence, as a player can on the army screen, at the price the game charges its own lords' armies "
                           + "(set by the lords in it; lords of the leader's own clan cost nothing). cohesion: how many points to buy (at most up to 100, the default). "
                           + "When his clan has too little influence it is refused, with how many points it can afford.");
@@ -744,32 +775,35 @@ namespace BannerlordAgents.Tools
             sb.AppendLine("- Give a lord a new order to replace the old one. Lords you do not mention keep their orders.");
             sb.AppendLine("- **adjust** (settings): changes only the numbers of a lord's current tool, keeping its state.");
             sb.AppendLine("- An answer with no orders is a valid answer: everything stands.");
-            sb.AppendLine("- **then**: an order can carry a next order, started as soon as the first one finishes, e.g. gather, then relieve. It does not start when the first one fails (an army that broke up before it formed): that lord is set free, and you are told.");
+            sb.AppendLine("- **then**: an order can carry a next order, started as soon as the first one finishes, e.g. gather, then relieve. It starts when the first one was carried out, also when a lord lost sight of the enemy it named for good; it does not when that order failed or was broken off (an army that broke up before it formed, a raid given up, a place lost).");
+            sb.AppendLine("- **An order that is over** never hands its lord back to the game. His next order starts, or an order that ends with him standing leaves him there; otherwise he goes on guard: a defend order, with its usual numbers, at the nearest holding of yours that is not under siege, not one he has just given up, and would hold with him inside if an enemy marches on it (a village never does). You are told once, why his order ended and where he guards; with no such holding he holds where he is. The guard order is his own doing, marked so in your list of orders, and any order of yours replaces it. "
+                          + "The same goes for a lord out of an army that a join, a gather or an add of yours brought him into, once it breaks up or its leader is lost (one message for all its lords), for a next order the game refuses, an order that could not be carried over a load, and a tool of yours stopped for being too slow.");
             sb.AppendLine();
             sb.AppendLine("Every move and tool also takes caution (default " + ToolDef.Num(Caution.Default) + "), danger_radius (default " + ToolDef.Num(DangerRadius.Default)
-                          + ") and danger_hours (default " + ToolDef.Num(DangerHours.Default) + "): " + Caution.About + "; how close counts: " + DangerHours.About + ". Lords holding your orders do not flee by themselves, so keep caution on unless you mean them to stand.");
-            sb.AppendLine("A lord who took shelter or fell back by his caution comes out no sooner than " + ToolDef.Num(ComeOutHours) + " hours after he went, once the danger near him is under "
-                          + ToolDef.Num(ComeOutShare * 10) + " tenths of his caution bar; while he is still outside walls, only once that danger also could not reach where his order sends him next by the time he could.");
+                          + ") and danger_hours (default " + ToolDef.Num(DangerHours.Default) + "): " + Caution.About + "; how close counts: " + DangerHours.About + ". Lords holding your orders do not flee by themselves: with caution 0 they stand, whatever comes.");
+            sb.AppendLine("A lord who took shelter or keeps away by his caution comes out no sooner than " + ToolDef.Num(ComeOutHours) + " hours after he went, once the danger, looked at half as far ahead again, is under "
+                          + ToolDef.Num(ComeOutShare * 10) + " tenths of his caution bar for your side outside, and no enemy marches on the place he is in. While that place is besieged he stays, until the odds let him go at the camp (at most his strike_below, "
+                          + "0.75 for an order without one); then he attacks it. Afterwards his order goes on.");
+            sb.AppendLine("A lord inside a castle or town that would not hold, even with him, against an enemy marching on it leaves before the siege begins, whatever his order: that order is over, and he goes on guard elsewhere. "
+                          + "Not under defend or garrison, which have their own rules for it, nor when his order says he stays (stay_inside 1). One who only shelters there keeps his order and looks for a better shelter, or stays when none would hold. An enemy marches on a place once he has headed for it for 2 hours running, and until 6 hours after he stopped.");
             sb.AppendLine("Food: a lord holding your orders who runs low, once his food would last less than the trip and a day and a half, rides to the market he reaches soonest by road that has food for sale "
                           + "(a town not under siege, or a village not raided, of a realm not at war with yours; never one he has no way to), buys there at its gate as the game's lords buy food, keeping half his gold, "
                           + "and then takes up his order again. The game also buys food for a lord by itself when he enters or stands at a village or town, so a trip counts by his food before and after, whoever bought it. "
                           + "A trip that gets no closer for " + ToolDef.Num(FoodGiveUpHours) + " hours, or that ends at a market without his food having risen, is given up, and that market is left out for three days.");
+            sb.AppendLine("A lord in a siege camp of yours does not leave it for food: you are told once when his food runs low, and again only after he has had more. One in shelter does not ride out for food either, and garrison with stay_inside 1 is never left, neither for food, nor for shelter, nor to help.");
             sb.AppendLine("And join_hours (default " + ToolDef.Num(JoinHours.Default) + "): " + JoinHours.About + ".");
             sb.AppendLine("And garrison_floor (default " + ToolDef.Num(GarrisonFloor.Default) + "): " + GarrisonFloor.About + ".");
-            sb.AppendLine("Every lord holding your orders, out of an army or leading one, also rides with all haste to relieve a lord of yours or an ally's fighting in the field (or at a siege camp, or over a raid), "
-                          + "when he can get there with time to spare (a fifth of the fight's hours left, at least an hour) before it ends by the game's battle rules (at most " + ToolDef.Num(MaxReliefHours) + " hours ahead), "
-                          + "the fight run ahead with the enemies who could join it coming in, and your side there, with every lord of yours who can get there in time, "
-                          + "outweighs the enemies in the fight and every enemy lord and army in view who could join it by then (and every band of bandits of the same kind, when it is bandits fighting). "
-                          + "Lords on defend, patrol, hold or recruit, or on one of your own recruiting tools, ride to such a fight however it goes, nearest first, but only until your side there is "
-                          + ToolDef.Num(ReliefEnough) + " times the enemy with those who could join (a bigger win costs fewer men), and never to a fight against bandits alone that your lords there would win anyway. "
-                          + "A lord on any other order rides only when your lords in the fight are under " + ToolDef.Num(ReliefWinBar) + " times the enemy with those who could join, "
-                          + "and only as many of them as it takes, nearest first, to bring your side there to " + ToolDef.Num(ReliefWinBar) + " times the enemy. "
-                          + "No new rider goes when the fight, run ahead with each of the riders and each enemy who could join coming in at the hour he could get there, would be lost, or would be over before he gets there; "
-                          + "and a lord sheltering from a danger rides only once that danger, weighed as when he may come out of shelter, is under his caution bar. "
-                          + "He strikes the enemy side's leader, and keeps riding until the fight is over or he can no longer get there before it ends; then his order resumes. "
-                          + "An army goes whole. Lords marching in another's army, camped in a siege, inside a besieged castle or town, waiting to strike an enemy their order names, or on their way to buy food do not ride, "
-                          + "nor do lords on rest or garrison, or a lord with fewer healthy men than half his party's size limit (an army's leader goes by his army). "
-                          + "A lord on reserve rides to no other fight: only to the fights of the lord he backs, by his own order, whatever the odds, and he counts on your side there.");
+            sb.AppendLine("Help in a fight comes before shelter, and shelter before food. Any lord of yours, whatever his order, a sheltering one too, rides with all haste to help a lord of yours or an ally's fighting in the field, at a siege camp or over a raid, "
+                          + "when he can get there with time to spare (a fifth of the fight's hours left, at least an hour) before it ends by the game's battle rules (at most " + ToolDef.Num(MaxReliefHours) + " hours ahead), and your side there, with every lord who could be sent, "
+                          + "is stronger than the enemies in the fight and every enemy lord and army in view who could join it by then (in a fight against bandits only their own kind's bands join). For a lord who comes out of a shelter the enemies he hides from count as well: when that tips it, he alone stays. "
+                          + "Only a battle, a raid or a siege around him holds a lord back, and garrison with stay_inside 1.");
+            sb.AppendLine("Who goes: lords with nothing pressing first (on defend, patrol, hold, recruit or reserve, on a tool of your own with \"recruit\" in its name, or left standing by an order that is over), nearest first, until your side there is "
+                          + ToolDef.Num(ReliefEnough) + " times the enemy with those who could join (a bigger win costs fewer men). Lords on any other order, rest and garrison too, go only while your side there is under " + ToolDef.Num(ReliefWinBar) + " times the enemy, nearest first. "
+                          + "Each lord is sent to one fight at a time, the one he would reach first of those where he is needed. No new rider goes when the fight, run ahead with each rider and each enemy who could join coming in at the hour he could get there, would be lost, or would be over before he gets there. "
+                          + "A lord who has set out to attack an enemy together with another of yours is not called away; one who strikes alone, or still waits to strike, may be.");
+            sb.AppendLine("An army rides whole, when its leader is sent; one still gathering its lords stays, but a lord still on his way to it may be sent, and rides on to it afterwards. Lords in a siege camp of yours are asked last: as many ride as it takes to bring your side to "
+                          + ToolDef.Num(ReliefWinBar) + " times the enemy, and come back after the fight; its leader and his army stay. When that takes half of the camp's strength or more, all of it rides, the siege is given up, and each of its lords goes on guard after the fight.");
+            sb.AppendLine("He strikes the enemy side's leader. His order goes on once the fight is over, once he can no longer get there before it ends, or when he turns back. help_back_at (default " + ToolDef.Num(HelpBack.Default) + ", " + ToolDef.Num(HelpBack.Min) + " to " + ToolDef.Num(HelpBack.Max) + ", on every order): " + HelpBack.About + ".");
             return sb.ToString();
         }
     }

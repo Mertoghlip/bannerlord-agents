@@ -403,6 +403,9 @@ namespace BannerlordAgents
             string words = WordsOf(current);
             Driving.Remove(d.Party);
             Ours.Remove(d.Lord.StringId);
+            // the panel puts the order it replaces first in his queue: ours would come back from there as if it were the ruler's (Dec 25)
+            if (d.Mirror != null && Queue(s) is IList behind)
+                for (int i = behind.Count - 1; i >= 0; i--) if (ReferenceEquals(behind[i], d.Mirror)) behind.RemoveAt(i);
             // he is the ruler's now: his entry and his place on the commanded list stay as they are
             Created.Remove(d.Lord.StringId);
             Added.Remove(d.Lord.StringId);
@@ -467,6 +470,21 @@ namespace BannerlordAgents
             StrippedOrders.Clear();
             StrippedEntries.Clear();
             StrippedAdded.Clear();
+        }
+
+        /// <summary>
+        /// The order waiting for a lord here (Dec 25, orders.rulers-waiting): his own order in force, not one of our mirrors, else the first of his queue, else his backup order, in words; null for none,
+        /// or for a lord Party AI Controls doesn't manage. An order of the lieutenant's that ends then gives way to it (OnOrderEnded starts it). Never makes an entry.
+        /// </summary>
+        public static string Waits(Hero h)
+        {
+            object s = Existing(h);
+            if (s == null || !Manageable(h)) return null;
+            object now = Prop(s, "Order");
+            if (Active(now) && !Driving.Values.Any(d => ReferenceEquals(d.Mirror, now))) return WordsOf(now);
+            if (Queue(s) is IList q && q.Count > 0 && Active(q[0])) return WordsOf(q[0]);
+            object backup = Prop(s, "FallbackOrder");
+            return Active(backup) ? WordsOf(backup) : null;
         }
 
         // ---------- the playerless switch (Playerless) ----------

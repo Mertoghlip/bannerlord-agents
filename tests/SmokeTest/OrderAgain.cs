@@ -30,6 +30,9 @@ namespace SmokeTest
             Runner.Reset();
             Runner.MoveSink = (id, m) => moves.Add(new KeyValuePair<int, Move>(id, m));
             Runner.ReleaseSink = (id, why) => released.Add(id);
+            var guards = new List<KeyValuePair<int, JObject>>();
+            Action<int, JObject> keptThen = Runner.ThenSink;
+            Runner.ThenSink = (id, then) => guards.Add(new KeyValuePair<int, JObject>(id, then));
             try
             {
                 double h = 170000;
@@ -89,7 +92,7 @@ namespace SmokeTest
 
                 lost = "castle_two";
                 FoodTrip();
-                Check(released.Contains(run) && !moves.Any(m => m.Value.Place == "castle_two") && Told().Contains("Orc Keep is no longer friendly"), "a castle lost while he was away: he doesn't go back, his order is over and the agent is told (" + Told() + ")");
+                Check(!released.Contains(run) && OnGuard(guards, run) && !OnGuard(guards, run, "castle_two") && !moves.Any(m => m.Value.Place == "castle_two") && Told().Contains("Orc Keep"), "a castle lost while he was away: he doesn't go back, he goes on guard elsewhere and the agent is told (" + Told() + ")");
                 Runner.Ended(run, "test over");
                 lost = null;
 
@@ -122,6 +125,7 @@ namespace SmokeTest
                 Runner.Reset();
                 Runner.MoveSink = keptMove;
                 Runner.ReleaseSink = keptRelease;
+                Runner.ThenSink = keptThen;
             }
 
             AppDomain own = AppDomain.CreateDomain("the same order again at the order door", null, AppDomain.CurrentDomain.SetupInformation);

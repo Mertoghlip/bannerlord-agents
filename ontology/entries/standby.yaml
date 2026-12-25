@@ -7,30 +7,27 @@
   version: 1.4.8
 - id: reserve.keep
   kind: setting
-  says: How far from the lord he backs he stays.
-  value: 10
+  says: How far from the lord he backs he stays, unless the order says otherwise.
+  value: 3
   min: 3
   max: 30
   unit: map units
-  note: The order's option keep.
+  note: The order's option keep. 10 until Dec 24, 2026.
 - id: reserve.away
   kind: setting
   says: Whether he keeps to the side away from the nearest enemy (1 yes, 0 no).
-  value: 1
+  value: 0
   min: 0
   max: 1
-  note: The order's option away.
+  note: The order's option away. 1 until Dec 24, 2026.
 - id: reserve.station
   kind: rule
-  says: He stays a set distance from the lord he backs, on the side away from the nearest enemy, so that enemies who weigh an attack on that lord don't count him.
-  uses: [reserve.keep, reserve.away, game.enemy-looks]
-- id: reserve.rides-in
-  kind: rule
-  says: When that lord is in a fight, he rides in at once and attacks the enemy's leader whatever the odds, if he can be there with time to spare.
-  uses: [orders.time-to-spare]
+  says: He stays by the lord he backs, as far off and on the side that the order says. If it says nothing, he stays close to him.
+  uses: [reserve.keep, reserve.away]
 - id: reserve.cant
   kind: rule
-  says: If he can't be there in time, or the fight is behind walls or out of our view, he stays at his station.
+  says: When the lord he backs is in a fight, he rides to help by the same rule as any lord. If our side wouldn't win, if he can't be there in time, or if the fight is behind walls or out of our view, he stays at his station.
+  uses: [orders.helps, orders.time-to-spare]
 - id: reserve.goes-back
   kind: rule
   says: When the fight is over he goes back to his station, also after he has helped another lord.
@@ -39,14 +36,18 @@
   says: He goes inside a friendly castle or town and stays there. He takes recruits only in that place, shared with every lord there.
 - id: garrison.stay-inside
   kind: setting
-  says: Whether he stays when the place wouldn't hold (1 yes, 0 no).
+  says: Whether he stays no matter what (1 yes, 0 no).
   value: 0
   min: 0
   max: 1
   note: The order's option stay_inside. 1 until Dec 24, 2026.
+- id: garrison.no-matter-what
+  kind: rule
+  says: When the order says that he stays no matter what, to make a siege last longer, nothing takes him out, neither a siege he would lose nor a fight he could help in nor low food. The agent is told when the place wouldn't hold and when his food runs low.
+  uses: [garrison.stay-inside]
 - id: garrison.stays
   kind: rule
-  says: If an enemy comes against whom the place wouldn't hold even with him, he leaves before the siege begins and goes on guard. The order can say that he stays all the same.
+  says: If an enemy comes against whom the place wouldn't hold even with him, he leaves before the siege begins and goes on guard, unless the order says that he stays no matter what.
   uses: [garrison.stay-inside, orders.goes-on-guard]
 - id: garrison.tells-siege
   kind: rule

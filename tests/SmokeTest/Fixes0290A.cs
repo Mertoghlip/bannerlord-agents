@@ -238,7 +238,8 @@ namespace SmokeTest
 
         /// <summary>
         /// KNOWN-FAULTS 6 (run 20261205-1200-C2, day 164: "Silivren goes at Thrulza … 72% of your side", 1,490 against Silivren 593 + Táli 728 + Ulf 749, while Táli and Ulf had
-        /// gone at other bands; he fought alone and lost his party): a strike counts only partners aimed at the same enemy or riding beside him; Thrulza now weighs about 250%.
+        /// gone at other bands; he fought alone and lost his party): guards of the same holding don't count because they guard it. Who fights elsewhere can't come, and Thrulza weighs about
+        /// 250%. Who is only on his way to a band would be called to that fight and come (orders.all-help), so he counts, as one riding beside him does (orders.our-side).
         /// </summary>
         private static void StrikeSide0290(List<KeyValuePair<int, Move>> moves)
         {
@@ -261,7 +262,20 @@ namespace SmokeTest
             Brain.OnHour(ToolWorld(h1, silivren, tali, ulf, raiders1, raiders3, thrulza));
             Runner.Start(9931, Defend0290(silivren, "castle_orc", "p_ss2", "p_ss3"));
             World w = Runner.WorldFor(ToolWorld(h1, silivren, tali, ulf, raiders1, raiders3, thrulza));
-            double odds = Expr.Number(ScopeFor(9931, w)?.Call("fight_odds", new object[] { "p_ss6" }));
+            double called = Expr.Number(ScopeFor(9931, w)?.Call("fight_odds", new object[] { "p_ss6" }));
+            // the same hour with both already fighting those bands: nobody comes
+            BattleRow Fight(PartyRow ours, PartyRow band) => new BattleRow
+            {
+                Key = band.Id + "@" + h1, Kind = "field", X = ours.X, Y = ours.Y, StartHours = h1,
+                Attackers = new BattleSideRow { Leader = band.Id, Faction = band.Faction, Healthy = band.Men, StartHealthy = band.Men, Power = 1f, Advantage = 1f, Morale = 60f, Parties = { band.Id } },
+                Defenders = new BattleSideRow { Leader = ours.Id, Faction = "orcs", Healthy = ours.Men, StartHealthy = ours.Men, Power = 1f, Advantage = 1f, Morale = 60f, Parties = { ours.Id } }
+            };
+            tali.InBattle = ulf.InBattle = raiders1.InBattle = raiders3.InBattle = true;
+            Snapshot fighting = ToolWorld(h1, silivren, tali, ulf, raiders1, raiders3, thrulza);
+            fighting.Battles.Add(Fight(tali, raiders1));
+            fighting.Battles.Add(Fight(ulf, raiders3));
+            double odds = Expr.Number(ScopeFor(9931, Runner.WorldFor(fighting))?.Call("fight_odds", new object[] { "p_ss6" }));
+            tali.InBattle = ulf.InBattle = raiders1.InBattle = raiders3.InBattle = false;
             // the same hour with Táli and Ulf riding the loop beside him: they count
             foreach (int id in new[] { 9932, 9933 }) Runner.Ended(id, "test over");
             var tali2 = Guard0290("ss2", "Táli", 728, 101, 97);
@@ -270,9 +284,9 @@ namespace SmokeTest
             Runner.Start(9935, Defend0290(ulf2, "castle_orc", "p_ss1", "p_ss2"));
             World w2 = Runner.WorldFor(ToolWorld(h1, silivren, tali2, ulf2, thrulza));
             double odds2 = Expr.Number(ScopeFor(9931, w2)?.Call("fight_odds", new object[] { "p_ss6" }));
-            Check(off && odds > 2.3 && odds < 2.7 && odds2 > 0.65 && odds2 < 0.8,
-                  "6 (Silivren's hour): with Táli and Ulf off at other bands, Thrulza (1,490) weighs " + ToolDef.Num(Math.Round(odds * 100)) + "% of his side (was 72%: they counted as guards of the same holding); "
-                  + "with them riding the loop beside him " + ToolDef.Num(Math.Round(odds2 * 100)) + "% (Táli and Ulf at other bands: " + off + ")");
+            Check(off && odds > 2.3 && odds < 2.7 && called > 0.65 && called < 0.8 && odds2 > 0.65 && odds2 < 0.8,
+                  "6 (Silivren's hour): with Táli and Ulf fighting other bands, Thrulza (1,490) weighs " + ToolDef.Num(Math.Round(odds * 100)) + "% of his side (was 72%: they counted as guards of the same holding); "
+                  + "on their way to those bands they would be called to him: " + ToolDef.Num(Math.Round(called * 100)) + "%; with them riding the loop beside him " + ToolDef.Num(Math.Round(odds2 * 100)) + "% (Táli and Ulf at other bands: " + off + ")");
             foreach (int id in new[] { 9931, 9934, 9935 }) Runner.Ended(id, "test over");
             Runner.Reset();
         }

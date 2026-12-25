@@ -3,7 +3,7 @@
   kind: rule
   says: At a siege, a lord counts another of our lords only if that one is sent against the same camp, waits to break that siege or guards the place, and nothing else holds him, such as recruiting, buying food, sheltering or another battle.
   example: Given 400 outside, a friend of 400 away buying food, 900 inside and 1,000 in the camp, he waits, because the friend isn't coming.
-  note: "Dec 24, 2026: the older wording left the place's guards out, so four of them who would break the siege together would each have waited alone. A guard still counts only if his own order would send him. Asked by the builder."
+  note: "Dec 24, 2026: the older wording left the place's guards out, so four of them who would break the siege together would each have waited alone. A guard still counts only if his own order would send him. Asked by the builder. Sheltering means hiding from others than this camp. A guard who took shelter from this very siege can still go at the camp, so he counts. Dec 24, 2026."
 - id: together.sent
   kind: term
   says: A lord is sent against a siege camp when an order of ours takes him there to fight it, or to ride with one who does. One whom the game moves by itself is not. One already fighting it counts for those who are there before that fight should end.

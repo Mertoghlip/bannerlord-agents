@@ -88,12 +88,6 @@
 - id: harass.loses-sight
   kind: rule
   says: When a harasser loses sight of the enemy he chases, he goes back to his ground at once. The agent isn't told.
-- id: harass.garrison-left
-  kind: setting
-  says: What share of a garrison's men must stay when a lord fills his ranks from it.
-  value: 0.5
-  unit: of the garrison
-  note: "Dec 24, 2026: a guess of the command center, so that no town is left bare."
 - id: harass.raids
   kind: setting
   says: Whether he raids villages in his area (1 yes, 0 no).
@@ -169,26 +163,16 @@
   uses: [harass.group, harass.post, harass.withdraw-at, harass.withdraw-hours, orders.goes-on-guard]
 - id: harass.min-ranks
   kind: setting
-  says: "How empty his ranks may get before he rides off to recruit (0: never)."
+  says: "How empty his ranks may get before the agent is told (0: never)."
   value: 0.4
   min: 0
   max: 1
   unit: of full ranks
   note: The order's option min_ranks.
-- id: harass.refit-full
-  kind: setting
-  says: How full his ranks must be for him to come back.
-  value: 0.9
-  unit: of full ranks
-- id: harass.refit-again
-  kind: setting
-  says: How long before he rides off to recruit again.
-  value: 48
-  unit: hours
-- id: harass.refits
+- id: harass.ranks-low
   kind: rule
-  says: When his ranks are under a set share, he rides to the nearest town of his own clan and takes men from its garrison. If his clan has none, he recruits at our nearest town. He comes back once his ranks are nearly full, or after a day there.
-  uses: [harass.min-ranks, harass.refit-full, harass.refit-again, harass.garrison-left]
+  says: When his ranks fall under a set share, the agent is told, and again only after they have been fuller. He doesn't ride off for new men by himself.
+  uses: [harass.min-ranks]
 - id: harass.keep
   kind: setting
   says: How far from our siege camp he takes his post.
@@ -222,10 +206,13 @@
 - id: harass.after-siege
   kind: rule
   says: If the siege ends without the place's fall, he goes back to harassing it.
+  note: Also when the camp was given up to help elsewhere. Dec 24, 2026.
 - id: harass.tells
   kind: rule
-  says: "The agent is told only when his order changes or he goes far from where it sent him: when he rides off to recruit and is back, when he joins our siege camp, when he sits idle for days, and when the harassing ends."
+  says: The agent is told only when his ranks run low, when he joins our siege camp, when he sits idle for days, and when the harassing ends.
+  note: Beside what the agent is told under any order, such as low food in a siege camp. Dec 24, 2026.
 - id: harass.ends
   kind: rule
   says: The order ends when the place is ours or no longer an enemy's. If it is ours, he goes on guard there, and otherwise at his post, or at our nearest holding if the order names none.
   uses: [orders.goes-on-guard, harass.post]
+  note: If he carries a next order, that starts instead (orders.over). Dec 24, 2026.

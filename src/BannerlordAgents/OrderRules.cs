@@ -34,6 +34,17 @@ namespace BannerlordAgents
         public static bool FightAlarmDue(int givenAgainLately, bool alarmedThisMove, double lastAlarmAt, double now)
             => givenAgainLately >= 3 && !alarmedThisMove && (double.IsNaN(lastAlarmAt) || now - lastAlarmAt >= FightAlarmEveryHours - 1e-6);
 
+        /// <summary>What a lord spends on food at one market at most (orders.food): half the gold he has when he comes.</summary>
+        public static int FoodPurse(int gold) => Math.Max(0, gold) / 2;
+
+        /// <summary>
+        /// Does a lord who stands in a place he may recruit in take its volunteers now (orders.volunteers): when he arrives, and again every so many hours while he stays? Not one on the recruit
+        /// order, which sweeps by itself, nor a guard of a group on their loop, who take them in turns (inside a shelter there are no turns).
+        /// </summary>
+        /// <param name="sinceHere">Hours since he last took them in this very place; NaN when he has just come.</param>
+        public static bool TakesVolunteers(bool recruiting, bool guardOfGroup, string verb, double sinceHere, double every)
+            => !recruiting && !(guardOfGroup && verb != "enter") && (double.IsNaN(sinceHere) || sinceHere >= every);
+
         /// <summary>
         /// KNOWN-FAULTS 27 and 58: the hours the stuck check must not count: the lord is in a battle, besieges a place his order does not, sits inside a holding under
         /// siege, or is bound into a holding under siege (it cannot be entered while the siege lasts). Its clocks move forward over them.

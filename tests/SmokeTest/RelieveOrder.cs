@@ -114,7 +114,7 @@ namespace SmokeTest
                 var o = new ToolOrder { Tool = "relieve", Lord = lord.Leader, LordName = lord.Name, Party = lord.Id, At = "castle_orc" };
                 if (strikeAt != null) o.Settings["strike_at"] = strikeAt.Value;
                 if (waitHours != null) o.Settings["wait_hours"] = waitHours.Value;
-                if (next) o.Then = JObject.Parse("{\"do\":\"defend\",\"at\":\"castle_two\"}");
+                if (next) o.Then = JObject.Parse("{\"do\":\"goto\",\"at\":\"castle_two\"}");
                 Runner.Start(++_id, o);
                 return _id;
             }
@@ -133,6 +133,10 @@ namespace SmokeTest
             private bool StrikesNow(int id, string whom) => _moves.LastOrDefault(m => m.Key == id).Value is Move last && last.Verb == "engage" && last.Party == whom;
             private bool Stays(int id) => _moves.Where(m => m.Key == id).All(m => m.Value.Verb == "hold") && !_released.Contains(id);
             private string Did(int id) => string.Join(", ", _moves.Where(m => m.Key == id).Select(m => m.Value.Verb + " " + (m.Value.Party ?? m.Value.Place))) + (_released.Contains(id) ? ", let go" : "");
+            /// <summary>His order is over and no other starts: he goes on guard at a holding of ours that isn't the one he came for, and is never handed back to the game (relieve.afterwards).</summary>
+            private bool Guards(int id) => _thens.Count(t => t.Key == id) == 1 && OnGuard(_thens, id) && !_released.Contains(id);
+            private bool NextStarts(int id) => _thens.Count(t => t.Key == id) == 1 && (string)_thens.First(t => t.Key == id).Value["do"] == "goto" && !_released.Contains(id);
+            private string Then(int id) => string.Join("; ", _thens.Where(t => t.Key == id).Select(t => t.Value.ToString(Newtonsoft.Json.Formatting.None)).DefaultIfEmpty("nothing"));
             private static bool Over(int id) => !Runner.All().Any(t => t.Id == id && !t.Finished);
 
             internal static List<double> Numbers(string text) => Regex.Matches(text, @"(?<![\w.])\d{1,3}(,\d{3})+(\.\d+)?|(?<![\w.])\d+(\.\d+)?").Cast<Match>().Select(m => double.Parse(m.Value.Replace(",", ""), CultureInfo.InvariantCulture)).ToList();
@@ -313,7 +317,7 @@ namespace SmokeTest
                 Hours(2);
                 string told = Told();
                 Check(!before && Over(id) && Numbers(told).Any(n => n >= 72 && n <= 73), "relieve.gives-up: after 72 hours too weak the order ends, and the agent is told how long he waited (" + (before ? "ended early: " + early : told) + ")");
-                Check(Stays(id), "relieve.afterwards: having given up, he stands where he is (" + Did(id) + ")");
+                Check(Guards(id), "relieve.afterwards: having given up, he goes on guard (" + Did(id) + "; then " + Then(id) + ")");
                 id = Order(Siege(413), waitHours: 10);
                 Told();
                 Hours(9);
@@ -323,7 +327,7 @@ namespace SmokeTest
                 Check(!before && Over(id) && Numbers(told).Any(n => n >= 10 && n <= 11), "relieve.wait-hours: set to 10, he gives up after 10 (" + told + ")");
                 id = Order(Siege(413), waitHours: 10, next: true);
                 Hours(12);
-                Check(_thens.Count(t => t.Key == id) == 1, "relieve.afterwards: having given up, his next order starts");
+                Check(Guards(id), "relieve.afterwards: having given up, he goes on guard, and the next order he carries doesn't start (then " + Then(id) + ")");
             }
 
             private void Ends()
@@ -341,8 +345,8 @@ namespace SmokeTest
                     Hours(1);
                     string told = Told(), when = attacking ? "while he attacks" : "while he waits";
                     Check(asMeant && Over(id) && (fallen ? SaysFallen(told) : SaysSiegeOver(told)), "relieve.ends: " + when + (fallen ? " the place falls" : " the siege is lifted") + ": the order ends, and the agent is told so (" + told + ")");
-                    if (next) Check(_thens.Count(t => t.Key == id) == 1 && (string)_thens.First(t => t.Key == id).Value["do"] == "defend" && !_released.Contains(id), "relieve.afterwards: " + when + ", then his next order starts");
-                    else Check((!attacking || _moves.Any(m => m.Key == id)) && Stays(id) && _thens.Count == 0, "relieve.afterwards: " + when + ", with no next order he stands where he is (" + (Did(id) == "" ? "standing already" : Did(id)) + ")");
+                    if (next && !fallen) Check(NextStarts(id), "relieve.afterwards: " + when + " the siege is lifted, then his next order starts (then " + Then(id) + ")");
+                    else Check(Guards(id) && !(fallen && OnGuard(_thens, id, "castle_orc")), "relieve.afterwards: " + when + (fallen ? " the place falls" : " the siege is lifted") + (next ? ": the next order he carries doesn't start, he goes on guard" : ", and he has no next order: he goes on guard") + " (then " + Then(id) + ")");
                 }
             }
 
@@ -391,7 +395,7 @@ namespace SmokeTest
                     told = Told();
                     Check(!before && Over(id), "relieve.no-siege-yet: he waits for a siege no longer than the full 72 hours" + (before ? " (ended early)" : ""));
                     Check(Matches(told, "sieg") && SaysNone(told) && !SaysFallen(told), "relieve.no-siege-came: and the agent is told that none came (" + told + ")");
-                    Check(next ? _thens.Count(t => t.Key == id) == 1 : Stays(id), "relieve.no-siege-yet: and then " + (next ? "his next order starts" : "he stands where he is (" + Did(id) + ")"));
+                    Check(next ? NextStarts(id) : Guards(id), "relieve.afterwards: no siege ever came: " + (next ? "his next order starts" : "with no next order he goes on guard") + " (then " + Then(id) + ")");
                 }
                 r = Siege(713);
                 NoSiege();
