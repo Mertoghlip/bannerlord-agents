@@ -151,7 +151,7 @@ namespace SmokeTest
                 OnScreen(next);
                 BattlePace.On(next, 0.25);
                 BattlePace.Off();
-                _check(Wishes(next).Count == 0 && !BattlePace.Slowed, "battle-lieutenant.pace-goes-back: slowed in one battle and then in the next: once taken back the one I'm in runs at full speed (" + Said(next) + ")");
+                _check(Wishes(next).Count == 0 && Wishes(first).Count == 0 && !BattlePace.Slowed, "battle-lieutenant.pace-goes-back: slowed in one battle and then in the next: once taken back both run at full speed (" + Said(first) + "; " + Said(next) + ")");
             }
 
             private void Taken()
@@ -253,7 +253,8 @@ namespace SmokeTest
             public BannerlordAgents.Battle.BattleGround Ground => Use(IsThere ? new BannerlordAgents.Battle.BattleGround { Scene = "made_up" } : null);
             public BattleMoment Moment(bool full) => Use(new BattleMoment { T = Clock, Own = new List<BattleFormation>(), Theirs = new List<BattleFormation>() });
             public List<string> Given => Use(new List<string> { "archers" });
-            public List<string> Since() => Use(new List<string>());
+            public List<string> Became = new List<string>();
+            public List<string> Since() { List<string> l = Became; Became = new List<string>(); return Use(l); }
             public List<string> Marks => Use(new List<string>());
             public string[] Keys => Use(new[] { "B", "P", "M", "C" });
             public string Gone => Use(IsGone);
@@ -280,12 +281,14 @@ namespace SmokeTest
             public Action[] Parts => new Action[]
             {
                 Opens, SentAndAnswered, WordsAtTheirTime, TooOld, TwiceWritten, OlderAnswerAlone, OverHandBetween, OldWordsStay, NoneComes, LateAfterNone, ProgramGone, Failed, NothingUnasked, ToldLines, Waits, MarksAndNotes, WarWords, WithoutSay, RefusedSaid,
-                EmptyWords, AfterTheEnd, LooksFrom, Reports, StrangeAnswers
+                EmptyWords, AfterTheEnd, WhatBecame, NoMoreAnswers, UnsentAtTheEnd, Written, LooksFrom, Reports, StrangeAnswers
             };
 
             private static LieutenantBattleTalk New(Side s, string war = "The war stands well.") { var t = new LieutenantBattleTalk(s, war); t.Open(); return t; }
             /// <summary>Time passes: seconds by the clock on the wall, and the battle's own at so much of it.</summary>
             private static void Pass(Side s, LieutenantBattleTalk t, double seconds, double pace = 1, double step = 0.1) { for (double x = 0; x < seconds - 1e-9; x += step) { s.Clock += step * pace; t.Tick(step); } }
+            /// <summary>I press Enter: the words are written down, and go out in the battle's next frame.</summary>
+            private static void Say(LieutenantBattleTalk t, string words) { t.Says(words); t.Tick(0.001); }
             private static string Lines(IEnumerable<LieutenantBattleTalk.Line> l) => l == null ? "null" : l.Any() ? string.Join(" / ", l.Select(x => x.Kind + ": " + x.Text)) : "nothing";
             private static bool Has(IEnumerable<LieutenantBattleTalk.Line> l, string words, string kind = null) => l != null && l.Any(x => x.Text != null && x.Text.IndexOf(words, StringComparison.OrdinalIgnoreCase) >= 0 && (kind == null || x.Kind == kind));
             private static int Count(IEnumerable<LieutenantBattleTalk.Line> l, string words) => l.Count(x => x.Text != null && x.Text.IndexOf(words, StringComparison.OrdinalIgnoreCase) >= 0);
@@ -308,7 +311,7 @@ namespace SmokeTest
             {
                 var s = new Side();
                 LieutenantBattleTalk t = New(s);
-                t.Says("Archers to where they see their infantry");
+                Say(t, "Archers to where they see their infantry");
                 LieutenantWake w = s.Words.LastOrDefault();
                 _check(s.Words.Count == 1 && w.Asks == "answer" && w.Said == "Archers to where they see their infantry" && w.Earlier == null && w.Fight == true && w.Level == "orders" && w.Given != null && w.Given.SequenceEqual(new[] { "archers" }) && w.Moment != null && t.Waiting,
                        "contract, my words: they go out at once, as I wrote them, with whom it has and whether the fight has begun (" + w?.Said + "; " + w?.Asks + "; " + w?.Level + ")");
@@ -327,7 +330,7 @@ namespace SmokeTest
                 LieutenantBattleTalk t = New(s);
                 Pass(s, t, 10);
                 double sent = s.Clock;
-                t.Says("Cavalry back");
+                Say(t, "Cavalry back");
                 Pass(s, t, 20);
                 s.Says(s.LastN, "{'say': 'Back they go.', 'orders': [{'formation': 'cavalry', 'do': 'fall back'}]}");
                 Pass(s, t, 0.5);
@@ -340,7 +343,7 @@ namespace SmokeTest
                 {
                     var s = new Side { Clock = 100 };
                     LieutenantBattleTalk t = New(s);
-                    t.Says("Charge");
+                    Say(t, "Charge");
                     s.Says(s.LastN, "{'say': 'They charge.', 'orders': [{'formation': 'cavalry', 'do': 'charge'}]}");
                     s.Clock = 100 + after;   // the frame in which it comes
                     t.Tick(0.1);
@@ -349,7 +352,7 @@ namespace SmokeTest
                 // the battle runs at a quarter: a minute and a half on the wall is not old
                 var slow = new Side { Clock = 100 };
                 LieutenantBattleTalk u = New(slow);
-                u.Says("Charge");
+                Say(u, "Charge");
                 Pass(slow, u, 100, 0.25);
                 slow.Says(slow.LastN, "{'say': 'They charge.', 'orders': [{'formation': 'cavalry', 'do': 'charge'}]}");
                 Pass(slow, u, 0.2, 0.25);
@@ -360,10 +363,10 @@ namespace SmokeTest
             {
                 var s = new Side { Clock = 100 };
                 LieutenantBattleTalk t = New(s);
-                t.Says("Archers to the hill");
+                Say(t, "Archers to the hill");
                 int first = s.LastN;
                 Pass(s, t, 5);
-                t.Says("No, to the wood");
+                Say(t, "No, to the wood");
                 int second = s.LastN;
                 LieutenantWake w = s.Words.Last();
                 _check(s.Words.Count == 2 && w.Said == "No, to the wood" && w.Earlier != null && w.Earlier.SequenceEqual(new[] { "Archers to the hill" }), "battle-lieutenant.newer-words: I write again before its answer: both go to it together, the older one as such (" + w.Said + "; earlier " + (w.Earlier == null ? "none" : string.Join(", ", w.Earlier)) + ")");
@@ -373,10 +376,10 @@ namespace SmokeTest
                 s.Says(second, "{'say': 'To the wood.', 'orders': [{'formation': 'archers', 'do': 'go', 'at': [10, 80]}]}");
                 Pass(s, t, 1);
                 _check(s.Taken.Count == 1 && Has(t.Shown, "To the wood.") && !t.Waiting, "battle-lieutenant.newer-words: one answer for both, carried out (" + s.Taken.Count + "; " + Lines(t.Lines) + ")");
-                t.Says("Good");
+                Say(t, "Good");
                 _check(s.Words.Last().Earlier == null, "battle-lieutenant.newer-words: what is answered doesn't go along again");
                 Pass(s, t, 1);
-                t.Says("Now the cavalry"); t.Says("And the infantry");
+                Say(t, "Now the cavalry"); Say(t, "And the infantry");
                 _check(s.Words.Last().Earlier != null && s.Words.Last().Earlier.SequenceEqual(new[] { "Good", "Now the cavalry" }), "battle-lieutenant.newer-words: several in their order (" + (s.Words.Last().Earlier == null ? "none" : string.Join(" / ", s.Words.Last().Earlier)) + ")");
             }
 
@@ -384,10 +387,10 @@ namespace SmokeTest
             {
                 var s = new Side { Clock = 100 };
                 LieutenantBattleTalk t = New(s);
-                t.Says("Archers to the hill");
+                Say(t, "Archers to the hill");
                 int first = s.LastN;
                 Pass(s, t, 5);
-                t.Says("No, to the wood");
+                Say(t, "No, to the wood");
                 s.Says(first, "{'say': 'To the hill.', 'orders': [{'formation': 'archers', 'do': 'go', 'at': [10, 80]}], 'mark': ['spot 1'], 'wrong': {'words': 'x', 'right': false}}");
                 Pass(s, t, 1);
                 _check(s.Taken.Count == 0 && s.MarkedNow.Count == 0 && s.Wrongs.Count == 0 && !Has(t.Lines, "To the hill."), "battle-lieutenant.newer-words: an answer to the older words alone, written before the newer ones, is not carried out and not shown (" + s.Taken.Count + " taken; " + Lines(t.Lines) + ")");
@@ -399,9 +402,9 @@ namespace SmokeTest
             {
                 var s = new Side { Clock = 100 };
                 LieutenantBattleTalk t = New(s);
-                t.Says("Archers to the hill");
+                Say(t, "Archers to the hill");
                 Pass(s, t, 5);
-                t.Says("And the cavalry to the left");
+                Say(t, "And the cavalry to the left");
                 s.Says(s.LastN, "{'say': 'Both.', 'orders': [{'formation': 'archers', 'do': 'go', 'at': [10, 80]}, {'formation': 'cavalry', 'do': 'go', 'at': [10, -80]}]}");
                 Pass(s, t, 1);
                 _check(s.Taken.Count == 1 && Math.Abs(s.Taken[0].wordsAt - 100) < 0.001, "battle-lieutenant.older-words: an answer to two messages counts as old as the older one, or my hand between them would be passed over (" + (s.Taken.Count == 0 ? "never taken" : s.Taken[0].wordsAt.ToString("0.0", CultureInfo.InvariantCulture)) + ")");
@@ -411,9 +414,9 @@ namespace SmokeTest
             {
                 var s = new Side { Clock = 100 };
                 LieutenantBattleTalk t = New(s);
-                t.Says("Archers to the hill");
+                Say(t, "Archers to the hill");
                 Pass(s, t, 70);
-                t.Says("Where is their cavalry?");
+                Say(t, "Where is their cavalry?");
                 _check(s.Words.Last().Earlier == null || s.Words.Last().Earlier.Count == 0, "battle-lieutenant.words-answered: words that got no answer in time are not carried out later by themselves, so they don't go along with new ones");
                 s.Says(s.LastN, "{'say': 'On the left.'}");
                 Pass(s, t, 1);
@@ -424,7 +427,7 @@ namespace SmokeTest
             {
                 var s = new Side { Clock = 100 };
                 LieutenantBattleTalk t = New(s);
-                t.Says("Archers to the hill");
+                Say(t, "Archers to the hill");
                 Pass(s, t, 900);   // its program is there, and never says a word
                 _check(t.Lines.Any(l => l.Kind == "told") && !t.Waiting && string.IsNullOrEmpty(t.Status), "battle-lieutenant.words-answered: no answer comes: a line says so, and nothing goes on waiting (" + Lines(t.Lines) + "; status [" + t.Status + "])");
                 _check(s.Words.Count == 1 && s.Taken.Count == 0 && s.Stops.Count == 0, "battle-lieutenant.no-answer: it isn't asked again by itself, and its men keep their orders (" + s.Words.Count + " sent, " + s.Stops.Count + " stops)");
@@ -434,7 +437,7 @@ namespace SmokeTest
             {
                 var s = new Side { Clock = 100 };
                 LieutenantBattleTalk t = New(s);
-                t.Says("Archers to the hill");
+                Say(t, "Archers to the hill");
                 int n = s.LastN;
                 Pass(s, t, 200);
                 s.Says(n, "{'say': 'To the hill.', 'orders': [{'formation': 'archers', 'do': 'go', 'at': [10, 80]}]}");
@@ -446,7 +449,7 @@ namespace SmokeTest
             {
                 var s = new Side { Clock = 100 };
                 LieutenantBattleTalk t = New(s);
-                t.Says("Archers to the hill");
+                Say(t, "Archers to the hill");
                 Pass(s, t, 3);
                 s.IsGone = "its program has stopped";
                 Pass(s, t, 5);
@@ -454,7 +457,7 @@ namespace SmokeTest
                 int lines = t.Lines.Count;
                 Pass(s, t, 60);
                 _check(t.Lines.Count == lines, "battle-lieutenant.not-unasked: once, not again and again (" + Lines(t.Lines) + ")");
-                t.Says("Cavalry back");
+                Say(t, "Cavalry back");
                 Pass(s, t, 5);
                 _check(t.Lines.Count(l => l.Kind == "told") >= 2 && !t.Waiting, "battle-lieutenant.words-answered: words I write while it is gone get such a line too (" + Lines(t.Lines) + ")");
             }
@@ -463,11 +466,11 @@ namespace SmokeTest
             {
                 var s = new Side { Clock = 100 };
                 LieutenantBattleTalk t = New(s);
-                t.Says("Archers to the hill");
+                Say(t, "Archers to the hill");
                 s.Fails(s.LastN, "90 percent of the plan are used up");
                 Pass(s, t, 2);
                 _check(t.Lines.Count(l => l.Kind == "told") == 1 && Has(t.Lines, "90 percent of the plan are used up", "told") && Has(t.Shown, "90 percent") && s.Taken.Count == 0 && s.Stops.Count == 0 && !t.Waiting, "battle-lieutenant.words-answered: no answer, and a reason: one line with it, nobody is moved, no order of its ends (" + Lines(t.Lines) + "; " + s.Taken.Count + " taken, " + s.Stops.Count + " stops)");
-                t.Says("Then the cavalry");
+                Say(t, "Then the cavalry");
                 _check(s.Words.Last().Earlier == null, "battle-lieutenant.words-answered: and those words don't come back with the next");
             }
 
@@ -475,7 +478,7 @@ namespace SmokeTest
             {
                 var s = new Side();
                 LieutenantBattleTalk t = New(s);
-                t.Says("Archers to the hill");
+                Say(t, "Archers to the hill");
                 s.Says(s.LastN, "{'say': 'To the hill.', 'orders': [{'formation': 'archers', 'do': 'go', 'at': [10, 80]}]}");
                 Pass(s, t, 1);
                 int sent = s.Sent.Count, lines = t.Lines.Count;
@@ -506,7 +509,7 @@ namespace SmokeTest
             {
                 var s = new Side { Clock = 100 };
                 LieutenantBattleTalk t = New(s);
-                t.Says("Archers to the hill");
+                Say(t, "Archers to the hill");
                 Pass(s, t, 15, 0.25);
                 int before = t.Lines.Count(l => l.Kind != "me");
                 Pass(s, t, 10, 0.25);
@@ -520,23 +523,23 @@ namespace SmokeTest
             {
                 var s = new Side();
                 LieutenantBattleTalk t = New(s);
-                t.Says("Where could my archers stand?");
+                Say(t, "Where could my archers stand?");
                 s.Says(s.LastN, "{'say': 'Three places.', 'mark': ['spot 1', 'spot 2', 'spot 3']}");
                 Pass(s, t, 1);
                 _check(s.MarkedNow.Count == 1 && s.MarkedNow[0].SequenceEqual(new[] { "spot 1", "spot 2", "spot 3" }) && s.Taken.All(x => !x.answer.Leads), "battle-lieutenant.where-shows: I ask where: the places are marked, and nobody is moved (" + s.MarkedNow.Count + ")");
-                t.Says("Thanks");
+                Say(t, "Thanks");
                 s.Says(s.LastN, "{'say': 'Gladly.'}");
                 Pass(s, t, 1);
                 _check(s.MarkedNow.Count == 1, "contract, my words: an answer that says nothing of marks leaves them (" + s.MarkedNow.Count + ")");
-                t.Says("Take them away");
+                Say(t, "Take them away");
                 s.Says(s.LastN, "{'say': 'Gone.', 'mark': []}");
                 Pass(s, t, 1);
                 _check(s.MarkedNow.Count == 2 && s.MarkedNow[1] != null && s.MarkedNow[1].Count == 0, "battle-lieutenant.marks-go: an empty list takes them away (" + s.MarkedNow.Count + ")");
-                t.Says("There is a tree right in front of spot 2");
+                Say(t, "There is a tree right in front of spot 2");
                 s.Says(s.LastN, "{'say': 'Noted.', 'wrong': {'words': 'There is a tree right in front of them', 'spot': 'spot 2', 'right': false}}");
                 Pass(s, t, 1);
                 _check(s.Wrongs.Count == 1 && s.Wrongs[0].spot == "spot 2" && !s.Wrongs[0].right && s.Wrongs[0].words == "There is a tree right in front of them", "battle-lieutenant.was-wrong: \"this was wrong\" is kept with my words and the spot (" + s.Wrongs.Count + ")");
-                t.Says("That was exactly right");
+                Say(t, "That was exactly right");
                 s.Says(s.LastN, "{'say': 'Noted.', 'wrong': {'words': 'exactly right', 'spot': 'spot 3', 'right': true}, 'note': ['He wants archers on high ground.', 'No charge without his word.']}");
                 Pass(s, t, 1);
                 _check(s.Wrongs.Count == 2 && s.Wrongs[1].right, "battle-lieutenant.was-wrong: and what was exactly right too");
@@ -548,11 +551,11 @@ namespace SmokeTest
                 const string mine = "Archers to the hill, and Faramir must not leave Osgiliath before the rest are back";
                 var s = new Side();
                 LieutenantBattleTalk t = New(s);
-                t.Says("Cavalry back");
+                Say(t, "Cavalry back");
                 s.Says(s.LastN, "{'say': 'Back.'}");
                 Pass(s, t, 1);
                 bool none = t.War == null || t.War.Count == 0;
-                t.Says(mine);
+                Say(t, mine);
                 s.Says(s.LastN, "{'say': 'To the hill.', 'war': 'Faramir must leave Osgiliath'}");
                 Pass(s, t, 1);
                 _check(none && t.War != null && t.War.SequenceEqual(new[] { mine }), "battle-lieutenant.war-words: what I say about the war goes to the campaign as my whole message, as I wrote it, never in the lieutenant's words (" + (t.War == null ? "nothing" : string.Join(" / ", t.War)) + ")");
@@ -562,7 +565,7 @@ namespace SmokeTest
             {
                 var s = new Side();
                 LieutenantBattleTalk t = New(s);
-                t.Says("Archers to the hill");
+                Say(t, "Archers to the hill");
                 s.Says(s.LastN, "{'orders': [{'formation': 'archers', 'do': 'go', 'at': 'spot 2'}]}");
                 Pass(s, t, 1);
                 _check(s.Taken.Count == 1 && Has(t.Shown, "archers: go to spot 2"), "battle-lieutenant.at-once: it forgets to say how it understood me: then a line of code says what was given (" + Lines(t.Shown) + ")");
@@ -572,7 +575,7 @@ namespace SmokeTest
             {
                 var s = new Side { Gives = new MySideTaken { Given = new List<string>(), Refused = new List<string> { "archers: not given, you ordered them yourself since" }, Any = false } };
                 LieutenantBattleTalk t = New(s);
-                t.Says("Archers to the hill");
+                Say(t, "Archers to the hill");
                 s.Says(s.LastN, "{'say': 'To the hill they go.', 'orders': [{'formation': 'archers', 'do': 'go', 'at': 'spot 2'}]}");
                 Pass(s, t, 1);
                 _check(Has(t.Shown, "archers: not given, you ordered them yourself since", "told"), "battle-lieutenant.not-unasked: it says they go, and they don't: I read that and why, beside its words (" + Lines(t.Shown) + ")");
@@ -582,7 +585,7 @@ namespace SmokeTest
             {
                 var s = new Side();
                 LieutenantBattleTalk t = New(s);
-                foreach (string none in new[] { null, "", "   ", "\t\n" }) t.Says(none);
+                foreach (string none in new[] { null, "", "   ", "\t\n" }) Say(t, none);
                 Pass(s, t, 30);
                 _check(s.Words.Count == 0 && t.Lines.Count == 0 && !t.Waiting, "contract, my words: nothing written, nothing sent (" + s.Words.Count + "; " + Lines(t.Lines) + ")");
             }
@@ -593,15 +596,85 @@ namespace SmokeTest
                 {
                     var s = new Side();
                     LieutenantBattleTalk t = New(s);
-                    t.Says("Archers to the hill");
+                    Say(t, "Archers to the hill");
                     if (closed) t.Close(); else s.IsOver = true;
                     s.Says(s.LastN, "{'say': 'To the hill.', 'orders': [{'formation': 'archers', 'do': 'go', 'at': 'spot 2'}], 'mark': ['spot 2'], 'wrong': {'words': 'x', 'right': false}}");
                     int sent = s.Sent.Count;
                     Pass(s, t, 5);
-                    t.Says("And the cavalry");
+                    Say(t, "And the cavalry");
                     Pass(s, t, 60);
                     _check(s.Taken.Count == 0 && s.MarkedNow.Count == 0 && s.Wrongs.Count == 0 && s.Sent.Count == sent && (closed || t.Over), "battle-lieutenant.decided: the battle is " + (closed ? "closed" : "over") + ": the answer that comes then moves nobody and marks nothing, and nothing more is sent (" + s.Taken.Count + " taken, " + s.MarkedNow.Count + " marked, " + (s.Sent.Count - sent) + " sent)");
                 }
+            }
+
+            /// <summary>With my next words it hears what became of its orders, and of words it never answered.</summary>
+            private void WhatBecame()
+            {
+                var s = new Side { Clock = 100 };
+                LieutenantBattleTalk t = New(s);
+                Say(t, "Archers to the hill");
+                s.Says(s.LastN, "{'say': 'To the hill.', 'orders': [{'formation': 'archers', 'do': 'go', 'at': [10, 80]}]}");
+                Pass(s, t, 1);
+                s.Became.Add("archers: you ordered them yourself at 104 s");
+                Say(t, "And the cavalry?");
+                List<string> last = s.Words.Last().Last ?? new List<string>();
+                _check(last.Any(l => l.Contains("you ordered them yourself at 104 s")), "battle-lieutenant.my-hand: it is told with my next words that I took the archers back (" + string.Join(" / ", last) + ")");
+                s.Says(s.LastN, "{'say': 'They wait.'}");
+                Pass(s, t, 1);
+                Say(t, "Good");
+                last = s.Words.Last().Last ?? new List<string>();
+                _check(!last.Any(l => l.Contains("104 s")), "contract, my words: once, not with every message (" + string.Join(" / ", last) + ")");
+                s.Fails(s.LastN, "it broke off");
+                Pass(s, t, 1);
+                Say(t, "Again");
+                last = s.Words.Last().Last ?? new List<string>();
+                _check(last.Any(l => l.Contains("Good")) && s.Words.Last().Earlier == null, "battle-lieutenant.words-answered: it hears that words of mine got no answer, and not as words still to be carried out (" + string.Join(" / ", last) + ")");
+            }
+
+            /// <summary>The room says that no further answer comes in this battle: a hundred questions are used up, or the plan is.</summary>
+            private void NoMoreAnswers()
+            {
+                var s = new Side { Clock = 100 };
+                LieutenantBattleTalk t = New(s);
+                Say(t, "Archers to the hill");
+                s.Replies.Enqueue(new BattleReply { N = s.LastN, Ok = false, Why = "100 questions in this battle", Last = true });
+                Pass(s, t, 1);
+                int sent = s.Words.Count;
+                Say(t, "And the cavalry?");
+                Pass(s, t, 2);
+                _check(s.Words.Count == sent && !t.Waiting && t.Lines.Count(l => l.Kind == "told" && l.Text.Contains("100 questions in this battle")) == 2 && s.Stops.Count == 0, "battle-lieutenant.words-answered: no further answer comes in this battle: words I write then get a line at once that says so and why (" + (s.Words.Count - sent) + " sent; " + Lines(t.Lines) + ")");
+            }
+
+            private void UnsentAtTheEnd()
+            {
+                foreach (bool closed in new[] { true, false })
+                {
+                    var s = new Side();
+                    LieutenantBattleTalk t = New(s);
+                    t.Says("Archers to the hill");   // written, and the battle ends before its next frame
+                    if (closed) t.Close(); else s.IsOver = true;
+                    Pass(s, t, 5);
+                    _check(s.Words.Count == 0, "battle-lieutenant.decided: words written in the battle's last moment don't go out any more (" + s.Words.Count + " sent)");
+                }
+            }
+
+            private void Written()
+            {
+                var kept = new List<string>();
+                var s = new Side { Clock = 100 };
+                var t = new LieutenantBattleTalk(s, "war", o => kept.Add(Newtonsoft.Json.JsonConvert.SerializeObject(o)));
+                t.Open();
+                Say(t, "Archers to the hill");
+                s.Says(s.LastN, "{'say': 'To spot 2.', 'orders': [{'formation': 'archers', 'do': 'go', 'at': 'spot 2'}]}");
+                Pass(s, t, 1);
+                Say(t, "And back");
+                s.Fails(s.LastN, "it broke off");
+                Pass(s, t, 1);
+                string all = string.Join(" ", kept);
+                _check(all.Contains("Archers to the hill") && all.Contains("To spot 2.") && all.Contains("And back") && all.Contains("it broke off"), "contract, the talk: everything said is written down as it is said, also that no answer came (" + all + ")");
+                for (int i = 0; i < 40; i++) { Say(t, "words " + i); s.Says(s.LastN, "{'say': 'answer " + i + "'}"); Pass(s, t, 0.3); }
+                List<LieutenantBattleTalk.Line> r = t.Recent;
+                _check(r.Count > 1 && r.Count < 40 && r.Last().Text.Contains("answer 39") && r.SequenceEqual(t.Lines.Skip(t.Lines.Count - r.Count)), "contract, the talk: the box shows the last lines, as many as fit, in their order (" + r.Count + " of " + t.Lines.Count + "; last " + r.Last().Text + ")");
             }
 
             private void LooksFrom()
@@ -609,15 +682,15 @@ namespace SmokeTest
                 var s = new Side();   // ahead is the map's y, beside its x; the army's middle at 100, 200
                 LieutenantBattleTalk t = New(s);
                 t.View = () => new[] { 110.0, 250, 1, 0 };
-                t.Says("The hill on the left");
+                Say(t, "The hill on the left");
                 LieutenantWake w = s.Words.Last();
                 _check(w.LookFrom != null && Math.Abs(w.LookFrom[0] - 50) < 0.2 && Math.Abs(w.LookFrom[1] - 10) < 0.2 && w.LookTo != null && Math.Abs(w.LookTo[0]) < 0.02 && Math.Abs(w.LookTo[1] - 1) < 0.02,
                        "battle-lieutenant.seen-from: my words carry from where I look, 50 m ahead and 10 beside, and which way, to the right (" + (w.LookFrom == null ? "nothing" : string.Join("; ", w.LookFrom) + " towards " + string.Join("; ", w.LookTo ?? new double[0])) + ")");
                 t.View = () => null;
-                t.Says("And there?");
+                Say(t, "And there?");
                 bool none = s.Words.Last().LookFrom == null;
                 t.View = null;
-                t.Says("And there?");
+                Say(t, "And there?");
                 _check(none && s.Words.Last().LookFrom == null && s.Words.Count == 3, "battle-lieutenant.seen-from: not known, it is left out, and my words go all the same (" + s.Words.Count + ")");
             }
 
@@ -630,7 +703,7 @@ namespace SmokeTest
                 _check(t.Report("won", false, null) == null, "battle-lieutenant.report: I wrote nothing in this battle: no report");
                 var s = new Side();
                 t = New(s);
-                t.Says("Archers to the hill");
+                Say(t, "Archers to the hill");
                 s.Says(s.LastN, "{'say': 'To spot 2.', 'orders': [{'formation': 'archers', 'do': 'go', 'at': 'spot 2'}]}");
                 Pass(s, t, 1);
                 t.Close();
@@ -644,7 +717,7 @@ namespace SmokeTest
             {
                 var s = new Side();
                 LieutenantBattleTalk t = New(s);
-                t.Says("Archers to the hill");
+                Say(t, "Archers to the hill");
                 int n = s.LastN;
                 s.Says(n + 7, "{'say': 'Somebody else's answer.'}"); s.Says(1, "{'say': 'To the opening.', 'orders': [{'formation': 'archers', 'do': 'stop'}]}");
                 Pass(s, t, 1);
@@ -654,7 +727,7 @@ namespace SmokeTest
                 _check(s.Taken.Count <= 1 && !t.Waiting && t.Lines.Any(l => l.Kind != "me"), "battle-lieutenant.words-answered: an answer with nothing in it: a line says so (" + Lines(t.Lines) + ")");
                 foreach (string odd in new[] { "{'say': 5, 'mark': 'spot 1', 'wrong': 'yes', 'note': 'he likes hills', 'war': ['a', 5]}", "{'say': ['one', 'two'], 'mark': [5, null], 'wrong': {}, 'note': [null, 7]}", "[]", "{'say': null}" })
                 {
-                    t.Says("Again");
+                    Say(t, "Again");
                     s.Says(s.LastN, odd);
                     Pass(s, t, 1);
                     _check(!t.Waiting && t.Lines.All(l => !string.IsNullOrWhiteSpace(l.Text)), "contract, my words: an answer written oddly throws nothing and is answered (" + odd + ": " + Lines(t.Lines.Skip(Math.Max(0, t.Lines.Count - 2))) + ")");
@@ -728,7 +801,7 @@ namespace SmokeTest
             }
             private Exception _out;   // what the box's own frame let out: it may let out nothing
             private bool _ended;
-            private void Tools(Action a) { if (_ended) return; try { a(); } catch (Exception) { _ended = true; BattlePace.Off(); } }
+            private void Tools(Action a) { if (_ended) return; try { a(); } catch (Exception) { _ended = true; BattlePace.Off(); try { _side.Stop("the talk failed"); } catch (Exception) { } } }
 
             private bool Open() { _screen.PressEnter = true; Frames(); Frames(2); return LieutenantBattleBox.IsOpen; }
 
@@ -747,8 +820,11 @@ namespace SmokeTest
                 LieutenantBattleBox.Data.InputText = "Archers to the hill";
                 _screen.PressEnterInBox = true;
                 Frames();
+                bool mine = AllMine();
+                string state = State();
+                Frames();
                 _check(_side.Words.Count == 1 && _side.Words[0].Said == "Archers to the hill", "contract, my words: Enter sends what I typed (" + _side.Words.Count + ")");
-                _check(AllMine(), "battle-lieutenant.while-i-write: as soon as I send, the box is shut, the battle runs at full speed and every key is mine again, in that same frame (" + State() + ")");
+                _check(mine, "battle-lieutenant.while-i-write: as soon as I send, the box is shut, the battle runs at full speed and every key is mine again, in that same frame (" + state + ")");
                 Frames(20);
                 _side.Says(_side.LastN, "{'say': 'To spot 2.', 'orders': [{'formation': 'archers', 'do': 'go', 'at': 'spot 2'}]}");
                 Frames(5);
@@ -793,7 +869,7 @@ namespace SmokeTest
                 if (!again) return;
                 LieutenantBattleBox.Data.InputText = "Hold the hill";
                 _screen.PressEnterInBox = true;
-                Frames();
+                Frames(2);
                 _check(_side.Words.Count == 1 && AllMine(), "battle-lieutenant.i-fall: and my words go out (" + _side.Words.Count + "; " + State() + ")");
             }
 
@@ -859,6 +935,7 @@ namespace SmokeTest
                     _side.Breaks = member;
                     Exception was = null;
                     try { LieutenantBattle.Says("Archers to the hill"); } catch (Exception e) { was = e; }
+                    Frames(2);
                     bool used = _side.Used.Contains(member);
                     _side.Breaks = null;
                     if (!used) continue;   // it doesn't ask for this one

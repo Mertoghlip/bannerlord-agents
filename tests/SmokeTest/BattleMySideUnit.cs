@@ -23,10 +23,10 @@ namespace SmokeTest
                 var bench = new BattleMySideBench();
                 foreach (Action part in new Action[]
                 {
-                    bench.MineAtFirst, bench.GivenByAWord, bench.AsAGuest, bench.OddNames, bench.MovesGive, bench.HandEndsIt, bench.HandToAll, bench.HandAndTheOthers, bench.OlderWords, bench.OlderWordsNeverGiven,
+                    bench.MineAtFirst, bench.GivenByAWord, bench.AsAGuest, bench.OddNames, bench.WritesAndBack, bench.MovesGive, bench.HandEndsIt, bench.HandToAll, bench.HandAndTheOthers, bench.OlderWords, bench.OlderWordsNeverGiven,
                     bench.HandAndMoves, bench.HandBeforeItsTurn, bench.NewWordsGiveBack, bench.Guards, bench.GuardsNamed, bench.GuardsMoves, bench.GuardsAndHand, bench.GuardsLeft, bench.OthersChange, bench.GivesBack, bench.PlacesOnlyBefore, bench.BelowOrders,
                     bench.StopEndsAll, bench.OldAnswerAfterStop, bench.Decided, bench.Falls, bench.GoneOnes, bench.Done, bench.NoAnswer, bench.Untouched, bench.EmptyAnswers, bench.LongPlays,
-                    bench.Answers, bench.AnswersOfTheEnemy, bench.Told, bench.ToldOnce, bench.ToldNames, bench.ToldFaults, bench.ToldEnds
+                    bench.Answers, bench.AnswersOfTheEnemy, bench.Told, bench.ToldOnce, bench.ToldTwice, bench.ToldNames, bench.ToldFaults, bench.ToldEnds
                 })
                 {
                     try { part(); }
@@ -170,6 +170,22 @@ namespace SmokeTest
                 Field(b, true, Guard, "infantry", "cavalry", Guard);
                 p = Take(b, 20, Go("archers", 90));
                 Check(!Has(p, "archers") && Set(b.Given, "infantry") && !Stands(b, had, "archers") && Stands(b, had, "infantry"), "battle-lieutenant.as-guest: a formation I no longer command is out of its reach at once, what still waits for its turn too (" + Out(p) + "; " + Whose(b) + ")");
+            }
+
+            /// <summary>What the part inside the game leans on: written orders to keep, and formations to let go of.</summary>
+            public void WritesAndBack()
+            {
+                BattleMyMen b = Book();
+                MyPart p = Take(b, 10, "write my anvil", Written("archers"));
+                Check(p.Write != null && p.Write.Count == 1 && p.Write[0].Key == "my anvil", "battle-lieutenant.goes-on: a written order of its own comes through (" + (p.Write == null ? "null" : Text(p.Write.Select(w => w.Key))) + ")");
+                p = Take(b, 20, "back archers", "back cavalry");
+                Check(p.Back != null && Set(p.Back, "archers"), "contract, whose men: what it had and gives back is named, so that it is let go of; what it never had isn't (" + Text(p.Back) + ")");
+                p = Take(Book(MyLevel.Talk), 10, "write my anvil");
+                Check(p.Write == null || p.Write.Count == 0, "battle-lieutenant.steps: at level talk no written order is kept either");
+                // in another lord's army: his formations stand on the field too
+                b = Book(MyLevel.Orders, true, null, "archers");
+                p = Take(b, 10, Move("archers", "cavalry", 20));
+                Check(p.Men.Count == 0 && Names(p.Refused, "cavalry") && b.Given.Count == 0, "battle-lieutenant.as-guest: my men can't be moved into a formation of his (" + Out(p) + "; " + Whose(b) + ")");
             }
 
             public void OddNames()
@@ -572,10 +588,16 @@ namespace SmokeTest
                 BattleMyMen b = Book();
                 MyPart p = Take(b, 10, "guards", Go(Guard), Go("archers"), "back archers", Go("infantry"));
                 bool stood = Stands(b, p, Guard) && Stands(b, p, "archers");
-                b.Done(Guard); b.Done("Archers ");
+                b.Done(Guard, Ticket(p, Guard) ?? 0); b.Done("Archers ", Ticket(p, "archers") ?? 0);
                 Check(stood && !Stands(b, p, Guard) && !Stands(b, p, "archers") && Stands(b, p, "infantry") && Set(b.Given, "infantry"), "battle-lieutenant.guards: once their order is given it is over, and can't be given a second time (" + Whose(b) + ")");
-                b.Done("reserves"); b.Done(null);
-                Check(Set(b.Given, "infantry"), "contract, whose men: names nobody knows do no harm");
+                b.Done("reserves", 1); b.Done(null, 1); b.Done("infantry", 9999);
+                Check(Set(b.Given, "infantry") && Stands(b, p, "infantry"), "contract, whose men: names and tickets nobody knows do no harm (" + Whose(b) + ")");
+                // two of them wait for the fight to begin
+                b = Book(MyLevel.Orders, false);
+                MyPart first = Take(b, 10, "guards", Go(Guard)), second = Take(b, 20, "guards", Go(Guard, 90));
+                bool both = Stands(b, first, Guard) && Stands(b, second, Guard) && Ticket(first, Guard) != Ticket(second, Guard);
+                b.Done(Guard, Ticket(first, Guard) ?? 0);
+                Check(both && !Stands(b, first, Guard) && Stands(b, second, Guard), "contract, whose men: two orders to be given once are two: when the first is given the second still stands (" + Ticket(first, Guard) + ", " + Ticket(second, Guard) + ")");
             }
 
             public void NoAnswer()
@@ -766,6 +788,15 @@ namespace SmokeTest
                 w.Add(TellOf("in_contact(\"infantry\")", "the infantry fights"), 201);
                 told = Look(w, At(202, m => Of(m, "infantry").Contact = new List<string> { "their infantry" })).Count;
                 Check(told == 1, "battle-lieutenant.tell-me: asked anew, I am told anew (" + told + ")");
+            }
+
+            public void ToldTwice()
+            {
+                var w = new BattleWatch();
+                w.Add(TellOf("men('archers') < 40", "few archers"), 0);
+                w.Add(TellOf("men('archers') < 40", "few archers"), 5);
+                List<string> told = Look(w, At(10, m => Of(m, "archers").Men = 20));
+                Check(told.Count == 1, "battle-lieutenant.tell-me: asked for twice in the same words, I am told once (" + Text(told) + ")");
             }
 
             /// <summary>Each name and function, on a field where its value is known: a condition with the value, and one just beside it.</summary>

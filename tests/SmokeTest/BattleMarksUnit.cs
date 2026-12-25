@@ -53,7 +53,7 @@ namespace SmokeTest
             private static SpotRow Row(string name, int i, double from = 100) => new SpotRow
             {
                 Name = name, At = new[] { from + 30 * i, 200.0, 5 }, Way = 140.2,
-                See = new List<SpotSeen> { new SpotSeen { Lines = 48, Free = 41, InRange = 37, Near = 72, Far = 118, Above = 9.1 } }, Hidden = new List<SpotSeen> { new SpotSeen { Lines = 47, Free = 6, InRange = 4, Near = 90, Far = 130, Above = 3 } },
+                See = new List<SpotSeen> { new SpotSeen { Lines = 48, Free = 41, InRange = 37, Near = 72, Far = 118, Above = 14.2 } }, Hidden = new List<SpotSeen> { new SpotSeen { Lines = 47, Free = 6, InRange = 4, Near = 90, Far = 130, Above = 3 } },
                 Front = new List<double[]> { new[] { 2.5, -0.3, 0, 1 } }
             };
             private static SpotRow No(string why, int i, double from = 100) => new SpotRow { No = why, At = new[] { from + 30 * i, 200.0, 5 } };
@@ -94,7 +94,7 @@ namespace SmokeTest
                 BattleMarkBook b = With("k1", 1);
                 b.ShowFound("k1", false);
                 string board = Text(b.By("spot 1")?.Lines);
-                Check(Number(board, 9) || Number(board, 9.1), "battle-lieutenant.marks: its numbers beside it: 9 m higher than the target (" + board + ")");
+                Check(Number(board, 14) || Number(board, 14.2), "battle-lieutenant.marks: its numbers beside it: 14 m higher than the target (" + board + ")");
                 Check(Part(board, 41, 48) && Part(board, 37, 48), "battle-lieutenant.marks: 41 of 48 lines to the target are free, 37 of them in reach, as numbers or in a hundred (" + board + ")");
                 Check(Part(board, 6, 47), "battle-lieutenant.marks: the enemy it hides from sees it on 6 of 47 (" + board + ")");
                 Check(Number(board, 72) && Number(board, 80), "battle-lieutenant.marks: 72 of the 80 men have room (" + board + ")");
