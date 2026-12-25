@@ -29,7 +29,10 @@ namespace BannerlordAgents
     ///   guard. Only one the lieutenant hands back to the game goes on with his queue, or his backup order.
     /// - If the ruler gives such a lord another order in Party AI Controls by hand (its panel, or the "I have orders for you" talk)
     ///   while the lieutenant's runs, the ruler's wins: the lieutenant's order ends (Skip, Hourly). What comes into force there by
-    ///   itself, out of his queue, as his backup order or as its own recruiting, never ends it (PacRules.ByHand).
+    ///   itself, out of his queue, as his backup order or as its own recruiting, never ends it (PacRules.ByHand). By hand is also an
+    ///   order added to his queue while ours is shown (the panel puts it there), a raid ordered in the talk, which Party AI
+    ///   Controls has no order for, and "Act as you see fit" (PacRules.Did). Asked each hour before our orders' own look, before a
+    ///   move of ours, after a talk and before a save, so that nothing of ours is laid over it.
     /// - The lieutenant's party_ai order (Apply) sets his Party AI Controls order itself (carried out by Party AI Controls), his
     ///   queue, his backup order, his troop template (or a new one), his troop mix and every option of the panel.
     /// - A vassal Party AI Controls does not manage is made manageable the way the ruler's own talk makes him: TFAOMFixes' list
@@ -52,8 +55,10 @@ namespace BannerlordAgents
             /// <summary>The order object we put in his settings (null: none shown, his old one cleared).</summary>
             public object Mirror;
             public string Key = "";
-            /// <summary>What stood in his queue at our last look: one of these in force later may have moved up by itself.</summary>
+            /// <summary>What stood in his queue at our last look: one of these in force later may have moved up by itself, and what is new there since was added by hand.</summary>
             public List<object> Waited = new List<object>();
+            /// <summary>He stood on the commanded vassals' list when ours began ("Act as you see fit" takes him off it).</summary>
+            public bool Commanded;
         }
 
         private static bool _resolved, _gaveUp;
@@ -62,6 +67,8 @@ namespace BannerlordAgents
         private static MethodInfo _settingsOf, _manageable, _orderSet, _setTemplate;
         private static FieldInfo _table, _templates, _manageKingdom, _defaultsClan, _defaultsKingdom;
         private static HashSet<string> _commanded;
+        // the raids the ruler ordered in the talk: hero id to village id (TFAOMFixes)
+        private static Dictionary<string, string> _raiding;
         private static readonly Dictionary<string, PropertyInfo> Props = new Dictionary<string, PropertyInfo>();
 
         private static readonly Dictionary<MobileParty, Drive> Driving = new Dictionary<MobileParty, Drive>();
@@ -158,6 +165,7 @@ namespace BannerlordAgents
             {
                 Type vo = HarmonyLib.AccessTools.TypeByName("TFAOMFixes.VassalOrders");
                 _commanded = vo?.GetField("Commanded", Any)?.GetValue(null) as HashSet<string>;
+                _raiding = HarmonyLib.AccessTools.TypeByName("TFAOMFixes.VassalArmies")?.GetField("Raiding", Any)?.GetValue(null) as Dictionary<string, string>;
             }
             catch (Exception e) { Diag.Swallowed("finding the commanded vassals' list", e); }
             Status = "linked" + (_commanded != null ? ", vassals made manageable through TFAOMFixes' commanded list" : ", vassals manageable only if Party AI Controls manages the kingdom's parties");
@@ -315,7 +323,14 @@ namespace BannerlordAgents
                 Diag.Error("showing the lieutenant's order in Party AI Controls", e);
                 return " (not shown in Party AI Controls: " + e.Message + ")";
             }
-            var d = new Drive { Lord = lord, Party = party, OrderId = orderId, Mirror = mirror, Key = KeyOf(mirror), Waited = WaitingIn(s) };
+            // the lieutenant's order replaces a raid too, as it replaces an order of the ruler's there: its raid is over, or the talk's own look would hand him back at its end
+            string raid = RaidOf(lord);
+            if (raid != null)
+            {
+                _raiding.Remove(lord.StringId);
+                note = " (it replaces the ruler's own order to raid " + PlaceName(raid) + ")";
+            }
+            var d = new Drive { Lord = lord, Party = party, OrderId = orderId, Mirror = mirror, Key = KeyOf(mirror), Waited = WaitingIn(s), Commanded = IsCommanded(lord) };
             Driving[party] = d;
             if (old != null && Ours.TryGetValue(lord.StringId, out string was) && was.Length > 0) JustCleared.Add(lord.StringId + "#" + was);
             Ours[lord.StringId] = d.Key;
@@ -331,25 +346,38 @@ namespace BannerlordAgents
             Unshow(d, key == "released" || key == "released by you");
         }
 
-        /// <summary>The mirror comes off (if it is still ours), with what has come into force by itself in its place: none is in force then, or, when next is true, the next order of his queue; a vassal managed only for it is handed back.</summary>
+        /// <summary>
+        /// The mirror comes off, with what has come into force by itself in its place. An order the ruler gave by hand meanwhile is in force then; else none, or, when next is true, the next order of
+        /// his queue. A vassal managed only for ours is handed back.
+        /// </summary>
         private static void Unshow(Drive d, bool next)
         {
             object s = Existing(d.Lord);
             if (s == null) return;
-            object current = Prop(s, "Order");
             string id = d.Lord.StringId;
-            if (current == null || ReferenceEquals(current, d.Mirror) || (!next && Active(current) && !ByHand(d, s, current)))
+            object current = Prop(s, "Order"), his = Given(d, s);
+            if (his != null || Raids(d.Lord)) Created.Remove(id);   // he is the ruler's now: his entry and his place on the commanded list stay as they are
+            if (his != null || Raids(d.Lord)) Added.Remove(id);
+            if (his != null || current == null || ReferenceEquals(current, d.Mirror) || (!next && Active(current)))
             {
-                object following = null;
                 IList q = Queue(s);
-                if (next && q != null && q.Count > 0) { following = q[0]; q.RemoveAt(0); }
-                try { SetOrder(s, following); }
+                object following = his ?? (next && q != null && q.Count > 0 ? q[0] : null);
+                try { InForceNow(d, s, following); }
                 catch (Exception e) { Diag.Error("taking the lieutenant's order off Party AI Controls", e); }
                 if (d.Key.Length > 0) JustCleared.Add(id + "#" + d.Key);
                 Ours.Remove(id);
-                Diag.Event("pac", "unshown", new { lord = id, order = d.OrderId, next = following != null ? KeyOf(following) : null });
+                Diag.Event("pac", "unshown", new { lord = id, order = d.OrderId, next = following != null ? KeyOf(following) : null, by_hand = his != null });
             }
             HandBackIfFresh(d.Lord, s);
+        }
+
+        /// <summary>This order (null: none) is the one in force for him there, and neither it nor ours waits in his queue.</summary>
+        private static void InForceNow(Drive d, object s, object order)
+        {
+            if (Queue(s) is IList q)
+                for (int i = q.Count - 1; i >= 0; i--)
+                    if (q[i] != null && (ReferenceEquals(q[i], order) || ReferenceEquals(q[i], d.Mirror))) q.RemoveAt(i);
+            if (!ReferenceEquals(Prop(s, "Order"), order)) SetOrder(s, order);
         }
 
         /// <summary>A vassal made manageable and given an entry only for the lieutenant's orders goes back as he was, once nothing of Party AI Controls' is his.</summary>
@@ -403,30 +431,96 @@ namespace BannerlordAgents
             }
         }
 
-        /// <summary>Has the ruler given him another order by hand? Then ours ends. One that came into force there by itself goes instead, and ours shows again.</summary>
+        /// <summary>Game's thread, for every lord an order of the lieutenant's holds: those the ruler has given an order by hand, or let go, since the last look are his from here on.</summary>
+        public static void LookAtAll()
+        {
+            foreach (Drive d in Driving.Values.ToList())
+            {
+                try { TakenBack(d); }
+                catch (Exception e) { Diag.Swallowed("looking for the ruler's own order in Party AI Controls", e); }
+            }
+        }
+
+        /// <summary>The same for one party, before a move of ours is made: true when he is the ruler's now, and our order has ended.</summary>
+        public static bool LookAt(MobileParty p)
+        {
+            if (p == null || !Driving.TryGetValue(p, out Drive d)) return false;
+            try { return TakenBack(d); }
+            catch (Exception e) { Diag.Swallowed("looking for the ruler's own order in Party AI Controls", e); return false; }
+        }
+
+        /// <summary>Has the ruler given him another order by hand, or let him go? Then ours ends. An order that came into force there by itself goes instead, and ours shows again.</summary>
         private static bool TakenBack(Drive d)
         {
-            object s = Existing(d.Lord);
-            object current = s != null ? Prop(s, "Order") : null;
-            if (current == null || ReferenceEquals(current, d.Mirror) || !Active(current)) return false;
-            string words = WordsOf(current);
-            if (!ByHand(d, s, current))
+            // a save the game gave up on without a word: what was taken out for it goes back first, or every vassal managed only for ours would look let go
+            if (StrippedAdded.Count + StrippedEntries.Count + StrippedOrders.Count > 0) RestoreAfterSave();
+            object s = Existing(d.Lord), current = Prop(s, "Order"), his = Given(d, s);
+            string id = d.Lord.StringId, raid = RaidOf(d.Lord);
+            PacRules.ByRuler did = PacRules.Did(his != null, raid != null, IsCommanded(d.Lord), d.Commanded);
+            if (did == PacRules.ByRuler.Nothing)
             {
+                if (current == null || ReferenceEquals(current, d.Mirror) || !Active(current)) return false;
                 SetOrder(s, d.Party.Army == null ? d.Mirror : null);   // in an army none is shown (Hourly puts it back afterwards)
-                Diag.Event("pac", "put back", new { lord = d.Lord.StringId, order = d.OrderId, was = KeyOf(current) });
+                Diag.Event("pac", "put back", new { lord = id, order = d.OrderId, was = KeyOf(current) });
                 return false;
             }
+            bool called = d.Party.Army != null && d.Party.Army.LeaderParty != d.Party;
+            string why = did == PacRules.ByRuler.Order ? "Party AI Controls now holds another order for him (" + WordsOf(his) + ")"
+                       : did == PacRules.ByRuler.Raid ? "the ruler ordered him by hand to raid " + PlaceName(raid)
+                       : called ? "the ruler called him to " + Names.Party(d.Party.Army.LeaderParty) + "'s army"
+                       : "the ruler told him to act as he sees fit";
             Driving.Remove(d.Party);
-            Ours.Remove(d.Lord.StringId);
+            Ours.Remove(id);
+            if (did == PacRules.ByRuler.Raid && d.Key.Length > 0) JustCleared.Add(id + "#" + d.Key);
             // the panel puts the order it replaces first in his queue: ours would come back from there as if it were the ruler's (Dec 25)
-            if (d.Mirror != null && Queue(s) is IList behind)
-                for (int i = behind.Count - 1; i >= 0; i--) if (ReferenceEquals(behind[i], d.Mirror)) behind.RemoveAt(i);
-            // he is the ruler's now: his entry and his place on the commanded list stay as they are
-            Created.Remove(d.Lord.StringId);
-            Added.Remove(d.Lord.StringId);
-            Diag.Event("pac", "taken back", new { lord = d.Lord.StringId, order = d.OrderId, now = KeyOf(current) });
-            Orders.EndFor(d.Party, "Party AI Controls now holds another order for him (" + words + ")", "taken back");
+            if (s != null) InForceNow(d, s, his);
+            if (did == PacRules.ByRuler.LetGo)
+            {
+                if (s != null) HandBackIfFresh(d.Lord, s);
+            }
+            else
+            {
+                // he is the ruler's now: his entry and his place on the commanded list stay as they are
+                Created.Remove(id);
+                Added.Remove(id);
+            }
+            Diag.Event("pac", "taken back", new { lord = id, order = d.OrderId, by = did.ToString(), now = his != null ? KeyOf(his) : raid });
+            Orders.ToHisRuler(d.Party, why, did == PacRules.ByRuler.LetGo);
             return true;
+        }
+
+        /// <summary>The order the ruler has given this lord by hand since our last look: in force now, or added to his queue while ours was shown (the panel puts a new one there); null for none.</summary>
+        private static object Given(Drive d, object s)
+        {
+            object now = Prop(s, "Order");
+            if (Active(now) && ByHand(d, s, now)) return now;
+            object added = PacRules.Added(Queue(s), d.Waited, d.Mirror);
+            return Active(added) ? added : null;
+        }
+
+        // ---------- the ruler's own talk with a lord (TFAOMFixes) ----------
+
+        /// <summary>The village this lord raids by his ruler's own word, by its id; null for none. Party AI Controls has no order to raid, so the talk clears his there and leads him itself (VassalArmies).</summary>
+        private static string RaidOf(Hero h) => h != null && Resolve() && _raiding != null && _raiding.TryGetValue(h.StringId, out string village) ? village ?? "" : null;
+
+        /// <summary>Does he raid by his ruler's own word now? The talk keeps his AI off meanwhile; let go since, he is off the commanded list.</summary>
+        public static bool Raids(Hero h) => RaidOf(h) != null && IsCommanded(h);
+
+        /// <summary>Is he one the ruler may order there: of the player's clan, or on the talk's list of commanded vassals? "Act as you see fit" takes a vassal off that list, a raid's end too.</summary>
+        private static bool IsCommanded(Hero h) => h == null || h.Clan == Clan.PlayerClan || !Resolve() || _commanded == null || ManagesKingdom || _commanded.Contains(h.StringId);
+
+        private static string PlaceName(string id) => Settlement.Find(id ?? "") is Settlement place ? Names.Settlement(place) : "a village";
+
+        /// <summary>
+        /// How a lord stands who gave way to his ruler's own order (Orders.WithRuler): it goes on, it is over, or the ruler has let him go. raided: he raided by the ruler's word at an earlier look, set
+        /// here for the next.
+        /// </summary>
+        public static PacRules.ByRuler Stands(Hero h, bool order, ref bool raided)
+        {
+            bool raids = RaidOf(h) != null;
+            PacRules.ByRuler stands = PacRules.Stands(order, raids, IsCommanded(h), raided);
+            raided = raids;
+            return stands;
         }
 
         /// <summary>Is the order in force for a lord our order holds, not the one we show, his ruler's own (PacRules.ByHand)?</summary>
@@ -436,6 +530,7 @@ namespace BannerlordAgents
         /// <summary>Has something happened by which Party AI Controls itself takes the order we show off (and so puts the next of his queue in force): he joined another lord's army, the party it goes at is gone, the place it besieges is no longer an enemy's?</summary>
         private static bool TakenOff(Drive d)
         {
+            if (d.Mirror == null) return false;   // none of ours stood there to be taken off: what is in force was put there by hand
             if (d.Party.Army != null && d.Party.Army.LeaderParty != d.Party) return true;
             object target = Prop(d.Mirror, "Target");
             if (target is MobileParty p) return !p.IsActive;
@@ -518,18 +613,18 @@ namespace BannerlordAgents
         }
 
         /// <summary>
-        /// The order his ruler gave a lord by hand, in force here now, in words (PacRules.ByHand); null for none, or for a lord Party AI Controls doesn't manage. A lord whose order of ours is over goes on
-        /// guard, but not over such an order (orders.ruler-first). Never makes an entry.
+        /// The order his ruler gave a lord by hand, in words: in force here now, just added to his queue, or a raid ordered in the talk (PacRules.ByHand, Added); null for none, or for a lord Party AI
+        /// Controls doesn't manage. A lord whose order of ours is over goes on guard, but not over such an order (orders.ruler-first). Never makes an entry.
         /// </summary>
         public static string ByHand(Hero h)
         {
+            if (Raids(h)) return "raid " + PlaceName(RaidOf(h));
             object s = Existing(h);
             if (s == null || !Manageable(h)) return null;
-            object now = Prop(s, "Order");
-            if (!Active(now)) return null;
             Drive d = Driving.Values.FirstOrDefault(x => x.Lord == h);
-            bool his = d != null ? ByHand(d, s, now) : PacRules.ByHand(now, null, null, null, Prop(s, "FallbackOrder"), false, ItsOwn.TryGetValue(now, out _));
-            return his ? WordsOf(now) : null;
+            object his = d != null ? Given(d, s) : Prop(s, "Order");
+            if (!Active(his) || (d == null && !PacRules.ByHand(his, null, null, null, Prop(s, "FallbackOrder"), false, ItsOwn.TryGetValue(his, out _)))) return null;
+            return WordsOf(his);
         }
 
         // ---------- the playerless switch (Playerless) ----------
@@ -849,7 +944,12 @@ namespace BannerlordAgents
                     Ours.Remove(lord.StringId);
                     party.Ai.SetDoNotMakeNewDecisions(false);
                 }
-                else foreach (Action<object> step in plan) step(settings);
+                else
+                {
+                    if (Driving.TryGetValue(party, out Drive shown)) TakenBack(shown);   // an order the ruler has just given by hand is seen before his queue changes
+                    foreach (Action<object> step in plan) step(settings);
+                    if (Driving.TryGetValue(party, out shown)) shown.Waited = WaitingIn(settings);   // what the lieutenant puts there isn't the ruler's
+                }
             }
             catch (Exception e)
             {
@@ -1091,8 +1191,41 @@ namespace BannerlordAgents
                 if (list != null) foreach (object o in list) if (ReferenceEquals(o, order)) return true;
                 return false;
             }
-            return mirror == null || !takenOff || !In(waited, now) || In(queue, mirror);
+            return !takenOff || !In(waited, now) || (mirror != null && In(queue, mirror));
         }
+
+        /// <summary>
+        /// The order the ruler has added to a lord's queue since our last look: the first one there that neither stood in it then (waited) nor is ours (mirror); null for none. While an order is in
+        /// force, the panel puts a new one at the end of the queue; Party AI Controls itself puts none there while it passes him by.
+        /// </summary>
+        public static object Added(IEnumerable queue, IEnumerable waited, object mirror)
+        {
+            if (queue == null) return null;
+            foreach (object o in queue)
+            {
+                bool old = o == null || ReferenceEquals(o, mirror);
+                if (!old && waited != null) foreach (object w in waited) if (ReferenceEquals(w, o)) { old = true; break; }
+                if (!old) return o;
+            }
+            return null;
+        }
+
+        /// <summary>What the ruler does with a lord by hand: nothing; an order there; a raid by his own talk; let go, "Act as you see fit" (or called to an army of the ruler's); and Over: what he had ordered is done.</summary>
+        internal enum ByRuler { Nothing, Order, Raid, LetGo, Over }
+
+        /// <summary>
+        /// What the ruler has done since our last look with a lord an order of ours holds. order: he has given one by hand (ByHand, Added); raids: the talk leads him on a raid; commanded: he is one the
+        /// ruler may order (a raid puts him on that list, "Act as you see fit" takes him off it); was: he was one when ours began.
+        /// </summary>
+        public static ByRuler Did(bool order, bool raids, bool commanded, bool was)
+            => raids ? (commanded ? ByRuler.Raid : ByRuler.LetGo) : order ? ByRuler.Order : was && !commanded ? ByRuler.LetGo : ByRuler.Nothing;
+
+        /// <summary>
+        /// How a lord stands who follows his ruler's own order: it goes on (Order, Raid), it is over, so that he goes on guard, or he was let go, so that he is the game's. raided: at the last look he
+        /// raided by the ruler's word; the end of a raid takes him off the list by itself.
+        /// </summary>
+        public static ByRuler Stands(bool order, bool raids, bool commanded, bool raided)
+            => raids ? (commanded ? ByRuler.Raid : ByRuler.LetGo) : order ? ByRuler.Order : raided || commanded ? ByRuler.Over : ByRuler.LetGo;
 
         /// <summary>
         /// What Party AI Controls' panel shows for one of our tools: the nearest of its own kinds (null: it has none, and shows no

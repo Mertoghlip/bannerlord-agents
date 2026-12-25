@@ -2281,13 +2281,14 @@ namespace BannerlordAgents.Tools
         /// </summary>
         private static void Send(World w, Fray f, List<Helper> could)
         {
-            List<Helper> asked = could.OrderBy(h => h.Hours).ThenBy(h => h.Row.Id, StringComparer.Ordinal).ToList();
+            List<Helper> left = could.OrderBy(h => h.Hours).ThenBy(h => h.Row.Id, StringComparer.Ordinal).ToList();
             while (true)
             {
                 f.Sent.Clear();
                 f.Emptied.Clear();
-                // anew each time: a camp's leader whom his own order turns back can't be sent, and then only a part of his camp may go, if that is enough (orders.camp-leader-stays)
-                asked = LessThanHalf(w, asked);
+                // anew each time, from all who are left: a camp's leader whom his own order turns back can't be sent, and then only a part of his camp may go, if that is enough
+                // (orders.camp-leader-stays); and where one of that part turns back, another of the camp may go in his place
+                List<Helper> asked = LessThanHalf(w, left);
                 double all = f.Ours + asked.Sum(h => h.Strength);
                 f.Wins = all > f.Theirs;
                 if (!f.Wins) return;
@@ -2306,7 +2307,7 @@ namespace BannerlordAgents.Tools
                     stays = f.Sent.FirstOrDefault(h => TurnsBack(h.Order, odds));
                     if (stays == null) return;
                 }
-                asked.Remove(stays);
+                left.Remove(stays);
             }
         }
 

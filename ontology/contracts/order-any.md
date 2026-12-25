@@ -120,15 +120,27 @@ The option `help_back_at` on every order, offered and kept like `caution`, with 
 |---|---|
 | `now` | the order in force there now; null for none |
 | `mirror` | ours that was shown there for him; null for none |
-| `waited` | what stood in his queue at our last look |
+| `waited` | what stood in his queue at our last look, with what my lieutenant has put there since |
 | `queue` | what stands in it now |
 | `backup` | his backup order |
-| `takenOff` | something has happened by which Party AI Controls takes an order off by itself: he joined another lord's army, the enemy it goes at is gone, or the place it besieges is no longer an enemy's |
+| `takenOff` | something has happened by which Party AI Controls takes an order off by itself: he joined another lord's army, the enemy it goes at is gone, or the place it besieges is no longer an enemy's. The game's side never says so where none of ours was shown: there was nothing to take off |
 | `itsOwn` | its own hourly look put it in force: the recruiting it starts by itself |
 
 - True means that I gave it: then an order of ours that runs ends, and a guard he would go on by himself gives way. False means that ours goes on.
 - An order out of his queue isn't by hand when it has moved up by itself, that is after `takenOff`. Moved up by my own hand, it leaves ours (`mirror`) standing in the queue. With both signs at once it is by hand. Where nothing shows which it was, it is by hand.
-- What the game's side does with the answer needs the game; a reader checks it.
+- **An order I add to his queue** counts as given by hand too: while an order is in force there, the panel puts a new one at the end of the queue. `PacRules.Added(queue, waited, mirror)` gives the first one in `queue` that is neither in `waited` nor `mirror`, compared as the same object; null for none. It is put in force, and then everything holds as for any order I give by hand.
+- **What I have done by hand** with a lord whom an order of ours holds: `PacRules.Did(order, raids, commanded, was)`, all true or false: `order`, I have given one there (`ByHand` or `Added`); `raids`, I have sent him on a raid in my own talk, for which Party AI Controls has no order; `commanded`, he is one I may order there (the talk puts a vassal on that list; "Act as you see fit", or calling him to an army, takes him off it); `was`, he was one when ours began.
+
+| Answer (`PacRules.ByRuler`) | When | Then |
+|---|---|---|
+| `Raid` | `raids` and `commanded`, whatever the rest | ours ends, he raids |
+| `LetGo` | `raids` without `commanded`; or no order, `was`, and no longer `commanded` | ours ends, he is the game's until he gets another order; called to an army, he goes on guard once he is out of it |
+| `Order` | `order`, and no raid | ours ends, he carries mine out |
+| `Nothing` | otherwise | ours goes on |
+
+- **When my own order to him is over** he goes on guard like any lord whose order is over. `PacRules.Stands(order, raids, commanded, raided)` says how such a lord stands: `Raid` or `Order` while it goes on; `LetGo` when he raids or has no order any more and isn't `commanded`; `Over` otherwise, and also without `commanded` when he raided at the last look (`raided`), since the end of a raid takes him off the list by itself.
+- A next order an agent had named before I gave him mine doesn't start either: mine is the later word.
+- `tests/SmokeTest/RulersOwnOrder.cs` walks this on the game's own types, with small stand-ins for Party AI Controls and my talk. What it can't reach is when the game asks: each hour before the orders' own look, before a move of ours, after a talk and before a save.
 
 **A part of a siege camp** (orders.camp-leader-stays)
 - "Can be sent": he has an order of ours and could be there in time, nothing holds him back, and his own order wouldn't turn him back at once (`help_back_at`).

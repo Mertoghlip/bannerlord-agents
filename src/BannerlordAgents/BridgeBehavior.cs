@@ -630,6 +630,10 @@ namespace BannerlordAgents
 
         private void OnSettlementEntered(MobileParty p, Settlement s, Hero h) => Guard("settlement", () => { Recorder.OnSettlementEntered(p, s, h); Garrisons.GarrisonKeeper.OnEntered(p, s); });
         private void OnSettlementLeft(MobileParty p, Settlement s) => Guard("settlement", () => Recorder.OnSettlementLeft(p, s));
-        private void OnConversationEnded(IEnumerable<CharacterObject> chars) => Guard("conversation", () => Recorder.OnConversationEnded(chars));
+        private void OnConversationEnded(IEnumerable<CharacterObject> chars)
+        {
+            Guard("conversation", () => Recorder.OnConversationEnded(chars));
+            Guard("the ruler's own orders after a talk", Orders.AfterTalk);
+        }
     }
 }

@@ -570,6 +570,7 @@ namespace BannerlordAgents
         {
             if (!Bridge.Running || TaleWorlds.CampaignSystem.Campaign.Current == null) return null;
             var m = new SaveMoment { Campaign = Bridge.CampaignId, Load = Bridge.LoadId, Hours = CampaignTime.Now.ToHours, History = Bridge.History };
+            PacLink.LookAtAll();   // an order the ruler has just given by hand: ours isn't written down beside it, or the load would lay it over his
             try { m.Orders = BannerlordAgents.Orders.KeepForSave(); }
             catch (Exception e) { Diag.Error("listing the orders for a save", e); }
             try { m.Wages = BannerlordAgents.Wages.KeepForSave(); }

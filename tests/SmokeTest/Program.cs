@@ -2061,6 +2061,7 @@ namespace SmokeTest
             BuildingGoldTests(channel);
             RefusedSentHeldChecks(channel);
             GarrisonWhoOrdersChecks(channel);
+            RulersOwnOrderChecks();   // Dec 25: what I do by hand with a lord my lieutenant orders (orders.rulers-waiting, orders.ruler-first)
             CatchUpLieutenantTests(Seated, channel);
             Settings.AgentFolders.Clear();
             Settings.AgentDir = agentDir;
