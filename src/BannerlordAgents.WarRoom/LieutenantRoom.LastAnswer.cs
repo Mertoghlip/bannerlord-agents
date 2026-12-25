@@ -143,6 +143,9 @@ namespace BannerlordAgents.WarRoom
             Say("Message #" + n + ": sent before the answer to #" + a.Chat + " had reached the game; told what that answer gave" + (fate != null ? " (" + fate + ")" : "") + ".");
         }
 
+        /// <summary>A gift of the ruler's own gold (the module's LieutenantGold).</summary>
+        private static bool FromPurse(JsonObject o) => string.Equals(Str(o["do"])?.Trim(), "gift", StringComparison.OrdinalIgnoreCase) && string.Equals(Str(o["lord"])?.Trim(), "ruler", StringComparison.OrdinalIgnoreCase);
+
         /// <summary>The name receipts.log gives each part of an answer beside its orders.</summary>
         private static readonly Dictionary<string, string> Receipted = new Dictionary<string, string> { ["tools"] = "tool", ["diplomacy"] = "diplomacy", ["letters"] = "letter" };
 
@@ -174,7 +177,8 @@ namespace BannerlordAgents.WarRoom
             }
             if (waiting.Count > 0)
                 sb.AppendLine("- Not started yet " + Of(waiting.Count) + ": " + InWords(waiting, orders) + ". The game gives orders a few at a time, and only while its clock runs; these start by themselves when it does. "
-                              + "A save made before then does not hold them.");
+                              + "A save made before then does not hold them."
+                              + (waiting.Any(FromPurse) ? " A gift from your ruler's purse that has not started can still be changed: a new one to the same lord takes its place (its amount is the new whole), and an amount of 0 takes it back." : ""));
             if (others.Count > 0) sb.AppendLine("It also held:");
             foreach ((string kind, int index, string words) in others)
                 sb.AppendLine("- " + words + ": " + (refusals.TryGetValue((kind, index), out string no) ? "refused: " + no : given.Contains((kind, index)) ? "taken." : "no word from the game yet."));

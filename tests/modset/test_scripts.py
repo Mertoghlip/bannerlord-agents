@@ -1,0 +1,93 @@
+"""Tests of series.ps1 and arm.ps1 on made-up folders, above all their exit codes: python -I tests/modset/test_scripts.py (the game must be closed)"""
+import os, shutil, subprocess, sys, time, unittest
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from made_up import *
+
+SETUP = r'''param([string]$Workspace, [string]$Instructions)
+if ($env:MADEUP_SETUP) { exit [int]$env:MADEUP_SETUP }
+$from = Join-Path (Split-Path -Parent $PSScriptRoot) 'agent'; if ($Instructions -eq 'facts') { $from = Join-Path $from 'facts-only' }
+foreach ($n in 'warroom-system', 'warroom-continuous', 'warroom-files') { [IO.File]::WriteAllText("$Workspace\$n.md", [IO.File]::ReadAllText("$from\$n.template.md").Replace(' X', ' Arnor')) }
+$f = "$Workspace\warroom.txt"; [IO.File]::WriteAllText($f, ([IO.File]::ReadAllText($f) -replace 'chances_page = \w+', ('chances_page = ' + $(if ($Instructions -eq 'facts') { 'off' } else { 'on' }))))
+'''
+OVERNIGHT = r'''$b = $env:MADEUP_BASE; New-Item -ItemType Directory -Force "$b\RECORDS\runs\R1" | Out-Null
+$chances = if ([IO.File]::ReadAllText("$b\KINGDOM\warroom.txt") -match 'chances_page = on') { 'on' } else { 'off' }
+if ($args -notcontains '-Resume') { [IO.File]::WriteAllText("$b\RECORDS\runs\R1\setup.json", '{"agents":[{"realm":"new_kingdom","war_room":{"chances_page":"' + $chances + '"}}]}'); [IO.File]::WriteAllText("$b\RECORDS\runs\current.txt", 'R1') }
+[IO.File]::WriteAllText("$b\played.txt", [IO.File]::ReadAllText("$b\GAME\Modules\Fix\bin\Fix.dll") + '|' + ($args -join ' '))
+if ($env:MADEUP_CHANGE) { [IO.File]::WriteAllText("$b\$($env:MADEUP_CHANGE)", 'by the run') }
+if ($env:MADEUP_BREAK) { Remove-Item "$b\STORE\list.json" }
+'a line of the run'; exit [int]$env:MADEUP_CODE
+'''
+
+
+class Scripts(MadeUp):
+    more = {'SERIES/scripts/overnight.ps1': OVERNIGHT, 'SERIES/scripts/setup-agent.ps1': SETUP, 'SERIES/build/Modules/BannerlordAgents/bin/Win64_Shipping_Client/BannerlordAgents.dll': 'a', 'SERIES/build/Modules/BannerlordAgents/SubModule.xml': '<Version value="v0"/>',
+            'SERIES/src/BannerlordAgents.WarRoom/bin/Release/net8.0-windows/WarRoom.exe': 'w', 'SERIES/scripts/other.txt': 'x'}
+    def before_the_list(self):
+        git = ['git', '-C', m.ROOTS['SERIES'], '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'core.autocrlf=false']
+        for a in (['init', '-q'], ['add', '-A'], ['commit', '-qm', 'x']): subprocess.run(git + a, check=True, capture_output=True)
+        self.repo = os.path.join(self.tmp.name, 'repo', 'scripts'); os.makedirs(self.repo)
+        for f in ('series.ps1', 'arm.ps1', 'modset.py'): shutil.copy(os.path.join(SCRIPTS, f), self.repo)
+        for f in ('agents.ps1', 'tooling.ps1'):
+            with open(os.path.join(self.repo, f), 'w') as s: s.write('exit 0\n')
+    def script(self, name, *a, code=0, **env):
+        e = {**os.environ, 'MADEUP_BASE': self.tmp.name, 'MADEUP_CODE': '0', 'LOCALAPPDATA': os.path.join(self.tmp.name, 'local'), **env}
+        p = subprocess.run(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', os.path.join(self.repo, name), *a, '-Roots', self.roots], capture_output=True, text=True, errors='replace', env=e)
+        self.assertEqual(p.returncode, code, p.stdout[-3000:] + p.stderr[-2000:]); return p.stdout
+    def series(self, *a, code=0, **env): return self.script('series.ps1', '-Copy', m.ROOTS['SERIES'], '-Kingdom', m.ROOTS['KINGDOM'], *a, code=code, **env)
+    def played(self):
+        f = os.path.join(self.tmp.name, 'played.txt'); return m.text_of(f) if os.path.exists(f) else None
+    def mine_again(self): self.assertEqual((self.set_in(), self.read(DLL), self.read(SIZE)), ('own', 'bow', '3600')); self.assertIn('claude_path = \r\n', self.read(WARROOM)); self.run_('check', 'own')
+    def notes(self): return [(x['when'], x['set'], x['differences']) for x in m.read_json(m.path('RECORDS/runs/R1/modset.json'), [])]
+
+
+class Series(Scripts):
+    def test_a_run_from_start_to_end(self):
+        out = self.series('-Instructions', 'doctrine', '-Days', '200'); self.assertIn('a line of the run', out); self.assertTrue(self.played().startswith('frozen|-Arms C2 -Days 200 -Maps on -DangerPage off'), self.played()); self.mine_again()
+        t = time.time()
+        while len(self.notes()) < 2 and time.time() - t < 15: time.sleep(.5)
+        self.assertEqual(sorted(self.notes()), [('end', 'series', []), ('start', 'series', [])])
+    def test_the_runs_own_code_comes_through(self): self.series('-Instructions', 'facts', code=4, MADEUP_CODE='4'); self.mine_again()
+    def test_what_changed_under_the_run_is_noted(self):
+        self.series('-Instructions', 'facts', MADEUP_CHANGE='GAME\\Modules\\Big\\data.xml'); self.assertTrue(any(w == 'end' and 'data.xml' in str(d) for w, _, d in self.notes()), self.notes()); self.mine_again()
+    def test_an_end_that_could_not_be_compared(self):
+        self.series('-Instructions', 'facts', MADEUP_BREAK='1'); self.assertTrue(any(w == 'end' and 'NOT COMPARED' in str(d) for w, _, d in self.notes()), self.notes()); self.assertEqual(self.read(DLL), 'bow')
+    def test_my_settings_come_back(self): self.use('own'); self.write(SIZE, '4000'); self.write(CRUSH, 'off'); self.series('-Instructions', 'facts', MADEUP_CHANGE='DOCS\\Configs\\ImprovedGarrisons\\Saves\\GlobalSettings.bin'); self.assertEqual((self.read(SIZE), self.read(CRUSH), self.read(SHARED), self.read(DLL)), ('4000', 'off', 'mine', 'bow'))
+
+
+class Refusals(Scripts):
+    def test_one_difference(self): self.write('GAME/Modules/Big/data.xml', '<b/>'); self.assertIn('data.xml', self.series('-Instructions', 'facts', code=3)); self.assertIsNone(self.played()); self.mine_again()
+    def test_a_build_of_neither_set(self): self.write(DLL, 'neither'); self.series('-Instructions', 'facts', code=3); self.assertIsNone(self.played()); self.assertEqual((self.read(DLL), self.set_in()), ('neither', 'own'))
+    def test_without_instructions(self):
+        for a in ([], ['-Resume']): self.assertIn('Say which instructions', self.series(*a, code=1)); self.assertIsNone(self.played())
+    def test_another_arm(self): self.series('-Instructions', 'facts', '-Arms', 'C1', code=1); self.assertIsNone(self.played())
+    def test_setup_that_fails(self): self.series('-Instructions', 'facts', code=1, MADEUP_SETUP='7'); self.assertIsNone(self.played()); self.assertEqual((self.set_in(), self.read(DLL)), ('own', 'bow'))
+    def test_a_file_held_open(self):
+        with open(m.path(SIZE), 'rb'): self.series('-Instructions', 'facts', code=3)
+        self.assertIsNone(self.played()); self.use('own'); self.mine_again()
+    def test_my_own_not_back(self):
+        self.use('own'); m.open_write(m.kept('own', DLL, m.sha(m.path(DLL))), b'broken'); self.assertIn('NOT back', self.series('-Instructions', 'facts', code=5)); self.assertIsNotNone(self.played())
+
+
+class Resumes(Scripts):
+    def setUp(self): super().setUp(); self.series('-Instructions', 'doctrine', code=4, MADEUP_CODE='4'); os.remove(os.path.join(self.tmp.name, 'played.txt'))
+    def test_with_its_own(self): self.series('-Resume', '-Instructions', 'doctrine'); self.assertIn('-Resume', self.played()); self.mine_again()
+    def test_with_the_others(self):
+        before = self.read('KINGDOM/warroom-system.md'); self.assertIn('was started on the doctrine', self.series('-Resume', '-Instructions', 'facts', code=3)); self.assertIsNone(self.played()); self.assertEqual(self.read('KINGDOM/warroom-system.md'), before); self.mine_again()
+    def test_after_a_facts_run_between(self): self.write('KINGDOM/warroom-system.md', TEXTS['facts'].replace(' X', ' Arnor')); self.series('-Resume', '-Instructions', 'doctrine'); self.assertIn('DOCTRINE', self.read('KINGDOM/warroom-system.md')); self.assertIsNotNone(self.played())
+    def test_dry_run(self):
+        self.assertIn('Dry run', self.series('-DryRun', '-Instructions', 'doctrine', '-Resume')); self.series('-DryRun', '-Instructions', 'facts', '-Resume', code=3); self.write('GAME/Modules/Big/data.xml', '<b/>'); self.series('-DryRun', '-Instructions', 'doctrine', code=3); self.assertIsNone(self.played()); self.assertEqual(self.read(DLL), 'bow')
+
+
+class Arm(Scripts):
+    def arm(self, *a, code=0):
+        f = []
+        for n in ('Orcs', 'DolGuldur', 'RhunFolder', 'Lieutenant', 'Kingdom'): d = os.path.join(self.tmp.name, 'agents', n); os.makedirs(d, exist_ok=True); m.open_write(os.path.join(d, 'agent.txt'), b'mode = off\r\n'); f += ['-' + n, d]
+        return self.script('arm.ps1', '-Arm', *a, *f, code=code)
+    def mode(self): return m.text_of(os.path.join(self.tmp.name, 'agents', 'Lieutenant', 'agent.txt')).strip()
+    def test_my_game_gets_my_own(self): self.use('series'); self.arm('A'); self.mine_again(); self.assertEqual(self.mode(), 'mode = live')
+    def test_not_armed_without_it(self): self.use('series'); self.write(DLL, 'neither'); self.assertIn('belongs to neither set', self.arm('A', code=1)); self.assertEqual((self.read(DLL), self.mode()), ('neither', 'mode = off'))
+    def test_the_c_arms_keep_what_is_in(self): self.use('series'); self.arm('C2'); self.assertEqual((self.set_in(), self.read(DLL)), ('series', 'frozen'))
+    def test_the_series_by_name(self): self.arm('C2', '-ModSet', 'series', code=0); self.assertEqual(self.set_in(), 'series')
+
+
+if __name__ == '__main__': unittest.main()

@@ -4236,3 +4236,23 @@ avmesh.bin`):
 - **Checks:** smoke test 1,639 passed, none failed, among them 281 for sieges and 198 for the nine orders, written apart from the build; war room, dashboard and ontology checks passed; every one of 1,176 references to the game found in its files. Two fresh readers went through the siege part, one through the orders.
 - **To know:** a guard needs up to two hours from weighing a camp to setting out. "One late lord doesn't hold the others back" is approved and comes next.
 - **At the install:** the lieutenant's instructions changed (`scripts/setup-agent.ps1`), and running orders of the nine kinds take the new text at the first load.
+
+### 00:10 · Gifts of gold from my own purse · merge fb71d2c (adfe4a8, 5ea86ca, f967b3d, aea26b6), not installed
+- **What:** my lieutenant can give gold from my clan's treasury, which is my own purse, to the other clans of my realm. Only in an answer to words I typed; no agent, next order, watch or file can. While a gift waits for the clock I can change it or take it back. Once paid, it is not paid again for the same words, and a change that comes too late pays nothing on top. When my purse can't pay all of an answer's gifts and keep what I keep (10,000 unless said), none is made. An answer of the lieutenant's now counts only for a message really sent in this load, and only from its own folder.
+- **Why:** I want to help the poorer clans of my realm through it. The gift order never touched my gold.
+- **Checks:** smoke test 1,681, war room self-test 470, none failed; every one of 1,177 references to the game found in its files. A fresh reader found 7 faults in the first version, the worst being that a corrected amount was paid on top, and one more in the second; all are fixed. Not yet seen in a game.
+- **To know:** two messages sent close together with an open wish ("give the poorest something") can still be answered with two different clans.
+- **Where:** `LieutenantGold.cs`, `Lieutenant.cs`, `Orders.cs` (the gift line), `AgentChannel.cs` (whose folder an answer comes from), `CarryOn.cs`, `LieutenantRoom.cs`, the lieutenant's two instruction templates, `docs/LIEUTENANT.md`. The lieutenant's folder needs `setup-agent.ps1` at the install.
+
+### 00:35 · Lords going to a rescue no longer wait for one who would come too late · commit 6ce6373, not installed
+- **What:** when lords could break a siege of ours together, but would stay home because one of them comes hours later and an enemy army is there by then, they go without counting him. He still goes if his own order says so. Several late ones are left out together, and only if none of them stays home for it; a late one behind lords who are riding for good holds nobody up.
+- **Why:** one small lord far behind could keep strong ones at home, hour after hour (my rule together.without-the-late).
+- **Checks:** smoke test 1,801, none failed, together with the gifts of gold: 118 new ones for this rule, written without sight of the build and tried on a throwaway version with faults put in one at a time. The builder also compared it with a separate reckoning on several thousand made-up sieges. 80 lords at one siege take about 10 to 50 ms, once an hour.
+- **To know:** in about 1 of 600 made-up sieges two lords who would go only as a pair both stay. It errs on the careful side. Not yet seen in a game.
+
+### 01:02 (Dec 25, Central European time) · The mods' files frozen for the test series too · merge ccf7fa7 (a694867, 48221ab)
+- **What:** `scripts/modset.py` keeps two sets of the mod files and settings, the series' as they were at the freeze of Dec 17 and my own, and puts one or the other into the game's folder while the game is closed. `scripts/series.ps1` puts the series' set in and compares everything a run loads with a list of fingerprints before each start and resume; one difference, and it doesn't start. Claude Code is pinned for the series too (2.1.348). After a run my own set goes back in.
+- **Why:** nothing I change for my own play may reach the series, which has to stay as it was when its 10 + 10 runs began. Until now only my own tools were frozen, not the other mods.
+- **Checks:** 87 on made-up folders, with switches that fail halfway. A fresh reader read it twice: nine faults in the first version, all mended; the second is safe for the series' next start. Three faults that touch only my own game after a run are still to be mended.
+- **Not frozen as of Dec 17,** since no copy from then exists: the Bodyguards mod's settings and Improved Garrisons' shared settings, both as of Dec 25.
+- **The runs so far:** five loaded two files changed on Dec 21 for my bow; they act only in battles fought in person, and those runs have none.

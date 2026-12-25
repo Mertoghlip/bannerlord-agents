@@ -20,6 +20,8 @@
   The arm also puts in a set of tools (scripts\tooling.ps1): -Tools fixed, this repository's build (every arm since Dec 10, the
   default), or -Tools frozen, the Dec 5 tools of the 200-day series (module 0.28.1, war room 0.23.5), to repeat one of its runs.
   From Dec 7 to Dec 9 the C arms always took the frozen set and A and B the fixed one.
+  The arm also puts in a set of the other mods' files (scripts\modset.py): my own in A and B, my games; the C arms keep what is in (a series run
+  gets the series' set from series.ps1); -ModSet own|series|keep overrides.
   -RivalsOff switches the rivals' agents fully off in B, C2 and C0 instead of shadow (Oct 23: they stay on
   so long as usage is fine).
   Each change is logged in %LOCALAPPDATA%\BannerlordAgents\runs\arms.log, and the run itself records every agent's mode.
@@ -44,6 +46,10 @@ param(
     [ValidateSet('on', 'off')][string]$Rhun = 'off',
     # Dec 14 (module 0.29.3): settings.txt fallen_join; arm: on in A and B, off in the C arms
     [ValidateSet('on', 'off', 'arm')][string]$FallenJoin = 'arm',
+    # Dec 25: the set of the other mods' files (scripts\modset.py); arm: my own in A and B, kept as it is in the C arms
+    [ValidateSet('own', 'series', 'keep', 'arm')][string]$ModSet = 'arm',
+    # for the tests only (tests\modset): other folders for modset.py
+    [string]$Roots = '',
     [string]$Orcs = 'C:\Users\karab\Projects\orc-war-council',
     [string]$DolGuldur = 'C:\Users\karab\Projects\dolguldur-war-council',
     [string]$RhunFolder = 'C:\Users\karab\Projects\rhun-war-council',
@@ -81,6 +87,20 @@ if ($Arm -eq 'show') {
 $toolSet = $Tools
 & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'tooling.ps1') -Use $toolSet -NoRestart | ForEach-Object { "  tools: $_" }
 if ($LASTEXITCODE -ne 0) { Write-Host "Arm $Arm not set: the $toolSet tools could not be put in (see above)." -ForegroundColor Red; exit $LASTEXITCODE }
+
+# Dec 25: the other mods' files and settings, frozen for the series and my own for my games: put in and compared before anything else is set
+$mods = if ($ModSet -ne 'arm') { $ModSet } elseif ($Arm -in 'A', 'B') { 'own' } else { 'keep' }
+if ($mods -ne 'keep') {
+    $python = (Get-Command python -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+    if (-not $python) { Write-Host "Arm $Arm not set: Python was not found, and the $mods set of mod files needs it." -ForegroundColor Red; exit 1 }
+    $tool = @('-I', (Join-Path $PSScriptRoot 'modset.py')); $closed = @()   # not $modset: PowerShell takes it for -ModSet
+    if ($Roots) { $tool += @('--roots', $Roots); $closed = @('--assume-closed') }
+    foreach ($job in 'use', 'check') {
+        $jobArgs = @($job, $mods); if ($job -eq 'use') { $jobArgs += $closed }
+        & $python @tool @jobArgs | ForEach-Object { "  mods: $_" }
+        if ($LASTEXITCODE -ne 0) { Write-Host "Arm $Arm not set: the $mods set of mod files is not in (see above)." -ForegroundColor Red; exit $LASTEXITCODE }
+    }
+}
 
 $rival = if ($Arm -in 'A', 'C1') { 'live' } elseif ($RivalsOff) { 'off' } else { 'shadow' }
 $modes = [ordered]@{

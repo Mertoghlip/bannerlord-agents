@@ -219,5 +219,33 @@
    "src/BannerlordAgents/BattleRecord.cs#recorder-strikers": "32a9e4fa5959d611",
    "src/BannerlordAgents/BattleRecorder.cs#recorder-strikers": "ef11994e56b1160a"
   }
+ },
+ "relief-together": {
+  "by": "campaign-agents",
+  "entries": {
+   "game.at-the-camp": "8d00002be58855e3",
+   "game.defenders-come-out": "9c394d272d77ff91",
+   "game.relief-battle": "242743485f41cfc1",
+   "relieve.close-by": "07b563f820c05eb9",
+   "relieve.enemy-hours": "5b8ff99e5438fd2d",
+   "relieve.their-side": "bdd75c18a61d69bb",
+   "together.defenders-asked-once": "425a5019a5fa6bb4",
+   "together.guards-same-hours": "264b80a4b2045c41",
+   "together.hours-behind": "5f2495909d8a3852",
+   "together.in-time": "e392c5d356fd99e7",
+   "together.odds-asked": "45bac3d8c3522aba",
+   "together.one-battle": "22a408d316d1df81",
+   "together.one-clock": "092434e0979a1f91",
+   "together.one-reckoning": "1460f633bec61409",
+   "together.only-who-goes": "60093db35b8853a5",
+   "together.same-battle": "76d82d866d84ddbb",
+   "together.sent": "f47631f8096ba625",
+   "together.who-comes": "8ecf8b7811a0703a",
+   "together.without-the-late": "3aa246668bf347a9"
+  },
+  "on": "2026-12-25",
+  "outputs": {
+   "src/BannerlordAgents/Tools/Runner.cs#relief-together": "b450d8e022bbc196"
+  }
  }
 }
