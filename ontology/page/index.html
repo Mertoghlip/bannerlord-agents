@@ -30,7 +30,7 @@ button{cursor:pointer}
 .b.quiet{border-color:transparent;padding-inline:10px;text-decoration:underline;text-underline-offset:3px}
 :focus-visible{outline:3px solid #0a5cff;outline-offset:2px}
 .acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-nav{display:flex;flex-wrap:wrap;gap:4px 20px;margin-top:20px}
+nav{display:flex;flex-wrap:wrap;gap:4px 20px;margin-top:12px}
 nav button{border:0;background:none;font-weight:600;padding:10px 0;min-height:44px;text-decoration:underline;text-underline-offset:4px}
 #tabs{display:flex;flex-wrap:wrap;gap:0 28px;margin:18px 0 20px;border-bottom:4px solid var(--pale)}
 #tabs button{border:0;background:none;min-height:52px;padding:8px 0;margin-bottom:-4px;border-bottom:4px solid transparent;font-size:20px;font-weight:800;color:var(--soft);display:flex;gap:10px;align-items:center}
@@ -145,7 +145,7 @@ label small,.lab small{font-weight:400;color:var(--soft)}
   <div id="tabs" role="tablist" aria-label="Which agent"><button role="tab" id="tab-campaign" data-do="tab" data-id="campaign" aria-selected="true">Campaign agent</button><button role="tab" id="tab-battle" data-do="tab" data-id="battle" aria-selected="false" tabindex="-1">Battle agent</button></div>
   <p class="lead" id="lead">Loading the entries.</p>
   <nav id="nav" aria-label="On this tab"><button data-do="go" data-id="waiting" id="to-waiting">Waits for you</button><button data-do="go" data-id="sofar" id="to-sofar">So far</button><button data-do="go" data-id="entries" id="to-entries">All entries</button></nav>
-  <div id="subs" role="tablist" aria-label="Pages of the battle agent" hidden></div>
+  <div id="subs" role="tablist" aria-label="Pages of this tab"></div>
   <div id="lines"></div>
 </div></header>
 

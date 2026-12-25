@@ -7,7 +7,7 @@ const COLOURS = ['#0a5cff', '#e6261f', '#00914f', '#8a3ffc', '#d6127e', '#b35c00
 // a pack holds many new entries, units and areas in one document, as the command center brings them; what has a document of its own counts before it
 const LIVE = ['entries', 'units', 'areas', 'meta', 'packs', 'plan', 'review', 'notes'], raw = Object.fromEntries(LIVE.map(c => [c, new Map]));
 const S = { entries: new Map, units: new Map, areas: new Map, meta: new Map, plan: new Map, review: new Map, notes: new Map }, got = new Set;
-const ui = { tab: 'campaign', sub: 'plan', typed: {}, open: null, q: '', kind: '', form: null, kept: {}, groups: null, part: null };
+const ui = { tab: 'campaign', subs: { campaign: 'rules', battle: 'plan' }, typed: {}, open: null, q: '', kind: '', form: null, kept: {}, groups: null, part: null };
 let db = null, undo = null, timer = 0, queued = false;
 
 const day = d => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(d || ''); return m ? new Date(+m[1], m[2] - 1, +m[3]).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : ''; };
@@ -20,8 +20,9 @@ const TABS = {
   campaign: { name: 'Campaign agent', lead: 'What the tools of the agent that rules a realm on the campaign map must do, said in short entries. Change one, and the code is built again from it.' },
   battle: { name: 'Battle agent', lead: 'The agent that commands formations in a battle: how it is meant to work, step by step, and the entries its tools are built from.' }
 };
-// the battle tab has pages of its own
-const SUBS = { plan: 'The plan', decisions: 'Decisions', notes: 'Build notes', rules: 'Rules and entries' }, page = () => ui.tab === 'battle' ? ui.sub : 'rules';
+// each tab has pages of its own; the first one is where it opens
+const PAGES = { campaign: { rules: 'Rules and entries', decisions: 'Decisions' }, battle: { plan: 'The plan', decisions: 'Decisions', notes: 'Build notes', rules: 'Rules and entries' } };
+const first = t => Object.keys(PAGES[t])[0], page = () => PAGES[ui.tab][ui.subs[ui.tab]] ? ui.subs[ui.tab] : first(ui.tab);
 const unitSide = u => u.side || S.areas.get(S.entries.get(u.entries?.[0])?.area)?.side || 'campaign';
 let sides = new Map;
 function sort() {
@@ -151,9 +152,9 @@ function draw() {
   const pg = page(), rules = pg === 'rules';
   $('sofar').hidden = $('to-sofar').hidden = !st || !rules;
   $('waiting').hidden = !rules || !live().length; $('entries').hidden = $('lines').hidden = !rules;
-  $('nav').hidden = ui.tab === 'battle'; $('subs').hidden = ui.tab !== 'battle';
+  $('nav').hidden = ui.tab === 'battle' || !rules;
   const open = { plan: parts, decisions: cards('review').filter(cardWaits).length, notes: cards('notes').filter(cardWaits).length, rules: w };
-  $('subs').innerHTML = Object.entries(SUBS).map(([k, t]) => `<button role="tab" id="sub-${k}" data-do="sub" data-id="${k}" aria-selected="${ui.sub === k}">${t}${open[k] ? `<span class="n">${open[k]}<span class="sr"> for you</span></span>` : ''}</button>`).join('');
+  $('subs').innerHTML = Object.entries(PAGES[ui.tab]).map(([k, t]) => `<button role="tab" id="sub-${k}" data-do="sub" data-id="${k}" aria-selected="${pg === k}">${t}${open[k] ? `<span class="n">${open[k]}<span class="sr"> for you</span></span>` : ''}</button>`).join('');
   $('sofardate').textContent = st ? `As of ${day(st.on)}` : '';
   $('points').innerHTML = (st?.points || []).map(p => `<div><h3>${esc(p.title)}</h3><p>${esc(p.text)}</p></div>`).join('');
   drawPlan(); drawCards();
@@ -205,7 +206,7 @@ function card(c, x) {
     <div class="acts"><button class="b" id="cs-${c}-${id}" data-do="comment" data-id="${esc(key)}">Save the comment</button>${seen(x) ? `<span class="okd">Fine with you, ${day(x.ok.on)}</span>` : `<button class="b go" id="ck-${c}-${id}" data-do="fine" data-id="${esc(key)}">${c === 'review' ? 'Fine with me' : 'I have read it'}</button>`}${x.ok && !seen(x) ? '<span class="okd">Changed since you looked</span>' : ''}${x.comment ? `<span class="okd">Comment saved ${day(x.comment.at)}</span>` : ''}</div></article>`;
 }
 function drawCards() {
-  for (const [c, sec, none] of [['review', 'review', 'No decisions yet. They will stand here once the battle chat has revised its plan.'], ['notes', 'notes', 'No build notes yet. There will be one for each step that is built.']]) {
+  for (const [c, sec, none] of [['review', 'review', 'No decisions yet. What a chat decides in your stead will stand here for you to look over.'], ['notes', 'notes', 'No build notes yet. There will be one for each step that is built.']]) {
     $(sec).hidden = page() !== (c === 'review' ? 'decisions' : 'notes');
     const xs = cards(c), m = S.meta.get(`${c}-${ui.tab}`), groups = [...new Set(xs.map(x => x.group || ''))];
     $(sec + 'lead').textContent = m?.lead || (xs.length ? '' : none);
@@ -342,19 +343,19 @@ async function saveForm(yes) {
 }
 function jump(id) {
   if (sides.has(id) && !here({ id })) setTab(sides.get(id));
-  if (ui.tab === 'battle') setSub('rules');
+  setSub('rules');
   ui.open = id; ui.q = ''; ui.kind = ''; $('q').value = ''; $('kind').value = '';
   draw(); $('e-' + id)?.scrollIntoView({ block: 'center' });
 }
 // unsaved words outlive a reload on this device
-const state = () => ({ tab: ui.tab, sub: ui.sub, typed: ui.typed, part: ui.part, open: ui.open, q: ui.q, kind: ui.kind, form: ui.form, kept: ui.kept, groups: ui.groups });
-const keep = () => { try { localStorage.setItem('onto-draft', JSON.stringify({ form: ui.form, kept: ui.kept, part: ui.part, tab: ui.tab, sub: ui.sub, typed: ui.typed })); } catch { } };
+const state = () => ({ tab: ui.tab, subs: ui.subs, typed: ui.typed, part: ui.part, open: ui.open, q: ui.q, kind: ui.kind, form: ui.form, kept: ui.kept, groups: ui.groups });
+const keep = () => { try { localStorage.setItem('onto-draft', JSON.stringify({ form: ui.form, kept: ui.kept, part: ui.part, tab: ui.tab, subs: ui.subs, typed: ui.typed })); } catch { } };
 
 // ---------- events ----------
 function setTab(t) { if (!TABS[t] || t === ui.tab) return; Object.assign(ui, { tab: t, open: null, groups: null, q: '', kind: '' }); $('q').value = $('kind').value = ''; keep(); address(); }
-const address = () => { try { history.replaceState(null, '', '#' + (ui.tab === 'battle' && ui.sub !== 'plan' ? 'battle-' + ui.sub : ui.tab)); } catch { } };
-const setSub = k => { if (SUBS[k] && k !== ui.sub) { ui.sub = k; keep(); address(); } };
-const byHash = () => { const [t, k] = location.hash.slice(1).split('-'); if (!TABS[t]) return false; setTab(t); if (t === 'battle') setSub(SUBS[k] ? k : 'plan'); return true; };
+const address = () => { try { history.replaceState(null, '', '#' + (page() === first(ui.tab) ? ui.tab : ui.tab + '-' + page())); } catch { } };
+const setSub = k => { if (PAGES[ui.tab][k] && k !== page()) { ui.subs = { ...ui.subs, [ui.tab]: k }; keep(); address(); } };
+const byHash = () => { const [t, k] = location.hash.slice(1).split('-'); if (!TABS[t]) return false; setTab(t); setSub(PAGES[t][k] ? k : first(t)); return true; };
 const DO = {
   tab: id => { setTab(id); draw(); }, sub: id => { setSub(id); draw(); }, comment: key => saveComment(key, false), fine: key => saveComment(key, true),
   todecision: id => { setSub('decisions'); draw(); $('review-' + id)?.scrollIntoView({ block: 'start' }); }, go: id => $(id)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }),
@@ -404,8 +405,8 @@ $('tu').addEventListener('click', () => { const u = undo; $('toast').hidden = tr
 async function start(was) {
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem('onto-draft')); } catch { }
-  Object.assign(ui, { kept: saved?.kept || {}, form: saved?.form || null, part: saved?.part || null, tab: TABS[saved?.tab] ? saved.tab : 'campaign', sub: SUBS[saved?.sub] ? saved.sub : 'plan', typed: saved?.typed || {} }, was && 'q' in was ? was : {});
-  { const [t, k] = location.hash.slice(1).split('-'); if (TABS[t]) { ui.tab = t; if (t === 'battle') ui.sub = SUBS[k] ? k : 'plan'; } }
+  Object.assign(ui, { kept: saved?.kept || {}, form: saved?.form || null, part: saved?.part || null, tab: TABS[saved?.tab] ? saved.tab : 'campaign', subs: { ...ui.subs, ...saved?.subs }, typed: saved?.typed || {} }, was && 'q' in was ? was : {});
+  { const [t, k] = location.hash.slice(1).split('-'); if (TABS[t]) { ui.tab = t; ui.subs = { ...ui.subs, [t]: PAGES[t][k] ? k : first(t) }; } }
   $('q').value = ui.q; $('kind').value = ui.kind;
   const slow = setTimeout(() => { if (got.size < LIVE.length) $('lead').textContent = 'The entries have not come yet. The page keeps trying.'; }, 10000);
   db = await (window.claude?.use?.('db') ?? null);
