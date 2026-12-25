@@ -59,9 +59,8 @@ namespace BannerlordAgents
             public List<object> Waited = new List<object>();
             /// <summary>He stood on the commanded vassals' list when ours began ("Act as you see fit" takes him off it).</summary>
             public bool Commanded;
-            /// <summary>The realm he served and the army he was in, or on his way to, when ours began.</summary>
+            /// <summary>The realm he served when ours began.</summary>
             public Kingdom Realm;
-            public Army Army;
         }
 
         private static bool _resolved, _gaveUp;
@@ -337,7 +336,7 @@ namespace BannerlordAgents
                 _raiding.Remove(lord.StringId);
                 note = " (it replaces the ruler's own order to raid " + PlaceName(raid) + ")";
             }
-            var d = new Drive { Lord = lord, Party = party, OrderId = orderId, Mirror = mirror, Key = KeyOf(mirror), Waited = WaitingIn(s), Commanded = IsCommanded(lord), Realm = realm, Army = party.Army };
+            var d = new Drive { Lord = lord, Party = party, OrderId = orderId, Mirror = mirror, Key = KeyOf(mirror), Waited = WaitingIn(s), Commanded = IsCommanded(lord), Realm = realm };
             Driving[party] = d;
             if (old != null && Ours.TryGetValue(lord.StringId, out string was) && was.Length > 0) JustCleared.Add(lord.StringId + "#" + was);
             Ours[lord.StringId] = d.Key;
@@ -469,7 +468,7 @@ namespace BannerlordAgents
             if (Gone(d)) return false;   // our order ends of itself (Orders.LordGone), told for what it is
             object s = Existing(d.Lord), current = Prop(s, "Order"), his = Given(d, s);
             string id = d.Lord.StringId, raid = RaidOf(d.Lord);
-            PacRules.ByRuler did = PacRules.Did(his != null, raid != null, IsCommanded(d.Lord), d.Commanded, CalledToMine(d));
+            PacRules.ByRuler did = PacRules.Did(his != null, raid != null, IsCommanded(d.Lord), d.Commanded, Orders.CalledByRuler(d.Party));
             if (did == PacRules.ByRuler.Nothing)
             {
                 if (current == null || ReferenceEquals(current, d.Mirror) || !Active(current)) return false;
@@ -517,8 +516,9 @@ namespace BannerlordAgents
         /// </summary>
         private static bool Gone(Drive d) => !d.Lord.IsAlive || d.Lord.IsPrisoner || !d.Party.IsActive || d.Party.LeaderHero != d.Lord || d.Lord.MapFaction != d.Realm;
 
-        /// <summary>Has the player called him to the army he leads himself, on the game's own army screen, since ours began? Our orders that bring a lord into it end before he is in it.</summary>
-        private static bool CalledToMine(Drive d) => d.Party.Army != null && d.Party.Army != d.Army && d.Party.Army.LeaderParty == MobileParty.MainParty && d.Party != MobileParty.MainParty;
+        /// <summary>Is this an army of the ruler's: one the player leads himself, or one he raised under another lord in the talk (VassalArmies.Raised)?</summary>
+        public static bool IsRulers(Army army)
+            => army?.LeaderParty != null && (army.LeaderParty == MobileParty.MainParty || (Resolve() && _raised != null && army.LeaderParty.LeaderHero != null && _raised.Contains(army.LeaderParty.LeaderHero.StringId)));
 
         // ---------- the ruler's own talk with a lord (TFAOMFixes) ----------
 
@@ -1239,8 +1239,8 @@ namespace BannerlordAgents
 
         /// <summary>
         /// What the ruler has done since our last look with a lord an order of ours holds. order: he has given one by hand (ByHand, Added); raids: the talk leads him on a raid; commanded: he is one the
-        /// ruler may order (a raid puts him on that list, "Act as you see fit" takes him off it); was: he was one when ours began; called: he is in the army the player leads himself, called on the game's
-        /// own army screen, which knows nothing of that list.
+        /// ruler may order (a raid puts him on that list, "Act as you see fit" takes him off it); was: he was one when ours began; called: the ruler has called him to an army since, his own or one he
+        /// raised (Orders.CalledByRuler): the game's army screen knows nothing of that list, and a lord of the player's clan is on it always.
         /// </summary>
         public static ByRuler Did(bool order, bool raids, bool commanded, bool was, bool called)
             => called ? ByRuler.LetGo : raids ? (commanded ? ByRuler.Raid : ByRuler.LetGo) : order ? ByRuler.Order : was && !commanded ? ByRuler.LetGo : ByRuler.Nothing;

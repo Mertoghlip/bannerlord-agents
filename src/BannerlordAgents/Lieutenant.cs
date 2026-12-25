@@ -111,6 +111,7 @@ namespace BannerlordAgents
         private static readonly Dictionary<int, bool> WatchMessages = new Dictionary<int, bool>();
         // the newest message written for the lieutenant and the newest it answered: a watch's message goes on its own only when none waits for an answer
         private static int _lastWritten = -1, _lastAnswered = -1;
+        internal static int LastSent => _lastWritten;   // the newest message of this load (-1: none): what I do in the game afterwards is the later word (Orders.CalledSince)
         // where the watch news not yet answered begins in the conversation (not sent again among its earlier lines)
         private static int _newsFrom = -1;
 

@@ -167,6 +167,7 @@ namespace BannerlordAgents
             InArmies.Clear();
             WithRuler.Clear();
             KeepDue = false;
+            Joined.Clear();
             LetGo.Clear();
             AfterRelease.Clear();
             Toggled.Clear();
@@ -403,6 +404,7 @@ namespace BannerlordAgents
             // checks (0.13.8, Oct 29: lords that should be controlled by my lieutenant kept escaping to the game's AI); an agent
             // still orders the army's leader (release, disband)
             bool takeOut = lieutenant && !armyVerb && party.Army != null && party.Army.LeaderParty != party;
+            if (takeOut && CalledSince(party, a) is string later) return name + later;
             if (!takeOut && party.AttachedTo != null && party.Army?.LeaderParty != party)
                 return name + " marches in " + Names.Party(party.Army?.LeaderParty) + "'s army. Order the army's leader instead.";
             // 0.25.0 (item 16, run 20261125-2341-C2: Lashonek, Lek, Alvar and Svana took orders while marching to Gárjan's army, then joined it and drew 9 refusals):
@@ -950,6 +952,7 @@ namespace BannerlordAgents
                 return "the game does not let the ruler form an army now: " + cannot;
             if (a.Lords.Count == 0) return "my_army needs the lords to call, for example \"lords\": [\"lord_X\", \"lord_Y\"].";
             var ids = new List<string>();
+            var stay = new List<string>();
             foreach (string w in a.Lords)
             {
                 Hero h = FindLord(realm, w, out string error);
@@ -958,9 +961,11 @@ namespace BannerlordAgents
                 MobileParty p = h.PartyBelongedTo;
                 if (p == null || p.LeaderHero != h || !p.IsActive) return Names.Hero(h) + " is not leading a party right now.";
                 if (!forceLive && !shadow && !ObeysAgent(h)) return NotYours(h);
+                if (p.Army != me.Army && CalledSince(p, a) is string later) { stay.Add(Names.Hero(h) + later); continue; }
                 if (!ids.Contains(p.StringId)) ids.Add(p.StringId);
             }
             List<MobileParty> members = Callable(me, ids, realm, out List<string> leftOut, out int cost, out List<MobileParty> far, fromOtherArmies: true);
+            leftOut.AddRange(stay);
             if (members.Count == 0 && far.Count == 0) return "none of these lords can come: " + string.Join("; ", leftOut) + ".";
             var notes = new List<string>();
             if (leftOut.Count > 0) notes.Add("cannot come: " + string.Join("; ", leftOut));
@@ -1096,8 +1101,10 @@ namespace BannerlordAgents
         {
             HandOrder o = Active.FirstOrDefault(x => x.ToolId == toolId);
             if (!Runner.TakeHanded(toolId, then) || o == null || o.Lord == null) return;
+            string guard = Runner.TakeGuard(toolId);
+            if (PacLink.LookAt(o.Party)) return;   // his ruler has given him an order by hand since, called him or let him go, as at a move (ToolMove)
             bool turnedDown = false;
-            StartNext(o.Lord, o.Realm ?? Bridge.Watched, o.Source, o.Poke, then, Runner.TakeGuard(toolId), reason =>
+            StartNext(o.Lord, o.Realm ?? Bridge.Watched, o.Source, o.Poke, then, guard, reason =>
             {
                 turnedDown = true;
                 // the next order no longer fits: he is held still, and the runner sends him on guard and tells the agent why (a guard order refused: he holds where he is)
@@ -1143,8 +1150,8 @@ namespace BannerlordAgents
         /// <summary>A next order (then), checked against the game as it stands now; what to do when it is refused, before the agent's receipt.</summary>
         private static void StartNext(Hero lord, Kingdom realm, string source, int poke, JObject then, string byItself, Action<string> refused)
         {
-            // the agent's next order was named before the ruler gave this lord one by hand: that is the later word, and it isn't laid over
-            if ((byItself != null || (realm != null && RulersOrder(lord, realm) != null)) && GivesWay(lord, realm, source, poke, byItself)) return;
+            // the agent's next order was named before the ruler gave this lord one by hand, or called him to an army: that is the later word, and it isn't laid over
+            if ((byItself != null || CalledByRuler(lord.PartyBelongedTo) || (realm != null && RulersOrder(lord, realm) != null)) && GivesWay(lord, realm, source, poke, byItself)) return;
             var a = AgentChannel.OrderFrom(then, lord.StringId, poke, "then");
             a.ByItself = byItself;
             a.Follows = true;
@@ -1165,7 +1172,7 @@ namespace BannerlordAgents
         /// <summary>
         /// A guard order he goes on by himself never replaces an order his ruler gave him by hand, nor takes him out of an army or off the way to one (Dec 25, orders.ruler-first): then his hold ends, and
         /// what leads him leads him on. One in an army goes on guard once he is out of it (OutOfArmies). The agent, who was told of the guard, is told of this instead. byItself: null for the next order
-        /// the agent named, which gives way to the ruler's own order alike.
+        /// the agent named, which gives way to the ruler's own order or call alike.
         /// </summary>
         private static bool GivesWay(Hero lord, Kingdom realm, string source, int poke, string byItself)
         {
@@ -1189,6 +1196,43 @@ namespace BannerlordAgents
             if (Bridge.IsSeat(realm)) Notices.Order(realm, "order_ended", Names.Hero(lord) + (byItself != null ? " does not go on guard after all: " : "'s next order does not start: ") + why + ".", p.StringId);
             return true;
         }
+
+        // ---------- a lord whom the ruler calls to an army himself (Dec 25, orders.ruler-first) ----------
+
+        /// <summary>That a lord has joined an army without an order of ours: which, and the number of the ruler's newest message to the lieutenant then (Said).</summary>
+        private sealed class Call
+        {
+            public Army Army;
+            public int Said;
+        }
+
+        // the lords of the player's realm who have joined an army so in this load, while they are in it
+        private static readonly Dictionary<MobileParty, Call> Joined = new Dictionary<MobileParty, Call>();
+
+        /// <summary>The game's event: he is in an army now, or on his way to it. An order of ours that brings him there says so itself (Witness.Ours).</summary>
+        public static void JoinedArmy(MobileParty p)
+        {
+            Stirred();
+            if (p == null) return;
+            if (Witness.Ours || p.Army == null || p == MobileParty.MainParty || p.MapFaction != Clan.PlayerClan?.MapFaction) Joined.Remove(p);
+            else Joined[p] = new Call { Army = p.Army, Said = Lieutenant.LastSent };
+        }
+
+        public static void LeftArmy(MobileParty p) { if (p != null) Joined.Remove(p); }
+
+        /// <summary>The ruler's own call that brought him into the army he is in: one the player leads (the game's army screen, or the talk), or one the ruler raised in the talk; null when it was no such call.</summary>
+        private static Call CallOf(MobileParty p)
+            => p?.Army != null && p.Army.LeaderParty != p && Joined.TryGetValue(p, out Call c) && c.Army == p.Army && PacLink.IsRulers(p.Army) ? c : null;
+
+        public static bool CalledByRuler(MobileParty p) => CallOf(p) != null;
+
+        /// <summary>
+        /// The later word holds: an order of the lieutenant's that answers words the ruler wrote before he called this lord to an army doesn't take him out of it (what is said of it, after his name). One
+        /// that answers later words does (null).
+        /// </summary>
+        private static string CalledSince(MobileParty p, AgentChannel.AgentOrder a)
+            => CallOf(p) is Call c && OrderRules.ChatOf(a.File) is int chat && chat >= 0 && chat <= c.Said
+                ? " stays in " + Names.Party(p.Army.LeaderParty) + "'s army: the ruler called him to it after the words this order answers (message #" + chat + "), and the later word holds" : null;
 
         /// <summary>An order his ruler gave this lord by hand, in force in Party AI Controls now, in words; null for none. What only waits there, in his queue or as his backup order, counts for nothing (orders.rulers-waiting).</summary>
         private static string RulersOrder(Hero lord, Kingdom realm)

@@ -395,12 +395,13 @@ namespace BannerlordAgents
             Watchdog.Doing = "per-tick work";
             try
             {
+                // before what waits for the clock: an order that waited through a pause would else come before the ruler's call or order in it is seen
+                if (Orders.KeepDue && Bridge.Running && Settings.Bridge) Guard("our lords after the game's events", Orders.KeepOurs);
                 Background.DrainToMain();
                 // 0.29.3: a fallen evil realm's houses join on the frame after the game ended it (a rule of the game, so whatever the bridge's switch)
                 if (FallenJoin.Due) Guard("fallen realms' houses", FallenJoin.Drain);
                 if (!Bridge.Running || !Settings.Bridge) return;
                 if (Orders.SwitchDue) Guard("orders after a player switch", Orders.ResumeSwitched);
-                if (Orders.KeepDue) Guard("our lords after the game's events", Orders.KeepOurs);
                 Notices.Flush();
                 Recorder.Poll();
                 LordWatch.Tick();
@@ -497,7 +498,7 @@ namespace BannerlordAgents
             Guard("your garrison", () => Recorder.OnTroopGiven(giver, s, roster));
         }
 
-        private void OnPartyRemovedFromArmy(MobileParty p) => Guard("army", () => Recorder.OnPartyRemovedFromArmy(p));
+        private void OnPartyRemovedFromArmy(MobileParty p) { Orders.LeftArmy(p); Guard("army", () => Recorder.OnPartyRemovedFromArmy(p)); }
         private void OnPlayerDeserted(int sacrificed) => Guard("your escape", () => Recorder.OnPlayerDeserted(sacrificed));
         private void OnMenuOpened(TaleWorlds.CampaignSystem.GameMenus.MenuCallbackArgs args)
         {
@@ -587,7 +588,7 @@ namespace BannerlordAgents
 
         private void OnArmyCreated(Army a) => Guard("army", () => { Recorder.OnArmyCreated(a); Notices.OnArmyCreated(a); Run.OnArmy(a, true); });
         private void OnArmyDispersed(Army a, Army.ArmyDispersionReason r, bool mine) => Guard("army notice", () => { Notices.OnArmyDispersed(a, r, mine); Run.OnArmy(a, false, r.ToString()); Recorder.OnArmyDispersed(a, r); });
-        private void OnPartyJoinedArmy(MobileParty p) { Orders.Stirred(); Guard("army", () => Recorder.OnPartyJoinedArmy(p)); }
+        private void OnPartyJoinedArmy(MobileParty p) { Guard("a lord in an army", () => Orders.JoinedArmy(p)); Guard("army", () => Recorder.OnPartyJoinedArmy(p)); }
         private void OnPartyDestroyed(MobileParty p, PartyBase by) { Orders.Stirred(); Guard("party notice", () => Notices.OnPartyDestroyed(p, by)); }
 
         private void OnBattleStarted(MapEvent me, PartyBase attacker, PartyBase defender) => Guard("battle", () => { Notices.OnBattleStarted(me, attacker, defender); Recorder.OnBattleStarted(me, attacker, defender); Run.OnBattleStarted(me); PlayerBattles.OnStarted(me); });
