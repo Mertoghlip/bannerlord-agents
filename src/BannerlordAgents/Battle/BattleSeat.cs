@@ -14,6 +14,13 @@ namespace BannerlordAgents.Battle
     internal sealed class BattleSeat
     {
         private readonly Mission _mission;
+        /// <summary>The places a team has for formations: eight ordinary ones, the general's own, and his bodyguards'.</summary>
+        internal const int Slots = 10;
+        private static readonly int[] Ordinary = { 0, 1, 2, 3, 4, 5, 6, 7 }, WithGuards = { 0, 1, 2, 3, 4, 5, 6, 7, 9 };
+
+        /// <summary>The places that are looked at on its own side: of the enemy's army the ordinary ones, of mine my bodyguards' too.</summary>
+        internal int[] Places => Mine ? WithGuards : Ordinary;
+        internal bool Has(int slot) => slot >= 0 && (slot < 8 || (Mine && slot == 9));
 
         /// <summary>My own side: its men are mine, and only what my words give away may be ordered.</summary>
         internal readonly bool Mine;
@@ -60,8 +67,11 @@ namespace BannerlordAgents.Battle
         internal bool Hidden => Mine && Own != null && Own.Side == BattleSideEnum.Attacker && !_mission.IsDeploymentFinished && _mission.GetMissionBehavior<DeploymentMissionController>() != null;
         private bool Several(Formation f) => f.CountOfUnits > 1 || (f.CountOfUnits == 1 && !f.HasUnitsWithCondition(a => a == _mission.MainAgent));
 
-        /// <summary>My bodyguards, whichever place another mod gives them: they are led by the behaviour that protects somebody.</summary>
-        internal static bool Guards(Formation f) => f.AI?.ActiveBehavior?.GetType().Name == "BehaviorProtectVIPAgent";
+        /// <summary>My bodyguards, whichever place another mod gives them: they are led by the behaviour that protects somebody. On my own side also by their place, which holds before that behaviour begins.</summary>
+        internal bool Guards(Formation f) => f.AI?.ActiveBehavior?.GetType().Name == "BehaviorProtectVIPAgent" || (Mine && (f.Index == 9 || f == Own.BodyGuardFormation));
+
+        /// <summary>I give orders to this formation of my team: as the army's leader to all, in another lord's army only to those that are mine.</summary>
+        internal bool Commands(Formation f, Agent me) => Mine && (Own.IsPlayerGeneral || (me != null && f.PlayerOwner == me));
 
         // ---------------------------------------------------------------- outside the battle's field
 

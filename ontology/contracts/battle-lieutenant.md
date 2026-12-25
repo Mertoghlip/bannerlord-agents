@@ -250,7 +250,9 @@ internal sealed class MyPart                                   // what may be ca
 
 ## 10. What a wake and the battle's facts hold
 
-`BattleWake`: `n`, `battle`, `kind`, `asks`, `t`, `why`, `last`, `changes`, `about`, `frame`, `ground`, `moment`. `about` (`BattleAbout`): `kind`, `side`, `realm`, `place`, `date`, `campaign`, `load`, `plan_file`, `terrain`, `walls`, `siege`, `hours`, `lords`, `their_lords`, `own_men`, `their_men`, `their_orders`, `undone`; on my side `realm`, `lords` and `own_men` are mine. `moment` on my side also has `allies` (others on my side, who take no orders here; left out when there are none), of each own formation `guards: true` for my bodyguards and `by` (`"me"` or `"you"`: whose order it has), and `general` is myself.
+A `call` in a written order on my side is told to me at that moment (kind `asked`) and wakes nobody.
+
+`BattleWake`: `n`, `battle`, `kind`, `asks`, `t`, `why`, `last`, `changes`, `about`, `frame`, `ground`, `moment`. `about` (`BattleAbout`): `kind`, `side`, `realm`, `place`, `date`, `campaign`, `load`, `plan_file`, `terrain`, `walls`, `siege`, `hours`, `lords`, `their_lords`, `own_men`, `their_men`, `their_orders`, `undone`; on my side `realm`, `lords` and `own_men` are mine. `moment` on my side also has `allies` (others on my side, who take no orders here; left out when there are none), of each own formation `guards: true` for my bodyguards and `by` (`"me"`, `"you"` or `"another"`: whose order it has; `another`: a formation of my team that another lord commands), and `general` is myself.
 
 ## 11. The battle room for either side
 
