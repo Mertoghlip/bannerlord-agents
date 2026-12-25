@@ -84,7 +84,7 @@ Reply with ONLY one JSON object, nothing before or after it:
    {"lord": "lord_A", "do": "defend", "at": "castle_B", "lords": ["lord_H"], "turn": 0, "why": "raiders near our villages"},
    {"lord": "lord_H", "do": "defend", "at": "castle_B", "lords": ["lord_A"], "turn": 1, "why": "raiders near our villages"},
    {"lord": "lord_C", "do": "gather", "at": "town_D", "lords": ["lord_E", "lord_F"],
-    "then": {"do": "besiege", "at": "castle_G", "storm": 1, "storm_engines": 2, "withdraw_on_relief": 1, "relief_hours": 36}, "why": "together we outnumber its garrison"}
+    "then": {"do": "besiege", "at": "castle_G", "engines": 2, "storm": 1, "storm_engines": 2, "withdraw_on_relief": 1, "relief_hours": 36}, "why": "together we outnumber its garrison"}
  ],
  "watch": [{"name": "siege_g", "why": "a relief gathering far from our siege of castle_G", "lord": "lord_C", "names": {"keep": "castle_G"},
             "wake_if": [{"if": "enemy_strength_near(keep, 80) > strength", "say": "enemy strength {enemy_strength_near(keep, 80)} is within 80 of castle_G, more than our camp"}],

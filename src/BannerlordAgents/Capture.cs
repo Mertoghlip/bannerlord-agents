@@ -723,7 +723,7 @@ namespace BannerlordAgents
                     }
                     catch (Exception e) { Diag.Swallowed("copying a siege's engines", e); }
                     MobileParty lead = camp.LeaderParty;
-                    DrillRule rule = SiegeDrill.For(lead?.StringId);
+                    DrillRule rule = SiegeDrill.For(SiegeDrillGame.Decider(camp));
                     g.Drill = !Settings.SiegeDrill || !GameHooks.DrillInstalled ? "off" : lead == MobileParty.MainParty || camp.SiegeStrategy == DefaultSiegeStrategies.Custom ? "player"
                               : rule.Mode == 0 ? "game" : rule.Mode == 2 ? "rams" : "drill";
                     g.DrillTrebuchets = rule.Trebuchets;

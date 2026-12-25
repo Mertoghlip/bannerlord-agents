@@ -1710,7 +1710,7 @@ namespace BannerlordAgents.Tools
         private Forecast.SiegeClock ClockOf(SiegeRow g)
         {
             if (_clocks.TryGetValue(g.Settlement, out Forecast.SiegeClock c)) return c;
-            StormRule rule = g.BesiegerFaction == Realm ? Runner.StormRuleFor(g.Besieger) : null;
+            StormRule rule = g.BesiegerFaction == Realm ? Runner.StormRuleFor(Runner.Decider(S, Realm, g.Settlement) ?? g.Besieger) : null;
             c = Forecast.Siege(g, Hours, rule);
             _clocks[g.Settlement] = c;
             return c;
