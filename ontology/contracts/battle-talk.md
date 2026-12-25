@@ -24,8 +24,8 @@ Two programs work together. The **module** (`src/BannerlordAgents/Battle/`, in t
 ## Places and directions
 
 The module turns the map's coordinates into the army's own before anything is written, and back when an order comes in.
-- `[ahead, beside]` in metres. `[0, 0]` is the middle of its army's planned front; ahead leads to the middle of mine; beside is positive to the right. The frame is fixed for the battle.
-- In a siege, ahead leads from the stormers to the castle, for either side, and `[0, 0]` is the middle of the stormers' planned front.
+- `[ahead, beside]` in metres. `[0, 0]` is the middle of its army as the game first set it down (its ordinary formations, by their men); ahead leads from there to the middle of mine; beside is positive to the right. The frame is fixed for the battle.
+- In a siege, ahead leads from the stormers to the castle, for either side, and `[0, 0]` is the middle of the stormers.
 - A facing is `[ahead, beside]` too, as a direction, or one of the words `"enemy"`, `"ahead"`, `"back"`.
 
 `frame` in a wake says how to get back to the map: `{"x": .., "y": .., "ax": .., "ay": ..}`: origin and the unit vector of ahead. Beside is `(ay, -ax)`.
@@ -165,3 +165,13 @@ internal sealed class BattleNames
 
 - Names are compared without regard to capitals and to spaces at the ends.
 - In `Look`, `now.T` is the battle's own time.
+
+### What the four classes do with odd cases
+
+- `Read`: text that is no JSON object gives an answer with nothing in it and one fault. An order without a formation, without a `do`, with an unknown `do`, or without what its `do` needs is left out with a fault that names the formation and what is wrong. Unknown fields are passed over without a fault. A number given as text counts as that number. `then` is read by the same rules, without a formation; a faulty `then` is dropped with a fault, and the order before it still counts. At most five orders in one chain of `then`.
+- `BattleCheck.Order`: names it doesn't know, a formation or target without men, a place outside the field's edge, a width under 1 or over 1,000, and a side or thing the castle doesn't have each give a reason that names the thing. The order's `Then` is not looked at.
+- `BattleCheck.Move`: moving men from a formation to itself, more formations than are free, a `from` without men, and a new name that was used before in this battle (`BattleMoment` can't know that, so the names say it: `BattleNames.Call`) are no moves.
+- `BattleDesk.Look` gives null while a wake is unanswered and until the least gap since the last one went out is over; what happened meanwhile is kept and given with the next. Reasons come in the order in which they happened. The first `Look` of a battle gives the fight's beginning.
+- First contact: the first time any `Contact` of its own formations is not empty.
+- `Silent` is true once a wake has been unanswered for longer than the silence limit, until `Answered`.
+- `Changes` speaks of: formations gone and new on both sides, men lost since (its own: fallen and fled; mine: fewer men), men who joined its own, contact begun or ended, places (a formation that moved more than 25 m, with its new place), shape, and men still to come. No line for what is unchanged.
