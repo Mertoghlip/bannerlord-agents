@@ -497,6 +497,9 @@ namespace BannerlordAgents.BattleRoom
             // on open ground what lies in reach comes first, and nothing beyond the edge
             List<Candidate> l = SpotFinder.Find(map, new[] { 500.0, 500 }, 100, new List<List<double[]>> { new List<double[]> { new[] { 640.0, 500, 0 } } }, new List<List<double[]>>(), 60, 30, 1.52, 1.56, 8, out int looked, new SpotLimits { Range = 90, Field = (x, y) => y < 520 });
             Check(l.Count == 8 && l.Take(3).All(x => x.At[0] > 550) && l.All(x => x.At[1] < 520), "in reach before out of reach: " + string.Join(" ", l.Select(x => Js.N(x.At[0]) + "," + Js.N(x.At[1]))));
+            // exposed but in reach comes before hidden but out of reach
+            l = SpotFinder.Find(map, new[] { 500.0, 500 }, 150, new List<List<double[]>> { new List<double[]> { new[] { 660.0, 500, 0 } } }, new List<List<double[]>> { new List<double[]> { new[] { 660.0, 510, 0 } } }, 60, 30, 1.52, 1.56, 8, out looked, new SpotLimits { Range = 90, Reach = new List<double> { 90 } });
+            Check(l.All(x => x.InReach), "in reach comes first, however exposed: " + string.Join(" ", l.Select(x => Js.N(x.At[0]))));
             Check(SpotFinder.At(map, 900, 900, null, new[] { 1.0, 0 }, 10, 5, 1.52, 1.56) == null, "and none where nobody can stand");
 
             string root = NewRoot("spots"), battle = "20260110-000000";

@@ -81,6 +81,8 @@ namespace BannerlordAgents.BattleRoom
         /// <summary>Where six of them would stand, spread over the block.</summary>
         public List<double[]> Stands = new();
         public double Score;
+        /// <summary>Something of what must be seen lies in reach from there; also true when nobody there has anything to shoot, for then seeing is all there is.</summary>
+        public bool InReach;
     }
 
     /// <summary>What bounds a search besides the ground: the field's edge, and how far those who shoot reach (m; 0: nothing to shoot, or not known).</summary>
@@ -125,12 +127,13 @@ namespace BannerlordAgents.BattleRoom
                         if (c == null) continue;
                         double[] seen = Open(map, c, see, true, _ => limits?.Range ?? 0), found = Open(map, c, hidden, false, i => limits?.Reach != null && i < limits.Reach.Count ? limits.Reach[i] : 0);
                         // what is seen but out of reach counts a little, so that something is told where nothing is in reach
+                        c.InReach = seen[1] > 0;
                         c.Score = (seen[1] + 0.05 * seen[0]) * c.Room / Math.Max(1, men) - found[1] + 0.0005 * (z - aim[2]);
                         all.Add(c);
                     }
                 }
-            // places with room for all come before those with room for some
-            List<Candidate> order = all.OrderByDescending(c => c.Room >= men).ThenByDescending(c => c.Score).ToList();
+            // places with room for all come before those with room for some, and those with something in reach before the others, however exposed they are
+            List<Candidate> order = all.OrderByDescending(c => c.Room >= men).ThenByDescending(c => c.InReach).ThenByDescending(c => c.Score).ToList();
             var best = new List<Candidate>();
             double apart = Math.Max(10, width / 2);
             foreach (Candidate c in order)
@@ -322,9 +325,9 @@ namespace BannerlordAgents.BattleRoom
                 JObject first = Look(question);
                 List<JObject> rows = Js.Rows(first["spots"]).ToList();
                 if (rows.Count == 0) throw new Fault(Js.Str(first["why"]) ?? "the game told nothing");
-                List<(Candidate c, double s)> good = rows.Take(tried.Count).Select((r, i) => (tried[i], Score(r, tried[i], men))).Where(p => p.Item2 > double.MinValue).ToList();
+                List<(Candidate c, bool reach, double s)> good = rows.Take(tried.Count).Select((r, i) => (tried[i], Reached(r), Score(r, tried[i], men))).Where(p => p.Item3 > double.MinValue).ToList();
                 if (good.Count == 0) return "None of the " + rows.Count + " places looked at within " + Js.N(ask.Within) + " m of " + Said(ask.At) + " can be used: " + string.Join("; ", rows.Select(r => Js.Str(r["no"]) ?? "nothing of the target can be seen from there").GroupBy(w => w).Select(g => g.Count() + " times " + g.Key)) + ".";
-                tried = good.OrderByDescending(p => p.c.Room >= men).ThenByDescending(p => p.s).Take(_c.SpotsShown).Select(p => p.c).ToList();
+                tried = good.OrderByDescending(p => p.c.Room >= men).ThenByDescending(p => p.reach).ThenByDescending(p => p.s).Take(_c.SpotsShown).Select(p => p.c).ToList();
             }
             question["points"] = _c.SpotPoints;
             question["try"] = new JArray(tried.Select(c => Try(c, SpotFinder.StandsMost)));
@@ -340,7 +343,7 @@ namespace BannerlordAgents.BattleRoom
             }
             else say.Append("Spots within ").Append(Js.N(ask.Within)).Append(" m of ").Append(Said(ask.At)).Append(", ").Append(Js.N(Js.Num(_moment["t"]))).Append(" s into the battle:\n");
             bool named = false;
-            foreach ((JObject r, Candidate c) in spots.Select((r, i) => (r, c: tried[i])).Where(p => Js.Str(p.r["no"]) == null).OrderByDescending(p => p.c.Room >= men).ThenByDescending(p => Score(p.r, p.c, men)))
+            foreach ((JObject r, Candidate c) in spots.Select((r, i) => (r, c: tried[i])).Where(p => Js.Str(p.r["no"]) == null).OrderByDescending(p => p.c.Room >= men).ThenByDescending(p => Reached(p.r)).ThenByDescending(p => Score(p.r, p.c, men)))
             {
                 string name = Js.Str(r["name"]);
                 if (name != null && r["at"] is JArray p && p.Count == 3) { _b.KeepSpot(name, p.Select(Js.Num).ToArray()); named = true; }
@@ -366,6 +369,9 @@ namespace BannerlordAgents.BattleRoom
             double seen = Share(r["see"], false);
             return seen <= 0 ? double.MinValue : (Share(r["see"], true) + 0.05 * seen) * c.Room / Math.Max(1, men) - Share(r["hidden"], true);
         }
+
+        /// <summary>Something of the target is in reach, or nobody there has anything to shoot.</summary>
+        private static bool Reached(JObject r) => Js.Rows(r["see"]).Any(s => Js.Num(s["in_range"]) != 0);
 
         private static JObject Try(Candidate c, int stands)
         {
@@ -429,18 +435,18 @@ namespace BannerlordAgents.BattleRoom
         {
             double[] at = Resolve(t, out JObject f, out double? floor);
             var points = new List<double[]>();
-            void Add(double x, double y, double? near)
+            void Add(double x, double y, double? near, bool must = true)
             {
                 List<double> floors = _map?.StandAt(x, y) ?? new List<double>();
-                if (floors.Count == 0 && near == null && _map?.HeightAt(x, y) == null) throw new Fault("this field's heights aren't known, so a place in metres can't be looked at; name a formation");
-                double z = floors.Count == 0 ? near ?? _map.HeightAt(x, y).Value : near.HasValue ? floors.OrderBy(h => Math.Abs(h - near.Value)).First() : floors[0];
+                if (must && floors.Count == 0 && near == null && _map?.HeightAt(x, y) == null) throw new Fault("this field's heights aren't known, so a place in metres can't be looked at; name a formation");
+                double z = floors.Count == 0 ? near ?? _map?.HeightAt(x, y) ?? 0 : near.HasValue ? floors.OrderBy(h => Math.Abs(h - near.Value)).First() : floors[0];
                 points.Add(new[] { x, y, z });
             }
             if (f != null)
             {
                 double w = Or(Js.Had(f["width"]), 10), d = Or(Js.Had(f["depth"]), 5);
                 double[] face = Js.Pair(f["facing"]) is double[] g ? _f.TurnToMap(g[0], g[1]) : new[] { 1.0, 0 };
-                foreach ((double side, double back) in new[] { (0.0, 0.0), (-0.4, 0.2), (0.4, 0.2), (0.0, 0.9) }) Add(at[0] + face[1] * side * w - face[0] * back * d, at[1] - face[0] * side * w - face[1] * back * d, null);
+                foreach ((double side, double back) in new[] { (0.0, 0.0), (-0.4, 0.2), (0.4, 0.2), (0.0, 0.9) }) Add(at[0] + face[1] * side * w - face[0] * back * d, at[1] - face[0] * side * w - face[1] * back * d, null, false);   // for the search alone: the game looks at the men themselves
                 return (new JObject { ["name"] = Js.Str(f["name"]) }, points);
             }
             // a place: its middle and a ring of 4 m round it, on the same floor
@@ -466,7 +472,7 @@ namespace BannerlordAgents.BattleRoom
             if (c != null)
             {
                 sb.Append(c.Room >= men ? "Room for all " + men + " men" : "Room for " + c.Room + " of " + men + " men").Append(", ").Append(Js.N(c.Width)).Append(" m wide. ");
-                double way = Js.Num(r["way"]), pace = Js.Num((answer["for"] as JObject)?["pace"]);
+                double way = Js.Num(r["way"]), pace = Js.Num(((answer["for"] ?? answer["from"]) as JObject)?["pace"]);
                 if (!double.IsNaN(way)) sb.Append("The way there is ").Append(Js.N(way)).Append(" m").Append(pace > 0.3 ? ", about " + Js.N(way / pace) + " s in line" : "").Append(from == null ? "" : ", for " + from + ", the nearest of your formations").Append(". ");
                 else if (from == null && answer["for"] == null) sb.Append("Whether a way leads there isn't known. ");
             }
@@ -512,7 +518,7 @@ namespace BannerlordAgents.BattleRoom
 
         private void Basis(StringBuilder sb, SpotAsk ask, string who, double range, JObject answer, string found)
         {
-            if (found != null) sb.Append(found).Append("They stand in this order: first those with room for all the men, then by the share of the target that is seen and in reach, less the share of the spot that those it hides from see and reach. ");
+            if (found != null) sb.Append(found).Append("They stand in this order: first those with room for all the men, among them first those with something in reach, then by the share of the target that is seen and in reach, less the share of the spot that those it hides from see and reach. ");
             if (who != null) sb.Append(range > 0 ? "Bows of " + who + " reach " + Js.N(range) + " m on average. " : "No bow of " + who + " has anything to shoot, so only seeing counts. ");
             if (answer["reach"] is JObject reach)
                 foreach (JProperty p in reach.Properties().Where(p => !string.Equals(p.Name, who, StringComparison.OrdinalIgnoreCase))) sb.Append(Js.Num(p.Value) > 0 ? "Bows of " + p.Name + " reach " + Js.N(Js.Num(p.Value)) + " m. " : "No bow of " + p.Name + " has anything to shoot. ");

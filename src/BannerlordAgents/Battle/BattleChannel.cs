@@ -22,7 +22,7 @@ namespace BannerlordAgents.Battle
     {
         public string Id, Why;
         public BattleMoment Moment;
-        public BattleSpotMen For;
+        public BattleSpotMen For, From;
         /// <summary>How far the formations asked about can shoot (m), by name.</summary>
         public Dictionary<string, double> Reach;
         public List<SpotRow> Spots;

@@ -36,13 +36,14 @@ All numbers on the map, in metres. `try` empty or left out: nothing is checked, 
 The answer, in `look-<id>.out.json`:
 
 ```json
-{"id": "a3", "moment": {...}, "for": {"men": 120, "file": 1.52, "rank": 1.56, "range": 131, "pace": 2.4, "eye": 1.7, "width": 46, "at": [x, y, z]}, "reach": {"their archers": 125},
+{"id": "a3", "moment": {...}, "for": {"men": 120, "file": 1.52, "rank": 1.56, "range": 131, "pace": 2.4, "eye": 1.7, "width": 46, "at": [x, y, z]}, "from": null, "reach": {"their archers": 125},
  "spots": [{"name": "spot 3", "at": [x, y, z], "no": null, "way": 140.2,
             "see": [{"lines": 48, "free": 41, "near": 72, "far": 118, "above": 9.1, "in_range": 41}], "hidden": [{"lines": 48, "free": 6, "in_range": 4}],
             "front": [[2.5, -0.3, 0, 1], ...]}],
  "lines": 288, "ms": 4.4, "frames": 5, "why": null}
 ```
 
+- `from`: the same numbers as `for`, of the formation from which the way was looked for, when `for` was left out.
 - `no`: why nobody can stand there or get there; then the rest is left out.
 - `see`, `hidden`: one row for each asked, in the same order. `free`: how many of the lines meet nothing. `in_range`: how many of the free ones are no longer than the shooters' range; -1 when they have nothing to shoot. For `see` the shooters are `for`, for `hidden` the formation asked about.
 - `above`: how much higher the spot lies than the target's middle, metres.
@@ -119,7 +120,7 @@ namespace BannerlordAgents.BattleRoom
     }
 
     /// A place found in the map's files that is worth a look in the game.
-    internal sealed class Candidate { public double[] At, Face; public double Width; public int Room; public List<double[]> Stands; public double Score; }
+    internal sealed class Candidate { public double[] At, Face; public double Width; public int Room; public List<double[]> Stands; public double Score; public bool InReach; }
 
     internal static class SpotFinder
     {
@@ -134,7 +135,7 @@ namespace BannerlordAgents.BattleRoom
 }
 ```
 
-`Stands` are up to six men spread over the block, front and rear, left, middle and right; the first three already lie apart. Among places with room for all, one from which the target is in reach comes before one from which it is only seen.
+`Stands` are up to six men spread over the block, front and rear, left, middle and right; the first three already lie apart. Among places with room for all, one from which something of the target is in reach (`InReach`) comes before one from which it is only seen, however exposed it is.
 
 The answer's words are the builder's. They hold, for each spot: its name, its place, how high above the target, how far from it, how many of how many lines are free and how many of these within reach, the same for whom it hides from, how many men have room, the way and its time, and what lies in front.
 
