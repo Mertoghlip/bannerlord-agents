@@ -599,8 +599,15 @@ namespace SmokeTest
 
             // too little gold: weighed with what else the answer takes; what the order says about the buildings is done all the same
             Empty(60000);
+            var log = new List<string>();
+            Action<InformationMessage> listen = m => log.Add(m.Information);
+            InformationManager.DisplayMessageInternal += listen;
             int g5 = Asked(Gift("lord_girion", 30000) + ", " + Lay("castle_mine", 30000));
             Settle();
+            InformationManager.DisplayMessageInternal -= listen;
+            List<string> toldMe = log.Where(l => l.Contains("Your lieutenant ")).ToList();
+            check(toldMe.Count == 1 && toldMe[0].Contains("Your lieutenant gave nothing to lord_girion (30,000 asked) and set aside no gold for building at castle_mine: what this answer gives and sets aside comes to 60,000"),
+                  "building: when the purse can't pay a gift and the gold for building together, I am told of both in one line (" + string.Join(" | ", toldMe) + ")");
             string both2 = Lies() + "/" + g.Gold;
             int g6 = Asked(Lay("castle_mine", 30000) + ", " + Lay("castle_two", 25000));
             Settle();
@@ -621,6 +628,10 @@ namespace SmokeTest
 
             // only by my lieutenant, on words I typed
             Empty(500000);
+            keep.BoostBuildingProcess = 800;
+            string out0 = Agent(Lay("castle_mine", 0)), outSame = Agent(Lay("castle_mine", 800)), lay800 = Lies();
+            keep.BoostBuildingProcess = 0;
+            check(lay800 == "500000/800/0" && out0.StartsWith("refused: ", StringComparison.Ordinal) && outSame.StartsWith("refused: ", StringComparison.Ordinal), "building: another agent takes none back into my purse either (" + lay800 + " | " + out0 + ")");
             string byAgent = Agent(Lay("castle_mine", 1000)), byWatch;
             int g8 = Say();
             fromWatches[g8] = false;
@@ -823,9 +834,14 @@ namespace SmokeTest
             int setEarly = serving.Watches.Count;
             // a save made before that hour writes down what is held and what waits from the save before
             JArray written = null;
-            Background.Ask(() => { Watches.SetPending(new Dictionary<string, JArray> { ["player_k"] = JArray.Parse("[{\"name\": \"old\", \"check_every\": 5}, {\"name\": \"bree\", \"check_every\": 7}]") }); written = Watches.ExportAll()["player_k"] as JArray; return true; }, 20000, out _);
-            check(written != null && written.Count == 3 && written.Any(w => (string)w["name"] == "old") && written.Any(w => (string)w["name"] == "bree" && (int)w["check_every"] == 12 && (double)w["until"] > (double)w["since"] + 71),
+            Background.Ask(() => { Watches.SetPending(new Dictionary<string, JArray> { ["player_k"] = JArray.Parse("[{\"name\": \"old\", \"check_every\": 5}, {\"name\": \"bree\", \"check_every\": 7}]") }); written = Watches.ExportAll(112000)["player_k"] as JArray; return true; }, 20000, out _);
+            check(written != null && written.Count == 3 && written.Any(w => (string)w["name"] == "old") && written.Any(w => (string)w["name"] == "bree" && (int)w["check_every"] == 12 && (double)w["until"] == 112072),
                   "watches: a save made before the first hour keeps those of the save before and those given meanwhile (" + written?.ToString(Newtonsoft.Json.Formatting.None) + ")");
+            // read back at the load: conditions written as plain words, as an answer may have them, don't cost the watches behind them
+            var back = new List<Watch>();
+            List<string> notBack = null;
+            Background.Ask(() => { notBack = Watches.Import(back, JArray.Parse("[{\"name\": \"plain\", \"wake_if\": [\"1 == 2\"], \"until\": 112072}, {\"name\": \"behind\", \"check_every\": 5, \"until\": 112072}]"), new Snapshot { Hours = 112001, Watched = "player_k" }, null, "player_k"); return true; }, 20000, out _);
+            check(back.Select(w => w.Name).SequenceEqual(new[] { "plain", "behind" }) && back.All(w => w.Until == 112072) && notBack.Count == 0, "watches: a save's are read back whole, those with conditions in plain words too, each to its own end (" + string.Join(", ", back.Select(w => w.Name + " " + w.Until)) + ")");
             // the hour has run, but the save's watches are not taken up yet: one given now must not be wiped by them
             serving.Latest = new Snapshot { Hours = 112000, Watched = "player_k" };
             Lieutenant.Sent(551);

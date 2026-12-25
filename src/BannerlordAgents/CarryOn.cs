@@ -154,7 +154,7 @@ namespace BannerlordAgents
                 orders.Add(new JObject { ["hand"] = h, ["tool"] = tool, ["record"] = Outcomes.Export(id) });
             }
             // the self-waking agents' watches (0.18), as they stood
-            JObject watches = Watches.ExportAll();
+            JObject watches = Watches.ExportAll(hours);
             // 0.25.0 (item 14): each agent's newest poke and newest answered poke at the save, for the load rule that takes an answer written after it
             var pokes = new JObject();
             var answered = new JObject();

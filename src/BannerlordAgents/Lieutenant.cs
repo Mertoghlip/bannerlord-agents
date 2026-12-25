@@ -811,19 +811,23 @@ namespace BannerlordAgents
         {
             error = null;
             JObject a;
+            int? chat;
             try
             {
                 string text;
                 using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
                 using (var sr = new StreamReader(fs, System.Text.Encoding.UTF8)) text = sr.ReadToEnd();
                 a = JObject.Parse(text);
+                YesOrNo(a, "carry_out", "drop", "failed");
+                chat = (int?)a["chat"];
             }
-            catch (Exception e) when (e is IOException || e is Newtonsoft.Json.JsonException || e is UnauthorizedAccessException)
+            // Dec 25: one that can be read but not understood too. Thrown past here, the file never moved, and every answer behind it stayed unread
+            catch (Exception e) when (e is IOException || e is Newtonsoft.Json.JsonException || e is UnauthorizedAccessException || e is FormatException || e is InvalidCastException || e is ArgumentException || e is OverflowException)
             {
                 error = e.Message;
                 return false;
             }
-            Diag.Event("lieutenant", "answer file", new { file = Path.GetFileName(path), chat = (int?)a["chat"], carry_out = (bool?)a["carry_out"], orders = (a["orders"] as JArray)?.Count, proposed = (a["propose"] as JArray)?.Count });
+            Diag.Event("lieutenant", "answer file", new { file = Path.GetFileName(path), chat, carry_out = (bool?)a["carry_out"], orders = (a["orders"] as JArray)?.Count, proposed = (a["propose"] as JArray)?.Count });
             Background.ToUi.Enqueue(() => OnAnswer(a, realm));
             return true;
         }
@@ -839,7 +843,8 @@ namespace BannerlordAgents
                 return;
             }
             AnsweredNow[n] = false;
-            string say = (string)a["say"], detail = (string)a["detail"];
+            string Said(string key) => a[key] is JValue v && v.Type != JTokenType.Null ? v.ToString(Text.Inv) : null;
+            string say = Said("say"), detail = Said("detail");
             JArray orders = a["orders"] as JArray, propose = a["propose"] as JArray;
             // 0.31.0: an answer to its watches' news alone, which the ruler did not write: whatever it would give waits for his yes, as a proposal
             bool fromWatch = WatchMessages.TryGetValue(n, out bool wasFix);
@@ -917,15 +922,20 @@ namespace BannerlordAgents
         {
             if (tools == null) return null;
             var all = (JArray)tools.DeepClone();
-            foreach (JObject t in all.OfType<JObject>())
-                foreach (string k in new[] { "keep", "retire" })
-                {
-                    if (t[k] == null || t[k].Type == JTokenType.Boolean) continue;
-                    string w = t[k] is JValue v ? v.ToString(Text.Inv).Trim().ToLowerInvariant() : "";
-                    if (w == "true" || w == "yes" || w == "1") t[k] = true;
-                    else t.Remove(k);
-                }
+            foreach (JObject t in all.OfType<JObject>()) YesOrNo(t, "keep", "retire");
             return all;
+        }
+
+        /// <summary>A yes written as a word or a number made plain true; anything else that is neither true nor false is left out, which means no.</summary>
+        private static void YesOrNo(JObject o, params string[] keys)
+        {
+            foreach (string k in keys)
+            {
+                if (o[k] == null || o[k].Type == JTokenType.Boolean) continue;
+                string w = o[k] is JValue v ? v.ToString(Text.Inv).Trim().ToLowerInvariant() : "";
+                if (w == "true" || w == "yes" || w == "1") o[k] = true;
+                else o.Remove(k);
+            }
         }
 
         private static Proposal Make(int chat, string say, JArray orders, double hours, JArray tools = null, JArray diplomacy = null, JArray letters = null)

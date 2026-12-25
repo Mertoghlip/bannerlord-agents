@@ -90,6 +90,13 @@ namespace BannerlordAgents.WarRoom
                 string told = b.Answer(OverlapTalk, () => Refused(10, 8)), toldAgain = b.Answer(OverlapTalk);
                 Check(told.Contains("lord_luda recruit castle_ash") && !toldAgain.Contains("WHAT THE GAME REFUSED OF YOUR ORDERS") && told.Contains("or gold for building out of it, is not given by this answer"), "refused orders are not told a second time as news by a message written before that answer; words from a file name both kinds of gold");
 
+                // a yes written as a word: the file for the game has it plain, and so does what the next message says of that answer
+                b.Write(11, "Send Luda.", taken: 10, hours: 600);
+                b.Answer("{\"say\": \"She goes.\", \"carry_out\": \"yes\", \"drop\": \"no\", \"orders\": [{\"lord\": \"lord_luda\", \"do\": \"hold\"}]}", () => b.Write(12, "Good?", earlier: new[] { "Send Luda." }, taken: 10, hours: 600));
+                string after = b.Answer(OverlapTalk);
+                var out11 = (JsonObject)JsonNode.Parse(File.ReadAllText(Path.Combine(b.Channel, "orders", "chat-11.json")));
+                Check(out11["carry_out"]?.ToJsonString() == "true" && out11["drop"] == null && after.Contains("It gave 1 order."), "\"carry_out\": \"yes\" is a yes, in the file and in what is told of that answer");
+
                 string system = File.Exists(TemplatePath("lieutenant-system.template.md")) ? File.ReadAllText(TemplatePath("lieutenant-system.template.md")) : "";
                 Check(system.Contains("## Orders the game refuses") && system.Contains("first hour"), "its instructions tell of refused orders and of watches given right after a load");
             }

@@ -292,24 +292,37 @@ namespace SmokeTest
             JArray plain = Lieutenant.Readable(JArray.Parse("[{\"keep\": \"yes\"}, {\"keep\": 1}, {\"keep\": \"no\", \"retire\": \"true\"}, {\"keep\": true}, {\"keep\": [true]}]"));
             Check(given.SequenceEqual(new[] { "chat-71.json" }) && plain.ToString(Newtonsoft.Json.Formatting.None) == "[{\"keep\":true},{\"keep\":true},{\"retire\":true},{\"keep\":true},{}]", "a tool whose \"keep\" is a word doesn't cost the answer its orders (" + string.Join(", ", given) + " | " + plain.ToString(Newtonsoft.Json.Formatting.None) + ")");
 
+            // Dec 25: "carry_out": "yes" is a yes; an answer that can't be understood is said to be unreadable, so that its file is put away and those behind it are read
+            given.Clear();
+            Lieutenant.Sent(710);
+            Given(710, "\"carry_out\": \"yes\", \"orders\": [{\"do\": \"garrison_defaults\", \"vassals\": \"front\"}]");
+            Settle();
+            string odd = Path.Combine(dir, "chat-711.json");
+            File.WriteAllText(odd, "{\"chat\": {\"n\": 711}, \"say\": \"Done.\"}");
+            bool read = Lieutenant.ReadAnswer(odd, "player_k", out string oddError);
+            Lieutenant.Sent(712);
+            Given(712, "\"carry_out\": \"perhaps\", \"drop\": [1], \"orders\": [{\"do\": \"garrison_defaults\", \"vassals\": \"front\"}]");
+            Settle();
+            Check(given.SequenceEqual(new[] { "chat-710.json" }) && !read && !string.IsNullOrEmpty(oddError), "an answer's yes written as a word counts, a perhaps does not, and one that can't be understood is unreadable, not in the way (" + string.Join(", ", given) + " | " + oddError + ")");
+
             // Dec 25: letters from allies go with every message until one that carried them is answered
             Lieutenant.Letter(new Allies.Letter { Id = "L1", FromName = "Rohan", Text = "We ride." }, null);
-            Lieutenant.Sent(72);
-            int with72 = Lieutenant.LettersFor(72).Count;
-            Lieutenant.Sent(73);
+            Lieutenant.Sent(720);
+            int with72 = Lieutenant.LettersFor(720).Count;
+            Lieutenant.Sent(730);
             Lieutenant.Letter(new Allies.Letter { Id = "L2", FromName = "Rohan", Text = "Hold on." }, null);
-            int with73 = Lieutenant.LettersFor(73).Count;
-            Given(72, "\"drop\": false");
+            int with73 = Lieutenant.LettersFor(730).Count;
+            Given(720, "\"drop\": false");
             Settle();
-            Lieutenant.Sent(74);
-            List<string> with74 = Lieutenant.LettersFor(74);
-            Given(74, "\"failed\": true");
+            Lieutenant.Sent(740);
+            List<string> with74 = Lieutenant.LettersFor(740);
+            Given(740, "\"failed\": true");
             Settle();
-            int afterFailed = Lieutenant.LettersFor(75).Count;
-            Lieutenant.Sent(75);
-            Given(75, "\"drop\": false");
+            int afterFailed = Lieutenant.LettersFor(750).Count;
+            Lieutenant.Sent(750);
+            Given(750, "\"drop\": false");
             Settle();
-            Check(with72 == 1 && with73 == 2 && with74.Count == 1 && with74[0].Contains("Hold on.") && afterFailed == 1 && Lieutenant.LettersFor(76).Count == 0, "an ally's letter is not lost when I write twice before an answer, or a call fails (" + with72 + ", " + with73 + ", " + with74.Count + ", " + afterFailed + ")");
+            Check(with72 == 1 && with73 == 2 && with74.Count == 1 && with74[0].Contains("Hold on.") && afterFailed == 1 && Lieutenant.LettersFor(760).Count == 0, "an ally's letter is not lost when I write twice before an answer, or a call fails (" + with72 + ", " + with73 + ", " + with74.Count + ", " + afterFailed + ")");
 
             // one order that cannot be read: refused, the rest given, and the answer taken whole
             Tell();

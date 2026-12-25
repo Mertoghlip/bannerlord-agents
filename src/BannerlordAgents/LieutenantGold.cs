@@ -115,6 +115,14 @@ namespace BannerlordAgents
         private static void NotMade(GoldBook.Gift g)
         {
             if (g.Replaced || !g.Of.TellRuler(g.Refusal)) return;
+            // one reason for several, as when the purse can't pay an answer's gifts and its gold for building together: each is named in the one line
+            List<GoldBook.Gift> all = g.Of.Gifts.Where(x => !x.Replaced && !x.Withdraws && x.Refusal == g.Refusal).ToList();
+            if (all.Count > 1)
+            {
+                List<string> what = all.Where(x => !x.Building).Select(x => "gave nothing to " + To(x) + (x.Wanted >= 1 ? " (" + N(x.Amount) + " asked)" : "")).Concat(all.Where(x => x.Building).Select(x => "set aside no gold for building at " + To(x))).Distinct().ToList();
+                Ui.Say("Your lieutenant " + Text.List(what) + ": " + g.Refusal + ".", Colors.Red);
+                return;
+            }
             if (g.Building) { Ui.Say("Your lieutenant set aside no gold for building at " + To(g) + ": " + g.Refusal + ".", Colors.Red); return; }
             Ui.Say("Your lieutenant's gift" + (g.Wanted >= 1 ? " of " + N(g.Amount) : "") + " to " + To(g) + (g.Withdraws ? " was not taken back: " : " was not made: ") + g.Refusal + ".", Colors.Red);
         }
@@ -201,7 +209,7 @@ namespace BannerlordAgents
             double now = CampaignTime.Now.ToHours;
             GoldBook.Gift g = Book.Of(a);
             if (g != null) Book.Turn(g, me.Gold, now, x => Find(x, s.MapFaction as Kingdom));
-            else if (whole > lies || !(whole >= 0)) { said = "gold for building leaves the purse only by the lieutenant's own answer to its ruler's words"; return false; }
+            else { said = "gold for building is moved only by the lieutenant's own answer to its ruler's words, into the holding or out of it"; return false; }
             if (g?.Refusal != null)
             {
                 Book.Settle(g, false, now);

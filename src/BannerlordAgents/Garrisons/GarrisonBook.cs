@@ -116,8 +116,7 @@ namespace BannerlordAgents.Garrisons
         public string DropPlan(string holding, bool ownClan, Func<string, string> holdingName)
         {
             bool ruled = Holdings.TryGetValue(holding, out HoldingPlan had) && had.Own.Has("dismiss");
-            Holdings.Remove(holding);
-            Spoken(holding, null);
+            Holdings.Remove(holding);   // at a new holding what is held back stays so: "forget that again" asks for no dismissing
             return AfterClearing(holding, ownClan, ruled ? new[] { "dismiss" } : null, holdingName, out _);
         }
 

@@ -77,7 +77,7 @@
   uses: [game.building-gold]
 - id: gold.building-guarded
   kind: rule
-  says: Gold for building leaves my purse only as a gift does, by my lieutenant alone, on words I typed, and never below what must stay in my purse. I am told each time.
+  says: Gold for building leaves my purse only as a gift does, by my lieutenant alone, on words I typed, and never below what must stay in my purse. Nobody else moves it, in either direction. I am told each time.
   uses: [gold.who-gives, gold.else-proposes, gold.keep, gold.told]
   because: [decision.gold-in-doubt]
 - id: gold.building-rest
