@@ -17,6 +17,14 @@
   min: 10
   max: 10
   unit: runs
+- id: series.map-pace
+  kind: setting
+  says: How fast the map runs in the series while an agent is at work, compared with the game's own pace.
+  because: [decision.series-one-difference]
+  value: 0.5
+  min: 0.5
+  max: 0.5
+  unit: times
 - id: series.tools-frozen
   kind: rule
   says: The series is played with the tools, the instructions and the model it began with. What is mended or built since reaches only my own games.
@@ -41,6 +49,9 @@
 - id: series.no-help
   kind: rule
   says: During a run nobody answers for the agent, changes its instructions or tells it a plan.
+- id: series.hands-off
+  kind: rule
+  says: While a run is on, nobody changes its tools or its files, not even while the game is closed for a restart.
 - id: series.my-word
   kind: rule
   says: A run of the series starts only on my word. One word may cover several runs.

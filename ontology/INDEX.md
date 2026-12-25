@@ -30,7 +30,7 @@ Written by `onto.py index`; don't edit. An id is the bold word and a name after 
 
 **leave.** steps-out
 
-**orders.** all-help, army-helps, at-worst (term), attack-together, bandit-fight (term), camp-food, caution (setting), fails (term), food, free (term), free-hands (term), friendly (term), goes-on-guard (term), gone (term), help-back (setting), help-busy (setting), help-enough (setting), help-from-camp, helps, helps-at-camps, helps-enough, idle, idle-days (setting), join-hours (setting), leaves-weak-place, lost-track, next-order, odds (term), one-fight, our-side (term), over, place-lost, search, shelter-where, shelters, sight (term), stands (term), target-danger, target-gone, their-side (term), time-to-spare (setting), volunteers, which-first
+**orders.** all-help, army-helps, at-worst (term), attack-together, bandit-fight (term), camp-food, camp-leader-stays, caution (setting), fails (term), food, free (term), free-hands (term), friendly (term), from-garrison, garrison-floor (setting), goes-on-guard (term), gone (term), guard-again (setting), guard-refused, help-back (setting), help-busy (setting), help-enough (setting), help-from-camp, helps, helps-at-camps, helps-enough, idle, idle-days (setting), join-hours (setting), leaves-weak-place, lost-track, next-order, odds (term), one-fight, our-side (term), over, over-in-siege, place-lost, ruler-first, rulers-waiting, search, shelter-where, shelters, sight (term), stands (term), target-danger, target-gone, their-side (term), time-to-spare (setting), volunteers, which-first
 
 **patrol.** radius (setting), rides
 
@@ -50,7 +50,7 @@ Written by `onto.py index`; don't edit. An id is the bold word and a name after 
 
 **sell.** loot, on-the-way, prisoners, purse
 
-**series.** begins-empty, by-turns, claude-code (fact), compared, counts, crash-again, days (setting), goes-on, list-stays, mine-back, mods-frozen, my-changes, my-word, next-run, no-help, not-compared, result, run (term), runs-each (setting), same-instructions, thinking (fact), tools-frozen
+**series.** begins-empty, by-turns, claude-code (fact), compared, counts, crash-again, days (setting), goes-on, hands-off, list-stays, map-pace (setting), mine-back, mods-frozen, my-changes, my-word, next-run, no-help, not-compared, result, run (term), runs-each (setting), same-instructions, thinking (fact), tools-frozen
 
 **shadow.** keep (setting), lose-hours (setting), report-hours (setting), reports, sight, trails, turns-on-him
 
