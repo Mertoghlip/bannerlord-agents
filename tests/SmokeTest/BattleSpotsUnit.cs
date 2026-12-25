@@ -21,7 +21,7 @@ namespace SmokeTest
             {
                 CultureInfo.CurrentCulture = new CultureInfo("de-DE");   // a computer that writes its numbers with a comma
                 var bench = new BattleSpotsBench();
-                foreach (Action part in new Action[] { bench.Reading, bench.OddQuestions, bench.Seeing, bench.EyesAndBreasts, bench.PointsAndEyes, bench.InReach, bench.RowsInOrder, bench.ALittleAtATime, bench.CantStand, bench.WhatIsAsked, bench.Kept, bench.AsItStands, bench.NotToBeKnown, bench.NothingToCheck, bench.InOrders })
+                foreach (Action part in new Action[] { bench.Reading, bench.FarAway, bench.OddQuestions, bench.Seeing, bench.EyesAndBreasts, bench.PointsAndEyes, bench.InReach, bench.RowsInOrder, bench.ALittleAtATime, bench.CantStand, bench.WhatIsAsked, bench.FromWhere, bench.Kept, bench.AsItStands, bench.NotToBeKnown, bench.NothingToCheck, bench.InOrders })
                 {
                     try { part(); }
                     catch (Exception e) { Check(false, "contract: " + part.Method.Name + " ran to its end without an exception (" + e.GetType().Name + ": " + e.Message + " " + (e.StackTrace ?? "").Split('\n')[0].Trim() + ")"); }
@@ -121,14 +121,28 @@ namespace SmokeTest
             {
                 SpotQuestion q = SpotQuestion.Read(JObject.Parse("{\"id\": \"a3\", \"what\": \"spots\", \"for\": \"archers 2\", \"see\": [{\"name\": \"their infantry\"}, {\"points\": [[1.5, 2, 3], [4, 5, 6.25]]}], \"hidden\": [{\"name\": \"their archers\"}], "
                     + "\"try\": [{\"at\": [10, 20, 30.5], \"face\": [0.6, 0.8], \"width\": 46, \"stands\": [[11, 21, 31], [12, 22, 32]]}, {\"of\": \"archers 2\"}], \"points\": 5, \"keep\": true}"));
-                Check(q.For == "archers 2" && q.Points == 5 && q.Keep, "contract, the question: for, points and keep (" + q.For + ", " + q.Points + ", " + q.Keep + ")");
+                Check(q.For == "archers 2" && q.From == null && q.Points == 5 && q.Keep, "contract, the question: for, points and keep (" + q.For + ", " + q.Points + ", " + q.Keep + ")");
                 Check(q.See.Count == 2 && q.See[0].Name == "their infantry" && q.See[1].Name == null && q.See[1].Points.Count == 2 && q.See[1].Points[1].SequenceEqual(new[] { 4, 5, 6.25 }) && q.Hidden.Count == 1 && q.Hidden[0].Name == "their archers", "contract, the question: what must be seen, a formation or points, and whom to hide from");
                 Check(q.Try.Count == 2 && q.Try[0].At.SequenceEqual(new[] { 10, 20, 30.5 }) && q.Try[0].Face.SequenceEqual(new[] { 0.6, 0.8 }) && q.Try[0].Width == 46 && q.Try[0].Stands.Count == 2 && q.Try[0].Stands[1].SequenceEqual(new[] { 12.0, 22, 32 }) && q.Try[0].Of == null && q.Try[1].Of == "archers 2",
                       "contract, the question: the places to try, or a formation as it stands");
+                q = SpotQuestion.Read(JObject.Parse("{\"from\": \"infantry\", \"see\": [{\"name\": \"their infantry\"}]}"));
+                Check(q.From == "infantry" && string.IsNullOrEmpty(q.For), "contract, the question: from where a way is looked for when nobody is named to stand there (" + q.From + ")");
                 foreach (string bare in new[] { "{}", "{\"id\": \"a1\", \"what\": \"spots\"}", "{\"see\": null, \"hidden\": null, \"try\": null, \"points\": null, \"keep\": null, \"for\": null}" })
                 {
                     SpotQuestion b = SpotQuestion.Read(JObject.Parse(bare));
                     Check(b != null && b.See != null && b.See.Count == 0 && b.Hidden != null && b.Hidden.Count == 0 && b.Try != null && b.Try.Count == 0 && b.Points == 8 && !b.Keep && string.IsNullOrEmpty(b.For), "contract, the question: what is missing is empty, points are 8, and nothing is kept (" + bare + ")");
+                }
+            }
+
+            /// <summary>A place far off every map is no place; it is left out, and those beside it stay.</summary>
+            public void FarAway()
+            {
+                foreach (string far in new[] { "[100001, 0, 0]", "[0, -100001, 0]", "[0, 0, 100001]", "[-1e300, 5, 5]" })
+                {
+                    SpotQuestion q = SpotQuestion.Read(JObject.Parse("{\"see\": [{\"points\": [[1, 2, 3], " + far + ", [99999, -99999, 0]]}], \"hidden\": [{\"points\": [" + far + ", [4, 5, 6]]}], \"try\": [{\"at\": [7, 8, 9], \"face\": [1, 0], \"stands\": [[7, 8, 9], " + far + "]}, {\"at\": " + far
+                                                     + ", \"face\": [1, 0], \"stands\": [[7, 8, 9]]}]}"));
+                    Check(q.See[0].Points.Count == 2 && q.See[0].Points[1][0] == 99999 && q.Hidden[0].Points.Count == 1 && q.Hidden[0].Points[0][0] == 4 && q.Try[0].At[0] == 7 && q.Try[0].Stands.Count == 1, "contract, the question: a place further than 100,000 m from 0 in any direction is left out, and those beside it stay (" + far + ")");
+                    Check(q.Try.Skip(1).All(t => t.At == null), "contract, the question: nor is such a place tried (" + far + ")");
                 }
             }
 
@@ -137,7 +151,7 @@ namespace SmokeTest
                 string[] odd = { "null", "5", "-1", "1e300", "true", "\"x\"", "\"\"", "[]", "{}", "[null]", "[5]", "[\"x\"]", "[[]]", "[[1]]", "[[1, \"a\", null]]", "[{\"name\": 5}]", "[{\"name\": null, \"points\": null}]", "[{\"points\": 7}]", "[{\"points\": [[1, 2]]}]", "[{\"at\": \"x\", \"stands\": 5, \"face\": {}, \"width\": \"w\", \"of\": [1]}]" };
                 var threw = new List<string>();
                 int asked = 0;
-                foreach (string field in new[] { "for", "see", "hidden", "try", "points", "keep" })
+                foreach (string field in new[] { "for", "from", "see", "hidden", "try", "points", "keep" })
                     foreach (string value in odd)
                     {
                         JObject o = JObject.Parse("{\"for\": \"archers\", \"see\": [{\"name\": \"foe\"}], \"hidden\": [], \"try\": [{\"at\": [0, 0, 0], \"face\": [1, 0], \"stands\": [[0, 0, 0]]}], \"points\": 3}");
@@ -360,6 +374,26 @@ namespace SmokeTest
                 three.Points = 3;
                 SpotRow row = Whole(three, many).Rows.Single();
                 Check(row.See[0].Lines == 18 && row.Hidden[0].Lines == 18, "contract: with points 3 a formation is looked at in three places, whoever looks (" + Say(row) + ")");
+            }
+
+            /// <summary>Nobody is named to stand there: a way is looked for from the formation the question names for that, and from none when it names none.</summary>
+            public void FromWhere()
+            {
+                foreach (var (who, from, looks) in new[] { ("archers", null, "archers"), (null, "infantry", "infantry"), ("archers", "infantry", "archers"), (null, (string)null, null) })
+                {
+                    Field f = new Field().With("archers", 20, -50, 0, 100).With("infantry", 20, -60).With("foe", 8, 50);
+                    f.Way0 = (name, to) => to[1] < 20;
+                    f.Long = 77;
+                    SpotQuestion q = Ask(who, new[] { Who("foe") }, null, At(0, 40), At(0));
+                    q.From = from;
+                    q.Keep = true;
+                    SpotCheck c = Whole(q, f);
+                    string[] asked = f.Asked.Where(a => a.StartsWith("reach ", StringComparison.Ordinal) || a.StartsWith("way ", StringComparison.Ordinal)).Select(a => a.Split(new[] { ' ' }, 2)[1]).Distinct().ToArray();
+                    string what = (who == null ? "nobody is named to stand there" : who + " shall stand there") + (from == null ? "" : ", and " + from + " named to go from");
+                    Check(looks == null ? asked.Length == 0 : asked.SequenceEqual(new[] { looks }), "contract, from: " + what + ": a way is looked for " + (looks == null ? "from nowhere" : "for " + looks) + " (" + (asked.Length > 0 ? string.Join(", ", asked) : "none asked") + ")");
+                    Check(c.Rows.Count == 2 && (c.Rows[0].No != null) == (looks != null) && c.Rows[1].No == null && (looks == null ? c.Rows[1].Way == null : c.Rows[1].Way == 77), "contract, from: " + what + ": the place without a way " + (looks == null ? "is told like any other" : "gets a \"no\", and the other one its way") + " (" + Say(c) + ")");
+                    Check(c.Rows[1].See[0].InRange == (who == null ? -1 : 48), "contract, from: whose bows count is still a matter of who shall stand there (" + Say(c.Rows[1]) + ")");
+                }
             }
 
             public void Kept()
