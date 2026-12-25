@@ -381,7 +381,7 @@ namespace BannerlordAgents
                     FieldMap map = MapFiles.Read(folder, ask.MinX, ask.MinY, ask.MaxX, ask.MaxY, GroundStep, ask.Castle, ask.Levels, ask.Shut, ask.Joined);
                     if (MapFiles.Agrees(map, ask.Checks))
                     {
-                        map.Heights = null;   // megabytes that nobody needs any more, while the map waits for the survey and the machines
+                        map.Heights = null; map.Faces = null;   // megabytes that nobody needs any more, while the map waits for the survey and the machines
                         ask.Map = map;
                         ask.Why = null;
                         break;

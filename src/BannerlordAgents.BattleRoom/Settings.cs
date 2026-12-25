@@ -8,7 +8,7 @@ namespace BannerlordAgents.BattleRoom
     internal sealed class Settings
     {
         public string Model = "claude-opus-5-5", Effort = "high", ClaudePath = "", Language = "English";
-        public int ThinkingCap = 3000, PlanThinkingCap = 8000, StallSeconds = 45, LongestSeconds = 120, SessionSeconds = 300;
+        public int ThinkingCap = 3000, PlanThinkingCap = 8000, StallSeconds = 45, LongestSeconds = 120, PlanSeconds = 170, SessionSeconds = 300;
         /// <summary>So that nothing runs away: the most calls in one battle, its session apart; failed calls in a row after which no further one is made in it; looks for one answer.</summary>
         public int CallsMost = 100, FailsMost = 4, LooksMost = 3;
         /// <summary>The question for spots (battle-spots): how often it may be asked for one answer; how many places are looked at in the game, and how many told; at how many places a target is looked at.</summary>
@@ -56,6 +56,7 @@ namespace BannerlordAgents.BattleRoom
                 case "plan_thinking_cap": return Whole(0, 64000, ref PlanThinkingCap);
                 case "stall_seconds": return Whole(5, 600, ref StallSeconds);
                 case "longest_seconds": return Whole(10, 3600, ref LongestSeconds);
+                case "plan_seconds": return Whole(10, 3600, ref PlanSeconds);
                 case "session_seconds": return Whole(30, 3600, ref SessionSeconds);
                 case "calls_most": return Whole(1, 1000, ref CallsMost);
                 case "fails_most": return Whole(1, 50, ref FailsMost);
@@ -87,9 +88,10 @@ namespace BannerlordAgents.BattleRoom
             sb.AppendLine("# the most it may think for a wake in a fight, and for the plan before it (tokens, 0: no cap)");
             sb.AppendLine("thinking_cap = " + I(ThinkingCap));
             sb.AppendLine("plan_thinking_cap = " + I(PlanThinkingCap));
-            sb.AppendLine("# a call from which nothing comes for so long is stopped; the longest an answer may take; the longest the session after a battle may take (seconds)");
+            sb.AppendLine("# a call from which nothing comes for so long is stopped; the longest an answer may take, and the plan before the fight (the loading waits three minutes); the longest the session after a battle may take (seconds)");
             sb.AppendLine("stall_seconds = " + I(StallSeconds));
             sb.AppendLine("longest_seconds = " + I(LongestSeconds));
+            sb.AppendLine("plan_seconds = " + I(PlanSeconds));
             sb.AppendLine("session_seconds = " + I(SessionSeconds));
             sb.AppendLine("# so that nothing runs away: the most calls to the model in one battle (its session apart), failed calls in a row after which no further one is made in it, looks for one answer");
             sb.AppendLine("calls_most = " + I(CallsMost));

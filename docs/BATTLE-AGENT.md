@@ -96,7 +96,7 @@ Its settings are in `battleroom.txt` in the battle folder, written with their de
 | `model`, `effort` | `claude-opus-5-5`, `high` | |
 | `thinking_cap`, `plan_thinking_cap` | 3000, 8000 | the most it may think, in tokens: a wake in a fight; the plan and the session |
 | `stall_seconds` | 45 | a call from which nothing comes for so long is stopped |
-| `longest_seconds`, `session_seconds` | 120, 300 | the longest an answer and a session may take |
+| `longest_seconds`, `plan_seconds`, `session_seconds` | 120, 170, 300 | the longest an answer, the plan before the fight and a session may take |
 | `calls_most` | 100 | the most calls to the model in one battle, its session apart |
 | `fails_most` | 4 | failed calls in a row after which no further one is made in that battle |
 | `looks_most` | 3 | looks the agent may take for one answer; each is one more request to the model |

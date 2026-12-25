@@ -239,7 +239,6 @@ namespace BannerlordAgents.BattleRoom
             // first the formations as they stand at this moment: the places in the message can be minutes old
             string who = ask.For ?? (ask.One && ask.At.Type == JTokenType.String && Row("own", (string)ask.At, _b.Last) != null ? (string)ask.At : null);
             JObject told = Look(new JObject { ["for"] = who });
-            counted = true;
             _moment = told["moment"] as JObject ?? _b.Last ?? new JObject();
             JObject m = told["for"] as JObject;
             int men = ask.Men ?? (int)Or(Js.Num(m?["men"]), 0);
@@ -255,6 +254,7 @@ namespace BannerlordAgents.BattleRoom
             {
                 question["try"] = new JArray(new JObject { ["of"] = (string)ask.At, ["face"] = Facing((string)ask.At) });
                 question["keep"] = true;
+                counted = true;
                 JObject now = Look(question);
                 JObject only = Js.Rows(now["spots"]).FirstOrDefault() ?? throw new Fault(Js.Str(now["why"]) ?? "the game told nothing");
                 if (Js.Str(only["no"]) is string cant) return "It can't be told: " + cant + ".";
@@ -268,6 +268,7 @@ namespace BannerlordAgents.BattleRoom
             double[] at = Resolve(ask.At, out _, out double? floor);
             var tried = new List<Candidate>();
             int looked = 0;
+            counted = true;
             if (ask.One)
             {
                 double[] aim = SpotFinder.Middle(seePoints), face = ask.Face != null ? _f.TurnToMap(ask.Face[0], ask.Face[1]) : Unit(aim[0] - at[0], aim[1] - at[1]);
