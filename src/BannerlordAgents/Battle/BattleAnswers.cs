@@ -404,6 +404,27 @@ namespace BannerlordAgents.Battle
             return Spot(o.At, now, ground) ?? Width(o.Width);
         }
 
+        /// <summary>An order for an engine of its own. Whose a gate, ram or tower is the ground doesn't say: the castle's part asks that once more.</summary>
+        internal static string Engine(BattleEngineOrder o, BattleMoment now, BattleGround ground)
+        {
+            if (ground == null || !ground.Siege) return "this is no siege: there is no engine \"" + o.Engine + "\"";
+            BattleThing e = ground.By(o.Engine);
+            if (e == null || e.Kind != "engine") return "there is no engine called \"" + o.Engine + "\"";
+            if (Mine(e.Name)) return o.Engine + " is none of yours";
+            if (Broken(e)) return o.Engine + " is " + e.State;
+            if (o.Free || (o.At == null && o.Hold)) return null;
+            if (o.At == null) return o.Engine + " is told nothing to aim at";
+            if (o.At.Name == null || now.TheirsBy(o.At.Name) != null) return o.At.Name == null ? Spot(o.At, now, ground) : BattleMoment.Gone(now.TheirsBy(o.At.Name)) ? "there is no man left in " + o.At.Name : null;
+            if (now.OwnBy(o.At.Name) != null) return o.At.Name + " is your own";
+            BattleThing at = ground.By(o.At.Name);
+            if (at == null) return Spot(o.At, now, ground);
+            if (at.Kind == "engine" && !Mine(at.Name)) return o.At.Name + " is your own";
+            return Broken(at) ? o.At.Name + " is " + at.State : null;
+        }
+
+        private static bool Mine(string name) => name != null && name.Trim().StartsWith("their ", StringComparison.OrdinalIgnoreCase);
+        private static bool Broken(BattleThing t) => t.State != null && (t.State.StartsWith("destroyed", StringComparison.OrdinalIgnoreCase) || t.State.StartsWith("out of use", StringComparison.OrdinalIgnoreCase));
+
         internal static string Move(BattleMove m, BattleMoment now, int freeFormations)
         {
             string who = Own(m.From, now);
@@ -434,10 +455,19 @@ namespace BannerlordAgents.Battle
                 BattleFormation f = now.OwnBy(at.Of) ?? now.TheirsBy(at.Of);
                 return BattleMoment.Gone(f) ? "there is no formation called \"" + at.Of + "\" to stand beside" : f.At == null ? "it is not known where " + at.Of + " stands" : null;
             }
-            if (at.Name != null) return ground != null && ground.By(at.Name) == null ? "there is no place called \"" + at.Name + "\" here" : null;
+            if (at.Name != null) return ground != null && ground.By(at.Name) == null && !Behind(at.Name, ground) ? "there is no place called \"" + at.Name + "\" here" : null;
             if (ground?.Edge == null) return null;
             double[] m = ground.ToMap(at.Point);
             return Inside(ground.Edge, m[0], m[1]) ? null : BattleText.At(at.Point) + " lies outside the field";
+        }
+
+        /// <summary>The place where men wait behind a gate or a wall that is there.</summary>
+        private static bool Behind(string name, BattleGround ground)
+        {
+            string n = name.Trim();
+            if (!n.StartsWith("behind the ", StringComparison.OrdinalIgnoreCase)) return false;
+            BattleThing t = ground.By(n.Substring(11));
+            return t != null && (t.Kind == "gate" || t.Kind == "wall");
         }
 
         /// <summary>Whether a point of the map lies inside the field's edge; true when the edge isn't known.</summary>

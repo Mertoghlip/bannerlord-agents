@@ -100,7 +100,7 @@ namespace BannerlordAgents.Battle
             foreach (BattleEngineOrder e in a.Engines)
             {
                 BattleEngineOrder engine = e;
-                _todo.Enqueue(_ => { string no = Castle == null ? "this is no siege" : Castle.Aim(engine); if (no == null) Carried(); Tell(engine.Said + ": " + (no == null ? "given" : "not given, " + no)); return true; });
+                _todo.Enqueue(_ => { string no = BattleCheck.Engine(engine, now(), ground) ?? (Castle == null ? "this is no siege" : Castle.Aim(engine)); if (no == null) Carried(); Tell(engine.Said + ": " + (no == null ? "given" : "not given, " + no)); return true; });
             }
             foreach (BattleOrder o in a.Orders)
             {
