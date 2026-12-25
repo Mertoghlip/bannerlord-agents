@@ -1725,7 +1725,7 @@
   "text": "49922607e0dcbf5b"
  },
  "besiege.after-a-load": {
-  "by": "campaign-agents",
+  "by": "owner",
   "on": "2026-12-25",
   "text": "ac7a0fbfa6cc6da3"
  },
@@ -1790,7 +1790,7 @@
   "text": "77d5fceac1a216ae"
  },
  "besiege.guard-goes-on": {
-  "by": "campaign-agents",
+  "by": "owner",
   "on": "2026-12-25",
   "text": "ad6452d6c5f0d1d4"
  },
@@ -1932,7 +1932,7 @@
  "besiege.unled-told": {
   "by": "campaign-agents",
   "on": "2026-12-25",
-  "text": "072792d05f8ae53d"
+  "text": "2ed99838a35ce609"
  },
  "besiege.wait-hours": {
   "by": "command-center",
@@ -2985,9 +2985,9 @@
   "text": "f4ae03e0fdf40a9c"
  },
  "orders.camp-leader-stays": {
-  "by": "campaign-agents",
+  "by": "owner",
   "on": "2026-12-25",
-  "text": "c4601e084cf198dc"
+  "text": "fc93e5a2921a2d73"
  },
  "orders.caution": {
   "by": "command-center",
@@ -3020,7 +3020,7 @@
   "text": "2bed4cb5aa5065e9"
  },
  "orders.from-garrison": {
-  "by": "campaign-agents",
+  "by": "owner",
   "on": "2026-12-25",
   "text": "c695f40cf2e13222"
  },
@@ -3045,7 +3045,7 @@
   "text": "62070d43601fbee0"
  },
  "orders.guard-refused": {
-  "by": "campaign-agents",
+  "by": "owner",
   "on": "2026-12-25",
   "text": "f4cbcb7593504b47"
  },
@@ -3137,7 +3137,7 @@
  "orders.over-in-siege": {
   "by": "campaign-agents",
   "on": "2026-12-25",
-  "text": "5274a8b81682f22c"
+  "text": "82fc154902776e6d"
  },
  "orders.place-lost": {
   "by": "owner",
@@ -3145,14 +3145,14 @@
   "text": "267a5350dda0d20b"
  },
  "orders.ruler-first": {
-  "by": "campaign-agents",
+  "by": "owner",
   "on": "2026-12-25",
   "text": "4463414d0922e5c5"
  },
  "orders.rulers-waiting": {
   "by": "campaign-agents",
   "on": "2026-12-25",
-  "text": "a88c538c21667feb"
+  "text": "a7644434e9c0759f"
  },
  "orders.search": {
   "by": "owner",

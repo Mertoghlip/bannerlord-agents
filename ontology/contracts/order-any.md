@@ -108,3 +108,28 @@ The option `help_back_at` on every order, offered and kept like `caution`, with 
 **Endings**
 - Whatever ends on the game's side goes the same way: supply, recruit, a join that can't be carried out, a next order the game refuses, an order that can't be carried over a save, and an own order stopped for being too slow.
 - **A lord whose army breaks up,** whether a join or the agent's gather brought him into it, goes on guard then. This needs code on the game's side, so it comes last and in a commit of its own; a reader checks it.
+
+## After my remarks (Dec 25)
+
+**What waits in Party AI Controls** (orders.rulers-waiting, orders.over-in-siege, orders.ruler-first)
+- The runner knows nothing of it any more: `PartyRow.Waits`, `Runner.NothingWaits` and `Runner.TakeWaiting` are gone. However an order ends, its lord goes on guard or on to the next order it named, and nothing is handed over through `Runner.ReleaseSink` for an order waiting there.
+- `Runner.RulersOver(lords)` stays, for lords who gave way to an order I gave by hand which is over now: each goes on guard, with one message for all of them.
+- **Whether an order in force there was given by hand** is one plain function: `PacRules.ByHand(now, mirror, waited, queue, backup, takenOff, itsOwn)`. All but the last two are any objects, compared as the same object.
+
+| | |
+|---|---|
+| `now` | the order in force there now; null for none |
+| `mirror` | ours that was shown there for him; null for none |
+| `waited` | what stood in his queue at our last look |
+| `queue` | what stands in it now |
+| `backup` | his backup order |
+| `takenOff` | something has happened by which Party AI Controls takes an order off by itself: he joined another lord's army, the enemy it goes at is gone, or the place it besieges is no longer an enemy's |
+| `itsOwn` | its own hourly look put it in force: the recruiting it starts by itself |
+
+- True means that I gave it: then an order of ours that runs ends, and a guard he would go on by himself gives way. False means that ours goes on.
+- An order out of his queue isn't by hand when it has moved up by itself, that is after `takenOff`. Moved up by my own hand, it leaves ours (`mirror`) standing in the queue. Where nothing shows which it was, it is by hand.
+- What the game's side does with the answer needs the game; a reader checks it.
+
+**A part of a siege camp** (orders.camp-leader-stays)
+- "Can be sent": he has an order of ours and could be there in time, nothing holds him back, and his own order wouldn't turn him back at once (`help_back_at`).
+- "That force is enough to beat the enemy" is measured as for everybody who helps: our side in the fight with all who really go must be the stronger. If it isn't, nobody goes for the sake of that fight, from the camp or from elsewhere.
