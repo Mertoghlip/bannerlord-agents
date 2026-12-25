@@ -992,30 +992,68 @@ namespace SmokeTest
             check(Named() == "front,mine,third" && b.Gold == 5 && early620.Contains("then order 1 (lord_girion garrison_template): REFUSED. ") && !early620.Contains("chat-620.json order 1") && what.StartsWith("Of the 4 orders in your answer to message #620", StringComparison.Ordinal) && what.Contains("the game refused 2: lord_girion gift lord_brand: garrison_template, written as its next order, was not given: an order for a holding stands by itself"),
                   "garrison orders: chained to a lord's order or to another of its kind, one is refused before the clock runs, the order it hangs on is given, and my lieutenant is woken and told (" + Named() + " | " + what + ")");
 
+            // a tool of my lieutenant's own, whole enough for the checker
+            string Loop(string name, bool keep) => "{\"name\": \"" + name + "\", \"keep\": " + (keep ? "true" : "false") + ", \"about\": \"Waits at a holding.\", \"definition\": {\"about\": \"Waits at a holding.\", \"calls_back\": \"never\", \"at\": \"own_fort\", "
+                                                   + "\"settings\": {\"rounds\": [5, 1, 20, \"how often\"]}, \"start\": \"stay\", \"states\": {\"stay\": {\"about\": \"stays\", \"do\": \"enter at\", \"when\": [{\"if\": \"men < rounds\", \"go\": \"over\"}]}, \"over\": {\"about\": \"done\", \"end\": \"free\"}}}}";
+            Func<string, BannerlordAgents.Tools.ToolDef> loops = LieutenantWords.Own("player_k", JArray.Parse("[" + Loop("my_loop", true) + "]"));
+            check(loops("my_loop")?.Valid == true, "the tool these checks use passes the checker (" + string.Join("; ", loops("my_loop")?.Problems ?? new List<string> { "none" }) + ")");
+            // an order of each kind with all it needs
+            JObject An(string verb)
+            {
+                var o = new JObject { ["do"] = verb };
+                switch (verb.ToLowerInvariant())
+                {
+                    case "gift": o["target"] = "lord_brand"; o["amount"] = 5; break;
+                    case "wages": o["cap"] = 500; break;
+                    case "adjust": o["radius"] = 5; break;
+                    case "my_army": case "add": o["lords"] = new JArray("lord_son"); break;
+                    case "gather": o["at"] = "castle_mine"; o["lords"] = new JArray("lord_son"); break;
+                    case "defend": case "rest": case "my_loop": case "harass": case "besiege": o["at"] = "castle_mine"; break;
+                }
+                return o;
+            }
+            // orders one after the other, as they are written
+            string Chained(params object[] orders)
+            {
+                JToken last = null;
+                foreach (object x in orders.Reverse())
+                {
+                    JToken o = x is JToken t ? t.DeepClone() : An((string)x);
+                    if (last != null) o["then"] = last;
+                    last = o;
+                }
+                return last.ToString(Newtonsoft.Json.Formatting.None);
+            }
             // what can't come after an order is left out with all that follows it; other chains stay whole, and the answer's own order is not changed (LieutenantWords.Cut)
             string Left(string order, out string cut)
             {
-                JObject was = JObject.Parse(order), kept = LieutenantWords.Cut(was, LieutenantWords.Own("player_k", JArray.Parse("[{\"name\": \"my_loop\"}]")), out JToken next, out string never);
+                JObject was = JObject.Parse(order), kept = LieutenantWords.Cut(was, loops, out JToken next, out string never);
                 cut = next == null ? null : next.ToString(Newtonsoft.Json.Formatting.None) + " " + never;
                 return kept.ToString(Newtonsoft.Json.Formatting.None) + (was.ToString() == JObject.Parse(order).ToString() ? "" : " (the answer's own order was changed)");
             }
-            const string whole = "{\"do\":\"defend\",\"at\":\"a\",\"then\":{\"do\":\"rest\",\"then\":{\"do\":\"harass\"}}}", chain = "{\"do\":\"release\",\"lords\":\"lord_son\",\"then\":{\"do\":\"disband\",\"then\":{\"do\":\"rest\"}}}";
-            string still0 = Left(whole, out string gone0), still1 = Left(chain, out string gone1), still2 = Left("{\"do\":\"defend\",\"then\":{\"do\":\"rest\",\"then\":{\"order\":\"Projects\",\"then\":{\"do\":\"harass\"}}}}", out string gone2),
-                   still3 = Left("{\"do\":\"garrison_party\",\"at\":\"b\",\"then\":{\"do\":\"defend\"}}", out string gone3), still4 = Left("{\"do\":\"defend\",\"then\":{\"do\":[\"garrison_plan\"]}}", out string gone4), still5 = Left("{\"do\":\"defend\",\"then\":[{\"do\":\"rest\"}]}", out string gone5),
-                   still6 = Left("{\"do\":\"defend\",\"then\":{\"do\":\"rest\",\"why\":[\"a\"]}}", out string gone6);
-            check(still0 == whole && gone0 == null && still1 == chain && gone1 == null && still2 == "{\"do\":\"defend\",\"then\":{\"do\":\"rest\"}}" && gone2.StartsWith("{\"order\":\"Projects\"", StringComparison.Ordinal) && still3 == "{\"do\":\"garrison_party\",\"at\":\"b\"}" && gone3.Contains("stands by itself")
-                  && new[] { still4, still5, still6 }.All(x => x == "{\"do\":\"defend\"}") && gone4.Contains("what to do") && gone5.Contains("a list can't come next") && gone6.Contains("could not be read"),
-                  "next orders: what can't be given is cut out of the chain, with the reason (" + string.Join(" | ", still2, gone2, still3, gone3, gone4, gone5, gone6) + ")");
-            string blank = string.Join(" ", new[] { "{}", "[]", "null", "\" \"" }.Select(x => Left("{\"do\":\"defend\",\"then\":" + x + "}", out string cn) + (cn ?? "")));
-            string[] takeNone = { "free", "wages", "adjust", "party_ai", "my_army", "release" }, takeOne = { "disband", "boost", "add", "gift", "gather", "defend", "recruit_round" };
-            bool Takes(string verb) => !Left("{\"lord\":\"lord_girion\",\"do\":\"" + verb + "\",\"then\":{\"do\":\"rest\"}}", out string cv).Contains("rest") == (cv != null) && cv == null;
-            Left(Gift("lord_brand", 5, ", \"then\": {\"do\":\"rest\"}"), out string cg);
-            // by their names: what holds its lord goes on with a tool of ours or of its own, free or disband; after what is done at once comes any order; a name nobody knows is none
-            bool Follows(string first, string then) { Left("{\"lord\":\"lord_girion\",\"do\":\"" + first + "\",\"lords\":[\"lord_son\"],\"then\":{\"do\":\"" + then + "\"}}", out string cf); return cf == null; }
-            string fits = string.Join(" ", new[] { "defend", "gather", "my_loop" }.SelectMany(f => new[] { "Rest", "my_loop", "free", "disband", "gift", "wages", "adjust", "boost", "no_such_order" }.Select(t => Follows(f, t) ? "y" : "n")));
-            string fitsAtOnce = string.Join(" ", new[] { "gift", "disband", "release" }.SelectMany(f => new[] { "rest", "my_loop", "free", "gift", "wages", "adjust", "boost", "my_army", "no_such_order" }.Select(t => Follows(f, t) ? "y" : "n")));
-            check(fits == string.Join(" ", Enumerable.Repeat("y y y y n n n n n", 3)) && fitsAtOnce == string.Join(" ", Enumerable.Repeat("y y y y y y y y n", 3)), "next orders: what can follow what, by name (" + fits + " | " + fitsAtOnce + ")");
-            check(blank == string.Join(" ", Enumerable.Repeat("{\"do\":\"defend\"}", 4)) && !takeNone.Any(Takes) && takeOne.All(Takes) && cg != null, "next orders: an empty one is none, and the orders that take none are known (" + blank + " | " + cg + ")");
+            var some = new JObject { ["do"] = "release", ["lords"] = "lord_son" };
+            string whole = Chained("defend", "rest", "harass"), chain = Chained(some, "disband", "rest"), guard = Chained("defend");
+            string still0 = Left(whole, out string gone0), still1 = Left(chain, out string gone1), still2 = Left(Chained("defend", "rest", new JObject { ["order"] = "Projects" }, "harass"), out string gone2),
+                   still3 = Left(Chained(new JObject { ["do"] = "garrison_party", ["at"] = "b" }, "defend"), out string gone3), still4 = Left(Chained("defend", new JObject { ["do"] = new JArray("garrison_plan") }), out string gone4),
+                   still5 = Left(Chained("defend", new JArray(An("rest"))), out string gone5), still6 = Left(Chained("defend", new JObject { ["do"] = "rest", ["at"] = "a", ["why"] = new JArray("a") }), out string gone6);
+            check(still0 == whole && gone0 == null && still1 == chain && gone1 == null && still2 == Chained("defend", "rest") && gone2.Contains("Projects") && gone2.Contains("harass") && still3 == "{\"do\":\"garrison_party\",\"at\":\"b\"}" && gone3.Contains("stands by itself")
+                  && new[] { still4, still5, still6 }.All(x => x == guard) && gone4.Contains("what to do") && gone5.Contains("a list can't come next") && gone6.Contains("could not be read"),
+                  "next orders: what can't be given is cut out of the chain, with the reason (" + string.Join(" | ", still0, still2, gone2, still3, gone3, gone4, gone5, gone6) + ")");
+            string blank = string.Join(" ", new[] { "{}", "[]", "null", "\" \"" }.Select(x => Left("{\"do\":\"defend\",\"at\":\"castle_mine\",\"then\":" + x + "}", out string cn) + (cn ?? "")));
+            // by their names: what holds its lord goes on with a tool of ours or of its own, free or disband; after what is done at once comes any order; some take none; a name nobody knows is none
+            bool Follows(object first, string then) { Left(Chained(first, then), out string cf); return cf == null; }
+            string fits = string.Join(" ", new object[] { "defend", "gather", "my_loop" }.SelectMany(f => new[] { "Rest", "my_loop", "free", "disband", "gift", "wages", "adjust", "boost", "no_such_order" }.Select(t => Follows(f, t) ? "y" : "n")));
+            string fitsAtOnce = string.Join(" ", new object[] { "gift", "disband", "boost", "add", some }.SelectMany(f => new[] { "rest", "my_loop", "free", "gift", "wages", "adjust", "boost", "my_army", "no_such_order" }.Select(t => Follows(f, t) ? "y" : "n")));
+            string takeNone = string.Join(" ", new[] { "free", "wages", "adjust", "party_ai", "my_army", "release" }.Where(v => Follows(v, "rest")));
+            check(fits == string.Join(" ", Enumerable.Repeat("y y y y n n n n n", 3)) && fitsAtOnce == string.Join(" ", Enumerable.Repeat("y y y y y y y y n", 5)) && takeNone == "", "next orders: what can follow what, by name (" + fits + " | " + fitsAtOnce + " | " + takeNone + ")");
+            Left(Gift("lord_brand", 5, ", \"then\": " + Chained("rest")), out string fromMine);
+            Left(Chained("gift", JObject.Parse(Gift("lord_brand", 5))), out string toMine);
+            check(blank == string.Join(" ", Enumerable.Repeat(guard, 4)) && fromMine != null && toMine != null && toMine.Contains("purse"), "next orders: an empty one is none, and a gift from my purse neither takes one nor is one (" + blank + " | " + fromMine + " | " + toMine + ")");
+            // what the game would refuse for what is written in it can't come next either: no place, a number it doesn't have; and a name under "order" or "verb" is a name
+            Left(Chained("defend", new JObject { ["do"] = "rest" }), out string noPlace);
+            Left(Chained("defend", new JObject { ["do"] = "rest", ["at"] = "castle_mine", ["odds"] = 2 }), out string noNumber);
+            string named = Left(Chained("defend", new JObject { ["order"] = "rest", ["at"] = "castle_mine" }, new JObject { ["verb"] = "goto", ["at"] = "castle_two" }), out string goneNamed);
+            check(noPlace != null && noNumber != null && goneNamed == null && (string)JObject.Parse(named)["then"]["do"] == "rest" && (string)JObject.Parse(named)["then"]["then"]["do"] == "goto", "next orders: one that lacks its place or names a number it doesn't have is cut, one named under \"order\" or \"verb\" is given (" + noPlace + " | " + noNumber + " | " + named + ")");
 
             // the list of a proposal: each order whole
             string List(string orders)
@@ -1025,20 +1063,90 @@ namespace SmokeTest
                 Settle();
                 return Lieutenant.ProposalWords();
             }
-            at = 700;
-            string list = List("{\"lord\": \"lord_girion\", \"do\": \"gather\", \"at\": \"castle_mine\", \"lords\": [\"lord_son\", \"lord_brand\"], \"wait_hours\": 72, \"settings\": {\"radius\": 0.5}, \"why\": \"a secret\", \"then\": {\"do\": \"besiege\", \"at\": \"castle_two\", \"then\": {\"lord\": \"lord_son\", \"do\": \"rest\"}}}, "
-                               + "{\"lord\": \"lord_girion\", \"do\": \"gift\", \"target\": \"lord_brand\", \"amount\": 50000}, {\"do\": \"my_army\", \"lords\": [\"lord_son\"]}, {\"lord\": \"lord_brand\", \"do\": \"release\", \"lords\": [\"lord_son\"]}, "
-                               + "{\"lord\": \"lord_brand\", \"do\": \"recruit_round\", \"places\": [\"castle_two\", \"nowhere\"], \"then\": " + Template("fourth") + "}, {\"lord\": \"lord_brand\", \"do\": \"rest\", \"then\": [{\"do\": \"harass\"}]}, {\"lord\": \"lord_son\", \"do\": [1]}, "
-                               + "{\"lord\": \"lord_son\", \"do\": \"party_ai\", \"order\": {\"do\": \"guard\", \"at\": \"castle_mine\"}, \"options\": {\"buy_horses\": true}}");
-            string[] want =
+            void Lines(string what, params (string order, string line)[] all)
             {
-                "Waiting for your answer:", "- lord_girion: gather castle_mine, with lord_son, lord_brand (radius 0.5, wait hours 72); then besiege castle_two; then lord_son: rest", "- lord_girion: gift lord_brand (amount 50,000)", "- Your army: call lord_son",
-                "- lord_brand: release lord_son", "- lord_brand: recruit round, places castle_two, nowhere; then Garrison template 'fourth': max size 300 (won't be given: an order for a holding stands by itself in the answer, beside the lords' orders)",
-                "- lord_brand: rest; then [{\"do\":\"harass\"}] (won't be given: a list can't come next, only one order, which can have a next one of its own)", "- lord_son: ? (won't be given: it doesn't say what to do: \"do\" is one word)",
-                "- lord_son: in Party AI Controls, order guard castle_mine; buy horses yes"
-            };
-            string wrong = string.Join(" || ", list.Split('\n').Select((l, n) => n < want.Length && l == want[n] ? null : l).Where(l => l != null));
-            check(list.Split('\n').Length == want.Length && wrong == "", "a proposal's list shows each order whole: who, where, with whom, its numbers and all that comes after it, or why that can't be (" + (wrong == "" ? "all lines" : wrong) + ")");
+                string[] list = List(string.Join(", ", all.Select(x => x.order))).Split('\n');
+                string wrong = string.Join(" || ", all.Select((x, n) => n + 1 < list.Length && list[n + 1] == "- " + x.line ? null : n + 1 < list.Length ? list[n + 1] : "(no line)").Where(l => l != null));
+                check(list.Length == all.Length + 1 && list[0] == "Waiting for your answer:" && wrong == "", "a proposal's list: " + what + " (" + (wrong == "" ? "all " + all.Length + " lines" : wrong) + ")");
+            }
+            const string alone = "(won't be given: an order for a holding stands by itself in the answer, beside the lords' orders)";
+            at = 700;
+            Lines("who, where, with whom, the numbers and all that comes after it, or why that can't be",
+                ("{\"lord\": \"lord_girion\", \"do\": \"gather\", \"at\": \"castle_mine\", \"lords\": [\"lord_son\", \"lord_brand\"], \"wait_hours\": 72, \"settings\": {\"caution\": 0.5}, \"why\": \"a secret\", \"then\": {\"do\": \"besiege\", \"at\": \"castle_two\", \"then\": {\"lord\": \"lord_son\", \"do\": \"rest\", \"at\": \"castle_mine\"}}}",
+                 "lord_girion: gather castle_mine, with lord_son, lord_brand (caution 0.5, wait hours 72); then besiege castle_two; then lord_son: rest castle_mine"),
+                ("{\"lord\": \"lord_girion\", \"do\": \"gift\", \"target\": \"lord_brand\", \"amount\": 50000}", "lord_girion: gift lord_brand (amount 50,000)"),
+                ("{\"do\": \"my_army\", \"lords\": [\"lord_son\"], \"at\": \"castle_mine\"}", "Your army (gathering at castle_mine): call lord_son"),
+                ("{\"lord\": \"lord_brand\", \"do\": \"release\", \"lords\": [\"lord_son\"]}", "lord_brand: release lord_son"),
+                ("{\"lord\": \"lord_brand\", \"do\": \"defend\", \"at\": \"castle_two\", \"places\": [\"castle_two\", \"nowhere\"], \"then\": " + Template("fourth") + "}", "lord_brand: defend castle_two, places castle_two, nowhere; then Garrison template 'fourth': max size 300 " + alone),
+                ("{\"lord\": \"lord_brand\", \"do\": \"rest\", \"at\": \"castle_two\", \"then\": [{\"do\": \"harass\"}]}", "lord_brand: rest castle_two; then [{\"do\":\"harass\"}] (won't be given: a list can't come next, only one order, which can have a next one of its own)"),
+                ("{\"lord\": \"lord_son\", \"do\": [1]}", "lord_son: ? (won't be given: it doesn't say what to do: \"do\" is one word)"),
+                (Chained(JObject.Parse("{\"lord\": \"lord_son\", \"do\": \"gift\", \"target\": \"lord_brand\", \"amount\": 5}"), JObject.Parse(Gift("lord_brand", 1000)), "rest"),
+                 "lord_son: gift lord_brand (amount 5); then 1,000 gold from your own purse to lord_brand (clan_brand), keeping at least 10,000 (won't be given, nor what follows it: a gift from the ruler's purse stands by itself in the answer); then rest castle_mine"));
+            Lines("what is written in vain, numbers beyond their limits, and orders the game would refuse whole",
+                ("{\"lord\": \"lord_girion\", \"do\": \"goto\", \"at\": \"castle_mine\", \"lords\": [\"lord_son\"], \"places\": [\"castle_two\"], \"target\": \"lord_brand\", \"storm\": true}", "lord_girion: goto castle_mine (not used: lords lord_son; places castle_two; target lord_brand; storm yes)"),
+                ("{\"lord\": \"lord_girion\", \"do\": \"gather\", \"at\": \"castle_mine\", \"lords\": [\"lord_son\", \"lord_girion\"], \"wait_hours\": 5000}", "lord_girion: gather castle_mine, with lord_son (wait hours 120, not 5,000) (not used: lords lord_girion himself)"),
+                ("{\"lord\": \"lord_girion\", \"do\": \"besiege\", \"at\": \"castle_two\", \"odds\": 2, \"then\": " + Chained("rest") + "}", "lord_girion: besiege castle_two (odds 2) (won't be given, nor what follows it: besiege has no number called odds); then rest castle_mine"),
+                ("{\"lord\": \"lord_girion\", \"do\": \"goto\"}", "lord_girion: goto (won't be given: it names no place)"),
+                ("{\"lord\": \"lord_girion\", \"do\": \"gather\", \"at\": \"castle_mine\"}", "lord_girion: gather castle_mine (won't be given: it names no lord to call)"),
+                ("{\"lord\": \"lord_girion\", \"do\": \"my_other_loop\", \"at\": \"castle_mine\"}", "lord_girion: my other loop castle_mine (won't be given: no order is called my_other_loop)"),
+                ("{\"lord\": \"lord_girion\", \"do\": \"wages\", \"cap\": 3000, \"lords\": [\"lord_son\"], \"target\": \"none\"}", "lord_girion: wages, also for lord_son (cap 3,000) (not used: target none)"),
+                ("{\"lord\": \"lord_girion\", \"do\": \"wages\", \"target\": \"none\"}", "lord_girion: wages none (no cap)"),
+                ("{\"lord\": \"lord_girion\", \"do\": \"boost\", \"cohesion\": 150}", "lord_girion: boost (cohesion 100, not 150)"),
+                ("{\"lord\": \"lord_girion\", \"do\": \"adjust\", \"settings\": {\"radius\": 25}}", "lord_girion: adjust (radius 25, within what the order he holds allows)"));
+            Lines("orders for garrisons and buildings, field by field",
+                ("{\"do\": \"garrison_party\", \"at\": \"castle_mine\", \"party\": \"recruiter\", \"action\": \"out\", \"amount\": 60, \"culture\": \"dale\", \"elites\": true, \"horses\": false}", "castle_mine: recruiter out (amount 60, culture dale, elites only, horses no)"),
+                ("{\"do\": \"garrison_party\", \"at\": \"castle_mine\", \"party\": \"transfer\", \"to\": \"castle_two\", \"troops\": {\"iron_guard\": 30, \"dale_bow\": 1200}, \"men\": 80, \"pick\": \"best\"}", "castle_mine: send 30 iron_guard, 1,200 dale_bow to castle_two (not used: men 80; pick best)"),
+                ("{\"do\": \"garrison_party\", \"at\": \"castle_mine\", \"party\": \"transfer\", \"to\": \"castle_two\", \"men\": 80, \"pick\": \"best\"}", "castle_mine: send 80 men, picked: best to castle_two"),
+                ("{\"do\": \"garrison_party\", \"at\": \"castle_mine\", \"party\": \"guards\", \"men\": 120, \"pick\": \"off_list\", \"escort\": \"lord_son\"}", "castle_mine: guards out, 120 men, picked: off list, escorting lord_son"),
+                ("{\"do\": \"garrison_party\", \"at\": \"castle_mine\", \"party\": \"guards\", \"action\": \"home\", \"men\": 120}", "castle_mine: guards home (not used: men 120)"),
+                ("{\"do\": \"garrison_party\", \"at\": \"castle_mine\", \"party\": \"dismiss\", \"troops\": {\"iron_guard\": 30, \"dale_bow\": 0}, \"floor\": 200}", "castle_mine: dismiss 30 iron_guard, keeping at least 200 men (not used: troops dale bow 0)"),
+                ("{\"do\": \"garrison_party\", \"at\": \"castle_mine\", \"party\": \"dismiss\", \"rule\": \"misfit\"}", "castle_mine: dismiss by the rule \"misfit\""),
+                ("{\"do\": \"garrison_plan\", \"at\": \"castle_mine\", \"use\": \"front\", \"set\": {\"max_size\": 300, \"recruit\": true, \"dismiss\": \"misfit\", \"troops\": {\"iron_guard\": 60}, \"send_to\": [\"castle_two\"], \"draw\": null}, \"size\": 500, \"clear\": [\"min_size\"]}",
+                 "castle_mine: garrison plan use 'front'; max size 300, recruit on, dismiss \"misfit\", troops 60 iron_guard, send to castle_two, draw cleared, clear min size (not used: size 500)"),
+                ("{\"do\": \"garrison_plan\", \"at\": \"castle_mine\", \"size\": 500, \"walls\": 3}", "castle_mine: garrison plan size 500 (not used: walls 3)"),
+                ("{\"do\": \"garrison_plan\", \"at\": \"castle_mine\", \"set\": {\"max_size\": \"many\"}}", "castle_mine: garrison plan max size many (won't be given: max size needs a number)"),
+                ("{\"do\": \"garrison_defaults\", \"vassals\": \"front\", \"clan\": \"none\"}", "Garrison defaults: vassals' holdings take 'front', your clan's take none"),
+                ("{\"do\": \"projects\", \"at\": \"castle_mine\", \"queue\": [], \"deposit\": 5000}", "castle_mine: queue emptied (not used: deposit 5,000)"));
+            Lines("orders for Party AI Controls, field by field",
+                ("{\"lord\": \"lord_son\", \"do\": \"party_ai\", \"order\": {\"do\": \"patrol\", \"place\": \"castle_mine\"}, \"queue\": [{\"order\": \"visit\", \"at\": \"castle_two\"}, {\"do\": \"patrol_lands\"}], \"options\": {\"buy_horses\": true, \"auto_recruit_below\": 50}}",
+                 "lord_son: in Party AI Controls, order patrol castle_mine; queue visit castle_two, then patrol lands; buy horses yes; auto recruit below 50%"),
+                ("{\"lord\": \"lord_son\", \"do\": \"party_ai\", \"new_template\": {\"name\": \"NOLDOR\", \"troops\": [\"iron_guard\", \"dale_bow\"]}, \"template\": \"OLD\", \"composition\": {\"infantry\": 60, \"ranged\": 60}, \"fallback\": \"none\"}",
+                 "lord_son: in Party AI Controls, no backup order; new template NOLDOR (iron_guard, dale_bow); troop mix infantry 50%, ranged 50% (not used: template OLD)"),
+                ("{\"lord\": \"lord_son\", \"do\": \"party_ai\", \"managed\": false, \"order\": {\"do\": \"patrol\", \"at\": \"castle_mine\"}, \"template\": \"OLD\"}",
+                 "lord_son: in Party AI Controls, handed back to the game's own AI, his order, queue and backup order there cleared (not used: order patrol castle_mine; template OLD)"),
+                ("{\"lord\": \"lord_son\", \"do\": \"party_ai\", \"order\": {\"do\": \"guard\", \"at\": \"castle_mine\"}}", "lord_son: in Party AI Controls, order guard castle_mine (won't be given: Party AI Controls has no order called guard)"));
+            // whatever is written stands in the line, a field nobody knows too: each kind of order with one more of each sort
+            var missing = new List<string>();
+            foreach (string verb in new[] { "goto", "gather", "defend", "my_army", "gift", "wages", "adjust", "boost", "add", "release", "disband", "free", "party_ai", "garrison_template", "garrison_plan", "garrison_defaults", "garrison_party", "projects", "no_such_order" })
+            {
+                JObject o = An(verb);
+                if (verb != "my_army" && !GarrisonOrders.IsVerb(verb)) o["lord"] = "lord_girion";
+                o["odd_word"] = "seven"; o["odd_yes"] = true; o["odd_list"] = new JArray("eight", "castle_two"); o["odd_thing"] = new JObject { ["nine"] = 10 };
+                if (verb != "adjust" && BannerlordAgents.Tools.Library.Get(verb) == null) o["odd_number"] = 11.5;
+                string line = LieutenantWords.Line(o, loops);
+                foreach (string part in new[] { "odd word seven", "odd yes yes", "odd list eight, castle_two", "odd thing nine 10" }.Concat(o["odd_number"] != null ? new[] { "odd number 11.5" } : new string[0])) if (!line.Contains(part)) missing.Add(verb + ": " + part);
+            }
+            check(missing.Count == 0, "a proposal's list: nothing written is missing, in any kind of order (" + (missing.Count == 0 ? "19 kinds" : string.Join("; ", missing)) + ")");
+            // my lieutenant's own orders: one its answer brings along, one the realm keeps, at the first load too, before its agent is set up, and one used once, which a load forgets
+            BannerlordAgents.Tools.OwnLibrary.SetHomes(new Dictionary<string, string> { ["player_k"] = channel });
+            string Its(string loop) => "{\"lord\": \"lord_girion\", \"do\": \"" + loop + "\", \"at\": \"castle_mine\", \"rounds\": 50}";
+            Lieutenant.Sent(++at);
+            Answer(at, "", "\"tools\": [" + Loop("my_loop", true) + "], \"propose\": [" + Its("my_loop") + "]");
+            Settle();
+            string brings = Lieutenant.ProposalWords().Split('\n').Last();
+            Lieutenant.Sent(++at);
+            Answer(at, Template("seventh"), "\"carry_out\": true, \"tools\": [" + Loop("kept_loop", true) + ", " + Loop("once_loop", false) + ", {\"name\": \"bad_loop\", \"keep\": true, \"definition\": {}}], \"propose\": [" + string.Join(", ", new[] { "kept_loop", "once_loop", "bad_loop" }.Select(Its)) + "]");
+            Settle();
+            Settle();
+            string nowHas = Lieutenant.ProposalWords();
+            var agents = (List<RealmAgent>)Field(typeof(Agents), "_all").GetValue(null);
+            Put(null, "_all", new List<RealmAgent>(), typeof(Agents));
+            BannerlordAgents.Tools.OwnLibrary.Reset();
+            string firstLoad = Lieutenant.ProposalWords();
+            Put(null, "_all", agents, typeof(Agents));
+            bool Marked(string list, string loop) => list.Split('\n').Single(l => l.Contains(loop)).Contains("won't be given");
+            check(brings == "- lord_girion: my loop castle_mine (rounds 20, not 50)" && !Marked(nowHas, "kept loop") && !Marked(nowHas, "once loop") && Marked(nowHas, "bad loop") && !Marked(firstLoad, "kept loop") && Marked(firstLoad, "once loop") && Marked(firstLoad, "bad loop"),
+                  "a proposal's list: my lieutenant's own orders as the library has them when the list is read (" + brings + " | " + nowHas.Replace("\n", " ") + " | " + firstLoad.Replace("\n", " ") + ")");
 
             // a next order refused in the same call counts as an order of the answer, and those after an unreadable one, and its letter, still go their way
             Woken();

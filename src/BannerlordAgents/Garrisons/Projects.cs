@@ -212,19 +212,36 @@ namespace BannerlordAgents.Garrisons
             return s.Length > 140 ? s.Substring(0, 140) + "..." : s;
         }
 
-        /// <summary>A projects order in words, for the proposal box.</summary>
-        public static string Words(JObject o)
+        /// <summary>What a projects order does, in words, for the list of a proposal: each field as Order takes it.</summary>
+        internal static string Words(OrderFields f)
         {
+            JObject o = f.Raw;
+            Town t = TaleWorlds.ObjectSystem.MBObjectManager.Instance == null ? null : Settlement.Find(Str(o["at"]) ?? Str(o["place"]) ?? Str(o["holding"]) ?? "")?.Town;
+            // a building by its name; one the holding doesn't have, as written
+            string Named(string word)
+            {
+                Building b = t == null ? null : Find(t, word);
+                if (b == null && t != null) f.Refuse("it has no building '" + word + "'");
+                return b != null ? Name(b) : LieutenantWords.Plain(word);
+            }
+            string All(string field) => string.Join(", ", List(o[field]).Select(Named));
+            bool Written(string field) { if (o[field] == null) return false; f.Take(field); return true; }
             var parts = new List<string>();
-            if (o["queue"] != null) parts.Add("queue " + string.Join(", then ", List(o["queue"])));
-            if (o["add"] != null) parts.Add("add " + string.Join(", ", List(o["add"])));
-            if (Str(o["first"]) is string f) parts.Add(f + " first");
-            if (o["remove"] != null) parts.Add("take out " + string.Join(", ", List(o["remove"])));
-            if (Str(o["daily"]) is string d) parts.Add("daily project " + d);
+            if (Written("queue")) parts.Add(List(o["queue"]).Any() ? "queue " + string.Join(", then ", List(o["queue"]).Select(Named)) : "queue emptied");
+            if (Written("remove")) parts.Add("take out " + All("remove"));
+            if (Written("add")) parts.Add("add " + All("add"));
+            if (Str(o["first"]) is string first) { f.Take("first"); parts.Add(Named(first) + " first"); }
+            if (Str(o["daily"]) is string d) { f.Take("daily"); parts.Add("daily project " + Named(d)); }
             // ontology:begin ruler-gold
-            if (Whole(o) is double rs) parts.Add("have " + rs.ToString("N0", Text.Inv) + " of your own gold lie ready for building in all, keeping at least " + (Num(o["keep"]) ?? Tools.ToolDef.GiftKeep).ToString("N0", Text.Inv) + " in your purse");
-            else if (SaysGold(o)) parts.Add((Added(o) < 0 ? "take " : "add ") + Math.Abs(Added(o)).ToString("N0", Text.Inv) + (Added(o) < 0 ? " gold back from building" : " gold for building"));
+            if (Whole(o) is double rs)
+            {
+                f.Take("reserve");
+                if (Num(o["keep"]) != null) f.Take("keep");
+                parts.Add("have " + rs.ToString("N0", Text.Inv) + " of your own gold lie ready for building in all, keeping at least " + (Num(o["keep"]) ?? Tools.ToolDef.GiftKeep).ToString("N0", Text.Inv) + " in your purse");
+            }
+            else if (SaysGold(o) && parts.Count == 0) f.Refuse("gold for building is said as the whole amount that is to lie there (reserve)");   // beside works, it is only written in vain
             // ontology:end ruler-gold
+            if (parts.Count == 0) f.Refuse("it changes nothing");
             return parts.Count > 0 ? string.Join("; ", parts) : "projects (nothing)";
         }
     }

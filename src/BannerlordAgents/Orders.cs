@@ -313,9 +313,12 @@ namespace BannerlordAgents
                 return said + " (its next order, " + next + ", is not carried out: " + verb + " takes none)";
             }
             string refused = null;
+            int before = NextRefused.Count;
             StartNext(lord, realm, source, a.Poke, a.Then, null, why => refused = why);
+            // one further down the chain, after a next one that was done at once too: its receipt is the next one's, so it is said here as well
+            string further = string.Concat(NextRefused.Skip(before).Select(x => ". Further on, h" + x.Substring(2)).ToList());
             if (refused != null) NextRefused.Add("its next order, " + next + ", was refused: " + refused);
-            return said + (refused != null ? ". His next order, " + next + ", was refused: " + refused : ". His next order, " + next + ", starts now");
+            return said + (refused != null ? ". His next order, " + next + ", was refused: " + refused : ". His next order, " + next + ", starts now" + further);
         }
 
         /// <summary>The orders that are done the moment they are given and hold nobody.</summary>
