@@ -1,5 +1,5 @@
 """Tests of series.ps1 and arm.ps1 on made-up folders, above all their exit codes: python -I tests/modset/test_scripts.py"""
-import os, shutil, subprocess, sys, tempfile, time, unittest
+import ctypes, os, shutil, subprocess, sys, tempfile, time, unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from made_up import *
 
@@ -115,19 +115,39 @@ class Tools(unittest.TestCase):   # third reading A
     def test_who_is_a_run(self):
         ps = lambda i, up, line: (i, up, 'powershell.exe', line); run = (ps(1, 0, 'powershell -File C:\\r\\series.ps1 -Arms C2'), ps(2, 1, 'powershell -File "C:\\a b\\overnight.ps1"'), ps(3, 2, 'powershell -NoProfile -File C:\\c\\arm.ps1'), ps(4, 3, 'powershell -File C:\\c\\tooling.ps1'))
         self.assertEqual(self.seen(9, *run, ps(9, 8, 'powershell -File C:\\r\\arm.ps1 -Arm A')), 'overnight.ps1,series.ps1'); self.assertEqual(self.seen(4, *run), ''); self.assertEqual(self.seen(9, ps(9, 9, 'x'), ps(5, 9, 'powershell -File watch.ps1 -Of C:\\c\\overnight.ps1'), (6, 9, 'notepad.exe', 'notepad -File overnight.ps1'), ps(7, 9, 'powershell -File C:\\start-series.ps1'), ps(8, 9, 'powershell -File C:\\series.ps1 -DryRun')), '')
+    def put(self, f, x):
+        os.makedirs(os.path.dirname(f), exist_ok=True)
+        with open(f, 'w', newline='') as h: h.write(x)
     def tooling(self, b, on, open_rooms=()):
-        r = os.path.join(b, 'repo'); s = os.path.join(r, 'scripts'); g = os.path.join(b, 'game', 'Modules', 'BannerlordAgents')
-        def put(f, x):
-            os.makedirs(os.path.dirname(f), exist_ok=True)
-            with open(f, 'w', newline='') as h: h.write(x)
+        r = os.path.join(b, 'repo'); s = os.path.join(r, 'scripts'); g = os.path.join(b, 'game', 'Modules', 'BannerlordAgents'); put = self.put
         put(os.path.join(s, 'run-on.ps1'), "function Get-OtherRun { if ($env:MADEUP_ON) { 'series.ps1' } }\nfunction Get-Process { Microsoft.PowerShell.Management\\Get-Process @args | Where-Object { $_.ProcessName -notmatch '^(Bannerlord|TaleWorlds)' } }")   # the real game may be open while the tests run
         put(os.path.join(s, 'agents.ps1'), ''); shutil.copy(os.path.join(SCRIPTS, 'tooling.ps1'), s)
         put(os.path.join(r, 'build/Modules/BannerlordAgents/SubModule.xml'), '<Version value="v9"/>'); put(os.path.join(r, 'build/Modules/BannerlordAgents/bin/Win64_Shipping_Client/BannerlordAgents.dll'), 'play'); put(os.path.join(r, 'src/BannerlordAgents.WarRoom/bin/Release/net8.0-windows/WarRoom.exe'), 'w'); put(os.path.join(g, 'SubModule.xml'), 'frozen'); put(os.path.join(b, 'local/BannerlordAgents/settings.txt'), 'war_room = x\n')
         rooms = []
         for f in open_rooms:
             os.makedirs(os.path.join(b, f), exist_ok=True); shutil.copy(r'C:\Windows\System32\PING.EXE', os.path.join(b, f, 'BattleRoom.exe')); rooms.append(subprocess.Popen([os.path.join(b, f, 'BattleRoom.exe'), '-n', '60', '127.0.0.1'], stdout=subprocess.DEVNULL)); self.addCleanup(rooms[-1].kill)
-        p = subprocess.run(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', os.path.join(s, 'tooling.ps1'), '-Use', 'fixed', '-NoRestart', '-GameDir', os.path.join(b, 'game')], capture_output=True, text=True, env={**os.environ, 'LOCALAPPDATA': os.path.join(b, 'local'), 'MADEUP_ON': on})
+        p = self.use(b, on)
         return p, m.text_of(os.path.join(g, 'SubModule.xml')), m.text_of(os.path.join(b, 'local/BannerlordAgents/settings.txt')), [r.poll() is None for r in rooms], os.listdir(g)
+    def use(self, b, on=''):
+        return subprocess.run(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', os.path.join(b, 'repo', 'scripts', 'tooling.ps1'), '-Use', 'fixed', '-NoRestart', '-GameDir', os.path.join(b, 'game')], capture_output=True, text=True, timeout=100, env={**os.environ, 'LOCALAPPDATA': os.path.join(b, 'local'), 'MADEUP_ON': on})
+    def test_a_battle_room_rebuilt_alone(self):
+        with tempfile.TemporaryDirectory(prefix='tooling-', ignore_cleanup_errors=True) as b:
+            of_set, in_game = (os.path.join(b, f, 'BannerlordAgents', 'BattleRoom', 'BattleRoom.dll') for f in ('repo/build/Modules', 'game/Modules')); seen = []
+            self.assertEqual(self.tooling(b, '')[0].returncode, 0)
+            def go(): p = self.use(b); seen.append((p.returncode, 'Already in use' in p.stdout, 'Now in use' in p.stdout, m.text_of(in_game) if os.path.exists(in_game) else None))
+            go(); self.put(of_set, 'room 1'); go(); go(); self.put(of_set, 'room 2'); go(); go(); os.remove(of_set); go(); go()
+            already, now = (0, True, False), (0, False, True)
+            self.assertEqual(seen, [(*already, None), (*now, 'room 1'), (*already, 'room 1'), (*now, 'room 2'), (*already, 'room 2'), (*now, None), (*already, None)])
+    def test_a_file_held_open(self):
+        with tempfile.TemporaryDirectory(prefix='tooling-', ignore_cleanup_errors=True) as b:
+            of_set, in_game = (os.path.join(b, f, 'BannerlordAgents', 'probe', 'held.txt') for f in ('repo/build/Modules', 'game/Modules')); mark = os.path.join(b, 'local/BannerlordAgents/tooling-unfinished.txt')
+            self.put(of_set, 'new and longer'); self.put(in_game, 'old'); k = ctypes.WinDLL('kernel32'); k.CreateFileW.restype = ctypes.c_void_p; k.CloseHandle.argtypes = [ctypes.c_void_p]
+            h = k.CreateFileW(in_game, 0x80000000, 0, None, 3, 0, None); self.assertNotEqual(h, ctypes.c_void_p(-1).value)   # held, shared with nobody
+            try: t = time.time(); p = self.tooling(b, '')[0]; took = time.time() - t
+            finally: k.CloseHandle(h)
+            self.assertEqual(p.returncode, 1, p.stdout + p.stderr); self.assertIn('Copy failed', p.stdout); self.assertIn('held.txt', p.stdout); self.assertNotIn('Now in use', p.stdout); self.assertLess(took, 60); self.assertTrue(os.path.exists(mark))
+            self.put(os.path.join(b, 'local/BannerlordAgents/tooling.txt'), 'tooling = fixed\n'); self.put(os.path.join(b, 'local/BannerlordAgents/settings.txt'), 'war_room = ' + os.path.join(b, 'repo', *'src BannerlordAgents.WarRoom bin Release net8.0-windows WarRoom.exe'.split()) + '\n')   # both dlls are in and the choice stood already: only the mark tells
+            p = self.use(b); self.assertIn('Now in use', p.stdout, p.stdout + p.stderr); self.assertEqual((m.text_of(in_game), os.path.exists(mark)), ('new and longer', False)); self.assertIn('Already in use', self.use(b).stdout)
     def test_tooling_leaves_a_run_alone(self):
         with tempfile.TemporaryDirectory(prefix='tooling-', ignore_cleanup_errors=True) as b:
             p, module, settings, rooms, _ = self.tooling(b, '1', ['game/Modules/BannerlordAgents/battle'])

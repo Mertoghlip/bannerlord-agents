@@ -36,6 +36,7 @@ $utf8 = New-Object System.Text.UTF8Encoding $false
 $records = Join-Path $env:LOCALAPPDATA 'BannerlordAgents'
 $toolingFile = Join-Path $records 'tooling.txt'
 $settingsFile = Join-Path $records 'settings.txt'
+$unfinished = Join-Path $records 'tooling-unfinished.txt'   # there while a copy into the game is under way, and after one that failed
 $frozenDir = 'C:\BannerlordArchive\agents-tooling\frozen-0.28.1'
 
 $sets = @{
@@ -75,10 +76,12 @@ function Module-Version([string]$folder) {
     return '(no version)'
 }
 
+# the module's own dll and, where there is one, the battle room's: the room can be rebuilt alone
 function Dll-Hash([string]$folder) {
     $f = Join-Path $folder 'bin\Win64_Shipping_Client\BannerlordAgents.dll'
     if (-not (Test-Path $f)) { return '' }
-    return (Get-FileHash -Algorithm SHA256 $f).Hash
+    $room = Join-Path $folder 'BattleRoom\BattleRoom.dll'
+    return (Get-FileHash -Algorithm SHA256 $f).Hash + $(if (Test-Path $room) { '+' + (Get-FileHash -Algorithm SHA256 $room).Hash })
 }
 
 function Get-Setting([string]$key) {
@@ -115,6 +118,7 @@ if ($Use -eq 'show') {
     Write-Host ("Installed:   module {0}, {1}" -f (Module-Version $dest), $(if ($fits.Count) { 'the ' + ($fits -join ' and ') + ' set''s build' } else { 'a build of neither set' }))
     Write-Host ("War room:    {0}" -f (Get-Setting 'war_room'))
     foreach ($k in 'frozen', 'fixed') { Write-Host ("{0,-12} module {1} at {2}" -f ($k + ':'), (Module-Version $sets[$k].module), $sets[$k].module) }
+    if (Test-Path $unfinished) { Write-Host "The last copy into the game did not finish: run this with -Use $(if ($named) { $named } else { 'fixed' })." -ForegroundColor Yellow }
     if ($named -and $fits -notcontains $named) { Write-Host "The installed module is not the $named set's build: run this with -Use $named." -ForegroundColor Yellow }
     exit 0
 }
@@ -125,7 +129,7 @@ foreach ($k in 'module', 'warroom') {
     if (-not (Test-Path $p)) { Write-Host "The $Use set is incomplete: $p is missing$(if ($Use -eq 'fixed') { ' (build first: dotnet build -c Release, or scripts\deploy.ps1)' })." -ForegroundColor Red; exit 1 }
 }
 
-if ($named -eq $Use -and $fits -contains $Use -and (Get-Setting 'war_room') -eq $set.warroom) {
+if ($named -eq $Use -and $fits -contains $Use -and (Get-Setting 'war_room') -eq $set.warroom -and -not (Test-Path $unfinished)) {
     Write-Host "Already in use: $($set.what)." -ForegroundColor Green
     exit 0
 }
@@ -151,9 +155,16 @@ if ($running.Count) { & powershell -NoProfile -ExecutionPolicy Bypass -File $age
 $rooms = @(Get-Process BattleRoom -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith("$dest\", [StringComparison]::OrdinalIgnoreCase) })
 if ($rooms.Count) { $rooms | Stop-Process -Force -ErrorAction SilentlyContinue; $rooms | Wait-Process -Timeout 10 -ErrorAction SilentlyContinue; Write-Host "Ended $($rooms.Count) battle room(s) still open in the module's folder." }
 
-robocopy $set.module $dest /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
-if ($LASTEXITCODE -ge 8) { Write-Host "Copy failed (robocopy code $LASTEXITCODE)." -ForegroundColor Red; exit 1 }
+# two short tries for a file held open (robocopy's own default is a million, 30 seconds apart), then its error is shown
+[System.IO.File]::WriteAllText($unfinished, "$Use since $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')`r`n", $utf8)
+$said = @(robocopy $set.module $dest /MIR /R:2 /W:2 /NFL /NDL /NJH /NJS /NP)
+if ($LASTEXITCODE -ge 8) {
+    Write-Host "Copy failed (robocopy code $LASTEXITCODE): the module in the game is not whole. Run this again once the file is free." -ForegroundColor Red
+    $said | Where-Object { $_ -match '\S' -and $_ -notmatch '^\s*Waiting ' } | ForEach-Object { ($_ -replace '^\d{4}/\d\d/\d\d \d\d:\d\d:\d\d ', '').Trim() } | Select-Object -Unique -First 12 | ForEach-Object { Write-Host "  $_" -ForegroundColor Red }
+    exit 1
+}
 $global:LASTEXITCODE = 0
+Remove-Item $unfinished
 Set-Setting 'war_room' $set.warroom
 [System.IO.File]::WriteAllText($toolingFile, "# which set of tools is in the game (scripts\tooling.ps1): frozen for playerless test runs, fixed for games with a player`r`ntooling = $Use`r`nsince = $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')`r`n", $utf8)
 $log = Join-Path $records 'runs\arms.log'
