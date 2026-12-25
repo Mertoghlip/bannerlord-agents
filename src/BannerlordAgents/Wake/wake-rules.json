@@ -26,7 +26,7 @@
     ["strike_note", "too weak to strike|too strong for|has lost strength|raids .*; striking"],
     ["food_low", "food runs low in"],
     ["ranks_low", "of his full ranks"],
-    ["on_guard", "goes on guard at|is fit for him to guard now|goes on guard once the siege is over|goes on with the order his ruler left|does not go on guard after all"]
+    ["on_guard", "goes on guard at|is fit for him to guard now|goes on guard once the siege is over|goes on with the order (waiting for him|his ruler left)|does not go on guard after all"]
   ],
   "rules": [
     { "name": "first_look", "kinds": ["first_look"], "lane": "now", "locked": true },

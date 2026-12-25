@@ -381,7 +381,7 @@ namespace BannerlordAgents
                 r.FoodEats = Math.Max(0f, -p.FoodChange);
                 r.Clan = leader?.Clan?.StringId;
                 if (leader != null) Purse.Fill(r, p);
-                // the order his ruler left for him in Party AI Controls, for a lord of the lieutenant's realm (Dec 25)
+                // the order waiting for him in Party AI Controls, for a lord of the lieutenant's realm (Dec 25)
                 if (leader != null && r.Faction != null && Lieutenant.IsRealm(r.Faction)) r.Waits = PacLink.Waits(leader);
             }
             r.Leader = leader?.StringId;
