@@ -4249,3 +4249,10 @@ avmesh.bin`):
 - **Why:** one small lord far behind could keep strong ones at home, hour after hour (my rule together.without-the-late).
 - **Checks:** smoke test 1,801, none failed, together with the gifts of gold: 118 new ones for this rule, written without sight of the build and tried on a throwaway version with faults put in one at a time. The builder also compared it with a separate reckoning on several thousand made-up sieges. 80 lords at one siege take about 10 to 50 ms, once an hour.
 - **To know:** in about 1 of 600 made-up sieges two lords who would go only as a pair both stay. It errs on the careful side. Not yet seen in a game.
+
+### 01:02 (Dec 25, Central European time) · The mods' files frozen for the test series too · merge ccf7fa7 (a694867, 48221ab)
+- **What:** `scripts/modset.py` keeps two sets of the mod files and settings, the series' as they were at the freeze of Dec 17 and my own, and puts one or the other into the game's folder while the game is closed. `scripts/series.ps1` puts the series' set in and compares everything a run loads with a list of fingerprints before each start and resume; one difference, and it doesn't start. Claude Code is pinned for the series too (2.1.348). After a run my own set goes back in.
+- **Why:** nothing I change for my own play may reach the series, which has to stay as it was when its 10 + 10 runs began. Until now only my own tools were frozen, not the other mods.
+- **Checks:** 87 on made-up folders, with switches that fail halfway. A fresh reader read it twice: nine faults in the first version, all mended; the second is safe for the series' next start. Three faults that touch only my own game after a run are still to be mended.
+- **Not frozen as of Dec 17,** since no copy from then exists: the Bodyguards mod's settings and Improved Garrisons' shared settings, both as of Dec 25.
+- **The runs so far:** five loaded two files changed on Dec 21 for my bow; they act only in battles fought in person, and those runs have none.
