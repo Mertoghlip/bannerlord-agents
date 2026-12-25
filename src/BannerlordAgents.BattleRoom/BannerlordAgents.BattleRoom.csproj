@@ -1,0 +1,53 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The battle room: the program beside the game that speaks with the agent who leads the army I fight against (docs/BATTLE-AGENT.md).
+       It waits for the module's wake files, writes the agent's message, draws the field from above, asks the model through Claude Code
+       on my subscription and writes the answer file. It runs at below-normal priority with efficiency mode, as the war room does. -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <RollForward>Major</RollForward>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>BattleRoom</AssemblyName>
+    <RootNamespace>BannerlordAgents.BattleRoom</RootNamespace>
+    <PlatformTarget>x64</PlatformTarget>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <Version>0.1.0</Version>
+    <RoomStage>$(RepoRoot)build\Modules\BannerlordAgents\BattleRoom</RoomStage>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="BattleTests" />
+    <InternalsVisibleTo Include="SmokeTest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- how a call to Claude Code is made, and how files are written: the war room's own, one file for both programs -->
+    <Compile Include="..\BannerlordAgents.WarRoom\Claude.cs" Link="WarRoom\Claude.cs" />
+    <Compile Include="..\BannerlordAgents.WarRoom\Disk.cs" Link="WarRoom\Disk.cs" />
+  </ItemGroup>
+
+  <!-- the reader of a map's files (contract recorder-ground), shared with the module; until it is there a stand-in reads nothing -->
+  <ItemGroup Condition="Exists('..\Common\BattleMapFiles.cs')">
+    <Compile Include="..\Common\BattleMapFiles.cs" Link="Common\BattleMapFiles.cs" />
+    <Compile Remove="StandIn\**\*.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Instructions.md" LogicalName="BannerlordAgents.BattleRoom.Instructions.md" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.1" />
+    <PackageReference Include="System.Drawing.Common" Version="8.0.10" />
+  </ItemGroup>
+
+  <!-- Copy the runnable program into the staged module: the game's module starts it from there when a battle opens. -->
+  <Target Name="StageRoom" AfterTargets="Build">
+    <ItemGroup>
+      <RoomFiles Include="$(TargetDir)**\*.*" Exclude="$(TargetDir)**\*.pdb" />
+    </ItemGroup>
+    <Copy SourceFiles="@(RoomFiles)" DestinationFiles="@(RoomFiles->'$(RoomStage)\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+    <Message Importance="high" Text="Battle room staged at $(RoomStage)" />
+  </Target>
+
+</Project>

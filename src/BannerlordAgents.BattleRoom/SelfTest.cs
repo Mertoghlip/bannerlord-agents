@@ -1,0 +1,440 @@
+using System.Text;
+using BannerlordAgents.Common;
+using BannerlordAgents.WarRoom;
+using Newtonsoft.Json.Linq;
+using Stj = System.Text.Json.Nodes;
+
+namespace BannerlordAgents.BattleRoom
+{
+    /// <summary>The battle room's own checks (BattleRoom selftest): the module's side is played by hand in a scratch folder, and Claude Code by a stand-in, so no real call is made.</summary>
+    internal static class SelfTest
+    {
+        private static int _bad, _good;
+        private static string _root;
+        private static readonly List<string> Log = new List<string>();
+
+        private static void Check(bool ok, string what)
+        {
+            if (ok) { _good++; return; }
+            _bad++;
+            Console.WriteLine("FAILED: " + what);
+        }
+
+        internal static int Run()
+        {
+            _root = Path.Combine(Path.GetTempPath(), "battle-room-selftest-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            Directory.CreateDirectory(_root);
+            try
+            {
+                foreach (Action test in new Action[] { Replies, Directions, SettingsFile, Memories, Pages, Pictures, WholeBattle, OpeningCut, Unreadable, NoClaude, LostConversation, SessionBroken, Undone, Tools, OneAtATime, Strikers })
+                {
+                    try { test(); }
+                    catch (Exception e) { Check(false, test.Method.Name + " broke off: " + e); }
+                    Claude.Fake = null;
+                }
+            }
+            finally { try { Directory.Delete(_root, true); } catch (Exception e) when (Disk.Refused(e)) { } }
+            Console.WriteLine(_bad == 0 ? "all " + _good + " checks passed" : _bad + " of " + (_good + _bad) + " checks failed");
+            return _bad == 0 ? 0 : 1;
+        }
+
+        // ---------- the module's side, by hand ----------
+
+        private static JObject Formation(string name, int slot, string kind, int men, double ahead, double beside, bool mine) => new JObject
+        {
+            ["name"] = name, ["slot"] = slot, ["kind"] = kind, ["men"] = men, ["had"] = men + 20, ["fallen"] = 15, ["fled"] = 5, ["at"] = new JArray(ahead, beside), ["map"] = new JArray(500 + ahead, 500 - beside),
+            ["facing"] = new JArray(mine ? 1.0 : -1.0, 0.0), ["width"] = 60.0, ["depth"] = 10.0, ["shape"] = "line", ["speed"] = 1.2, ["heading"] = new JArray(1.0, 0.0), ["order"] = mine ? "go to [40, 0]" : null, ["morale"] = 71, ["running"] = 0,
+            ["shooting"] = true, ["arrows"] = kind == "archers" ? 900 : 0, ["shields"] = 200, ["spears"] = -1, ["javelins"] = 40, ["mounted"] = 0, ["captain"] = "Zaya", ["contact"] = new JArray()
+        };
+
+        private static JObject Moment(double t, bool blind)
+        {
+            JObject theirs = blind ? new JObject { ["name"] = "their infantry", ["slot"] = 0, ["kind"] = "infantry", ["men"] = 1200 } : Formation("their infantry", 0, "infantry", 1200, 150, 10, false);
+            return new JObject
+            {
+                ["t"] = t, ["to_come"] = 0, ["own"] = new JArray(Formation("infantry", 0, "infantry", 780, 0, 0, true), Formation("archers", 1, "archers", 200, -30, 20, true)), ["theirs"] = new JArray(theirs),
+                ["general"] = new JObject { ["name"] = "Zaya", ["at"] = new JArray(-20.0, 5.0), ["map"] = new JArray(480.0, 495.0) }
+            };
+        }
+
+        private static JObject Wake(string battle, int n, string kind, double t = 0, string[] undone = null)
+        {
+            var w = new JObject { ["n"] = n, ["battle"] = battle, ["kind"] = kind, ["t"] = t, ["asks"] = kind == "opening" ? "nothing" : kind == "field" ? "plan" : "orders", ["why"] = new JArray("reason " + n) };
+            if (kind == "opening" || kind == "field")
+                w["about"] = new JObject
+                {
+                    ["kind"] = "field battle", ["siege"] = false, ["side"] = "defender", ["realm"] = "Rhûn", ["date"] = "Autumn 13, 1089, 18:00", ["lords"] = new JArray(new JObject { ["name"] = "Zaya", ["men"] = 310 }),
+                    ["their_lords"] = new JArray(new JObject { ["name"] = "Aragorn", ["men"] = 900 }), ["own_men"] = 966, ["their_men"] = 2357, ["campaign"] = "camp", ["hours"] = 100.0 + n, ["load"] = "L1", ["undone"] = new JArray(undone ?? Array.Empty<string>()),
+                    ["their_orders"] = kind == "field" ? new JArray("Zaya: guard Umbar") : new JArray()
+                };
+            if (kind == "opening") return w;
+            w["frame"] = new JObject { ["x"] = 500.0, ["y"] = 500.0, ["ax"] = 1.0, ["ay"] = 0.0 };
+            if (kind == "field") w["ground"] = new JObject { ["scene"] = "s", ["folder"] = null, ["edge"] = new JArray(300, 300, 800, 300, 800, 700, 300, 700), ["zone"] = new JArray(320, 400, 490, 400, 490, 600, 320, 600), ["siege"] = false, ["things"] = new JArray() };
+            w["moment"] = Moment(t, kind == "field");
+            w["last"] = new JArray("infantry: go to [40, 0]: given " + n);
+            w["changes"] = new JArray("infantry lost " + n + " men");
+            return w;
+        }
+
+        private static void Lay(string root, string battle, int n, JObject wake)
+        {
+            string dir = Path.Combine(root, battle);
+            Directory.CreateDirectory(dir);
+            Disk.Replace(Path.Combine(dir, "wake-" + n.ToString("000") + ".json"), wake.ToString());
+        }
+
+        private static JObject Answer(string root, string battle, int n) => Js.ReadFile(Path.Combine(root, battle, "answer-" + n.ToString("000") + ".json"), out _);
+
+        private static string NewRoot(string name) { string r = Path.Combine(_root, name); Directory.CreateDirectory(r); return r; }
+
+        private static Room NewRoom(string root, out GameWatch game)
+        {
+            game = new GameWatch { Look = () => (true, DateTime.UtcNow.AddHours(-1)) };
+            var room = new Room(root, new Settings(), game, l => { lock (Log) Log.Add(l); });
+            return room;
+        }
+
+        private static bool Until(Room room, Func<bool> done, double seconds = 20)
+        {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            while (sw.Elapsed.TotalSeconds < seconds) { room.Step(); if (done()) return true; Thread.Sleep(15); }
+            return false;
+        }
+
+        private static CallResult Said(string text) => new CallResult { Ok = true, Text = text, Seconds = 1, LastUuid = Guid.NewGuid().ToString(), LastContext = 5000, Cost = 0.1 };
+
+        // ---------- the checks ----------
+
+        private static void Replies()
+        {
+            Check(Js.Str(Reply.Read("{\"wake\": 2}", out _)?["wake"]) == "2", "a bare object is read");
+            Check(Js.Str(Reply.Read("```json\n{\"wake\": 3}\n```", out _)?["wake"]) == "3", "an object in a fence is read");
+            Check(Js.Str(Reply.Read("I think {this} is it: {\"wake\": 1} no, better {\"wake\": 4, \"orders\": [{\"do\": \"go\", \"why\": \"a } in a text\"}]} done", out _)?["wake"]) == "4", "the last object that can be read counts");
+            Check(Reply.Read("no object", out string f) == null && f != null, "no object is a fault");
+            Check(Reply.Read("{\"wake\": ", out f) == null && f != null, "half an object is a fault");
+        }
+
+        private static void Directions()
+        {
+            var f = new Frame(10, 20, 0, 2);
+            double[] m = f.ToMap(5, 3), b = f.FromMap(m[0], m[1]);
+            Check(Math.Abs(m[0] - 13) < 1e-9 && Math.Abs(m[1] - 25) < 1e-9, "ahead north, beside to the east");
+            Check(Math.Abs(b[0] - 5) < 1e-9 && Math.Abs(b[1] - 3) < 1e-9, "there and back");
+        }
+
+        private static void SettingsFile()
+        {
+            string root = NewRoot("settings");
+            Settings c = Settings.Load(root);
+            Check(File.Exists(Path.Combine(root, Settings.FileName)), "the settings are written the first time");
+            Check(c.Model == "claude-opus-5-5" && c.Effort == "high" && c.ThinkingCap == 3000 && c.PlanThinkingCap == 8000 && c.StallSeconds == 45, "the defaults");
+            File.WriteAllText(Path.Combine(root, Settings.FileName), "model = other\nthinking_cap = 5x\nstall_seconds = 30\n");
+            c = Settings.Load(root);
+            Check(c.Model == "other" && c.ThinkingCap == 3000 && c.StallSeconds == 30, "settings are read, and what isn't understood leaves its default");
+        }
+
+        private static void Memories()
+        {
+            string dir = Path.Combine(NewRoot("memory"), "c");
+            var m = new BattleMemory(dir);
+            Check(m.Opening() == "" && m.Waiting.Count == 0, "an empty memory");
+            m.BattleBegins("a", 10, "L1");
+            m.BattleOver("a");
+            m.BattleOver("a");
+            Check(m.Waiting.Count == 1, "a battle waits once");
+            List<string> lines = m.SessionDone(new[] { "a" }, JObject.Parse("{\"notes\": \"n1\", \"summary\": \"s1\", \"orders\": [{\"name\": \"Hold it\", \"definition\": {\"x\": 1}}, {\"name\": \"../bad\", \"definition\": {\"x\": 1}}, 5]}"), t => null);
+            Check(lines.Count == 3 && lines[0].EndsWith("kept") && lines[1].Contains("refused") && lines[2].Contains("refused"), "one line for each order: " + string.Join(" | ", lines));
+            Check(m.Waiting.Count == 0 && m.Opening().Contains("s1") && m.Opening().Contains("Hold it") && !m.Opening().Contains("n1"), "the opening has orders and summary, never the notes");
+            m.BattleOver("a");
+            Check(m.Waiting.Count == 0, "after its session it never waits again");
+            m.BattleBegins("b", 20, "L1");
+            m.BattleOver("b");
+            m.SessionDone(new[] { "b" }, JObject.Parse("{\"notes\": \"n2\", \"summary\": \"s2\", \"orders\": [{\"name\": \"hold IT \", \"definition\": {\"x\": 2}}]}"), t => null);
+            Check(Directory.GetFiles(Path.Combine(dir, "orders")).Length == 1 && m.Opening().Contains("\"x\": 2"), "the same name in other capitals replaces the order");
+            m.BattleBegins("c", 30, "L1");
+            m.BattleOver("c");
+            m.Undone(new[] { "nobody", "c", "b" });
+            Check(m.Opening().Contains("s1") && m.Opening().Contains("\"x\": 1") && m.Waiting.Count == 0 && !File.Exists(Path.Combine(dir, "notes", "b.md")) && File.Exists(Path.Combine(dir, "notes", "a.md")), "undone battles take the folder back to before the earliest");
+            File.WriteAllText(Path.Combine(dir, "state.json"), "{broken");
+            Check(m.Waiting.Count == 0 && m.Opening().Contains("s1"), "a broken state leaves the rest");
+            m.BattleBegins("d", 40, null);
+            m.BattleOver("d");
+            Check(m.Waiting.Count == 1 && m.SessionDone(new[] { "d" }, null, null).Count == 0 && m.Waiting.Count == 1, "no answer: it keeps waiting");
+            m.SessionDone(new[] { "d" }, new JObject(), null);
+            Check(m.Waiting.Count == 0 && m.Opening().Contains("s1"), "an empty answer ends the waiting and leaves the summary");
+        }
+
+        private static void Pages()
+        {
+            var b = new Battle(Path.Combine(_root, "20260101-000000"));
+            JObject o = Wake(b.Name, 1, "opening"), f = Wake(b.Name, 2, "field"), e = Wake(b.Name, 3, "event", 80);
+            b.Take(1, o);
+            string p = Page.Compose(b, 1, o, new Page.Extra { First = true, Memory = "MEMORY", Plan = "PLAN" });
+            Check(p.StartsWith("MEMORY") && p.Contains("PLAN") && p.Contains("Rhûn") && p.Contains("Aragorn 900") && p.Contains("without orders"), "the opening's words");
+            b.Take(2, f);
+            p = Page.Compose(b, 2, f, new Page.Extra());
+            Check(p.Contains("Zaya: guard Umbar") && p.Contains("Your zone") && p.Contains("not known before the fight begins") && !p.Contains("Aragorn"), "the field's words");
+            Check(p.Contains("spears") && p.Contains("not known: spears"), "a number that couldn't be had is named as not known");
+            b.Take(3, e);
+            p = Page.Compose(b, 3, e, new Page.Extra { Missed = b.Between(1, 3) });
+            Check(p.Contains("80 s into the battle") && p.Contains("infantry: go to [40, 0]: given 3") && p.Contains("FROM WAKE 2") && p.Contains("their infantry") && p.Contains("[150, 10]") && p.Contains("150 m"), "an event's words: " + p);
+        }
+
+        private static void Pictures()
+        {
+            var b = new Battle(Path.Combine(_root, "20260101-000001"));
+            JObject f = Wake(b.Name, 2, "field"), e = Wake(b.Name, 3, "event", 80);
+            b.Take(2, f);
+            b.Take(3, e);
+            Picture p = BattlePictures.Field(b.Whole(f), (JObject)f["moment"], null, 1008);
+            Check(p.Side == 1008 && p.Png.Length > 5000 && p.NotKnown.SequenceEqual(new[] { "heights", "woods", "water", "bridges", "where men can walk", "where their formations stand" }), "what isn't known without a map: " + string.Join(", ", p.NotKnown));
+            Check(!p.Marks.Any(m => m.Kind == "theirs") && p.Marks.Count(m => m.Kind == "own") == 2 && p.Marks.Count(m => m.Kind == "zone") == 1 && p.Marks.Count(m => m.Kind == "edge") == 1, "the marks before the fight");
+            p = BattlePictures.Field(b.Whole(e), (JObject)e["moment"], null, 680);
+            PictureMark mark = p.Marks.First(m => m.Kind == "own" && m.Name == "archers");
+            double[] at = p.ToPicture(-30, 20), z = p.ToPicture(0, 0);
+            Check(p.Side == 672 && Math.Abs(mark.X - at[0]) < 1 && Math.Abs(mark.Y - at[1]) < 1 && mark.Text == "archers 200" && at[1] > z[1] && at[0] > z[0], "a formation's mark stands at its place, ahead is up, right is right");
+            Check(p.Marks.Any(m => m.Kind == "theirs" && m.Text == "their infantry 1200"), "theirs are drawn in the fight");
+            foreach (PictureMark r in p.Marks.Where(m => m.Kind == "ruler"))
+            {
+                double v = double.Parse(r.Text, System.Globalization.CultureInfo.InvariantCulture);
+                Check(Math.Abs(p.ToPicture(v, 0)[1] - r.Y) < 2 || Math.Abs(p.ToPicture(0, v)[0] - r.X) < 2, "the ruler's " + r.Text + " stands at its metre");
+            }
+            var map = new FieldMap { X0 = 300, Y0 = 300, Step = 2, Nx = 251, Ny = 201, Walk = Enumerable.Repeat((byte)1, 251 * 201).ToArray(), TreesListed = true, Trees = new List<double[]>() };
+            for (int i = 0; i < 400; i++) map.Trees.Add(new[] { 600 + i % 20 * 5.0, 350 + i / 20 * 5.0 });   // 400 trees on 100 by 100 m
+            for (int y = 100; y < 120; y++) for (int x = 180; x < 200; x++) map.Walk[y * 251 + x] = 0;
+            p = BattlePictures.Field(b.Whole(e), (JObject)e["moment"], map, 672);
+            double[] wood = p.ToPicture(150, 100), stone = p.ToPicture(180, -18);
+            Check(p.Marks.Any(m => m.Kind == "wood" && Math.Abs(m.X - wood[0]) < 40 && Math.Abs(m.Y - wood[1]) < 40), "the wood is where its trees are");
+            Check(p.Marks.Any(m => m.Kind == "blocked" && Math.Abs(m.X - stone[0]) < 20 && Math.Abs(m.Y - stone[1]) < 20), "ground nobody can cross is marked");
+            Check(p.NotKnown.SequenceEqual(new[] { "heights", "water", "bridges" }), "what a map without heights leaves open");
+            p = BattlePictures.Formation(b.Whole(e), (JObject)e["moment"], "infantry", new List<double[]> { new[] { 500.0, 500, 0, 0 }, new[] { 498.0, 503, 1.5, 1 } }, map, 672);
+            Check(p != null && p.Marks.Any(m => m.Kind == "words" && m.Text.Contains("60 m wide")) && !p.NotKnown.Contains("its single men"), "a formation from close by");
+            p = BattlePictures.Formation(b.Whole(e), (JObject)e["moment"], "their infantry", new List<double[]> { new[] { 650.0, 490, 0, 0 } }, null, 672);
+            Check(p.NotKnown.Contains("its single men"), "the single men of the other side aren't shown");
+            Check(BattlePictures.Formation(b.Whole(e), (JObject)e["moment"], "nobody", null, null, 672) == null, "an unknown name has no picture");
+            p = BattlePictures.Field(new JObject(), Moment(5, false), null, 672);
+            Check(p.NotKnown.Contains("the field's edge") && p.Marks.Any(m => m.Kind == "own"), "a picture without a ground");
+        }
+
+        private static void WholeBattle()
+        {
+            string root = NewRoot("whole"), battle = "20260102-000000";
+            Room room = NewRoom(root, out _);
+            var asked = new List<(string prompt, string session)>();
+            Claude.Fake = (p, s) => { lock (asked) asked.Add((p, s)); return Said(p.Contains("session after it") ? "{\"notes\": \"N\", \"summary\": \"SUM\"}" : "Here: {\"wake\": 0, \"orders\": [{\"formation\": \"infantry\", \"do\": \"stop\"}]}"); };
+            Room.SessionDelay = 0;
+            Lay(root, battle, 1, Wake(battle, 1, "opening"));
+            Check(Until(room, () => Answer(root, battle, 1) != null), "the opening is answered");
+            Lay(root, battle, 2, Wake(battle, 2, "field"));
+            Check(Until(room, () => Answer(root, battle, 2) != null), "the plan is answered");
+            JObject a = Answer(root, battle, 2);
+            Check(Js.Yes(a["ok"]) && Js.Str(a["n"]) == "2" && a["answer"]["orders"] is JArray && Js.Num(a["seconds"]) >= 0, "the answer's shape: " + a);
+            Lay(root, battle, 3, Wake(battle, 3, "fight", 0));
+            Check(Until(room, () => Answer(root, battle, 3) != null), "a wake in the fight is answered");
+            Check(asked.Count == 3 && asked.Select(x => x.session).Distinct().Count() == 1, "one conversation for the battle");
+            Check(File.Exists(Path.Combine(root, battle, "talk", "002-picture.png")) && File.Exists(Path.Combine(root, "calls.jsonl")), "what was said is kept");
+            Check(new BattleMemory(Path.Combine(root, "memory", "camp")).Waiting.Count == 0, "no session waits during the battle");
+            Disk.Replace(Path.Combine(root, battle, "over.json"), new JObject { ["t"] = 300, ["result"] = "the enemy won", ["recording"] = null, ["moment"] = Moment(300, false), ["last"] = new JArray("infantry: stop: given") }.ToString());
+            var memory = new BattleMemory(Path.Combine(root, "memory", "camp"));
+            Check(Until(room, () => memory.Opening().Contains("SUM")), "the session is held after the battle");
+            Check(asked.Count == 4 && asked[3].session == asked[0].session && asked[3].prompt.Contains("the enemy won"), "in the battle's own conversation");
+            Check(memory.Waiting.Count == 0 && File.ReadAllText(Path.Combine(root, "memory", "camp", "notes", battle + ".md")) == "N", "the notes are written");
+            Until(room, () => !room.Busy);
+            string next = "20260102-010000";
+            Lay(root, next, 1, Wake(next, 1, "opening"));
+            Check(Until(room, () => Answer(root, next, 1) != null) && asked[4].session != asked[0].session && asked[4].prompt.Contains("SUM"), "the next battle has its own conversation, begun with the summary");
+        }
+
+        private static void OpeningCut()
+        {
+            string root = NewRoot("cut"), battle = "20260103-000000";
+            Room room = NewRoom(root, out _);
+            Room.OpeningGrace = 0.3;
+            var hold = new ManualResetEventSlim(false);
+            string first = null, second = null, plan = null;
+            Claude.Fake = (p, s) =>
+            {
+                if (p.Contains(": a battle opens")) { first = s; hold.Wait(10000); return Said("{\"wake\": 1, \"note\": \"late\"}"); }
+                second = s; plan = p;
+                return Said("{\"wake\": 2}");
+            };
+            Lay(root, battle, 1, Wake(battle, 1, "opening"));
+            Until(room, () => first != null);
+            Lay(root, battle, 2, Wake(battle, 2, "field"));
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            Check(Until(room, () => Answer(root, battle, 2) != null) && sw.Elapsed.TotalSeconds < 8, "the plan doesn't wait for a slow opening");
+            Check(!Js.Yes(Answer(root, battle, 1)?["ok"]) && Js.Str(Answer(root, battle, 1)["why"]) == "overtaken", "the opening is answered as overtaken");
+            Check(second != first && plan.Contains("Aragorn 900") && plan.Contains("Rhûn"), "the plan is asked in a new conversation that is told everything");
+            hold.Set();
+            Thread.Sleep(100);
+            Check(!Js.Yes(Answer(root, battle, 1)["ok"]), "the late opening changes nothing");
+            Room.OpeningGrace = 3;
+        }
+
+        private static void Unreadable()
+        {
+            string root = NewRoot("unreadable"), battle = "20260104-000000";
+            Room room = NewRoom(root, out _);
+            int calls = 0;
+            Claude.Fake = (p, s) => { calls++; return Said(calls == 1 ? "I would attack." : calls == 2 ? "{\"wake\": 1, \"orders\": []}" : "never"); };
+            Lay(root, battle, 1, Wake(battle, 1, "field"));
+            Check(Until(room, () => Answer(root, battle, 1) != null) && Js.Yes(Answer(root, battle, 1)["ok"]) && calls == 2, "an answer that can't be read is asked for once more");
+            Lay(root, battle, 2, Wake(battle, 2, "event", 50));
+            Check(Until(room, () => Answer(root, battle, 2) != null) && !Js.Yes(Answer(root, battle, 2)["ok"]) && calls == 4, "twice unreadable is no answer");
+            // a broken wake file
+            File.WriteAllText(Path.Combine(root, battle, "wake-003.json"), "{\"n\": 3, ");
+            Check(Until(room, () => Answer(root, battle, 3) != null) && !Js.Yes(Answer(root, battle, 3)["ok"]), "a wake that can't be read is answered");
+        }
+
+        private static void NoClaude()
+        {
+            string root = NewRoot("none"), battle = "20260105-000000";
+            var game = new GameWatch { Look = () => (true, DateTime.UtcNow.AddHours(-1)) };
+            string exe = Path.Combine(root, "claude.exe");
+            File.WriteAllText(exe, "no program");
+            var room = new Room(root, new Settings { ClaudePath = exe }, game, l => { lock (Log) Log.Add(l); });
+            Lay(root, battle, 1, Wake(battle, 1, "field"));
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            Check(Until(room, () => Answer(root, battle, 1) != null) && !Js.Yes(Answer(root, battle, 1)["ok"]) && sw.Elapsed.TotalSeconds < 10, "without Claude Code the wake is refused at once: " + Answer(root, battle, 1)?["why"]);
+        }
+
+        private static void LostConversation()
+        {
+            string root = NewRoot("lost"), battle = "20260106-000000";
+            Room room = NewRoom(root, out _);
+            var prompts = new List<(string p, string s)>();
+            bool fail = false;
+            Claude.Fake = (p, s) => { prompts.Add((p, s)); if (fail) { fail = false; return new CallResult { Error = "no answer: No conversation found", Died = true }; } return Said("{\"wake\": 1}"); };
+            Lay(root, battle, 1, Wake(battle, 1, "field"));
+            Until(room, () => Answer(root, battle, 1) != null);
+            fail = true;
+            Lay(root, battle, 2, Wake(battle, 2, "event", 40));
+            Check(Until(room, () => Answer(root, battle, 2) != null) && Js.Yes(Answer(root, battle, 2)["ok"]), "a conversation that is gone is begun anew");
+            Check(prompts.Count == 3 && prompts[2].s != prompts[1].s && prompts[2].p.Contains("Aragorn 900"), "and told everything");
+            // a call that stalls: the wake is refused, the next one tells what was missed
+            Claude.Fake = (p, s) => new CallResult { Error = "stalled: nothing came for 45 s", Stalled = true, Seconds = 45 };
+            Lay(root, battle, 3, Wake(battle, 3, "event", 80));
+            Check(Until(room, () => Answer(root, battle, 3) != null) && Js.Str(Answer(root, battle, 3)["why"]) == "nothing came for 45 s", "a stalled call: " + Answer(root, battle, 3)?["why"]);
+            string last = null;
+            Claude.Fake = (p, s) => { last = p; return Said("{\"wake\": 4}"); };
+            Lay(root, battle, 4, Wake(battle, 4, "event", 120));
+            Check(Until(room, () => Answer(root, battle, 4) != null) && last.Contains("FROM WAKE 3"), "the next wake tells what the lost one held");
+        }
+
+        private static void SessionBroken()
+        {
+            string root = NewRoot("broken"), battle = "20260107-000000", next = "20260107-010000";
+            Room room = NewRoom(root, out _);
+            var hold = new ManualResetEventSlim(false);
+            bool sitting = false;
+            Claude.Fake = (p, s) => { if (!p.StartsWith("WAKE") && !p.Contains("\nWAKE ")) { sitting = true; hold.Wait(10000); return Said("{\"summary\": \"LATE\"}"); } return Said("{\"wake\": 1}"); };
+            Lay(root, battle, 1, Wake(battle, 1, "field"));
+            Until(room, () => Answer(root, battle, 1) != null);
+            Disk.Replace(Path.Combine(root, battle, "over.json"), "{\"t\": 100, \"result\": \"lost\", \"recording\": null}");
+            Check(Until(room, () => sitting), "the session begins");
+            Lay(root, next, 1, Wake(next, 1, "opening"));
+            Check(Until(room, () => Answer(root, next, 1) != null, 6), "a battle that opens doesn't wait for the session");
+            hold.Set();
+            Thread.Sleep(150);
+            var m = new BattleMemory(Path.Combine(root, "memory", "camp"));
+            Check(m.Waiting.Count == 1 && m.Waiting[0] == battle && !m.Opening().Contains("LATE"), "the session broken off is held later");
+        }
+
+        private static void Undone()
+        {
+            string root = NewRoot("undone"), one = "20260108-000000", two = "20260108-010000";
+            Room room = NewRoom(root, out _);
+            Claude.Fake = (p, s) => Said(p.StartsWith("WAKE") || p.Contains("\nWAKE ") ? "{\"wake\": 1}" : "{\"notes\": \"n\", \"summary\": \"OF ONE\"}");
+            Lay(root, one, 1, Wake(one, 1, "field"));
+            Until(room, () => Answer(root, one, 1) != null);
+            Disk.Replace(Path.Combine(root, one, "over.json"), "{\"t\": 100, \"result\": \"lost\", \"recording\": null}");
+            var m = new BattleMemory(Path.Combine(root, "memory", "camp"));
+            Until(room, () => m.Opening().Contains("OF ONE"));
+            string told = null;
+            Claude.Fake = (p, s) => { told ??= p; return Said("{\"wake\": 1}"); };
+            Lay(root, two, 1, Wake(two, 1, "opening", 0, new[] { one }));
+            Check(Until(room, () => Answer(root, two, 1) != null) && !told.Contains("OF ONE") && m.Opening() == "", "a battle undone by an earlier save leaves nothing behind");
+        }
+
+        private static void Tools()
+        {
+            string root = NewRoot("tools"), battle = "20260109-000000";
+            var b = new Battle(Path.Combine(root, battle));
+            Directory.CreateDirectory(b.Folder);
+            b.Take(2, Wake(battle, 2, "field"));
+            var t = new BattleTools(b, new Settings(), () => null, () => null, null, default);
+            BattleTools.WaitSeconds = 0.3;
+            (string text, List<byte[]> png) = t.Ask(BattleTools.ShowField, null);
+            Check(png.Count == 0 && text.Contains("not answered") && Directory.GetFiles(b.Folder, "look-*").Length == 0, "a module that doesn't answer is said in words");
+            BattleTools.WaitSeconds = 4;
+            bool stop = false;
+            var module = new Thread(() =>
+            {
+                while (!Volatile.Read(ref stop))
+                {
+                    foreach (string q in Directory.GetFiles(b.Folder, "look-*.json").Where(f => !f.EndsWith(".out.json") && !File.Exists(f.Replace(".json", ".out.json"))))
+                    {
+                        JObject o = Js.ReadFile(q, out _);
+                        var a = new JObject { ["id"] = o["id"], ["moment"] = Moment(90, false) };
+                        if (Js.Str(o["what"]) == "formation") a["men"] = new JArray(new JArray(500.0, 500.0, 0.0, 0), new JArray(499.0, 504.0, 0.1, 1));
+                        Disk.Replace(q.Replace(".json", ".out.json"), a.ToString());
+                    }
+                    Thread.Sleep(10);
+                }
+            }) { IsBackground = true };
+            module.Start();
+            (text, png) = t.Ask(BattleTools.ShowField, null);
+            Check(png.Count == 1 && text.Contains("their infantry") && text.Contains("90 s"), "the whole field as it is now");
+            (text, png) = t.Ask(BattleTools.ShowFormation, "Infantry ");
+            Check(png.Count == 1 && text.Contains("Its order: go to [40, 0]") && !text.Contains("archers |"), "one formation as it is now: " + text);
+            (text, png) = t.Ask(BattleTools.ShowFormation, "nobody");
+            Check(png.Count == 0 && text.Contains("There are: infantry, archers, their infantry"), "an unknown formation is said in words");
+            var r = (Stj.JsonObject)t.Handle((Stj.JsonObject)Stj.JsonNode.Parse("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"show_formation\",\"arguments\":{\"name\":\"archers\"}}}"));
+            Check((string)r["result"]["content"][0]["type"] == "image" && (string)r["result"]["content"][1]["type"] == "text", "the tool's answer has the picture and the words");
+            Volatile.Write(ref stop, true);
+            module.Join();
+        }
+
+        private static void OneAtATime()
+        {
+            string root = NewRoot("one"), battle = "20260110-000000";
+            Room room = NewRoom(root, out GameWatch game);
+            using (FileStream a = Program.Hold(root)) { Check(a != null, "the first battle room holds the lock"); Check(Program.Hold(root) == null, "a second one gets none"); }
+            using (FileStream a = Program.Hold(root)) Check(a != null, "the lock is free again");
+            room.Beat();
+            JObject alive = Js.ReadFile(Path.Combine(root, "room.json"), out _);
+            Check(alive != null && Js.Str(alive["version"]) == Program.Version && !Js.Yes(alive["busy"]) && DateTimeOffset.TryParse(Js.Str(alive["at"]), out _), "room.json says that it is alive");
+            // three wakes at once: the newest is answered, the others are overtaken
+            Claude.Fake = (p, s) => Said("{\"wake\": 3}");
+            Lay(root, battle, 1, Wake(battle, 1, "field"));
+            Lay(root, battle, 2, Wake(battle, 2, "fight"));
+            Lay(root, battle, 3, Wake(battle, 3, "event", 30));
+            Check(Until(room, () => Answer(root, battle, 3) != null) && Js.Yes(Answer(root, battle, 3)["ok"]) && Js.Str(Answer(root, battle, 1)["why"]) == "overtaken" && Js.Str(Answer(root, battle, 2)["why"]) == "overtaken", "older wakes are overtaken");
+            Lay(root, battle, 4, Wake(battle, 4, "event", 60));
+            Disk.Replace(Path.Combine(root, battle, "over.json"), "{\"t\": 61, \"result\": \"x\", \"recording\": null}");
+            Check(Until(room, () => Answer(root, battle, 4) != null) && !Js.Yes(Answer(root, battle, 4)["ok"]), "a wake of a battle that is over is refused");
+            Until(room, () => !room.Busy && new BattleMemory(Path.Combine(root, "memory", "camp")).Waiting.Count == 0);
+            Room.EndAfterMinutes = 0;
+            Check(!room.Step(), "with nothing left to do it may end");
+            Room.EndAfterMinutes = 20;
+            Check(room.Step(), "but not before its time is up");
+        }
+
+        private static void Strikers()
+        {
+            string rec = Path.Combine(_root, "rec.jsonl");
+            File.WriteAllLines(rec, new[]
+            {
+                "{\"k\":\"header\",\"version\":3,\"teams\":[{\"team\":0,\"side\":\"defender\",\"role\":\"enemy\"},{\"team\":1,\"side\":\"attacker\",\"role\":\"player\"}]}",
+                "{\"k\":\"frame\",\"n\":1,\"t\":1,\"f\":[{\"id\":\"t0f0\",\"team\":0,\"slot\":0,\"killed\":3,\"wounded\":1,\"by\":{\"t1f0\":3,\"me\":1}},{\"id\":\"t1f0\",\"team\":1,\"slot\":0,\"killed\":2,\"fled\":4,\"by\":{\"t0f1\":2}}]}",
+                "{\"k\":\"end\",\"t\":2}"
+            });
+            var b = new Battle(Path.Combine(_root, "20260111-000000"));
+            b.Take(3, Wake(b.Name, 3, "event", 1));
+            var sb = new StringBuilder();
+            After.Strikers(sb, b, rec);
+            string s = sb.ToString();
+            Check(s.Contains("struck down by their infantry: infantry 3") && s.Contains("struck down by archers: their infantry 2") && s.Contains("their infantry 2 and 4 fled") && s.Contains("struck down by their leader, his guards"), "who struck down whose men: " + s);
+        }
+    }
+}

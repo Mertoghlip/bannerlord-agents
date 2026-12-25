@@ -1,0 +1,651 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Reflection;
+using System.Text;
+using System.Text.RegularExpressions;
+using BannerlordAgents.Common;
+using BannerlordAgents.WarRoom;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+
+namespace BannerlordAgents.BattleRoom
+{
+    /// <summary>Whether the game runs, and since when. Looked at every few seconds, since asking Windows for all programs costs something.</summary>
+    internal sealed class GameWatch
+    {
+        private static readonly Regex Game = new Regex(@"^(Bannerlord(\.Native)?|Bannerlord\.BLSE\.\w+)$", RegexOptions.Compiled);
+        private DateTime _at = DateTime.MinValue;
+        private bool _runs;
+        private DateTime? _since;
+        /// <summary>For tests: stands in for the look at the programs.</summary>
+        internal Func<(bool runs, DateTime? sinceUtc)> Look;
+
+        public bool Runs { get { Refresh(); return _runs; } }
+        public DateTime? SinceUtc { get { Refresh(); return _since; } }
+
+        private void Refresh()
+        {
+            if (Look != null) { (_runs, _since) = Look(); return; }
+            if ((DateTime.UtcNow - _at).TotalSeconds < 3) return;
+            _at = DateTime.UtcNow;
+            Process[] all;
+            try { all = Process.GetProcesses(); }
+            catch (Exception e) when (e is InvalidOperationException || e is System.ComponentModel.Win32Exception) { return; }
+            bool runs = false;
+            DateTime? since = null;
+            foreach (Process p in all)
+            {
+                try
+                {
+                    if (!Game.IsMatch(p.ProcessName)) continue;
+                    runs = true;
+                    DateTime t = p.StartTime.ToUniversalTime();
+                    if (since == null || t < since) since = t;
+                }
+                catch (Exception e) when (e is InvalidOperationException || e is System.ComponentModel.Win32Exception || e is NotSupportedException) { }
+                finally { p.Dispose(); }
+            }
+            _runs = runs;
+            _since = since;
+        }
+    }
+
+    /// <summary>
+    /// The battle room: looks into the battle folder, answers each wake the module puts there through one conversation with the model for each battle, and holds the session after it.
+    /// Whatever goes wrong with a wake ends in an answer that says so, and the module then leaves the army to the game's own AI.
+    /// </summary>
+    internal sealed class Room
+    {
+        /// <summary>How long the plan waits for the few words of the opening before that turn is cut short.</summary>
+        internal static double OpeningGrace = 3;
+        /// <summary>How long after the battle's end its session begins, so that the recording is whole; the time between two tries; and how many tries there are.</summary>
+        internal static double SessionDelay = 8, SessionAgain = 60;
+        internal const int SessionTries = 2;
+        internal static double EndAfterMinutes = 20;
+
+        private readonly string _root;
+        private readonly GameWatch _game;
+        private readonly Action<string> _echo;
+        private readonly object _gate = new object();
+        private readonly Dictionary<string, string> _unwritten = new Dictionary<string, string>();   // answers Windows refused to take, by path
+        private readonly Dictionary<string, (int tries, DateTime last)> _sessions = new Dictionary<string, (int, DateTime)>();
+        private Settings _c;
+        private string _exe;
+        private Battle _battle;
+        private Talk _talk;
+        private volatile Job _job;
+        private int _wakesSeen;
+        private DateTime _lastSign = DateTime.UtcNow, _planSeen = DateTime.MinValue, _overSeen = DateTime.MinValue;
+        private int _planWake;
+        private Task<Prepared> _ready;
+        private int _readyFor;
+
+        /// <summary>One piece of work with the model: a wake's answer, or a session. Dead: what it still brings is thrown away.</summary>
+        private sealed class Job
+        {
+            public Battle Battle;
+            public Talk Talk;
+            public int Wake;
+            public string Kind;
+            public bool Session, Dead;
+            public Task Task;
+            public readonly CancellationTokenSource Cancel = new CancellationTokenSource();
+            public readonly Stopwatch Clock = Stopwatch.StartNew();
+        }
+
+        private sealed class Prepared
+        {
+            public FieldMap Map;
+            public List<byte[]> Pictures = new List<byte[]>();
+        }
+
+        public Room(string root, Settings c, GameWatch game = null, Action<string> echo = null)
+        {
+            _root = root;
+            _c = c;
+            _game = game ?? new GameWatch();
+            _echo = echo;
+            _exe = Claude.Find(c.ClaudePath);
+        }
+
+        public static string DefaultRoot()
+        {
+            string over = Environment.GetEnvironmentVariable("BANNERLORD_AGENTS_ROOT");
+            return Path.Combine(!string.IsNullOrWhiteSpace(over) ? over.Trim() : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BannerlordAgents"), "battle");
+        }
+
+        internal bool Busy => _job != null;
+
+        // ---------- the loop ----------
+
+        /// <summary>Runs until nothing is left to do. room.json has a thread of its own, so that it is written every second whatever else goes on.</summary>
+        public void Run(CancellationToken stop)
+        {
+            Say("the battle room " + Program.Version + " begins; Claude Code: " + _exe + ", " + _c.Model + ", effort " + _c.Effort);
+            var beat = new Thread(() => { while (!stop.IsCancellationRequested) { Beat(); Thread.Sleep(1000); } }) { IsBackground = true, Name = "room.json" };
+            beat.Start();
+            string last = null;
+            while (!stop.IsCancellationRequested)
+            {
+                try { if (!Step()) break; last = null; }
+                catch (Exception e)
+                {
+                    if (e.Message != last) Say("a look into the folder failed: " + e);   // once, not twice a second
+                    last = e.Message;
+                }
+                Thread.Sleep(_battle != null && On() ? 150 : 500);
+            }
+            _job?.Cancel.Cancel();
+            Say("the battle room ends");
+        }
+
+        internal void Beat()
+        {
+            try
+            {
+                Directory.CreateDirectory(_root);
+                Disk.Replace(Path.Combine(_root, "room.json"), new JObject { ["at"] = DateTimeOffset.Now.ToString("o", CultureInfo.InvariantCulture), ["version"] = Program.Version, ["busy"] = Busy }.ToString(Formatting.None), Disk.Brief);
+            }
+            catch (Exception e) when (Disk.Refused(e)) { /* the next one is a second away */ }
+        }
+
+        /// <summary>One look into the folder. False when the program may end.</summary>
+        internal bool Step()
+        {
+            WriteAgain();
+            if (_job != null && _job.Task.IsCompleted) _job = null;
+            Newest();
+            if (_battle == null) return Stay(false);
+
+            (List<int> all, List<int> open) = Battle.Numbers(_battle.Folder);
+            open = open.Where(n => !_unwritten.ContainsKey(_battle.AnswerPath(n))).ToList();
+            if (all.Count != _wakesSeen) { _wakesSeen = all.Count; _lastSign = DateTime.UtcNow; }
+            bool over = _battle.IsOver;
+            if (over)
+            {
+                if (_job != null && !_job.Session) Cut("the battle is over");
+                foreach (int n in open.Where(n => !Answered(n))) Refuse(_battle, n, "the battle is over");
+                Over();
+            }
+            else if (open.Count > 0) Wakes(open);
+            bool on = !over && On();
+            if (_job is { Session: true } && (on || !_game.Runs)) Cut(on ? "a battle opened" : "the game closed");
+            if (_job == null && !on && open.Count == 0) Sit();
+            return Stay(on);
+        }
+
+        /// <summary>Is there a battle the module may still wake for? Not when it is over, nor when it was opened by a game that has closed since; a silent one counts for three hours.</summary>
+        private bool On()
+        {
+            if (_battle == null || _battle.IsOver || !_game.Runs) return false;
+            if (_game.SinceUtc is DateTime since && Directory.GetCreationTimeUtc(_battle.Folder) < since.AddSeconds(-5)) return false;
+            return (DateTime.UtcNow - _lastSign).TotalHours < 3;
+        }
+
+        private bool Stay(bool on)
+        {
+            if (_job != null || on || _unwritten.Count > 0) return true;
+            if (_game.Runs && NextSession(out _, out _) != null) return true;
+            return (DateTime.UtcNow - _lastSign).TotalMinutes < EndAfterMinutes;
+        }
+
+        private static readonly Regex Named = new Regex(@"^\d{8}-\d{6}", RegexOptions.Compiled);
+
+        /// <summary>The newest battle's folder is the one that counts; when a newer one appears, the one before it is closed.</summary>
+        private void Newest()
+        {
+            if (!Directory.Exists(_root)) return;
+            string newest = Directory.EnumerateDirectories(_root).Select(Path.GetFileName).Where(n => Named.IsMatch(n)).Max(StringComparer.Ordinal);
+            if (newest == null || newest == _battle?.Name) return;
+            bool first = _battle == null;
+            if (_battle != null)
+            {
+                if (_job != null) Cut("another battle opened");
+                foreach (int n in Battle.Numbers(_battle.Folder).open.Where(n => !Answered(n))) Refuse(_battle, n, "another battle opened");
+                if (_battle.IsOver) Over();
+            }
+            _battle = new Battle(Path.Combine(_root, newest));
+            _talk = Talk.Load(_battle.Folder);
+            _wakesSeen = 0; _planWake = 0; _ready = null; _overSeen = DateTime.MinValue;
+            _planSeen = DateTime.MinValue;
+            if (!first) { _c = Settings.Load(_root, Say); _exe = Claude.Find(_c.ClaudePath); }   // settings changed since count from this battle on
+            _lastSign = DateTime.UtcNow;
+            if (!first) return;
+            // what happened while this program wasn't running: a wake of long ago is answered for good, and a battle that ended then waits for its session
+            foreach (int n in Battle.Numbers(_battle.Folder).open)
+                if ((DateTime.UtcNow - File.GetLastWriteTimeUtc(_battle.WakePath(n))).TotalMinutes > 5) Refuse(_battle, n, "the battle room was not running");
+            foreach (string name in Directory.EnumerateDirectories(_root).Select(Path.GetFileName).Where(d => Named.IsMatch(d) && d != newest).OrderBy(d => d, StringComparer.Ordinal).TakeLast(5))
+            {
+                var old = new Battle(Path.Combine(_root, name));
+                Talk talk = old.IsOver && File.Exists(Path.Combine(old.Folder, "talk.json")) ? Talk.Load(old.Folder) : null;
+                if (talk == null || talk.Over) continue;
+                if (talk.Answers > 0) Kept(() => new BattleMemory(Path.Combine(_root, "memory", SafeName(talk.Campaign))).BattleOver(name));
+                talk.Over = true;
+                talk.Save();
+            }
+        }
+
+        private bool Answered(int n) => File.Exists(_battle.AnswerPath(n)) || _unwritten.ContainsKey(_battle.AnswerPath(n));
+
+        private void Wakes(List<int> open)
+        {
+            open = open.Where(n => !Answered(n)).ToList();
+            if (open.Count == 0) return;
+            int n = open[open.Count - 1];
+            if (_job is { Session: true }) Cut("a battle opened");
+            if (_job != null)
+            {
+                if (_job.Wake >= n || _job.Kind != "opening") return;   // one wake at a time
+                // the plan is asked for while the opening's few words are still being written: they get a moment, in which the pictures are drawn, and then the plan goes first
+                if (_planWake != n) { _planWake = n; _planSeen = DateTime.UtcNow; Prepare(n); }
+                if ((DateTime.UtcNow - _planSeen).TotalSeconds < OpeningGrace) return;
+                Cut("overtaken");
+                _talk.Renew();   // the cut turn is left behind with its conversation; the plan's message tells everything itself
+                _talk.Save();
+            }
+            foreach (int k in open.Take(open.Count - 1).Where(k => !Answered(k))) Refuse(_battle, k, "overtaken");
+            Start(n);
+        }
+
+        private void Start(int n)
+        {
+            var job = new Job { Battle = _battle, Talk = _talk, Wake = n, Kind = "" };
+            JObject w = _battle.ReadTo(n, out _);
+            job.Kind = Js.Str(w?["kind"]) ?? "";
+            job.Task = new Task(() => Guard(job, () => Answer(job)), TaskCreationOptions.LongRunning);
+            _job = job;
+            job.Task.Start();
+        }
+
+        /// <summary>Every error of a job ends in its answer file and the log.</summary>
+        private void Guard(Job job, Action act)
+        {
+            try { act(); }
+            catch (Exception e)
+            {
+                lock (_gate)
+                {
+                    if (job.Dead) return;
+                    Say((job.Session ? "the session" : "wake " + job.Wake) + " failed: " + e);
+                    job.Talk.Dirty = true;
+                    if (!job.Session) Refuse(job.Battle, job.Wake, "the battle room failed: " + e.Message);
+                }
+            }
+        }
+
+        /// <summary>The work under way is given up: its call is stopped, its wake is answered at once, and what it still brings is thrown away.</summary>
+        private void Cut(string why)
+        {
+            Job job = _job;
+            if (job == null) return;
+            lock (_gate)
+            {
+                if (!job.Dead && !job.Task.IsCompleted)
+                {
+                    job.Dead = true;
+                    job.Talk.Dirty = true;
+                    job.Talk.Save();
+                    if (job.Session) Say("the session is broken off (" + why + "); it is held later");
+                    else if (!File.Exists(job.Battle.AnswerPath(job.Wake))) Refuse(job.Battle, job.Wake, why);
+                }
+            }
+            job.Cancel.Cancel();
+            _job = null;
+        }
+
+        // ---------- one wake ----------
+
+        /// <summary>The map read and the pictures drawn, begun while the opening's words are awaited.</summary>
+        private void Prepare(int n)
+        {
+            Battle b = _battle;
+            Settings c = _c;
+            JObject wake = b.ReadTo(n, out _);
+            if (wake == null) return;
+            _readyFor = n;
+            _ready = Task.Run(() => Draw(b, c, wake));
+        }
+
+        private Prepared Draw(Battle b, Settings c, JObject wake)
+        {
+            var p = new Prepared();
+            string kind = Js.Str(wake["kind"]) ?? "event";
+            if (kind == "opening") return p;
+            string was = b.MapWhy;
+            p.Map = b.Map();
+            if (b.MapWhy != was) Say("the map of " + b.Name + ": " + (b.MapWhy == "" ? "read from its files" : b.MapWhy));
+            if (wake["moment"] is not JObject moment) return p;
+            JObject whole = b.Whole(wake);
+            try
+            {
+                p.Pictures.Add(BattlePictures.Field(whole, moment, p.Map, c.LargePictureAt.Contains(kind) ? c.Large : c.Small).Png);
+                if (b.Siege && c.SiegeNear && BattlePictures.Near(whole, moment, p.Map, c.Small) is Picture near) p.Pictures.Add(near.Png);
+            }
+            catch (Exception e) { Say("the picture of wake " + Js.Str(wake["n"]) + " could not be drawn, the words go alone: " + e); }
+            return p;
+        }
+
+        private void Answer(Job job)
+        {
+            Battle b = job.Battle;
+            Talk talk = job.Talk;
+            int n = job.Wake;
+            JObject wake = b.ReadTo(n, out string fault);
+            if (wake == null) { Finish(job, null, "the wake could not be read: " + fault, null); return; }
+            string kind = Js.Str(wake["kind"]) ?? "event";
+            BattleMemory memory = Memory(b);
+            if (!talk.Begun)
+            {
+                // an earlier save may be played: battles that don't stand in it are undone first, then the memory is kept as it stands before this one
+                Kept(() => { if (Js.Lines(b.About["undone"]) is { Count: > 0 } undone) { memory.Undone(undone); Say("undone by an earlier save: " + string.Join(", ", undone)); } memory.BattleBegins(b.Name, b.Hours, Js.Str(b.About["load"])); });
+                talk.Begun = true;
+                talk.Campaign = b.Campaign;
+                talk.Save();
+            }
+            Prepared ready = _readyFor == n && _ready != null ? _ready.Result : Draw(b, _c, wake);
+            CallResult r = null;
+            JObject answer = null;
+            string why = null;
+            for (int round = 0; round < 2; round++)
+            {
+                bool first = !talk.Started;
+                string message = Page.Compose(b, n, wake, new Page.Extra
+                {
+                    First = first, Memory = first ? Opening(memory) : null, Plan = Plan(b), Missed = b.Between(talk.LastTold, n).Where(w => Js.Str(w.Value["kind"]) != "opening").TakeLast(3).ToList(),
+                    Map = ready.Map, Picture = ready.Pictures.Count > 0
+                });
+                int cap = Js.Str(wake["asks"]) == "plan" ? _c.PlanThinkingCap : _c.ThinkingCap;
+                r = Call(job, n.ToString("000"), message, ready.Pictures, cap, _c.LongestSeconds, () => kind == "opening" ? "The field is still loading; there is nothing to see yet." : b.IsOver ? "The battle is over." : null);
+                if (job.Dead) return;
+                // a conversation that Claude Code can't carry on (its record is gone) is begun anew, once
+                if (!r.Ok && !first && round == 0 && !r.Stalled && !r.Runaway && !Reached(r) && r.Seconds < 20) { Say("wake " + n + ": the conversation could not be carried on (" + r.Error + "); a new one begins"); lock (_gate) { talk.Renew(); talk.Save(); } continue; }
+                break;
+            }
+            if (!r.Ok) { Finish(job, null, Why(r), r); return; }
+            answer = Reply.Read(r.Text, out fault);
+            if (answer == null && kind == "opening") answer = new JObject { ["wake"] = n, ["note"] = r.Text.Trim() };   // nothing was asked but a few words
+            if (answer == null)
+            {
+                Say("wake " + n + ": the answer could not be read (" + fault + "); asked once more");
+                r = Call(job, n.ToString("000") + "b", "Your answer to wake " + n + " could not be read: " + fault + ". Nothing of it was carried out. Write it again: one JSON object and nothing else, \"wake\": " + n + ".", null, _c.ThinkingCap, _c.LongestSeconds,
+                    () => b.IsOver ? "The battle is over." : null);
+                if (job.Dead) return;
+                if (!r.Ok) why = Why(r);
+                else { answer = Reply.Read(r.Text, out fault); if (answer == null) why = "the answer could not be read twice: " + fault; }
+            }
+            Finish(job, answer, why, r);
+        }
+
+        private static string Why(CallResult r) => (r.Error ?? "no answer").Replace("stalled: ", "");
+
+        /// <summary>Did the message reach the model?</summary>
+        private static bool Reached(CallResult r) => r.Ok || (r.Raw != null && r.Raw.Contains("\"type\":\"assistant\""));
+
+        /// <summary>The answer file, unless the job was given up meanwhile.</summary>
+        private void Finish(Job job, JObject answer, string why, CallResult r)
+        {
+            lock (_gate)
+            {
+                if (job.Dead) return;
+                if (answer == null) { Refuse(job.Battle, job.Wake, why ?? "no answer"); return; }
+                double s = job.Clock.Elapsed.TotalSeconds;
+                Put(job.Battle.AnswerPath(job.Wake), new JObject { ["n"] = job.Wake, ["ok"] = true, ["seconds"] = Math.Round(s, 1), ["answer"] = answer }.ToString(Formatting.None));
+                int orders = (answer["orders"] as JArray)?.Count ?? 0, places = (answer["place"] as JArray)?.Count ?? 0, moves = (answer["men"] as JArray)?.Count ?? 0;
+                Say("wake " + job.Wake + " (" + job.Kind + ") answered in " + Js.N(s, 1) + " s: " + orders + " orders, " + places + " places, " + moves + " moves of men");
+                _lastSign = DateTime.UtcNow;
+            }
+        }
+
+        /// <summary>A wake without an answer: the module then leaves the army to the game's own AI.</summary>
+        private void Refuse(Battle b, int n, string why)
+        {
+            Put(b.AnswerPath(n), new JObject { ["n"] = n, ["ok"] = false, ["why"] = why }.ToString(Formatting.None));
+            Say("wake " + n + " of " + b.Name + " not answered: " + why);
+        }
+
+        /// <summary>An answer written; one that Windows refuses is kept and written at the next looks.</summary>
+        private void Put(string path, string text)
+        {
+            try { Disk.Replace(path, text); }
+            catch (Exception e) when (Disk.Refused(e)) { lock (_gate) _unwritten[path] = text; Say(Path.GetFileName(path) + " could not be written yet (" + e.Message + ")"); }
+        }
+
+        private void WriteAgain()
+        {
+            lock (_gate)
+                foreach (KeyValuePair<string, string> u in _unwritten.ToList())
+                {
+                    if (!Directory.Exists(Path.GetDirectoryName(u.Key))) { _unwritten.Remove(u.Key); continue; }
+                    try { Disk.Replace(u.Key, u.Value, Disk.Once); _unwritten.Remove(u.Key); }
+                    catch (Exception e) when (Disk.Refused(e)) { }
+                }
+        }
+
+        // ---------- one call ----------
+
+        /// <summary>The settings every call of a conversation carries: the one-hour cache, and Claude Code's own compaction off.</summary>
+        private static readonly Dictionary<string, string> Env = new Dictionary<string, string> { ["CLAUDE_CODE_PROMPT_CACHE_TTL"] = "1h", ["DISABLE_AUTO_COMPACT"] = "1" };
+
+        internal static string Instructions(string language)
+        {
+            using Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream("BannerlordAgents.BattleRoom.Instructions.md");
+            using var r = new StreamReader(s, Encoding.UTF8);
+            string text = r.ReadToEnd().Replace("\r\n", "\n").Trim() + "\n";
+            return string.Equals(language, "English", StringComparison.OrdinalIgnoreCase) ? text : text + "\nWrite \"note\", \"why\", \"notes\" and \"summary\" in " + language + ". Everything else in an answer stays as it is described here.\n";
+        }
+
+        /// <summary>
+        /// One message of a battle's conversation and what came back. The conversation goes on from its last answer: a message that got none is left out of it (a fork from just after that
+        /// answer), and one that never had an answer is begun anew.
+        /// </summary>
+        private CallResult Call(Job job, string name, string message, List<byte[]> pictures, int thinkingCap, int longest, Func<string> notNow)
+        {
+            Talk talk = job.Talk;
+            string session, forkAt = null, forkTo = null;
+            bool resume;
+            lock (_gate)
+            {
+                if (job.Dead) return new CallResult { Error = "cancelled" };
+                if (talk.SystemFile == null || !File.Exists(talk.SystemFile))
+                {
+                    string text = Instructions(_c.Language), path = Path.Combine(job.Battle.Folder, "instructions.md");
+                    Disk.Replace(path, text);
+                    talk.SystemFile = path;
+                }
+                if (!talk.Started || (talk.Dirty && talk.LastUuid == null)) { talk.SessionId = Guid.NewGuid().ToString(); talk.Started = false; }
+                resume = talk.Started;
+                session = talk.SessionId;
+                if (resume && talk.Dirty) { forkAt = talk.LastUuid; forkTo = Guid.NewGuid().ToString(); }
+                talk.Dirty = true;
+                talk.Save();
+            }
+            string dir = Path.Combine(job.Battle.Folder, "talk");
+            Disk.Keep("The call's folder", () => Directory.CreateDirectory(dir));
+            Disk.Record(Path.Combine(dir, name + "-message.txt"), message);
+            for (int i = 0; pictures != null && i < pictures.Count; i++) { byte[] png = pictures[i]; Disk.Keep("The call's picture", () => File.WriteAllBytes(Path.Combine(dir, name + "-picture" + (i == 0 ? "" : (i + 1).ToString()) + ".png"), png)); }
+            var tools = new BattleTools(job.Battle, _c, () => job.Battle.Map(), notNow, Say, job.Cancel.Token);
+            double before = job.Clock.Elapsed.TotalSeconds;
+            CallResult r = Claude.Run(_exe, talk.SystemFile, message, _c.Model, _c.Effort, _root, false, longest, thinkingCap, session, resume, job.Cancel.Token, tools, Env, _c.StallSeconds, forkAt, forkTo, pictures);
+            lock (_gate)
+            {
+                double cost = r.Cost;
+                if (!job.Dead)
+                {
+                    if (r.Ok)
+                    {
+                        // what a carried-on session reports as its cost is the whole session's
+                        cost = resume ? Math.Max(0, r.Cost - talk.CostSoFar) : r.Cost;
+                        talk.CostSoFar = Math.Max(r.Cost, talk.CostSoFar);
+                        if (forkTo != null) talk.SessionId = forkTo;
+                        talk.Started = true;
+                        talk.Dirty = false;
+                        talk.LastUuid = r.LastUuid ?? talk.LastUuid;
+                        talk.Tokens = r.LastContext;
+                        if (!job.Session) { talk.Answers++; talk.LastTold = Math.Max(talk.LastTold, job.Wake); }
+                    }
+                    talk.Save();
+                }
+                LogCall(job, name, message.Length, pictures?.Count ?? 0, tools.Asked, r, cost, before, resume, forkTo != null);
+            }
+            if (!string.IsNullOrEmpty(r.Text)) Disk.Record(Path.Combine(dir, name + "-reply.txt"), r.Text);
+            if (!string.IsNullOrEmpty(r.ThinkingText)) Disk.Record(Path.Combine(dir, name + "-thinking.txt"), r.ThinkingText);
+            if (!r.Ok) Disk.Record(Path.Combine(dir, name + "-failed.txt"), (r.Error ?? "") + "\n\n" + r.ErrorOutput + "\n\n" + r.Raw);
+            return r;
+        }
+
+        private void LogCall(Job job, string name, int chars, int pictures, int looks, CallResult r, double cost, double before, bool resumed, bool forked)
+        {
+            var line = new JObject
+            {
+                ["at"] = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture), ["battle"] = job.Battle.Name, ["campaign"] = job.Talk.Campaign, ["kind"] = job.Session ? "session" : job.Kind, ["call"] = name, ["wake"] = job.Session ? null : (JToken)job.Wake,
+                ["ok"] = r.Ok, ["problem"] = r.Error, ["given_up"] = job.Dead ? true : null, ["model"] = _c.Model, ["effort"] = _c.Effort, ["seconds"] = Math.Round(r.Seconds, 2), ["waited_before"] = Math.Round(before, 2), ["api_ms"] = r.ApiMs, ["ttft_ms"] = r.TtftMs,
+                ["answer_began_ms"] = Math.Round(r.FirstTextMs), ["turns"] = r.Turns, ["looks"] = looks, ["tokens_in"] = r.InTokens, ["tokens_out"] = r.OutTokens, ["thinking"] = r.Thinking, ["cache_read"] = r.CacheRead, ["cache_write"] = r.CacheWrite,
+                ["cache_write_1h"] = r.CacheWrite1h, ["context_tokens"] = r.LastContext, ["cost_usd_list"] = Math.Round(cost, 5), ["message_chars"] = chars, ["pictures"] = pictures, ["session"] = job.Talk.SessionId, ["resumed"] = resumed, ["forked"] = forked ? true : null
+            };
+            foreach (JProperty p in line.Properties().Where(p => p.Value.Type == JTokenType.Null).ToList()) p.Remove();
+            Disk.Keep("The calls' record", () => Disk.Append(Path.Combine(_root, "calls.jsonl"), line.ToString(Formatting.None) + "\n"));
+        }
+
+        /// <summary>The plan of the realm's agent, from the file the module names; cut at 8,000 characters.</summary>
+        private string Plan(Battle b)
+        {
+            string path = Js.Str(b.About["plan_file"]);
+            string text = string.IsNullOrWhiteSpace(path) ? null : Js.ReadText(path)?.Trim();
+            return string.IsNullOrEmpty(text) ? null : text.Length > 8000 ? text.Substring(0, 8000) + "\n(cut here)" : text;
+        }
+
+        // ---------- the memory, and the session after a battle ----------
+
+        internal static string SafeName(string campaign)
+        {
+            string s = new string((campaign ?? "").Trim().Select(c => char.IsLetterOrDigit(c) || c is '-' or '_' or ' ' ? c : '_').ToArray()).Trim();
+            return s.Length == 0 ? "test" : s.Length > 80 ? s.Substring(0, 80) : s;
+        }
+
+        private BattleMemory Memory(Battle b) => new BattleMemory(Path.Combine(_root, "memory", SafeName(b.About["campaign"] != null || _talk?.Campaign == null ? b.Campaign : _talk.Campaign)));
+
+        private string Opening(BattleMemory m)
+        {
+            string text = "";
+            Kept(() => text = m.Opening());
+            return text;
+        }
+
+        private void Kept(Action act)
+        {
+            try { act(); }
+            catch (Exception e) { Say("the memory could not be read or written: " + e.Message); }
+        }
+
+        /// <summary>The battle is over: if the agent answered in it at least once, it now waits for its session.</summary>
+        private void Over()
+        {
+            if (_talk.Over) return;
+            _overSeen = _lastSign = DateTime.UtcNow;
+            _battle.ReadTo(int.MaxValue, out _);
+            if (_talk.Answers > 0) Kept(() => Memory(_battle).BattleOver(_battle.Name));
+            _talk.Over = true;
+            _talk.Save();
+            Say("battle " + _battle.Name + " is over" + (_talk.Answers > 0 ? "" : "; the agent never answered in it, so there is no session"));
+        }
+
+        /// <summary>The battles that wait, when a session for them may be tried now or later in this run; null when there is none.</summary>
+        private List<string> NextSession(out BattleMemory memory, out bool now)
+        {
+            memory = null;
+            now = false;
+            if (_battle == null) return null;
+            List<string> waiting = null;
+            BattleMemory m = Memory(_battle);
+            Kept(() => waiting = m.Waiting.ToList());
+            if (waiting == null || waiting.Count == 0) return null;
+            memory = m;
+            (int tries, DateTime last) = _sessions.GetValueOrDefault(waiting[waiting.Count - 1]);
+            if (tries >= SessionTries) return null;
+            now = (DateTime.UtcNow - last).TotalSeconds >= SessionAgain && (DateTime.UtcNow - _overSeen).TotalSeconds >= SessionDelay;
+            return waiting;
+        }
+
+        /// <summary>The session for all battles that had none, in the newest one's conversation, while the player is back on the map.</summary>
+        private void Sit()
+        {
+            if (!_game.Runs) return;
+            List<string> waiting = NextSession(out BattleMemory memory, out bool now);
+            if (waiting == null || !now) return;
+            List<Battle> battles = waiting.Select(w => new Battle(Path.Combine(_root, w))).Where(b => Directory.Exists(b.Folder)).ToList();
+            string newest = waiting[waiting.Count - 1];
+            _sessions[newest] = (_sessions.GetValueOrDefault(newest).tries + 1, DateTime.UtcNow);
+            if (battles.Count == 0) { Kept(() => memory.SessionDone(waiting, new JObject(), null)); return; }   // their folders are gone: there is nothing to look back at
+            Battle last = battles[battles.Count - 1];
+            var job = new Job { Battle = last, Talk = last.Name == _battle.Name ? _talk : Talk.Load(last.Folder), Session = true, Kind = "session" };
+            job.Task = new Task(() => Guard(job, () => Session(job, waiting, battles, memory)), TaskCreationOptions.LongRunning);
+            _job = job;
+            job.Task.Start();
+        }
+
+        private void Session(Job job, List<string> waiting, List<Battle> battles, BattleMemory memory)
+        {
+            foreach (Battle b in battles) b.ReadTo(int.MaxValue, out _);
+            string message = After.Compose(battles, job.Battle, !job.Talk.Started ? Opening(memory) : null, job.Talk.Started);
+            Say("the session for " + string.Join(", ", waiting) + " begins");
+            CallResult r = Call(job, "session", message, null, _c.PlanThinkingCap, _c.SessionSeconds, () => "The battle is over.");
+            if (job.Dead) return;
+            if (!r.Ok) { Say("the session failed: " + Why(r)); return; }
+            JObject answer = Reply.Read(r.Text, out string fault);
+            if (answer == null)
+            {
+                r = Call(job, "session-b", "Your answer could not be read: " + fault + ". Write it again: one JSON object and nothing else.", null, _c.ThinkingCap, _c.SessionSeconds, () => "The battle is over.");
+                if (job.Dead) return;
+                answer = r.Ok ? Reply.Read(r.Text, out fault) : null;
+                if (answer == null) { Say("the session failed: " + (r.Ok ? "its answer could not be read twice: " + fault : Why(r))); return; }
+            }
+            lock (_gate)
+            {
+                if (job.Dead) return;
+                List<string> lines = memory.SessionDone(waiting, answer, OrderFault);
+                Say("the session for " + string.Join(", ", waiting) + " is done in " + Js.N(job.Clock.Elapsed.TotalSeconds) + " s" + (lines.Count > 0 ? ": " + string.Join("; ", lines) : ""));
+                _lastSign = DateTime.UtcNow;
+            }
+        }
+
+        /// <summary>Written orders of the agent's own have no language and no checker yet: none is kept.</summary>
+        internal static string OrderFault(string definition) => "written orders can't be carried out yet";
+
+        // ---------- one wake by hand, and the log ----------
+
+        /// <summary>Answers one wake file and ends: for trying things by hand.</summary>
+        internal JObject Once(string wakeFile)
+        {
+            string folder = Path.GetDirectoryName(Path.GetFullPath(wakeFile));
+            Match m = Regex.Match(Path.GetFileName(wakeFile), @"^wake-(\d+)\.json$", RegexOptions.IgnoreCase);
+            if (!m.Success) throw new ArgumentException("the file is no wake-<n>.json");
+            _battle = new Battle(folder);
+            _talk = Talk.Load(folder);
+            int n = int.Parse(m.Groups[1].Value);
+            Start(n);
+            _job.Task.Wait();
+            _job = null;
+            return Js.ReadFile(_battle.AnswerPath(n), out _);
+        }
+
+        /// <summary>For tests: waits until the work under way is done.</summary>
+        internal bool Settle(double seconds) { Job j = _job; return j == null || j.Task.Wait(TimeSpan.FromSeconds(seconds)); }
+
+        internal void Say(string line)
+        {
+            _echo?.Invoke(line);
+            byte[] b = new UTF8Encoding(false).GetBytes(DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture) + " room: " + line.Replace("\r", "").Replace("\n", "\n    ") + "\r\n");
+            for (int i = 0; i < 4; i++)
+            {
+                try
+                {
+                    Directory.CreateDirectory(_root);
+                    using var fs = new FileStream(Path.Combine(_root, "log.txt"), FileMode.Append, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);   // the module writes its own lines into it
+                    fs.Write(b, 0, b.Length);
+                    return;
+                }
+                catch (Exception e) when (Disk.Refused(e)) { Thread.Sleep(20 * (i + 1)); }
+            }
+        }
+    }
+}
