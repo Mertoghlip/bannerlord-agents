@@ -336,6 +336,7 @@ namespace BannerlordAgents
                 HandOrder held = Active.FirstOrDefault(x => x.Lord == lord);
                 if (shadow) { status = "checked"; return "valid: " + name + " would be left to the game's own AI (shadow mode: not carried out)"; }
                 if (!live) return NotYours(lord);
+                if (party != null) InArmies.Remove(party);   // let go by the agent itself, so not sent on guard when he is out of his army
                 if (held != null)
                 {
                     End(held, "released by the " + (source == "hand" ? "console" : "agent"), "released");
@@ -436,7 +437,8 @@ namespace BannerlordAgents
                 o.InCamp = OrderRules.StaysInCamp(siege, o.At, party.BesiegedSettlement?.StringId);
                 o.CampAsOf = CampaignTime.Now.ToHours;
             }
-            HandOrder same = siege ? null : Active.FirstOrDefault(x => x.Party == party && x.ToolId > 0 && x.Signature == sig);
+            // an order that follows one that is over always starts, the very same one too
+            HandOrder same = siege || a.Follows ? null : Active.FirstOrDefault(x => x.Party == party && x.ToolId > 0 && x.Signature == sig);
             // Dec 24: a run carried on from a save keeps the definition it was given with; given again once ours has changed, the order starts anew by the present one
             if (same != null && same.Definition != OrderRules.DefinitionOf(def))
             {
@@ -545,6 +547,7 @@ namespace BannerlordAgents
 
         public static string Release(List<string> args)
         {
+            if (Text.Plain(string.Join(" ", args ?? new List<string>()).Trim()) is string all && (all.Length == 0 || all == "all")) InArmies.Clear();
             if (Active.Count == 0) return "No lord holds an order from us.";
             string words = string.Join(" ", args ?? new List<string>()).Trim();
             List<HandOrder> chosen;
@@ -1039,13 +1042,18 @@ namespace BannerlordAgents
         {
             HandOrder o = Active.FirstOrDefault(x => x.ToolId == toolId);
             if (!Runner.TakeHanded(toolId, then) || o == null || o.Lord == null) return;
+            bool turnedDown = false;
             StartNext(o.Lord, o.Realm ?? Bridge.Watched, o.Source, o.Poke, then, Runner.TakeGuard(toolId), reason =>
             {
+                turnedDown = true;
                 // the next order no longer fits: he is held still, and the runner sends him on guard and tells the agent why (a guard order refused: he holds where he is)
                 Diag.Count("order:next refused");
                 Diag.Event("order", "next order refused", new { id = o.Id, lord = o.Lord?.StringId, reason, next = then.ToString(Newtonsoft.Json.Formatting.None) });
                 Background.PostFirst("next order refused", () => Runner.NextRefused(toolId, reason));
             });
+            // a next order that starts none of its own (disband) leaves him in the old one's hold: that order is over too, and he goes on guard (Dec 25: he was held for good, with nothing looking after him)
+            string did = ((string)then["do"] ?? "").Trim();
+            if (!turnedDown && Active.Contains(o) && o.ToolId == toolId) Background.PostFirst("nothing followed", () => Runner.NothingFollowed(toolId, did));
         }
 
         /// <summary>
@@ -1081,8 +1089,10 @@ namespace BannerlordAgents
         /// <summary>A next order (then), checked against the game as it stands now; what to do when it is refused, before the agent's receipt.</summary>
         private static void StartNext(Hero lord, Kingdom realm, string source, int poke, JObject then, string byItself, Action<string> refused)
         {
+            if (byItself != null && GivesWay(lord, realm, source, poke, byItself)) return;
             var a = AgentChannel.OrderFrom(then, lord.StringId, poke, "then");
             a.ByItself = byItself;
+            a.Follows = true;
             a.Realm = realm?.StringId;
             string status = "refused";
             string reason;
@@ -1096,6 +1106,35 @@ namespace BannerlordAgents
                 Background.Post("agent receipt", () => AgentChannel.Receipt(a, s, r, hours));
             }
         }
+
+        /// <summary>
+        /// A guard order he goes on by himself never replaces an order of his ruler's, nor takes him out of an army or off the way to one (Dec 25, orders.ruler-first): then his hold ends, and what leads
+        /// him leads him on. One in an army goes on guard once he is out of it (OutOfArmies). The agent, who was told of the guard, is told of this instead.
+        /// </summary>
+        private static bool GivesWay(Hero lord, Kingdom realm, string source, int poke, string byItself)
+        {
+            MobileParty p = lord?.PartyBelongedTo;
+            if (p == null || realm == null) return false;
+            string ruler = RulersOrder(lord, realm);
+            bool army = p.Army != null && p.Army.LeaderParty != p;
+            if (ruler == null && !army) return false;
+            if (army) Marches(p, p.Army.LeaderParty, realm, source, poke, brought: true);
+            string why = army ? "he " + (p.AttachedTo != null ? "marches in " : "is on his way to ") + Names.Party(p.Army.LeaderParty) + "'s army" : "his ruler's order in Party AI Controls leads him (" + ruler + ")";
+            HandOrder held = Active.FirstOrDefault(x => x.Lord == lord);
+            if (held != null)
+            {
+                End(held, why, "gave way");
+                Active.Remove(held);
+                Changed();
+            }
+            Diag.Count("order:guard gave way");
+            Diag.Event("order", "guard gave way", new { lord = lord.StringId, army, ruler, after = byItself });
+            if (Bridge.IsSeat(realm)) Notices.Order(realm, "order_ended", Names.Hero(lord) + " does not go on guard after all: " + why + ".", p.StringId);
+            return true;
+        }
+
+        /// <summary>An order the ruler himself gave this lord, or left for him, in Party AI Controls, in words; null for none, or for a mirror of the lieutenant's own.</summary>
+        private static string RulersOrder(Hero lord, Kingdom realm) => Lieutenant.IsRealm(realm.StringId) ? PacLink.Waits(lord) : PacReader.OrderOf(lord);
 
         /// <summary>Can the current move still be made? If not, the lord holds and the tool decides next hour.</summary>
         private static bool Possible(HandOrder o)
@@ -1636,7 +1675,9 @@ namespace BannerlordAgents
                     if (held.Contains(p)) { InArmies.Remove(p); continue; }   // the agent gave him an order: that is his now
                     if (p.IsActive && p.Army != null) continue;
                     InArmies.Remove(p);
-                    if (p.IsActive && p.LeaderHero == m.Lord && m.Lord.IsAlive && !m.Lord.IsPrisoner && p.MapFaction == m.Realm && p != MobileParty.MainParty) gone.Add(kv);
+                    // not one whom the ruler has given an order of his own meanwhile, or left one waiting, nor one the agent doesn't command
+                    if (p.IsActive && p.LeaderHero == m.Lord && m.Lord.IsAlive && !m.Lord.IsPrisoner && p.MapFaction == m.Realm && p != MobileParty.MainParty
+                        && RulersOrder(m.Lord, m.Realm) == null && ObeysAgent(m.Lord)) gone.Add(kv);
                 }
                 foreach (HandOrder o in Active)
                 {
