@@ -19,7 +19,7 @@ namespace BattleTests
     /// </summary>
     internal static class PictureChecks
     {
-        private static readonly string[] Kinds = { "height", "wood", "water", "bridge", "blocked", "edge", "zone", "wall", "breach", "gate", "ladder", "tower", "ram", "engine", "post", "place", "stones", "own", "theirs", "general", "ruler", "words" };
+        private static readonly string[] Kinds = { "height", "wood", "water", "bridge", "blocked", "edge", "zone", "wall", "breach", "gate", "ladder", "tower", "ram", "engine", "post", "place", "own", "theirs", "general", "ruler", "words" };
         private const string Heights = "heights", Woods = "woods", Water = "water", Bridges = "bridges", Walking = "where men can walk", TheirPlaces = "where their formations stand", TheEdge = "the field's edge", SingleMen = "its single men";
 
         internal static void Run(string root)
@@ -37,6 +37,15 @@ namespace BattleTests
             Program.Part("battle-picture.siege-shows", Siege);
             Program.Part("battle-picture.close-look", OneFormation);
             Program.Part("contract: odd rows", OddRows);
+            Program.Part("battle-picture.painted-trees", PaintedWoods);
+            Program.Part("battle-picture.wall-from-ground", GroundOnWalls);
+            Program.Part("battle-picture.field-shows: told apart", ToldApart);
+            Program.Part("battle-picture.siege-shows: places found in the map", FoundPlaces);
+            Program.Part("battle-picture.close-look: whom it is asked for", AskedFor);
+            Program.Part("contract: men that can't be placed", OddMen);
+            Program.Part("contract: other language settings", Languages);
+            Program.Part("contract: what is handed in", LeftUnchanged);
+            Program.Part("battle-picture.map-files: the field of Dec 23, 12:00", RealField);
         }
 
         // ---------- size and file ----------
@@ -307,9 +316,8 @@ namespace BattleTests
                 foreach (var r in rows)
                 {
                     var marks = things.Where(m => m.Name == r.Name).ToList();
-                    string kind = r.State == "breached" ? "breach" : r.Kind;
-                    bool kindOk = marks.Count == 1 && (marks[0].Kind == kind || r.Kind == "stones");      // the contract has no kind of its own for a pile of stones
-                    Check(kindOk && At(p, marks[0], new JArray(r.Ahead, r.Beside)) && Inside(marks[0].X, marks[0].Y, p.Side), "battle-picture.siege-shows: " + r.Name + " is drawn once as " + kind + " where it stands, " + f + " (" + Words(marks.Select(m => m.Kind + " " + Place(p, m))) + ")");
+                    string kind = r.State == "breached" ? "breach" : r.Kind == "stones" ? "place" : r.Kind;      // a pile of stones is a place under its own name
+                    Check(marks.Count == 1 && marks[0].Kind == kind && At(p, marks[0], new JArray(r.Ahead, r.Beside)) && Inside(marks[0].X, marks[0].Y, p.Side), "battle-picture.siege-shows: " + r.Name + " is drawn once as " + kind + " where it stands, " + f + " (" + Words(marks.Select(m => m.Kind + " " + Place(p, m))) + ")");
                     Check(marks.Any(m => m.Text != null && m.Text.Contains(r.Name) && (r.State == null || m.Text.Contains(r.State)) && !m.Text.Contains("null")), "battle-picture.siege-shows: its name" + (r.State == null ? " is" : " and how it stands are") + " written on it, " + r.Name + " (" + Words(marks.Select(m => m.Text)) + ")");
                 }
                 Check(things.Count == rows.Length, "battle-picture.siege-shows: and nothing else is (" + things.Count + " of " + rows.Length + ")");
@@ -420,7 +428,278 @@ namespace BattleTests
             Check(p != null && p.Marks.All(m => m.Kind != "own" && m.Kind != "theirs" && m.Kind != "general") && p.Marks.Any(m => m.Kind == "edge"), "contract: a moment without anybody shows the field alone");
         }
 
+        // ---------- painted woods, ground on walls ----------
+
+        private static void PaintedWoods()
+        {
+            foreach (Frame f in new[] { new Frame(512, 640, 0), new Frame(-200, 900, 128) })
+            {
+                Patch left = new Patch(350, -220, 60), right = new Patch(80, 260, 50);
+                FieldMap map = Map(f);      // a new one for each picture: a map may be drawn once and kept for the battle
+                map.TreesListed = false;
+                Paint(map, f, (a, b) => left.Covers(a, b) || right.Covers(a, b) ? (byte)255 : (byte)0);
+                Picture p = BattlePictures.Field(Wake(f, "fight"), Fight(f), map, 1008);
+                var wood = p.Marks.Where(m => m.Kind == "wood").ToList();
+                Check(wood.Any(m => left.Holds(p, m, 20)) && wood.Any(m => right.Holds(p, m, 20)) && wood.All(m => left.Holds(p, m, 20) || right.Holds(p, m, 20)), "battle-picture.painted-trees: painted woods are drawn where they stand and nowhere else, " + f + " (" + Words(wood.Select(m => Place(p, m))) + ")");
+                Check(!p.NotKnown.Contains(Woods), "battle-picture.not-known: painted woods are known (" + Words(p.NotKnown) + ")");
+
+                map = Map(f);
+                map.TreesListed = false;
+                Paint(map, f, (a, b) => 0);
+                p = BattlePictures.Field(Wake(f, "fight"), Fight(f), map, 1008);
+                Check(p.Marks.All(m => m.Kind != "wood") && !p.NotKnown.Contains(Woods), "battle-picture.not-known: a map that could paint woods and has none here: no wood, and that is known, " + f + " (" + p.Marks.Count(m => m.Kind == "wood") + " woods; " + Words(p.NotKnown) + ")");
+
+                // some trees listed, others painted: neither may be left out without a word
+                map = Map(f, trees: left.Grid(5).Select(t => f.Map(t[0], t[1])).ToList());
+                Paint(map, f, (a, b) => right.Covers(a, b) ? (byte)255 : (byte)0);
+                p = BattlePictures.Field(Wake(f, "fight"), Fight(f), map, 1008);
+                wood = p.Marks.Where(m => m.Kind == "wood").ToList();
+                Check(wood.Any(m => left.Holds(p, m, 25)) && wood.Any(m => right.Holds(p, m, 25)), "battle-picture.not-known: a map with listed and painted trees shows both, " + f + " (" + Words(wood.Select(m => Place(p, m))) + ")");
+            }
+        }
+
+        private static void Paint(FieldMap map, Frame f, Func<double, double, byte> thick)
+        {
+            const double step = 8;      // another one than the walking ground's
+            const int n = 251;
+            map.WoodStep = step;
+            map.WoodNx = map.WoodNy = n;
+            map.Wood = new byte[n * n];
+            for (int iy = 0; iy < n; iy++) for (int ix = 0; ix < n; ix++)
+            {
+                double[] own = f.Own(map.X0 + ix * step, map.Y0 + iy * step);
+                map.Wood[iy * n + ix] = thick(own[0], own[1]);
+            }
+        }
+
+        private static void GroundOnWalls()
+        {
+            var f = new Frame(512, 640, 37);
+            Patch walk = new Patch(330, -100, 40), both = new Patch(330, 100, 40), rock = new Patch(120, 280, 40);
+            FieldMap map = Map(f, walk: (a, b) => rock.Covers(a, b) ? (byte)0 : walk.Covers(a, b) ? (byte)2 : both.Covers(a, b) ? (byte)3 : (byte)1);
+            Picture p = BattlePictures.Field(Wake(f, "field", true, Thing(f, "outer gate", "gate", "shut", 300, 0)), Fight(f), map, 1008);
+            var blocked = p.Marks.Where(m => m.Kind == "blocked").ToList();
+            Check(blocked.Count > 0 && blocked.All(m => rock.Holds(p, m, 8)), "battle-picture.wall-from-ground: in a siege a wall's walk is ground men can stand on, not blocked, with the yard under it or without (" + Words(blocked.Select(m => Place(p, m))) + ")");
+        }
+
+        // ---------- told apart ----------
+
+        private static void ToldApart()
+        {
+            var f = new Frame(400, 300, 20);
+            var spot = new Patch(420, -180, 60);
+            Picture none = BattlePictures.Field(Wake(f, "fight"), Nobody(), Map(f), 1008);
+            Pixels bare = Pixels.Of(none.Png), wood = Pixels.Of(BattlePictures.Field(Wake(f, "fight"), Nobody(), Map(f, trees: spot.Grid(5).Select(t => f.Map(t[0], t[1])).ToList()), 1008).Png),
+                   rock = Pixels.Of(BattlePictures.Field(Wake(f, "fight"), Nobody(), Map(f, walk: (a, b) => spot.Covers(a, b) ? (byte)0 : (byte)1), 1008).Png);
+            double[] c = none.ToPicture(420, -180);
+            foreach ((string what, Pixels one, Pixels other) in new[] { ("wood and open ground", wood, bare), ("ground men can't cross and open ground", rock, bare), ("wood and ground men can't cross", wood, rock) })
+            {
+                double share = one.Unlike(other, c, 40 / none.MetresPerPoint);
+                Check(share >= 0.05, "battle-picture.field-shows: " + what + " can't be taken for each other (" + Percent(share) + " of the points are of another colour)");
+            }
+
+            // one thing with one name at one place: only its kind differs
+            string[] kinds = { "gate", "wall", "ladder", "tower", "ram", "engine", "post", "place" };
+            Pixels[] drawn = kinds.Select(k => Pixels.Of(BattlePictures.Field(Wake(f, "field", true, Thing(f, "it", k, null, 200, 0)), Nobody(), null, 672).Png)).ToArray();
+            var alike = new List<string>();
+            for (int i = 0; i < kinds.Length; i++) for (int j = i + 1; j < kinds.Length; j++) if (drawn[i].Same(drawn[j])) alike.Add(kinds[i] + " and " + kinds[j]);
+            Check(alike.Count == 0, "contract: each kind of a castle's things looks other than every other (the same: " + Words(alike) + ")");
+        }
+
+        // ---------- places found in a castle's map ----------
+
+        /// <summary>What code found in a castle's map comes as a place under its name. More may stand in such a row and in a formation's, for the words alone.</summary>
+        private static void FoundPlaces()
+        {
+            var f = new Frame(512, 640, 251);
+            JObject place = Thing(f, "gap by the stables", "place", null, 352, 118), plain = Fight(f), more = Fight(f);
+            place["width"] = 9.5;
+            var full = (JObject)place.DeepClone();
+            foreach (JProperty extra in JObject.Parse("{\"says\": \"a gap between two houses\", \"deep\": 6.0, \"plug_men\": 40, \"line\": [1.0, 2.0, 3.0, 4.0], \"sees\": [\"outer gate\", \"the yard\"]}").Properties().ToList()) full[extra.Name] = extra.Value;
+            foreach (JObject r in more["own"]) { r["clear_shot"] = false; r["friend_in_way"] = "infantry"; }
+            Picture a = BattlePictures.Field(Wake(f, "field", true, place), plain, Map(f), 1008), b = BattlePictures.Field(Wake(f, "field", true, full), more, Map(f), 1008);
+            var marks = b.Marks.Where(m => m.Name == "gap by the stables" && m.Kind != "words").ToList();
+            Check(marks.Count == 1 && marks[0].Kind == "place" && At(b, marks[0], new JArray(352, 118)) && (marks[0].Text ?? "").Contains("gap by the stables"), "battle-picture.names-same: a place found in the castle's map stands there once, under its name (" + Words(marks.Select(m => m.Kind + " " + m.Text + " " + Place(b, m))) + ")");
+            Check(Pixels.Of(a.Png).Same(Pixels.Of(b.Png)) && a.Marks.Select(Whole).SequenceEqual(b.Marks.Select(Whole)), "contract: what else its row holds (says, deep, plug_men, line, sees), and clear_shot and friend_in_way of a formation, change nothing in the picture (other: " + Words(b.Marks.Select(Whole).Except(a.Marks.Select(Whole)).Take(4)) + ")");
+            var men = new List<double[]> { Man(f, 12, -40, 0), Man(f, 8, -30, 0) };
+            Check(Pixels.Of(BattlePictures.Formation(Wake(f, "event", true, place), plain, "infantry", men, null, 672).Png).Same(Pixels.Of(BattlePictures.Formation(Wake(f, "event", true, full), more, "infantry", men, null, 672).Png)), "contract: nor in the close look at one formation");
+        }
+
+        // ---------- whom a close look is asked for ----------
+
+        private static void AskedFor()
+        {
+            var f = new Frame(300, 700, 143);
+            JObject wake = Wake(f, "event"), moment = Fight(f);
+            var men = new List<double[]> { Man(f, 12, -40, 0), Man(f, 8, -30, 0) };
+            CultureInfo was = CultureInfo.CurrentCulture;
+            foreach (string culture in new[] { "en-US", "tr-TR" })      // in Turkish a small i has another capital
+                try
+                {
+                    CultureInfo.CurrentCulture = new CultureInfo(culture);
+                    Picture plain = BattlePictures.Formation(wake, moment, "infantry", men, null, 672), other = BattlePictures.Formation(wake, moment, " INFANTRY ", men, null, 672), mine = BattlePictures.Formation(wake, moment, "Their Infantry", null, null, 672);
+                    Check(plain != null && other != null && Pixels.Of(plain.Png).Same(Pixels.Of(other.Png)) && other.Marks.Select(Whole).SequenceEqual(plain.Marks.Select(Whole)), "contract: capitals and spaces at the ends of the name make no other formation, " + culture);
+                    Check(mine != null && mine.Marks.Count(m => m.Kind == "theirs" && m.Name == "their infantry") == 1, "contract: nor for one of mine, " + culture);
+                }
+                finally { CultureInfo.CurrentCulture = was; }
+            foreach (string nobody in new[] { null, "", "  ", "infantry 2", "infant", "their", "Zaya" })
+                Program.Part("contract: a name nobody has", () => Check(BattlePictures.Formation(wake, moment, nobody, men, null, 672) == null, "contract: no picture for the name " + (nobody == null ? "null" : "'" + nobody + "'")));
+
+            // before the fight: mine stand nowhere yet, as far as the agent knows
+            foreach (JObject r in moment["theirs"]) foreach (string field in new[] { "at", "map", "facing", "width", "depth", "shape", "speed", "heading" }) r.Remove(field);
+            wake = Wake(f, "field");
+            Picture early = BattlePictures.Formation(wake, moment, "their infantry", new List<double[]> { Man(f, 295, -30, 180) }, Map(f), 672);
+            Check(early == null || early.Marks.All(m => m.Kind != "theirs") && early.NotKnown.Contains(TheirPlaces) && Written(early, TheirPlaces), "battle-placing.blind: asked for one of mine before the fight, there is no picture, or one that says its place isn't known (" + (early == null ? "no picture" : Words(early.NotKnown)) + ")");
+            early = BattlePictures.Formation(wake, moment, "infantry", men, Map(f), 672);
+            Check(early != null && early.Marks.Any(m => m.Kind == "own" && m.Name == "infantry") && early.Marks.All(m => m.Kind != "theirs"), "battle-placing.blind: one of its own can be looked at then, without mine");
+        }
+
+        private static void OddMen()
+        {
+            var f = new Frame(300, 700, 143);
+            JObject wake = Wake(f, "event"), moment = Fight(f);
+            List<double[]> men = Enumerable.Range(0, 12).Select(i => Man(f, 12 - i % 3 * 3, -60 + i * 4, 0)).ToList(), more = men.ToList();
+            more.Insert(0, null);
+            more.Insert(3, new double[0]);
+            more.Insert(5, new[] { 300.0 });
+            more.Insert(7, new[] { double.NaN, double.NaN, 0, 0 });
+            more.Add(new[] { double.PositiveInfinity, 700, 0, 0 });
+            Picture clean = BattlePictures.Formation(wake, moment, "infantry", men, null, 672), odd = null;
+            Program.Part("contract: men without a place among the others", () => odd = BattlePictures.Formation(wake, moment, "infantry", more, null, 672));
+            Check(odd != null && Pixels.Of(odd.Png).Same(Pixels.Of(clean.Png)), "contract: a man whose place can't be told is passed over, and the others stand as without him");
+            Picture none = null;
+            Program.Part("contract: no men handed in", () => none = BattlePictures.Formation(wake, moment, "infantry", null, null, 672));
+            Check(none != null && none.Marks.Any(m => m.Kind == "own" && m.Name == "infantry"), "contract: without its men the formation itself is still drawn");
+        }
+
+        // ---------- language settings, and what is handed in ----------
+
+        private static void Languages()
+        {
+            var f = new Frame(300.5, 700.25, 143);
+            JObject wake = Wake(f, "field", true, Thing(f, "outer gate", "gate", "shut", 300.5, 0.5), Thing(f, "right wall", "wall", "breached", 300, 80)), moment = Fight(f);
+            moment["own"][0]["width"] = 93.4;
+            moment["own"][0]["depth"] = 7.6;
+            var men = new List<double[]> { Man(f, 12, -40, 0), Man(f, 8, -30, 15) };
+            CultureInfo was = CultureInfo.CurrentCulture;
+            Picture[] first = null;
+            foreach (string culture in new[] { "en-US", "tr-TR", "de-DE", "sv-SE", "ar-SA" })      // decimals with a comma, another minus sign, another i, another calendar
+                try
+                {
+                    CultureInfo.CurrentCulture = new CultureInfo(culture);
+                    Picture[] now = { BattlePictures.Field(wake, moment, Map(f), 672), BattlePictures.Formation(wake, moment, "infantry", men, Map(f), 672) };
+                    if (first == null) { first = now; continue; }
+                    string[] other = now.SelectMany((p, i) => p.Marks.Select(Whole).Except(first[i].Marks.Select(Whole))).ToArray();
+                    Check(other.Length == 0 && now.Select((p, i) => Pixels.Of(p.Png).Same(Pixels.Of(first[i].Png))).All(s => s), "contract: the pictures are the same under the language settings " + culture + " (other: " + Words(other.Take(4)) + ")");
+                }
+                finally { CultureInfo.CurrentCulture = was; }
+        }
+
+        private static void LeftUnchanged()
+        {
+            var f = new Frame(300, 700, 143);
+            JObject wake = Wake(f, "field", true, Thing(f, "right wall", "wall", "breached", 300, 80), Thing(f, "outer gate", "gate", "shut", 300, 0)), moment = Fight(f);
+            var men = new List<double[]> { Man(f, 12, -40, 0), null, Man(f, 8, -30, 15) };
+            FieldMap map = Map(f, trees: new Patch(330, 200, 50).Grid(5).Select(t => f.Map(t[0], t[1])).ToList(), walk: (a, b) => a > 400 && b > 0 ? (byte)0 : (byte)1);
+            JToken wakeWas = wake.DeepClone(), momentWas = moment.DeepClone();
+            double[][] menWere = men.Select(m => m?.ToArray()).ToArray(), treesWere = map.Trees.Select(t => t.ToArray()).ToArray();
+            byte[] walkWas = map.Walk.ToArray();
+            BattlePictures.Field(wake, moment, map, 672);
+            BattlePictures.Formation(wake, moment, "infantry", men, map, 672);
+            BattlePictures.Formation(wake, moment, "their infantry", men, map, 672);
+            bool AsBefore(double[][] were, IList<double[]> are) => were.Length == are.Count && were.Zip(are, (x, y) => x == null ? y == null : y != null && x.SequenceEqual(y)).All(s => s);
+            Check(JToken.DeepEquals(wakeWas, wake) && JToken.DeepEquals(momentWas, moment), "contract: the wake and the moment are left as they were handed in, for the words are made from them too (wake " + (JToken.DeepEquals(wakeWas, wake) ? "unchanged" : "changed") + ", moment " + (JToken.DeepEquals(momentWas, moment) ? "unchanged" : "changed") + ")");
+            Check(AsBefore(menWere, men) && AsBefore(treesWere, map.Trees) && walkWas.SequenceEqual(map.Walk), "contract: and so are the men and the map, which serves for every picture of the battle");
+        }
+
+        // ---------- a real field ----------
+
+        /// <summary>The field of Dec 23, 12:00, made from the campaign map, read where it lies and never copied. Passed over on a computer that doesn't have it.</summary>
+        private static void RealField()
+        {
+            const string folder = @"C:\BannerlordArchive\battle-agent-notes\field-20261223-120047";
+            if (!new[] { "terrain.bin", "navmesh.bin", "flora.bin", "scene.xscene" }.All(n => File.Exists(Path.Combine(folder, n))))
+            {
+                Console.WriteLine("  passed over: the field of Dec 23, 12:00 isn't on this computer (" + folder + "), so heights and a real wood weren't tested");
+                return;
+            }
+
+            // a field of my own shape in the middle of its trees
+            FieldMap whole = MapFiles.Read(folder, -1000, -1000, 4000, 4000, 50, false);
+            Check(whole.Trees != null && whole.Trees.Count > 1000, "battle-picture.every-tree: the map lists its trees (" + whole.Trees?.Count + "; " + (whole.Fault ?? "all could be read") + ")");
+            if (whole.Trees == null || whole.Trees.Count <= 1000) return;
+            var f = new Frame(Middle(whole.Trees.Select(t => t[0])), Middle(whole.Trees.Select(t => t[1])), 37);
+            double[][] corners = EdgeCorners.Select(c => f.Map(c[0], c[1])).ToArray();
+            FieldMap ReadIt() => MapFiles.Read(folder, corners.Min(c => c[0]) - 50, corners.Min(c => c[1]) - 50, corners.Max(c => c[0]) + 50, corners.Max(c => c[1]) + 50, 2, false);
+            FieldMap map = ReadIt(), treeless = ReadIt();
+            treeless.Trees = new List<double[]>();
+            Picture p = BattlePictures.Field(Wake(f, "fight"), Nobody(), map, 1008);
+            Pixels with = Pixels.Of(p.Png);
+            Check(p.NotKnown.OrderBy(w => w, StringComparer.Ordinal).SequenceEqual(new[] { Bridges, Water }), "battle-picture.not-known: with the map's files only water and bridges aren't known (" + Words(p.NotKnown) + "; " + (map.Fault ?? "all could be read") + ")");
+
+            // heights: the lines' numbers against the file's own heights. They may count from another level, so only their differences are compared
+            var ground = new List<double>();
+            for (double a = -200; a <= 500; a += 10) for (double b = -330; b <= 300; b += 10) { double[] m = f.Map(a, b); if (map.HeightAt(m[0], m[1]) is double h) ground.Add(h); }
+            double relief = ground.Count == 0 ? 0 : ground.Max() - ground.Min();
+            var heights = p.Marks.Where(m => m.Kind == "height").ToList();
+            Check(relief < 10 || heights.Count > 0, "battle-picture.field-shows: the heights are drawn (" + heights.Count + " marks for " + Num(Math.Round(relief)) + " m between the lowest and the highest ground)");
+            Check(heights.All(m => Inside(m.X, m.Y, p.Side)), "contract: and their marks lie in the picture");
+            var read = heights.Where(m => Numbers(m.Text).Count == 1).Select(m => { double[] at = f.Map(Ahead(p, m.Y), Beside(p, m.X)); return (m.Text, Said: (double)Numbers(m.Text)[0], Real: map.HeightAt(at[0], at[1])); }).Where(r => r.Real != null).ToList();
+            if (read.Count < 3) Console.WriteLine("  passed over: too few of the height lines have a number to compare (" + Words(heights.Select(m => m.Text).Take(5)) + ")");
+            else
+            {
+                double from = read.Select(r => r.Said - r.Real.Value).OrderBy(d => d).ElementAt(read.Count / 2);
+                string[] off = read.Where(r => Math.Abs(r.Said - r.Real.Value - from) > 3).Select(r => r.Text + " where it is " + Num(Math.Round(r.Real.Value + from, 1))).ToArray();
+                Check(off.Length <= read.Count / 20, "battle-picture.field-shows: each line's number is the height there, within 3 m (" + off.Length + " of " + read.Count + " wrong: " + Words(off.Take(4)) + ")");
+                int levels = read.Select(r => r.Said).Distinct().Count();
+                Check(levels >= Math.Floor(relief / 5) - 2 && levels <= 2 * relief / 5 + 4, "battle-picture.height-lines: a line every 5 m (" + levels + " different numbers for " + Num(Math.Round(relief)) + " m)");
+            }
+
+            // woods: thick and bare pieces of the field, compared with the same field without its trees
+            const double cell = 25;
+            var count = new Dictionary<(int, int), int>();
+            foreach (double[] t in map.Trees) { var k = ((int)Math.Floor(t[0] / cell), (int)Math.Floor(t[1] / cell)); count[k] = count.GetValueOrDefault(k) + 1; }
+            bool All(int cx, int cy, int around, Func<int, bool> fits)
+            {
+                for (int i = -around; i <= around; i++) for (int j = -around; j <= around; j++) if (!fits(count.GetValueOrDefault((cx + i, cy + j)))) return false;
+                return true;
+            }
+            var thick = new List<double[]>();
+            var clear = new List<double[]>();
+            for (double a = -120; a <= 420; a += 20) for (double b = -250; b <= 220; b += 20)
+            {
+                double[] m = f.Map(a, b);
+                int cx = (int)Math.Floor(m[0] / cell), cy = (int)Math.Floor(m[1] / cell);
+                double[] middle = f.Own((cx + 0.5) * cell, (cy + 0.5) * cell);
+                if (All(cx, cy, 1, n => n >= 10)) thick.Add(middle);      // 75 by 75 m with 160 trees a hectare or more in every part of it
+                if (All(cx, cy, 3, n => n == 0)) clear.Add(middle);       // no tree within 75 m
+            }
+            Pixels without = Pixels.Of(BattlePictures.Field(Wake(f, "fight"), Nobody(), treeless, 1008).Png);
+            foreach ((string what, List<double[]> spots, bool wooded) in new[] { ("thick wood", thick, true), ("bare ground", clear, false) })
+            {
+                if (spots.Count == 0) { Console.WriteLine("  passed over: no piece of " + what + " large enough in this field"); continue; }
+                var wrong = spots.Select(s => (Spot: s, Share: with.Unlike(without, p.ToPicture(s[0], s[1]), 25 / p.MetresPerPoint))).Where(s => wooded ? s.Share < 0.05 : s.Share > 0.005).ToList();
+                Check(wrong.Count == 0, "battle-picture.every-tree: " + what + " is drawn as " + (wooded ? "wood" : "no wood") + " (" + wrong.Count + " of " + spots.Count + " wrong: " + Words(wrong.Take(4).Select(s => Dot(s.Spot) + " " + Percent(s.Share))) + ")");
+            }
+            string[] bald = p.Marks.Where(m => m.Kind == "wood").Where(m => { double[] at = f.Map(Ahead(p, m.Y), Beside(p, m.X)); return map.Trees.Count(t => Math.Abs(t[0] - at[0]) < 40 && Math.Abs(t[1] - at[1]) < 40) < 4; }).Select(m => Place(p, m)).ToArray();
+            Check(bald.Length == 0, "contract: every wood's mark lies on a wood (" + p.Marks.Count(m => m.Kind == "wood") + " marks; without trees round them: " + Words(bald.Take(4)) + ")");
+
+            // ground men can't cross
+            string[] open = p.Marks.Where(m => m.Kind == "blocked").Where(m =>
+            {
+                double[] at = f.Map(Ahead(p, m.Y), Beside(p, m.X));
+                int ix = (int)Math.Round((at[0] - map.X0) / map.Step), iy = (int)Math.Round((at[1] - map.Y0) / map.Step);
+                for (int i = -5; i <= 5; i++) for (int j = -5; j <= 5; j++) if (ix + i < 0 || iy + j < 0 || ix + i >= map.Nx || iy + j >= map.Ny || map.Walk[(iy + j) * map.Nx + ix + i] == 0) return false;
+                return true;
+            }).Select(m => Place(p, m)).ToArray();
+            Check(open.Length == 0, "battle-picture.walkable: what is marked as blocked can't be walked on by the map's own file (" + p.Marks.Count(m => m.Kind == "blocked") + " marks; open: " + Words(open.Take(4)) + ")");
+        }
+
+        private static double Middle(IEnumerable<double> all) => (all.Min() + all.Max()) / 2;
+
         // ---------- the made-up field ----------
+
+        private static JObject Nobody() => JObject.Parse("{\"t\": 5.0, \"to_come\": 0, \"own\": [], \"theirs\": [], \"general\": null}");
 
         /// <summary>The army's own frame on the map: its origin and the way ahead, in degrees counter-clockwise from the map's x.</summary>
         private sealed class Frame
@@ -539,6 +818,20 @@ namespace BattleTests
                         if (_argb[iy * Width + ix] != o._argb[iy * Width + ix]) return true;
                 return false;
             }
+
+            /// <summary>The share of points round a spot whose colour is clearly another one, not only a shade at an edge.</summary>
+            public double Unlike(Pixels o, double[] at, double within)
+            {
+                int all = 0, other = 0;
+                for (int iy = Math.Max(0, (int)(at[1] - within)); iy <= Math.Min(Height - 1, (int)(at[1] + within)); iy++)
+                    for (int ix = Math.Max(0, (int)(at[0] - within)); ix <= Math.Min(Width - 1, (int)(at[0] + within)); ix++)
+                    {
+                        Color a = Color.FromArgb(_argb[iy * Width + ix]), b = Color.FromArgb(o._argb[iy * Width + ix]);
+                        all++;
+                        if (Math.Abs(a.R - b.R) + Math.Abs(a.G - b.G) + Math.Abs(a.B - b.B) > 30) other++;
+                    }
+                return all == 0 ? 0 : (double)other / all;
+            }
         }
 
         /// <summary>The metres ahead and beside that a point of the picture stands for, worked out from ToPicture.</summary>
@@ -577,5 +870,6 @@ namespace BattleTests
         private static string Place(Picture p, PictureMark m) => "[" + Num(Math.Round(Ahead(p, m.Y))) + ", " + Num(Math.Round(Beside(p, m.X))) + "]";
         private static string Words(IEnumerable<string> all) => all == null ? "null" : all.Any() ? string.Join("; ", all.Select(n => n ?? "null")) : "none";
         private static string Num(double d) => d.ToString(CultureInfo.InvariantCulture);
+        private static string Percent(double share) => Num(Math.Round(100 * share, 1)) + "%";
     }
 }
