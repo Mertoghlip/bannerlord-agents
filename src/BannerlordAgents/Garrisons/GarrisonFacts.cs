@@ -97,6 +97,7 @@ namespace BannerlordAgents.Garrisons
             if (misfits > 0) parts.Add(Text.N(misfits) + " misfits (troops never trained into one on its troop list)");
             if (p?.Plan.Rule("dismiss") is string rule) parts.Add(DismissRule.Nobody(rule) ? "dismisses nobody" : "dismisses by \"" + rule + "\"");
             if (GarrisonKeeper.Book.WaitingRule(s.StringId, own) is string waits) parts.Add("its template's rule \"" + waits + "\" dismisses men here from the next day's keeping");
+            if (GarrisonKeeper.Book.HeldBack(s.StringId, own, GarrisonOrders.HoldingName) is string held) parts.Add("new: keeps every man until an order for its plan, which would " + held);
             int dismissed = GarrisonKeeper.DismissedAt(s.StringId);
             if (dismissed > 0) parts.Add("dismissed " + Text.N(dismissed) + " today");
             MobileParty guards = IgLink.GuardsOf(s);
@@ -130,6 +131,7 @@ namespace BannerlordAgents.Garrisons
                                                                                                     + (GarrisonKeeper.Book.SourceOf(s.StringId, own, f.Name) == "own" ? " (its own)" : ""))) + ".");
             }
             if (p != null && GarrisonKeeper.Book.WaitingRule(s.StringId, own) is string waits) sb.AppendLine("- Dismissing: its own setting was cleared, so its template's rule \"" + waits + "\" dismisses men here from the next day's keeping on.");
+            if (p != null && GarrisonKeeper.Book.HeldBack(s.StringId, own, GarrisonOrders.HoldingName) is string held) sb.AppendLine("- New here: its plan would " + held + ". It does not until there is an order for its plan (garrison_plan at it; \"use\": \"default\" takes the default as it is).");
             double garrisonEats = n.Garrison / n.MenPerFood;
             sb.AppendLine("- Garrison " + Text.N(n.Garrison) + (g != null ? " (" + Text.N(g.MemberRoster.TotalHealthyCount) + " fit, " + Text.N(g.MemberRoster.TotalWounded) + " wounded)" : "") + ", militia " + Text.N((int)t.Militia) + ".");
             sb.AppendLine("- Food a day by the game's count: " + Signed(t.FoodChange) + " with the food sold in its market, " + Signed(t.FoodChangeWithoutMarketStocks) + " without it.");
