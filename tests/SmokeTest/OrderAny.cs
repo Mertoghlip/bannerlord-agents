@@ -395,6 +395,19 @@ namespace SmokeTest
                 double lasts = Lasts(500, 900), spare = Math.Max(1, 0.2 * lasts);
                 foreach (var (off, goes) in new[] { (-0.7, true), (0.7, false) })
                     Sent("orders.time-to-spare", "the fight should last " + N(lasts) + " hours, and he must have " + N(spare) + " to spare", 500, 900, new[] { L(1500, lasts - spare + off, "hold", goes) });
+                // a short fight, in which our side has few men left: a fifth of its hours is less than an hour, and an hour it must be
+                double few = 0.5, brief = 99;
+                for (; few > 0.002 && brief > 3.6; few *= 0.8)
+                {
+                    Fresh();
+                    BattleRow b = War(500, 900);
+                    b.Defenders.Healthy = b.Defenders.StartHealthy = (int)(500 * few);
+                    brief = Runner.HoursLeft(b, Now());
+                }
+                few /= 0.8;
+                Check(brief > 2 && brief < 4.5, "orders.time-to-spare: the next check has a short fight to go by (" + N(brief) + " hours)");
+                foreach (var (off, goes) in new[] { (-0.3, true), (0.3, false) })
+                    Sent("orders.time-to-spare", "our side has few men left and the fight should last only " + N(brief) + " hours: he must have a whole hour to spare", 500, 900, new[] { L(1500, brief - 1 + off, "hold", goes) }, null, few);
                 // by the time he needs, not by how far he is
                 foreach (var (speed, goes) in new[] { (4f, true), (1.2f, false) })
                 {
