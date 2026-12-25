@@ -60,10 +60,17 @@ namespace BannerlordAgents
                 get
                 {
                     // whatever is written in it: the window and my next words wait for this list (Dec 25)
-                    try { return InWords(this); }
-                    catch (Exception e) { Diag.Error("putting the lieutenant's proposal into words", e); return "(It can't be put into words: " + e.Message.TrimEnd('.') + ".)"; }
+                    try { string list = InWords(this); Unshown = null; return list; }
+                    catch (Exception e)
+                    {
+                        Diag.Error("putting the lieutenant's proposal into words", e);
+                        Unshown = e.Message.TrimEnd('.');
+                        return "(It can't be put into words: " + Unshown + ". So a yes to it gives nothing.)";
+                    }
                 }
             }
+            /// <summary>Why the list couldn't be made when it was last read (null: it could). My yes is none then: I hadn't seen what it is for (lieutenant.unread-proposal).</summary>
+            public string Unshown { get; private set; }
             public string Words => "Waiting for your answer:\n" + List;
             /// <summary>The tools of the same answer that were carried out at once, until the helper has taken them into the library (Carry).</summary>
             public JArray Brought;
@@ -793,6 +800,12 @@ namespace BannerlordAgents
         {
             Proposal p = _pending;
             if (p == null) return;
+            if (p.Unshown != null)
+            {
+                LieutenantWindow.Add("(Your lieutenant's proposal could not be shown (" + p.Unshown + "), so nothing of it was given.)", Refused, true);
+                LieutenantWindow.Refresh();
+                return;
+            }
             _pending = null;
             RealmAgent ag = Agent;
             // what was approved stays in the conversation, as the proposal's box empties
@@ -900,6 +913,15 @@ namespace BannerlordAgents
             }
             if (!string.IsNullOrWhiteSpace(detail)) { LieutenantWindow.Add(detail.Trim(), Voice, false); Keep("detail", detail.Trim(), n); }
             double now = Campaign.Current != null ? CampaignTime.Now.ToHours : 0;
+            // an answer to my words on a proposal I could not be shown: whatever it would give is shown anew and waits for my yes, for I hadn't seen what I was agreeing to (Dec 25)
+            if (carry && _pending?.Unshown != null && answered == _pending.Chat)
+            {
+                propose = LieutenantRules.WatchProposal(orders, propose, true);
+                orders = null;
+                carry = false;
+                LieutenantWindow.Add("(Your lieutenant's proposal before could not be shown (" + _pending.Unshown + "), so your words were no yes to it and nothing was given. What it would give now waits for your answer.)", Refused, true);
+                Notes.Add("Your proposal of message #" + answered + " could not be shown to the ruler (" + _pending.Unshown + "), so his words were no yes to it: nothing of your answer to message #" + n + " was given. What it held is shown to him as a proposal and waits for his answer.");
+            }
             string gate = LieutenantRules.Gate(carry, (orders?.Count ?? 0) + (carry ? extras : 0), (propose?.Count ?? 0) + (carry ? 0 : extras), drop);
             // the orders the player's words asked for or agreed to: given now (0.13.8: in words only, no buttons)
             if (gate == "carry" || gate == "carry+propose")

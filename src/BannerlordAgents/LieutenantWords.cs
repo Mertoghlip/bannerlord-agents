@@ -81,24 +81,26 @@ namespace BannerlordAgents
         // ---------- my lieutenant's own orders ----------
 
         /// <summary>
-        /// A tool as an answer writes it, read as the library will. One with a value of the wrong kind ("about" as a list) can't be read: a tool the checker doesn't pass, with the reason. The list
-        /// is read whenever the window is drawn, and thrown from here it kept my next words from being written (Dec 25).
+        /// A tool as an answer writes it, read as the library will (OwnLibrary.Written). One with a value of the wrong kind ("about" as a list) can't be read: a tool the checker doesn't pass, with
+        /// the reason. The list is read whenever the window is drawn, and thrown from here it kept my next words from being written (Dec 25).
         /// </summary>
         internal static ToolDef Definition(JObject t, string realm)
         {
-            JObject def = t["definition"] as JObject ?? t;
-            var json = (JObject)def.DeepClone();
-            json["name"] = Str(t["name"]) ?? Str(def["name"]);
-            if (json["about"] == null && t["about"] != null) json["about"] = t["about"];
-            string name = Str(json["name"]) ?? Str(t["tool"]) ?? "tool";
-            try { return ToolDef.FromJson(json.ToString(), name, realm ?? "player"); }
+            string name = null, why;
+            try
+            {
+                JObject def = OwnLibrary.Written(t, out name);
+                if (name.Length > 0) return ToolDef.FromJson(def.ToString(), name, realm ?? "player");
+                why = "it has no name";
+            }
             catch (Exception e)
             {
                 Diag.Swallowed("reading a tool of the lieutenant's for the list", e);
-                var unread = new ToolDef { Name = name.ToLowerInvariant(), Author = realm ?? "player", About = "it can't be read" };
-                unread.Problems.Add("a value in it is of the wrong kind: " + e.Message.TrimEnd('.'));
-                return unread;
+                why = "a value in it is of the wrong kind: " + e.Message.TrimEnd('.');
             }
+            var unread = new ToolDef { Name = string.IsNullOrEmpty(name) ? "a tool with no name" : name, Author = realm ?? "player", About = "it can't be read" };
+            unread.Problems.Add(why);
+            return unread;
         }
 
         /// <summary>My lieutenant's own orders by name: those the same answer brings along (tools; one it retires is none), and those the realm keeps.</summary>
@@ -107,8 +109,8 @@ namespace BannerlordAgents
             var brought = new Dictionary<string, ToolDef>(StringComparer.OrdinalIgnoreCase);
             foreach (JObject t in (tools ?? new JArray()).OfType<JObject>())
             {
-                string name = Str(t["name"]) ?? Str(t["tool"]) ?? Str((t["definition"] as JObject)?["name"]);
-                if (!string.IsNullOrEmpty(name)) brought[name] = t["retire"]?.Type == JTokenType.Boolean && (bool)t["retire"] ? null : Definition(t, realm);
+                ToolDef d = Definition(t, realm);
+                brought[d.Name] = t["retire"]?.Type == JTokenType.Boolean && (bool)t["retire"] ? null : d;
             }
             return name => brought.TryGetValue(name, out ToolDef d) ? d : OwnLibrary.Find(realm, name);
         }

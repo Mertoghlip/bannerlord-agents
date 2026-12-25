@@ -1148,6 +1148,98 @@ namespace SmokeTest
             check(brings == "- lord_girion: my loop castle_mine (rounds 20, not 50)" && !Marked(nowHas, "kept loop") && !Marked(nowHas, "once loop") && Marked(nowHas, "bad loop") && !Marked(firstLoad, "kept loop") && Marked(firstLoad, "once loop") && Marked(firstLoad, "bad loop"),
                   "a proposal's list: my lieutenant's own orders as the library has them when the list is read (" + brings + " | " + nowHas.Replace("\n", " ") + " | " + firstLoad.Replace("\n", " ") + ")");
 
+            // a tool of its own begun from one of ours, as its instructions say: ours carry "tool" and their old name. What the list says of it, and of its orders, is what the library and the hand-in do
+            string ours = AppDomain.CurrentDomain.BaseDirectory;
+            while (ours != null && !Directory.Exists(Path.Combine(ours, "src", "BannerlordAgents", "Tools", "Library"))) ours = Path.GetDirectoryName(ours);
+            string[] files = Directory.GetFiles(Path.Combine(ours, "src", "BannerlordAgents", "Tools", "Library"), "*.json");
+            var apart = new List<string>();
+            int passed = 0, asOrder = 0, asNext = 0;
+            at = 2000;
+            foreach (string file in files)
+                foreach (bool flat in new[] { false, true })
+                {
+                    JObject libJson = JObject.Parse(File.ReadAllText(file));
+                    string name = "my_" + (string)libJson["tool"] + (flat ? "_flat" : "");
+                    JObject asTool = flat ? new JObject(libJson) { ["name"] = name, ["keep"] = true } : new JObject { ["name"] = name, ["keep"] = true, ["about"] = "One of ours, begun anew.", ["definition"] = libJson };
+                    // an order of it with all it takes, alone and after a rest
+                    var its = new JObject { ["lord"] = "lord_girion", ["do"] = name };
+                    if (libJson["at"] != null) its["at"] = "castle_mine";
+                    if (libJson["target"] != null) its["target"] = "lord_brand";
+                    if ((bool?)libJson["lords"] == true) its["lords"] = new JArray("lord_son");
+                    if (libJson["places"] != null) its["places"] = new JArray("castle_two");
+                    var following = new JObject { ["lord"] = "lord_girion", ["do"] = "rest", ["at"] = "castle_mine", ["then"] = new JObject(its.Properties().Where(p => p.Name != "lord")) };
+                    string pair = its.ToString(Newtonsoft.Json.Formatting.None) + ", " + following.ToString(Newtonsoft.Json.Formatting.None), bringing = "\"tools\": [" + asTool.ToString(Newtonsoft.Json.Formatting.None) + "], ";
+                    Lieutenant.Sent(++at);
+                    Answer(at, "", bringing + "\"propose\": [" + pair + "]");
+                    Settle();
+                    string[] says = Lieutenant.ProposalWords().Split('\n');
+                    var gave = new List<AgentChannel.AgentOrder>();
+                    Lieutenant.GivenForTest = gave.Add;
+                    Lieutenant.Sent(++at);
+                    Answer(at, pair, bringing + "\"carry_out\": true");
+                    Settle();
+                    Settle();
+                    Lieutenant.GivenForTest = null;
+                    bool keptOne = Told().Split('\n').Any(l => l.Contains("chat-" + at + ".json tool 1 (") && !l.Contains(": REFUSED."));
+                    bool given = gave.Any(o => o.Do == name && o.Tool != null), next = gave.Any(o => o.Do == "rest" && (string)o.Then?["do"] == name && o.Then["tool_hash"] != null);
+                    bool saysKept = says[1].Contains("The checker: it passes."), saysGiven = !says[2].Contains("won't be given"), saysNext = !says[3].Contains("won't be given");
+                    if (keptOne != saysKept || given != saysGiven || next != saysNext || !says[1].Contains(name)) apart.Add(name + ": list " + saysKept + "/" + saysGiven + "/" + saysNext + ", done " + keptOne + "/" + given + "/" + next + " (" + says[1] + ")");
+                    if (keptOne) passed++;
+                    if (given) asOrder++;
+                    if (next) asNext++;
+                }
+            check(apart.Count == 0 && files.Length > 20 && passed > files.Length && asOrder == passed && asNext == passed, "a tool begun from one of ours: the list and the hand-in agree on it, on its order and on it as a next one (" + files.Length + " of ours, each twice; "
+                  + passed + " pass the checker, " + asOrder + " given, " + asNext + " as a next one" + string.Concat(apart.Take(4).Select(x => " | " + x)) + ")");
+
+            // a list that couldn't be made: my yes to it is none (lieutenant.unread-proposal). What it would give is shown anew and waits
+            void Unseen()
+            {
+                var agentsNow = Field(typeof(Agents), "_all").GetValue(null);
+                List<AgentConfig> configs = Bridge.Configs;
+                Put(null, "_all", new List<RealmAgent>(), typeof(Agents));
+                Bridge.Configs = null;   // nothing of it can be read then
+                string shown = Lieutenant.ProposalWords();
+                Put(null, "_all", agentsNow, typeof(Agents));
+                Bridge.Configs = configs;
+                check(shown.Contains("can't be put into words"), "a list that can't be made says so (" + shown.Replace("\n", " ") + ")");
+            }
+            void Yes(int to, string orders, string rest = "")
+            {
+                string f = Path.Combine(dir, "chat-" + at + ".json");
+                File.WriteAllText(f, "{\"chat\": " + at + ", \"pending_chat\": " + to + ", \"say\": \"Done.\", \"carry_out\": true" + rest + ", \"orders\": [" + orders + "]}");
+                Lieutenant.ReadAnswer(f, "player_k", out _);
+                Settle();
+                Settle();
+            }
+            Lieutenant.Sent(++at);
+            int unseen = at;
+            Answer(at, "", "\"propose\": [" + Template("unseen") + "]");
+            Settle();
+            Unseen();
+            Lieutenant.Approve();
+            Settle();
+            bool byButton = Named().Contains("unseen");
+            Unseen();
+            Lieutenant.Sent(++at);
+            Yes(unseen, Template("unseen"), ", \"letters\": [{\"to\": \"rohan\", \"text\": \"Ride.\"}]");
+            bool byWords = Named().Contains("unseen");
+            string nowWaits = Lieutenant.ProposalWords(), letter = Mailed(at, 1);
+            int again = at;
+            Lieutenant.Sent(++at);
+            Yes(again, Template("unseen"));
+            check(!byButton && !byWords && letter == "" && nowWaits.Contains("Garrison template 'unseen'") && nowWaits.Contains("A letter to rohan") && Named().Contains("unseen"),
+                  "a yes to a list that couldn't be shown gives nothing: what it would give is listed and waits, and a yes to that gives it (" + byButton + ", " + byWords + ", " + letter + " | " + nowWaits.Replace("\n", " ") + " | " + Named().Contains("unseen") + ")");
+
+            // once it could be shown after all, a yes to it counts again
+            Lieutenant.Sent(++at);
+            Answer(at, "", "\"propose\": [" + Template("late") + "]");
+            Settle();
+            Unseen();
+            string seenAfter = Lieutenant.ProposalWords();
+            Lieutenant.Approve();
+            Settle();
+            check(seenAfter.Contains("Garrison template 'late'") && Named().Contains("late"), "a list that can be shown again can be agreed to (" + seenAfter.Replace("\n", " ") + " | " + Named().Contains("late") + ")");
+
             // a tool with a value of the wrong kind (Dec 25: ToolDef.FromJson threw on it at every reading of the list, and my next words never got out): the checker doesn't pass it, all else goes on
             string[] odd =
             {
