@@ -27,7 +27,7 @@ namespace SmokeTest
 
             public void Run()
             {
-                foreach (Action part in new Action[] { InTheBeginning, HandedBack, Errors, MyKeyAndTheEnd, Waits, WaitEnds, WaitNeverHangs, AnyOrder, Room, NamesOfFiles, Writes, WritesWhole, CantWrite, Answers, BrokenAnswers, LockedAnswers })
+                foreach (Action part in new Action[] { InTheBeginning, HandedBack, LostAnswers, Errors, MyKeyAndTheEnd, Waits, WaitEnds, WaitNeverHangs, AnyOrder, Room, NamesOfFiles, Writes, WritesWhole, CantWrite, Answers, BrokenAnswers, LockedAnswers })
                 {
                     // one part that throws doesn't stop the others: nothing in these classes may throw
                     try { part(); }
@@ -78,6 +78,64 @@ namespace SmokeTest
                 bool led = good.Back("no use", true);
                 good.Carried();
                 Check(led && good.Out && !good.Leads && !good.Takes, "battle-orders.given-back: handed back for good: no answer makes it lead again in this battle (" + State(good) + ")");
+            }
+
+            /// <summary>An answer that never came, or that nobody can read. One changes nothing; the second in a row hands the army back.</summary>
+            private void LostAnswers()
+            {
+                BattleLead l = Leading();
+                bool one = l.Lost("answer 4 never came");
+                Check(!one && l.Leads && l.Takes && !l.Out && l.Why == null, "contract, lost answers: one lost answer changes nothing: the agent leads on, its orders stay in force, and no reason is noted (" + one + "; " + State(l) + ")");
+                bool two = l.Lost("answer 5 can't be read");
+                Check(two && !l.Leads && l.Takes && !l.Out && (l.Why ?? "").Contains("answer 5 can't be read"), "contract, lost answers: the second in a row: the army goes back now, with its reason, and an answer may still come (" + two + "; " + State(l) + ")");
+                bool three = l.Lost("answer 6 never came");
+                Check(!three && !l.Leads && l.Takes && !l.Out, "contract, lost answers: a third while it doesn't lead: nothing to hand back (" + three + "; " + State(l) + ")");
+                l.Heard();
+                Check(!l.Leads, "contract, lost answers: an answer that could be read but ordered nothing doesn't make it lead (" + State(l) + ")");
+                l.Carried();
+                bool after = l.Lost("answer 8 never came");
+                Check(!after && l.Leads, "contract, lost answers: its next answer is heard and carried out: it leads again, and the count begins anew (" + after + "; " + State(l) + ")");
+                l.Heard();
+                bool between = l.Lost("answer 10 never came");
+                l.Heard();
+                bool between2 = l.Lost("answer 12 never came");
+                Check(!between && !between2 && l.Leads, "contract, lost answers: lost, heard, lost, heard, lost: never two in a row, so it leads on, also when what was heard ordered nothing (" + between + ", " + between2 + "; " + State(l) + ")");
+                Check(l.Lost("answer 13 never came") && !l.Leads, "contract, lost answers: and the next one lost is the second in a row (" + State(l) + ")");
+                l.Carried();
+                Check(l.Leads && l.Lost("answer 14 never came") && !l.Leads, "contract, lost answers: it leads again without any answer heard since: every further lost one hands the army back at once (" + State(l) + ")");
+
+                for (int i = 0; i < 10; i++) { l.Heard(); l.Carried(); l.Lost("x"); l.Lost("y"); }
+                l.Heard();
+                l.Carried();
+                Check(l.Leads && !l.Out && l.Takes, "contract, lost answers: however often that happens, it isn't out for the battle by it: lost answers are no errors of ours (" + State(l) + ")");
+
+                BattleLead never = New();
+                bool a = never.Lost("one"), b = never.Lost("two");
+                Check(!a && !b && !never.Leads && never.Takes && !never.Out, "contract, lost answers: two before it ever led: nothing to hand back, and an answer may still come (" + a + ", " + b + "; " + State(never) + ")");
+                BattleLead soon = New();
+                soon.Lost("one");
+                soon.Heard();
+                soon.Carried();
+                Check(!soon.Lost("two") && soon.Leads, "contract, lost answers: one lost before its first answer doesn't count any more after it (" + State(soon) + ")");
+
+                foreach (int most in new[] { 1, 3 })
+                {
+                    var given = new BattleLead(Longest, InAll, ForMen, Most, most);
+                    given.Carried();
+                    int at = 0;
+                    for (int i = 1; i <= 5 && at == 0; i++) if (given.Lost("answer " + i)) at = i;
+                    Check(at == most && !given.Leads, "contract, lost answers: how many it takes is the number given: " + most + " (the army went back at number " + at + ")");
+                }
+                BattleLead key = Leading(), over = Leading(), gone = Leading();
+                key.MyKey();
+                over.Decide();
+                gone.Back("no use", true);
+                foreach (BattleLead done in new[] { key, over, gone }) { done.Lost("x"); done.Heard(); done.Carried(); }
+                Check(!key.Lost("y") && !over.Lost("y") && !gone.Lost("y") && !key.Leads && !over.Leads && !gone.Leads && !key.Takes && !over.Takes && !gone.Takes, "contract, lost answers: once it is out or the battle is decided, neither a lost nor a heard answer changes that ("
+                      + State(key) + " | " + State(over) + " | " + State(gone) + ")");
+                BattleLead dumb = Leading();
+                dumb.Lost(null);
+                Check(dumb.Lost(null) && !dumb.Leads && !string.IsNullOrWhiteSpace(dumb.Why), "contract, lost answers: lost without a reason given is lost all the same, and some reason is noted (" + State(dumb) + ")");
             }
 
             private void Errors()
