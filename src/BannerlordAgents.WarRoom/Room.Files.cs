@@ -511,9 +511,9 @@ namespace BannerlordAgents.WarRoom
         internal bool WriteChronicle(Memory m, List<List<ChronicleLine>> days, CancellationToken cancel = default)
         {
             DateTime began = DateTime.Now;
+            m.View(out string story, out _, out _, out _, out int generation);
             Dictionary<string, PageRec> pages = m.PagesNow();
             string P(string k) => pages.TryGetValue(k, out PageRec p) ? p.Text : "";
-            m.View(out string story, out _, out _, out _, out _);
             string sofar = P("chronicle/the-war-so-far");
             if (sofar.Length == 0 && story.Length > 0 && !story.StartsWith("HANDOVER", StringComparison.Ordinal)) sofar = story;
             var sb = new StringBuilder();
@@ -553,10 +553,13 @@ namespace BannerlordAgents.WarRoom
             {
                 ChronicleLine last = days[days.Count - 1][days[days.Count - 1].Count - 1];
                 double through = (Math.Floor(last.Hours / 24) + 1) * 24 - 1e-3;
-                m.SetChroniclePages(written, last.Hours, DayOf(last.Date), through);
-                m.Save();
-                m.Snapshot(double.IsNaN(m.LastHours) ? last.Hours : Math.Max(m.LastHours, last.Hours), last.Date, m.LastPoke, "chronicle");
-                kept = true;
+                kept = m.SetChroniclePages(written, last.Hours, DayOf(last.Date), through, generation);
+                if (kept)
+                {
+                    m.Save();
+                    m.Snapshot(double.IsNaN(m.LastHours) ? last.Hours : Math.Max(m.LastHours, last.Hours), last.Date, m.LastPoke, "chronicle");
+                }
+                else problem = "an earlier save was loaded while it wrote, so these pages were thrown away";
             }
             double seconds = (DateTime.Now - began).TotalSeconds;
             Log(new

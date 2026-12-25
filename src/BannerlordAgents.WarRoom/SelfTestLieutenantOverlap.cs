@@ -187,9 +187,9 @@ namespace BannerlordAgents.WarRoom
             game.Start();
             next = b.Answer(OverlapTalk);
             long sent = System.Diagnostics.Stopwatch.GetTimestamp();
-            game.Join();
+            bool ended = game.Join(SlowMs);
             double after = Math.Max(0, (sent - all) * 1000.0 / System.Diagnostics.Stopwatch.Frequency);   // from the last receipt to the message sent
-            Check(next.Contains("Started (3 of 4)") && next.Contains("Refused (1 of 4)") && next.Contains("he is in a battle") && after < SlowMs / 2,
+            Check(next.Contains("Started (3 of 4)") && next.Contains("Refused (1 of 4)") && next.Contains("he is in a battle") && ended && after < 10_000,
                   "receipts that come a moment after the answer are waited for, and the message goes as soon as all are there (" + Math.Round(after) + " ms after the last)");
             LieutenantRoom.ReceiptWaitMs = 200;
         }

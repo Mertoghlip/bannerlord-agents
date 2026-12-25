@@ -745,8 +745,8 @@ namespace BannerlordAgents.WarRoom
             RouteTool.TryWait = TimeSpan.FromMilliseconds(SlowMs);
             string tried = Ask("{\"definition\": " + Watch + ", \"lord\": \"lord_bolg\", \"at\": \"castle_orc\"}");
             stop.Cancel();
-            bridge.Join();   // it answers nothing any more
-            Check(tried != null && tried.Contains("THE TRY: watch_home for Bolg (a stand-in bridge).") && seen != null && seen.StartsWith("lord_bolg castle_orc ") && Directory.GetFiles(channel, "toolcheck-*.txt").Length == 0,
+            bool ended = bridge.Join(SlowMs);   // it answers nothing any more
+            Check(ended && tried != null && tried.Contains("THE TRY: watch_home for Bolg (a stand-in bridge).") && seen != null && seen.StartsWith("lord_bolg castle_orc ") && Directory.GetFiles(channel, "toolcheck-*.txt").Length == 0,
                   "with a lord, the try is asked of the bridge through the channel with the order's parts, and its answer read and tidied away: " + tried?.Replace("\n", " | "));
             RouteTool.TryWait = TimeSpan.FromMilliseconds(300);
             string late = Ask("{\"definition\": " + Watch + ", \"lord\": \"lord_bolg\"}");

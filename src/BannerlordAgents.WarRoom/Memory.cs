@@ -101,21 +101,19 @@ namespace BannerlordAgents.WarRoom
                 // empty notes hold at any date; the old journal's, or a story found without its notes, only from now on (a save from before starts afresh)
                 m.Snapshot((migrated || rest) && !double.IsNaN(nowHours) ? nowHours : -1, "", -1, migrated ? "seed from the old journal" : "seed");
             }
+            else if (m._recovered) m.Save();
             return m;
         }
 
         /// <summary>
         /// The memory as its files hold it; false when there are no notes at all (a new start: whatever of the others is there is kept). Until Dec 25 notes or a story that could not be
-        /// read counted as empty, and the next save wrote that over them: the handover was gone.
+        /// read counted as empty, and the next save wrote that over them: the handover was gone. A file that reads but lost what it held (left blank or full of zeros by a power cut, or
+        /// cut short) is set aside, and what the last copy in snapshots.jsonl holds of it is taken.
         /// </summary>
         private bool Load()
         {
-            string notes = Disk.Read(NotesFile);
-            Notes = notes ?? "";
-            Story = Disk.Read(StoryFile) ?? "";
-            string pages = Disk.Read(PagesFile), state = Disk.Read(StateFile);
-            try { Pages = PagesFrom(pages != null ? JsonNode.Parse(pages) : null); }
-            catch (JsonException e) { Disk.SetAside(PagesFile, e.Message); Pages = new Dictionary<string, PageRec>(StringComparer.Ordinal); }
+            string notes = Disk.Read(NotesFile), story = Disk.Read(StoryFile), pages = Disk.Read(PagesFile), state = Disk.Read(StateFile);
+            bool noState = false;
             try
             {
                 if (state != null && JsonNode.Parse(state) is JsonObject s)
@@ -131,8 +129,57 @@ namespace BannerlordAgents.WarRoom
                     _stateWritten = state;
                 }
             }
-            catch (JsonException e) { Disk.SetAside(StateFile, e.Message); /* a state file cut short: the notes and the story are what matter */ }
+            catch (JsonException e) { noState = true; Disk.SetAside(StateFile, e.Message); /* a state file cut short: the notes and the story are what matter */ }
+
+            JsonObject copy = null;
+            // what the last copy holds of a file, the file itself set aside; null when no copy holds anything of it
+            JsonNode Copied(string path, string key, string why)
+            {
+                copy ??= LastCopy() ?? new JsonObject();
+                JsonNode held = copy[key];
+                if (held is JsonValue v && v.TryGetValue(out string s) && Lost(s)) held = null;
+                Disk.SetAside(path, why, held == null ? null : "its last copy" + ((string)copy["date"] is string d && d.Length > 0 ? " (" + d + ")" : "") + " is taken instead");
+                _recovered = true;
+                return held;
+            }
+            const string Blank = "it is blank or full of zeros, as a power cut can leave it";
+            if (notes != null && Lost(notes)) notes = (string)Copied(NotesFile, "notes", Blank);
+            Notes = notes ?? "";
+            // a story may well be empty (none written yet): it is lost only when state.json tells of one, or is lost itself
+            if (story != null && Lost(story) && (story.Contains('\0') || noState || !double.IsNaN(StoryHours)))
+            {
+                story = (string)Copied(StoryFile, "story", Blank);
+                StoryHours = Num(copy["story_hours"]);
+                StoryDate = (string)copy["story_date"] ?? "";
+            }
+            Story = story ?? "";
+            try { Pages = PagesFrom(pages != null ? JsonNode.Parse(pages) : null); }
+            catch (JsonException e) { Pages = PagesFrom(Copied(PagesFile, "pages", e.Message)); }
             return notes != null;
+        }
+
+        /// <summary>Something of it was taken from its last copy, or lost, as it was read: written out at once (Open).</summary>
+        private bool _recovered;
+
+        /// <summary>Does a text of the memory hold nothing, or zeros where its words were?</summary>
+        private static bool Lost(string text) => string.IsNullOrWhiteSpace(text) || text.Contains('\0');
+
+        /// <summary>The last copy of the notes, the story and the pages that is of this memory as state.json tells of it: one made in its load of the game, else one from no later than its hour.</summary>
+        private JsonObject LastCopy()
+        {
+            JsonObject ours = null, any = null;
+            foreach (string line in _snapshots.Lines())
+            {
+                try
+                {
+                    if (JsonNode.Parse(line) is not JsonObject o) continue;
+                    if (LoadId.Length > 0 && (string)o["load"] == LoadId) ours = o;
+                    double h = Num(o["hours"]);
+                    if (double.IsNaN(LastHours) || double.IsNaN(h) || h <= LastHours + 0.01) any = o;
+                }
+                catch (JsonException) { }
+            }
+            return ours ?? any;
         }
 
         private bool _refused;
@@ -446,11 +493,12 @@ namespace BannerlordAgents.WarRoom
             catch (UnauthorizedAccessException) { }
         }
 
-        /// <summary>The chronicler's pages (chronicle/...), written as the chronicler's, the old ones kept.</summary>
-        public void SetChroniclePages(Dictionary<string, string> pages, double hours, string date, double through)
+        /// <summary>The chronicler's pages (chronicle/...), written as the chronicler's, the old ones kept; not when the memory was cut back since it began (Dec 25): they tell of days that did not happen.</summary>
+        public bool SetChroniclePages(Dictionary<string, string> pages, double hours, string date, double through, int generation)
         {
             lock (Gate)
             {
+                if (generation != Generation) return false;
                 foreach (KeyValuePair<string, string> kv in pages)
                 {
                     string page = "chronicle/" + Shelf.Slug(kv.Key);
@@ -459,6 +507,7 @@ namespace BannerlordAgents.WarRoom
                     Pages[page] = new PageRec { Text = kv.Value.Trim(), Date = date ?? "", Why = "", By = "chronicler", Hours = hours };
                 }
                 Pages[".chronicle_through"] = new PageRec { Text = through.ToString("R", CultureInfo.InvariantCulture), By = "chronicler", Hours = hours };
+                return true;
             }
         }
 

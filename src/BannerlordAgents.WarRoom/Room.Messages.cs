@@ -159,9 +159,53 @@ namespace BannerlordAgents.WarRoom
             {
                 string l = raw.Trim();
                 if (l.StartsWith("Quieter news", StringComparison.Ordinal) || l.StartsWith("What became of your orders", StringComparison.Ordinal)) break;
-                if (Regex.IsMatch(l, @"^- \(#\d+\) ")) lines.Add(l);
+                if (SkippedLine.IsMatch(l)) lines.Add(l);
             }
             return lines;
+        }
+
+        private const string SkippedHead = "Also since your last answer (wakes that came while you were answering another message):";
+        private static readonly Regex SkippedLine = new Regex(@"^- \(#\d+\) ", RegexOptions.Compiled);
+
+        /// <summary>
+        /// What is still to be told without the wakes it listed, which go into skipped, each once. The game lists the same wakes again with every wake until an answer reaches it, so
+        /// each call that never reached the conversation added all of them once more (Dec 25). They are kept all the same: a review's answer counts as one too, and after it the game
+        /// does not list them again.
+        /// </summary>
+        private static string WithoutSkipped(string unsent, List<string> skipped)
+        {
+            var rest = new List<string>();
+            foreach (string l in (unsent ?? "").Replace("\r", "").Split('\n'))
+            {
+                if (l == SkippedHead) continue;
+                if (!SkippedLine.IsMatch(l)) rest.Add(l);
+                else if (!skipped.Contains(l)) skipped.Add(l);
+            }
+            return Regex.Replace(string.Join("\n", rest), "\n{3,}", "\n\n").Trim();
+        }
+
+        /// <summary>The most characters of older news a message brings along when the ones before it never reached the conversation (about 3,000 tokens).</summary>
+        internal const int MaxUnsent = 12000;
+        private static readonly Regex LeftOut = new Regex(@"^\((\d+) older lines? (?:is|are) left out here\.\)$", RegexOptions.Compiled);
+
+        /// <summary>Older news cut to MaxUnsent, the oldest lines left out and counted; the heading over the first line that stays, stays with it.</summary>
+        internal static string Capped(string text)
+        {
+            if (text.Length <= MaxUnsent) return text;
+            string[] lines = text.Split('\n');
+            int at = 0, size = text.Length, left = 0;
+            string head = null;
+            for (; at < lines.Length - 1 && size > MaxUnsent; at++)
+            {
+                string l = lines[at];
+                size -= l.Length + 1;
+                if (LeftOut.Match(l) is { Success: true } m) left += int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
+                else if (l.Length == 0) head = null;
+                else if (!l.StartsWith("-", StringComparison.Ordinal) && l.EndsWith(":", StringComparison.Ordinal)) head = l;
+                else left++;
+            }
+            string rest = string.Join("\n", lines.Skip(at)).Trim('\n');
+            return (left > 0 ? "(" + left + (left == 1 ? " older line is" : " older lines are") + " left out here.)\n" : "") + (head != null && rest.StartsWith("-", StringComparison.Ordinal) ? head + "\n" : "") + rest;
         }
 
         /// <summary>
@@ -172,26 +216,31 @@ namespace BannerlordAgents.WarRoom
         {
             var sb = new StringBuilder();
             void Line(string s) => sb.Append(s).Append('\n');
-            // what a message that never reached the conversation was to open with comes first
-            if (_talk?.Unsent != null) { Line(_talk.Unsent.TrimEnd()); Line(""); _talk.Unsent = null; }
+            void Gap() { if (sb.Length > 0) Line(""); }
+            // what a message that never reached the conversation was to open with comes first; the wakes it listed are told below, with this one's
+            var skipped = new List<string>();
+            string kept = Capped(WithoutSkipped(_talk?.Unsent, skipped));
+            if (_talk != null) _talk.Unsent = null;
+            if (kept.Length > 0) Line(kept);
             List<string> since = TakeSince(meta);
             if (since.Count > 0)
             {
+                Gap();
                 Line("Since your last answer:");
                 foreach (string l in since) Line("- " + l.TrimStart('-', ' '));
             }
             List<string> refused = TakeRefusals();
             if (refused.Count > 0)
             {
-                if (sb.Length > 0) Line("");
+                Gap();
                 Line("Not carried out from your last answer:");
                 foreach (string l in refused) Line(l);
             }
-            List<string> skipped = _c.Files && pokeText != null ? SkippedWakes(pokeText) : new List<string>();
+            if (_c.Files && pokeText != null) foreach (string l in SkippedWakes(pokeText)) if (!skipped.Contains(l)) skipped.Add(l);
             if (skipped.Count > 0)
             {
-                if (sb.Length > 0) Line("");
-                Line("Also since your last answer (wakes that came while you were answering another message):");
+                Gap();
+                Line(SkippedHead);
                 foreach (string l in skipped) Line(l);
             }
             return sb.Length > 0 ? sb.ToString().Replace("\r", "").TrimEnd() + "\n\n" : "";

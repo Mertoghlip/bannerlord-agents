@@ -27,6 +27,99 @@ namespace BannerlordAgents.WarRoom
 
         private static string[] OrderFiles(RefusedRealm b) => Directory.GetFiles(Path.Combine(b.Channel, "orders"), "poke-*.json").Select(Path.GetFileName).ToArray();
 
+        /// <summary>The game writes poke #n and not its details: poke.json stays what it is.</summary>
+        private static void PokeWithout(RefusedRealm b, int n)
+        {
+            b.Now = n;
+            string date = "Summer 1, 1087, " + n.ToString("00", System.Globalization.CultureInfo.InvariantCulture) + ":00";
+            File.WriteAllText(Path.Combine(b.Channel, "poke.txt"), "POKE #" + n + ", " + date + "\nAnswer.\n\nWHY YOU ARE ASKED NOW\n- Lasgalor is quiet.\n");
+            File.AppendAllText(Path.Combine(b.Channel, "pokes.log"), "#" + n + " | " + date + " | news\n");
+        }
+
+        /// <summary>
+        /// A wake whose own details never come (poke.txt written, poke.json refused to the game): it waited for the game's next one. After a minute it is answered with those of the wake
+        /// before, when that one was of the campaign up and nothing was loaded since. And a memory with a value nobody writes ends no war room.
+        /// </summary>
+        private static void WakeWithoutDetails(string root)
+        {
+            int unsure = Room.UnsureMs;
+            Room.UnsureMs = 400;
+            try
+            {
+                try { Directory.Delete(Path.Combine(Room.RootOverride, "data"), true); } catch (DirectoryNotFoundException) { }
+                foreach (bool continuous in new[] { true, false })
+                {
+                    var b = new RefusedRealm(root, "details" + (continuous ? "" : "-older"), continuous);
+                    if (!continuous) b.C.Council = false;
+                    using var stop = new CancellationTokenSource();
+                    Task run = Task.Run(() => continuous ? b.Room.RunContinuous(stop.Token) : b.Room.Run(stop.Token));
+                    b.Poke(1, 1001);
+                    b.Answered(1, run);
+                    PokeWithout(b, 2);
+                    bool answered = b.Answered(2, run) && JsonOf(b.Orders("poke-2.json")) != null;
+                    int calls = b.Prompts.Count;
+                    // the same with a load since: what that load took back is not known yet, so it waits
+                    WriteLoad("cr", b.C.AgentDir, DateTime.UtcNow.AddMinutes(20));
+                    PokeWithout(b, 3);
+                    Thread.Sleep(1500);
+                    bool waits = b.Prompts.Count == calls;
+                    StopRoom(stop, run);
+                    File.Delete(LoadsFile("cr"));
+                    Check(answered && calls == 2 && waits && LogOf(b.Logs).Contains("#2: poke.json still tells of #1, so it is answered with the hour and the load of that one"),
+                          "another campaign loaded: a wake whose own details never come is answered after a while in the campaign up" + (continuous ? "" : ", by the war room that keeps no conversation too") + ", but not when a save was loaded since (answered " + answered + ", waited "
+                          + waits + ", " + b.Prompts.Count + " calls)");
+                }
+
+                // details of another campaign: whose the wake is stays unknown, so it waits
+                var o = new RefusedRealm(root, "details-other");
+                MakeOther(o);
+                using (var stop = new CancellationTokenSource())
+                {
+                    Task run = Task.Run(() => o.Room.RunContinuous(stop.Token));
+                    o.Poke(1, 1001);
+                    o.Answered(1, run);
+                    File.WriteAllText(Path.Combine(o.Channel, "poke.json"), "{\"number\":2,\"hours\":500,\"date\":\"Summer 1\",\"campaign\":\"cb\",\"realm\":\"orcs\",\"load_id\":\"L9\",\"loaded_at\":500}");
+                    PokeWithout(o, 3);
+                    Thread.Sleep(1500);
+                    int calls = o.Prompts.Count;
+                    StopRoom(stop, run);
+                    Check(calls == 1 && !run.IsFaulted, "another campaign loaded: a wake whose details still tell of another campaign's waits for as long as they do (" + calls + " calls)");
+                }
+
+                RefusedRealm w = WithAPast(root, "details-value", continuous: false);
+                File.WriteAllText(w.MemoryFile("state.json"), "{\"last_poke\": \"three\"}");
+                using (var stop = new CancellationTokenSource())
+                {
+                    Task run = Task.Run(() => w.Room.Run(stop.Token));
+                    w.Poke(1, 1001);
+                    bool said = Until(() => LogOf(w.Logs).Contains("Poke #1: it could not be answered"), run);
+                    Thread.Sleep(300);
+                    bool on = !run.IsCompleted;
+                    StopRoom(stop, run);
+                    Check(said && on, "unread memory: a value in it that nobody writes costs the wake, not the war room that keeps no conversation (" + (on ? "it runs on" : Ended(run)) + ")");
+                }
+            }
+            finally { Room.UnsureMs = unsure; }
+        }
+
+        /// <summary>An earlier save loaded in the same campaign while the chronicler writes: its pages of days that did not happen went into the memory taken back, and the real days up to them were skipped.</summary>
+        private static void ChroniclerCutBack(string root)
+        {
+            var b = new RefusedRealm(root, "chronicler", files: true);
+            b.Poke(1, 1100);
+            b.Room.EnsureMemory(b.Room.ReadMetaForTest(-1));
+            Memory m = b.Room.Mem;
+            var days = new List<List<ChronicleLine>> { new List<ChronicleLine> { new ChronicleLine { Hours = 1050, Date = "Summer 3, 1087, 18:00", Kind = "battle", Text = "Dale fell." } } };
+            b.Reply = p => "{\"days\": {\"summer-3\": \"Dale fell.\"}, \"the_war_so_far\": \"Dale is lost.\"}";
+            b.Meanwhile = p => m.CutBack(1010);
+            bool first = b.Room.WriteChronicle(m, days);
+            bool clean = !m.Pages.Keys.Any(k => k.Contains("chronicle")) && double.IsNaN(m.ChronicleThrough()) && !(Room.ReadShared(b.MemoryFile("snapshots.jsonl")) ?? "").Contains("Dale is lost.");
+            b.Meanwhile = null;
+            bool second = b.Room.WriteChronicle(m, days);
+            Check(!first && clean && second && m.Pages.TryGetValue("chronicle/the-war-so-far", out PageRec page) && page.Text == "Dale is lost." && LogOf(b.Logs).Contains("an earlier save was loaded while it wrote"),
+                  "another save loaded while the chronicler writes: its pages are thrown away, and it writes on from the days that stand (first " + first + ", clean " + clean + ", then " + second + ")");
+        }
+
         /// <summary>The ticket of Dec 25: another campaign loaded in the same war room. No review, wake or order of one campaign may reach another.</summary>
         private static void OtherCampaignTests(string root)
         {

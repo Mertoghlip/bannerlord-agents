@@ -92,25 +92,40 @@ namespace BannerlordAgents.WarRoom
 
         private int _unsure = -1;
         private long _unsureSince;
+        private bool _unsureSaid;
+        /// <summary>How long a wake waits for its own details before it is answered with those of the wake before it (ms).</summary>
+        internal static int UnsureMs = 60_000;
 
         /// <summary>
         /// Before a waiting wake (or poke) is asked: is it known whose it is, and does the game still have that campaign? poke.json is written just before poke.txt, so for a moment, or
         /// while it cannot be read, it tells of no wake or of another one: then the wake waits (it went to the campaign up, or to one named "unknown", with empty notes). A wake of a
-        /// campaign the game has left since is passed by: its answer would reach another game.
+        /// campaign the game has left since is passed by: its answer would reach another game. After a minute its details will not come any more (the game could write poke.txt and not
+        /// poke.json): when the wake before it was of the campaign up and nothing was loaded since, it is answered with that one's, the hour and the load.
+        /// meta: the wake's details, handed on from here, since poke.json read once more may already be another wake's; null when the game writes none.
         /// </summary>
-        private bool WakeStands(string what, int number)
+        private bool WakeStands(string what, int number, out PokeMeta meta)
         {
-            PokeMeta meta = ReadMeta(number);
+            meta = ReadMeta(number);
             if (meta == null && File.Exists(Path.Combine(_c.ChannelDir, "poke.json")))
             {
                 PokeMeta other = ReadMeta(-1);
                 if (other == null || other.Number >= 0)
                 {
-                    if (_unsure != number) { _unsure = number; _unsureSince = Environment.TickCount64; }
-                    else if (_unsureSince >= 0 && Environment.TickCount64 - _unsureSince > 5000)
+                    if (_unsure != number) { _unsure = number; _unsureSince = Environment.TickCount64; _unsureSaid = false; }
+                    long waited = Environment.TickCount64 - _unsureSince;
+                    if (waited > UnsureMs && other != null && _mem != null && !string.IsNullOrEmpty(other.Campaign) && SameCampaign(other.Campaign, _mem.Campaign) && LoadedSincePoke(true) == null)
+                    {
+                        Say(what + ": poke.json still tells of #" + other.Number + ", so it is answered with the hour and the load of that one, which was of the campaign up.");
+                        other.Number = number;
+                        other.Book = other.Recipe = null;   // its own book is found by its number, and nothing is cut to that one's names
+                        other.SinceLast.Clear();   // that one's, told or kept already
+                        meta = other;
+                        return true;
+                    }
+                    if (!_unsureSaid && waited > 5000)
                     {
                         Say(what + ": it waits, since poke.json " + (other == null ? "cannot be read" : "tells of #" + other.Number) + ", so its campaign is not known yet.");
-                        _unsureSince = -1;
+                        _unsureSaid = true;
                     }
                     _readAgainAt = Environment.TickCount64 + 100;
                     return false;
