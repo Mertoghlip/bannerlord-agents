@@ -279,6 +279,7 @@ namespace SmokeTest
             BattleTalkSiegesUnitTests();
             BattleSafetyUnitTests(root);
             BattleFormingUnitTests();
+            BattleSpotsUnitTests();
             RecorderCountsTests(root);
             RecorderGroundTests(root);
             BattleRunnerUnitTests();
