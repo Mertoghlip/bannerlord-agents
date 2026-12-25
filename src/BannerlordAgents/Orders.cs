@@ -1156,7 +1156,11 @@ namespace BannerlordAgents
         }
 
         /// <summary>An order this lord holds in Party AI Controls, or one waiting for him there, in words; null for none, or for a mirror of the lieutenant's own.</summary>
-        private static string RulersOrder(Hero lord, Kingdom realm) => Lieutenant.IsRealm(realm.StringId) ? PacLink.Waits(lord) : PacReader.OrderOf(lord);
+        private static string RulersOrder(Hero lord, Kingdom realm)
+        {
+            string waits = Lieutenant.IsRealm(realm.StringId) ? PacLink.Waits(lord) : PacReader.OrderOf(lord);
+            return string.IsNullOrEmpty(waits) ? null : waits;   // an empty text is no order: it must never let a lord go
+        }
 
         /// <summary>Can the current move still be made? If not, the lord holds and the tool decides next hour.</summary>
         private static bool Possible(HandOrder o)
