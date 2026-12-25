@@ -67,8 +67,7 @@ namespace SmokeTest
             moves.Clear();
             Hour(h1 + 2, nearer, farther, raider);
             bool nearGoes = moves.Any(m => m.Key == 9970 && m.Value.Verb == "engage"), farStays = !moves.Any(m => m.Key == 9971 && m.Value.Verb == "engage");
-            ToolInstance g1 = Runner.All().FirstOrDefault(t => t.Id == 9970);
-            double odds = g1 != null && g1.Memory.TryGetValue("odds", out object ov) ? Expr.Number(ov) : double.NaN;
+            double odds = Expr.Number(ScopeFor(9970, Runner.WorldFor(ToolWorld(h1 + 2, nearer, farther, raider)))?.Call("fight_odds", new object[] { "p_rd1" }));
             Runner.Reset();
             Hour(h1 + 10, nearer, farther);
             Runner.Start(9972, Guard(nearer));

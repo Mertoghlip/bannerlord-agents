@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using BannerlordAgents;
 using BannerlordAgents.Tools;
+using Newtonsoft.Json.Linq;
 
 namespace SmokeTest
 {
@@ -34,18 +35,18 @@ namespace SmokeTest
                 string newTrace = HarassScene(now, 9882, 40, -1, out int newIns, out int newOuts, out string newEnd);
                 Check(oldOuts >= 2, "the Irongap loop with the frozen harass: a swarm of 1,800 by Fornost that never leaves, and the harasser of 900 goes away and comes back "
                       + oldOuts + " times in 40 hours (" + oldTrace + ")");
-                Check(newIns == 1 && newOuts == 0 && (newEnd == "withdraw" || newEnd == "posted"),
-                      "the same with the new harass: he goes away once, stays away while the swarm stays by the place, and goes back to his post when withdraw's 12 hours are up ("
+                Check(newIns == 1 && newOuts == 0 && newEnd == "on guard" && GivesUpHour(newTrace) <= 26,
+                      "the same with the new harass: he goes away once, stays away while the swarm stays by the place, and when withdraw's 12 hours are up he gives up and goes on guard (harass.goes-home) ("
                       + newIns + " away, " + newOuts + " back, ends in " + newEnd + ": " + newTrace + ")");
 
                 // 2. the swarm marches off after 8 hours: he comes back, once, and no sooner than 6 hours after he went
                 string leftTrace = HarassScene(now, 9883, 40, 8, out int leftIns, out int leftOuts, out string leftEnd, out double firstIn, out double firstOut);
-                Check(leftIns == 1 && leftOuts == 1 && firstOut - firstIn >= 6 && leftEnd != "withdraw" && leftEnd != "posted",
+                Check(leftIns == 1 && leftOuts == 1 && firstOut - firstIn >= 6 && leftEnd != "on guard",
                       "once the swarm has gone he comes back to harassing, once, " + ToolDef.Num(Math.Round(firstOut - firstIn, 1)) + " hours after he went (" + leftTrace + ")");
 
                 // 3. a harasser still on his way, 30 from Fornost, shelters before he ever reached its ground: he gives up after twice withdraw_hours, not 12 hours
                 string wayTrace = HarassScene(now, 9884, 48, -1, out int wayIns, out int wayOuts, out string wayEnd, out double wayIn, out double wayOut, startX: 140);
-                Check(wayIns == 1 && wayOuts == 0 && (wayEnd == "withdraw" || wayEnd == "posted") && wayTrace.Contains("withdraw") && WithdrawHour(wayTrace) - (wayIn - 99000) >= 23,
+                Check(wayIns == 1 && wayOuts == 0 && wayEnd == "on guard" && GivesUpHour(wayTrace) >= 23,
                       "a harasser kept from ever reaching the place's ground gives his harassing up after a day sheltering, not half a day (" + wayTrace + ")");
             }
             finally
@@ -55,16 +56,14 @@ namespace SmokeTest
                 Runner.Reset();
             }
 
-            // the texts say so (raid is left as it was for now: its danger still counts every enemy lord within join_hours, as its window in hours is to be settled)
-            Check(now.Json.Contains("threat_within(me, hs * 1.5)") && now.Json.Contains("threat_within(at, hs)") && !now.Json.Contains("threat_near(me, pace")
-                  && now.About.Contains("no sooner than 6 hours after he went") && now.About.Contains("come out together"),
-                  "harass comes back with a margin, by the place too, and with its partners, and weighs danger by the march clock, each party at its own pace");
+            // with what margin he comes back, that the enemies by the place count too, and that partners come out together (harass.comes-back, guard.out-together): OrderHarass.cs
         }
 
-        private static double WithdrawHour(string trace)
+        /// <summary>The hour of the scene in which he gave the harassing up.</summary>
+        private static double GivesUpHour(string trace)
         {
             foreach (string part in trace.Split(new[] { ", " }, StringSplitOptions.None))
-                if (part.Contains("withdraw") && double.TryParse(part.Substring(0, part.IndexOf('h')), out double k)) return k;
+                if (part.Contains("on guard") && double.TryParse(part.Substring(0, part.IndexOf('h')), out double k)) return k;
             return double.NaN;
         }
 
@@ -80,6 +79,9 @@ namespace SmokeTest
             Action<int, string> keptRelease = Runner.ReleaseSink;
             Runner.MoveSink = (i, m) => last[i] = m;
             Runner.ReleaseSink = (i, why) => { };
+            bool onGuard = false;
+            Action<int, JObject> keptThen = Runner.ThenSink;
+            Runner.ThenSink = (i, then) => { if (i == id && (string)then["do"] == "defend") onGuard = true; };
             var trace = new List<string>();
             ins = 0; outs = 0; end = null; firstIn = double.NaN; firstOut = double.NaN;
             try
@@ -111,15 +113,17 @@ namespace SmokeTest
                     Diag.Hours = h;
                     Brain.OnHour(ToolWorld(h, new[] { me }.Concat(swarm).ToArray()));
                     ToolInstance t = Runner.All().FirstOrDefault(x => x.Id == id);
-                    string st = t == null ? "ended" : t.State;
+                    // what he does, by his move: "enter" is shelter (the frozen one also falls back, by a step of its own)
+                    bool moves1 = last.TryGetValue(id, out Move doing);
+                    string st = onGuard ? "on guard" : t == null ? "ended" : t.State == "fallback" ? "fallback" : moves1 && doing.Verb == "enter" ? "shelter" : t.State == "withdraw" || t.State == "posted" ? t.State : "out";
                     if (st != was) trace.Add(k + "h " + st + (me.InSettlement != null ? " (in " + me.InSettlement + ")" : ""));
                     bool hiding = st == "shelter" || st == "fallback";
                     if (hiding && !away) { ins++; if (double.IsNaN(firstIn)) firstIn = h; }
-                    if (!hiding && away && st != "withdraw" && st != "posted" && st != "ended") { outs++; if (double.IsNaN(firstOut)) firstOut = h; }
+                    if (!hiding && away && st != "withdraw" && st != "posted" && st != "ended" && st != "on guard") { outs++; if (double.IsNaN(firstOut)) firstOut = h; }
                     away = hiding;
                     was = st;
                     end = st;
-                    if (t == null || st == "posted") break;
+                    if (t == null || st == "posted" || st == "on guard") break;
                     // the harasser moves as his order says, at his pace (the game's: speed / 1.2 map units an hour)
                     if (!last.TryGetValue(id, out Move m)) continue;
                     float step = me.Speed / 1.2f;
@@ -151,6 +155,7 @@ namespace SmokeTest
             {
                 Runner.MoveSink = keptMove;
                 Runner.ReleaseSink = keptRelease;
+                Runner.ThenSink = keptThen;
                 Runner.Ended(id, "test over");
             }
             return string.Join(", ", trace);

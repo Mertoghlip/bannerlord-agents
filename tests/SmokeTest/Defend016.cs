@@ -22,7 +22,7 @@ namespace SmokeTest
             Library.SwapForTest("defend", null);
             Library.DangerHours.Default = 3;
             ToolDef def = Library.Get("defend");
-            Check(def != null && def.Valid && def.States.ContainsKey("weigh") && def.States.ContainsKey("brace") && def.PlacesDefault == "at_and_villages" && def.Lords
+            Check(def != null && def.Valid && def.PlacesDefault == "at_and_villages" && def.Lords
                   && def.Settings.ContainsKey("reach_hours") && def.Settings.ContainsKey("stay_inside") && !def.Settings.ContainsKey("radius"),
                   "the standard defend is the guard loop: it takes a loop of places (left out: the holding and its villages) and a group of lords, and passes the checker: "
                   + string.Join("; ", def?.Problems ?? new List<string>()));
@@ -38,6 +38,9 @@ namespace SmokeTest
             Action<int, string> keptRelease = Runner.ReleaseSink;
             Runner.MoveSink = (id, m) => moves.Add(new KeyValuePair<int, Move>(id, m));
             Runner.ReleaseSink = (id, why) => released.Add(id);
+            var guards = new List<KeyValuePair<int, JObject>>();   // whose order is over goes on guard
+            Action<int, JObject> keptThen = Runner.ThenSink;
+            Runner.ThenSink = (id, then) => guards.Add(new KeyValuePair<int, JObject>(id, then));
             Runner.Reset();
             PartyRow Lord(string id, string name, float strength, Dictionary<string, int> offers = null) => new PartyRow
             {
@@ -60,8 +63,12 @@ namespace SmokeTest
             var mauhur = Lord("lpc", "Mauhur", 150);
             double h0 = 60000;
             Hour(h0, lagduf, mauhur);
-            Runner.Start(9960, Defend(lagduf));
-            Runner.Start(9961, Defend(mauhur));
+            foreach (var (id, who) in new[] { (9960, lagduf), (9961, mauhur) })
+            {
+                ToolOrder rounds = Defend(who);
+                rounds.Settings["stay_hours"] = 3;   // the setting itself is 1 (guard.stay-hours); here a longer stay, to tell the two apart
+                Runner.Start(id, rounds);
+            }
             bool rides = Moved(9960, "goto", "castle_orc");
             Hour(h0 + 1, lagduf, mauhur);
             bool stands = Moved(9960, "hold");
@@ -86,9 +93,10 @@ namespace SmokeTest
             moves.Clear();
             Hour(h1 + 2, grishnakh, scout);
             ToolInstance g = Runner.All().FirstOrDefault(t => t.Id == 9962);
-            Check(Moved(9962, "engage", party: "p_dsc") && StateOf(9962) == "strike" && g != null && g.Memory.ContainsKey("b") && Expr.Number(g.Memory["b"]) > 1 && Expr.Number(g.Memory["odds"]) > 0.15 && Expr.Number(g.Memory["odds"]) < 0.25,
-                  "defend weighs a weak enemy lord by the fight's own hours and strikes in the hour it is seen: state " + StateOf(9962) + ", fight hours "
-                  + (g?.Memory.TryGetValue("b", out object b) == true ? b : "?"));
+            IScope weighs = Runner.ScopeOf(9962, Runner.WorldFor(ToolWorld(h1 + 2, grishnakh, scout)));
+            double b = Expr.Number(weighs?.Call("fight_hours", new object[] { "p_dsc" })), share = Expr.Number(weighs?.Call("fight_odds", new object[] { "p_dsc" }));
+            Check(Moved(9962, "engage", party: "p_dsc") && g != null && b > 1 && share > 0.15 && share < 0.25,
+                  "defend weighs a weak enemy lord by the fight's own hours and strikes in the hour it is seen: fight hours " + ToolDef.Num(Math.Round(b, 1)) + ", " + ToolDef.Num(Math.Round(share, 2)) + " of our side");
 
             // an enemy army marching on the holding: the guards ride in with their food when its defenders, with them, would hold; elsewhere when not; in all the same with stay_inside 1
             PartyRow Host(string id, float strength) => new PartyRow
@@ -105,10 +113,10 @@ namespace SmokeTest
             // 0.25.0 (item 7): an enemy marches on the holding only once it has kept heading there for 2 hours
             PartyRow hs1 = Host("hs1", 1000);
             Hour(h2 + 2, ufthak, hs1);
-            bool notYet = !Moved(9963, "supply", "castle_orc") && StateOf(9963) != "brace";
+            bool notYet = !Moved(9963, "supply", "castle_orc");
             Hour(h2 + 3, ufthak, hs1);
             Hour(h2 + 4, ufthak, hs1);
-            bool bracesIn = notYet && Moved(9963, "supply", "castle_orc") && StateOf(9963) == "brace";
+            bool bracesIn = notYet && Moved(9963, "supply", "castle_orc");
             var shagrat = Lord("lrn", "Shagrat", 400);
             double h3 = 63000;
             Hour(h3, shagrat);
@@ -117,7 +125,7 @@ namespace SmokeTest
             moves.Clear();
             PartyRow hs2 = Host("hs2", 5000);
             for (int k = 2; k <= 4; k++) Hour(h3 + k, shagrat, hs2);
-            bool runs = !Moved(9964, "supply") && moves.Any(m => m.Key == 9964 && m.Value.Verb == "enter" && m.Value.Place != "castle_orc") && StateOf(9964) == "shelter";
+            bool runs = !Moved(9964, "supply") && OnGuard(guards, 9964) && !OnGuard(guards, 9964, "castle_orc");
             var gorbag = Lord("lsi", "Gorbag", 400);
             double h4 = 64000;
             Hour(h4, gorbag);
@@ -131,7 +139,7 @@ namespace SmokeTest
             bool staysIn = Moved(9965, "supply", "castle_orc");
             Check(bracesIn && runs && staysIn,
                   "an army marching on the holding (seen heading there 2 hours running, not at once): the guards ride in with their food when its defenders, with them, would hold (1,000 against 1,000 behind level-1 walls); "
-                  + "against 5,000 they shelter elsewhere rather than be taken with it; with stay_inside 1 they go in all the same (" + bracesIn + ", " + runs + ", " + staysIn + ")");
+                  + "against 5,000 they give it up and go on guard elsewhere rather than be taken with it (guard.moves-on); with stay_inside 1 they go in all the same (" + bracesIn + ", " + runs + ", " + staysIn + ")");
 
             // the stop check in the language: offers, offers_of, can_recruit
             ToolDef check = ToolDef.FromJson(@"{ ""name"": ""stopcheck"", ""at"": ""own_holding"", ""lords"": true, ""start"": ""a"", ""states"": {
@@ -156,6 +164,7 @@ namespace SmokeTest
             Runner.Reset();
             Runner.MoveSink = keptMove;
             Runner.ReleaseSink = keptRelease;
+            Runner.ThenSink = keptThen;
 
             // wage caps beside the lords in the report
             var capped = new PartyRow { Id = "p_cap", Name = "Lugbúrz", Faction = "orcs", Kind = "lord", Gold = 4000, Wages = 797, WageCap = 800 };

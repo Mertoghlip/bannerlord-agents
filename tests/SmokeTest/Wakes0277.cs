@@ -92,6 +92,9 @@ namespace SmokeTest
             Action<int, string> keptRelease = Runner.ReleaseSink;
             Runner.MoveSink = (id, mv) => { };
             Runner.ReleaseSink = (id, why) => { };
+            var guards = new List<KeyValuePair<int, JObject>>();   // whose order is over goes on guard
+            Action<int, JObject> keptThen = Runner.ThenSink;
+            Runner.ThenSink = (id, then) => guards.Add(new KeyValuePair<int, JObject>(id, then));
             Runner.Reset();
             string book = Path.Combine(Brain.Dir, "toolbook.jsonl");
             List<string> CallBacks(int id) { Files.FlushAll(); return Lines(ReadIf(book)).Where(x => (string)x["type"] == "callback" && (int?)x["tool_run"] == id).Select(x => (string)x["text"]).ToList(); }
@@ -155,28 +158,34 @@ namespace SmokeTest
                   + exported + ", " + upgraded + ", " + (why ?? "carried") + ")");
             Runner.Ended(9990, "test over");
 
-            // harass: sheltering inside one holding 4 days calls back too
+            // harass: sheltering inside one holding for idle_days calls back too (orders.idle), and after two days he gives the harassing up (harass.shelter-ends)
             var raider = new PartyRow
             {
                 Id = "p_wk_harass", Leader = "lord_wk_harass", Name = "Mauhur", Faction = "orcs", Kind = "lord", Men = 200, SizeLimit = 300, Strength = 400, Speed = 5,
-                FoodDays = 30, X = 140, Y = 100, InSettlement = "castle_two", Doing = "Hold", Spottable = true, Gold = 5000
+                FoodDays = 30, X = 146, Y = 100, Doing = "Hold", Spottable = true, Gold = 5000   // six from Orc Keep, and as far from the enemy: he goes in
             };
-            // a strong enemy lord stays near, so the danger never passes (no withdrawal, and the order's own caution off: the test is about the shelter's call-back)
-            var foe = new PartyRow { Id = "p_wk_foe", Leader = "lord_wk_foe", Name = "Halbarad", Faction = "player_k", Kind = "lord", Men = 1500, Strength = 3000, Speed = 4, X = 152, Y = 100, Doing = "Hold", Spottable = true };
+            // an enemy lord three times as strong stays near, against whom the castle would hold with him inside, so the danger never passes (no withdrawal, and the order's own caution off: the test is about the shelter's call-back)
+            var foe = new PartyRow { Id = "p_wk_foe", Leader = "lord_wk_foe", Name = "Halbarad", Faction = "player_k", Kind = "lord", Men = 600, Strength = 1200, Speed = 4, X = 152, Y = 100, Doing = "Hold", Spottable = true };
             double r0 = h + 10;
             Hour(r0, raider, foe);
             var horder = new ToolOrder { Tool = "harass", Lord = raider.Leader, LordName = raider.Name, Party = raider.Id, At = "castle_men", Realm = "orcs" };
             horder.Settings["withdraw_at"] = 0;
             horder.Settings["caution"] = 0;
+            horder.Settings["idle_days"] = 1;
             Runner.Start(9991, horder);
             Hour(r0 + 1, raider, foe);
-            ToolInstance hi = Runner.All().FirstOrDefault(t => t.Id == 9991);
-            if (hi != null) { hi.State = "shelter"; hi.StateSince = r0 + 1; hi.Memory["haven"] = "castle_two"; hi.Memory["hs"] = 8.0; }   // the window he went in with (reach_hours): since the harass fix it stands while he shelters
+            raider.X = 140;
+            raider.InSettlement = "castle_two";
             h = r0 + 1;
-            while (h < r0 + 99) Hour(++h, raider, foe);
-            string hsaid = CallBacks(9991).FirstOrDefault(c => c.Contains("has sheltered inside")) ?? "";
-            Check(hsaid.StartsWith("Mauhur has sheltered inside Orc Keep for 4 days on his harassing of Fornost, with no siege there and no battle", StringComparison.Ordinal),
-                  "0.27.7: a harass order whose lord has sheltered inside one holding 4 days calls back (" + (hi?.State ?? "no run") + "): " + string.Join(" | ", CallBacks(9991)));
+            while (h < r0 + 20) Hour(++h, raider, foe);
+            int early = CallBacks(9991).Count;
+            while (h < r0 + 30) Hour(++h, raider, foe);
+            List<string> aDay = CallBacks(9991);
+            bool goesOn = !guards.Any(g => g.Key == 9991);
+            while (h < r0 + 60) Hour(++h, raider, foe);
+            Check(early == 0 && aDay.Count == 1 && aDay[0].Contains("Mauhur") && aDay[0].Contains("Orc Keep") && goesOn,
+                  "0.27.7: a harass order whose lord has sheltered inside one holding for idle_days (1 here) calls back, once, and goes on (" + early + " before; " + string.Join(" | ", aDay) + ")");
+            Check(OnGuard(guards, 9991), "harass.shelter-ends: and after two days in shelter he gives the harassing up and goes on guard (" + string.Join(" | ", CallBacks(9991)) + ")");
             Runner.Ended(9991, "test over");
 
             // the names are in the order language and in the instructions
@@ -189,6 +198,7 @@ namespace SmokeTest
             Runner.Reset();
             Runner.MoveSink = keptMove;
             Runner.ReleaseSink = keptRelease;
+            Runner.ThenSink = keptThen;
 
             // the map waits for the helper: held at 2 in-game hours behind, going again only within half an hour
             bool brake = !MapPace.HoldFor(false, 1.9) && MapPace.HoldFor(false, 2.0) && MapPace.HoldFor(true, 1.0) && MapPace.HoldFor(true, 0.6) && !MapPace.HoldFor(true, 0.5)
