@@ -78,6 +78,8 @@ namespace BannerlordAgents.Battle
 
 Questions the agent asks while it writes (looks, spots) are answered by the tools straight from the files. The talk has nothing to do with them.
 
+**While the game hides the enemy.** While I place my men as the attacker, the game hides the defenders from me. Until the fight begins `Moment(...).Theirs` is empty then, no question can name a formation of theirs, nothing of them is marked, and the keys for spots say why they do nothing. The talk says nothing about them either; only that they stand somewhere ahead, which the frame gives away, is no secret.
+
 ## 3. What the tools call (the talk builds it)
 
 ```csharp

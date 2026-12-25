@@ -63,6 +63,8 @@ namespace BannerlordAgents.Battle
         private BattleMarksVM _vm;
         private int _version, _errors;
         private bool _off;
+        /// <summary>I am taking a photo: like the game's own markers, ours stay out of it.</summary>
+        internal bool Photo { get; private set; }
         /// <summary>What a picture costs, for the log.</summary>
         private readonly System.Diagnostics.Stopwatch _time = new System.Diagnostics.Stopwatch();
         private double _ms, _worst;
@@ -99,7 +101,7 @@ namespace BannerlordAgents.Battle
         public override void OnMissionScreenTick(float dt)
         {
             base.OnMissionScreenTick(dt);
-            if (_off) return;
+            if (_off || Photo) return;
             try
             {
                 if (_version != _book.Version) { _version = _book.Version; Rebuild(); }
@@ -116,6 +118,22 @@ namespace BannerlordAgents.Battle
                 _off = true;
                 Gone();
             }
+        }
+
+        public override void OnPhotoModeActivated()
+        {
+            base.OnPhotoModeActivated();
+            Photo = true;
+            Try(() => { if (_layer != null) _layer.UIContext.ContextAlpha = 0f; });
+            foreach (GameEntity e in _small.Concat(_big)) Try(() => e.SetVisibilityExcludeParents(false));
+        }
+
+        public override void OnPhotoModeDeactivated()
+        {
+            base.OnPhotoModeDeactivated();
+            Photo = false;
+            Try(() => { if (_layer != null) _layer.UIContext.ContextAlpha = 1f; });
+            _version = -1;   // the flags stand up again with the next picture
         }
 
         public override void OnMissionScreenFinalize() { Gone(); base.OnMissionScreenFinalize(); }
@@ -135,8 +153,9 @@ namespace BannerlordAgents.Battle
         {
             List<MyMark> spots = _book.Shown.Where(m => m.Spot).ToList(), refused = _book.Shown.Where(m => !m.Spot).ToList();
             List<double[]> flags = _book.Flags();
-            Flags(_small, "order_flag_small", flags, 1f);
-            Flags(_big, "order_flag_a", spots.Select(m => m.At).ToList(), 10f);
+            Flags(_small, "order_flag_small", flags, null);
+            // the arrow the game shows for a facing, not its order flag: a spot must not look like an order given
+            Flags(_big, "order_arrow_a", spots.Select(m => m.At).ToList(), spots.Select(m => m.Face).ToList());
             if (_book.Shown.Count == 0) { Close(); return; }
             Open();
             Fill(_vm.Spots, spots.Count);
@@ -158,7 +177,7 @@ namespace BannerlordAgents.Battle
             vm.Shade = whole ? 0.7f : 0.35f;
         }
 
-        private void Flags(List<GameEntity> have, string mesh, List<double[]> at, float scale)
+        private void Flags(List<GameEntity> have, string mesh, List<double[]> at, List<double[]> face)
         {
             while (have.Count < at.Count)
             {
@@ -172,8 +191,9 @@ namespace BannerlordAgents.Battle
             {
                 if (i < at.Count)
                 {
-                    var frame = new MatrixFrame(Mat3.Identity, V(at[i]));
-                    if (scale != 1f) { Vec3 s = Vec3.One * scale; frame.Scale(in s); }
+                    Mat3 turn = Mat3.Identity;
+                    if (face != null && face[i] != null) turn.RotateAboutUp(new Vec2((float)face[i][0], (float)face[i][1]).RotationInRadians);
+                    var frame = new MatrixFrame(turn, V(at[i], face == null ? 0f : 0.3f));
                     have[i].SetFrame(ref frame, true);
                 }
                 have[i].SetVisibilityExcludeParents(i < at.Count);
@@ -238,7 +258,7 @@ namespace BannerlordAgents.Battle
             foreach (MyMark m in _book.Shown)
             {
                 BattleMarkVM vm = m.Spot ? _vm.Spots[spot++] : _vm.Refused[no++];
-                if (!On(V(m.At, m.Spot ? 4.5f : 1f), out float x, out float y)) { vm.Leave(); continue; }
+                if (!On(V(m.At, m.Spot ? 3f : 1f), out float x, out float y)) { vm.Leave(); continue; }
                 vm.X = x - (m.Spot ? vm.Width / 2 : 120f);
                 vm.Y = y - (m.Spot ? vm.Height : 24f);
                 float far = (x - midX) * (x - midX) + (y - midY) * (y - midY);
