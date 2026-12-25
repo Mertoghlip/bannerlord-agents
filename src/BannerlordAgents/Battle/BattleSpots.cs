@@ -201,7 +201,7 @@ namespace BannerlordAgents.Battle
                     yield return true;
                     if (at == null) { row.No = "nobody can stand there"; continue; }
                     row.At = at;
-                    string from = _q.From ?? _q.For;
+                    string from = _q.For ?? _q.From;
                     if (from != null)
                     {
                         bool there = _scene.Reach(from, at);
