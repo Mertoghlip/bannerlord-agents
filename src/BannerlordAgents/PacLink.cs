@@ -469,6 +469,21 @@ namespace BannerlordAgents
             StrippedAdded.Clear();
         }
 
+        /// <summary>
+        /// What the ruler has left for a lord of his here (Dec 25, orders.rulers-waiting): his own order in force, not one of our mirrors, else the first of his queue, else his backup order, in words;
+        /// null for none. An order of the lieutenant's that ends then gives way to it (OnOrderEnded starts it). Never makes an entry.
+        /// </summary>
+        public static string Waits(Hero h)
+        {
+            object s = Existing(h);
+            if (s == null) return null;
+            object now = Prop(s, "Order");
+            if (Active(now) && !Driving.Values.Any(d => ReferenceEquals(d.Mirror, now))) return WordsOf(now);
+            if (Queue(s) is IList q && q.Count > 0 && Active(q[0])) return WordsOf(q[0]);
+            object backup = Prop(s, "FallbackOrder");
+            return Active(backup) ? WordsOf(backup) : null;
+        }
+
         // ---------- the playerless switch (Playerless) ----------
 
         /// <summary>Has this lord a Party AI Controls order or queue now? (Never makes an entry.)</summary>
