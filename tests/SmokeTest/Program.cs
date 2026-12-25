@@ -273,6 +273,7 @@ namespace SmokeTest
             PagesOnRequest0300Tests(root);
             ChancesTests(root);
             RecorderStrikersTests(root);
+            RecorderCountsTests(root);
             SimpleOrdersTests(root);
             RelieveOrderTests(root);
             ReliefTogetherUnitTests(root);
