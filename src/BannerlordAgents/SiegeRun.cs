@@ -219,7 +219,7 @@ namespace BannerlordAgents
                 {
                     // the agent's rule in place of the game's roll (StormGate): storm at the first check it is met, or never
                     bool met = c.Rule.Now
-                               || (c.Rule.Mode == 1 && b >= c.Rule.Engines && (c.Rule.Ratio <= 0 || d <= 0 || attackers / d >= c.Rule.Ratio))
+                               || (c.Rule.Mode == 1 && Stands(att) >= c.Rule.Engines && (c.Rule.Ratio <= 0 || d <= 0 || attackers / d >= c.Rule.Ratio))
                                || (c.Rule.Mode == 3 && SiegeDrill.Storms(mode == "drill" || mode == "rams" ? drill : NoDrill, down, g.PlayerInside, def.ActiveRanged(), att.ActiveOf(SiegeDrill.FireOnager),
                                                                                          att.Melee.Count(x => x != null && x.Built && x.Redeploy >= 1 && x.Type == SiegeDrill.Tower),
                                                                                          att.Melee.Any(x => x != null && x.Built && x.Redeploy >= 1 && SiegeDrill.IsRam(x.Type)), out _));
@@ -275,6 +275,14 @@ namespace BannerlordAgents
             for (int i = 0; i < side.Melee.Length; i++) v.Melee[i] = SlotOf(side.Melee[i]);
             for (int i = 0; i < 4; i++) v.Ranged[i] = SlotOf(side.Ranged[i]);
             foreach (Eng e in side.Reserve) { v.Reserve.Add(e.Type); v.ReserveBuilt.Add(e.Built); }
+        }
+
+        /// <summary>The engines that stand and work, as the storm rule counts them.</summary>
+        private static int Stands(Side side)
+        {
+            var v = new SiegeDrill.SideView();
+            Fill(v, side, true);
+            return SiegeDrill.Standing(v);
         }
 
         private static SiegeDrill.Slot SlotOf(Eng e) => e == null ? default(SiegeDrill.Slot) : new SiegeDrill.Slot { Type = e.Type, Built = e.Built, Redeploying = e.Redeploy < 1 - 1e-9 };

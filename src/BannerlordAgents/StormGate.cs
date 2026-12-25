@@ -29,7 +29,7 @@ namespace BannerlordAgents
         public bool Same(StormRule o) => o != null && o.Mode == Mode && o.Engines == Engines && Math.Abs(o.Ratio - Ratio) < 1e-4f && o.Now == Now && o.Hold == Hold && o.HoldWhy == HoldWhy;
 
         public override string ToString() => Now ? "storm as soon as the camp may (a relief bar was met)" + (Hold ? "; held by the storm guard" : "")
-            : Mode == 1 ? "storm once ready" + (Engines > 0 ? ", " + Engines + (Engines == 1 ? " engine" : " engines") + " built" : "") + (Ratio > 0 ? ", the besiegers " + Ratio.ToString("0.#", Text.Inv) + " times the defenders" : "") + (Hold ? "; held by the storm guard" : "")
+            : Mode == 1 ? "storm once ready" + (Engines > 0 ? ", " + Engines + (Engines == 1 ? " engine" : " engines") + " in place" : "") + (Ratio > 0 ? ", the besiegers " + Ratio.ToString("0.#", Text.Inv) + " times the defenders" : "") + (Hold ? "; held by the storm guard" : "")
             : Mode == 2 ? "do not storm"
             : Mode == 3 ? "storm once the walls are down (against the player in person under the siege drill: and his engines silenced, four fire onagers in place)" + (Hold ? "; held by the storm guard" : "")
             : "the game's own commander decides" + (Hold ? "; held by the storm guard" : "");
@@ -65,7 +65,7 @@ namespace BannerlordAgents
         public static bool? Decide(BesiegerCamp camp)
         {
             if (Rules.IsEmpty) return null;
-            string leader = camp?.LeaderParty?.StringId;
+            string leader = SiegeDrillGame.Decider(camp);   // the camp's leader, or the lord whose siege order holds when he has none (besiege.leaderless)
             StormRule r = For(leader);
             if (r == null) return null;
             bool storm;
@@ -91,8 +91,11 @@ namespace BannerlordAgents
             else
             {
                 Settlement s = camp.SiegeEvent?.BesiegedSettlement;
-                int built = s != null ? Campaign.Current.Models.CombatSimulationModel.GetNumberOfEquipmentsBuilt(s) : 0;
-                if (built < r.Engines) { storm = false; why = built + " of " + r.Engines + " engines built"; }
+                // those that stand and work (the game's own count has the ones in reserve too: a camp by our drill would storm full walls on two trebuchets lying there)
+                var side = new SiegeDrill.SideView();
+                SiegeDrillGame.Fill(side, camp.SiegeEngines, true, 3);
+                int built = SiegeDrill.Standing(side);
+                if (built < r.Engines) { storm = false; why = built + " of " + r.Engines + " engines in place"; }
                 else if (r.Ratio > 0 && s != null)
                 {
                     // the strengths as the game's own test counts them (parties inside not shy of a fight, the militia, the garrison)
@@ -105,7 +108,7 @@ namespace BannerlordAgents
                     storm = d <= 0 || a / d >= r.Ratio;
                     why = "besiegers " + Math.Round(a) + " against defenders " + Math.Round(d) + " (the bar: " + r.Ratio.ToString("0.#", Text.Inv) + " times)";
                 }
-                else { storm = true; why = built + " engines built"; }
+                else { storm = true; why = built + " engines in place"; }
             }
             if (!Last.TryGetValue(leader, out bool was) || was != storm)
             {

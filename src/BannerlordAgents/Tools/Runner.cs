@@ -331,7 +331,8 @@ namespace BannerlordAgents.Tools
             // 0.24.6 (Nov 25): an order that switches the safety off says so (run 20261125-0020-C2: a lord sent with caution 0 was caught on the way).
             // Dec 7 (KNOWN-FAULTS 57: 451 such warnings in the facts run, 9 wakes with nothing else in them): said in the order's own receipt, not as news that wakes the agent
             bool cautionOff = def.Safety && (t.Settings.TryGetValue("caution", out double cz) || o.Settings.TryGetValue("caution", out cz)) && cz <= 0;
-            if (cautionOff) NoteForReceipt(id, (o.LordName ?? o.Lord) + "'s " + def.Name + " order has caution 0, so he never shelters, whatever comes near him (its usual value is 1.5; adjust changes it)");
+            if (cautionOff && def.OwnShelter) NoteForReceipt(id, (o.LordName ?? o.Lord) + "'s " + def.Name + " order has caution 0, so only its own bar for shelter counts: shelter_at " + ToolDef.Num(t.Settings.TryGetValue("shelter_at", out double own) ? own : 0) + " (caution counts when it is above 0 and lower than that)");
+            else if (cautionOff) NoteForReceipt(id, (o.LordName ?? o.Lord) + "'s " + def.Name + " order has caution 0, so he never shelters, whatever comes near him (its usual value is 1.5; adjust changes it)");
             Snapshot s0 = owner.Latest ?? Brain.LatestFor(o.Realm);
             if (s0 != null && s0.Watched != null)
             {
@@ -503,7 +504,7 @@ namespace BannerlordAgents.Tools
             t.CloseSince = Dbl(j["close_since"]);
             if (MoveOf(j["stand"]) is Move stand) { t.Stand = stand; t.HasStand = true; }
             // (one sheltering, buying food or riding to help keeps that move: afterwards he gets the first step's anyway)
-            t.StartOver = LastResumeUpgraded && !string.Equals((string)j["state"], t.State, StringComparison.OrdinalIgnoreCase) && t.Shelter == null && t.SupplyAt == null && t.ReliefOf == null;
+            t.StartOver = LastResumeUpgraded && !t.Finished && !string.Equals((string)j["state"], t.State, StringComparison.OrdinalIgnoreCase) && t.Shelter == null && t.SupplyAt == null && t.ReliefOf == null;
             foreach (JToken x in j["held"] as JArray ?? new JArray()) t.Held.Add((string)x);
             foreach (ToolInstance old in ById.Values.Where(x => x.Order.Party == o.Party && x.Id != id).ToList())
             {
@@ -524,6 +525,14 @@ namespace BannerlordAgents.Tools
                 t.Current = mv;
                 t.HasCurrent = true;
                 MoveSink(id, mv);
+            }
+            // a siege goes on by its order from the first moment (besiege.after-a-load): its engines as it says, and no storm before its first hour here has weighed one
+            if (t.Settings.ContainsKey("engines")) DrillSink(o.Party, DrillRuleOf(t));
+            if (t.Settings.ContainsKey("storm") && StormRuleOf(t) is StormRule waits)
+            {
+                waits.Hold = true;
+                waits.HoldWhy = "a save was just loaded, and the order hasn't weighed a storm since";
+                StormSink(o.Party, waits);
             }
             Diag.Count("tool:carried on");
             Diag.Event("tool", "carried on", new { id, tool = def.Name, version = def.VersionText, author = def.Author, lord = o.Lord, party = o.Party, state = t.State, move = m?.ToString() });
@@ -642,6 +651,9 @@ namespace BannerlordAgents.Tools
             return "ended";
         }
 
+        /// <summary>A siege order's setting about the storm: only a change of one answers the question about whole realms (besiege.asks-first); one of the relief to be told of, say, leaves it open.</summary>
+        private static bool OfTheStorm(string setting) => setting != null && setting.StartsWith("storm", StringComparison.OrdinalIgnoreCase);
+
         /// <summary>adjust: new numbers for a lord's current tool, checked against its ranges; the state is kept.</summary>
         public static void Adjust(int id, Dictionary<string, double> settings, AgentChannel.AgentOrder a)
         {
@@ -656,7 +668,7 @@ namespace BannerlordAgents.Tools
                 if (Math.Abs(v - kv.Value) > 1e-9) notes.Add(kv.Key + " kept to " + ToolDef.Num(v) + " (its range is " + ToolDef.Num(sd.Min) + " to " + ToolDef.Num(sd.Max) + ")");
                 t.Settings[sd.Name] = v;
             }
-            t.Memory[ChangedKey] = hours;
+            if (settings.Keys.Any(OfTheStorm)) t.Memory[ChangedKey] = hours;
             StormRuleNow(t);   // a siege's storm rule with its new numbers, not at the next hour's step
             Diag.Event("tool", "adjusted", new { id, tool = t.Def.Name, lord = t.Order.Lord, settings = new Dictionary<string, double>(t.Settings) });
             // a move that takes a number from the settings (a patrol's radius) is made again with the new one
@@ -752,11 +764,11 @@ namespace BannerlordAgents.Tools
                 return;
             }
             var had = new Dictionary<string, double>(t.Settings, StringComparer.OrdinalIgnoreCase);
-            t.Memory[ChangedKey] = Diag.Hours;
             t.Order.Settings.Clear();
             foreach (KeyValuePair<string, double> kv in o.Settings) t.Order.Settings[kv.Key] = kv.Value;
             foreach (SettingDef sd in t.Def.Settings.Values)
                 t.Settings[sd.Name] = o.Settings.TryGetValue(sd.Name, out double v) ? Math.Max(sd.Min, Math.Min(sd.Max, v)) : sd.Default;
+            if (t.Settings.Any(kv => OfTheStorm(kv.Key) && (!had.TryGetValue(kv.Key, out double old) || Math.Abs(old - kv.Value) > 1e-9))) t.Memory[ChangedKey] = Diag.Hours;
             t.Order.Lords.Clear();
             t.Order.Lords.AddRange(o.Lords);
             t.LordsList = null;
@@ -939,7 +951,7 @@ namespace BannerlordAgents.Tools
             }
             Issue(t, w);
             if (t.Settings.ContainsKey("storm")) StormSink(t.Order.Party, StormRuleOf(t, w));
-            if (t.Settings.ContainsKey("engines")) DrillSink(t.Order.Party, DrillRuleOf(t));
+            if (t.Settings.ContainsKey("engines")) DrillSink(t.Order.Party, DrillRuleOf(t, w));
             return own;
         }
 
@@ -947,16 +959,37 @@ namespace BannerlordAgents.Tools
         /// A besieging tool's engine rule this hour (0.20.0): only while it besieges, from its engines settings (engines 1 the siege drill, 0 the game's
         /// own strategy, 2 rams and towers only; trebuchets to mass; fire onagers against the player). Null otherwise, which clears it.
         /// </summary>
-        private static DrillRule DrillRuleOf(ToolInstance t)
+        private static DrillRule DrillRuleOf(ToolInstance t, World w = null)
         {
-            if (t.Finished || t.Shelter != null || t.ReliefOf != null || t.State == null || !t.Def.States.TryGetValue(t.State, out StateDef st) || st.Do?.Verb != "besiege") return null;
+            if (!Besieges(t)) return null;
             double Num(string k, double dflt) => t.Settings.TryGetValue(k, out double v) ? v : dflt;
             return new DrillRule
             {
                 Mode = (int)Math.Round(Num("engines", 1)),
                 Trebuchets = Math.Max(1, Math.Min(4, (int)Math.Round(Num("trebuchets", 4)))),
-                Fire = Num("fire", 1) > 0.5
+                Fire = Num("fire", 1) > 0.5,
+                First = w != null && Decider(w.S, w.Realm, t.Order.At) == t.Order.Party
             };
+        }
+
+        /// <summary>Does an order besiege now: its step's move is besiege, and nothing else has its lord?</summary>
+        private static bool Besieges(ToolInstance t)
+            => !t.Finished && t.Shelter == null && t.ReliefOf == null && t.State != null && t.Def.States.TryGetValue(t.State, out StateDef st) && st.Do?.Verb == "besiege";
+
+        /// <summary>
+        /// Whose order decides on the engines and the storm of our camp at a place (besiege.leader-decides, besiege.leaderless): its leader's, or when he has no siege order that of the strongest of
+        /// our lords in the camp who has one. Null: nobody's (no camp of this realm there, one the human player leads, or no siege order in it). The game's side picks by the same rule
+        /// (SiegeDrillGame.Decider).
+        /// </summary>
+        internal static string Decider(Snapshot s, string realm, string place)
+        {
+            if (s == null || realm == null || place == null || !s.SettlementById.TryGetValue(place, out SettlementRow h) || h.Besieger == null || h.Besieger == s.PlayerParty) return null;
+            if (!s.PartyById.TryGetValue(h.Besieger, out PartyRow lead) || lead.Faction != realm) return null;
+            IEnumerable<ToolInstance> sieges = (Agents.Serving(realm)?.Tools.Values ?? Enumerable.Empty<ToolInstance>()).Where(t => t.Order.At == place && t.Settings.ContainsKey("storm") && Besieges(t));
+            if (sieges.Any(t => t.Order.Party == lead.Id)) return lead.Id;
+            var orders = new HashSet<string>(sieges.Select(t => t.Order.Party));
+            return s.Parties.Where(r => r.Kind == "lord" && !r.Attached && r.Besieging == place && r.Faction == realm && orders.Contains(r.Id))
+                            .OrderByDescending(World.StrengthOf).ThenBy(r => r.Id, StringComparer.Ordinal).FirstOrDefault()?.Id;
         }
 
         /// <summary>
@@ -993,7 +1026,8 @@ namespace BannerlordAgents.Tools
 
         private static StormRule StormRuleOf(ToolInstance t, World w = null)
         {
-            if (t.Finished || t.Shelter != null || t.ReliefOf != null || t.State == null || !t.Def.States.TryGetValue(t.State, out StateDef st) || st.Do?.Verb != "besiege") return null;
+            if (!Besieges(t)) return null;
+            StateDef st = t.Def.States[t.State];
             double Num(string k) => t.Settings.TryGetValue(k, out double v) ? v : 0;
             bool now = t.Memory.TryGetValue("storm_now", out object sn) && Expr.Truthy(sn) && Expr.Number(sn) > 0;
             var rule = new StormRule { Mode = (int)Math.Round(Num("storm")), Engines = (int)Math.Round(Num("storm_engines")), Ratio = (float)Num("storm_ratio"), Now = now };
@@ -1006,7 +1040,9 @@ namespace BannerlordAgents.Tools
             {
                 // 0.25.0 (item 21, run 20261125-2341-C2: the storm guard at Lasgalor flipped three times in 12 minutes, 4 wakes): an order whose own rules keep the guard's
                 // hold ("held", our siege order, which keeps a hold or a clear for 2 hours unless a new force comes within reach) is held exactly while they hold it
-                bool kept = t.Def.Init.Exists(kv => string.Equals(kv.Key, "held", StringComparison.OrdinalIgnoreCase));
+                // Dec 25 (besiege.guard-goes-on): only the order that decides at the camp keeps it so; any other lord's is weighed anew each hour, so that a camp which gets a new leader
+                // between two hours finds his rule held already (since the last three orders the rule for "held" is the deciding one's alone)
+                bool kept = t.Def.Init.Exists(kv => string.Equals(kv.Key, "held", StringComparison.OrdinalIgnoreCase)) && Decider(w.S, w.Realm, t.Order.At) == t.Order.Party;
                 bool hold = kept && t.Memory.TryGetValue("held", out object hv) && Expr.Number(hv) > 0;
                 // Dec 23: an hour fires one remembering rule, so in the hour an earlier one did (a new order noting the camp it stands in, a relief bar met) the guard's own rule was not
                 // reached and the storm went unguarded until the next: that rule is asked here, and holds this hour; it fires, and tells the agent, in the next
@@ -3341,7 +3377,8 @@ namespace BannerlordAgents.Tools
             }
             if (t.Sally != null && AtTheCamp(t, w, me, scope)) return true;
             if (LeavesWeakPlace(t, me, w)) return true;
-            if (t.Def.OwnShelter && t.Shelter == null) return OwnShelterBesieged(t, me, w, scope);
+            // (its own rules for shelter run only while the order does: one that has ended, its lord holding for want of a holding to guard, shelters as under any order)
+            if (t.Def.OwnShelter && !t.Finished && t.Shelter == null) return OwnShelterBesieged(t, me, w, scope);
             double caution = t.Def.Safety && t.Settings.TryGetValue("caution", out double c) ? c : 0;
             double reach = DangerHours(t, me, w, out double floor);
             Func<PartyRow, bool> spared = Chosen(t, me, w, scope);
@@ -5385,6 +5422,7 @@ namespace BannerlordAgents.Tools
                             int i = nl.FindIndex(x => Same(x, a[1]));
                             return nl[i < 0 ? 0 : (i + 1) % nl.Count];
                         }
+                    case "decides_siege": { string x = Id(a[0]); return me != null && x != null && Decider(_w.S, _w.Realm, x) == me.Id; }
                     case "stops_on":
                         {
                             if (!(a[0] is List<object> sl) || sl.Count == 0) return 1d;

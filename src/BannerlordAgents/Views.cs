@@ -450,7 +450,7 @@ namespace BannerlordAgents
                 bool inspected = s.InspectedByWatched != null && fid == s.Watched && s.InspectedByWatched.Contains(h.Id);
                 if (!ours && !theirs && !Sees(g.Besieger) && !inspected) continue;
                 // the agent's own storm rule, for a siege its besiege order leads (StormGate)
-                StormRule rule = fid == s.Watched && g.BesiegerFaction == fid ? Tools.Runner.StormRuleFor(g.Besieger) : null;
+                StormRule rule = fid == s.Watched && g.BesiegerFaction == fid ? Tools.Runner.StormRuleFor(Tools.Runner.Decider(s, fid, g.Settlement) ?? g.Besieger) : null;
                 Forecast.SiegeClock c = Forecast.Siege(g, s.Hours, rule);
                 List<Tuple<bool, int, double>> joiners = Joiners(s, fid, sees, g.Settlement, g.BesiegerFaction, h.Faction);
                 // a siege seen only by its camp: what is inside the walls (the defenders, the food, so when a storm comes) is not seen (0.11.3)
