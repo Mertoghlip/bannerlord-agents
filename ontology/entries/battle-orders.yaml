@@ -29,7 +29,7 @@
   because: [battle-game.target-wiped]
 - id: battle-orders.without-order
   kind: rule
-  says: A formation of the agent's that has no order holds its ground, also one just taken over from the game's AI.
+  says: A formation of the agent's that has no order holds its ground, also one just taken over from the game's AI. In a siege one just taken over goes on as that AI had it, until the agent gives it an order.
   uses: [battle-words.its-formations, battle-words.holds-ground]
 - id: battle-orders.stands
   kind: rule
@@ -73,7 +73,7 @@
   uses: [battle-words.step]
 - id: battle-orders.same-field
   kind: rule
-  says: All orders are read against the same picture of the field at a look. A fact that isn't known makes no rule come true.
+  says: All orders are read against the same picture of the field at a look. A comparison with a fact that isn't known is never true. Only a 'not' or an 'unlike' can make such a rule come true.
   uses: [battle-words.look]
 - id: battle-orders.when-it-ends
   kind: rule
@@ -95,7 +95,7 @@
   because: [battle-game.target-lost]
 - id: battle-orders.filled-again
   kind: rule
-  says: While the agent leads, men who come into an empty formation by themselves make a new formation of its, without an order. The agent is told how many and what kind they are.
+  says: While the agent leads, men who come into an empty formation by themselves make a new formation of its, without an order. That wakes the agent. It is told how many and what kind they are.
   uses: [battle-words.leads, battle-orders.without-order, battle-words.told]
   because: [battle-game.ai-takes-back, battle-game.new-men-go]
 - id: battle-orders.new-men

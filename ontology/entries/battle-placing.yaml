@@ -113,7 +113,7 @@
   because: [battle-placing.enemy-first]
 - id: battle-placing.no-jumping
   kind: rule
-  says: Men are set down only while the loading picture is up. An answer that comes later sets nobody down. When the fight begins, its places and orders are given as orders to march.
+  says: "Men are set down only while the loading waits for the agent. An answer that comes later, or where nothing waits, sets nobody down: its places become orders to march when the fight begins."
   uses: [battle-words.fight-begins]
   because: [battle-placing.what-i-see]
 - id: battle-placing.at-once
@@ -132,3 +132,11 @@
   min: 20
   max: 500
   unit: m
+- id: battle-placing.for-the-armies
+  kind: setting
+  says: How long the loading is held for both armies to come onto the field.
+  value: 20
+  min: 5
+  max: 60
+  unit: seconds
+  note: "For each time the game asks, a second at most is counted: setting the men down can take over a minute in one go, once 95 seconds."

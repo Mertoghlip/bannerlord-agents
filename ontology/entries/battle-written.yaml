@@ -1,0 +1,162 @@
+# Written orders, and the four of ours: Small sets of rules a formation follows between two answers: how one is made and checked, and what our first four do. Their numbers can be changed with each order.
+- id: battle-written.hold-a-place
+  kind: rule
+  says: "Hold a place: the formation goes to its place and stands there. When it has rested there for a while and an enemy formation comes too close, it charges that one."
+  uses: [battle-words.written-order, battle-written.hold-reach, battle-written.hold-rest]
+- id: battle-written.hold-goes-back
+  kind: rule
+  says: A formation that holds a place goes back to it when the enemy it charged is gone, when it is too far from its place, or when it has been out too long.
+  uses: [battle-written.hold-a-place, battle-written.hold-leash, battle-written.hold-time]
+- id: battle-written.hold-reach
+  kind: setting
+  says: How close an enemy formation may come to one that holds a place, from block to block, before it is charged.
+  value: 30
+  min: 5
+  max: 300
+  unit: m
+- id: battle-written.hold-leash
+  kind: setting
+  says: How far from its place a formation that holds it goes after an enemy.
+  value: 60
+  min: 10
+  max: 500
+  unit: m
+- id: battle-written.hold-time
+  kind: setting
+  says: How long a formation that holds a place stays out at most, each time.
+  value: 45
+  min: 5
+  max: 600
+  unit: seconds
+- id: battle-written.hold-rest
+  kind: setting
+  says: How long a formation must have been back at the place it holds before it goes out again.
+  value: 10
+  min: 0
+  max: 600
+  unit: seconds
+  note: Counted from when it has arrived there.
+- id: battle-written.strike
+  kind: rule
+  says: "Strike: the formation charges the enemy formation it is told to, until that one is gone or beaten, or the time is up."
+  uses: [battle-words.written-order, battle-written.strike-beaten, battle-written.strike-time]
+- id: battle-written.strike-gathers
+  kind: rule
+  says: After its charge, a formation that strikes goes to the place it was given, or to where it stood when the order began. The order ends when it has arrived.
+  uses: [battle-written.strike]
+- id: battle-written.strike-beaten
+  kind: setting
+  says: The share of the men it had when the strike began at which the target counts as beaten.
+  value: 0.5
+  min: 0
+  max: 0.95
+- id: battle-written.strike-time
+  kind: setting
+  says: How long the charge of a strike lasts at most.
+  value: 60
+  min: 5
+  max: 600
+  unit: seconds
+- id: battle-written.stay-by
+  kind: rule
+  says: "Stay by: the formation keeps its place beside, behind or before another of its side as that one moves. The order ends when that one is gone."
+  uses: [battle-words.written-order, battle-words.beside, battle-written.stay-anew]
+- id: battle-written.stay-anew
+  kind: setting
+  says: How often the place of a formation that stays by another is worked out anew.
+  value: 1
+  min: 0.5
+  max: 600
+  unit: seconds
+  note: A new march is ordered only when the place has moved by 3 m or more.
+- id: battle-written.shoot-away
+  kind: rule
+  says: "Shoot and keep away: the formation stands, faces the enemy and shoots. When any enemy formation comes too close, it draws back until the wanted distance lies between them, but not behind its line."
+  uses: [battle-words.written-order, battle-written.shoot-closest, battle-written.shoot-range, battle-written.shoot-line]
+- id: battle-written.shoot-goes-nearer
+  kind: rule
+  says: When the target, or without one the nearest enemy, is further away than a formation that shoots and keeps away wants it, it goes nearer. The order ends when no enemy is left.
+  uses: [battle-written.shoot-away, battle-written.shoot-slack]
+- id: battle-written.shoot-closest
+  kind: setting
+  says: How close, from block to block, an enemy formation may come to one that shoots and keeps away.
+  value: 60
+  min: 10
+  max: 300
+  unit: m
+- id: battle-written.shoot-range
+  kind: setting
+  says: The distance to the enemy that a formation wants when it shoots and keeps away.
+  value: 100
+  min: 20
+  max: 400
+  unit: m
+- id: battle-written.shoot-line
+  kind: setting
+  says: The line behind which a formation that shoots and keeps away doesn't draw back, in metres ahead.
+  value: "-10000"
+  min: "-10000"
+  max: 10000
+  unit: m
+  note: Until the agent sets it, it lies far behind the field, so that there is none.
+- id: battle-written.shoot-slack
+  kind: setting
+  says: How much further away than wanted an enemy must be before the formation goes nearer, and how far ahead of its line it must stand to draw back.
+  value: 10
+  min: 0
+  max: 50
+  unit: m
+  note: Without it a formation would swing to and fro at the edge.
+- id: battle-written.steps-most
+  kind: setting
+  says: How many steps a written order may have.
+  value: 12
+  min: 1
+  max: 50
+  unit: steps
+- id: battle-written.rules-most
+  kind: setting
+  says: The most rules that all steps of a written order may hold between them.
+  value: 40
+  min: 1
+  max: 200
+  unit: rules
+- id: battle-written.length-most
+  kind: setting
+  says: How long one expression in a written order may be.
+  value: 400
+  min: 50
+  max: 2000
+  unit: characters
+- id: battle-written.checked-whole
+  kind: rule
+  says: A written order is checked as a whole before it can ever run. If anything in it is faulty it is refused, with every fault named, and an older one of the same name stays as it was.
+  uses: [battle-words.written-order, battle-written.steps-most, battle-written.rules-most, battle-written.length-most]
+- id: battle-written.every-word
+  kind: rule
+  says: Faulty is a word, a function or a field that doesn't exist, the wrong number of values, a setting without limits or outside them, a new name that already means something, and a rule without a condition or without effect.
+  uses: [battle-written.checked-whole]
+- id: battle-written.way-on
+  kind: rule
+  says: Faulty is also a step that no rule leads to, and one without a rule that goes on to another step or ends the order.
+  uses: [battle-written.checked-whole, battle-words.step]
+- id: battle-written.names
+  kind: rule
+  says: An order the agent writes has a name of letters, digits, spaces and hyphens, and never that of one of ours.
+  uses: [battle-written.checked-whole]
+- id: battle-written.one-step-a-look
+  kind: rule
+  says: At a look a written order changes its step once at most. The new step's order is given at once, and its rules are read from the next look on.
+  uses: [battle-words.look, battle-words.step]
+- id: battle-written.never-at-nobody
+  kind: rule
+  says: A written order never sends a formation at nobody or to nowhere. When its target or place can't be had, the formation holds its ground until the rules go on.
+  uses: [battle-words.holds-ground]
+- id: battle-written.place-fixed
+  kind: rule
+  says: The place of a written order is fixed when the order starts, also one beside a formation. An order can ask for a place that moves along instead, as 'stay by' does.
+  uses: [battle-words.place]
+- id: battle-written.looks-with-first
+  kind: rule
+  says: Shape, width, facing, shooting and riding that the agent names go with the first order its written order gives, unless that step sets them itself.
+  uses: [battle-words.written-order]
