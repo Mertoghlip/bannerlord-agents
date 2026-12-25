@@ -414,6 +414,15 @@ namespace SmokeTest
             check(inOne == "490000/10000/0/0" && Gold() == inOne && second.Contains("NOT TAKEN. Message #" + d1 + " has been answered already"), "a lord named twice in an answer gets it once, and a second answer to the same message gives nothing (" + inOne + ", " + Gold() + " | " + second + ")");
             check(Receipts().Split('\n').Count(l => l.Contains("chat-" + d1 + ".json: NOT TAKEN")) == 1, "however often its file is read, that is said once");
 
+            // the answer to my later words read before the one to the earlier: its gold would undo what those words changed
+            Purses(500000);
+            int turn1 = Say(), turn2 = Say();
+            Answer(turn2, Gift("lord_girion", 30000));
+            Answer(turn1, Gift("lord_girion", 50000) + ", " + Gift("lord_brand", 20000));
+            Settle();
+            string outOfTurn = Receipts().Split('\n').LastOrDefault(l => l.Contains("chat-" + turn1 + ".json order 1"))?.Trim() ?? "";
+            check(Gold() == "470000/30000/0/0" && outOfTurn.Contains("the answer to later words of your ruler's was taken before this one") && !outOfTurn.Contains("answered already"), "an answer read after the one to my later words gives no gold, and says why (" + Gold() + " | " + outOfTurn + ")");
+
             // ---------- a purse too small ----------
             Purses(55000);
             int e1 = Say();

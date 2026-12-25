@@ -48,6 +48,13 @@ namespace SmokeTest
             LieutenantWakes.Hold(JArray.Parse("[{\"name\": \"new\"}]"), 4, false, 2);
             List<LieutenantWakes.Held> held = LieutenantWakes.TakeHeld(2);
             Check(held.Count == 1 && held[0].Chat == 4 && LieutenantWakes.TakeHeld(2).Count == 0, "watches: those given before the first hour are taken on it, once, and none of a game that was left");
+            void Hold(int chat, string watch) => LieutenantWakes.Hold(JArray.Parse(watch), chat, false, 3);
+            Hold(5, "[{\"name\": \"road\", \"names\": {\"x\": \"nobody\"}}, {\"name\": \"Gone \", \"wake_if\": [\"?\"]}, {\"name\": \"stays\"}, 7]");
+            Hold(6, "[{\"name\": \"road\", \"check_every\": 5}, {\"name\": \"gone\", \"end\": true}, {\"name\": \"old\", \"check_every\": 3}]");
+            Hold(7, "[{\"name\": \"old\", \"end\": true}, {\"name\": \"never\", \"end\": true}]");
+            string counts = string.Join(" ", LieutenantWakes.TakeHeld(3, new[] { "old" }).Select(h => h.Chat + ":" + h.Watch.ToString(Newtonsoft.Json.Formatting.None)));
+            Check(counts == "5:[{\"name\":\"stays\"},7] 6:[{\"name\":\"road\",\"check_every\":5}] 7:[{\"name\":\"old\",\"end\":true},{\"name\":\"never\",\"end\":true}]",
+                  "watches: of several given for one name before that hour the last counts; one ended again was never there, unless it stands from the save; the end of one nobody gave is still answered (" + counts + ")");
         }
     }
 }

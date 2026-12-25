@@ -687,7 +687,7 @@ namespace BannerlordAgents
         internal static void TakeHeldWatches(RealmAgent ag, Snapshot v, Dictionary<string, ViewParty> seen)
         {
             int load = _loads;
-            foreach (LieutenantWakes.Held h in LieutenantWakes.TakeHeld(load)) TakeOn(ag, v, seen, h.Watch, h.Chat, h.AfterFix, load);
+            foreach (LieutenantWakes.Held h in LieutenantWakes.TakeHeld(load, ag.Watches.Select(w => w.Name))) TakeOn(ag, v, seen, h.Watch, h.Chat, h.AfterFix, load);
         }
 
         /// <summary>Worker, at the first hour after a load: the watches kept at the save that carry on, and those that do not (with why), told in the window and to the lieutenant.</summary>
@@ -862,7 +862,7 @@ namespace BannerlordAgents
             int answered = (int?)a["pending_chat"] ?? -1;
             Unanswered.Clear();
             _unansweredFrom = -1;
-            bool again = n <= _lastAnswered;   // a second answer to a message
+            bool late = n < _lastAnswered;   // the answer to later words of his was taken before this one: a file held for a moment (a second answer to a message comes no further than AnsweredNow)
             // 0.31.0: still thinking while a newer message waits for its answer (a watch's news can go in while the ruler's words are answered, and the other way round)
             _lastAnswered = Math.Max(_lastAnswered, n);
             if ((bool?)a["failed"] != true) { LoadTold(n); Mail.RemoveAll(l => l.Chat >= 0 && l.Chat <= n); RefusalNews.RemoveAll(l => l.Chat >= 0 && l.Chat <= n); }   // a call that failed read nothing
@@ -888,7 +888,7 @@ namespace BannerlordAgents
             {
                 Proposal agreed = Make(n, say, orders ?? new JArray(), now, tools, diplomacy, letters);
                 NoteCarried(n, Objects(agreed.Orders), Objects(agreed.Diplomacy), Objects(agreed.Letters));
-                Carry(agreed, n, realmId, again);
+                Carry(agreed, n, realmId, late);
                 Keep("carried", agreed.List, n);
                 Recorder.OnLieutenantAgreed(n, agreed.List);
                 _pending = null;
@@ -1137,7 +1137,7 @@ namespace BannerlordAgents
         /// <summary>For the smoke test: takes an order in place of the game.</summary>
         internal static Action<AgentChannel.AgentOrder> GivenForTest;
 
-        internal static void Carry(Proposal p, int chat, string realmId, bool again = false)
+        internal static void Carry(Proposal p, int chat, string realmId, bool late = false)
         {
             string file = "chat-" + chat + ".json";
             LieutenantWakes.Given(chat, Objects(p.Orders) + Objects(p.Diplomacy) + Objects(p.Letters));
@@ -1185,7 +1185,7 @@ namespace BannerlordAgents
                 else unread.Add(new KeyValuePair<AgentChannel.AgentOrder, string>(order, why));
             }
             foreach (AgentChannel.AgentOrder order in orders) order.Siblings = orders;   // Dec 7: a join beside the gather that forms its army
-            LieutenantGold.Agree(chat, again, orders, realmId);   // Dec 24: gifts from my own purse, which only these orders can make
+            LieutenantGold.Agree(chat, late, orders, realmId);   // Dec 24: gifts from my own purse, which only these orders can make
             Diag.Count("lieutenant:orders carried out", i);
             int d = 0;
             var acts = new List<KeyValuePair<DiploAct, string>>();

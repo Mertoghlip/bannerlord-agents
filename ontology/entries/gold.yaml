@@ -49,6 +49,12 @@
   says: If a clan got gold by an answer I hadn't read when I wrote, the next answer gives that clan none, except to change a gift that still waits. Other clans get theirs.
   uses: [gold.changed, lieutenant.last-answer]
   because: [decision.gold-in-doubt]
+- id: gold.late-answer
+  kind: rule
+  says: If an answer comes in after the answer to later words of mine, its gold isn't given, for those words may have changed it. I am told. Its other orders are carried out.
+  uses: [gold.changed]
+  because: [decision.gold-in-doubt]
+  note: Dec 25, 2026. It takes an answer's file that Windows holds for a moment, so it is rare.
 - id: gold.after-save-hours
   kind: setting
   says: How long a gift paid just before a save stands in the way of the same gift after that save is loaded.

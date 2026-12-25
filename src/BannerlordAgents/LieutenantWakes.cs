@@ -92,10 +92,9 @@ namespace BannerlordAgents
             foreach (Held h in Waiting.Where(x => x.Load == load))
                 foreach (JObject o in h.Watch.OfType<JObject>())
                 {
-                    string name = (o["name"] as JValue)?.ToString().Trim().ToLowerInvariant();
+                    string name = NameOf(o);
                     foreach (JToken old in saved.Where(x => (string)x["name"] == name).ToList()) old.Remove();
-                    bool Is(string key) => o[key] is JValue v && v.Type == JTokenType.Boolean && (bool)v;
-                    if (string.IsNullOrEmpty(name) || Is("end") || Is("retire")) continue;
+                    if (name == null || Ends(o)) continue;
                     var w = (JObject)o.DeepClone();
                     double lasts = o["until"] is JValue u && (u.Type == JTokenType.Integer || u.Type == JTokenType.Float) && (double)u > 0 ? Math.Min((double)u, Watches.MaxHours) : Watches.DefaultHours;
                     w["name"] = name;
@@ -106,13 +105,31 @@ namespace BannerlordAgents
                 }
         }
 
-        /// <summary>Those of this load, in their order; none is kept after.</summary>
-        public static List<Held> TakeHeld(int load)
+        /// <summary>
+        /// Those of this load, in their order; none is kept after. Of several for one watch only the last counts (Dec 25): until then an older one was called refused for a fault put right
+        /// since. One given and ended again meanwhile was never there, unless it stands from the save (standing): then its end counts.
+        /// </summary>
+        public static List<Held> TakeHeld(int load, IEnumerable<string> standing = null)
         {
             List<Held> mine = Waiting.Where(h => h.Load == load).ToList();
             Waiting.Clear();
-            return mine;
+            var there = new HashSet<string>(standing ?? new string[0], StringComparer.Ordinal);
+            var given = new HashSet<string>(mine.SelectMany(h => h.Watch).Where(w => !Ends(w)).Select(NameOf).Where(n => n != null), StringComparer.Ordinal);
+            var later = new HashSet<string>(StringComparer.Ordinal);
+            foreach (Held h in Enumerable.Reverse(mine))
+            {
+                var last = new List<JToken>();
+                foreach (JToken w in h.Watch.Reverse())
+                    if (!(NameOf(w) is string name) || (later.Add(name) && !(Ends(w) && given.Contains(name) && !there.Contains(name)))) last.Insert(0, w);
+                h.Watch = new JArray(last);
+            }
+            return mine.Where(h => h.Watch.Count > 0).ToList();
         }
+
+        /// <summary>A watch's name as it is kept; null for none.</summary>
+        private static string NameOf(JToken watch) => ((watch as JObject)?["name"] as JValue)?.ToString().Trim().ToLowerInvariant() is string n && n.Length > 0 ? n : null;
+
+        private static bool Ends(JToken watch) => new[] { "end", "retire" }.Any(k => (watch as JObject)?[k] is JValue v && v.Type == JTokenType.Boolean && (bool)v);
 
         /// <summary>Under YOUR WATCHES while no hour has run since the load: the list is empty then, and until Dec 25 the lieutenant took its watches for lost and gave them again.</summary>
         internal const string BeforeTheFirstHour = "\r\n(The game has not run an hour since the load. The watches you had at the save are taken up with its first hour, so they are not lost and need not be given again; one you give now starts then too.)";
