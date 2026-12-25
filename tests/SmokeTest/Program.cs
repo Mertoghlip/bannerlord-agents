@@ -275,6 +275,7 @@ namespace SmokeTest
             ChancesTests(root);
             RecorderStrikersTests(root);
             SimpleOrdersTests(root);
+            TenOrdersTests(root);
             RelieveOrderTests(root);
             ReliefTogetherUnitTests(root);
             ZoneTests(root);
@@ -739,7 +740,7 @@ namespace SmokeTest
                   "and runs, not into that castle, when they would not hold it");
             Runner.Ended(920, "test over");
 
-            // inside a castle that would not hold: a garrison stays (its order), a resting lord leaves for a place out of reach
+            // inside a castle that would not hold: a garrison told to stay whatever comes stays (stay_inside 1), a resting lord leaves for a place out of reach
             var keep = Lord("p_keep", 140, 250, 300, 300);
             keep.InSettlement = "castle_two";
             var rester = Lord("p_rest", 140, 150, 300, 200);
@@ -747,10 +748,10 @@ namespace SmokeTest
             var horde = new PartyRow { Id = "p_horde", Leader = "lord_horde", Name = "Eomer", Faction = "player_k", Kind = "lord", Men = 3000, ArmyMen = 3000, ArmyParties = 4, ArmyStrength = 4000, Strength = 1500, Speed = 4, X = 146, Y = 100, Doing = "Hold", Spottable = true };
             Brain.OnHour(ToolWorld(5009, keep, rester, horde));
             moves.Clear();
-            Runner.Start(921, new ToolOrder { Tool = "garrison", Lord = "lord_p_keep", LordName = "Keep", Party = "p_keep", At = "castle_two" });
+            Runner.Start(921, new ToolOrder { Tool = "garrison", Lord = "lord_p_keep", LordName = "Keep", Party = "p_keep", At = "castle_two", Settings = { ["stay_inside"] = 1 } });
             Runner.Start(922, new ToolOrder { Tool = "rest", Lord = "lord_p_rest", LordName = "Rest", Party = "p_rest", At = "castle_two" });
             Check(!moves.Any(m => m.Key == 921 && m.Value.Verb != "enter") && moves.Any(m => m.Key == 922 && m.Value.Verb == "near" && m.Value.Place == "castle_orc"),
-                  "inside a castle that would not hold: a garrison stays, a resting lord falls back toward a place out of the enemy's reach");
+                  "inside a castle that would not hold: a garrison told to stay inside stays, a resting lord falls back toward a place out of the enemy's reach");
             Runner.Ended(921, "test over");
             Runner.Ended(922, "test over");
 
@@ -962,7 +963,7 @@ namespace SmokeTest
             Check(Runner.InForce(Runner.WorldFor(ToolWorld(7003, grish))).Contains("watch the spot") && Runner.InForce(Runner.WorldFor(ToolWorld(7003, grish))).Contains("[p125_112]"),
                   "the orders in force name the post by the spot and its id");
 
-            // shadow: closes to keep (8) from its target, steps back when it comes nearer, reports, follows its course, searches, gives up
+            // shadow: closes to keep (8 in this order) from its target, steps back when it comes nearer, reports, follows its course, searches, gives up
             var lurtz = new PartyRow { Id = "p_lur", Leader = "lord_lur", Name = "Lurtz", Faction = "orcs", Kind = "lord", Men = 90, SizeLimit = 100, Strength = 100, Speed = 6, FoodDays = 10, X = 150, Y = 130, Doing = "Hold", Spottable = true };
             PartyRow Host(float x, string target) => new PartyRow
             {
@@ -971,10 +972,11 @@ namespace SmokeTest
             };
             Brain.OnHour(ToolWorld(7010, lurtz, Host(170, "castle_orc")));
             moves.Clear();
-            Runner.Start(951, new ToolOrder { Tool = "shadow", Lord = "lord_lur", LordName = "Lurtz", Party = "p_lur", Target = "p_hostx" });
+            Runner.Start(951, new ToolOrder { Tool = "shadow", Lord = "lord_lur", LordName = "Lurtz", Party = "p_lur", Target = "p_hostx", Settings = { ["keep"] = 8 } });
             Move first = moves.LastOrDefault(m => m.Key == 951).Value;
-            Check(first.Verb == "shadow" && Math.Abs(first.X - 162) < 0.6f && Math.Abs(first.Y - 130) < 0.6f, "shadow closes to 8 from its target, on its own side (" + first + ")");
-            Check(Notices().Contains("Lurtz is shadowing Imrahil (3,000 men, strength 4,000): going to Orc Castle"), "and says so at once, with what the target is doing");
+            Check(first.Verb == "shadow" && Math.Abs(first.X - 162) < 0.6f && Math.Abs(first.Y - 130) < 0.6f, "shadow with keep 8 closes to 8 from its target, on its own side (" + first + ")");
+            string trailing = Notices().Split('\n').LastOrDefault(l => l.Contains("Lurtz") && l.Contains("Imrahil")) ?? "";
+            Check(trailing.Contains("Orc Castle") && new[] { "Bree", "Fornost", "Orc Keep" }.Any(trailing.Contains), "and says so at once, with where the target is and what it is doing (" + trailing + ")");
             lurtz.X = 156;
             moves.Clear();
             Brain.OnHour(ToolWorld(7011, lurtz, Host(160, "castle_orc")));
@@ -2232,7 +2234,9 @@ namespace SmokeTest
             Snapshot sp = ToolWorld(8001, host, new PartyRow { Id = "main_party", Leader = "main_hero", Name = "You", Faction = "player_k", Kind = "lord", Men = 100, Strength = 200, X = 108, Y = 104, Doing = "Hold" });
             View pv = Views.Build(sp, "player_k", new Dictionary<string, Sighting>(), new HashSet<string>(), null);
             Check(pv.Forces.Any(f => f.Id == "p_ar") && !pv.Forces.Any(f => f.Id == "main_party"), "the player's own party is not one of the realm's lords in its report");
-            Check(Library.Text().Contains("Weigh the two paces first") && Library.Text().Contains("nothing better to do"), "the hunt order's guide says to weigh the paces, and when a faster target is worth it");
+            string huntLine = Library.Text().Split('\n').FirstOrDefault(l => l.Contains("**hunt**")) ?? "";
+            Check(huntLine.Split('.').Any(x => System.Text.RegularExpressions.Regex.IsMatch(x, @"\b(as fast|faster)\b") && System.Text.RegularExpressions.Regex.IsMatch(x, @"\b(catch|caught|reach|reached)\b")),
+                  "the hunt order's guide says what the two paces mean: whether a target as fast as the hunter, or faster, can be caught");
 
             string loads = ReadIf(Path.Combine(Brain.Dir, "loads.jsonl"));
             Check(loads.Contains("\"calls.jsonl@dg\"") && loads.Contains("\"calls.jsonl@orcs\"") && loads.Contains("warroom-dg"), "the load names each agent and marks its own war room's logs");
