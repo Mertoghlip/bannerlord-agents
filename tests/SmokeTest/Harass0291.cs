@@ -44,8 +44,9 @@ namespace SmokeTest
                 Check(leftIns == 1 && leftOuts == 1 && firstOut - firstIn >= 6 && leftEnd != "on guard",
                       "once the swarm has gone he comes back to harassing, once, " + ToolDef.Num(Math.Round(firstOut - firstIn, 1)) + " hours after he went (" + leftTrace + ")");
 
-                // 3. a harasser still on his way, 30 from Fornost, shelters before he ever reached its ground: he gives up after twice withdraw_hours, not 12 hours
-                string wayTrace = HarassScene(now, 9884, 48, -1, out int wayIns, out int wayOuts, out string wayEnd, out double wayIn, out double wayOut, startX: 140);
+                // 3. a harasser still on his way, 30 from Fornost, shelters before he ever reached its ground: he gives up after twice withdraw_hours, not 12 hours. The swarm
+                // stands on his side of the walls, or by day, when he sees it as slower to reach him, he comes within the 12 of the place that count as having been there
+                string wayTrace = HarassScene(now, 9884, 48, -1, out int wayIns, out int wayOuts, out string wayEnd, out double wayIn, out double wayOut, startX: 140, swarmX: -7);
                 Check(wayIns == 1 && wayOuts == 0 && wayEnd == "on guard" && GivesUpHour(wayTrace) >= 23,
                       "a harasser kept from ever reaching the place's ground gives his harassing up after a day sheltering, not half a day (" + wayTrace + ")");
             }
@@ -70,7 +71,7 @@ namespace SmokeTest
         private static string HarassScene(ToolDef def, int id, int hours, int swarmLeavesAt, out int ins, out int outs, out string end)
             => HarassScene(def, id, hours, swarmLeavesAt, out ins, out outs, out end, out _, out _);
 
-        private static string HarassScene(ToolDef def, int id, int hours, int swarmLeavesAt, out int ins, out int outs, out string end, out double firstIn, out double firstOut, float startX = 158)
+        private static string HarassScene(ToolDef def, int id, int hours, int swarmLeavesAt, out int ins, out int outs, out string end, out double firstIn, out double firstOut, float startX = 158, float swarmX = 0)
         {
             Library.SwapForTest("harass", def);
             Runner.Reset();
@@ -97,7 +98,7 @@ namespace SmokeTest
                     Id = "p_sw" + n + id, Leader = "lord_sw" + n + id, Name = name, Faction = "player_k", Kind = "lord", Men = 300, Strength = 600, Speed = 2.8f, X = x, Y = y,
                     Doing = "Hold", Spottable = true
                 };
-                var swarm = new[] { Foe("1", "Mhargza", 172, 108), Foe("2", "Vorgrim", 174, 93), Foe("3", "Gûthrak", 176, 102) };
+                var swarm = new[] { Foe("1", "Mhargza", 172 + swarmX, 108), Foe("2", "Vorgrim", 174 + swarmX, 93), Foe("3", "Gûthrak", 176 + swarmX, 102) };
                 double h0 = 99000;
                 var order = new ToolOrder { Tool = "harass", Lord = me.Leader, LordName = me.Name, Party = me.Id, At = "castle_men", Realm = "orcs" };
                 order.Settings["raids"] = 0;

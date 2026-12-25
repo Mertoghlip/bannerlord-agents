@@ -623,10 +623,11 @@ namespace SmokeTest
             IScope scr = Runner.WatchScope(wr, "p_rh1", new KeyValuePair<string, string>[0]);
             double rh = Expr.Number(scr.Call("raid_hours", new object[] { "village_men" }));
             double pace = wr.PerHour(nearMan);
-            double soon = Expr.Number(scr.Call("could_reach", new object[] { "village_men", 10 / pace + 0.5 })), later = Expr.Number(scr.Call("could_reach", new object[] { "village_men", 100 / pace + 1 }));
+            double near = 10 / pace * 1.5 + 0.5, far = 100 / pace * 1.5 + 1;   // half as long again: whatever part of the way falls in the night
+            double soon = Expr.Number(scr.Call("could_reach", new object[] { "village_men", near })), later = Expr.Number(scr.Call("could_reach", new object[] { "village_men", far }));
             Check(Math.Abs(rh - Math.Round(1 / ((Math.Sqrt(150) + 5) / 900.0) + 1, 1)) < 0.05 && soon == 900 && later == 2900 && scr.Call("raid_hours", new object[] { "castle_men" }) == null,
                   "raid_hours gives the game's hours to loot a village for this lord's men (150: " + ToolDef.Num(rh) + "), and could_reach the enemy strength that could march to a place in so many hours ("
-                  + soon + " within about 3 hours, " + later + " within about 31)");
+                  + soon + " within " + ToolDef.Num(Math.Round(near, 1)) + " hours, " + later + " within " + ToolDef.Num(Math.Round(far, 1)) + ")");
 
             // fall_back: the castle of yours that would hold, else none of those, the one farther from the danger
             var hold = Orc("fb1", 300, 150, 165, 100);
