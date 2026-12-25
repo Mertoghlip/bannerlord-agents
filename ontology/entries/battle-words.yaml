@@ -1,0 +1,58 @@
+# Words of a battle: What the battle entries mean by a formation, an order, a place, a look.
+- id: battle-words.agent
+  kind: term
+  says: In the battle entries the agent is the commander of the army I fight against. The realm's own agent is called the realm's agent.
+- id: battle-words.leads
+  kind: term
+  says: The agent leads once an answer of its with orders or places has been carried out, also while I still place my men, until its army is handed back to the game's AI or the battle is decided. Its next such answer makes it lead again.
+  uses: [battle-words.agent]
+- id: battle-words.told
+  kind: term
+  says: The agent is told a thing by a line in its next wake. Being told is no wake of its own.
+  uses: [battle-talk.wake]
+- id: battle-words.formation
+  kind: term
+  says: A formation is a block of men that takes orders as one. A place for one that holds no men is an empty formation.
+- id: battle-words.its-formations
+  kind: term
+  says: The agent's formations are the ordinary formations of its army that have men, for as long as it leads.
+  uses: [battle-words.formation, battle-words.leads, battle-game.ten-places]
+- id: battle-words.game-order
+  kind: term
+  says: A game order is one the game itself has. I can give the same ones to my own men.
+- id: battle-words.written-order
+  kind: term
+  says: A written order is a small set of rules that a formation follows between two answers, made of game orders. We write some, the agent writes others.
+  uses: [battle-words.game-order, battle-words.step]
+- id: battle-words.step
+  kind: term
+  says: A written order is made of steps. A step says what the formation does, and has rules for going on to another step, ending the order or calling the agent.
+- id: battle-words.look
+  kind: term
+  says: A look is the moment when the rules of all written orders are read against the field as it is then.
+- id: battle-words.place
+  kind: term
+  says: "A place is a point on the field: so many metres ahead of and beside the army's starting line, a named hill, or a point beside, before or behind a formation as it stands when the order is given."
+- id: battle-words.holds-ground
+  kind: term
+  says: A formation that holds its ground stays in its ranks where it is, with the shape, width and facing it has, and fights whoever comes to it. It goes after nobody.
+  uses: [battle-moves.go]
+- id: battle-words.contact
+  kind: term
+  says: Two enemy formations are in contact when 15 m or less lie between their edges.
+  note: The recorder's own measure, taken from the middles and depths of both.
+- id: battle-words.gone
+  kind: term
+  says: "A formation is gone when it has no men left: fallen, fled or moved to others."
+- id: battle-words.spear
+  kind: term
+  says: A spear is any weapon the game sorts as a pole weapon, also one that can be thrown. Javelins are all weapons it sorts as thrown, also those that can stab.
+  because: [battle-game.weapon-sorts, battle-game.spear-means]
+  note: So one weapon is never both. The game's own test for a spear is not used.
+- id: battle-words.fight-begins
+  kind: term
+  says: The fight begins when I press ready. Where I place nobody, it begins when the loading picture goes.
+- id: battle-words.siege-order
+  kind: term
+  says: "A siege order is one of ours that is carried out in the game's ready ways: storm by a side, hold a side, take a side back, shoot from a marked place."
+  uses: [battle-siege.side, battle-siege.marked-place, battle-siege.ready-ways]

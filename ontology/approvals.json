@@ -1,4 +1,484 @@
 {
+ "battle-forming.frame-time": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "db7623ad32224b39"
+ },
+ "battle-game.ai-gathers": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "48a28e6baad25107"
+ },
+ "battle-game.ai-off": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "240258acb90ffef8"
+ },
+ "battle-game.ai-takes-back": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "b60fd1fffe04f2d4"
+ },
+ "battle-game.ai-writes-over": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "103440ca7898931b"
+ },
+ "battle-game.arrows-by-man": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "e0364d9f1e435168"
+ },
+ "battle-game.broken-shield": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "a0b474b45559681e"
+ },
+ "battle-game.captain-lost": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "57c784217fcc4598"
+ },
+ "battle-game.general-follows": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "6b75382aff466168"
+ },
+ "battle-game.guard-changed": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "174c9366fc7543af"
+ },
+ "battle-game.joins-order": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "97ca78d0ba0cfae2"
+ },
+ "battle-game.kind-by-men": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "e1875c11e2f2f2c1"
+ },
+ "battle-game.kinds": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "dec4d23feb50dc9d"
+ },
+ "battle-game.men-to-come": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "68f2488dc1243cd7"
+ },
+ "battle-game.mixed": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "b44b5e6b227cc63d"
+ },
+ "battle-game.moving-costs": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "3ba612d954ed8539"
+ },
+ "battle-game.my-markers": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "48f535a90ea3723e"
+ },
+ "battle-game.new-men-go": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "9111d2cfbc002cc4"
+ },
+ "battle-game.no-deployment": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "5934e3b8793fdf8e"
+ },
+ "battle-game.old-order-wakes": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "eb6f2ba9ac3cb728"
+ },
+ "battle-game.order-swapped": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "53e952bd068d4571"
+ },
+ "battle-game.panic": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "b5f3aa4d770c7e9a"
+ },
+ "battle-game.place-is-front": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "8545f5277588ef94"
+ },
+ "battle-game.place-swapped": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "01797633e7f0de60"
+ },
+ "battle-game.safe-moment": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "8e14c5b3add258ad"
+ },
+ "battle-game.spear-means": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "389a46a01fac1bf0"
+ },
+ "battle-game.split-archers": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "bf5350b4681b2223"
+ },
+ "battle-game.split-fails-silently": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "121c88da66706ac4"
+ },
+ "battle-game.split-on-top": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "adfaa69cdb46790d"
+ },
+ "battle-game.starts-with-five": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "1c3e0936d132180e"
+ },
+ "battle-game.target-lost": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "b75d749703a1164b"
+ },
+ "battle-game.target-wiped": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "49b3a0f06847020f"
+ },
+ "battle-game.ten-places": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "823f1c40e89fff39"
+ },
+ "battle-game.training-steps": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "e122e30095340de3"
+ },
+ "battle-game.warg-riders": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "9a4666166dc3d606"
+ },
+ "battle-game.who-is-moved": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "a0ca34bca16c5e98"
+ },
+ "battle-game.wrong-controller": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "1e09d66b537c87cb"
+ },
+ "battle-moves.advance": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "ee0d505eae1df786"
+ },
+ "battle-moves.charge": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "c03b2788415eac7c"
+ },
+ "battle-moves.charge-one": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "bb7f957f14c6f5c3"
+ },
+ "battle-moves.circle": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "8fb1b1f43186c9d6"
+ },
+ "battle-moves.facing": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "aa295d9560545e5f"
+ },
+ "battle-moves.fall-back": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "2573f68122253258"
+ },
+ "battle-moves.follow": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "ea2313c506c77b81"
+ },
+ "battle-moves.go": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "0e58caf908f71242"
+ },
+ "battle-moves.line": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "82f49e6226ded69d"
+ },
+ "battle-moves.loose": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "bcf0e7ad916d08f8"
+ },
+ "battle-moves.names-only": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "178098545a3a68d3"
+ },
+ "battle-moves.retreat": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "433ced80db6f6a59"
+ },
+ "battle-moves.riding": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "4885542177f21475"
+ },
+ "battle-moves.shield-wall": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "552330feada5e9c1"
+ },
+ "battle-moves.shooting": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "e1af08bd761e25bd"
+ },
+ "battle-moves.stop": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "20a4c59ee6e66166"
+ },
+ "battle-moves.width": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "0f3ff9bee4a0c20f"
+ },
+ "battle-orders.frame-time": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "4207293845ec3ca5"
+ },
+ "battle-orders.look-every": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "bd0acfee3f9c681b"
+ },
+ "battle-orders.place-near": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "af06d23c2ecbdcf5"
+ },
+ "battle-orders.slow-looks": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "03eeaac8a27db8ae"
+ },
+ "battle-picture.castle-scenery": {
+  "by": "battle-agent",
+  "on": "2026-12-25",
+  "text": "2efa849505f0bd0d"
+ },
+ "battle-picture.check-points": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "b167db5642c608f9"
+ },
+ "battle-picture.ground-picture": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "9581c975804423cd"
+ },
+ "battle-picture.height-lines": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "35ec9a94172473bc"
+ },
+ "battle-picture.idle-machines": {
+  "by": "battle-agent",
+  "on": "2026-12-25",
+  "text": "fff0fc94401d78be"
+ },
+ "battle-picture.large": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "e30ac0f22b2a3893"
+ },
+ "battle-picture.small": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "9573588b36faeed0"
+ },
+ "battle-picture.wall-pieces": {
+  "by": "battle-agent",
+  "on": "2026-12-25",
+  "text": "d92a3e741030a080"
+ },
+ "battle-picture.wood-from": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "ef5cd8d5683a281c"
+ },
+ "battle-picture.written-over": {
+  "by": "battle-agent",
+  "on": "2026-12-25",
+  "text": "50c9e3eb4f9d72e0"
+ },
+ "battle-placing.longest-wait": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "5c3d0d2f25115d7c"
+ },
+ "battle-placing.zone": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "eb6028799db97cd5"
+ },
+ "battle-siege.marked-place": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "80633c461206d04c"
+ },
+ "battle-siege.side": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "21703e28b361457f"
+ },
+ "battle-talk.handover-at": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "a45061b19b855c5d"
+ },
+ "battle-talk.least-gap": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "81c76f75505fa26c"
+ },
+ "battle-talk.lost-share": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "6bcc74b02dd2565b"
+ },
+ "battle-talk.men-it-has-had": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "38d79ea02d14d2e3"
+ },
+ "battle-talk.quiet-most": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "45835688fb7a77e9"
+ },
+ "battle-talk.silence": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "bfddc40c3025a815"
+ },
+ "battle-talk.wake": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "d864bd4f437f1d18"
+ },
+ "battle-talk.whole-picture": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "ca23b2110364bb22"
+ },
+ "battle-words.agent": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "4cbd9f5cf227b9be"
+ },
+ "battle-words.contact": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "0eab0d5f01269c4a"
+ },
+ "battle-words.fight-begins": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "f4f1ce35817539d8"
+ },
+ "battle-words.formation": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "e7dd2bce0a9fc643"
+ },
+ "battle-words.game-order": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "e9a4ff06f65be0b3"
+ },
+ "battle-words.gone": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "5cd1db7a462ec4ee"
+ },
+ "battle-words.holds-ground": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "ef9f6d2efbfafcd7"
+ },
+ "battle-words.its-formations": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "1509df5903013471"
+ },
+ "battle-words.leads": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "4a43e1522b8fd301"
+ },
+ "battle-words.look": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "06c0d7b5d9cee5b3"
+ },
+ "battle-words.place": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "13753818820fa3e9"
+ },
+ "battle-words.siege-order": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "729e8201e33e344c"
+ },
+ "battle-words.spear": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "4ea4929779c7e579"
+ },
+ "battle-words.step": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "e5bb2315d43280b2"
+ },
+ "battle-words.told": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "18f7ebf14056d625"
+ },
+ "battle-words.written-order": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "0ee8628d0e1129d2"
+ },
  "besiege.already-camped": {
   "by": "owner",
   "on": "2026-12-24",
@@ -1204,10 +1684,90 @@
   "on": "2026-12-24",
   "text": "2d3862b011e1511f"
  },
+ "recorder.arrows-left": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "8e65fc5f2e023acf"
+ },
  "recorder.between-time": {
   "by": "command-center",
   "on": "2026-12-23",
   "text": "0a4a1c5ab479e153"
+ },
+ "recorder.count": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "c831b34b4986fa34"
+ },
+ "recorder.count-dropped": {
+  "by": "battle-agent",
+  "on": "2026-12-25",
+  "text": "1b56bdbebc565252"
+ },
+ "recorder.count-every": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "84a24540245e32b5"
+ },
+ "recorder.count-meanwhile": {
+  "by": "battle-agent",
+  "on": "2026-12-25",
+  "text": "19d13787bf844f70"
+ },
+ "recorder.count-spread": {
+  "by": "battle-agent",
+  "on": "2026-12-25",
+  "text": "29b2be4698198023"
+ },
+ "recorder.count-time": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "3e7883f42fcabdda"
+ },
+ "recorder.count-written": {
+  "by": "battle-agent",
+  "on": "2026-12-25",
+  "text": "0225457eda33989a"
+ },
+ "recorder.counts-arrows": {
+  "by": "battle-agent",
+  "on": "2026-12-25",
+  "text": "331ef848a2538e43"
+ },
+ "recorder.counts-before-the-fights": {
+  "by": "battle-agent",
+  "on": "2026-12-25",
+  "text": "72329e21c40bf3fd"
+ },
+ "recorder.counts-javelins": {
+  "by": "battle-agent",
+  "on": "2026-12-25",
+  "text": "0da716985c661ff6"
+ },
+ "recorder.counts-on": {
+  "by": "battle-agent",
+  "on": "2026-12-25",
+  "text": "3bc268ec11245ebd"
+ },
+ "recorder.counts-riders": {
+  "by": "battle-agent",
+  "on": "2026-12-25",
+  "text": "3143c87c034cac08"
+ },
+ "recorder.counts-shields": {
+  "by": "battle-agent",
+  "on": "2026-12-25",
+  "text": "a59d607eea990b08"
+ },
+ "recorder.counts-spears": {
+  "by": "battle-agent",
+  "on": "2026-12-25",
+  "text": "970adf288e4a6d4b"
+ },
+ "recorder.counts-training": {
+  "by": "battle-agent",
+  "on": "2026-12-25",
+  "text": "69764c36f4672c6c"
  },
  "recorder.engines-apart": {
   "by": "owner",
@@ -1218,6 +1778,21 @@
   "by": "command-center",
   "on": "2026-12-23",
   "text": "d438199add8f76bc"
+ },
+ "recorder.ground-beside": {
+  "by": "battle-agent",
+  "on": "2026-12-25",
+  "text": "e9177fdcc6e5a3c8"
+ },
+ "recorder.ground-kept": {
+  "by": "battle-agent",
+  "on": "2026-12-25",
+  "text": "acd805f2c9b4cd30"
+ },
+ "recorder.ground-step": {
+  "by": "command-center",
+  "on": "2026-12-24",
+  "text": "ed0d9efbe8ad744d"
  },
  "recorder.horse-is-its-rider": {
   "by": "owner",
@@ -1239,15 +1814,45 @@
   "on": "2026-12-23",
   "text": "5b5a33341b78a6fd"
  },
+ "recorder.machines-in-battle": {
+  "by": "battle-agent",
+  "on": "2026-12-25",
+  "text": "dd029e43eb7ecc18"
+ },
  "recorder.me-apart": {
   "by": "owner",
   "on": "2026-12-23",
   "text": "2ee4b6f5d67484a8"
  },
+ "recorder.men-to-come": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "e2f88272ddeaaae2"
+ },
+ "recorder.not-known": {
+  "by": "battle-agent",
+  "on": "2026-12-25",
+  "text": "80c5d44e4574a481"
+ },
+ "recorder.notes-men-to-come": {
+  "by": "battle-agent",
+  "on": "2026-12-25",
+  "text": "b95727d32ad2642e"
+ },
  "recorder.old-recordings": {
   "by": "owner",
   "on": "2026-12-23",
   "text": "d41a5063b92bc585"
+ },
+ "recorder.old-without-counts": {
+  "by": "battle-agent",
+  "on": "2026-12-25",
+  "text": "1ba4f3c5ea87b62c"
+ },
+ "recorder.older-ground": {
+  "by": "battle-agent",
+  "on": "2026-12-25",
+  "text": "a866e671f6ee0922"
  },
  "recorder.only-reads": {
   "by": "owner",
@@ -1259,10 +1864,20 @@
   "on": "2026-12-23",
   "text": "7bc09fb9236c9e43"
  },
+ "recorder.replay-shows-counts": {
+  "by": "battle-agent",
+  "on": "2026-12-25",
+  "text": "2d7e7ed80aec3411"
+ },
  "recorder.replay-shows-strikers": {
   "by": "owner",
   "on": "2026-12-23",
   "text": "bba4934ca5883948"
+ },
+ "recorder.scenery-apart": {
+  "by": "battle-agent",
+  "on": "2026-12-25",
+  "text": "bd644daf5d2f731c"
  },
  "recorder.striker": {
   "by": "command-center",
@@ -1274,10 +1889,40 @@
   "on": "2026-12-23",
   "text": "7fe300c87bf93673"
  },
+ "recorder.thinning-keeps-counts": {
+  "by": "battle-agent",
+  "on": "2026-12-25",
+  "text": "92412b637ab5061b"
+ },
  "recorder.thinning-loses-no-one": {
   "by": "owner",
   "on": "2026-12-23",
   "text": "55897e5f639f741e"
+ },
+ "recorder.two-levels": {
+  "by": "battle-agent",
+  "on": "2026-12-25",
+  "text": "48391536104e50a9"
+ },
+ "recorder.under-a-roof": {
+  "by": "battle-agent",
+  "on": "2026-12-25",
+  "text": "053a8e7c3b104d53"
+ },
+ "recorder.wall-once": {
+  "by": "battle-agent",
+  "on": "2026-12-25",
+  "text": "79a50c1b5e7e6f9f"
+ },
+ "recorder.which-ground": {
+  "by": "battle-agent",
+  "on": "2026-12-25",
+  "text": "df2bb6886cc52307"
+ },
+ "recorder.woods-kept": {
+  "by": "battle-agent",
+  "on": "2026-12-25",
+  "text": "df08d004ac1939f1"
  },
  "recruit.ends": {
   "by": "owner",

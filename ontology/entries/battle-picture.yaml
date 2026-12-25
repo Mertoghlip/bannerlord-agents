@@ -1,0 +1,162 @@
+# The picture of the field from above: What is drawn, where the truth for it comes from, and how the agent gets it.
+- id: battle-picture.map-files
+  kind: fact
+  says: Each battlefield has files of its own that hold its heights, the ground men can walk on and its trees. For ground made from the campaign map they are written a few seconds before the battle opens.
+  known_from: tried
+  where: "SceneObj folders: terrain.bin, navmesh.bin, flora.bin, scene.xscene"
+  version: 1.4.8
+  note: "Read on Dec 25 outside the game and compared with my recordings: heights differ by 3 cm in the middle."
+- id: battle-picture.every-tree
+  kind: fact
+  says: "On ground made from the campaign map the files list every tree with its place: 10,535 for the battle of Dec 23, 12:00. At 26 of 30 surveyed points right by a listed trunk, something stood."
+  known_from: tried
+  where: flora.bin of scn_generated_terrain1, recording of Dec 23, 12:00
+  version: 1.4.8
+- id: battle-picture.painted-trees
+  kind: fact
+  says: On the game's own maps many trees are painted in as areas. Their outline can be read, their number only roughly. Some maps name no trees, among them six of TAOM's eight field maps. The other two list theirs one by one.
+  known_from: tried
+  where: terrain.bin and scene.xscene of 198 maps
+  version: 1.4.8
+- id: battle-picture.forest-marks
+  kind: fact
+  says: "The woods a map's maker marked for the game's AI are a poor guide: on the one map I checked, a third to three quarters of each such circle was wood, and half of the whole field."
+  known_from: tried
+  where: TacticalRegion; sturgia_village_h
+  version: 1.4.8
+- id: battle-picture.walkable
+  kind: fact
+  says: "The files are right about where men can walk: about 98 to 99.5% of my recorded soldiers stood on that ground. Whether men can wade through water is set there, too, not by its depth."
+  known_from: tried
+  where: navmesh.bin against four recordings
+  version: 1.4.8
+- id: battle-picture.survey-errs
+  kind: fact
+  says: My recorder's survey takes gate passages and ground under roofs for blocked, because it looks only at the top of what stands there.
+  known_from: tried
+  where: BattleGroundSurvey; recordings of four storms
+  version: 1.4.8
+- id: battle-picture.wall-from-ground
+  kind: fact
+  says: In a siege the walking ground gives the whole wall with its towers, and tells the wall walk from the yard below it.
+  known_from: tried
+  where: navmesh.bin of sturgia_castle_003 and sturgia_castle_siege_001
+  version: 1.4.8
+- id: battle-picture.states-from-game
+  kind: fact
+  says: The files show a map as it is before the battle. Which wall is breached, which gate is open and which engine stands is known only from the game itself.
+  known_from: read
+  where: WallSegment, CastleGate, SiegeLadder, SiegeTower, DeploymentPoint
+  version: 1.4.8
+- id: battle-picture.token-size
+  kind: fact
+  says: "A picture costs the model one token for every 28 by 28 of its points: about 1,300 for one of 1,008 by 1,008, and 580 for one of 672 by 672."
+  known_from: tried
+  where: docs/MAPS.md
+  version: war room 0.25.0
+- id: battle-picture.ground-picture
+  kind: term
+  says: The ground picture is the field seen from straight above, drawn by code from the map's files and the game's own data.
+  because: [battle-picture.map-files]
+- id: battle-picture.large
+  kind: setting
+  says: The side of the picture the agent gets at a battle's start and when it asks for the whole picture.
+  because: [battle-picture.token-size]
+  value: 1008
+  min: 504
+  max: 1512
+  unit: points
+- id: battle-picture.small
+  kind: setting
+  says: The side of the picture that comes with every further wake in a fight.
+  because: [battle-picture.token-size]
+  value: 672
+  min: 336
+  max: 1008
+  unit: points
+- id: battle-picture.wood-from
+  kind: setting
+  says: From how many trees a hectare on a piece of ground is drawn as wood.
+  value: 100
+  min: 20
+  max: 500
+  unit: trees a hectare
+  note: Single trees are not drawn. A hectare is 100 by 100 m.
+- id: battle-picture.height-lines
+  kind: setting
+  says: The step in height between two lines on the picture.
+  value: 5
+  min: 1
+  max: 20
+  unit: m
+- id: battle-picture.check-points
+  kind: setting
+  says: At how many points a map file's heights are compared with the game's before it is trusted.
+  value: 20
+  min: 5
+  max: 200
+  unit: points
+- id: battle-picture.file-trusted
+  kind: rule
+  says: A map's file is used only when its heights agree with the game's at a set number of points. Otherwise the picture is drawn from what the game itself tells.
+  uses: [battle-picture.check-points]
+  because: [battle-picture.map-files]
+- id: battle-picture.field-shows
+  kind: rule
+  says: The picture shows height, woods, water, bridges, ground men can't cross and the field's edge, each so that it can't be taken for another.
+  uses: [battle-picture.ground-picture, battle-picture.wood-from, battle-picture.height-lines]
+  because: [battle-picture.every-tree, battle-picture.painted-trees, battle-picture.walkable]
+- id: battle-picture.siege-shows
+  kind: rule
+  says: In a siege it also shows the walls with their towers, gates, breaches, ladders, siege towers, the ram, engines and archers' places, each as it stands at that moment.
+  uses: [battle-picture.ground-picture]
+  because: [battle-picture.wall-from-ground, battle-picture.states-from-game]
+- id: battle-picture.armies-show
+  kind: rule
+  says: It shows every formation of both armies where it stands, with its name, its men, the way it faces and the way it moves.
+  uses: [battle-picture.ground-picture]
+- id: battle-picture.names-same
+  kind: rule
+  says: Everything that has a name has it written on it in the picture, the same name as in the words and in the orders.
+- id: battle-picture.edges-numbered
+  kind: rule
+  says: Both edges of the picture are numbered in metres, by the same measure in which the agent names places.
+  uses: [battle-words.place]
+- id: battle-picture.which-way-up
+  kind: rule
+  says: In the field the agent's own side is at the bottom. In a siege the castle is at the top, so that its left side is on the left.
+  uses: [battle-siege.side]
+- id: battle-picture.not-known
+  kind: rule
+  says: What can't be known on a map is written on the picture as not known. It is never left out without a word and never guessed.
+- id: battle-picture.words-too
+  kind: rule
+  says: The picture replaces no words. What an order can depend on also stands in the text.
+- id: battle-picture.when-sent
+  kind: rule
+  says: The large picture comes with the whole picture, the small one with every further wake in a fight. Each shows the field as it is then.
+  uses: [battle-picture.large, battle-picture.small, battle-talk.whole-picture]
+- id: battle-picture.written-over
+  kind: fact
+  says: "The files of ground made from the campaign map are used again: a later battle writes over them. Two of my recorded fields can no longer be read that way."
+  known_from: tried
+  where: ProceduralScenes, SceneObj; recordings of Dec 21, 18:20 and Dec 22, 01:33
+  version: 1.4.8
+- id: battle-picture.wall-pieces
+  kind: fact
+  says: The game keeps a wall section's whole form and its breached one side by side in the map. A look at everything there finds one section 3 to 9 times.
+  known_from: tried
+  where: WallSegment, Mission.ActiveMissionObjects; survey of sturgia_castle_003
+  version: 1.4.8
+- id: battle-picture.idle-machines
+  kind: fact
+  says: Ladders, towers and rams that take no part in a battle lie in the map all the same and look like ones at rest. The game marks them as switched off.
+  known_from: read
+  where: SiegeWeapon.IsDeactivated; survey of sturgia_castle_003
+  version: 1.4.8
+- id: battle-picture.castle-scenery
+  kind: fact
+  says: On ground made from the campaign map, a castle can stand as scenery, with walls like those of a siege. On Dec 22 one stood within the field.
+  known_from: seen
+  where: recording of Dec 22, 01:33
+  version: 1.4.8

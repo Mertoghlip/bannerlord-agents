@@ -1,0 +1,151 @@
+# What holds for every formation order: Whatever the order says, and whoever wrote it.
+- id: battle-orders.moment-to-moment
+  kind: decision
+  says: An order holds what a formation needs from moment to moment. Good play is left to the agent, which gets the options and the facts, never advice on tactics.
+- id: battle-orders.orders-not-behaviours
+  kind: decision
+  says: The agent commands with the orders I can give my own men and with rules on top of them. The battle AI's own ways of fighting serve only inside orders of ours for a siege, where men climb and hold walls. So nothing competes with its orders.
+  because: [battle-game.ai-writes-over, battle-game.ai-off]
+  note: My draft of Dec 23 let the battle AI carry out everything.
+- id: battle-orders.both-kinds
+  kind: rule
+  says: The agent can give each of its formations any game order, any written order and, in a siege, any siege order.
+  uses: [battle-words.its-formations, battle-words.game-order, battle-words.written-order, battle-words.siege-order]
+  because: [battle-orders.orders-not-behaviours]
+- id: battle-orders.given-back
+  kind: rule
+  says: Code can hand the army back to the game's AI at any moment. All orders of the agent's end then, no next one starts, and the AI plans for the formations at once.
+  uses: [battle-words.its-formations]
+  because: [battle-game.ai-gathers]
+- id: battle-orders.fair-play
+  kind: rule
+  says: Once the fight has begun, the agent only gives orders. It changes nobody's skill, speed, health or morale, sets nobody down elsewhere on the field, and leaves the battle's pace alone.
+- id: battle-orders.one-order
+  kind: rule
+  says: A formation has one order at a time, and a new one replaces it at once. Shape, width, facing, shooting and riding stay as they were unless the new order sets them.
+- id: battle-orders.same-again
+  kind: rule
+  says: An order that a formation is still carrying out is not given to it again unless something in it has changed. One that has ended starts anew.
+  because: [battle-game.target-wiped]
+- id: battle-orders.without-order
+  kind: rule
+  says: A formation of the agent's that has no order holds its ground, also one just taken over from the game's AI.
+  uses: [battle-words.its-formations, battle-words.holds-ground]
+- id: battle-orders.stands
+  kind: rule
+  says: An order stands until it ends by its own rules, the agent gives another, the formation is gone, or the army is handed back to the game's AI.
+  uses: [battle-words.gone]
+- id: battle-orders.checked
+  kind: rule
+  says: When an answer arrives, each order is checked against the field as it is then. If its formation or its target is gone, or the castle has no such side, it isn't given and the agent is told why. The other orders are given.
+  uses: [battle-words.gone, battle-words.told]
+- id: battle-orders.place-near
+  kind: setting
+  says: How far from a named place where nobody can stand the nearest good spot may be, to be taken instead.
+  value: 15
+  min: 0
+  max: 50
+  unit: m
+- id: battle-orders.place-moved
+  kind: rule
+  says: When men can't stand at a named place or can't get there, the nearest spot where they can is taken if it is close enough, and the agent is told. Otherwise the order isn't given, and it is told why.
+  uses: [battle-orders.place-near, battle-words.place, battle-words.told]
+  because: [battle-game.place-swapped]
+- id: battle-orders.stop
+  kind: rule
+  says: An order to stop is given to the game as an order to go where the formation is. It forms up there without moving off, and a later change of shape, width or facing doesn't send it elsewhere.
+  because: [battle-game.stop-trap, battle-game.place-is-front]
+- id: battle-orders.look-every
+  kind: setting
+  says: How often the rules of written orders are read.
+  value: 0.5
+  min: 0.25
+  max: 2
+  unit: seconds
+  note: The game's battle AI goes over its formations as often.
+- id: battle-orders.read
+  kind: rule
+  says: At each look the rules of a formation's step are read from the top. The first that says 'go on' or 'end' counts. The rest wait for the next look.
+  uses: [battle-words.look, battle-words.step, battle-orders.look-every]
+- id: battle-orders.calls-once
+  kind: rule
+  says: A rule that only calls the agent or remembers something does so once each time it comes true, not again while it stays true. The rules after it are still read.
+  uses: [battle-words.step]
+- id: battle-orders.same-field
+  kind: rule
+  says: All orders are read against the same picture of the field at a look. A fact that isn't known makes no rule come true.
+  uses: [battle-words.look]
+- id: battle-orders.when-it-ends
+  kind: rule
+  says: An order can carry a next one. When the order ends and its formation still has men, the next one starts. If there is none, the formation is without an order. The agent is told.
+  uses: [battle-orders.without-order, battle-words.told]
+- id: battle-orders.swapped
+  kind: rule
+  says: A game order that can't go on ends, instead of being swapped by the game. Within a written order the formation holds its ground until the order's rules go on.
+  uses: [battle-words.holds-ground, battle-orders.when-it-ends]
+  because: [battle-game.order-swapped]
+- id: battle-orders.gone
+  kind: rule
+  says: When a formation of the agent's is gone, its order ends and no next one starts. Unless the agent emptied it itself, it is told how many of its men fell and how many fled.
+  uses: [battle-words.gone, battle-words.told]
+- id: battle-orders.target-gone
+  kind: rule
+  says: When the enemy formation that a game order is aimed at is gone, the order ends. A written order goes on by its own rules. The men don't turn on others by themselves.
+  uses: [battle-words.gone, battle-orders.when-it-ends]
+  because: [battle-game.target-lost]
+- id: battle-orders.filled-again
+  kind: rule
+  says: While the agent leads, men who come into an empty formation by themselves make a new formation of its, without an order. The agent is told how many and what kind they are.
+  uses: [battle-words.leads, battle-orders.without-order, battle-words.told]
+  because: [battle-game.ai-takes-back, battle-game.new-men-go]
+- id: battle-orders.new-men
+  kind: rule
+  says: Men who come into one of the agent's formations, as new arrivals or because they were moved there, follow its order. The agent sees how many came.
+  because: [battle-game.joins-order]
+- id: battle-orders.general-apart
+  kind: rule
+  says: The general's own formation and his guard are not the agent's. It gives them no orders, places them nowhere and takes no men from them.
+  because: [battle-game.guard-changed]
+- id: battle-orders.frame-time
+  kind: setting
+  says: How long reading all rules and giving the orders may take in any frame of the game.
+  value: 1
+  min: 0.2
+  max: 5
+  unit: ms
+- id: battle-orders.slow-looks
+  kind: setting
+  says: At how many looks running a written order may be too slow before it is stopped.
+  value: 3
+  min: 1
+  max: 20
+  unit: looks
+- id: battle-orders.too-slow
+  kind: rule
+  says: Reading rules and giving orders keep within their time in a frame. A written order that is too slow at a set number of looks running is ended, and the agent is told.
+  uses: [battle-orders.frame-time, battle-orders.slow-looks, battle-orders.when-it-ends]
+- id: battle-orders.when-taken
+  kind: rule
+  says: When the fight begins, the game and other mods change things first. Then code sets the AI of each of the agent's formations as its order needs and gives the order, also if it had done so before.
+  uses: [battle-words.its-formations, battle-words.leads]
+  because: [battle-game.stop-trap, battle-game.guard-changed, battle-game.safe-moment]
+- id: battle-orders.stays-taken
+  kind: rule
+  says: If the game or another mod switches the AI of one of the agent's formations or gives it an order that is no part of its own, code undoes that at its next turn and the formation goes on with its order. An order that can't go on is not renewed.
+  uses: [battle-orders.plan-aside, battle-orders.swapped]
+  because: [battle-game.ai-off, battle-game.ai-takes-back]
+- id: battle-orders.battle-over
+  kind: rule
+  says: When the battle is decided, the agent no longer leads. Its orders end, the game may do with the formations what it likes, and the agent is told of no order that ended by it.
+  uses: [battle-words.leads]
+  because: [battle-game.ai-off]
+- id: battle-orders.retreat-told
+  kind: rule
+  says: What the agent reads about the retreat says how soon the battle is lost when its whole army runs, and that no new men arrive while all its formations are on a retreat.
+  uses: [battle-moves.retreat]
+  because: [battle-game.all-running, battle-game.retreat-stops-new-men]
+- id: battle-orders.plan-aside
+  kind: rule
+  says: "While the agent leads, the game's own battle plan for its army is set aside: no AI gives its formations orders of its own, moves its men or calls off its crews. The plan is put back when the army is handed back."
+  uses: [battle-words.leads, battle-orders.given-back]
+  because: [battle-game.ai-off, battle-game.ai-gathers, battle-siege.plan-counts-ours]
