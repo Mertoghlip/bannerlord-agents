@@ -53,7 +53,7 @@ namespace BannerlordAgents.Common
         /// sceneFolder: the map's folder. levels: the levels in force ("level_2 siege"). closed: the groups of ground shut in this battle; they also tell which wall
         /// is breached, and null means that all stand. known and knownSides: the gates and wall pieces the game itself names, with x, y, z and their side (left,
         /// gate, right): a place there takes that name. At most `most` places, those near the fighting first. Never throws; stops after `seconds` of work with what
-        /// it has. fault: why nothing, or not everything, was found; null when all went well.
+        /// it has (the time the disk takes to hand over the files doesn't count). fault: why nothing, or not everything, was found; null when all went well.
         /// </summary>
         public static List<CastlePlace> Find(string sceneFolder, string levels, ICollection<int> closed, IList<KeyValuePair<string, double[]>> known, IList<string> knownSides, int most, double seconds, out string fault)
         {
@@ -97,7 +97,7 @@ namespace BannerlordAgents.Common
         private readonly string _folder, _levels;
         private readonly HashSet<int> _closed;
         private readonly double _seconds;
-        private readonly Stopwatch _clock = Stopwatch.StartNew();
+        private readonly Stopwatch _clock = new Stopwatch();
         internal readonly List<string> Faults = new List<string>();
 
         private sealed class Mark { internal string Name, Side; internal double X, Y, Z; internal bool Taken; }
@@ -155,11 +155,16 @@ namespace BannerlordAgents.Common
 
         internal void Look()
         {
+            // the files first, and only then the clock: a map opened for the first time can take the disk and the virus guard seconds, and that is no work of mine
+            byte[] things = MapBytes.All(Path.Combine(_folder, "scene.xscene")), ground = MapBytes.All(Path.Combine(_folder, "navmesh.bin")), heights = null;
+            try { heights = MapBytes.All(Path.Combine(_folder, "terrain.bin")); }
+            catch (Exception e) { Faults.Add(CastlePlaces.Why(e)); }
+            _clock.Start();
             MapScene scene = MapScene.Read(Path.Combine(_folder, "scene.xscene"));
-            ReadThings();
+            ReadThings(things);
             Walls();
             Time();
-            ReadFaces(scene.InForce(_levels, true));
+            ReadFaces(ground, scene.InForce(_levels, true));
             Time();
             Cells();
             Time();
@@ -168,7 +173,7 @@ namespace BannerlordAgents.Common
             Clear();
             Join();
             Time();
-            Heights(scene);
+            Heights(heights, scene);
             Time();
             FromField();
             Gates();
@@ -205,12 +210,11 @@ namespace BannerlordAgents.Common
         private readonly List<Section> _sections = new List<Section>();
         private readonly Dictionary<int, int> _becomes = new Dictionary<int, int>();   // the group a breach's ground gets when the game joins it to the ground beside it
 
-        private void ReadThings()
+        private void ReadThings(byte[] file)
         {
             var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, IgnoreComments = true, IgnoreWhitespace = true, IgnoreProcessingInstructions = true };
             var top = new List<Thing>();
-            using (var f = new FileStream(Path.Combine(_folder, "scene.xscene"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16, FileOptions.SequentialScan))
-            using (XmlReader x = XmlReader.Create(f, settings))
+            using (XmlReader x = XmlReader.Create(new MemoryStream(file), settings))
             {
                 x.MoveToContent();
                 int depth = x.Depth;
@@ -362,9 +366,8 @@ namespace BannerlordAgents.Common
         private readonly List<int> _faceGroup = new List<int>();
         private readonly List<bool> _faceNear = new List<bool>();
 
-        private void ReadFaces(uint inForce)
+        private void ReadFaces(byte[] file, uint inForce)
         {
-            byte[] file = MapBytes.All(Path.Combine(_folder, "navmesh.bin"));
             if (MapBytes.Mark(file, 0) != "RNM1") throw new InvalidDataException("not in the form I know (RNM1)");
             byte[] d = MapBytes.Block(file, 8);
             string form = MapBytes.Mark(d, 0);
@@ -672,17 +675,18 @@ namespace BannerlordAgents.Common
 
         private int Metre(double x, double y) => Math.Max(0, Math.Min(_gy - 1, (int)(y - _y0))) * _gx + Math.Max(0, Math.Min(_gx - 1, (int)(x - _x0)));
 
-        private void Heights(MapScene scene)
+        private void Heights(byte[] file, MapScene scene)
         {
             _gx = (int)(_nx * Cell) + 2; _gy = (int)(_ny * Cell) + 2;
             _ground = new float[_gx * _gy];
             MapHeights heights = null;
             try
             {
-                heights = new MapHeights(MapBytes.All(Path.Combine(_folder, "terrain.bin")), scene);
-                heights.Need(_x0, _y0, _x0 + _gx, _y0 + _gy);
+                if (file != null) heights = new MapHeights(file, scene);
+                heights?.Need(_x0, _y0, _x0 + _gx, _y0 + _gy);
             }
-            catch (Exception e) { heights = null; Faults.Add("the heights could not be read, sight lines and cliffs are guesses: " + CastlePlaces.Why(e)); }
+            catch (Exception e) { heights = null; Faults.Add("terrain.bin: " + CastlePlaces.Why(e)); }
+            if (heights == null) Faults.Add("without the heights, sight lines and what is a wall are guesses");
             for (int y = 0, k = 0; y < _gy; y++) for (int x = 0; x < _gx; x++, k++) _ground[k] = (float)(heights?.At(_x0 + x + 0.5, _y0 + y + 0.5) ?? float.MaxValue);
             _low = (float[])_ground.Clone();
             var walked = new bool[_low.Length];
@@ -1100,7 +1104,7 @@ namespace BannerlordAgents.Common
                 double beside = s.W / 2 + (back == 0 ? 0.4 : 1.6);
                 var free = new List<double>();
                 for (double t = -beside; t <= beside; t += 0.1) if (Stand(x + fy * t, y - fx * t, z, out double h, out int d) && d == digit && Math.Abs(h - z) < 1.2) free.Add(t);
-                for (int files = least; files <= least + 6; files++)
+                for (int files = least; files <= least + 4; files++)
                 {
                     List<bool[]> rows = Ranks(x, y, z, digit, fx, fy, files, Man, files + 6);
                     double gap = 0;
@@ -1114,7 +1118,7 @@ namespace BannerlordAgents.Common
                     int places = 0;
                     foreach (bool[] row in rows) foreach (bool one in row) if (one) places++;
                     int men = Math.Min(places, (files + 1) * (files + 1) - 1);        // with more the game makes the front wider by itself
-                    if (men > s.Men) { s.Men = men; s.Files = files; s.Px = x; s.Py = y; s.Pz = z; }
+                    if (places >= 2 * files && men > s.Men) { s.Men = men; s.Files = files; s.Px = x; s.Py = y; s.Pz = z; }      // one rank closes nothing
                     break;
                 }
                 if (s.Files > 0 && s.Men >= Math.Min(3 * s.Files, (s.Files + 1) * (s.Files + 1) - 1)) break;
@@ -1342,10 +1346,13 @@ namespace BannerlordAgents.Common
             {
                 Spot s = _spots[q];
                 if (s.Rooms == null) continue;
+                Spot other = null;       // the second gate of one passage: before the outer and behind the inner one is where men fight, not between them
+                if (s.Kind == "gate") for (int o = 0; o < mains; o++) if (o != q && _spots[o].Kind == "gate" && _spots[o].Rooms != null && Far(s.X, s.Y, _spots[o].X, _spots[o].Y) < 20) other = _spots[o];
+                bool outer = other != null && _field[s.Out[s.Foe]] <= _field[other.Out[other.Foe]];
                 for (int side = 0; side < 2; side++)
                 {
                     List<int> cells = s.Rooms[side].Cells;
-                    if (cells.Count < 150) continue;
+                    if (cells.Count < 150 || other != null && side == s.Foe != outer) continue;
                     double cx = 0, cy = 0;
                     foreach (int i in cells) { cx += X(i) / cells.Count; cy += Y(i) / cells.Count; }
                     var aim = new List<int>();
