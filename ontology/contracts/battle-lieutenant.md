@@ -201,6 +201,52 @@ At most `SpotsMost` 8 spots, `RefusedMost` 12 refused places, `FlagsMost` 96 sma
 
 `note-<n>.json` in the battle's folder: `{"at", "t", "right", "words", "spot", "question", "answer", "marks", "about", "frame", "ground", "moment", "camera": [x, y, z, the way it looks], "recording"}`; `words` is left out when it was the key.
 
-## 9. The battle room for either side
+## 9. Whose men they are
+
+Everything my lieutenant may do passes one book, which knows no game: only what comes out of it is carried out.
+
+```csharp
+internal sealed class BattleMyMen
+{
+    BattleMyMen(MyLevel level);
+    void Field(IEnumerable<string> mine, string guards);       // each look: the formations I command (as a guest only those), and my guards' formation or null
+    void Hand(IEnumerable<string> names, double t);            // I ordered these myself at t; null: all of mine
+    void Changed(string name, double t);                       // the game or another mod changed an order it had given
+    MyPart Take(BattleAnswer a, double wordsAt, BattleMoment now);
+    bool Stands(string name, int ticket);                      // asked again when an order's turn comes: my hand has not come between
+    void Gone(string name); void Named(string was, string now);
+    void Stop(string why); void Decided();
+    List<string> Given { get; } List<string> Since(); List<MyTold> Told();   // both empty themselves
+    List<string> Fell();                                       // I fell: these are taken back from the game's AI, no other
+}
+internal sealed class MyPart                                   // what may be carried out of an answer, and what not
+{
+    List<BattleOrder> Orders; List<BattleMove> Men; List<BattlePlacing> Place; List<BattleTell> Tell;
+    List<string> Refused; Dictionary<string, int> Tickets;     // by formation
+    HashSet<string> Once;                                      // these formations are ordered once and are mine again right after
+}
+```
+
+1. An order for a formation gives it; so does `take`, and a move of men for both formations it names. `take: ["all"]` is all I command but my guards.
+2. My hand at or after `wordsAt` keeps everything of that answer from that formation, a move of men into or out of it too. The other formations of the answer go on. For a formation it was never given my hand changes nothing else.
+3. My hand ends all that is the lieutenant's for that formation: the order, its `then`, a written order, a move of men under way, and what waits for its turn.
+4. My guards: `take` never takes them. With `guards: true` an order that names them is given once; then they are mine again. A written order, a `then` and a move of men into or out of them are refused even so. No other formation gets their name.
+5. `give_back` with an order for the same formation: the order is given once, then it is mine. `take` and `give_back` together: mine.
+6. Below `orders`, orders, places, men, `take` and `write` give nothing and come back in `Refused`; `tell` works, for it moves nobody. After the battle is decided nothing works.
+7. `place` only before the fight.
+8. When I fall, the formations it has are taken back from the game's AI. New words of mine may still give it others.
+9. What is given back, for whatever reason, keeps what it was told last; only a written order ends with the men standing where they are. Nothing here ever switches the game's AI on, changes how they shoot or ride, or touches a formation it wasn't given.
+
+**The conditions of `tell`:** `BattleWatch` with `static BattleTell Read(JToken t, out string fault)`, `void Add(BattleTell t, double at)`, `List<string> Look(BattleMoment now)` (what came true, each once), `void Clear()`. One that is true already is told at the next look. Giving a formation back or ordering it by hand leaves them; `Stop`, an error of ours and the battle's end clear them.
+
+**The settings:** `BattleOptions.Lieutenant`, `.Pace`, `.Old`, `.Keys` (four names), `MyLevel LevelIn(BattleKind kind)`: in the field as set, in a storm `Talk` at most, in every other kind `Off`.
+
+## 10. What a wake and the battle's facts hold
+
+`BattleWake`: `n`, `battle`, `kind`, `asks`, `t`, `why`, `last`, `changes`, `about`, `frame`, `ground`, `moment`. `about` (`BattleAbout`): `kind`, `side`, `realm`, `place`, `date`, `campaign`, `load`, `plan_file`, `terrain`, `walls`, `siege`, `hours`, `lords`, `their_lords`, `own_men`, `their_men`, `their_orders`, `undone`; on my side `realm`, `lords` and `own_men` are mine. `moment` on my side also has `allies` (others on my side, who take no orders here; left out when there are none), of each own formation `guards: true` for my bodyguards and `by` (`"me"` or `"you"`: whose order it has), and `general` is myself.
+
+## 11. The battle room for either side
 
 `Role` (`src/BannerlordAgents.BattleRoom/Role.cs`) says whom a room serves; the rest of the room is the same for both. `LieutenantRole` is the lieutenant's; the talk overrides in a part of its own (`LieutenantRole.cs`): `Fresh()` (its settings' defaults), `Instructions(language)`, `Compose(battle, n, wake, extra)` (a wake in words), `Opening(memory)`, `NotNow(kind, battle)` (why the field can't be looked at), `Read(answer)`, `Overtakes(kind)` (a newer wake stops this answer). It has no session after a battle.
+
+`Role.For(name)` gives the role, `role.Root()` its folder (below `BANNERLORD_AGENTS_ROOT` when that is set), `new Room(root, settings, gameWatch, echo, role)` a room for it. `Finds.Look(battle, settings, cancel)` answers the open `find` files, `Busy` until it has; `Finds.Map` stands in for the map's files in a check.
