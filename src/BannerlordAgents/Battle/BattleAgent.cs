@@ -535,9 +535,20 @@ namespace BannerlordAgents.Battle
         private void Asks()
         {
             if (_channel == null || _hands == null) return;
-            if (_check != null) { Check(); return; }
-            if (!_channel.Take(out BattleAsk a)) return;
-            if (a.Spots != null) { Quietly("a question for spots", () => Question(a)); return; }
+            if (_check != null)
+            {
+                if (!Late(_checkAt)) { Check(); return; }
+                _check = null; _checkTold = null;   // the game stood still meanwhile, and nobody waits for it any more
+            }
+            BattleAsk a;
+            do if (!_channel.Take(out a)) return; while (Late(a.At));
+            if (_stage == Stage.Fight) _desk.Asked(Mission.CurrentTime);
+            if (a.Spots != null)
+            {
+                try { Question(a); }
+                catch (Exception e) { _check = null; Trouble(e); Told(); }
+                return;
+            }
             BattleMoment m = _field.Moment(true, _stage == Stage.Fight, _hands.Doing);
             _channel.Send(a, m, a.What == "formation" ? _field.ManByMan(_field.By(a.Name)) : null);
         }
@@ -551,10 +562,23 @@ namespace BannerlordAgents.Battle
         private BattleSpotsTold _checkTold;
         private readonly Stopwatch _checkTime = new Stopwatch();
 
+        private DateTime _checkAt;
+        /// <summary>The battle room waits six seconds at most for an answer.</summary>
+        private static bool Late(DateTime at) => (DateTime.UtcNow - at).TotalSeconds > 6;
+
+        private void Trouble(Exception e)
+        {
+            Diag.Swallowed("the battle agent: a question for spots", e);
+            _checkTold.Spots = null;
+            _checkTold.Why = "the game could not look at it (" + e.Message + ")";
+        }
+
         /// <summary>The formations are told as they are now; the places named with the question are looked at in the next frames (Check).</summary>
         private void Question(BattleAsk a)
         {
-            _checkTold = new BattleSpotsTold { Id = a.Id, Moment = _field.Moment(true, _stage == Stage.Fight, _hands.Doing) };
+            _checkTold = new BattleSpotsTold { Id = a.Id };
+            _checkAt = a.At;
+            _checkTold.Moment = _field.Moment(true, _stage == Stage.Fight, _hands.Doing);
             double eye = 0;
             if (a.Spots.For != null)
             {
@@ -579,12 +603,7 @@ namespace BannerlordAgents.Battle
                 foreach (SpotRow r in _check.Rows) { if (_castle != null && r.No == null && r.At != null) r.Inside = _castle.InsideCastle(_spots.Of(r.At)); _spots.Keep(r, _ground); }
                 _checkTold.Spots = _check.Rows; _checkTold.Reach = _check.Reach; _checkTold.Lines = _check.Lines; _checkTold.Why = _check.Why;
             }
-            catch (Exception e)
-            {
-                Diag.Swallowed("the battle agent: a question for spots", e);
-                _checkTold.Spots = null;
-                _checkTold.Why = "the game could not look at it (" + e.Message + ")";
-            }
+            catch (Exception e) { Trouble(e); }
             _check = null;
             Told();
         }
@@ -596,7 +615,7 @@ namespace BannerlordAgents.Battle
             t.Ms = Math.Round(t.Ms, 2);
             _channel.Send(t);
             if (t.Spots == null || t.Spots.Count == 0) return;
-            string line = t.Spots.Count + " places looked at with " + t.Lines + " sight lines, " + t.Ms.ToString(CultureInfo.InvariantCulture) + " ms in " + t.Frames + " frames";
+            string line = t.Spots.Count + " places looked at with " + t.Lines + " sight lines, " + t.Ms.ToString(CultureInfo.InvariantCulture) + " ms in " + t.Frames + " frames; " + _spots.TakeWays();
             Log.Line("the battle agent: a question for spots: " + line);
             Record("spots", line);
         }

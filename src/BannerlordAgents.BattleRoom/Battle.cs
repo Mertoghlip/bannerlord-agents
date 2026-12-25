@@ -16,6 +16,18 @@ namespace BannerlordAgents.BattleRoom
         public readonly SortedDictionary<int, JObject> Wakes = new SortedDictionary<int, JObject>();
         /// <summary>The spots the agent has been told by name, on the map with their height.</summary>
         public readonly Dictionary<string, double[]> Spots = new Dictionary<string, double[]>(StringComparer.OrdinalIgnoreCase);
+        private string SpotsPath => Path.Combine(Folder, "spots.json");
+
+        /// <summary>A named spot is written down as well, so that a new start of the program knows it still.</summary>
+        public void KeepSpot(string name, double[] at)
+        {
+            lock (Spots)
+            {
+                Spots[name] = at;
+                Disk.Keep("The battle's spots", () => Disk.Replace(SpotsPath, new JObject(Spots.Select(s => new JProperty(s.Key, new JArray(s.Value)))).ToString(Newtonsoft.Json.Formatting.None)));
+            }
+        }
+
         private FieldMap _map;
         private string _mapKey;
         /// <summary>Why the map's files aren't used, or "" when they are; null when no wake has had a ground yet.</summary>
@@ -27,6 +39,7 @@ namespace BannerlordAgents.BattleRoom
         {
             Folder = folder;
             Name = Path.GetFileName(folder.TrimEnd('\\', '/'));
+            foreach (JProperty p in (Js.ReadFile(SpotsPath, out _) ?? new JObject()).Properties()) if (p.Value is JArray a && a.Count == 3 && a.Select(Js.Num).All(double.IsFinite)) Spots[p.Name] = a.Select(Js.Num).ToArray();
         }
 
         public string WakePath(int n) => Path.Combine(Folder, "wake-" + n.ToString("000") + ".json");

@@ -109,8 +109,12 @@ namespace BannerlordAgents
             var rec = PathFaceRecord.NullFaceRecord;
             var p = new Vec3(x, y, z + 0.5f);
             _scene.GetNavMeshFaceIndex(ref rec, p, false);
-            return rec.IsValid() && Reached(rec.FaceIslandIndex, p);
+            return rec.IsValid() && (!Settings.BattleGroundWays || Reached(rec.FaceIslandIndex, p));
         }
+
+        /// <summary>How many pieces of ground were asked for a way, and how long the longest search took (ms): one call each, which can't be spread over frames.</summary>
+        internal int Ways;
+        internal double LongestWay;
 
         /// <summary>Pieces of walking ground, by the engine's own number, and whether men can get to them.</summary>
         private Dictionary<int, bool> _reached;
@@ -139,8 +143,11 @@ namespace BannerlordAgents
             }
             if (_men.Count == 0) return true;   // nobody to ask from: the ground counts as it is drawn
             if (_reached.TryGetValue(piece, out bool there)) return there;
+            var time = Stopwatch.StartNew();
             var to = new WorldPosition(_scene, UIntPtr.Zero, p, false);
             foreach (WorldPosition m in _men) if (_scene.DoesPathExistBetweenPositions(m, to)) { there = true; break; }
+            Ways++;
+            LongestWay = Math.Max(LongestWay, Math.Round(time.Elapsed.TotalMilliseconds, 2));
             return _reached[piece] = there;
         }
         // ontology:end recorder-ground

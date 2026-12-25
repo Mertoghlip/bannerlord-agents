@@ -50,6 +50,8 @@ namespace BannerlordAgents
         private double _nextFrame, _tickMax;
         // 0.34.1: the ground's survey (a little a frame), the castle's and siege's objects as last seen, each team's tactic stage, the game's announced result
         private BattleGroundSurvey _survey;
+        private int _ways;
+        private double _longestWay;
         private readonly List<MissionObject> _objects = new List<MissionObject>();
         private readonly Dictionary<MissionObject, BattleObjectRow> _objectWas = new Dictionary<MissionObject, BattleObjectRow>();
         private readonly Dictionary<Team, string> _stageWas = new Dictionary<Team, string>();
@@ -144,7 +146,7 @@ namespace BannerlordAgents
                 // ontology:begin recorder-ground
                 if (_survey != null || _ground != null)
                 {
-                    if (_survey != null && _survey.Step(SurveyBudgetMs)) { _ground = _survey.Result; _survey = null; }
+                    if (_survey != null && _survey.Step(SurveyBudgetMs)) { _ground = _survey.Result; _ways = _survey.Ways; _longestWay = _survey.LongestWay; _survey = null; }
                     if (_ground != null && Settled()) WriteGround();
                     t0 = Stopwatch.GetTimestamp();   // the survey's time is its own (SurveyBudgetMs), not the recorder's budget
                 }
@@ -415,6 +417,8 @@ namespace BannerlordAgents
             List<BattleObjectRow> rows = _objectRows;
             BattleGroundSurvey.MapAsk ask = _mapAsk;
             _ground = null;
+            int ways = _ways;
+            double longest = _longestWay;
             Background.Post("the battle recorder's ground", () =>
             {
                 g.Objects = rows;
@@ -422,7 +426,7 @@ namespace BannerlordAgents
                 catch (Exception e) { Diag.Swallowed("the battle recorder's map", e); g.Fault = "keeping what the map's files hold failed: " + e.GetType().Name; }   // the survey still goes out
                 ask.Map = null;
                 BattleLog.Add(g);
-                Diag.Event("battle", "ground surveyed", new { points = g.Points, ms = g.Ms, frames = g.Frames, places = g.Places?.Count ?? 0, objects = g.Objects?.Count ?? 0, source = g.Source, woods = g.Woods, trees = (g.Trees?.Count ?? 0) / 2, files_ms = ask.TookMs, fault = g.Fault });
+                Diag.Event("battle", "ground surveyed", new { points = g.Points, ms = g.Ms, frames = g.Frames, places = g.Places?.Count ?? 0, objects = g.Objects?.Count ?? 0, source = g.Source, woods = g.Woods, trees = (g.Trees?.Count ?? 0) / 2, files_ms = ask.TookMs, ways, longest_way_ms = longest, fault = g.Fault });
             });
         }
 

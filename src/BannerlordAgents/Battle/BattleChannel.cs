@@ -13,6 +13,8 @@ namespace BannerlordAgents.Battle
     {
         public string Id, What, Name;
         public SpotQuestion Spots;
+        /// <summary>When it was read: one that is older than the room waits is worth nothing any more.</summary>
+        public DateTime At = DateTime.UtcNow;
     }
 
     /// <summary>What a look file brings back about spots (contract battle-spots).</summary>

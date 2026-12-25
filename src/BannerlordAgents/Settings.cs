@@ -147,6 +147,8 @@ namespace BannerlordAgents
         public static double BattleRecordHz = 2;
         /// <summary>The battle recorder's survey of the ground (0.34.2, BattleGroundSurvey): off, the recording goes on without the "ground" line.</summary>
         public static bool BattleGround = true;
+        /// <summary>The survey asks for each separate piece of walking ground whether a way leads there (BattleGroundSurvey.Reached).</summary>
+        public static bool BattleGroundWays = true;
         /// <summary>How many loads of a campaign keep their hourly pictures (for rewinding on the dashboard).</summary>
         public static int KeepLoads = 12;
         /// <summary>
@@ -263,6 +265,7 @@ namespace BannerlordAgents
                         case "memory_tidy": MemoryTidy = On(value, MemoryTidy); break;
                         case "battle_record": BattleRecord = On(value, BattleRecord); break;
                         case "battle_ground": BattleGround = On(value, BattleGround); break;
+                        case "battle_ground_ways": BattleGroundWays = On(value, BattleGroundWays); break;
                         case "battle_record_hz":
                             if (double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double bh) && bh >= 0.5 && bh <= 10) BattleRecordHz = bh;
                             else Unknown.Add(line);
@@ -373,6 +376,8 @@ namespace BannerlordAgents
                 sb.AppendLine("battle_record_hz = " + BattleRecordHz.ToString(CultureInfo.InvariantCulture));
                 sb.AppendLine("# 0.34.2: the battle recorder's survey of the ground (heights, what stands on it, where soldiers can walk, water, marked places, a castle's objects), a little each frame from the battle's start (off: the recording goes on without it)");
                 sb.AppendLine("battle_ground = " + (BattleGround ? "on" : "off"));
+                sb.AppendLine("# 0.37.0: the survey asks the game once for each separate piece of walking ground whether a way leads there (off: ground nobody can get to counts as passable in the survey, as before)");
+                sb.AppendLine("battle_ground_ways = " + (BattleGroundWays ? "on" : "off"));
                 sb.AppendLine("# the helper's speed test (docs/LOGGING.md): hourly copies of the world each launch saves for SmokeTest --perf, from this many in-game hours into a load (0 hours: none)");
                 sb.AppendLine("perf_record_hours = " + PerfRecordHours.ToString(CultureInfo.InvariantCulture));
                 sb.AppendLine("perf_record_after = " + PerfRecordAfter.ToString(CultureInfo.InvariantCulture));

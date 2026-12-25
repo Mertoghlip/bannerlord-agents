@@ -1345,7 +1345,7 @@
   "text": "b6dc8bc4b7910638"
  },
  "battle-spots.in-orders": {
-  "by": "owner",
+  "by": "battle-agent",
   "on": "2026-12-25",
   "text": "c3d85ae414f1d6c2"
  },
@@ -1374,15 +1374,25 @@
   "on": "2026-12-25",
   "text": "36f402d555aa7b20"
  },
+ "battle-spots.on-the-field": {
+  "by": "battle-agent",
+  "on": "2026-12-25",
+  "text": "71f6914ca43df52b"
+ },
  "battle-spots.one-spot": {
   "by": "owner",
   "on": "2026-12-25",
   "text": "bbc9c525e7a0f50c"
  },
+ "battle-spots.out-of-reach": {
+  "by": "battle-agent",
+  "on": "2026-12-25",
+  "text": "4a49752cdc00d4b2"
+ },
  "battle-spots.own-trouble": {
   "by": "battle-agent",
   "on": "2026-12-25",
-  "text": "f1ad6929e8d545da"
+  "text": "834fb5f21cbe09a4"
  },
  "battle-spots.points": {
   "by": "battle-agent",
@@ -1420,7 +1430,7 @@
   "text": "7960a435e6e08175"
  },
  "battle-spots.told-ground": {
-  "by": "owner",
+  "by": "battle-agent",
   "on": "2026-12-25",
   "text": "421b2b2aea5ccd0e"
  },
@@ -1439,6 +1449,11 @@
   "on": "2026-12-25",
   "text": "43eee04311601b3f"
  },
+ "battle-spots.way-for-men": {
+  "by": "battle-agent",
+  "on": "2026-12-25",
+  "text": "ff8254cf724955f7"
+ },
  "battle-spots.within": {
   "by": "battle-agent",
   "on": "2026-12-25",
@@ -1453,6 +1468,11 @@
   "by": "battle-agent",
   "on": "2026-12-25",
   "text": "f11ddf79f416797e"
+ },
+ "battle-talk.asks-alive": {
+  "by": "battle-agent",
+  "on": "2026-12-25",
+  "text": "0cd861af67da13c3"
  },
  "battle-talk.battle-clock": {
   "by": "battle-agent",
@@ -3683,6 +3703,11 @@
   "by": "owner",
   "on": "2026-12-25",
   "text": "79a50c1b5e7e6f9f"
+ },
+ "recorder.ways-off": {
+  "by": "battle-agent",
+  "on": "2026-12-25",
+  "text": "fbb43c7510fd2742"
  },
  "recorder.which-ground": {
   "by": "owner",

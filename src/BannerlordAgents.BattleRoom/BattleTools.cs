@@ -22,8 +22,9 @@ namespace BannerlordAgents.BattleRoom
         private readonly Func<string> _notNow;
         private readonly Action<string> _log;
         private readonly CancellationToken _cancel;
+        /// <summary>All that was asked, for the log; the looks and the questions for spots each have a limit of their own.</summary>
         public int Asked;
-        private int _spots;
+        private int _looks, _spots;
         /// <summary>How long a look may take.</summary>
         internal static double WaitSeconds = 4;
         /// <summary>And how long the game may take for some spots, which it looks at a little in each frame.</summary>
@@ -165,11 +166,12 @@ namespace BannerlordAgents.BattleRoom
         internal (string text, List<byte[]> png) Ask(string tool, string name)
         {
             Asked++;
+            _looks++;
             try
             {
                 if (tool != ShowFormation && tool != ShowField) return ("There is no tool called " + tool + ".", None);
                 if (_notNow?.Invoke() is string why) return (why, None);
-                if (Asked > _c.LooksMost) return ("You have looked " + _c.LooksMost + " times for this answer, and no further look is possible before the next wake. Write your answer.", None);
+                if (_looks > _c.LooksMost) return ("You have looked " + _c.LooksMost + " times for this answer, and no further look is possible before the next wake. Write your answer.", None);
                 bool one = tool == ShowFormation;
                 if (one &&string.IsNullOrWhiteSpace(name)) return ("Name the formation, as your message writes it.", None);
                 JObject o = Look(one ? "formation" : "field", one ? name.Trim() : null);

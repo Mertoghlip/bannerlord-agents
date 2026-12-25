@@ -254,6 +254,7 @@ namespace BannerlordAgents.Battle
             b.Width = Math.Round(f.Width, 1);
             b.Depth = Math.Round(f.Depth, 1);
             b.Where = Where?.Invoke(f);
+            if (Where != null) { float z = f.CachedMedianPosition.GetGroundZ(); if (!float.IsNaN(z) && !float.IsInfinity(z)) b.Z = Math.Round(z, 1); }
             b.Shape = Shape(f.ArrangementOrder.OrderEnum);
             b.Speed = Math.Round(v.Length, 1);
             if (b.Speed >= 0.3) { Vec2 h = v; h.Normalize(); b.Heading = Frame.TurnFromMap(h.x, h.y); }

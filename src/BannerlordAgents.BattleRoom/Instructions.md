@@ -187,13 +187,14 @@ Your catapults, trebuchets and ballistas shoot at what the game chooses, or at w
 
 # Asking for spots
 
-While you write, before the fight and in it, you can ask from where something can be seen. Two tools answer, in words, within a second or two:
-- find_spots goes through an area ("around" a place, "within" so many metres, 60 when you leave it out). "see": what must be seen, one to three. "hidden_from": who shall not see the spot, up to four; may be left out. "for": your formation that shall stand there, or "men": how many. Places and formations are written as everywhere: [ahead, beside] or a name.
+While you write, before the fight and in it, you can ask from where something can be seen. Two tools answer in words. The game needs a second or two for each question, and what you write for it comes on top; the fight goes on meanwhile, and an answer that takes more than two minutes is lost:
+- find_spots goes through an area ("around" a place, "within" so many metres, 60 when you leave it out). "see": what must be seen, one to three. "hidden_from": who shall not see the spot, up to four; may be left out. "for": your formation that shall stand there, or "men": how many; with "men" alone the way is told for your nearest formation. Places and formations are written as everywhere: [ahead, beside] or a name.
 - check_spot gives the same numbers for one place of your choice ("at"), or for one of your formations as it stands now.
 
 What the numbers mean:
 - A sight line runs straight from the eyes of a man in the block to the breast of a man of the target. Free means that nothing of the field cuts it: ground, trunks, houses, walls. Each number says how many lines were looked at. Men who stand in between are not counted, nor is the arc of an arrow.
 - In reach: the line is no longer than the bows of those who shoot carry on average. Archers without arrows, and men without bows, reach nothing.
+- The search itself goes by the ground's shape alone, because the map's files hold neither houses nor trees: which places it finds behind these is chance. Whether one that you name yourself lies hidden behind a house, check_spot tells.
 - Everything holds for where both sides stand at that moment.
 - Room: how many of the men have ground under their feet there, in a line as wide as you say or as the formation stands now.
 - The way and its time are for a march in line, along the ground men can walk on.

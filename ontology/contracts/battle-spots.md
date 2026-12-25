@@ -27,11 +27,11 @@ Both answer in words only, never with a picture. A question that can't be asked 
 The question, in `look-<id>.json`:
 
 ```json
-{"id": "a3", "what": "spots", "for": "archers 2", "see": [{"name": "their infantry"}, {"points": [[x, y, z], ...]}], "hidden": [...],
+{"id": "a3", "what": "spots", "for": "archers 2", "from": null, "see": [{"name": "their infantry"}, {"points": [[x, y, z], ...]}], "hidden": [...],
  "try": [{"at": [x, y, z], "face": [dx, dy], "width": 46, "stands": [[x, y, z], ...]}, {"of": "archers 2"}], "points": 8, "keep": true}
 ```
 
-All numbers on the map, in metres. `try` empty or left out: nothing is checked, only the formations are told. `of`: the places of that formation's own men now, instead of `stands`. `points`: at how many places a formation is looked at. `keep`: the spots get names and can be used in orders.
+All numbers on the map, in metres. `try` empty or left out: nothing is checked, only the formations are told. `from`: the formation from which a way is looked for, when `for` is left out; null: from `for`. With neither no way is looked for. A place further than 100,000 m from the map's corner in any direction is none and is left out. `of`: the places of that formation's own men now, instead of `stands`. `points`: at how many places a formation is looked at. `keep`: the spots get names and can be used in orders.
 
 The answer, in `look-<id>.out.json`:
 
@@ -59,7 +59,7 @@ namespace BannerlordAgents.Battle
     internal sealed class SpotTry { public double[] At, Face; public double? Width; public List<double[]> Stands; public string Of; }
     internal sealed class SpotQuestion
     {
-        public string For; public List<SpotAim> See, Hidden; public List<SpotTry> Try; public int Points = 8; public bool Keep;
+        public string For, From; public List<SpotAim> See, Hidden; public List<SpotTry> Try; public int Points = 8; public bool Keep;
         internal static SpotQuestion Read(JObject o);     // never throws; what is missing is empty
     }
 
@@ -125,14 +125,19 @@ namespace BannerlordAgents.BattleRoom
     internal static class SpotFinder
     {
         /// middle: x, y on the map. see, hidden: points x, y, z on the map, one list for each asked. Best first, no two closer than half a front (10 m at least).
-        internal static List<Candidate> Find(FieldMap map, double[] middle, double within, List<List<double[]>> see, List<List<double[]>> hidden, int men, double width, double file, double rank, int most, out int looked, bool walls = false);
-        /// One place measured: room, stands and all; null when nobody can stand there.
-        internal static Candidate At(FieldMap map, double x, double y, double? z, double[] face, int men, double width, double file, double rank);
+        internal static List<Candidate> Find(FieldMap map, double[] middle, double within, List<List<double[]>> see, List<List<double[]>> hidden, int men, double width, double file, double rank, int most, out int looked, SpotLimits limits = null);
+        /// One place measured: room, stands and all; null when nobody can stand there. field: whether a point lies on the field; null: everywhere.
+        internal static Candidate At(FieldMap map, double x, double y, double? z, double[] face, int men, double width, double file, double rank, Func<double, double, bool> field = null);
     }
+
+    /// Field: the edge; nobody stands beyond it. Range: how far those who shall stand there shoot; Reach: how far each of those it hides from does; 0: nothing to shoot, then seeing counts alone.
+    internal sealed class SpotLimits { public Func<double, double, bool> Field; public double Range; public List<double> Reach; public bool Walls; }
 }
 ```
 
-`walls`: in a castle. Where one floor lies more than 2 m above the bare ground, the wall's body fills what is below it and cuts a line. Two floors at one place are an arch or a passage, and a line may go through.
+`Walls`: it is a castle. Where one floor lies more than 2 m above the bare ground, the wall's body fills what is below it and cuts a line. Two floors at one place are an arch or a passage, and a line may go through. And where not all men find room, the block may be turned up to 40 degrees away from the target when more of them do.
+
+`Stands` are up to six men spread over the block, front and rear, left, middle and right; the first three already lie apart. Among places with room for all, one from which the target is in reach comes before one from which it is only seen.
 
 The answer's words are the builder's. They hold, for each spot: its name, its place, how high above the target, how far from it, how many of how many lines are free and how many of these within reach, the same for whom it hides from, how many men have room, the way and its time, and what lies in front.
 

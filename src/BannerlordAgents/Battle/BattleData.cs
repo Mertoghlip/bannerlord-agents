@@ -16,6 +16,8 @@ namespace BannerlordAgents.Battle
         public int Slot, Men;
         public double[] At, Map, Facing, Heading;
         public double? Width, Depth, Speed;
+        /// <summary>In a siege: the height of the ground its men stand on. On a wall and in the yard below it the same metres are two places.</summary>
+        public double? Z;
         // only its own
         public int? Had, Fallen, Fled, Running, Arrows, Shields, Spears, Javelins, Mounted, Morale;
         public bool? Shooting;
