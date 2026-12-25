@@ -46,7 +46,6 @@ namespace SmokeTest
             BesiegeDrillTests();
             BesiegeStormsTests();
             BesiegeStandingTests();
-            BesiegeDeciderTests();
         }
 
         /// <summary>Grishnakh, 1,000 strong, besieges Dale, an hour at a time. He is where the check puts him, and a camp stands when the check sets it up: his moves are orders, nobody rides by himself here.</summary>
@@ -385,14 +384,9 @@ namespace SmokeTest
                 AskedAgain();
                 EnginesHold();
                 LeaderDecides();
-                WhoDecides(false);
-                Unled(false);
+                WhoDecides();
+                Unled();
                 GuardGoesOn();
-                bool was = LeaderlessDecides;
-                Check(!was, "besiege.leaderless: it is a proposal, so its setting is off unless I switch it on");
-                LeaderlessDecides = true;
-                try { Leaderless(); WhoDecides(true); Unled(true); GuardGoesOn(); }
-                finally { LeaderlessDecides = was; }
                 RulesHandedOn();
                 Slow();
                 Ends();
@@ -1330,65 +1324,8 @@ namespace SmokeTest
             /// <summary>A siege order that holds no storm, asks nothing and has no bar: whatever is told or held beside it comes from another's.</summary>
             private static (string, double)[] Quiet => S(("storm_guard", 0), ("storm_whole_realm", 2));
 
-            /// <summary>The camp's leader has no siege order (besiege.leaderless): the strongest of our lords in it who has one decides.</summary>
-            private void Leaderless()
-            {
-                foreach (string what in new[] { "the bar for storming", "the storm guard", "the question about whole realms", "my engines that hold" })
-                {
-                    Fresh();
-                    int id = InShagrats(out PartyRow shagrat, what == "the bar for storming" ? S(("storm_on_relief", 1), ("trebuchets", 2)) : S(("trebuchets", 2)));
-                    if (what == "the bar for storming") Relief(5000, 60);
-                    else if (what == "the storm guard") { Ready(); Off(Enemy("one", "Halbarad", 30000, 500, DaleY), 6, 1); }
-                    else if (what == "the question about whole realms") { Ready(0, 1200); Realm("player_k", 2); }
-                    else Engines(true, true);
-                    Hours(what.StartsWith("my") ? 125 : 5);
-                    List<string> told = Told();
-                    bool holds = what == "the bar for storming" ? AtOnce() : what.StartsWith("my") || Held();
-                    Check(Besieges(id) && holds && Once(told, "Dale") && Drill()?.Trebuchets == 2 && Storm(shagrat) == null, "besiege.leaderless: Shagrat leads a camp of 4,000 without a siege order, and Grishnakh in it has one: " + what + " is his order's to decide, and the agent is told, once; the engines go by his order (" + Rule() + "; "
-                          + (Drill() == null ? "no engine rule" : Drill().Trebuchets + " trebuchets") + "; " + Say(told) + ")");
-                }
-                // two with orders: the stronger one when both come at once; whoever decides already goes on, also when the other grows stronger, until he leaves the camp
-                foreach (bool together in new[] { true, false })
-                {
-                    Fresh();
-                    PartyRow lead = Ours("shagrat", "Shagrat", 3000, 397, DaleY), radbug = Ours("radbug", "Radbug", together ? 1500 : 700, 397, DaleY);
-                    Camp(lead);
-                    Look();
-                    int mine1 = Besiege(("storm_on_relief", 1)), other = Also(radbug, ("storm_on_relief", 1), ("trebuchets", 3));
-                    Joins(_me);
-                    Joins(radbug);
-                    Hours(3);
-                    Is(radbug, 1500);
-                    Hours(2);
-                    ToldBy();
-                    Relief(6000, 60);
-                    Hours(2);
-                    List<KeyValuePair<string, string>> said = ToldBy();
-                    PartyRow who = together ? radbug : _me;
-                    Check(Besieges(mine1) && Besieges(other) && said.Count == 1 && said[0].Key == who.Id && AtOnce(who) && Runner.Decider(Picture(), "orcs", Dale) == who.Id, "besiege.leaderless: Shagrat leads without an order; Grishnakh, 1,000 strong, and Radbug, " + (together ? "1,500 from the start" : "700 and later 1,500")
-                          + ", both have one with a bar for storming, which the relief meets: " + (together ? "Radbug's, the stronger one's, says so and tells the agent" : "Grishnakh's, which decided before Radbug grew stronger, goes on deciding") + " (told by " + string.Join(", ", said.Select(t => t.Key).DefaultIfEmpty("nobody")) + "; his: " + Rule(who) + ")");
-                    if (together) continue;
-                    Leaves(_me);
-                    At(_me, 300);
-                    Hours(2);
-                    string then = Runner.Decider(Picture(), "orcs", Dale);
-                    Check(then == radbug.Id, "besiege.leaderless: Grishnakh leaves the camp: now Radbug decides (" + (then ?? "nobody") + ")");
-                }
-                // the leader is given one: from then on he decides
-                Fresh();
-                int run = InShagrats(out PartyRow leads, ("storm_on_relief", 1));
-                Hours(1);
-                Also(leads, Quiet);
-                Hours(1);
-                Told();
-                Relief(5000, 60);
-                Hours(3);
-                List<string> mine = Told();
-                Check(Besieges(run) && mine.Count == 0 && !AtOnce(leads), "besiege.leaderless: the leader is given a siege order of his own, without a bar: from then on his decides, and Grishnakh's bar for storming counts no more (" + Say(mine) + ")");
-            }
-
             /// <summary>besiege.unled-told: the camp's leader has no siege order, so what its siege orders there say about the engines and the storm doesn't count, and the agent hears so once.</summary>
-            private void Unled(bool on)
+            private void Unled()
             {
                 // Shagrat leads, 3,000 strong; Grishnakh, 1,000, and Radbug have orders. What was told in so many hours
                 List<KeyValuePair<string, string>> In(int hours, double radbugs, bool his, bool mine, out PartyRow radbug)
@@ -1410,18 +1347,20 @@ namespace SmokeTest
                 }
                 string By(List<KeyValuePair<string, string>> told) => told.Count == 0 ? "nobody told" : string.Join(" / ", told.Select(t => t.Key + " told: " + t.Value));
                 List<KeyValuePair<string, string>> said = In(30, 0, false, false, out _);
-                if (on)
-                {
-                    Check(said.Count == 0, "besiege.unled-told: with the proposal on, Grishnakh's order decides in a camp whose leader has none, so there is nothing to tell (" + By(said) + ")");
-                    return;
-                }
-                Check(said.Count == 1 && said[0].Key == _me.Id && Names(said[0].Value, "Dale"), "besiege.unled-told: Shagrat leads the camp without a siege order, and Grishnakh in it has one: the agent is told, once in 30 hours (" + By(said) + ")");
+                Check(said.Count == 1 && said[0].Key == _me.Id && Names(said[0].Value, "Dale", "Shagrat"), "besiege.unled-told: Shagrat leads the camp without a siege order, and Grishnakh in it has one: the agent is told once in 30 hours, and who leads that camp (" + By(said) + ")");
                 said = In(6, 1500, false, false, out PartyRow radbug2);
-                Check(said.Count == 1 && said[0].Key == radbug2.Id, "besiege.unled-told: Grishnakh, 1,000 strong, and Radbug, 1,500, both have orders there: only the stronger one tells (" + By(said) + ")");
+                Check(said.Count == 1 && said[0].Key == radbug2.Id && Names(said[0].Value, "Dale", "Shagrat"), "besiege.unled-told: Grishnakh, 1,000 strong, and Radbug, 1,500, both have orders there: only the stronger one tells (" + By(said) + ")");
                 Is(radbug2, 500);
                 Hours(6);
                 said = ToldBy();
                 Check(said.Count == 0, "besiege.unled-told: Radbug is the weaker one now: the agent has been told of this camp, and isn't told again (" + By(said) + ")");
+                // another leads it now, without an order either
+                PartyRow muzgash = Ours("muzgash", "Muzgash", 3500, 397, DaleY);
+                Joins(muzgash);
+                _siege.Besieger = muzgash.Id;
+                Hours(6);
+                said = ToldBy();
+                Check(said.Count == 0, "besiege.unled-told: Muzgash leads that camp now, without a siege order either: it is told once for the camp, whoever leads it (" + By(said) + ")");
                 said = In(6, 0, true, false, out _);
                 Check(said.Count == 0, "besiege.unled-told: the leader has a siege order: nothing is told (" + By(said) + ")");
                 said = In(6, 0, false, true, out _);
@@ -1444,65 +1383,40 @@ namespace SmokeTest
                 _siege.Besieger = ulfang.Id;
                 Hours(3);
                 said = ToldBy();
-                Check(before == 0 && said.Count == 1 && said[0].Key == _me.Id, "besiege.unled-told: Grishnakh led the camp by his order, and then Shagrat, who has none, leads it: from then on his order doesn't count, and the agent is told (" + before + " before; " + By(said) + ")");
+                Check(before == 0 && said.Count == 1 && said[0].Key == _me.Id && Names(said[0].Value, "Dale", "Shagrat"), "besiege.unled-told: Grishnakh led the camp by his order, and then Shagrat, who has none, leads it: from then on his order doesn't count, and the agent is told (" + before + " before; " + By(said) + ")");
             }
 
-            /// <summary>The setting that switches the proposal besiege.leaderless on.</summary>
-            private static bool LeaderlessDecides { get => Settings.StrongestDecides; set => Settings.StrongestDecides = value; }
-
-            /// <summary>Runner.Decider on made-up pictures, with the proposal on, or without it: then nobody but the leader ever decides.</summary>
-            private void WhoDecides(bool on)
+            /// <summary>Runner.Decider on made-up pictures: the camp's leader when he has a siege order, and otherwise nobody.</summary>
+            private void WhoDecides()
             {
-                string note = on ? "" : " (the proposal switched off)";
                 string Who(Action<Snapshot> also = null) { Snapshot s = Picture(); also?.Invoke(s); return Runner.Decider(s, "orcs", Dale); }
-                void Says(string expected, string got, string what) => Check(got == expected, (on ? "besiege.leaderless: " : "besiege.leader-decides: ") + what + note + ": " + (expected ?? "nobody") + " decides (" + (got ?? "nobody") + ")");
+                void Says(string expected, string got, string what) => Check(got == expected, "besiege.leader-decides: " + what + ": " + (expected ?? "nobody") + " decides (" + (got ?? "nobody") + ")");
                 Fresh();
                 Says(null, Who(), "no camp stands before Dale");
-                int id = InShagrats(out PartyRow shagrat);
-                Says(on ? _me.Id : null, Who(), "the leader has no order, and Grishnakh, weaker than he, has one");
+                InShagrats(out PartyRow shagrat);
+                Says(null, Who(), "the leader has no order, and Grishnakh, weaker than he, has one");
+                Is(_me, 9000);
+                Says(null, Who(), "the leader has no order, and Grishnakh, stronger than he, has one");
                 Says(null, Who(s => s.PlayerParty = shagrat.Id), "I lead that camp myself");
                 Also(shagrat, Quiet);
                 Hours(1);
-                Says(shagrat.Id, Who(), "the leader has an order too");
-                Is(_me, 9000);
-                Says(shagrat.Id, Who(), "and is weaker than the other who has one");
-                if (!on) return;
-                // nobody has one
+                Says(shagrat.Id, Who(), "the leader has an order too, and is weaker than the other who has one");
+                Says(null, Who(s => s.PlayerParty = shagrat.Id), "I lead that camp myself, though an order stands for my party");
+                // he hands the camp over: from then on the other's order decides, for he leads it
+                Leaves(shagrat);
+                At(shagrat, 300);
+                _siege.Besieger = _me.Id;
+                Hours(1);
+                Says(_me.Id, Who(), "Shagrat has withdrawn, and Grishnakh leads the camp with his order");
                 Fresh();
                 shagrat = Ours("shagrat", "Shagrat", 3000, 397, DaleY);
                 Camp(shagrat, _me);
                 Look();
                 Says(null, Who(), "a camp in which nobody has a siege order");
-                // an ally's camp
                 Fresh();
-                id = InShagrats(out shagrat);
+                InShagrats(out shagrat);
                 shagrat.Faction = _siege.BesiegerFaction = "dg";
                 Says(null, Who(), "the camp is an ally's, with Grishnakh and his order in it");
-                // two at once: the stronger one. One who marches in another's army doesn't count
-                PartyRow Two(double radbugs, string name)
-                {
-                    Fresh();
-                    shagrat = Ours("shagrat", "Shagrat", 3000, 397, DaleY);
-                    PartyRow second = Ours(name, "Radbug", radbugs, 397, DaleY);
-                    Camp(shagrat);
-                    Look();
-                    Besiege();
-                    Also(second);
-                    Joins(_me);
-                    Joins(second);
-                    Hours(3);
-                    return second;
-                }
-                PartyRow radbug = Two(2000, "radbug");
-                Says(radbug.Id, Who(), "Radbug, 2,000 strong, and Grishnakh are given orders at once, the leader has none");
-                radbug.Attached = true;
-                radbug.ArmyLeader = shagrat.Id;
-                Says(_me.Id, Who(), "Radbug marches in Shagrat's army now");
-                // equally strong
-                Two(1000, "a");
-                string first = Who();
-                Hours(3);
-                Check(first != null && Who() == first, "besiege.leaderless: two who have orders are equally strong: one of them decides, and he stays the one (" + (first ?? "nobody") + ", then " + (Who() ?? "nobody") + ")");
             }
 
             /// <summary>The storm guard is weighed by every siege order in the camp (besiege.guard-goes-on), so that a new leader's camp doesn't storm in his first hour.</summary>
@@ -2071,44 +1985,6 @@ namespace SmokeTest
             v = new SiegeDrill.SideView();
             for (int i = 0; i < 3; i++) v.Ranged[i] = In(SiegeDrill.Trebuchet);
             Check(SiegeDrill.LooksRolledOut(v, true) && SiegeDrill.LooksRolledOut(v, false), "besiege.engine-drill: three stand in their spots and none waits: they have rolled out, whatever the walls");
-        }
-
-        /// <summary>SiegeDrill.Decider on plain values (besiege.leaderless as the game's side asks it).</summary>
-        private static void BesiegeDeciderTests()
-        {
-            string[] camp = { "p_dec_a", "p_dec_b", "p_dec_c", "p_dec_d" };
-            var strong = new Dictionary<string, double> { ["p_dec_a"] = 3000, ["p_dec_b"] = 800, ["p_dec_c"] = 1200, ["p_dec_d"] = 1200, ["p_dec_x"] = 9000 };
-            void Orders(params string[] of) { foreach (string p in camp.Concat(new[] { "p_dec_x" })) SiegeDrill.Set(p, of.Contains(p) ? new DrillRule() : null); }
-            string Who() => SiegeDrill.Decider("p_dec_a", camp, p => strong[p]);
-            void Says(string expected, string what) { string got = Who(); Check(got == expected, "besiege.leaderless: SiegeDrill.Decider, " + what + ": " + expected + " (" + (got ?? "nobody") + ")"); }
-            bool was = Settings.StrongestDecides;
-            try
-            {
-                Settings.StrongestDecides = false;
-                Orders("p_dec_b", "p_dec_c");
-                Check(Who() == "p_dec_a", "besiege.leader-decides: SiegeDrill.Decider, the proposal switched off: the leader, though he has no order and others do (" + (Who() ?? "nobody") + ")");
-                Settings.StrongestDecides = true;
-                Orders();
-                Check(camp.All(p => !SiegeDrill.Has(p)), "contract: SiegeDrill.Has says that none of them has a siege order");
-                Says("p_dec_a", "nobody in the camp has a siege order: its leader");
-                Orders("p_dec_a", "p_dec_c");
-                Check(SiegeDrill.Has("p_dec_a") && !SiegeDrill.Has("p_dec_b"), "contract: SiegeDrill.Has says who has one");
-                Says("p_dec_a", "the leader has one");
-                strong["p_dec_a"] = 100;
-                Says("p_dec_a", "the leader has one and is the weakest");
-                Orders("p_dec_b", "p_dec_c");
-                Says("p_dec_c", "the leader has none: the strongest who has one");
-                Orders("p_dec_b", "p_dec_x");
-                Says("p_dec_b", "one who isn't in the camp doesn't count, however strong");
-                Orders("p_dec_d", "p_dec_c");
-                Says("p_dec_c", "two equally strong: the smaller id");
-                Orders("p_dec_b", "p_dec_c");
-                SiegeDrill.Set("p_dec_b", new DrillRule { First = true });
-                Says("p_dec_b", "the one the last hour's picture found goes before a stronger one");
-                SiegeDrill.Set("p_dec_a", new DrillRule());
-                Says("p_dec_a", "but not before the leader, once he has an order");
-            }
-            finally { Orders(); Settings.StrongestDecides = was; }
         }
 
         private static void BesiegeDrillTests()
