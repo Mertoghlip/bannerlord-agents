@@ -35,7 +35,7 @@ namespace BannerlordAgents.Battle
             new[] { "battle_engines", "it aims catapults and ballistas in sieges" },
             new[] { "battle_wait_unplaced", "the loading waits also in battles in which I place no men. The least tried part" },
             new[] { "battle_any_enemy", "it commands any enemy army, also one without an agent of its own on the map" },
-            new[] { "battle_trial", "no agent: a fixed list of orders by the clock, to see whether each is carried out" },
+            new[] { "battle_trial", "no agent: a fixed list of orders by the clock, to see whether each is carried out; with battle_sieges on, in sieges too" },
             new[] { "battle_least_gap", "seconds between two wakes at least" },
             new[] { "battle_quiet_most", "seconds in a fight without a wake at most" },
             new[] { "battle_silence", "seconds a wake may stay unanswered before the game's AI takes the army back" },

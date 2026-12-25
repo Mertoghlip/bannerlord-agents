@@ -610,6 +610,12 @@ namespace BannerlordAgents.Battle
 
         // ---------------------------------------------------------------- places
 
+        /// <summary>The spots the agent has asked for, by name.</summary>
+        internal Func<string, BattleStand> Spots;
+
+        /// <summary>A place by its name: one of the castle's, or a spot.</summary>
+        private BattleStand StandAt(string name) => Castle != null ? Castle.Stand(name) : Spots?.Invoke(name);
+
         /// <summary>Null and the point, or why it can't be had. A spot where nobody can stand is moved to a good one close by, and the agent is told.</summary>
         private string Spot(BattleSpot at, Formation f, Held h)
         {
@@ -618,10 +624,10 @@ namespace BannerlordAgents.Battle
             else if (at.Where != null) v = Beside(at, f);
             else
             {
-                BattleStand s = Castle?.Stand(at.Name);
+                BattleStand s = StandAt(at.Name);
                 if (s == null) return "there is no place called \"" + at.Name + "\" here";
                 h.At = s.At; h.Dir = s.Dir; h.Width = s.Width;
-                if (_mission.IsOrderPositionAvailable(in s.At, Own)) return Castle.CanGetTo(f, s.At) ? null : "there is no way to " + at.Name + " for it as things stand";
+                if (_mission.IsOrderPositionAvailable(in s.At, Own)) return Way(f, s.At) ? null : "there is no way to " + at.Name + " for it as things stand";
                 // nobody can stand at the very spot: the nearest good one on the same level is taken
                 for (float r = 3f; r <= Near; r += 3f)
                     for (int i = 0; i < 12; i++)
@@ -629,7 +635,7 @@ namespace BannerlordAgents.Battle
                         double a = i * Math.PI / 6;
                         WorldPosition q = s.At;
                         q.SetVec2(s.At.AsVec2 + new Vec2(r * (float)Math.Cos(a), r * (float)Math.Sin(a)));
-                        if (!_mission.IsOrderPositionAvailable(in q, Own) || Math.Abs(q.GetGroundZ() - s.At.GetGroundZ()) > 1.5f || !Castle.CanGetTo(f, q)) continue;
+                        if (!_mission.IsOrderPositionAvailable(in q, Own) || Math.Abs(q.GetGroundZ() - s.At.GetGroundZ()) > 1.5f || !Way(f, q)) continue;
                         h.At = q;
                         Tell("nobody can stand at " + at.Name + " itself: a spot " + (int)r + " m from it is taken");
                         return null;
@@ -697,8 +703,11 @@ namespace BannerlordAgents.Battle
             string no = BattleCheck.Placing(p, now);
             Formation f = no == null ? _field.By(p.Formation) : null;
             if (no == null && f == null) no = "there is no formation called \"" + p.Formation + "\"";
-            BattleStand stand = no == null && p.At.Name != null ? Castle?.Stand(p.At.Name) : null;
+            BattleStand stand = no == null && p.At.Name != null ? StandAt(p.At.Name) : null;
             if (no == null && p.At.Name != null && stand == null) no = "there is no place called \"" + p.At.Name + "\" here";
+            // a spot on an open field: all the ranks must fit there, as at any other point
+            BattleStand spot = Castle == null ? stand : null;
+            if (spot != null) stand = null;
             if (no == null && stand != null && !_mission.IsOrderPositionAvailable(in stand.At, Own)) no = "nobody can stand at " + p.At.Name;
             if (no == null && stand != null && !InZone(stand.At.AsVec2)) no = p.At.Name + " lies outside your zone";
             if (no == null && p.At.Point != null && Castle != null && Castle.InsideCastle(Ground(_field.ToMap(p.At.Point)))) no = "inside the castle a place is named, not given in metres";
@@ -716,8 +725,9 @@ namespace BannerlordAgents.Battle
                 Tell(p.Said);
                 return;
             }
-            Vec2 dir = p.Face == null ? f.Direction : BattleText.Same(p.Face.Word, "enemy") ? _field.TurnToMap(new[] { 1.0, 0 }) : Direction(p.Face);
-            Vec2 want = p.At.Point != null ? _field.ToMap(p.At.Point) : Beside(p.At, f);
+            if (spot != null && p.Fit && spot.Width.HasValue) Width(f, spot.Width.Value, true);
+            Vec2 dir = p.Face == null ? spot != null && spot.Dir.Length > 0.5f ? spot.Dir : f.Direction : BattleText.Same(p.Face.Word, "enemy") ? _field.TurnToMap(new[] { 1.0, 0 }) : Direction(p.Face);
+            Vec2 want = spot != null ? spot.At.AsVec2 : p.At.Point != null ? _field.ToMap(p.At.Point) : Beside(p.At, f);
             if (!Room(f, want, dir, out WorldPosition at, out Vec2 got)) { if (ai && _held[f.Index] == null) f.SetControlledByAI(true); Tell(p.Said + ": not done, there is no room for it there or anywhere within 150 m"); return; }
             Set(f, at, dir);
             _held[f.Index] = new Held { Order = null, Move = MovementOrder.MovementOrderEnum.Move, At = at };

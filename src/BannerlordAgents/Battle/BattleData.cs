@@ -16,6 +16,8 @@ namespace BannerlordAgents.Battle
         public int Slot, Men;
         public double[] At, Map, Facing, Heading;
         public double? Width, Depth, Speed;
+        /// <summary>In a siege: the height of the ground its men stand on. On a wall and in the yard below it the same metres are two places.</summary>
+        public double? Z;
         // only its own
         public int? Had, Fallen, Fled, Running, Arrows, Shields, Spears, Javelins, Mounted, Morale;
         public bool? Shooting;
@@ -58,11 +60,10 @@ namespace BannerlordAgents.Battle
         public double? Width, Hp;
         /// <summary>Stones or bolts left, of its own engines.</summary>
         public int? Shots;
-        /// <summary>Of a place found in the map's files: what lies on its two sides, the room behind a front (m), the most men who can close it in a shield wall, the men in one rank on a stretch of wall, and which other places are seen from it.</summary>
+        /// <summary>Of a place found in the map's files: what lies on its two sides, the room behind a front (m), the most men who can close it in a shield wall, and the men in one rank on a stretch of wall.</summary>
         public string Says;
         public double? Deep;
         public int? PlugMen, Line;
-        public List<string> Sees;
     }
 
     internal sealed class BattleGround
@@ -73,16 +74,20 @@ namespace BannerlordAgents.Battle
         public List<double[]> Points;
         /// <summary>Groups of walking ground that are shut in this battle: under a breach's rubble, or over a wall that stands.</summary>
         public List<int> Closed;
+        /// <summary>Groups of walking ground over a breach's rubble: open, and joined by the game to the ground beside them, while in the map's files they lie apart.</summary>
+        public List<int> Joined;
         /// <summary>x, y pairs on the map, flattened.</summary>
         public double[] Edge, Zone;
         public bool Siege;
         /// <summary>The army's own measure on the map: its origin, and the unit vector of ahead (BattleFrameOfReference).</summary>
         [Newtonsoft.Json.JsonIgnore] public double X, Y, Ax = 1, Ay;
         public List<BattleThing> Things = new List<BattleThing>();
+        /// <summary>The spots the agent has asked for, which its orders can name (BattleSpots.cs). Not written: the battle room has told them itself.</summary>
+        [Newtonsoft.Json.JsonIgnore] public List<BattleThing> Spots = new List<BattleThing>();
 
         internal double[] ToMap(double[] p) => new[] { X + p[0] * Ax + p[1] * Ay, Y + p[0] * Ay - p[1] * Ax };
         internal double[] FromMap(double x, double y) { double dx = x - X, dy = y - Y; return new[] { dx * Ax + dy * Ay, dx * Ay - dy * Ax }; }
-        internal BattleThing By(string name) => Things?.FirstOrDefault(t => BattleText.Same(t.Name, name));
+        internal BattleThing By(string name) => Things?.FirstOrDefault(t => BattleText.Same(t.Name, name)) ?? Spots?.FirstOrDefault(t => BattleText.Same(t.Name, name));
     }
 
     /// <summary>The army's own measure: the middle of the army as first set down, ahead to the middle of mine.</summary>

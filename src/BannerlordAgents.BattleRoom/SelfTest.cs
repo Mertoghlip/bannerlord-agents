@@ -27,7 +27,7 @@ namespace BannerlordAgents.BattleRoom
             Directory.CreateDirectory(_root);
             try
             {
-                foreach (Action test in new Action[] { Replies, Directions, SettingsFile, Memories, Pages, Pictures, WholeBattle, OpeningCut, Unreadable, NoClaude, LostConversation, SessionBroken, Undone, Tools, OneAtATime, Strikers, WrittenOrders, StartedLate, CallsMost, FailsMost, Barred, SessionAttempts, OddOrders, EndsForCertain })
+                foreach (Action test in new Action[] { Replies, Directions, SettingsFile, Memories, Pages, Pictures, WholeBattle, OpeningCut, Unreadable, NoClaude, LostConversation, SessionBroken, Undone, Tools, Spots, OneAtATime, Strikers, WrittenOrders, StartedLate, CallsMost, FailsMost, Barred, SessionAttempts, OddOrders, EndsForCertain })
                 {
                     try { test(); }
                     catch (Exception e) { Check(false, test.Method.Name + " broke off: " + e); }
@@ -213,11 +213,11 @@ namespace BannerlordAgents.BattleRoom
             siege["ground"]["siege"] = true;
             siege["ground"]["things"] = JArray.Parse("[{\"name\": \"outer gate\", \"kind\": \"gate\", \"side\": \"gate\", \"state\": \"shut\", \"x\": 700, \"y\": 500, \"facing\": [-1, 0], \"width\": 5, \"hp\": 0.8}, {\"name\": \"left wall\", \"kind\": \"wall\", \"side\": \"left\", \"state\": \"breached\", \"x\": 700, \"y\": 540}, "
                 + "{\"name\": \"ladder 1\", \"kind\": \"ladder\", \"state\": \"standing\", \"x\": 695, \"y\": 520}, {\"name\": \"their catapult 1\", \"kind\": \"engine\", \"state\": null, \"x\": 710, \"y\": 480}, {\"name\": \"catapult 1\", \"kind\": \"engine\", \"state\": \"aim at their infantry\", \"x\": 520, \"y\": 480, \"shots\": 12}, "
-                + "{\"name\": \"stones 1\", \"kind\": \"stones\", \"x\": 705, \"y\": 505}, {\"name\": \"yard\", \"kind\": \"place\", \"x\": 740, \"y\": 500}, {\"name\": \"stair 1\", \"kind\": \"place\", \"x\": 720, \"y\": 530, \"width\": 3.2, \"deep\": 6, \"plug_men\": 24, \"says\": \"between the yard and the left wall\", \"sees\": [\"yard\", \"outer gate\"]}]");
+                + "{\"name\": \"stones 1\", \"kind\": \"stones\", \"x\": 705, \"y\": 505}, {\"name\": \"yard\", \"kind\": \"place\", \"x\": 740, \"y\": 500}, {\"name\": \"stair 1\", \"kind\": \"place\", \"x\": 720, \"y\": 530, \"width\": 3.2, \"deep\": 6, \"plug_men\": 24, \"says\": \"between the yard and the left wall\"}]");
             b.Ground["siege"] = true;
             b.Ground["things"] = siege["ground"]["things"].DeepClone();
             string words = Page.Compose(b, 3, e, new Page.Extra { First = true });
-            Check(words.Contains("outer gate | gate | gate | shut") && words.Contains("stair 1 | place") && words.Contains("| 24 |") && words.Contains("yard, outer gate | between the yard and the left wall") && words.Contains("catapult 1") && words.Contains("aim at their infantry | [20, 20] | - | - | 12"), "a siege's things and places in words: " + words);
+            Check(words.Contains("outer gate | gate | gate | shut") && words.Contains("stair 1 | place") && words.Contains("| 24 |") && words.Contains("between the yard and the left wall") && words.Contains("catapult 1") && words.Contains("aim at their infantry | [20, 20] | - | - | 12"), "a siege's things and places in words: " + words);
             Check(!Page.Compose(b, 3, e, new Page.Extra()).Contains("stair 1"), "places that don't change are told once");
             b.Ground["siege"] = false;
             b.Ground["things"] = new JArray();
@@ -455,6 +455,127 @@ namespace BannerlordAgents.BattleRoom
             Check((string)r["result"]["content"][0]["type"] == "image" && (string)r["result"]["content"][1]["type"] == "text", "the tool's answer has the picture and the words");
             Volatile.Write(ref stop, true);
             module.Join();
+        }
+
+        // ---------- the question for spots ----------
+
+        /// <summary>Ground of squares, each given by its corner, its size and its height.</summary>
+        private static FieldMap Squares(params (double x, double y, double w, double h, double z)[] squares)
+        {
+            var v = new List<float>();
+            var faces = new List<int[]>();
+            foreach ((double x, double y, double w, double h, double z) in squares)
+                for (double a = 0; a < w; a += 5)
+                    for (double b = 0; b < h; b += 5)
+                    {
+                        int n = v.Count / 3;
+                        foreach ((double p, double q) in new[] { (a, b), (Math.Min(w, a + 5), b), (Math.Min(w, a + 5), Math.Min(h, b + 5)), (a, Math.Min(h, b + 5)) }) { v.Add((float)(x + p)); v.Add((float)(y + q)); v.Add((float)z); }
+                        faces.Add(new[] { n, n + 1, n + 2, n + 3 });
+                    }
+            bool[] good = MapReach.Of(v.ToArray(), faces, faces.Select(_ => 0).ToList(), null, out double shut);
+            return new FieldMap { Faces = new MapFaces(v.ToArray(), faces.Where((_, i) => good[i]).ToList()), Shut = shut };
+        }
+
+        private static void Spots()
+        {
+            // the ground: a piece apart is closed, a second large one is not
+            FieldMap map = Squares((300, 300, 400, 400, 0), (800, 300, 20, 20, 5), (100, 100, 150, 150, 0));
+            Check(map.Shut == 400 && map.StandAt(810, 310).Count == 0 && map.StandAt(150, 150).Count == 1 && map.StandAt(500, 500).SequenceEqual(new[] { 0.0 }), "ground that no way leads to is closed, a large second piece isn't: " + map.Shut);
+            Candidate c = SpotFinder.At(map, 500, 500, null, new[] { 1.0, 0 }, 120, 45, 1.52, 1.56);
+            Check(c.Room == 120 && c.Stands.Count == 6 && c.Stands.All(p => p[0] <= 500 && p[0] > 490 && Math.Abs(p[1] - 500) < 23), "a block of 120 has room on open ground");
+            FieldMap ledge = Squares((300, 300, 8, 6, 0));
+            c = SpotFinder.At(ledge, 304, 303, null, new[] { 0.0, 1 }, 120, 45, 1.52, 1.56);
+            Check(c.Room is > 5 and < 20, "on a ledge of 8 by 6 m only some of them: " + c.Room);
+            foreach (int men in new[] { 30, 120, 144, 150, 600 })
+            {
+                c = SpotFinder.At(map, 500, 500, null, new[] { 1.0, 0 }, men, 33, 1.52, 1.56);
+                double left = c.Stands.Max(p => p[1]) - 500, right = 500 - c.Stands.Min(p => p[1]), deep = 500 - c.Stands.Min(p => p[0]);
+                Check(left > 12 && right > 12 && c.Stands.Count(p => p[0] > 499.9) >= 2 && deep >= (men / 22 - 1) * 1.56 - 0.1, men + " men are looked from both sides, front and rear: " + left + ", " + right + ", " + deep);
+            }
+            c = SpotFinder.At(map, 500, 500, null, new[] { 1.0, 0 }, 120, 45, 1.52, 1.56, (x, y) => y <= 500);
+            Check(c.Room is > 50 and < 75 && SpotFinder.At(map, 500, 501, null, new[] { 1.0, 0 }, 120, 45, 1.52, 1.56, (x, y) => y <= 500) == null, "beyond the field's edge nobody has room: " + c.Room);
+            // on open ground what lies in reach comes first, and nothing beyond the edge
+            List<Candidate> l = SpotFinder.Find(map, new[] { 500.0, 500 }, 100, new List<List<double[]>> { new List<double[]> { new[] { 640.0, 500, 0 } } }, new List<List<double[]>>(), 60, 30, 1.52, 1.56, 8, out int looked, new SpotLimits { Range = 90, Field = (x, y) => y < 520 });
+            Check(l.Count == 8 && l.Take(3).All(x => x.At[0] > 550) && l.All(x => x.At[1] < 520), "in reach before out of reach: " + string.Join(" ", l.Select(x => Js.N(x.At[0]) + "," + Js.N(x.At[1]))));
+            // a wall walk of 4 m that runs aslant to the target: the men line up along it
+            FieldMap wall = Squares((300, 300, 100, 4, 0));
+            List<List<double[]>> aslant = new List<List<double[]>> { new List<double[]> { new[] { 390.0, 420, 0 } } };
+            Candidate straight = SpotFinder.Find(wall, new[] { 350.0, 302 }, 10, aslant, new List<List<double[]>>(), 40, 30, 1.52, 1.56, 1, out _, new SpotLimits { Range = 200 })[0], along = SpotFinder.Find(wall, new[] { 350.0, 302 }, 10, aslant, new List<List<double[]>>(), 40, 30, 1.52, 1.56, 1, out _, new SpotLimits { Range = 200, Walls = true })[0];
+            Check(along.Room > straight.Room && along.Face[1] > straight.Face[1], "on a wall the block turns to find room: " + straight.Room + " men, turned " + along.Room);
+            // exposed but in reach comes before hidden but out of reach
+            l = SpotFinder.Find(map, new[] { 500.0, 500 }, 150, new List<List<double[]>> { new List<double[]> { new[] { 660.0, 500, 0 } } }, new List<List<double[]>> { new List<double[]> { new[] { 660.0, 510, 0 } } }, 60, 30, 1.52, 1.56, 8, out looked, new SpotLimits { Range = 90, Reach = new List<double> { 90 } });
+            Check(l.All(x => x.InReach), "in reach comes first, however exposed: " + string.Join(" ", l.Select(x => Js.N(x.At[0]))));
+            Check(SpotFinder.At(map, 900, 900, null, new[] { 1.0, 0 }, 10, 5, 1.52, 1.56) == null, "and none where nobody can stand");
+
+            string root = NewRoot("spots"), battle = "20260110-000000";
+            var b = new Battle(Path.Combine(root, battle));
+            Directory.CreateDirectory(b.Folder);
+            b.Take(2, Wake(battle, 2, "field"));
+            string notNow = null;
+            var t = new BattleTools(b, new Settings { SpotsMost = 4 }, () => map, () => notNow, null, default);
+            var asked = new List<JObject>();
+            bool stop = false, blind = false;
+            var module = new Thread(() =>
+            {
+                int name = 0;
+                while (!Volatile.Read(ref stop))
+                {
+                    foreach (string q in Directory.GetFiles(b.Folder, "look-*.json").Where(f => !f.EndsWith(".out.json") && !File.Exists(f.Replace(".json", ".out.json"))))
+                    {
+                        JObject o = Js.ReadFile(q, out _);
+                        lock (asked) asked.Add(o);
+                        var a = new JObject { ["id"] = o["id"], ["moment"] = Moment(90, false), ["for"] = o["for"] == null || o["for"].Type == JTokenType.Null ? null : new JObject { ["men"] = 120, ["file"] = 1.52, ["rank"] = 1.56, ["range"] = 131, ["pace"] = 2.4, ["eye"] = 1.7, ["width"] = 45 }, ["reach"] = new JObject { ["archers"] = 131 } };
+                        var rows = new JArray();
+                        foreach (JObject s in Js.Rows(o["try"]))
+                        {
+                            JObject Seen(double free) => new JObject { ["lines"] = 48, ["free"] = blind ? 0 : free, ["near"] = 72, ["far"] = 118, ["above"] = 9.1, ["in_range"] = blind ? 0 : free };
+                            double x = Js.Num((s["at"] as JArray)?[0]), free = Math.Round(Math.Max(1, Math.Min(48, double.IsNaN(x) ? 20 : x % 48)));
+                            var row = new JObject { ["at"] = s["at"], ["see"] = new JArray(Js.Rows(o["see"]).Select(_ => Seen(free))), ["hidden"] = new JArray(Js.Rows(o["hidden"]).Select(_ => Seen(6))) };
+                            if (Js.Str(s["of"]) != null) { row["name"] = s["of"]; row["at"] = new JArray(500, 500, 0); }
+                            else if (Js.Yes(o["keep"])) { row["name"] = "spot " + ++name; row["way"] = 140; row["front"] = new JArray(new JArray(2.5, -0.2, 0, 1), new JArray(5, -4, 0, 1), new JArray(7.5, -5, 1.2, 1), new JArray(10, -5, 0, 0)); }
+                            rows.Add(row);
+                        }
+                        a["spots"] = rows;
+                        Disk.Replace(q.Replace(".json", ".out.json"), a.ToString());
+                    }
+                    Thread.Sleep(5);
+                }
+            }) { IsBackground = true };
+            module.Start();
+            JObject Q(string s) => Js.Parse(s);
+            string text = t.Spots(false, Q("{\"around\": \"archers\", \"see\": \"their infantry\", \"hidden_from\": [[60, 0]], \"for\": \"archers\"}"));
+            Check(text.Contains("spot 1") && text.Contains("of 48 sight lines are free") && text.Contains("Room for all 120 men") && text.Contains("about 58 s in line") && text.Contains("water up to 1.2 m deep") && text.Contains("not counted") && text.Contains("Bows of archers reach 131 m"), "the best spots with their numbers: " + text);
+            Check(b.Spots.Count == 5 && asked.Count == 3 && Js.Rows(asked[1]["try"]).Count() == 24 && Js.Rows(asked[2]["try"]).Count() == 5 && Js.Yes(asked[2]["keep"]) && !Js.Yes(asked[1]["keep"]), "24 are looked at, 5 told by name: " + asked.Count);
+            text = t.Spots(true, Q("{\"at\": \"spot 2\", \"see\": [\"their infantry\"], \"men\": 30}"));
+            Check(text.StartsWith("spot 2, looked at") && text.Contains("Room for all 30 men") && text.Contains("the nearest of your formations") && Js.Str(asked[^1]["from"]) is "infantry" or "archers", "a spot can be named in the next question: " + text);
+            text = t.Spots(true, Q("{\"at\": \"archers\", \"see\": [\"their infantry\"]}"));
+            Check(text.StartsWith("archers as it stands now") && text.Contains("20 of 48"), "a formation as it stands: " + text);
+            blind = true;
+            text = t.Spots(false, Q("{\"around\": [0, 0], \"see\": [\"their infantry\"], \"men\": 30}"));
+            Check(text.StartsWith("None of the 24 places"), "nothing to be seen is said: " + text);
+            Check(t.Spots(false, Q("{\"around\": [0, 0], \"see\": [\"their infantry\"], \"men\": 30}")).Contains("no further question"), "questions for one answer have their limit");
+            Check(new Battle(b.Folder).Spots.Count == b.Spots.Count, "the spots' names outlive a new start");
+            Check(t.Ask(BattleTools.ShowField, null).png.Count == 1, "questions for spots don't use up the looks");
+            t = new BattleTools(b, new Settings { SpotsMost = 1 }, () => map, () => notNow, null, default);
+            foreach ((string q, string says) in new[] { ("{}", "\"around\" is needed"), ("{\"around\": [0, 0]}", "\"see\" is needed"), ("{\"around\": [0, 0], \"see\": [[9, 9]]}", "who shall stand there"), ("{\"around\": \"nowhere\", \"see\": [[9, 9]], \"men\": 5}", "nothing called \"nowhere\"") })
+                Check(t.Spots(false, Q(q)) is string no && no.Contains("That can't be asked") && no.Contains(says), "refused with the reason: " + t.Spots(false, Q(q)));
+            t = new BattleTools(b, new Settings(), () => map, () => notNow, null, default);
+            notNow = BattleTools.BeforeTheFight;
+            blind = false;
+            Check(t.Spots(false, Q("{\"around\": [0, 0], \"see\": [[60, 0]], \"men\": 30}")).Contains("spot "), "before the fight a place can be asked about");
+            notNow = "The battle is over.";
+            Check(t.Spots(false, Q("{\"around\": [0, 0], \"see\": [[60, 0]], \"men\": 30}")) == notNow, "and nothing after it");
+            var r = (Stj.JsonObject)t.Handle((Stj.JsonObject)Stj.JsonNode.Parse("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}"));
+            Check(((Stj.JsonArray)r["result"]["tools"]).Count == 4, "the two tools are offered with the others");
+            Volatile.Write(ref stop, true);
+            module.Join();
+            double wait = BattleTools.SpotSeconds;
+            BattleTools.SpotSeconds = 0.1;
+            notNow = null;
+            t = new BattleTools(b, new Settings { SpotsMost = 1 }, () => map, () => notNow, null, default);
+            text = t.Spots(false, Q("{\"around\": [0, 0], \"see\": [[60, 0]], \"men\": 30}"));
+            Check(text.Contains("has not answered") && !text.Contains("can't be asked") && t.Spots(false, Q("{\"around\": [0, 0], \"see\": [[60, 0]], \"men\": 30}")).Contains("no further question"), "a game that stands still is told as such, and counts: " + text);
+            BattleTools.SpotSeconds = wait;
         }
 
         // ---------- nothing may run away ----------

@@ -5,6 +5,7 @@
   scripts\battle.ps1 trial    no agent: a fixed list of orders for the enemy, with a line on the screen for each (the first fight with a new build)
   scripts\battle.ps1 agent    the agent commands the enemy in field battles
   scripts\battle.ps1 sieges   the same, in sieges too
+  scripts\battle.ps1 siege-trial   the trial without an agent, in sieges too (the first siege with a new build)
   scripts\battle.ps1 off      nothing of it runs
   scripts\battle.ps1          shows what is set, and what the last battles left
 
@@ -13,7 +14,7 @@
 
   It only writes battle.txt in %LOCALAPPDATA%\BannerlordAgents\battle; the game reads it as each battle opens, so nothing has to be restarted. Other lines of the file stay as they are.
 #>
-param([ValidateSet('trial', 'agent', 'sieges', 'off', 'show')][string]$Do = 'show')
+param([ValidateSet('trial', 'agent', 'sieges', 'siege-trial', 'off', 'show')][string]$Do = 'show')
 
 $ErrorActionPreference = 'Stop'
 $folder = Join-Path $env:LOCALAPPDATA 'BannerlordAgents\battle'
@@ -33,8 +34,8 @@ if ($Do -ne 'show') {
     New-Item -ItemType Directory -Force $folder | Out-Null
     Set-Line 'battle_agent' $(if ($Do -eq 'off') { 'off' } else { 'on' })
     if ($Do -ne 'off') {
-        Set-Line 'battle_trial' $(if ($Do -eq 'trial') { 'on' } else { 'off' })
-        Set-Line 'battle_sieges' $(if ($Do -eq 'sieges') { 'on' } else { 'off' })
+        Set-Line 'battle_trial' $(if ($Do -in 'trial', 'siege-trial') { 'on' } else { 'off' })
+        Set-Line 'battle_sieges' $(if ($Do -in 'sieges', 'siege-trial') { 'on' } else { 'off' })
         Set-Line 'battle_any_enemy' 'on'
     }
 }
@@ -43,7 +44,7 @@ if (-not (Test-Path $file)) { Write-Host 'The battle agent is off (no battle.txt
 $now = @{}
 foreach ($l in [System.IO.File]::ReadAllLines($file, $utf8)) { if ($l -match '^\s*(battle_\w+)\s*=\s*(.*?)\s*$') { $now[$Matches[1]] = $Matches[2] } }
 $what = if ($now['battle_agent'] -ne 'on') { 'off: the enemy fights under the game''s AI as always' }
-    elseif ($now['battle_trial'] -eq 'on') { 'the trial, without an agent: a fixed list of orders in the next battle' }
+    elseif ($now['battle_trial'] -eq 'on') { 'the trial, without an agent: a fixed list of orders in the next battle' + $(if ($now['battle_sieges'] -eq 'on') { ', in a siege too' } else { '; it stays out of sieges' }) }
     elseif ($now['battle_sieges'] -eq 'on') { 'the agent commands the enemy, in sieges too' }
     else { 'the agent commands the enemy in field battles' }
 Write-Host "Next battle: $what" -ForegroundColor Green

@@ -123,6 +123,7 @@ namespace BannerlordAgents.BattleRoom
 
         public double[] FromMap(double x, double y) => new[] { (x - X) * Ax + (y - Y) * Ay, (x - X) * Ay - (y - Y) * Ax };
         public double[] ToMap(double ahead, double beside) => new[] { X + ahead * Ax + beside * Ay, Y + ahead * Ay - beside * Ax };
+        public double[] TurnToMap(double ahead, double beside) { double x = ahead * Ax + beside * Ay, y = ahead * Ay - beside * Ax, l = Math.Sqrt(x * x + y * y); return l < 1e-9 ? new[] { Ax, Ay } : new[] { x / l, y / l }; }
         public double[] TurnFromMap(double dx, double dy) => new[] { dx * Ax + dy * Ay, dx * Ay - dy * Ax };
 
         public JObject ToJson() => new JObject { ["x"] = Math.Round(X, 2), ["y"] = Math.Round(Y, 2), ["ax"] = Math.Round(Ax, 5), ["ay"] = Math.Round(Ay, 5) };

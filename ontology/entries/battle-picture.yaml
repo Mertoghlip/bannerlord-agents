@@ -170,3 +170,20 @@
   known_from: seen
   where: recording of Dec 22, 01:33
   version: 1.4.8
+- id: battle-picture.houses-cut-out
+  kind: fact
+  says: Under a closed house the files hold no ground to walk on. Of 465 houses in three towns only gatehouses, passages and two halls have some in their middle, and in seven villages only open huts and barns.
+  known_from: tried
+  where: navmesh.bin of ten maps, Dec 25
+  version: 1.4.8
+- id: battle-picture.ground-apart
+  kind: fact
+  says: "But most castles and towns have small pieces of ground that no way leads to: closed corners, tower tops, a hall. Up to 521 square metres in Minas Tirith. A few maps fall into two large halves, such as Moria."
+  known_from: tried
+  where: navmesh.bin of about 190 maps, Dec 25
+  version: 1.4.8
+- id: battle-picture.can-get-there
+  kind: rule
+  says: Ground counts as passable only where men can really get to from the open field or the yard. A piece no way leads to counts as closed, unless it is at least a tenth as large as the largest.
+  because: [battle-picture.ground-apart]
+  note: "Dec 25, 2026: after my remark on ground under roofs."

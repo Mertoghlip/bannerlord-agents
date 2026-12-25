@@ -162,3 +162,7 @@
   kind: rule
   says: Once a question was charged on top of my plan, none follows in that battle. An answer that has come still counts, whatever made the program stop.
   uses: [battle-talk.no-running-away]
+- id: battle-talk.asks-alive
+  kind: rule
+  says: "A question the agent asks while it writes counts as a sign of life: the time after which the army goes back to the game's AI begins anew. Two minutes after the wake it goes back all the same."
+  uses: [battle-talk.silence, battle-orders.given-back]

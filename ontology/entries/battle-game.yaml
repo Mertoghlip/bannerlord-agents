@@ -278,3 +278,17 @@
   known_from: seen
   where: MB\Mission.cs:4647-4660, 4803-4809; no result in 11 recordings
   version: 1.4.8
+- id: battle-game.guards-live
+  kind: fact
+  says: One of my mods gives my bodyguards my health and the mounts under them my mount's, at every moment. While I am up, nothing can kill them. When I fall, they keep the points they have and can fall like anyone.
+  known_from: read
+  where: my own mod for the bodyguards, as my chat for my own game describes it, Dec 25
+  version: 1.4.8
+  note: "Not in tournaments, arena duels and practice fights. The agent isn't told, because it never learns which formation I am in (battle-talk.not-where-i-am); see the card battle-guards-untold. Losses are counted right: a man counts only when the game takes him off the field."
+- id: battle-game.guards-closed
+  kind: fact
+  says: Nobody but my bodyguards gets into their formation, and nobody takes a fallen one's place. A companion I chose who arrives later joins it.
+  known_from: read
+  where: my own mod for the bodyguards, as my chat for my own game describes it, Dec 25
+  version: 1.4.8
+  note: The agent isn't told, for the same reason.

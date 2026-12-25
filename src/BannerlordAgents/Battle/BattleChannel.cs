@@ -8,10 +8,34 @@ using Newtonsoft.Json.Linq;
 
 namespace BannerlordAgents.Battle
 {
-    /// <summary>A question the agent asks while it writes its answer: the field as it is now, or one formation man by man.</summary>
+    /// <summary>A question the agent asks while it writes its answer: the field as it is now, one formation man by man, or what can be seen from some spots.</summary>
     internal sealed class BattleAsk
     {
         public string Id, What, Name;
+        public SpotQuestion Spots;
+        /// <summary>When it was read: one that is older than the room waits is worth nothing any more.</summary>
+        public DateTime At = DateTime.UtcNow;
+    }
+
+    /// <summary>What a look file brings back about spots (contract battle-spots).</summary>
+    internal sealed class BattleSpotsTold
+    {
+        public string Id, Why;
+        public BattleMoment Moment;
+        public BattleSpotMen For, From;
+        /// <summary>How far the formations asked about can shoot (m), by name.</summary>
+        public Dictionary<string, double> Reach;
+        public List<SpotRow> Spots;
+        public int Lines, Frames;
+        public double Ms;
+    }
+
+    /// <summary>The formation that shall stand on a spot: its men, the room one takes in a rank and from rank to rank, how far they shoot, how fast they march in line, how high their eyes stand.</summary>
+    internal sealed class BattleSpotMen
+    {
+        public int Men;
+        public double File, Rank, Range, Pace, Eye, Width;
+        public double[] At;
     }
 
     internal sealed class BattleOver
@@ -82,6 +106,8 @@ namespace BannerlordAgents.Battle
         internal void Send(BattleAsk ask, BattleMoment moment, List<double[]> men)
             => _out.Enqueue(() => Put("look-" + ask.Id + ".out.json", Json.Line(new { ask.Id, Moment = moment, Men = men })));
 
+        internal void Send(BattleSpotsTold told) => _out.Enqueue(() => Put("look-" + told.Id + ".out.json", Json.Line(told)));
+
         internal void Send(BattleOver over) => _out.Enqueue(() => Put("over.json", Json.Line(over)));
 
         internal bool Take(out BattleReply r) => _replies.TryDequeue(out r);
@@ -138,7 +164,7 @@ namespace BannerlordAgents.Battle
                 string name = Path.GetFileName(path);
                 if (name.EndsWith(".out.json", StringComparison.OrdinalIgnoreCase) || !_asked.Add(name)) continue;
                 JObject o = JObject.Parse(File.ReadAllText(path));
-                _asks.Enqueue(new BattleAsk { Id = (string)o["id"], What = (string)o["what"], Name = (string)o["name"] });
+                _asks.Enqueue(new BattleAsk { Id = (string)o["id"], What = (string)o["what"], Name = (string)o["name"], Spots = (string)o["what"] == "spots" ? SpotQuestion.Read(o) : null });
             }
         }
 

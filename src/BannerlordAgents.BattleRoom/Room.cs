@@ -538,8 +538,8 @@ namespace BannerlordAgents.BattleRoom
                     Written = first ? WrittenIn(b, n).Where(w => OrderFault(new[] { w.Value })(w.Value["definition"]?.ToString(Formatting.None) ?? "") == null).Select(w => w.Key + ": " + w.Value["definition"].ToString(Formatting.None)).ToList() : new List<string>()
                 });
                 int cap = Js.Str(wake["asks"]) == "plan" ? _c.PlanThinkingCap : _c.ThinkingCap;
-                r = Call(job, n.ToString("000"), message, ready.Pictures, cap, _c.LongestSeconds, () => kind == "opening" ? "The field is still loading; there is nothing to see yet."
-                    : kind == "field" ? "Before the fight nothing moves: your message shows all there is. Write your answer." : b.IsOver ? "The battle is over." : null);
+                r = Call(job, n.ToString("000"), message, ready.Pictures, cap, Js.Str(wake["asks"]) == "plan" ? Math.Max(_c.PlanSeconds, _c.LongestSeconds) : _c.LongestSeconds, () => kind == "opening" ? "The field is still loading; there is nothing to see yet."
+                    : kind == "field" ? BattleTools.BeforeTheFight : b.IsOver ? "The battle is over." : null);
                 if (job.Dead) return;
                 // a conversation that Claude Code can't carry on (its record is gone) is begun anew, once
                 if (!r.Ok && !first && !again && talk.Stopped == null && !r.Stalled && !r.Runaway && !Reached(r) && r.Seconds < 20)

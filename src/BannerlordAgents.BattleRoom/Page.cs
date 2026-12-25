@@ -263,7 +263,7 @@ namespace BannerlordAgents.BattleRoom
             Table(sb, places, new (string, Func<JObject, string>)[]
             {
                 ("name", t => Js.Str(t["name"])), ("what", t => Js.Str(t["kind"])), ("side", t => Text(t, "side")), ("state", t => Text(t, "state")), ("at", At), ("wide, m", t => Many(t, "width")), ("deep, m", t => Many(t, "deep")),
-                ("most men who can close it in a shield wall", t => Many(t, "plug_men")), ("men in one rank", t => Many(t, "line")), ("probably seen from it", t => Js.Lines(t["sees"]) is { Count: > 0 } l ? string.Join(", ", l) : null), ("where it lies", t => Text(t, "says"))
+                ("most men who can close it in a shield wall", t => Many(t, "plug_men")), ("men in one rank", t => Many(t, "line")), ("where it lies", t => Text(t, "says"))
             }, false, "-");
         }
 

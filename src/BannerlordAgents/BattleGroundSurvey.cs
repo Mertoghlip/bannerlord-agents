@@ -96,7 +96,7 @@ namespace BannerlordAgents
             _g.Heights.Add(R1(h));
             _g.Surface.Add(top - h > 0.5f ? R1(top - h) : 0f);
             // ontology:begin recorder-ground
-            // passable when men can walk at the ground itself, whatever stands above (a gate passage, a roof), or on top of what stands there
+            // passable when men can walk at the ground itself, whatever stands above (a gate passage, a roof), or on top of what stands there, and when a way leads there
             _walk.Append(Walked(x, y, h) || top - h > 0.5f && Walked(x, y, top) ? '1' : '0');
             // ontology:end recorder-ground
             float wl = _scene.GetWaterLevelAtPosition(p, true, true);
@@ -107,8 +107,48 @@ namespace BannerlordAgents
         private bool Walked(float x, float y, float z)
         {
             var rec = PathFaceRecord.NullFaceRecord;
-            _scene.GetNavMeshFaceIndex(ref rec, new Vec3(x, y, z + 0.5f), false);
-            return rec.IsValid();
+            var p = new Vec3(x, y, z + 0.5f);
+            _scene.GetNavMeshFaceIndex(ref rec, p, false);
+            return rec.IsValid() && (!Settings.BattleGroundWays || Reached(rec.FaceIslandIndex, p));
+        }
+
+        /// <summary>How many pieces of ground were asked for a way, and how long the longest search took (ms): one call each, which can't be spread over frames.</summary>
+        internal int Ways;
+        internal double LongestWay;
+
+        /// <summary>Pieces of walking ground, by the engine's own number, and whether men can get to them.</summary>
+        private Dictionary<int, bool> _reached;
+        private readonly List<WorldPosition> _men = new List<WorldPosition>();
+
+        /// <summary>
+        /// The map's makers let the ground run on where nobody can get to: behind a wall without a gate, under a building without a door. So each piece is asked once whether a way
+        /// leads there from where the men stand, from one man of each side, because shut gates lie between them. The piece a man stands on counts without asking.
+        /// </summary>
+        private bool Reached(int piece, Vec3 p)
+        {
+            if (_reached == null)
+            {
+                _reached = new Dictionary<int, bool>();
+                foreach (Team t in _mission.Teams)
+                {
+                    Agent man = null;
+                    foreach (Agent a in t.ActiveAgents) if (a.IsHuman && a.IsActive()) { man = a; break; }
+                    if (man == null) continue;
+                    var rec = PathFaceRecord.NullFaceRecord;
+                    _scene.GetNavMeshFaceIndex(ref rec, man.Position, false);
+                    if (!rec.IsValid()) continue;
+                    _reached[rec.FaceIslandIndex] = true;
+                    _men.Add(new WorldPosition(_scene, UIntPtr.Zero, man.Position, false));
+                }
+            }
+            if (_men.Count == 0) return true;   // nobody to ask from: the ground counts as it is drawn
+            if (_reached.TryGetValue(piece, out bool there)) return there;
+            var time = Stopwatch.StartNew();
+            var to = new WorldPosition(_scene, UIntPtr.Zero, p, false);
+            foreach (WorldPosition m in _men) if (_scene.DoesPathExistBetweenPositions(m, to)) { there = true; break; }
+            Ways++;
+            LongestWay = Math.Max(LongestWay, Math.Round(time.Elapsed.TotalMilliseconds, 2));
+            return _reached[piece] = there;
         }
         // ontology:end recorder-ground
 
@@ -249,7 +289,10 @@ namespace BannerlordAgents
         /// The groups of walking ground that are shut in this battle, by what the game did with each section of the wall that has a breached form
         /// (SiegeMissionPreparationHandler, WallSegment.OnChooseUsedWallSegment): the right one first, then the left. Some maps give both the same numbers.
         /// </summary>
-        public static HashSet<int> ShutGround(IEnumerable<MissionObject> objects)
+        public static HashSet<int> ShutGround(IEnumerable<MissionObject> objects) => ShutGround(objects, null);
+
+        /// <summary>joined: also the groups over the rubble of each breach, which the game joins to the ground beside them; in the map's files they lie apart.</summary>
+        public static HashSet<int> ShutGround(IEnumerable<MissionObject> objects, ICollection<int> joined)
         {
             var shut = new HashSet<int>();
             try
@@ -258,7 +301,11 @@ namespace BannerlordAgents
                 foreach (MissionObject o in objects)
                     if (o is WallSegment w && !w.IsDisabled && w.DefenseSide != FormationAI.BehaviorSide.BehaviorSideNotSet && HasBreachedForm(w)) sections.Add(w);
                 sections.Sort((a, b) => ((int)b.DefenseSide).CompareTo((int)a.DefenseSide));
-                foreach (WallSegment w in sections) ShutOrOpen(shut, w.IsBreachedWall, Groups(w, UnderRubble), Groups(w, OverRubble), Groups(w, OnSolidWall));
+                foreach (WallSegment w in sections)
+                {
+                    ShutOrOpen(shut, w.IsBreachedWall, Groups(w, UnderRubble), Groups(w, OverRubble), Groups(w, OnSolidWall));
+                    if (joined != null && w.IsBreachedWall) foreach (int g in Groups(w, OverRubble)) if (g > 0) joined.Add(g);
+                }
             }
             catch (Exception e) { Diag.Swallowed("the battle recorder's shut ground", e); }
             return shut;
@@ -298,7 +345,7 @@ namespace BannerlordAgents
             public double MinX, MinY, MaxX, MaxY;
             /// <summary>A castle is fought over: its ground has two levels.</summary>
             public bool Castle;
-            public HashSet<int> Shut;
+            public HashSet<int> Shut, Joined;
             /// <summary>The heights the files are held against, from the game: x, y, height.</summary>
             public List<double[]> Checks = new List<double[]>();
 
@@ -338,10 +385,10 @@ namespace BannerlordAgents
             {
                 foreach (string folder in Folders(ask))
                 {
-                    FieldMap map = MapFiles.Read(folder, ask.MinX, ask.MinY, ask.MaxX, ask.MaxY, GroundStep, ask.Castle, ask.Levels, ask.Shut);
+                    FieldMap map = MapFiles.Read(folder, ask.MinX, ask.MinY, ask.MaxX, ask.MaxY, GroundStep, ask.Castle, ask.Levels, ask.Shut, ask.Joined);
                     if (MapFiles.Agrees(map, ask.Checks))
                     {
-                        map.Heights = null;   // megabytes that nobody needs any more, while the map waits for the survey and the machines
+                        map.Heights = null; map.Faces = null;   // megabytes that nobody needs any more, while the map waits for the survey and the machines
                         ask.Map = map;
                         ask.Why = null;
                         break;
