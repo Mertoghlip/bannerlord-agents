@@ -175,7 +175,7 @@ namespace BannerlordAgents.BattleRoom
             b.Take(2, f);
             p = Page.Compose(b, 2, f, new Page.Extra());
             Check(p.Contains("Zaya: guard Umbar") && p.Contains("Your zone") && p.Contains("not known before the fight begins") && !p.Contains("Aragorn"), "the field's words");
-            Check(p.Contains("spears") && p.Contains("not known: spears"), "a number that couldn't be had is named as not known");
+            Check(p.Contains("not known: men with spears"), "a number that couldn't be had is named as not known");
             b.Take(3, e);
             p = Page.Compose(b, 3, e, new Page.Extra { Missed = b.Between(1, 3) });
             Check(p.Contains("80 s into the battle") && p.Contains("infantry: go to [40, 0]: given 3") && p.Contains("FROM WAKE 2") && p.Contains("their infantry") && p.Contains("[150, 10]") && p.Contains("150 m"), "an event's words: " + p);

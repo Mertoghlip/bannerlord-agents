@@ -645,8 +645,8 @@ namespace BannerlordAgents.BattleRoom
                     PointF[] q = Quad(_c, b);
                     if (b.Speed > 0.3 && b.Heading != null) Going(b, q);
                     string text = b.Name + (double.IsNaN(b.Men) ? "" : " " + Js.N(b.Men));
+                    if (!_c.Shows(b.At)) continue;   // it reaches into the picture, but its place lies outside: it is named at the rim
                     Mark(b.Mine ? "own" : "theirs", b.Name, at, text);
-                    if (!_c.Shows(b.At)) continue;   // it reaches into the picture, but its middle, and so its name, lies outside
                     _names.Add((b.Mine ? -1 : -2, () =>
                     {
                         Font f = _c.F(_c.Big ? 16 : 13);

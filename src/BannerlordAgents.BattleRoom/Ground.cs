@@ -166,7 +166,18 @@ namespace BannerlordAgents.BattleRoom
                         sum[y * g.Nx + x] += map.Wood[iy * map.WoodNx + ix];
                         n[y * g.Nx + x]++;
                     }
-                for (int i = 0; i < g.V.Length; i++) if (n[i] > 0) g.V[i] += (float)(sum[i] / n[i] / 128 * WoodFrom);
+                for (int i = 0; i < g.V.Length; i++)
+                {
+                    if (n[i] == 0)
+                    {
+                        // a grid coarser than the cells: the nearest of its points
+                        int ix = (int)Math.Round((g.X0 + i % g.Nx * WoodCell - map.X0) / map.WoodStep), iy = (int)Math.Round((g.Y0 + i / g.Nx * WoodCell - map.Y0) / map.WoodStep);
+                        if (ix < 0 || iy < 0 || ix >= map.WoodNx || iy >= map.WoodNy) continue;
+                        sum[i] = map.Wood[iy * map.WoodNx + ix];
+                        n[i] = 1;
+                    }
+                    g.V[i] += (float)(sum[i] / n[i] / 128 * WoodFrom);
+                }
             }
             return g.Smooth();
         }

@@ -170,8 +170,8 @@ namespace BannerlordAgents.BattleRoom
             {
                 ("name", r => Js.Str(r["name"])), ("kind", Kind), ("men", r => Num(r, "men")), ("has had", r => Num(r, "had")), ("fallen", r => Num(r, "fallen")), ("fled", r => Num(r, "fled")), ("running now", r => Num(r, "running")),
                 ("front at", r => B(r) is { } q ? Js.At(q.At) : null), ("faces", r => Js.Pair(r["facing"]) is double[] d ? Js.At(d, 1) : null), ("wide x deep, m", Size), ("shape", r => Js.Str(r["shape"])), ("moves", Moves),
-                ("morale", r => Num(r, "morale")), ("may shoot", r => r["shooting"] == null || r["shooting"].Type != JTokenType.Boolean ? null : Js.Yes(r["shooting"]) ? "yes" : "no"), ("arrows left", r => Num(r, "arrows")), ("shields", r => Num(r, "shields")),
-                ("spears", r => Num(r, "spears")), ("javelins", r => Num(r, "javelins")), ("mounted", r => Num(r, "mounted")), ("captain", r => Js.Str(r["captain"]) ?? "-"),
+                ("morale", r => Num(r, "morale")), ("may shoot", r => r["shooting"] == null || r["shooting"].Type != JTokenType.Boolean ? null : Js.Yes(r["shooting"]) ? "yes" : "no"), ("arrows left", r => Num(r, "arrows")), ("men with shields", r => Num(r, "shields")),
+                ("men with spears", r => Num(r, "spears")), ("javelins left", r => Num(r, "javelins")), ("mounted", r => Num(r, "mounted")), ("captain", r => Js.Str(r["captain"]) ?? "-"),
                 ("stands on", r => On(B(r), G, F)), ("in contact with", r => Js.Lines(r["contact"]) is { Count: > 0 } c ? string.Join(", ", c) : B(r) == null ? null : "-"), ("nearest of theirs", r => Near(B(r), _blocks.Values, false))
             });
 

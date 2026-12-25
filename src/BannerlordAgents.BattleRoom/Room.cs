@@ -126,6 +126,7 @@ namespace BannerlordAgents.BattleRoom
             var beat = new Thread(() => { while (!stop.IsCancellationRequested) { Beat(); Thread.Sleep(900); } }) { IsBackground = true, Name = "room.json", Priority = ThreadPriority.Highest };
             beat.Start();
             Say("the battle room " + Program.Version + " begins; Claude Code: " + _exe + ", " + _c.Model + ", effort " + _c.Effort);
+            Task.Run(Warm);
             string last = null;
             while (!stop.IsCancellationRequested)
             {
@@ -139,6 +140,26 @@ namespace BannerlordAgents.BattleRoom
             }
             _job?.Cancel.Cancel();
             Say("the battle room ends");
+        }
+
+        /// <summary>One picture and one page of an empty field, so that the first real ones, for which a loading picture waits, don't pay for this program's own start.</summary>
+        private static void Warm()
+        {
+            try
+            {
+                JObject row(string name, double ahead) => new JObject { ["name"] = name, ["kind"] = "infantry", ["men"] = 1, ["at"] = new JArray(ahead, 0), ["facing"] = new JArray(1, 0), ["width"] = 20, ["depth"] = 5, ["speed"] = 1, ["heading"] = new JArray(1, 0) };
+                var b = new Battle("warm");
+                var wake = new JObject
+                {
+                    ["kind"] = "fight", ["frame"] = new JObject { ["x"] = 0, ["y"] = 0, ["ax"] = 1, ["ay"] = 0 },
+                    ["ground"] = new JObject { ["edge"] = new JArray(-200, -200, 200, -200, 200, 200, -200, 200), ["things"] = new JArray(new JObject { ["name"] = "a gate", ["kind"] = "gate", ["x"] = 50, ["y"] = 50 }) },
+                    ["moment"] = new JObject { ["t"] = 0, ["own"] = new JArray(row("a", 0)), ["theirs"] = new JArray(row("their a", 80)) }
+                };
+                b.Take(1, wake);
+                Page.Compose(b, 1, wake, new Page.Extra { First = true, Picture = true });
+                BattlePictures.Field(b.Whole(wake), (JObject)wake["moment"], null, 1008);
+            }
+            catch (Exception) { /* only a head start is lost */ }
         }
 
         internal void Beat()

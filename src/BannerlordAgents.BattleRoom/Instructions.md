@@ -41,7 +41,7 @@ Men and formations
 - A captain who falls, flees or is moved out is not replaced. A new formation has none.
 - From one rider in ten men on, a whole formation takes the wider spacing of cavalry. Foot and horse in one formation march at one pace.
 - A shield that breaks is gone; men on foot who lost theirs look for one that lies near them.
-- Arrows and bolts run out. The table shows how many each formation has left.
+- Arrows, bolts and javelins run out. The table shows how many each formation has left.
 - Every man stands on one of eight steps of training, 0 to 7. Lords and companions stand on 7.
 - The player himself, his bodyguards and every named man on both sides (lords and companions) cut through several men with one swing. Everyone else's blade stops as usual.
 - A warg rider leaves his formation while his beast rages, and then goes back to it. The riders of elephants stand with the cavalry; the men in the tower on an elephant's back are in no formation and get no orders.
