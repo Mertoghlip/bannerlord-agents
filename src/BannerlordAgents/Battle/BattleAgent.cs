@@ -234,6 +234,8 @@ namespace BannerlordAgents.Battle
                 return true;
             }
             Record("wait over", _lead.WaitOver + ", after " + BattleText.N(waited) + " s");
+            // the first line I see of it: that it is on, and whether the plan is there
+            if (_trial == null && _lead.Takes) Quietly("saying how the wait ended", () => Ui.Say(_plan != null && _plan.Asks ? "The enemy commander has made its plan." : "The enemy commander has no plan yet (" + _lead.WaitOver + "): the enemy begins under the game's AI.", Colors.Yellow));
             LetGo();
             return false;
         }

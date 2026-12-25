@@ -99,6 +99,8 @@ namespace BannerlordAgents.Battle
         public List<BattleEngineOrder> Engines = new List<BattleEngineOrder>();
         /// <summary>Written orders of its own, new or changed: the name and the definition as text.</summary>
         public List<KeyValuePair<string, string>> Write = new List<KeyValuePair<string, string>>();
+        /// <summary>There was something in it, orders or not.</summary>
+        internal bool Asks => Leads || Engines.Count + Write.Count > 0 || Note != null;
         /// <summary>It says something to do: with it the agent leads.</summary>
         public bool Leads => Men.Count + Place.Count + Orders.Count > 0;
     }
