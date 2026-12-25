@@ -315,7 +315,7 @@
    "orders.attack-together": "40feeccce6bfb991",
    "orders.bandit-fight": "97774af0a032489a",
    "orders.camp-food": "f4ae03e0fdf40a9c",
-   "orders.camp-leader-stays": "c4601e084cf198dc",
+   "orders.camp-leader-stays": "fc93e5a2921a2d73",
    "orders.caution": "51bf48c6dec02178",
    "orders.food": "4bebeb939624bb89",
    "orders.free-hands": "c66944205ba6fad9",
@@ -337,9 +337,9 @@
    "orders.one-fight": "5f86877b41a60f9f",
    "orders.our-side": "52c0b8353a81e789",
    "orders.over": "77d2128cd83b7487",
-   "orders.over-in-siege": "5274a8b81682f22c",
+   "orders.over-in-siege": "82fc154902776e6d",
    "orders.ruler-first": "4463414d0922e5c5",
-   "orders.rulers-waiting": "a88c538c21667feb",
+   "orders.rulers-waiting": "a7644434e9c0759f",
    "orders.shelter-where": "957d9afcaf439eba",
    "orders.shelters": "54e82102489bd2a0",
    "orders.target-danger": "cd9c9506b9b0b8ee",
@@ -351,7 +351,7 @@
   },
   "on": "2026-12-25",
   "outputs": {
-   "src/BannerlordAgents/Tools/Runner.cs#any-order": "cde8944a9c8cb5d5"
+   "src/BannerlordAgents/Tools/Runner.cs#any-order": "f88690430f32b831"
   }
  },
  "order-besiege": {
@@ -398,7 +398,7 @@
    "besiege.tell-at": "4590de443076e373",
    "besiege.tells-relief": "bf64c240439551f9",
    "besiege.trebuchets": "c3c15ab89d0f76c0",
-   "besiege.unled-told": "072792d05f8ae53d",
+   "besiege.unled-told": "2ed99838a35ce609",
    "besiege.wait-hours": "25f32cd1773e4525",
    "besiege.warned": "0de437a3e0123c46",
    "besiege.who-storms": "c64ac46830182626",
@@ -417,7 +417,7 @@
   },
   "on": "2026-12-25",
   "outputs": {
-   "src/BannerlordAgents/Tools/Library/besiege.json": "6545f445ff05de5e"
+   "src/BannerlordAgents/Tools/Library/besiege.json": "abacc73abec38cb7"
   }
  },
  "order-defend": {
