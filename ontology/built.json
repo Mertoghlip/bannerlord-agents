@@ -355,7 +355,7 @@
   }
  },
  "order-any": {
-  "by": "command-center",
+  "by": "campaign-agents",
   "entries": {
    "game.relief-battle": "242743485f41cfc1",
    "guard.calm": "e5cfe8291447665e",
@@ -388,6 +388,7 @@
    "orders.helps-at-camps": "6ccdfbed55733e83",
    "orders.helps-enough": "72e85242740cbaf1",
    "orders.join-hours": "0880a1e72a55da46",
+   "orders.later-word": "d7b9d767ba676287",
    "orders.leaves-weak-place": "4f750f8386fd5e4b",
    "orders.next-order": "92c24ec8c7989265",
    "orders.odds": "89d827eead78e37e",
