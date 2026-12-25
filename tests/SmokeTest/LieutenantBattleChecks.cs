@@ -1,0 +1,202 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using BannerlordAgents;
+using BannerlordAgents.Battle;
+using Newtonsoft.Json.Linq;
+
+namespace SmokeTest
+{
+    internal static partial class Program
+    {
+        /// <summary>My side of a battle that isn't one: what the talk is given and what it asks for are lists here.</summary>
+        internal sealed class MadeUpSide : IMySide
+        {
+            public MyLevel Level { get; set; } = MyLevel.Orders;
+            public double Pace => 0.25;
+            public double Old => 60;
+            public bool There { get; set; } = true;
+            public bool Fight { get; set; } = true;
+            public bool Over { get; set; }
+            public double T { get; set; }
+            public BattleAbout About { get; } = new BattleAbout { Kind = "field battle", Place = "Osgiliath", Date = "Autumn 13, 1089", Side = "defender", OwnMen = 900, TheirMen = 1500, TheirLords = { new BattleLord { Name = "Gothmog", Men = 1500 } } };
+            public BattleFrameOfReference Frame { get; } = new BattleFrameOfReference { X = 100, Y = 100, Ax = 0, Ay = 1 };
+            public BannerlordAgents.Battle.BattleGround Ground { get; } = new BannerlordAgents.Battle.BattleGround();
+            public BattleMoment Moment(bool full) => new BattleMoment { T = T, Own = { new BattleFormation { Name = "archers", Men = 80, Fallen = 12 }, new BattleFormation { Name = "infantry", Men = 300, Fallen = 30 } } };
+            public List<string> Given { get; } = new List<string> { "archers" };
+            public readonly List<string> Became = new List<string>();
+            public List<string> Since() { List<string> l = Became.ToList(); Became.Clear(); return l; }
+            public string[] Keys { get; } = { "B", "P", "M", "C" };
+            public readonly List<LieutenantWake> Wakes = new List<LieutenantWake>();
+            public int Send(BattleWake w) { w.N = Wakes.Count + 1; Wakes.Add((LieutenantWake)w); return w.N; }
+            public readonly Queue<BattleReply> Replies = new Queue<BattleReply>();
+            public bool Answer(out BattleReply r) { r = Replies.Count > 0 ? Replies.Dequeue() : null; return r != null; }
+            public string Gone { get; set; }
+            public readonly List<double> TakenAt = new List<double>();
+            public MySideTaken Next = new MySideTaken();
+            public MySideTaken Take(BattleAnswer a, double wordsAt) { TakenAt.Add(wordsAt); MySideTaken t = Next; Next = new MySideTaken(); return t; }
+            public readonly List<string> Marked = new List<string>(), Wronged = new List<string>(), Stopped = new List<string>();
+            public void Mark(List<string> spots) => Marked.Add(string.Join("+", spots));
+            public string Wrong(string words, string spot, bool right) { Wronged.Add(words + "/" + spot + "/" + right); return "note-1"; }
+            public void Stop(string why) => Stopped.Add(why);
+
+            public void Answers(int n, string json) => Replies.Enqueue(new BattleReply { N = n, Ok = true, Raw = json, Answer = BattleAnswers.Read(json) });
+            public void Refuses(int n, string why, bool last = false) => Replies.Enqueue(new BattleReply { N = n, Why = why, Last = last });
+        }
+
+        private const string Send = "\"orders\": [{\"formation\": \"archers\", \"do\": \"go\", \"at\": \"spot 2\"}]";
+
+        /// <summary>
+        /// Dec 25: I talk to my lieutenant in a battle. The talk alone, with a side that isn't one: none of my words is lost, an answer counts only when it answers all of them and comes in
+        /// time, and I hear nothing I didn't ask for. The Tester's own checks of the entries stand in LieutenantBattleUnit.cs.
+        /// </summary>
+        private static void LieutenantBattleChecks()
+        {
+            var kept = new List<string>();
+            var side = new MadeUpSide { There = false, Fight = false };
+            var talk = new LieutenantBattleTalk(side, "HOW THE WAR STANDS", o => kept.Add(Json.Line(o))) { View = () => new[] { 100.0, 90, 1, 0 } };
+            talk.Open();
+            Check(side.Wakes.Count == 1 && side.Wakes[0].Kind == "opening" && side.Wakes[0].Asks == "nothing" && side.Wakes[0].War == "HOW THE WAR STANDS" && side.Wakes[0].About == side.About && side.Wakes[0].Said == null && side.Wakes[0].Level == "orders",
+                  "in a battle: its conversation begins with the battle, and is told how the war stands and who fights");
+
+            // before the field is there
+            talk.Says("  archers to the hill  ");
+            talk.Says("");
+            talk.Says("and the riders behind them");
+            Check(side.Wakes.Count == 1 && talk.Waiting && talk.Status.Contains("as soon as both armies stand") && kept.Count == 2 && kept[0].Contains("archers to the hill"), "in a battle: words written before the field is there wait, and are written down at once");
+            side.There = true;
+            talk.Tick(0.1);
+            LieutenantWake w = side.Wakes.Last();
+            Check(side.Wakes.Count == 2 && w.Kind == "words" && w.Asks == "answer" && w.Said == "and the riders behind them" && w.Earlier.SequenceEqual(new[] { "archers to the hill" }) && w.Fight == false && w.Given.SequenceEqual(new[] { "archers" })
+                  && w.Moment != null && w.Ground != null && w.Frame != null, "in a battle: then they go together, the newest as my words now, the others beside them");
+            Check(w.LookFrom.SequenceEqual(new[] { -10.0, 0 }) && w.LookTo.SequenceEqual(new[] { 0.0, 1 }), "in a battle: my words carry from where I look and which way, in the army's own metres (" + string.Join(" ", w.LookFrom.Concat(w.LookTo)) + ")");
+            string line = Json.Line(w);
+            Check(line.Contains("\"said\":\"and the riders behind them\"") && line.Contains("\"earlier\":[") && line.Contains("\"level\":\"orders\"") && line.Contains("\"look_from\":[") && !line.Contains("\"war\""), "in a battle: the wake is written with its own fields too");
+
+            // the opening's answer asks nothing of me
+            side.Answers(1, "{\"wake\": 1, \"say\": \"\"}");
+            int lines = talk.Lines.Count;
+            talk.Tick(0.1);
+            Check(talk.Lines.Count == lines && talk.Waiting, "in a battle: what it answers to the opening is not shown");
+
+            // an answer: shown, carried out with the time my words went out, and what came of it
+            side.T = 5;
+            side.Next = new MySideTaken { Any = true, Given = { "archers: go to spot 2" }, Refused = { "cavalry: not given, you ordered them yourself since." } };
+            side.Answers(2, "{\"wake\": 2, \"say\": \"Archers to spot 2, the riders behind them.\", " + Send + ", \"mark\": [\"spot 2\"]}");
+            talk.Tick(0.1);
+            string shown = string.Join(" | ", talk.Shown.Select(l => l.Text));
+            Check(shown == "Lieutenant: Archers to spot 2, the riders behind them. | Not done: cavalry: not given, you ordered them yourself since." && !talk.Waiting && talk.Status == "" && side.TakenAt.SequenceEqual(new[] { 0.0 }) && side.Marked.SequenceEqual(new[] { "spot 2" }),
+                  "in a battle: the answer is one line on the screen, what couldn't be done another; the places it names are marked (" + shown + ")");
+            Check(talk.Lines.Any(l => l.Text == "(Given: archers: go to spot 2.)" && l.Until == 0), "in a battle: what was given stands in the box, small, and not on the screen");
+            talk.Tick(9);
+            bool still = talk.Shown.Count == 2;
+            int turn = talk.ShownTurn;
+            talk.Tick(1.2);
+            Check(still && talk.Shown.Count == 0 && talk.ShownTurn > turn && talk.Recent.Count > 0, "in a battle: after ten seconds the screen is free again, and the box still has it");
+
+            // I write again before the answer is there
+            side.T = 20;
+            talk.Says("infantry hold");
+            side.T = 24;
+            side.Became.Add("archers: at spot 2");
+            talk.Says("no, infantry back 20 metres");
+            w = side.Wakes.Last();
+            Check(side.Wakes.Count == 4 && w.Said == "no, infantry back 20 metres" && w.Earlier.SequenceEqual(new[] { "infantry hold" }) && w.Last.Contains("archers: at spot 2"), "in a battle: newer words go out at once, with those not answered yet beside them");
+            side.Answers(3, "{\"wake\": 3, \"say\": \"Infantry holds.\", " + Send + "}");
+            talk.Tick(0.1);
+            bool passed = talk.Waiting && side.TakenAt.Count == 1 && !talk.Lines.Any(l => l.Text.Contains("Infantry holds"));
+            side.Refuses(3, "overtaken");
+            talk.Tick(0.1);
+            passed = passed && talk.Waiting && !talk.Lines.Any(l => l.Text.StartsWith("No answer"));
+            side.T = 30;
+            side.Answers(4, "{\"wake\": 4, \"say\": \"Infantry goes back 20 metres.\", " + Send + "}");
+            talk.Tick(0.1);
+            Check(passed && !talk.Waiting && side.TakenAt.SequenceEqual(new[] { 0.0, 20 }), "in a battle: an answer to the older words alone counts for nothing; that to both does, and my hand is newer than it from the older words on (" + string.Join(" ", side.TakenAt) + ")");
+
+            // too late by the battle's own time
+            side.T = 100;
+            talk.Says("riders at their archers");
+            side.T = 161;
+            side.Answers(5, "{\"wake\": 5, \"say\": \"The riders charge.\", " + Send + "}");
+            talk.Tick(20);
+            Check(side.TakenAt.Count == 2 && talk.Lines.Any(l => l.Text == "Lieutenant: The riders charge." && l.Until > 0) && talk.Lines.Any(l => l.Kind == "told" && l.Text.StartsWith("That took 61 seconds of the battle, so nothing of it was carried out.")),
+                  "in a battle: an answer after more than a minute of battle is shown and not carried out");
+            talk.Says("where are the riders?");
+            Check(side.Wakes.Last().Last.Any(l => l.Contains("nothing of it was carried out")), "in a battle: and it is told so itself");
+            side.T = 230;
+            side.Answers(6, "{\"wake\": 6, \"say\": \"At the wood on your left.\"}");
+            talk.Tick(20);
+            Check(talk.Lines.Last().Text == "Lieutenant: At the wood on your left." && side.TakenAt.Count == 2, "in a battle: a late answer that orders nothing is just an answer");
+
+            // no answer
+            talk.Says("shoot at will");
+            talk.Tick(19);
+            bool quiet = talk.Status.Contains("thinking") && !talk.Shown.Any(l => l.Text.Contains("Still waiting"));
+            talk.Tick(2);
+            Check(quiet && talk.Status.StartsWith("Still waiting for your lieutenant, 21 seconds") && talk.Shown.Any(l => l.Text.Contains("Still waiting")), "in a battle: after twenty seconds it says that it still waits (" + talk.Status + ")");
+            side.Refuses(7, "nothing came for 45 s");
+            talk.Tick(0.1);
+            Check(!talk.Waiting && talk.Shown.Any(l => l.Kind == "told" && l.Text == "No answer to \"shoot at will\": nothing came for 45 s. Your men keep the orders they have."), "in a battle: words that get no answer are named, with the reason");
+            talk.Says("and now?");
+            Check(side.Wakes.Last().Earlier == null && side.Wakes.Last().Last.Any(l => l.Contains("\"shoot at will\" got no answer")), "in a battle: they don't come back as an order later, but it knows of them");
+            side.Gone = "the battle room doesn't start";
+            talk.Tick(0.1);
+            Check(!talk.Waiting && talk.Lines.Last().Text.Contains("the battle room doesn't start"), "in a battle: a program that is gone is told at once, not waited for");
+            int sent = side.Wakes.Count;
+            talk.Says("hello?");
+            Check(side.Wakes.Count == sent && talk.Lines.Last().Text.StartsWith("No answer to \"hello?\""), "in a battle: and nothing more is sent to it");
+            side.Gone = null;
+
+            // what else an answer can hold
+            talk.Says("There is a tree in the way at spot 2. I never charge first. Send Boromir to Cair Andros.");
+            side.Next = new MySideTaken { Any = true, Given = { "archers: yours again" } };
+            side.Answers(side.Wakes.Count, "{\"wake\": 9, \"say\": \"Kept, and the word on Boromir waits for the map.\", \"mark\": [], \"wrong\": {\"words\": \"a tree in the way\", \"spot\": \"spot 2\"}, \"note\": \"I never charge first\", \"war\": [\"send Boromir to Cair Andros\", \"give him 500 gold\"]}");
+            talk.Tick(0.1);
+            Check(side.Wronged.SequenceEqual(new[] { "a tree in the way/spot 2/False" }) && side.Marked.Last() == "" && talk.Notes.SequenceEqual(new[] { "I never charge first" }), "in a battle: marks go, a wrong tool is kept, and how I like my battles fought is noted");
+            Check(talk.War.Count == 2 && talk.War[0] == "send Boromir to Cair Andros" && talk.War[1].StartsWith("There is a tree in the way"), "in a battle: of the war only what I wrote is passed on as mine; what I didn't write that way brings the whole of what I wrote (" + string.Join(" | ", talk.War) + ")");
+
+            // what the tools tell me
+            int screen = talk.Shown.Count;
+            talk.Tell(new MyTold { Kind = "hand", Text = "archers are yours again", Formation = "archers" });
+            bool hand = talk.Shown.Count == screen && talk.Lines.Last().Text == "(archers are yours again.)";
+            talk.Tick(30);
+            talk.Tell(new MyTold { Kind = "broken", Text = "The archers were driven off spot 2." });
+            talk.Tell(new MyTold { Kind = "asked", Text = "Their riders are close to the archers." });
+            talk.Tell(new MyTold { Kind = "refused", Text = "infantry: there is no ground there" });
+            Check(hand && string.Join(" | ", talk.Shown.Select(l => l.Text)) == "The archers were driven off spot 2. | Their riders are close to the archers. | Not done: infantry: there is no ground there", "in a battle: I hear what broke down, what I asked for and what couldn't be given; that I took a formation back myself stands only in the box");
+
+            // the end
+            talk.Says("one more thing");
+            talk.Close();
+            sent = side.Wakes.Count;
+            talk.Says("too late");
+            talk.Tick(1);
+            string report = talk.Report("won", false, side.Moment(false));
+            Check(side.Wakes.Count == sent && report.Contains("Osgiliath") && report.Contains("How it ended: won. Fallen of ours by the end: 42.") && report.Contains("\"riders at their archers\": you said \"The riders charge.\"; not done: nothing was carried out")
+                  && report.Contains("\"one more thing\": no answer (the battle ended first)") && report.Contains("I never charge first") && report.Contains("Gothmog") && !report.Contains("Boromir to Cair Andros\": you"), "in a battle: its report says how it ended, what I said and what came of it (" + report + ")");
+            Check(new LieutenantBattleTalk(side, "").Report("lost", false, null) == null, "in a battle: one in which I said nothing leaves no report");
+
+            // the last answer of the battle
+            var other = new MadeUpSide();
+            var second = new LieutenantBattleTalk(other, "");
+            second.Open();
+            other.Refuses(1, "the usage limit of the Claude subscription is reached", true);
+            second.Tick(0.1);
+            bool silent = second.Lines.Count == 0;
+            second.Says("archers forward");
+            Check(silent && other.Wakes.Count == 1 && second.Lines.Last().Text == "No answer to \"archers forward\": the usage limit of the Claude subscription is reached. Your men keep the orders they have.", "in a battle: when no answer can come any more I hear so as I write, not before");
+            other = new MadeUpSide { Level = MyLevel.Talk };
+            second = new LieutenantBattleTalk(other, "");
+            second.Says("where could they stand?");
+            Check(other.Wakes[0].Level == "talk", "in a battle: it is told when it gives no orders in it");
+            second.Says("x");
+            second.Tick(301);
+            Check(!second.Waiting && second.Lines.Last().Text.Contains("nothing came for 5 minutes"), "in a battle: it never waits without end");
+            other.T = 10;
+            second.Says("a");
+            other.T = 75;
+            second.Says("b");
+            Check(other.Wakes.Last().Earlier == null && second.Lines.Any(l => l.Text.StartsWith("No answer to \"a\": none came in time")), "in a battle: words that have waited too long don't go along with newer ones, and I hear so");
+        }
+    }
+}

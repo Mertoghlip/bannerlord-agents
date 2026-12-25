@@ -1,0 +1,162 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using BannerlordAgents.Battle;
+using TaleWorlds.CampaignSystem;
+using TaleWorlds.MountAndBlade;
+
+namespace BannerlordAgents
+{
+    /// <summary>
+    /// My lieutenant in a battle I fight (Dec 25; docs/LIEUTENANT.md "In a battle", contract battle-lieutenant): the talk's side of it, which the tools call. One battle, one talk
+    /// (LieutenantBattleTalk) with a conversation and a program of its own; what it leaves goes to the campaign's conversation when the battle is over: a report with my next words on
+    /// the map, what I said about the war as words of mine, and how I like my battles fought, for the next one. It is all kept with the conversation of the save being played, so an
+    /// earlier save takes the battle back with everything said in it.
+    ///
+    /// Whatever fails in here ends the talk of this battle and nothing else: the box is shut, the battle runs at full speed, the keys are mine, and the tools are told by the same error.
+    /// </summary>
+    internal static class LieutenantBattle
+    {
+        private static LieutenantBattleTalk _talk;
+        private static IMySide _side;
+        private static Mission _mission;
+        private static string _about;
+        /// <summary>My words about the war from the battles just over (where, what), until I am back on the map.</summary>
+        private static readonly List<KeyValuePair<string, List<string>>> ForTheMap = new List<KeyValuePair<string, List<string>>>();
+
+        // ---------------------------------------------------------------- what the tools call
+
+        /// <summary>A lieutenant serves my realm in this game.</summary>
+        internal static bool Wanted() => Lieutenant.Active;
+
+        /// <summary>The battle begins to load.</summary>
+        internal static void Opened(IMySide side)
+        {
+            Quit("another battle began");
+            Guarded(() =>
+            {
+                LieutenantBattleKeys.Install();
+                LieutenantBattleBox.Fresh();
+                _side = side;
+                _mission = Mission.Current;
+                _about = string.Join(", ", new[] { side.About?.Kind, side.About?.Place, side.About?.Date }.Where(x => !string.IsNullOrWhiteSpace(x)).DefaultIfEmpty("the last one"));
+                _talk = new LieutenantBattleTalk(side, Lieutenant.BeforeBattle(), Lieutenant.BattleSaid) { View = LieutenantBattleBox.View };
+                _talk.Open();
+            });
+        }
+
+        /// <summary>Each frame of the battle; dt by the clock on the wall.</summary>
+        internal static void Tick(float dt) { if (_talk != null) Guarded(() => _talk.Tick(dt)); }
+
+        internal static void Told(MyTold what) { if (_talk != null) Guarded(() => _talk.Tell(what)); }
+
+        /// <summary>The battle is decided, or I have left it.</summary>
+        internal static void Ended(string result, bool left) => End(result, left);
+
+        /// <summary>While the box is open the tools read no key.</summary>
+        internal static bool BoxOpen => LieutenantBattleBox.IsOpen;
+
+        // ---------------------------------------------------------------- what the box asks
+
+        /// <summary>I can talk to it now: in a battle that is neither decided nor left.</summary>
+        internal static bool Talks => _talk != null && !_talk.Over;
+        internal static double Pace => _side?.Pace ?? 1;
+        internal static int Turn => _talk?.Turn ?? 0;
+        internal static int ShownTurn => _talk?.ShownTurn ?? 0;
+        internal static string Status => _talk?.Status ?? "";
+        internal static List<LieutenantBattleTalk.Line> Recent => _talk?.Recent ?? new List<LieutenantBattleTalk.Line>();
+        internal static List<LieutenantBattleTalk.Line> Shown => _talk?.Shown ?? new List<LieutenantBattleTalk.Line>();
+
+        /// <summary>What the box says under the line of text: its own keys, and those of the tools as my settings have them.</summary>
+        internal static string Hint
+        {
+            get
+            {
+                string[] k = _side?.Keys;
+                return "Enter sends. Esc closes and keeps what you have typed." + (k != null && k.Length >= 4
+                    ? " With the box shut: Ctrl+" + k[0] + " spots, Ctrl+" + k[1] + " the point you look at, Ctrl+" + k[2] + " this was wrong, Ctrl+" + k[3] + " ends all its orders." : "")
+                    + (string.IsNullOrEmpty(LieutenantBattleKeys.Fault) ? "" : " Your other mods hear what you type here: it could not be kept from them.");
+            }
+        }
+
+        internal static uint Colour(string kind) => kind == "me" ? 0xFFC8C8C8u : kind == "it" ? 0xFFE6C36Au : kind == "told" ? 0xFFEFA25Au : 0xFF8FB3D9u;
+
+        /// <summary>I pressed Enter in the box. An error here ends the talk; the words are kept with the battle's report.</summary>
+        internal static void Says(string words)
+        {
+            if (_talk == null) return;
+            try { _talk.Says(words); }
+            catch (Exception e)
+            {
+                Diag.Error("my words to the lieutenant in a battle", e);
+                Broke("our own code failed");
+            }
+        }
+
+        /// <summary>Something of ours failed outside the tools' calls: the talk of this battle ends, and its orders too, since the tools can't have seen it.</summary>
+        internal static void Broke(string why)
+        {
+            IMySide side = _side;
+            Quit(why);
+            try { side?.Stop(why); } catch (Exception e) { Diag.Swallowed("ending the lieutenant's orders", e); }
+        }
+
+        /// <summary>Each frame of the game, in a battle or not: a talk whose battle is gone without a word is ended here, and my words about the war go out once I am back on the map.</summary>
+        internal static void Look()
+        {
+            if (_talk != null && Mission.Current != _mission) Quit("the battle was left");
+            if (ForTheMap.Count == 0 || Mission.Current != null || !LieutenantWindow.OnMap() || Lieutenant.AfterLoadWaiting) return;
+            string words = string.Join("\n", ForTheMap.Select(b => "In the battle (" + b.Key + ") I wrote to you about the war: " + string.Join(" ", b.Value.Select(w => "\"" + w + "\""))));
+            ForTheMap.Clear();
+            Lieutenant.OnPlayerSays(words, true);
+        }
+
+        // ---------------------------------------------------------------- the end
+
+        private static void End(string result, bool left)
+        {
+            LieutenantBattleTalk talk = _talk;
+            IMySide side = _side;
+            _talk = null;   // from here on Enter is the game's again
+            _side = null;
+            _mission = null;
+            LieutenantBattleBox.Close();
+            LieutenantBattleBox.DropLines();
+            if (talk == null) return;
+            try
+            {
+                talk.Close();
+                BattleMoment last = null;
+                try { last = side.Moment(false); } catch (Exception e) { Diag.Swallowed("the field at a battle's end, for the lieutenant's report", e); }
+                // what I had typed and not sent waits in the window on the map
+                LieutenantWindow.KeepDraft(LieutenantBattleBox.Draft(true));
+                Lieutenant.AfterBattle(talk.Report(result, left, last), Short(result, left), talk.Notes);
+                if (talk.War.Count > 0) ForTheMap.Add(new KeyValuePair<string, List<string>>(_about, talk.War));
+                Diag.Event("lieutenant", "battle over", new { result, left, said = talk.Talked.Count, unanswered = talk.Talked.Count(t => t.Why != null), notes = talk.Notes.Count, war = talk.War.Count, wrong = talk.Wrongs, right = talk.Rights });
+            }
+            catch (Exception e) { Diag.Error("the lieutenant's report of a battle", e); }
+        }
+
+        private static string Short(string result, bool left) => "(The battle is over" + (string.IsNullOrWhiteSpace(result) ? left ? ": you left it" : "" : ": " + result.Trim().TrimEnd('.')) + ". What you said in it goes to your lieutenant with your next words.)";
+
+        /// <summary>The talk ends without the tools' word; what was said is kept all the same.</summary>
+        private static void Quit(string why) { if (_talk != null) { Diag.Event("lieutenant", "battle talk ended", new { why }); End(null, true); } }
+
+        /// <summary>Another game is loaded: the battle that was fought in the last one is none of its own, and nothing of it is passed on.</summary>
+        internal static void Reset()
+        {
+            _talk = null;
+            _side = null;
+            _mission = null;
+            ForTheMap.Clear();
+            LieutenantBattleBox.Reset();
+        }
+
+        private static void Guarded(Action act)
+        {
+            try { act(); }
+            catch { Quit("our own code failed"); throw; }   // the tools end its orders and log it
+        }
+    }
+}

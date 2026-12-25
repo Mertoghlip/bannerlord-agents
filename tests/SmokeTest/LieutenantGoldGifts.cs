@@ -1316,6 +1316,9 @@ namespace SmokeTest
             Settle();
             string kept730 = (string)Woken()?["refused"]?[0] ?? "";
             check(Named().Contains("sixth") && kept730.StartsWith("Of the 3 orders in your answer to message #730", StringComparison.Ordinal) && kept730.Contains("the game refused 1: "), "next orders: a refusal noted before I approve the same answer's proposal is told all the same (" + kept730 + ")");
+
+            // what a battle leaves for the map (Dec 25)
+            LieutenantBattleBench.OnTheMap(check, n => { Lieutenant.Sent(n); Answer(n, "", "\"carry_out\": false"); Settle(); });
         }
     }
 }
