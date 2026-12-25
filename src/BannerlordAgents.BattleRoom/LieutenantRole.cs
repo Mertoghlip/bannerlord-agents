@@ -79,7 +79,7 @@ namespace BannerlordAgents.BattleRoom
             else sb.Append("\nIn this battle you give no orders. You answer, and show places with \"mark\"; what you would order you say.\n");
             Lines(sb, "WHAT BECAME OF YOUR ORDERS SINCE YOUR LAST MESSAGE", Js.Lines(wake["last"]));
             Lines(sb, "WHAT HAS CHANGED SINCE THEN", Js.Lines(wake["changes"]));
-            Lines(sb, "MARKED ON THE FIELD NOW, by you or by my keys", Js.Lines(wake["marked"]));
+            Lines(sb, "MARKED ON THE FIELD NOW, by you or by my keys", Js.Lines(wake["marks"]));
 
             // the ground in words once: with the first message of the field that got an answer
             if (wake["moment"] is JObject moment)
@@ -88,7 +88,7 @@ namespace BannerlordAgents.BattleRoom
                 if (Js.Rows(moment["own"]).Where(r => Js.Yes(r["guards"])).Select(r => Js.Str(r["name"])).FirstOrDefault() is string guards) sb.Append("\nMy bodyguards: ").Append(guards).Append(".\n");
                 if (moment["allies"] is JArray allies && allies.Count > 0)
                 {
-                    sb.Append("\nOTHERS ON OUR SIDE (they take no orders here)\n");
+                    sb.Append("\nOTHERS ON OUR SIDE (they take no orders here, and the picture leaves them out)\n");
                     Page.Rows(sb, b, new JObject { ["own"] = moment["own"], ["theirs"] = allies }, x.Map, _ => true, false);
                 }
             }

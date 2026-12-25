@@ -23,7 +23,7 @@ namespace BannerlordAgents
         /// <summary>words: from where I look as I send them and which way, in the army's own metres: "the hill on the left" is left for my eyes.</summary>
         public double[] LookFrom, LookTo;
         /// <summary>words: what is marked on the field as I send them, a line each: "the second one" is one of these.</summary>
-        public List<string> Marked;
+        public List<string> Marks;
     }
 
     /// <summary>
@@ -181,7 +181,7 @@ namespace BannerlordAgents
             var w = new LieutenantWake
             {
                 Kind = "words", Asks = "answer", T = _side.T, Why = new List<string> { "I wrote to you" }, About = _side.About, Frame = _side.Frame, Ground = _side.Ground, Moment = _side.Moment(true),
-                Said = words, Earlier = earlier.Count > 0 ? earlier : null, Fight = _side.Fight, Given = _side.Given ?? new List<string>(), Marked = _side.Marked is List<string> m && m.Count > 0 ? new List<string>(m) : null, Level = Level, Last = new List<string>(_last)
+                Said = words, Earlier = earlier.Count > 0 ? earlier : null, Fight = _side.Fight, Given = _side.Given ?? new List<string>(), Marks = _side.Marks is List<string> m && m.Count > 0 ? new List<string>(m) : null, Level = Level, Last = new List<string>(_last)
             };
             double[] v = null;
             try { v = View?.Invoke(); } catch (Exception e) { Diag.Swallowed("where I look, for the lieutenant", e); }

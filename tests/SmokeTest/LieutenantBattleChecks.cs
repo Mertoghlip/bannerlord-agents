@@ -41,9 +41,9 @@ namespace SmokeTest
             public readonly List<double> TakenAt = new List<double>();
             public MySideTaken Next = new MySideTaken();
             public MySideTaken Take(BattleAnswer a, double wordsAt) { TakenAt.Add(wordsAt); MySideTaken t = Next; Next = new MySideTaken(); return t; }
-            public readonly List<string> Marks = new List<string>(), Wronged = new List<string>(), Stopped = new List<string>();
-            public void Mark(List<string> spots) => Marks.Add(string.Join("+", spots));
-            public List<string> Marked { get; } = new List<string>();
+            public readonly List<string> Shown = new List<string>(), Wronged = new List<string>(), Stopped = new List<string>();
+            public void Mark(List<string> spots) => Shown.Add(string.Join("+", spots));
+            public List<string> Marks { get; } = new List<string>();
             public string Wrong(string words, string spot, bool right) { Wronged.Add(words + "/" + spot + "/" + right); return "note-1"; }
             public void Stop(string why) => Stopped.Add(why);
 
@@ -92,7 +92,7 @@ namespace SmokeTest
             side.Answers(2, "{\"wake\": 2, \"say\": \"Archers to spot 2, the riders behind them.\", " + Send + ", \"mark\": [\"spot 2\"]}");
             talk.Tick(0.1);
             string shown = string.Join(" | ", talk.Shown.Select(l => l.Text));
-            Check(shown == "Lieutenant: Archers to spot 2, the riders behind them. | Not done: cavalry: not given, you ordered them yourself since." && !talk.Waiting && talk.Status == "" && side.TakenAt.SequenceEqual(new[] { 0.0 }) && side.Marks.SequenceEqual(new[] { "spot 2" }),
+            Check(shown == "Lieutenant: Archers to spot 2, the riders behind them. | Not done: cavalry: not given, you ordered them yourself since." && !talk.Waiting && talk.Status == "" && side.TakenAt.SequenceEqual(new[] { 0.0 }) && side.Shown.SequenceEqual(new[] { "spot 2" }),
                   "in a battle: the answer is one line on the screen, what couldn't be done another; the places it names are marked (" + shown + ")");
             Check(talk.Lines.Any(l => l.Text == "(Given: archers: go to spot 2.)" && l.Until == 0), "in a battle: what was given stands in the box, small, and not on the screen");
             talk.Tick(9);
@@ -126,9 +126,9 @@ namespace SmokeTest
             int waits = side.Wakes.Count, looked = side.Looks;
             talk.Says("riders ready");
             bool untouched = side.Wakes.Count == waits && side.Looks == looked && talk.Status.Contains("thinking") && talk.Lines.Last().Text == "You: riders ready";
-            side.Marked.Add("spot 2 at [40, -10]: 9 m higher");
+            side.Marks.Add("spot 2 at [40, -10]: 9 m higher");
             talk.Tick(0);
-            Check(untouched && side.Wakes.Count == waits + 1 && side.Looks == looked + 1 && side.Wakes.Last().Marked.SequenceEqual(side.Marked), "in a battle: my words are written down and shown at once, and go out with the battle's next frame, when its men may be looked at; what is marked goes with them");
+            Check(untouched && side.Wakes.Count == waits + 1 && side.Looks == looked + 1 && side.Wakes.Last().Marks.SequenceEqual(side.Marks), "in a battle: my words are written down and shown at once, and go out with the battle's next frame, when its men may be looked at; what is marked goes with them");
             side.Answers(side.Wakes.Count, "{\"wake\": 5, \"say\": \"They stand ready.\"}");
             talk.Tick(0.1);
 
@@ -177,7 +177,7 @@ namespace SmokeTest
             side.Next = new MySideTaken { Any = true, Given = { "archers: yours again" } };
             side.Answers(side.Wakes.Count, "{\"wake\": 9, \"say\": \"Kept, and the word on Boromir waits for the map.\", \"mark\": [], \"wrong\": {\"words\": \"a tree in the way\", \"spot\": \"spot 2\"}, \"note\": \"I never charge first\", \"war\": [\"send Boromir to Cair Andros\", \"give him 500 gold\"]}");
             talk.Tick(0.1);
-            Check(side.Wronged.SequenceEqual(new[] { "a tree in the way/spot 2/False" }) && side.Marks.Last() == "" && talk.Notes.SequenceEqual(new[] { "I never charge first" }), "in a battle: marks go, a wrong tool is kept, and how I like my battles fought is noted");
+            Check(side.Wronged.SequenceEqual(new[] { "a tree in the way/spot 2/False" }) && side.Shown.Last() == "" && talk.Notes.SequenceEqual(new[] { "I never charge first" }), "in a battle: marks go, a wrong tool is kept, and how I like my battles fought is noted");
             Check(talk.War.Count == 1 && talk.War[0] == "There is a tree in the way at spot 2. I never charge first. Send Boromir to Cair Andros.", "in a battle: what I say about the war goes on as the whole message I wrote, once, whatever piece of it was picked out (" + string.Join(" | ", talk.War) + ")");
 
             // what the tools tell me

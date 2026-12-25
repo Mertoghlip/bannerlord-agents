@@ -34,6 +34,7 @@ namespace BannerlordAgents
         internal static void Opened(IMySide side)
         {
             Quit("another battle began", true);
+            _stop = null;
             Guarded(() =>
             {
                 LieutenantBattleKeys.Install();

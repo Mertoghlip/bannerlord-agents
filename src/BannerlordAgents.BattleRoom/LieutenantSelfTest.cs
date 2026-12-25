@@ -17,7 +17,7 @@ namespace BannerlordAgents.BattleRoom
         private static JObject Wake(string kind, string said, double t, bool fight, params string[] earlier) => new JObject
         {
             ["kind"] = kind, ["asks"] = kind == "opening" ? "nothing" : "answer", ["t"] = t, ["level"] = "orders", ["said"] = said, ["fight"] = fight, ["given"] = new JArray("archers"),
-            ["earlier"] = earlier.Length > 0 ? new JArray(earlier) : null, ["last"] = new JArray("archers: at spot 2"), ["look_from"] = new JArray(-20.0, 4.0), ["look_to"] = new JArray(0.8, 0.6),
+            ["earlier"] = earlier.Length > 0 ? new JArray(earlier) : null, ["last"] = new JArray("archers: at spot 2"), ["marks"] = kind == "opening" ? null : new JArray("spot 2 at [40, -10]: 9 m higher"), ["look_from"] = new JArray(-20.0, 4.0), ["look_to"] = new JArray(0.8, 0.6),
             ["war"] = kind == "opening" ? "HOW THE WAR STANDS\nAt war with Mordor.\n\nHOW I LIKE MY BATTLES FOUGHT\n- riders last" : null,
             ["about"] = new JObject { ["kind"] = "field battle", ["side"] = "defender", ["realm"] = "Gondor", ["place"] = "Osgiliath", ["own_men"] = 900, ["their_men"] = 1500, ["lords"] = new JArray(new JObject { ["name"] = "Boromir", ["men"] = 300 }) },
             ["frame"] = kind == "opening" ? null : new JObject { ["x"] = 0, ["y"] = 0, ["ax"] = 1, ["ay"] = 0 },
@@ -50,8 +50,8 @@ namespace BannerlordAgents.BattleRoom
             check(LieutenantRole.One.NotNow("opening", b) != null, "while the field loads nothing can be looked at");
             Answered(1, "");
             string place = Message(2, Wake("words", "archers on the hill", 0, false), false);
-            check(place.Contains("MESSAGE 2: before the fight, I am placing my men") && place.Contains("MY WORDS NOW\narchers on the hill\n(I look from [-20, 4] towards [0.8, 0.6].)") && place.Contains("Yours now: archers.") && place.Contains("- archers: at spot 2")
-                  && place.Contains("- archers: go to spot 2 (your order)\n- infantry: hold (mine)\n- guards: holds its ground (mine)\n- cavalry: charge (another lord leads it, it takes no orders here)") && place.Contains("My bodyguards: guards.") && place.Contains("OTHERS ON OUR SIDE (they take no orders here)") && place.Contains("Faramir's infantry | infantry | 200")
+            check(place.Contains("MESSAGE 2: before the fight, I am placing my men") && place.Contains("MY WORDS NOW\narchers on the hill\n(I look from [-20, 4] towards [0.8, 0.6].)") && place.Contains("Yours now: archers.") && place.Contains("MARKED ON THE FIELD NOW, by you or by my keys\n- spot 2 at [40, -10]: 9 m higher\n") && place.Contains("- archers: at spot 2")
+                  && place.Contains("- archers: go to spot 2 (your order)\n- infantry: hold (mine)\n- guards: holds its ground (mine)\n- cavalry: charge (another lord leads it, it takes no orders here)") && place.Contains("My bodyguards: guards.") && place.Contains("OTHERS ON OUR SIDE (they take no orders here, and the picture leaves them out)") && place.Contains("Faramir's infantry | infantry | 200")
                   && place.Contains("THE GROUND") && !place.Contains("At war with Mordor") && !place.Contains("WHAT I SAID JUST BEFORE") && place.TrimEnd().EndsWith("\"wake\": 2."), "my words stand in it with where I look, what is its own, and the ground: " + place);
             check(LieutenantRole.One.NotNow("words", b) == BattleTools.BeforeTheFight, "before the fight only spots can be asked for");
             JObject blind = Wake("words", "where are they?", 0, false);

@@ -15,6 +15,7 @@ internal sealed class LieutenantWake : BattleWake
     public List<string> Earlier;   // words: null when there are none
     public bool? Fight; public List<string> Given; public string Level;   // "talk" | "orders"
     public double[] LookFrom, LookTo;   // words: from where I look as I send them, and which way ([ahead, beside])
+    public List<string> Marks;          // words: what is marked on the field now; null when nothing is
 }
 
 /// One battle's talk, without the game: it needs an IMySide and nothing else.
@@ -23,7 +24,7 @@ internal sealed class LieutenantBattleTalk
     internal LieutenantBattleTalk(IMySide side, string war, Action<object> kept = null);   // kept: a record of everything said, as it is said
     internal Func<double[]> View;                  // from where I look, on the map: x, y, dx, dy; may stay null
     internal void Open();                          // sends the opening wake
-    internal void Says(string words);              // I pressed Enter in the box
+    internal void Says(string words);              // I pressed Enter in the box; the words go out with the next Tick
     internal void Tick(double dt);                 // each frame; dt: seconds by the clock on the wall
     internal void Tell(MyTold what);
     internal bool Over { get; }                    // from the first Tick on in which side.Over is true
@@ -45,7 +46,7 @@ internal static class LieutenantBattle             // beside what the tools call
 {
     internal static bool Talks { get; }            // I can talk to it now
     internal static void Says(string words);
-    internal static void Broke(string why);        // something of ours failed outside the tools' calls: the talk and its orders end
+    internal static void Broke(string why);        // something of ours failed outside the tools' calls: the talk ends at once, a line says so, and side.Stop follows with the next Tick
     internal static void Reset();                  // another game is loaded
 }
 
@@ -69,11 +70,12 @@ internal interface ILieutenantBoxScreen
 {
     Mission Battle { get; }                        // the battle on the screen, or null
     bool EnterInBattle { get; }                    // Enter was let go, the box shut and nobody else at the keyboard
-    bool Standing { get; }                         // I stand on the field
+    bool Standing { get; }                         // I stand on the field; while the box is open: the one I was as it opened
     void Show(LieutenantBattleVM box); void Hide();
     bool HasKeyboard { get; } bool Esc { get; } bool Enter { get; }   // in the box
     void Still(bool on);                           // my character doesn't listen to the keys
-    void LetGo(); void Follow(bool grown);
+    void LetGo();                                  // called from the battle's frame (LieutenantBattle.Tick), all others from the game's
+    void Follow(bool grown);
     void Say(LieutenantBattleSaidVM lines); void Unsay(); bool SaidGone { get; }
     double[] View { get; }
 }
@@ -95,7 +97,7 @@ internal static class LieutenantBattleKeys
 }
 ```
 
-`Report`, `Notes` and `War` go to the campaign's conversation as `Lieutenant.AfterBattle(report, window, liked)`: lines of the kinds `battle` and `fought` in the campaign's `lieutenant\chat.jsonl`; the report stands in `notes` of the next messages (`Lieutenant.NotesFor(n)`) until one that carried it is answered; `Lieutenant.Liked()` gives the next battle what I like. My words about the war are sent by `Lieutenant.OnPlayerSays` once I am back on the map. Everything said in a battle also stands in `lieutenant\battles.jsonl`.
+`Report`, `Notes` and `War` go to the campaign's conversation as `Lieutenant.AfterBattle(report, window, liked)`: lines of the kinds `battle` and `fought` in the campaign's `lieutenant\chat.jsonl`; the report stands in `notes` of the next messages (`Lieutenant.NotesFor(n)`) until one that carried it is answered; `Lieutenant.Liked()` gives the next battle what I like. My words about the war are sent by `Lieutenant.OnPlayerSays(words, inBattle: true)` once I am back on the map; what an answer to them may give stands in `LieutenantRules.InBattle(battle, n, waits, extras, ref carry, drop, ref orders, ref propose, out heldBack)`, and the message says `in_battle`. Everything said in a battle also stands in `lieutenant\battles.jsonl`.
 
 ## 2. In the battle room (`src/BannerlordAgents.BattleRoom/`)
 
