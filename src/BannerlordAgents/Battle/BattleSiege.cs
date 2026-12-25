@@ -208,6 +208,15 @@ namespace BannerlordAgents.Battle
         /// <summary>Why this engine gave its order up; told once, null when it didn't.</summary>
         internal string TakeGaveUp(string engine) => engine != null && _named.TryGetValue(engine, out object o) && o is RangedSiegeWeapon w && _engines.TryGetValue(w, out BattleEngineAi ai) ? ai.TakeGaveUp() : null;
 
+        /// <summary>How often this engine has shot at what it was told, since the order.</summary>
+        internal int Fired(string engine) => engine != null && _named.TryGetValue(engine, out object o) && o is RangedSiegeWeapon w && _engines.TryGetValue(w, out BattleEngineAi ai) ? ai.Shots : 0;
+
+        /// <summary>
+        /// Stormers who are in, or whose side is open now, go on by that side: sent back to the one they had at first, they would turn round in the yard towards their old tower. The
+        /// plan deals sides out anew only when formations or usable sides change.
+        /// </summary>
+        private bool GoesOn(Formation f) => Storms && f.CountOfUnits > 0 && (Inside(f) || Lane(f.AI.Side)?.IsOpen == true);
+
         private void Assign(SiegeLane lane, Formation f)
         {
             if (!_laneWas.ContainsKey(lane)) _laneWas[lane] = lane.GetLastAssignedFormation(_field.Own.TeamIndex);
@@ -220,8 +229,16 @@ namespace BannerlordAgents.Battle
             Exception first = null;
             void Alone(Action a) { try { a(); } catch (Exception e) { first = first ?? e; } }
             Team team = _field.Own;
-            foreach (KeyValuePair<Formation, Side> f in _sideWas) Alone(() => { if (f.Key.AI.Side != f.Value) f.Key.AI.Side = f.Value; });
-            foreach (KeyValuePair<SiegeLane, Formation> l in _laneWas) Alone(() => l.Key.SetLastAssignedFormation(team.TeamIndex, l.Value));
+            var stay = new HashSet<Formation>();
+            foreach (Formation f in _sideWas.Keys) Alone(() => { if (GoesOn(f)) stay.Add(f); });
+            foreach (KeyValuePair<Formation, Side> f in _sideWas) Alone(() => { if (!stay.Contains(f.Key) && f.Key.AI.Side != f.Value) f.Key.AI.Side = f.Value; });
+            // a side stays with the formation that goes on there; and no side is given back to one that goes on elsewhere
+            foreach (KeyValuePair<SiegeLane, Formation> l in _laneWas)
+                Alone(() => { Formation now = l.Key.GetLastAssignedFormation(team.TeamIndex); if (now == null || !stay.Contains(now)) l.Key.SetLastAssignedFormation(team.TeamIndex, l.Value != null && stay.Contains(l.Value) ? null : l.Value); });
+            // its old side still names it as the one last sent there, and the plan goes by that when it deals anew: that name goes
+            foreach (Formation f in stay)
+                foreach (SiegeLane l in TeamAISiegeComponent.SiegeLanes)
+                    Alone(() => { if (l.LaneSide != f.AI.Side && l.GetLastAssignedFormation(team.TeamIndex) == f) l.SetLastAssignedFormation(team.TeamIndex, null); });
             foreach (KeyValuePair<ArcherPosition, Formation> p in _postWas) Alone(() => p.Key.SetLastAssignedFormation(team.TeamIndex, p.Value));
             _sideWas.Clear(); _laneWas.Clear(); _postWas.Clear();
             if (_quiet)
