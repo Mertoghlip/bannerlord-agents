@@ -180,6 +180,14 @@ namespace SmokeTest
             Frame();
             screen.EnterNow = false;
             check(empty && screen.Free && side.Wakes.Count == 2, "the box: with nothing typed Enter only shuts it");
+            // the same Enter, still seen as let go after the box is shut
+            Press();
+            screen.EnterNow = screen.Pressed = true;
+            Frame();
+            bool taken = LieutenantBattleBox.TakesEnter(false);
+            screen.EnterNow = screen.Pressed = false;
+            Frame();
+            check(taken && screen.Free && !LieutenantBattleBox.TakesEnter(false), "the box: the Enter that shuts it neither opens it again nor the game's chat box");
             // the ways it ends without a word of mine
             string Ends(string how, Action act, Action back = null)
             {
