@@ -258,7 +258,7 @@ namespace SmokeTest
                 Runner.ThenSink = (id, then) => _then[id] = then;
                 Runner.NextSink = (o, then) => _then[-1] = then;
                 foreach (Action part in new Action[] { TheLoop, StopsLeftOut, TheGroup, TheBar, HowFar, WhomFirst, TheRuler, Hideouts, EnoughGo, LooksAgain, Chases, BehindWalls, SightLost, BreaksASiege, NotFit, InsideWhenItBegins,
-                                                       Shelters, WhereHeShelters, ComesOut, OutTogether, StandsASiege, CantGetIn, MovesOn, MovesOnFromShelter, NowhereBetter, Food, FoodNotWorth, MarketTooFar, WhoMarches, SameHours, RideToTheCamp, WhatComesFirst, HoldingLost, Idle, AfterALoad })
+                                                       Shelters, WhereHeShelters, ComesOut, OutTogether, StandsASiege, CantGetIn, MovesOn, MovesOnFromShelter, NowhereBetter, NowhereBetterOnce, NoWayToAny, OverWithNowhereToGuard, Food, FoodNotWorth, MarketTooFar, WhoMarches, SameHours, RideToTheCamp, WhatComesFirst, HoldingLost, Idle, AfterALoad })
                 {
                     try { part(); }
                     catch (Exception e) { Check(false, "contract: the guard order's checks in " + part.Method.Name + " ended with " + e.GetType().Name + ": " + e.Message + " " + (e.StackTrace ?? "").Split('\n').FirstOrDefault()?.Trim()); }
@@ -334,6 +334,16 @@ namespace SmokeTest
                 loop = Guard(Ours("me", "Grishnakh", 1000, 118, 100), all, null, null, Castle, true, ("start_stop", 7));
                 Hours(20);
                 Expect(Run(loop) != null && Stops(loop).Select(s => s.Place).Distinct().Count() == 3, "guard.start-stop: a number beyond the last stop doesn't stop him: he rides his whole loop", Did(loop));
+                foreach (int start in new[] { 1, 2, 9 })
+                {
+                    Fresh();
+                    me = Ours("me", "Grishnakh", 1000, 118, 100);
+                    me.SizeLimit = 2000;
+                    me.Offers = new Dictionary<string, int> { [Castle] = 5 };
+                    loop = Guard(me, new[] { Castle }, null, null, Castle, true, ("start_stop", start));
+                    Hours(12);
+                    Expect(Run(loop) != null && Stops(loop).FirstOrDefault().Place == Castle && Loops(loop) && Ever(loop, "recruit", null, Castle), "guard.start-stop: a loop of one stop, and the order says to begin at stop " + start + ": he rides to the one there is and guards from it", Did(loop));
+                }
             }
 
             private void StopsLeftOut()
@@ -1183,6 +1193,80 @@ namespace SmokeTest
                 Hours(6);
                 List<string> told = Told().Where(t => t.Contains("Grishnakh")).ToList();
                 Expect(Run(id) != null && Then(id) == null && Ever(id, "supply", null, Castle) && told.Count == 1, "guard.nowhere-better: 9,000 march on the castle, which wouldn't hold, and there is no other holding of ours: he rides in and stands the siege, and the agent is told, once", Did(id) + "; then " + Show(Then(id)) + "; " + Words(told));
+            }
+
+            /// <summary>The enemy who marches on the holding grows and shrinks, so that the holding would hold against him one hour and not the next: that is one siege, and told once.</summary>
+            private void NowhereBetterOnce()
+            {
+                int id = MarchedOn(9000, 300, out PartyRow me, out PartyRow foe);
+                foe.Speed = 0.1f;
+                _more += s => { foreach (string p in new[] { Keep, Village, Hamlet }) s.SettlementById[p].Faction = "player_k"; };
+                Told();
+                Hours(5);
+                List<string> told = Told().Where(t => t.Contains("Grishnakh")).ToList();
+                for (int i = 0; i < 8; i++)
+                {
+                    foe.Strength = i % 2 == 1 ? 9000 : i % 4 == 0 ? 1100 : 500;
+                    foe.Men = foe.SizeLimit = (int)foe.Strength;
+                    Hours(3);
+                    told.AddRange(Told().Where(t => t.Contains("Grishnakh")));
+                }
+                Expect(Run(id) != null && Then(id) == null && told.Count == 1, "guard.nowhere-better: the army that marches on his castle is 9,000 strong, then 1,100, against whom it would hold, 9,000 again, then 500, whom he could strike, and so on for a day, and there is nowhere better to go: the agent is told once", Did(id) + "; " + Words(told));
+                // it is over, and another one comes
+                Stops(foe);
+                foe.Y = 900;
+                Hours(12);
+                Told();
+                foe.Strength = 9000;
+                foe.Men = foe.SizeLimit = 9000;
+                Away(foe, 14, 90);
+                foe.Speed = 1;
+                Marches(foe, Castle);
+                Hours(5);
+                told = Told().Where(t => t.Contains("Grishnakh")).ToList();
+                Expect(Run(id) != null && Then(id) == null && told.Count == 1, "guard.nowhere-better: nobody has marched on the castle for half a day, and then 9,000 do again: the agent is told again, once", Did(id) + "; " + Words(told));
+            }
+
+            /// <summary>He can't get to any castle or town of ours or an ally's: the march clock gives up after thirty days, and he stands farther away than that.</summary>
+            private void NoWayToAny()
+            {
+                Fresh();
+                PartyRow me = Ours("me", "Grishnakh", 1000, 100, 6000);
+                int id = Guard(me, new[] { Castle }, null, null, Castle, false);
+                Hours(1);
+                bool none = new[] { Castle, Keep }.All(c => { SettlementRow h = Picture().SettlementById[c]; return double.IsInfinity(Now().HoursTo(me, h.X, h.Y)); });
+                bool calm = Run(id)?.State != "shelter";
+                PartyRow foe = Party("a", "Theoden", "player_k", 5000, 101, 6001);
+                Hours(2);
+                Expect(none && calm && Run(id)?.State == "shelter", "guard.shelters: there is no way to any castle or town for him, and 5,000 stand beside him: he is in danger all the same, and seeks shelter as well as he can",
+                       (none ? "" : "there is a way; ") + (calm ? "" : "sheltered before; ") + "step " + (Run(id)?.State ?? "none") + "; " + Did(id));
+            }
+
+            /// <summary>His castle falls, and no holding of ours is left: the order is over, and he shelters by the rule for any order.</summary>
+            private void OverWithNowhereToGuard()
+            {
+                foreach (bool careless in new[] { false, true })
+                {
+                    Fresh();
+                    PartyRow me = Ours("me", "Grishnakh", 1000, 110, 104);
+                    int id = Guard(me, new[] { Village }, null, null, Castle, false, careless ? new[] { ("caution", 0.0) } : new (string, double)[0]);
+                    Hours(2);
+                    _more += s =>
+                    {
+                        s.Factions["dg"] = new FactionRow { Id = "dg", Name = "Dol Guldur", Ruler = "Khamul", AtWar = { "player_k" }, Allies = { "orcs" } };
+                        s.FactionNames["dg"] = "Dol Guldur";
+                        s.Factions["orcs"].Allies.Add("dg");
+                        s.Factions["player_k"].AtWar.Add("dg");
+                        foreach (SettlementRow h in s.Settlements) if (h.Faction == "orcs") h.Faction = h.Id == Keep ? "dg" : "player_k";
+                    };
+                    Hours(3);
+                    bool over = Run(id)?.Finished == true, calm = Run(id)?.Shelter == null;
+                    Party("a", "Theoden", "player_k", 5000, 106, 104);   // on his far side from Orc Keep, and close enough to reach him long before he is there
+                    Hours(2);
+                    string into = Run(id)?.Shelter;
+                    Expect(over && calm && (careless ? into == null : into == Keep), "orders.shelters: his castle has fallen and no holding of ours is left to guard, so his order is over" + (careless ? ". It had caution 0; 5,000 come close: he takes no shelter" : "; 5,000 come close: he still takes shelter, in the ally's Orc Keep"),
+                           (over ? "" : "it isn't over; ") + (calm ? "" : "sheltered before; ") + "shelter: " + (into ?? "none") + "; " + Did(id));
+                }
             }
 
             // ---------- the holding's food ----------
