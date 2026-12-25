@@ -184,11 +184,10 @@ namespace BannerlordAgents.WarRoom
             double hours = meta?.Hours ?? _pokeHours;
             if (!double.IsNaN(hours)) foreach (Unordered l in lords) _askedAt[l.Id] = hours;
             // war room 0.22.0 (item 15): refusals of the answer just given open this question too, when the game has taken it already
-            string news = NewsOpening(meta, null);
-            string ask = news + LordsQuestion(number, lords, when);
+            string ask = OpenWith(meta, null) + LordsQuestion(number, lords, when);
             DateTime began = DateTime.Now;
+            string answered = _lastUuid;
             CallResult r = Converse(ask, call + "-lords", number, _c.ContinuousTimeoutSeconds, meta, out string folder, out bool stall);
-            if (!Reached(r)) KeepUnsentNews(news);
             JsonObject more = null;
             string problem = r.Ok ? Extract(r.Text, number, out more) : r.Error;
             int given = 0;
@@ -211,6 +210,7 @@ namespace BannerlordAgents.WarRoom
             }
             if (lost != null)
             {
+                _lastUuid ??= answered;   // for another campaign's game (Give): the answer before this question stands, and a load goes back to it
                 KeepUnsentNews(lost);
                 foreach (Unordered l in lords) _askedAt.Remove(l.Id);   // no order of its answer counts, so they are asked about again
             }
@@ -240,7 +240,8 @@ namespace BannerlordAgents.WarRoom
         private Dictionary<string, LeftToAi> _left;
         private string _leftDir;
 
-        private string LeftFile => _mem == null ? null : Path.Combine(_mem.Dir, "left-to-ai.json");
+        private const string LeftName = "left-to-ai.json";
+        private string LeftFile => _mem == null ? null : Path.Combine(_mem.Dir, LeftName);
 
         private static readonly System.Text.Json.JsonSerializerOptions LeftOpts = new System.Text.Json.JsonSerializerOptions
         {
@@ -251,16 +252,24 @@ namespace BannerlordAgents.WarRoom
         private Dictionary<string, LeftToAi> Left()
         {
             if (_left != null && _leftDir == _mem?.Dir) return _left;
-            _left = new Dictionary<string, LeftToAi>(StringComparer.OrdinalIgnoreCase);
+            _left = ReadLeft(_mem?.Dir);
             _leftDir = _mem?.Dir;
+            return _left;
+        }
+
+        /// <summary>The marks kept in a campaign's memory folder. Refused for good: thrown (Dec 25), since marks taken for none would be written over with the next one set.</summary>
+        private static Dictionary<string, LeftToAi> ReadLeft(string dir)
+        {
+            var left = new Dictionary<string, LeftToAi>(StringComparer.OrdinalIgnoreCase);
+            string file = dir == null ? null : Path.Combine(dir, LeftName), text = file == null ? null : Disk.Read(file);
+            if (text == null) return left;
             try
             {
-                if (LeftFile != null && File.Exists(LeftFile))
-                    foreach (LeftToAi l in JsonSerializer.Deserialize<List<LeftToAi>>(File.ReadAllText(LeftFile), LeftOpts) ?? new List<LeftToAi>())
-                        if (!string.IsNullOrEmpty(l.Id)) _left[l.Id] = l;
+                foreach (LeftToAi l in JsonSerializer.Deserialize<List<LeftToAi>>(text, LeftOpts) ?? new List<LeftToAi>())
+                    if (!string.IsNullOrEmpty(l.Id)) left[l.Id] = l;
             }
-            catch (Exception e) when (e is IOException || e is JsonException) { }
-            return _left;
+            catch (JsonException e) { Disk.SetAside(file, e.Message); }
+            return left;
         }
 
         private void SaveLeft()

@@ -173,7 +173,8 @@ namespace BannerlordAgents.WarRoom
             Check(!next.Contains("YOUR LAST ANSWER, TO MESSAGE") && next.Contains("so 4 orders of your last answer have not started"), "a message written after the answer reached the game is left as it is");
 
             // the game's receipts come up to some seconds after the answer: the next message waits for them, not longer than it must
-            LieutenantRoom.ReceiptWaitMs = 5000;
+            LieutenantRoom.ReceiptWaitMs = SlowMs;
+            long all = 0;
             b = new OverlapBench(root, "late");
             b.Write(1, "Take Torndal.");
             b.Answer(OverlapGifts, () => b.Write(2, "And Elrohir?", earlier: new[] { "Take Torndal." }));
@@ -181,13 +182,15 @@ namespace BannerlordAgents.WarRoom
             {
                 Thread.Sleep(400);
                 for (int i = 1; i <= 4; i++) b.Receipt(1, i, "lord_x order", i == 4 ? "REFUSED" : "APPLIED", i == 4 ? "he is in a battle" : "done");
+                all = System.Diagnostics.Stopwatch.GetTimestamp();
             });
             game.Start();
-            var took = System.Diagnostics.Stopwatch.StartNew();
             next = b.Answer(OverlapTalk);
+            long sent = System.Diagnostics.Stopwatch.GetTimestamp();
             game.Join();
-            Check(next.Contains("Started (3 of 4)") && next.Contains("Refused (1 of 4)") && next.Contains("he is in a battle") && took.ElapsedMilliseconds < 4000,
-                  "receipts that come a moment after the answer are waited for, and the message goes as soon as all are there (" + took.ElapsedMilliseconds + " ms)");
+            double after = Math.Max(0, (sent - all) * 1000.0 / System.Diagnostics.Stopwatch.Frequency);   // from the last receipt to the message sent
+            Check(next.Contains("Started (3 of 4)") && next.Contains("Refused (1 of 4)") && next.Contains("he is in a battle") && after < SlowMs / 2,
+                  "receipts that come a moment after the answer are waited for, and the message goes as soon as all are there (" + Math.Round(after) + " ms after the last)");
             LieutenantRoom.ReceiptWaitMs = 200;
         }
 

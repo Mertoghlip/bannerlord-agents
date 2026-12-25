@@ -410,8 +410,9 @@ namespace BannerlordAgents.WarRoom
         /// </summary>
         internal List<List<ChronicleLine>> DueChronicleDays(double nowHours)
         {
-            if (_mem == null || double.IsNaN(nowHours)) return null;
-            double through = _mem.ChronicleThrough();
+            Memory mem = _mem;   // the chronicler's thread asks too
+            if (mem == null || double.IsNaN(nowHours)) return null;
+            double through = mem.ChronicleThrough();
             double today = Math.Floor(nowHours / 24) * 24;
             int every = Math.Max(1, _c.ChronicleEveryDays);
             if (double.IsNaN(through)) through = today - 48;
@@ -437,7 +438,7 @@ namespace BannerlordAgents.WarRoom
             if (!_c.Files || _mem == null) { ChronicleNext(double.NaN); return; }
             if (_story != null && !_story.IsCompleted) return;
             if ((DateTime.Now - _storyFailedAt).TotalMinutes < 5 || (DateTime.Now - _lastCallEnded).TotalSeconds < 2) return;
-            if (RunFinished()) return;
+            if (RunFinished() || OtherCampaign() != null) return;   // the chronicle in the channel is the loaded game's
             if ((DateTime.Now - _storyLooked).TotalSeconds < 10) return;
             _storyLooked = DateTime.Now;
             ReadClock();

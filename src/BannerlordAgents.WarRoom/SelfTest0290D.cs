@@ -362,21 +362,23 @@ namespace BannerlordAgents.WarRoom
             File.WriteAllText(Path.Combine(book, "now.json"), "{\"poke\":-1,\"hours\":900,\"date\":\"Spring 20, 1087, 12:00\"}");
             var c = new Config { AgentDir = agent, Channel = "warroom", MemoryMode = "continuous", Context = "files" };
             var room = new Room(c, Path.Combine(root, "fix0290d-fresh-logs"));
-            Room.FreshStartedWait = TimeSpan.FromSeconds(4);
+            TimeSpan oldFresh = Room.FreshWait, oldStarted = Room.FreshStartedWait;
+            Room.FreshWait = Room.FreshStartedWait = TimeSpan.FromMilliseconds(SlowMs);
             Room.GameRunningForTest = true;
-            // the game's side: it takes the request, says it has started its book, and stamps it 700 ms later (past the 200 ms wait)
+            // the game's side: it takes the request and says it has started its book; then the question's first wait is over, at once however slow the computer is, and the book is
+            // stamped only some looks later
             var game = Task.Run(() =>
             {
-                var sw = System.Diagnostics.Stopwatch.StartNew();
-                while (sw.Elapsed < TimeSpan.FromSeconds(5))
+                for (var sw = System.Diagnostics.Stopwatch.StartNew(); sw.ElapsedMilliseconds < SlowMs;)
                 {
                     string req = Directory.GetFiles(orders, Room.BookRequest + "-*.json").FirstOrDefault();
                     if (req == null) { Thread.Sleep(10); continue; }
                     string id = Path.GetFileNameWithoutExtension(req);
                     File.Delete(req);
-                    File.WriteAllText(Path.Combine(book, "started.txt"), id + "\n1001\n");
-                    Thread.Sleep(700);
-                    File.WriteAllText(Path.Combine(book, "now.txt"), id + "\n1001\nSummer 1, 1087, 17:00\n\n");
+                    PutWhole(Path.Combine(book, "started.txt"), id + "\n1001\n");
+                    Room.FreshWait = TimeSpan.FromMilliseconds(1);
+                    Thread.Sleep(400);
+                    PutWhole(Path.Combine(book, "now.txt"), id + "\n1001\nSummer 1, 1087, 17:00\n\n");
                     return id;
                 }
                 return null;
@@ -386,7 +388,9 @@ namespace BannerlordAgents.WarRoom
             waited.Stop();
             string asked = game.Result;
             Check(got != null && asked != null && waited.Elapsed > Room.FreshWait && !File.Exists(Path.Combine(orders, asked + ".withdrawn")) && Room.BookStarted(book, asked),
-                  "KNOWN-FAULTS 22: a question waits on past its 8 s (here 200 ms) for a fresh book the game says it has started (book\\started.txt), instead of withdrawing it (" + waited.ElapsedMilliseconds + " ms)");
+                  "KNOWN-FAULTS 22: a question waits on past its 8 s for a fresh book the game says it has started (book\\started.txt), instead of withdrawing it (" + (got == null ? "withdrawn after " : "there after ") + waited.ElapsedMilliseconds + " ms)");
+            Room.FreshWait = oldFresh;
+            Room.FreshStartedWait = oldStarted;
             Room.GameRunningForTest = null;
         }
     }
