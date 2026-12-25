@@ -1,0 +1,186 @@
+using System.Text.RegularExpressions;
+using BannerlordAgents.Common;
+using BannerlordAgents.WarRoom;
+using Newtonsoft.Json.Linq;
+
+namespace BannerlordAgents.BattleRoom
+{
+    /// <summary>
+    /// One battle as its wakes have told it so far: who fights, the directions, the ground and its things, the field at each wake. Later wakes add to it or change it.
+    /// </summary>
+    internal sealed class Battle
+    {
+        public readonly string Name, Folder;
+        public JObject About = new JObject(), Frame, Ground, First, Last;
+        /// <summary>Every wake read so far, by number.</summary>
+        public readonly SortedDictionary<int, JObject> Wakes = new SortedDictionary<int, JObject>();
+        private FieldMap _map;
+        private string _mapKey;
+        /// <summary>Why the map's files aren't used, or "" when they are; null when no wake has had a ground yet.</summary>
+        public string MapWhy;
+
+        private static readonly Regex Wake = new Regex(@"^wake-(\d{1,6})\.json$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        public Battle(string folder)
+        {
+            Folder = folder;
+            Name = Path.GetFileName(folder.TrimEnd('\\', '/'));
+        }
+
+        public string WakePath(int n) => Path.Combine(Folder, "wake-" + n.ToString("000") + ".json");
+        public string AnswerPath(int n) => Path.Combine(Folder, "answer-" + n.ToString("000") + ".json");
+        public string OverPath => Path.Combine(Folder, "over.json");
+        public bool IsOver => File.Exists(OverPath);
+        public string Campaign => Js.Str(About["campaign"]) is string c && c.Trim().Length > 0 ? c.Trim() : "test";
+        public double Hours => Js.Num(About["hours"]);
+
+        /// <summary>The numbers of the wakes that lie in the folder, and of those not answered yet, in order.</summary>
+        public static (List<int> all, List<int> open) Numbers(string folder)
+        {
+            var all = new List<int>();
+            var open = new List<int>();
+            try
+            {
+                var names = new HashSet<string>(Directory.EnumerateFiles(folder, "*.json").Select(Path.GetFileName), StringComparer.OrdinalIgnoreCase);
+                foreach (string f in names)
+                {
+                    Match m = Wake.Match(f);
+                    if (!m.Success) continue;
+                    all.Add(int.Parse(m.Groups[1].Value));
+                    if (!names.Contains("answer-" + m.Groups[1].Value + ".json")) open.Add(int.Parse(m.Groups[1].Value));
+                }
+            }
+            catch (Exception e) when (Disk.Refused(e)) { }
+            all.Sort();
+            open.Sort();
+            return (all, open);
+        }
+
+        /// <summary>Reads the wakes up to this number that haven't been read yet. Gives the wake of this number, or null with the reason.</summary>
+        public JObject ReadTo(int n, out string fault)
+        {
+            fault = null;
+            lock (Wakes)
+            {
+                foreach (int k in Numbers(Folder).all.Where(k => k < n && !Wakes.ContainsKey(k)))
+                {
+                    JObject w = Js.ReadFile(WakePath(k), out _);
+                    if (w != null) Take(k, w);
+                }
+                if (Wakes.TryGetValue(n, out JObject had)) return had;
+                JObject wake = Js.ReadFile(WakePath(n), out fault);
+                if (wake != null) Take(n, wake);
+                return wake;
+            }
+        }
+
+        /// <summary>The wakes after one number and before another.</summary>
+        public List<KeyValuePair<int, JObject>> Between(int after, int before) { lock (Wakes) return Wakes.Where(w => w.Key > after && w.Key < before).ToList(); }
+
+        /// <summary>What a wake tells is taken over.</summary>
+        public void Take(int n, JObject wake)
+        {
+            Wakes[n] = wake;
+            if (wake["about"] is JObject a) foreach (JProperty p in a.Properties()) if (p.Value.Type != JTokenType.Null || About[p.Name] == null) About[p.Name] = p.Value.DeepClone();
+            if (wake["frame"] is JObject f) Frame = f;
+            if (wake["ground"] is JObject g) Ground = Merge(Ground, g);
+            if (wake["moment"] is JObject m) { First ??= m; Last = m; }
+        }
+
+        /// <summary>A later ground: what it names replaces what was known; of the things, those it names, for it may hold only what changed.</summary>
+        private static JObject Merge(JObject was, JObject now)
+        {
+            if (was == null) return (JObject)now.DeepClone();
+            var g = (JObject)was.DeepClone();
+            foreach (JProperty p in now.Properties())
+            {
+                if (p.Value.Type == JTokenType.Null) continue;
+                if (p.Name != "things" || g["things"] is not JArray old || p.Value is not JArray fresh) { g[p.Name] = p.Value.DeepClone(); continue; }
+                foreach (JObject t in fresh.OfType<JObject>())
+                {
+                    string name = Js.Str(t["name"]);
+                    JObject same = name == null ? null : old.OfType<JObject>().FirstOrDefault(o => string.Equals(Js.Str(o["name"]), name, StringComparison.OrdinalIgnoreCase));
+                    if (same == null) { old.Add(t.DeepClone()); continue; }
+                    foreach (JProperty q in t.Properties()) same[q.Name] = q.Value.DeepClone();
+                }
+            }
+            return g;
+        }
+
+        /// <summary>A wake with everything the earlier ones told: what the pictures are drawn from.</summary>
+        public JObject Whole(JObject wake)
+        {
+            var w = new JObject { ["kind"] = wake?["kind"]?.DeepClone(), ["about"] = About, ["frame"] = Frame, ["ground"] = Ground };
+            return w;
+        }
+
+        /// <summary>This wake is the first to tell this of the battle.</summary>
+        public bool Fresh(int n, string key)
+        {
+            bool Has(JObject w) => w["about"]?[key] is JToken t && t.Type != JTokenType.Null && !(t is JArray a && a.Count == 0);
+            return Wakes.TryGetValue(n, out JObject now) && Has(now) && !Wakes.Any(w => w.Key < n && Has(w.Value));
+        }
+
+        public bool Siege => Js.Yes(Ground?["siege"]) || Js.Yes(About["siege"]);
+
+        /// <summary>
+        /// The map's own files, read once for the battle. They are trusted only when their heights agree with the game's at the points the wake brings (ground.points, or its
+        /// survey); a wake that brings none has had them checked by the module, which names no folder when they failed.
+        /// </summary>
+        public FieldMap Map() { lock (_reading) return ReadMap(); }
+
+        private readonly object _reading = new object();
+
+        private FieldMap ReadMap()
+        {
+            if (Ground == null) return null;
+            string folder = Js.Str(Ground["folder"]);
+            string key = folder ?? "";
+            if (key == _mapKey) return _map;
+            _mapKey = key;
+            _map = null;
+            if (string.IsNullOrWhiteSpace(folder)) { MapWhy = "the wake names no folder for the map"; return null; }
+            List<double[]> edge = Js.Points(Ground["edge"]);
+            if (edge.Count < 3) { MapWhy = "the wake names no edge of the field"; return null; }
+            FieldMap m;
+            try
+            {
+                string levels = Js.Str(Ground["levels"]);
+                List<int> closed = (Ground["closed"] as JArray)?.Select(Js.Num).Where(double.IsFinite).Select(v => (int)v).ToList();
+                m = MapFiles.Read(folder, edge.Min(p => p[0]), edge.Min(p => p[1]), edge.Max(p => p[0]), edge.Max(p => p[1]), Siege ? 1 : 2, Siege, levels, closed);
+                if (m == null) { MapWhy = "the map's files couldn't be read"; return null; }
+                List<double[]> points = Points(Ground);
+                if (points.Count > 0 && !MapFiles.Agrees(m, points)) { MapWhy = "the heights in the map's files don't agree with the game's" + (m.Fault == null ? "" : " (" + m.Fault + ")"); return null; }
+            }
+            catch (Exception e) { MapWhy = "the map's files couldn't be read: " + e.Message; return null; }
+            MapWhy = m.Fault == null ? "" : "in part: " + m.Fault;
+            if (Siege && string.IsNullOrWhiteSpace(Js.Str(Ground["levels"])) && m.Walk != null)
+            {
+                // a castle's files hold every stage its walls were ever built to; which one stands only the game knows, and a wall drawn where none is would be a guess
+                m.Walk = null;
+                MapWhy = (MapWhy.Length == 0 ? "" : MapWhy + "; ") + "the walls are left out: the wake doesn't say which stage of them stands (ground.levels)";
+            }
+            return _map = m;
+        }
+
+        /// <summary>The game's own heights at some points, as x, y, height: named by the wake, or taken from its survey (20 of them, spread over it).</summary>
+        internal static List<double[]> Points(JObject ground)
+        {
+            var pts = new List<double[]>();
+            foreach (JArray p in (ground?["points"] as JArray ?? new JArray()).OfType<JArray>())
+                if (p.Count >= 3 && double.IsFinite(Js.Num(p[2]))) pts.Add(new[] { Js.Num(p[0]), Js.Num(p[1]), Js.Num(p[2]) });
+            if (pts.Count > 0 || ground?["survey"] is not JObject s || s["heights"] is not JArray h) return pts;
+            double x0 = Js.Num(s["x0"]), y0 = Js.Num(s["y0"]), step = Js.Num(s["step"]);
+            int nx = (int)Js.Num(s["nx"]), ny = (int)Js.Num(s["ny"]);
+            if (!(step > 0) || nx < 2 || ny < 2 || h.Count != nx * ny) return pts;
+            List<double[]> edge = Js.Points(ground["edge"]);
+            for (int i = 1; i <= 400 && pts.Count < 20; i++)
+            {
+                int k = (int)((long)i * 7919 % h.Count);
+                double x = x0 + k % nx * step, y = y0 + k / nx * step;
+                if (GroundPieces.Inside(edge, x, y)) pts.Add(new[] { x, y, Js.Num(h[k]) });
+            }
+            return pts;
+        }
+    }
+}

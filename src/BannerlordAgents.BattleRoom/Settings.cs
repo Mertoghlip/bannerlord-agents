@@ -1,0 +1,90 @@
+using System.Globalization;
+using System.Text;
+using BannerlordAgents.WarRoom;
+
+namespace BannerlordAgents.BattleRoom
+{
+    /// <summary>The battle room's settings, battleroom.txt in the battle folder: one "key = value" a line, written with its defaults the first time.</summary>
+    internal sealed class Settings
+    {
+        public string Model = "claude-opus-5-5", Effort = "high", ClaudePath = "", Language = "English";
+        public int ThinkingCap = 3000, PlanThinkingCap = 8000, StallSeconds = 45, LongestSeconds = 120, SessionSeconds = 300;
+        public HashSet<string> LargePictureAt = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "field", "fight" };
+        public int Large = 1008, Small = 672;
+        /// <summary>In a siege a second picture shows the castle from closer by, where all its things stand within a few metres.</summary>
+        public bool SiegeNear = true;
+
+        public const string FileName = "battleroom.txt";
+
+        public static Settings Load(string folder, Action<string> say = null)
+        {
+            var c = new Settings();
+            string path = Path.Combine(folder, FileName);
+            string text = Js.ReadText(path);
+            if (text == null)
+            {
+                Disk.Keep("The settings file", () => { Directory.CreateDirectory(folder); Disk.Replace(path, c.Text()); });
+                return c;
+            }
+            foreach (string raw in text.Split('\n'))
+            {
+                string line = raw.Trim();
+                int eq = line.IndexOf('=');
+                if (line.Length == 0 || line[0] == '#' || eq < 0) continue;
+                string key = line.Substring(0, eq).Trim().ToLowerInvariant(), v = line.Substring(eq + 1).Trim();
+                if (!c.Set(key, v)) say?.Invoke("battleroom.txt: \"" + line + "\" isn't understood; the default stands.");
+            }
+            return c;
+        }
+
+        private bool Set(string key, string v)
+        {
+            bool Whole(int least, int most, ref int into) { if (!int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out int n) || n < least || n > most) return false; into = n; return true; }
+            switch (key)
+            {
+                case "model": if (v.Length == 0) return false; Model = v; return true;
+                case "effort": if (!new[] { "low", "medium", "high", "xhigh", "max" }.Contains(v.ToLowerInvariant())) return false; Effort = v.ToLowerInvariant(); return true;
+                case "thinking_cap": return Whole(0, 64000, ref ThinkingCap);
+                case "plan_thinking_cap": return Whole(0, 64000, ref PlanThinkingCap);
+                case "stall_seconds": return Whole(5, 600, ref StallSeconds);
+                case "longest_seconds": return Whole(10, 3600, ref LongestSeconds);
+                case "session_seconds": return Whole(30, 3600, ref SessionSeconds);
+                case "claude_path": ClaudePath = v; return true;
+                case "language": if (v.Length == 0) return false; Language = v; return true;
+                case "large_picture": if (!Whole(504, 1512, ref Large)) return false; Large = Large / 28 * 28; return true;
+                case "small_picture": if (!Whole(336, 1008, ref Small)) return false; Small = Small / 28 * 28; return true;
+                case "large_picture_at": LargePictureAt = new HashSet<string>(v.Split(',', ' ', '|').Where(x => x.Length > 0), StringComparer.OrdinalIgnoreCase); return true;
+                case "siege_near_picture": if (v is not ("on" or "off")) return false; SiegeNear = v == "on"; return true;
+                default: return false;
+            }
+        }
+
+        public string Text()
+        {
+            var sb = new StringBuilder();
+            string I(int n) => n.ToString(CultureInfo.InvariantCulture);
+            sb.AppendLine("# The battle room's settings (docs/BATTLE-AGENT.md). One \"key = value\" a line; read when the program starts.");
+            sb.AppendLine("model = " + Model);
+            sb.AppendLine("# low, medium, high, xhigh or max");
+            sb.AppendLine("effort = " + Effort);
+            sb.AppendLine("# the most it may think for a wake in a fight, and for the plan before it (tokens, 0: no cap)");
+            sb.AppendLine("thinking_cap = " + I(ThinkingCap));
+            sb.AppendLine("plan_thinking_cap = " + I(PlanThinkingCap));
+            sb.AppendLine("# a call from which nothing comes for so long is stopped; the longest an answer may take; the longest the session after a battle may take (seconds)");
+            sb.AppendLine("stall_seconds = " + I(StallSeconds));
+            sb.AppendLine("longest_seconds = " + I(LongestSeconds));
+            sb.AppendLine("session_seconds = " + I(SessionSeconds));
+            sb.AppendLine("# empty: the newest Claude Code in VS Code's extension folder, else claude on the path");
+            sb.AppendLine("claude_path = " + ClaudePath);
+            sb.AppendLine("# the language of its notes");
+            sb.AppendLine("language = " + Language);
+            sb.AppendLine("# the pictures' sides in points, and the wakes that get the large one (field, fight, event)");
+            sb.AppendLine("large_picture = " + I(Large));
+            sb.AppendLine("small_picture = " + I(Small));
+            sb.AppendLine("large_picture_at = " + string.Join(", ", LargePictureAt));
+            sb.AppendLine("# on: in a siege a second small picture shows the castle from closer by");
+            sb.AppendLine("siege_near_picture = " + (SiegeNear ? "on" : "off"));
+            return sb.ToString();
+        }
+    }
+}

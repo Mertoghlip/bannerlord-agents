@@ -1,0 +1,45 @@
+using BannerlordAgents.WarRoom;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+
+namespace BannerlordAgents.BattleRoom
+{
+    /// <summary>
+    /// The conversation of one battle, kept in talk.json in the battle's folder: begun at its first wake, carried on by every later one, and used once more for the session after the
+    /// battle. A message that got no answer never stays in it: the next call goes on from just after the last answer.
+    /// </summary>
+    internal sealed class Talk
+    {
+        public string SessionId, SystemFile, LastUuid, Campaign;
+        /// <summary>Started: an answer has come in this conversation. Dirty: a message went out after the last answer and got none.</summary>
+        public bool Started, Dirty, Begun, Over;
+        public int Answers, LastTold;
+        public double CostSoFar;
+        public long Tokens;
+
+        [JsonIgnore] public string Path;
+
+        public static Talk Load(string folder)
+        {
+            string path = System.IO.Path.Combine(folder, "talk.json");
+            Talk t = null;
+            JObject o = File.Exists(path) ? Js.ReadFile(path, out _) : null;
+            if (o != null) { try { t = o.ToObject<Talk>(); } catch (JsonException) { t = null; } }
+            t ??= new Talk();
+            t.Path = path;
+            return t;
+        }
+
+        public void Save() => Disk.Keep("The conversation's state", () => Disk.Replace(Path, JsonConvert.SerializeObject(this, Formatting.Indented)));
+
+        /// <summary>A new conversation: the next message tells everything from the start.</summary>
+        public void Renew()
+        {
+            SessionId = LastUuid = SystemFile = null;
+            Started = Dirty = false;
+            CostSoFar = 0;
+            Tokens = 0;
+            LastTold = 0;
+        }
+    }
+}
