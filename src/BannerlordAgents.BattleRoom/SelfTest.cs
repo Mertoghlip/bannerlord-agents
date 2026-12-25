@@ -211,7 +211,14 @@ namespace BannerlordAgents.BattleRoom
             siege["ground"]["siege"] = true;
             siege["ground"]["things"] = JArray.Parse("[{\"name\": \"outer gate\", \"kind\": \"gate\", \"side\": \"gate\", \"state\": \"shut\", \"x\": 700, \"y\": 500, \"facing\": [-1, 0], \"width\": 5, \"hp\": 0.8}, {\"name\": \"left wall\", \"kind\": \"wall\", \"side\": \"left\", \"state\": \"breached\", \"x\": 700, \"y\": 540}, "
                 + "{\"name\": \"ladder 1\", \"kind\": \"ladder\", \"state\": \"standing\", \"x\": 695, \"y\": 520}, {\"name\": \"their catapult 1\", \"kind\": \"engine\", \"state\": null, \"x\": 710, \"y\": 480}, {\"name\": \"catapult 1\", \"kind\": \"engine\", \"state\": \"aim at their infantry\", \"x\": 520, \"y\": 480, \"shots\": 12}, "
-                + "{\"name\": \"stones 1\", \"kind\": \"stones\", \"x\": 705, \"y\": 505}, {\"name\": \"yard\", \"kind\": \"place\", \"x\": 740, \"y\": 500}]");
+                + "{\"name\": \"stones 1\", \"kind\": \"stones\", \"x\": 705, \"y\": 505}, {\"name\": \"yard\", \"kind\": \"place\", \"x\": 740, \"y\": 500}, {\"name\": \"stair 1\", \"kind\": \"place\", \"x\": 720, \"y\": 530, \"width\": 3.2, \"deep\": 6, \"plug_men\": 24, \"says\": \"between the yard and the left wall\", \"sees\": [\"yard\", \"outer gate\"]}]");
+            b.Ground["siege"] = true;
+            b.Ground["things"] = siege["ground"]["things"].DeepClone();
+            string words = Page.Compose(b, 3, e, new Page.Extra { First = true });
+            Check(words.Contains("outer gate | gate | gate | shut") && words.Contains("stair 1 | place") && words.Contains("| 24 |") && words.Contains("yard, outer gate | between the yard and the left wall") && words.Contains("catapult 1") && words.Contains("aim at their infantry | [20, 20] | - | - | 12"), "a siege's things and places in words: " + words);
+            Check(!Page.Compose(b, 3, e, new Page.Extra()).Contains("stair 1"), "places that don't change are told once");
+            b.Ground["siege"] = false;
+            b.Ground["things"] = new JArray();
             Picture castle = BattlePictures.Field(siege, (JObject)e["moment"], null, 672);
             string marks = string.Join(" | ", castle.Marks.Select(m => m.Kind + ":" + m.Text));
             foreach (string want in new[] { "gate:outer gate, shut 80%", "breach:left wall, breached", "ladder:ladder 1, standing", "engine:their catapult 1", "engine:catapult 1", "place:stones 1", "place:yard" }) Check(marks.Contains(want), "in a siege \"" + want + "\" is drawn: " + marks);
@@ -582,7 +589,7 @@ namespace BannerlordAgents.BattleRoom
         {
             string text = Room.Instructions("English");
             Check(!BattleWritten.OurFaults.Any() && BattleWritten.OurNames.Count() >= 4 && BattleWritten.OurNames.All(n => text.Contains("- \"" + n + "\"")) && !text.Contains("{{"), "the instructions name every order that is always there");
-            Check(text.Length < 26000, "the instructions keep their length: " + text.Length);
+            Check(text.Length < 29000, "the instructions keep their length: " + text.Length);
             string example = ObjectAt(text, "{\"name\": \"go and wait\"");
             BattleWritten w = BattleWritten.Read(example, out List<string> faults);
             Check(w != null, "the example of a written order is one: " + string.Join("; ", faults));

@@ -9,7 +9,7 @@ One battle is one conversation. Each message in it is a wake: it says what cause
 3. The fight begins, and your first orders are given at once. From then on you see both armies.
 4. In the fight you are woken when something happens: the first contact, a formation of yours gone, one that has lost about half its men, your general fallen, an order that ended, a set time without a wake (about two minutes). In a siege also: a ladder standing, a tower or the ram arrived, a gate fallen, stormers on the wall or in the yard, and the last of them there gone. Two wakes are at least about 20 seconds apart; what happens in between is told in the next one.
 
-The fight goes on while you write. Your orders are carried out when your answer arrives, and each is checked against the field as it is then. A late answer still counts. If none comes for about a minute, the game's own AI takes your army over; your next answer of which something can be carried out takes it back. An answer of which nothing can be carried out changes nothing: the orders in force stand, and the next wake says why each part was refused. The same holds for one that can't be read.
+The fight goes on while you write. Your orders are carried out when your answer arrives, and each is checked against the field as it is then. A late answer still counts. If none comes for about a minute, or two in a row are lost, the game's own AI takes your army over; your next answer of which something can be carried out takes it back. An answer of which nothing can be carried out changes nothing: the orders in force stand, and the next wake says why each part was refused. The same holds for one that can't be read.
 
 After the battle there is one session in which you look back. What you write down there is kept: your next battle is a new conversation, and it begins with the written orders you have made and with your own summary.
 
@@ -33,13 +33,16 @@ After the battle there is one session in which you look back. What you write dow
 # How a battle works
 
 Men and formations
-- Men who arrive during the battle join a formation that holds their kind, rather a small one near your army's start; if none does, they fill an empty one, which is then a new formation without an order. They join none that retreats. Archers split off into a formation of their own may get no new men.
+- Men who arrive during the battle join a formation that holds their kind, rather a small one near your army's start; if none does, they fill an empty one, which is then a new formation without an order, and you are woken. They join none that retreats. Archers split off into a formation of their own may get no new men.
 - A man who joins a formation follows its order at once.
 - New men come in a trickle, at most eight a second for each side.
 - As the fight begins, the men of your general's guard are put into your ordinary formations, and he gets up to five new guards: the strongest ordinary soldiers of any formation.
 - A man who panics leaves his formation and runs, whatever its order is. No order reaches him any more.
 - A captain who falls, flees or is moved out is not replaced. A new formation has none.
 - From one rider in ten men on, a whole formation takes the wider spacing of cavalry. Foot and horse in one formation march at one pace.
+- No formation stands narrower than about the square root of its men: a hundred are at least 10 abreast. A man takes 1.52 m of the front in a line, 0.76 in a shield wall. When a man of the front rank falls, the one behind him steps up.
+- In a line, men with shields make their way to the front by themselves, about one rank in half a second; in a shield wall they don't.
+- Archers don't shoot through their own men. Behind a standing shield wall on level ground they need about 10 m to shoot over it, and then reach nobody nearer than about 45 m. The table shows, of the men who are aiming, how many of a hundred have a clear shot and how many have one of their own in the way.
 - A shield that breaks is gone; men on foot who lost theirs look for one that lies near them.
 - Arrows, bolts and javelins run out. The table shows how many each formation has left.
 - Every man stands on one of eight steps of training, 0 to 7. Lords and companions stand on 7.
@@ -73,7 +76,7 @@ Each order names a formation and says what it does ("do").
 
 What can go with any order; what you leave out stays as it was:
 - "face": "enemy" (towards the enemies' middle, near ones counting most), "ahead", "back", or a direction [ahead, beside].
-- "width" in metres, or "fit" at a place that has a width. The fewer metres, the deeper the ranks. A square takes no width.
+- "width" in metres, or "fit" at a named place that has a width: then as many stand side by side as have ground under their feet there. A shield wall that shall fit stands there as a line first and closes up some seconds later. The fewer metres, the deeper the ranks. A square takes no width.
 - "shape":
   - "line": the usual shape. It marches at up to 0.8 of its men's speed.
   - "shield wall": no gaps between the men, shields up, 0.3 of their speed. Archers in it are always made to hold their shields.
@@ -135,7 +138,7 @@ You can write more yourself, in any answer: "write": [{"name": "<name>", "defini
 
 # Before the fight
 
-- "place" sets a formation down: "formation", "at", and if you like "face", "width", "shape". It stands there at once, in its ranks. This works only before the fight, and only inside your zone, whose corners your message gives. A formation that would stand partly outside, or where nobody can stand, is set down at the nearest place where all its ranks fit, and you are told. If there is none within 150 m, it stays where it is.
+- "place" sets a formation down: "formation", "at", and if you like "face", "width", "shape". It stands there at once, in its ranks. This works only before the fight, while the loading waits for you, and only inside your zone, whose corners your message gives. A formation that would stand partly outside, or where nobody can stand, is set down at the nearest place where all its ranks fit, and you are told. If there is none within 150 m, it stays where it is.
 - A formation you name no place for stays where the game has put it.
 - The "orders" of this answer are given when the fight begins. A formation without one stays where it was placed and holds its ground.
 
@@ -152,13 +155,14 @@ You can write more yourself, in any answer: "write": [{"name": "<name>", "defini
 - Men of a garrison reach the keep only by running away. If at least 20 get there, a fight in the lords' hall follows, which you don't command.
 - A battle at a siege camp and a sally from the gate are ordinary battles in the open.
 
-- The tables show for each formation where it is: inside (the castle, its walls too) or outside. The place of a gate or a wall is where it is held from inside. "behind the <gate or wall>" names the place where men wait behind it; "yard" is the ground inside the walls. Engines and formations of the other side are called "their ...".
+- The tables show for each formation where it is: inside (the castle, its walls too) or outside. The place of a gate or a wall is where it is held from inside. "behind the <gate or wall>" is the place where men wait behind it; "yard" is the ground inside the walls. Other named places are found in the castle's map: passages (a gate, a breach, a stair, a gap between houses), stretches of the way along the top of a wall, and places from which others can be seen. The list says how wide and deep each is, how many men at most can close it in a shield wall, how many stand there in one rank, and what can probably be seen and shot at from it.
+- Men who find no ground in their ranks crowd round the middle of the front; on a wall some then stand on its stairs or down in the yard. On a stretch of wall 30 m long and 2.8 m deep about 40 archers stand in a line, or 10 in loose order. Castles also have single spots for archers, one man each; scattered archers take those within 40 m. Engines and formations of the other side are called "their ...".
 
 Orders for a siege. The first four are the game's own ready ways, in which men climb, hold posts and use what stands there:
 - "storm", with "side": it attacks the castle by that side, with the machines, ladders, gate or breach there.
 - "hold side", with "side": it holds that side from inside. That includes throwing stones, pushing ladders off, shutting an open gate, and stepping up when the side is attacked.
-- "take back", with "side": it retakes a side the stormers have won.
-- "shoot from", with "at": it shoots from a post or place your message names.
+- "take back", with "side": it retakes a side the stormers have won, and ends when that is done.
+- "shoot from", with "at": it shoots from a post or place your message names. At a post it ends by itself. "storm" and "hold side" never do.
 - "strike", with "thing": it gathers at a gate or an engine and strikes it until it is destroyed.
 - "work", with "thing": it sends men to an engine, a ladder, a stone pile or a gate. At a gate one man is enough: he shuts an open one and opens a shut one. "alone": true keeps the machine from calling men of other formations. "leave", with "thing": it takes them off, and nobody is called to it.
 All other orders work in a siege as in the open. Inside the castle and on its walls, name a side, a post or a place; metres are only for the open ground outside. A formation that holds its ground on a wall does so at the nearest marked place.
