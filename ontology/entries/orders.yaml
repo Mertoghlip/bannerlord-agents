@@ -200,7 +200,7 @@
   kind: rule
   says: What waits for a lord in Party AI Controls, in his queue or as his backup order, counts for nothing. When his order is over he goes on guard all the same, and nothing waiting there ends an order of ours. Only an order I give him by hand does.
   uses: [orders.over, orders.goes-on-guard, orders.ruler-first]
-  note: "Dec 25, 2026: after my remark. By hand is an order out of its panel, out of my own talk with the lord, or one my lieutenant sets there. Not by hand is the backup order, the recruiting it starts by itself, and an order of the queue that moves up because he joined an army or its aim is gone. Where nothing shows which it was, it counts as mine. A lord the lieutenant hands back to the game goes on with his queue or backup order."
+  note: "Dec 25, 2026: after my remark. By hand is an order out of its panel (one added to his queue while ours is shown too), one out of my own talk with the lord, a raid among them, or one my lieutenant sets there. Not by hand is the backup order, the recruiting it starts by itself, and an order of the queue that moves up because he joined an army or its aim is gone. Where nothing shows which it was, it counts as mine. A lord the lieutenant hands back to the game goes on with his queue or backup order. Three readings: when my own order is over, a raid too, he goes on guard, but \"Act as you see fit\" hands him back to the game until he gets another order. A new order of the lieutenant's ends a raid of mine. One I call to an army goes on guard once he is out of it."
 - id: orders.ruler-first
   kind: rule
   says: A guard order a lord goes on by himself never replaces an order I gave him, nor takes him out of an army or off the way to one. He goes on guard once he is out of that army.
