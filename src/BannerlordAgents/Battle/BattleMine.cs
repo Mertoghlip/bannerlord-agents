@@ -201,7 +201,7 @@ namespace BannerlordAgents.Battle
             _asker = new BattleAsker(_field.Seat, _channel, _field, _spots, _ground, _castle) { Moment = () => Moment(true), Looked = _book.Looked };
             if (_level >= MyLevel.Orders)
             {
-                _hands = new BattleHands(Mission, _field) { Book = _men, Spots = _spots.Stand, Full = () => Moment(true) };
+                _hands = new BattleHands(Mission, _field) { Book = _men, Spots = _spots.Stand, Full = () => _field.Moment(true, true, null) };
                 Quietly("the orders I had it remember", Shelf);
                 _field.Own.OnOrderIssued += Hand;
                 _hears = true;
@@ -333,7 +333,7 @@ namespace BannerlordAgents.Battle
             {
                 _nextLook = t + _opt.LookEvery;
                 WhoseMen();
-                if (_watch.Count > 0) foreach (string say in _watch.Look(Moment(_watch.LooksAtMen))) _men.Tell("asked", say);
+                if (_watch.Count > 0) foreach (string say in _watch.Look(_field.Moment(_watch.LooksAtMen, true, null))) _men.Tell("asked", say);
             }
             foreach (MyTold told in _men.Told()) { MyTold x = told; if (_talks) Talk("telling me something", () => LieutenantBattle.Told(x)); }
         }
@@ -373,10 +373,13 @@ namespace BannerlordAgents.Battle
         public string Gone => _channel.RoomGone ? _channel.Dead ?? "its program gives no sign of life" : null;
         public bool Answer(out BattleReply r) => _channel.Take(out r);
         public void Mark(List<string> spots) => _book.Show(spots);
+        public List<string> Marked => _there ? _book.Said(_field.Frame) : new List<string>();
 
+        /// <summary>As my lieutenant sees it. Of a formation of theirs only what its rule says: kind, men, place and which way it moves; not how it is drawn up.</summary>
         public BattleMoment Moment(bool full)
         {
             BattleMoment m = _field.Moment(full, true, Doing);
+            foreach (BattleFormation f in m.Theirs) { f.Facing = null; f.Width = f.Depth = null; f.Shape = null; }
             foreach (BattleFormation f in m.Own) f.By = _men.Has(f.Name) ? "you" : _field.Seat.Commands(_field.Of(f.Slot), _me) ? "me" : "another";
             return m;
         }
@@ -417,7 +420,8 @@ namespace BannerlordAgents.Battle
             var taken = new MySideTaken();
             if (!_there) { taken.Refused.Add("the field is still loading: nothing can be ordered yet"); return taken; }
             WhoseMen();
-            BattleMoment now = Moment(false);
+            if (a == null) return taken;
+            BattleMoment now = _field.Moment(false, true, null);
             MyPart p = _men.Take(a, wordsAt, now);
             foreach (BattleTell t in p.Tell) _watch.Add(t, Mission.CurrentTime);
             taken.Refused.AddRange(p.Refused);
@@ -441,9 +445,11 @@ namespace BannerlordAgents.Battle
             string when = Fight ? "" : ", when the fight begins";
             taken.Given.AddRange(p.Men.Select(m => m.Said + when).Concat(p.Orders.Select(o => o.Said + when)));
             taken.Any |= p.Men.Count + p.Orders.Count + p.Place.Count > 0;
-            if (taken.Any) Marked();
+            if (taken.Any) NotForComparing();
+            foreach (string k in a.Keep)
+                if (!_hands.Knows(k) && !p.Write.Any(w => BattleText.Same(w.Key, k))) taken.Refused.Add("\"" + k + "\" can't be remembered: no written order has that name");
             if (p.Men.Count + p.Orders.Count + p.Write.Count == 0) return taken;
-            if (Fight) _hands.TakeMine(p, () => Moment(false), _ground);
+            if (Fight) _hands.TakeMine(p, Now, _ground);
             else
             {
                 _later.Add(p);
@@ -453,7 +459,7 @@ namespace BannerlordAgents.Battle
         }
 
         /// <summary>A battle in which the lieutenant gave an order says so in its recording, so that nobody counts it among the fights that measure the enemy's agent.</summary>
-        private void Marked()
+        private void NotForComparing()
         {
             if (_ordered) return;
             _ordered = true;
@@ -471,6 +477,9 @@ namespace BannerlordAgents.Battle
             foreach (string file in System.IO.Directory.GetFiles(dir, "*.json")) _hands.Keep(System.IO.Path.GetFileNameWithoutExtension(file), System.IO.File.ReadAllText(file), true);
         }
 
+        /// <summary>The field for our own code: how orders are checked and carried out.</summary>
+        private BattleMoment Now() => _field.Moment(false, true, null);
+
         /// <summary>One frame of the orders: what waits is given, the formations it has are looked over, and what became of it goes into the book.</summary>
         private void Orders()
         {
@@ -482,11 +491,11 @@ namespace BannerlordAgents.Battle
             {
                 _fought = true;
                 WhoseMen();
-                foreach (MyPart p in _later) _hands.TakeMine(p, () => Moment(false), _ground);
+                foreach (MyPart p in _later) _hands.TakeMine(p, Now, _ground);
                 _later.Clear();
             }
             _hands.Work(false);
-            _hands.WatchMine(() => Moment(false), _ground, Mission.CurrentTime >= _nextLook);
+            _hands.WatchMine(Now, _ground, Mission.CurrentTime >= _nextLook);
             Told();
         }
 
@@ -566,11 +575,14 @@ namespace BannerlordAgents.Battle
             try
             {
                 string name = "note-" + (_notes + 1).ToString("000", CultureInfo.InvariantCulture);
-                BattleMoment now = _field?.Frame == null ? null : Moment(true);
+                BattleMoment now = _field?.Frame == null ? null : _field.Moment(true, true, Doing);
+                // the question of the spot it is about; without one the newest, also when nothing came of it
+                MyMark about = _book.By(spot);
+                bool newest = about == null || ReferenceEquals(about.Asked, _book.Newest);
                 _channel.Keep(name + ".json", Json.Line(new
                 {
                     At = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture), T = Math.Round((double)Mission.CurrentTime, 1), Right = right, Words = words, Spot = spot,
-                    Question = _book.Question, Answer = _book.Rows, Marks = _book.Shown, About = _about, Frame = _field?.Frame, Ground = _ground, Moment = now, Camera = _view?.Camera(), Recording = BattleLog.File
+                    Question = about?.Asked ?? _book.Newest, Answer = about?.Rows ?? _book.NewestRows, First = newest ? _book.First : null, FirstAnswer = newest ? _book.FirstRows : null, Marks = _book.Shown, About = _about, Frame = _field?.Frame, Ground = _ground, Moment = now, Camera = _view?.Camera(), Recording = BattleLog.File
                 }));
                 _notes++;
                 return name;

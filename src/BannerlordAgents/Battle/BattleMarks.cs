@@ -28,6 +28,8 @@ namespace BannerlordAgents.Battle
         public List<double[]> Stands = new List<double[]>();
         /// <summary>What it was measured by; not written.</summary>
         [JsonIgnore] public SpotQuestion Asked;
+        /// <summary>All that the game saw for that question.</summary>
+        [JsonIgnore] public IReadOnlyList<SpotRow> Rows;
         /// <summary>The eyes of the men who would stand there, once they were looked up.</summary>
         [JsonIgnore] internal List<double[]> Eyes;
         [JsonIgnore] internal bool Spot => Name != null && No == null;
@@ -52,8 +54,12 @@ namespace BannerlordAgents.Battle
         /// <summary>The spots of the last question, in the order they were given; and the last question itself.</summary>
         internal List<MyMark> Last { get; private set; } = new List<MyMark>();
         internal SpotQuestion Question { get; private set; }
-        /// <summary>What the game saw for it, row by row: for a note.</summary>
-        internal IReadOnlyList<SpotRow> Rows { get; private set; }
+        /// <summary>The newest look of all, also a first one of which nothing could be used, and what the game saw in it: for a note.</summary>
+        internal SpotQuestion Newest { get; private set; }
+        internal IReadOnlyList<SpotRow> NewestRows { get; private set; }
+        /// <summary>The first look of the newest question, by which its places were chosen or refused; null when it had none.</summary>
+        internal SpotQuestion First { get; private set; }
+        internal IReadOnlyList<SpotRow> FirstRows { get; private set; }
 
         /// <summary>The spot I look at, as the picture has it; and the sight lines of one spot, which are looked up in the battle's own turn.</summary>
         internal MyMark Chosen;
@@ -66,18 +72,21 @@ namespace BannerlordAgents.Battle
         internal void Looked(SpotQuestion q, IReadOnlyList<SpotRow> rows)
         {
             if (q == null || rows == null || rows.Count == 0) return;
+            Newest = q;
+            NewestRows = rows.ToList();
             if (!q.Keep)
             {
                 _first = q;
+                First = q;
+                FirstRows = NewestRows;
                 Last = new List<MyMark>();
                 _refused = Pairs(q, rows).Select(p => Refused(q, p.Key, p.Value)).Where(m => m != null).Take(RefusedMost).ToList();
                 return;
             }
             // of the same question, by whom it was asked for: else an older question's refusals would stand beside these spots
-            if (q.One || _first == null || _first.Find != q.Find || _first.For != q.For) _refused = new List<MyMark>();
+            if (q.One || _first == null || _first.Find != q.Find || _first.For != q.For) { _refused = new List<MyMark>(); First = null; FirstRows = null; }
             _first = null;
             Question = q;
-            Rows = rows.ToList();
             Last = new List<MyMark>();
             foreach (KeyValuePair<SpotTry, SpotRow> p in Pairs(q, rows))
             {
@@ -99,9 +108,9 @@ namespace BannerlordAgents.Battle
             return no == null || r.At == null ? null : new MyMark { At = r.At, No = no };
         }
 
-        private static MyMark Measured(SpotQuestion q, SpotTry t, SpotRow r)
+        private MyMark Measured(SpotQuestion q, SpotTry t, SpotRow r)
         {
-            var m = new MyMark { Name = r.Name, At = r.At, Face = r.Face, Width = r.Width, Stands = t.Stands, Asked = q };
+            var m = new MyMark { Name = r.Name, At = r.At, Face = r.Face, Width = r.Width, Stands = t.Stands, Asked = q, Rows = NewestRows };
             SpotSeen see = r.See?.FirstOrDefault(), hidden = r.Hidden?.OrderByDescending(h => h.Free).FirstOrDefault();
             if (see != null)
             {
@@ -140,6 +149,10 @@ namespace BannerlordAgents.Battle
             List<MyMark> l = (names ?? Enumerable.Empty<string>()).Select(By).Where(m => m != null).Distinct().ToList();
             Set(l, l.Any(m => ReferenceEquals(m.Asked, Question)) ? _refused : new List<MyMark>());
         }
+
+        /// <summary>What is marked now, a line each: for my lieutenant, who may be asked "why spot 2?". frame: its measure of the field.</summary>
+        internal List<string> Said(BattleFrameOfReference frame)
+            => Shown.Select(m => (m.Spot ? m.Name : "refused") + " at " + BattleText.At(frame.FromMap(m.At[0], m.At[1])) + ": " + (m.Spot ? string.Join("; ", m.Lines) : m.No)).ToList();
 
         internal void Clear() => Set(Enumerable.Empty<MyMark>(), Enumerable.Empty<MyMark>());
 

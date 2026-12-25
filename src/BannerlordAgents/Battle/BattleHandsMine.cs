@@ -36,7 +36,7 @@ namespace BannerlordAgents.Battle
                 {
                     string no = Void(p, order.Formation) ?? Give(order, now(), ground);
                     Tell(order.Said + ": " + (no == null ? "given" : no.Length == 0 ? "as before" : "not given, " + no));
-                    if (no == null && p.Once.Contains(order.Formation.Trim())) Once(order);
+                    if (p.Once.Contains(order.Formation.Trim())) { if (string.IsNullOrEmpty(no)) Once(order); Book.Done(order.Formation); }
                     return true;
                 });
             }
@@ -137,6 +137,9 @@ namespace BannerlordAgents.Battle
             string s = f.FiringOrder.OrderEnum == FiringOrder.RangedWeaponUsageOrderEnum.HoldYourFire ? " It holds its fire." : "";
             return f.RidingOrder.OrderEnum == RidingOrder.RidingOrderEnum.Dismount ? s + " It is told to stay dismounted." : s;
         }
+
+        /// <summary>A written order of this name is there, mine or one it has made.</summary>
+        internal bool Knows(string name) => Shelf.ContainsKey(name.Trim()) || BattleWritten.Ours(name) != null;
 
         internal static bool Failed(string line) => line.Contains(": not given") || line.Contains(": not done") || line.Contains("\" was refused") || line.Contains(" can't be done, ");
     }

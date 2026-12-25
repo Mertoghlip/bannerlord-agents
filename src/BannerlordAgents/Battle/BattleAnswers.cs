@@ -102,6 +102,8 @@ namespace BannerlordAgents.Battle
         // only from my lieutenant (contract battle-lieutenant): formations given to it and back to me, whether my words named my guards, and what I want to be told of
         public List<string> Take = new List<string>(), GiveBack = new List<string>();
         public bool Guards;
+        /// <summary>Written orders I told it to remember, by name.</summary>
+        public List<string> Keep = new List<string>();
         public List<BattleTell> Tell = new List<BattleTell>();
         /// <summary>There was something in it, orders or not.</summary>
         internal bool Asks => Leads || Engines.Count + Write.Count > 0 || Note != null;
@@ -175,6 +177,7 @@ namespace BannerlordAgents.Battle
         {
             a.Take = Texts(o, "take", a);
             a.GiveBack = Texts(o, "give_back", a);
+            a.Keep = Texts(o, "keep", a);
             a.Guards = Yes(Field(o, "guards")) == true;
             foreach (JObject t in Rows(o, "tell", a))
             {
@@ -189,7 +192,7 @@ namespace BannerlordAgents.Battle
             JToken t = Field(o, name);
             foreach (JToken x in t is JArray many ? many.ToList() : t == null ? new List<JToken>() : new List<JToken> { t })
                 if (x.Type == JTokenType.String && Text(x) != null) l.Add(Text(x));
-                else a.Faults.Add("a line of \"" + name + "\" names no formation");
+                else a.Faults.Add("a line of \"" + name + "\" holds no name");
             return l;
         }
 

@@ -54,6 +54,7 @@ namespace BannerlordAgents.Battle
         MySideTaken Take(BattleAnswer a, double wordsAt);
                                                // wordsAt: T when the words it answers went out
         void Mark(List<string> spots);         // these spots are marked on the field; empty: the marks go
+        List<string> Marked { get; }           // what is marked now, by an answer or by my keys, a line each with place and numbers
         string Wrong(string words, string spot, bool right);
                                                // keeps the moment with all that belongs to it; right: "that was exactly right". Gives the note's name, null when it couldn't
         void Stop(string why);                 // its orders are over for all formations, and they are mine again; the men keep the last order they had
@@ -144,7 +145,7 @@ The lieutenant's battle room is the same program with a folder of its own: `Batt
 | `say` | the talk | one line for me, up to three when I asked for advice. Always there |
 | `take`, `give_back` | the tools | names of formations given to it, or back to me, without an order. `take` may be `["all"]`: all but my guards |
 | `guards` | the tools | `true`: my words named my guards, so their formation may be ordered in this answer |
-| `tell` | the tools | `[{"when": "distance(\"their cavalry\", \"archers\") < 120", "say": "their riders are close to the archers"}]`: said once when it comes true |
+| `tell` | the tools | `[{"when": "distance('their cavalry', 'archers') < 120", "say": "their riders are close to the archers"}]`: said once when it comes true |
 | `keep` | the battle room | names of written orders I told it to remember. Only these stay after the battle |
 | `mark` | the talk, through `Mark` | names of spots; `[]` takes the marks away; left out: the marks stay |
 | `wrong` | the talk, through `Wrong` | `{"words": "...", "spot": "spot 2", "right": false}` |
@@ -153,7 +154,7 @@ The lieutenant's battle room is the same program with a folder of its own: `Batt
 
 `BattleAnswer` has `Take`, `GiveBack` (lists of names), `Guards` (bool) and `Tell` (list of `BattleTell { Expr When; string Text, Say }`). `BattleAnswers.Read(text)` stays as it is; `BattleAnswers.Read(text, mine: true)` reads these four too.
 
-**Conditions of `tell`** are written as those of written orders ([battle-runner](battle-runner.md)), without a formation of their own:
+**Conditions of `tell`** are written as those of written orders ([battle-runner](battle-runner.md)), without a formation of their own, 400 characters at most. A formation is named in quotation marks, single or double:
 
 - names: `battle_seconds`, `seconds` (since it was asked), `enemies`, `general_there`, `infantry`, `archers`, `cavalry`, `horse_archers`
 - functions: `men(f)`, `had(f)`, `fallen(f)`, `fled(f)`, `arrows(f)`, `morale(f)`, `running(f)`, `speed(f)`, `ahead(f)`, `beside(f)`, `kind(f)`, `gone(f)`, `in_contact(f)`, `distance(a, b)`, `coming(a, b)` (how fast a comes towards b), `nearest(f)` (the name of the enemy's formation nearest to f), `min`, `max`, `abs`
@@ -202,7 +203,7 @@ At most `SpotsMost` 8 spots, `RefusedMost` 12 refused places, `FlagsMost` 96 sma
 
 ## 8. The note "this was wrong"
 
-`note-<n>.json` in the battle's folder: `{"at", "t", "right", "words", "spot", "question", "answer", "marks", "about", "frame", "ground", "moment", "camera": [x, y, z, the way it looks], "recording"}`; `words` is left out when it was the key.
+`note-<n>.json` in the battle's folder: `{"at", "t", "right", "words", "spot", "question", "answer", "first", "first_answer", "marks", "about", "frame", "ground", "moment", "camera": [x, y, z, the way it looks], "recording"}`; `words` is left out when it was the key. `question` and `answer` are those of the spot it is about, else the newest, also when nothing came of it; `first` and `first_answer` the look by which its places were chosen or refused.
 
 ## 9. Whose men they are
 
@@ -216,8 +217,8 @@ internal sealed class BattleMyMen
     void Hand(IEnumerable<string> names, double t);            // I ordered these myself at t; null: all of mine
     void Changed(string name, double t);                       // the game or another mod changed an order it had given
     MyPart Take(BattleAnswer a, double wordsAt, BattleMoment now);
-    bool Stands(string name, int ticket);                      // asked again when an order's turn comes: my hand has not come between
-    void Gone(string name); void Named(string was, string now);
+    bool Stands(string name, int ticket);                      // asked again when an order's turn comes: nothing has come between. A ticket never given out stands for nobody
+    void Gone(string name); void Done(string name);            // an order that was to be given once has been given
     void Stop(string why, double t); void Decided();
     bool Fight;                                                // set when the fight begins: no `place` from then on
     List<string> Given { get; } List<string> Since(); List<MyTold> Told();   // both empty themselves
@@ -235,7 +236,7 @@ internal sealed class MyPart                                   // what may be ca
 2. My hand at or after `wordsAt` keeps everything of that answer from that formation, a move of men into or out of it too. The other formations of the answer go on. For a formation it was never given my hand changes nothing else.
 3. My hand ends all that is the lieutenant's for that formation: the order, its `then`, a written order, a move of men under way, and what waits for its turn.
 4. My guards: `take` never takes them. With `guards: true` an order that names them is given once; then they are mine again. A written order, a `then` and a move of men into or out of them are refused even so. No other formation gets their name.
-5. `give_back` with an order for the same formation: the order is given once, then it is mine. `take` and `give_back` together: mine.
+5. `give_back` makes void whatever still waits for that formation from earlier answers. With an order for it in the same answer: that order is given once, then it is mine. `take` and `give_back` together: mine.
 6. Below `orders`, orders, places, men, `take` and `write` give nothing and come back in `Refused`; `tell` works, for it moves nobody. After the battle is decided nothing works.
 7. `place` only before the fight. Orders may come before it too; they are given when it begins, unless my hand has come between.
 8. When I fall, the formations it has are taken back from the game's AI, and what they were ordered stands. New words of mine may still give it others.

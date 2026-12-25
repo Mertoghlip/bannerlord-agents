@@ -1,13 +1,20 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using BannerlordAgents.Tools;
 using Newtonsoft.Json.Linq;
 
 namespace BannerlordAgents.Battle
 {
     /// <summary>What I want to be told of: a condition as in a written order, and what is said when it comes true.</summary>
-    internal sealed class BattleTell { public Expr When; public string Text, Say; }
+    internal sealed class BattleTell
+    {
+        public Expr When;
+        public string Text, Say;
+        /// <summary>The names of formations that stand in quotation marks, by the word that stands for each in When.</summary>
+        internal Dictionary<string, string> Named = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+    }
 
     /// <summary>
     /// What I want to be told of in a battle (contract battle-lieutenant, section 6): conditions in the language of written orders, but about the whole field and not from one formation's
@@ -15,7 +22,9 @@ namespace BannerlordAgents.Battle
     /// </summary>
     internal sealed class BattleWatch
     {
-        internal const int Most = 12;
+        internal const int Most = 12, Longest = 400;
+        /// <summary>The language has no text in quotation marks, and "their cavalry" is two words: a name in quotation marks, single or double, is read here.</summary>
+        private static readonly Regex Quoted = new Regex("\"([^\"]*)\"|'([^']*)'");
         private static readonly HashSet<string> Names = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "battle_seconds", "seconds", "enemies", "general_there", "infantry", "archers", "cavalry", "horse_archers" };
         private static readonly Dictionary<string, int> Functions = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
         {
@@ -36,14 +45,16 @@ namespace BannerlordAgents.Battle
             if (!(t is JObject o)) { fault = "a line of \"tell\" is no object"; return null; }
             string when = Text(o, "when"), say = Text(o, "say");
             if (when == null || say == null) { fault = "\"tell\" needs \"when\" and \"say\""; return null; }
+            if (when.Length > Longest) { fault = "a condition of \"tell\" may have " + Longest + " characters"; return null; }
+            var named = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             Expr e;
-            try { e = Expr.Parse(when); }
+            try { e = Expr.Parse(Quoted.Replace(when, m => { string w = "_name" + named.Count; named[w] = (m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value).Trim(); return w; })); }
             catch (Exception x) { fault = "tell \"" + when + "\" can't be read: " + x.Message; return null; }
             string bad = null;
-            e.Walk(n => { if (!Names.Contains(n)) bad = bad ?? "there is nothing called \"" + n + "\""; },
+            e.Walk(n => { if (!Names.Contains(n) && !named.ContainsKey(n)) bad = bad ?? "there is nothing called \"" + n + "\""; },
                 (f, n) => { if (!Functions.TryGetValue(f, out int want)) bad = bad ?? "there is no function called \"" + f + "\""; else if (want != n) bad = bad ?? f + " takes " + want; });
             if (bad != null) { fault = "tell \"" + when + "\": " + bad; return null; }
-            return new BattleTell { When = e, Text = when, Say = say };
+            return new BattleTell { When = e, Text = when, Say = say, Named = named };
         }
 
         private static string Text(JObject o, string name) => o.TryGetValue(name, StringComparison.OrdinalIgnoreCase, out JToken t) && t.Type == JTokenType.String && ((string)t).Trim().Length > 0 ? ((string)t).Trim() : null;
@@ -74,7 +85,7 @@ namespace BannerlordAgents.Battle
             foreach (KeyValuePair<BattleTell, double> o in _open.ToList())
             {
                 bool yes;
-                try { yes = Expr.Truthy(o.Key.When.Eval(new Scope(now, o.Value))); }
+                try { yes = Expr.Truthy(o.Key.When.Eval(new Scope(now, o.Value, o.Key.Named))); }
                 catch (Exception) { yes = false; }
                 if (!yes) continue;
                 said.Add(o.Key.Say);
@@ -88,7 +99,8 @@ namespace BannerlordAgents.Battle
         {
             private readonly BattleMoment _now;
             private readonly double _at;
-            internal Scope(BattleMoment now, double at) { _now = now; _at = at; }
+            private readonly Dictionary<string, string> _named;
+            internal Scope(BattleMoment now, double at, Dictionary<string, string> named) { _now = now; _at = at; _named = named; }
 
             private BattleFormation By(object name)
             {
@@ -98,6 +110,7 @@ namespace BannerlordAgents.Battle
 
             public object Get(string name)
             {
+                if (_named.TryGetValue(name, out string n)) return n;
                 switch (name.ToLowerInvariant())
                 {
                     case "battle_seconds": return _now.T;

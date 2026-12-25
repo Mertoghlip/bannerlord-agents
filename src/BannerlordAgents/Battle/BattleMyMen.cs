@@ -31,9 +31,10 @@ namespace BannerlordAgents.Battle
     {
         private readonly MyLevel _level;
         private readonly HashSet<string> _mine = Names(), _given = Names();
-        /// <summary>When my hand last ordered a formation (the battle's own time), and how often what was meant for it has become void since the battle began.</summary>
+        /// <summary>When my hand last ordered a formation (the battle's own time); and the ticket under which orders for a formation wait, as long as nothing has made them void.</summary>
         private readonly Dictionary<string, double> _hand = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
-        private readonly Dictionary<string, int> _void = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, int> _tickets = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        private int _lastTicket;
         private readonly List<string> _since = new List<string>();
         private readonly List<MyTold> _told = new List<MyTold>();
         private string _guards;
@@ -74,7 +75,7 @@ namespace BannerlordAgents.Battle
         {
             foreach (string n in (names ?? _mine.Union(_given)).Select(N).Distinct(StringComparer.OrdinalIgnoreCase).ToList())
             {
-                _hand[n] = t;
+                _hand[n] = _hand.TryGetValue(n, out double was) ? Math.Max(was, t) : t;
                 Void(n);
                 if (_given.Remove(n)) Tell("hand", n + " is yours again: you ordered it yourself", n);
             }
@@ -91,11 +92,13 @@ namespace BannerlordAgents.Battle
         internal void Gone(string name) => Lose(N(name));
         private void Lose(string n) { Void(n); _given.Remove(n); }
 
-        private void Void(string n) { _void.TryGetValue(n, out int k); _void[n] = k + 1; }
-        private int Ticket(string n) { _void.TryGetValue(N(n), out int k); return k; }
+        private void Void(string n) => _tickets.Remove(n);
 
-        /// <summary>Asked when an order's turn comes, and again while men are moved: nothing has come between.</summary>
-        internal bool Stands(string name, int ticket) => !_decided && Ticket(name) == ticket;
+        /// <summary>Asked when an order's turn comes, and again while men are moved: nothing has come between. A ticket that was never given out stands for nobody.</summary>
+        internal bool Stands(string name, int ticket) => !_decided && _tickets.TryGetValue(N(name), out int t) && t == ticket;
+
+        /// <summary>An order that was to be given once has been given.</summary>
+        internal void Done(string name) => Void(N(name));
 
         // ---------------------------------------------------------------- an answer
 
@@ -103,6 +106,7 @@ namespace BannerlordAgents.Battle
         internal MyPart Take(BattleAnswer a, double wordsAt, BattleMoment now)
         {
             var p = new MyPart();
+            if (a == null) return p;
             foreach (string f in a.Faults) p.Refused.Add("not understood: " + f);
             if (_decided) { if (a.Leads || a.Take.Count + a.Write.Count + a.Tell.Count > 0) p.Refused.Add("the battle is decided: no more orders"); return p; }
             p.Tell.AddRange(a.Tell);
@@ -166,13 +170,21 @@ namespace BannerlordAgents.Battle
         private string No(string n, double wordsAt) => !_mine.Contains(n) ? Unknown(n) : Guards(n) ? NoGuards : Since(n, wordsAt);
 
         private void Give(MyPart p, string n) { if (!Guards(n)) _given.Add(n); else p.Once.Add(n); Ticketed(p, n); }
-        private void Ticketed(MyPart p, string n) => p.Tickets[n] = Ticket(n);
+        private void Ticketed(MyPart p, string n)
+        {
+            if (!_tickets.TryGetValue(n, out int t)) _tickets[n] = t = ++_lastTicket;
+            p.Tickets[n] = t;
+        }
 
         /// <summary>What is given back is mine from here on; an order for it in the same answer is still given, once.</summary>
         private void Back(BattleAnswer a, MyPart p)
         {
             foreach (string n in a.GiveBack.Select(N).Any(n => n == "all") ? _given.ToList() : a.GiveBack.Select(N).ToList())
+            {
                 if (_given.Remove(n)) p.Back.Add(n);
+                Void(n);   // what still waits for it from earlier answers waits for nobody
+                if (p.Once.Contains(n)) Ticketed(p, n);
+            }
         }
 
         // ---------------------------------------------------------------- the ends
@@ -182,7 +194,7 @@ namespace BannerlordAgents.Battle
         {
             _stopped = Math.Max(_stopped, t);
             int n = _given.Count;
-            foreach (string g in _given.Union(_mine).ToList()) Void(g);
+            _tickets.Clear();
             _given.Clear();
             Tell("stopped", "Your lieutenant's orders are over" + (why == null ? "" : " (" + why + ")") + (n == 0 ? "." : ": all your formations are yours, and keep what they were told last."));
         }
