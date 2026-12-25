@@ -381,11 +381,24 @@ namespace BannerlordAgents
             return true;
         }
 
-        /// <summary>Every self-waking agent's watches, for the save's file (worker).</summary>
-        public static JObject ExportAll()
+        /// <summary>Do watches of this realm's from the save still wait for its first hour? (worker)</summary>
+        public static bool HasPending(string realm) => realm != null && Pending.ContainsKey(realm);
+
+        /// <summary>
+        /// Every self-waking agent's watches, for the save's file (worker): those from the save before that still wait for the first hour among them (Dec 25: a save made before it lost
+        /// them all), and the lieutenant's given meanwhile. hours: the save's own hour (after a load ours is not known until the clock has run).
+        /// </summary>
+        public static JObject ExportAll(double hours)
         {
             var o = new JObject();
-            foreach (RealmAgent a in Agents.All) if (a.Realm != null && a.Watches.Count > 0) o[a.Realm] = Export(a.Watches);
+            foreach (RealmAgent a in Agents.All)
+            {
+                if (a.Realm == null) continue;
+                JArray own = Export(a.Watches);
+                if (Pending.TryGetValue(a.Realm, out JArray waiting)) foreach (JToken w in waiting) if (!own.Any(x => (string)x["name"] == (string)w["name"])) own.Add(w.DeepClone());
+                if (a.Config.IsLieutenant) LieutenantWakes.WithHeld(own, hours, Lieutenant.LoadNumber);
+                if (own.Count > 0) o[a.Realm] = own;
+            }
             return o;
         }
 
@@ -427,9 +440,9 @@ namespace BannerlordAgents
                 if (o["wake_if"] is JArray conds)
                     for (int i = 0; i < Math.Min(conds.Count, w.When.Count); i++)
                     {
-                        w.When[i].Armed = (bool?)conds[i]["armed"] ?? w.When[i].Armed;
-                        w.When[i].WasTrue = (bool?)conds[i]["was_true"] ?? w.When[i].WasTrue;
-                        w.When[i].Fired = (int?)conds[i]["fired"] ?? 0;
+                        w.When[i].Armed = (bool?)(conds[i] as JObject)?["armed"] ?? w.When[i].Armed;
+                        w.When[i].WasTrue = (bool?)(conds[i] as JObject)?["was_true"] ?? w.When[i].WasTrue;
+                        w.When[i].Fired = (int?)(conds[i] as JObject)?["fired"] ?? 0;
                     }
             }
             return no;

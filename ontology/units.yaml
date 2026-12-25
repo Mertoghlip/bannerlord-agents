@@ -248,3 +248,10 @@
   entries: [battle-safety.off, battle-safety.ai-first, battle-safety.room-fresh, battle-safety.room-started, battle-safety.gone-while-loading, battle-safety.gone-in-a-fight, battle-safety.unreadable, battle-safety.all-refused, battle-safety.late, battle-safety.error, battle-safety.errors-most, battle-safety.out, battle-safety.my-key, battle-safety.hold-most, battle-safety.hold-ends, battle-safety.step-by-step, battle-safety.files, battle-safety.told-on-screen, battle-orders.given-back, battle-talk.silent, battle-placing.waits, battle-placing.longest-wait, battle-safety.lost-in-a-row, battle-safety.lost-most, battle-safety.lost-plan, battle-safety.never-without-commander, battle-safety.guard-outside]
   outputs: [src/BannerlordAgents/Battle/BattleLead.cs, src/BannerlordAgents/Battle/BattlePost.cs, src/BannerlordAgents/Battle/BattleAgent.cs, src/BannerlordAgents/Battle/BattleChannel.cs]
   tests: [tests/SmokeTest/BattleSafetyUnit.cs]
+- id: ruler-gold
+  what: Gifts of gold from my purse, and gold set aside for building at my castles and towns.
+  owner: lieutenant
+  entries: [gold.who-gives, gold.else-proposes, gold.to-whom, gold.whole-name, gold.all-or-none, gold.changed, gold.changed-too-late, gold.once, gold.unread-answer, gold.after-save, gold.asked-again, gold.told, gold.seen, gold.building-whole, gold.building-guarded, gold.building-rest]
+  outputs: [src/BannerlordAgents/LieutenantGold.cs, src/BannerlordAgents/Garrisons/Projects.cs#ruler-gold]
+  tests: [tests/SmokeTest/LieutenantGoldGifts.cs, tests/SmokeTest/BuildingGold.cs]
+  references: [ontology/contracts/ruler-gold.md, docs/LIEUTENANT.md (Gold from my purse)]

@@ -1,0 +1,97 @@
+# Whose word counts, and when it acts: what my lieutenant may do by itself, and what needs my word.
+- id: lieutenant.my-word
+  kind: term
+  says: My word is what I type in my lieutenant's window. Words left in a file for the next load count as mine too, but not for my gold.
+  note: The file is from Nov 7, 2026. That it doesn't count for gold was decided for you, see the decisions.
+- id: lieutenant.waits
+  kind: term
+  says: An order waits from the answer that gives it until the game's clock runs. My lieutenant's window stops the clock, so its orders usually still wait while I write.
+- id: lieutenant.only-on-word
+  kind: rule
+  says: It gives an order only when my words asked for it or agreed to it. What it would do of its own idea it proposes, and a proposal moves nothing until I say yes.
+  uses: [lieutenant.my-word]
+  because: [decision.i-decide]
+  note: The code can't tell whether my words asked for an order. That is the lieutenant's to read.
+- id: lieutenant.yes-in-part
+  kind: rule
+  says: I answer a proposal in words. It gives what I agree to, leaves out what I refuse, and proposes again, changed, what I want changed.
+  uses: [lieutenant.only-on-word]
+  note: From your words of Oct 29, 2026.
+- id: lieutenant.who-obeys
+  kind: rule
+  says: It may order every lord of my realm who leads a party, my own clan's too, but never my own party. A lord who marches in another's army leaves it first.
+  note: From your words of Oct 23 and Oct 29, 2026.
+- id: lieutenant.all-by-my-word
+  kind: rule
+  says: Orders it has written itself, acts between realms and letters to allies need my word just as its other orders do.
+  uses: [lieutenant.only-on-word]
+  note: From your words of Oct 28, 2026.
+- id: lieutenant.replaces-panel
+  kind: rule
+  says: Its order replaces the one a lord has in Party AI Controls, and shows there. If I then give him another one there, mine ends the lieutenant's.
+  note: The first half is from Oct 23, 2026. The second was decided for you then.
+- id: lieutenant.what-wakes
+  kind: rule
+  says: Only my words, its own watches and orders the game refused wake it. Letters from allies, and all that the rules for orders tell an agent, reach it with the next message.
+- id: lieutenant.watch
+  kind: rule
+  says: It sets a watch when I ask to be told of something, or agree to one it offers. When the watch turns true I see it at once at the top of the screen.
+  note: From your words of Dec 15, 2026.
+- id: lieutenant.wake-proposes
+  kind: rule
+  says: When a watch or a refused order wakes it, it reports to me. Whatever it would do about it becomes a proposal and waits for my yes.
+  uses: [lieutenant.watch, lieutenant.only-on-word]
+  because: [decision.i-decide]
+- id: lieutenant.watch-held
+  kind: rule
+  says: A watch it sets right after a load, before the game has run an hour, is kept and set when that hour comes. It isn't refused for being early.
+  uses: [lieutenant.watch]
+- id: lieutenant.reports-hours
+  kind: setting
+  says: How soon another watch's regular report must be due to come along with one that wakes the lieutenant.
+  value: 6
+  min: 0
+  unit: hours
+- id: lieutenant.reports-together
+  kind: rule
+  says: When one watch's regular report wakes it, those of other watches that are due soon come along, and their time starts anew.
+  uses: [lieutenant.watch, lieutenant.reports-hours]
+- id: lieutenant.wake-short
+  kind: rule
+  says: Of the realm's report, a message without words of mine holds only where I am, the fights going on and what has to do with what woke it. It names the other parts, and my lieutenant can read them.
+  uses: [lieutenant.what-wakes]
+  note: The first message of a new conversation still has the whole report.
+- id: lieutenant.window
+  kind: rule
+  says: The window shows my words, its answers and what its watches turn up. It doesn't list what the game did with each order.
+  uses: [lieutenant.refused]
+  note: From your words of Nov 8, 2026.
+- id: lieutenant.last-answer
+  kind: rule
+  says: If I write again before I could read its last answer, it is told what that answer gave and what became of it, and gives none of it a second time.
+  note: On Dec 21, 2026 two messages close together cost 293,973 gold in gifts made twice.
+- id: lieutenant.refused
+  kind: rule
+  says: If the game refuses orders of an answer, my lieutenant is woken once, after all orders of that answer have had their turn, and tells me in a line what didn't go through. What it would do instead it proposes.
+  uses: [lieutenant.wake-proposes]
+  note: "Not yet covered: new numbers for an order in force (adjust), whose refusal comes later."
+- id: lieutenant.unread-proposal
+  kind: rule
+  says: My words are never a yes to a proposal I hadn't read when I wrote them.
+  uses: [lieutenant.last-answer]
+- id: lieutenant.own-game
+  kind: rule
+  says: An answer belongs to the game I said its words in. Once a save is loaded, no order of an older answer is carried out, neither a new one nor one that still waited.
+  uses: [lieutenant.waits]
+  note: An order it has written itself and kept stays in the library over a load, as every agent's does.
+- id: lieutenant.told-of-load
+  kind: rule
+  says: After a load it is told with my next words what was left behind in the other game. It gives any of it again only if I ask.
+  uses: [lieutenant.own-game]
+- id: lieutenant.save-while-waiting
+  kind: rule
+  says: A save made while its orders wait doesn't hold them. I am told at once, and when that save is loaded we are both told how many are missing.
+  uses: [lieutenant.waits]
+- id: lieutenant.really-sent
+  kind: rule
+  says: A message has one answer. It counts only when that message was sent since the last load, and only from my lieutenant's own folder.

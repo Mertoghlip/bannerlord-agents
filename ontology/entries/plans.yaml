@@ -1,0 +1,49 @@
+# Garrison plans: how the castles and towns of my realm are manned, and what is built there.
+- id: plans.plan
+  kind: term
+  says: A holding's plan is a named template with the holding's own settings laid over it. If it names no template, it takes my clan's default or my vassals'.
+- id: plans.where
+  kind: rule
+  says: Plans hold for the castles and towns of my clan and of my vassals, and only in games where my lieutenant serves me.
+  uses: [plans.plan]
+- id: plans.keeper
+  kind: rule
+  says: Every day the keeper holds each holding to its plan without asking me. A plan itself changes only on my word.
+  uses: [plans.plan, lieutenant.only-on-word]
+  because: [decision.garrisons-open]
+- id: plans.size
+  kind: rule
+  says: A plan names a garrison's size, or the food and gold a day that must be left over. Then the garrison is as large as these allow, within the plan's least and most.
+- id: plans.sends-on
+  kind: rule
+  says: Men above that size are sent to the holdings the plan names, first to the one that is furthest below its own.
+  uses: [plans.size]
+- id: plans.lords-take
+  kind: rule
+  says: A lord fills his ranks only from his own clan's garrisons. He never takes one below the number its plan names, whatever his own order says.
+  note: "Not so in one case: if a plan names the number but not whether lords take men there at all, the game's own rule for lords passing by doesn't look at it."
+- id: plans.misfit
+  kind: term
+  says: A misfit is a man who can never be trained into a troop on the holding's troop list. A holding without a list has none.
+  note: From your words of Dec 18, 2026.
+- id: plans.dismisses
+  kind: rule
+  says: Men are dismissed only as the holding's plan says, or by an order on my word. They are gone, not sent elsewhere.
+  uses: [plans.misfit, lieutenant.only-on-word]
+- id: plans.cleared
+  kind: rule
+  says: A setting cleared at a holding goes back to its template's. If that brings back a rule that dismisses men, the rule waits there until the next day's keeping.
+  uses: [plans.plan, plans.keeper]
+- id: plans.size-zero
+  kind: rule
+  says: If a size comes out at nothing though the plan didn't ask for it, the holding recruits nobody, and my lieutenant and I are told once, with the reason. Not while it is besieged.
+  uses: [plans.size]
+- id: plans.new-holding
+  kind: rule
+  says: None of the men in a castle or town new to my realm, or new to a clan of it and without a plan of its own, are dismissed or sent on until an order speaks of that or gives it a template. The rest of its default plan holds at once. I am told.
+  uses: [plans.plan, plans.dismisses, plans.sends-on]
+  note: At Dannenglor the default plan dismissed 316 of 320 men.
+- id: plans.building
+  kind: rule
+  says: At my own clan's holdings my lieutenant also sets, on my word, what is built, the daily project and the gold set aside for building.
+  uses: [lieutenant.only-on-word, gold.building-whole, gold.building-guarded]

@@ -650,8 +650,10 @@ namespace BannerlordAgents
                 List<string> no = Watches.Import(ag.Watches, saved, v, m.LastSeen, ag.Realm);
                 if (ag.Watches.Count > 0 || no.Count > 0) Lieutenant.WatchesCarried(ag.Watches.Select(w => w.Name).ToList(), no);
             }
+            Lieutenant.TakeHeldWatches(ag, v, m.LastSeen);   // given before this first hour after a load (Dec 25)
             if (ag.Watches.Count == 0) return;
             List<Trigger> found = Watches.Hour(ag.Watches, v);
+            LieutenantWakes.Together(ag.Watches, v.Hours, found);   // regular reports due soon come along (Dec 25)
             if (found.Count == 0) return;
             Lieutenant.Alert(found.Select(t => new KeyValuePair<string, string>(t.Kind, t.Text)).ToList(), Watches.Section(ag.Watches, v));
         }
