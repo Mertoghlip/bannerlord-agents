@@ -76,22 +76,23 @@ namespace BannerlordAgents.Battle
             MyLevel level = o.LevelIn(BattleAgent.KindOf(MapEvent.PlayerMapEvent, mission));
             if (level == MyLevel.Off) { Log.Line(Who + ": it stays out of a battle of this kind"); return; }
             if (level >= MyLevel.Talk && !LieutenantBattle.Wanted()) { level = MyLevel.Marks; Log.Line(Who + ": no lieutenant serves in this game, so there are only the keys for spots"); }
-            var mine = new BattleMine(o, level);
+            var mine = new BattleMine(o, level, BattleAgent.About(MapEvent.PlayerMapEvent, true, out _),
+                new BattleChannel(DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture), o.Room, o.RoomFresh, BattleSeat.FolderOf(true), BattleSeat.StartOf(true), t => BattleAnswers.Read(t, true)));
             mission.AddMissionBehavior(mine);
             mine._view = BattleMarksView.Attach(mission, mine._book);
             if (level >= MyLevel.Talk) mine.Open();
             Diag.Event("battle", "my side attached", new { scene = mission.SceneName, battle = mine._channel.Battle, level = level.ToString() });
         }
 
-        private BattleMine(BattleOptions o, MyLevel level)
+        internal BattleMine(BattleOptions o, MyLevel level, BattleAbout about, BattleChannel channel)
         {
             _opt = o;
             _level = level;
             _men = new BattleMyMen(level);
             if (o.Problem != null) Log.Line(o.Problem);
             _keys = Read(o.Keys) ?? Read(BattleOptions.UsualKeys);
-            _about = BattleAgent.About(MapEvent.PlayerMapEvent, true, out _);
-            _channel = new BattleChannel(DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture), o.Room, o.RoomFresh, BattleSeat.FolderOf(true), BattleSeat.StartOf(true), t => BattleAnswers.Read(t, true));
+            _about = about;
+            _channel = channel;
         }
 
         private static InputKey[] Read(string[] names)
