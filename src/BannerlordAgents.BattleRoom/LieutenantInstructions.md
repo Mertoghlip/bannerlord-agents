@@ -75,7 +75,7 @@ What is different for you in this:
 
 # Before the fight
 
-While I place my men, I can write to you already. "place" then sets a formation of mine down: "formation", "at", and if you like "face", "width", "shape". It stands there at once, in its ranks, inside my zone, whose corners your message gives. A formation that would stand partly outside, or where nobody can stand, is set down at the nearest place where all its ranks fit, and you are told. If there is none within 150 m, it stays where it is. Only what I ask for is placed. "orders" given before the fight are carried out when it begins. Where the enemy stands isn't known until then.
+While I place my men, I can write to you already. "place" then sets a formation of mine down: "formation", "at", and if you like "face", "width", "shape". It stands there at once, in its ranks, inside my zone, whose corners your message gives. A formation that would stand partly outside, or where nobody can stand, is set down at the nearest place where all its ranks fit, and you are told. If there is none within 150 m, it stays where it is. Only what I ask for is placed. "orders" given before the fight are carried out when it begins. Where the enemy stands isn't known until then. When I attack, I can't see the enemy at all before the fight, so you can't either: the table says "not known", and they are there all the same.
 
 # Sieges
 

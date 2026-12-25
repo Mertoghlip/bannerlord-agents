@@ -244,6 +244,28 @@ namespace SmokeTest
             LieutenantBattle.Opened(side);
             for (int i = 0; i < 3; i++) { screen.Fails = "Show"; Press(); }
             check(screen.Free && !LieutenantBattle.Talks && side.Stopped.Count == 1, "the box: when it keeps failing, the talk of this battle ends and its orders with it");
+            // an error of ours in the tools' calls: out once, after everything is given back
+            foreach (string call in new[] { "Opened", "Tick", "Told", "Says" })
+            {
+                side = new Program.MadeUpSide { Breaks = call == "Opened" ? "Send" : call == "Tick" ? "Answer" : "T" };
+                bool threw = false;
+                try
+                {
+                    LieutenantBattle.Opened(call == "Opened" ? side : new Program.MadeUpSide());
+                    LieutenantBattle.Ended("x", false);
+                    string breaks = side.Breaks;
+                    side.Breaks = null;
+                    LieutenantBattle.Opened(side);
+                    Press();
+                    side.Breaks = breaks;
+                    if (call == "Tick") LieutenantBattle.Tick(0.02f);
+                    if (call == "Told") LieutenantBattle.Told(new BannerlordAgents.Battle.MyTold { Kind = "asked", Text = "x" });
+                    if (call == "Says") LieutenantBattle.Says("x");
+                }
+                catch (InvalidOperationException) { threw = true; }
+                if (threw != (call != "Says") || !screen.Free || LieutenantBattle.Talks || side.Stopped.Count != (call == "Says" ? 1 : 0)) bad += call + " (threw " + threw + ", free " + screen.Free + ", stopped " + side.Stopped.Count + "); ";
+            }
+            check(bad == "", "the box: an error of ours in a call of the tools comes out once, after everything is given back; one in my own words ends the orders itself (" + bad + ")");
             // a battle that is gone without a word
             side = new Program.MadeUpSide();
             LieutenantBattle.Opened(side);

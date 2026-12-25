@@ -362,7 +362,7 @@ namespace BannerlordAgents
             var head = new[] { a?.Kind, a?.Place, a?.Date }.Where(x => !string.IsNullOrWhiteSpace(x)).ToList();
             if (head.Count > 0) sb.Append("  Which: ").Append(string.Join(", ", head)).Append(a.Side != null ? "; we were the " + a.Side : "").Append(".\n");
             if (a != null && a.OwnMen + a.TheirMen > 0) sb.Append("  Men: ").Append(a.OwnMen).Append(" of ours, ").Append(a.TheirMen).Append(" of theirs").Append(a.TheirLords?.Count > 0 ? " (" + string.Join(", ", a.TheirLords.Take(6).Select(l => l.Name)) + ")" : "").Append(".\n");
-            sb.Append("  How it ended: ").Append(string.IsNullOrWhiteSpace(result) ? left ? "your ruler left it before it was decided" : "not known" : result.Trim().TrimEnd('.') + (left ? " (your ruler left it)" : "")).Append('.');
+            sb.Append("  How it ended: ").Append(string.IsNullOrWhiteSpace(result) ? left ? "your ruler left it before it was decided" : "not known" : result.Trim().TrimEnd('.') + (left && !result.Contains("left") ? " (your ruler left it)" : "")).Append('.');
             int fallen = last?.Own?.Sum(f => Math.Max(0, f.Fallen ?? 0)) ?? 0;
             if (fallen > 0) sb.Append(" Fallen of ours by the end: ").Append(fallen).Append('.');
             sb.Append("\n  What your ruler said in it, and what came of it:\n");

@@ -18,7 +18,11 @@ namespace SmokeTest
             public bool There { get; set; } = true;
             public bool Fight { get; set; } = true;
             public bool Over { get; set; }
-            public double T { get; set; }
+            private double _t;
+            /// <summary>This member fails from now on.</summary>
+            public string Breaks;
+            private void May(string what) { if (Breaks == what) throw new System.InvalidOperationException(what + " failed"); }
+            public double T { get { May("T"); return _t; } set => _t = value; }
             public BattleAbout About { get; } = new BattleAbout { Kind = "field battle", Place = "Osgiliath", Date = "Autumn 13, 1089", Side = "defender", OwnMen = 900, TheirMen = 1500, TheirLords = { new BattleLord { Name = "Gothmog", Men = 1500 } } };
             public BattleFrameOfReference Frame { get; } = new BattleFrameOfReference { X = 100, Y = 100, Ax = 0, Ay = 1 };
             public BannerlordAgents.Battle.BattleGround Ground { get; } = new BannerlordAgents.Battle.BattleGround();
@@ -28,9 +32,9 @@ namespace SmokeTest
             public List<string> Since() { List<string> l = Became.ToList(); Became.Clear(); return l; }
             public string[] Keys { get; } = { "B", "P", "M", "C" };
             public readonly List<LieutenantWake> Wakes = new List<LieutenantWake>();
-            public int Send(BattleWake w) { w.N = Wakes.Count + 1; Wakes.Add((LieutenantWake)w); return w.N; }
+            public int Send(BattleWake w) { May("Send"); w.N = Wakes.Count + 1; Wakes.Add((LieutenantWake)w); return w.N; }
             public readonly Queue<BattleReply> Replies = new Queue<BattleReply>();
-            public bool Answer(out BattleReply r) { r = Replies.Count > 0 ? Replies.Dequeue() : null; return r != null; }
+            public bool Answer(out BattleReply r) { May("Answer"); r = Replies.Count > 0 ? Replies.Dequeue() : null; return r != null; }
             public string Gone { get; set; }
             public readonly List<double> TakenAt = new List<double>();
             public MySideTaken Next = new MySideTaken();

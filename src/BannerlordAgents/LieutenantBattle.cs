@@ -33,7 +33,7 @@ namespace BannerlordAgents
         /// <summary>The battle begins to load.</summary>
         internal static void Opened(IMySide side)
         {
-            Quit("another battle began");
+            Quit("another battle began", true);
             Guarded(() =>
             {
                 LieutenantBattleKeys.Install();
@@ -105,7 +105,7 @@ namespace BannerlordAgents
         /// <summary>Each frame of the game, in a battle or not: a talk whose battle is gone without a word is ended here, and my words about the war go out once I am back on the map.</summary>
         internal static void Look()
         {
-            if (_talk != null && Mission.Current != _mission) Quit("the battle was left");
+            if (_talk != null && Mission.Current != _mission) Quit("the battle was left", true);
             if (ForTheMap.Count == 0 || Mission.Current != null || !LieutenantWindow.OnMap() || Lieutenant.AfterLoadWaiting) return;
             string words = string.Join("\n", ForTheMap.Select(b => "In the battle (" + b.Key + ") I wrote to you, and some of it is about the war: " + string.Join(" ", b.Value.Select(w => "\"" + w + "\""))));
             ForTheMap.Clear();
@@ -114,7 +114,8 @@ namespace BannerlordAgents
 
         // ---------------------------------------------------------------- the end
 
-        private static void End(string result, bool left)
+        /// <summary>broke: the talk ended before the battle did, and why.</summary>
+        private static void End(string result, bool left, string broke = null)
         {
             LieutenantBattleTalk talk = _talk;
             IMySide side = _side;
@@ -131,7 +132,7 @@ namespace BannerlordAgents
                 try { last = side.Moment(false); } catch (Exception e) { Diag.Swallowed("the field at a battle's end, for the lieutenant's report", e); }
                 // what I had typed and not sent waits in the window on the map
                 LieutenantWindow.KeepDraft(LieutenantBattleBox.Draft(true));
-                Lieutenant.AfterBattle(talk.Report(result, left, last), Short(result, left), talk.Notes);
+                Lieutenant.AfterBattle(talk.Report(broke != null ? "not known, for your talk with your ruler ended before the battle did: " + broke : ForIt(result), left, last), broke != null ? "(My lieutenant couldn't be talked to any more in the last battle: " + broke + ". What you said in it goes to it with your next words.)" : Short(result, left), talk.Notes);
                 if (talk.War.Count > 0) ForTheMap.Add(new KeyValuePair<string, List<string>>(_about, talk.War));
                 Diag.Event("lieutenant", "battle over", new { result, left, said = talk.Talked.Count, unanswered = talk.Talked.Count(t => t.Why != null), notes = talk.Notes.Count, war = talk.War.Count, wrong = talk.Wrongs, right = talk.Rights });
             }
@@ -140,8 +141,11 @@ namespace BannerlordAgents
 
         private static string Short(string result, bool left) => "(The battle is over" + (string.IsNullOrWhiteSpace(result) ? left ? ": you left it" : "" : ": " + result.Trim().TrimEnd('.')) + ". What you said in it goes to your lieutenant with your next words.)";
 
-        /// <summary>The talk ends without the tools' word; what was said is kept all the same.</summary>
-        private static void Quit(string why) { if (_talk != null) { Diag.Event("lieutenant", "battle talk ended", new { why }); End(null, true); } }
+        /// <summary>The tools say it to me ("you won"); the report is for the lieutenant.</summary>
+        private static string ForIt(string result) => result == "you won" ? "our side won" : result == "they won" ? "the enemy won" : result == "they retreated" ? "the enemy retreated" : result;
+
+        /// <summary>The talk ends without the tools' word; what was said is kept all the same. left: the battle is gone, else something of ours failed.</summary>
+        private static void Quit(string why, bool left = false) { if (_talk != null) { Diag.Event("lieutenant", "battle talk ended", new { why }); End(null, left, left ? null : why); } }
 
         /// <summary>Another game is loaded: the battle that was fought in the last one is none of its own, and nothing of it is passed on.</summary>
         internal static void Reset()
