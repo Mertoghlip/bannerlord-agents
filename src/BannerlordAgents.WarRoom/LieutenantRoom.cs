@@ -465,16 +465,16 @@ namespace BannerlordAgents.WarRoom
 
         /// <summary>The newest message whose answer is out (its file written).</summary>
         private int _given = -1;
-        /// <summary>What the next message tells the lieutenant of an answer that never reached its ruler, and the load of the game it was for.</summary>
-        private string _lost, _lostLoad;
 
         /// <summary>
         /// The answer (null: the call gave none) given to the ruler: its file written. One that stays refused was not given: nothing of it counts, the ruler is told so where that much
-        /// can be written, and the lieutenant with his next message. False then; answer is what stands.
+        /// can be written, and the lieutenant with his next message (Talk.Unsent: kept with the conversation, so a restart of the war room doesn't lose it, and a load takes it back too).
+        /// False then; answer is what stands.
         /// </summary>
         private bool Give(JsonObject chat, int n, ref JsonObject answer, int pending, ref string problem)
         {
             KeepLast(chat, answer);
+            bool answered = answer != null;
             answer ??= new JsonObject { ["say"] = "(I could not answer that: " + (problem ?? "no answer") + ")" };
             try
             {
@@ -486,9 +486,9 @@ namespace BannerlordAgents.WarRoom
             {
                 _last = null;
                 problem = "the answer could not be handed to the game: " + e.Message;
-                _lost = "YOUR ANSWER TO MESSAGE #" + n + " NEVER REACHED YOUR RULER: its file could not be written. Nothing of it was carried out: no order, proposal, tool, letter, diplomatic act or watch. He has not "
-                        + "read a word of it either. Give or propose again what still stands.";
-                _lostLoad = Str(chat["load_id"]);
+                if (answered && _talk != null)
+                    _talk.Unsent = (_talk.Unsent != null ? _talk.Unsent + "\n\n" : "") + "YOUR ANSWER TO MESSAGE #" + n + " NEVER REACHED YOUR RULER: its file could not be written. Nothing of it was carried out: no order, proposal, tool, "
+                                   + "letter, diplomatic act or watch. He has not read a word of it either. Give or propose again what still stands.";
                 Say("Message #" + n + ": " + problem + ". Nothing of it counts.");
                 // begun as a failed call's word, so the game marks it so: what the message told of a load still waits (WriteAnswer)
                 answer = new JsonObject { ["say"] = CouldNot + ": my answer could not be handed to the game, so nothing in it was carried out. Say it again, please.)" };
@@ -502,9 +502,6 @@ namespace BannerlordAgents.WarRoom
         {
             if (Disk.Keep("A word to the ruler on message #" + n, () => WriteAnswer(_c.ChannelDir, n, word, -1))) _given = n;
         }
-
-        /// <summary>What to tell the lieutenant of its lost answer, in this load of the game; forgotten once a message that tells it has reached it.</summary>
-        private string LostNote(JsonObject chat) => _lost != null && _lostLoad == Str(chat["load_id"]) ? _lost : null;
 
         private DateTime _savedAgain = DateTime.MinValue;
 

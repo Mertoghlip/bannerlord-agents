@@ -1084,6 +1084,21 @@
   "on": "2026-12-25",
   "text": "387ce0f9f731d65d"
  },
+ "lieutenant.handover": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "11d494c98ad241dd"
+ },
+ "lieutenant.handover-own-game": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "fdfde25c92b76ccc"
+ },
+ "lieutenant.handover-unread": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "7de64eaad1fd1272"
+ },
  "lieutenant.last-answer": {
   "by": "lieutenant",
   "on": "2026-12-25",
@@ -1093,6 +1108,11 @@
   "by": "command-center",
   "on": "2026-12-25",
   "text": "c16c519c96af2f4a"
+ },
+ "lieutenant.never-reached": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "af519306b4439729"
  },
  "lieutenant.only-on-word": {
   "by": "lieutenant",

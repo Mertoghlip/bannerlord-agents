@@ -193,6 +193,7 @@ namespace BannerlordAgents.WarRoom
             LieutenantLoadTests(root);
             LieutenantGoldTests(root);
             LieutenantWakeTests(root);
+            LieutenantCampaignTests(root);
             ReviewFateTests(root);
             FilesTests(root);
             Fixes022Tests(root);
