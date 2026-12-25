@@ -13,10 +13,12 @@ They are checked in a domain of its own that finds the game's DLLs, set up as in
 
 ## What can come next, and what can't
 
-- Orders done the moment they are given: a gift from one lord to another, `disband`, `boost`, `add`, and `release` with `lords`. Any order can follow them but one for a garrison or a building.
+- Orders done the moment they are given: a gift from one lord to another, `disband`, `boost`, `add`, and `release` with `lords`. Any order can follow them but one for a garrison or a building and a gift from my own purse, which are never what comes next.
 - Orders that take no next one: `free`, `wages`, `adjust`, `party_ai`, `my_army`, `release` without `lords`, a gift from my own purse (`"lord": "ruler"`), and every order for a garrison or a building.
 - All others keep their lord busy (`goto`, `defend`, `besiege`, `gather`, my lieutenant's own). Only another of these can follow, or `free` or `disband`. The game refuses any other there, a gift and `wages` too.
+- The name of a next order stands under `do`. Written under `order` or `verb` it is the same.
 - A name nobody knows is one that is none of the game's orders, none my lieutenant keeps (`Tools.OwnLibrary`) and none the same answer brings along in its `tools`.
+- What lacks something it needs (a place, a lord, a gift's `amount`), or names a number its kind doesn't have: the game refuses it whole. Each kind of the game's orders with its numbers and their limits is `Tools.Library.Get(name)`: `At`, `Target`, `Lords`, `Places`, `Settings` (`Min`, `Max`).
 - What can't be read: a list (`"then": [{"do": "rest"}]`), a plain word (`"then": "rest"`), and an order whose `do` isn't a word (`"then": {"do": ["rest"]}`). An empty `then` (`{}`, `[]`, `""`, `null`) is none.
 - So the first link of a chain that can't come next is marked in a proposal's list. When the answer is carried out, it is refused with all that follows it, with the game's clock still standing, and the links before it stay.
 
@@ -25,8 +27,12 @@ They are checked in a domain of its own that finds the game's DLLs, set up as in
 - `Lieutenant.ProposalWords()` is the list I read: `"Waiting for your answer:"`, then a line for each order, beginning with `"- "`. It is empty when nothing waits.
 - Lords and holdings go by their names. One the game doesn't know goes by its id, and in a bare test a lord's name is his id.
 - Whole numbers from 1,000 on have a comma. An underscore in the name of an order or of a number is shown as a space.
-- What a lord does next stands in the same line, in its order, after the word `"then"`. The mark stands right behind the one that can't come next and has `"won't be given"` in it. What follows that one is shown too, without a mark of its own.
-- After a load the list is made anew from the orders kept with the save (`Lieutenant.Restore`).
+- What a lord does next stands in the same line, in its order, after the word `"then"`. The mark stands right behind the one that can't be given and has `"won't be given"` in it. The first order of a line can have it too, when the game would refuse it for what is written in it. What follows a marked one is shown too, without a mark of its own.
+- Whatever else is written in an order and changes nothing stands behind it after `"not used: "`, name and value: lords for an order that takes none, `target` beside `at` for one that goes to a place, a word where a number belongs, a name the game doesn't read. `why`, `poke` and empty values are not named.
+- A number beyond its limits is shown as the game will take it, with the one that was written: `"wait hours 120, not 500"`.
+- Orders for garrisons and buildings, by what they do with each field: `garrison_plan` and `garrison_template` take the settings in `set`, or those at the top when there is no `set`, never both; `garrison_party` takes `men`, `pick` and `escort` for `guards` going out, `amount`, `culture`, `elites` and `horses` for a `recruiter` going out, `to`, and `troops` or `men` with `pick`, for a `transfer`, `rule` or `troops`, and `floor`, for a dismissal (`"party": "dismiss"`). Troops are shown each with their number, by name or id.
+- Party AI Controls: each order has its name under `do` or `order` and its place or lord under `at`, `place` or `target`. A `new_template` is shown with its troops, and a `template` beside it isn't used. With `"managed": false` he is handed back to the game's AI, and all else in that order isn't used.
+- The list is made each time it is read, from what the game knows then. After a load that is before the lieutenant's agent is set up: `Agents._all` is empty while `Lieutenant.Restore` runs, `Bridge.Configs` holds its realm already, and its own kept orders are known once the list is read.
 
 ## lieutenant.refused-next
 
