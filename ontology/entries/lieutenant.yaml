@@ -19,10 +19,10 @@
   note: From your words of Oct 29, 2026.
 - id: lieutenant.proposal-whole
   kind: rule
-  says: "A proposal's list shows each order just as it would be given: who, where or against whom, with whom, the numbers it names, and all that the lord is to do next. A next order that can't be given is marked, with the reason."
+  says: "A proposal's list shows each order just as it would be given: who, where, against whom, with whom, its numbers within their limits, and all that comes next. What is written in vain is named as not used. What can't be given is marked, with the reason."
   uses: [lieutenant.only-on-word]
   because: [decision.i-decide]
-  note: Dec 25, 2026. Until then it showed only the order with its place or its enemy. Of 162 proposals 37 held next orders it left out, and 60 gifts between lords stood there without their amount.
+  note: "Dec 25, 2026. It goes by what is written in the order. What only the game can say at that hour, such as a lord taken prisoner, isn't foreseen. Until then it showed only the order with its place or its enemy: of 162 proposals 37 held next orders it left out."
 - id: lieutenant.who-obeys
   kind: rule
   says: It may order every lord of my realm who leads a party, my own clan's too, but never my own party. A lord who marches in another's army leaves it first.
@@ -90,7 +90,7 @@
   kind: rule
   says: "What a lord is to do next counts as an order of the answer when it is refused at once: it can't come next at all, or the order before it was done the moment it was given. One refused later reaches my lieutenant with the next message."
   uses: [lieutenant.refused, orders.next-order, lieutenant.what-wakes]
-  note: "Dec 25, 2026. The order before it is given all the same. Can't come next at all: what nobody knows or can read, anything after an order that takes none, an order for a garrison or a building, and, after an order that keeps its lord busy, a gift, wages or changes to his army."
+  note: "Dec 25, 2026. The order before it is given all the same. Can't come next at all: what nobody knows or can read, what lacks something it needs or names a number its kind doesn't have, anything after an order that takes none, a gift from my purse, an order for a garrison or a building, and, after an order that keeps its lord busy, a gift, wages or changes to his army."
 - id: lieutenant.unread-proposal
   kind: rule
   says: My words are never a yes to a proposal I hadn't read when I wrote them.
