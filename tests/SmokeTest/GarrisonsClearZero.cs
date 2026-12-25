@@ -95,6 +95,19 @@ namespace SmokeTest
                   && GarrisonOrders.Cleared(JObject.Parse("{\"at\": \"castle_DG4\", \"dismiss\": null, \"use\": null}")).SequenceEqual(new[] { "dismiss" })
                   && GarrisonOrders.Cleared(JObject.Parse("{\"at\": \"castle_DG4\", \"dismiss\": \"misfit\"}")).Count == 0,
                   "an order clears the settings it names in clear and those it sets to null, in set or at its top level");
+            // Dec 25: what an order can't be chained to is left out, and the order it hangs on stays as it was
+            string Left(string order, out string cut)
+            {
+                JObject was = JObject.Parse(order), kept = GarrisonOrders.Apart(was, out JObject next);
+                cut = next?.ToString(Newtonsoft.Json.Formatting.None);
+                return kept.ToString(Newtonsoft.Json.Formatting.None) + (was.ToString() == JObject.Parse(order).ToString() ? "" : " (the answer's own order was changed)");
+            }
+            const string Plain = "{\"do\":\"defend\",\"at\":\"a\",\"then\":{\"do\":\"rest\",\"then\":{\"do\":\"harass\"}}}";
+            string whole = Left(Plain, out string c0), first = Left("{\"do\":\"defend\",\"then\":{\"order\":\"Garrison_Plan\",\"at\":\"b\"}}", out string c1), second = Left("{\"do\":\"defend\",\"then\":{\"do\":\"rest\",\"then\":{\"do\":\"projects\",\"then\":{\"do\":\"harass\"}}}}", out string c2),
+                   after = Left("{\"do\":\"garrison_party\",\"at\":\"b\",\"then\":{\"do\":\"defend\"}}", out string c3), odd = Left("{\"do\":[1],\"then\":{\"do\":{\"x\":1},\"then\":\"garrison_plan\"}}", out string c4);
+            Check(whole == Plain && c0 == null && first == "{\"do\":\"defend\"}" && c1.Contains("Garrison_Plan") && second == "{\"do\":\"defend\",\"then\":{\"do\":\"rest\"}}" && c2.StartsWith("{\"do\":\"projects\"")
+                  && after == "{\"do\":\"garrison_party\",\"at\":\"b\"}" && c3 == "{\"do\":\"defend\"}" && c4 == null && odd.Contains("garrison_plan"),
+                  "a garrison order among a lord's next ones is left out with what follows it, and so is what follows a garrison order; other chains stay whole (" + string.Join(" | ", first, second, after, odd) + ")");
             Check(DismissRule.Nobody("false") && DismissRule.Nobody(" None ") && DismissRule.Nobody("0") && DismissRule.Nobody(null) && !DismissRule.Nobody("misfit") && !DismissRule.Nobody("not besieged"), "the rules that dismiss nobody are known");
 
             string root = FindRepo();
