@@ -44,8 +44,8 @@ namespace BannerlordAgents.Battle
 
         /// <summary>Gone: not there, or no man left. A number that isn't known (-1) is not gone.</summary>
         internal static bool Gone(BattleFormation f) => f == null || f.Men == 0;
-        internal BattleFormation OwnBy(string name) => Own.FirstOrDefault(f => BattleText.Same(f.Name, name));
-        internal BattleFormation TheirsBy(string name) => Theirs.FirstOrDefault(f => BattleText.Same(f.Name, name));
+        internal BattleFormation OwnBy(string name) => Own?.FirstOrDefault(f => BattleText.Same(f.Name, name));
+        internal BattleFormation TheirsBy(string name) => Theirs?.FirstOrDefault(f => BattleText.Same(f.Name, name));
     }
 
     /// <summary>A thing of the ground with a name: a gate, a ladder, a marked place.</summary>

@@ -54,6 +54,8 @@ namespace BannerlordAgents.Battle
             ["men"] = 1, ["speed"] = 1, ["ahead"] = 1, ["beside"] = 1, ["kind"] = 1, ["gone"] = 1, ["distance"] = 1, ["coming"] = 1, ["nearest_of"] = 1, ["near"] = 2, ["not_behind"] = 2, ["min"] = 2, ["max"] = 2, ["abs"] = 1
         };
 
+        /// <summary>What an order in a step may hold; formation and then have faults of their own.</summary>
+        private static readonly HashSet<string> OrderParts = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "do", "at", "face", "width", "shape", "shoot", "ride", "target", "whom", "side", "thing", "alone", "why", "formation", "then" };
         private static readonly Regex Word = new Regex("^[A-Za-z_][A-Za-z0-9_]*$"), Title = new Regex("^[\\p{L}0-9][\\p{L}0-9 -]{0,39}$"), Hole = new Regex("\\{([^{}]*)\\}");
 
         internal static BattleWritten Read(string json, out List<string> faults)
@@ -88,6 +90,8 @@ namespace BannerlordAgents.Battle
             }
             foreach (JProperty p in Part(o, "settings", bad))
             {
+                if (!(p.Value is JObject so)) { bad.Add("the setting \"" + p.Name + "\" is no object with value, min and max"); continue; }
+                foreach (JProperty x in so.Properties()) if (!new[] { "value", "min", "max", "says" }.Contains(x.Name)) bad.Add("the setting \"" + p.Name + "\": there is no part called \"" + x.Name + "\"");
                 double? v = Num(p.Value["value"]), min = Num(p.Value["min"]), max = Num(p.Value["max"]);
                 if (!Fresh(p.Name, bad)) continue;
                 if (v == null || min == null || max == null) { bad.Add("the setting \"" + p.Name + "\" needs numbers for value, min and max"); continue; }
@@ -108,7 +112,7 @@ namespace BannerlordAgents.Battle
             if (Steps.Count > StepsMost) bad.Add("the order has " + Steps.Count + " steps, more than " + StepsMost);
             if (rulesIn > RulesMost) bad.Add("the order has " + rulesIn + " rules, more than " + RulesMost);
             Start = Str(o["start"]);
-            if (Start == null || !Steps.ContainsKey(Start)) { bad.Add("\"start\" names no step"); return; }
+            if (Start == null || !Steps.ContainsKey(Start)) { bad.Add("\"start\" names no step" + (Start == null ? "" : ": \"" + Start + "\"")); return; }
             Ways(bad);
         }
 
@@ -128,11 +132,12 @@ namespace BannerlordAgents.Battle
             {
                 s.Order = order;
                 if (order["formation"] != null || order["then"] != null) bad.Add(at + ": an order in a step names no formation and carries no \"then\"");
-                if (string.Equals(Str(order["do"]), "rules", StringComparison.OrdinalIgnoreCase)) bad.Add(at + ": a written order can't start another one");
+                if (string.Equals(Str(order["do"]), "rules", StringComparison.OrdinalIgnoreCase)) bad.Add(at + ": \"rules\" can't stand in a step, a written order doesn't start another one");
+                foreach (JProperty x in order.Properties()) if (!OrderParts.Contains(x.Name)) bad.Add(at + ": an order has no part called \"" + x.Name + "\"");
                 var trial = (JObject)Filled(order, (text, field) =>
                 {
                     Parse(text, at + ", " + field, kept, bad);
-                    return field == "at" ? new JArray(0, 0) : field == "width" || field == "by" ? new JValue(20) : field == "face" ? (JToken)"enemy" : "x";
+                    return field == "at" ? new JArray(0, 0) : field == "width" || field == "by" ? new JValue(20) : field == "face" ? (JToken)"enemy" : field == "shoot" || field == "alone" ? new JValue(true) : "x";
                 });
                 var faults = new List<string>();
                 BattleAnswers.One(trial, at, faults);
