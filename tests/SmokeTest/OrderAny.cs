@@ -234,6 +234,8 @@ namespace SmokeTest
                 GuardTriedAgain();
                 NothingAfterIt();
                 RulersOrderWaits();
+                NothingWaitsAnyMore();
+                RulersOrdersOver();
                 OverInASiege();
                 PlainSums();
                 AfterALoad();
@@ -1846,7 +1848,7 @@ namespace SmokeTest
                     List<string> stays = Told().Where(t => t.Contains("Grishnakh")).ToList();
                     Check(stays.Count == 1, "orders.goes-on-guard: " + what + ", and the guard order that followed is refused too: the agent, who was told that he goes on guard, is told once that he doesn't (" + string.Join(" / ", stays) + ")");
                     _then.TryGetValue(id, out JObject again);
-                    Check(again == null && _moves.Skip(moves).Any(m => m.Key == id && m.Value.Verb == "hold"), "contract, endings: " + what + ", and the guard order that followed is refused too: he holds where he is (then " + Show(again) + "; " + string.Join(", ", _moves.Skip(moves).Where(m => m.Key == id).Select(m => Say(m.Value))) + ")");
+                    Check(again == null && HoldsSince(id, moves), "contract, endings: " + what + ", and the guard order that followed is refused too: he holds where he is (then " + Show(again) + "; " + string.Join(", ", _moves.Skip(moves).Where(m => m.Key == id).Select(m => Say(m.Value))) + ")");
                 }
 
                 // the order failed, so the rule itself put him on guard, and that is refused
@@ -1861,7 +1863,7 @@ namespace SmokeTest
                 int before = _moves.Count;
                 Runner.NextRefused(fail, Why);
                 Hours(2);
-                Check(guards && _then.Count == 0 && _moves.Skip(before).Any(m => m.Key == fail && m.Value.Verb == "hold"), "contract, endings: an order failed, and the guard order the rule gave him is refused: he holds, and no other guard order is tried (" + (guards ? "" : "he never went on guard; ") + _then.Count + " more; "
+                Check(guards && _then.Count == 0 && HoldsSince(fail, before), "contract, endings: an order failed, and the guard order the rule gave him is refused: he holds, and no other guard order is tried (" + (guards ? "" : "he never went on guard; ") + _then.Count + " more; "
                       + string.Join(", ", _moves.Skip(before).Where(m => m.Key == fail).Select(m => Say(m.Value))) + ")");
 
                 // nowhere to go
@@ -1872,7 +1874,7 @@ namespace SmokeTest
                 Runner.NextRefused(none, Why);
                 Hours(2);
                 List<string> said = Told().Where(t => t.Contains("Grishnakh")).ToList();
-                Check(_then.Count == 0 && _moves.Skip(before).Any(m => m.Key == none && m.Value.Verb == "hold") && said.Count == 1, "orders.goes-on-guard: a next order is refused and no holding of ours is fit: he stays where he is, and one message says so (" + _then.Count + " more; "
+                Check(_then.Count == 0 && HoldsSince(none, before) && said.Count == 1, "orders.goes-on-guard: a next order is refused and no holding of ours is fit: he stays where he is, and one message says so (" + _then.Count + " more; "
                       + string.Join(", ", _moves.Skip(before).Where(m => m.Key == none).Select(m => Say(m.Value))) + "; " + string.Join(" / ", said) + ")");
 
                 // the same for a lord no order holds any more
@@ -1937,6 +1939,8 @@ namespace SmokeTest
                 }, p => new List<ToolOrder> { Of(p[0]), Of(p[2]) }, ("Grishnakh", null, null), ("Radbug", null, null));
             }
 
+            /// <summary>He holds from then on: told to since, or told to before and nothing else after it, since his last move stays in force until another takes its place.</summary>
+            private bool HoldsSince(int id, int moves) => Last(id) is Move now && now.Verb == "hold" && _moves.Skip(moves).Where(m => m.Key == id).All(m => m.Value.Verb == "hold");
             private static bool GuardAt(JObject then, string at) => then != null && (string)then["do"] == "defend" && (at == null || (string)then["at"] == at);
             private List<string> ToldOf(string name) => Told().Where(t => t.Contains(name)).ToList();
 
@@ -1956,7 +1960,7 @@ namespace SmokeTest
                     int before = _moves.Count;
                     Runner.NextRefused(id, "the place takes nobody");
                     Hours(5);
-                    bool holds = _then.Count == 0 && _moves.Skip(before).Where(m => m.Key == id).All(m => m.Value.Verb == "hold") && (turn > 1 || _moves.Skip(before).Any(m => m.Key == id));
+                    bool holds = _then.Count == 0 && HoldsSince(id, before);
                     Hours(2);
                     _then.TryGetValue(id, out JObject again);
                     List<string> told = ToldOf("Grishnakh");
@@ -2053,6 +2057,76 @@ namespace SmokeTest
                 Over("an order of his ruler's waits, but the agent's names a next one of its own", Waits, "free", next, false, next);
                 Over("nothing waits", null, "free", null, false);
                 Over("what waits is empty", "", "free", null, false);
+            }
+
+            /// <summary>What waited for him was taken back before he was let go to it: he goes on guard after all.</summary>
+            private void NothingWaitsAnyMore()
+            {
+                foreach (bool nowhere in new[] { false, true })
+                {
+                    Fresh();
+                    PartyRow me = Ours("me", "Grishnakh", 700, 137, 106);
+                    me.Waits = "patrol round Orc Town";
+                    if (nowhere) NoHoldingFit();
+                    Look();
+                    int id = Order(me, "wait_a_little", null, null, Ends("free"), null, ("caution", 0));
+                    _rulers.Add(id);
+                    Hours(4);
+                    bool let = _freed.ContainsKey(id) && !_then.ContainsKey(id);
+                    me.Waits = null;
+                    Told();
+                    int before = _moves.Count;
+                    Runner.NothingWaits(id);
+                    Hours(2);
+                    _then.TryGetValue(id, out JObject after);
+                    List<string> told = ToldOf("Grishnakh");
+                    Check(let && (nowhere ? after == null : GuardAt(after, "castle_two")), "orders.rulers-waiting: what waited for him is taken back before he goes on with it: he " + (nowhere ? "stays where he is, for no holding of ours is fit" : "goes on guard at the nearest holding") + " ("
+                          + (let ? "" : "he wasn't handed over before; ") + "then " + Show(after) + "; " + string.Join(", ", _moves.Skip(before).Where(m => m.Key == id).Select(m => Say(m.Value))) + ")");
+                    Check(told.Count == 1 && (nowhere || told[0].Contains("Orc Keep")), "orders.goes-on-guard: and the agent, which was told that he goes on with it, is told once" + (nowhere ? " that he holds" : " where he is on guard") + " (" + string.Join(" / ", told) + ")");
+                }
+            }
+
+            /// <summary>Orc Keep is besieged and nothing else of ours is left.</summary>
+            private void NoHoldingFit()
+            {
+                PartyRow camp = Enemy("camp", "Boromir", 2000, 141, 99, 0.3f);
+                camp.Besieging = camp.TargetSettlement = "castle_two";
+                camp.Doing = "BesiegeSettlement";
+                _more = s =>
+                {
+                    foreach (string id in new[] { "castle_orc", "village_orc", "town_orc" }) s.SettlementById[id].Faction = "player_k";
+                    s.SettlementById["castle_two"].BesiegedBy = "player_k";
+                    s.SettlementById["castle_two"].Besieger = "p_camp";
+                };
+            }
+
+            /// <summary>Nothing in Party AI Controls leads these lords any more, nor anything else: each goes on guard at the holding nearest to him, and one message names them all.</summary>
+            private void RulersOrdersOver()
+            {
+                ToolOrder Of(PartyRow p) => new ToolOrder { Tool = "hold", Lord = p.Leader, LordName = p.Name, Party = p.Id, Realm = "orcs" };
+                void Over(string what, Action more, Func<PartyRow[], List<ToolOrder>> who, params (string Lord, string At, string Place)[] want)
+                {
+                    Fresh();
+                    PartyRow a = Ours("a", "Grishnakh", 700, 137, 106), b = Ours("b", "Lagduf", 700, 97, 100), c = Ours("c", "Radbug", 700, 131, 156), other = Ours("far", "Muzgash", 100, 60, 40);
+                    more?.Invoke();
+                    Look();
+                    Calm(other, "hold");
+                    Hours(1);
+                    Told();
+                    _nexts.Clear();
+                    Runner.RulersOver(who(new[] { a, b, c }));
+                    Hours(1);
+                    List<string> told = Told().Where(t => new[] { "Grishnakh", "Lagduf", "Radbug" }.Any(t.Contains)).ToList();
+                    string went = string.Join("; ", _nexts.Select(n => n.Key + ": " + Show(n.Value)));
+                    Check(_nexts.Count == want.Length && want.All(w => _nexts.Count(n => n.Key == w.Lord && (w.At == null ? (string)n.Value["do"] == "hold" : GuardAt(n.Value, w.At))) == 1), "orders.rulers-waiting: " + what + " (" + went + ")");
+                    Check(want.Length == 0 ? told.Count == 0 : told.Count == 1 && want.All(w => told[0].Contains(w.Lord) && (w.Place == null || told[0].Contains(w.Place))), "orders.goes-on-guard: " + what + ": " + (want.Length == 0 ? "and nothing is said" : "one message names each lord" + (want.All(w => w.Place != null) ? " and where he goes" : "")) + " (" + string.Join(" / ", told) + ")");
+                }
+                (string, string, string) keep = ("Grishnakh", "castle_two", "Orc Keep"), castle = ("Lagduf", "castle_orc", "Orc Castle"), town = ("Radbug", "town_orc", "Orc Town");
+                Over("the orders their ruler gave three lords are over, and nothing else leads them: each goes on guard at the holding nearest to him", null, p => p.Select(Of).ToList(), keep, castle, town);
+                Over("the same for one lord alone", null, p => new List<ToolOrder> { Of(p[1]) }, castle);
+                Over("no lord is left without an order", null, p => new List<ToolOrder>());
+                Over("one of two lords has no party any more: the other goes on guard all the same", () => _parties.RemoveAll(p => p.Name == "Lagduf"), p => new List<ToolOrder> { Of(p[1]), Of(p[0]) }, keep);
+                Over("no holding of ours is fit: each stays where he is", NoHoldingFit, p => new List<ToolOrder> { Of(p[0]), Of(p[2]) }, ("Grishnakh", null, null), ("Radbug", null, null));
             }
 
             /// <summary>His order ends while he is inside a castle under siege: out there is the camp, so he stays until the siege is over (orders.over-in-siege).</summary>
