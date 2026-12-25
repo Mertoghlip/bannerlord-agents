@@ -474,7 +474,7 @@ namespace BannerlordAgents.Battle
                 }
                 if (r.N == _fightWake) _desk.Answered(Mission.CurrentTime);
                 // one lost answer changes nothing; at the second in a row nobody is there who could command
-                bool lost = !ok || (r.Answer.Faults.Count > 0 && !r.Answer.Leads && r.Answer.Write.Count == 0);
+                bool lost = !ok || (r.Answer.Faults.Count > 0 && !r.Answer.Leads && r.Answer.Write.Count + r.Answer.Engines.Count == 0);
                 if (!lost) _lead.Heard();
                 else if (_lead.Lost(ok ? r.Answer.Faults[0] : r.Why)) GiveBack(true);
                 if (!ok) { _hands?.Tell("your last answer didn't arrive: " + r.Why); continue; }

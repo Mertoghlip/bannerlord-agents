@@ -100,7 +100,7 @@ namespace BannerlordAgents.Battle
         /// <summary>Written orders of its own, new or changed: the name and the definition as text.</summary>
         public List<KeyValuePair<string, string>> Write = new List<KeyValuePair<string, string>>();
         /// <summary>It says something to do: with it the agent leads.</summary>
-        public bool Leads => Men.Count + Place.Count + Orders.Count + Engines.Count > 0;
+        public bool Leads => Men.Count + Place.Count + Orders.Count > 0;
     }
 
     /// <summary>Reads what the agent wrote (ontology/contracts/battle-talk.md, "An answer"). Never throws: what can't be read is a fault, and the rest counts.</summary>
@@ -144,6 +144,7 @@ namespace BannerlordAgents.Battle
                     if (engine == null) { a.Faults.Add("an order for an engine doesn't name it"); return; }
                     JToken aim = Field(e, "aim");
                     var x = new BattleEngineOrder { Engine = engine, Hold = Yes(Field(e, "hold")) == true, Free = Yes(Field(e, "free")) == true, At = Spot(aim) };
+                    foreach (string yes in new[] { "hold", "free" }) if (Field(e, yes) != null && Yes(Field(e, yes)) == null) a.Faults.Add(engine + ": \"" + yes + "\" is true or false");
                     if (aim != null && x.At == null) { a.Faults.Add(engine + ": what it shall aim at can't be read"); return; }
                     if (aim == null && !x.Hold && !x.Free) { a.Faults.Add(engine + ": it needs \"aim\", \"hold\" or \"free\""); return; }
                     a.Engines.Add(x);
@@ -399,7 +400,8 @@ namespace BannerlordAgents.Battle
                 if (!ground.Things.Any(t => BattleText.Same(t.Side, o.Side))) return "the castle has no side \"" + o.Side + "\"";
             }
             else if (o.Do == "storm" || o.Do == "hold side" || o.Do == "take back") return "it names no side";
-            if (o.Thing != null && ground?.By(o.Thing) == null) return "there is nothing called \"" + o.Thing + "\" here";
+            if (o.Thing != null && (ground?.Siege != true || ground.By(o.Thing) == null)) return "there is nothing called \"" + o.Thing + "\" here";
+            if (o.Do == "shoot from" && o.At?.Name != null && ground?.By(o.At.Name) is BattleThing from && from.Kind != "post" && from.Kind != "place") return "men shoot from a post or a place, and " + o.At.Name + " is neither";
             if (o.Fit && !((ground?.By(o.At?.Name)?.Width ?? -1) > 0)) return "\"fit\" needs a named place whose width is known, and that of " + (o.At == null ? "the place" : o.At.ToString()) + " isn't";
             return Spot(o.At, now, ground) ?? Width(o.Width);
         }
@@ -455,10 +457,17 @@ namespace BannerlordAgents.Battle
                 BattleFormation f = now.OwnBy(at.Of) ?? now.TheirsBy(at.Of);
                 return BattleMoment.Gone(f) ? "there is no formation called \"" + at.Of + "\" to stand beside" : f.At == null ? "it is not known where " + at.Of + " stands" : null;
             }
-            if (at.Name != null) return ground != null && ground.By(at.Name) == null && !Behind(at.Name, ground) ? "there is no place called \"" + at.Name + "\" here" : null;
+            if (at.Name != null) return ground != null && !Known(at.Name, ground) ? "there is no place called \"" + at.Name + "\" here" : null;
             if (ground?.Edge == null) return null;
             double[] m = ground.ToMap(at.Point);
             return Inside(ground.Edge, m[0], m[1]) ? null : BattleText.At(at.Point) + " lies outside the field";
+        }
+
+        /// <summary>A name men can be sent to. On an open field a castle's things are scenery, and only places count.</summary>
+        private static bool Known(string name, BattleGround ground)
+        {
+            BattleThing t = ground.By(name);
+            return ground.Siege ? t != null || Behind(name, ground) : t?.Kind == "place";
         }
 
         /// <summary>The place where men wait behind a gate or a wall that is there.</summary>
