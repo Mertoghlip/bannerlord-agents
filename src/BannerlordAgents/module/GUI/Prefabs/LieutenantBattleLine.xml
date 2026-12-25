@@ -1,0 +1,19 @@
+<Prefab>
+  <!-- Bannerlord Agents (0.38.0): what my lieutenant says to me in a battle while its box is shut (LieutenantBattleBox.cs): a few lines for about ten seconds, where the box opens. -->
+  <Window>
+    <Widget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent">
+      <Children>
+        <Widget DoNotAcceptEvents="true" WidthSizePolicy="Fixed" HeightSizePolicy="CoverChildren" SuggestedWidth="640" HorizontalAlignment="Left" VerticalAlignment="Top" MarginLeft="24" MarginTop="24" IsVisible="@Any">
+          <Children>
+            <Widget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Sprite="BlankWhiteSquare_9" Color="#000000FF" AlphaFactor="0.5" />
+            <ListPanel DataSource="{Lines}" DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" MarginLeft="16" MarginRight="16" MarginTop="10" MarginBottom="4" StackLayout.LayoutMethod="VerticalTopToBottom">
+              <ItemTemplate>
+                <RichTextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" MarginBottom="6" Brush="Popup.Description.Text" Brush.FontSize="20" Brush.FontColor="@Color" Brush.TextHorizontalAlignment="Left" Text="@Text" />
+              </ItemTemplate>
+            </ListPanel>
+          </Children>
+        </Widget>
+      </Children>
+    </Widget>
+  </Window>
+</Prefab>

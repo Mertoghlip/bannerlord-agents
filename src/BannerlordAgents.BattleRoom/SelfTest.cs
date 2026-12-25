@@ -27,7 +27,7 @@ namespace BannerlordAgents.BattleRoom
             Directory.CreateDirectory(_root);
             try
             {
-                foreach (Action test in new Action[] { Replies, Directions, SettingsFile, Memories, Pages, Pictures, WholeBattle, OpeningCut, Unreadable, NoClaude, LostConversation, SessionBroken, Undone, Tools, Spots, OneAtATime, Strikers, WrittenOrders, StartedLate, CallsMost, FailsMost, Barred, SessionAttempts, OddOrders, EndsForCertain, MyLieutenant })
+                foreach (Action test in new Action[] { Replies, Directions, SettingsFile, Memories, Pages, Pictures, WholeBattle, OpeningCut, Unreadable, NoClaude, LostConversation, SessionBroken, Undone, Tools, Spots, OneAtATime, Strikers, WrittenOrders, StartedLate, CallsMost, FailsMost, Barred, SessionAttempts, OddOrders, EndsForCertain, MyLieutenant, LieutenantSays })
                 {
                     try { test(); }
                     catch (Exception e) { Check(false, test.Method.Name + " broke off: " + e); }
@@ -38,6 +38,9 @@ namespace BannerlordAgents.BattleRoom
             Console.WriteLine(_bad == 0 ? "all " + _good + " checks passed" : _bad + " of " + (_good + _bad) + " checks failed");
             return _bad == 0 ? 0 : 1;
         }
+
+        /// <summary>What my lieutenant is told and how its messages read (LieutenantSelfTest.cs).</summary>
+        private static void LieutenantSays() => LieutenantSelfTest.Run(NewRoot("lieutenant-says"), Check);
 
         // ---------- the module's side, by hand ----------
 

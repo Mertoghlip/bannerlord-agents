@@ -2059,6 +2059,8 @@ namespace SmokeTest
             LieutenantLoadTests(channel);
             LieutenantGoldTests(channel);
             LieutenantWakesTests();
+            LieutenantBattleChecks();
+            LieutenantBattleGameChecks();
             BuildingGoldTests(channel);
             RefusedSentHeldChecks(channel);
             GarrisonWhoOrdersChecks(channel);

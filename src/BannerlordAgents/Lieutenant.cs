@@ -41,7 +41,7 @@ namespace BannerlordAgents
     /// waiting; each message carries the latest of them (chat.json's history) and the whole conversation is conversation.txt
     /// in the channel, for the lieutenant to read. Nothing of it is in the save. Only the lieutenant's.
     /// </summary>
-    internal static class Lieutenant
+    internal static partial class Lieutenant
     {
         public const string Name = "Lieutenant";
         private const uint Voice = 0xFFE6C36Au, You = 0xFFC8C8C8u, Aside = 0xFF8FB3D9u, Refused = 0xFFD98F8Fu, Post = 0xFFB8D98Fu, Alarm = 0xFFEFA25Au;
@@ -166,6 +166,7 @@ namespace BannerlordAgents
             Unanswered.Clear();
             Notes.Clear();
             Mail.Clear();
+            Battles.Clear();
             Thread.Clear();
             _unansweredFrom = -1;
             _chatFile = null;
@@ -179,6 +180,7 @@ namespace BannerlordAgents
             LieutenantWakes.Reset();
             RefusalNews.Clear();
             LieutenantWindow.Reset();
+            LieutenantBattle.Reset();
         }
 
         /// <summary>
@@ -283,7 +285,7 @@ namespace BannerlordAgents
         /// <summary>What message n tells the lieutenant of what I did since its last answer, the load first: that again with every message until it is answered (LoadTold).</summary>
         internal static List<string> NotesFor(int n)
         {
-            List<string> load = LoadNotes(), all = load.Concat(Notes).ToList();
+            List<string> load = LoadNotes(), all = load.Concat(Notes).Concat(BattlesFor(n)).ToList();
             Notes.Clear();
             if (_loadToldIn < 0 && (load.Count > 0 || _lostAtLoad > 0)) _loadToldIn = n;
             return all;
@@ -349,6 +351,7 @@ namespace BannerlordAgents
             // allies' letters that came after its last answer: it has not read them yet, so they go with my next words (Dec 25)
             int read = Thread.FindLastIndex(l => (string)l["k"] == "lt");
             foreach (JObject l in Thread.Skip(read + 1).Where(l => (string)l["k"] == "letter")) Mail.Add(new WatchNote { Text = (string)l["t"] });
+            foreach (JObject l in Thread.Skip(read + 1).Where(l => (string)l["k"] == "battle")) Battles.Add(new WatchNote { Text = (string)l["t"] });   // and a battle's report (Dec 25)
             // a proposal is still waiting when nothing answered it before the save
             int last = Thread.FindLastIndex(l => (string)l["k"] == "proposal");
             if (last >= 0 && !Thread.Skip(last + 1).Any(l => Resolves((string)l["k"])))
@@ -495,6 +498,7 @@ namespace BannerlordAgents
                 case "refused": return ShowLog ? new KeyValuePair<string, uint>("(" + t + ")", Refused) : (KeyValuePair<string, uint>?)null;
                 case "heard": return ShowLog ? new KeyValuePair<string, uint>(Name + ": " + t, Aside) : (KeyValuePair<string, uint>?)null;
                 case "letter": return new KeyValuePair<string, uint>(t, Post);
+                case "battle": return l["say"] != null ? new KeyValuePair<string, uint>((string)l["say"], Aside) : (KeyValuePair<string, uint>?)null;   // Dec 25: the report itself is the lieutenant's
                 // 0.31.0: what its watches turned up, and the watches it set or ended
                 case "watch": return new KeyValuePair<string, uint>(t, Alarm);
                 case "watch_set": return new KeyValuePair<string, uint>("(" + t + ")", (string)l["say"] == "refused" ? Refused : Aside);
@@ -520,6 +524,7 @@ namespace BannerlordAgents
                 case "refused": return "  (an order was refused: " + t + ")";
                 case "heard": return "  (what became of an order: " + t + ")";
                 case "letter": return date + " · " + t;
+                case "battle": return date + " · (what you were told of a battle: " + (whole || t.Length <= 500 ? t : t.Substring(0, 500) + " [cut; the rest is in conversation.txt]") + ")";
                 case "watch": return date + " · (your watches: " + t + ")";
                 case "watch_set": return "  (" + t + ")";
                 default: return null;
@@ -896,7 +901,7 @@ namespace BannerlordAgents
             bool late = n < _lastAnswered;   // the answer to later words of his was taken before this one: a file held for a moment (a second answer to a message comes no further than AnsweredNow)
             // 0.31.0: still thinking while a newer message waits for its answer (a watch's news can go in while the ruler's words are answered, and the other way round)
             _lastAnswered = Math.Max(_lastAnswered, n);
-            if ((bool?)a["failed"] != true) { LoadTold(n); Mail.RemoveAll(l => l.Chat >= 0 && l.Chat <= n); RefusalNews.RemoveAll(l => l.Chat >= 0 && l.Chat <= n); }   // a call that failed read nothing
+            if ((bool?)a["failed"] != true) { LoadTold(n); Mail.RemoveAll(l => l.Chat >= 0 && l.Chat <= n); Battles.RemoveAll(l => l.Chat >= 0 && l.Chat <= n); RefusalNews.RemoveAll(l => l.Chat >= 0 && l.Chat <= n); }   // a call that failed read nothing
             Thinking = !Idle;
             if (!string.IsNullOrWhiteSpace(say))
             {
@@ -1488,7 +1493,9 @@ namespace BannerlordAgents
         {
             try
             {
-                if (Campaign.Current == null || Mission.Current != null || GameNetwork.IsMultiplayer || !Lieutenant.Active) return true;
+                if (Campaign.Current == null || GameNetwork.IsMultiplayer) return true;
+                if (Mission.Current != null) return !LieutenantBattleBox.TakesEnter(____dataSource != null && (____dataSource.IsTypingText || ____dataSource.IsInspectingMessages));   // Dec 25: in a battle, the lieutenant's box there
+                if (!Lieutenant.Active) return true;
                 if (LieutenantWindow.IsOpen) return false;
                 if (____dataSource == null || ____dataSource.IsTypingText || ____dataSource.IsInspectingMessages) return true;
                 TaleWorlds.ScreenSystem.ScreenBase top = TaleWorlds.ScreenSystem.ScreenManager.TopScreen;
