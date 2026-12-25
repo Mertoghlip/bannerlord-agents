@@ -54,7 +54,7 @@ namespace BannerlordAgents.Garrisons
                 case "projects":
                     Settlement s = Holding(a, o, realm, out string err);
                     if (s == null) return err;
-                    return Projects.Order(o, s, shadow, ref status);
+                    return Projects.Order(a, o, s, shadow, ref status);
             }
             return "'" + verb + "' is not a garrison order";
         }
@@ -115,6 +115,10 @@ namespace BannerlordAgents.Garrisons
         /// <summary>The settings an order clears: named in "clear", or set to null.</summary>
         internal static List<string> Cleared(JObject o)
             => List(o["clear"]).Concat(((o["set"] as JObject) ?? o).Properties().Where(x => x.Value == null || x.Value.Type == JTokenType.Null).Select(x => x.Name).Where(x => PlanFields.Find(x) != null)).ToList();
+
+        /// <summary>The settings an order speaks of: those it sets and those it clears.</summary>
+        internal static List<string> SpeaksOf(JObject o)
+            => Cleared(o).Concat(((o["set"] as JObject) ?? o).Properties().Select(x => x.Name)).Select(PlanFields.Find).Where(f => f != null).Select(f => f.Name).Distinct().ToList();
 
         private static string Did(List<string> did) => did.Count > 0 ? " The keeper at once: " + string.Join("; ", did) + "." : "";
 
@@ -197,7 +201,7 @@ namespace BannerlordAgents.Garrisons
             err = Change(h.Own, o);
             if (err != null) return name + ": " + err;
             if (shadow) { status = "checked"; return "valid: " + name + "'s plan would be " + (h.Off ? "off" : (h.Use != null ? "template '" + h.Use + "' with " : "") + h.Own.Short(HoldingName)) + " (shadow mode: not carried out)"; }
-            string back = book.PutPlan(s.StringId, GarrisonKeeper.IsOwnClan(s), h, Cleared(o), HoldingName);
+            string back = book.PutPlan(s.StringId, GarrisonKeeper.IsOwnClan(s), h, Cleared(o), HoldingName, o["use"] != null || Bool(o["off"]) != null ? null : SpeaksOf(o));
             List<string> did = GarrisonKeeper.Keep(new[] { s.StringId });
             GarrisonFacts.Publish();
             status = "applied";

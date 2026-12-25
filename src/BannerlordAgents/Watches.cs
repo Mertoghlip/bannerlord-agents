@@ -381,11 +381,24 @@ namespace BannerlordAgents
             return true;
         }
 
-        /// <summary>Every self-waking agent's watches, for the save's file (worker).</summary>
+        /// <summary>Do watches of this realm's from the save still wait for its first hour? (worker)</summary>
+        public static bool HasPending(string realm) => realm != null && Pending.ContainsKey(realm);
+
+        /// <summary>
+        /// Every self-waking agent's watches, for the save's file (worker): those from the save before that still wait for the first hour among them (Dec 25: a save made before it lost
+        /// them all), and the lieutenant's given meanwhile.
+        /// </summary>
         public static JObject ExportAll()
         {
             var o = new JObject();
-            foreach (RealmAgent a in Agents.All) if (a.Realm != null && a.Watches.Count > 0) o[a.Realm] = Export(a.Watches);
+            foreach (RealmAgent a in Agents.All)
+            {
+                if (a.Realm == null) continue;
+                JArray own = Export(a.Watches);
+                if (Pending.TryGetValue(a.Realm, out JArray waiting)) foreach (JToken w in waiting) if (!own.Any(x => (string)x["name"] == (string)w["name"])) own.Add(w.DeepClone());
+                if (a.Config.IsLieutenant) LieutenantWakes.WithHeld(own, Diag.Hours, Lieutenant.LoadNumber);
+                if (own.Count > 0) o[a.Realm] = own;
+            }
             return o;
         }
 

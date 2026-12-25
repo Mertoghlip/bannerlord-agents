@@ -269,6 +269,47 @@ namespace SmokeTest
             Bridge.CampaignId = campaign;
             Load();
             Check(other.Length == 0, "what one campaign's game still owed is not told in another's (" + other + ")");
+            string home = string.Join(" | ", Lieutenant.LoadNotes());
+            Check(home.Contains("still answering message #25") && home.Contains("1 order of your answer to message #24"), "but in its own, once that is loaded again (" + home + ")");
+
+            // Dec 25: a save that did not hold orders is loaded, and saved anew before I say a word: the new save does not hold them either
+            Tell();
+            Lieutenant.NotInSave("S", 2, 1, new List<int> { 24 });
+            int missing = 0, answers = 0;
+            var chats = new List<int>();
+            Lieutenant.NotToldYet(ref missing, ref answers, chats);
+            Lieutenant.NotesFor(70);
+            Lieutenant.LoadTold(70);
+            int later = 0, laterAnswers = 0;
+            Lieutenant.NotToldYet(ref later, ref laterAnswers, new List<int>());
+            Check(missing == 2 && answers == 1 && chats.SequenceEqual(new[] { 24 }) && later == 0, "orders a save did not hold are missing from the next save too, as long as the lieutenant has not been told (" + missing + ", " + later + ")");
+
+            // Dec 25: "keep": "yes" for a tool, and one that is no tool at all: the answer's orders are given all the same
+            given.Clear();
+            Lieutenant.Sent(71);
+            Given(71, "\"carry_out\": true, \"tools\": [{\"name\": \"my_tool\", \"keep\": \"yes\", \"definition\": {}}, {\"name\": [1], \"keep\": {}, \"definition\": 5}], \"orders\": [{\"do\": \"garrison_defaults\", \"vassals\": \"front\"}]");
+            Settle();
+            JArray plain = Lieutenant.Readable(JArray.Parse("[{\"keep\": \"yes\"}, {\"keep\": 1}, {\"keep\": \"no\", \"retire\": \"true\"}, {\"keep\": true}, {\"keep\": [true]}]"));
+            Check(given.SequenceEqual(new[] { "chat-71.json" }) && plain.ToString(Newtonsoft.Json.Formatting.None) == "[{\"keep\":true},{\"keep\":true},{\"retire\":true},{\"keep\":true},{}]", "a tool whose \"keep\" is a word doesn't cost the answer its orders (" + string.Join(", ", given) + " | " + plain.ToString(Newtonsoft.Json.Formatting.None) + ")");
+
+            // Dec 25: letters from allies go with every message until one that carried them is answered
+            Lieutenant.Letter(new Allies.Letter { Id = "L1", FromName = "Rohan", Text = "We ride." }, null);
+            Lieutenant.Sent(72);
+            int with72 = Lieutenant.LettersFor(72).Count;
+            Lieutenant.Sent(73);
+            Lieutenant.Letter(new Allies.Letter { Id = "L2", FromName = "Rohan", Text = "Hold on." }, null);
+            int with73 = Lieutenant.LettersFor(73).Count;
+            Given(72, "\"drop\": false");
+            Settle();
+            Lieutenant.Sent(74);
+            List<string> with74 = Lieutenant.LettersFor(74);
+            Given(74, "\"failed\": true");
+            Settle();
+            int afterFailed = Lieutenant.LettersFor(75).Count;
+            Lieutenant.Sent(75);
+            Given(75, "\"drop\": false");
+            Settle();
+            Check(with72 == 1 && with73 == 2 && with74.Count == 1 && with74[0].Contains("Hold on.") && afterFailed == 1 && Lieutenant.LettersFor(76).Count == 0, "an ally's letter is not lost when I write twice before an answer, or a call fails (" + with72 + ", " + with73 + ", " + with74.Count + ", " + afterFailed + ")");
 
             // one order that cannot be read: refused, the rest given, and the answer taken whole
             Tell();

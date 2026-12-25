@@ -234,6 +234,21 @@
   "on": "2026-12-23",
   "text": "51cbe80ef80a2a9d"
  },
+ "decision.garrisons-open": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "ea1d4f299b764f09"
+ },
+ "decision.gold-in-doubt": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "46166c3d5321aee9"
+ },
+ "decision.i-decide": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "9ee19c095b3f9879"
+ },
  "decision.striker-before-the-test-fights": {
   "by": "owner",
   "on": "2026-12-23",
@@ -284,10 +299,20 @@
   "on": "2026-12-24",
   "text": "8d00002be58855e3"
  },
+ "game.building-gold": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "307c860027136880"
+ },
  "game.charging-horse": {
   "by": "command-center",
   "on": "2026-12-23",
   "text": "718c62806b091788"
+ },
+ "game.clan-purse": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "63c2847fdb21c7af"
  },
  "game.defenders-come-out": {
   "by": "command-center",
@@ -403,6 +428,96 @@
   "by": "command-center",
   "on": "2026-12-24",
   "text": "3b00b79b2b2fa4ef"
+ },
+ "gold.after-save": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "aa9fc8a0981dcc0a"
+ },
+ "gold.after-save-hours": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "ab6a1a226ad2d1eb"
+ },
+ "gold.all-or-none": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "d57a967b9727999e"
+ },
+ "gold.asked-again": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "f5adeb240fd17d46"
+ },
+ "gold.building-guarded": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "bddad3942f718a2e"
+ },
+ "gold.building-rest": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "362434bef077f0ce"
+ },
+ "gold.building-whole": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "df429a38abe1fb39"
+ },
+ "gold.changed": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "cf8378d25958ce9c"
+ },
+ "gold.changed-too-late": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "3792dee71160fc94"
+ },
+ "gold.else-proposes": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "e36bdd8c10c1726c"
+ },
+ "gold.keep": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "00dd918b48956dbf"
+ },
+ "gold.once": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "7c9676942e7d2b6d"
+ },
+ "gold.seen": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "af31a68c708089e6"
+ },
+ "gold.to-whom": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "5d8a9e9333efe822"
+ },
+ "gold.told": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "d9096587d88d4cdc"
+ },
+ "gold.unread-answer": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "ad05153d387fb54f"
+ },
+ "gold.who-gives": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "8bdbed5814893263"
+ },
+ "gold.whole-name": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "947f855e822ee72a"
  },
  "goto.arrives": {
   "by": "owner",
@@ -964,6 +1079,116 @@
   "on": "2026-12-24",
   "text": "1dedcd2e39881325"
  },
+ "lieutenant.all-by-my-word": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "387ce0f9f731d65d"
+ },
+ "lieutenant.last-answer": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "3e1fe9761372ce7e"
+ },
+ "lieutenant.my-word": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "c16c519c96af2f4a"
+ },
+ "lieutenant.only-on-word": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "34d588edac825e52"
+ },
+ "lieutenant.own-game": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "7d4e498206ef8576"
+ },
+ "lieutenant.really-sent": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "5aff312504d7fd7d"
+ },
+ "lieutenant.refused": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "ec9a85bca35c0554"
+ },
+ "lieutenant.replaces-panel": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "6999d83699835d62"
+ },
+ "lieutenant.reports-hours": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "bb200fd658c0d6fe"
+ },
+ "lieutenant.reports-together": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "de05ded3c10b0c1e"
+ },
+ "lieutenant.save-while-waiting": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "516d1ab831db2d1f"
+ },
+ "lieutenant.told-of-load": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "47745319fe6430a4"
+ },
+ "lieutenant.unread-proposal": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "79c597e2c8b4bcd9"
+ },
+ "lieutenant.waits": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "18508771620430b8"
+ },
+ "lieutenant.wake-proposes": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "4e43e10d18ae7e63"
+ },
+ "lieutenant.wake-short": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "aef75e5ffd261c3e"
+ },
+ "lieutenant.watch": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "64ccfe6df630de25"
+ },
+ "lieutenant.watch-held": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "b0c6d52bcede7622"
+ },
+ "lieutenant.what-wakes": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "362caf6a3aa26202"
+ },
+ "lieutenant.who-obeys": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "82d9824a84ce0be0"
+ },
+ "lieutenant.window": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "91c6e4b2da0f3690"
+ },
+ "lieutenant.yes-in-part": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "c012ba1f3dd01c4d"
+ },
  "orders.all-help": {
   "by": "owner",
   "on": "2026-12-24",
@@ -1173,6 +1398,66 @@
   "by": "owner",
   "on": "2026-12-24",
   "text": "faf0df7ba07eb553"
+ },
+ "plans.building": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "3b8867ca642001cb"
+ },
+ "plans.cleared": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "926418c8c9126bea"
+ },
+ "plans.dismisses": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "8e0558ecadf23339"
+ },
+ "plans.keeper": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "b45faa47c5ce06be"
+ },
+ "plans.lords-take": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "07aa23707826f9e1"
+ },
+ "plans.misfit": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "874197bdacd93cf4"
+ },
+ "plans.new-holding": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "8895d67757abd505"
+ },
+ "plans.plan": {
+  "by": "command-center",
+  "on": "2026-12-25",
+  "text": "0583377c9858a097"
+ },
+ "plans.sends-on": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "0e9d8036f1e5595c"
+ },
+ "plans.size": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "13a372582f9ed96b"
+ },
+ "plans.size-zero": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "9f4df617d8e893e3"
+ },
+ "plans.where": {
+  "by": "lieutenant",
+  "on": "2026-12-25",
+  "text": "096f2eeb574fe4c9"
  },
  "raid.avoid-hours": {
   "by": "command-center",

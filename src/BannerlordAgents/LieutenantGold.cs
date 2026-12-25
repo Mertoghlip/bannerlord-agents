@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 using Newtonsoft.Json.Linq;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.Actions;
+using TaleWorlds.CampaignSystem.Settlements;
 using TaleWorlds.Library;
 
 namespace BannerlordAgents
@@ -14,7 +15,8 @@ namespace BannerlordAgents
     /// the gift order (Orders.GiftOrder) takes from me for nobody. A gift of mine is paid here instead, and only for an order out of my lieutenant's own answer to words I typed: Carry
     /// hands each in (Agree), and the order itself is the key, good for one payment. So no realm's agent has one, mine included, nor a next order (then), the console, an answer to a
     /// number never sent, or one to the lieutenant's watches or to words left in a file, which only proposes. What replaces what, and what is refused for being given twice, is
-    /// GoldBook's. Game's thread.
+    /// GoldBook's. Gold set aside for building at my castles and towns (Dec 25) comes from the same purse and goes the same way (SetAside), always said as the whole amount that is to
+    /// lie there. Game's thread.
     /// </summary>
     internal static class LieutenantGold
     {
@@ -53,11 +55,27 @@ namespace BannerlordAgents
         public static void OnlyPropose(int chat, bool carry, ref JArray orders, ref JArray propose)
         {
             if (!carry || orders == null || !Book.OnlyProposes(chat)) return;
-            List<JObject> mine = orders.OfType<JObject>().Where(o => FromMe(Str(o["do"]), Str(o["lord"]))).ToList();
+            var given = new JArray();
+            var mine = new JArray();
+            foreach (JToken t in orders)
+            {
+                JObject o = t as JObject;
+                if (o != null && FromMe(Str(o["do"]), Str(o["lord"]))) mine.Add(o.DeepClone());
+                else if (o != null && ForBuilding(Str(o["do"])) && Garrisons.Projects.Takes(o))
+                {
+                    // the gold alone waits for my yes; what the order says about the buildings is given
+                    mine.Add(Garrisons.Projects.GoldOf(o));
+                    if (Garrisons.Projects.WithoutGold(o) is JObject rest) given.Add(rest);
+                }
+                else given.Add(t.DeepClone());
+            }
             if (mine.Count == 0) return;
-            orders = new JArray(orders.Where(o => !mine.Contains(o)).Select(o => o.DeepClone()));
-            propose = new JArray(mine.Concat(propose ?? new JArray()).Select(o => o.DeepClone()));
+            foreach (JToken t in propose ?? new JArray()) mine.Add(t.DeepClone());
+            orders = given;
+            propose = mine;
         }
+
+        private static bool ForBuilding(string verb) => string.Equals((verb ?? "").Trim(), "projects", StringComparison.OrdinalIgnoreCase);
 
         /// <summary>An answer's gifts of mine, agreed to in my words. again: an answer to that message was taken before.</summary>
         public static void Agree(int chat, bool again, List<AgentChannel.AgentOrder> orders, string realm)
@@ -65,10 +83,15 @@ namespace BannerlordAgents
             List<GoldBook.Gift> mine = orders.Where(o => FromMe(o.Do, o.Lord)).Select(o => new GoldBook.Gift
             {
                 Order = o, Target = Plain(o.Target ?? o.At), Wanted = o.Settings.TryGetValue("amount", out double amount) ? amount : double.NaN,
-                Keep = o.Settings.TryGetValue("keep", out double keep) && !double.IsNaN(keep) ? Math.Max(0, keep) : Tools.ToolDef.GiftKeep
-            }).ToList();
+                Keep = KeepOf(o)
+            }).Concat(orders.Where(o => ForBuilding(o.Do) && Garrisons.Projects.Whole(o.Raw).HasValue).Select(o => new GoldBook.Gift
+            {
+                Order = o, Building = true, Target = Plain(o.At ?? Str(o.Raw["holding"])), Wanted = Garrisons.Projects.Whole(o.Raw).Value, Keep = KeepOf(o)
+            })).ToList();
             if (mine.Count > 0) Agree(chat, again, mine, realm);
         }
+
+        private static double KeepOf(AgentChannel.AgentOrder o) => o.Settings.TryGetValue("keep", out double keep) && !double.IsNaN(keep) ? Math.Max(0, keep) : Tools.ToolDef.GiftKeep;
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static void Agree(int chat, bool again, List<GoldBook.Gift> mine, string realmId)
@@ -79,6 +102,10 @@ namespace BannerlordAgents
             foreach (GoldBook.Gift g in mine)
             {
                 if (g.Refusal != null) NotMade(g);
+                else if (g.Building)
+                {
+                    if (g.InPlaceOf != null && g.InPlaceOf.Wanted != g.Wanted) Ui.Say("Your lieutenant changed the gold for building at " + g.Name + " from " + N(g.InPlaceOf.Wanted) + " to " + N(g.Wanted) + ".", Colors.Yellow);
+                }
                 else if (g.Withdraws) Ui.Say("Your lieutenant took back the gift of " + N(g.InPlaceOf.Amount) + " to " + g.Name + " before it was paid.", Colors.Yellow);
                 else if (g.InPlaceOf != null && g.InPlaceOf.Amount != g.Amount) Ui.Say("Your lieutenant changed the gift to " + g.Name + " from " + N(g.InPlaceOf.Amount) + " to " + N(g.Amount) + ".", Colors.Yellow);
             }
@@ -88,11 +115,15 @@ namespace BannerlordAgents
         private static void NotMade(GoldBook.Gift g)
         {
             if (g.Replaced || !g.Of.TellRuler(g.Refusal)) return;
+            if (g.Building) { Ui.Say("Your lieutenant set aside no gold for building at " + To(g) + ": " + g.Refusal + ".", Colors.Red); return; }
             Ui.Say("Your lieutenant's gift" + (g.Wanted >= 1 ? " of " + N(g.Amount) : "") + " to " + To(g) + (g.Withdraws ? " was not taken back: " : " was not made: ") + g.Refusal + ".", Colors.Red);
         }
 
         /// <summary>Is this order one the lieutenant's answer handed in, and not carried out yet?</summary>
         public static bool Holds(AgentChannel.AgentOrder a) => Book.Of(a) != null;
+
+        /// <summary>Did a newer answer take this gift's place? It is refused then, but nothing went wrong.</summary>
+        public static bool Changed(AgentChannel.AgentOrder a) => Book.WasReplaced(a);
 
         /// <summary>The order has had its turn: if it was refused before it came here (its realm no longer under watch, say), its gift waits no more.</summary>
         public static void Over(AgentChannel.AgentOrder a)
@@ -150,9 +181,99 @@ namespace BannerlordAgents
                    + (a.Then != null ? ". A gift from the ruler's purse takes no next order (then): it was not given" : "");
         }
 
+        /// <summary>
+        /// The gold an order of the building projects sets aside at a holding of my clan (Dec 25). Always the whole amount that is to lie there: the same order carried out twice takes it
+        /// once, and a smaller one gives back what is not spent yet. More than lies there now is taken from my purse only for an order my lieutenant's answer handed in, weighed with that
+        /// answer's gifts. False when no gold was moved for a reason, which said then holds; else what was done.
+        /// </summary>
+        public static bool SetAside(AgentChannel.AgentOrder a, Settlement s, bool shadow, out string said)
+        {
+            Town t = s.Town;
+            int lies = t.BoostBuildingProcess;
+            double? whole = Garrisons.Projects.Whole(a.Raw);
+            if (whole == null)
+            {
+                said = "gold for building is said as the whole amount that is to lie there (\"reserve\"), not as what is added or taken out. " + N(lies) + " lies there now, so with this order it would be "
+                       + N(Math.Max(0, lies + Garrisons.Projects.Added(a.Raw)));
+                return false;
+            }
+            Hero me = Hero.MainHero;
+            double now = CampaignTime.Now.ToHours;
+            GoldBook.Gift g = Book.Of(a);
+            if (g != null) Book.Turn(g, me.Gold, now, x => Find(x, s.MapFaction as Kingdom));
+            else if (whole > lies || !(whole >= 0)) { said = "gold for building leaves the purse only by the lieutenant's own answer to its ruler's words"; return false; }
+            if (g?.Refusal != null)
+            {
+                Book.Settle(g, false, now);
+                Told(g, "refused");
+                NotMade(g);
+                said = g.Refusal + (g.Advice != null ? ". " + g.Advice : "");
+                return false;
+            }
+            int to = (int)Math.Round(whole.Value), more = to - lies;
+            if (shadow)
+            {
+                if (g != null) Book.Settle(g, false, now);
+                said = "gold for building " + N(lies) + " to " + N(to);
+                return true;
+            }
+            if (more != 0)
+            {
+                int had = me.Gold;
+                if (g != null) Book.Settle(g, true, now);   // before it moves, as a gift is
+                try { Helpers.BuildingHelper.BoostBuildingProcessWithGold(to, t); }
+                catch (Exception e)
+                {
+                    // the game moves the gold first and writes down what lies there after: something else that listens to the payment can fail between the two
+                    Diag.Error("setting gold aside for building", e);
+                    if (t.BoostBuildingProcess == lies) t.BoostBuildingProcess = lies + had - me.Gold;
+                    if (t.BoostBuildingProcess == lies)
+                    {
+                        g?.Refuse("the game could not move it (" + e.Message.TrimEnd('.') + ")");
+                        if (g != null) Book.Settle(g, false, now);
+                        said = "the game could not move it (" + e.Message.TrimEnd('.') + ")";
+                        return false;
+                    }
+                }
+                Ui.Say("Your lieutenant " + (more > 0 ? "set aside " + N(more) + " of your gold for building at " : "took back " + N(-more) + " of the gold for building at ") + Names.Settlement(s) + ": " + N(to) + " lies there. You have "
+                       + N(me.Gold) + " left.", Colors.Yellow);
+            }
+            else if (g != null) Book.Settle(g, false, now);
+            if (g != null) Told(g, more > 0 ? "set aside" : more < 0 ? "taken back" : "as it was");
+            said = "gold for building " + (more == 0 ? "stays at " + N(to) : N(lies) + " to " + N(to) + (more > 0 ? " (" + N(more) + " from your ruler's purse, which holds " : " (" + N(-more) + " back to your ruler's purse, which holds ") + N(me.Gold) + " now)");
+            return true;
+        }
+
+        private static void Told(GoldBook.Gift g, string how)
+        {
+            Diag.Event("order", "gold for building", new { chat = g.Of.Chat, holding = g.To ?? g.Target, whole = g.Wanted, keep = g.Keep, how, reason = g.Refusal, gold = Hero.MainHero.Gold });
+            Diag.Count("order:gold for building " + how);
+        }
+
+        /// <summary>What lies for building at each of my clan's castles and towns, for the lieutenant's next message (null: nothing anywhere).</summary>
+        public static string BuildingWords()
+        {
+            List<string> all = Clan.PlayerClan.Fiefs.Where(t => t.BoostBuildingProcess > 0).Select(t => Names.Settlement(t.Settlement) + " [" + t.Settlement.StringId + "] " + N(t.BoostBuildingProcess)).ToList();
+            return all.Count > 0 ? string.Join("; ", all) : null;
+        }
+
+        /// <summary>The holding an amount for building is for; null when gold can lie there, else why not.</summary>
+        private static string FindHolding(GoldBook.Gift g, Kingdom realm)
+        {
+            Settlement s = Garrisons.GarrisonOrders.Holding((AgentChannel.AgentOrder)g.Order, ((AgentChannel.AgentOrder)g.Order).Raw, realm, out string error);
+            if (s == null) return (error ?? "no such holding").TrimEnd('.');
+            g.To = g.Clan = "holding " + s.StringId;
+            g.Name = Names.Settlement(s);
+            g.ClanName = g.Name + " [" + s.StringId + "]";
+            g.Lies = s.Town.BoostBuildingProcess;
+            if (!Garrisons.GarrisonKeeper.IsOwnClan(s)) return g.Name + " is not the ruler's own clan's";
+            return g.Wanted >= 0 ? null : "less than nothing cannot lie there";
+        }
+
         /// <summary>Who gets the gold; null when it can go to him, else why not. By his id or his whole name only: a part of a name that fits one lord today can mean another.</summary>
         private static string Find(GoldBook.Gift g, Kingdom realm)
         {
+            if (g.Building) return FindHolding(g, realm);
             if (g.Target.Length == 0) return "the order needs \"target\", the leader of the clan that gets the gold (YOUR PURSE in the report has each clan's), and \"amount\"";
             if (realm == null) return "the realm is no longer under watch";
             Hero h = Hero.Find(g.Target);
@@ -191,7 +312,7 @@ namespace BannerlordAgents
         /// <summary>The gifts agreed to that still wait for the clock, for the lieutenant's next message (null: none).</summary>
         public static string WaitingWords()
         {
-            List<string> all = Book.Standing.Select(g => N(g.Amount) + " to " + g.Name + " [" + g.To + "]").ToList();
+            List<string> all = Book.Standing.Where(g => !g.Building).Select(g => N(g.Amount) + " to " + g.Name + " [" + g.To + "]").Concat(Book.Standing.Where(g => g.Building).Select(g => "gold for building at " + g.ClanName + " to " + N(g.Wanted))).ToList();
             return all.Count > 0 ? string.Join("; ", all) : null;
         }
 
@@ -243,6 +364,9 @@ namespace BannerlordAgents
     /// - a gift to a clan that got gold by an answer I had not seen when I wrote, unless it changes a gift of that very answer in time;
     /// - the same gift again, once, when a save had it paid but not the rest of its answer (FromSave).
     /// Each passes once I have written again, so a second gift I do want is an answer away. All of an answer's gifts are weighed together against my purse before the first is paid.
+    ///
+    /// Gold for building (Building) is the whole amount that is to lie at a holding, so it needs none of the rules on giving twice: said again, it costs nothing. It is weighed with the
+    /// gifts by what is missing there, a newer amount takes the place of one that waits, and one that takes no gold (Frees) is never refused for the purse's sake.
     /// </summary>
     internal sealed class GoldBook
     {
@@ -280,8 +404,14 @@ namespace BannerlordAgents
             public bool Leads;
             /// <summary>As ordered (NaN: no amount; 0: the gift to him that waits is taken back).</summary>
             public double Wanted, Keep;
-            public double Amount => Math.Round(Wanted);
-            public bool Withdraws => Wanted == 0;
+            public double Amount => Building ? Math.Max(0, Math.Round(Wanted) - Lies) : Math.Round(Wanted);
+            public bool Withdraws => !Building && Wanted == 0;
+            /// <summary>Gold for building at a holding of mine: Wanted is the whole that is to lie there, Lies what did when it was last looked up.</summary>
+            public bool Building;
+            public double Lies;
+            public bool Frees => Building && Amount <= 0;
+            /// <summary>Agreed to in words that can't take gold (from a file, or a message never sent): it may only give back.</summary>
+            public bool OnlyFrees;
             public double Hours;
             /// <summary>Its order has not had its turn yet; it stands when nothing refused it or took its place meanwhile.</summary>
             public bool Waiting = true, Paid;
@@ -321,6 +451,7 @@ namespace BannerlordAgents
         /// <summary>The gifts that will be paid when the clock runs.</summary>
         public List<Gift> Standing => _all.Where(g => g.Waiting && g.Refusal == null && !g.Withdraws).ToList();
         public Gift Of(object order) => _all.FirstOrDefault(g => g.Waiting && ReferenceEquals(g.Order, order));
+        public bool WasReplaced(object order) => _all.Any(g => g.Replaced && ReferenceEquals(g.Order, order));
         public Gift PaidBy(object order) => order == null ? null : _all.FirstOrDefault(g => g.Paid && ReferenceEquals(g.Order, order));
 
         /// <summary>A message goes out. seen: the last answer I had by then; fromFile: I did not type it.</summary>
@@ -344,8 +475,10 @@ namespace BannerlordAgents
             string none = m == null ? "no message #" + chat + " was sent in this game" : OnlyProposes(chat) ? "the words of message #" + chat + " were left in a file, not typed" : null;
             foreach (Gift g in gifts)
             {
-                if (none != null) g.Refuse(none, m != null ? "Propose it, and give it on your ruler's own yes" : null);
-                if (Ask(find, g) is string no) g.Refuse(no);
+                string no = Ask(find, g);
+                if (none != null && (no != null || !g.Frees)) g.Refuse(none, m != null ? "Propose it, and give it on your ruler's own yes" : null);
+                if (no != null) g.Refuse(no);
+                g.OnlyFrees = none != null;
                 if (!again) continue;
                 Gift first = _all.LastOrDefault(p => p.Of != answer && p.Of.Chat == chat && p.To == g.To && !p.Withdraws && (p.Paid || (p.Waiting && p.Refusal == null)));
                 g.Refuse("message #" + chat + " had been answered already" + (first != null ? ", and " + N(first.Amount) + " to " + first.Name + (first.Paid ? " has been given" : " is on its way") + " by that answer" : "") + "; its gold is given once", OnTop);
@@ -363,12 +496,14 @@ namespace BannerlordAgents
                 }
             }
             if (back.FirstOrDefault(g => g.Refusal != null) is Gift late)
-                foreach (Gift g in given) MeantInstead(g, late);
+                foreach (Gift g in given.Where(x => !x.Frees)) MeantInstead(g, late);
             for (int i = 0; i < given.Count; i++)
             {
                 Gift g = given[i];
-                if (given.Take(i).FirstOrDefault(p => p.Refusal == null && p.To == g.To) is Gift same) g.Refuse("the same answer gives " + N(same.Amount) + " to " + g.Name + " already: one gift to a lord in an answer");
-                if (g.Refusal == null && Old(g) is Gift old) Replace(old, g, "the answer to message #" + chat + " put " + N(g.Amount) + " in its place before it was paid");
+                Gift same = given.Take(i).FirstOrDefault(p => p.Refusal == null && p.To == g.To);
+                if (same != null && g.Building && g.Refusal == null) Replace(same, g, "the same answer says " + N(g.Wanted) + " for it later on");
+                else if (same != null) g.Refuse("the same answer gives " + N(same.Amount) + " to " + g.Name + " already: one gift to a lord in an answer");
+                if (g.Refusal == null && Old(g) is Gift old) Replace(old, g, "the answer to message #" + chat + " put " + N(g.Building ? g.Wanted : g.Amount) + " in its place before it was " + (g.Building ? "done" : "paid"));
             }
         }
 
@@ -400,7 +535,9 @@ namespace BannerlordAgents
         public void Turn(Gift g, int gold, double hours, Func<Gift, string> find)
         {
             if (!g.Of.Weighed) Weigh(g.Of, gold, hours, find);
-            if (!g.Withdraws && g.Amount > gold - g.Keep) g.Refuse(TooLittle(new List<Gift> { g }, gold, g.Keep));   // the purse has shrunk since they were weighed
+            if (g.Building && Ask(find, g) is string no) g.Refuse(no);   // what lies there may have changed since
+            if (g.OnlyFrees && !g.Frees) g.Refuse("some of what lay there has been spent, so more would leave the purse now, and nobody typed words for that");
+            if (!g.Withdraws && !g.Frees && g.Amount > gold - g.Keep) g.Refuse(TooLittle(new List<Gift> { g }, gold, g.Keep));   // the purse has shrunk since they were weighed
         }
 
         public void Settle(Gift g, bool paid, double hours)
@@ -420,8 +557,8 @@ namespace BannerlordAgents
             foreach (Gift g in a.Gifts.Where(x => x.Waiting && x.Refusal == null && !x.Withdraws))
             {
                 if (Ask(find, g) is string no) g.Refuse(no);
-                else Twice(g, hours);
-                if (g.Refusal == null) good.Add(g);
+                else if (!g.Building) Twice(g, hours);
+                if (g.Refusal == null && !g.Frees) good.Add(g);
             }
             if (a.Gifts.FirstOrDefault(g => g.CutsTooLate) is Gift late)
             {
@@ -445,9 +582,10 @@ namespace BannerlordAgents
         private static string TooLittle(List<Gift> gifts, int gold, double keep)
         {
             double most = Math.Max(0, gold - keep);
-            return (gifts.Count > 1 ? "the " + gifts.Count + " gifts of this answer come to " + N(gifts.Sum(g => g.Amount)) + ", and " : "")
+            bool building = gifts.Any(g => g.Building);
+            return (gifts.Count > 1 ? (building ? "what this answer gives and sets aside comes to " : "the " + gifts.Count + " gifts of this answer come to ") + N(gifts.Sum(g => g.Amount)) + ", and " : building ? N(gifts[0].Amount) + " more are needed, and " : "")
                    + "the purse holds " + N(gold) + " and keeps at least " + N(keep) + ", so it can give " + (most < 1 ? "nothing" : N(Math.Floor(most)) + " at most")
-                   + (gifts.Count > 1 ? ": none of them was made" : "");
+                   + (gifts.Count > 1 ? building ? ": none of it was done" : ": none of them was made" : "");
         }
 
         private void Twice(Gift g, double hours)

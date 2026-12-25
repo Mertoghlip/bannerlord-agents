@@ -107,7 +107,9 @@ namespace BannerlordAgents.Garrisons
             PlansById.Clear();
             if (_realm == null) { VassalObjects.Clear(); VassalMadeFrom.Clear(); return; }
             var keepTowns = new HashSet<Town>();
-            foreach (Settlement s in _realm.Settlements.Where(x => x != null && x.IsFortification && x.Town != null).ToList())
+            List<Settlement> forts = _realm.Settlements.Where(x => x != null && x.IsFortification && x.Town != null).ToList();
+            List<string> came = Book.Look(forts.Select(x => new KeyValuePair<string, string>(x.StringId, x.OwnerClan?.StringId)));
+            foreach (Settlement s in forts)
             {
                 bool own = IsOwnClan(s);
                 GarrisonPlan plan = Book.Effective(s.StringId, own, out string source);
@@ -137,6 +139,22 @@ namespace BannerlordAgents.Garrisons
                 if (p.Target.HasValue) IgLink.Set(ig, "MaxRecruitThreshold", p.Target.Value);
             }
             foreach (Town t in VassalObjects.Keys.Where(t => !keepTowns.Contains(t)).ToList()) { VassalObjects.Remove(t); VassalMadeFrom.Remove(t); }
+            foreach (Settlement s in forts.Where(x => came.Contains(x.StringId))) TellNew(s);
+        }
+
+        /// <summary>
+        /// A castle or town new to the realm, or to another of its clans, whose plan would dismiss men or send them on (Dec 25): it does not until an order for its plan. Said to me in the
+        /// game's message log and to the lieutenant in receipts.log, which reaches it with my next words.
+        /// </summary>
+        private static void TellNew(Settlement s)
+        {
+            string would = Book.HeldBack(s.StringId, IsOwnClan(s), GarrisonOrders.HoldingName), name = Names.Settlement(s), clan = Names.Faction(s.OwnerClan), realm = _realm.StringId;
+            Diag.Event("garrison", "new holding", new { holding = s.StringId, clan = s.OwnerClan?.StringId, men = s.Town.GarrisonParty?.Party.NumberOfAllMembers ?? 0, held_back = would });
+            if (would == null) return;
+            Ui.Say(name + " has come to " + clan + ". Its garrison dismisses nobody and sends nobody away until you or your lieutenant order it.", TaleWorlds.Library.Colors.Yellow);
+            string line = "garrisons: " + name + " [" + s.StringId + "] has come to " + clan + ". Its default plan would " + would + "; it does not until an order at it speaks of that (dismiss, send_to, list_only) or gives it a template (\"use\"; \"default\" takes the default as it is). "
+                          + "All else of the plan works. Your ruler was told that every man stays until then.";
+            Background.Post("a new holding told", () => AgentChannel.Event(realm, line));
         }
 
         /// <summary>A plan's own settings (those it writes, not their defaults) into a holding's Improved Garrisons settings.</summary>
@@ -556,6 +574,12 @@ namespace BannerlordAgents.Garrisons
         /// <summary>Does the plan at this holding say who takes troops (draw set either way)? Then the game's rule and TFAOMFixes' stand aside here.</summary>
         public static bool DrawOwns(Settlement s) => PlanAt(s)?.Plan.Switch("draw").HasValue == true;
 
+        /// <summary>
+        /// How many men lords may still take out of this garrison by the plan in force, for an order that takes men by a limit of its own (a recruiting order's garrison_floor, which until
+        /// Dec 25 never looked at the plan). No plan here: no limit.
+        /// </summary>
+        public static int LordsMayTake(Settlement s) => PlanAt(s) is Planned p ? GarrisonMath.LordsMayTake(p.Plan, s.Town?.GarrisonParty?.MemberRoster.TotalManCount ?? 0) : int.MaxValue;
+
         /// <summary>May lords leave troops here by the game's own rule? (A plan's lords_leave; true where none says.)</summary>
         public static bool LeaveAllowed(Settlement s) => PlanAt(s)?.Plan.Switch("lords_leave") != false;
 
@@ -691,6 +715,12 @@ namespace BannerlordAgents.Garrisons
             if (!taken) CarryOn.PlansNotTaken(save, why);
             CheckActive();
             GarrisonFacts.Publish();
+        }
+
+        /// <summary>Game's thread, a clan came to the realm or left it, with its castles (Dec 25): what came is new from this moment, so that a save made before the next day's keeping knows it.</summary>
+        public static void OnClanMoved()
+        {
+            if (_realm != null) Rebuild();
         }
 
         /// <summary>Game's thread, a holding changed hands: its plan follows its new owner's kind (or stops, out of the realm).</summary>
