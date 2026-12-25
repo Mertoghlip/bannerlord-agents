@@ -10,8 +10,8 @@
   python ontology/onto.py approve <id>... --by owner|command-center|battle-agent
   python ontology/onto.py built <unit> --by <who>   after a build whose tests passed: notes the entries and outputs as they are now
   python ontology/onto.py index                     writes INDEX.md
-  python ontology/onto.py page-in entries=<file> units=<file> areas=<file> packs=<file>
-                                                    takes my page's saved documents over into the entries, the approvals and the units, and says what changed
+  python ontology/onto.py page-in entries=<file> units=<file> areas=<file> packs=<file> [--battle]
+                                                    takes my page's saved documents over into the entries, the approvals and the units, and says what changed; --battle: only the battle agent's part
   python ontology/onto.py page-out <folder> [--all] writes what the page needs to know from here (builds, what the files hold); --all: the entries too, for an empty page
 
 It needs nothing but Python 3.8 or later. The entries are YAML kept to a small part of it (see README.md), so any YAML reader can read them too.
@@ -24,7 +24,7 @@ KINDS = {"term": "command-center", "setting": "command-center", "fact": "command
 FIELDS = {"id", "kind", "says", "example", "uses", "because", "value", "min", "max", "unit", "known_from", "where", "version", "replaces", "since", "faults", "open", "note"}
 NEEDS = {"setting": ("value",), "fact": ("known_from", "where", "version")}
 KNOWN = {"read", "seen", "tried", "disputed"}
-LONGEST, INDEX_MOST, PACK_MOST = 250, 8 * 1024, 16000
+LONGEST, INDEX_MOST, PACK_MOST = 250, 16 * 1024, 48000
 LISTS = {"uses", "because", "entries", "outputs", "tests", "references", "faults"}
 UNIT_FIELDS = {"id", "what", "entries", "outputs", "tests", "references", "owner", "note"}
 
@@ -421,15 +421,17 @@ def page_docs(args):
     return out
 
 
-def page_in(o, paths):
+def page_in(o, paths, battle=False):
+    """battle: only the battle agent's areas and units; all other files and approvals stay as they are."""
     docs = page_docs(paths)
+    ours = lambda area: not battle or area.startswith("battle-") or area == "recorder"
     if not docs.get("entries"):
         die("no entries in those files: nothing changed")
     rows, said, approvals = {}, [], {}
     for i, d in docs["entries"].items():
         if d.get("remark"):
             said.append("REMARK on %s: %s" % (i, d["remark"].get("text", "")))
-        if d.get("removed"):
+        if d.get("removed") or not ours(d.get("area", "")):
             continue
         row = dict({k: ([str(x) for x in v] if isinstance(v, list) else " ".join(str(v).split())) for k, v in d.items() if k in FIELDS and v not in (None, "", [])}, id=i)
         if not re.match(r"^[a-z0-9-]+$", d.get("area", "")):
@@ -447,10 +449,15 @@ def page_in(o, paths):
         if a and a != o.approvals.get(i):
             said.append("approved by the %s: %s%s" % (a["by"].replace("-", " "), i, "" if a["text"] == digest(row) else " (an earlier wording, not this one)"))
     here = {r[1] for rs in rows.values() for r in rs}
+    kept = {i for i, e in o.entries.items() if not ours(e["_area"])}
+    approvals.update({i: a for i, a in o.approvals.items() if i in kept})
+    here |= kept
     said += ["removed: " + i for i in sorted(set(o.entries) - here)]
     folder = os.path.join(HERE, "entries")
     for area in sorted(set(rows) | {n[:-5] for n in os.listdir(folder) if n.endswith(".yaml")}):
         p = os.path.join(folder, area + ".yaml")
+        if not ours(area):
+            continue
         if area not in rows:
             os.remove(p)
             continue
@@ -458,12 +465,16 @@ def page_in(o, paths):
         head = [a["title"] + (": " + a["about"] if a.get("about") else "")] if a else heading(p) or [area.capitalize() + "."]
         write_text(p, "".join("# " + h + "\n" for h in head) + written([r[2] for r in sorted(rows[area], key=lambda r: r[:2])], ORDER))
     for i, d in sorted(docs.get("units", {}).items(), key=lambda x: x[1].get("order", 10 ** 6)):
+        if battle and d.get("side") != "battle":
+            continue
         if i not in o.units and all(d.get(k) for k in ("what", "owner", "entries", "outputs", "tests")):
             o.units[i] = dict({k: d[k] for k in UNIT_ORDER if d.get(k)}, id=i)
             said.append("new unit: " + i)
     if o.units:
         for u in o.units.values():
             d = docs.get("units", {}).get(u["id"], {})
+            if battle and d.get("side") != "battle":
+                continue
             now = [i for i in d.get("entries", u["entries"]) if i in here]
             if now != u["entries"]:
                 said.append("unit %s: entries %s" % (u["id"], ", ".join(["+" + i for i in now if i not in u["entries"]] + ["-" + i for i in u["entries"] if i not in now]) or "in another order"))
@@ -586,7 +597,7 @@ def main(argv):
         write_index(o)
         print("INDEX.md written")
     elif cmd == "page-in":
-        page_in(o, args or die("which files?"))
+        page_in(o, [a for a in args if a != "--battle"] or die("which files?"), "--battle" in args)
     elif cmd == "page-out":
         folder = next((a for a in args if a != "--all"), None) or die("into which folder?")
         page_out(o, folder, "--all" in args)
