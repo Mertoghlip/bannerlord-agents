@@ -951,6 +951,7 @@ namespace BannerlordAgents.WarRoom
             string name = BriefingRequest + "-" + asked.ToString("HHmmssfff", CultureInfo.InvariantCulture) + ".json";
             string tmp = Path.Combine(_c.ChannelDir, name + ".part");
             File.WriteAllText(tmp, "{\"asked\":\"" + asked.ToString("o", CultureInfo.InvariantCulture) + "\"}");
+            asked = File.GetLastWriteTimeUtc(tmp);   // by the clock files are stamped with, up to 16 ms behind: a briefing written just after could look older than its asking (Dec 25)
             Disk.Move(tmp, Path.Combine(orders, name));
             var wait = System.Diagnostics.Stopwatch.StartNew();
             while (wait.Elapsed < BriefingWait)

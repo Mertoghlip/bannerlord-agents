@@ -91,14 +91,12 @@ namespace BannerlordAgents.WarRoom
         {
             RefusedRealm b = WithAPast(root, "unread-files");
             var said = new List<string>();
-            LetGo(Shut(b.MemoryFile("notes.md")), 300);
-            LetGo(Shut(b.MemoryFile("story.md")), 300);
+            LetGoAfter(2, Shut(b.MemoryFile("notes.md")), Shut(b.MemoryFile("story.md")));
             string broke = null;
             Memory m = null;
             try { m = Memory.Open(b.C, "cr", said.Add); } catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { broke = e.Message; }
             Check(m != null && m.Notes.Contains(UnreadLesson) && m.Story == UnreadHandover, "unread memory: notes and a story refused for a moment are read all the same (" + (broke ?? "read") + ")");
 
-            Until(() => { using (Shut(b.MemoryFile("notes.md"))) using (Shut(b.MemoryFile("story.md"))) return true; }, null);
             Memory none = Memory.Open(b.C, "brand-new", said.Add);
             File.Delete(b.MemoryFile("notes.md"));
             Memory without = Memory.Open(b.C, "cr", said.Add);
@@ -138,6 +136,7 @@ namespace BannerlordAgents.WarRoom
             using (Shut(edge))
                 try { RouteTool.RecordEdge(edge, view); } catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { broke = e.Message; }
             bool left = File.ReadAllText(edge) == Kept;
+            LetGoAfter(1, Shut(edge));   // and for a moment only: read when it can be, never written anew over what was not read
             RouteTool.RecordEdge(edge, view);
             string both = File.ReadAllText(edge);
             Check(broke == null && left && both.Contains("\"old\"") && both.Contains("\"new\""), "unread memory: nor is what was measured of the enemy written over (" + (broke ?? (left ? "left as it was, and added to later" : "written over")) + ")");

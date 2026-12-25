@@ -880,7 +880,8 @@ namespace BannerlordAgents.WarRoom
             bool started = false;
             // Dec 7 (KNOWN-FAULTS 22): once the game says it has started this very book (book\started.txt names the request), the wait goes on up to FreshStartedWait: 61 of a run's
             // 97 withdrawn books were built whole and thrown away, a median 5 s of the helper's time each
-            while (wait.Elapsed < FreshWait || (started && wait.Elapsed < FreshStartedWait))
+            // (Dec 25: looked at once the time is up; it was looked at only in its last 60 ms, which a busy computer sleeps past, and the book was withdrawn though it had been started)
+            while (true)
             {
                 string[] stamp = (ReadShared(Path.Combine(book, "now.txt")) ?? "").Replace("\r", "").Split('\n');
                 if (stamp.Length > 0 && stamp[0] == id)
@@ -892,7 +893,7 @@ namespace BannerlordAgents.WarRoom
                     if (wait.Elapsed > FreshWait) Say("Fresh book: the game had started it, so the question waited " + wait.Elapsed.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture) + " s for it.");
                     return _freshPath;
                 }
-                if (!started && wait.Elapsed >= FreshWait - TimeSpan.FromMilliseconds(60)) started = BookStarted(book, id);
+                if (wait.Elapsed >= (started ? FreshStartedWait : FreshWait) && (started || !(started = BookStarted(book, id)))) break;
                 Thread.Sleep(50);
             }
             Withdraw(request, id);

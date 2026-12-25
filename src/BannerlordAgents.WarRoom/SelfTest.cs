@@ -16,7 +16,7 @@ namespace BannerlordAgents.WarRoom
         public static int Run()
         {
             string root = Path.Combine(Path.GetTempPath(), "warroom-selftest");
-            try { Directory.Delete(root, true); } catch (DirectoryNotFoundException) { }
+            try { Disk.Try(() => Directory.Delete(root, true)); } catch (DirectoryNotFoundException) { }
             string channel = Path.Combine(root, "warroom");
             Directory.CreateDirectory(channel);
             File.WriteAllText(Path.Combine(root, "warroom-system.md"),
@@ -667,17 +667,18 @@ namespace BannerlordAgents.WarRoom
             var room = new Room(c, logs);
             string orders = Path.Combine(c.ChannelDir, "orders");
             TimeSpan wait = Room.BriefingWait;
-            Room.BriefingWait = TimeSpan.FromSeconds(5);
+            Room.BriefingWait = TimeSpan.FromMilliseconds(SlowMs);
             Task<bool> bridge = Task.Run(() =>
             {
-                for (int i = 0; i < 100; i++)
+                for (var sw = System.Diagnostics.Stopwatch.StartNew(); sw.ElapsedMilliseconds < SlowMs;)
                 {
                     string[] asked = Directory.Exists(orders) ? Directory.GetFiles(orders, Room.BriefingRequest + "*.json") : new string[0];
                     if (asked.Length > 0)
                     {
+                        DateTime at = File.GetLastWriteTimeUtc(asked[0]);   // the briefing in the same moment as its asking, by the files' own clock
                         File.Delete(asked[0]);
                         File.WriteAllText(Path.Combine(c.ChannelDir, "report.txt"), "SITUATION AT Summer 9, 1087, 09:00");
-                        File.WriteAllText(Path.Combine(c.ChannelDir, "council.txt"), "COUNCIL BRIEFING FOR THE ORCS");
+                        PutWhole(Path.Combine(c.ChannelDir, "council.txt"), "COUNCIL BRIEFING FOR THE ORCS", at);
                         return true;
                     }
                     Thread.Sleep(30);
@@ -733,18 +734,19 @@ namespace BannerlordAgents.WarRoom
                         JsonObject q = JsonNode.Parse(File.ReadAllText(f)) as JsonObject;
                         File.Delete(f);
                         seen = (string)q?["lord"] + " " + (string)q?["at"] + " " + ((string)q?["definition"])?.Length;
-                        File.WriteAllText(Path.Combine(channel, "toolcheck-" + (string)q?["id"] + ".txt"), "THE TRY: watch_home for Bolg (a stand-in bridge).");
+                        PutWhole(Path.Combine(channel, "toolcheck-" + (string)q?["id"] + ".txt"), "THE TRY: watch_home for Bolg (a stand-in bridge).");
                     }
                     Thread.Sleep(20);
                 }
             }) { IsBackground = true };
             bridge.Start();
+            TimeSpan wait = RouteTool.TryWait;
+            RouteTool.TryWait = TimeSpan.FromMilliseconds(SlowMs);
             string tried = Ask("{\"definition\": " + Watch + ", \"lord\": \"lord_bolg\", \"at\": \"castle_orc\"}");
             stop.Cancel();
-            bridge.Join(1000);
+            bridge.Join();   // it answers nothing any more
             Check(tried != null && tried.Contains("THE TRY: watch_home for Bolg (a stand-in bridge).") && seen != null && seen.StartsWith("lord_bolg castle_orc ") && Directory.GetFiles(channel, "toolcheck-*.txt").Length == 0,
                   "with a lord, the try is asked of the bridge through the channel with the order's parts, and its answer read and tidied away: " + tried?.Replace("\n", " | "));
-            TimeSpan wait = RouteTool.TryWait;
             RouteTool.TryWait = TimeSpan.FromMilliseconds(300);
             string late = Ask("{\"definition\": " + Watch + ", \"lord\": \"lord_bolg\"}");
             RouteTool.TryWait = wait;
@@ -794,6 +796,20 @@ namespace BannerlordAgents.WarRoom
             Directory.CreateDirectory(folder);
             Room.KeepThinking(folder, new CallResult { ThinkingText = "Mass first." });
             Check(File.ReadAllText(Path.Combine(folder, "thinking.txt")).Trim() == "Mass first.", "a call's thinking is kept beside its prompt and answer (thinking.txt)");
+        }
+
+        /// <summary>
+        /// How long a check waits, at the very most, for something that should happen (ms). A busy computer can hold a thread up for seconds, and with limits of a second or a few now and
+        /// then another check failed (Dec 25). Each such wait ends with the thing itself, so the long limit costs nothing when all is well.
+        /// </summary>
+        private const int SlowMs = 120_000;
+
+        /// <summary>A file as the game writes those it answers with: whole at once, so nobody reads it half written.</summary>
+        private static void PutWhole(string path, string text, DateTime? stamped = null)
+        {
+            File.WriteAllText(path + ".half", text);
+            if (stamped != null) File.SetLastWriteTimeUtc(path + ".half", stamped.Value);
+            Disk.Move(path + ".half", path, true);
         }
 
         private static void Check(bool ok, string what)

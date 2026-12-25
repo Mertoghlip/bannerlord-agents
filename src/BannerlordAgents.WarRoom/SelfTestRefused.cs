@@ -10,7 +10,8 @@ namespace BannerlordAgents.WarRoom
         /// own runs. A file refused for a moment is written all the same; one refused for good ends no war room, an answer that could not be written counts as not given and is told,
         /// and one that was written is never given again or taken back. The test holds the files open as another program does. No real call: a stand-in for Claude Code answers.
         /// </summary>
-        private static void RefusedFileTests(string root)
+        /// <param name="only">Parts of these checks by name; none: all of them.</param>
+        private static void RefusedFileTests(string root, params string[] only)
         {
             string oldRootEnv = Environment.GetEnvironmentVariable("BANNERLORD_AGENTS_ROOT"), oldRoot = Room.RootOverride, oldProjects = PastTalk.ProjectsRoot;
             int oldWait = LieutenantRoom.ReceiptWaitMs, oldReview = Room.ReviewWaitMs;
@@ -34,6 +35,7 @@ namespace BannerlordAgents.WarRoom
             {
                 foreach (Action<string> t in new Action<string>[] { RefusedWriteTests, RefusedLieutenantAnswers, RefusedLieutenantMemory, RefusedLieutenantHandover, RefusedWakes, RefusedReviews, RefusedOpenings, RefusedConversation, RefusedHandover, RefusedPaying, RefusedMarks, RefusedOlderRoom, UnreadFiles, UnreadMemory, OtherCampaignTests, HeldCheckpoints, HeldMemory, HeldThroughRestart, HeldPause, HeldHandoverList })
                 {
+                    if (only.Length > 0 && !only.Any(o => t.Method.Name.Contains(o, StringComparison.OrdinalIgnoreCase))) continue;
                     try { t(root); }
                     catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { Check(false, "refused files: " + t.Method.Name + " broke off: " + e.Message); }
                 }
@@ -54,13 +56,13 @@ namespace BannerlordAgents.WarRoom
             }
         }
 
-        /// <summary>"WarRoom selftest refused": these checks alone, in seconds.</summary>
-        public static int RefusedAlone()
+        /// <summary>"WarRoom selftest refused [names]": these checks alone, or those of the parts named (HeldPause).</summary>
+        public static int RefusedAlone(string[] only)
         {
             string root = Path.Combine(Path.GetTempPath(), "warroom-selftest-refused");
-            try { Directory.Delete(root, true); } catch (DirectoryNotFoundException) { }
+            try { Disk.Try(() => Directory.Delete(root, true)); } catch (DirectoryNotFoundException) { }
             Directory.CreateDirectory(root);
-            RefusedFileTests(root);
+            RefusedFileTests(root, only);
             Console.WriteLine(_failures == 0 ? "\nALL REFUSED-FILE CHECKS PASSED" : "\n" + _failures + " CHECK(S) FAILED");
             return _failures == 0 ? 0 : 1;
         }
@@ -72,10 +74,29 @@ namespace BannerlordAgents.WarRoom
             return new FileStream(path, FileMode.OpenOrCreate, FileAccess.Read, FileShare.Read);
         }
 
-        private static void LetGo(FileStream held, int afterMs) => Task.Delay(afterMs).ContinueWith(_ => held.Dispose());
+        /// <summary>Lets files go once the war room has been refused so many times and is about to try again (Dec 25: not after so many milliseconds, which a busy computer stretched past its tries).</summary>
+        private static void LetGoAfter(int refusals, params FileStream[] held)
+        {
+            int n = 0;
+            Disk.Retrying = () =>
+            {
+                if (Interlocked.Increment(ref n) != refusals) return;
+                Disk.Retrying = null;
+                foreach (FileStream f in held) f.Dispose();
+            };
+        }
+
+        /// <summary>How often a refused file is tried again while this is done.</summary>
+        private static int RetriesIn(Action what)
+        {
+            int n = 0;
+            Disk.Retrying = () => Interlocked.Increment(ref n);
+            try { what(); } finally { Disk.Retrying = null; }
+            return n;
+        }
 
         /// <summary>Waits for something to happen while the war room runs; false when it does not in time, or the war room has ended.</summary>
-        private static bool Until(Func<bool> what, Task room, int ms = 20000)
+        private static bool Until(Func<bool> what, Task room, int ms = SlowMs)
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
             while (sw.ElapsedMilliseconds < ms)
@@ -92,7 +113,7 @@ namespace BannerlordAgents.WarRoom
         private static void StopRoom(CancellationTokenSource stop, Task room)
         {
             stop.Cancel();
-            try { room.Wait(20000); } catch (AggregateException) { }
+            try { room.Wait(SlowMs); } catch (AggregateException) { }
         }
 
         private static JsonObject JsonOf(string file) => Room.ReadShared(file) is string t && t.Length > 0 ? JsonNode.Parse(t) as JsonObject : null;
@@ -107,18 +128,16 @@ namespace BannerlordAgents.WarRoom
             Directory.CreateDirectory(Path.GetDirectoryName(file));
             File.WriteAllText(file, "old");
             string problem = null;
-            LetGo(HoldOpen(file), 300);
+            LetGoAfter(2, HoldOpen(file));
             try { Memory.Write(file, "new"); } catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { problem = e.Message; }
             Check(problem == null && File.ReadAllText(file) == "new", "refused files: one another program has open for a moment is replaced all the same (" + (problem ?? "written") + ")");
 
-            Until(() => { using (new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) return true; }, null, 2000);
-            var sw = System.Diagnostics.Stopwatch.StartNew();
             using (HoldOpen(file))
             {
-                try { Memory.Write(file, "newer"); } catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { problem = e.Message; }
-                sw.Stop();
-                Check(problem != null && sw.ElapsedMilliseconds >= 500 && sw.ElapsedMilliseconds < 4000 && Room.ReadShared(file) != "newer" && Directory.GetFiles(Path.GetDirectoryName(file)).Length == 1,
-                      "refused files: one held for good gives its error after about a second of tries; the old file stands and nothing half-written is left beside it (" + sw.ElapsedMilliseconds + " ms, " + problem + ")");
+                int again = RetriesIn(() => { try { Memory.Write(file, "newer"); } catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { problem = e.Message; } });
+                int waits = Disk.Patient.Sum();
+                Check(problem != null && again == Disk.Patient.Length && again == 5 && waits >= 500 && waits <= 1500 && Room.ReadShared(file) != "newer" && Directory.GetFiles(Path.GetDirectoryName(file)).Length == 1,
+                      "refused files: one held for good gives its error after about a second of tries; the old file stands and nothing half-written is left beside it (" + again + " tries more over " + waits + " ms, " + problem + ")");
             }
         }
 
@@ -170,9 +189,9 @@ namespace BannerlordAgents.WarRoom
         {
             using var b = new RefusedLieutenant(root, "refused-answers");
             FileStream held = null;
-            b.Meanwhile = n => { if (n == 1) LetGo(HoldOpen(b.Chat(1)), 300); else if (n == 2) held = HoldOpen(b.Chat(2)); };
+            b.Meanwhile = n => { if (n == 1) LetGoAfter(2, HoldOpen(b.Chat(1))); else if (n == 2) held = HoldOpen(b.Chat(2)); };
             b.Say(1);
-            JsonObject first = Until(() => JsonOf(b.Chat(1)) != null, b.Run, 3000) ? JsonOf(b.Chat(1)) : null;
+            JsonObject first = Until(() => JsonOf(b.Chat(1)) != null, b.Run) ? JsonOf(b.Chat(1)) : null;
             Check((string)first?["say"] == "Answer 1." && (first["orders"] as JsonArray)?.Count == 1, "refused files: the lieutenant's answer refused for a moment reaches the game whole (" + (first?.ToJsonString() ?? "none") + "; " + Ended(b.Run) + ")");
             b.Say(2);
             bool goesOn = b.Say(3, "Words 2.");
@@ -184,8 +203,8 @@ namespace BannerlordAgents.WarRoom
             string record = Room.ReadShared(Path.Combine(b.Memory, "chat.jsonl")) ?? "";
             Check(prompt.Contains("YOUR ANSWER TO MESSAGE #2 NEVER REACHED YOUR RULER") && !prompt.Contains("YOUR LAST ANSWER, TO MESSAGE #2, STANDS") && !record.Contains("\"chat\":2") && record.Contains("Answer 1."),
                   "refused files: it counts as not given: the lieutenant is told with the next message, and it is not in the record of what was said");
-            // refused just long enough that only the word in the answer's place gets through
-            b.Meanwhile = n => { if (n == 4) LetGo(HoldOpen(b.Chat(4)), 1500); };
+            // refused just long enough that only the word in the answer's place gets through: the answer's own tries, and the word's first
+            b.Meanwhile = n => { if (n == 4) LetGoAfter(Disk.Patient.Length + 1, HoldOpen(b.Chat(4))); };
             b.Say(4);
             JsonObject word = JsonOf(b.Chat(4));
             Check(((string)word?["say"] ?? "").Contains("nothing in it was carried out") && word["orders"] == null && (bool?)word["failed"] == true && !b.Run.IsCompleted,
@@ -219,7 +238,7 @@ namespace BannerlordAgents.WarRoom
                       + ((string)third?["say"] ?? "none") + "; " + Ended(b.Run) + ")");
                 Check(b.Say(4) && (string)JsonOf(b.Chat(4))?["say"] == "Answer 4." && b.Prompts.Count == 4, "refused files: and the lieutenant goes on answering while they are held (" + b.Prompts.Count + " calls for 4 messages)");
             }
-            Check(Until(() => (int?)JsonOf(state)?["Number"] == 4, b.Run, 9000), "refused files: once they are free the conversation's state is written, with no new message");
+            Check(Until(() => (int?)JsonOf(state)?["Number"] == 4, b.Run), "refused files: once they are free the conversation's state is written, with no new message");
         }
 
         private static void RefusedLieutenantHandover(string root)
@@ -300,9 +319,9 @@ namespace BannerlordAgents.WarRoom
             public bool Answered(int n, Task run) => Until(() => System.Text.RegularExpressions.Regex.IsMatch(LogOf(Logs), "(Wake|Poke) #" + n + "( \\(a new conversation\\))?: (\\d+ order|NO ANSWER|it could not)"), run);
         }
 
-        /// <summary>An orders file named by the second it is written in, held whichever of the next twelve that is.</summary>
+        /// <summary>An orders file named by the second it is written in, held whichever of the next sixty that is.</summary>
         private static List<FileStream> HoldNames(RefusedRealm b, string name) =>
-            Enumerable.Range(0, 12).Select(s => HoldOpen(b.Orders(name + DateTime.Now.AddSeconds(s).ToString("HHmmss", CultureInfo.InvariantCulture) + ".json"))).ToList();
+            Enumerable.Range(0, 60).Select(s => HoldOpen(b.Orders(name + DateTime.Now.AddSeconds(s).ToString("HHmmss", CultureInfo.InvariantCulture) + ".json"))).ToList();
 
         private static void RefusedWakes(string root)
         {
@@ -426,7 +445,7 @@ namespace BannerlordAgents.WarRoom
             {
                 run = Task.Run(() => again.RunContinuous(stop.Token));
                 // a war room just started passes by what was there: this wake comes to it
-                Until(() => LogOf(b.Logs).Contains("Waiting for the next wake (last answered #1"), run, 5000);
+                Until(() => LogOf(b.Logs).Contains("Waiting for the next wake (last answered #1"), run);
                 b.Poke(2, 1002);
                 second = b.Answered(2, run);
                 b.Poke(3, 1003);
@@ -545,14 +564,14 @@ namespace BannerlordAgents.WarRoom
                 Directory.Delete(orders, true);
                 File.WriteAllText(orders, "a file where the folder should be");
                 for (int n = 2; n <= 5; n++) { b.Poke(n, 1000 + n); Thread.Sleep(400); }
-                Until(() => LogOf(b.Logs).Contains("NOT ASKING"), run, 3000);
+                Until(() => LogOf(b.Logs).Contains("NOT ASKING"), run);
                 paid = b.Prompts.Count - before;
                 int said = System.Text.RegularExpressions.Regex.Matches(LogOf(b.Logs), "NOT ASKING").Count;
                 bool review = false;
                 if (continuous) try { review = b.Room.Review("a test"); } catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { review = true; }
                 int paidReview = b.Prompts.Count - before - paid;
                 File.Delete(orders);
-                bool answered = Until(() => JsonOf(b.Orders("poke-5.json")) != null, run, 12000);
+                bool answered = Until(() => JsonOf(b.Orders("poke-5.json")) != null, run);
                 Check(paid == 0 && !review && paidReview == 0 && said == 1 && answered && !run.IsCompleted && LogOf(b.Logs).Contains("ASKING AGAIN"),
                       "refused files: while nothing can be written into the orders folder the " + (continuous ? "realm's war room" : "one that keeps no conversation") + " asks for nothing, says so once, and answers the newest wake when it can ("
                       + paid + " calls for 4 wakes, said " + said + " times, " + (answered ? "answered" : "not answered") + "; " + Ended(run) + ")");
@@ -567,16 +586,11 @@ namespace BannerlordAgents.WarRoom
             b.Poke(1, 1001);
             b.Room.Wake(1, "Summer 1", b.Text);
             string mark = Path.Combine(Room.BusyDir, "orcs.json");
-            var sw = new System.Diagnostics.Stopwatch();
-            using (HoldOpen(mark))
-            {
-                sw.Start();
-                b.Room.BusyEnter("wake");
-                sw.Stop();
-            }
+            int again;
+            using (HoldOpen(mark)) again = RetriesIn(() => b.Room.BusyEnter("wake"));
             b.Room.BusyExit("wake");
-            Check(LogOf(b.Logs).Contains("The busy mark could not be written") && sw.ElapsedMilliseconds >= 60 && sw.ElapsedMilliseconds < 600,
-                  "refused files: the busy mark, which a wake waits behind, is tried for about a tenth of a second and then let be (" + sw.ElapsedMilliseconds + " ms)");
+            Check(LogOf(b.Logs).Contains("The busy mark could not be written") && again == Disk.Brief.Length && again == 2 && Disk.Brief.Sum() >= 60 && Disk.Brief.Sum() <= 200,
+                  "refused files: the busy mark, which a wake waits behind, is tried for about a tenth of a second and then let be (" + again + " tries more over " + Disk.Brief.Sum() + " ms)");
 
             // the question about lords with no order, its answer lost: they are not taken for asked about
             var held = new List<FileStream>();
@@ -612,7 +626,7 @@ namespace BannerlordAgents.WarRoom
                 bool given = b.Answered(3, run);
                 Check(given && !run.IsCompleted && JsonOf(b.Orders("poke-3.json")) != null && LogOf(b.Logs).Contains("The memory could not be written"), "refused files: nor does its memory refused after an answer (" + Ended(run) + ")");
             }
-            Check(Until(() => (Room.ReadShared(b.MemoryFile("notes.md")) ?? "").Contains("Plan 3."), run, 7000), "refused files: and the memory is written once it can be, with no new poke");
+            Check(Until(() => (Room.ReadShared(b.MemoryFile("notes.md")) ?? "").Contains("Plan 3."), run), "refused files: and the memory is written once it can be, with no new poke");
             StopRoom(stop, run);
 
             // its council: sat once its orders are out, whatever is refused after them

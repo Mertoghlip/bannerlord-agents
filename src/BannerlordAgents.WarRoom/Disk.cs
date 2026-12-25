@@ -24,6 +24,9 @@ namespace BannerlordAgents.WarRoom
         /// <summary>Does another try make sense? Not for a file or folder that is not there.</summary>
         private static bool Passing(Exception e) => Refused(e) && !(e is FileNotFoundException || e is DirectoryNotFoundException || e is DriveNotFoundException || e is PathTooLongException);
 
+        /// <summary>For the self-test: told of each refusal that is tried again, before its wait, so a file can be let go after so many tries instead of after so many milliseconds.</summary>
+        internal static Action Retrying;
+
         /// <summary>One step on a file, tried again while it is refused; the last error is thrown.</summary>
         public static void Try(Action step, int[] waits = null)
         {
@@ -31,7 +34,7 @@ namespace BannerlordAgents.WarRoom
             for (int i = 0; ; i++)
             {
                 try { step(); return; }
-                catch (Exception e) when (i < waits.Length && Passing(e)) { Thread.Sleep(waits[i]); }
+                catch (Exception e) when (i < waits.Length && Passing(e)) { Retrying?.Invoke(); Thread.Sleep(waits[i]); }
             }
         }
 
