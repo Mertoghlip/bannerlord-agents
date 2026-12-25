@@ -778,7 +778,26 @@ namespace SmokeTest
                 Hours(1);
                 BattleRow out_ = Fight(new[] { camp }, new[] { relief }, "siege_outside", "castle_men");
                 Hours(2);
-                Check(Helps(helper, out_), "orders.helps-at-camps: 1,000 of ours in their siege camp are attacked by 1,100: a lord of 700 four hours off rides to help (" + Did(helper) + ")");
+                bool rode = Helps(helper, out_);
+                // but beforehand, when the camp is only weighed, he doesn't count, neither for a camp of ours nor against one of theirs
+                Fresh();
+                PartyRow sits = Ours("war", "Shagrat", 1000, 168, 101);
+                PartyRow near = Away(Ours("me", "Grishnakh", 700, 0, 0), 3, 240, 168, 101);
+                sits.Besieging = sits.TargetSettlement = "castle_men";
+                sits.Doing = "BesiegeSettlement";
+                _more = s => { s.SettlementById["castle_men"].BesiegedBy = "orcs"; s.SettlementById["castle_men"].Besieger = "p_war"; s.SettlementById["castle_men"].GarrisonStrength = 200; };
+                PartyRow due = Away(Enemy("foe", "Halbarad", 1500, 0, 0), 9, 0, 168, 101);
+                due.Doing = "DefendSettlement";
+                due.TargetSettlement = "castle_men";
+                due.Tx = 170;
+                due.Ty = 100;
+                Look();
+                int siege = Calm(sits, "besiege", "castle_men");
+                Under("hold", near);
+                Hours(1);
+                double side = Ask(siege, "fight_side", "castle_men");
+                Check(Math.Abs(side - 1000) <= 1, "orders.helps-at-camps: a relief of 1,500 is on its way to our siege camp of 1,000, and a lord of 700 stands three hours off with nothing pressing: when the camp is weighed beforehand he doesn't count (our side " + N(side) + ")");
+                Check(rode, "orders.helps-at-camps: 1,000 of ours in their siege camp are attacked by 1,100: a lord of 700 four hours off rides to help (" + Did(helper) + ")");
             }
 
             // ---------- turning back from a fight, and the enemy an order goes at ----------
@@ -1660,14 +1679,16 @@ namespace SmokeTest
                     }
 
                 // recruit and supply end on the game's side: the game says what came of them
-                foreach (string kind in new[] { "recruit", "supply" })
+                foreach (string kind in new[] { "recruit", "supply", "join" })
                     foreach (var (done, next) in new[] { (true, true), (true, false), (false, true), (false, false) })
                     {
                         Fresh();
                         PartyRow me = Ours("me", "Grishnakh", 700, 137, 106);
                         Look();
                         var then = next ? new JObject { ["do"] = "goto", ["at"] = "town_orc" } : null;
-                        int id = Order(me, kind, kind == "recruit" ? "town_orc" : "castle_two", null, null, then, ("caution", 0));
+                        if (kind == "join" && done) continue;   // one who has joined rides in that army
+                        if (kind == "join") Bystanders();
+                        int id = kind == "join" ? Order(me, "join", null, "p_head", null, then, ("caution", 0)) : Order(me, kind, kind == "recruit" ? "town_orc" : "castle_two", null, null, then, ("caution", 0));
                         Hours(2);
                         _next = null;
                         Runner.MoveEnded(id, done ? "it is done" : "it could not be done", done);
@@ -1678,6 +1699,24 @@ namespace SmokeTest
                         Check(after != null && (starts ? JToken.DeepEquals(after, then) : (string)after["do"] == "defend" && (string)after["at"] == "castle_two"), "contract, endings: " + kind + " " + (done ? "is done" : "couldn't be done") + ", " + (next ? "and he carries a next order: " : "and he has no next order: ") + (starts ? "it starts" : "he goes on guard at the nearest holding")
                                                                                                                                        + " (then " + Show(after) + ")");
                     }
+
+                // an order an agent wrote itself that takes too long to work out, hour after hour, is stopped
+                double slow = Runner.SlowMs;
+                try
+                {
+                    Runner.SlowMs = -1;   // whatever it takes is too long
+                    Fresh();
+                    PartyRow me = Ours("me", "Grishnakh", 700, 137, 106);
+                    Look();
+                    Told();
+                    int id = Order(me, "wait_there", "castle_two", null, Waits(), new JObject { ["do"] = "goto", ["at"] = "town_orc" }, ("caution", 0));
+                    int freed = _freed.Count;
+                    Hours(5);
+                    _then.TryGetValue(id, out JObject after);
+                    List<string> told = Told().Where(t => t.Contains("Grishnakh")).ToList();
+                    Check(after != null && (string)after["do"] == "defend" && _freed.Count == freed && told.Count == 1 && told[0].Contains("Orc Keep"), "contract, endings: an own order that takes too long each hour is stopped: he goes on guard, the next order doesn't start, and one message says so (then " + Show(after) + "; " + string.Join(" / ", told) + ")");
+                }
+                finally { Runner.SlowMs = slow; }
 
                 // an enemy he was sent at is gone: carried out, so his next order starts
                 foreach (bool next in new[] { true, false })
