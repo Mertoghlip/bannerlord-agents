@@ -313,14 +313,8 @@ namespace BannerlordAgents
         {
             // the ruler's own army, formed or added to by the lieutenant (0.13.9): the order needs no lord of its own
             if (string.Equals((a.Do ?? "").Trim(), "my_army", StringComparison.OrdinalIgnoreCase)) return RulersArmy(a, realm, source, forceLive, ref status);
-            // the realm's garrisons and the ruler's clan's buildings (0.32.0, Garrisons): orders that name a holding, the ruler's lieutenant's only
-            if (Garrisons.GarrisonOrders.IsVerb(a.Do))
-            {
-                if (!forceLive && !(source == "agent" && Lieutenant.IsRealm(realm.StringId))) return (a.Do ?? "").Trim() + " is only for the ruler's lieutenant";
-                bool gShadow = !forceLive && ModeOf(realm) == "shadow";
-                bool gLive = forceLive || ModeOf(realm) == "live";
-                return Garrisons.GarrisonOrders.Issue(a, realm, gShadow, gLive, ref status);
-            }
+            // the realm's garrisons and the ruler's clan's buildings (0.32.0, Garrisons): orders that name a holding, only out of the ruler's lieutenant's own answer, never a next order (Dec 25)
+            if (Garrisons.GarrisonOrders.IsVerb(a.Do)) return Garrisons.GarrisonOrders.NotGiven(a, realm) ?? Garrisons.GarrisonOrders.Issue(a, realm, ModeOf(realm) == "shadow", ModeOf(realm) == "live", ref status);
             if (string.IsNullOrWhiteSpace(a.Lord)) return "the order names no lord";
             // gold from one lord's purse to another's (0.18.3): the giver need not lead a party (a clan's leader in a holding still has his purse)
             // the human player's own gold only for an order his lieutenant's answer to his words handed in (Dec 24, LieutenantGold); the gift order itself takes none of it for anybody

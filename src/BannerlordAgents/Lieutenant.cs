@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using Newtonsoft.Json.Linq;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.Settlements;
@@ -150,6 +151,7 @@ namespace BannerlordAgents
             _lastWritten = _lastAnswered = _newsFrom = -1;
             SentNow.Clear();
             AnsweredNow.Clear();
+            _handed = new ConditionalWeakTable<AgentChannel.AgentOrder, object>();
             LieutenantGold.Reset();
             LieutenantWakes.Reset();
             RefusalNews.Clear();
@@ -1137,20 +1139,27 @@ namespace BannerlordAgents
         /// <summary>For the smoke test: takes an order in place of the game.</summary>
         internal static Action<AgentChannel.AgentOrder> GivenForTest;
 
+        /// <summary>
+        /// The orders its answers to my words have handed in, in this game. The order itself is the key, as it is for my gold (LieutenantGold), to what only my lieutenant may order: garrisons and
+        /// buildings (Dec 25, plans.who-orders). So no other agent has one, nor a file in its folder that answers no message of mine, nor a next order (then).
+        /// </summary>
+        private static ConditionalWeakTable<AgentChannel.AgentOrder, object> _handed = new ConditionalWeakTable<AgentChannel.AgentOrder, object>();
+        internal static bool HandedIn(AgentChannel.AgentOrder a) => a != null && _handed.TryGetValue(a, out _);
+
         internal static void Carry(Proposal p, int chat, string realmId, bool late = false)
         {
             string file = "chat-" + chat + ".json";
-            LieutenantWakes.Given(chat, Objects(p.Orders) + Objects(p.Diplomacy) + Objects(p.Letters));
             // At once, even while the clock stands still (Dec 23): its tools are the helper's, as every agent's are, and each order and act then waits for the clock by name, so that a
             // load leaves each with its game and says so in receipts.log (Background.GameQueue). Until then the whole answer waited as one. Its letters wait too: one sent while the clock
             // stood still would be gone after a load, and the last word on it would be that it was sent.
             int load = _loads;   // its lines in the window are this game's
             // about: whose order it is by its ids, as receipts.log has it, so that the lieutenant's message can bring the report's lines on them (WakeReport)
             void Say(string text, uint colour, bool amiss = true, string about = null) => Background.ToUi.Enqueue(() => { if (load != _loads) return; if (colour == Refused && amiss) LieutenantWakes.Refused(chat, (about != null ? about + ": " : "") + text.Trim('(', ')')); if (ShowLog) LieutenantWindow.Add(text, colour, true); Keep(colour == Refused ? "refused" : "heard", text.Trim('(', ')'), chat); });
+            string About(AgentChannel.AgentOrder order) => string.Join(" ", new[] { order.Lord, order.Do, order.Target ?? order.At }.Where(x => !string.IsNullOrWhiteSpace(x)));
             void Give(AgentChannel.AgentOrder order)
             {
                 if (GivenForTest != null) { GivenForTest(order); return; }
-                string lord = order.Lord, about = string.Join(" ", new[] { order.Lord, order.Do, order.Target ?? order.At }.Where(x => !string.IsNullOrWhiteSpace(x)));
+                string lord = order.Lord, about = About(order);
                 Orders.FromAgent(order, (status, reason) =>
                 {
                     LieutenantGold.Over(order);
@@ -1168,8 +1177,12 @@ namespace BannerlordAgents
             int i = 0;
             var orders = new List<AgentChannel.AgentOrder>();
             var unread = new List<KeyValuePair<AgentChannel.AgentOrder, string>>();
-            foreach (JObject o in (p.Orders ?? new JArray()).OfType<JObject>())
+            // orders for garrisons and buildings chained to another by "then" (Dec 25, plans.orders-alone): left out here, where the answer is taken, so that the order they hang on is given
+            // all the same and the lieutenant hears of it now, not when that order is over
+            var chained = new List<KeyValuePair<AgentChannel.AgentOrder, AgentChannel.AgentOrder>>();
+            foreach (JObject written in (p.Orders ?? new JArray()).OfType<JObject>())
             {
+                JObject o = Garrisons.GarrisonOrders.Apart(written, out JObject next);
                 // one that cannot be read ("why" written as a list, say) is refused by itself: thrown here, it would leave the rest of the answer half taken
                 AgentChannel.AgentOrder order;
                 string why = null;
@@ -1181,9 +1194,19 @@ namespace BannerlordAgents
                 }
                 order.Index = ++i;
                 order.Realm = realmId;
-                if (why == null) orders.Add(order);
+                if (next != null)
+                    chained.Add(new KeyValuePair<AgentChannel.AgentOrder, AgentChannel.AgentOrder>(order, new AgentChannel.AgentOrder
+                    {
+                        File = "then", Index = i, Poke = -1, Received = DateTime.Now, Realm = realmId, Lord = Str(next["lord"]) ?? order.Lord, Do = Garrisons.GarrisonOrders.VerbOf(next), Raw = next
+                    }));
+                if (why == null)
+                {
+                    orders.Add(order);
+                    _handed.Add(order, null);
+                }
                 else unread.Add(new KeyValuePair<AgentChannel.AgentOrder, string>(order, why));
             }
+            LieutenantWakes.Given(chat, Objects(p.Orders) + chained.Count + Objects(p.Diplomacy) + Objects(p.Letters));
             foreach (AgentChannel.AgentOrder order in orders) order.Siblings = orders;   // Dec 7: a join beside the gather that forms its army
             LieutenantGold.Agree(chat, late, orders, realmId);   // Dec 24: gifts from my own purse, which only these orders can make
             Diag.Count("lieutenant:orders carried out", i);
@@ -1243,6 +1266,12 @@ namespace BannerlordAgents
                         try { Diplomacy.FromAgent(act, (status, reason) => Say((status == "refused" ? "(Refused: " : "(") + act + ": " + reason + ")", status == "refused" ? Refused : Aside)); }
                         finally { Started(chat, 1, AnAct); }
                     }, act);
+                }
+                foreach (KeyValuePair<AgentChannel.AgentOrder, AgentChannel.AgentOrder> x in chained)
+                {
+                    string why = (x.Value.Do ?? "an order") + ", written as its next order, was not given" + (x.Value.Raw["then"] is JObject ? ", nor what was to follow it" : "") + ": " + Garrisons.GarrisonOrders.Alone;
+                    AgentChannel.Receipt(x.Value, "refused", why, Diag.Hours);
+                    Say("(" + why + ")", Refused, true, About(x.Key));
                 }
                 foreach (KeyValuePair<AgentChannel.AgentOrder, string> x in unread)
                 {
