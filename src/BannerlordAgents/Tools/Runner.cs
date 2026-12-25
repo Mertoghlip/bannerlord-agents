@@ -1572,7 +1572,9 @@ namespace BannerlordAgents.Tools
                 return;
             }
             string what = says ?? t.Order.LordName + "'s " + t.Def.Name + " order " + (end == "free" ? "is over." : end == "stop" ? "was broken off." : "could not be carried out.");
-            GoOnGuard(t, w, what + SkippedNext(t, failed), at: last.GuardAt?.Eval(scope) as string);
+            // a guard's or garrison lord's own holding, given up or lost, isn't the one he goes on guard at, whatever reach his order looks for an enemy marching on it with
+            bool gaveUp = failed && t.Def.Author == "ours" && (string.Equals(t.Def.Name, "defend", StringComparison.OrdinalIgnoreCase) || string.Equals(t.Def.Name, "garrison", StringComparison.OrdinalIgnoreCase));
+            GoOnGuard(t, w, what + SkippedNext(t, failed), given: gaveUp ? t.Order.At : null, at: last.GuardAt?.Eval(scope) as string);
         }
 
         /// <summary>" Its next order does not start.", noted in the log, when a failed or broken off order carries one; else nothing.</summary>
@@ -3069,7 +3071,7 @@ namespace BannerlordAgents.Tools
             SettlementRow h = w.Holding(t.Sally);
             string foe = h != null && w.Besieged(h) ? h.Besieger : null;
             if (me.InBattle && foe != null) return true;
-            if (foe != null && scope.OddsAt(foe) <= SallyBar(t) * SallyBreakOff)
+            if (foe != null && scope.OddsAt(foe) <= Math.Max(SallyBar(t), BreakOff))
             {
                 if (t.HasCurrent && t.Current.Verb == "engage" && t.Current.Party == foe) return true;
                 t.Pending = new Move { Verb = "engage", Party = foe };
@@ -3096,8 +3098,8 @@ namespace BannerlordAgents.Tools
             return true;
         }
 
-        /// <summary>How far past his bar the odds may grow before he breaks off (guard.break-off, as the guard order has it).</summary>
-        private const double SallyBreakOff = 1.2;
+        /// <summary>The odds at which he breaks off, or his bar for striking if that is higher (guard.break-off).</summary>
+        private const double BreakOff = 1;
 
         /// <summary>
         /// The rule for shelter (orders.shelters): when the danger to him (DangerTo) is caution times our side by him (SideBy), he goes into the nearest castle or town of ours or an ally's that would
@@ -4740,12 +4742,12 @@ namespace BannerlordAgents.Tools
             /// Dec 7 (KNOWN-FAULTS 4): of enemies already sorted easiest first (within the straight line he rides in hours), the first he can reach within hours by the march
             /// clock and catch within them (World.CatchHours); so the march clock runs only for the easiest few, never for every enemy near.
             /// </summary>
-            private object WithinReach(IEnumerable<PartyRow> sorted, double hours, Func<PartyRow, bool> bar = null)
+            private object WithinReach(IEnumerable<PartyRow> sorted, double hours)
             {
                 PartyRow me = Me;
                 if (me == null || double.IsNaN(hours)) return null;
                 foreach (PartyRow e in sorted)
-                    if (_w.HoursFor(me, e.Id) <= hours && _w.CatchHours(me, e.Id) <= hours && (bar == null || bar(e))) return e.Id;
+                    if (_w.HoursFor(me, e.Id) <= hours && _w.CatchHours(me, e.Id) <= hours) return e.Id;
                 return null;
             }
 
@@ -4878,6 +4880,7 @@ namespace BannerlordAgents.Tools
             /// they are twice its strength): whether this lord is needed against foe. The lords of the realm already striking it count, and so do those on the
             /// same order at the same holding who are nearer to it (or as near and stronger, or as strong with the lower id) and free to go (riding their loop,
             /// standing or recruiting there, not sheltering or buying food); he is needed while together they are under times the strength foe fights with.
+            /// Since Dec 25 our side of a battle foe is already in counts among them.
             /// </summary>
             private bool Needed(string foe, double times)
             {
@@ -4886,11 +4889,15 @@ namespace BannerlordAgents.Tools
                 double mine = _w.Distance(me.Id, foe), my = World.StrengthOf(me);
                 if (double.IsNaN(mine)) return true;
                 double ahead = 0;
+                BattleRow on = _w.BattleOf(foe);
+                BattleSideRow ours = on == null ? null : World.SideIn(on, _w.Lead(_w.Party(foe))?.Id ?? foe) is bool attacks ? (attacks ? on.Defenders : on.Attackers) : null;
+                if (ours != null && !OursInBattle(ours)) ours = null;
+                if (ours != null) ahead += SideNow(_w, ours, true);
                 foreach (ToolInstance o in ById.Values)
                 {
                     if (o.Id == _t.Id || o.Finished || !o.HasCurrent) continue;
                     PartyRow r = _w.Party(o.Order.Party);
-                    if (r == null || r.Faction != _w.Realm || r.Attached) continue;
+                    if (r == null || r.Faction != _w.Realm || r.Attached || ours?.Parties.Contains(r.Id) == true) continue;
                     bool striking = o.Current.Verb == "engage" && o.Current.Party == foe;
                     bool guard = !striking && o.Order.At != null && o.Order.At == _t.Order.At && o.Def.Name == _t.Def.Name && o.Shelter == null && o.SupplyAt == null
                                  && (o.Current.Verb == "goto" || o.Current.Verb == "hold" || o.Current.Verb == "recruit" || o.Current.Verb == "patrol" || o.Current.Verb == "shadow");
@@ -5018,13 +5025,23 @@ namespace BannerlordAgents.Tools
                     // Dec 25 (harass from the ontology): the enemy he would strike near a place, or of those coming to it; the village he would raid; his shelter by his order's own rule; his group
                     case "to_strike":
                     case "to_strike_coming":
+                    case "band_to_strike":
+                    case "hideout_to_strike": return ToStrike(fn.ToLowerInvariant(), Expr.Number(a[0]), a[1] is List<object> places ? places.OfType<string>().ToList() : new List<string> { Id(a[1]) }, Expr.Number(a[2]),
+                                                              a[3] as Dictionary<string, object>, Expr.Number(a[4]), Expr.Number(a[5]));
+                    case "too_strong": return _tooStrong.Cast<object>().ToList();
+                    case "guard_shelter":
                         {
-                            double hours = Expr.Number(a[0]), r = Expr.Number(a[2]), odds = Expr.Number(a[4]), enough = Expr.Number(a[5]);
-                            string x = Id(a[1]);
-                            bool coming = fn.EndsWith("coming", StringComparison.OrdinalIgnoreCase);
-                            return x == null ? null : ToStrike(fn + " " + x + " " + r + " " + odds + " " + enough, hours, a[3], e => Within(e.Id, x, r) || (coming && Within(e.Id, x, 2 * r) && _w.TowardOf(e.Id) == x),
-                                                               e => OddsAt(e.Id) <= odds && Needed(e.Id, enough));
+                            string h = Id(a[0]), except = Id(a[2]);
+                            double hours = Expr.Number(a[1]);
+                            if (me == null || double.IsNaN(hours)) return null;
+                            return Picked("g" + h + " " + hours + " " + except, () =>
+                            {
+                                List<PartyRow> g = _w.DangerWithin(me.Id, hours, 0, JoinHours, e => false);
+                                return _w.ChooseRefuge(me.Id, World.IsFort(H(h)) && !_w.Besieged(H(h)) ? h : null, World.HoldRadius, g.OrderByDescending(World.StrengthOf).FirstOrDefault(), out _, out _,
+                                                       g.Count == 0 ? -1 : g.Sum(World.StrengthOf), g.Count == 0 ? null : new HashSet<string>(g.Select(x => x.Id)), nearest: true, except: except)?.Id;
+                            });
                         }
+                    case "guard_elsewhere": { string h = Id(a[0]); return me == null ? null : Picked("o" + h, () => GuardPlace(me, _w, h, null)?.Id); }
                     case "village_to_raid":
                         {
                             string h = Id(a[0]);
@@ -5324,17 +5341,38 @@ namespace BannerlordAgents.Tools
             private string AloneNow(Dictionary<string, object> left) => left == null ? "" : string.Join(" ", left.Keys.Where(k => LeftAlone(left, k)).OrderBy(k => k, StringComparer.Ordinal));
 
             /// <summary>
-            /// The enemy lord or army to strike now (Dec 25: harass.strikes): of those that fit and that he can reach and catch within the hours, the weakest together with those who could join its fight
-            /// whom his bar lets him go at. One he leaves alone, one inside walls, or one too strong doesn't hide the next. Looked up once a step for the same question and the same enemies left alone.
+            /// The enemy to strike now (Dec 25: harass.strikes, guard.strikes, guard.next-weakest): of the lords and armies, the bands or the hideouts within r of one of these places that he can reach and
+            /// catch within the hours, the weakest whom his bar lets him go at and for whom he is needed; lords and armies together with those who could join their fight. One he leaves alone, one inside
+            /// walls, one others go at or one too strong doesn't hide the next, but only LooksAt of a kind are weighed in an hour. Looked up once a step for the same question and the same enemies left alone.
             /// </summary>
-            private object ToStrike(string what, double hours, object table, Func<PartyRow, bool> fits, Func<PartyRow, bool> bar)
+            private object ToStrike(string kind, double hours, List<string> places, double r, Dictionary<string, object> left, double odds, double enough)
             {
                 PartyRow me = Me;
-                if (me == null || double.IsNaN(hours)) return null;
-                var left = table as Dictionary<string, object>;
-                return Picked(what + " " + hours + " but " + AloneNow(left), () => WithinReach(_w.EnemiesNear(me.Id, _w.PerHour(me) * hours)
-                    .Where(e => !LeftAlone(left, e.Id) && !World.IsFort(_w.Holding(e.InSettlement)) && fits(e)).OrderBy(e => _w.CompanyStrength(e.Id, JoinHours)), hours, bar));
+                places = places.Where(x => x != null).ToList();
+                if (me == null || places.Count == 0 || double.IsNaN(hours) || double.IsNaN(r)) return null;
+                return Picked(kind + " " + string.Join(",", places) + " " + r + " " + hours + " " + odds + " " + enough + " but " + AloneNow(left), () =>
+                {
+                    double far = _w.PerHour(me) * hours;
+                    bool Fits(PartyRow e) => !LeftAlone(left, e.Id) && (kind == "hideout_to_strike" || !World.IsFort(_w.Holding(e.InSettlement)))
+                                             && places.Any(x => Within(e.Id, x, r) || (kind == "to_strike_coming" && Within(e.Id, x, 2 * r) && _w.TowardOf(e.Id) == x));
+                    IEnumerable<PartyRow> sorted = kind == "band_to_strike" ? _w.BanditsNear(me.Id, far).Where(Fits).OrderBy(World.StrengthOf)
+                                                 : kind == "hideout_to_strike" ? _w.HideoutsNear(me.Id, far).Where(Fits).OrderBy(World.StrengthOf)
+                                                 : _w.EnemiesNear(me.Id, far).Where(Fits).OrderBy(e => _w.CompanyStrength(e.Id, JoinHours));
+                    int looked = 0;
+                    foreach (PartyRow e in sorted)
+                    {
+                        if (!(_w.HoursFor(me, e.Id) <= hours && _w.CatchHours(me, e.Id) <= hours) || !Needed(e.Id, enough)) continue;
+                        if (OddsAt(e.Id) <= odds) return e.Id;
+                        _tooStrong.Add(e.Id);
+                        if (++looked >= LooksAt) return null;
+                    }
+                    return null;
+                });
             }
+
+            /// <summary>How many enemies of a kind an order weighs in an hour when it looks for one to strike, the weakest first.</summary>
+            private const int LooksAt = 4;
+            private readonly HashSet<string> _tooStrong = new HashSet<string>(StringComparer.Ordinal);
 
             /// <summary>Where he shelters by his own order's rule (harass.shelters): the friendly castle or town he reaches first, and before these enemies, that would hold against them with him inside.</summary>
             private SettlementRow ShelterFrom(List<PartyRow> danger, string except)
