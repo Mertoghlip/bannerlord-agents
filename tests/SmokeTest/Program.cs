@@ -273,6 +273,9 @@ namespace SmokeTest
             PagesOnRequest0300Tests(root);
             ChancesTests(root);
             RecorderStrikersTests(root);
+            BattleWakesUnitTests();
+            BattleSafetyUnitTests(root);
+            BattleFormingUnitTests();
             SimpleOrdersTests(root);
             RelieveOrderTests(root);
             ReliefTogetherUnitTests(root);
