@@ -190,8 +190,10 @@
   uses: [recorder.only-reads]
 - id: recorder.under-a-roof
   kind: rule
-  says: Ground counts as passable wherever men can walk on it, also in a gate passage, under a roof or under a tree, whatever stands above.
-  because: [battle-picture.survey-errs]
+  says: Ground under a roof, in a gate passage or under a tree counts as passable only when men can really get there from the open field or the yard. The floor of a house nobody can enter doesn't.
+  uses: [battle-picture.can-get-there]
+  because: [battle-picture.survey-errs, battle-picture.houses-cut-out, battle-picture.ground-apart]
+  note: "Dec 25, 2026: said anew after my remark. On the maps closed houses have no walking ground at all; what was wrong were pieces of ground that no way leads to."
 - id: recorder.wall-once
   kind: rule
   says: Each section of a castle's wall stands in the recording once, whole or breached as it is in that battle.

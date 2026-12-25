@@ -1,0 +1,130 @@
+# Good places to shoot from: The agent asks, code answers with numbers, and the agent decides.
+- id: battle-spots.finds-itself
+  kind: decision
+  says: Code names no high places. The agent asks where its men can see and shoot at something without being seen by others, and gets the best spots with their numbers. It works out by itself which to use, in the field and in sieges.
+  note: "My words, Dec 25, 2026: \"Do you think we could just find a way to concisely and accurately map these places such that the agent's workflow looks like: - I have placed three infantry formations around the gateway to let the enemy fill in and expose them to my archers. - These places in the yard and walls look like they won't be exposed to enemy archers and also allow my archers to see and shoot the enemy infantry as they try to break through my infantry. I will use the code/tooling to check. [...] This way we don't have to map everything out, and the agent can figure it out themselves.\" Approved by my word in the command center's chat."
+- id: battle-spots.spot
+  kind: term
+  says: A spot is a place where a formation can stand, found or looked at because the agent asked. It has a name, such as "spot 3", that holds until the battle is over.
+- id: battle-spots.sight-line
+  kind: term
+  says: "A sight line runs straight from the eyes of a man standing at one place to the breast of a man at another. It is free when nothing of the field cuts it: ground, trunk, house or wall."
+- id: battle-spots.files-half
+  kind: fact
+  says: What a map's files show as hidden is hidden in the battle too. What they show as in sight is cut off about every second time, by houses, battlements and shut gates, which aren't in these files.
+  known_from: tried
+  where: engine rays of my recorded storms against the map's files
+  version: 1.4.8
+- id: battle-spots.line-time
+  kind: fact
+  says: A sight line takes the game about 15 millionths of a second.
+  known_from: tried
+  where: the recorder's own rays in my battles
+  version: 1.4.8
+- id: battle-spots.question
+  kind: rule
+  says: At every wake, and while it writes an answer, the agent can ask for spots. It says where to look, what must be seen and shot at, who or how many men shall stand there and, if it likes, whom to stay hidden from.
+  uses: [battle-spots.spot]
+  note: "Dec 25, 2026: my way, said and approved in the command center's chat."
+- id: battle-spots.one-spot
+  kind: rule
+  says: It can ask the same about one place of its own choice, or about one of its formations as it stands at that moment.
+  uses: [battle-spots.question]
+  note: "Dec 25, 2026: my way, said and approved in the command center's chat."
+- id: battle-spots.told-sight
+  kind: rule
+  says: Of each spot the agent is told how high it lies above the target, how much of the target can be seen from it and is within bowshot, and how much of the spot the others can see and reach.
+  uses: [battle-spots.sight-line]
+  note: "Dec 25, 2026: my way, said and approved in the command center's chat."
+- id: battle-spots.told-ground
+  kind: rule
+  says: "It is also told how many of the men have room there, whether they can get there and how long it takes, and what lies in front: water, a steep slope, a wall."
+  note: "Dec 25, 2026: my way, said and approved in the command center's chat."
+- id: battle-spots.lines-decide
+  kind: rule
+  says: The map's files only find spots worth a look. Before the answer goes out, real sight lines through the loaded field decide, from several men's places in the block. The agent is told on how many lines each number rests.
+  uses: [battle-spots.sight-line]
+  because: [battle-spots.files-half]
+  note: "Dec 25, 2026: my way, said and approved in the command center's chat."
+- id: battle-spots.hidden-now
+  kind: rule
+  says: Hidden means hidden from where the others stand at that moment. The answer says that it holds only as long as nobody moves.
+  note: "Dec 25, 2026: my way, said and approved in the command center's chat."
+- id: battle-spots.in-orders
+  kind: rule
+  says: An order can send a formation to a spot by its name, with a shape, a width and a facing. Without a facing the men look the way the spot was measured.
+  uses: [battle-spots.spot, battle-words.place]
+  note: "Dec 25, 2026: my way, said and approved in the command center's chat."
+- id: battle-spots.straight
+  kind: rule
+  says: Men in between and the arc of an arrow are not counted in the sight lines, because neither can be told reliably. The answer says so.
+  uses: [battle-spots.sight-line]
+- id: battle-spots.best-first
+  kind: rule
+  says: Spots with room for all the men come first. Among them counts the share of the target that is seen and in reach, less the share of the spot that the others see and reach. Without anything to shoot, seeing alone counts.
+  uses: [battle-spots.told-sight, battle-spots.told-ground]
+- id: battle-spots.may-know
+  kind: rule
+  says: Before the fight begins a question can't name a formation of mine, because the agent may not know where it stands. It never gets the places of my single men.
+  uses: [battle-placing.blind, battle-picture.no-single-men]
+- id: battle-spots.light
+  kind: rule
+  says: The game looks at the lines a little in each of its pictures and goes on in the next, so that a question never makes it stutter. How long it took stands in the log.
+  uses: [battle-spots.ms-a-frame]
+- id: battle-spots.own-trouble
+  kind: rule
+  says: When a question goes wrong, the agent is told so and the battle goes on under its command. A question that can't be asked at all is refused with the reason and doesn't count.
+- id: battle-spots.ms-a-frame
+  kind: setting
+  says: How much of each of the game's pictures the sight lines may take while I see the battle.
+  value: 1
+  min: 0.2
+  max: 5
+  unit: ms
+  note: Under the loading picture five times as much.
+- id: battle-spots.within
+  kind: setting
+  says: How far round a place the agent's question looks when it names no distance.
+  value: 60
+  min: 10
+  max: 200
+  unit: m
+- id: battle-spots.tried
+  kind: setting
+  says: How many places a question has looked at in the game at most.
+  value: 24
+  min: 4
+  max: 60
+  unit: places
+- id: battle-spots.shown
+  kind: setting
+  says: How many spots an answer names at most.
+  value: 5
+  min: 1
+  max: 10
+  unit: spots
+- id: battle-spots.stands
+  kind: setting
+  says: From how many men's places in the block a named spot is looked from.
+  value: 6
+  min: 1
+  max: 12
+  unit: places
+- id: battle-spots.points
+  kind: setting
+  says: At how many places what must be seen is looked at.
+  value: 8
+  min: 3
+  max: 16
+  unit: places
+- id: battle-spots.asks-most
+  kind: setting
+  says: How often the agent may ask for spots while it writes one answer.
+  value: 6
+  min: 0
+  max: 50
+  unit: questions
+- id: battle-spots.trial
+  kind: rule
+  says: The trial asks once by itself, says on the screen how many sight lines it took and how much of the game's time, and sends the formation to the best spot.
+  uses: [battle-orders.trial]
