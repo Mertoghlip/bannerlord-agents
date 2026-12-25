@@ -52,6 +52,8 @@ namespace BannerlordAgents.Battle
             public Vec2 Dir;
             /// <summary>When its line closes up into a shield wall (battle time); 0: not to happen; below 0: done.</summary>
             public float CloseAt;
+            /// <summary>The width its front was given to fill the place (m); 0: none.</summary>
+            public float Files;
         }
 
         private readonly Mission _mission;
@@ -241,8 +243,10 @@ namespace BannerlordAgents.Battle
                 {
                     h.CloseAt = -1;
                     f.SetArrangementOrder(ArrangementOrder.ArrangementOrderShieldWall);
-                    if (h.Width.HasValue) Width(f, h.Width.Value, true);
+                    if (h.Width.HasValue) Width(f, h, true);
                 }
+                // as men fall the game can draw a front together by two men for good: one that has to be as wide as its place is given its width again
+                if (look && h.CloseAt <= 0 && h.Width.HasValue && (h.Now ?? h.Order)?.Fit == true && h.Files > 0 && f.Arrangement.FlankWidth < h.Files - 0.5f * (f.UnitDiameter + f.Interval)) Width(f, h, false);
                 bool ai = f.IsAIControlled;
                 bool moved = h.Move == MovementOrder.MovementOrderEnum.Move && h.Renewed < 20 && f.OrderPosition.Distance(h.Ordered) > 3f;
                 if (!ai && !moved && f.GetReadonlyMovementOrderReference().OrderEnum == h.Move) continue;
@@ -460,7 +464,7 @@ namespace BannerlordAgents.Battle
             if (no != null) return no;
             bool same = h.Now != null && !h.NowReady && h.Now.Do == o.Do && h.Entity == n.Entity && h.Move == n.Move && h.Target == n.Target && h.Whom == n.Whom && o.Shape == null && o.Face == null && o.Width == null && o.Ride == null && o.Shoot == null;
             if (same && (n.Move != MovementOrder.MovementOrderEnum.Move || o.Do == "stop" || h.At.AsVec2.Distance(n.At.AsVec2) < 3f)) return null;
-            h.Now = o; h.NowOver = false; h.NowReady = false; h.Move = n.Move; h.At = n.At; h.Target = n.Target; h.Whom = n.Whom; h.Entity = n.Entity; h.Machine = n.Machine; h.Width = n.Width; h.Dir = n.Dir; h.CloseAt = 0;
+            h.Now = o; h.NowOver = false; h.NowReady = false; h.Move = n.Move; h.At = n.At; h.Target = n.Target; h.Whom = n.Whom; h.Entity = n.Entity; h.Machine = n.Machine; h.Width = n.Width; h.Dir = n.Dir; h.CloseAt = 0; h.Files = 0;
             if (f.IsAIControlled) f.SetControlledByAI(false);
             Apply(f, h);
             return null;
@@ -470,7 +474,7 @@ namespace BannerlordAgents.Battle
         private void Stand(Formation f, Held h)
         {
             h.Now = new BattleOrder { Formation = h.Order.Formation, Do = "stop" };
-            h.NowOver = true; h.NowReady = false; h.Move = MovementOrder.MovementOrderEnum.Move; h.At = Here(f); h.Target = null; h.Whom = null; h.Entity = null; h.Machine = null; h.Width = null; h.Dir = Vec2.Zero; h.CloseAt = 0;
+            h.NowOver = true; h.NowReady = false; h.Move = MovementOrder.MovementOrderEnum.Move; h.At = Here(f); h.Target = null; h.Whom = null; h.Entity = null; h.Machine = null; h.Width = null; h.Dir = Vec2.Zero; h.CloseAt = 0; h.Files = 0;
             Apply(f, h);
         }
 
@@ -515,19 +519,23 @@ namespace BannerlordAgents.Battle
             bool close = o.Shape == "shield wall" || (o.Shape == null && f.ArrangementOrder.OrderEnum == ArrangementOrder.ArrangementOrderEnum.ShieldWall);
             if (h.CloseAt < 0) close = false;   // has closed up already
             Look(f, close ? "line" : o.Shape, o.Ride, o.Shoot, null, o.Face);
-            Width(f, h.Width.Value, !close);
+            Width(f, h, !close);
             if (!close) return;
             h.CloseAt = _mission.CurrentTime + Math.Max(3f, Math.Min(8f, 0.5f * (float)Math.Sqrt(f.CountOfUnits)));
         }
 
         /// <summary>say: tell the agent when the formation has too many men for it; as a line on its way to a shield wall it doesn't matter yet.</summary>
-        private void Width(Formation f, double ground, bool say)
+        private void Width(Formation f, Held h, bool say) => h.Files = Width(f, h.Width.Value, say);
+
+        private float Width(Formation f, double ground, bool say)
         {
             float man = f.UnitDiameter, step = man + f.Interval;
             int files = (int)Math.Floor(ground / step) + 1, least = Math.Max(1, (int)Math.Sqrt(f.CountOfUnitsWithoutDetachedOnes));
             float width = (files - 1) * step + man + 0.02f;
             if (say && files < least) Tell(_field.Names.Own(f.Index, BattleField.Kind(f)) + " has too many men to stand as narrow as that place: " + ((files + 1) * (files + 1) - 1) + " can, it has " + f.CountOfUnits);
-            f.SetFormOrder(FormOrder.FormOrderCustom(Math.Max(width, f.MinimumWidth)));
+            width = Math.Max(width, f.MinimumWidth);
+            f.SetFormOrder(FormOrder.FormOrderCustom(width));
+            return files < least ? 0 : width;   // too many men for it: the game's own width stands, and nothing is given again
         }
 
         private void Look(Formation f, string shape, string ride, bool? shoot, double? width, BattleFacing face)
@@ -600,10 +608,21 @@ namespace BannerlordAgents.Battle
             {
                 BattleStand s = Castle?.Stand(at.Name);
                 if (s == null) return "there is no place called \"" + at.Name + "\" here";
-                if (!_mission.IsOrderPositionAvailable(in s.At, Own)) return "nobody can stand at " + at.Name;
-                if (!Castle.CanGetTo(f, s.At)) return "there is no way to " + at.Name + " for it as things stand";
                 h.At = s.At; h.Dir = s.Dir; h.Width = s.Width;
-                return null;
+                if (_mission.IsOrderPositionAvailable(in s.At, Own)) return Castle.CanGetTo(f, s.At) ? null : "there is no way to " + at.Name + " for it as things stand";
+                // nobody can stand at the very spot: the nearest good one on the same level is taken
+                for (float r = 3f; r <= Near; r += 3f)
+                    for (int i = 0; i < 12; i++)
+                    {
+                        double a = i * Math.PI / 6;
+                        WorldPosition q = s.At;
+                        q.SetVec2(s.At.AsVec2 + new Vec2(r * (float)Math.Cos(a), r * (float)Math.Sin(a)));
+                        if (!_mission.IsOrderPositionAvailable(in q, Own) || Math.Abs(q.GetGroundZ() - s.At.GetGroundZ()) > 1.5f || !Castle.CanGetTo(f, q)) continue;
+                        h.At = q;
+                        Tell("nobody can stand at " + at.Name + " itself: a spot " + (int)r + " m from it is taken");
+                        return null;
+                    }
+                return "nobody can stand at " + at.Name + " or near it";
             }
             Formation level = at.Where != null ? _field.By(at.Of) ?? _field.TheirsBy(at.Of) : f;
             bool good = Good(level, v, out h.At);
