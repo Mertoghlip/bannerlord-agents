@@ -47,6 +47,7 @@ namespace BattleTests
             Program.Part("battle-spots.on-the-field: the edge", FieldsEdge);
             Program.Part("battle-spots.one-spot: one place measured", OnePlace);
             Program.Part("battle-spots.in-a-siege: the wall's body and its arch", WallsBody);
+            Program.Part("battle-spots.room-on-a-wall: up on it or down on the ground", RoomOnAWall);
             Program.Part("battle-spots.along-a-wall: aslant to the target", AlongAWall);
             Program.Part("contract: the two tools", ToolsList);
             Program.Part("battle-spots.question: what goes to the module", WhatGoesOut);
@@ -113,7 +114,7 @@ namespace BattleTests
                 Check(Walks(map, 50, 30) && map.StandAt(50, 30).Count == 1, "battle-picture.can-get-there: the field itself always counts, " + way);
                 if (way == "none") Check(Math.Abs(map.Shut - 100) < 0.5, "contract: Shut holds its square metres (" + Num(map.Shut) + ", it is 100)");
                 if (joined) Check(map.Shut < 0.5, "contract: and nothing when a way leads there, " + way + " (" + Num(map.Shut) + ")");
-                Check((g.ByHand().StandAt(125, 5).Count == 1) == joined, "contract: a map made by hand judges the same, " + way);
+                Check((g.ByHand().StandAt(125, 5).Count == 1) == joined && Math.Abs(g.Shut - map.Shut) < 0.5, "contract: MapReach judges the same of a map made by hand, " + way + " (" + Num(g.Shut) + " square metres shut)");
             }
 
             // through a roofed passage: a chain of small pieces, each sharing an edge with the next
@@ -148,11 +149,17 @@ namespace BattleTests
             g.Quad(110, 40, 120, 50, 0, 0, group: 7);
             g.Quad(100, 0, 110, 10, 0, 0, group: 5, leftTo: 60);
             g.Quad(110, 0, 125, 10, 0, 0);
+            g.Quad(120, 40, 130, 50, 0, 0);      // a piece that touches nothing but the rubble
             FieldMap With(int[] closed, int[] joined) => g.Read(0, 0, 130, 70, closed, joined);
             FieldMap plain = With(null, null), open = With(null, new[] { 7 }), shut = With(new[] { 7 }, new[] { 7 }), other = With(null, new[] { 3 }), passage = With(new[] { 5 }, null);
             Check(!Walks(plain, 115, 45) && plain.StandAt(115, 45).Count == 0, "contract: a breach's ground that no edge joins to the field doesn't count by itself");
             Check(Walks(open, 115, 45) && open.StandAt(115, 45).Count == 1, "contract: it does when the breach is open and its group comes in 'joined' (" + Say(open.StandAt(115, 45)) + ")");
             Check(!Walks(other, 115, 45), "contract: but not when another group does");
+            Check(Walks(open, 125, 45) && !Walks(plain, 125, 45) && !Walks(shut, 125, 45), "contract: ground that hangs together with the joined rubble and with nothing else counts with it, and only then (open " + Walks(open, 125, 45) + ", not joined " + Walks(plain, 125, 45) + ", shut " + Walks(shut, 125, 45) + ")");
+            Check(Math.Abs(plain.Shut - 200) < 0.5 && open.Shut < 0.5, "contract: Shut holds the rubble and that piece while nothing joins them, and neither when it is joined (" + Num(plain.Shut) + ", " + Num(open.Shut) + ")");
+            Check(Math.Abs(passage.Shut - 350) < 0.5 && Math.Abs(shut.Shut - 100) < 0.5, "contract: a closed group's own ground isn't in Shut, but what is reached only through it is (" + Num(passage.Shut) + ", " + Num(shut.Shut) + ")");
+            FieldMap hand = g.ByHand(new[] { 7 });
+            Check(hand.StandAt(115, 45).Count == 1 && hand.StandAt(125, 45).Count == 1 && g.ByHand().StandAt(115, 45).Count == 0, "contract: MapReach judges the same of joined groups");
             Check(!Walks(shut, 115, 45) && shut.StandAt(115, 45).Count == 0, "contract: a group that is shut doesn't count, also when it stands among the joined ones");
             Check(Walks(plain, 118, 5) && plain.StandAt(118, 5).Count == 1, "battle-picture.can-get-there: the room behind an open passage counts");
             Check(!Walks(passage, 105, 5) && !Walks(passage, 118, 5) && passage.StandAt(118, 5).Count == 0, "battle-picture.can-get-there: with the passage shut neither it nor the room behind it does (passage " + Walks(passage, 105, 5) + ", room " + Walks(passage, 118, 5) + ")");
@@ -513,6 +520,41 @@ namespace BattleTests
             FieldMap two = g.ByHand();
             Candidate low = SpotFinder.At(two, 30, 30, 0, east, 20, 10, Gap, Gap), high = SpotFinder.At(two, 30, 30, 6, east, 20, 10, Gap, Gap);
             Check(low != null && high != null && Math.Abs(low.At[2]) < 0.1 && Math.Abs(high.At[2] - 6) < 0.1 && low.Stands.All(s => s[2] < 1) && high.Stands.All(s => s[2] > 5), "contract: of two floors the one at the height asked for is measured, with all its stands (" + low?.At[2] + " and " + high?.At[2] + ")");
+            Candidate any = SpotFinder.At(two, 30, 30, null, east, 20, 10, Gap, Gap);
+            Check(any != null && Math.Abs(any.At[2]) < 0.1, "contract: without a height it is the lowest floor (" + any?.At[2] + ")");
+        }
+
+        /// <summary>In a castle a man has room only where he stands as the middle of the front does, up on the wall or down on the ground: the ground isn't followed down a stair.</summary>
+        private static void RoomOnAWall()
+        {
+            double[] east = { 1.0, 0.0 }, west = { -1.0, 0.0 };
+            string Say2(Candidate c) => c == null ? "nothing" : "room for " + c.Room + ", men who look stand at " + string.Join(", ", c.Stands.Select(p => Num(Math.Round(p[2], 1))));
+            // a stair 8 m wide and 32 long goes up from the yard at x 112 to the wall's walk, 8 m high, at x 144
+            FieldMap stair = new Land { Floor = (x, y) => x <= 112 ? 0 : x >= 144 ? 8 : (x - 112) / 4, Walk = (x, y) => x < 112 || y > 280 && y < 288 || x > 144 && x < 152 }.Read();
+            Candidate free = SpotFinder.At(stair, 147, 284, null, east, 80, 7, Gap, Gap), wall = SpotFinder.At(stair, 147, 284, null, east, 80, 7, Gap, Gap, null, true);
+            Check(free != null && wall != null && wall.Room > 0 && wall.Room <= free.Room - 20, "battle-spots.room-on-a-wall: eighty men in a column on the wall's walk, with a stair to the yard behind them: in a castle those further down the stair have no room (" + Say2(wall) + "; elsewhere " + Say2(free) + ")");
+            Check(wall != null && wall.Stands.Count > 0 && wall.Stands.All(p => p[2] >= 5.9), "battle-spots.same-walk-most: nobody who looks stands more than 2 m below the middle of the front (" + Say2(wall) + ")");
+            free = SpotFinder.At(stair, 106, 284, null, west, 80, 7, Gap, Gap); wall = SpotFinder.At(stair, 106, 284, null, west, 80, 7, Gap, Gap, null, true);
+            Check(free != null && wall != null && wall.Room > 0 && wall.Room <= free.Room - 10 && wall.Stands.All(p => p[2] <= 2.1), "battle-spots.room-on-a-wall: nor do men on the stair for a block down in the yard (" + Say2(wall) + "; elsewhere " + Say2(free) + ")");
+            // a level walk, and a slope of bare ground: there all stand as the middle of the front does
+            FieldMap level = new Land { Floor = (x, y) => 8, Walk = (x, y) => y > 270 && y < 298 }.Read(), slope = new Land { Height = (x, y) => x / 4 }.Read();
+            foreach (var (map, what) in new[] { (level, "on a level walk"), (slope, "on a slope of bare ground, those at the rear 5 m lower") })
+            {
+                Candidate c = SpotFinder.At(map, 147, 284, null, east, 80, 7, Gap, Gap, null, true);
+                Check(c != null && c.Room == 80, "battle-spots.room-on-a-wall: " + what + " all eighty have room, in a castle too (" + Say2(c) + ")");
+            }
+            // the same slope where the bare ground's height isn't known
+            var g = new Mesh();
+            g.Quad(0, 0, 100, 60, 0, 25);
+            FieldMap unknown = g.ByHand();
+            free = SpotFinder.At(unknown, 60, 30, null, east, 80, 7, Gap, Gap); wall = SpotFinder.At(unknown, 60, 30, null, east, 80, 7, Gap, Gap, null, true);
+            Check(free != null && free.Room == 80 && wall != null && wall.Room > 0 && wall.Room <= 60 && wall.Stands.All(p => p[2] >= 12.9), "contract: where the bare ground's height isn't known, the 2 m count everywhere (" + Say2(wall) + "; elsewhere " + Say2(free) + ")");
+            // the finder goes by the same rule
+            // a stair as wide as the field, so that whatever place is found on the wall has its block on it
+            FieldMap broad = new Land { Floor = (x, y) => x <= 112 ? 0 : x >= 144 ? 8 : (x - 112) / 4, Walk = (x, y) => x < 152 }.Read();
+            List<Candidate> found = Find(broad, 148, 160, 10, Five(260, 160), null, 80, 7, Limits(walls: true)).Where(c => c.At[2] > 7).ToList(), plain = Find(broad, 148, 160, 10, Five(260, 160), null, 80, 7).Where(c => c.At[2] > 7).ToList();
+            Check(plain.Any(c => c.Room == 80 && c.Stands.Any(p => p[2] < c.At[2] - 3)), "contract: elsewhere the finder counts the men further down such a stair (" + Best(plain) + ")");
+            Check(found.Count > 0 && found.All(c => c.Stands.All(p => p[2] >= c.At[2] - 2.05)), "battle-spots.room-on-a-wall: for the places it finds in a castle it doesn't (" + Best(found) + ")");
         }
 
         /// <summary>A castle's wall 8 m high on flat ground, that only the walking ground shows: a way along its top, a yard on its left, the field on its right, a passage of 16 m through it, a ramp up.</summary>
@@ -543,7 +585,7 @@ namespace BattleTests
         private static void AlongAWall()
         {
             // nothing but a strip 5 m wide and 120 long, which runs so many degrees aslant to the front that would face the target
-            foreach (int aslant in new[] { 25, -25, 60 })
+            foreach (int aslant in new[] { 25, -25, 58, -58, 85 })
             {
                 double a = (90 + aslant) * Math.PI / 180, ux = Math.Cos(a), uy = Math.Sin(a);
                 var strip = new Mesh();
@@ -553,9 +595,9 @@ namespace BattleTests
                 List<Candidate> field = Find(map, 160, 160, 12, Five(900, 160), null, 40, 45), castle = Find(map, 160, 160, 12, Five(900, 160), null, 40, 45, Limits(walls: true));
                 double Turned(Candidate c) => Math.Atan2(c.Face[1], c.Face[0]) * 180 / Math.PI;
                 Check(field.Count > 0 && field.All(c => Math.Abs(Turned(c)) < 1.5), "contract: in the field a block never turns from the target, ground aslant by " + aslant + " degrees (turned by " + (field.Count == 0 ? "?" : Num(Math.Round(Turned(field[0])))) + ", room for " + field.FirstOrDefault()?.Room + " of 40)");
-                Check(castle.Count > 0 && castle.All(c => Math.Abs(Turned(c)) <= 40.5), "battle-spots.turn-most: in a castle by 40 degrees at most, ground aslant by " + aslant + " (" + (castle.Count == 0 ? "?" : Num(Math.Round(castle.Max(c => Math.Abs(Turned(c)))))) + ")");
-                if (Math.Abs(aslant) < 40)
-                    Check(field.Count > 0 && castle.Count > 0 && castle[0].Room > field[0].Room + 8 && Math.Abs(Turned(castle[0]) - aslant) <= 16, "battle-spots.along-a-wall: there it turns along the ground when more men find room so, by " + aslant + " degrees (turned by " + Num(Math.Round(Turned(castle.FirstOrDefault() ?? field[0]))) + ": room for " + castle.FirstOrDefault()?.Room + " of 40 instead of " + field.FirstOrDefault()?.Room + ")");
+                Check(castle.Count > 0 && castle.All(c => Math.Abs(Turned(c)) <= 60.5), "battle-spots.turn-most: in a castle by 60 degrees at most, ground aslant by " + aslant + " (" + (castle.Count == 0 ? "?" : Num(Math.Round(castle.Max(c => Math.Abs(Turned(c)))))) + ")");
+                if (Math.Abs(aslant) < 60)
+                    Check(field.Count > 0 && castle.Count > 0 && castle[0].Room > field[0].Room + 8 && Math.Abs(Turned(castle[0]) - aslant) <= 16 && (Math.Abs(aslant) < 45 || Math.Abs(Turned(castle[0])) > 45), "battle-spots.along-a-wall: there it turns along the ground when more men find room so, by " + aslant + " degrees (turned by " + Num(Math.Round(Turned(castle.FirstOrDefault() ?? field[0]))) + ": room for " + castle.FirstOrDefault()?.Room + " of 40 instead of " + field.FirstOrDefault()?.Room + ")");
             }
             List<Candidate> open = Find(new Land().Read(), 160, 160, 30, Five(300, 160), null, 40, 24, Limits(walls: true));
             Check(open.Count > 0 && open.All(c => Toward(c.Face, c.At, new[] { 300.0, 160 }) > 0.99), "battle-spots.along-a-wall: where all find room facing the target it doesn't turn, in a castle either");
@@ -640,6 +682,14 @@ namespace BattleTests
                 d.Ask("check_spot", "{\"at\": [30, -15], \"see\": \"their infantry\", \"for\": \"archers\"}");
                 tries = d.Tried().SelectMany(Tries).ToList();
                 Check(tries.Count > 0 && tries.All(t => Toward(Js.Pair(t["face"]), Js.Pair(t["at"]), d.Map(120, 0)) > 0.9), "contract: without a direction it faces what must be seen");
+                // both a number of men and a formation: so many men, as wide as the formation stands
+                double Deep(List<JObject> all) => all.SelectMany(t => ((JArray)t["stands"]).Select(p => (Js.Pair(t["at"])[0] - Js.Pair(p)[0]) * Js.Pair(t["face"])[0] + (Js.Pair(t["at"])[1] - Js.Pair(p)[1]) * Js.Pair(t["face"])[1])).DefaultIfEmpty(0).Max();
+                double wide = tries.Count == 0 ? 0 : Js.Num(tries[0]["width"]), deep = Deep(tries);
+                d.Forget();
+                d.Ask("check_spot", "{\"at\": [30, -15], \"see\": \"their infantry\", \"for\": \"archers\", \"men\": 20}");
+                List<JObject> few = d.Tried().SelectMany(Tries).ToList();
+                Check(few.Count > 0 && wide > 0 && few.All(t => Math.Abs(Js.Num(t["width"]) - wide) < 0.6) && Deep(few) < deep - 1, "contract: asked for 20 men and for the archers, 20 men count, as wide as the archers stand (" + (few.Count == 0 ? "nothing tried" : Num(Js.Num(few[0]["width"])) + " m wide and " + Num(Math.Round(Deep(few), 1)) + " deep, all of them "
+                      + Num(wide) + " and " + Num(Math.Round(deep, 1))) + ")");
                 d.Forget();
                 d.Ask("check_spot", "{\"at\": \"infantry\", \"see\": \"their infantry\", \"for\": \"infantry\"}");
                 tries = d.Tried().SelectMany(Tries).ToList();
@@ -1278,12 +1328,19 @@ namespace BattleTests
 
             public void Turn() => _faces.Reverse();
 
-            /// <summary>A map made by hand: all of this ground can be walked on by its grid; which of it men can get to is for its faces to say.</summary>
-            public FieldMap ByHand()
+            /// <summary>What of this ground was shut in the last map made by hand.</summary>
+            public double Shut;
+
+            /// <summary>A map made by hand: all of this ground can be walked on by its grid; which of it men can get to MapReach says, and only that is given to the map. Its bare heights aren't known.</summary>
+            public FieldMap ByHand(int[] joined = null)
             {
                 var map = new FieldMap { X0 = 0, Y0 = 0, Step = 2, Nx = 71, Ny = 51, Walk = new byte[71 * 51] };
                 for (int iy = 0; iy < map.Ny; iy++) for (int ix = 0; ix < map.Nx; ix++) if (_faces.Any(f => Over(f.corners, ix * 2, iy * 2))) map.Walk[iy * map.Nx + ix] = 1;
-                map.Faces = new MapFaces(_corners.SelectMany(c => c).Select(v => (float)v).ToArray(), _faces.Select(f => f.corners).ToList());
+                float[] at = _corners.SelectMany(c => c).Select(v => (float)v).ToArray();
+                List<int[]> faces = _faces.Select(f => f.corners).ToList();
+                bool[] counts = MapReach.Of(at, faces, _faces.Select(f => f.group).ToList(), joined, out Shut);
+                if (counts.Length != faces.Count) throw new InvalidDataException("MapReach.Of answers for " + counts.Length + " of " + faces.Count + " faces");
+                map.Faces = new MapFaces(at, faces.Where((f, i) => counts[i]).ToList());
                 return map;
             }
 
