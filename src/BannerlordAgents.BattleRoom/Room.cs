@@ -70,6 +70,7 @@ namespace BannerlordAgents.BattleRoom
         internal static double GameEvery = 60, EndHours = 3;
 
         private readonly string _root;
+        private readonly Role _role;
         private readonly GameWatch _game;
         private readonly Action<string> _echo;
         private readonly object _gate = new object();
@@ -117,9 +118,10 @@ namespace BannerlordAgents.BattleRoom
             public List<byte[]> Pictures = new List<byte[]>();
         }
 
-        public Room(string root, Settings c, GameWatch game = null, Action<string> echo = null)
+        public Room(string root, Settings c, GameWatch game = null, Action<string> echo = null, Role role = null)
         {
             _root = root;
+            _role = role ?? Role.Enemy;
             _c = c;
             _game = game ?? new GameWatch();
             _echo = echo;
@@ -146,7 +148,7 @@ namespace BannerlordAgents.BattleRoom
             // above the rest of this program: a room.json that is some seconds old means to the module that nobody is here
             var beat = new Thread(() => { while (!stop.IsCancellationRequested) { Beat(); Thread.Sleep(900); } }) { IsBackground = true, Name = "room.json", Priority = ThreadPriority.Highest };
             beat.Start();
-            Say("the battle room " + Program.Version + " begins; Claude Code: " + _exe + ", " + _c.Model + ", effort " + _c.Effort);
+            Say("the battle room " + Program.Version + " begins" + (_role == Role.Enemy ? "" : " for my " + _role.Name) + "; Claude Code: " + _exe + ", " + _c.Model + ", effort " + _c.Effort);
             Task.Run(Warm);
             string last = null;
             while (!stop.IsCancellationRequested)
@@ -290,7 +292,7 @@ namespace BannerlordAgents.BattleRoom
             _talk = Talk.Load(_battle.Folder);
             _wakesSeen = 0; _planWake = 0; _ready = null; _overSeen = DateTime.MinValue;
             _planSeen = DateTime.MinValue;
-            if (!first) { _c = Settings.Load(_root, Say); _exe = Claude.Find(_c.ClaudePath); }   // settings changed since count from this battle on
+            if (!first) { _c = Settings.Load(_root, Say, _role.Fresh()); _exe = Claude.Find(_c.ClaudePath); }   // settings changed since count from this battle on
             _lastSign = DateTime.UtcNow;
             if (!first) return;
             _due = true;
@@ -301,7 +303,7 @@ namespace BannerlordAgents.BattleRoom
                 var old = new Battle(Path.Combine(_root, name));
                 Talk talk = old.IsOver && File.Exists(Path.Combine(old.Folder, "talk.json")) ? Talk.Load(old.Folder) : null;
                 if (talk == null || talk.Over) continue;
-                if (talk.Answers > 0) Kept(() => { var m = new BattleMemory(Path.Combine(_root, "memory", SafeName(talk.Campaign))); KeepWritten(m, old); m.BattleOver(name); });
+                if (talk.Answers > 0) Kept(() => { var m = new BattleMemory(Path.Combine(_root, "memory", SafeName(talk.Campaign))); KeepWritten(m, old); if (_role.LooksBack) m.BattleOver(name); });
                 talk.Over = true;
                 talk.Save();
             }
@@ -531,15 +533,14 @@ namespace BannerlordAgents.BattleRoom
             while (true)
             {
                 bool first = !talk.Started;
-                string message = Page.Compose(b, n, wake, new Page.Extra
+                string message = _role.Compose(b, n, wake, new Page.Extra
                 {
                     First = first, Memory = first ? Opening(memory) : null, Plan = Plan(b), Missed = b.Between(talk.LastTold, n).Where(w => Js.Str(w.Value["kind"]) != "opening").TakeLast(3).ToList(),
                     Map = ready.Map, Picture = ready.Pictures.Count > 0, Notes = first ? Notes(b, n) : new List<string>(),
                     Written = first ? WrittenIn(b, n).Where(w => OrderFault(new[] { w.Value })(w.Value["definition"]?.ToString(Formatting.None) ?? "") == null).Select(w => w.Key + ": " + w.Value["definition"].ToString(Formatting.None)).ToList() : new List<string>()
                 });
                 int cap = Js.Str(wake["asks"]) == "plan" ? _c.PlanThinkingCap : _c.ThinkingCap;
-                r = Call(job, n.ToString("000"), message, ready.Pictures, cap, Js.Str(wake["asks"]) == "plan" ? Math.Max(_c.PlanSeconds, _c.LongestSeconds) : _c.LongestSeconds, () => kind == "opening" ? "The field is still loading; there is nothing to see yet."
-                    : kind == "field" ? BattleTools.BeforeTheFight : b.IsOver ? "The battle is over." : null);
+                r = Call(job, n.ToString("000"), message, ready.Pictures, cap, Js.Str(wake["asks"]) == "plan" ? Math.Max(_c.PlanSeconds, _c.LongestSeconds) : _c.LongestSeconds, () => _role.NotNow(kind, b));
                 if (job.Dead) return;
                 // a conversation that Claude Code can't carry on (its record is gone) is begun anew, once
                 if (!r.Ok && !first && !again && talk.Stopped == null && !r.Stalled && !r.Runaway && !Reached(r) && r.Seconds < 20)
@@ -597,7 +598,7 @@ namespace BannerlordAgents.BattleRoom
                 double s = job.Clock.Elapsed.TotalSeconds;
                 Put(job.Battle.AnswerPath(job.Wake), new JObject { ["n"] = job.Wake, ["ok"] = true, ["seconds"] = Math.Round(s, 1), ["answer"] = answer }.ToString(Formatting.None));
                 // read as the module will read it, for the log
-                BattleAnswer a = BattleAnswers.Read(answer.ToString(Formatting.None));
+                BattleAnswer a = _role.Read(answer.ToString(Formatting.None));
                 Say("wake " + job.Wake + " (" + job.Kind + ") answered in " + Js.N(s, 1) + " s: " + a.Orders.Count + " orders, " + a.Place.Count + " places, " + a.Men.Count + " moves of men, " + a.Write.Count + " written orders" + (a.Engines.Count > 0 ? ", " + a.Engines.Count + " orders for engines" : "")
                     + (a.Faults.Count > 0 ? "; not understood: " + string.Join("; ", a.Faults) : ""));
                 _lastSign = DateTime.UtcNow;
@@ -677,7 +678,7 @@ namespace BannerlordAgents.BattleRoom
                 }
                 if (talk.SystemFile == null || !File.Exists(talk.SystemFile))
                 {
-                    string text = Instructions(_c.Language), path = Path.Combine(job.Battle.Folder, "instructions.md");
+                    string text = _role.Instructions(_c.Language), path = Path.Combine(job.Battle.Folder, "instructions.md");
                     Disk.Replace(path, text);
                     talk.SystemFile = path;
                 }
@@ -774,7 +775,7 @@ namespace BannerlordAgents.BattleRoom
         private string Opening(BattleMemory m)
         {
             string text = "";
-            Kept(() => text = m.Opening());
+            Kept(() => text = _role.Opening(m));
             return text;
         }
 
@@ -792,31 +793,34 @@ namespace BannerlordAgents.BattleRoom
             _battle.ReadTo(int.MaxValue, out _);
             // one that was left while it was loading has nothing to look back at
             bool seen = _battle.Between(-1, int.MaxValue).Any(w => Js.Str(w.Value["kind"]) != "opening");
-            if (_talk.Answers > 0 && seen) Kept(() => { BattleMemory m = Memory(_battle); KeepWritten(m, _battle); m.BattleOver(_battle.Name); });
+            if (_talk.Answers > 0 && seen) Kept(() => { BattleMemory m = Memory(_battle); KeepWritten(m, _battle); if (_role.LooksBack) m.BattleOver(_battle.Name); });
             _talk.Over = true;
             _talk.Save();
             _due = true;
-            Say("battle " + _battle.Name + " is over" + (!seen ? " before the armies stood on the field, so there is no session" : _talk.Answers > 0 ? "" : "; the agent never answered in it, so there is no session"));
+            Say("battle " + _battle.Name + " is over" + (!_role.LooksBack ? "" : !seen ? " before the armies stood on the field, so there is no session" : _talk.Answers > 0 ? "" : "; the agent never answered in it, so there is no session"));
         }
 
         /// <summary>The written orders of its answers in this battle go into its folder now that the battle is over, the last of each name.</summary>
         private void KeepWritten(BattleMemory m, Battle b)
         {
-            Dictionary<string, JObject> last = WrittenIn(b, int.MaxValue);
+            List<JObject> last = _role.Keeps(WrittenIn(b, int.MaxValue), Answers(b, int.MaxValue)).ToList();
             if (last.Count == 0) return;
-            Say("written in battle " + b.Name + ": " + string.Join("; ", m.KeepOrders(last.Values, OrderFault(last.Values))));
+            Say("written in battle " + b.Name + ": " + string.Join("; ", m.KeepOrders(last, OrderFault(last))));
         }
 
         /// <summary>The written orders of its answers to the wakes before one, the last of each name.</summary>
         private static Dictionary<string, JObject> WrittenIn(Battle b, int before)
         {
             var last = new Dictionary<string, JObject>(StringComparer.OrdinalIgnoreCase);
-            foreach (int n in Battle.Numbers(b.Folder).all.Where(k => k < before))
-                if (Js.ReadFile(b.AnswerPath(n), out _) is JObject a && Js.Yes(a["ok"]) && a["answer"] is JObject said)
-                    foreach (JObject w in said["write"] is JObject one ? new[] { one } : Js.Rows(said["write"]))
-                        last[(Js.Str(w["name"]) ?? "").Trim()] = w;
+            foreach (JObject said in Answers(b, before))
+                foreach (JObject w in said["write"] is JObject one ? new[] { one } : Js.Rows(said["write"]))
+                    last[(Js.Str(w["name"]) ?? "").Trim()] = w;
             return last;
         }
+
+        /// <summary>Its answers to the wakes before one, in their order.</summary>
+        private static IEnumerable<JObject> Answers(Battle b, int before)
+            => Battle.Numbers(b.Folder).all.Where(k => k < before).Select(n => Js.ReadFile(b.AnswerPath(n), out _)).Where(a => a != null && Js.Yes(a["ok"])).Select(a => a["answer"] as JObject).Where(a => a != null);
 
         /// <summary>
         /// The battles that wait, when a session for them may still be tried in this run: one attempt after the program's start and one after each battle's end, and none once a usage
@@ -826,7 +830,7 @@ namespace BannerlordAgents.BattleRoom
         {
             memory = null;
             now = false;
-            if (_battle == null || !_due || _blocked != null) return null;
+            if (_battle == null || !_due || _blocked != null || !_role.LooksBack) return null;
             List<string> waiting = null;
             BattleMemory m = Memory(_battle);
             Kept(() => waiting = m.Waiting.ToList());

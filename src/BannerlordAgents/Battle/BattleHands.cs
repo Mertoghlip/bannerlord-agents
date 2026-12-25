@@ -83,6 +83,7 @@ namespace BannerlordAgents.Battle
         internal BattleHands(Mission mission, BattleField field) { _mission = mission; _field = field; }
 
         private Team Own => _field.Own;
+        private Agent General => _field.Seat.General;
 
         /// <summary>What became of the last answer, a line each, for the next wake.</summary>
         internal List<string> TakeTold() { var l = new List<string>(_told); _told.Clear(); return l; }
@@ -397,7 +398,7 @@ namespace BannerlordAgents.Battle
                 case "fall back": h.Move = MovementOrder.MovementOrderEnum.FallBack; break;
                 case "retreat": h.Move = MovementOrder.MovementOrderEnum.Retreat; break;
                 case "follow":
-                    h.Whom = BattleText.Same(o.Whom, "general") ? Own.GeneralAgent : _field.By(o.Whom)?.Captain;
+                    h.Whom = BattleText.Same(o.Whom, "general") ? General : _field.By(o.Whom)?.Captain;
                     if (h.Whom == null || !h.Whom.IsActive()) return BattleText.Same(o.Whom, "general") ? "the general is not on the field" : o.Whom + " has no captain to follow";
                     if (h.Whom.Formation == f) return "a formation can't follow a man of its own";
                     h.Move = MovementOrder.MovementOrderEnum.Follow;
@@ -878,7 +879,7 @@ namespace BannerlordAgents.Battle
                 BattleField.Kit k = BattleField.Has(a);
                 return new BattleMan
                 {
-                    Shield = k.Shield, Spear = k.Spear, Javelins = k.Javelins > 0, Bow = k.Bow && k.Arrows > 0, Mounted = a.HasMount, Stays = a == from.Captain || a == Own.GeneralAgent,
+                    Shield = k.Shield, Spear = k.Spear, Javelins = k.Javelins > 0, Bow = k.Bow && k.Arrows > 0, Mounted = a.HasMount, Stays = a == from.Captain || a == General,
                     Tier = a.Character?.GetBattleTier() ?? 0, Rank = ((IFormationUnit)a).FormationRankIndex
                 };
             }, m);

@@ -24,9 +24,10 @@ namespace BannerlordAgents.BattleRoom
 
         public const string FileName = "battleroom.txt";
 
-        public static Settings Load(string folder, Action<string> say = null)
+        /// <summary>fresh: the defaults, where a role has some of its own.</summary>
+        public static Settings Load(string folder, Action<string> say = null, Settings fresh = null)
         {
-            var c = new Settings();
+            Settings c = fresh ?? new Settings();
             string path = Path.Combine(folder, FileName);
             string text = Js.ReadText(path);
             if (text == null)

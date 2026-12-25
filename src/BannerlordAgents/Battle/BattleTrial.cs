@@ -128,7 +128,7 @@ namespace BannerlordAgents.Battle
             try
             {
                 _sw.Restart();
-                bool done = _check.Step(() => _sw.Elapsed.TotalMilliseconds < BattleAgent.Share(dt));
+                bool done = _check.Step(() => _sw.Elapsed.TotalMilliseconds < BattleAsker.Share(dt));
                 double ms = _sw.Elapsed.TotalMilliseconds;
                 _ms += ms; _most = Math.Max(_most, ms); _frames++;
                 if (!done) return;

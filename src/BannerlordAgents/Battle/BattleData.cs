@@ -42,6 +42,8 @@ namespace BannerlordAgents.Battle
         /// <summary>Men of its side still to come; -1 when not known.</summary>
         public int ToCome = -1;
         public List<BattleFormation> Own = new List<BattleFormation>(), Theirs = new List<BattleFormation>();
+        /// <summary>Formations of others who fight on the same side and take no orders from here; null when there are none.</summary>
+        public List<BattleFormation> Allies;
         public BattleGeneral General;
 
         /// <summary>Gone: not there, or no man left. A number that isn't known (-1) is not gone.</summary>

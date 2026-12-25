@@ -39,7 +39,7 @@ namespace BannerlordAgents.Battle
         bool Fight { get; }                    // the fight has begun
         bool Over { get; }                     // decided, or I have left
         double T { get; }                      // the battle's own time (s)
-        BattleAbout About { get; }             // from the opening on. Side, lords and men from my side; TheirOrders, PlanFile and Undone stay null
+        BattleAbout About { get; }             // from the opening on. Side, lords and men from my side; TheirOrders and PlanFile stay null; Undone: battles of its memory that a load has undone
         BattleFrameOfReference Frame { get; }  // null until There
         BattleGround Ground { get; }           // null until There
         BattleMoment Moment(bool full);        // Own: all my formations, whoever leads them; Order: what each does, and by whose word. Theirs: what I can see
@@ -142,6 +142,7 @@ The lieutenant's battle room is the same program with a folder of its own: `Batt
 | `take`, `give_back` | the tools | names of formations given to it, or back to me, without an order. `take` may be `["all"]`: all but my guards |
 | `guards` | the tools | `true`: my words named my guards, so their formation may be ordered in this answer |
 | `tell` | the tools | `[{"when": "distance(\"their cavalry\", \"archers\") < 120", "say": "their riders are close to the archers"}]`: said once when it comes true |
+| `keep` | the battle room | names of written orders I told it to remember. Only these stay after the battle |
 | `mark` | the talk, through `Mark` | names of spots; `[]` takes the marks away; left out: the marks stay |
 | `wrong` | the talk, through `Wrong` | `{"words": "...", "spot": "spot 2", "right": false}` |
 | `note` | the talk | how I like my battles fought, a list, from what I said |
@@ -184,3 +185,7 @@ At most 8 spots, 12 refused places, 96 small flags and 24 sight lines are drawn.
 ## 8. The note "this was wrong"
 
 `notes\<yyyyMMdd-HHmmss>-<n>.json` in the battle's folder: `{"t", "right", "words", "spot", "question", "answer", "moment", "marks", "camera", "recording"}`; `words` null when it was the key.
+
+## 9. The battle room for either side
+
+`Role` (`src/BannerlordAgents.BattleRoom/Role.cs`) says whom a room serves; the rest of the room is the same for both. `LieutenantRole` is the lieutenant's; the talk overrides in a part of its own (`LieutenantRole.cs`): `Fresh()` (its settings' defaults), `Instructions(language)`, `Compose(battle, n, wake, extra)` (a wake in words), `Opening(memory)`, `NotNow(kind, battle)` (why the field can't be looked at), `Read(answer)`. It has no session after a battle.

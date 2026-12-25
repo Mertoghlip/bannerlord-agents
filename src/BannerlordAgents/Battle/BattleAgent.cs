@@ -51,6 +51,8 @@ namespace BannerlordAgents.Battle
         private BattleDesk _desk;
         private BattleGround _ground;
         private BattleSiege _castle;
+        private BattleSpotScene _spots;
+        private BattleAsker _asker;
         private string _groundSent;
         private BattleMoment _shown;
         private BattleAnswer _plan;
@@ -80,6 +82,7 @@ namespace BannerlordAgents.Battle
             if (ReferenceEquals(state, _seen)) return;
             _seen = state;
             _current = null;
+            BattleAsker.Forget();
             _outLine = null;
             if (_early != null)
             {
@@ -125,11 +128,11 @@ namespace BannerlordAgents.Battle
             string no = o.StaysOut(KindOf(me, mission));
             if (no != null) { Log.Line("the battle agent stays out of this battle: " + no); _outLine = "The battle agent stays out of this battle: " + no; return null; }
             if (o.Problem != null) Log.Line(o.Problem);
-            BattleAbout about = About(me, out RealmAgent realm);
+            BattleAbout about = About(me, false, out RealmAgent realm);
             if (realm == null && !o.AnyEnemy && !o.Trial) { Log.Line("the battle agent stays out of this battle: " + (about.Realm ?? "the enemy") + " has no agent (battle_any_enemy = off)"); return null; }
             var e = new Early { State = state, Options = o, About = about };
             if (o.Trial) return e;
-            e.Channel = new BattleChannel(DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture), o.Room, o.RoomFresh);
+            e.Channel = new BattleChannel(DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture), o.Room, o.RoomFresh, BattleSeat.FolderOf(false), BattleSeat.StartOf(false));
             Send(e.Channel, new BattleWake { N = 1, Battle = e.Channel.Battle, Kind = "opening", Asks = "nothing", About = about, Why = { "a battle opens; the field is being loaded" } });
             return e;
         }
@@ -255,6 +258,9 @@ namespace BannerlordAgents.Battle
 
         // ---------------------------------------------------------------- the battle's frames
 
+        private float _dt;
+        private readonly Stopwatch _sinceFrame = new Stopwatch();
+
         public override void OnMissionTick(float dt)
         {
             // by the clock on the wall: in fast forward the battle's own time runs ahead of the pictures
@@ -268,7 +274,7 @@ namespace BannerlordAgents.Battle
         {
             if (Input.IsKeyPressed(InputKey.Delete) && (Input.IsKeyDown(InputKey.LeftControl) || Input.IsKeyDown(InputKey.RightControl))) { GiveBack(_lead.MyKey()); return; }
             if (_failedElsewhere != null) { string what = _failedElsewhere; _failedElsewhere = null; GiveBack(_lead.Error(what)); return; }
-            if (_field != null && Mission.PlayerEnemyTeam != _field.Own) { GiveBack(_lead.Back("the sides were switched", true)); return; }
+            if (_field != null && !_field.Seat.Stands) { GiveBack(_lead.Back("the sides were switched", true)); return; }
             if (_lead.Decided) return;
             Replies();
             switch (_stage)
@@ -283,13 +289,13 @@ namespace BannerlordAgents.Battle
                     break;
                 case Stage.Fight: Fight(); break;
             }
-            Asks();
+            _asker?.Frame(_dt);
         }
 
         /// <summary>Both armies are set down and have stood there for a moment, so that places can be read.</summary>
         private bool Settled()
         {
-            if (_field == null) _field = new BattleField(Mission);
+            if (_field == null) _field = new BattleField(Mission, BattleSeat.Enemy(Mission));
             if (!_field.BothThere) return false;
             if (_deployment == null) _deployment = Mission.GetMissionBehavior<DeploymentMissionController>();
             if (_deployment != null && !_deployment.TeamSetupOver && !Mission.IsDeploymentFinished) return false;
@@ -327,6 +333,12 @@ namespace BannerlordAgents.Battle
             _hands.Emptied = _desk.Emptied;
             _hands.Carried = Carried;
             _hands.Full = () => _field.Moment(true, _stage == Stage.Fight, null);
+            if (_channel != null)
+                _asker = new BattleAsker(_field.Seat, _channel, _field, _spots, _ground, _castle)
+                {
+                    Moment = () => _field.Moment(true, _stage == Stage.Fight, _hands.Doing), Seen = () => _pictureGone, Record = line => Record("spots", line),
+                    Asked = () => { if (_stage == Stage.Fight) _desk.Asked(Mission.CurrentTime); }
+                };
             Quietly("the agent's own orders", Shelf);
             Quietly("the kind of ground", () => { if (Mission.HasValidTerrainType) _about.Terrain = Mission.TerrainType.ToString().ToLowerInvariant(); });
             _about.Siege = siege;
@@ -367,7 +379,7 @@ namespace BannerlordAgents.Battle
         /// <summary>The written orders the agent keeps from earlier battles of this campaign (contract battle-after).</summary>
         private void Shelf()
         {
-            string dir = Path.Combine(BattleOptions.Folder, "memory", _about.Campaign ?? "test", "orders");
+            string dir = Path.Combine(BattleSeat.FolderOf(false), "memory", _about.Campaign ?? "test", "orders");
             if (_trial != null || !Directory.Exists(dir)) return;
             foreach (string file in Directory.GetFiles(dir, "*.json")) _hands.Keep(Path.GetFileNameWithoutExtension(file), File.ReadAllText(file), true);
         }
@@ -538,101 +550,6 @@ namespace BannerlordAgents.Battle
             }
         }
 
-        /// <summary>The agent asks to see the field, or one of its formations man by man, while it writes.</summary>
-        private void Asks()
-        {
-            if (_channel == null || _hands == null) return;
-            if (_check != null)
-            {
-                if (!Late(_checkAt)) { Check(); return; }
-                _check = null; _checkTold = null;   // the game stood still meanwhile, and nobody waits for it any more
-            }
-            BattleAsk a;
-            do if (!_channel.Take(out a)) return; while (Late(a.At));
-            if (_stage == Stage.Fight) _desk.Asked(Mission.CurrentTime);
-            if (a.Spots != null)
-            {
-                try { Question(a); }
-                catch (Exception e) { _check = null; Trouble(e); Told(); }
-                return;
-            }
-            BattleMoment m = _field.Moment(true, _stage == Stage.Fight, _hands.Doing);
-            _channel.Send(a, m, a.What == "formation" ? _field.ManByMan(_field.By(a.Name)) : null);
-        }
-
-        // ---------------------------------------------------------------- the question for spots
-
-        /// <summary>The share of a frame that sight lines may take while the battle is seen, and under the loading picture (ms).</summary>
-        internal const double SightMs = 1.0, SightMsLoading = 5.0;
-        /// <summary>Where the game runs slower than 40 pictures a second a millisecond in each would take too long: then a twenty-fifth of the picture's time, up to what the loading allows.</summary>
-        internal static double Share(float dt) => Math.Min(SightMsLoading, Math.Max(SightMs, 40.0 * dt));
-        private float _dt;
-        private readonly Stopwatch _sinceFrame = new Stopwatch();
-        private BattleSpotScene _spots;
-        private SpotCheck _check;
-        private BattleSpotsTold _checkTold;
-        private readonly Stopwatch _checkTime = new Stopwatch();
-
-        private DateTime _checkAt;
-        /// <summary>The battle room waits six seconds at most for an answer.</summary>
-        private static bool Late(DateTime at) => (DateTime.UtcNow - at).TotalSeconds > 6;
-
-        private void Trouble(Exception e)
-        {
-            Diag.Swallowed("the battle agent: a question for spots", e);
-            _checkTold.Spots = null;
-            _checkTold.Why = "the game could not look at it (" + e.Message + ")";
-        }
-
-        /// <summary>The formations are told as they are now; the places named with the question are looked at in the next frames (Check).</summary>
-        private void Question(BattleAsk a)
-        {
-            _spots.TakeWays();   // what a dropped question had counted
-            _checkTold = new BattleSpotsTold { Id = a.Id };
-            _checkAt = a.At;
-            _checkTold.Moment = _field.Moment(true, _stage == Stage.Fight, _hands.Doing);
-            double eye = 0;
-            if (a.Spots.For != null)
-            {
-                _checkTold.For = _spots.Whom(a.Spots.For);
-                if (_checkTold.For == null) { _checkTold.Why = "there is no formation called \"" + a.Spots.For + "\" with men in it"; Told(); return; }
-                eye = _checkTold.For.Eye;
-            }
-            else if (a.Spots.From != null) _checkTold.From = _spots.Whom(a.Spots.From);
-            _check = new SpotCheck(a.Spots, _spots, eye, _spots.NextName);
-        }
-
-        /// <summary>A frame's share of the open question. An error in it is the question's alone: the army is not given back for it.</summary>
-        private void Check()
-        {
-            try
-            {
-                double most = _pictureGone ? Share(_dt) : SightMsLoading;
-                _checkTime.Restart();
-                bool done = _check.Step(() => _checkTime.Elapsed.TotalMilliseconds < most);
-                _checkTold.Ms += _checkTime.Elapsed.TotalMilliseconds;
-                _checkTold.Frames++;
-                if (!done) return;
-                foreach (SpotRow r in _check.Rows) { if (_castle != null && r.No == null && r.At != null) r.Inside = _castle.InsideCastle(_spots.Of(r.At)); _spots.Keep(r, _ground); }
-                _checkTold.Spots = _check.Rows; _checkTold.Reach = _check.Reach; _checkTold.Lines = _check.Lines; _checkTold.Why = _check.Why;
-            }
-            catch (Exception e) { Trouble(e); }
-            _check = null;
-            Told();
-        }
-
-        private void Told()
-        {
-            BattleSpotsTold t = _checkTold;
-            _checkTold = null;
-            t.Ms = Math.Round(t.Ms, 2);
-            _channel.Send(t);
-            if (t.Spots == null || t.Spots.Count == 0) return;
-            string line = t.Spots.Count + " places looked at with " + t.Lines + " sight lines, " + t.Ms.ToString(CultureInfo.InvariantCulture) + " ms in " + t.Frames + " frames; " + _spots.TakeWays();
-            Log.Line("the battle agent: a question for spots: " + line);
-            Record("spots", line);
-        }
-
         // ---------------------------------------------------------------- the end
 
         public override void OnAgentRemoved(Agent affected, Agent affector, AgentState state, KillingBlow blow) => Hear("a man's end", () => _field?.Removed(affected, state));
@@ -701,12 +618,15 @@ namespace BannerlordAgents.Battle
             Background.Post("the battle agent's line", () => BattleLog.Add(e));
         }
 
-        /// <summary>What the campaign knows of the battle as it opens. realm: the agent of the realm whose lord leads the enemy; null when there is none.</summary>
-        private static BattleAbout About(MapEvent me, out RealmAgent realm)
+        /// <summary>
+        /// What the campaign knows of the battle as it opens, told from one side: mine, or the one I fight. realm: the agent of the realm whose lord leads the enemy; null when there is
+        /// none, and always on my own side.
+        /// </summary>
+        internal static BattleAbout About(MapEvent me, bool my, out RealmAgent realm)
         {
-            BattleSideEnum mine = me.PlayerSide, his = mine == BattleSideEnum.Attacker ? BattleSideEnum.Defender : BattleSideEnum.Attacker;
+            BattleSideEnum his = BattleSeat.SideOf(me, my), mine = his == BattleSideEnum.Attacker ? BattleSideEnum.Defender : BattleSideEnum.Attacker;
             IFaction faction = me.GetMapEventSide(his)?.LeaderParty?.MapFaction;
-            realm = faction is Kingdom k ? Agents.Of(k.StringId) : null;
+            realm = !my && faction is Kingdom k ? Agents.Of(k.StringId) : null;
             if (realm != null && (!realm.On || realm.Config.IsLieutenant)) realm = null;
             var a = new BattleAbout
             {
@@ -741,17 +661,17 @@ namespace BannerlordAgents.Battle
                     if (plan != null && File.Exists(plan)) a.PlanFile = plan;
                 });
             }
-            Quietly("the battles that were undone", () => a.Undone = Undone(a.Campaign));
+            Quietly("the battles that were undone", () => a.Undone = Undone(BattleSeat.FolderOf(my), a.Campaign));
             return a;
         }
 
         private static string Leader(MapEventParty p) => p.Party?.LeaderHero?.Name?.ToString() ?? p.Party?.Name?.ToString() ?? "?";
 
         /// <summary>Battles in the agent's memory that don't stand in the history of the save now played: they were undone by a load.</summary>
-        private static List<string> Undone(string campaign)
+        private static List<string> Undone(string folder, string campaign)
         {
             var l = new List<string>();
-            string state = Path.Combine(BattleOptions.Folder, "memory", campaign, "state.json");
+            string state = Path.Combine(folder, "memory", campaign, "state.json");
             if (Bridge.History == null || !File.Exists(state)) return l;
             foreach (JToken b in JObject.Parse(File.ReadAllText(state))["battles"] as JArray ?? new JArray())
             {
