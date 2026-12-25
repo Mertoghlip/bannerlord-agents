@@ -35,6 +35,8 @@ namespace BannerlordAgents.Battle
         private readonly Dictionary<string, double> _hand = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, int> _tickets = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         private int _lastTicket;
+        /// <summary>Tickets of orders that are given once, each by itself: the formation isn't the lieutenant's, so a later one doesn't replace them.</summary>
+        private readonly Dictionary<int, string> _once = new Dictionary<int, string>();
         private readonly List<string> _since = new List<string>();
         private readonly List<MyTold> _told = new List<MyTold>();
         private string _guards;
@@ -92,13 +94,18 @@ namespace BannerlordAgents.Battle
         internal void Gone(string name) => Lose(N(name));
         private void Lose(string n) { Void(n); _given.Remove(n); }
 
-        private void Void(string n) => _tickets.Remove(n);
+        private void Void(string n)
+        {
+            _tickets.Remove(n);
+            foreach (int t in _once.Where(o => BattleText.Same(o.Value, n)).Select(o => o.Key).ToList()) _once.Remove(t);
+        }
 
         /// <summary>Asked when an order's turn comes, and again while men are moved: nothing has come between. A ticket that was never given out stands for nobody.</summary>
-        internal bool Stands(string name, int ticket) => !_decided && _tickets.TryGetValue(N(name), out int t) && t == ticket;
+        internal bool Stands(string name, int ticket)
+            => !_decided && ((_tickets.TryGetValue(N(name), out int t) && t == ticket) || (_once.TryGetValue(ticket, out string n) && BattleText.Same(n, name)));
 
         /// <summary>An order that was to be given once has been given.</summary>
-        internal void Done(string name) => Void(N(name));
+        internal void Done(string name, int ticket) { if (_once.TryGetValue(ticket, out string n) && BattleText.Same(n, name)) _once.Remove(ticket); }
 
         // ---------------------------------------------------------------- an answer
 
@@ -131,6 +138,7 @@ namespace BannerlordAgents.Battle
                 string from = N(m.From), to = N(m.To);
                 bool fresh = !_mine.Contains(to) && !Guards(to);
                 string no = Guards(from) || Guards(to) ? "nobody is moved into your guards' formation or out of it" : made.Contains(from) ? null : No(from, wordsAt);
+                if (no == null && fresh && !BattleMoment.Gone(now?.OwnBy(to))) no = Unknown(to);   // another lord's, in his army
                 if (no == null && !fresh) no = No(to, wordsAt);
                 if (no != null) { p.Refused.Add(m.Said + ": not done, " + no); continue; }
                 if (fresh) made.Add(to);
@@ -155,7 +163,7 @@ namespace BannerlordAgents.Battle
                 if (no == null && once && o.Do == "rules") no = guards ? "your guards take no order that goes on by itself" : "an order that goes on by itself needs the formation, and it is given back";
                 if (no != null) { p.Refused.Add(o.Said + ": not given, " + no); continue; }
                 if (once && o.Then != null) { p.Refused.Add(n + ": the order after it is left out" + (guards ? ", your guards are ordered once" : ", the formation is given back")); o.Then = null; }
-                if (once) { p.Once.Add(n); Ticketed(p, n); } else Give(p, n);
+                if (once) Single(p, n); else Give(p, n);
                 p.Orders.Add(o);
             }
             Back(a, p);
@@ -169,7 +177,14 @@ namespace BannerlordAgents.Battle
         private string Since(string n, double wordsAt) => _stopped >= wordsAt ? "you stopped its orders since" : Later(n, wordsAt) ? ByHand : null;
         private string No(string n, double wordsAt) => !_mine.Contains(n) ? Unknown(n) : Guards(n) ? NoGuards : Since(n, wordsAt);
 
-        private void Give(MyPart p, string n) { if (!Guards(n)) _given.Add(n); else p.Once.Add(n); Ticketed(p, n); }
+        private void Give(MyPart p, string n) { if (Guards(n)) { Single(p, n); return; } _given.Add(n); Ticketed(p, n); }
+
+        /// <summary>Ordered once, under a ticket of its own.</summary>
+        private void Single(MyPart p, string n)
+        {
+            if (p.Once.Add(n) || !p.Tickets.ContainsKey(n)) p.Tickets[n] = ++_lastTicket;
+            _once[p.Tickets[n]] = n;
+        }
         private void Ticketed(MyPart p, string n)
         {
             if (!_tickets.TryGetValue(n, out int t)) _tickets[n] = t = ++_lastTicket;
@@ -183,7 +198,7 @@ namespace BannerlordAgents.Battle
             {
                 if (_given.Remove(n)) p.Back.Add(n);
                 Void(n);   // what still waits for it from earlier answers waits for nobody
-                if (p.Once.Contains(n)) Ticketed(p, n);
+                if (p.Once.Contains(n)) _once[p.Tickets[n]] = n;
             }
         }
 
@@ -195,6 +210,7 @@ namespace BannerlordAgents.Battle
             _stopped = Math.Max(_stopped, t);
             int n = _given.Count;
             _tickets.Clear();
+            _once.Clear();
             _given.Clear();
             Tell("stopped", "Your lieutenant's orders are over" + (why == null ? "" : " (" + why + ")") + (n == 0 ? "." : ": all your formations are yours, and keep what they were told last."));
         }

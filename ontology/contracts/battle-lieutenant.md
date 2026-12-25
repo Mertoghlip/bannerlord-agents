@@ -218,7 +218,7 @@ internal sealed class BattleMyMen
     void Changed(string name, double t);                       // the game or another mod changed an order it had given
     MyPart Take(BattleAnswer a, double wordsAt, BattleMoment now);
     bool Stands(string name, int ticket);                      // asked again when an order's turn comes: nothing has come between. A ticket never given out stands for nobody
-    void Gone(string name); void Done(string name);            // an order that was to be given once has been given
+    void Gone(string name); void Done(string name, int ticket);   // an order that was to be given once has been given. Each of these has a ticket of its own
     void Stop(string why, double t); void Decided();
     bool Fight;                                                // set when the fight begins: no `place` from then on
     List<string> Given { get; } List<string> Since(); List<MyTold> Told();   // both empty themselves
@@ -229,13 +229,15 @@ internal sealed class MyPart                                   // what may be ca
     List<BattleOrder> Orders; List<BattleMove> Men; List<BattlePlacing> Place; List<BattleTell> Tell;
     List<string> Refused; Dictionary<string, int> Tickets;     // by formation
     HashSet<string> Once;                                      // these formations are ordered once and are mine again right after
+    List<KeyValuePair<string, string>> Write;                  // the answer's written orders, at level `orders`: the game's part keeps them on its shelf before any order of the answer is looked at
+    List<string> Back;                                         // formations that were given and are given back by this answer: the game's part lets go of what it still holds for them
 }
 ```
 
 1. An order for a formation gives it; so does `take`, and a move of men for both formations it names. `take: ["all"]` is all I command but my guards.
 2. My hand at or after `wordsAt` keeps everything of that answer from that formation, a move of men into or out of it too. The other formations of the answer go on. For a formation it was never given my hand changes nothing else.
 3. My hand ends all that is the lieutenant's for that formation: the order, its `then`, a written order, a move of men under way, and what waits for its turn.
-4. My guards: `take` never takes them. With `guards: true` an order that names them is given once; then they are mine again. A written order, a `then` and a move of men into or out of them are refused even so. No other formation gets their name.
+4. The formation that was once my guards' stays that to the battle's end, also after my fall. My guards: `take` never takes them. With `guards: true` an order that names them is given once; then they are mine again. A written order, a `then` and a move of men into or out of them are refused even so. No other formation gets their name.
 5. `give_back` makes void whatever still waits for that formation from earlier answers. With an order for it in the same answer: that order is given once, then it is mine. `take` and `give_back` together: mine.
 6. Below `orders`, orders, places, men, `take` and `write` give nothing and come back in `Refused`; `tell` works, for it moves nobody. After the battle is decided nothing works.
 7. `place` only before the fight. Orders may come before it too; they are given when it begins, unless my hand has come between.
@@ -243,7 +245,7 @@ internal sealed class MyPart                                   // what may be ca
 9. What is given back, for whatever reason, keeps what it was told last; only a written order ends with the men standing where they are. Nothing here ever switches the game's AI on, changes how they shoot or ride, or touches a formation it wasn't given.
 10. `Stop` at `t` counts like my hand on every formation, also those never given: words up to `t` move nobody.
 11. A formation that is no longer among `mine` in `Field` is no longer given, and its tickets don't stand. `mine` holds the guards' formation too.
-12. A move of men that isn't made gives neither formation.
+12. A move of men that isn't made gives neither formation. In another lord's army men can't be moved to a formation of his.
 
 **The conditions of `tell`:** `BattleWatch` with `static BattleTell Read(JToken t, out string fault)`, `void Add(BattleTell t, double at)`, `List<string> Look(BattleMoment now)` (what came true, each once), `void Clear()`. One that is true already is told at the next look. Giving a formation back or ordering it by hand leaves them; `Stop`, an error of ours and the battle's end clear them.
 

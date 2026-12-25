@@ -65,6 +65,8 @@ namespace BannerlordAgents.BattleRoom
                 }
             }
             catch (Exception e) { text = "It could not be looked at (" + e.Message + ")."; _say("find-" + id + " failed: " + e); }
+            // what an agent is told then speaks of its questions being counted; mine aren't
+            if (text.StartsWith("The game has not answered", StringComparison.Ordinal)) text = "The game didn't answer in time, so nothing could be looked at. Try once more.";
             Disk.Keep("The answer to my question for spots", () => Disk.Replace(answer, new JObject { ["id"] = id, ["text"] = text }.ToString(Formatting.None)));
             _say("find-" + id + " answered in " + Js.N(sw.Elapsed.TotalSeconds, 1) + " s");
         }

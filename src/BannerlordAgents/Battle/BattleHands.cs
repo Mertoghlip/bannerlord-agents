@@ -743,6 +743,7 @@ namespace BannerlordAgents.Battle
                 if (p.Fit && stand.Width.HasValue) Width(f, stand.Width.Value, true);
                 Set(f, stand.At, looks);
                 _held[f.Index] = new Held { Move = MovementOrder.MovementOrderEnum.Move, At = stand.At };
+                SetDownHere(f);
                 Carried();
                 Tell(p.Said);
                 return;
@@ -753,6 +754,7 @@ namespace BannerlordAgents.Battle
             if (!Room(f, want, dir, out WorldPosition at, out Vec2 got)) { if (ai && _held[f.Index] == null) AiOn(f); Tell(p.Said + ": not done, there is no room for it there or anywhere within 150 m"); return; }
             Set(f, at, dir);
             _held[f.Index] = new Held { Order = null, Move = MovementOrder.MovementOrderEnum.Move, At = at };
+            SetDownHere(f);
             Carried();
             float moved = got.Distance(want);
             Tell(moved < 1f ? p.Said : p.Said + ": it didn't fit there and stands at " + BattleText.At(_field.FromMap(got)));
@@ -883,6 +885,8 @@ namespace BannerlordAgents.Battle
         private void Begin(Formation to, Formation from)
         {
             to.SetControlledByAI(false);
+            // on my side, in another lord's army: without me as its owner I couldn't choose the new formation. (Setting nobody would switch the game's AI on)
+            if (Book != null && from.PlayerOwner != null) to.PlayerOwner = from.PlayerOwner;
             to.SetArrangementOrder(from.ArrangementOrder);
             to.SetFiringOrder(from.FiringOrder);
             to.SetRidingOrder(from.RidingOrder);

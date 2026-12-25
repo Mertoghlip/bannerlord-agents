@@ -34,6 +34,8 @@ namespace BannerlordAgents.Battle
         /// <summary>The talk is on in this battle: it is told of each frame until it has been told of the end.</summary>
         private bool _talks;
         private Agent _me;
+        /// <summary>Every body I have had in this battle: my camera mod lets me go on in another soldier's when I fall.</summary>
+        private readonly HashSet<Agent> _bodies = new HashSet<Agent>();
         private int _n;
         private double _nextLook;
         private readonly BattleChannel _channel;
@@ -138,6 +140,7 @@ namespace BannerlordAgents.Battle
 
         private void Tick(float dt)
         {
+            if (Mission.MainAgent != null) { _me = Mission.MainAgent; _bodies.Add(_me); }
             if (!_there) { if (Settled()) Stand(); else { if (_talks) Talk("a frame of the talk", () => LieutenantBattle.Tick(dt)); return; } }
             if (_field != null && !_field.Seat.Stands)
             {
@@ -181,7 +184,6 @@ namespace BannerlordAgents.Battle
         private void Stand()
         {
             _there = true;
-            _me = Mission.MainAgent;
             bool siege = Mission.IsSiegeBattle;
             _field.SetFrame(siege);
             _ground = _field.Ground();
@@ -347,10 +349,12 @@ namespace BannerlordAgents.Battle
             foreach (int s in _field.Seat.Places)
             {
                 Formation f = _field.Of(s);
-                if (f.CountOfUnits == 0 || !_field.Seat.Commands(f, _me)) continue;
+                if (f.CountOfUnits == 0) { _field.Seat.Empty(f); continue; }
+                bool guard = _field.Seat.Guards(f);   // asked of each, so that it is remembered
+                if (!_field.Seat.Commands(f, _bodies)) continue;
                 string name = _field.Name(f);
                 mine.Add(name);
-                if (guards == null && _field.Seat.Guards(f)) guards = name;
+                if (guards == null && guard) guards = name;
             }
             _men.Fight = Fight;
             _men.Field(_hands == null ? mine : mine.Concat(_hands.Making), guards);
@@ -380,7 +384,7 @@ namespace BannerlordAgents.Battle
         public BattleMoment Moment(bool full)
         {
             BattleMoment m = _field.Moment(full, true, Doing);
-            foreach (BattleFormation f in m.Own) f.By = _men.Has(f.Name) ? "you" : _field.Seat.Commands(_field.Of(f.Slot), _me) ? "me" : "another";
+            foreach (BattleFormation f in m.Own) f.By = _men.Has(f.Name) ? "you" : _field.Seat.Commands(_field.Of(f.Slot), _bodies) ? "me" : "another";
             return m;
         }
 

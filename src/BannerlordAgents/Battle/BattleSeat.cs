@@ -68,10 +68,21 @@ namespace BannerlordAgents.Battle
         private bool Several(Formation f) => f.CountOfUnits > 1 || (f.CountOfUnits == 1 && !f.HasUnitsWithCondition(a => a == _mission.MainAgent));
 
         /// <summary>My bodyguards, whichever place another mod gives them: they are led by the behaviour that protects somebody. On my own side also by their place, which holds before that behaviour begins.</summary>
-        internal bool Guards(Formation f) => f.AI?.ActiveBehavior?.GetType().Name == "BehaviorProtectVIPAgent" || (Mine && (f.Index == 9 || f == Own.BodyGuardFormation));
+        internal bool Guards(Formation f)
+        {
+            bool protects = f.AI?.ActiveBehavior?.GetType().Name == "BehaviorProtectVIPAgent";
+            if (!Mine) return protects;
+            if (protects || f.Index == 9 || f == Own.BodyGuardFormation) _guards.Add(f);
+            return _guards.Contains(f);
+        }
+
+        /// <summary>On my own side a formation that was my guards' once stays that to the end: what shows them as guards ends when I fall. An empty place is nobody's.</summary>
+        private readonly HashSet<Formation> _guards = new HashSet<Formation>();
+        internal void Empty(Formation f) => _guards.Remove(f);
 
         /// <summary>I give orders to this formation of my team: as the army's leader to all, in another lord's army only to those that are mine.</summary>
-        internal bool Commands(Formation f, Agent me) => Mine && (Own.IsPlayerGeneral || (me != null && f.PlayerOwner == me));
+        /// <summary>me: every body I have had in this battle, for a mod lets me go on in another soldier's when I fall.</summary>
+        internal bool Commands(Formation f, ICollection<Agent> me) => Mine && (Own.IsPlayerGeneral || (f.PlayerOwner != null && me.Contains(f.PlayerOwner)));
 
         // ---------------------------------------------------------------- outside the battle's field
 

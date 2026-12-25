@@ -36,7 +36,7 @@ namespace BannerlordAgents.Battle
                 {
                     string no = Void(p, order.Formation) ?? Give(order, now(), ground);
                     Tell(order.Said + ": " + (no == null ? "given" : no.Length == 0 ? "as before" : "not given, " + no));
-                    if (p.Once.Contains(order.Formation.Trim())) { if (string.IsNullOrEmpty(no)) Once(order); Book.Done(order.Formation); }
+                    if (p.Once.Contains(order.Formation.Trim())) { if (string.IsNullOrEmpty(no)) Once(order); Book.Done(order.Formation, p.Tickets.TryGetValue(order.Formation.Trim(), out int t) ? t : 0); }
                     return true;
                 });
             }
@@ -68,7 +68,14 @@ namespace BannerlordAgents.Battle
             {
                 Formation f = _field.Of(s);
                 Held h = _held[s];
-                if (f.CountOfUnits == 0) { _held[s] = null; continue; }
+                if (f.CountOfUnits == 0)
+                {
+                    if (h == null) continue;
+                    _held[s] = null;
+                    string was = h.Order?.Formation ?? _field.Names.Has(s);
+                    if (was != null) Book.Tell("broken", was + " is gone" + _field.Fate(was), was);
+                    continue;
+                }
                 if (h == null)
                 {
                     Formation to = _wentTo[s];
@@ -96,9 +103,22 @@ namespace BannerlordAgents.Battle
         {
             Held h = _held[slot];
             _held[slot] = null;
+            // men who were moved from here or to here are sent after the others no more: whoever puts them back means it
+            Formation gone = _field.Of(slot);
+            _wentTo[slot] = null;
+            _sent[slot] = null;
+            for (int i = 0; i < _wentTo.Length; i++) if (_wentTo[i] == gone) _wentTo[i] = null;
             if (!stand || h?.Rules == null) return;
             Formation f = _field.Of(slot);
             if (f.CountOfUnits > 0 && !f.IsAIControlled) f.SetMovementOrder(MovementOrder.MovementOrderMove(Here(f)));
+        }
+
+        /// <summary>Set down before the fight: how the game holds it now is how it was left, so that a change by somebody else shows. Only on my side; the enemy's agent gives each order anew as the fight begins.</summary>
+        private void SetDownHere(Formation f)
+        {
+            if (Book == null) return;
+            _held[f.Index].Ordered = f.OrderPosition;
+            _held[f.Index].Took = f.GetReadonlyMovementOrderReference().OrderEnum;
         }
 
         internal void Let(string name, bool stand) { Formation f = _field.By(name); if (f != null) Let(f.Index, stand); }
