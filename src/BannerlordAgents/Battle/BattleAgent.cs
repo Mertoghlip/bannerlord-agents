@@ -28,12 +28,12 @@ namespace BannerlordAgents.Battle
         private enum Stage { Opening, Field, Ready, Fight, Over }
 
         /// <summary>What was begun as the battle's loading began, before the battle itself has any parts (Frame), for Attach to take up.</summary>
-        private sealed class Early { public MissionState State; public BattleOptions Options; public BattleChannel Channel; public BattleAbout About; }
+        private sealed class Early { public MissionState State; public BattleOptions Options; public BattleChannel Channel; public BattleAbout About; public readonly Stopwatch Since = Stopwatch.StartNew(); }
 
         /// <summary>After so many errors in our code the agent is out for the battle.</summary>
         private const int ErrorsMost = 3;
-        /// <summary>The game checks for a loading that is stuck after 12 minutes: whatever the settings say, the picture goes long before (s). And how long the armies may take to come onto the field.</summary>
-        private const double HoldMost = 420, MenMost = 20;
+        /// <summary>The game checks for a loading that is stuck after 12 minutes: whatever the settings say, the picture goes before that (s, since the battle opened; a first load alone took up to 315). And how long the armies may take to come onto the field.</summary>
+        private const double HoldMost = 600, MenMost = 20;
 
         private static MissionState _seen;
         private static Early _early;
@@ -42,7 +42,7 @@ namespace BannerlordAgents.Battle
         private readonly BattleChannel _channel;
         private readonly BattleAbout _about;
         private readonly BattleLead _lead;
-        private readonly Stopwatch _sinceAttached = Stopwatch.StartNew(), _sinceAsked = new Stopwatch(), _sinceField = new Stopwatch();
+        private readonly Stopwatch _sinceOpened, _sinceAsked = new Stopwatch(), _sinceField = new Stopwatch();
         private BattleField _field;
         private BattleHands _hands;
         private BattleDesk _desk;
@@ -128,6 +128,7 @@ namespace BannerlordAgents.Battle
             _opt = e.Options;
             _channel = e.Channel;
             _about = e.About;
+            _sinceOpened = e.Since;
             _lead = new BattleLead(_opt.WaitSeconds, HoldMost, MenMost, ErrorsMost);
         }
 
@@ -196,7 +197,7 @@ namespace BannerlordAgents.Battle
             if (!_sinceAsked.IsRunning) _sinceAsked.Start();
             bool there = _stage != Stage.Opening;
             double waited = (there ? _sinceField : _sinceAsked).Elapsed.TotalSeconds;
-            if (_lead.KeepLoading(there, waited, _sinceAttached.Elapsed.TotalSeconds, _stage != Stage.Opening && _stage != Stage.Field, _channel != null && _channel.RoomGone, there && Input.IsKeyReleased(InputKey.Space)))
+            if (_lead.KeepLoading(there, waited, _sinceOpened.Elapsed.TotalSeconds, _stage != Stage.Opening && _stage != Stage.Field, _channel != null && _channel.RoomGone, there && Input.IsKeyReleased(InputKey.Space)))
             {
                 if (there) say = "The enemy commander is thinking: " + (int)waited + " s. Space ends the wait.";
                 return true;
@@ -252,6 +253,8 @@ namespace BannerlordAgents.Battle
             _desk = new BattleDesk(_opt.LeastGap, _opt.QuietMost, _opt.Silence, _opt.LostShare);
             _hands.Emptied = _desk.Emptied;
             _hands.Carried = Carried;
+            _hands.Full = () => _field.Moment(true, _stage == Stage.Fight, null);
+            Quietly("the agent's own orders", Shelf);
             Quietly("the kind of ground", () => { if (Mission.HasValidTerrainType) _about.Terrain = Mission.TerrainType.ToString().ToLowerInvariant(); });
             _about.Siege = siege;
             if (_opt.Trial) _trial = new BattleTrial(_field, _hands);
@@ -269,6 +272,14 @@ namespace BannerlordAgents.Battle
                 N = _planWake, Battle = _channel.Battle, Kind = "field", T = _shown.T, Asks = "plan", About = _about, Frame = _field.Frame, Ground = _ground, Moment = _shown,
                 Why = { "the field is loaded and both armies stand on it" + (Placing ? "; the loading waits for your places and your plan" : "; the fight begins with your answer or before it") }
             });
+        }
+
+        /// <summary>The written orders the agent keeps from earlier battles of this campaign (contract battle-after).</summary>
+        private void Shelf()
+        {
+            string dir = Path.Combine(BattleOptions.Folder, "memory", _about.Campaign ?? "test", "orders");
+            if (_trial != null || !Directory.Exists(dir)) return;
+            foreach (string file in Directory.GetFiles(dir, "*.json")) _hands.Keep(Path.GetFileNameWithoutExtension(file), File.ReadAllText(file), true);
         }
 
         /// <summary>The first plan is there. While the picture is up the men are set down; an answer that comes later sets nobody down, and its places are marches when the fight begins.</summary>
@@ -332,8 +343,9 @@ namespace BannerlordAgents.Battle
         {
             _hands.Work(false);
             double t = Mission.CurrentTime;
-            if (_hands.Leads) _hands.Watch(Now, _ground);
-            if (t < _nextLook) return;
+            bool look = t >= _nextLook;
+            if (_hands.Leads) _hands.Watch(Now, _ground, look);
+            if (!look) return;
             _nextLook = t + _opt.LookEvery;
             if (_trial != null) { _trial.Look(t); return; }
             if (_channel.RoomGone && _lead.Leads) GiveBack(_lead.RoomGone(), _channel.Dead);

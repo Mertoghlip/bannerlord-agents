@@ -1,7 +1,8 @@
 # The conversation and its wakes: When the agent is woken, what it is told, and what happens when it is silent.
 - id: battle-talk.one-conversation
   kind: decision
-  says: "The battle agent lives in one long conversation for a whole campaign: its battles, the wakes within them and the session after each of them all stand in it."
+  says: The battle agent begins a new conversation for each battle. All wakes of that battle and the session after it stand in it. What lasts from one battle to the next is its folder.
+  uses: [battle-after.folder]
 - id: battle-talk.knows-facts-only
   kind: decision
   says: The agent is taught how battles work and what each order does, never how to fight well.
@@ -81,33 +82,30 @@
   says: The agent is not told which formation I am in, neither in words nor in the picture. My captains' names, my guards and a formation of me alone are left out, because they would give it away.
 - id: battle-talk.silent
   kind: rule
-  says: If a wake in a fight stays unanswered too long, the army is handed back to the game's AI. The next answer that arrives makes the agent lead again.
+  says: If a wake in a fight stays unanswered too long, the army is handed back to the game's AI. The next answer of which something is carried out makes the agent lead again.
   uses: [battle-talk.silence, battle-orders.given-back, battle-words.leads]
 - id: battle-talk.general-falls
   kind: rule
   says: When its general falls, the agent carries on.
-- id: battle-talk.handover
-  kind: rule
-  says: When the conversation has grown long, the agent writes a handover after a battle, never during one, and goes on from it in a new conversation.
-  uses: [battle-talk.handover-at]
-- id: battle-talk.handover-at
-  kind: setting
-  says: How long the conversation may grow before a handover is asked for.
-  value: 250000
-  min: 50000
-  max: 800000
-  unit: tokens
-  note: As the realms' agents have it.
 - id: battle-talk.earlier-save
   kind: rule
-  says: When I load an earlier save, the agent's conversation, lessons and shelf go back to where they stood then. A battle that is undone by it gets no session any more.
+  says: When I load an earlier save, the agent's folder goes back to where it stood then. A battle that is undone by it gets no session any more. Which battles are undone is read from the history the save itself holds, not from the hour.
+  uses: [battle-after.folder]
 - id: battle-talk.all-recorded
   kind: rule
   says: Every wake, answer, order and refusal is kept in the battle's recording.
 - id: battle-talk.for-whom
   kind: rule
-  says: The agent commands only an army whose leader belongs to a realm that has an agent, and only when I have switched it on. The plan it is given is that realm's.
+  says: The agent commands only when I have switched it on, and only an army whose leader belongs to a realm that has an agent, unless I allow it every enemy. The plan it is given is that realm's.
 - id: battle-talk.battle-clock
   kind: rule
   says: Times within a fight run with the battle's own time. When I stop the game, they stand still too. An answer that arrives meanwhile is carried out when it runs again.
   uses: [battle-talk.least-gap, battle-talk.quiet-most, battle-talk.silence]
+- id: battle-talk.begins-with
+  kind: rule
+  says: A new conversation begins with what the agent is taught, all orders in its folder, whole, and its summary. The notes themselves are not given to it.
+  uses: [battle-after.folder]
+- id: battle-talk.folder-rests
+  kind: rule
+  says: During a battle nothing is written into the agent's folder.
+  uses: [battle-after.folder]

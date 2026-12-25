@@ -87,6 +87,8 @@ namespace BannerlordAgents.Battle
         /// <summary>A line for each thing that could not be read. The rest still counts.</summary>
         public List<string> Faults = new List<string>();
         public string Note;
+        /// <summary>Written orders of its own, new or changed: the name and the definition as text.</summary>
+        public List<KeyValuePair<string, string>> Write = new List<KeyValuePair<string, string>>();
         /// <summary>It says something to do: with it the agent leads.</summary>
         public bool Leads => Men.Count + Place.Count + Orders.Count > 0;
     }
@@ -118,6 +120,12 @@ namespace BannerlordAgents.Battle
                 catch (JsonException) { o = null; }
                 if (o == null) { a.Faults.Add("the answer is no JSON object"); return a; }
                 a.Note = Text(Field(o, "note"));
+                foreach (JObject w in Rows(o, "write", a))
+                {
+                    string name = Text(Field(w, "name"));
+                    if (name == null || !(Field(w, "definition") is JObject d)) { a.Faults.Add("a written order needs \"name\" and \"definition\""); continue; }
+                    a.Write.Add(new KeyValuePair<string, string>(name, d.ToString(Formatting.None)));
+                }
                 foreach (JObject m in Rows(o, "men", a)) Guard(a, "men", () => { BattleMove x = Move(m, a); if (x != null) a.Men.Add(x); });
                 foreach (JObject p in Rows(o, "place", a)) Guard(a, "place", () => { BattlePlacing x = Placing(p, a); if (x != null) a.Place.Add(x); });
                 foreach (JObject d in Rows(o, "orders", a)) Guard(a, "orders", () =>
@@ -288,6 +296,16 @@ namespace BannerlordAgents.Battle
             string s = OneOf(said, Shapes);
             if (s == null) a.Faults.Add((who ?? "an order") + ": there is no shape called \"" + said + "\"");
             return s;
+        }
+
+        /// <summary>One order by itself, as a written order's step holds it; faults: what couldn't be read.</summary>
+        internal static BattleOrder One(JObject o, string who, List<string> faults)
+        {
+            var a = new BattleAnswer();
+            BattleOrder d = Order(o, who, a, 1);
+            if (d != null) d.Formation = who;
+            faults?.AddRange(a.Faults);
+            return d;
         }
 
         private static BattleOrder Order(JObject o, string who, BattleAnswer a, int depth)

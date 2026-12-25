@@ -88,6 +88,8 @@ The module turns the map's coordinates into the army's own before anything is wr
  "note": "for itself; kept in the conversation and the recording"}
 ```
 
+It may also hold `"write": [{"name": "...", "definition": {...}}]`: written orders of its own, new or changed (contract battle-runner), which can be used from then on.
+
 All parts may be left out. In `men`: `to` is one of its formations or a new name; without `men` all go; `kind` holds any of `shield`, `spear`, `javelins`, `bow`, `mounted`, `foot`; `best`: true for the best trained first, false for the least trained, left out for the rear ranks first.
 
 `do` and what goes with it:
@@ -119,6 +121,7 @@ internal static class BattleAnswers
 internal sealed class BattleAnswer
 {
     public List<BattleMove> Men; public List<BattlePlacing> Place; public List<BattleOrder> Orders;
+    public List<KeyValuePair<string, string>> Write;           // written orders: the name, the definition as text; never null
     public List<string> Faults;                                // one line for each thing that could not be read; the rest still counts
     public bool Leads;                                         // it has at least one order, placing or move of men
 }
