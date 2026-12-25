@@ -62,6 +62,20 @@ namespace BannerlordAgents.WarRoom
                 string ride = b.Answer(OverlapTalk);
                 Check(ride.Contains("WHAT THE GAME REFUSED OF YOUR ORDERS (your ruler has not been told)") && ride.TrimEnd().EndsWith("\"How do we stand?\"", StringComparison.Ordinal), "with the ruler's words they ride along, and his words are what it answers");
 
+                // an ally's letter: with both of two close messages (the game sends it until one is answered), told once
+                void Letter(int n, int taken, params string[] letters)
+                {
+                    b.Write(n, "Anything new?", taken: taken, hours: 400);
+                    string file = Path.Combine(b.Channel, "chat.json");
+                    var chat = (JsonObject)JsonNode.Parse(File.ReadAllText(file));
+                    chat["letters"] = new JsonArray(letters.Select(x => (JsonNode)x).ToArray());
+                    File.WriteAllText(file, chat.ToJsonString());
+                }
+                Letter(7, 6, "A letter from Rohan (L1): \"We ride.\"");
+                string one = b.Answer(OverlapTalk, () => Letter(8, 6, "A letter from Rohan (L1): \"We ride.\"", "A letter from Rohan (L2): \"Hold on.\""));
+                string two = b.Answer(OverlapTalk);
+                Check(one.Contains("(L1)") && !two.Contains("(L1)") && two.Contains("- A letter from Rohan (L2): \"Hold on.\""), "a letter an answered message has told is not told again by one written before that answer; a newer one is");
+
                 string system = File.Exists(TemplatePath("lieutenant-system.template.md")) ? File.ReadAllText(TemplatePath("lieutenant-system.template.md")) : "";
                 Check(system.Contains("## Orders the game refuses") && system.Contains("first hour"), "its instructions tell of refused orders and of watches given right after a load");
             }

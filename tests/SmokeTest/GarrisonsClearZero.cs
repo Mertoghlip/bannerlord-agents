@@ -17,6 +17,25 @@ namespace SmokeTest
         private static void GarrisonsClearZeroTests()
         {
             GarrisonsClearTests();
+            // Dec 25: its own rule cleared while no template works there; a template switched on the same day waits too
+            string OwnRule(Action<GarrisonBook> then)
+            {
+                var book = new GarrisonBook();
+                var top = new GarrisonPlan();
+                top.Set(JObject.Parse("{\"dismiss\": \"misfit\"}"));
+                book.Templates["top"] = top;
+                var own = new GarrisonPlan();
+                own.Set(JObject.Parse("{\"dismiss\": \"tier < 2\"}"));
+                book.PutPlan("castle_x", true, new HoldingPlan { Own = own }, new string[0], x => x);
+                then(book);
+                book.ForClan = "top";
+                string that = book.Effective("castle_x", true, out _)?.Rule("dismiss") ?? "none";
+                book.NewDay();
+                return that + ", " + (book.Effective("castle_x", true, out _)?.Rule("dismiss") ?? "none");
+            }
+            string cleared = OwnRule(b => b.PutPlan("castle_x", true, new HoldingPlan(), new[] { "dismiss" }, x => x)), dropped = OwnRule(b => b.DropPlan("castle_x", true, x => x)),
+                   off = OwnRule(b => { b.PutPlan("castle_x", true, new HoldingPlan { Off = true }, new[] { "dismiss" }, x => x); b.Holdings["castle_x"].Off = false; });
+            Check(cleared == "none, misfit" && dropped == "none, misfit" && off == "none, misfit", "a dismiss rule cleared while no template works there: one switched on the same day dismisses nobody until the next day's keeping (" + cleared + " | " + dropped + " | " + off + ")");
             GarrisonsNewHoldingTests();
             GarrisonPlan Floor(string json) { var p = new GarrisonPlan(); p.Set(JObject.Parse(json)); return p; }
             Check(GarrisonMath.LordsMayTake(Floor("{\"draw_floor\": 250}"), 300) == 50 && GarrisonMath.LordsMayTake(Floor("{\"draw_floor\": 250}"), 250) == 0 && GarrisonMath.LordsMayTake(Floor("{\"draw_floor\": 250}"), 90) == 0

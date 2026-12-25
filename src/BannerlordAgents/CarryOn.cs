@@ -68,6 +68,7 @@ namespace BannerlordAgents
                 try { Lieutenant.SavedWhileWaiting(save, waiting, answers); }
                 catch (Exception e) { Diag.Error("telling the ruler his lieutenant's orders are not in the save", e); }
             }
+            Lieutenant.NotToldYet(ref waiting, ref answers, chats);   // and those a save before this one did not hold, while the lieutenant has not been told (Dec 25)
             // the agents' orders and acts still waiting for the clock (Dec 23): carried out after this moment or never, so not in the save; a load of it tells each agent
             JObject agents = WaitingNow();
             // the urgent lane, as each hour's tool steps are: the tools are written as they stood at the hour the save was made in

@@ -148,12 +148,13 @@ namespace BannerlordAgents.Garrisons
         {
             dismisses = false;
             Holdings.TryGetValue(holding ?? "", out HoldingPlan h);
+            // its own rule on dismissing is gone: whichever template's comes to work here, one switched on later the same day too, waits until the next day's keeping (WaitingRule)
+            if (holding != null && h?.Own.Has("dismiss") != true && cleared?.Any(f => string.Equals(f, "dismiss", StringComparison.OrdinalIgnoreCase)) == true) _waiting.Add(holding);
             if (h != null && h.Off) return null;
             GarrisonPlan t = TemplateAt(h, ownClan, out string use);
             List<PlanField> back = (cleared ?? Enumerable.Empty<string>()).Select(PlanFields.Find).Where(f => f != null && t != null && t.Has(f.Name) && h?.Own.Has(f.Name) != true).Distinct().ToList();
             if (back.Count == 0) return null;
             dismisses = back.Any(f => f.Name == "dismiss") && !DismissRule.Nobody(t.Rule("dismiss"));
-            if (dismisses) _waiting.Add(holding);
             return "Cleared here, so template '" + use + "' decides again: " + string.Join(", ", back.Select(f => f.Name + " " + GarrisonPlan.ValueWords(f, t.Values[f.Name], holdingName))) + "."
                    + (dismisses ? " That rule dismisses men here too, from the next day's keeping on, not at once. To dismiss nobody here, set dismiss to \"false\"." : "");
         }

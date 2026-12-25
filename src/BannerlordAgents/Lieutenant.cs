@@ -63,7 +63,7 @@ namespace BannerlordAgents
         // what the player did with a proposal (the buttons), told with the next words
         private static readonly List<string> Notes = new List<string>();
         // letters from the realm's allies since the lieutenant's last answer (0.13), told with the next words
-        private static readonly List<string> Mail = new List<string>();
+        private static readonly List<WatchNote> Mail = new List<WatchNote>();
         // the conversation of this save (0.11.1): its lines as kept, oldest first; where the words not yet answered begin
         private static readonly List<JObject> Thread = new List<JObject>();
         private static int _unansweredFrom = -1;
@@ -113,13 +113,20 @@ namespace BannerlordAgents
         public static void Reset()
         {
             _loads++;
-            // what the game that is left still owed: the answer awaited, and what was agreed to and waited for the clock. Kept until told, through a second load too; when the game that is
-            // left was another campaign's, none of it is told here
-            if (Bridge.CampaignId != _campaign) { LeftAwaited.Clear(); LeftWaiting.Clear(); }
-            else
+            // what the game that is left still owed: the answer awaited, and what was agreed to and waited for the clock. Kept until told, through a second load too; another campaign's is
+            // told in none but its own, once that is loaded again (Dec 25; until then it was forgotten)
+            if (!Idle) LeftAwaited.Add(_lastWritten);
+            lock (WaitLock) foreach (KeyValuePair<int, int[]> w in Waiting) LeftWaiting[w.Key] = w.Value;
+            if (Bridge.CampaignId != _campaign)
             {
-                if (!Idle) LeftAwaited.Add(_lastWritten);
-                lock (WaitLock) foreach (KeyValuePair<int, int[]> w in Waiting) LeftWaiting[w.Key] = w.Value;
+                Owed[_campaign ?? ""] = new KeyValuePair<List<int>, List<KeyValuePair<int, int[]>>>(LeftAwaited.ToList(), LeftWaiting.ToList());
+                LeftAwaited.Clear();
+                LeftWaiting.Clear();
+                if (Owed.TryGetValue(Bridge.CampaignId ?? "", out KeyValuePair<List<int>, List<KeyValuePair<int, int[]>>> mine))
+                {
+                    LeftAwaited.UnionWith(mine.Key);
+                    foreach (KeyValuePair<int, int[]> w in mine.Value) LeftWaiting[w.Key] = w.Value;
+                }
             }
             _campaign = Bridge.CampaignId;
             _loadToldIn = -1;
@@ -174,6 +181,8 @@ namespace BannerlordAgents
         /// </summary>
         private static readonly SortedSet<int> LeftAwaited = new SortedSet<int>();
         private static readonly SortedDictionary<int, int[]> LeftWaiting = new SortedDictionary<int, int[]>();
+        /// <summary>The same for the campaigns not being played now (by their ids), as they were left.</summary>
+        private static readonly Dictionary<string, KeyValuePair<List<int>, List<KeyValuePair<int, int[]>>>> Owed = new Dictionary<string, KeyValuePair<List<int>, List<KeyValuePair<int, int[]>>>>(StringComparer.Ordinal);
         /// <summary>The campaign of the game being played, so that a load knows whose game is left.</summary>
         private static string _campaign;
         /// <summary>
@@ -246,6 +255,22 @@ namespace BannerlordAgents
             Notes.Clear();
             if (_loadToldIn < 0 && (load.Count > 0 || _lostAtLoad > 0)) _loadToldIn = n;
             return all;
+        }
+
+        /// <summary>The allies' letters message n carries: each goes with every message until one that carried it is answered (Dec 25), since the war room reads only the newest of my messages.</summary>
+        internal static List<string> LettersFor(int n)
+        {
+            foreach (WatchNote l in Mail) if (l.Chat < 0) l.Chat = n;
+            return Mail.Select(l => l.Text).ToList();
+        }
+
+        /// <summary>For a save (CarryOn.OnSaved): the orders an earlier save did not hold are not in this one either, and while the lieutenant has not been told, a load of this one must say so.</summary>
+        internal static void NotToldYet(ref int orders, ref int answers, List<int> chats)
+        {
+            if (_lostAtLoad <= 0) return;
+            orders += _lostAtLoad;
+            answers += _lostAnswersAtLoad;
+            chats.AddRange(_lostChats.Except(chats).ToList());
         }
 
         /// <summary>The answer to message n is taken: what was to be told of the load is told, when that message carried it.</summary>
@@ -507,7 +532,7 @@ namespace BannerlordAgents
             List<string> refusals = RefusalNews.Select(r => r.Text).ToList();
             var chat = new
             {
-                Number = n, Said = text, Earlier = Unanswered.Take(Math.Max(0, Unanswered.Count - (fromWatch ? 0 : 1))).ToList(), Notes = NotesFor(n), Letters = Mail.ToList(), Hours = hours, Date = Text.When(hours),
+                Number = n, Said = text, Earlier = Unanswered.Take(Math.Max(0, Unanswered.Count - (fromWatch ? 0 : 1))).ToList(), Notes = NotesFor(n), Letters = LettersFor(n), Hours = hours, Date = Text.When(hours),
                 Campaign = Bridge.CampaignId, Realm = realm.StringId, RealmName = Names.Faction(realm), LoadId = Bridge.LoadId, Ruler = Names.Hero(Hero.MainHero),
                 // the in-game hour of the save this load came from (0.18.2): a continuous lieutenant begins a new conversation when an earlier save is loaded
                 LoadedAt = double.IsNaN(Bridge.LoadedAt) ? (double?)null : Bridge.LoadedAt,
@@ -525,7 +550,6 @@ namespace BannerlordAgents
                 // 0.31.0: who wrote it (words: the ruler; watch: its watches alone, the ruler said nothing) and its watches' news not yet answered
                 Kind = fromWatch ? "watch" : "words", WatchNews = news, Refused = refusals.Count > 0 ? refusals : null
             };
-            Mail.Clear();
             Thinking = true;
             Sent(n, fromFile);
             LieutenantWindow.Refresh();
@@ -798,7 +822,7 @@ namespace BannerlordAgents
             }
             else LieutenantGold.OnlyPropose(n, (bool?)a["carry_out"] == true, ref orders, ref propose);   // Dec 24: my gold is never given on words I did not type
             // since 0.13 (B5): tools it would write, diplomatic acts and letters to allies, under the same yes rule as its orders
-            JArray tools = a["tools"] as JArray, diplomacy = a["diplomacy"] as JArray, letters = a["letters"] as JArray;
+            JArray tools = Readable(a["tools"] as JArray), diplomacy = a["diplomacy"] as JArray, letters = a["letters"] as JArray;
             int extras = (tools?.Count ?? 0) + (diplomacy?.Count ?? 0) + (letters?.Count ?? 0);
             bool carry = (bool?)a["carry_out"] == true && !fromWatch, drop = (bool?)a["drop"] == true;
             int answered = (int?)a["pending_chat"] ?? -1;
@@ -807,7 +831,7 @@ namespace BannerlordAgents
             bool again = n <= _lastAnswered;   // a second answer to a message
             // 0.31.0: still thinking while a newer message waits for its answer (a watch's news can go in while the ruler's words are answered, and the other way round)
             _lastAnswered = Math.Max(_lastAnswered, n);
-            if ((bool?)a["failed"] != true) LoadTold(n);   // a call that failed read nothing
+            if ((bool?)a["failed"] != true) { LoadTold(n); Mail.RemoveAll(l => l.Chat >= 0 && l.Chat <= n); }   // a call that failed read nothing
             Thinking = !Idle;
             if (!string.IsNullOrWhiteSpace(say))
             {
@@ -855,6 +879,25 @@ namespace BannerlordAgents
             LieutenantWindow.Refresh();
             Diag.Count("lieutenant:answers");
             Diag.Event("lieutenant", "answered", new { chat = n, gate, pending = _pending?.Chat, said = say, from_watch = fromWatch, watches = (a["watch"] as JArray)?.Count });
+        }
+
+        /// <summary>
+        /// An answer's tools with their yes and no made plain: "keep": "yes" (a word where true belongs) stopped the whole answer, its orders and all, until Dec 25. What says neither is left
+        /// out, so the tool is used once.
+        /// </summary>
+        internal static JArray Readable(JArray tools)
+        {
+            if (tools == null) return null;
+            var all = (JArray)tools.DeepClone();
+            foreach (JObject t in all.OfType<JObject>())
+                foreach (string k in new[] { "keep", "retire" })
+                {
+                    if (t[k] == null || t[k].Type == JTokenType.Boolean) continue;
+                    string w = t[k] is JValue v ? v.ToString(Text.Inv).Trim().ToLowerInvariant() : "";
+                    if (w == "true" || w == "yes" || w == "1") t[k] = true;
+                    else t.Remove(k);
+                }
+            return all;
         }
 
         private static Proposal Make(int chat, string say, JArray orders, double hours, JArray tools = null, JArray diplomacy = null, JArray letters = null)
@@ -999,6 +1042,7 @@ namespace BannerlordAgents
 
         // what a save left out (0.19.2): the orders still waiting when the save loaded was made, told once to the lieutenant with the ruler's next words
         private static int _lostAtLoad, _lostAnswersAtLoad;
+        private static List<int> _lostChats = new List<int>();
         private static string _lostSave;
 
         /// <summary>
@@ -1031,7 +1075,8 @@ namespace BannerlordAgents
             _lostAtLoad = orders;
             _lostAnswersAtLoad = Math.Max(1, answers);
             _lostSave = save;
-            LieutenantGold.BeforeSave(Thread, chats ?? new List<int>());   // of my gold, what those answers (chats) had given by then
+            _lostChats = chats ?? new List<int>();
+            LieutenantGold.BeforeSave(Thread, _lostChats);   // of my gold, what those answers (chats) had given by then
             // those the game that was left still had waiting are the same orders: told here, not a second time (LoadNotes)
             if (WaitedAtSave.TryGetValue(save ?? "", out List<int> same)) foreach (int answer in same) LeftWaiting.Remove(answer);
             LieutenantWindow.Add("(When the save " + save + " was made, " + orders + " of your lieutenant's orders (diplomatic acts and letters counted) had not started yet, so they are not in force now. "
@@ -1124,8 +1169,18 @@ namespace BannerlordAgents
                 {
                     t++;
                     Tools.OwnLibrary lib = Tools.OwnLibrary.For(realmId);
-                    Tools.OwnLibrary.Taken r = lib != null ? lib.Take(tool as JObject, -1, "lieutenant", file, Diag.Hours, false)
-                                                           : new Tools.OwnLibrary.Taken { Name = (string)(tool as JObject)?["name"], Status = "refused", Reason = "your realm has no library" };
+                    Tools.OwnLibrary.Taken r;
+                    try
+                    {
+                        r = lib != null ? lib.Take(tool as JObject, -1, "lieutenant", file, Diag.Hours, false)
+                                        : new Tools.OwnLibrary.Taken { Name = Str((tool as JObject)?["name"]), Status = "refused", Reason = "your realm has no library" };
+                    }
+                    catch (Exception e)
+                    {
+                        // one that cannot be read is refused by itself (Dec 25): thrown here, it would take the answer's orders and letters with it
+                        Diag.Error("taking a tool of the lieutenant's", e);
+                        r = new Tools.OwnLibrary.Taken { Name = Str((tool as JObject)?["name"]), Status = "refused", Reason = "it could not be read (" + e.Message.TrimEnd('.') + ")" };
+                    }
                     ag?.Channel.ToolReceipt(-1, file, t, r, Diag.Hours);
                     if (r.Status == "kept" || r.Status == "changed" || r.Status == "retired") AgentChannel.WriteLibrary(realmId);
                     Say("(" + (r.Name ?? "a tool") + ": " + r.Status.Replace('_', ' ') + ". " + r.Reason + ")", r.Status == "refused" ? Refused : Aside);
@@ -1169,7 +1224,20 @@ namespace BannerlordAgents
                         try
                         {
                             RealmAgent from = Agents.Of(realmId);
-                            string reason = Allies.Send(from?.Latest, realmId, letter as JObject, "lieutenant", -1, out string status);
+                            string status = "refused", reason;
+                            // a load can pass while the helper is busy with something long: the letter belongs to the game that was left, as an order does (Dec 25)
+                            if (load != _loads) reason = "it is of " + file + ", from before the game was loaded again, so it was not sent";
+                            else if (!(letter is JObject)) reason = "it could not be read: a letter is an object with \"to\" and \"text\"";
+                            else
+                            {
+                                try { reason = Allies.Send(from?.Latest, realmId, (JObject)letter, "lieutenant", -1, out status); }
+                                catch (Exception e)
+                                {
+                                    Diag.Error("sending a letter of the lieutenant's", e);
+                                    status = "refused";
+                                    reason = "it could not be read (" + e.Message.TrimEnd('.') + ")";
+                                }
+                            }
                             from?.Channel.LetterReceipt(-1, file, index, Str((letter as JObject)?["to"]), status, reason, Diag.Hours);
                             Say("(" + (status == "sent" ? "Sent: " : "Not sent: ") + reason + ")", status == "sent" ? Aside : Refused);
                         }
@@ -1212,7 +1280,7 @@ namespace BannerlordAgents
                           + (plan != null ? " " + Allies.PlanText(null, plan) : "") + (plan?.State == "proposed" && plan.To == letter.To ? " Tell your lieutenant whether to agree." : "");
             LieutenantWindow.Add(text, Post, true);
             Keep("letter", text);
-            Mail.Add(text);
+            Mail.Add(new WatchNote { Text = text });
             Diag.Count("lieutenant:letters");
         }
 

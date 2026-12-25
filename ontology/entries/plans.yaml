@@ -33,7 +33,6 @@
   kind: rule
   says: A setting cleared at a holding goes back to its template's. If that brings back a rule that dismisses men, the rule waits there until the next day's keeping.
   uses: [plans.plan, plans.keeper]
-  note: "Not quite so yet: if no template applies when it is cleared and one is switched on the same day, men are dismissed at once (ticket L7)."
 - id: plans.size-zero
   kind: rule
   says: If a size comes out at nothing though the plan didn't ask for it, the holding recruits nobody, and my lieutenant and I are told once, with the reason. Not while it is besieged.

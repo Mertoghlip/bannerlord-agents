@@ -778,6 +778,37 @@ namespace SmokeTest
                   "watches: one given before the first hour after a load is set on that hour, and only one that is wrong is sent back then (" + setEarly + ", " + serving.Watches.Count + " | " + badOne?["watch_news"] + ")");
             Answer((int?)badOne?["number"] ?? -1, "", "\"carry_out\": false");
             Settle();
+            // ---------- letters (Dec 25): one that is none, one that cannot be read, and one the helper only gets to after a load ----------
+            string Mailed(int n, int index)
+            {
+                Background.Ask(() => { Files.FlushAll(); return true; }, 20000, out _);
+                string f = Path.Combine(channel, "receipts.log");
+                if (!File.Exists(f)) return "";
+                using (var fs = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) using (var sr = new StreamReader(fs))
+                    return sr.ReadToEnd().Split('\n').LastOrDefault(l => l.Contains("chat-" + n + ".json letter " + index + " ("))?.Trim() ?? "";
+            }
+            Lieutenant.Sent(560);
+            Answer(560, "", "\"carry_out\": true, \"letters\": [\"Tell Rohan to ride\", {\"to\": {\"a\": 1}, \"text\": \"x\"}]");
+            Settle();
+            Settle();
+            check(Mailed(560, 1).Contains(": REFUSED. it could not be read: a letter is an object") && Mailed(560, 2).Contains(": REFUSED. "), "letters: one that is none, or can't be read, is answered in the receipts (" + Mailed(560, 1) + " | " + Mailed(560, 2) + ")");
+            Woken();
+            Lieutenant.Sent(570);
+            Answer(570, "", "\"carry_out\": true, \"letters\": [{\"to\": \"rohan\", \"text\": \"Ride.\"}]");
+            Until(() => Background.ToMain.Count == 1, false);
+            var busy = new ManualResetEvent(false);
+            Background.PostFirst("something long", () => busy.WaitOne(20000));
+            Background.DrainToMain(5);   // the clock runs: the letter is handed to the helper, which is busy
+            int nextGame = Background.NewGame();
+            Lieutenant.Reset();
+            Lieutenant.Restore(null);
+            Background.PostNewGame(nextGame, () => { });
+            busy.Set();
+            Background.Ask(() => true, 20000, out bool _);
+            Settle();
+            string crossed = Mailed(570, 1);
+            check(crossed.Length == 0 || crossed.Contains(": REFUSED. it is of chat-570.json, from before the game was loaded again, so it was not sent"), "letters: one the helper only gets to after a load is not sent in the loaded game (" + crossed + ")");
+
             // the castle's gold refused in an order that was otherwise done
             Answer((int?)after?["number"] ?? -1, "", "\"carry_out\": false");
             Settle();
