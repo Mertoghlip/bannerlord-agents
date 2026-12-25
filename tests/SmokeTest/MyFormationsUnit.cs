@@ -343,7 +343,7 @@ namespace SmokeTest
                     try { string at = e.Exception.GetType().Name + ": " + e.Exception.Message + " " + string.Join(" < ", new System.Diagnostics.StackTrace(1, false).GetFrames().Take(7).Select(f => f.GetMethod()?.DeclaringType?.Name + "." + f.GetMethod()?.Name)); if (!_seen.Contains(at)) _seen.Add(at); } catch (Exception) { }
                     _now2 = false;
                 };
-                foreach (Action part in new Action[] { Stands, OneOrder, EachOrder, HandAfter, HandInTheSameFrame, HandToAll, HandBetweenThen, HandOnWritten, Stops, StopAndMyHand, Fall, SecondSoldier, TheEnd, OtherMods, TheGuards, Moves, HandInTheMiddle, MovedBackByHand, FilledAgain, FilledAgainAiMine, DiedOut, IntoANewOne, BeforeTheFight, GivenBack, LongPlay })
+                foreach (Action part in new Action[] { Stands, OneOrder, EachOrder, HandAfter, HandInTheSameFrame, HandToAll, HandBetweenThen, HandOnWritten, Stops, StopWhileTheyCharge, StopAndMyHand, Fall, SecondSoldier, TheEnd, OtherMods, TheGuards, Moves, HandInTheMiddle, MovedBackByHand, FilledAgain, FilledAgainAiMine, DiedOut, IntoANewOne, BeforeTheFight, PlaceInTheFight, KeptByName, GivenBack, LongPlay })
                     try { part(); }
                     catch (Exception e) { _check(false, "contract: " + part.Method.Name + " ran to its end without an exception (" + (e.InnerException ?? e).ToString().Replace("\r\n", " | ") + ")"); }
                 _now = null;
@@ -505,6 +505,30 @@ namespace SmokeTest
                 Give(Orders(Order(R, "'do': 'fall back'")), 70);
                 Frames(20);
                 _check(Calls.Count == 0 && _lieutenant.Given.Count == 0, "battle-lieutenant.stop: an answer to words from before the stop moves nobody (" + All0(Calls) + "; " + Has() + ")");
+            }
+
+            /// <summary>Under a written order they have just gone at an enemy who came close. Stopped, or given back, they stand where they are; they don't run on.</summary>
+            private void StopWhileTheyCharge()
+            {
+                foreach (string end in new[] { "a stop", "give_back" })
+                {
+                    Army();
+                    Give(Orders(Order(R, "'do': 'rules', 'order': 'hold a place', 'at': " + Here(R)), Order(C, "'do': 'charge'")));
+                    Frames(50);
+                    Vec2 at = F(R).CurrentPosition;
+                    TheirsTo(at.x + 15, at.y);
+                    for (int i = 0; i < 200 && !Does(F(R)).StartsWith("Charge"); i++) Frames(1);
+                    bool charged = Does(F(R)).StartsWith("Charge");
+                    if (end == "a stop") StopNow("a key"); else Give("{'say': 'yours', 'give_back': ['" + N(R) + "', '" + N(C) + "']}");
+                    Frames(10);
+                    string does = Does(F(R));
+                    Vec2 to = F(R).OrderPosition;
+                    Calls.Clear();
+                    Frames(200);
+                    _check(charged && (does == "Move" || does == "Stop") && to.Distance(at) < 10 && Does(F(R)) == does && Calls.Count == 0, "battle-lieutenant.our-error: " + end + " while they go at an enemy under a written order: they stand where they are (" + (charged ? "" : "they never went at him; ") + does + ", " + to.Distance(at).ToString("0", CultureInfo.InvariantCulture) + " m from their place; " + All0(Calls) + "; " + Has() + ")");
+                    _check(Does(F(C)).StartsWith("Charge"), "battle-lieutenant.our-error: and the cavalry, under a plain order, keeps the last one it had (" + Does(F(C)) + ")");
+                    Clean(end + " while they go at an enemy");
+                }
             }
 
             /// <summary>I stop him, or take them back, and order them myself in the same moment. His last word to them, to stand where they are, must not come after mine.</summary>
@@ -760,6 +784,33 @@ namespace SmokeTest
                 Calls.Clear();
                 Frames(300);
                 _check(waits && On(R).Count == 0 && !Does(F(R)).StartsWith("Charge"), "battle-lieutenant.my-hand: an order that waits for the fight to begin is over when I order them by hand while I place my men (" + (waits ? "" : "it didn't wait; ") + Does(F(R)) + "; " + All0(On(R)) + "; " + Has() + ")");
+            }
+
+            /// <summary>Set down before the fight they stand there; in the fight nobody is set down any more.</summary>
+            private void PlaceInTheFight()
+            {
+                Army(false);
+                Vec2 before = F(R).OrderPosition;
+                MySideTaken t = Give("{'say': 'there', 'place': [{'formation': '" + N(R) + "', 'at': " + Here(I) + "}]}");
+                Frames(5);
+                Vec2 there = F(R).OrderPosition, infantry = F(I).CurrentPosition;
+                _check(t.Any && there.Distance(before) > 5 && there.Distance(infantry) < 15, "battle-lieutenant.my-places: before the fight my word sets the archers down where I said (from " + before + " to " + there + ", said " + infantry + ")");
+                Army();
+                before = F(R).OrderPosition;
+                t = Give("{'say': 'there', 'place': [{'formation': '" + N(R) + "', 'at': " + Here(I) + "}]}");
+                Frames(50);
+                _check(!t.Any && t.Refused.Count == 1 && Calls.Count == 0 && F(R).OrderPosition == before, "battle-lieutenant.my-places: in the fight nobody is set down (refused " + All0(t.Refused) + "; " + All0(Calls) + ")");
+            }
+
+            private void KeptByName()
+            {
+                Army();
+                MySideTaken t = Give("{'say': 'remembered', 'keep': ['my anvil']}");
+                _check(t.Refused.Any(x => x.Contains("my anvil")), "battle-lieutenant.own-shelf: it can't remember a written order nobody has written, and says so (" + All0(t.Refused) + ")");
+                Give(Orders(Order(R, "'do': 'charge'")));
+                Frames(5);
+                List<string> since = _lieutenant.Since();
+                _check(since.Any(x => x.Contains(N(R)) && x.Contains("charge") && !x.Contains("not given")), "battle-lieutenant.does-what-i-say: it hears afterwards that its order was given (" + All0(since) + ")");
             }
 
             private void GivenBack()
