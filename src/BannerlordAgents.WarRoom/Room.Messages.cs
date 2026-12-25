@@ -21,7 +21,8 @@ namespace BannerlordAgents.WarRoom
         // ---------- each poke's big news, kept as it comes ----------
 
         private readonly object _sinceGate = new object();
-        private readonly SortedDictionary<int, List<string>> _sinceByPoke = new SortedDictionary<int, List<string>>();
+        /// <summary>By poke: its campaign (Dec 25) and its lines.</summary>
+        private readonly SortedDictionary<int, (string Of, List<string> Lines)> _sinceByPoke = new SortedDictionary<int, (string, List<string>)>();
         private int _sinceShownThrough = -1;
         private Timer _pokeWatch;
         private int _pokeWatchSeen = -1;
@@ -41,23 +42,24 @@ namespace BannerlordAgents.WarRoom
             {
                 if (meta.Number == _pokeWatchSeen && _sinceByPoke.ContainsKey(meta.Number)) return;
                 _pokeWatchSeen = Math.Max(_pokeWatchSeen, meta.Number);
-                if (meta.SinceLast.Count > 0) _sinceByPoke[meta.Number] = meta.SinceLast.ToList();
+                if (meta.SinceLast.Count > 0) _sinceByPoke[meta.Number] = (meta.Campaign, meta.SinceLast.ToList());
                 while (_sinceByPoke.Count > 400) _sinceByPoke.Remove(_sinceByPoke.Keys.First());
             }
         }
 
-        /// <summary>The big news of every poke after the last message's, through this one, oldest first; the poke is then counted as shown.</summary>
+        /// <summary>The big news of every poke of its campaign after the last message's, through this one, oldest first; the poke is then counted as shown.</summary>
         internal List<string> TakeSince(PokeMeta meta)
         {
             NotePoke(meta);
             int through = meta?.Number ?? _pokeWatchSeen;
+            string of = meta?.Campaign ?? _mem?.Campaign;
             var lines = new List<string>();
             lock (_sinceGate)
             {
-                foreach (KeyValuePair<int, List<string>> kv in _sinceByPoke)
+                foreach (KeyValuePair<int, (string Of, List<string> Lines)> kv in _sinceByPoke)
                 {
-                    if (kv.Key <= _sinceShownThrough || kv.Key > through) continue;
-                    foreach (string l in kv.Value) if (!lines.Contains(l)) lines.Add(l);
+                    if (kv.Key <= _sinceShownThrough || kv.Key > through || (kv.Value.Of != null && of != null && kv.Value.Of != of)) continue;
+                    foreach (string l in kv.Value.Lines) if (!lines.Contains(l)) lines.Add(l);
                 }
                 if (through > _sinceShownThrough) _sinceShownThrough = through;
             }
@@ -171,7 +173,7 @@ namespace BannerlordAgents.WarRoom
             var sb = new StringBuilder();
             void Line(string s) => sb.Append(s).Append('\n');
             // what a message that never reached the conversation was to open with comes first
-            if (_unsentNews != null) { Line(_unsentNews.TrimEnd()); Line(""); _unsentNews = null; }
+            if (_talk?.Unsent != null) { Line(_talk.Unsent.TrimEnd()); Line(""); _talk.Unsent = null; }
             List<string> since = TakeSince(meta);
             if (since.Count > 0)
             {
@@ -192,16 +194,26 @@ namespace BannerlordAgents.WarRoom
                 Line("Also since your last answer (wakes that came while you were answering another message):");
                 foreach (string l in skipped) Line(l);
             }
-            return sb.Length > 0 ? sb.ToString().TrimEnd() + "\n\n" : "";
+            return sb.Length > 0 ? sb.ToString().Replace("\r", "").TrimEnd() + "\n\n" : "";
         }
 
-        private string _unsentNews;
+        /// <summary>
+        /// NewsOpening for the message about to be sent, kept with the conversation (Talk.Unsent) until that message has reached it (Converse): a call that never does, or a war room stopped
+        /// before its answer (Dec 25), leaves it for the next message.
+        /// </summary>
+        private string OpenWith(PokeMeta meta, string pokeText)
+        {
+            string news = NewsOpening(meta, pokeText);
+            _talk.Unsent = news.Length > 0 ? news.Trim() : null;
+            return news;
+        }
 
-        /// <summary>A message that never reached the conversation: what it opened with is told with the next one instead.</summary>
+        /// <summary>A note for the next message: that this one got no answer, or that its answer did not reach the game.</summary>
         private void KeepUnsentNews(string news)
         {
-            if (string.IsNullOrWhiteSpace(news)) return;
-            _unsentNews = string.IsNullOrEmpty(_unsentNews) ? news.Trim() : _unsentNews.TrimEnd() + "\n\n" + news.Trim();
+            if (_talk == null || string.IsNullOrWhiteSpace(news)) return;
+            string note = news.Replace("\r", "").Trim();
+            _talk.Unsent = string.IsNullOrEmpty(_talk.Unsent) ? note : _talk.Unsent.TrimEnd() + "\n\n" + note;
         }
 
         // ---------- a watch's names, checked as the answer is read ----------

@@ -69,15 +69,17 @@ namespace BannerlordAgents.WarRoom
                         string key = (string)JsonNode.Parse(File.ReadAllText(f))?["page"];
                         File.Delete(f);
                         string id = Path.GetFileNameWithoutExtension(f);
-                        File.WriteAllText(Path.Combine(pagesDir, id + ".txt"), key == "lord_dain" ? "ok\n" + give : "none: your realm knows no enemy " + key);
+                        PutWhole(Path.Combine(pagesDir, id + ".txt"), key == "lord_dain" ? "ok\n" + give : "none: your realm knows no enemy " + key);
                     }
                     Thread.Sleep(10);
                 }
             }) { IsBackground = true };
             game.Start();
+            TimeSpan kept = GamePage.Wait;
+            GamePage.Wait = TimeSpan.FromMilliseconds(SlowMs);
             string got = GamePage.Ask(channel, "lord_dain", out string p1), none = GamePage.Ask(channel, "lord_gone", out string p2);
             stop.Cancel();
-            TimeSpan kept = GamePage.Wait;
+            game.Join();   // it answers nothing any more
             GamePage.Wait = TimeSpan.FromMilliseconds(300);
             string silent = GamePage.Ask(channel, "lord_dain", out string p3);
             GamePage.Wait = kept;

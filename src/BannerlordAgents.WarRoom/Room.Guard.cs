@@ -140,7 +140,7 @@ namespace BannerlordAgents.WarRoom
                 if (!RunFinished())
                 {
                     review = NextReviewAt();
-                    chron = _chronicleNext;
+                    chron = OtherCampaign() == null ? _chronicleNext : double.NaN;
                 }
                 string key = DueJson(review, chron, Environment.ProcessId, "");
                 if (key == _dueText) return;
@@ -205,11 +205,14 @@ namespace BannerlordAgents.WarRoom
         }
 
         /// <summary>
-        /// Every call of the agent's and its chronicler's goes through here: none while the run is finished, and the busy mark held from just before it starts until it ends.
+        /// Every call of the agent's and its chronicler's goes through here: none while the run is finished, none that would tell the conversation of another campaign's game (Dec 25; a
+        /// handover tells it nothing, and the chronicler's lines were read before), and the busy mark held from just before it starts until it ends.
         /// </summary>
         private CallResult Guarded(string kind, Func<CallResult> call)
         {
             if (RunFinished()) return new CallResult { Error = "the run has finished: no more calls" };
+            if (BusyKind(kind) != "handover" && BusyKind(kind) != "chronicle" && OtherCampaign(true) is string other)
+                return new CallResult { Error = "the game has loaded another campaign (" + other + "), so the agent of " + _mem?.Campaign + " is not asked" };
             BusyEnter(kind);
             try { return call(); }
             finally { BusyExit(kind); }
@@ -246,7 +249,8 @@ namespace BannerlordAgents.WarRoom
         {
             arm = meta?.Arm;
             if (!string.IsNullOrEmpty(meta?.Run)) return meta.Run;
-            if (!string.IsNullOrEmpty(_mem?.Run)) { arm = _mem.Arm; return _mem.Run; }
+            Memory mem = _mem;   // the chronicler's thread asks too
+            if (!string.IsNullOrEmpty(mem?.Run)) { arm = mem.Arm; return mem.Run; }
             try
             {
                 string runs = Path.Combine(Root, "runs"), current = Path.Combine(runs, "current.txt");
@@ -257,7 +261,7 @@ namespace BannerlordAgents.WarRoom
                 if (!(JsonNode.Parse(ReadShared(runFile) ?? "{}") is JsonObject run)) return null;
                 string status = (string)run["status"] ?? "";
                 string campaign = (string)run["campaign"];
-                string want = meta?.Campaign ?? _mem?.Campaign;
+                string want = meta?.Campaign ?? mem?.Campaign;
                 if (status != "running" && status != "armed") return null;
                 if (!string.IsNullOrEmpty(want) && !string.IsNullOrEmpty(campaign) && campaign != want) return null;
                 arm = (string)run["arm"] ?? arm;

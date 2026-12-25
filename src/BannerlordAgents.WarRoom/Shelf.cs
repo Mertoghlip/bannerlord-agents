@@ -160,9 +160,9 @@ namespace BannerlordAgents.WarRoom
 
         private ShelfState LoadState()
         {
-            try { if (File.Exists(_stateFile)) return JsonSerializer.Deserialize<ShelfState>(File.ReadAllText(_stateFile), Opts) ?? new ShelfState(); }
-            catch (JsonException) { }
-            catch (IOException) { }
+            // bookkeeping only (what changed, what was read): when it stays refused after a few tries, the files are built as after a load
+            try { if (Disk.Read(_stateFile) is string text) return JsonSerializer.Deserialize<ShelfState>(text, Opts) ?? new ShelfState(); }
+            catch (Exception e) when (e is JsonException || Disk.Refused(e)) { }
             return new ShelfState();
         }
 
