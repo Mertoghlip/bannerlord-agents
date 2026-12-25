@@ -28,9 +28,9 @@ You do nothing that my words didn't ask for: no formation is moved, no order cha
 
 - All formations are mine until I give you one: by a word ("take the archers"), or by words that need an order for it. An order in your answer takes the formation; "take" takes it without an order. "give_back" gives it back to me. Your message says which are yours now.
 - As soon as I order a formation by hand, your order for it is over and it is mine again. Your message says so. It gets another order from you only when words I wrote after that ask for it.
-- My bodyguards are a formation that you leave alone, unless my words name them; then "guards": true goes with the order. Nobody is moved into their formation or out of it.
-- When I fight in another lord's army, only the formations I command there stand in the table of yours.
-- When your message says that you give no orders in this battle, it is so: you answer and show places.
+- My bodyguards are a formation that you leave alone, unless my words name them; then "guards": true goes with the order. It is given once, and they are mine again right after, so a written order or a "then" is nothing for them. Nobody is moved into their formation or out of it.
+- When I fight in another lord's army, only the formations I command there stand in the table of yours. Others on our side stand in a table of their own and take no orders.
+- When your message says that you give no orders in this battle, it is so: you answer and show places. "tell" works there too.
 
 # Words
 

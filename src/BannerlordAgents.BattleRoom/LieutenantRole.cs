@@ -81,10 +81,28 @@ namespace BannerlordAgents.BattleRoom
             Lines(sb, "WHAT HAS CHANGED SINCE THEN", Js.Lines(wake["changes"]));
 
             // the ground in words once: with the first message of the field that got an answer
-            if (wake["moment"] is JObject moment) Page.Field(sb, b, moment, x.Map, x.First || !GroundTold(b, n), !Js.Yes(wake["fight"]));
+            if (wake["moment"] is JObject moment)
+            {
+                Page.Field(sb, b, Whose(moment), x.Map, x.First || !GroundTold(b, n), !Js.Yes(wake["fight"]));
+                if (Js.Rows(moment["own"]).Where(r => Js.Yes(r["guards"])).Select(r => Js.Str(r["name"])).FirstOrDefault() is string guards) sb.Append("\nMy bodyguards: ").Append(guards).Append(".\n");
+                if (moment["allies"] is JArray allies && allies.Count > 0)
+                {
+                    sb.Append("\nOTHERS ON OUR SIDE (they take no orders here)\n");
+                    Page.Rows(sb, b, new JObject { ["own"] = moment["own"], ["theirs"] = allies }, x.Map, _ => true, false);
+                }
+            }
             if (x.Picture) sb.Append("\nThe picture shows the same field from above; the numbers along its edges are the metres used here.\n");
             sb.Append("\nAnswer my words with one JSON object and nothing outside it, \"wake\": ").Append(n).Append(".\n");
             return sb.ToString();
+        }
+
+        /// <summary>The same field, with every order saying whose it is: a formation does what I told it by hand, or what the lieutenant did.</summary>
+        private static JObject Whose(JObject moment)
+        {
+            var m = (JObject)moment.DeepClone();
+            foreach (JObject r in Js.Rows(m["own"]))
+                if (Js.Str(r["by"]) is string by) r["order"] = (Js.Str(r["order"]) is string o && o.Trim().Length > 0 ? o.Trim() : "holds its ground") + (by == "you" ? " (your order)" : " (mine)");
+            return m;
         }
 
         private static void Lines(StringBuilder sb, string head, List<string> lines)

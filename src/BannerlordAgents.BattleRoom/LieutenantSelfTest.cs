@@ -8,10 +8,10 @@ namespace BannerlordAgents.BattleRoom
     /// <summary>What my lieutenant is told in a battle and how its messages read (LieutenantRole). Part of BattleRoom selftest; no call is made.</summary>
     internal static class LieutenantSelfTest
     {
-        private static JObject Row(string name, string kind, int men, double ahead, string order) => new JObject
+        private static JObject Row(string name, string kind, int men, double ahead, string order, string by = null) => new JObject
         {
             ["name"] = name, ["slot"] = 0, ["kind"] = kind, ["men"] = men, ["had"] = men + 5, ["fallen"] = 3, ["fled"] = 2, ["at"] = new JArray(ahead, 0), ["map"] = new JArray(ahead, 0), ["facing"] = new JArray(1.0, 0.0),
-            ["width"] = 40.0, ["depth"] = 8.0, ["shape"] = "line", ["speed"] = 0.0, ["order"] = order
+            ["width"] = 40.0, ["depth"] = 8.0, ["shape"] = "line", ["speed"] = 0.0, ["order"] = order, ["by"] = by, ["guards"] = name == "guards" ? true : null
         };
 
         private static JObject Wake(string kind, string said, double t, bool fight, params string[] earlier) => new JObject
@@ -22,7 +22,7 @@ namespace BannerlordAgents.BattleRoom
             ["about"] = new JObject { ["kind"] = "field battle", ["side"] = "defender", ["realm"] = "Gondor", ["place"] = "Osgiliath", ["own_men"] = 900, ["their_men"] = 1500, ["lords"] = new JArray(new JObject { ["name"] = "Boromir", ["men"] = 300 }) },
             ["frame"] = kind == "opening" ? null : new JObject { ["x"] = 0, ["y"] = 0, ["ax"] = 1, ["ay"] = 0 },
             ["ground"] = kind == "opening" ? null : new JObject { ["edge"] = new JArray(-200, -200, 200, -200, 200, 200, -200, 200), ["things"] = new JArray() },
-            ["moment"] = kind == "opening" ? null : new JObject { ["t"] = t, ["own"] = new JArray(Row("archers", "archers", 80, 0, "go to spot 2"), Row("infantry", "infantry", 300, 20, "yours: hold")), ["theirs"] = new JArray(Row("their infantry", "infantry", 900, 150, null)), ["general"] = new JObject { ["name"] = "Mert", ["at"] = new JArray(-10, 0) } }
+            ["moment"] = kind == "opening" ? null : new JObject { ["t"] = t, ["own"] = new JArray(Row("archers", "archers", 80, 0, "go to spot 2", "you"), Row("infantry", "infantry", 300, 20, "hold", "me"), Row("guards", "infantry", 40, -10, null, "me")), ["theirs"] = new JArray(Row("their infantry", "infantry", 900, 150, null)), ["allies"] = new JArray(Row("Faramir's infantry", "infantry", 200, 5, null)), ["general"] = new JObject { ["name"] = "Mert", ["at"] = new JArray(-10, 0) } }
         };
 
         internal static void Run(string root, Action<bool, string> check)
@@ -51,6 +51,7 @@ namespace BannerlordAgents.BattleRoom
             Answered(1, "");
             string place = Message(2, Wake("words", "archers on the hill", 0, false), false);
             check(place.Contains("MESSAGE 2: before the fight, I am placing my men") && place.Contains("MY WORDS NOW\narchers on the hill\n(I look from [-20, 4] towards [0.8, 0.6].)") && place.Contains("Yours now: archers.") && place.Contains("- archers: at spot 2")
+                  && place.Contains("- archers: go to spot 2 (your order)\n- infantry: hold (mine)\n- guards: holds its ground (mine)") && place.Contains("My bodyguards: guards.") && place.Contains("OTHERS ON OUR SIDE (they take no orders here)") && place.Contains("Faramir's infantry | infantry | 200")
                   && place.Contains("THE GROUND") && !place.Contains("At war with Mordor") && !place.Contains("WHAT I SAID JUST BEFORE") && place.TrimEnd().EndsWith("\"wake\": 2."), "my words stand in it with where I look, what is its own, and the ground: " + place);
             check(LieutenantRole.One.NotNow("words", b) == BattleTools.BeforeTheFight, "before the fight only spots can be asked for");
             Answered(2, null);
