@@ -1,7 +1,7 @@
 {
   "tool": "leave",
   "kind": "move",
-  "about": "Leaves the holding the lord is in, and waits just outside.",
+  "about": "Leaves the holding the lord is in and stands just outside, until you give another order; a next order (then) starts instead. A lord sent to a castle or town stays inside it otherwise.",
   "start": "leave",
   "states": {
     "leave": { "about": "leaving", "do": "leave",

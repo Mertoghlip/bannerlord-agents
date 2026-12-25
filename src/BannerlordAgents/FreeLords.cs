@@ -33,8 +33,13 @@ namespace BannerlordAgents
 
         private static readonly Dictionary<string, RealmState> States = new Dictionary<string, RealmState>(StringComparer.Ordinal);
 
+        // lords the game's side has just found out of their army, by party, with the hour: they go on guard now (Orders.OutOfArmies), so this hour's picture alone shows them without an order
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, double> Guarding = new System.Collections.Concurrent.ConcurrentDictionary<string, double>(StringComparer.Ordinal);
+
+        internal static void OnGuardNext(string party, double hours) { if (party != null) Guarding[party] = hours; }
+
         /// <summary>A new campaign session (the smoke test): every realm's last hour forgotten.</summary>
-        public static void Reset() => States.Clear();
+        public static void Reset() { States.Clear(); Guarding.Clear(); }
 
         /// <summary>This hour's line for the realm, or none. first: the realm's first look of the session (nothing is told; the hour is only noted).</summary>
         public static List<Trigger> Look(Snapshot s, string fid, bool first)
@@ -52,7 +57,7 @@ namespace BannerlordAgents
             foreach (PartyRow r in s.Parties)
             {
                 if (r.Kind != "lord" || r.Faction != fid || r.Id == s.PlayerParty || r.Leader == null || r.Men <= 0) continue;
-                char state = held.Contains(r.Id) ? 'o' : r.Attached || (r.ArmyLeader != null && r.ArmyLeader != r.Id) ? 'a' : 'f';
+                char state = held.Contains(r.Id) || (Guarding.TryGetValue(r.Id, out double since) && s.Hours - since < 1) ? 'o' : r.Attached || (r.ArmyLeader != null && r.ArmyLeader != r.Id) ? 'a' : 'f';
                 now[r.Id] = state;
                 if (state == 'o') { st.Told.Remove(r.Id); continue; }
                 if (state != 'f' || fresh) continue;
