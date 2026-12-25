@@ -9,3 +9,6 @@
 - id: decision.striker-before-the-test-fights
   kind: decision
   says: The recorder names strikers before the test fights for the battle commander, so that what my bow does can be told from what my troops do.
+- id: decision.series-one-difference
+  kind: decision
+  says: The series compares two kinds of instructions, doctrine and facts-only. So everything else stays the same in all its runs.
