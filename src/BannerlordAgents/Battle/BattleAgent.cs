@@ -323,7 +323,8 @@ namespace BannerlordAgents.Battle
             Quietly("the agent's own orders", Shelf);
             Quietly("the kind of ground", () => { if (Mission.HasValidTerrainType) _about.Terrain = Mission.TerrainType.ToString().ToLowerInvariant(); });
             _about.Siege = siege;
-            if (_opt.Trial) _trial = new BattleTrial(_field, _hands, _spots, _ground);
+            // in a siege the trial tries places too: their names are found while the picture is up, and it takes them as they come
+            if (_opt.Trial) _trial = new BattleTrial(_field, _hands, _spots, _ground, _castle);
             // where I place nobody the fight would begin under the picture: either its time stands still, or nothing waits
             if (!Placing)
             {
@@ -575,7 +576,7 @@ namespace BannerlordAgents.Battle
                 _checkTold.Ms += _checkTime.Elapsed.TotalMilliseconds;
                 _checkTold.Frames++;
                 if (!done) return;
-                foreach (SpotRow r in _check.Rows) _spots.Keep(r, _ground);
+                foreach (SpotRow r in _check.Rows) { if (_castle != null && r.No == null && r.At != null) r.Inside = _castle.InsideCastle(_spots.Of(r.At)); _spots.Keep(r, _ground); }
                 _checkTold.Spots = _check.Rows; _checkTold.Reach = _check.Reach; _checkTold.Lines = _check.Lines; _checkTold.Why = _check.Why;
             }
             catch (Exception e)

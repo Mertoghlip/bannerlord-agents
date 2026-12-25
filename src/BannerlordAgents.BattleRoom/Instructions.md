@@ -165,7 +165,7 @@ Orders for a siege. The first four are the game's own ready ways, in which men c
 - "shoot from", with "at": it shoots from a post or place your message names. At a post it ends by itself. "storm" and "hold side" never do.
 - "strike", with "thing": it gathers at a gate or an engine and strikes it until it is destroyed.
 - "work", with "thing": it sends men to an engine, a ladder, a stone pile or a gate. At a gate one man is enough: he shuts an open one and opens a shut one. "alone": true keeps the machine from calling men of other formations. "leave", with "thing": it takes them off, and nobody is called to it.
-All other orders work in a siege as in the open. Inside the castle and on its walls, name a side, a post or a place; metres are only for the open ground outside. A formation that holds its ground on a wall does so at the nearest marked place.
+All other orders work in a siege as in the open. Inside the castle and on its walls, name a side, a post, a place or a spot; metres are only for the open ground outside. find_spots looks on the walls and in the yard too, and a spot there keeps its height. A formation that holds its ground on a wall does so at the nearest marked place.
 
 Your catapults, trebuchets and ballistas shoot at what the game chooses, or at what you tell them:
 "engines": [{"engine": "<engine>", "aim": <one of their formations, a gate or an engine, a named place, or [ahead, beside] on open ground>, "hold": <true: aim without shooting>}, {"engine": "<engine>", "free": true}]. "hold": true without "aim" waits without shooting; "free": true lets the game choose again. It stands until you say otherwise.

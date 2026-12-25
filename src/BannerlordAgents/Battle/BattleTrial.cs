@@ -11,12 +11,14 @@ namespace BannerlordAgents.Battle
     /// "NOT as ordered" with what was seen instead. For the first fight with a new build: it shows whether placing, orders, moving men and the way back work in the running game,
     /// before an agent leans on them.
     /// </summary>
-    internal sealed class BattleTrial
+    internal sealed partial class BattleTrial
     {
         private sealed class Step
         {
             public double At, CheckAt;
             public string What, Answer;
+            /// <summary>An order that is made up only when its turn comes, because its place isn't known earlier. Null: it can't be given here, _leftOut says why.</summary>
+            public Func<string> Late;
             /// <summary>What was seen, and whether it is what was ordered.</summary>
             public Func<KeyValuePair<bool, string>> Check;
             public bool Given, Checked;
@@ -35,7 +37,13 @@ namespace BannerlordAgents.Battle
         private readonly BattleSpotScene _spots;
         private readonly BattleGround _ground;
 
-        internal BattleTrial(BattleField field, BattleHands hands, BattleSpotScene spots, BattleGround ground) { _field = field; _hands = hands; _spots = spots; _ground = ground; }
+        private readonly BattleSiege _castle;
+        private string _leftOut;
+        /// <summary>What was asked of the men before the fight, and whether they stand as it was asked.</summary>
+        private string _placedAs = "set down 25 m further back";
+        private Func<KeyValuePair<bool, string>> _placedWell;
+
+        internal BattleTrial(BattleField field, BattleHands hands, BattleSpotScene spots, BattleGround ground, BattleSiege castle) { _field = field; _hands = hands; _spots = spots; _ground = ground; _castle = castle; }
 
         private Formation Foot => _field.By(_foot);
         private Formation Wing => _field.By("left wing");
@@ -43,10 +51,11 @@ namespace BannerlordAgents.Battle
         /// <summary>The places: its largest formation 25 m further back than the game had put it, 80 m wide. placing: men can still be set down.</summary>
         internal BattleAnswer Plan(BattleMoment m, bool placing)
         {
+            _placed = placing;
+            if (_castle != null) return PlanSiege(m, placing);
             BattleFormation big = m.Own.OrderByDescending(f => f.Men).FirstOrDefault();
             if (big == null) return new BattleAnswer();
-            _foot = big.Name;
-            _placed = placing;
+            _foot = _bow = big.Name;
             _was = Foot.CurrentPosition;
             double[] at = _field.FromMap(_was);
             string f0 = Newtonsoft.Json.JsonConvert.ToString(_foot);
@@ -60,11 +69,11 @@ namespace BannerlordAgents.Battle
                 () => Wing == null ? Seen(false, "there is no left wing") : Seen(Gap() > 25 && Gap() < 60, "left wing has " + Wing.CountOfUnits + " men, with " + M(Gap()) + " of open ground between the two"));
             Add(78, "advance", "{\"orders\":[{\"formation\":" + f0 + ",\"do\":\"advance\"}]}", 90, () => Seen(Moved() > 8, "it went " + M(Moved()) + (Foot.CachedClosestEnemyFormation == null ? "" : "; " + M((float)Math.Sqrt(Foot.CachedClosestEnemyFormationDistanceSquared)) + " to your nearest")));
             Add(92, "take the left wing back in", "{\"men\":[{\"from\":\"left wing\",\"to\":" + f0 + "}]}", 98, () => Seen(Wing == null || Wing.CountOfUnits == 0, _foot + " has " + Foot.CountOfUnits + " men, " + (Wing == null ? "left wing is gone" : "left wing still has " + Wing.CountOfUnits)));
-            Add(100, Asking, null, 104, Spotted);
+            Add(100, Asking, (string)null, 104, Spotted);
             Add(105, "go to the best of these spots", "{\"orders\":[{\"formation\":" + f0 + ",\"do\":\"go\",\"at\":\"" + Best + "\"}]}", 135,
                 () => _best == null ? Seen(false, "no spot was found") : Seen(ToBest() < 10, "it stands " + M(ToBest()) + " from the spot"));
             Add(137, "charge", "{\"orders\":[{\"formation\":" + f0 + ",\"do\":\"charge\"}]}", 147, () => Seen(Moved() > 10 || (Foot.CachedClosestEnemyFormation != null && Foot.CachedClosestEnemyFormationDistanceSquared < 900), "it went " + M(Moved())));
-            Add(160, null, null, 167, Back);
+            Add(160, null, (string)null, 167, Back);
             string place = placing ? "\"place\":[{\"formation\":" + f0 + ",\"at\":[" + BattleText.N(at[0] - 25) + "," + BattleText.N(at[1]) + "],\"face\":\"ahead\",\"width\":80}]," : "";
             return BattleAnswers.Read("{" + place + "\"orders\":[{\"formation\":" + f0 + ",\"do\":\"stop\"}]}");
         }
@@ -80,7 +89,11 @@ namespace BannerlordAgents.Battle
         private int _frames, _lines, _looked, _can;
         private string _trouble;
 
-        private float ToBest() => _best == null ? 999 : Foot.CurrentPosition.Distance(new Vec2((float)_best.At[0], (float)_best.At[1]));
+        /// <summary>The formation that goes to a spot: in the field the same as the others' orders are for, in a siege its archers.</summary>
+        private string _bow;
+        private Formation Bow => _field.By(_bow);
+
+        private float ToBest() => _best == null || Bow == null ? 999 : Bow.CurrentPosition.Distance(new Vec2((float)_best.At[0], (float)_best.At[1]));
 
         /// <summary>
         /// Without a battle room nobody finds places in the map's files, so the trial takes 24 of its own: three rings round where the formation stands, 20, 40 and 60 m away. From each
@@ -89,17 +102,17 @@ namespace BannerlordAgents.Battle
         private void Ask()
         {
             BattleMoment m = _field.Moment(false, true, null);
-            BattleFormation me = m.OwnBy(_foot), near = me?.Middle == null ? null : m.Theirs.Where(f => f.Middle != null).OrderBy(f => Far(f.Middle, me.Middle)).FirstOrDefault();
+            BattleFormation me = m.OwnBy(_bow), near = me?.Middle == null ? null : m.Theirs.Where(f => f.Middle != null).OrderBy(f => Far(f.Middle, me.Middle)).FirstOrDefault();
             if (near == null) { _trouble = "none of your formations is there to be looked at"; return; }
             double wide = Math.Min(40, me.Width ?? 20);
-            _question = new SpotQuestion { For = _foot, See = { new SpotAim { Name = near.Name } } };
+            _question = new SpotQuestion { For = _bow, See = { new SpotAim { Name = near.Name } } };
             for (int ring = 1; ring <= 3; ring++)
                 for (int i = 0; i < 8; i++)
                 {
                     double turn = i * Math.PI / 4, x = me.Middle[0] + 20 * ring * Math.Cos(turn), y = me.Middle[1] + 20 * ring * Math.Sin(turn), dx = near.Middle[0] - x, dy = near.Middle[1] - y, l = Math.Max(1, Math.Sqrt(dx * dx + dy * dy));
                     _question.Try.Add(new SpotTry { At = On(x, y), Face = new[] { dx / l, dy / l }, Width = wide, Stands = new[] { -0.4, 0, 0.4 }.Select(s => On(x + dy / l * s * wide, y - dx / l * s * wide)).ToList() });
                 }
-            _check = new SpotCheck(_question, _spots, _spots.Eyes(_foot), _spots.NextName);
+            _check = new SpotCheck(_question, _spots, _spots.Eyes(_bow), _spots.NextName);
         }
 
         private double[] On(double x, double y) => _spots.OnGround(x, y);
@@ -108,6 +121,7 @@ namespace BannerlordAgents.Battle
         /// <summary>Every frame while a question is open: its share of the frame, as for the agent.</summary>
         internal void Frame()
         {
+            if (_castle != null && !_named && _castle.Found()) { _named = true; _ground.Things = _castle.Things(); }
             if (_check == null) return;
             try
             {
@@ -126,8 +140,8 @@ namespace BannerlordAgents.Battle
                 _can = can.Count;
                 if (_can == 0) { _trouble = "none of the places can be used: " + was.Rows[0].No; return; }
                 int best = can.OrderByDescending(i => was.Rows[i].See[0].Free).First();
-                _question = new SpotQuestion { For = _foot, See = _question.See, Try = { _question.Try[best] }, Keep = true };
-                _check = new SpotCheck(_question, _spots, _spots.Eyes(_foot), _spots.NextName);
+                _question = new SpotQuestion { For = _bow, See = _question.See, Try = { _question.Try[best] }, Keep = true };
+                _check = new SpotCheck(_question, _spots, _spots.Eyes(_bow), _spots.NextName);
             }
             catch (Exception e) { _check = null; _trouble = e.Message; Diag.Swallowed("the battle agent's trial: the question for spots", e); }
         }
@@ -145,6 +159,7 @@ namespace BannerlordAgents.Battle
         private static string Ms(double ms) => ms.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " ms";
 
         private void Add(double at, string what, string answer, double check, Func<KeyValuePair<bool, string>> how) => _steps.Add(new Step { At = at, What = what, Answer = answer, CheckAt = check, Check = how });
+        private void Add(double at, string what, Func<string> late, double check, Func<KeyValuePair<bool, string>> how) => _steps.Add(new Step { At = at, What = what, Late = late, CheckAt = check, Check = how });
         private static KeyValuePair<bool, string> Seen(bool good, string what) => new KeyValuePair<bool, string>(good, what);
         private static string M(float metres) => (int)Math.Round(metres) + " m";
         private float Moved() => Foot.CurrentPosition.Distance(_was);
@@ -183,7 +198,7 @@ namespace BannerlordAgents.Battle
             {
                 _from = t;
                 if (Foot == null) { Say("nobody is left to order about; the list ends"); End(); return; }
-                if (_placed) Tell("set down 25 m further back", Seen(Moved() > 15 && Moved() < 45, "it stands " + M(Moved()) + " from where the game had put it"));
+                if (_placed) Tell(_placedAs, _placedWell != null ? _placedWell() : Seen(Moved() > 15 && Moved() < 45, "it stands " + M(Moved()) + " from where the game had put it"));
                 else Say("you placed no men, so nobody was set down; that step falls away");
             }
             foreach (string l in _hands.TakeTold().Concat(_hands.TakeThings())) Log.Line("the battle agent's trial: " + l);
@@ -194,7 +209,14 @@ namespace BannerlordAgents.Battle
                 {
                     s.Given = true;
                     if (Foot != null) { _was = Foot.CurrentPosition; _depth = Foot.Depth; }
-                    if (s.What == Asking) { Say(Asking); Ask(); }
+                    if (s.What == Asking) { Say(Asking); if (_castle != null && !_castle.Storms) AskCastle(); else Ask(); }
+                    else if (s.Late != null)
+                    {
+                        _leftOut = null;
+                        s.Answer = s.Late();
+                        if (s.Answer == null) { s.Checked = true; Say(s.What + ": left out, " + (_leftOut ?? "it can't be done here")); }
+                        else { Say("order: " + s.What); _hands.Take(BattleAnswers.Read(s.Answer), () => _field.Moment(false, true, null), _ground); }
+                    }
                     else if (s.Answer == null)
                     {
                         Say("the army goes back to the game's AI now");

@@ -115,6 +115,8 @@ namespace BannerlordAgents.Battle
         public string No;
         public double[] At;
         public double? Way;
+        /// <summary>In a siege: whether it lies inside the castle, its walls too.</summary>
+        public bool? Inside;
         public List<SpotSeen> See, Hidden;
         /// <summary>Along the way it faces: metres from the front, the ground's height against the spot's, the water's depth, 1 or 0 for whether men can stand there.</summary>
         public List<double[]> Front;

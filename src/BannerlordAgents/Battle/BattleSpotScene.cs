@@ -45,7 +45,7 @@ namespace BannerlordAgents.Battle
 
         // ---------------------------------------------------------------- the field
 
-        private WorldPosition Of(double[] p) => new WorldPosition(_mission.Scene, UIntPtr.Zero, V(p), false);
+        internal WorldPosition Of(double[] p) => new WorldPosition(_mission.Scene, UIntPtr.Zero, V(p), false);
         private static Vec3 V(double[] p) => new Vec3((float)p[0], (float)p[1], (float)p[2]);
         private static double[] P(Vec3 v) => new double[] { v.x, v.y, v.z };
 

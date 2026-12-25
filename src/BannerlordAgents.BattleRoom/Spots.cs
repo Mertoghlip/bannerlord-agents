@@ -92,9 +92,10 @@ namespace BannerlordAgents.BattleRoom
 
         /// <summary>
         /// The places in an area by what the files let expect, the best first: how much of what must be seen lies open, less how much of the spot lies open to those it hides from, by
-        /// the share of the men who have room. No two closer than half a front, 10 m at least. looked: how many places men can stand at were gone over.
+        /// the share of the men who have room. No two closer than half a front, 10 m at least. looked: how many places men can stand at were gone over. walls: it is a castle, where a way
+        /// along the top of a wall has the wall's body under it.
         /// </summary>
-        internal static List<Candidate> Find(FieldMap map, double[] middle, double within, List<List<double[]>> see, List<List<double[]>> hidden, int men, double width, double file, double rank, int most, out int looked)
+        internal static List<Candidate> Find(FieldMap map, double[] middle, double within, List<List<double[]>> see, List<List<double[]>> hidden, int men, double width, double file, double rank, int most, out int looked, bool walls = false)
         {
             looked = 0;
             var all = new List<Candidate>();
@@ -113,7 +114,7 @@ namespace BannerlordAgents.BattleRoom
                         double[] face = far < 1 ? new[] { 1.0, 0 } : new[] { fx / far, fy / far };
                         Candidate c = At(map, x, y, z, face, men, width, file, rank);
                         if (c == null) continue;
-                        c.Score = (Open(map, c, see, true) - (hidden.Count == 0 ? 0 : Open(map, c, hidden, false))) * c.Room / Math.Max(1, men) + 0.0005 * (z - aim[2]);
+                        c.Score = (Open(map, c, see, true, walls) - (hidden.Count == 0 ? 0 : Open(map, c, hidden, false, walls))) * c.Room / Math.Max(1, men) + 0.0005 * (z - aim[2]);
                         all.Add(c);
                     }
                 }
@@ -173,7 +174,7 @@ namespace BannerlordAgents.BattleRoom
         }
 
         /// <summary>By the ground alone: the share of lines between the spot and the points that no hill cuts, the mean over all that was asked. out_: from the spot, else towards it.</summary>
-        private static double Open(FieldMap map, Candidate c, List<List<double[]>> asked, bool out_)
+        private static double Open(FieldMap map, Candidate c, List<List<double[]>> asked, bool out_, bool walls)
         {
             double sum = 0;
             foreach (List<double[]> points in asked)
@@ -184,21 +185,24 @@ namespace BannerlordAgents.BattleRoom
                     {
                         all++;
                         double[] s = c.Stands[i];
-                        if (Clear(map, s, s[2] + (out_ ? Eyes : Breast), p, p[2] + (out_ ? Breast : Eyes))) open++;
+                        if (Clear(map, s, s[2] + (out_ ? Eyes : Breast), p, p[2] + (out_ ? Breast : Eyes), walls)) open++;
                     }
                 sum += all == 0 ? 0 : (double)open / all;
             }
             return asked.Count == 0 ? 0 : sum / asked.Count;
         }
 
-        private static bool Clear(FieldMap map, double[] a, double az, double[] b, double bz)
+        private static bool Clear(FieldMap map, double[] a, double az, double[] b, double bz, bool walls)
         {
             double d = Far(a, b);
-            int n = (int)(d / 3);
+            int n = (int)(d / (walls ? 1.5 : 3));
             for (int i = 1; i < n; i++)
             {
-                double t = (double)i / n;
-                if (map.HeightAt(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t) is double h && h > az + (bz - az) * t) return false;
+                double t = (double)i / n, x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t, z = az + (bz - az) * t;
+                double? ground = map.HeightAt(x, y);
+                if (ground > z) return false;
+                // one floor well above the bare ground, and the line below it: the wall itself. Two floors are an arch or a passage, and there it may go through
+                if (walls && ground.HasValue && map.StandAt(x, y) is { Count: 1 } floor && floor[0] - ground.Value > 2 && z < floor[0] - 0.1) return false;
             }
             return true;
         }
@@ -278,7 +282,7 @@ namespace BannerlordAgents.BattleRoom
             }
             else
             {
-                tried = SpotFinder.Find(_map, at, ask.Within, seePoints, hidden.Select(t => t.Points).ToList(), men, width, file, rank, _c.SpotsTried, out looked);
+                tried = SpotFinder.Find(_map, at, ask.Within, seePoints, hidden.Select(t => t.Points).ToList(), men, width, file, rank, _c.SpotsTried, out looked, _b.Siege);
                 if (tried.Count == 0) return "There is no place within " + Js.N(ask.Within) + " m of " + Said(ask.At) + " where men can stand, by the map's files.";
                 // a first look at each with a few lines, by which the best are chosen
                 question["points"] = Math.Min(5, _c.SpotPoints);
@@ -420,7 +424,13 @@ namespace BannerlordAgents.BattleRoom
         private void Told(StringBuilder sb, JObject r, SpotAsk ask, Candidate c, int men, double range, JObject answer)
         {
             double[] p = (r["at"] as JArray)?.Select(Js.Num).ToArray();
-            sb.Append("- ").Append(Js.Str(r["name"]) ?? "the place").Append(p == null ? "" : ", at " + Js.At(_f.FromMap(p[0], p[1]))).Append(". ");
+            sb.Append("- ").Append(Js.Str(r["name"]) ?? "the place").Append(p == null ? "" : ", at " + Js.At(_f.FromMap(p[0], p[1])));
+            if (r["inside"]?.Type == JTokenType.Boolean)
+            {
+                double up = p != null && p.Length == 3 && _map?.HeightAt(p[0], p[1]) is double bare ? p[2] - bare : 0;
+                sb.Append(Js.Yes(r["inside"]) ? ", inside the castle" : ", outside the castle").Append(up > MapFiles.WallAbove ? ", " + Js.N(up) + " m above the bare ground" : "");
+            }
+            sb.Append(". ");
             List<JObject> see = Js.Rows(r["see"]).ToList(), hidden = Js.Rows(r["hidden"]).ToList();
             for (int i = 0; i < see.Count && i < ask.See.Count; i++) Seen(sb, "To " + Said(ask.See[i]), see[i], "in reach of its bows", true);
             for (int i = 0; i < hidden.Count && i < ask.Hidden.Count; i++) Seen(sb, "From " + Said(ask.Hidden[i]), hidden[i], "in reach of their bows", false);

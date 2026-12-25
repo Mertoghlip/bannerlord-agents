@@ -47,6 +47,7 @@ The answer, in `look-<id>.out.json`:
 - `see`, `hidden`: one row for each asked, in the same order. `free`: how many of the lines meet nothing. `in_range`: how many of the free ones are no longer than the shooters' range; -1 when they have nothing to shoot. For `see` the shooters are `for`, for `hidden` the formation asked about.
 - `above`: how much higher the spot lies than the target's middle, metres.
 - `front`: along the way it faces, each 2.5 m up to 50: metres from the front, the ground's height against the spot's, the water's depth, whether men can stand there (1 or 0). Only with `keep`.
+- `inside`: only in a siege: whether the spot lies inside the castle, its walls too.
 - `why`: why nothing could be checked at all.
 
 ## In the module (no game types, so that a test can bring its own scene)
@@ -88,7 +89,7 @@ namespace BannerlordAgents.Battle
         internal bool Step(Func<bool> time);              // true when done; at least one line a call
         internal List<SpotRow> Rows; internal Dictionary<string, double> Reach; internal int Lines; internal string Why;
     }
-    internal sealed class SpotRow { public string Name, No; public double[] At; public double? Way; public List<SpotSeen> See, Hidden; public List<double[]> Front; }
+    internal sealed class SpotRow { public string Name, No; public double[] At; public double? Way; public bool? Inside; public List<SpotSeen> See, Hidden; public List<double[]> Front; }
     internal sealed class SpotSeen { public int Lines, Free, InRange; public double Near, Far, Above; }
 }
 ```
@@ -124,12 +125,14 @@ namespace BannerlordAgents.BattleRoom
     internal static class SpotFinder
     {
         /// middle: x, y on the map. see, hidden: points x, y, z on the map, one list for each asked. Best first, no two closer than half a front (10 m at least).
-        internal static List<Candidate> Find(FieldMap map, double[] middle, double within, List<List<double[]>> see, List<List<double[]>> hidden, int men, double width, double file, double rank, int most, out int looked);
+        internal static List<Candidate> Find(FieldMap map, double[] middle, double within, List<List<double[]>> see, List<List<double[]>> hidden, int men, double width, double file, double rank, int most, out int looked, bool walls = false);
         /// One place measured: room, stands and all; null when nobody can stand there.
         internal static Candidate At(FieldMap map, double x, double y, double? z, double[] face, int men, double width, double file, double rank);
     }
 }
 ```
+
+`walls`: in a castle. Where one floor lies more than 2 m above the bare ground, the wall's body fills what is below it and cuts a line. Two floors at one place are an arch or a passage, and a line may go through.
 
 The answer's words are the builder's. They hold, for each spot: its name, its place, how high above the target, how far from it, how many of how many lines are free and how many of these within reach, the same for whom it hides from, how many men have room, the way and its time, and what lies in front.
 
