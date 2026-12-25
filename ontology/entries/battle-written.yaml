@@ -160,3 +160,7 @@
   kind: rule
   says: Shape, width, facing, shooting and riding that the agent names go with the first order its written order gives, unless that step sets them itself.
   uses: [battle-words.written-order]
+- id: battle-written.no-lists
+  kind: rule
+  says: A written order works with numbers, places and formations. One that holds a list or a table is refused.
+  uses: [battle-written.checked-whole]

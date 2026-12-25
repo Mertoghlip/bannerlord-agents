@@ -171,3 +171,7 @@
   min: 0.1
   max: 2
   unit: m a second
+- id: battle-orders.told-once
+  kind: rule
+  says: When a step of a written order can't be carried out, or its place had to be moved, the agent is told once for that step, however often the step gives its order.
+  uses: [battle-words.told, battle-words.step]

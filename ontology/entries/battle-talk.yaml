@@ -140,9 +140,25 @@
   unit: tokens
 - id: battle-talk.no-running-away
   kind: rule
-  says: When a battle has used up its questions, too many have failed in a row, or my plan's limit is reached, its program asks no more in that battle and says why. The army then goes back to the game's AI.
-  uses: [battle-talk.calls-most, battle-talk.fails-most, battle-safety.lost-answer]
+  says: When a battle has used up its questions, too many have failed in a row, or my plan is used up to the set share, its program asks no more in that battle and says why. The army then goes back to the game's AI.
+  uses: [battle-talk.calls-most, battle-talk.fails-most, battle-safety.lost-answer, battle-talk.usage-most]
 - id: battle-talk.new-when-long
   kind: rule
   says: When a battle's conversation has grown too long, a new one takes over in the middle of the battle. It is told everything at once, and the agent's own last notes.
   uses: [battle-talk.tokens-most, battle-talk.one-conversation]
+- id: battle-talk.usage-most
+  kind: setting
+  says: How much of my Claude plan may be used, of its five hours or of its week, before the agent's program asks no more in a battle.
+  value: 90
+  min: 10
+  max: 100
+  unit: percent
+  note: "Claude Code reports it with each answer. Its word 'warning' alone isn't taken: it already comes at a quarter of the week."
+- id: battle-talk.whole-answer
+  kind: rule
+  says: An answer that can't be read as a whole is asked for once more. A part of it, such as one of its orders, is never taken for the whole.
+  uses: [battle-safety.lost-answer]
+- id: battle-talk.never-on-top
+  kind: rule
+  says: Once a question was charged on top of my plan, none follows in that battle. An answer that has come still counts, whatever made the program stop.
+  uses: [battle-talk.no-running-away]

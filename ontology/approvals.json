@@ -4,6 +4,16 @@
   "on": "2026-12-25",
   "text": "208609aaf2a9b770"
  },
+ "battle-after.begun-most": {
+  "by": "battle-agent",
+  "on": "2026-12-25",
+  "text": "7c23b7e40b60cf30"
+ },
+ "battle-after.failed-most": {
+  "by": "battle-agent",
+  "on": "2026-12-25",
+  "text": "6c3c2e415d5300fc"
+ },
  "battle-after.folder": {
   "by": "battle-agent",
   "on": "2026-12-25",
@@ -18,6 +28,11 @@
   "by": "battle-agent",
   "on": "2026-12-25",
   "text": "9c53848c4007a349"
+ },
+ "battle-after.none": {
+  "by": "battle-agent",
+  "on": "2026-12-25",
+  "text": "f539b66049c66fae"
  },
  "battle-after.sees": {
   "by": "battle-agent",
@@ -574,6 +589,11 @@
   "on": "2026-12-25",
   "text": "8dd81135f2dbb9de"
  },
+ "battle-orders.told-once": {
+  "by": "battle-agent",
+  "on": "2026-12-25",
+  "text": "d73708882ef004a0"
+ },
  "battle-orders.too-slow": {
   "by": "battle-agent",
   "on": "2026-12-25",
@@ -1007,7 +1027,7 @@
  "battle-safety.told-on-screen": {
   "by": "battle-agent",
   "on": "2026-12-25",
-  "text": "32f1e39eea23d55b"
+  "text": "9049f2af984c4843"
  },
  "battle-safety.unreadable": {
   "by": "battle-agent",
@@ -1384,6 +1404,11 @@
   "on": "2026-12-25",
   "text": "38d79ea02d14d2e3"
  },
+ "battle-talk.never-on-top": {
+  "by": "battle-agent",
+  "on": "2026-12-25",
+  "text": "7765270ca2794a14"
+ },
  "battle-talk.new-when-long": {
   "by": "battle-agent",
   "on": "2026-12-25",
@@ -1392,7 +1417,7 @@
  "battle-talk.no-running-away": {
   "by": "battle-agent",
   "on": "2026-12-25",
-  "text": "d05a7a9721e7d038"
+  "text": "3964e5412149ebb4"
  },
  "battle-talk.not-where-i-am": {
   "by": "battle-agent",
@@ -1429,6 +1454,11 @@
   "on": "2026-12-25",
   "text": "8d5fef12de0b0c20"
  },
+ "battle-talk.usage-most": {
+  "by": "battle-agent",
+  "on": "2026-12-25",
+  "text": "45fb358eeca3bd47"
+ },
  "battle-talk.wake": {
   "by": "command-center",
   "on": "2026-12-25",
@@ -1438,6 +1468,11 @@
   "by": "battle-agent",
   "on": "2026-12-25",
   "text": "e2a1b262832bdfb7"
+ },
+ "battle-talk.whole-answer": {
+  "by": "battle-agent",
+  "on": "2026-12-25",
+  "text": "4ea3881d5d5293f7"
  },
  "battle-talk.whole-picture": {
   "by": "command-center",
@@ -1598,6 +1633,11 @@
   "by": "battle-agent",
   "on": "2026-12-25",
   "text": "5e48e56fba209a7e"
+ },
+ "battle-written.no-lists": {
+  "by": "battle-agent",
+  "on": "2026-12-25",
+  "text": "16206fea849635e6"
  },
  "battle-written.one-step-a-look": {
   "by": "battle-agent",
