@@ -14,7 +14,7 @@ Two programs work together. The **module** (`src/BannerlordAgents/Battle/`, in t
 | `<battle>\wake-001.json` ... | module | one wake; numbers count up from 1 in a battle |
 | `<battle>\answer-001.json` ... | battle room | the answer to the wake of that number |
 | `<battle>\look-<id>.json` | battle room | a question for the field as it is now, asked while the agent writes its answer: `{"id": "a1", "what": "field"}` or `{"id": "a1", "what": "formation", "name": "infantry"}` |
-| `<battle>\look-<id>.out.json` | module | the answer to it: `{"id": "a1", "moment": {...}, "men": [[x, y, facing, mounted], ...]}`; `men` only for one formation |
+| `<battle>\look-<id>.out.json` | module | the answer to it: `{"id": "a1", "moment": {...}, "men": [[x, y, facing, mounted], ...]}`; `men` only for one of the agent's own formations: the map's metres, facing in radians counter-clockwise from the map's x, mounted 0 or 1 |
 | `<battle>\over.json` | module | the battle is over: `{"t": ..., "result": "...", "recording": "<path or null>", "moment": {...}}` |
 | `memory\...` | battle room | its folder with orders and notes (contract battle-after) |
 | `log.txt` | both, own lines | what happened, for reading by hand |
@@ -37,7 +37,8 @@ The module turns the map's coordinates into the army's own before anything is wr
  "why": ["the field is loaded and both armies stand on it"],
  "about": {"kind": "field battle", "siege": false, "side": "defender", "realm": "Rhûn", "place": null, "date": "Autumn 13, 1089, 18:00",
            "lords": [{"name": "Zaya", "men": 310}], "their_lords": [{"name": "Aragorn", "men": 900}], "own_men": 966, "their_men": 2357,
-           "plan_file": "<path of the realm agent's plan, or null>", "terrain": "plain", "walls": null},
+           "plan_file": "<path of the realm agent's plan, or null>", "their_orders": ["Zaya: guard Umbar"], "terrain": "plain", "walls": null,
+           "campaign": "Ah2auppicLLJ", "hours": 2192540.4, "load": "20261225-010700-706", "undone": []},
  "frame": {"x": 0, "y": 0, "ax": 1, "ay": 0},
  "ground": {"scene": "scn_generated_terrain1", "folder": "<path or null>", "edge": [x, y, ...], "zone": [x, y, ...], "siege": false, "things": [ ... ]},
  "moment": { ... },
@@ -47,6 +48,8 @@ The module turns the map's coordinates into the army's own before anything is wr
 
 - `kind`: `opening` (the battle opens; no `ground`, no `moment`), `field` (both armies stand there), `fight` (the fight begins), `event`.
 - `asks`: `nothing` (opening), `plan`, `orders`.
+- `their_orders`: what the realm's agent had its lords doing, a line each; it comes with `field` when `opening` didn't have it yet. `campaign`, `hours` (the campaign's hour), `load` (which load of a save this is) and `undone` (battles that don't stand in the save now played) are for the memory (contract battle-after).
+- `at` of a formation is the middle of its front rank, as in the game's own orders; its block reaches `depth` back from there.
 - `about` comes with `opening` and `field`. `ground` comes with `field` and, where a thing's state changed, with later wakes. Its coordinates are the map's own, for drawing.
 - `things`: a castle's and a siege's: `{"name": "outer gate", "kind": "gate", "side": "gate", "state": "shut", "x": .., "y": .., "z": .., "facing": [x, y], "width": 4.0, "hp": 0.8, "crew": "archers"}`. Kinds: `gate`, `wall` (state `whole`, `breached`), `ladder`, `tower`, `ram`, `engine`, `post` (a marked place for archers), `place` (a named place that code found).
 
@@ -203,3 +206,4 @@ What an answer leaves out is null. `Men`, `Place`, `Orders` and `Faults` of an a
 10. Checks of a move: more men asked for than there are is allowed, and all go. A `to` that is a formation with men needs no free one.
 11. Changes: with `before` null, nothing. More than 25 m counts, exactly 25 doesn't. A formation whose men were moved away isn't told as having lost them. Without `At` in one of the two moments nothing is said about places.
 12. Names: "infantry", then "infantry 2", counted over the battle, also after the first is gone; mine "their infantry", counted over all teams. A slot keeps its name when its kind changes. After `Call` the old name is used up and leads nowhere. Calling a slot by the name it has is true; an empty name, "general" and names beginning with "their " are refused. `Slot` knows only its own formations, and gives null once one is gone.
+13. Readings the tester settled, and they stand: a move of men into or from one of mine is refused; a placing beside a formation that is gone is refused; a direction of [0, 0] can't be read; `things` in `Look` may be null; a name the agent used for something else is taken for the next of that kind; an army that never had a general on the field wakes nobody by it; a side is refused on an open field even where a castle stands as scenery. The orders in `then` carry no formation's name.
