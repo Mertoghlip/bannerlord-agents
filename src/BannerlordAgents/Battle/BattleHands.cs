@@ -375,7 +375,7 @@ namespace BannerlordAgents.Battle
         private string Start(BattleOrder o, Formation f, string key, BattleMoment now, BattleGround ground)
         {
             if (!Shelf.TryGetValue(o.Rules.Trim(), out BattleWritten def)) def = BattleWritten.Ours(o.Rules);
-            BattleRunner r = BattleRunner.Start(def, o, now, out string refused);
+            BattleRunner r = BattleRunner.Start(def, o, now, out string refused, ground);
             if (r == null) return refused;
             BattleRun first = r.Look(now, false);
             if (first.Ended != null) return "it ended at once: " + first.Ended;

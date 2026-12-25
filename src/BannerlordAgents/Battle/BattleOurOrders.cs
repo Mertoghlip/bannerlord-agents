@@ -16,7 +16,7 @@ namespace BannerlordAgents.Battle
  ""start"": ""stand"",
  ""steps"": {
   ""stand"": {""order"": {""do"": ""go"", ""at"": ""=place""}, ""rules"": [
-   {""if"": ""seconds_in_step >= rest and nearest_distance <= reach"", ""remember"": {""foe"": ""nearest""}, ""go_on"": ""go_at""}]},
+   {""if"": ""seconds_there >= rest and nearest_distance <= reach"", ""remember"": {""foe"": ""nearest""}, ""go_on"": ""go_at""}]},
   ""go_at"": {""order"": {""do"": ""charge"", ""target"": ""=foe""}, ""rules"": [
    {""if"": ""gone(foe) or from_place > leash or seconds_in_step > time"", ""go_on"": ""stand""}]}}}",
 
@@ -39,14 +39,14 @@ namespace BannerlordAgents.Battle
  ""needs"": [""at"", ""whom""],
  ""start"": ""keep"",
  ""steps"": {
-  ""keep"": {""order"": {""do"": ""go"", ""at"": ""=place""}, ""again"": 1, ""rules"": [
+  ""keep"": {""order"": {""do"": ""go"", ""at"": ""=spot""}, ""again"": 1, ""rules"": [
    {""if"": ""gone(whom)"", ""end"": ""the formation it stayed by is gone""}]}}}",
 
 @"{""name"": ""shoot and keep away"",
  ""does"": ""shoots at a formation, or else at the nearest, from a distance, and draws back when it comes closer"",
  ""settings"": {
   ""closest"": {""value"": 60, ""min"": 10, ""max"": 300, ""says"": ""m between the two blocks: closer than this it draws back""},
-  ""range"": {""value"": 100, ""min"": 20, ""max"": 400, ""says"": ""m: further than this it goes nearer, and this far away it stops""},
+  ""range"": {""value"": 100, ""min"": 20, ""max"": 400, ""says"": ""m: from further than this (and ten more) it goes nearer, and this far away it stops""},
   ""line"": {""value"": -10000, ""min"": -10000, ""max"": 10000, ""says"": ""metres ahead, as in a place: it doesn't draw back behind this line""}},
  ""start"": ""stand"",
  ""steps"": {
@@ -54,8 +54,8 @@ namespace BannerlordAgents.Battle
    {""if"": ""enemies == 0"", ""end"": ""no enemy is left on the field""},
    {""if"": ""target != none and not gone(target)"", ""remember"": {""foe"": ""target""}},
    {""if"": ""target == none or gone(target)"", ""remember"": {""foe"": ""nearest""}},
-   {""if"": ""nearest_distance < closest and ahead > line + 5"", ""remember"": {""foe"": ""nearest""}, ""go_on"": ""back""},
-   {""if"": ""distance(foe) > range"", ""go_on"": ""closer""}]},
+   {""if"": ""nearest_distance < closest and ahead > line + 10"", ""remember"": {""foe"": ""nearest""}, ""go_on"": ""back""},
+   {""if"": ""distance(foe) > range + 10"", ""go_on"": ""closer""}]},
   ""back"": {""order"": {""do"": ""go"", ""at"": ""=not_behind(near(foe, range), line)""}, ""again"": 3, ""rules"": [
    {""if"": ""gone(foe) or done or nearest_distance >= range"", ""go_on"": ""stand""}]},
   ""closer"": {""order"": {""do"": ""go"", ""at"": ""=near(foe, range)""}, ""again"": 3, ""rules"": [

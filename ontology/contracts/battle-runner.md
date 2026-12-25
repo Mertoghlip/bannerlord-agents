@@ -30,9 +30,11 @@ Names and shapes only. What must happen is in the entries. Everything here is wi
 | Name | What |
 |---|---|
 | the order's settings, and what was remembered | |
-| `place` | the order's `at`; without one, where the formation stood when the order started |
+| `place` | the order's `at`, fixed when the order starts (beside a formation: beside where that one stood then); without one, where this formation stood then |
+| `spot` | the order's `at` worked out anew each time: beside a formation, beside where that one stands now; a point goes along with `whom` as far as that one has moved |
 | `target`, `whom` | the order's; none when it has none |
 | `seconds`, `seconds_in_step`, `battle_seconds` | since the order started, since the step began, since the battle opened |
+| `seconds_there` | since `done` was first true in this step; none before that |
 | `men`, `had`, `fallen`, `fled`, `running`, `morale`, `arrows`, `shields`, `spears`, `javelins`, `mounted`, `width`, `depth`, `speed`, `ahead`, `beside` | of this formation, as in a moment; not known: none |
 | `from_place` | metres from the middle of its front to `place` |
 | `nearest`, `nearest_distance` | the nearest of theirs, and the ground between the two blocks, edge to edge; none when there is none |
@@ -63,7 +65,8 @@ internal sealed class BattleSetting { public double Value, Min, Max; public stri
 internal sealed class BattleRunner
 {
     /// order: the agent's own (Do "rules"). refused: why it can't start (a need or a setting), else null.
-    internal static BattleRunner Start(BattleWritten definition, BattleOrder order, BattleMoment now, out string refused);
+    /// ground: where named places lie, for from_place; may be null.
+    internal static BattleRunner Start(BattleWritten definition, BattleOrder order, BattleMoment now, out string refused, BattleGround ground = null);
     /// One look: done says that the order last given has ended or arrived.
     internal BattleRun Look(BattleMoment now, bool done);
     internal string Step { get; }
@@ -80,3 +83,15 @@ internal sealed class BattleRun
 - `Look` throws nothing: an expression that can't be worked out is none.
 - The formation is found in the moment by `order.Formation`. Is it gone, the order ends.
 - A setting outside its limits or unknown refuses the order, and the reason names it.
+
+## Asked by the tester, Dec 25
+
+1. The first look gives the first step's order and reads no rules. At most one change of step in a look; the new step's order comes in the same look, its rules with the next. A `go_on` to its own step begins it anew.
+2. A step entered again starts afresh, also for rules that call once. `init` and `remember` are worked out in the order written, each seeing those before it, and come before the words of `call` and `end` are filled in; rules further down see them in the same look.
+3. A named place stays a name in `Give.At`, because a castle's place has its height with it; `from_place` measures to it when `Start` was given the ground. A place beside a formation is fixed at `Start` as `place`, a point; `spot` is the one that moves along. `whom` is a formation, never `general`.
+4. What aims at nobody or leads nowhere is never given, a `stop` instead, until the rules go on. A target that goes during the step: nothing is given; the caller ends the game's order, lets the formation hold its ground and passes `done`. When `again` comes to the same thing, `Give` is null. Without an order in the first step, shape, width and the rest go with the first order that is given at all.
+5. Faults: a missing name, start or steps, or none; a rule without `if`, or with both `go_on` and `end`, or with none of the four; `then` or `formation` in a step's order; an unknown `do` or one without what it needs; `again` that is no number from 0.5 to 600; a setting without numbers for value, min and max, min above max, or a value outside them; a name of a setting or of something remembered that already means something; an unknown name or function, or the wrong number of values, also inside `{ }` of `call` and `end`; a field that doesn't exist, so that a slip of the pen isn't passed over; a step that no rule leads to; a step without a way on (no rule with `go_on` or `end`); an expression of more than 400 characters. No faults: `does`, `says` or `needs` missing; `target` used without being in `needs`. `=` works anywhere in an order.
+6. The language stays as it is: a comparison with something unknown is not true, and `not` or `!=` can make it so. `gone(none)` is true.
+7. Edge to edge is the real gap between the two blocks, never below 0; an unknown width or depth counts as 0. `in_contact` reads the moment's `Contact`. `near(x, metres)` lies on the line from x to this formation.
+8. "Stood there for rest" counts from arriving (`seconds_there`). Shoot and keep away: up to 10 m beyond `range` is close enough; it draws back only when it stands more than 10 m ahead of `line`.
+9. battle-orders.too-slow is in the game's part: a reader's matter.

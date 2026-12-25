@@ -25,28 +25,44 @@ namespace BannerlordAgents.Battle
         private readonly HashSet<BattleRule> _true = new HashSet<BattleRule>();
         private readonly double _started;
         private readonly BattleSpot _place;
+        /// <summary>Where the place lies in the army's own metres; for a named place, from the ground. Null when it isn't known.</summary>
+        private readonly double[] _placeAt;
+        private readonly double[] _whomAt;
         private BattleStep _step;
-        private double _since, _givenAt = double.NaN;
-        private bool _first = true, _over;
+        private double _since, _givenAt = double.NaN, _thereSince = double.NaN;
+        private bool _first = true, _over, _looked;
+        private string _given;
 
         internal string Step => _step.Name;
         internal bool LooksAtMen => _def.LooksAtMen;
 
-        private BattleRunner(BattleWritten def, BattleOrder order, BattleMoment now)
+        private BattleRunner(BattleWritten def, BattleOrder order, BattleMoment now, BattleGround ground)
         {
             _def = def;
             _order = order;
             _started = _since = now.T;
             foreach (KeyValuePair<string, BattleSetting> s in def.Settings) _settings[s.Key] = s.Value.Value;
             if (order.Settings != null) foreach (KeyValuePair<string, double> s in order.Settings) _settings[s.Key] = s.Value;
-            double[] at = now.OwnBy(order.Formation)?.At;
-            _place = order.At ?? (at == null ? null : new BattleSpot { Point = (double[])at.Clone() });
+            BattleFormation me = now.OwnBy(order.Formation);
+            // the place is fixed as the order starts: beside a formation means beside where it stands then ("spot" is the same worked out anew each time)
+            if (order.At?.Name != null)
+            {
+                _place = order.At;
+                BattleThing thing = ground?.By(order.At.Name);
+                if (thing != null) _placeAt = ground.FromMap(thing.X, thing.Y);
+            }
+            else
+            {
+                _placeAt = order.At?.Where != null ? Beside(order.At, now, me) : order.At?.Point ?? me?.At;
+                _place = _placeAt == null ? null : new BattleSpot { Point = (double[])_placeAt.Clone() };
+            }
+            _whomAt = order.Whom == null ? null : (double[])now.OwnBy(order.Whom)?.At?.Clone();
             _step = def.Steps[def.Start];
             var scope = new Scope(this, now, false);
             foreach (KeyValuePair<string, Expr> i in def.Init) _kept[i.Key] = Safe(i.Value, scope);
         }
 
-        internal static BattleRunner Start(BattleWritten def, BattleOrder order, BattleMoment now, out string refused)
+        internal static BattleRunner Start(BattleWritten def, BattleOrder order, BattleMoment now, out string refused, BattleGround ground = null)
         {
             refused = null;
             if (def == null) refused = "there is no written order called \"" + order.Rules + "\"";
@@ -60,7 +76,7 @@ namespace BannerlordAgents.Battle
                         if (!def.Settings.TryGetValue(s.Key, out BattleSetting d)) refused = refused ?? "\"" + def.Name + "\" has no setting called \"" + s.Key + "\"";
                         else if (!(s.Value >= d.Min && s.Value <= d.Max)) refused = refused ?? "the setting \"" + s.Key + "\" goes from " + Expr.Show(d.Min) + " to " + Expr.Show(d.Max) + ", not " + Expr.Show(s.Value);
             }
-            return refused == null ? new BattleRunner(def, order, now) : null;
+            return refused == null ? new BattleRunner(def, order, now, ground) : null;
         }
 
         internal BattleRun Look(BattleMoment now, bool done)
@@ -70,7 +86,8 @@ namespace BannerlordAgents.Battle
             try
             {
                 if (BattleMoment.Gone(now.OwnBy(_order.Formation))) { _over = true; run.Ended = _order.Formation + " is gone"; return run; }
-                if (_first) { _first = false; run.Give = Order(now, done, true); return run; }
+                if (done && double.IsNaN(_thereSince)) _thereSince = now.T;
+                if (!_looked) { _looked = true; run.Give = Order(now, false); return run; }
                 var scope = new Scope(this, now, done);
                 foreach (BattleRule r in _step.Rules)
                 {
@@ -78,8 +95,8 @@ namespace BannerlordAgents.Battle
                     bool anew = _true.Add(r);
                     if (anew || r.GoOn != null || r.End != null)
                     {
-                        if (r.Call != null) run.Calls.Add(Template.Fill(r.Call, scope, Expr.Show));
                         foreach (KeyValuePair<string, Expr> k in r.Remember) _kept[k.Key] = Safe(k.Value, scope);
+                        if (r.Call != null) run.Calls.Add(Template.Fill(r.Call, scope, Expr.Show));
                     }
                     if (r.End != null) { _over = true; run.Ended = Template.Fill(r.End, scope, Expr.Show); return run; }
                     if (r.GoOn != null)
@@ -87,36 +104,46 @@ namespace BannerlordAgents.Battle
                         _step = _def.Steps[r.GoOn];
                         _since = now.T;
                         _true.Clear();
-                        run.Give = Order(now, false, false);
+                        _thereSince = double.NaN;
+                        _given = null;
+                        run.Give = Order(now, false);
                         return run;
                     }
                 }
-                if (_step.Again > 0 && now.T - _givenAt >= _step.Again) run.Give = Order(now, done, false);
+                if (_step.Again > 0 && now.T - _givenAt >= _step.Again) run.Give = Order(now, done);
             }
             catch (Exception e) { _over = true; run.Ended = "its rules couldn't be read: " + e.Message; }
             return run;
         }
 
-        /// <summary>The step's order with its expressions worked out; the first one also carries the shape, width, facing, shooting and riding the agent asked for.</summary>
-        private BattleOrder Order(BattleMoment now, bool done, bool first)
+        /// <summary>
+        /// The step's order with its expressions worked out; null when it comes to the same as the one given last. The first one given also carries the shape, width, facing,
+        /// shooting and riding the agent asked for. What aims at nobody or leads nowhere is never given: the formation holds its ground until the rules go on.
+        /// </summary>
+        private BattleOrder Order(BattleMoment now, bool done)
         {
             _givenAt = now.T;
-            if (_step.Order == null && !first) return null;
+            if (_step.Order == null) return null;
             var scope = new Scope(this, now, done);
-            BattleOrder o;
-            if (_step.Order == null) o = new BattleOrder { Formation = _order.Formation, Do = "stop" };
-            else
+            bool missing = false;
+            var filled = (JObject)BattleWritten.Filled(_step.Order, (text, field) =>
             {
-                var filled = (JObject)BattleWritten.Filled(_step.Order, (text, field) => Json(Safe(Expr.Parse(text), scope)));
-                o = BattleAnswers.One(filled, _order.Formation, null);
-                // a place or target that can't be had now: the formation holds its ground until the rules go on
-                if (o == null) o = new BattleOrder { Formation = _order.Formation, Do = "stop" };
-            }
-            if (first)
+                JToken v = Json(Safe(Expr.Parse(text), scope));
+                if (v == null) missing = true;
+                return v;
+            });
+            BattleOrder o = missing ? null : BattleAnswers.One(filled, _order.Formation, null);
+            if (o == null || (o.Target != null && BattleMoment.Gone(now.TheirsBy(o.Target))) || (o.Whom != null && !BattleText.Same(o.Whom, "general") && BattleMoment.Gone(now.OwnBy(o.Whom))))
+                o = new BattleOrder { Formation = _order.Formation, Do = "stop" };
+            if (_first)
             {
                 o.Shape = o.Shape ?? _order.Shape; o.Face = o.Face ?? _order.Face; o.Ride = o.Ride ?? _order.Ride; o.Shoot = o.Shoot ?? _order.Shoot;
                 if (o.Width == null && !o.Fit) { o.Width = _order.Width; o.Fit = _order.Fit; }
             }
+            string same = Newtonsoft.Json.JsonConvert.SerializeObject(o);
+            if (same == _given) return null;
+            _given = same;
+            _first = false;
             return o;
         }
 
@@ -126,6 +153,12 @@ namespace BannerlordAgents.Battle
             if (v is double d) return double.IsNaN(d) ? null : new JValue(d);
             if (v is bool b) return new JValue(b);
             return v is string t ? new JValue(t) : null;
+        }
+
+        private static double[] Beside(BattleSpot s, BattleMoment now, BattleFormation me)
+        {
+            BattleFormation f = now.OwnBy(s.Of) ?? now.TheirsBy(s.Of);
+            return BattleMoment.Gone(f) || f.At == null ? null : BattlePlaces.Beside(s.Where, s.By, f, Math.Max(0, me?.Width ?? 0), Math.Max(0, me?.Depth ?? 0));
         }
 
         private static object Safe(Expr e, IScope s)
@@ -151,6 +184,8 @@ namespace BannerlordAgents.Battle
                 switch (name.ToLowerInvariant())
                 {
                     case "place": return _r._place;
+                    case "spot": return Spot();
+                    case "seconds_there": return double.IsNaN(_r._thereSince) ? (object)null : _now.T - _r._thereSince;
                     case "target": return _r._order.Target;
                     case "whom": return _r._order.Whom;
                     case "seconds": return _now.T - _r._started;
@@ -172,7 +207,7 @@ namespace BannerlordAgents.Battle
                     case "speed": return Known(_me.Speed);
                     case "ahead": return _me.At?[0];
                     case "beside": return _me.At?[1];
-                    case "from_place": { double[] p = Point(_r._place); return p == null || _me.At == null ? (object)null : BattleDesk.Distance(p, _me.At); }
+                    case "from_place": { double[] p = _r._placeAt; return p == null || _me.At == null ? (object)null : BattleDesk.Distance(p, _me.At); }
                     case "nearest": return Nearest(null)?.Name;
                     case "nearest_distance": { BattleFormation n = Nearest(null); return n == null ? null : Gap(_me, n); }
                     case "in_contact": return _me.Contact != null && _me.Contact.Count > 0;
@@ -202,7 +237,7 @@ namespace BannerlordAgents.Battle
                 }
                 BattleFormation f = a[0] is string s ? _now.OwnBy(s) ?? _now.TheirsBy(s) : null;
                 if (BattleMoment.Gone(f)) f = null;
-                if (string.Equals(fn, "gone", StringComparison.OrdinalIgnoreCase)) return a[0] is string ? f == null : (object)null;
+                if (string.Equals(fn, "gone", StringComparison.OrdinalIgnoreCase)) return f == null;
                 if (f == null) return null;
                 switch (fn.ToLowerInvariant())
                 {
@@ -239,14 +274,17 @@ namespace BannerlordAgents.Battle
             private BattleFormation Nearest(string kind)
                 => _me.At == null ? null : _now.Theirs.Where(f => !BattleMoment.Gone(f) && f.At != null && (kind == null || BattleText.Same(f.Kind, kind))).OrderBy(f => (double)Gap(_me, f)).FirstOrDefault();
 
-            private double[] Point(BattleSpot s)
+            /// <summary>The order's place as it is now: beside a formation, beside where that one stands now; a point goes along with whom as far as that one has moved.</summary>
+            private BattleSpot Spot()
             {
-                if (s == null) return null;
-                if (s.Point != null) return s.Point;
-                if (s.Where == null) return null;
-                BattleFormation f = _now.OwnBy(s.Of) ?? _now.TheirsBy(s.Of);
-                return BattleMoment.Gone(f) || f.At == null ? null : BattlePlaces.Beside(s.Where, s.By, f, _me.Width ?? 0, _me.Depth ?? 0);
+                BattleSpot at = _r._order.At;
+                if (at?.Where != null) { double[] p = Beside(at, _now, _me); return p == null ? null : new BattleSpot { Point = p }; }
+                double[] whom = _r._order.Whom == null ? null : _now.OwnBy(_r._order.Whom)?.At;
+                if (at?.Point == null || whom == null || _r._whomAt == null) return _r._place;
+                return new BattleSpot { Point = new[] { at.Point[0] + whom[0] - _r._whomAt[0], at.Point[1] + whom[1] - _r._whomAt[1] } };
             }
+
+            private static double[] Point(BattleSpot s) => s?.Point;
 
             private static object Known(double? v) => v.HasValue && v.Value >= 0 ? v : null;
             private static double[] Middle(BattleFormation f) => BattlePlaces.Middle(f);
@@ -258,16 +296,17 @@ namespace BannerlordAgents.Battle
     internal static class BattlePlaces
     {
         private static double[] Face(BattleFormation f) => f.Facing ?? new[] { 1.0, 0 };
+        private static double Size(double? v) => Math.Max(0, v ?? 0);
 
         internal static double[] Middle(BattleFormation f)
         {
             double[] d = Face(f);
-            double back = (f.Depth ?? 0) / 2;
+            double back = Size(f.Depth) / 2;
             return new[] { f.At[0] - d[0] * back, f.At[1] - d[1] * back };
         }
 
         /// <summary>The ground between two blocks, edge to edge.</summary>
-        internal static double Gap(BattleFormation a, BattleFormation b) => BattleDesk.Between(Middle(a), Face(a), a.Width ?? 1, a.Depth ?? 1, Middle(b), Face(b), b.Width ?? 1, b.Depth ?? 1);
+        internal static double Gap(BattleFormation a, BattleFormation b) => BattleDesk.Between(Middle(a), Face(a), Size(a.Width), Size(a.Depth), Middle(b), Face(b), Size(b.Width), Size(b.Depth));
 
         /// <summary>Where a block of this width and depth has the middle of its front when by metres lie between it and the formation. Sides are the formation's own; facing (ahead, beside): right of (1, 0) is (0, 1).</summary>
         internal static double[] Beside(string where, double by, BattleFormation of, double width, double depth)
@@ -277,9 +316,9 @@ namespace BannerlordAgents.Battle
             switch (where)
             {
                 case "ahead of": fw = by + depth; break;
-                case "behind": fw = -((of.Depth ?? 0) + by); break;
-                case "left of": side = -((of.Width ?? 0) / 2 + by + width / 2); break;
-                default: side = (of.Width ?? 0) / 2 + by + width / 2; break;
+                case "behind": fw = -(Size(of.Depth) + by); break;
+                case "left of": side = -(Size(of.Width) / 2 + by + width / 2); break;
+                default: side = Size(of.Width) / 2 + by + width / 2; break;
             }
             return new[] { of.At[0] + d[0] * fw + rx * side, of.At[1] + d[1] * fw + ry * side };
         }

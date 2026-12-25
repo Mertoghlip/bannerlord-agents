@@ -46,7 +46,7 @@ namespace BannerlordAgents.Battle
         private static readonly string[] MenNames = { "running", "morale", "arrows", "shields", "spears", "javelins", "mounted" };
         internal static readonly HashSet<string> Names = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            "place", "target", "whom", "seconds", "seconds_in_step", "battle_seconds", "men", "had", "fallen", "fled", "running", "morale", "arrows", "shields", "spears", "javelins", "mounted",
+            "place", "spot", "target", "whom", "seconds_there", "seconds", "seconds_in_step", "battle_seconds", "men", "had", "fallen", "fled", "running", "morale", "arrows", "shields", "spears", "javelins", "mounted",
             "width", "depth", "speed", "ahead", "beside", "from_place", "nearest", "nearest_distance", "in_contact", "enemies", "general_there", "infantry", "archers", "cavalry", "horse_archers", "done"
         };
         internal static readonly Dictionary<string, int> Functions = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
@@ -54,7 +54,7 @@ namespace BannerlordAgents.Battle
             ["men"] = 1, ["speed"] = 1, ["ahead"] = 1, ["beside"] = 1, ["kind"] = 1, ["gone"] = 1, ["distance"] = 1, ["coming"] = 1, ["nearest_of"] = 1, ["near"] = 2, ["not_behind"] = 2, ["min"] = 2, ["max"] = 2, ["abs"] = 1
         };
 
-        private static readonly Regex Word = new Regex("^[A-Za-z_][A-Za-z0-9_]*$"), Title = new Regex("^[\\p{L}0-9][\\p{L}0-9 -]{0,39}$");
+        private static readonly Regex Word = new Regex("^[A-Za-z_][A-Za-z0-9_]*$"), Title = new Regex("^[\\p{L}0-9][\\p{L}0-9 -]{0,39}$"), Hole = new Regex("\\{([^{}]*)\\}");
 
         internal static BattleWritten Read(string json, out List<string> faults)
         {
@@ -152,6 +152,7 @@ namespace BannerlordAgents.Battle
                 JToken end = ro["end"];
                 if (end != null && !(end.Type == JTokenType.Boolean && !(bool)end)) rule.End = end.Type == JTokenType.Boolean ? "it is done" : Str(end) ?? "it is done";
                 rule.Call = Str(ro["call"]);
+                foreach (string words in new[] { rule.Call, rule.End }) if (words != null) foreach (Match m1 in Hole.Matches(words)) Parse(m1.Groups[1].Value, where + ", its words", kept, bad);
                 if (ro["remember"] is JObject m) foreach (JProperty x in m.Properties()) { Expr e = Parse(Str(x.Value), where + ", " + x.Name, kept, bad); if (e != null) rule.Remember.Add(new KeyValuePair<string, Expr>(x.Name, e)); }
                 else if (ro["remember"] != null) bad.Add(where + ": \"remember\" is no object");
                 if (rule.GoOn != null && rule.End != null) bad.Add(where + " says both \"go_on\" and \"end\"");

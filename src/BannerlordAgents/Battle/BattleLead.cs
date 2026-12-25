@@ -8,12 +8,13 @@ namespace BannerlordAgents.Battle
     internal sealed class BattleLead
     {
         private readonly double _longest, _most, _forMen;
-        private readonly int _errorsMost;
-        private int _errors;
+        private readonly int _errorsMost, _lostMost;
+        private int _errors, _lost;
 
         /// <summary>longestWait: for the plan, once both armies stand there. mostInAll: since the battle opened. forMen: for the armies to come onto the field. All in seconds by the clock on the wall.</summary>
-        internal BattleLead(double longestWait, double mostInAll, double forMen, int errorsMost)
+        internal BattleLead(double longestWait, double mostInAll, double forMen, int errorsMost, int lostMost = 2)
         {
+            _lostMost = lostMost;
             _longest = longestWait; _most = mostInAll; _forMen = forMen; _errorsMost = errorsMost;
         }
 
@@ -34,6 +35,10 @@ namespace BannerlordAgents.Battle
         internal void Carried() { if (Takes) Leads = true; }
 
         // each gives true when the army has to be handed back now, that is, when the agent led
+        /// <summary>An answer never came, or nothing in it could be read. One changes nothing; so many in a row, and nobody is there who could command.</summary>
+        internal bool Lost(string why) => ++_lost >= _lostMost && Back("no answer came through, " + _lost + " times in a row (" + why + ")", false);
+        /// <summary>An answer that could be read came: the count of lost ones begins anew.</summary>
+        internal void Heard() => _lost = 0;
         internal bool Silent() => Back("the agent doesn't answer", false);
         internal bool RoomGone() => Back("the agent's program is gone", false);
         internal bool Error(string what)

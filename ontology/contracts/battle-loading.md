@@ -6,7 +6,7 @@ What the builders and the tester agree on: names and shapes only. What must happ
 /// Who leads the enemy's army, and whether the loading picture still waits. Nothing here throws.
 internal sealed class BattleLead
 {
-    internal BattleLead(double longestWait, double mostInAll, double forMen, int errorsMost);
+    internal BattleLead(double longestWait, double mostInAll, double forMen, int errorsMost, int lostMost = 2);
     internal bool Leads { get; }          // the agent leads; false in the beginning
     internal bool Out { get; }            // it is out for the rest of this battle
     internal bool Decided { get; }
@@ -16,6 +16,8 @@ internal sealed class BattleLead
     internal void Carried();              // at least one order, place or move of men of an answer was carried out
     // each gives true when the army has to be handed back now
     internal bool Silent(); internal bool RoomGone(); internal bool Error(string what); internal bool MyKey(); internal bool Decide();
+    internal bool Lost(string why);       // an answer never came, or nothing in it could be read; true at the lostMost-th in a row, if the agent led
+    internal void Heard();                // an answer that could be read came, also one that orders nothing: the count of lost ones begins anew
     internal bool Back(string why, bool forGood);
     /// Seconds by the clock on the wall. menThere: both armies stand on the field; waited: since then (before that: since the picture first asked); inAll: since the battle opened;
     /// ready: the plan is there and the men are set down. Once it has said no it says no for the rest of the battle.
@@ -35,6 +37,8 @@ internal sealed class BattleReply { public int N; public bool Ok; public string 
 ```
 
 - An error, my key and the end of the battle hand back also what the agent doesn't lead yet (men set down, a formation half made); `true` only says that it led.
+- An error also ends the loading's wait for good.
+- Lost answers: one changes nothing. At the `lostMost`-th in a row the army goes back, and at every further one if the agent leads again by then; its next answer that is carried out makes it lead again.
 - Errors: the army goes back at each one. After the `errorsMost`-th the agent is out for the battle. My key puts it out at once. After the others its next answer that is carried out makes it lead again.
 - An answer's file that can't be read is tried again; after 3 seconds it counts as an answer that can't be read (`Ok` false, `Why` says so).
 - `Ok` true with an `answer` that is no object: `Answer` holds a fault and nothing to do, as `BattleAnswers.Read` gives it.

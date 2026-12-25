@@ -59,7 +59,7 @@ namespace BannerlordAgents.Battle
         private DeploymentMissionController _deployment;
         private bool _finished, _hold, _pictureGone, _paused, _anew, _failedHolding;
         private double _askedFor, _askedAt;
-        private int _lost, _n = 1, _settled, _settleLeft, _planWake = -1, _fightWake = -1;
+        private int _n = 1, _settled, _settleLeft, _planWake = -1, _fightWake = -1;
         private double _nextLook;
         private string _result;
 
@@ -140,7 +140,7 @@ namespace BannerlordAgents.Battle
             _channel = e.Channel;
             _about = e.About;
             _sinceOpened = e.Since;
-            _lead = new BattleLead(_opt.WaitSeconds, HoldMost, MenMost, ErrorsMost);
+            _lead = new BattleLead(_opt.WaitSeconds, HoldMost, MenMost, ErrorsMost, LostMost);
         }
 
         // ---------------------------------------------------------------- the way back
@@ -452,8 +452,8 @@ namespace BannerlordAgents.Battle
                 if (r.N == _fightWake) _desk.Answered(Mission.CurrentTime);
                 // one lost answer changes nothing; at the second in a row nobody is there who could command
                 bool lost = !ok || (r.Answer.Faults.Count > 0 && !r.Answer.Leads && r.Answer.Write.Count == 0);
-                _lost = lost ? _lost + 1 : 0;
-                if (_lost >= LostMost && _lead.Leads) GiveBack(_lead.Silent(), _lost + " answers in a row were none: " + (ok ? r.Answer.Faults[0] : r.Why));
+                if (!lost) _lead.Heard();
+                else if (_lead.Lost(ok ? r.Answer.Faults[0] : r.Why)) GiveBack(true);
                 if (!ok) { _hands?.Tell("your last answer didn't arrive: " + r.Why); continue; }
                 if (!_lead.Takes || _hands == null) continue;
                 Marches(r.Answer);
