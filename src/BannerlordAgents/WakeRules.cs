@@ -142,7 +142,8 @@ namespace BannerlordAgents
         /// News that wakes a self-waking agent at once beside the locked rules (0.18): a war or a peace of its realm's, and an offer, which is accepted by itself if left
         /// unanswered; since 0.24 a clan of its peoples that lost its realm ("clan_free"), which the game ends in 28 days and another realm may take in first; since
         /// 0.27.7 strong lords of its staying in its heartland (Heartland.Kind), told once a lord has stayed a day and again every three days. Dec 7 (KNOWN-FAULTS 17): lords of its
-        /// left with no order (FreeLords.Kind), all of an hour in one line; they rode its next wake ("self_rides_next") and waited up to 73 hours.
+        /// left with no order (FreeLords.Kind), all of an hour in one line; they rode its next wake ("self_rides_next") and waited up to 73 hours. Dec 25: such a lord goes on guard by himself now, so
+        /// his line (on_guard) waits for the agent up to WaitHours, as food running low in a camp does; a place that wouldn't hold and a siege given up wake it at once (SortSelf).
         /// </summary>
         public static readonly HashSet<string> SelfAlways = new HashSet<string>(StringComparer.Ordinal) { "war", "peace", "offer", "clan_free", FallenJoin.Kind, Heartland.Kind, FreeLords.Kind };
 
@@ -159,7 +160,8 @@ namespace BannerlordAgents
             // 0.27.0 (Nov 30, run 20261129-1125-C2: "A relief is coming to Caras Laerolin: 28 enemy lords" rode as quieter news, two days before 41 lords took the
             // kingdom's whole siege host): a siege order's relief warning, or its lifting of the siege, always wakes the agent (the warning comes again only as the
             // relief grows by half the camp more)
-            if (t.Sub == "siege_relief" || t.Sub == "storm_decision") { t.Lane = Now; t.Rule = t.Sub; return; }
+            if (t.Sub == "siege_relief" || t.Sub == "storm_decision" || t.Sub == "siege_given_up" || t.Sub == "no_hold") { t.Lane = Now; t.Rule = t.Sub; return; }
+            if (t.Sub == "on_guard" || t.Sub == "food_low") { t.Lane = Wait; t.Rule = "self_waits_" + t.Sub; return; }
             if (followed != null && t.Party != null && followed.Contains(t.Party) && (t.Kind == "tool" || t.Kind == "order_ended" || t.Kind == "order_arrived"))
             {
                 // 0.25.0 (item 21, run 20261125-2341-C2: "X is besieged by strength N, too strong to break in time; Y shelters in Z" came about every hour, 53 such lines in

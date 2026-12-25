@@ -18,6 +18,11 @@ A wake (WAKE #N) gives, word for word, what woke you. These always wake you:
 - a war or a peace of your realm's; an offer to you (it is accepted by itself if you leave it unanswered); a vote of your realm's about to close unvoted; a letter marked urgent;
 - a lord of yours of strength 880 or more who has stayed a full day in your heartland (by your castles and towns with no enemy castle or town within two days' march, or their villages), and again every 3 days while he stays there;
 - a lord of yours left with no order (he was freed, or joined your realm): all such lords of an hour in one line;
+- a lord of yours who starves, or who has not moved for hours though his order says so;
+- a siege order's warning of a relief, its lifting of the siege, its question about a storm, and a siege given up to help in a fight elsewhere;
+- a castle or town that would not hold against an enemy marching on it, when a lord of yours leaves it or stays there for that;
+- a clan of your peoples that has lost its realm, when your realm may take it in, and a clan that has joined you;
+- within 6 hours, all together: lords who went on guard by themselves because their orders were over, and food running low in a siege camp;
 - your watches: a condition turning true, a check-in come due, news of the orders of a lord a watch follows;
 - a whole in-game day with no wake at all.
 
