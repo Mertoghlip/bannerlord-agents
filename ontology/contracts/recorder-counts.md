@@ -85,3 +85,15 @@ def to_come_at(frames, n): ...                   # {"attacker": n, "defender": n
 - `frames` is as `load()` returns them.
 - **Thinning:** `thin(frames, every)` puts into each kept frame that has no `count` of its own the latest one from the frames left out since the kept frame before it. So `count_at` gives the same for a kept frame before and after thinning.
 - **On the page:** an element with the id `counts` shows them for the moment shown, with the time the count began. Not known is shown as "not known". For a recording without these numbers it holds the sentence "This recording doesn't count men still to come, arrows and shields."
+
+## Asked by the tester, Dec 25
+
+1. The battle's end: a last frame is written also when only a count is left over, with empty `teams` and `f`, `to_come` -1 on both sides, and the `count`. The replay passes over it as over one of losses only, and thinning still keeps the last real snapshot.
+2. The class follows this contract; the recorder hands it an empty list until both sides have men. With an empty field when a later count is due, the count begins and ends at once: known, with an empty `f`.
+3. A count makes its own copy of the men when it begins.
+4. When `read` threw for every man, the count is not known; when only for some, it stays known. When `men()` throws, it is not known either, no error leaves `Tick`, and the next count is due after the usual time.
+5. A finished count ends in the very `Tick` that counts its last man, a dropped one in the `Tick` that finds the next one due, or at `End`. The new one begins in that same `Tick` and counts at least one man there.
+6. The page: each formation of the latest count by its id, its numbers after it, all eight steps with their zeros, times in battle seconds. Before the first count, and after a dropped one, "not known" with the time that count began and no older numbers. A formation on the field without a row gets "not known" or nothing, never zeros.
+7. Older checks that want version 3 exactly become "3 or later".
+8. A new `BattleFrame` starts with -1 for both sides. In the replay a side missing from `to_come` is -1; None only when the frame has no `to_come` at all.
+9. recorder.count-every and recorder.count-time are constants beside the code, not in settings.txt.

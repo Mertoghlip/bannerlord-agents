@@ -5,7 +5,7 @@ What the builder and the tester of this unit agree on: names and shapes only. Wh
 ## Reading a map's files (`src/Common/BattleMapFiles.cs`, no game types; shared by the module and the battle room)
 
 ```csharp
-namespace BannerlordAgents.BattleGround
+namespace BannerlordAgents.Common
 {
     /// One field as its files show it, inside a rectangle.
     public sealed class FieldMap
@@ -78,3 +78,14 @@ def woods_known(ground): ...         # "listed", "painted", "none known", or Non
 ```
 
 The page shows woods where they are known, and otherwise the words "woods not known".
+
+## Asked by the tester, Dec 25
+
+1. The namespace is `BannerlordAgents.Common` (corrected above), the file `src/Common/BattleMapFiles.cs`.
+2. `terrain.bin` gives the heights and the painted woods, `navmesh.bin` `Walk`, `flora.bin` the listed trees. `scene.xscene` says how to read them: the lowest and highest height, the names of the painted layers, and which level is which. Each file fails alone, and `Fault` names every one that failed. What failed stays empty: `Walk` null or empty, `Trees` an empty list, `Wood` null. A step of 0 or less, or a rectangle whose min lies above its max: `Fault` set, nothing read.
+3. X0 = minX, Y0 = minY, Nx = ceil((maxX - minX) / step) + 1. Trees by the rectangle, its border included; which lie within the field's edge is the caller's matter. `HeightAt` answers for every point on the map, also outside the rectangle, else null.
+4. `Agrees`: a point whose height the file can't give counts against the map. One whose game height is NaN isn't compared and doesn't count. Exactly 0.5 m is within.
+5. `Tidy`: a chain (A-B 0.9 m, B-C 0.9 m) is one section whatever the order. Distance with height. The first row stays with its id and place, breached if any of the section is. Idle rows are left out before merging. Later `object` events name the row that stayed, also when the change came from another piece of the same section.
+6. Outside a siege an obstacle made from a wall loses its `side`; wall rows are merged first, gates never; idle machines are left out there too; null gives an empty list.
+7. On a wall: more than 2 m above the ground there. Checks take clear places only, and may read the three maps named in the entries in the game's install, passing over those that aren't there. They copy nothing. The 10,535 trees of Dec 23, 12:00 are all of that map's; 7,955 lie in the box round the field's edge. `Wood` is null for that field.
+8. `Pack` takes 0 to 15 (a to p) and throws for more. Empty or null gives "" and an empty array; a run of one is "a1". Broken text ("3a", "a", "a-1") throws in both languages.
