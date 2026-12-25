@@ -2190,7 +2190,7 @@ namespace BannerlordAgents.Tools
                 if (endsIn < 0.5) continue;
                 // a side fighting there with everyone in it, a garrison or militia that came out too, as fight_odds counts it; outside it, a lord with his army
                 var p = new ReliefPlan { Battle = b, Attackers = att, Friend = friend, Enemy = enemy, EndsIn = endsIn, Joiners = joiners, X = b.X, Y = b.Y, By = endsIn - Library.ReliefSpare(endsIn),
-                                         There = Scope.SideNow(w, ours), Theirs = Scope.SideNow(w, theirs) + joiners.Sum(World.StrengthOf) };
+                                         There = Scope.SideNow(w, ours, true), Theirs = Scope.SideNow(w, theirs, true) + joiners.Sum(World.StrengthOf) };
                 p.Foes.UnionWith(inIt);
                 p.Foes.UnionWith(joiners.Select(e => e.Id));
                 _reliefPlans.Add(p);
@@ -4853,19 +4853,23 @@ namespace BannerlordAgents.Tools
 
             /// <summary>
             /// What a side of a battle fights with now (0.25.1): its parties in the hourly copy (each army once, by its leader), or its healthy men at their
-            /// mean troop power when that is more (a garrison or militia has no party of its own).
+            /// mean troop power when that is more (a garrison or militia has no strength in the copy). rowsFirst (Dec 25, a fight our lords may ride to): the copy alone when it holds every strength on
+            /// that side, all of them lords or bands.
             /// </summary>
             private double SideNow(BattleSideRow side) => SideNow(_w, side);
 
-            internal static double SideNow(World w, BattleSideRow side)
+            internal static double SideNow(World w, BattleSideRow side, bool rowsFirst = false)
             {
                 if (side == null) return 0;
                 double sum = 0;
+                bool all = side.Parties.Count > 0;
                 foreach (string p in side.Parties)
                 {
                     PartyRow r = w.Party(p);
+                    all &= r != null && (r.Kind == "lord" || r.Kind == "bandit");
                     if (r != null && !r.Attached) sum += World.StrengthOf(r);
                 }
+                if (rowsFirst && all) return sum;
                 return Math.Max(sum, side.Healthy * (double)side.Power);
             }
 
