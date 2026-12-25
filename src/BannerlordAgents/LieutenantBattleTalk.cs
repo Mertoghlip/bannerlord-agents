@@ -311,12 +311,12 @@ namespace BannerlordAgents
         }
 
         /// <summary>
-        /// My words about the war, for the campaign's conversation. They count there as mine, so they must be mine: what I didn't write this way in this battle is not passed on; then the
-        /// whole of what I wrote goes instead.
+        /// My words about the war, for the campaign's conversation. They count there as mine, so the whole message goes in which I wrote them, never the piece it has picked out: "don't send
+        /// Boromir" must not arrive as "send Boromir". A piece that stands in none of my messages brings the one it has just answered.
         /// </summary>
         private void About(string war, string words)
         {
-            string mine = Talked.Any(x => Plain(x.Me).Contains(Plain(war))) ? war : words;
+            string mine = Talked.LastOrDefault(x => Plain(x.Me).Contains(Plain(war)))?.Me ?? words;
             if (War.Contains(mine)) return;
             War.Add(mine);
             Add("aside", "(For after the battle: \"" + Short(mine, 200) + "\")", false);

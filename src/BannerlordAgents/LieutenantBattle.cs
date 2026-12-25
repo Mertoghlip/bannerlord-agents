@@ -107,9 +107,9 @@ namespace BannerlordAgents
         {
             if (_talk != null && Mission.Current != _mission) Quit("the battle was left");
             if (ForTheMap.Count == 0 || Mission.Current != null || !LieutenantWindow.OnMap() || Lieutenant.AfterLoadWaiting) return;
-            string words = string.Join("\n", ForTheMap.Select(b => "In the battle (" + b.Key + ") I wrote to you about the war: " + string.Join(" ", b.Value.Select(w => "\"" + w + "\""))));
+            string words = string.Join("\n", ForTheMap.Select(b => "In the battle (" + b.Key + ") I wrote to you, and some of it is about the war: " + string.Join(" ", b.Value.Select(w => "\"" + w + "\""))));
             ForTheMap.Clear();
-            Lieutenant.OnPlayerSays(words, true);
+            Lieutenant.OnPlayerSays(words);   // I typed them, every word of them
         }
 
         // ---------------------------------------------------------------- the end
