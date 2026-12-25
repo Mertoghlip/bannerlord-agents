@@ -22,6 +22,8 @@ namespace BannerlordAgents
         public string Level;
         /// <summary>words: from where I look as I send them and which way, in the army's own metres: "the hill on the left" is left for my eyes.</summary>
         public double[] LookFrom, LookTo;
+        /// <summary>words: what is marked on the field as I send them, a line each: "the second one" is one of these.</summary>
+        public List<string> Marked;
     }
 
     /// <summary>
@@ -113,7 +115,7 @@ namespace BannerlordAgents
             get
             {
                 if (_closed) return "";
-                if (_unsent.Count > 0) return "Your words go out as soon as both armies stand on the field.";
+                if (_unsent.Count > 0) return _side.There ? "Your lieutenant is thinking..." : "Your words go out as soon as both armies stand on the field.";
                 if (_sent.Count == 0) return "";
                 double s = _wall - _sent[_sent.Count - 1].Wall;
                 return s < StillWaiting ? "Your lieutenant is thinking..." : "Still waiting for your lieutenant, " + N(s) + " seconds now.";
@@ -154,7 +156,7 @@ namespace BannerlordAgents
 
         // ---------------------------------------------------------------- my words
 
-        /// <summary>I pressed Enter. The words are kept before anything else is done with them.</summary>
+        /// <summary>I pressed Enter. The words are kept before anything else is done with them, and go out with the battle's next frame.</summary>
         internal void Says(string words)
         {
             words = (words ?? "").Trim();
@@ -164,8 +166,7 @@ namespace BannerlordAgents
             Talked.Add(new Said { T = _side.T, Me = words });
             if (_dead != null) { None(words, _dead); return; }
             if (_side.Gone is string gone) { None(words, gone); return; }
-            _unsent.Add(words);
-            Send();
+            _unsent.Add(words);   // the battle's next frame sends them (Tick): the box's own comes while the game moves its men, and nobody may look at them then
         }
 
         private void Send()
@@ -180,7 +181,7 @@ namespace BannerlordAgents
             var w = new LieutenantWake
             {
                 Kind = "words", Asks = "answer", T = _side.T, Why = new List<string> { "I wrote to you" }, About = _side.About, Frame = _side.Frame, Ground = _side.Ground, Moment = _side.Moment(true),
-                Said = words, Earlier = earlier.Count > 0 ? earlier : null, Fight = _side.Fight, Given = _side.Given ?? new List<string>(), Level = Level, Last = new List<string>(_last)
+                Said = words, Earlier = earlier.Count > 0 ? earlier : null, Fight = _side.Fight, Given = _side.Given ?? new List<string>(), Marked = _side.Marked is List<string> m && m.Count > 0 ? new List<string>(m) : null, Level = Level, Last = new List<string>(_last)
             };
             double[] v = null;
             try { v = View?.Invoke(); } catch (Exception e) { Diag.Swallowed("where I look, for the lieutenant", e); }

@@ -258,9 +258,14 @@ namespace BannerlordAgents.WarRoom
                 foreach (JsonNode e in earlier) sb.AppendLine("(said just before) \"" + Str(e) + "\"");
             sb.AppendLine("\"" + Str(chat["said"]) + "\"");
             // words left in a file for this load are among these (Dec 24)
-            if (chat["gold_only_proposed"] is JsonValue g && g.TryGetValue(out bool only) && only)
+            if (IsInBattle(chat))
+                sb.AppendLine("(Your ruler wrote these words, or some of them, in a battle, not here; they say so. Take in what they say, answer it, and give what they ask for. They are no yes to a proposal of yours, and no gold is given on them: a gift from your ruler's purse, or gold for building out of it, waits as a proposal for your ruler's yes.)");
+            else if (chat["gold_only_proposed"] is JsonValue g && g.TryGetValue(out bool only) && only)
                 sb.AppendLine("(These words, or some of them, were left in a file for this load, not typed by your ruler. A gift from your ruler's purse, or gold for building out of it, is not given by this answer: it waits as a proposal for your ruler's yes.)");
         }
+
+        /// <summary>Dec 25: among its words are some the ruler wrote in a battle (Lieutenant.OnPlayerSays, inBattle).</summary>
+        internal static bool IsInBattle(JsonObject chat) => chat["in_battle"] is JsonValue v && v.TryGetValue(out bool yes) && yes;
 
         /// <summary>War room 0.27.0: the message was written by the lieutenant's watches, not the ruler.</summary>
         internal static bool IsWatchMessage(JsonObject chat) => string.Equals(Str(chat["kind"]), "watch", StringComparison.Ordinal);
@@ -328,6 +333,9 @@ namespace BannerlordAgents.WarRoom
                 foreach (string part in new[] { "tools", "diplomacy", "letters" })
                     if (p[part] is JsonArray pa && pa.Count > 0) sb.AppendLine(part + ": " + pa.ToJsonString());
                 if (settled) sb.AppendLine("If his words below agree to any of it that your answer to #" + (int)Num(unseen["chat"]) + " did not already give, give that with \"carry_out\": true in \"orders\"; the rest of it is done with.");
+                // Dec 25: words of a battle are no yes to it (LieutenantRules.InBattle has the last word)
+                else if (IsInBattle(chat)) sb.AppendLine("It still waits. What your ruler wrote in a battle is no yes to it and no refusal, for they didn't have it before them there. While it waits, nothing such words ask for is carried out by your answer: it waits with it for their yes. Only words typed here, on the map, can agree to it; what they agree to you give with \"carry_out\": true in \"orders\". "
+                              + "A proposal in this answer takes its place, so put in \"propose\" again what still stands of it.");
                 else if (IsWatchMessage(chat)) sb.AppendLine("It still waits, and goes on waiting if you propose nothing. A proposal in this answer takes its place, so put in \"propose\" again what still stands of it.");
                 // 0.13.8 (Oct 29): answered in words only, all of it, some of it, or some with changes
                 else sb.AppendLine("If your ruler's words below agree to all or some of it, give what they agree to with \"carry_out\": true in \"orders\" (changed as they say),"

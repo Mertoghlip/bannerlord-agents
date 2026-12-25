@@ -160,7 +160,10 @@ namespace SmokeTest
             screen.Pressed = true;
             check(!LieutenantBattleBox.TakesEnter(true) && LieutenantBattleBox.TakesEnter(false), "the box: Enter is my lieutenant's, but not while the game's chat box is open");
             Press();
-            check(screen.Boxed && screen.Quiet && screen.Let == 1 && Wishes(m) == "ours:0.25" && LieutenantBattleBox.HasKeys && LieutenantBattle.BoxOpen, "the box: Enter opens it; the battle slows, the keys are the box's, those I held are let go");
+            int letAtOnce = screen.Let;
+            LieutenantBattle.Tick(0.02f);
+            LieutenantBattle.Tick(0.02f);
+            check(screen.Boxed && screen.Quiet && letAtOnce == 0 && screen.Let == 1 && Wishes(m) == "ours:0.25" && LieutenantBattleBox.HasKeys && LieutenantBattle.BoxOpen, "the box: Enter opens it; the battle slows, the keys are the box's, those I held are let go");
             screen.Vm.InputText = "archers to the hill";
             Frame();
             screen.EscNow = true;
@@ -172,7 +175,9 @@ namespace SmokeTest
             screen.EnterNow = true;
             Frame();
             screen.EnterNow = false;
-            check(kept == "archers to the hill" && screen.Free && side.Wakes.Count == 2 && side.Wakes[1].Said == "archers to the hill", "the box: what I typed is there again, and Enter sends it and shuts the box");
+            bool shutFirst = screen.Free && side.Wakes.Count == 1;
+            Frame();
+            check(kept == "archers to the hill" && shutFirst && screen.Free && side.Wakes.Count == 2 && side.Wakes[1].Said == "archers to the hill", "the box: what I typed is there again, and Enter sends it and shuts the box");
             Press();
             bool empty = screen.Vm.InputText == "";
             screen.Vm.InputText = "   ";
@@ -210,7 +215,7 @@ namespace SmokeTest
             foreach (string step in new[] { "Follow", "Enter", "Standing", "Still", "Battle" }) { bad += Ends(step + " fails", () => { screen.Fails = step; Frame(); }); LieutenantBattleBox.Fresh(); }
             foreach (string step in new[] { "Unstill", "Hide" }) bad += Ends(step + " fails as it shuts", () => { screen.Fails = step; screen.EscNow = true; Frame(); screen.EscNow = false; });
             check(bad == "", "the box: however it ends, the pace, the keys and the keyboard are given back in that frame, and what I typed is kept (" + bad + ")");
-            foreach (string step in new[] { "Show", "LetGo", "Still", "Standing" })
+            foreach (string step in new[] { "Show", "Still", "Standing" })
             {
                 screen.Fails = step;
                 Press();
@@ -219,6 +224,15 @@ namespace SmokeTest
                 LieutenantBattleBox.Fresh();
             }
             check(bad == "", "the box: a step that fails as it opens leaves nothing taken (" + bad + ")");
+            screen.Fails = "LetGo";
+            Press();
+            Frame();
+            bool goesOn = screen.Boxed && LieutenantBattle.Talks;
+            screen.Fails = null;
+            screen.EscNow = true;
+            Frame();
+            screen.EscNow = false;
+            check(goesOn && screen.Free, "the box: when the keys I held can't be let go, the talk goes on all the same");
             // a frame that doesn't come
             Press();
             bool had = LieutenantBattleBox.HasKeys;
@@ -251,7 +265,10 @@ namespace SmokeTest
             side = new Program.MadeUpSide();
             LieutenantBattle.Opened(side);
             for (int i = 0; i < 3; i++) { screen.Fails = "Show"; Press(); }
-            check(screen.Free && !LieutenantBattle.Talks && side.Stopped.Count == 1, "the box: when it keeps failing, the talk of this battle ends and its orders with it");
+            bool notYet = side.Stopped.Count == 0;
+            LieutenantBattle.Tick(0.02f);
+            LieutenantBattle.Tick(0.02f);
+            check(screen.Free && !LieutenantBattle.Talks && notYet && side.Stopped.Count == 1, "the box: when it keeps failing, the talk of this battle ends, and its orders with the battle's next frame, once");
             // an error of ours in the tools' calls: out once, after everything is given back
             foreach (string call in new[] { "Opened", "Tick", "Told", "Says" })
             {
@@ -268,7 +285,7 @@ namespace SmokeTest
                     side.Breaks = breaks;
                     if (call == "Tick") LieutenantBattle.Tick(0.02f);
                     if (call == "Told") LieutenantBattle.Told(new BannerlordAgents.Battle.MyTold { Kind = "asked", Text = "x" });
-                    if (call == "Says") LieutenantBattle.Says("x");
+                    if (call == "Says") { LieutenantBattle.Says("x"); LieutenantBattle.Tick(0.02f); }
                 }
                 catch (InvalidOperationException) { threw = true; }
                 if (threw != (call != "Says") || !screen.Free || LieutenantBattle.Talks || side.Stopped.Count != (call == "Says" ? 1 : 0)) bad += call + " (threw " + threw + ", free " + screen.Free + ", stopped " + side.Stopped.Count + "); ";

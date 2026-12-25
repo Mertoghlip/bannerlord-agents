@@ -79,6 +79,7 @@ namespace BannerlordAgents.BattleRoom
             else sb.Append("\nIn this battle you give no orders. You answer, and show places with \"mark\"; what you would order you say.\n");
             Lines(sb, "WHAT BECAME OF YOUR ORDERS SINCE YOUR LAST MESSAGE", Js.Lines(wake["last"]));
             Lines(sb, "WHAT HAS CHANGED SINCE THEN", Js.Lines(wake["changes"]));
+            Lines(sb, "MARKED ON THE FIELD NOW, by you or by my keys", Js.Lines(wake["marked"]));
 
             // the ground in words once: with the first message of the field that got an answer
             if (wake["moment"] is JObject moment)

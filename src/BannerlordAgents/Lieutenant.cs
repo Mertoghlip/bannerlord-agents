@@ -173,6 +173,7 @@ namespace BannerlordAgents
             _chatFile = null;
             WatchNews.Clear();
             WatchMessages.Clear();
+            BattleWords.Clear();
             _lastWritten = _lastAnswered = _newsFrom = -1;
             SentNow.Clear();
             AnsweredNow.Clear();
@@ -534,8 +535,8 @@ namespace BannerlordAgents
 
         // ---------- the player speaks ----------
 
-        /// <summary>What the player sent in the lieutenant's window: shown, and written for the lieutenant. fromFile: words left for a load (WordsFile), sent as his but not typed by him.</summary>
-        public static void OnPlayerSays(string text, bool fromFile = false)
+        /// <summary>What the player sent in the lieutenant's window: shown, and written for the lieutenant. fromFile: words left for a load (WordsFile), sent as his but not typed by him. inBattle: I typed them, but in a battle (LieutenantBattle), so they are no yes to a proposal that waited here and give no gold.</summary>
+        public static void OnPlayerSays(string text, bool fromFile = false, bool inBattle = false)
         {
             text = (text ?? "").Trim();
             if (text.Length == 0) return;
@@ -553,7 +554,8 @@ namespace BannerlordAgents
             Unanswered.Add(text);
             Keep("you", text, n);
             Recorder.OnToLieutenant(n, text);
-            Send(ag, realm, n, text, false, fromFile);
+            if (inBattle) BattleWords[n] = _pending != null;
+            Send(ag, realm, n, text, false, fromFile, inBattle);
             Diag.Count("lieutenant:said");
             Diag.Event("lieutenant", "said", new { chat = n, text, pending = _pending?.Chat });
         }
@@ -562,7 +564,7 @@ namespace BannerlordAgents
         /// One message for the lieutenant (game's thread): the ruler's words (said), or since 0.31.0 its watches' news alone (fromWatch, said empty). Either carries the watch news
         /// not yet answered and the watches as they stand (YOUR WATCHES, read on the helper's thread).
         /// </summary>
-        private static void Send(RealmAgent ag, Kingdom realm, int n, string text, bool fromWatch, bool fromFile = false)
+        private static void Send(RealmAgent ag, Kingdom realm, int n, string text, bool fromWatch, bool fromFile = false, bool inBattle = false)
         {
             double hours = CampaignTime.Now.ToHours;
             // the conversation of this save before the words and watch news not yet answered (0.11.1): its latest lines go with the message, all of it into conversation.txt
@@ -593,12 +595,12 @@ namespace BannerlordAgents
                 // the orders the loaded save did not hold (0.19.2), until an answer to a message that said so is taken (LoadTold)
                 NotInSave = _lostAtLoad > 0 ? new { Save = _lostSave, Orders = _lostAtLoad, Answers = _lostAnswersAtLoad } : null,
                 // Dec 24: my purse as I write, for gifts of my gold, and those agreed to that wait for the clock (LieutenantGold)
-                RulerGold = Hero.MainHero?.Gold, GoldWaiting = LieutenantGold.WaitingWords(), BuildingGold = LieutenantGold.BuildingWords(), GoldOnlyProposed = fromFile || LieutenantGold.Book.FileWordsOpen(_lastAnswered) ? true : (bool?)null,
+                RulerGold = Hero.MainHero?.Gold, GoldWaiting = LieutenantGold.WaitingWords(), BuildingGold = LieutenantGold.BuildingWords(), GoldOnlyProposed = fromFile || inBattle || LieutenantGold.Book.FileWordsOpen(_lastAnswered) ? true : (bool?)null,
                 // 0.31.0: who wrote it (words: the ruler; watch: its watches alone, the ruler said nothing) and its watches' news not yet answered
-                Kind = fromWatch ? "watch" : "words", WatchNews = news, Refused = refusals.Count > 0 ? refusals : null
+                InBattle = BattleWords.Keys.Any(k => k > _lastAnswered) ? true : (bool?)null, Kind = fromWatch ? "watch" : "words", WatchNews = news, Refused = refusals.Count > 0 ? refusals : null
             };
             Thinking = true;
-            Sent(n, fromFile);
+            Sent(n, fromFile || inBattle);
             LieutenantWindow.Refresh();
             Channel ch = ag.Channel;
             // no hour copied since this load (the clock has not run since the save was loaded): copy one now and write the realm's report
@@ -928,6 +930,8 @@ namespace BannerlordAgents
                 LieutenantWindow.Add("(Your lieutenant's proposal before could not be shown (" + _pending.Unshown + "), so your words were no yes to it and nothing was given. What it would give now waits for your answer.)", Refused, true);
                 Notes.Add("Your proposal of message #" + answered + " could not be shown to the ruler (" + _pending.Unshown + "), so his words were no yes to it: nothing of your answer to message #" + n + " was given. What it held is shown to him as a proposal and waits for his answer.");
             }
+            drop = LieutenantRules.InBattle(BattleWords, n, _pending != null, extras, ref carry, drop, ref orders, ref propose, out bool heldBack);
+            if (heldBack) LieutenantWindow.Add("(You wrote this in a battle, while a proposal waited here. So nothing was given: it waits for your answer.)", Aside, true);
             string gate = LieutenantRules.Gate(carry, (orders?.Count ?? 0) + (carry ? extras : 0), (propose?.Count ?? 0) + (carry ? 0 : extras), drop);
             // the orders the player's words asked for or agreed to: given now (0.13.8: in words only, no buttons)
             if (gate == "carry" || gate == "carry+propose")
@@ -1474,6 +1478,24 @@ namespace BannerlordAgents
             if (carry && orders != null) foreach (JToken o in orders) all.Add(o.DeepClone());
             if (propose != null) foreach (JToken o in propose) all.Add(o.DeepClone());
             return all.Count > 0 ? all : null;
+        }
+
+        /// <summary>
+        /// An answer to words I wrote in a battle (Dec 25; battle-lieutenant.war-words). They inform, and what they ask for is given, but they are no yes to a proposal: I may have meant
+        /// something of the battle, and had the proposal not before me. So when one waited here as they were sent, or waits now, nothing is given and all of it becomes the proposal; and
+        /// they never take a waiting one back. battle: the messages with such words, and whether a proposal waited then. Gives whether the answer still drops the waiting proposal.
+        /// </summary>
+        public static bool InBattle(IDictionary<int, bool> battle, int n, bool waits, int extras, ref bool carry, bool drop, ref JArray orders, ref JArray propose, out bool heldBack)
+        {
+            heldBack = false;
+            if (!battle.TryGetValue(n, out bool waited)) return drop;
+            battle.Remove(n);
+            if (!carry || !(waited || waits)) return false;
+            heldBack = (orders?.Count ?? 0) + extras > 0;
+            propose = WatchProposal(orders, propose, true);
+            orders = null;
+            carry = false;
+            return false;
         }
     }
 

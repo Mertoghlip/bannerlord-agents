@@ -18,6 +18,8 @@ namespace BannerlordAgents
         /// <summary>Reports of battles the lieutenant has not read yet: each goes with every message until one that carried it is answered, as the allies' letters do.</summary>
         private static readonly List<WatchNote> Battles = new List<WatchNote>();
         internal const int TalkBefore = 14, MostLiked = 40;
+        /// <summary>The messages of this load with words I wrote in a battle, and whether a proposal waited here as they were sent (LieutenantRules.InBattle).</summary>
+        private static readonly Dictionary<int, bool> BattleWords = new Dictionary<int, bool>();
 
         private static List<string> BattlesFor(int n)
         {

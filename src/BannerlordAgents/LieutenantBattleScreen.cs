@@ -39,12 +39,15 @@ namespace BannerlordAgents
             }
         }
 
-        public bool Standing { get { Agent me = Mission.Current?.MainAgent; return me != null && me.IsActive(); } }
+        /// <summary>While the box is open the one I was as it opened must stand: when I fall, my camera mod makes another soldier the main one in the same moment.</summary>
+        public bool Standing { get { Agent me = Mission.Current?.MainAgent; return me != null && me.IsActive() && (_layer == null || _i == null || me == _i); } }
+        private Agent _i;
 
         public void Show(LieutenantBattleVM box)
         {
             MissionScreen ms = Shown;
             _on = ms;
+            _i = Mission.Current?.MainAgent;
             _bar = null;
             _seek = 10;
             _toEnd = SettleFrames;
@@ -89,6 +92,7 @@ namespace BannerlordAgents
             ScreenBase on = _on;
             GauntletMovieIdentifier movie = _movie;
             _layer = null;
+            _i = null;
             _on = null;
             _movie = null;
             _bar = null;

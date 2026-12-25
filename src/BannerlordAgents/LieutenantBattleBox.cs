@@ -104,6 +104,15 @@ namespace BannerlordAgents
 
         internal static double[] View() => Screen.View;
 
+        /// <summary>The battle's own frame: the keys I held as the box opened are let go now, when my character may be touched.</summary>
+        internal static void InBattle()
+        {
+            if (!_letGo) return;
+            _letGo = false;
+            if (_open) Step("letting go of the keys I held", () => Screen.LetGo());   // I may run on a little: no reason to end anything
+        }
+        private static bool _letGo;
+
         /// <summary>Every frame of the game, in a battle or not. Nothing in here costs anything while no battle talks.</summary>
         internal static void Frame()
         {
@@ -152,7 +161,7 @@ namespace BannerlordAgents
             Screen.Show(_vm);
             if (!Screen.HasKeyboard) { Close(); return; }   // a window above it keeps the keyboard
             Screen.Still(true);
-            Screen.LetGo();
+            _letGo = true;
             BattlePace.On(_mission, LieutenantBattle.Pace);
             Diag.Count("lieutenant:box in a battle opened");
         }
