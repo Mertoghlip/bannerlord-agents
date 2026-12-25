@@ -101,7 +101,8 @@ namespace BannerlordAgents.Battle
         private static Early Open(MissionState state)
         {
             MapEvent me = MapEvent.PlayerMapEvent;
-            if (me.IsHideoutBattle || me.IsNavalMapEvent) return null;
+            // a talk before the battle and other scenes also open while I'm in an encounter: only a battle brings the part that puts armies on the field
+            if (me.IsHideoutBattle || me.IsNavalMapEvent || state?.CurrentMission?.GetMissionBehavior<DefaultBattleMissionAgentSpawnLogic>() == null) return null;
             BattleOptions o = BattleOptions.Load();
             if (!o.Agent) return null;
             if (o.Problem != null) Log.Line(o.Problem);
@@ -213,7 +214,7 @@ namespace BannerlordAgents.Battle
 
         private void Tick()
         {
-            if (Input.IsKeyDown(InputKey.LeftControl) && Input.IsKeyPressed(InputKey.Delete)) { GiveBack(_lead.MyKey()); return; }
+            if (Input.IsKeyPressed(InputKey.Delete) && (Input.IsKeyDown(InputKey.LeftControl) || Input.IsKeyDown(InputKey.RightControl))) { GiveBack(_lead.MyKey()); return; }
             if (_lead.Decided) return;
             Replies();
             switch (_stage)
