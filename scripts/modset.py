@@ -176,7 +176,7 @@ def run_on(but=0):
     out = set()
     for x in programs if isinstance(programs, list) else [programs]:
         m = re.search(r'(?:^|\s)-f(?:ile)?\s+(?:"([^"]+)"|(\S+))', x['line'], re.I); name = os.path.basename((m[1] or m[2]).replace('\\', '/')).lower() if m else ''
-        if name in RUN_SCRIPTS and x['id'] != but: out.add(name)
+        if name in RUN_SCRIPTS and x['id'] != but and not re.search(r'\s-DryRun\b', x['line'], re.I): out.add(name)   # a dry run changes nothing and starts nothing
     return sorted(out)
 
 

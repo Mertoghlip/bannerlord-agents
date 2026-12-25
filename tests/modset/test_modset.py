@@ -178,7 +178,7 @@ class Closed(MadeUp):   # reviews 7 and 9: only with the game closed and no run 
         for s in ('autopilot.ps1', 'overnight.ps1', 'series.ps1'):
             for line in (f'powershell -NoProfile -File C:\\a\\scripts\\{s} -Arms C2', f'"C:\\x\\powershell.exe" -File "C:\\a b\\{s}" -Days 200'): self.answers(scripts=self.lines(line)); self.refused(s)
     def test_a_script_that_only_mentions_one(self):   # second reading, the doubt
-        self.answers(scripts=self.lines('powershell -File C:\\x\\watch.ps1 -Of C:\\a\\autopilot.ps1', 'powershell -Command "Get-Content overnight.ps1"', 'powershell -File "C:\\x\\start-series.ps1"', 'powershell')); self.run_('use', 'series'); self.assertEqual(self.read(DLL), 'frozen')
+        self.answers(scripts=self.lines('powershell -File C:\\x\\watch.ps1 -Of C:\\a\\autopilot.ps1', 'powershell -Command "Get-Content overnight.ps1"', 'powershell -File "C:\\x\\start-series.ps1"', 'powershell -File C:\\x\\series.ps1 -Instructions facts -DryRun', 'powershell')); self.run_('use', 'series'); self.assertEqual(self.read(DLL), 'frozen')
     def test_series_does_not_stand_in_its_own_way(self):   # second reading 6
         self.answers(scripts=self.lines('powershell -File C:\\x\\series.ps1')); self.run_('use', 'series', code=2); self.run_('use', 'series', '--caller', '99', code=2); self.run_('use', 'series', '--caller', '11')
     def test_waiting_until_it_is_closed(self):   # second reading 1

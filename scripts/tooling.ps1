@@ -147,6 +147,10 @@ $agents = Join-Path $PSScriptRoot 'agents.ps1'
 $running = @(Get-CimInstance Win32_Process | Where-Object { $_.Name -in 'WarRoom.exe', 'Dashboard.exe' -or ($_.Name -eq 'Runs.exe' -and $_.CommandLine -match 'archive\s+--follow') })
 if ($running.Count) { & powershell -NoProfile -ExecutionPolicy Bypass -File $agents stop | ForEach-Object { "  $_" } }
 
+# the battle agent's own program lies in the module's folder: one still open there would lock its files (one started from elsewhere is left alone)
+$rooms = @(Get-Process BattleRoom -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith("$dest\", [StringComparison]::OrdinalIgnoreCase) })
+if ($rooms.Count) { $rooms | Stop-Process -Force -ErrorAction SilentlyContinue; $rooms | Wait-Process -Timeout 10 -ErrorAction SilentlyContinue; Write-Host "Ended $($rooms.Count) battle room(s) still open in the module's folder." }
+
 robocopy $set.module $dest /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
 if ($LASTEXITCODE -ge 8) { Write-Host "Copy failed (robocopy code $LASTEXITCODE)." -ForegroundColor Red; exit 1 }
 $global:LASTEXITCODE = 0

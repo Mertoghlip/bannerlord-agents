@@ -114,17 +114,28 @@ class Tools(unittest.TestCase):   # third reading A
         return subprocess.run(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', f". '{os.path.join(SCRIPTS, 'run-on.ps1')}'; (Get-OtherRun -Programs @({rows}) -Me {me}) -join ','"], capture_output=True, text=True).stdout.strip()
     def test_who_is_a_run(self):
         ps = lambda i, up, line: (i, up, 'powershell.exe', line); run = (ps(1, 0, 'powershell -File C:\\r\\series.ps1 -Arms C2'), ps(2, 1, 'powershell -File "C:\\a b\\overnight.ps1"'), ps(3, 2, 'powershell -NoProfile -File C:\\c\\arm.ps1'), ps(4, 3, 'powershell -File C:\\c\\tooling.ps1'))
-        self.assertEqual(self.seen(9, *run, ps(9, 8, 'powershell -File C:\\r\\arm.ps1 -Arm A')), 'overnight.ps1,series.ps1'); self.assertEqual(self.seen(4, *run), ''); self.assertEqual(self.seen(9, ps(9, 9, 'x'), ps(5, 9, 'powershell -File watch.ps1 -Of C:\\c\\overnight.ps1'), (6, 9, 'notepad.exe', 'notepad -File overnight.ps1'), ps(7, 9, 'powershell -File C:\\start-series.ps1')), '')
+        self.assertEqual(self.seen(9, *run, ps(9, 8, 'powershell -File C:\\r\\arm.ps1 -Arm A')), 'overnight.ps1,series.ps1'); self.assertEqual(self.seen(4, *run), ''); self.assertEqual(self.seen(9, ps(9, 9, 'x'), ps(5, 9, 'powershell -File watch.ps1 -Of C:\\c\\overnight.ps1'), (6, 9, 'notepad.exe', 'notepad -File overnight.ps1'), ps(7, 9, 'powershell -File C:\\start-series.ps1'), ps(8, 9, 'powershell -File C:\\series.ps1 -DryRun')), '')
+    def tooling(self, b, on, open_rooms=()):
+        r = os.path.join(b, 'repo'); s = os.path.join(r, 'scripts'); g = os.path.join(b, 'game', 'Modules', 'BannerlordAgents')
+        def put(f, x):
+            os.makedirs(os.path.dirname(f), exist_ok=True)
+            with open(f, 'w', newline='') as h: h.write(x)
+        put(os.path.join(s, 'run-on.ps1'), "function Get-OtherRun { if ($env:MADEUP_ON) { 'series.ps1' } }\nfunction Get-Process { Microsoft.PowerShell.Management\\Get-Process @args | Where-Object { $_.ProcessName -notmatch '^(Bannerlord|TaleWorlds)' } }")   # the real game may be open while the tests run
+        put(os.path.join(s, 'agents.ps1'), ''); shutil.copy(os.path.join(SCRIPTS, 'tooling.ps1'), s)
+        put(os.path.join(r, 'build/Modules/BannerlordAgents/SubModule.xml'), '<Version value="v9"/>'); put(os.path.join(r, 'build/Modules/BannerlordAgents/bin/Win64_Shipping_Client/BannerlordAgents.dll'), 'play'); put(os.path.join(r, 'src/BannerlordAgents.WarRoom/bin/Release/net8.0-windows/WarRoom.exe'), 'w'); put(os.path.join(g, 'SubModule.xml'), 'frozen'); put(os.path.join(b, 'local/BannerlordAgents/settings.txt'), 'war_room = x\n')
+        rooms = []
+        for f in open_rooms:
+            os.makedirs(os.path.join(b, f), exist_ok=True); shutil.copy(r'C:\Windows\System32\PING.EXE', os.path.join(b, f, 'BattleRoom.exe')); rooms.append(subprocess.Popen([os.path.join(b, f, 'BattleRoom.exe'), '-n', '60', '127.0.0.1'], stdout=subprocess.DEVNULL)); self.addCleanup(rooms[-1].kill)
+        p = subprocess.run(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', os.path.join(s, 'tooling.ps1'), '-Use', 'fixed', '-NoRestart', '-GameDir', os.path.join(b, 'game')], capture_output=True, text=True, env={**os.environ, 'LOCALAPPDATA': os.path.join(b, 'local'), 'MADEUP_ON': on})
+        return p, m.text_of(os.path.join(g, 'SubModule.xml')), m.text_of(os.path.join(b, 'local/BannerlordAgents/settings.txt')), [r.poll() is None for r in rooms], os.listdir(g)
     def test_tooling_leaves_a_run_alone(self):
         with tempfile.TemporaryDirectory(prefix='tooling-', ignore_cleanup_errors=True) as b:
-            r = os.path.join(b, 'repo'); s = os.path.join(r, 'scripts'); g = os.path.join(b, 'game', 'Modules', 'BannerlordAgents')
-            def put(f, x):
-                os.makedirs(os.path.dirname(f), exist_ok=True)
-                with open(f, 'w', newline='') as h: h.write(x)
-            put(os.path.join(s, 'run-on.ps1'), "function Get-OtherRun { if ($env:MADEUP_ON) { 'series.ps1' } }"); put(os.path.join(s, 'agents.ps1'), ''); shutil.copy(os.path.join(SCRIPTS, 'tooling.ps1'), s)
-            put(os.path.join(r, 'build/Modules/BannerlordAgents/SubModule.xml'), '<Version value="v9"/>'); put(os.path.join(r, 'build/Modules/BannerlordAgents/bin/Win64_Shipping_Client/BannerlordAgents.dll'), 'play'); put(os.path.join(r, 'src/BannerlordAgents.WarRoom/bin/Release/net8.0-windows/WarRoom.exe'), 'w'); put(os.path.join(g, 'SubModule.xml'), 'frozen'); put(os.path.join(b, 'local/BannerlordAgents/settings.txt'), 'war_room = x\n')
-            p = subprocess.run(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', os.path.join(s, 'tooling.ps1'), '-Use', 'fixed', '-NoRestart', '-GameDir', os.path.join(b, 'game')], capture_output=True, text=True, env={**os.environ, 'LOCALAPPDATA': os.path.join(b, 'local'), 'MADEUP_ON': '1'})
-            self.assertEqual(p.returncode, 2, p.stdout + p.stderr); self.assertIn('A test run is on (series.ps1)', p.stdout); self.assertEqual((m.text_of(os.path.join(g, 'SubModule.xml')), m.text_of(os.path.join(b, 'local/BannerlordAgents/settings.txt'))), ('frozen', 'war_room = x\n'))
+            p, module, settings, rooms, _ = self.tooling(b, '1', ['game/Modules/BannerlordAgents/battle'])
+            self.assertEqual(p.returncode, 2, p.stdout + p.stderr); self.assertIn('A test run is on (series.ps1)', p.stdout); self.assertEqual((module, settings, rooms), ('frozen', 'war_room = x\n', [True]))
+    def test_a_battle_room_left_open(self):
+        with tempfile.TemporaryDirectory(prefix='tooling-', ignore_cleanup_errors=True) as b:
+            p, module, settings, rooms, files = self.tooling(b, '', ['game/Modules/BannerlordAgents/battle', 'elsewhere'])
+            self.assertEqual(p.returncode, 0, p.stdout + p.stderr); self.assertIn('Ended 1 battle room', p.stdout); self.assertIn('v9', module); self.assertEqual((rooms, sorted(files)), ([False, True], ['SubModule.xml', 'bin']))
 
 
 if __name__ == '__main__': unittest.main()
