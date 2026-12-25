@@ -405,6 +405,7 @@ namespace SmokeTest
                 q.Keep = true;
                 SpotCheck c = Whole(q, f);
                 SpotRow r = c.Rows[0];
+                Check(c.Rows.All(x => x.Inside == null), "contract: whether a spot lies inside a castle is not for the check of its lines to say, and stays open");
                 Check(c.Rows.Select(x => x.Name).SequenceEqual(new[] { "spot 1", "spot 2" }), "battle-spots.spot: each kept spot gets a name of its own, in their order (" + string.Join(", ", c.Rows.Select(x => x.Name ?? "none")) + ")");
                 Check(r.Way != null && Near(r.Way.Value, 140.2) && r.At != null && Near(r.At[0], 0) && Near(r.At[1], 0) && Near(r.At[2], 10), "battle-spots.told-ground: how long the way is, and where the spot lies, at the ground's true height (" + (r.Way == null ? "no way" : N(r.Way.Value)) + ", " + (r.At == null ? "nowhere" : string.Join("/", r.At.Select(N))) + ")");
                 string front = r.Front == null ? "null" : string.Join("; ", r.Front.Select(p => string.Join("/", p.Select(N))));
