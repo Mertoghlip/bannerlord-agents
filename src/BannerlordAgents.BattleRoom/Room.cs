@@ -63,6 +63,8 @@ namespace BannerlordAgents.BattleRoom
         /// <summary>How long after the battle's end its session begins, so that the recording is whole; and at how many failed attempts a battle stays without one.</summary>
         internal static double SessionDelay = 8;
         internal const int SessionMost = 2;
+        /// <summary>So often a session is begun for one battle at most, attempts broken off by the next battle included.</summary>
+        internal const int SessionBegunMost = 4;
         internal static double EndAfterMinutes = 20;
         /// <summary>How often the program looks whether the game it was started for has closed (seconds), and after how long without a new file it ends whatever else is the matter (hours).</summary>
         internal static double GameEvery = 60, EndHours = 3;
@@ -88,6 +90,11 @@ namespace BannerlordAgents.BattleRoom
         private int _planWake;
         private bool _gameSeen;
         private DateTime _gameLooked = DateTime.MinValue;
+        /// <summary>The battles this run has had, and when the present one's folder was made.</summary>
+        private readonly HashSet<string> _had = new HashSet<string>(StringComparer.Ordinal);
+        private DateTime _born;
+        private readonly object _beat = new object();
+        private bool _ended;
         private Task<Prepared> _ready;
         private int _readyFor;
 
@@ -156,6 +163,7 @@ namespace BannerlordAgents.BattleRoom
             _job?.Cancel.Cancel();
             try { Task.WaitAll(_tasks.ToArray(), 5000); }
             catch (AggregateException) { }
+            Gone();
             Say("the battle room ends");
         }
 
@@ -181,12 +189,27 @@ namespace BannerlordAgents.BattleRoom
 
         internal void Beat()
         {
-            try
+            lock (_beat)
             {
-                Directory.CreateDirectory(_root);
-                Disk.Replace(Path.Combine(_root, "room.json"), new JObject { ["at"] = DateTimeOffset.Now.ToString("o", CultureInfo.InvariantCulture), ["version"] = Program.Version, ["busy"] = Busy }.ToString(Formatting.None), Disk.Brief);
+                if (_ended) return;
+                try
+                {
+                    Directory.CreateDirectory(_root);
+                    Disk.Replace(Path.Combine(_root, "room.json"), new JObject { ["at"] = DateTimeOffset.Now.ToString("o", CultureInfo.InvariantCulture), ["version"] = Program.Version, ["busy"] = Busy }.ToString(Formatting.None), Disk.Brief);
+                }
+                catch (Exception e) when (Disk.Refused(e)) { /* the next one is a second away */ }
             }
-            catch (Exception e) when (Disk.Refused(e)) { /* the next one is a second away */ }
+        }
+
+        /// <summary>The sign of life goes with the program, so that a battle that opens in the next seconds starts it anew instead of waiting for it.</summary>
+        internal void Gone()
+        {
+            lock (_beat)
+            {
+                _ended = true;
+                try { File.Delete(Path.Combine(_root, "room.json")); }
+                catch (Exception e) when (Disk.Refused(e)) { /* it grows old by itself */ }
+            }
         }
 
         /// <summary>One look into the folder. False when the program may end.</summary>
@@ -249,7 +272,7 @@ namespace BannerlordAgents.BattleRoom
         {
             if (!Directory.Exists(_root)) return;
             // the newest one that isn't over and in which something was written in the last ten minutes, also when this program was started while it was under way; else the newest
-            List<string> newer = Directory.EnumerateDirectories(_root).Select(Path.GetFileName).Where(n => Named.IsMatch(n) && (_battle == null || string.CompareOrdinal(n, _battle.Name) > 0)).OrderByDescending(n => n, StringComparer.Ordinal).Take(5).ToList();
+            List<string> newer = Newer();
             if (newer.Count == 0) return;
             string newest = newer.FirstOrDefault(n => !File.Exists(Path.Combine(_root, n, "over.json")) && Alive(Path.Combine(_root, n)));
             if (newest == null && _battle != null && !_battle.IsOver) return;
@@ -262,6 +285,8 @@ namespace BannerlordAgents.BattleRoom
                 if (_battle.IsOver) Over();
             }
             _battle = new Battle(Path.Combine(_root, newest));
+            _had.Add(newest);
+            _born = Directory.GetCreationTimeUtc(_battle.Folder);
             _talk = Talk.Load(_battle.Folder);
             _wakesSeen = 0; _planWake = 0; _ready = null; _overSeen = DateTime.MinValue;
             _planSeen = DateTime.MinValue;
@@ -280,6 +305,20 @@ namespace BannerlordAgents.BattleRoom
                 talk.Over = true;
                 talk.Save();
             }
+        }
+
+        /// <summary>
+        /// Battles newer than the present one, the newest first. A folder's name is the time its battle opened; but this computer's clock can be set back (another time zone), and then a
+        /// new battle has an earlier name than the last one. One that was made after all the others, isn't over and is being written in is the newest whatever its name says.
+        /// </summary>
+        private List<string> Newer()
+        {
+            List<DirectoryInfo> all = new DirectoryInfo(_root).EnumerateDirectories().Where(d => Named.IsMatch(d.Name) && !_had.Contains(d.Name)).ToList();
+            List<DirectoryInfo> l = all.Where(d => _battle == null || string.CompareOrdinal(d.Name, _battle.Name) > 0).OrderByDescending(d => d.Name, StringComparer.Ordinal).Take(5).ToList();
+            DateTime last = l.Select(d => d.CreationTimeUtc).Append(_battle == null ? DateTime.MinValue : _born).Max();
+            DirectoryInfo late = all.Except(l).Where(d => d.CreationTimeUtc > last).OrderByDescending(d => d.CreationTimeUtc).FirstOrDefault();
+            if (late != null && !File.Exists(Path.Combine(late.FullName, "over.json")) && Alive(late.FullName)) l.Insert(0, late);
+            return l.Select(d => d.Name).ToList();
         }
 
         /// <summary>Something was written in this battle's folder in the last ten minutes.</summary>
@@ -350,6 +389,32 @@ namespace BannerlordAgents.BattleRoom
             string words = said.Split('\n').Select(l => l.Trim()).First(l => UsageLimit.IsMatch(l) || SignedOut.IsMatch(l)).Replace("Claude Code reported an error: ", "");
             return plain + " (" + (words.Length > 200 ? words.Substring(0, 200) + "..." : words) + ")";
         }
+
+        /// <summary>
+        /// How full my plan is, by Claude Code's own report, which comes with each call (rate_limit_event, seen in version 2.1.357 and in the records of the war rooms' calls). Words when the
+        /// plan is used up, when a call is charged as extra usage, or when one of its windows is as full as the setting allows; else null. Its word "allowed_warning" alone says nothing: it
+        /// also comes at 26 percent of a week, when the week's first days take more than their share.
+        /// </summary>
+        internal static string Near(string raw, int most)
+        {
+            if (raw == null || !raw.Contains("\"rate_limit_event\"")) return null;
+            string why = null;
+            foreach (string line in raw.Split('\n'))
+            {
+                if (!line.Contains("\"rate_limit_event\"") || Js.Parse(line) is not JObject o || Js.Str(o["type"]) != "rate_limit_event" || o["rate_limit_info"] is not JObject i) continue;
+                if (Js.Yes(i["isUsingOverage"])) return "the Claude plan is used up, and further calls would be charged as extra usage";
+                if (Js.Str(i["status"]) == "rejected") return "the usage limit of the Claude subscription is reached (" + Window(Js.Str(i["rateLimitType"])) + ")";
+                var full = new List<(string name, double share)> { (Js.Str(i["rateLimitType"]), Js.Num(i["utilization"])) };
+                if (i["unifiedWindows"] is JObject w) full.AddRange(w.Properties().Select(p => (p.Name, Js.Num((p.Value as JObject)?["utilization"]))));
+                if ((i["usageScopes"] as JObject)?["claimed"] is JObject c) full.Add(("this model's", Js.Yes(c["at_limit"]) ? 1 : Js.Num(c["utilization"])));
+                (string name, double share) top = full.Where(f => double.IsFinite(f.share)).OrderByDescending(f => f.share).FirstOrDefault();
+                // the last report of a call counts
+                why = top.share * 100 >= most - 1e-6 ? "the Claude plan is used to " + Js.N(top.share * 100) + " percent (" + Window(top.name) + "), and the agent stops at " + most : null;
+            }
+            return why;
+        }
+
+        private static string Window(string type) => type switch { "five_hour" => "its five hours", "seven_day" => "its week", null => "which part isn't told", _ => type.Replace('_', ' ') };
 
         private void Start(int n)
         {
@@ -469,11 +534,12 @@ namespace BannerlordAgents.BattleRoom
                 string message = Page.Compose(b, n, wake, new Page.Extra
                 {
                     First = first, Memory = first ? Opening(memory) : null, Plan = Plan(b), Missed = b.Between(talk.LastTold, n).Where(w => Js.Str(w.Value["kind"]) != "opening").TakeLast(3).ToList(),
-                    Map = ready.Map, Picture = ready.Pictures.Count > 0, Notes = first ? Notes(b, n) : new List<string>()
+                    Map = ready.Map, Picture = ready.Pictures.Count > 0, Notes = first ? Notes(b, n) : new List<string>(),
+                    Written = first ? WrittenIn(b, n).Where(w => OrderFault(new[] { w.Value })(w.Value["definition"]?.ToString(Formatting.None) ?? "") == null).Select(w => w.Key + ": " + w.Value["definition"].ToString(Formatting.None)).ToList() : new List<string>()
                 });
                 int cap = Js.Str(wake["asks"]) == "plan" ? _c.PlanThinkingCap : _c.ThinkingCap;
                 r = Call(job, n.ToString("000"), message, ready.Pictures, cap, _c.LongestSeconds, () => kind == "opening" ? "The field is still loading; there is nothing to see yet."
-                    : kind == "field" ? "Nothing has moved since your message was written, and nothing will before the fight: it shows all there is. Write your answer." : b.IsOver ? "The battle is over." : null);
+                    : kind == "field" ? "Before the fight nothing moves: your message shows all there is. Write your answer." : b.IsOver ? "The battle is over." : null);
                 if (job.Dead) return;
                 // a conversation that Claude Code can't carry on (its record is gone) is begun anew, once
                 if (!r.Ok && !first && !again && talk.Stopped == null && !r.Stalled && !r.Runaway && !Reached(r) && r.Seconds < 20)
@@ -541,7 +607,9 @@ namespace BannerlordAgents.BattleRoom
         /// <summary>A wake without an answer: the module then leaves the army to the game's own AI.</summary>
         private void Refuse(Battle b, int n, string why)
         {
-            Put(b.AnswerPath(n), new JObject { ["n"] = n, ["ok"] = false, ["why"] = why }.ToString(Formatting.None));
+            var no = new JObject { ["n"] = n, ["ok"] = false, ["why"] = why };
+            if (b == _battle && _talk?.Stopped != null) no["last"] = true;   // no further answer comes in this battle: the module needn't wait for a second lost one
+            Put(b.AnswerPath(n), no.ToString(Formatting.None));
             Say("wake " + n + " of " + b.Name + " not answered: " + why);
         }
 
@@ -627,7 +695,7 @@ namespace BannerlordAgents.BattleRoom
             var tools = new BattleTools(job.Battle, _c, () => job.Battle.Map(), notNow, Say, job.Cancel.Token);
             double before = job.Clock.Elapsed.TotalSeconds;
             CallResult r = Claude.Run(_exe, talk.SystemFile, message, _c.Model, _c.Effort, _root, false, longest, thinkingCap, session, resume, job.Cancel.Token, tools, Env, _c.StallSeconds, forkAt, forkTo, pictures);
-            string barred = Barred(r);
+            string barred = Barred(r), near = barred == null ? Near(r.Raw, _c.UsageMost) : null;
             lock (_gate)
             {
                 double cost = r.Cost;
@@ -637,6 +705,12 @@ namespace BannerlordAgents.BattleRoom
                     _blocked = barred;
                     if (r.Ok) { r.Ok = false; r.Error = barred; }
                     if (job.Session) Say(barred); else Stop(talk, barred);
+                }
+                else if (near != null)
+                {
+                    // an answer that has come is paid for and counts; no further call follows it
+                    _blocked = near;
+                    if (job.Session) Say(near); else Stop(talk, near);
                 }
                 if (!r.Ok && !job.Dead && !job.Session) Failed(talk, Why(r));
                 if (!job.Dead)
@@ -716,23 +790,32 @@ namespace BannerlordAgents.BattleRoom
             if (_talk.Over) return;
             _overSeen = _lastSign = DateTime.UtcNow;
             _battle.ReadTo(int.MaxValue, out _);
-            if (_talk.Answers > 0) Kept(() => { BattleMemory m = Memory(_battle); KeepWritten(m, _battle); m.BattleOver(_battle.Name); });
+            // one that was left while it was loading has nothing to look back at
+            bool seen = _battle.Between(-1, int.MaxValue).Any(w => Js.Str(w.Value["kind"]) != "opening");
+            if (_talk.Answers > 0 && seen) Kept(() => { BattleMemory m = Memory(_battle); KeepWritten(m, _battle); m.BattleOver(_battle.Name); });
             _talk.Over = true;
             _talk.Save();
             _due = true;
-            Say("battle " + _battle.Name + " is over" + (_talk.Answers > 0 ? "" : "; the agent never answered in it, so there is no session"));
+            Say("battle " + _battle.Name + " is over" + (!seen ? " before the armies stood on the field, so there is no session" : _talk.Answers > 0 ? "" : "; the agent never answered in it, so there is no session"));
         }
 
         /// <summary>The written orders of its answers in this battle go into its folder now that the battle is over, the last of each name.</summary>
         private void KeepWritten(BattleMemory m, Battle b)
         {
+            Dictionary<string, JObject> last = WrittenIn(b, int.MaxValue);
+            if (last.Count == 0) return;
+            Say("written in battle " + b.Name + ": " + string.Join("; ", m.KeepOrders(last.Values, OrderFault(last.Values))));
+        }
+
+        /// <summary>The written orders of its answers to the wakes before one, the last of each name.</summary>
+        private static Dictionary<string, JObject> WrittenIn(Battle b, int before)
+        {
             var last = new Dictionary<string, JObject>(StringComparer.OrdinalIgnoreCase);
-            foreach (int n in Battle.Numbers(b.Folder).all)
+            foreach (int n in Battle.Numbers(b.Folder).all.Where(k => k < before))
                 if (Js.ReadFile(b.AnswerPath(n), out _) is JObject a && Js.Yes(a["ok"]) && a["answer"] is JObject said)
                     foreach (JObject w in said["write"] is JObject one ? new[] { one } : Js.Rows(said["write"]))
                         last[(Js.Str(w["name"]) ?? "").Trim()] = w;
-            if (last.Count == 0) return;
-            Say("written in battle " + b.Name + ": " + string.Join("; ", m.KeepOrders(last.Values, OrderFault(last.Values))));
+            return last;
         }
 
         /// <summary>
@@ -762,8 +845,20 @@ namespace BannerlordAgents.BattleRoom
             List<Battle> battles = waiting.Select(w => new Battle(Path.Combine(_root, w))).Where(b => Directory.Exists(b.Folder)).ToList();
             _due = false;
             if (battles.Count == 0) { Kept(() => memory.SessionDone(waiting, new JObject(), null)); return; }   // their folders are gone: there is nothing to look back at
+            // counted before the call: one broken off by the next battle has cost its call all the same
+            Dictionary<string, Talk> talks = battles.ToDictionary(b => b.Name, b => b.Name == _battle.Name ? _talk : Talk.Load(b.Folder));
+            List<string> worn = battles.Where(b => talks[b.Name].SessionBegun >= SessionBegunMost).Select(b => b.Name).ToList();
+            if (worn.Count > 0)
+            {
+                Kept(() => memory.SessionDone(worn, new JObject(), null));
+                Say("without a session after " + SessionBegunMost + " that were begun, and no longer waiting: " + string.Join(", ", worn));
+                battles.RemoveAll(b => worn.Contains(b.Name));
+                waiting = waiting.Except(worn).ToList();
+                if (battles.Count == 0) return;
+            }
+            lock (_gate) foreach (Battle b in battles) { talks[b.Name].SessionBegun++; talks[b.Name].Save(); }
             Battle last = battles[battles.Count - 1];
-            var job = new Job { Battle = last, Talk = last.Name == _battle.Name ? _talk : Talk.Load(last.Folder), Session = true, Kind = "session" };
+            var job = new Job { Battle = last, Talk = talks[last.Name], Session = true, Kind = "session" };
             job.Task = new Task(() => Guard(job, () =>
             {
                 bool held = false;
@@ -773,17 +868,19 @@ namespace BannerlordAgents.BattleRoom
             Begin(job);
         }
 
-        /// <summary>An attempt that failed counts for each of its battles; at the second one a battle stays without a session and no longer waits. One broken off by a battle doesn't count.</summary>
+        /// <summary>An attempt that failed counts for each of its battles; at the second one a battle stays without a session and no longer waits. One broken off by a battle doesn't count here, and one that met a usage limit not at all.</summary>
         private void NotHeld(Job job, List<Battle> battles, BattleMemory memory)
         {
             var leave = new List<string>();
             foreach (Battle b in battles)
             {
                 Talk t = b.Name == job.Battle.Name ? job.Talk : Talk.Load(b.Folder);
+                if (_blocked != null) { t.SessionBegun--; t.Save(); continue; }
                 t.SessionTries++;
                 t.Save();
                 if (t.SessionTries >= SessionMost) leave.Add(b.Name);
             }
+            if (_blocked != null) { Say("the session waits for the next start: " + _blocked); return; }
             if (leave.Count == 0) { Say("one more attempt at this session is made after the next battle or the next start"); return; }
             Kept(() => memory.SessionDone(leave, new JObject(), null));
             Say("without a session after " + SessionMost + " attempts, and no longer waiting: " + string.Join(", ", leave));
@@ -798,6 +895,7 @@ namespace BannerlordAgents.BattleRoom
             if (job.Dead) return false;
             if (!r.Ok) { Say("the session failed: " + Why(r)); return false; }
             JObject answer = Reply.Read(r.Text, out string fault);
+            if (answer == null && _blocked != null) return false;
             if (answer == null)
             {
                 r = Call(job, "session-b", "Your answer could not be read: " + fault + ". Write it again: one JSON object and nothing else.", null, _c.ThinkingCap, _c.SessionSeconds, () => "The battle is over.");

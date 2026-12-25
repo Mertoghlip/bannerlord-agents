@@ -59,10 +59,15 @@ namespace BannerlordAgents.Battle
         private DeploymentMissionController _deployment;
         private bool _finished, _hold, _pictureGone, _paused, _anew;
         private string _failedElsewhere;
+        /// <summary>Why the last answer brought nothing; and the reasons already told why nobody leads.</summary>
+        private string _noAnswer;
+        private readonly HashSet<string> _toldIdle = new HashSet<string>();
+        /// <summary>To be said once the battle can be seen: that the agent stays out of it, and why.</summary>
+        private static string _outLine;
         private double _askedFor, _askedAt;
         private int _n = 1, _settled, _settleLeft, _planWake = -1, _fightWake = -1;
         private double _nextLook;
-        private string _result;
+        private string _result, _recording;
 
         // ---------------------------------------------------------------- the two doors from SubModule
 
@@ -71,10 +76,18 @@ namespace BannerlordAgents.Battle
         {
             MissionState state = MissionState.Current;
             if (_current != null) _current.Guardian();
+            if (_outLine != null && state?.CurrentMission != null && state.CurrentMission.CurrentTime > 1f) { string line = _outLine; _outLine = null; Ui.Say(line, Colors.Yellow); }
             if (ReferenceEquals(state, _seen)) return;
             _seen = state;
             _current = null;
-            if (_early != null) { _early.Channel?.Close(); _early = null; }
+            _outLine = null;
+            if (_early != null)
+            {
+                BattleChannel unused = _early.Channel;
+                _early = null;
+                unused?.Send(new BattleOver { Result = LeftLoading });
+                unused?.Close();
+            }
             if (state == null || state.CurrentMission == null || Campaign.Current == null || MapEvent.PlayerMapEvent == null) return;
             try { _early = Open(state); }
             catch (Exception e) { Diag.Error("the battle agent: a battle opens", e); }
@@ -110,7 +123,7 @@ namespace BannerlordAgents.Battle
             BattleOptions o = BattleOptions.Load();
             if (!o.Agent) return null;
             string no = o.StaysOut(KindOf(me, mission));
-            if (no != null) { Log.Line("the battle agent stays out of this battle: " + no); return null; }
+            if (no != null) { Log.Line("the battle agent stays out of this battle: " + no); _outLine = "The battle agent stays out of this battle: " + no; return null; }
             if (o.Problem != null) Log.Line(o.Problem);
             BattleAbout about = About(me, out RealmAgent realm);
             if (realm == null && !o.AnyEnemy && !o.Trial) { Log.Line("the battle agent stays out of this battle: " + (about.Realm ?? "the enemy") + " has no agent (battle_any_enemy = off)"); return null; }
@@ -235,7 +248,7 @@ namespace BannerlordAgents.Battle
             }
             Record("wait over", _lead.WaitOver + ", after " + BattleText.N(waited) + " s");
             // the first line I see of it: that it is on, and whether the plan is there
-            if (_trial == null && _lead.Takes) Quietly("saying how the wait ended", () => Ui.Say(_plan != null && _plan.Asks ? "The enemy commander has made its plan." : "The enemy commander has no plan yet (" + _lead.WaitOver + "): the enemy begins under the game's AI.", Colors.Yellow));
+            if (_trial == null && _lead.Takes) Quietly("saying how the wait ended", () => { if (_lead.Leads || (_plan != null && _plan.Asks)) Ui.Say("The enemy commander has made its plan.", Colors.Yellow); else Idle(false); });
             LetGo();
             return false;
         }
@@ -353,7 +366,7 @@ namespace BannerlordAgents.Battle
         private void Plan(BattleAnswer a)
         {
             _plan = a;
-            if (!_opt.Place && a.Place.Count > 0) { _hands?.Tell("placing is switched off: your places were left out"); a.Place = new List<BattlePlacing>(); }
+            NoPlaces(a);
             if (_stage != Stage.Field) return;
             if (a.Leads && _opt.Place && Placing && !_pictureGone)
             {
@@ -374,8 +387,10 @@ namespace BannerlordAgents.Battle
             _stage = Stage.Fight;
             LetGo();
             _nextLook = 0;
+            _recording = BattleLog.File;   // at the battle's end the recorder may already have closed it
             if (!_opt.Orders) { GiveBack(_lead.Back("battle_orders is off, the agent only places", true)); return; }
             if (_lead.Leads) _hands.TakeAgain();
+            else if (_trial == null && (_plan == null || !_plan.Leads)) Idle(true);
             if (_plan == null)
             {
                 // the plan is still being thought about: it counts as the open wake, and is carried out as orders when it comes
@@ -388,6 +403,18 @@ namespace BannerlordAgents.Battle
             _plan = null;
         }
 
+        /// <summary>
+        /// Nobody leads for the agent, and why: on the screen and in the log, so that a battle without it never looks like one with it. again: also when the reason was told before.
+        /// </summary>
+        private void Idle(bool again)
+        {
+            string why = _channel?.Dead ?? _noAnswer ?? (_channel != null && _channel.RoomGone ? "its program gives no sign of life" : "it is still thinking");
+            if (!_toldIdle.Add(why) && !again) return;
+            string line = "The game's AI leads the enemy army until the agent answers: " + why;
+            Log.Line("the battle agent: " + line);
+            if (again || _toldIdle.Count <= 4) Ui.Say(line, Colors.Yellow);
+        }
+
         /// <summary>The first order, place or move of men was carried out: from now on every one of its formations is under the agent's hand.</summary>
         private void Carried()
         {
@@ -395,15 +422,23 @@ namespace BannerlordAgents.Battle
             _lead.Carried();
             _hands.TakeOver();
             Record("leads", null);
-            Ui.Say("The agent commands the enemy army.", Colors.Yellow);
+            if (_trial == null) Ui.Say("The agent commands the enemy army.", Colors.Yellow);   // the trial says itself what it does
         }
 
-        /// <summary>Places that came too late to set men down become marches, for the formations that got no order in the same answer.</summary>
-        private static void Marches(BattleAnswer a)
+        /// <summary>Places that came too late to set men down become marches, for the formations that got no order in the same answer. With placing switched off they are left out.</summary>
+        private void Marches(BattleAnswer a)
         {
+            NoPlaces(a);
             foreach (BattlePlacing p in a.Place)
                 if (!a.Orders.Any(o => BattleText.Same(o.Formation, p.Formation)))
                     a.Orders.Add(new BattleOrder { Formation = p.Formation, Do = "go", At = p.At, Face = p.Face, Width = p.Width, Fit = p.Fit, Shape = p.Shape });
+        }
+
+        private void NoPlaces(BattleAnswer a)
+        {
+            if (_opt.Place || a.Place.Count == 0) return;
+            _hands?.Tell("placing is switched off: your places were left out");
+            a.Place = new List<BattlePlacing>();
         }
 
         private BattleMoment Now() => _field.Moment(false, _stage == Stage.Fight, null);
@@ -417,7 +452,7 @@ namespace BannerlordAgents.Battle
             if (!look) return;
             _nextLook = t + _opt.LookEvery;
             if (_trial != null) { _trial.Look(t); return; }
-            if (_channel.RoomGone && _lead.Leads) GiveBack(_lead.RoomGone(), _channel.Dead);
+            if (_channel.RoomGone) { if (_lead.Leads) GiveBack(_lead.RoomGone(), _channel.Dead); else Idle(false); }
             // nobody commands and a formation still has its AI off: that must never be, whatever led to it, and whether or not the program is there
             if (!_lead.Leads && !_hands.Busy && _hands.Orphans()) GiveBack(_lead.Back("a formation was left without a commander", false));
             if (!_channel.RoomAlive)
@@ -468,6 +503,8 @@ namespace BannerlordAgents.Battle
             {
                 bool ok = r.Ok && r.Answer != null;
                 Record("answer " + r.N, ok ? string.Join("; ", r.Answer.Men.Select(m => m.Said).Concat(r.Answer.Place.Select(p => p.Said)).Concat(r.Answer.Orders.Select(o => o.Said)).Concat(r.Answer.Faults.Select(f => "not understood: " + f))) : "none: " + r.Why);
+                _noAnswer = !ok ? r.Why ?? "no answer came" : r.Answer.Leads ? null : r.Answer.Faults.Count > 0 ? "nothing in its answer could be read (" + r.Answer.Faults[0] + ")" : "it has given no order yet";
+                if (!ok && r.Last) { GiveBack(_lead.Back("no further answer comes in this battle, " + r.Why, true)); return; }
                 if (r.N == _planWake && _stage < Stage.Fight)
                 {
                     if (!ok) _hands.Tell("your last answer didn't arrive: " + r.Why);
@@ -478,7 +515,11 @@ namespace BannerlordAgents.Battle
                 // one lost answer changes nothing; at the second in a row nobody is there who could command
                 bool lost = !ok || (r.Answer.Faults.Count > 0 && !r.Answer.Leads && r.Answer.Write.Count + r.Answer.Engines.Count == 0);
                 if (!lost) _lead.Heard();
-                else if (_lead.Lost(ok ? r.Answer.Faults[0] : r.Why)) GiveBack(true);
+                else
+                {
+                    if (_lead.Lost(ok ? r.Answer.Faults[0] : r.Why)) GiveBack(true);
+                    else if (!_lead.Leads && _lead.Takes) Idle(false);
+                }
                 if (!ok) { _hands?.Tell("your last answer didn't arrive: " + r.Why); continue; }
                 if (!_lead.Takes || _hands == null) continue;
                 Marches(r.Answer);
@@ -532,6 +573,8 @@ namespace BannerlordAgents.Battle
         public override void OnMissionStateFinalized() => Finish();
         public override void OnRemoveBehavior() { Finish(); base.OnRemoveBehavior(); }
 
+        private const string LeftLoading = "it was left while it was loading";
+
         private void Finish()
         {
             if (_finished) return;
@@ -542,7 +585,8 @@ namespace BannerlordAgents.Battle
             Quietly("the end's word", () =>
             {
                 if (_channel == null) return;
-                if (_stage != Stage.Opening) _channel.Send(new BattleOver { T = Math.Round((double)(Mission?.CurrentTime ?? 0), 1), Result = _result ?? "it was left before it was decided", Recording = BattleLog.File, Moment = last });
+                if (_stage == Stage.Opening) _channel.Send(new BattleOver { Result = LeftLoading });
+                else _channel.Send(new BattleOver { T = Math.Round((double)(Mission?.CurrentTime ?? 0), 1), Result = _result ?? "it was left before it was decided", Recording = BattleLog.File ?? _recording, Moment = last });
                 _channel.Close();
             });
         }

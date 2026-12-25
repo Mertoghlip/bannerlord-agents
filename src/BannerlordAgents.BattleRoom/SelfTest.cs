@@ -27,7 +27,7 @@ namespace BannerlordAgents.BattleRoom
             Directory.CreateDirectory(_root);
             try
             {
-                foreach (Action test in new Action[] { Replies, Directions, SettingsFile, Memories, Pages, Pictures, WholeBattle, OpeningCut, Unreadable, NoClaude, LostConversation, SessionBroken, Undone, Tools, OneAtATime, Strikers, WrittenOrders, StartedLate, CallsMost, FailsMost, Barred, SessionAttempts, EndsForCertain })
+                foreach (Action test in new Action[] { Replies, Directions, SettingsFile, Memories, Pages, Pictures, WholeBattle, OpeningCut, Unreadable, NoClaude, LostConversation, SessionBroken, Undone, Tools, OneAtATime, Strikers, WrittenOrders, StartedLate, CallsMost, FailsMost, Barred, SessionAttempts, OddOrders, EndsForCertain })
                 {
                     try { test(); }
                     catch (Exception e) { Check(false, test.Method.Name + " broke off: " + e); }
@@ -118,6 +118,8 @@ namespace BannerlordAgents.BattleRoom
             Check(Js.Str(Reply.Read("I think {this} is it: {\"wake\": 1} no, better {\"wake\": 4, \"orders\": [{\"do\": \"go\", \"why\": \"a } in a text\"}]} done", out _)?["wake"]) == "4", "the last object that can be read counts");
             Check(Reply.Read("no object", out string f) == null && f != null, "no object is a fault");
             Check(Reply.Read("{\"wake\": ", out f) == null && f != null, "half an object is a fault");
+            Check(Reply.Read("{\"wake\": 2, \"orders\": [{\"formation\": \"infantry\", \"do\": \"charge\"}, {\"do\": go}]}", out f) == null && f != null, "a plan with a slip in it is no answer, not one of its orders");
+            Check(Reply.Read("Here it is: {\"wake\": 2, \"orders\": [{\"formation\": \"infantry\", \"do\": \"charge\"}", out f) == null && f != null, "nor is a plan that breaks off");
         }
 
         private static void Directions()
@@ -421,7 +423,11 @@ namespace BannerlordAgents.BattleRoom
             var t = new BattleTools(b, new Settings { LooksMost = 10 }, () => null, () => null, null, default);
             BattleTools.WaitSeconds = 0.3;
             (string text, List<byte[]> png) = t.Ask(BattleTools.ShowField, null);
-            Check(png.Count == 0 && text.Contains("not answered") && Directory.GetFiles(b.Folder, "look-*").Length == 0, "a module that doesn't answer is said in words");
+            Check(png.Count == 0 && text.Contains("not answered") && Directory.GetFiles(b.Folder, "look-*.json").Length == 0, "a module that doesn't answer is said in words");
+            Disk.Replace(Path.Combine(b.Folder, "look-a1.out.json"), "{\"id\": \"a1\", \"why\": \"LATE\"}");
+            Check(t.Ask(BattleTools.ShowField, null).text.Contains("not answered") && File.Exists(Path.Combine(b.Folder, "look-a2.json.late")), "an answer that comes late is not taken for the next question's");
+            File.Delete(Path.Combine(b.Folder, "look-a1.out.json"));
+            Check(t.Ask(BattleTools.ShowField, null).text.Contains("not answered") && File.Exists(Path.Combine(b.Folder, "look-a3.json.late")), "and no number is used twice");
             BattleTools.WaitSeconds = 4;
             bool stop = false;
             var module = new Thread(() =>
@@ -517,6 +523,12 @@ namespace BannerlordAgents.BattleRoom
                 Check(Room.Barred(Said2(words))?.StartsWith("Claude Code is signed out") == true, "known as a lost sign-in: " + words);
             Check(Room.Barred(new CallResult { Error = "stalled: nothing came for 45 s" }) == null && Room.Barred(Said("{\"wake\": 2, \"note\": \"we hit our session limit\"}")) == null, "neither a stalled call nor an answer is taken for one");
             Check(Room.Barred(Said("You've hit your session limit · resets 3am")) != null, "also when Claude Code gives it out as an answer");
+            // as Claude Code reports it (taken from the records of the war rooms' calls)
+            string Usage(string status, string type, double five, double week, bool over) => "{\"type\":\"system\"}\n{\"type\":\"rate_limit_event\",\"rate_limit_info\":{\"status\":\"" + status + "\",\"resetsAt\":1793563200,\"rateLimitType\":\"" + type + "\",\"isUsingOverage\":" + (over ? "true" : "false")
+                + ",\"unifiedWindows\":{\"five_hour\":{\"utilization\":" + five.ToString(System.Globalization.CultureInfo.InvariantCulture) + ",\"resetsAt\":1793013600},\"seven_day\":{\"utilization\":" + week.ToString(System.Globalization.CultureInfo.InvariantCulture) + ",\"resetsAt\":1793563200}}},\"uuid\":\"x\"}\n{\"type\":\"assistant\"}\n";
+            Check(Room.Near(Usage("allowed", "seven_day", 0.1, 0.41, false), 90) == null && Room.Near(Usage("allowed_warning", "seven_day", 0.04, 0.3, false), 90) == null && Room.Near(null, 90) == null && Room.Near("{\"type\":\"rate_limit_event\"}", 90) == null, "a plan with room left is no reason to stop, also when Claude Code warns early in the week");
+            Check(Room.Near(Usage("allowed_warning", "five_hour", 0.94, 0.28, false), 90)?.Contains("94 percent (its five hours)") == true && Room.Near(Usage("allowed", "five_hour", 0.1, 0.9, false), 90)?.Contains("its week") == true, "a plan nearly used up is: " + Room.Near(Usage("allowed_warning", "five_hour", 0.94, 0.28, false), 90));
+            Check(Room.Near(Usage("allowed", "five_hour", 0.2, 0.2, true), 100)?.Contains("extra usage") == true && Room.Near(Usage("rejected", "five_hour", 1, 0.29, false), 100)?.Contains("limit") == true, "extra usage and a refusal always are");
 
             string root = NewRoot("barred"), battle = "20260116-000000";
             Room room = NewRoom(root, out _);
@@ -535,6 +547,20 @@ namespace BannerlordAgents.BattleRoom
             Claude.Fake = (p, s) => { Interlocked.Increment(ref calls); return Said("{\"summary\": \"LATER\"}"); };
             room = NewRoom(root, out _);
             Check(Until(room, () => m.Opening().Contains("LATER")) && calls == 3 && m.Waiting.Count == 0, "at the next start it is held");
+
+            // nearly used up: the answer that came is used, and no further call is made, nor a session held
+            string near = "20260116-010000";
+            calls = 0;
+            Claude.Fake = (p, s) => { Interlocked.Increment(ref calls); CallResult r = Said("{\"wake\": 1}"); r.Raw = Usage("allowed_warning", "five_hour", 0.95, 0.3, false); return r; };
+            for (int n = 1; n <= 2; n++)
+            {
+                Lay(root, near, n, Wake(near, n, n == 1 ? "field" : "event", n * 30));
+                Until(room, () => Answer(root, near, n) != null);
+            }
+            Check(calls == 1 && Js.Yes(Answer(root, near, 1)["ok"]) && !Js.Yes(Answer(root, near, 2)["ok"]) && Js.Yes(Answer(root, near, 2)["last"]) && Js.Str(Answer(root, near, 2)["why"]).Contains("95 percent"), "nearly used up: the answer counts, no call follows, and the module is told that none will: " + Answer(root, near, 2));
+            End(root, near);
+            Steps(room);
+            Check(calls == 1 && m.Waiting.Count == 1, "and its session waits");
         }
 
         private static void SessionAttempts()
@@ -556,6 +582,59 @@ namespace BannerlordAgents.BattleRoom
             room = NewRoom(root, out _);
             Steps(room);
             Check(sessions == 2, "and never again");
+
+            // broken off again and again by the next battle: four are begun for one battle, no more
+            root = NewRoot("broken4");
+            room = NewRoom(root, out _);
+            var on = new ManualResetEventSlim(false);
+            sessions = 0;
+            string first = "20260119-000000";
+            Claude.Fake = (p, s) => { if (!p.Contains("Asked: what you want to know")) return Said("{\"wake\": 1}"); if (p.Contains(first) || !p.Contains("SESSION FOR")) Interlocked.Increment(ref sessions); on.Wait(15000); return Said("{}"); };
+            for (int i = 0; i < 6; i++)
+            {
+                string one = "20260119-0" + i + "0000";
+                Lay(root, one, 1, Wake(one, 1, "field"));
+                Until(room, () => Answer(root, one, 1) != null);
+                End(root, one);
+                int had = sessions;
+                Until(room, () => sessions > had || i > 3, 5);
+            }
+            Check(sessions == 4 && Talk.Load(Path.Combine(root, first)).SessionBegun == 4, "a session broken off is begun four times at most: " + sessions);
+            on.Set();
+            Steps(room);
+        }
+
+        /// <summary>The clock was set back between two battles, a battle was left while it was loading, and the program's sign of life goes with it.</summary>
+        private static void OddOrders()
+        {
+            string root = NewRoot("clock"), one = "20260120-120000", two = "20260120-030000";
+            Room room = NewRoom(root, out _);
+            string told = null;
+            Claude.Fake = (p, s) => { told = p; return Said(p.Contains("Asked: what you want to know") ? "{\"summary\": \"S\"}" : "{\"wake\": 1}"); };
+            Lay(root, one, 1, Wake(one, 1, "field"));
+            Until(room, () => Answer(root, one, 1) != null);
+            End(root, one);
+            Steps(room);
+            Thread.Sleep(20);
+            Lay(root, two, 1, Wake(two, 1, "field"));
+            Check(Until(room, () => Answer(root, two, 1) != null, 6) && Js.Yes(Answer(root, two, 1)["ok"]), "a battle with an earlier name than the last one's is seen all the same");
+            End(root, two);
+            Steps(room);
+            string left = "20260120-130000";
+            Lay(root, left, 1, Wake(left, 1, "opening"));
+            Until(room, () => Answer(root, left, 1) != null);
+            told = null;
+            Disk.Replace(Path.Combine(root, left, "over.json"), "{\"t\": 0, \"result\": \"it was left while it was loading\", \"recording\": null}");
+            Steps(room);
+            Check(!new BattleMemory(Path.Combine(root, "memory", "camp")).Waiting.Contains(left) && (told == null || !told.Contains(left)), "a battle left while it was loading gets no session");
+            room.Beat();
+            bool there = File.Exists(Path.Combine(root, "room.json"));
+            room.Gone();
+            room.Beat();
+            Check(there && !File.Exists(Path.Combine(root, "room.json")), "the sign of life goes with the program");
+            // a conversation that begins anew in the middle of a battle is told the orders it wrote in it
+            string page = Page.Compose(new Battle(Path.Combine(root, two)), 3, Wake(two, 3, "field"), new Page.Extra { First = true, Written = { "my wall: {\"name\": \"my wall\"}" } });
+            Check(page.Contains("WRITTEN ORDERS YOU MADE IN THIS BATTLE") && page.Contains("my wall") && page.Contains("If the fight has begun when your answer arrives, places become marches."), "the orders it wrote in this battle are told anew");
         }
 
         private static void EndsForCertain()

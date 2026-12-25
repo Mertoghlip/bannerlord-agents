@@ -13,6 +13,8 @@ namespace BannerlordAgents.BattleRoom
         public int CallsMost = 100, FailsMost = 4, LooksMost = 3;
         /// <summary>A conversation longer than this is not carried on: the next wake begins a new one that is told everything. The model's own window holds 200,000.</summary>
         public int TokensMost = 150000;
+        /// <summary>The share of my Claude plan's limits, of five hours or of a week, at which no further call is made (percent).</summary>
+        public int UsageMost = 90;
         public HashSet<string> LargePictureAt =new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "field", "fight" };
         public int Large = 1008, Small = 672;
         /// <summary>In a siege a second picture shows the castle from closer by, where all its things stand within a few metres.</summary>
@@ -57,6 +59,7 @@ namespace BannerlordAgents.BattleRoom
                 case "fails_most": return Whole(1, 50, ref FailsMost);
                 case "looks_most": return Whole(0, 50, ref LooksMost);
                 case "tokens_most": return Whole(30000, 900000, ref TokensMost);
+                case "usage_most": return Whole(10, 100, ref UsageMost);
                 case "claude_path": ClaudePath = v; return true;
                 case "language": if (v.Length == 0) return false; Language = v; return true;
                 case "large_picture": if (!Whole(504, 1512, ref Large)) return false; Large = Large / 28 * 28; return true;
@@ -88,6 +91,8 @@ namespace BannerlordAgents.BattleRoom
             sb.AppendLine("looks_most = " + I(LooksMost));
             sb.AppendLine("# a conversation longer than this (tokens) isn't carried on: the next wake begins a new one that is told everything; the model's window holds 200,000");
             sb.AppendLine("tokens_most = " + I(TokensMost));
+            sb.AppendLine("# how much of my Claude plan may be used, of its five hours or its week, before the agent makes no further call (percent); and never a call that is charged as extra usage");
+            sb.AppendLine("usage_most = " + I(UsageMost));
             sb.AppendLine("# empty: the newest Claude Code in VS Code's extension folder, else claude on the path");
             sb.AppendLine("claude_path = " + ClaudePath);
             sb.AppendLine("# the language of its notes");

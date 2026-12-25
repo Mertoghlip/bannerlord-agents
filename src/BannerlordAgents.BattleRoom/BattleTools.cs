@@ -104,6 +104,8 @@ namespace BannerlordAgents.BattleRoom
             catch (Exception e) { _log?.Invoke(tool + " failed: " + e.Message); return ("It could not be shown (" + e.Message + ").", None); }
         }
 
+        private const string Late = ".late";
+
         /// <summary>A question to the module, and its answer; null when none came in time.</summary>
         private JObject Look(string what, string name)
         {
@@ -111,7 +113,7 @@ namespace BannerlordAgents.BattleRoom
             for (int i = 1; id == null; i++)
             {
                 path = Path.Combine(_b.Folder, "look-a" + i + ".json");
-                if (!File.Exists(path) && !File.Exists(Path.Combine(_b.Folder, "look-a" + i + ".out.json"))) id = "a" + i;
+                if (!File.Exists(path) && !File.Exists(path + Late) && !File.Exists(Path.Combine(_b.Folder, "look-a" + i + ".out.json"))) id = "a" + i;
             }
             string answer = Path.Combine(_b.Folder, "look-" + id + ".out.json");
             var q = new JObject { ["id"] = id, ["what"] = what };
@@ -123,8 +125,8 @@ namespace BannerlordAgents.BattleRoom
                 if (File.Exists(answer) && Js.ReadFile(answer, out _) is JObject o) return o;
                 Thread.Sleep(40);
             }
-            // nobody shall answer it any more
-            try { File.Delete(path); } catch (Exception e) when (Disk.Refused(e)) { }
+            // nobody shall answer it any more; it stays under another name, so that its number is never used again and an answer that comes late is never taken for the next one's
+            try { File.Move(path, path + Late, true); } catch (Exception e) when (Disk.Refused(e)) { }
             _log?.Invoke("no answer to look-" + id + " (" + what + (name == null ? "" : " " + name) + ") within " + Js.N(WaitSeconds, 1) + " s");
             return null;
         }

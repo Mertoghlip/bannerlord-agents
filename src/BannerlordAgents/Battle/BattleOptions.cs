@@ -41,7 +41,7 @@ namespace BannerlordAgents.Battle
             new[] { "battle_silence", "seconds a wake may stay unanswered before the game's AI takes the army back" },
             new[] { "battle_lost_share", "the share of its men a formation has lost when the agent is woken for it" },
             new[] { "battle_room_fresh", "seconds without a sign of life after which the battle room counts as gone" },
-            new[] { "battle_room", "the battle room's program (BattleRoom.exe). Empty: it has to be started by hand" }
+            new[] { "battle_room", "the battle room's program (BattleRoom.exe). Empty: the one that comes with this module" }
         };
 
         private string Get(string k)

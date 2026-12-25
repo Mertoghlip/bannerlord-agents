@@ -42,6 +42,8 @@ namespace BannerlordAgents.Battle
             /// <summary>The step's order is one of the game's ready ways: the AI stays on while it lasts.</summary>
             public bool NowReady;
             public int Slow;
+            /// <summary>Steps of a written order whose order was refused, or whose place was moved: told once each, however often the step gives it.</summary>
+            public readonly HashSet<string> Refused = new HashSet<string>(), Moved = new HashSet<string>();
             /// <summary>One of the game's ready ways carries it out: the formation's AI stays on (sieges). Without an order: it goes on in the way the game had it in.</summary>
             public bool Ready;
             /// <summary>The thing it strikes, or goes along with; and of a named place its width and the way it looks.</summary>
@@ -200,6 +202,11 @@ namespace BannerlordAgents.Battle
         internal void Watch(Func<BattleMoment> now, BattleGround ground, bool look)
         {
             if (!Leads || Busy) return;
+            // all orders are read against the same field: each of the two looks at it is made once at most, and only when one is needed
+            BattleMoment plain = null, men = null;
+            Func<BattleMoment> read = now, full = Full;
+            now = () => men ?? plain ?? (plain = read());
+            Func<BattleMoment> withMen = full == null ? now : () => men ?? (men = full());
             for (int s = 0; s < 8; s++)
             {
                 Formation f = _field.Of(s);
@@ -230,7 +237,7 @@ namespace BannerlordAgents.Battle
                 if (h.Rules != null)
                 {
                     if (!h.NowReady && !h.NowOver && h.Now.Do != "go" && Over(f, h) != null) Stand(f, h);
-                    if (look) Run(f, h, now(), ground);
+                    if (look) Run(f, h, h.Rules.LooksAtMen ? withMen() : now(), ground);
                     if (_held[s] != h) continue;
                     if (h.NowReady) { if (!f.IsAIControlled) f.SetControlledByAI(true); continue; }
                 }
@@ -433,7 +440,6 @@ namespace BannerlordAgents.Battle
 
         private void Run(Formation f, Held h, BattleMoment now, BattleGround ground)
         {
-            if (h.Rules.LooksAtMen && Full != null) now = Full();
             var sw = Stopwatch.StartNew();
             bool done = !h.NowReady && (h.NowOver || Over(f, h) != null);
             BattleRun run = h.Rules.Look(now, done);
@@ -442,7 +448,11 @@ namespace BannerlordAgents.Battle
             if (run.Give != null)
             {
                 string no = Inner(f, h, run.Give, now, ground);
-                if (no != null) { Tell(h.Order.Said + ", step " + h.Rules.Step + ": " + run.Give.Words + " can't be done, " + no); Stand(f, h); }
+                if (no != null)
+                {
+                    if (h.Refused.Add(h.Rules.Step)) Tell(h.Order.Said + ", step " + h.Rules.Step + ": " + run.Give.Words + " can't be done, " + no);
+                    Stand(f, h);
+                }
             }
             h.Slow = sw.Elapsed.TotalMilliseconds > RuleMs ? h.Slow + 1 : 0;
             if (h.Slow >= SlowLooks) End(f, h, "its rules took too much of the game's time", () => now, ground);
@@ -460,7 +470,9 @@ namespace BannerlordAgents.Battle
                 if (s != null) { h.Now = o; h.NowReady = true; h.NowOver = false; h.Target = null; h.Whom = null; return null; }
             }
             var n = new Held();
+            int told = _told.Count;
             no = Ways(o, f, n);
+            if (_told.Count > told && !h.Moved.Add(h.Rules.Step)) _told.RemoveRange(told, _told.Count - told);
             if (no != null) return no;
             bool same = h.Now != null && !h.NowReady && h.Now.Do == o.Do && h.Entity == n.Entity && h.Move == n.Move && h.Target == n.Target && h.Whom == n.Whom && o.Shape == null && o.Face == null && o.Width == null && o.Ride == null && o.Shoot == null;
             if (same && (n.Move != MovementOrder.MovementOrderEnum.Move || o.Do == "stop" || h.At.AsVec2.Distance(n.At.AsVec2) < 3f)) return null;

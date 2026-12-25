@@ -18,6 +18,8 @@ namespace BannerlordAgents.BattleRoom
             public string Memory, Plan;
             /// <summary>In a conversation that begins in the middle of a battle: what it noted in its answers so far.</summary>
             public List<string> Notes = new List<string>();
+            /// <summary>And the written orders it made in this battle, each whole: its folder gets them only after it.</summary>
+            public List<string> Written = new List<string>();
             /// <summary>Wakes it never answered, with their numbers: what they told is told now.</summary>
             public List<KeyValuePair<int, JObject>> Missed = new List<KeyValuePair<int, JObject>>();
             public FieldMap Map;
@@ -35,6 +37,7 @@ namespace BannerlordAgents.BattleRoom
             List<string> why = Js.Lines(wake["why"]);
             if (why.Count > 0) sb.Append("Why: ").Append(string.Join("; ", why)).Append('\n');
             if (x.First) Lines(sb, "YOUR OWN NOTES FROM THIS BATTLE SO FAR", x.Notes);
+            if (x.First) Lines(sb, "WRITTEN ORDERS YOU MADE IN THIS BATTLE; THEY CAN BE USED", x.Written);
             foreach (KeyValuePair<int, JObject> m in x.Missed) Missed(sb, m.Key, m.Value);
             Lines(sb, "WHAT BECAME OF YOUR LAST ANSWER", Js.Lines(wake["last"]));
             Lines(sb, "WHAT HAS CHANGED SINCE THE LAST WAKE", Js.Lines(wake["changes"]));
@@ -51,7 +54,7 @@ namespace BannerlordAgents.BattleRoom
             if (wake["moment"] is JObject moment) Field(sb, b, moment, x.Map, kind == "field" || kind == "fight" || x.First, kind == "field");
             if (x.Picture) sb.Append("\nThe picture shows the same field from above; the numbers along its edges are the metres used here.\n");
             sb.Append('\n').Append(asks == "plan"
-                ? "Asked: the plan. \"men\" and \"place\" are carried out now, before the fight; \"orders\" are given when the fight begins. Answer with one JSON object and nothing outside it, \"wake\": " + n + ".\n"
+                ? "Asked: the plan. \"men\" and \"place\" are carried out now, before the fight; \"orders\" are given when the fight begins. If the fight has begun when your answer arrives, places become marches. Answer with one JSON object and nothing outside it, \"wake\": " + n + ".\n"
                 : asks == "nothing" ? "Nothing is asked. Answer with one short JSON object: {\"wake\": " + n + ", \"note\": \"...\"}\n"
                 : "Asked: orders. What the answer leaves out stays as it is. Answer with one JSON object and nothing outside it, \"wake\": " + n + ".\n");
             return sb.ToString();

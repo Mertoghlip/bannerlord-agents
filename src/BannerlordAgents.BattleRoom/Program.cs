@@ -58,8 +58,7 @@ namespace BannerlordAgents.BattleRoom
             string root = Room.DefaultRoot();
             using FileStream held = Hold(root);
             if (held == null) { Console.WriteLine("A battle room runs already."); return 0; }
-            try { System.Diagnostics.Process.GetCurrentProcess().PriorityClass = System.Diagnostics.ProcessPriorityClass.BelowNormal; }
-            catch (Exception e) when (e is InvalidOperationException || e is System.ComponentModel.Win32Exception) { /* at normal priority then */ }
+            Native.Self();   // below normal priority and in efficiency mode: the game comes first
             var waiting = new List<string>();
             Settings c = Settings.Load(root, waiting.Add);
             var room = new Room(root, c, null, Console.WriteLine);

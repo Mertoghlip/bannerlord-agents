@@ -8,6 +8,9 @@
   scripts\battle.ps1 off      nothing of it runs
   scripts\battle.ps1          shows what is set, and what the last battles left
 
+  An ordinary PowerShell window refuses scripts. This works in every one, from the repository's folder:
+  powershell -ExecutionPolicy Bypass -File scripts\battle.ps1 trial
+
   It only writes battle.txt in %LOCALAPPDATA%\BannerlordAgents\battle; the game reads it as each battle opens, so nothing has to be restarted. Other lines of the file stay as they are.
 #>
 param([ValidateSet('trial', 'agent', 'sieges', 'off', 'show')][string]$Do = 'show')

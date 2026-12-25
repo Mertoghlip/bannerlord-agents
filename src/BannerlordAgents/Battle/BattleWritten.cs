@@ -183,6 +183,8 @@ namespace BannerlordAgents.Battle
         private Expr Parse(string text, string where, HashSet<string> kept, List<string> bad)
         {
             if (text == null) { bad.Add(where + ": there is no expression"); return null; }
+            // a list that remembers itself twice over doubles at every look: the battle's orders need none
+            if (text.IndexOfAny(new[] { '[', ']', '{', '}' }) >= 0) { bad.Add(where + ": there are no lists or tables here"); return null; }
             if (text.Length > 400) { bad.Add(where + ": an expression has 400 characters at most"); return null; }
             Expr e;
             try { e = Expr.Parse(text); }

@@ -20,8 +20,8 @@ namespace BannerlordAgents.BattleRoom
         public int Calls, Fails;
         /// <summary>Why no further call is made in this battle; null while calls may be made.</summary>
         public string Stopped;
-        /// <summary>Attempts at a session for this battle that failed.</summary>
-        public int SessionTries;
+        /// <summary>Attempts at a session for this battle that failed; and all that were begun, those broken off by the next battle too.</summary>
+        public int SessionTries, SessionBegun;
 
         [JsonIgnore] public string Path;
 

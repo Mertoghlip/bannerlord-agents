@@ -12,7 +12,7 @@ Two programs work together. The **module** (`src/BannerlordAgents/Battle/`, in t
 |---|---|---|
 | `room.json` | battle room, every second | `{"at": "<wall clock, ISO>", "version": "...", "busy": false}`: it is alive |
 | `<battle>\wake-001.json` ... | module | one wake; numbers count up from 1 in a battle |
-| `<battle>\answer-001.json` ... | battle room | the answer to the wake of that number |
+| `<battle>\answer-001.json` ... | battle room | the answer to the wake of that number. When none comes: `{"n": 4, "ok": false, "why": "...", "last": true}`; `last` only when no further answer comes in this battle either |
 | `<battle>\look-<id>.json` | battle room | a question for the field as it is now, asked while the agent writes its answer: `{"id": "a1", "what": "field"}` or `{"id": "a1", "what": "formation", "name": "infantry"}` |
 | `<battle>\look-<id>.out.json` | module | the answer to it: `{"id": "a1", "moment": {...}, "men": [[x, y, facing, mounted], ...]}`; `men` only for one of the agent's own formations: the map's metres, facing in radians counter-clockwise from the map's x, mounted 0 or 1 |
 | `<battle>\over.json` | module | the battle is over: `{"t": ..., "result": "...", "recording": "<path or null>", "moment": {...}}` |
