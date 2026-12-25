@@ -48,8 +48,9 @@ The loading waits at most 3 minutes once both armies stand there, and never beyo
 2. **The agent in the field.** `battle_trial = off`, and `battle_any_enemy = on` if the enemy's realm has no agent.
 3. Then a second field battle in which I attack, so that its men are hidden while I place mine.
 4. **The trial of a siege, without an agent** (`scripts\battle.ps1 siege-trial`: `battle_trial` and `battle_sieges` both on), once the field works. The list depends on the side:
-   - I storm, the enemy holds the walls (two and a half minutes): its infantry is set down in the yard, closes a passage with a shield wall as wide as it is, a question for spots looks from the castle's named places at that infantry, its archers go to the best one, an engine is aimed at my nearest formation, the infantry holds the gate's side in the game's own way, and the army goes back to the game's AI.
+   - I storm, the enemy holds the walls (about two and a half minutes): its infantry is set down in the yard, closes a passage with a shield wall as wide as it is, a question for spots looks from the castle's named places at that infantry, its archers go to the best one, an engine is aimed at my nearest formation, the infantry holds the gate's side in the game's own way, and the army goes back to the game's AI.
    - I hold the walls, the enemy storms (two minutes): its infantry is set down 10 m further back, stands in a shield wall, a question for spots looks at my nearest formation, its archers go to the best one, an engine is aimed at the outer gate, the infantry storms by the gate in the game's own way, and the army goes back.
+   Green for the engine means that it has shot since the order. The trial runs in every siege until it is switched off, and its losses are real; whoever holds the walls can't leave the battle without surrendering, so storm first.
    What a castle doesn't have (an engine, a passage of known width, a marked yard) is left out with a line that says so.
 5. The agent in sieges, `scripts\battle.ps1 sieges`: first one in which I storm.
 

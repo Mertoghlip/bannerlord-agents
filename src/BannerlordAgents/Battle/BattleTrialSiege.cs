@@ -30,10 +30,10 @@ namespace BannerlordAgents.Battle
                 () => Seen(To(Foot, _passage) < 8 && Foot.ArrangementOrder.OrderEnum == ArrangementOrder.ArrangementOrderEnum.ShieldWall, "its front stands " + M(To(Foot, _passage)) + " from \"" + _passage.Name + "\", which is " + M((float)(_passage.Width ?? 0)) + " wide; it is " + M(Foot.Width) + " wide and " + M(Foot.Depth) + " deep, in a " + BattleField.Shape(Foot.ArrangementOrder.OrderEnum)));
             Add(52, Asking, (string)null, 56, Spotted);
             Add(57, _bow + " to the best of these spots", () => Spot(b), 100, AtSpot);
-            Add(102, "aim an engine", () => Engine(null), 117, Aims);
-            Add(119, "hold the gate's side in the game's own way", "{\"orders\":[{\"formation\":" + f + ",\"do\":\"hold side\",\"side\":\"gate\"}]}", 134,
+            Add(102, "aim an engine", () => Engine(null), 127, Aims);
+            Add(129, "hold the gate's side in the game's own way", "{\"orders\":[{\"formation\":" + f + ",\"do\":\"hold side\",\"side\":\"gate\"}]}", 144,
                 () => { BattleThing gate = Named("outer gate"); return Seen(Foot.IsAIControlled && Way(Foot) == "DefendCastleKeyPosition" || !Foot.IsAIControlled && To(Foot, gate) < 25, "it is under " + (Foot.IsAIControlled ? "the game's way \"" + Way(Foot) + "\"" : "an order to go there") + ", " + M(To(Foot, gate)) + " from the outer gate"); });
-            Add(136, null, (string)null, 143, Back);
+            Add(146, null, (string)null, 153, Back);
             _placedAs = "set down in the yard";
             _placedWell = () => { BattleThing yard = Named("yard"); return yard == null ? Seen(false, "this castle's yard isn't marked") : Seen(To(Foot, yard) < 25, "its front stands " + M(To(Foot, yard)) + " from the yard's mark"); };
             bool marked = _ground.By("yard") != null;
@@ -47,10 +47,10 @@ namespace BannerlordAgents.Battle
                 () => Seen(Foot.ArrangementOrder.OrderEnum == ArrangementOrder.ArrangementOrderEnum.ShieldWall, "a " + BattleField.Shape(Foot.ArrangementOrder.OrderEnum) + " " + M(Foot.Width) + " wide and " + M(Foot.Depth) + " deep"));
             Add(16, Asking, (string)null, 20, Spotted);
             Add(21, _bow + " to the best of these spots", () => Spot(b), 60, AtSpot);
-            Add(62, "aim an engine at the gate", () => Engine("outer gate"), 77, Aims);
-            Add(79, "storm by the gate in the game's own way", "{\"orders\":[{\"formation\":" + f + ",\"do\":\"storm\",\"side\":\"gate\"}]}", 109,
+            Add(62, "aim an engine at the gate", () => Engine("outer gate"), 87, Aims);
+            Add(89, "storm by the gate in the game's own way", "{\"orders\":[{\"formation\":" + f + ",\"do\":\"storm\",\"side\":\"gate\"}]}", 119,
                 () => Seen(Foot.IsAIControlled && (Way(Foot) == "AssaultWalls" || Way(Foot) == "UseSiegeMachines" || Way(Foot) == "WaitForLadders"), "it is under " + (Foot.IsAIControlled ? "the game's way \"" + Way(Foot) + "\"" : "another order") + " and went " + M(Moved())));
-            Add(111, null, (string)null, 118, Back);
+            Add(121, null, (string)null, 128, Back);
             _placedAs = "set down 10 m further back";
             _placedWell = () => Seen(Moved() > 4 && Moved() < 30, "it stands " + M(Moved()) + " from where the game had put it");
             double[] at = _field.FromMap(_was);
@@ -85,7 +85,7 @@ namespace BannerlordAgents.Battle
         /// </summary>
         private void AskCastle()
         {
-            if (Bow == null) { _trouble = _bow + " is gone"; return; }
+            if (Bow == null || Foot == null) { _trouble = (Bow == null ? _bow : _foot) + " is gone"; return; }
             Vec2 mid = Foot.CurrentPosition;
             _question = new SpotQuestion { For = _bow, See = { new SpotAim { Name = _foot } } };
             foreach (BattleThing t in _ground.Things.Where(t => (t.Kind == "place" || t.Kind == "post") && t.Name != _passage?.Name).OrderBy(t => mid.DistanceSquared(new Vec2((float)t.X, (float)t.Y))).Take(24))
@@ -117,6 +117,7 @@ namespace BannerlordAgents.Battle
         // ---------------------------------------------------------------- engines
 
         private string _engine;
+        private int _shots;
 
         /// <summary>at: null for my nearest formation.</summary>
         private string Engine(string at)
@@ -130,6 +131,7 @@ namespace BannerlordAgents.Battle
                 if (at == null) { _leftOut = "none of your formations is there to be aimed at"; return null; }
             }
             _engine = e.Name;
+            _shots = e.Shots ?? 0;
             _ground.Things = _castle.Things();
             return "{\"engines\":[{\"engine\":" + Q(e.Name) + ",\"aim\":" + Q(at) + "}]}";
         }
@@ -137,8 +139,11 @@ namespace BannerlordAgents.Battle
         private KeyValuePair<bool, string> Aims()
         {
             BattleThing e = Named(_engine);
-            string state = e?.State ?? "it chooses for itself";
-            return Seen(state.StartsWith("aims at", StringComparison.Ordinal) && state.IndexOf('(') < 0, _engine + ": " + state + (e?.Crew == null ? ", no crew at it" : ", worked by " + e.Crew) + ", " + (e?.Shots ?? 0) + " shots left");
+            string state = e?.State ?? "it chooses for itself", gave = _castle.TakeGaveUp(_engine);
+            int fired = Math.Max(0, _shots - (e?.Shots ?? _shots));
+            // only a shot shows that it does what it was told: without a crew it would keep its order just as well
+            return Seen(state.StartsWith("aims at", StringComparison.Ordinal) && state.IndexOf('(') < 0 && fired > 0, _engine + ": " + state + (gave == null ? "" : ", it gave its order up (" + gave + ")") + (e?.Crew == null ? ", no crew at it" : ", worked by " + e.Crew)
+                + "; " + (fired == 0 ? "no shot" : fired + (fired == 1 ? " shot" : " shots")) + " since the order, " + (e?.Shots ?? 0) + " left");
         }
     }
 }

@@ -200,7 +200,7 @@ namespace BannerlordAgents.Battle
             if (_from < 0)
             {
                 _from = t;
-                if (Foot == null) { Say("nobody is left to order about; the list ends"); End(); return; }
+                if (Foot == null) { Say("nobody is left to order about; the list ends, and the army goes back to the game's AI"); _hands.Release(); End(); return; }
                 if (_placed) Tell(_placedAs, _placedWell != null ? _placedWell() : Seen(Moved() > 15 && Moved() < 45, "it stands " + M(Moved()) + " from where the game had put it"));
                 else Say("you placed no men, so nobody was set down; that step falls away");
             }

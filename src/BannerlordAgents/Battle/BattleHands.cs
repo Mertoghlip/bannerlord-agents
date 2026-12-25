@@ -161,7 +161,10 @@ namespace BannerlordAgents.Battle
                 Alone(() => { if (f.CountOfUnits > 0) f.SetRidingOrder(RidingOrder.RidingOrderFree); }, ref first);
                 Alone(() => f.SetControlledByAI(true), ref first);
             }
-            if (any && Castle != null) { Exception castle = null; Alone(() => castle = Castle.GiveBack(), ref first); first = first ?? castle; }
+            // the castle also when nobody leads any more: an engine that was aimed after the army had gone back would keep its aim
+            bool castles = any;
+            if (Castle != null) Alone(() => castles = any || Castle.Touched, ref first);
+            if (castles && Castle != null) { Exception castle = null; Alone(() => castle = Castle.GiveBack(), ref first); first = first ?? castle; }
             else if (any) Alone(() => { if (Own.ActiveAgents.Count > 0) Own.ResetTactic(); }, ref first);
             Alone(() => { if (_mission.ForceTickOccasionally != forced) _mission.ForceTickOccasionally = forced; }, ref first);
             return first;
