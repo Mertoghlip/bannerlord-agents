@@ -115,21 +115,37 @@ def thin(frames, every):
     if every <= 1:
         return frames
     kept, owed = [], {}
+    # ontology:begin recorder-counts
+    count = None   # the latest count of the frames left out since the kept one before
+    # ontology:end recorder-counts
     last = len(frames) - 1
     field = last - 1 if only_losses(frames[last]) else last   # the last look at the field is kept as well
     for i, f in enumerate(frames):
         if i % every and i not in (field, last):
             for r in f.get("f") or []:
                 add_losses(owed.setdefault(r["id"], {"team": r.get("team", 0)}), r)
+            # ontology:begin recorder-counts
+            count = f.get("count") or count
+            # ontology:end recorder-counts
             continue
         kept.append(with_losses(f, owed))
         owed = {}
+        # ontology:begin recorder-counts
+        if count and not f.get("count"):
+            kept[-1] = dict(kept[-1], count=count)
+        count = None
+        # ontology:end recorder-counts
     return kept
 
 
 def only_losses(f):
     """The recording's last frame may hold nothing but the men lost after the frame before it: no teams, no formation with men, no field to show."""
     rows = f.get("f") or []
+    # ontology:begin recorder-counts
+    # with no man lost since, that last frame may be there only for the count the battle's end broke off, or one no frame had taken yet
+    if f.get("count") and f.get("teams") == [] and f.get("f") == [] and "a" not in f:
+        return True
+    # ontology:end recorder-counts
     return bool(rows) and not f.get("teams") and not any(r.get("men") for r in rows)
 
 
@@ -192,6 +208,35 @@ def strikers_html(header, frames):
 # ontology:end recorder-strikers
 
 
+# ontology:begin recorder-counts
+def counts_noted(header):
+    """True when this recording notes the men still to come and counts what each formation's men have (since the header's version 4)."""
+    return header.get("version", 1) >= 4
+
+
+def count_at(frames, n):
+    """The latest count up to and including the frame numbered n, finished or dropped ("known" false); None when there is none yet."""
+    latest = None
+    for f in frames:
+        if f.get("n", 0) <= n and f.get("count"):
+            latest = f["count"]
+    return latest
+
+
+def to_come_at(frames, n):
+    """The men each side has still to come in the frame numbered n, -1 where not known; None in a recording without them."""
+    f = next((f for f in frames if f.get("n", 0) == n), None)
+    if f is None or f.get("to_come") is None:
+        return None
+    return {side: f["to_come"].get(side, -1) for side in SIDES}
+
+
+def counts_html(header):
+    """What the page's "counts" element holds before the page fills it for the moment shown; for a recording without these numbers, that it has none."""
+    return "" if counts_noted(header) else "This recording doesn't count men still to come, arrows and shields."
+# ontology:end recorder-counts
+
+
 PAGE = r"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>__TITLE__</title>
 <style>
@@ -215,6 +260,9 @@ PAGE = r"""<!doctype html>
 <!-- ontology:begin recorder-strikers -->
 <h2>Losses by striker</h2><div id="strikers">__STRIKERS__</div>
 <!-- ontology:end recorder-strikers -->
+<!-- ontology:begin recorder-counts -->
+<h2>Men to come, and what the men have</h2><div id="counts">__COUNTS__</div>
+<!-- ontology:end recorder-counts -->
 <h2>This frame</h2><div id="frame"></div><div class="evs"><h2>Events</h2><div id="events"></div></div></aside></main>
 <script>
 const REC = __DATA__;
@@ -340,7 +388,10 @@ function formation(r) {
 function draw() {
   // ontology:begin recorder-strikers
   // the last frame may hold only the losses since the one before: the field (f) stays as it was then, while the page names and counts the frame it is on (now)
-  const now = F[i], f = i && !(now.teams||[]).length && (now.f||[]).length && now.f.every(r => !r.men) ? F[i-1] : now;
+  // ontology:begin recorder-counts
+  // (or only a count: see only_losses in the script)
+  const now = F[i], bare = now.count && now.teams && now.f && !now.a, f = i && !(now.teams||[]).length && ((now.f||[]).length || bare) && now.f.every(r => !r.men) ? F[i-1] : now;
+  // ontology:end recorder-counts
   // ontology:end recorder-strikers
   g.clearRect(0, 0, c.width, c.height); ground(); edge();
   const A = f.a || []; for (let k = 0; k < A.length; k += 3) { g.fillStyle = COL(ROLE[A[k+2]]); g.globalAlpha = .55; g.fillRect(X(A[k]) - 1, Y(A[k+1]) - 1, 2.2, 2.2); } g.globalAlpha = 1;
@@ -365,6 +416,9 @@ function draw() {
   // ontology:begin recorder-strikers
   strikers();
   // ontology:end recorder-strikers
+  // ontology:begin recorder-counts
+  counts();
+  // ontology:end recorder-counts
 }
 // ontology:begin recorder-strikers
 // each side's losses by striker up to the frame shown, summed as the frames go by (from the start again after a step back)
@@ -378,6 +432,26 @@ function strikers() {
   cells.forEach(td => td.textContent = fell[td.dataset.by] || 0);
 }
 // ontology:end recorder-strikers
+// ontology:begin recorder-counts
+// at the frame shown: each side's men still to come, and every number of the latest count with its time; -1 and a dropped count are not known
+function counts() {
+  if (!((H.version||1) >= 4)) return;
+  const num = v => v === undefined || v === null || v < 0 ? 'not known' : v, come = F[i].to_come || {};
+  let html = '<table>' + ['attacker', 'defender'].map(s => `<tr><td><b>${s}</b> <span class="t">${(H.teams||[]).filter(t => t.side === s).map(t => t.role).join(', ')}</span> still to come</td><td>${num(come[s])}</td></tr>`).join('') + '</table>';
+  let k = i; while (k >= 0 && !F[k].count) k--;
+  const q = k < 0 ? null : F[k].count;
+  if (!q) html += '<div class="t">No count of what the men have yet.</div>';
+  else if (!q.known) html += `<div>What the men have: not known. <span class="t">The count begun at ${q.from.toFixed(1)} s was broken off at ${q.to.toFixed(1)} s.</span></div>`;
+  else {
+    html += `<div>What the men had at ${q.from.toFixed(1)} s <span class="t">(counted until ${q.to.toFixed(1)} s)</span></div><table>`;
+    Object.keys(q.f||{}).sort().forEach(id => { const r = q.f[id];
+      html += `<tr><td style="vertical-align:top;white-space:nowrap"><span class="k" style="background:${COL(ROLE[+id.slice(1, id.indexOf('f'))])}"></span>${id}</td><td>arrows ${num(r.arrows)}, archers ${num(r.archers)} (${num(r.dry)} with none left) \u00b7 shields ${num(r.shields)} \u00b7 spears ${num(r.spears)}`
+        + ` \u00b7 javelins ${num(r.javelins)} (${num(r.throwers)} men) \u00b7 mounted ${num(r.mounted)}<div class="t">men on training steps 0 to 7: ${(r.steps||[]).map(num).join(', ')}</div></td></tr>`; });
+    html += '</table>';
+  }
+  document.getElementById('counts').innerHTML = html;
+}
+// ontology:end recorder-counts
 function side(f) {
   const tac = {}; E.filter(e => e.what === 'tactic' && e.t <= f.t).forEach(e => tac[e.team] = e.to);
   document.getElementById('tactics').innerHTML = (f.teams||[]).map(t => `<div><span class="k" style="background:${COL(ROLE[t.team])}"></span>${ROLE[t.team]}: ${(t.tactic||tac[t.team]||'none').replace('Tactic','')}${t.stage ? ' (' + t.stage + ')' : ''} \u00b7 ${t.men} men</div>`).join('');
@@ -421,6 +495,9 @@ def page(header, frames, events, end, ground, title):
     data = json.dumps({"header": header, "frames": frames, "events": events, "end": end, "ground": ground}, separators=(",", ":"))
     # ontology:begin recorder-strikers
     named = PAGE.replace("__STRIKERS__", strikers_html(header, frames))
+    # ontology:begin recorder-counts
+    named = named.replace("__COUNTS__", counts_html(header))
+    # ontology:end recorder-counts
     return named.replace("__TITLE__", title).replace("__DATA__", data.replace("</", "<\\/"))
     # ontology:end recorder-strikers
 

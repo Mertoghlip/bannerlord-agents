@@ -66,6 +66,29 @@ namespace BannerlordAgents
         private long _heard;
         private double _fellAt;
         // ontology:end recorder-strikers
+        // ontology:begin recorder-counts
+        /// <summary>How long after the start of one count the next is due (seconds of battle time), and the counting's time in each game frame used for it (ms).</summary>
+        public const double CountEverySeconds = 5.0, CountBudgetMs = 0.3;
+        // the count; the men it looks through (its own copy is made from this list), each formation's id, whether both armies have stood on the field, and when
+        // this frame's time for counting is used up (Stopwatch ticks); the game's own keeper of the men still to come
+        private readonly BattleKitCount<Agent> _count = new BattleKitCount<Agent>(CountEverySeconds);
+        private readonly List<Agent> _onField = new List<Agent>();
+        private readonly Dictionary<Formation, string> _ids = new Dictionary<Formation, string>();
+        private bool _bothStood;
+        private long _countUntil;
+        private IBattleMissionAgentSpawnLogic _spawn;
+        // what the count asks with, made once and not in every game frame
+        private readonly Func<IReadOnlyList<Agent>> _askField;
+        private readonly Func<Agent, KeyValuePair<string, BattleKit>?> _askMan;
+        private readonly Func<bool> _askTime;
+
+        internal BattleRecorder()
+        {
+            _askField = OnField;
+            _askMan = Kit;
+            _askTime = () => Stopwatch.GetTimestamp() < _countUntil;
+        }
+        // ontology:end recorder-counts
 
         /// <summary>From SubModule.OnMissionBehaviorInitialize: a recorder for a campaign battle the player is in, when battle_record is on.</summary>
         public static void Attach(Mission mission)
@@ -138,6 +161,9 @@ namespace BannerlordAgents
                 }
                 else
                 {
+                    // ontology:begin recorder-counts
+                    Count(t0);
+                    // ontology:end recorder-counts
                     double ms = Ms(t0);
                     if (ms > _tickMax) _tickMax = ms;
                     if (ms > TickBudgetMs)
@@ -388,6 +414,10 @@ namespace BannerlordAgents
         private double WriteFrame(long t0)
         {
             var fr = new BattleFrame { N = ++_frames, T = Tm() };
+            // ontology:begin recorder-counts
+            fr.ToCome = ToCome();
+            fr.Count = _count.Take();
+            // ontology:end recorder-counts
             // one pass over the soldiers: morale and runners by formation, and a thin sample of positions
             _men.Clear();
             var agents = Mission.Agents;
@@ -455,15 +485,23 @@ namespace BannerlordAgents
         }
 
         /// <summary>
-        /// As the battle closes: the men lost after the last frame, in one last frame that holds nothing else. From the recorder's own numbers; the game is
-        /// asked nothing (its behaviours hear of the end before it clears the soldiers away, and it announces none of the survivors as removed).
+        /// As the battle closes: the men lost after the last frame, in one last frame that holds nothing else but the men still to come and a count no frame has
+        /// taken. From the recorder's own numbers and the game's managed ones; the engine is asked nothing (the behaviours hear of the end before it clears the
+        /// soldiers away, and it announces none of the survivors as removed).
         /// </summary>
         private void WriteLastLosses()
         {
-            if (_losses.Count == 0) return;
+            // ontology:begin recorder-counts
+            // a count still running is dropped, and one no frame has taken yet comes along, or makes a last frame of its own
+            _count.End(Tm());
+            BattleCountRow count = _count.Take();
+            if (_losses.Count == 0 && count == null) return;
+            // ontology:end recorder-counts
             long t0 = Stopwatch.GetTimestamp() - _heard;
             _heard = 0;
-            var fr = new BattleFrame { N = ++_frames, T = _fellAt };
+            // ontology:begin recorder-counts
+            var fr = new BattleFrame { N = ++_frames, T = _losses.Count > 0 ? _fellAt : count.To, ToCome = ToCome(), Count = count };
+            // ontology:end recorder-counts
             LossesLeft(fr);
             double ms = Ms(t0);
             fr.Ms = R2(ms);
@@ -481,6 +519,104 @@ namespace BannerlordAgents
             Diag.Alarm("battle_recorder_slow", "The battle recorder took " + ms.ToString("0.00") + " ms on the game's thread for one frame (budget " + FrameBudgetMs + " ms).", false, new { ms });
         }
         // ontology:end recorder-strikers
+
+        // ontology:begin recorder-counts
+        // ---------------------------------------------------------------- what the men have, and the men still to come
+
+        /// <summary>
+        /// The count's turn in a game frame without a snapshot: at most CountBudgetMs, and it ends a little before the recorder's whole time in this frame
+        /// (TickBudgetMs) is used up. t0: when that time began.
+        /// </summary>
+        private void Count(long t0)
+        {
+            try
+            {
+                if (!_bothStood && !(_bothStood = BothStand())) return;
+                _countUntil = Math.Min(Stopwatch.GetTimestamp() + Ticks(CountBudgetMs), t0 + Ticks(TickBudgetMs * 0.9));
+                _count.Tick(Tm(), _askField, _askMan, _askTime);
+                _onField.Clear();   // the count holds its own copy
+            }
+            catch (Exception e) { Diag.Swallowed("the battle recorder's count", e); }
+        }
+
+        private bool BothStand()
+        {
+            bool attacker = false, defender = false;
+            foreach (Team t in _teams)
+            {
+                if (t.ActiveAgents.Count == 0) continue;
+                if (t.Side == BattleSideEnum.Attacker) attacker = true; else defender = true;
+            }
+            return attacker && defender;
+        }
+
+        /// <summary>All men on the field now, asked as a count begins.</summary>
+        private IReadOnlyList<Agent> OnField()
+        {
+            _onField.Clear();
+            try { foreach (Agent a in Mission.Agents) if (a.IsHuman) _onField.Add(a); }
+            catch (Exception e) { Diag.Swallowed("the battle recorder's men to count", e); throw; }   // the count is then marked as not known
+            return _onField;
+        }
+
+        /// <summary>
+        /// A man's formation and what he has, from the game's own managed records alone. He may have fallen since the count began, and the engine's part of him
+        /// may be gone: he is asked nothing that reads the engine's memory (his state, his flags, his place). The game takes a man who falls or flees out of his
+        /// formation at once, so one without a formation is left out.
+        /// </summary>
+        private KeyValuePair<string, BattleKit>? Kit(Agent a)
+        {
+            try { return KitOf(a); }
+            catch (Exception e) { Diag.Swallowed("the battle recorder's look at a man", e); throw; }   // the count leaves him out
+        }
+
+        private KeyValuePair<string, BattleKit>? KitOf(Agent a)
+        {
+            Formation f = a.Formation;
+            if (f == null) return null;
+            if (!_ids.TryGetValue(f, out string id))
+            {
+                if (f.Team == null || !_teamIndex.TryGetValue(f.Team, out int ti)) return null;
+                _ids[f] = id = Id(ti, f);
+            }
+            var kit = new BattleKit { Mounted = a.MountAgent != null, Step = a.Character?.GetBattleTier() ?? BattleKitRow.NotKnown };
+            MissionEquipment has = a.Equipment;
+            for (EquipmentIndex i = EquipmentIndex.WeaponItemBeginSlot; i < EquipmentIndex.NumAllWeaponSlots; i++)
+            {
+                MissionWeapon w = has[i];
+                if (w.Item == null) continue;
+                switch (w.Item.ItemType)
+                {
+                    case ItemObject.ItemTypeEnum.Arrows:
+                    case ItemObject.ItemTypeEnum.Bolts: kit.Arrows += w.Amount; break;
+                    case ItemObject.ItemTypeEnum.Bow:
+                    case ItemObject.ItemTypeEnum.Crossbow: kit.Bow = true; kit.Arrows += w.Ammo; break;   // the one already on the string or in the crossbow
+                    case ItemObject.ItemTypeEnum.Shield: kit.Shield = true; break;
+                    case ItemObject.ItemTypeEnum.Polearm: kit.Spear = true; break;
+                    case ItemObject.ItemTypeEnum.Thrown: kit.Javelins += w.Amount; break;
+                }
+            }
+            return new KeyValuePair<string, BattleKit>(id, kit);
+        }
+
+        /// <summary>
+        /// By side, the men not on the field yet whom the game would still send in: the game's own number, and those of its first men who don't stand there yet.
+        /// Not known where the battle has no such keeper (a keep's hall, a hideout). Plain managed numbers; the engine is asked nothing.
+        /// </summary>
+        private Dictionary<string, int> ToCome()
+        {
+            int attacker = BattleKitRow.NotKnown, defender = BattleKitRow.NotKnown;
+            try
+            {
+                if (_spawn == null) _spawn = Mission?.GetMissionBehavior<IBattleMissionAgentSpawnLogic>();
+                if (_spawn != null) { attacker = Left(_spawn.AttackerActivePhase); defender = Left(_spawn.DefenderActivePhase); }
+            }
+            catch (Exception e) { Diag.Swallowed("the battle recorder's men still to come", e); }
+            return new Dictionary<string, int> { ["attacker"] = attacker, ["defender"] = defender };
+        }
+
+        private static int Left(MissionSpawnPhase p) => p == null ? BattleKitRow.NotKnown : Math.Max(0, p.InitialSpawnNumber + p.RemainingSpawnNumber);
+        // ontology:end recorder-counts
 
         private BattleFormationRow Row(int ti, Formation f)
         {
@@ -732,6 +868,9 @@ namespace BannerlordAgents
         /// <summary>Battle time to the hundredth, without a float's noise (0.34.1).</summary>
         private double Tm() => Math.Round((double)(Mission?.CurrentTime ?? 0f), 2);
 
+        // ontology:begin recorder-counts
+        private static long Ticks(double ms) => (long)(ms * Stopwatch.Frequency / 1000.0);
+        // ontology:end recorder-counts
         private static double Ms(long t0) => (Stopwatch.GetTimestamp() - t0) * 1000.0 / Stopwatch.Frequency;
         private static float R1(float v) => (float)Math.Round(v, 1);
         private static float R2(float v) => (float)Math.Round(v, 2);

@@ -29,13 +29,14 @@ namespace BannerlordAgents
     internal sealed class BattleHeader
     {
         public string K = "header";
-        // ontology:begin recorder-strikers
+        // ontology:begin recorder-counts
         /// <summary>
         /// 1 (0.34.0): the ground's heights in the header. 2 (0.34.1): the header has none; the whole survey comes as a "ground" record once taken.
-        /// 3: a formation's row names whose blows took its men off the field (By).
+        /// 3: a formation's row names whose blows took its men off the field (By). 4: a frame says how many men are still to come (ToCome) and brings the
+        /// counts of what each formation's men have (Count); the ground's line keeps the woods and the walking ground.
         /// </summary>
-        public int Version = 3;
-        // ontology:end recorder-strikers
+        public int Version = 4;
+        // ontology:end recorder-counts
         public string Wall, Date, Kind, Place, Scene, Load, Run;
         public double Hours;
         /// <summary>The ground was made from the campaign map by the generated-battlefields mod (scene scn_generated...).</summary>
@@ -206,10 +207,157 @@ namespace BannerlordAgents
         /// <summary>A thin sample of soldiers: x, y, team for each, flattened (every soldier when few, else an even share).</summary>
         public List<float> A;
         public List<BattleSightRow> Sight;
+        // ontology:begin recorder-counts
+        /// <summary>By side ("attacker", "defender"), the men the game would still send in; BattleKitRow.NotKnown when it can't be had.</summary>
+        public Dictionary<string, int> ToCome;
+        /// <summary>The count that ended since the frame before, finished or dropped; null (left out) when none did.</summary>
+        public BattleCountRow Count;
+        // ontology:end recorder-counts
         /// <summary>The recorder's own time on the game's thread for this frame (ms), and the rays it cast.</summary>
         public double Ms;
         public int Rays;
     }
+
+    // ontology:begin recorder-counts
+    /// <summary>One man as the count finds him.</summary>
+    internal struct BattleKit
+    {
+        /// <summary>Bow: he has a bow or a crossbow, whether or not anything is left to shoot. Spear: a weapon the game sorts as a pole weapon.</summary>
+        public bool Bow, Shield, Spear, Mounted;
+        /// <summary>What he has left: arrows and bolts; javelins and all else the game sorts as thrown.</summary>
+        public int Arrows, Javelins;
+        /// <summary>His step of training, 0 to 7. Any other number: not known, and he stands on none of them.</summary>
+        public int Step;
+    }
+
+    /// <summary>What one formation's men have, added up by a count.</summary>
+    internal sealed class BattleKitRow
+    {
+        /// <summary>A number that couldn't be had.</summary>
+        public const int NotKnown = -1;
+        /// <summary>The game's steps of training.</summary>
+        public const int StepCount = 8;
+
+        /// <summary>Arrows and bolts left; men with a bow or crossbow; those of them with nothing left to shoot.</summary>
+        public int Arrows, Archers, Dry;
+        /// <summary>Men with a shield, men with a spear; thrown weapons left, men who have any; men mounted.</summary>
+        public int Shields, Spears, Javelins, Throwers, Mounted;
+        /// <summary>Men on each step of training, step 0 first.</summary>
+        public int[] Steps = new int[StepCount];
+
+        internal void Add(BattleKit man)
+        {
+            Arrows += man.Arrows;
+            if (man.Bow) { Archers++; if (man.Arrows <= 0) Dry++; }
+            if (man.Shield) Shields++;
+            if (man.Spear) Spears++;
+            Javelins += man.Javelins;
+            if (man.Javelins > 0) Throwers++;
+            if (man.Mounted) Mounted++;
+            if (man.Step >= 0 && man.Step < StepCount) Steps[man.Step]++;
+        }
+    }
+
+    /// <summary>A count that ended: the battle time it began and ended at, and each formation's row by its id; not known (F null) when it was dropped.</summary>
+    internal sealed class BattleCountRow
+    {
+        public double From, To;
+        public bool Known;
+        public Dictionary<string, BattleKitRow> F;
+    }
+
+    /// <summary>
+    /// The counting of what the men have, spread over the game's frames: one pass through the men on the field, each looked at once, in the formation he is in
+    /// when his turn comes. A count that isn't finished when the next is due, or when the battle ends, is dropped whole. T is a man; the count asks nothing of
+    /// him itself. Game thread only.
+    /// </summary>
+    internal sealed class BattleKitCount<T>
+    {
+        private readonly double _every;
+        private readonly List<T> _men = new List<T>();
+        private Dictionary<string, BattleKitRow> _rows;
+        private int _next;
+        private double _from;
+        private bool _begun, _running, _over;
+        private BattleCountRow _ended;
+
+        internal BattleKitCount(double everySeconds) { _every = everySeconds; }
+
+        /// <summary>
+        /// Once in every game frame in which no snapshot is written. t: battle time. men: all men on the field now, asked once, when a count begins. read: a
+        /// man's formation id and what he has; null when he is gone or in no formation, and he is then left out. timeLeft: false once this frame's time is
+        /// used up; asked after every man, so at least one man is counted in a frame.
+        /// </summary>
+        internal void Tick(double t, Func<IReadOnlyList<T>> men, Func<T, KeyValuePair<string, BattleKit>?> read, Func<bool> timeLeft)
+        {
+            if (_over) return;
+            if (!_begun || t - _from > _every - 1e-9)   // battle time comes in hundredths, which a double holds only nearly
+            {
+                if (_running) Drop(t);
+                if (!Begin(t, men)) return;
+            }
+            if (!_running) return;
+            for (bool more = true; more && _next < _men.Count; more = timeLeft()) Look(_men[_next++], read);
+            if (_next >= _men.Count) Stop(new BattleCountRow { From = _from, To = t, Known = true, F = _rows });
+        }
+
+        /// <summary>The count that ended last, finished or dropped, and not yet taken; else null. Taking forgets it.</summary>
+        internal BattleCountRow Take()
+        {
+            BattleCountRow r = _ended;
+            _ended = null;
+            return r;
+        }
+
+        /// <summary>The battle ends at t: a count still running is dropped (then Take gives it), and no other begins.</summary>
+        internal void End(double t)
+        {
+            if (_running) Drop(t);
+            _over = true;
+        }
+
+        /// <summary>A new count, if there is anyone to count; the first waits for the first men. Men who can't be had make a count that isn't known.</summary>
+        private bool Begin(double t, Func<IReadOnlyList<T>> men)
+        {
+            _men.Clear();
+            bool had = false;
+            try
+            {
+                IReadOnlyList<T> now = men();
+                if (now != null) for (int i = 0; i < now.Count; i++) _men.Add(now[i]);
+                had = true;
+            }
+            catch (Exception) { _men.Clear(); }
+            if (had && _men.Count == 0 && !_begun) return false;
+            _begun = _running = true;
+            _from = t;
+            _next = 0;
+            _rows = new Dictionary<string, BattleKitRow>();
+            if (!had) Drop(t);
+            return had;
+        }
+
+        private void Look(T man, Func<T, KeyValuePair<string, BattleKit>?> read)
+        {
+            KeyValuePair<string, BattleKit>? r;
+            try { r = read(man); }
+            catch (Exception) { return; }   // left out, like a man who is gone
+            if (r == null || r.Value.Key == null) return;
+            if (!_rows.TryGetValue(r.Value.Key, out BattleKitRow row)) _rows[r.Value.Key] = row = new BattleKitRow();
+            row.Add(r.Value.Value);
+        }
+
+        private void Drop(double t) => Stop(new BattleCountRow { From = _from, To = t, Known = false });
+
+        private void Stop(BattleCountRow ended)
+        {
+            _ended = ended;
+            _running = false;
+            _rows = null;
+            _men.Clear();   // nobody is held on to between counts
+        }
+    }
+    // ontology:end recorder-counts
 
     /// <summary>
     /// Something that happened between frames: an order (what, whom, where, through which path), the team AI's tactic changing, a formation's behaviour
