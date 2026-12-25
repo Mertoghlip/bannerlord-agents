@@ -429,7 +429,7 @@ namespace SmokeTest
             var gorbag = new PartyRow { Id = "p_gor", Leader = "lord_gor", Name = "Gorbag", Faction = "orcs", Kind = "lord", Men = 200, Strength = 260, Speed = 4, FoodDays = 10, X = 138, Y = 100, Doing = "Hold", Spottable = true };
             var shagrat = new PartyRow { Id = "p_sha", Leader = "lord_sha", Name = "Shagrat", Faction = "orcs", Kind = "lord", Men = 180, Strength = 240, Speed = 4, FoodDays = 10, X = 125, Y = 100, Doing = "Hold", Spottable = true };
             Brain.OnHour(ToolWorld(3012, gorbag, shagrat));
-            var g2 = new ToolOrder { Tool = "gather", Lord = "lord_gor", LordName = "Gorbag", Party = "p_gor", At = "castle_two", Then = JObject.Parse("{\"do\":\"defend\",\"at\":\"castle_two\"}") };
+            var g2 = new ToolOrder { Tool = "gather", Lord = "lord_gor", LordName = "Gorbag", Party = "p_gor", At = "castle_two", Then = JObject.Parse("{\"do\":\"goto\",\"at\":\"castle_orc\"}") };
             g2.Lords.Add("p_sha");
             released.Clear();
             thens.Clear();
@@ -442,22 +442,22 @@ namespace SmokeTest
             shagrat.Doing = "EscortParty";
             Brain.OnHour(ToolWorld(3013, gorbag, shagrat));
             Check(!released.Contains(904) && thens.Count == 0, "the hour after, it waits for the called lord");
-            // an army that truly breaks up: its next order does not start, and the lord is set free
+            // an army that truly breaks up: its next order does not start, and the lord goes on guard (orders.next-order, orders.goes-on-guard)
             gorbag.ArmyLeader = null;
             shagrat.ArmyLeader = null;
             Brain.OnHour(ToolWorld(3014, gorbag, shagrat));
-            Check(released.Contains(904) && thens.Count == 0, "an army that broke up sets its lord free, and its next order does not start");
+            Check(!released.Contains(904) && thens.Count == 1 && OnGuard(thens, 904, "castle_two"), "an army that broke up: its lord goes on guard at the nearest holding, and its next order does not start (" + string.Join("; ", thens.Select(t => t.Value.ToString(Newtonsoft.Json.Formatting.None))) + ")");
 
             FactsTests(dir, agentDir, moves, released, thens);
-            DefendTests(moves, released);
+            DefendTests(moves, released, thens);
             RefillAndReportTests(moves);
             TrailTests();
             WatchShadowTests(dir, moves, released, thens);
             SiegeReliefTests(dir);
             SiegeControlTests(dir, moves, released, thens);
             ArrivalTests(dir, moves);
-            GroupDangerTests(dir, moves, released);
-            MoneyTests(dir, moves, released);
+            GroupDangerTests(dir, moves, released, thens);
+            MoneyTests(dir, moves, released, thens);
             FieldLessonsTests(dir, moves);
             GameClockTests(dir);
             RoadTests();
@@ -478,6 +478,10 @@ namespace SmokeTest
         /// and gather waiting for the lords still marching to join, the captured lords, the realm in sum, the muster, the
         /// council's briefing, and the fog check over all of it.
         /// </summary>
+        /// <summary>Has the lord of this order gone on guard, at this holding if one is named (orders.goes-on-guard)?</summary>
+        private static bool OnGuard(IEnumerable<KeyValuePair<int, JObject>> thens, int id, string at = null)
+            => thens.Any(t => t.Key == id) && thens.Last(t => t.Key == id).Value is JObject then && (string)then["do"] == "defend" && (at == null || (string)then["at"] == at);
+
         private static void FactsTests(string dir, string agentDir, List<KeyValuePair<int, Move>> moves, List<int> released, List<KeyValuePair<int, JObject>> thens)
         {
             // relieve: the garrison and the lords inside count only when the game would send them out (relief + inside > 1.5 x besiegers)
@@ -526,7 +530,7 @@ namespace SmokeTest
             Brain.OnHour(ToolWorld(4004, leader, member, far));
             Check(thens.Any(t => t.Key == 907), "once no lord is marching to join, the army is formed and its next order starts");
             Runner.Start(909, new ToolOrder { Tool = "join", Lord = "lord_far2", LordName = "Radbug", Party = "p_far", Target = "p_vanished" });
-            Check(released.Contains(909), "a join order whose army's leader is gone fails, and frees the lord");
+            Check(!released.Contains(909) && OnGuard(thens, 909), "a join order whose army's leader is gone fails, and its lord goes on guard");
             // 0.13.8 (Oct 29: the lieutenant could not see lords in armies): each army's lords are named under it in the report
             Snapshot armyWorld = ToolWorld(4005, leader, member, far);
             string armyReport = Views.Report(Views.Build(armyWorld, "orcs", armyWorld.WatchedSees, armyWorld.HostileToWatched, new Brain.Memory()), new List<Trigger>());
@@ -583,7 +587,7 @@ namespace SmokeTest
         /// force comes; the danger rule counting bandits, sparing a siege camp being struck, and never sheltering in the
         /// place the danger marches on; and an army out of sight counted where it was last seen, for six hours.
         /// </summary>
-        private static void DefendTests(List<KeyValuePair<int, Move>> moves, List<int> released)
+        private static void DefendTests(List<KeyValuePair<int, Move>> moves, List<int> released, List<KeyValuePair<int, JObject>> thens)
         {
             PartyRow Lord(string id, float x, int men, int limit, float strength) => new PartyRow
             {
@@ -731,17 +735,18 @@ namespace SmokeTest
             Runner.Start(918, new ToolOrder { Tool = "goto", Lord = "lord_p_near", LordName = "Near", Party = "p_near", At = "village_orc" });
             Check(moves.Any(m => m.Key == 918 && m.Value.Verb == "enter" && m.Value.Place == "castle_orc"), "a lord shelters in the castle the danger marches on when its defenders, with the lord, would hold it");
             Runner.Ended(918, "test over");
-            // ... and runs, never toward that castle, when they would not (against 4,000)
+            // ... and when they would not hold it (against 4,000), nor any other castle of ours would: into the nearest all the same (orders.shelter-where)
             var near2 = Lord("p_near2", 104, 200, 250, 300);
             var marcher2 = new PartyRow { Id = "p_march2", Leader = "lord_march2", Name = "Faramir", Faction = "player_k", Kind = "lord", Men = 3000, Strength = 4000, Speed = 4, X = 110, Y = 100, Doing = "BesiegeSettlement", TargetSettlement = "castle_orc", Spottable = true };
             Brain.OnHour(ToolWorld(5008.5, near2, marcher2));
             moves.Clear();
             Runner.Start(920, new ToolOrder { Tool = "goto", Lord = "lord_p_near2", LordName = "Near2", Party = "p_near2", At = "village_orc" });
-            Check(moves.Any(m => m.Key == 920 && m.Value.Verb == "toward" && m.Value.X < 104) && !moves.Any(m => m.Key == 920 && m.Value.Place == "castle_orc"),
-                  "and runs, not into that castle, when they would not hold it");
+            Check(moves.Any(m => m.Key == 920 && m.Value.Verb == "enter" && m.Value.Place == "castle_orc"), "and into that castle too, the nearest, when no castle would hold with him inside ("
+                  + string.Join("; ", moves.Where(m => m.Key == 920).Select(m => m.Value.ToString())) + ")");
             Runner.Ended(920, "test over");
 
-            // inside a castle that would not hold: a garrison told to stay whatever comes stays (stay_inside 1), a resting lord leaves for a place out of reach
+            // inside a castle that would not hold: with a horde standing near by, both stay behind its walls; once it marches on the castle a garrison told to stay whatever comes stays
+            // (stay_inside 1), and a resting lord leaves in time and goes on guard elsewhere (orders.leaves-weak-place)
             var keep = Lord("p_keep", 140, 250, 300, 300);
             keep.InSettlement = "castle_two";
             var rester = Lord("p_rest", 140, 150, 300, 200);
@@ -751,8 +756,15 @@ namespace SmokeTest
             moves.Clear();
             Runner.Start(921, new ToolOrder { Tool = "garrison", Lord = "lord_p_keep", LordName = "Keep", Party = "p_keep", At = "castle_two", Settings = { ["stay_inside"] = 1 } });
             Runner.Start(922, new ToolOrder { Tool = "rest", Lord = "lord_p_rest", LordName = "Rest", Party = "p_rest", At = "castle_two" });
-            Check(!moves.Any(m => m.Key == 921 && m.Value.Verb != "enter") && moves.Any(m => m.Key == 922 && m.Value.Verb == "near" && m.Value.Place == "castle_orc"),
-                  "inside a castle that would not hold: a garrison told to stay inside stays, a resting lord falls back toward a place out of the enemy's reach");
+            thens.Clear();
+            bool both = !moves.Any(m => (m.Key == 921 || m.Key == 922) && m.Value.Place != null && m.Value.Place != "castle_two") && !moves.Any(m => m.Key == 922 && m.Value.Verb == "toward");
+            horde.Doing = "BesiegeSettlement";
+            horde.TargetSettlement = "castle_two";
+            horde.X = 158;
+            for (int h = 5010; h <= 5013; h++) { horde.X -= 1; Brain.OnHour(ToolWorld(h, keep, rester, horde)); }
+            Check(both && !moves.Any(m => m.Key == 921 && m.Value.Verb != "enter" && m.Value.Verb != "hold") && !OnGuard(thens, 921) && OnGuard(thens, 922) && !OnGuard(thens, 922, "castle_two"),
+                  "inside a castle that would not hold: while a horde only stands near by both lords stay behind its walls; once it marches on the castle a garrison told to stay inside stays, and a resting lord goes on guard elsewhere ("
+                  + string.Join("; ", moves.Where(m => m.Key == 921 || m.Key == 922).Select(m => m.Key + " " + m.Value)) + "; then " + string.Join("; ", thens.Select(t => t.Key + " " + t.Value.ToString(Newtonsoft.Json.Formatting.None))) + ")");
             Runner.Ended(921, "test over");
             Runner.Ended(922, "test over");
 
@@ -1082,7 +1094,7 @@ namespace SmokeTest
         /// 0.9.4, money (Oct 23: the caps should be the agent's call, and a battle's loot and ransom weighed): the report's
         /// purse, the battles' takings reckoned and read back at a load, the sell order and its call-back, and the library's text.
         /// </summary>
-        private static void MoneyTests(string dir, List<KeyValuePair<int, Move>> moves, List<int> released)
+        private static void MoneyTests(string dir, List<KeyValuePair<int, Move>> moves, List<int> released, List<KeyValuePair<int, JObject>> thens)
         {
             string Notices() { Files.FlushAll(); return Read(Path.Combine(dir, "notices.jsonl")); }
             PartyRow Lord(string id, float x, int men, int limit) => new PartyRow
@@ -1133,11 +1145,12 @@ namespace SmokeTest
             Check(raidPoke.Contains("p_mr [lord_p_mr] about 2,500") && Diag.CountOf("fog:reports") > checkedBefore && Diag.CountOf("fog:leaks") == leaksBefore,
                   "the fog check takes the realm's own lords in its armies and the parties the news named (" + (Diag.CountOf("fog:leaks") - leaksBefore) + " leaks)");
 
-            // the sell order rides into a friendly castle or town, then calls back with what the sale brought, and ends
+            // the sell order rides into a friendly castle or town, then calls back with what the sale brought, and ends: he goes on guard (orders.over)
             var seller = Lord("p_s1", 130, 200, 400);
             Brain.OnHour(ToolWorld(6010, seller));
             moves.Clear();
             released.Clear();
+            thens.Clear();
             Runner.Start(991, new ToolOrder { Tool = "sell", Lord = "lord_p_s1", LordName = "S1", Party = "p_s1", At = "castle_two" });
             bool rode = moves.Any(m => m.Key == 991 && m.Value.Verb == "enter" && m.Value.Place == "castle_two");
             var inside = Lord("p_s1", 140, 200, 400);
@@ -1147,8 +1160,8 @@ namespace SmokeTest
             Brain.OnHour(ToolWorld(6011, inside));
             Brain.OnHour(ToolWorld(6012, inside));
             string sold = Notices();
-            Check(rode && released.Contains(991) && sold.Contains("p_s1 cashed in: handed over 23 prisoners for 1,150 in ransom at Orc Keep"),
-                  "the sell order rides into the castle, calls back with what the sale brought, and lets the lord go (rode " + rode + ", let go " + released.Contains(991)
+            Check(rode && !released.Contains(991) && OnGuard(thens, 991) && sold.Contains("p_s1 cashed in: handed over 23 prisoners for 1,150 in ransom at Orc Keep"),
+                  "the sell order rides into the castle, calls back with what the sale brought, and the lord goes on guard (rode " + rode + ", on guard " + OnGuard(thens, 991)
                   + ", last notice: " + sold.Substring(Math.Max(0, sold.Length - 300)).Replace("\n", " | ") + ")");
             Runner.Ended(991, "test over");
             moves.Clear();
@@ -1250,7 +1263,7 @@ namespace SmokeTest
         /// with; a strike weighs its target's company; a strike keeps to its area and gives up a chase not closing; engage
         /// gives up a chase not closing in 8 hours; a lord leaves shelter only once the area and half as far beyond are clear.
         /// </summary>
-        private static void GroupDangerTests(string dir, List<KeyValuePair<int, Move>> moves, List<int> released)
+        private static void GroupDangerTests(string dir, List<KeyValuePair<int, Move>> moves, List<int> released, List<KeyValuePair<int, JObject>> thens)
         {
             string Notices() { Files.FlushAll(); return Read(Path.Combine(dir, "notices.jsonl")); }
             PartyRow Orc(string id, string name, float x, float y, float strength) => new PartyRow
@@ -1312,28 +1325,35 @@ namespace SmokeTest
             string report2 = Views.Report(Views.Build(hidden, "orcs", hidden.WatchedSees, hidden.HostileToWatched, Brain.Get("orcs")), null);
             Check(!report2.Contains("Marching to join it") && !report2.Contains("from it (about"), "toward an army the realm cannot see, no distance is given (the fog rule)");
 
-            // 2. the safety rule counts the enemies near the lord together: three lords, none strong enough alone
+            // 2. the enemies near his target, none strong enough alone, are counted together, on its side of the fight he rides to: they break the attack off by its own bar, not by the
+            //    rule for shelter (orders.target-danger, engage.breaks-off)
             var thalion = Orc("thal", "Thalion", 150, 130, 600);
             var hrak = Foe("hrk", "Hrakgar", 151, 130, 300);
             var grisha = Foe("gsh", "Grisha", 155, 133, 500);
             var muzgur = Foe("mzg", "Muzgur", 153, 126, 480);
             Brain.OnHour(ToolWorld(7610, thalion, hrak));
             Runner.Start(1302, new ToolOrder { Tool = "engage", Lord = "lord_thal", LordName = "Thalion", Party = "p_thal", Target = "p_hrk" });
-            Brain.OnHour(ToolWorld(7611, thalion, hrak, grisha, muzgur));
-            Check(System.Text.RegularExpressions.Regex.IsMatch(Notices(), @"Thalion is (sheltering in|falling back)[^""]*Grisha and 1 more with it \(strength 980 together against 600\)"),
-                  "Grisha (500) and Muzgur (480) near Thalion (600), each under 1.5 times him, are 980 together: he shelters or falls back from both");
+            thens.Clear();
+            moves.Clear();
+            for (int h = 7611; h <= 7613; h++) Brain.OnHour(ToolWorld(h, thalion, hrak, grisha, muzgur));
+            Check(!Notices().Contains("Thalion is sheltering in") && !Notices().Contains("Thalion is falling back") && !moves.Any(m => m.Key == 1302 && m.Value.Verb == "enter") && OnGuard(thens, 1302),
+                  "Grisha (500) and Muzgur (480), who would join the fight of Thalion (600) with his target (300), make it over twice his strength: he breaks the attack off by its bar and goes on guard, and doesn't take shelter from them ("
+                  + string.Join("; ", moves.Where(m => m.Key == 1302).Select(m => m.Value.ToString())) + "; on guard " + OnGuard(thens, 1302) + ")");
             Runner.Ended(1302, "test over");
 
-            // 3. ... and the host of the lord he is told to attack: Hrakgar marching to join an army 15 away
+            // 3. ... and the host of the lord he is told to attack: Hrakgar marching to join an army 5 away
             var thal2 = Orc("thl2", "Thalion II", 150, 160, 600);
             var hrak2 = Foe("hk2", "Hrakgar II", 152, 160, 300, "p_ar2");
-            var host2 = Foe("ar2", "Mauhur", 166, 165, 400);
+            var host2 = Foe("ar2", "Mauhur", 157, 161, 400);
             host2.ArmyLeader = "p_ar2"; host2.ArmyMen = 700; host2.ArmyParties = 3; host2.ArmyStrength = 1200;
             Brain.OnHour(ToolWorld(7620, thal2, hrak2, host2));
+            thens.Clear();
+            moves.Clear();
             Runner.Start(1303, new ToolOrder { Tool = "engage", Lord = "lord_thl2", LordName = "Thalion II", Party = "p_thl2", Target = "p_hk2" });
-            Brain.OnHour(ToolWorld(7621, thal2, hrak2, host2));
-            Check(System.Text.RegularExpressions.Regex.IsMatch(Notices(), @"Thalion II is (sheltering in|falling back)[^""]*Mauhur \(strength 1,200 against 600\)"),
-                  "his target is spared, but the army it marches to join (1,200, 15 away) is a danger: he does not ride into it");
+            for (int h = 7621; h <= 7623; h++) Brain.OnHour(ToolWorld(h, thal2, hrak2, host2));
+            Check(!Notices().Contains("Thalion II is sheltering in") && !Notices().Contains("Thalion II is falling back") && !moves.Any(m => m.Key == 1303 && m.Value.Verb == "enter") && OnGuard(thens, 1303),
+                  "the army his target marches to join (1,200, 5 away) would be in that fight: he breaks the attack off by its bar and goes on guard, and does not ride into it (" + string.Join("; ", moves.Where(m => m.Key == 1303).Select(m => m.Value.ToString()))
+                  + "; on guard " + OnGuard(thens, 1303) + ")");
             Runner.Ended(1303, "test over");
 
             // 4. a guard's strike keeps to its area: the chase stops at its edge
@@ -1367,17 +1387,18 @@ namespace SmokeTest
             Check(Notices().Contains("Lek gave up the chase of Gorbag: no closer in 6 hours (10 away). Back to patrolling around Orc Castle; it leaves Gorbag be for 6 hours."), "six hours no closer: it gives up and patrols again");
             Runner.Ended(1305, "test over");
 
-            // 6. engage gives up a chase that has not closed in for 8 hours (Thalion trailed Hrakgar a mile behind for 40), then its next order starts
+            // 6. engage gives up a chase that has not closed in for 8 hours (Thalion trailed Hrakgar a mile behind for 40), then he goes on guard (engage.gives-up)
             var chaser = Orc("chs", "Nili", 50, 150, 1000);
             var quarry = Foe("qry", "Ufthak", 51.2f, 150, 300);
             released.Clear();
+            thens.Clear();
             Brain.OnHour(ToolWorld(7700, chaser, quarry));
             Runner.Start(1306, new ToolOrder { Tool = "engage", Lord = "lord_chs", LordName = "Nili", Party = "p_chs", Target = "p_qry" });
             for (int i = 1; i <= 7; i++) { chaser.X = 50 + i; quarry.X = 51.2f + i; Brain.OnHour(ToolWorld(7700 + i, chaser, quarry)); }
-            Check(!released.Contains(1306), "seven hours a mile behind: still chasing");
+            Check(!released.Contains(1306) && !thens.Any(t => t.Key == 1306), "seven hours a mile behind: still chasing");
             chaser.X = 58; quarry.X = 59.2f;
             Brain.OnHour(ToolWorld(7708, chaser, quarry));
-            Check(released.Contains(1306) && Notices().Contains("Nili gave up the chase of Ufthak: no closer in 8 hours (1.2 away)"), "eight hours no closer: engage gives up and the lord is let go");
+            Check(!released.Contains(1306) && OnGuard(thens, 1306) && Notices().Contains("Nili gave up the chase of Ufthak: no closer in 8 hours (1.2 away)"), "eight hours no closer: engage gives up and the lord goes on guard");
 
             // 7. a guard comes out of shelter only once its area and half as far beyond are clear
             var g4 = Orc("gd4", "Malthorn", 100, 100, 1000);
@@ -1505,8 +1526,8 @@ namespace SmokeTest
                   "a relief over 1.2 times its strength meets the withdrawal bar: the storm rule is cleared and it marches into Orc Keep");
             nag.Besieging = null; nag.Doing = "GoToSettlement"; nag.InSettlement = "castle_two"; nag.X = 140; nag.Y = 100;
             Brain.OnHour(ToolWorld(7306, nag));
-            Check(Notices().Contains("Grishnakh is inside Orc Keep, out of the relief's way. Its next order does not start") && !released.Contains(970) && !thens.Any(t => t.Key == 970),
-                  "inside, the order stops: the lord is held there, and its next order (another siege) does not start");
+            Check(Notices().Contains("Grishnakh is inside Orc Keep") && !released.Contains(970) && thens.Count(t => t.Key == 970) == 1 && OnGuard(thens, 970, "castle_two"),
+                  "inside, the order stops: the lord goes on guard there, and its next order (another siege) does not start (" + string.Join("; ", thens.Where(t => t.Key == 970).Select(t => t.Value.ToString(Newtonsoft.Json.Formatting.None))) + ")");
             Runner.Reset();
             Runner.StormSink = realSink;
 

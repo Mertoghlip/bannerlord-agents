@@ -26,12 +26,15 @@ namespace SmokeTest
             Action<int, string> keptRelease = Runner.ReleaseSink;
             Runner.MoveSink = (id, m) => moves.Add(new KeyValuePair<int, Move>(id, m));
             Runner.ReleaseSink = (id, why) => released.Add(new KeyValuePair<int, string>(id, why));
+            var guards = new List<KeyValuePair<int, JObject>>();   // whose order is over goes on guard (orders.over)
+            Action<int, JObject> keptThen = Runner.ThenSink;
+            Runner.ThenSink = (id, then) => guards.Add(new KeyValuePair<int, JObject>(id, then));
             try
             {
-                SlowCamp(moves, released);
+                SlowCamp(moves, released, guards);
                 OrderedInCamp(moves);
                 GivenAgainAfterLift(moves, released);
-                PictureBehindTheOrder(moves, released);
+                PictureBehindTheOrder(moves, released, guards);
                 AdjustedAndGivenAgain();
                 GuardFromTheStart(moves);
                 SiegeOrderCarriedOn(moves, released);
@@ -41,6 +44,7 @@ namespace SmokeTest
                 Runner.Reset();
                 Runner.MoveSink = keptMove;
                 Runner.ReleaseSink = keptRelease;
+                Runner.ThenSink = keptThen;
             }
         }
 
@@ -102,7 +106,7 @@ namespace SmokeTest
 
         // ---------- the camp that is slow to go up ----------
 
-        private static void SlowCamp(List<KeyValuePair<int, Move>> moves, List<KeyValuePair<int, string>> released)
+        private static void SlowCamp(List<KeyValuePair<int, Move>> moves, List<KeyValuePair<int, string>> released, List<KeyValuePair<int, JObject>> guards)
         {
             Runner.Reset();
             var dain = Besieger("so1", "Dáin", 6000, 170, 105.5f, 1);
@@ -120,8 +124,8 @@ namespace SmokeTest
             bool stands = Run0290(34301)?.State == "siege" && !Notices0290().Substring(mark).Contains("was broken");
             SiegeHour(h + 15, null, dain);
             string gone = Notices0290().Substring(mark);
-            Check(stands && gone.Contains("The siege of Fornost was broken.") && released.Any(r => r.Key == 34301),
-                  "siege order: once its camp has stood, a siege that is really broken is told the hour after, and the order ends (" + stands + ", " + gone.Contains("was broken") + ")");
+            Check(stands && gone.Contains("The siege of Fornost was broken.") && !released.Any(r => r.Key == 34301) && OnGuard(guards, 34301),
+                  "siege order: once its camp has stood, a siege that is really broken is told the hour after, and the order ends: its lord goes on guard (" + stands + ", " + gone.Contains("was broken") + ")");
             Runner.Ended(34301, "test over");
 
             // a siege that never begins is told once, after a day, and the order goes on
@@ -302,7 +306,7 @@ namespace SmokeTest
         /// The game is asked about the camp as the order is given; the realm's last picture is up to an hour older. A lord ordered to besiege again within the hour of his lift was
         /// out of his camp for the game and still in it in the picture: the order skipped its hold-off bar, besieged under the relief and lifted again.
         /// </summary>
-        private static void PictureBehindTheOrder(List<KeyValuePair<int, Move>> moves, List<KeyValuePair<int, string>> released)
+        private static void PictureBehindTheOrder(List<KeyValuePair<int, Move>> moves, List<KeyValuePair<int, string>> released, List<KeyValuePair<int, JObject>> guards)
         {
             Runner.Reset();
             released.Clear();
@@ -348,7 +352,7 @@ namespace SmokeTest
             Runner.Start(34321, fresh);
             for (int k = 1; k <= 9; k++) SiegeHour(h + k, null, gor);
             said = Notices0290().Substring(mark);
-            Check(said.Contains("The siege of Fornost was broken.") && !said.Contains("no siege camp of yours") && released.Any(r => r.Key == 34321),
+            Check(said.Contains("The siege of Fornost was broken.") && !said.Contains("no siege camp of yours") && !released.Any(r => r.Key == 34321) && OnGuard(guards, 34321),
                   "siege order: a camp the game had and no picture ever showed, beaten within the hour, is told as a siege broken, not as one that never began (" + said.Contains("was broken") + ")");
             Runner.Ended(34321, "test over");
 

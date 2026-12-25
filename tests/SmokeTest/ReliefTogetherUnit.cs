@@ -1831,14 +1831,14 @@ namespace SmokeTest
             /// <summary>Everywhere but at the siege of a castle or town of ours, the same three questions have the answers they had before the unit (its contract, Where it holds).</summary>
             private void Elsewhere()
             {
-                void Same(string what, int id, string foe, double side, double odds, string holding = null)
+                void Same(string what, int id, string foe, double side, double odds, string holding = null, string by = "contract, everywhere else as before")
                 {
                     double relief = holding == null ? double.NaN : Ask(id, "relief_strength", holding);
-                    Check(Near(Side(id, foe), side) && Near(Odds(id, foe), odds, 0.005) && (holding == null || Near(relief, side)), "contract, everywhere else as before: " + what + ": " + N(side) + " at odds " + N(odds)
+                    Check(Near(Side(id, foe), side) && Near(Odds(id, foe), odds, 0.005) && (holding == null || Near(relief, side)), by + ": " + what + ": " + N(side) + " at odds " + N(odds)
                           + " (now " + N(Side(id, foe)) + " at " + N(Odds(id, foe)) + (holding == null ? "" : ", relief_strength " + N(relief)) + ")");
                 }
-                // in the open field, at an enemy with another near him, and three lords sent at him 5, 11 and 40 hours away
-                foreach (var (join, side, odds) in new[] { (0.0, 607.0, 1.494), (8.0, 1218.0, 0.918), (48.0, 1831.0, 0.611) })
+                // in the open field, at an enemy with another near him, and three lords sent at him 5, 11 and 40 hours away: join_hours says which enemies count, never who of ours comes in time
+                foreach (var (join, side, odds) in new[] { (0.0, 1218.0, 907 / 1218.0), (8.0, 1218.0, 0.918), (48.0, 1218.0, 0.918) })
                 {
                     Siege();
                     _besieged = false;
@@ -1851,7 +1851,7 @@ namespace SmokeTest
                     Away(Lord("help", "Halbarad", "player_k", 211), 6, 200);
                     Look();
                     int[] ids = new[] { b, c, a }.Select(p => Order(p, "engage", null, "p_foe", null, ("join_hours", join))).ToArray();
-                    Same("a fight in the field with join_hours " + join, ids[2], "p_foe", side, odds);
+                    Same("a fight in the field with join_hours " + join, ids[2], "p_foe", side, odds, null, "orders.our-side, orders.join-hours");
                 }
                 // an ally's castle under siege
                 Siege();

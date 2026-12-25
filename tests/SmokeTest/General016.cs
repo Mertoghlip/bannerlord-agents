@@ -78,7 +78,7 @@ namespace SmokeTest
             moves.Clear();
             Hour(h1 + 12, nearer, farther, strong);
             bool bothGo = moves.Any(m => m.Key == 9972 && m.Value.Verb == "engage") && moves.Any(m => m.Key == 9973 && m.Value.Verb == "engage");
-            Check(nearGoes && farStays && bothGo && odds > 0 && odds < 0.2,
+            Check(nearGoes && farStays && bothGo && odds > 0 && Math.Abs(odds - 0.2) < 0.005,   // 80 against the nearer guard's 400: over twice the enemy, so nobody else would be sent to that fight or counted in it (orders.our-side, orders.helps-enough)
                   "just enough men: against a raider of 80 the nearer guard goes and the farther keeps to his loop; against one of 300, more than half of the nearer, both go ("
                   + nearGoes + ", " + farStays + ", " + bothGo + "; the fight weighed at " + ToolDef.Num(Math.Round(odds, 2)) + " of our side)");
             Runner.Reset();

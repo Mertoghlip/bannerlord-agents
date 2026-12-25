@@ -31,6 +31,7 @@ namespace SmokeTest
                 Runner.Reset();
                 new AnyBench().Run();
             }
+            catch (Exception e) { Check(false, "contract: what holds under any order: the checks ended early with " + e.GetType().Name + ": " + e.Message + " " + (e.StackTrace ?? "").Split('\n').FirstOrDefault()?.Trim()); }
             finally
             {
                 Runner.Reset();
@@ -50,6 +51,7 @@ namespace SmokeTest
             private readonly List<KeyValuePair<int, Move>> _moves = new List<KeyValuePair<int, Move>>();
             private readonly Dictionary<int, JObject> _then = new Dictionary<int, JObject>();
             private JObject _next;   // what starts after an order that ended on the game's side
+            private readonly List<KeyValuePair<string, JObject>> _nexts = new List<KeyValuePair<string, JObject>>();   // the same, with whose it is
             private readonly Dictionary<int, string> _freed = new Dictionary<int, string>();
             private double _hour = 270000, _scale = 1;
             private int _id = 9100, _read;
@@ -197,7 +199,7 @@ namespace SmokeTest
                 Runner.MoveSink = (id, m) => _moves.Add(new KeyValuePair<int, Move>(id, m));
                 Runner.ReleaseSink = (id, why) => _freed[id] = NameOf(id) + ", " + Run(id)?.Order.Tool + ": " + why;
                 Runner.ThenSink = (id, then) => _then[id] = then;
-                Runner.NextSink = (o, then) => _next = then;
+                Runner.NextSink = (o, then) => { _next = then; _nexts.Add(new KeyValuePair<string, JObject>(o?.LordName, then)); };
                 WhoHelps();
                 HowMany();
                 InTime();
@@ -224,6 +226,10 @@ namespace SmokeTest
                 HowItEnds();
                 NearestHolding();
                 LostPlaces();
+                NextOrderRefused();
+                OutOfAnArmy();
+                OutOfAnArmyWithoutHim();
+                PlainSums();
                 AfterALoad();
                 OneAnswer();
                 Check(_freed.Count == 0, "orders.over: in all of this no lord was handed back to the game (" + (_freed.Count == 0 ? "none" : string.Join("; ", _freed.Select(f => f.Value).Distinct())) + ")");
@@ -829,7 +835,7 @@ namespace SmokeTest
                         string odds = N((900 + more) / 1500);
                         Check(rode && Helps(id, b) == on, "orders.target-danger: a lord of 700 (" + kind + ") rides to help 800 against 900, and " + N(more) + " more enemies turn up who could be there in time, " + odds + " times our side: with help_back_at " + (bar == null ? "not set" : N(bar.Value))
                                                           + " he " + (on ? "rides on" : "turns back and his order goes on") + " (" + (rode ? "" : "he never set out; ") + Did(id) + ")");
-                        if (!on) Check(rode && Last(id) is Move m && m.Verb != "engage" && told.Contains("Grishnakh") && told.Contains("Shagrat"), "orders.target-danger: and the agent is told that he turned back from that fight (" + kind + ", help_back_at " + (bar == null ? "not set" : N(bar.Value)) + "; " + told + ")");
+                        if (!on) Check(rode && Last(id) is Move m && m.Verb != "engage" && told.Contains("Grishnakh") && (told.Contains("Shagrat") || told.Contains("Halbarad")), "orders.target-danger: and the agent is told that he turned back from that fight (" + kind + ", help_back_at " + (bar == null ? "not set" : N(bar.Value)) + "; " + told + ")");
                         if (!on && kind == "hold")
                         {
                             _parties.Remove(late);
@@ -1731,6 +1737,211 @@ namespace SmokeTest
                     Hours(2);
                     _then.TryGetValue(id, out JObject after);
                     Check(after != null && (next ? JToken.DeepEquals(after, then) : (string)after["do"] == "defend"), "contract, how an order ends: the enemy he was sent at is gone: " + (next ? "his next order starts" : "without a next order he goes on guard") + " (then " + Show(after) + ")");
+                }
+            }
+
+            /// <summary>What an order names as the next was refused by the game: he goes on guard, as after any order that failed.</summary>
+            private void NextOrderRefused()
+            {
+                const string Why = "there is no lord of that name";
+                JObject Guard(string at) => new JObject { ["do"] = "defend", ["at"] = at };
+                bool On(JObject then, string at) => then != null && (string)then["do"] == "defend" && (string)then["at"] == at;
+
+                // his order is over, its next one started, and the game says no
+                int Refusable(JObject then, Action more, out PartyRow me)
+                {
+                    Fresh();
+                    me = Ours("me", "Grishnakh", 700, 137, 106);
+                    Ours("far", "Lagduf", 100, 60, 40);
+                    more?.Invoke();
+                    Look();
+                    int id = Order(me, "wait_a_little", null, null, Ends("free"), then, ("caution", 0));
+                    Hours(4);
+                    return id;
+                }
+                void Camp()
+                {
+                    PartyRow camp = Enemy("camp", "Boromir", 2000, 141, 99, 0.3f);
+                    camp.Besieging = camp.TargetSettlement = "castle_two";
+                    camp.Doing = "BesiegeSettlement";
+                }
+                void Siege(Snapshot s) { s.SettlementById["castle_two"].BesiegedBy = "player_k"; s.SettlementById["castle_two"].Besieger = "p_camp"; }
+                void NothingLeft(Snapshot s) { foreach (string id in new[] { "castle_orc", "village_orc", "town_orc" }) s.SettlementById[id].Faction = "player_k"; Siege(s); }
+
+                foreach (var (what, then, more, to) in new (string, JObject, Action, string)[]
+                {
+                    ("a next order the game refuses", new JObject { ["do"] = "join", ["target"] = "lord_nobody" }, null, "castle_two"),
+                    ("the same with Orc Keep, the nearest, besieged", new JObject { ["do"] = "join", ["target"] = "lord_nobody" }, () => { Camp(); _more = Siege; }, "village_orc"),
+                    ("a next order to guard Orc Castle, which the agent wrote and the game refuses", Guard("castle_orc"), null, "castle_two"),
+                    ("a next order to guard Orc Keep, which the agent wrote, refused because it is besieged by then", Guard("castle_two"), () => { Camp(); _more = Siege; }, "village_orc")
+                })
+                {
+                    int id = Refusable(then, more, out _);
+                    bool began = _then.TryGetValue(id, out JObject first) && JToken.DeepEquals(first, then);
+                    _then.Clear();
+                    Told();
+                    Runner.NextRefused(id, Why);
+                    Hours(1);
+                    _then.TryGetValue(id, out JObject after);
+                    List<string> told = Told().Where(t => t.Contains("Grishnakh")).ToList();
+                    string place = to == "castle_two" ? "Orc Keep" : "Orc Village";
+                    Check(began && On(after, to), "orders.next-order: " + what + ": he goes on guard at " + place + " (" + (began ? "" : "it never started: " + Show(first) + "; ") + "then " + Show(after) + ")");
+                    Check(told.Count == 1 && told[0].Contains(place) && told[0].Contains(Why), "orders.goes-on-guard: " + what + ": the agent is told once, why, and where he goes on guard (" + string.Join(" / ", told) + ")");
+
+                    // and that guard order is refused as well: no end of trying
+                    if (!began || after == null) continue;
+                    _then.Clear();
+                    int moves = _moves.Count;
+                    Told();
+                    Runner.NextRefused(id, "the place takes nobody");
+                    Hours(2);
+                    List<string> stays = Told().Where(t => t.Contains("Grishnakh")).ToList();
+                    Check(stays.Count == 1, "orders.goes-on-guard: " + what + ", and the guard order that followed is refused too: the agent, who was told that he goes on guard, is told once that he doesn't (" + string.Join(" / ", stays) + ")");
+                    _then.TryGetValue(id, out JObject again);
+                    Check(again == null && _moves.Skip(moves).Any(m => m.Key == id && m.Value.Verb == "hold"), "contract, endings: " + what + ", and the guard order that followed is refused too: he holds where he is (then " + Show(again) + "; " + string.Join(", ", _moves.Skip(moves).Where(m => m.Key == id).Select(m => Say(m.Value))) + ")");
+                }
+
+                // the order failed, so the rule itself put him on guard, and that is refused
+                Fresh();
+                PartyRow failed = Ours("me", "Grishnakh", 700, 137, 106);
+                Look();
+                int fail = Order(failed, "wait_a_little", null, null, Ends("fail"), null, ("caution", 0));
+                Hours(4);
+                bool guards = _then.TryGetValue(fail, out JObject g) && On(g, "castle_two");
+                _then.Clear();
+                Told();
+                int before = _moves.Count;
+                Runner.NextRefused(fail, Why);
+                Hours(2);
+                Check(guards && _then.Count == 0 && _moves.Skip(before).Any(m => m.Key == fail && m.Value.Verb == "hold"), "contract, endings: an order failed, and the guard order the rule gave him is refused: he holds, and no other guard order is tried (" + (guards ? "" : "he never went on guard; ") + _then.Count + " more; "
+                      + string.Join(", ", _moves.Skip(before).Where(m => m.Key == fail).Select(m => Say(m.Value))) + ")");
+
+                // nowhere to go
+                int none = Refusable(new JObject { ["do"] = "goto", ["at"] = "castle_nowhere" }, () => { Camp(); _more = NothingLeft; }, out _);
+                _then.Clear();
+                Told();
+                before = _moves.Count;
+                Runner.NextRefused(none, Why);
+                Hours(2);
+                List<string> said = Told().Where(t => t.Contains("Grishnakh")).ToList();
+                Check(_then.Count == 0 && _moves.Skip(before).Any(m => m.Key == none && m.Value.Verb == "hold") && said.Count == 1, "orders.goes-on-guard: a next order is refused and no holding of ours is fit: he stays where he is, and one message says so (" + _then.Count + " more; "
+                      + string.Join(", ", _moves.Skip(before).Where(m => m.Key == none).Select(m => Say(m.Value))) + "; " + string.Join(" / ", said) + ")");
+
+                // the same for a lord no order holds any more
+                foreach (bool fit in new[] { true, false })
+                {
+                    Fresh();
+                    PartyRow me = Ours("me", "Grishnakh", 700, 137, 106), other = Ours("far", "Lagduf", 100, 60, 40);
+                    if (!fit) { Camp(); _more = NothingLeft; }
+                    Look();
+                    Calm(other, "hold");
+                    Hours(1);
+                    Told();
+                    _nexts.Clear();
+                    Runner.NextRefused(new ToolOrder { Tool = "supply", Lord = me.Leader, LordName = me.Name, Party = me.Id, Realm = "orcs", Then = new JObject { ["do"] = "goto", ["at"] = "castle_nowhere" } }, Why);
+                    Hours(1);
+                    List<string> told = Told().Where(t => t.Contains("Grishnakh")).ToList();
+                    string went = string.Join("; ", _nexts.Select(n => n.Key + ": " + Show(n.Value)));
+                    if (fit) Check(_nexts.Count == 1 && _nexts[0].Key == "Grishnakh" && On(_nexts[0].Value, "castle_two") && told.Count == 1 && told[0].Contains("Orc Keep") && told[0].Contains(Why), "orders.next-order: no order holds him any more when his next one is refused: he goes on guard all the same, and the agent is told once ("
+                                   + went + "; " + string.Join(" / ", told) + ")");
+                    else Check(_nexts.Count == 1 && (string)_nexts[0].Value["do"] == "hold" && told.Count == 1, "orders.goes-on-guard: and with no holding fit he stays where he is, told once (" + went + "; " + string.Join(" / ", told) + ")");
+                }
+            }
+
+            /// <summary>An army breaks up: each of its lords goes on guard at the holding nearest to him.</summary>
+            private void OutOfAnArmy()
+            {
+                ToolOrder Of(PartyRow p, JObject then = null) => new ToolOrder { Tool = "join", Lord = p.Leader, LordName = p.Name, Party = p.Id, Realm = "orcs", Target = "p_head", Then = then };
+                void Out(string what, Action more, Func<PartyRow[], List<ToolOrder>> who, params (string Lord, string At, string Place)[] want)
+                {
+                    Fresh();
+                    PartyRow a = Ours("a", "Grishnakh", 700, 137, 106), b = Ours("b", "Lagduf", 700, 97, 100), c = Ours("c", "Radbug", 700, 131, 156), other = Ours("far", "Muzgash", 100, 60, 40);
+                    more?.Invoke();
+                    Look();
+                    Calm(other, "hold");
+                    Hours(1);
+                    Told();
+                    _nexts.Clear();
+                    Runner.OutOfArmy("Gorbag", who(new[] { a, b, c }));
+                    Hours(1);
+                    List<string> told = Told().Where(t => t.Contains("Gorbag") || want.Any(w => t.Contains(w.Lord))).ToList();
+                    string went = string.Join("; ", _nexts.Select(n => n.Key + ": " + Show(n.Value)));
+                    Check(_nexts.Count == want.Length && want.All(w => _nexts.Count(n => n.Key == w.Lord && (w.At == null ? (string)n.Value["do"] == "hold" : (string)n.Value["do"] == "defend" && (string)n.Value["at"] == w.At)) == 1), "orders.goes-on-guard: " + what + " (" + went + ")");
+                    if (want.Length > 0) Check(told.Count == 1 && told[0].Contains("Gorbag") && want.All(w => told[0].Contains(w.Lord) && (w.Place == null || told[0].Contains(w.Place))), "contract, endings: and one message names the army's leader, each lord and where he goes: " + what + " (" + string.Join(" / ", told) + ")");
+                    else Check(told.Count == 0, "contract, endings: and nothing is said of nobody (" + string.Join(" / ", told) + ")");
+                }
+                (string, string, string) keep = ("Grishnakh", "castle_two", "Orc Keep"), castle = ("Lagduf", "castle_orc", "Orc Castle"), town = ("Radbug", "town_orc", "Orc Town");
+                Out("an army breaks up: each of its three lords goes on guard at the holding nearest to him", null, p => p.Select(x => Of(x)).ToList(), keep, castle, town);
+                Out("one lord alone comes out of an army", null, p => new List<ToolOrder> { Of(p[1]) }, castle);
+                Out("a next order one of them carries doesn't start, for his order was broken off", null, p => new List<ToolOrder> { Of(p[0], new JObject { ["do"] = "goto", ["at"] = "town_orc" }) }, keep);
+                Out("an army without any of our lords breaks up: nothing happens", null, p => new List<ToolOrder>());
+                Out("with no holding of ours fit, each stays where he is", () =>
+                {
+                    PartyRow camp = Enemy("camp", "Boromir", 2000, 141, 99, 0.3f);
+                    camp.Besieging = camp.TargetSettlement = "castle_two";
+                    camp.Doing = "BesiegeSettlement";
+                    _more = s =>
+                    {
+                        foreach (string id in new[] { "castle_orc", "village_orc", "town_orc" }) s.SettlementById[id].Faction = "player_k";
+                        s.SettlementById["castle_two"].BesiegedBy = "player_k";
+                        s.SettlementById["castle_two"].Besieger = "p_camp";
+                    };
+                }, p => new List<ToolOrder> { Of(p[0]), Of(p[2]) }, ("Grishnakh", null, null), ("Radbug", null, null));
+            }
+
+            /// <summary>One whose party is gone by then takes nobody's guard order with him.</summary>
+            private void OutOfAnArmyWithoutHim()
+            {
+                Fresh();
+                PartyRow a = Ours("a", "Grishnakh", 700, 137, 106), other = Ours("far", "Muzgash", 100, 60, 40);
+                Look();
+                Calm(other, "hold");
+                Hours(1);
+                _nexts.Clear();
+                ToolOrder Of(string lord, string name, string party) => new ToolOrder { Tool = "join", Lord = lord, LordName = name, Party = party, Realm = "orcs", Target = "p_head" };
+                Runner.OutOfArmy("Gorbag", new List<ToolOrder> { Of("lord_gone", "Lagduf", "p_gone"), Of(a.Leader, a.Name, a.Id) });
+                Hours(1);
+                Check(_nexts.Count(n => n.Key == "Grishnakh" && (string)n.Value["do"] == "defend" && (string)n.Value["at"] == "castle_two") == 1 && _nexts.All(n => n.Key == "Grishnakh" || (string)n.Value["do"] != "defend"),
+                      "orders.goes-on-guard: an army breaks up, and one of its lords has no party any more: the other goes on guard all the same (" + string.Join("; ", _nexts.Select(n => n.Key + ": " + Show(n.Value))) + ")");
+            }
+
+            /// <summary>How much gold he may spend on food, and when he takes volunteers.</summary>
+            private void PlainSums()
+            {
+                foreach (int gold in new[] { 0, 1, 2, 999, 1000, 5001, 1000000, int.MaxValue })
+                {
+                    int purse = OrderRules.FoodPurse(gold);
+                    Check(purse == gold / 2, "orders.food: with " + gold + " gold he spends at most half of it on food (" + purse + ")");
+                }
+                Check(OrderRules.FoodPurse(-500) <= 0, "orders.food: and with debts nothing (" + OrderRules.FoodPurse(-500) + ")");
+
+                // volunteers: his order recruits by itself or not, he guards with others or not, his move, the hours since he last took them in this place (none: he has just arrived), and how often
+                double none = double.NaN;
+                foreach (var (what, recruiting, group, verb, since, every, takes) in new (string, bool, bool, string, double, double, bool)[]
+                {
+                    ("he has just arrived", false, false, "hold", none, 6, true),
+                    ("he has just arrived, on his rounds", false, false, "patrol", none, 6, true),
+                    ("he took them a moment ago", false, false, "hold", 0, 6, false),
+                    ("it is a little less than 6 hours since he took them", false, false, "hold", 5.9, 6, false),
+                    ("it is 6 hours", false, false, "hold", 6, 6, true),
+                    ("it is a day", false, false, "hold", 24, 6, true),
+                    ("it is 6 hours, but every 12 is enough", false, false, "hold", 6, 12, false),
+                    ("he shelters there and has just arrived", false, false, "enter", none, 6, true),
+                    ("he shelters there and took them 3 hours ago", false, false, "enter", 3, 6, false),
+                    ("he guards with others, who take turns", false, true, "hold", none, 6, false),
+                    ("he guards with others, on his rounds, a day after he took them", false, true, "patrol", 24, 6, false),
+                    ("he guards with others and shelters now: no turns inside", false, true, "enter", none, 6, true),
+                    ("he guards with others, shelters, and took them 6 hours ago", false, true, "enter", 6, 6, true),
+                    ("he guards with others, shelters, and took them 5 hours ago", false, true, "enter", 5, 6, false),
+                    ("his order is to recruit, which has its own rules", true, false, "hold", none, 6, false),
+                    ("his order is to recruit, and it is a day", true, false, "enter", 24, 6, false),
+                    ("his order is to recruit, whatever else is so", true, true, "enter", none, 6, false),
+                    ("he has just arrived and has no move yet", false, false, null, none, 6, true),
+                    ("he guards with others and has no move yet", false, true, null, none, 6, false)
+                })
+                {
+                    bool does = OrderRules.TakesVolunteers(recruiting, group, verb, since, every);
+                    Check(does == takes, "orders.volunteers: " + what + ": he " + (takes ? "takes the volunteers" : "takes none") + " (" + (does ? "takes them" : "none") + ")");
                 }
             }
 
