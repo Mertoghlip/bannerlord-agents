@@ -658,7 +658,7 @@ namespace BannerlordAgents
                 }
                 notes.Add("no places were given, so the loop is " + string.Join(", ", o.Places.Select(id => Names.Settlement(Settlement.Find(id)))));
             }
-            else if (def.Places != null)
+            else if (def.Places != null && !(a.Places.Count == 0 && def.PlacesDefault == "none"))
             {
                 if (a.Places.Count == 0) { error = def.Name + " needs \"places\": a list, each " + ToolDef.Plain(def.Places) + "."; return null; }
                 foreach (string w in a.Places)
@@ -670,7 +670,7 @@ namespace BannerlordAgents
                     if (!o.Places.Contains(s.StringId)) o.Places.Add(s.StringId);
                 }
             }
-            else if (a.Places.Count > 0) notes.Add(def.Name + " takes no places, so they were left out");
+            else if (def.Places == null && a.Places.Count > 0) notes.Add(def.Name + " takes no places, so they were left out");
             foreach (KeyValuePair<string, double> kv in a.Settings)
             {
                 if (!def.Settings.TryGetValue(kv.Key, out SettingDef sd))

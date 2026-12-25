@@ -60,10 +60,15 @@ namespace BannerlordAgents.Tools
         public string Places;
         /// <summary>
         /// What an order that gives no places gets instead (0.16, the standard defend): "at_and_villages", the order's holding and then its
-        /// villages, each next the nearest from the last. Null: places must be given.
+        /// villages, each next the nearest from the last. "none": places may be left out, and the order's rules see an empty list (Dec 25, harass's post). Null: places must be given.
         /// </summary>
         public string PlacesDefault;
         public bool Lords, Safety = true;
+        /// <summary>
+        /// "shelter": "own" (Dec 25): the order's own rules say when its lord shelters and where (harass.shelters), so the rule for shelter under any order doesn't act beside them; caution, when it is
+        /// lower than the order's shelter_at, is its bar. Ours only.
+        /// </summary>
+        public bool OwnShelter;
         /// <summary>
         /// Who wrote it (0.13): "ours" for the library that ships with the mod, else the realm whose agent wrote it; its version (1 for
         /// ours; an agent's tool counts up each time it is changed) and the poke or council it was written at.
@@ -199,7 +204,9 @@ namespace BannerlordAgents.Tools
             // Dec 24: an enemy marching on a place, leaving out one who only counts there from his own siege of it; the hours in which something else kept him from the order
             ["marched_anew"] = 2, ["hours_aside"] = 0,
             // Dec 25: whether a place would hold against one enemy alone, for a lord who leaves it or gives it up
-            ["would_hold_against"] = 2
+            ["would_hold_against"] = 2,
+            // Dec 25 (harass from the ontology): the enemy he would strike near a place, or of those coming to it; the village he would raid; the shelter he reaches first that would hold; his group as a whole
+            ["to_strike"] = 6, ["to_strike_coming"] = 6, ["village_to_raid"] = 4, ["shelter_for"] = 1, ["shelter_from"] = 1, ["mates_total"] = 0, ["nearest_mate_out"] = 2
         };
 
         /// <summary>The functions in words, with what they take, for the instructions' and the library's account of the language (0.13).</summary>
@@ -269,6 +276,13 @@ namespace BannerlordAgents.Tools
             ["mates_strength"] = "mates_strength(x, r): the strength of the lord and his mates within r of x; an army counts once, by its leader, and a lord falling back, sheltering, inside walls or fighting elsewhere counts for nothing",
             ["could_reach"] = "could_reach(x, hours): the strength of the enemy lords and armies in view, and those seen in the last three days, that could march to x within that many hours, by the march clock (in view at their own pace for each stretch of ground and hour; seen earlier from where they were seen, at their pace then and a tenth faster, after a day no slower than speed 2.8 unless the order's unseen_floor is 0)",
             ["raid_hours"] = "raid_hours(v): about how many hours this lord would take to loot village v by the game's raid rule (each hour the raiders take the square root of their number + 5, over 900, of its health, from full health, or from what is left of it while it is being raided; an hour more for its militia first); a raid holds the raiders until it is done; none for anything but a village not looted",
+            ["to_strike"] = "to_strike(hours, x, r, left, odds, enough): the enemy lord or army within r of x to strike now: one this lord can reach and catch within that many hours of his own march, whose fight_odds are at most odds and for whom he is needed(p, enough); of several, the weakest together with those who could join its fight within join_hours; not one inside walls, nor one whom the table left leaves alone (left[p] later than now); none when there is none",
+            ["to_strike_coming"] = "to_strike_coming(hours, h, r, left, odds, enough): as to_strike, of the enemy lords and armies within r of the holding h, or within twice r and heading for it",
+            ["village_to_raid"] = "village_to_raid(h, r, left, share): the enemy village nearest to this lord of those within r of h that still have something to take, that the table left doesn't leave alone (left[v] later than now), and where the enemy lords and armies who could reach it before he would have looted it (could_reach) are at most share of your side there (side_strength); none when there is none",
+            ["shelter_for"] = "shelter_for(hours): the castle or town of yours or an ally's, not besieged, that this lord reaches first, within a day and before those who could reach him within that many hours (threat_within(me, hours)), and that would hold against them with him inside (none when none would)",
+            ["shelter_from"] = "shelter_from(p): as shelter_for, against the enemy p alone, and never the place he is in",
+            ["mates_total"] = "mates_total(): the strength of the lord and all his mates (mates()), wherever they are; an army counts once",
+            ["nearest_mate_out"] = "nearest_mate_out(x, r): as nearest_mate, but only of those out in the open: neither inside walls nor on their way to a shelter",
             ["fall_back"] = "fall_back(r): where this lord could fall back to from the forces within r of him (and those who could join them within join_hours): the first castle or town of yours or an ally's within a day's march, by a way over land, that he reaches before them whose defenders, with him, would hold it, else the nearest such place he reaches first that takes him farther from them; none when there is none",
             ["our_siege"] = "our_siege(h): whether h is besieged by a camp of yours or an ally's",
             ["camp_strength"] = "camp_strength(h): the strength of the lords camped in your (or an ally's) siege of h now; those still on their way are not counted, since a sally from the walls or a relief's attack comes against the camp as it stands (the lord's own strength when you have no siege there)",
@@ -333,6 +347,7 @@ namespace BannerlordAgents.Tools
             d.Places = (string)o["places"];
             d.PlacesDefault = (string)o["places_default"];
             d.Safety = (bool?)o["safety"] ?? true;
+            d.OwnShelter = (string)o["shelter"] == "own";
             d.Start = (string)o["start"];
             // what the tool takes, each with its kind and the writer's own words: "places": "friendly_holding: the towns to recruit at" (0.13)
             if (o["takes"] is JObject takes)
@@ -476,11 +491,12 @@ namespace BannerlordAgents.Tools
             else if (Own && (Library.Get(Name) != null || Reserved.Contains(Name))) Problems.Add("'" + Name + "' is the name of one of our orders, which stay as they are; give yours a name of its own");
             if (Kind != "tool" && Kind != "move" && Kind != "army") Problems.Add("kind must be tool, move or army");
             if (Own && Kind == "army") Problems.Add("an army's tools are ours only (gather); write a tool or a move, and order an army's leader");
+            if (o?["shelter"] != null && (Own || !OwnShelter || !Settings.ContainsKey("shelter_at"))) Problems.Add("shelter: only our own orders with a shelter_at of theirs can say \"own\"");
             if (Own && o?["safety"] != null && !Safety) Problems.Add("a tool of your own always carries the safety and food rules (caution 0 on an order switches the safety rule off for it)");
             if (At != null && !AtKinds.Contains(At)) Problems.Add("at must be one of " + string.Join(", ", AtKinds));
             if (Target != null && !TargetKinds.Contains(Target)) Problems.Add("target must be one of " + string.Join(", ", TargetKinds));
             if (Places != null && (!AtKinds.Contains(Places) || Places == "spot_or_holding")) Problems.Add("places must be one of " + string.Join(", ", AtKinds.Where(k => k != "spot_or_holding")));
-            if (PlacesDefault != null && PlacesDefault != "at_and_villages") Problems.Add("places_default must be at_and_villages (the order's holding, then its villages)");
+            if (PlacesDefault != null && PlacesDefault != "at_and_villages" && PlacesDefault != "none") Problems.Add("places_default must be at_and_villages (the order's holding, then its villages) or none (they may be left out)");
             else if (PlacesDefault != null && (Places == null || At == null)) Problems.Add("places_default needs a tool that takes both at and places");
             foreach (SettingDef s in Settings.Values)
             {
@@ -581,7 +597,7 @@ namespace BannerlordAgents.Tools
             {
                 At != null ? "at: " + Words("at", Plain(At)) : null,
                 Target != null ? "target: " + Words("target", Plain(Target)) : null,
-                Places != null ? "places: " + Words("places", "a list, each " + Plain(Places)) + (PlacesDefault == "at_and_villages" ? " (may be left out: then the holding at, and its villages, nearest first)" : "") : null,
+                Places != null ? "places: " + Words("places", "a list, each " + Plain(Places)) + (PlacesDefault == "at_and_villages" ? " (may be left out: then the holding at, and its villages, nearest first)" : PlacesDefault == "none" ? " (may be left out)" : "") : null,
                 Lords ? "lords: " + Words("lords", "a list of your lords") : null
             }.Where(x => x != null));
             sb.Append("- **" + Name + "**" + (Own ? " (yours, " + VersionText + ")" : "") + (takes.Length > 0 ? " (" + takes + ")" : "") + ": " + About);

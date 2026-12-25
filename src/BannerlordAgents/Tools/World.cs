@@ -1203,8 +1203,10 @@ namespace BannerlordAgents.Tools
         ///   near its holding), into the nearest other castle or town not under siege.
         /// Null when there is nowhere to go.
         /// nearest (Dec 25, orders.shelter-where): when none would hold, the nearest place he reaches before the danger instead, to go into all the same.
+        /// soonest (Dec 25, harass.shelters): tried in the order he reaches them at his own pace, not by the straight distance; except: never this one.
         /// </summary>
-        public SettlementRow ChooseRefuge(string me, string preferred, double radius, PartyRow danger, out bool holds, out bool running, double groupStrength = -1, ICollection<string> group = null, bool nearest = false)
+        public SettlementRow ChooseRefuge(string me, string preferred, double radius, PartyRow danger, out bool holds, out bool running, double groupStrength = -1, ICollection<string> group = null, bool nearest = false,
+                                          bool soonest = false, string except = null)
         {
             holds = running = false;
             if (!Where(me, out float mx, out float my)) return null;
@@ -1234,8 +1236,11 @@ namespace BannerlordAgents.Tools
                 return members.All(d => myHours <= Eta(MarchTo(SeenOf(d), h)));
             }
             List<SettlementRow> places = S.Settlements
-                .Where(h => IsFort(h) && (h.Faction == Realm || Ally(h.Faction)) && (!Besieged(h) || (h.Id == preferred && danger == null)))
+                .Where(h => IsFort(h) && h.Id != except && (h.Faction == Realm || Ally(h.Faction)) && (!Besieged(h) || (h.Id == preferred && danger == null)))
                 .OrderBy(h => h.Id == preferred ? -1 : DistTo(h, mx, my)).ToList();
+            if (soonest && mySeen != null)
+                places = places.Where(h => DistTo(h, mx, my) < 2 || DistTo(h, mx, my) / fastest <= RefugeHours + 0.01)
+                               .OrderBy(h => DistTo(h, mx, my) < 2 ? 0 : Eta(MarchTo(mySeen, h))).ToList();
             foreach (SettlementRow h in places)
             {
                 if (!Reachable(h)) continue;
