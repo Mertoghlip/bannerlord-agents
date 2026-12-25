@@ -162,7 +162,7 @@ namespace BannerlordAgents.Tools
         public bool Nowhere, GuardRefused;
         /// <summary>A guard put off is tried again from this hour on (NextRefused), without a word; NaN: at once (GuardDue).</summary>
         public double GuardFrom = double.NaN;
-        /// <summary>The siege of ours whose camp he left to ride to a fight, until he is back in it: he counts as gone from it (orders.help-from-camp).</summary>
+        /// <summary>The siege of ours whose camp he left to ride to a fight, until he is back in it with no fight to ride to: he counts as gone from it (orders.help-from-camp).</summary>
         public string FromCamp;
         /// <summary>The order he was handed on to (Left), for a save made before the game's side has started it: it starts at his first hour after the load.</summary>
         public JObject Next;
@@ -860,7 +860,7 @@ namespace BannerlordAgents.Tools
                 bool else_ = t.GuardDue.Length == 0 && (t.Shelter != null || t.SupplyAt != null || t.ReliefOf != null || t.Sally != null || me.InBattle);   // tried again once nothing else has him
                 if (shut || !(w.Hours < t.GuardFrom || else_)) { GoOnGuard(t, w, t.GuardDue); return 0; }
             }
-            if (t.FromCamp != null && me.Besieging == t.FromCamp) t.FromCamp = null;
+            if (t.FromCamp != null && t.ReliefOf == null && me.Besieging == t.FromCamp) t.FromCamp = null;   // one just sent still stands in it in this hour's picture
             if (t.Next != null) { HandOn(t, t.Next, t.OnGuard); return 0; }   // handed on just before a save, and loaded before it was carried out
             long own = 0, mark, shared;
             // 0.24.6 (Nov 25): held in a raid the game began, the order cannot move him until it ends: said once (run 20261125-0020-C2: Val stuck 37 hours, caught)
@@ -1628,7 +1628,7 @@ namespace BannerlordAgents.Tools
             if (Shut(who, w) is SettlementRow shut)
             {
                 // out of a besieged place he would ride into the camp, and the defenders would lose him (orders.over-in-siege); before what waits for him elsewhere, since a backup order always does
-                string stays = lord + " stays inside " + w.Name(shut.Id) + " while it is besieged, and " + (who.Waits != null ? "goes on with the order waiting for him in Party AI Controls (" + who.Waits + ")" : "goes on guard") + " once the siege is over";
+                string stays = lord + " stays inside " + w.Name(shut.Id) + " while it is besieged, and " + (!string.IsNullOrEmpty(who.Waits) ? "goes on with the order waiting for him in Party AI Controls (" + who.Waits + ")" : "goes on guard") + " once the siege is over";
                 if (where != null) where.Add(stays);
                 else if (!told) Tell(t, says + " " + stays + ".", w);
                 t.GuardDue = "";
@@ -1636,7 +1636,7 @@ namespace BannerlordAgents.Tools
                 t.HasPending = true;
                 return;
             }
-            if (who?.Waits != null)
+            if (!string.IsNullOrEmpty(who?.Waits))
             {
                 // what waits for him in Party AI Controls is his next order (orders.rulers-waiting): the hold ends, and it starts there
                 string goes = lord + " goes on with the order waiting for him in Party AI Controls: " + who.Waits;
@@ -1778,7 +1778,7 @@ namespace BannerlordAgents.Tools
                     ShutIn.Add(new KeyValuePair<ToolOrder, string>(o, after));
                     continue;
                 }
-                if (who?.Waits != null) { where.Add(o.LordName + " goes on with the order waiting for him in Party AI Controls: " + who.Waits); continue; }
+                if (!string.IsNullOrEmpty(who?.Waits)) { where.Add(o.LordName + " goes on with the order waiting for him in Party AI Controls: " + who.Waits); continue; }
                 SettlementRow h = w == null ? null : GuardPlace(who, w, null, null);
                 where.Add(o.LordName + (h != null ? " goes on guard at " + w.Name(h.Id) + " [" + h.Id + "]"
                                                   : " holds where he is" + (w != null ? " (no holding of yours is fit for him to guard now)" : "")));
@@ -2263,7 +2263,7 @@ namespace BannerlordAgents.Tools
             {
                 string leader = CampLeader(w, place);
                 if (asked.Any(h => h.Row.Id == leader)) continue;
-                double take = GoneFrom(w, place), half = CampHalf * (w.CampStrength(place) + take);
+                double take = GoneFrom(w, place, asked, out double camp), half = CampHalf * camp;
                 asked = asked.Where(h => h.Row.Besieging != place || (take + h.Strength < half && (take += h.Strength) > 0)).ToList();
             }
             return asked;
@@ -2291,7 +2291,7 @@ namespace BannerlordAgents.Tools
                 foreach (var camp in camps.Skip(whole))
                 {
                     string leader = CampLeader(w, camp.Key);
-                    double take = GoneFrom(w, camp.Key), half = CampHalf * (w.CampStrength(camp.Key) + take);
+                    double take = GoneFrom(w, camp.Key, asked, out double standing), half = CampHalf * standing;
                     foreach (Helper h in camp.Where(h => h.Row.Id != leader))
                     {
                         if (Done(side)) return some;
@@ -2316,9 +2316,24 @@ namespace BannerlordAgents.Tools
             }
         }
 
-        /// <summary>The strength of our lords who left this siege camp for a fight in the hours before, and aren't back in it.</summary>
-        private static double GoneFrom(World w, string place)
-            => InForceOf(w).Where(t => t.FromCamp == place && !t.Left).Select(t => w.Party(t.Order.Party)).Where(r => r != null && !r.Attached && r.Besieging != place).Sum(World.StrengthOf);
+        /// <summary>
+        /// The strength of our lords sent to a fight from this siege camp in the hours before, until they are back in it with no fight to ride to; the hour's picture may still show one in the camp who has
+        /// just been sent. One asked now is back, whatever his last fight was. camp: the camp's whole strength, with them.
+        /// </summary>
+        private static double GoneFrom(World w, string place, List<Helper> asked, out double camp)
+        {
+            double gone = 0;
+            camp = w.CampStrength(place);
+            foreach (ToolInstance t in InForceOf(w).Where(t => t.FromCamp == place && !t.Left))
+            {
+                PartyRow r = w.Party(t.Order.Party);
+                if (r == null || r.Attached) continue;
+                if (r.Besieging != place) camp += World.StrengthOf(r);
+                else if (t.ReliefOf == null || asked.Any(h => h.Order.Id == t.Id) || w.S.Battles == null || !w.S.Battles.Any(b => b.Key == t.ReliefOf)) continue;
+                gone += World.StrengthOf(r);
+            }
+            return gone;
+        }
 
         /// <summary>The share of a siege camp's strength at which its lords' riding to help gives the siege up (orders.help-from-camp).</summary>
         public const double CampHalf = 0.5;
