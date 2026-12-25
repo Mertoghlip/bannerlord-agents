@@ -5,7 +5,7 @@ using System.Text;
 
 namespace BattleTests
 {
-    /// <summary>Runs the battle room's checks: all of them, or the parts named ("after"). Each part works in a temporary folder of its own, never in the real one.</summary>
+    /// <summary>Runs the battle room's checks: all of them, or the parts named ("after", "picture"). Each part works in a temporary folder of its own, never in the real one.</summary>
     internal static class Program
     {
         private static int _passed, _failures;
@@ -13,7 +13,7 @@ namespace BattleTests
         private static int Main(string[] args)
         {
             Console.OutputEncoding = Encoding.UTF8;
-            var parts = new (string Name, Action<string> Run)[] { ("after", AfterChecks.Run) };
+            var parts = new (string Name, Action<string> Run)[] { ("after", AfterChecks.Run), ("picture", PictureChecks.Run) };
             string unknown = args.FirstOrDefault(a => parts.All(p => p.Name != a));
             if (unknown != null)
             {

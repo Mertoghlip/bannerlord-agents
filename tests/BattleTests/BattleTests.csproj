@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!-- The checks of the battle room (ontology/units.yaml: battle-after, battle-picture), outside the game and without a model.
-       Run: BattleTests.exe (everything), BattleTests.exe after (one part). The exit code is the number of failures. -->
+       Run: BattleTests.exe (everything), BattleTests.exe picture (one part). The exit code is the number of failures. -->
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
@@ -16,6 +16,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\BannerlordAgents.BattleRoom\BannerlordAgents.BattleRoom.csproj" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.1" />
+    <PackageReference Include="System.Drawing.Common" Version="8.0.10" />
   </ItemGroup>
 
 </Project>
