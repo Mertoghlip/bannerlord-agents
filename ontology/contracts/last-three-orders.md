@@ -32,6 +32,11 @@ The moves a test sees: `patrol` round the place with its two distances, `toward`
 - **At the place,** for harass.stays-close and for closing up, means within harass.strike-area of it, and out in the open. A lord of the group who shelters isn't there.
 - **Several enemies he could strike:** the weakest first, together with those who could join him. One he leaves alone for a while doesn't keep him from the next. An enemy inside walls isn't struck.
 - **On a chase** the danger that sends him into shelter is that of the others, measured against our side in that fight. The one he chases works only through harass.chase-ends.
+- **A chase also ends** when the enemy gets behind walls. However he gives a chase up, he leaves that enemy alone for the six hours of harass.chase-hours; losing sight of him isn't giving up.
+- **At a bar exactly:** he strikes at harass.strike-below, shelters at harass.shelter-at, gives up at harass.withdraw-at, chases on at guard.break-off, and stays out of the camp at harass.storm-margin.
+- **"Our side there"** (harass.raid-below) is he and those of his group who could be at the village within `join_hours`.
+- **In our camp** he takes no shelter; at his post beside it he does.
+- **Lords who come to relieve the place** may be struck beyond harass.strike-area when they head for it, up to harass.leash, since a chase beyond it is given up.
 - **harass.comes-back:** the danger to him is looked at half as far ahead again, as for a guard. The set time counts from the hour he began to shelter, also when he changes his shelter.
 - **His shelter:** if it is lost or besieged before he is inside, he picks the next one by the same rule. If it wouldn't hold against an enemy marching on it, orders.leaves-weak-place holds: a better one, or he stays. If it is besieged with him inside, he goes at the camp by guard.comes-out, the bar being his `strike_below`, and stays otherwise.
 - **`caution`** stays an option of this order. When it is lower than `shelter_at`, it is the bar; at 0 only `shelter_at` counts. The rule for shelter under any order doesn't act beside his own.
@@ -62,6 +67,7 @@ The moves a test sees: `goto` a stop, `hold` there, `recruit` its volunteers, `e
 - **A siege camp** that is too strong for him, or that he broke off from, all guards of the place look at again in the same hours, every two (together.guards-same-hours). What ends a chase (no closer, out of his area, out of his reach) doesn't end his ride to it.
 - **"Weakest"** is, for lords and armies, together with those who could join him, and for bands and hideouts by their own strength.
 - **On a chase** the danger that sends him into shelter is that of the others, measured against our side in that fight. The one he chases works only through guard.weighs-again and guard.chase-ends. A camp he goes at is left when the odds pass the bar for breaking off.
+- **A chase also ends** when the enemy gets behind walls. He then leaves him alone for the same six hours.
 - **A stop** that is besieged or no longer friendly is left out at once.
 - **His shelter** elsewhere: if it is lost or besieged before he is inside, he picks the next by the same rule. If it wouldn't hold against an enemy marching on it, orders.leaves-weak-place holds: a better one, or he stays. If it is besieged with him inside, guard.comes-out holds there too. If he can reach none before the enemy, he makes for his holding, or for the nearest castle or town if his holding has no walls or is besieged.
 - **The set time** of guard.comes-out counts from the hour he began to shelter, also when he changes his shelter.
