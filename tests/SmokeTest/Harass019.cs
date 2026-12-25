@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using BannerlordAgents;
 using BannerlordAgents.Tools;
+using Newtonsoft.Json.Linq;
 
 namespace SmokeTest
 {
@@ -314,11 +315,15 @@ namespace SmokeTest
             bool keeps = AtStation(9901);
             // the lord he backs gone: it ends
             lugdush.InBattle = foe.InBattle = false;
+            var guards = new List<int>();
+            Action<int, JObject> keptThen = Runner.ThenSink;
+            Runner.ThenSink = (id, then) => { if ((string)then["do"] == "defend") guards.Add(id); };
             Hour(h0 + 12, null, far, foe);
-            bool ends = released.Contains(9901);
+            Runner.ThenSink = keptThen;
+            bool ends = guards.Contains(9901) && !released.Contains(9901);
             Check(station && stays && after && keeps && ends,
                   "reserve with keep 10 and away 1 keeps station about 10 from its lord, behind him from the nearest enemy; stays there when its lord is in a fight our side would lose with him too "
-                  + "(800 against 1,400), and after it; keeps its station when the fight would be over before it got there; ends when its lord is gone ("
+                  + "(800 against 1,400), and after it; keeps its station when the fight would be over before it got there; ends when its lord is gone, and goes on guard ("
                   + station + ", " + stays + ", " + after + ", " + keeps + ", " + ends + ")");
             Runner.Reset();
         }
