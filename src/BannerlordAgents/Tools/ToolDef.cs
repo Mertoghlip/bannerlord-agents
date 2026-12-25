@@ -206,7 +206,7 @@ namespace BannerlordAgents.Tools
             // Dec 25: whether a place would hold against one enemy alone, for a lord who leaves it or gives it up
             ["would_hold_against"] = 2,
             // Dec 25 (harass from the ontology): the enemy he would strike near a place, or of those coming to it; the village he would raid; the shelter he reaches first that would hold; his group as a whole
-            ["to_strike"] = 6, ["to_strike_coming"] = 6, ["village_to_raid"] = 4, ["shelter_for"] = 1, ["shelter_from"] = 1, ["mates_total"] = 0, ["nearest_mate_out"] = 2,
+            ["to_strike"] = 6, ["to_strike_coming"] = 6, ["village_to_raid"] = 4, ["shelter_for"] = 1, ["shelter_from"] = 1, ["mates_total"] = 0, ["nearest_mate_out"] = 2, ["behind_walls"] = 1,
             // Dec 25 (defend from the ontology): the band or hideout he would strike, those found too strong, where a guard shelters, and where he would go on guard instead
             ["band_to_strike"] = 6, ["hideout_to_strike"] = 6, ["too_strong"] = 0, ["guard_shelter"] = 3, ["guard_elsewhere"] = 1,
             // Dec 25 (besiege from the ontology): the realm's own castle or town to withdraw into, the engines at a siege the human player defends, and the hours since the agent last changed the order
@@ -293,6 +293,7 @@ namespace BannerlordAgents.Tools
             ["village_to_raid"] = "village_to_raid(h, r, left, share): the enemy village nearest to this lord of those within r of h that still have something to take, that the table left doesn't leave alone (left[v] later than now), and where the enemy lords and armies who could reach it before he would have looted it (could_reach) are at most share of your side there (side_strength); none when there is none",
             ["shelter_for"] = "shelter_for(hours): the castle or town of yours or an ally's, not besieged, that this lord reaches first, within a day and before those who could reach him within that many hours (threat_within(me, hours)), and that would hold against them with him inside (none when none would)",
             ["shelter_from"] = "shelter_from(p): as shelter_for, against the enemy p alone, and never the place he is in",
+            ["behind_walls"] = "behind_walls(p): whether the party p (its army's leader) is inside a castle or town",
             ["mates_total"] = "mates_total(): the strength of the lord and all his mates (mates()), wherever they are; an army counts once",
             ["nearest_mate_out"] = "nearest_mate_out(x, r): as nearest_mate, but only of those out in the open: neither inside walls nor on their way to a shelter",
             ["fall_back"] = "fall_back(r): where this lord could fall back to from the forces within r of him (and those who could join them within join_hours): the first castle or town of yours or an ally's within a day's march, by a way over land, that he reaches before them whose defenders, with him, would hold it, else the nearest such place he reaches first that takes him farther from them; none when there is none",
