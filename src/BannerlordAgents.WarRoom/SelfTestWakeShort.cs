@@ -37,7 +37,7 @@ namespace BannerlordAgents.WarRoom
         {
             string h = " (hour " + hour + ")";
             return "SITUATION AT Summer " + hour / 24 + ", 1089, 09:00 (refreshed every in-game hour)\n\n"
-                 + "YOUR RULER\n- Mert [main_hero]: at Dale [town_dale], 310 men" + h + ".\n\n"
+                 + "YOUR RULER\n- Thorongil [main_hero]: at Dale [town_dale], 310 men" + h + ".\n\n"
                  + "SIEGES AND BATTLES\n- Erebor [town_erebor] of your realm: besieged by Rhun, 2,400 men" + h + ".\n- Minas Ithil [town_ithil] of Gondor: stormed by Mordor, 3,100 men" + h + ".\n\n"
                  + "YOUR LORDS AND ARMIES (3, 1,400 men)\n- Luda [lord_luda]: 500 men, marching" + h + ".\n- Girion [lord_girion]: 480 men, recruiting" + h + ".\n- Elrohir [lord_elrohir]: 420 men, guarding" + h + ".\n\n"
                  + "YOUR HOLDINGS (3)\n- Ashurz [castle_ash]: food for 9 days" + h + ".\n- Ashenford [castle_ashen]: food for 30 days" + h + ".\n- Bree [town_bree]: food for 41 days" + h + ".\n\n"
@@ -46,7 +46,7 @@ namespace BannerlordAgents.WarRoom
                  + "RECENT HISTORY, LAST TWO DAYS (from your chronicle)\n- Hour " + hour + ": a band raided Hollin.\n";
         }
 
-        private const string WakeRuler = "Mert [main_hero]: at Dale [town_dale], 310 men", WakeOurs = "Erebor [town_erebor] of your realm: besieged", WakeTheirs = "Minas Ithil [town_ithil] of Gondor: stormed";
+        private const string WakeRuler = "Thorongil [main_hero]: at Dale [town_dale], 310 men", WakeOurs = "Erebor [town_erebor] of your realm: besieged", WakeTheirs = "Minas Ithil [town_ithil] of Gondor: stormed";
         private const string WakeLuda = "Luda [lord_luda]: 500 men", WakeGirion = "Girion [lord_girion]: 480 men", WakeElrohir = "Elrohir [lord_elrohir]: 420 men";
         private const string WakeAshFood = "Ashurz [castle_ash]: food", WakeAshMen = "Ashurz [castle_ash]: 212", WakeAshenFood = "Ashenford [castle_ashen]: food", WakeAshenMen = "Ashenford [castle_ashen]: 95";
         private const string WakeBreeFood = "Bree [town_bree]: food", WakeBreeMen = "Bree [town_bree]: 330", WakeMordor = "Mordor [mordor]: 14,000", WakeRaid = "a band raided Hollin";
