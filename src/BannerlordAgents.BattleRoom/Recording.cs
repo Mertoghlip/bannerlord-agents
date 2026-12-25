@@ -181,8 +181,8 @@ namespace BannerlordAgents.BattleRoom
                     o["at"] = Two(at); o["map"] = Two(new[] { x, y }); o["facing"] = Two(face, 2); o["width"] = f["w"] ?? -1; o["depth"] = f["d"] ?? -1; o["shape"] = Shape(Js.Str(f["arrangement"]));
                     o["speed"] = Math.Round(speed, 1); o["heading"] = go == null ? null : Two(go, 2);
                 }
-                // a recording doesn't say who is inside the castle: taken by the line of the gate
-                if (Siege && Gate() is double[] g && (mine || !blind)) o["where"] = _f.FromMap(N(f["x"]), N(f["y"]))[0] > g[0] ? "inside" : "outside";
+                // a recording doesn't say who is inside the castle: its defenders are taken to be, the stormers once they are past the gate's line
+                if (Siege && Gate() is double[] g && (mine || !blind)) o["where"] = mine != (Js.Str(OwnTeam["side"]) == "attacker") || _f.FromMap(N(f["x"]), N(f["y"]))[0] > g[0] + 5 ? "inside" : "outside";
                 if (mine)
                 {
                     double men = N(f["men"]);

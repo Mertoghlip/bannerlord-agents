@@ -58,6 +58,7 @@ An order can be a small set of rules that a formation follows between two answer
 ## The battle room
 
 - Only one runs at a time (`room.lock`). It writes `room.json` every second and runs below normal priority.
+- Before the fight the agent can't look again, since nothing moves then and its message shows all there is.
 - Each battle is one conversation: begun when the battle opens, carried on at every wake, used once more for the session after the battle. A new one begins with the instructions, the agent's own written orders and its summary of its notes.
 - The plan before the fight waits at most three seconds for the opening's few words. That turn is then cut, and the plan is asked for in a new conversation that is told everything.
 - A wake that can't be answered (Claude Code missing, silent for 45 seconds, an answer that can't be read twice) gets `"ok": false` with the reason at once.
@@ -86,7 +87,8 @@ Its settings are in `battleroom.txt` in the battle folder, written with their de
 | `longest_seconds`, `session_seconds` | 120, 300 | the longest an answer and a session may take |
 | `calls_most` | 100 | the most calls to the model in one battle, its session apart |
 | `fails_most` | 4 | failed calls in a row after which no further one is made in that battle |
-| `looks_most` | 6 | looks the agent may take for one answer |
+| `looks_most` | 3 | looks the agent may take for one answer; each is one more request to the model |
+| `tokens_most` | 150000 | a conversation longer than this isn't carried on: the next wake begins a new one that is told everything and its own notes |
 | `claude_path` | empty | the newest Claude Code in VS Code's extension folder |
 | `language` | English | of its notes |
 | `large_picture`, `small_picture` | 1008, 672 | sides in points |
