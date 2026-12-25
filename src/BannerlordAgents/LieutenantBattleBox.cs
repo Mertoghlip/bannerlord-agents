@@ -57,6 +57,8 @@ namespace BannerlordAgents
         private static LieutenantBattleSaidVM _said;
         private static Mission _mission;
         private static bool _open, _openAsked, _stood;
+        /// <summary>The box was shut since the last frame: the very key that shut it may still be seen as let go, by the battle or by the game's chat box, and means nothing to either.</summary>
+        private static bool _justShut;
         private static string _draft = "", _typed = "";
         private static readonly Stopwatch Clock = Stopwatch.StartNew();
         /// <summary>The clock on the wall (s). For the checks another can stand here.</summary>
@@ -94,7 +96,7 @@ namespace BannerlordAgents
         /// </summary>
         internal static bool TakesEnter(bool chatOpen)
         {
-            if (_open) return true;
+            if (_open || (_justShut && !chatOpen)) return true;
             if (chatOpen || !LieutenantBattle.Talks || Screen.Battle == null || !Screen.EnterInBattle) return false;
             _openAsked = true;
             return true;
@@ -108,6 +110,7 @@ namespace BannerlordAgents
             try
             {
                 _frameAt = Now();
+                _justShut = false;
                 LieutenantBattle.Look();
                 if (!LieutenantBattle.Talks)
                 {
@@ -117,9 +120,9 @@ namespace BannerlordAgents
                 }
                 else
                 {
-                    if (!_open && (_openAsked || (Screen.Battle != null && Screen.EnterInBattle))) Open();
-                    _openAsked = false;
                     if (_open) Write();
+                    else if (_openAsked || (Screen.Battle != null && Screen.EnterInBattle)) Open();   // its keys are looked at from the next frame on
+                    _openAsked = false;
                     if (!_open) Lines();
                 }
             }
@@ -185,6 +188,7 @@ namespace BannerlordAgents
         {
             if (!_open && _vm == null) return;
             _open = false;   // from here on the keys are everybody's (HasKeys)
+            _justShut = true;
             BattlePace.Off();
             Step("giving the keys back", () => Screen.Still(false));
             if (_vm != null) _draft = _vm.InputText ?? "";

@@ -101,7 +101,7 @@ namespace BannerlordAgents.BattleRoom
         {
             var m = (JObject)moment.DeepClone();
             foreach (JObject r in Js.Rows(m["own"]))
-                if (Js.Str(r["by"]) is string by) r["order"] = (Js.Str(r["order"]) is string o && o.Trim().Length > 0 ? o.Trim() : "holds its ground") + (by == "you" ? " (your order)" : " (mine)");
+                if (Js.Str(r["by"]) is string by) r["order"] = (Js.Str(r["order"]) is string o && o.Trim().Length > 0 ? o.Trim() : "holds its ground") + (by == "you" ? " (your order)" : by == "another" ? " (another lord leads it, it takes no orders here)" : " (mine)");
             return m;
         }
 

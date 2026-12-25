@@ -26,7 +26,7 @@ namespace BannerlordAgents
 
         private static MissionScreen Shown => ScreenManager.TopScreen as MissionScreen;
 
-        public Mission Battle { get { MissionScreen ms = Shown; return ms == null || ms.IsPhotoModeEnabled || ms.SceneLayer == null ? null : Mission.Current; } }
+        public Mission Battle { get { MissionScreen ms = Shown; return ms == null || ms.IsPhotoModeEnabled || ms.SceneLayer == null || TaleWorlds.Engine.LoadingWindow.IsLoadingWindowActive ? null : Mission.Current; } }
 
         public bool EnterInBattle
         {
