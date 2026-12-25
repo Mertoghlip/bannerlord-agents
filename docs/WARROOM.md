@@ -265,6 +265,11 @@ After run 20261125-0020-C2 (reports/C2 run of Nov 25 collapse root causes.md: th
   - **A new conversation's opening answer that did not count** has its strategy review sit again, though the conversation has no hour of a review yet.
   - **A conversation that cannot be read** is never taken for one not begun: neither it nor its campaign's memory is taken up, that wake is not answered, and the next tries again. The campaign's before is set aside meanwhile, so it is not asked about the game now loaded.
   - `WarRoom selftest refused` runs these checks alone: they hold the files open as another program does.
+- **A memory that cannot be read (Dec 25).** `notes.md` or `story.md` refused as a war room started, or at its first wake, counted as empty, and the next save wrote that over them: the handover was gone. Now every file of a campaign's memory that is there is read with the same six tries, and one that stays refused is never taken for empty (`Disk.Read`):
+  - the wake's campaign is taken up before anything is asked. While a file of it cannot be read, the agent is not asked and nothing is written; the log says so once for each wake, it is looked at again every five seconds, and the newest wake is answered with the whole memory once it can be. The same for the copies a load goes back to;
+  - a file that is not there at all is a new start, as before. If only `notes.md` is gone, the story and the pages stay;
+  - a file that reads but was cut short is not mended by waiting: a copy is kept beside it (`pages.json.unreadable-<time>`) before anything is written in its place, and the log says so;
+  - `WarRoom once`, `council`, `story` and `handover` end with a plain line instead of waiting.
 
 ## Logs (`%LOCALAPPDATA%\BannerlordAgents\logs\warroom`)
 

@@ -104,10 +104,9 @@ namespace BannerlordAgents.WarRoom
         {
             string path = System.IO.Path.Combine(dir, "conversation.json");
             Talk t = null;
-            string text = null;
-            if (File.Exists(path)) Disk.Try(() => text = File.ReadAllText(path));   // refused for good: thrown, never taken for a conversation not begun
+            string text = Disk.Read(path);   // refused for good: thrown, never taken for a conversation not begun
             try { if (text != null) t = JsonSerializer.Deserialize<Talk>(text, Options); }
-            catch (JsonException) { t = null; }
+            catch (JsonException e) { Disk.SetAside(path, e.Message); t = null; }
             t ??= new Talk();
             t.Path = path;
             t.Sent ??= new Dictionary<string, string>(StringComparer.Ordinal);
@@ -358,12 +357,14 @@ namespace BannerlordAgents.WarRoom
                         stop.WaitHandle.WaitOne(1000);
                         continue;
                     }
+                    if (newest > _lastAnswered && text != null && WaitsForMemory(stop)) continue;
                     if (newest > _lastAnswered && text != null && MayAsk())
                     {
                         // war room 0.22.5: the busy mark from taking the wake up to its answer written (the game keeps the steady pace while it is there)
                         BusyEnter("wake");
                         try
                         {
+                            if (!MemoryUp("Wake #" + newest, () => _carried = Join(_carried, EnsureContinuous(ReadMeta(newest))))) continue;
                             // war room 0.22.0 (item 22): a strategy review more than 12 in-game hours overdue sits before a routine wake (one that is no siege, battle or capture)
                             double wakeHours = ReadMeta(newest)?.Hours ?? double.NaN;
                             if (_mem != null && _talk != null && _talk.Started && ReviewBeforeWake(text, wakeHours) && Fresh(out _))
@@ -411,6 +412,9 @@ namespace BannerlordAgents.WarRoom
             return 0;
         }
 
+        /// <summary>What the campaign's memory, taken up before the wake is asked, has to tell in it (a load: EnsureContinuous).</summary>
+        private string _carried;
+
         // ---------- a wake ----------
 
         /// <summary>One wake answered in the conversation: begun with the opening when there is none yet (or it was handed over).</summary>
@@ -420,7 +424,8 @@ namespace BannerlordAgents.WarRoom
             _lastUuid = null;
             PokeMeta meta = ReadMeta(number);
             if (meta != null && !double.IsNaN(meta.Hours)) _pokeHours = meta.Hours;
-            string carried = EnsureContinuous(meta);
+            string carried = Join(_carried, EnsureContinuous(meta));
+            _carried = null;
             CheckTranscript();
             carried = SwitchContext(carried);
             if (meta != null) { _mem.Run = meta.Run; _mem.Arm = meta.Arm; }
@@ -1303,6 +1308,8 @@ namespace BannerlordAgents.WarRoom
                 _talk = null;
                 Memory mem = Memory.Open(_c, campaign, Say, meta?.Hours ?? double.NaN);
                 Talk talk = Talk.Load(mem.Dir);
+                _left = ReadLeft(mem.Dir);
+                _leftDir = mem.Dir;
                 _mem = mem;
                 _talk = talk;
                 if (_talk.SessionId != null && _talk.SessionId != _mem.SessionId) _talk.Reset("your memory was found without the conversation it belonged to");

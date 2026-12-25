@@ -60,6 +60,37 @@ namespace BannerlordAgents.WarRoom
         /// <summary>A file written elsewhere first, moved into its place (over: over the one that is there).</summary>
         public static void Move(string from, string to, bool over = false) => Try(() => File.Move(from, to, over));
 
+        /// <summary>
+        /// A file's text (Dec 25); null when it is not there at all. One that is there and stays refused is thrown, never taken for empty: what is kept in memory from it is written
+        /// over it later, and an agent's handover and notes would be gone.
+        /// </summary>
+        public static string Read(string path, int[] waits = null)
+        {
+            string text = null;
+            try
+            {
+                Try(() =>
+                {
+                    using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                    using var sr = new StreamReader(fs, Utf8);
+                    text = sr.ReadToEnd();
+                }, waits);
+            }
+            catch (Exception e) when (e is FileNotFoundException || e is DirectoryNotFoundException) { return null; }
+            return text;
+        }
+
+        /// <summary>
+        /// A file that can be read but holds no whole record any more (cut short): waiting does not mend it, so a copy is kept beside it under another name before anything is written in
+        /// its place. Throws when that copy cannot be made: then nothing may be written over it.
+        /// </summary>
+        public static void SetAside(string path, string why)
+        {
+            string to = path + ".unreadable-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
+            Try(() => File.Copy(path, to, true));
+            Say?.Invoke(Path.GetFileName(path) + " cannot be understood (" + why + "): it is kept as " + Path.GetFileName(to) + ", and what it held is missing from now on.");
+        }
+
         public static void Write(string path, string text, Encoding encoding = null, int[] waits = null) => Try(() => File.WriteAllText(path, text, encoding ?? Utf8), waits);
 
         /// <summary>Lines added to a file. Only its opening is tried again, so nothing is ever added twice.</summary>

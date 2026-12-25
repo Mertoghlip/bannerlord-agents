@@ -68,11 +68,12 @@ namespace BannerlordAgents.WarRoom
         /// <param name="nowHours">The in-game hour of the poke that opens it. Notes taken over from the old journal are
         /// kept as of that hour, so loading a save from before it starts the realm afresh: the journal belonged to another
         /// run of the game (first live test, Oct 9: a Summer 9 save got notes written at Summer 17).</param>
+        /// <exception cref="IOException">A file of it is there and cannot be read (Dec 25): the memory is not opened on empty notes, which the next save would write over the real ones.</exception>
         public static Memory Open(Config c, string campaign, Action<string> say, double nowHours = double.NaN)
         {
             string safe = Safe(string.IsNullOrWhiteSpace(campaign) ? "unknown" : campaign);
             var m = new Memory(campaign ?? "unknown", Path.Combine(c.MemoryDir, safe));
-            bool fresh = !Directory.Exists(m.Dir) || !File.Exists(m.NotesFile);
+            bool fresh = !m.Load();
             Directory.CreateDirectory(m.Dir);
             if (fresh)
             {
@@ -80,7 +81,7 @@ namespace BannerlordAgents.WarRoom
                 bool migrated = false;
                 if (File.Exists(c.Journal) && m.Campaign != "unknown")
                 {
-                    Dictionary<string, string> old = Sections(File.ReadAllText(c.Journal));
+                    Dictionary<string, string> old = Sections(Disk.Read(c.Journal));
                     plan = Get(old, "Standing plan") ?? Get(old, "Plan") ?? plan;
                     lessons = Get(old, "Lessons") ?? "";
                     string stamp = "journal-before-memory-" + DateTime.Now.ToString("yyyyMMdd-HHmm", CultureInfo.InvariantCulture);
@@ -91,24 +92,30 @@ namespace BannerlordAgents.WarRoom
                     say("Memory: the old journal became the notes of campaign " + m.Campaign + " (its plan and lessons); it is kept as " + Path.GetFileName(moved) + ".");
                 }
                 m.Notes = Compose(plan, new List<KeyValuePair<string, string>>(), Bullets(lessons));
+                bool rest = m.Story.Length > 0 || m.Pages.Count > 0;
+                if (rest) say("Memory: campaign " + m.Campaign + " has no notes.md, so its notes begin anew; its story and pages are there and stay.");
                 m.Save();
-                // empty notes hold at any date; the old journal's only from now on (a save from before starts afresh)
-                m.Snapshot(migrated && !double.IsNaN(nowHours) ? nowHours : -1, "", -1, migrated ? "seed from the old journal" : "seed");
-                return m;
+                // empty notes hold at any date; the old journal's, or a story found without its notes, only from now on (a save from before starts afresh)
+                m.Snapshot((migrated || rest) && !double.IsNaN(nowHours) ? nowHours : -1, "", -1, migrated ? "seed from the old journal" : "seed");
             }
-            m.Load();
             return m;
         }
 
-        private void Load()
+        /// <summary>
+        /// The memory as its files hold it; false when there are no notes at all (a new start: whatever of the others is there is kept). Until Dec 25 notes or a story that could not be
+        /// read counted as empty, and the next save wrote that over them: the handover was gone.
+        /// </summary>
+        private bool Load()
         {
-            Notes = Read(NotesFile) ?? "";
-            Story = Read(StoryFile) ?? "";
-            try { Pages = PagesFrom(File.Exists(PagesFile) ? JsonNode.Parse(File.ReadAllText(PagesFile)) : null); }
-            catch (JsonException) { Pages = new Dictionary<string, PageRec>(StringComparer.Ordinal); }
+            string notes = Disk.Read(NotesFile);
+            Notes = notes ?? "";
+            Story = Disk.Read(StoryFile) ?? "";
+            string pages = Disk.Read(PagesFile), state = Disk.Read(StateFile);
+            try { Pages = PagesFrom(pages != null ? JsonNode.Parse(pages) : null); }
+            catch (JsonException e) { Disk.SetAside(PagesFile, e.Message); Pages = new Dictionary<string, PageRec>(StringComparer.Ordinal); }
             try
             {
-                if (File.Exists(StateFile) && JsonNode.Parse(File.ReadAllText(StateFile)) is JsonObject s)
+                if (state != null && JsonNode.Parse(state) is JsonObject s)
                 {
                     StoryHours = Num(s["story_hours"]);
                     StoryDate = (string)s["story_date"] ?? "";
@@ -120,7 +127,8 @@ namespace BannerlordAgents.WarRoom
                     SessionStarted = (bool?)s["session_started"] ?? false;
                 }
             }
-            catch (JsonException) { /* a state file cut short: the notes and the story are what matter */ }
+            catch (JsonException e) { Disk.SetAside(StateFile, e.Message); /* a state file cut short: the notes and the story are what matter */ }
+            return notes != null;
         }
 
         /// <summary>The last Save was refused: what is in memory is newer than its files (SaveAgain).</summary>
@@ -569,12 +577,6 @@ namespace BannerlordAgents.WarRoom
                 if (v.TryGetValue(out string s) && double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out double p)) return p;
             }
             return double.NaN;
-        }
-
-        private static string Read(string path)
-        {
-            try { return File.Exists(path) ? File.ReadAllText(path) : null; }
-            catch (IOException) { return null; }
         }
 
         /// <summary>A file of the memory (or of the war room) replaced in whole, with a few tries (Disk); throws when it stays refused.</summary>

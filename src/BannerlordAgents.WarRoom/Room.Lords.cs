@@ -240,7 +240,8 @@ namespace BannerlordAgents.WarRoom
         private Dictionary<string, LeftToAi> _left;
         private string _leftDir;
 
-        private string LeftFile => _mem == null ? null : Path.Combine(_mem.Dir, "left-to-ai.json");
+        private const string LeftName = "left-to-ai.json";
+        private string LeftFile => _mem == null ? null : Path.Combine(_mem.Dir, LeftName);
 
         private static readonly System.Text.Json.JsonSerializerOptions LeftOpts = new System.Text.Json.JsonSerializerOptions
         {
@@ -251,16 +252,24 @@ namespace BannerlordAgents.WarRoom
         private Dictionary<string, LeftToAi> Left()
         {
             if (_left != null && _leftDir == _mem?.Dir) return _left;
-            _left = new Dictionary<string, LeftToAi>(StringComparer.OrdinalIgnoreCase);
+            _left = ReadLeft(_mem?.Dir);
             _leftDir = _mem?.Dir;
+            return _left;
+        }
+
+        /// <summary>The marks kept in a campaign's memory folder. Refused for good: thrown (Dec 25), since marks taken for none would be written over with the next one set.</summary>
+        private static Dictionary<string, LeftToAi> ReadLeft(string dir)
+        {
+            var left = new Dictionary<string, LeftToAi>(StringComparer.OrdinalIgnoreCase);
+            string file = dir == null ? null : Path.Combine(dir, LeftName), text = file == null ? null : Disk.Read(file);
+            if (text == null) return left;
             try
             {
-                if (LeftFile != null && File.Exists(LeftFile))
-                    foreach (LeftToAi l in JsonSerializer.Deserialize<List<LeftToAi>>(File.ReadAllText(LeftFile), LeftOpts) ?? new List<LeftToAi>())
-                        if (!string.IsNullOrEmpty(l.Id)) _left[l.Id] = l;
+                foreach (LeftToAi l in JsonSerializer.Deserialize<List<LeftToAi>>(text, LeftOpts) ?? new List<LeftToAi>())
+                    if (!string.IsNullOrEmpty(l.Id)) left[l.Id] = l;
             }
-            catch (Exception e) when (e is IOException || e is JsonException) { }
-            return _left;
+            catch (JsonException e) { Disk.SetAside(file, e.Message); }
+            return left;
         }
 
         private void SaveLeft()

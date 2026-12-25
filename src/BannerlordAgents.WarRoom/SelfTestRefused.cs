@@ -28,9 +28,11 @@ namespace BannerlordAgents.WarRoom
             System.Reflection.FieldInfo saveAgain = typeof(Room).Assembly.GetType("BannerlordAgents.WarRoom.Disk")?.GetField("SaveAgainMs", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
             object oldSaveAgain = saveAgain?.GetValue(null);
             saveAgain?.SetValue(null, 500);
+            int oldReadAgain = Room.ReadAgainMs;
+            Room.ReadAgainMs = 300;
             try
             {
-                foreach (Action<string> t in new Action<string>[] { RefusedWriteTests, RefusedLieutenantAnswers, RefusedLieutenantMemory, RefusedLieutenantHandover, RefusedWakes, RefusedReviews, RefusedOpenings, RefusedConversation, RefusedHandover, RefusedPaying, RefusedMarks, RefusedOlderRoom })
+                foreach (Action<string> t in new Action<string>[] { RefusedWriteTests, RefusedLieutenantAnswers, RefusedLieutenantMemory, RefusedLieutenantHandover, RefusedWakes, RefusedReviews, RefusedOpenings, RefusedConversation, RefusedHandover, RefusedPaying, RefusedMarks, RefusedOlderRoom, UnreadFiles, UnreadMemory })
                 {
                     try { t(root); }
                     catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { Check(false, "refused files: " + t.Method.Name + " broke off: " + e.Message); }
@@ -47,6 +49,7 @@ namespace BannerlordAgents.WarRoom
                 Room.FreshWait = oldFresh;
                 Room.GameRunningForTest = oldGame;
                 saveAgain?.SetValue(null, oldSaveAgain);
+                Room.ReadAgainMs = oldReadAgain;
                 Claude.Fake = null;
             }
         }
@@ -276,11 +279,12 @@ namespace BannerlordAgents.WarRoom
                 };
             }
 
-            public void Poke(int n, double hours, string why = "Lasgalor is quiet.", string campaign = "cr")
+            public void Poke(int n, double hours, string why = "Lasgalor is quiet.", string campaign = "cr", string load = "L1", double loadedAt = 990, string before = null)
             {
                 Now = n;
                 string date = "Summer 1, 1087, " + (n % 24).ToString("00", CultureInfo.InvariantCulture) + ":00";
-                File.WriteAllText(Path.Combine(Channel, "poke.json"), "{\"number\":" + n + ",\"hours\":" + hours.ToString(CultureInfo.InvariantCulture) + ",\"date\":\"" + date + "\",\"campaign\":\"" + campaign + "\",\"realm\":\"orcs\",\"load_id\":\"L1\",\"loaded_at\":990}");
+                File.WriteAllText(Path.Combine(Channel, "poke.json"), "{\"number\":" + n + ",\"hours\":" + hours.ToString(CultureInfo.InvariantCulture) + ",\"date\":\"" + date + "\",\"campaign\":\"" + campaign + "\",\"realm\":\"orcs\",\"load_id\":\"" + load + "\",\"loaded_at\":"
+                                                                      + loadedAt.ToString(CultureInfo.InvariantCulture) + (before != null ? ",\"history\":{\"found\":\"marked\",\"before\":" + before + "}" : "") + "}");
                 File.WriteAllText(Path.Combine(Channel, "poke.txt"), "POKE #" + n + ", " + date + "\nAnswer.\n\nWHY YOU ARE ASKED NOW\n- " + why + "\n");
                 if (_files)
                 {
@@ -428,11 +432,13 @@ namespace BannerlordAgents.WarRoom
                 b.Poke(3, 1003);
                 third = b.Answered(3, run);
             }
+            // the newest wake is answered then, with no new one (Dec 25)
+            bool carriedOn = Until(() => JsonOf(b.Orders("poke-3.json")) != null, run) && b.Answered(3, run);
             // its next review falls due an hour and a half on: in the other campaign's game, were this conversation still up
             b.Reply = p => b.Now == 4 ? "{\"poke\": 4, \"orders\": [], \"review_in\": 1.5}" : null;
             b.Poke(4, 1004);
             bool fourth = b.Answered(4, run) && JsonOf(b.Orders("poke-4.json")) != null;
-            Check(second && third && fourth && !run.IsCompleted && b.Prompts.Count == 2 && !b.Prompts[1].Contains("A NEW CONVERSATION") && (string)JsonOf(b.MemoryFile("conversation.json"))?["SessionId"] == session,
+            Check(second && third && carriedOn && fourth && !run.IsCompleted && b.Prompts.Count == 3 && !b.Prompts[1].Contains("A NEW CONVERSATION") && (string)JsonOf(b.MemoryFile("conversation.json"))?["SessionId"] == session,
                   "refused files: a conversation that cannot be read ends no war room, at its start or at a wake, and is carried on once it can be (" + Ended(run) + ", " + b.Prompts.Count + " calls)");
 
             // another campaign loaded, whose conversation cannot be read
@@ -450,7 +456,7 @@ namespace BannerlordAgents.WarRoom
                 StopRoom(stop, run);
             }
             JsonObject before = JsonOf(b.MemoryFile("conversation.json"));
-            Check((string)before?["SessionId"] == session && (int?)before["Number"] == 4 && (int?)before["Messages"] == 2 && b.Prompts.Count == 2 && (int?)JsonOf(Path.Combine(other, "conversation.json"))?["Number"] == 77,
+            Check((string)before?["SessionId"] == session && (int?)before["Number"] == 4 && (int?)before["Messages"] == 3 && b.Prompts.Count == 3 && (int?)JsonOf(Path.Combine(other, "conversation.json"))?["Number"] == 77,
                   "refused files: nor is the campaign's before written over, or asked in its place, when the loaded one's cannot be read (its last wake #" + before?["Number"] + ", " + before?["Messages"] + " messages)");
         }
 

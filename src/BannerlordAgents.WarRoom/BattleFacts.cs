@@ -235,7 +235,10 @@ namespace BannerlordAgents.WarRoom
             if (battles.Count == 0) return;
             lock (EdgeGate)
             {
-                JsonObject all = ReadEdge(file);
+                JsonObject all;
+                // refused (Dec 25): not taken for none measured yet, which would be written over what was; the next build measures the same battles again
+                try { all = ReadEdge(file); }
+                catch (Exception e) when (Disk.Refused(e)) { return; }
                 JsonObject kept = all["battles"] as JsonObject ?? new JsonObject();
                 bool changed = false;
                 foreach (JsonObject b in battles)
@@ -256,8 +259,9 @@ namespace BannerlordAgents.WarRoom
 
         private static JsonObject ReadEdge(string file)
         {
-            try { return File.Exists(file) && JsonNode.Parse(File.ReadAllText(file)) is JsonObject o ? o : new JsonObject(); }
-            catch (Exception e) when (e is IOException || e is JsonException) { return new JsonObject(); }
+            string text = Disk.Read(file, Disk.Brief);
+            try { return text != null && JsonNode.Parse(text) is JsonObject o ? o : new JsonObject(); }
+            catch (JsonException) { return new JsonObject(); }
         }
 
         /// <summary>The battles a forecast needs before it shows the measured edge.</summary>
@@ -269,8 +273,10 @@ namespace BannerlordAgents.WarRoom
             n = 0;
             if (string.IsNullOrEmpty(file) || string.IsNullOrEmpty(realm)) return double.NaN;
             List<double> hits;
-            lock (EdgeGate)
-                hits = ((ReadEdge(file)["battles"] as JsonObject) ?? new JsonObject()).Select(kv => kv.Value as JsonObject)
+            JsonObject all;
+            try { lock (EdgeGate) all = ReadEdge(file); }
+            catch (Exception e) when (Disk.Refused(e)) { return double.NaN; }
+            hits = ((all["battles"] as JsonObject) ?? new JsonObject()).Select(kv => kv.Value as JsonObject)
                     .Where(o => o != null && string.Equals(Str(o["realm"]), realm, StringComparison.OrdinalIgnoreCase) && (double.IsNaN(now) || !(Num(o["started"]) > now + 0.01)))
                     .Select(o => (double)F(o["hit"])).Where(h => h > 0).OrderBy(h => h).ToList();
             n = hits.Count;

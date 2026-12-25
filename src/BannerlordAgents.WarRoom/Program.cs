@@ -82,6 +82,17 @@ namespace BannerlordAgents.WarRoom
                                   + "would carry out both sets of orders. Leave it to the running war room, or stop that one first.");
                 return 1;
             }
+            // a command of its own (once, council, story, handover, shelf): a memory that cannot be read ends it with a plain word (Dec 25); the running war room waits instead
+            try { return Do(mode, args, c); }
+            catch (Exception e) when (mode != "run" && Disk.Refused(e))
+            {
+                Console.WriteLine("Not done: a file could not be read or written (" + e.Message + "). Try again once no other program has it open.");
+                return 1;
+            }
+        }
+
+        private static int Do(string mode, string[] args, Config c)
+        {
             switch (mode)
             {
                 case "run":

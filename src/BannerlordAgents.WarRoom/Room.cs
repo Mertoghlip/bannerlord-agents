@@ -136,8 +136,10 @@ namespace BannerlordAgents.WarRoom
                         stop.WaitHandle.WaitOne(1000);
                         continue;
                     }
+                    if (newest > _lastAnswered && text != null && WaitsForMemory(stop)) continue;
                     if (newest > _lastAnswered && text != null && MayAsk())
                     {
+                        if (!MemoryUp("Poke #" + newest, () => EnsureMemory(ReadMeta(newest)))) continue;
                         try { Answer(newest, when, text); }
                         catch (Exception e) when (Disk.Refused(e) || e is InvalidOperationException || e is JsonException) { SayFailed("Poke #" + newest, newest, e); }
                         _lastAnswered = newest;
@@ -180,6 +182,44 @@ namespace BannerlordAgents.WarRoom
         {
             Say("A file was refused (" + e.Message + "); the war room goes on.");
             stop.WaitHandle.WaitOne(1000);
+        }
+
+        // ---------- nothing is asked before the campaign's memory is read (Dec 25) ----------
+
+        /// <summary>How often a memory that cannot be read is looked at again (ms).</summary>
+        internal static int ReadAgainMs = 5000;
+        private long _readAgainAt;
+        private string _unread;
+
+        /// <summary>
+        /// The campaign's memory taken up before its wake (or poke) is asked. False when a file of it is there and cannot be read: until Dec 25 it counted as empty, and the next save wrote
+        /// that over the notes and the handover. Now nothing is asked, nothing is written, the log says so once for each wake, and it is looked at again until it can be read; the newest
+        /// wake is answered then.
+        /// </summary>
+        private bool MemoryUp(string what, Action takeUp)
+        {
+            try { takeUp(); }
+            catch (Exception e) when (Disk.Refused(e))
+            {
+                _readAgainAt = Environment.TickCount64 + ReadAgainMs;
+                if (_unread != what)
+                    Say(what + ": it could not be taken up yet, since a file of the campaign's memory cannot be read (" + e.Message.TrimEnd('.') + "). THE AGENT IS NOT ASKED, and nothing is written over what is there; it is looked at again every "
+                        + Math.Max(1, ReadAgainMs / 1000) + " s.");
+                _unread = what;
+                return false;
+            }
+            if (_unread != null) Say("The campaign's memory can be read now.");
+            _unread = null;
+            return true;
+        }
+
+        /// <summary>A wake waits for a memory that could not be read a moment ago: a short rest, with nothing else begun meanwhile (what is up may be another game's, or an earlier load's).</summary>
+        private bool WaitsForMemory(CancellationToken stop)
+        {
+            if (Environment.TickCount64 >= _readAgainAt) return false;
+            SaveAgain();
+            stop.WaitHandle.WaitOne(250);
+            return true;
         }
 
         // ---------- no call is paid for whose answer could not be handed over (Dec 23) ----------
