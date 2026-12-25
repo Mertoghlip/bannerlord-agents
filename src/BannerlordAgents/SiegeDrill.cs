@@ -247,7 +247,8 @@ namespace BannerlordAgents
             if (free >= 0)
                 for (int i = 0; i < v.Reserve.Count; i++)
                     if (v.ReserveBuilt[i] && IsRanged(v.Reserve[i]) && v.Reserve[i] != FireOnager) return Deploy(v.Reserve[i], true, i, free);
-            return null;
+            // against the player in person the towers and the ram come only after the fire onagers' turn (besiege.fire-onagers)
+            return fire ? Act.Hold : (Act?)null;
         }
 
         /// <summary>

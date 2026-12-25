@@ -380,11 +380,11 @@ namespace BannerlordAgents
                 {
                     int massed = g.Engines.Count(e => e.Reserve && e.Type == SiegeDrill.Trebuchet && e.Progress >= 1f);
                     if (!g.RolledOut && (double.IsNaN(c.RolledOutAt) || c.RolledOutAt > c.Now + 0.2))
-                        sb.Append("The siege drill: trebuchets held in reserve until " + g.DrillTrebuchets + " are ready (" + massed + " now)" + (c.FireCase ? ", and four fire onagers" : "") + "; they roll out together " + WhenOr(c.RolledOutAt, "not within 10 days at this pace") + "; then both towers and the ram");
-                    else sb.Append("The siege drill: the trebuchets are out, a new one built for each that falls, then both towers and the ram");
+                        sb.Append("The siege drill: trebuchets held in reserve until " + g.DrillTrebuchets + " are ready (" + massed + " now)" + (c.FireCase ? ", and four fire onagers" : "") + "; they roll out together " + WhenOr(c.RolledOutAt, "not within 10 days at this pace") + (c.FireCase ? "" : "; then both towers and the ram"));
+                    else sb.Append("The siege drill: the trebuchets are out, a new one built for each that falls" + (c.FireCase ? "" : ", then both towers and the ram"));
                     if (!double.IsNaN(c.SilencedAt) && c.SilencedAt > c.Now + 0.2) sb.Append("; the defenders' engines all silenced about " + Text.When(c.SilencedAt));
                     if (wallsDown.Length > 0) sb.Append("; " + wallsDown);
-                    if (c.FireCase) sb.Append("; against the player in person, once his engines are silenced the trebuchets give way one by one to fire onagers, four in place " + WhenOr(c.SwapDoneAt, "not within 10 days"));
+                    if (c.FireCase) sb.Append("; against the player in person, once his engines are silenced the trebuchets give way one by one to fire onagers, four in place " + WhenOr(c.SwapDoneAt, "not within 10 days") + ", and then come both towers and the ram");
                     sb.Append('.');
                     break;
                 }
