@@ -345,27 +345,6 @@ namespace SmokeTest
                 _check(Stands == still && Otherwise.All(o => Words(told).IndexOf(Name(o), StringComparison.OrdinalIgnoreCase) >= 0), "plans.orders-alone: nor with the order's name written another way (" + Stands + "; " + Seen(told) + ")");
             }
 
-            /// <summary>The orders an answer of my lieutenant's gives, as the game would get them, and the lines its receipts.log got before the clock ran.</summary>
-            private List<AgentChannel.AgentOrder> Given(out List<string> lines, params string[] orders)
-            {
-                var given = new List<AgentChannel.AgentOrder>();
-                Lieutenant.GivenForTest = given.Add;
-                try
-                {
-                    int n = Say("Do that.");
-                    NewLines("lieutenant");
-                    Answer(n, Gives(orders));
-                    lines = NewLines("lieutenant");
-                    Clock();
-                }
-                finally { Lieutenant.GivenForTest = null; }
-                Heard();
-                return given;
-            }
-
-            private static string Shown(List<AgentChannel.AgentOrder> given)
-                => given.Count == 0 ? "nothing given" : string.Join("; ", given.Select(o => o.Do + ", next " + (o.Then == null ? "none" : o.Then.ToString(Newtonsoft.Json.Formatting.None))));
-
             /// <summary>His own order is carried out as one that has no next order, however long it takes him.</summary>
             private void HisOwnOrder()
             {
