@@ -145,13 +145,21 @@ namespace BannerlordAgents.BattleRoom
             FieldMap m;
             try
             {
-                m = MapFiles.Read(folder, edge.Min(p => p[0]), edge.Min(p => p[1]), edge.Max(p => p[0]), edge.Max(p => p[1]), Siege ? 1 : 2, Siege);
+                string levels = Js.Str(Ground["levels"]);
+                List<int> closed = (Ground["closed"] as JArray)?.Select(Js.Num).Where(double.IsFinite).Select(v => (int)v).ToList();
+                m = MapFiles.Read(folder, edge.Min(p => p[0]), edge.Min(p => p[1]), edge.Max(p => p[0]), edge.Max(p => p[1]), Siege ? 1 : 2, Siege, levels, closed);
                 if (m == null) { MapWhy = "the map's files couldn't be read"; return null; }
                 List<double[]> points = Points(Ground);
                 if (points.Count > 0 && !MapFiles.Agrees(m, points)) { MapWhy = "the heights in the map's files don't agree with the game's" + (m.Fault == null ? "" : " (" + m.Fault + ")"); return null; }
             }
             catch (Exception e) { MapWhy = "the map's files couldn't be read: " + e.Message; return null; }
             MapWhy = m.Fault == null ? "" : "in part: " + m.Fault;
+            if (Siege && string.IsNullOrWhiteSpace(Js.Str(Ground["levels"])) && m.Walk != null)
+            {
+                // a castle's files hold every stage its walls were ever built to; which one stands only the game knows, and a wall drawn where none is would be a guess
+                m.Walk = null;
+                MapWhy = (MapWhy.Length == 0 ? "" : MapWhy + "; ") + "the walls are left out: the wake doesn't say which stage of them stands (ground.levels)";
+            }
             return _map = m;
         }
 

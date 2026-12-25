@@ -68,7 +68,7 @@ An order can be a small set of rules that a formation follows between two answer
 | `BattleRoom ...` | What |
 |---|---|
 | `run` | waits for battles; also without a verb |
-| `page --recording <file> --t <s> --out <folder>` | a moment of a recorded battle as the agent would get it: `page.txt`, `field.png`, `wake.json`. Also `--kind field\|fight\|event`, `--map <scene folder>`, `--side <points>`, `--formation <name>` |
+| `page --recording <file> --t <s> --out <folder>` | a moment of a recorded battle as the agent would get it: `page.txt`, `field.png`, `wake.json`. Also `--kind field\|fight\|event`, `--map <scene folder>` (for a castle with `--levels "level_1 siege"`, the stage its walls stood at), `--side <points>`, `--formation <name>` |
 | `ask` (the same options) | the same, and one real call |
 | `rehearse --recording <file> --out <folder>` | a whole recorded battle through the room, a wake every `--every` seconds, `--wakes` at most, with made-up answers; `--real` asks the model. The recorded battle goes its own way |
 | `once --wake <file>` | answers one wake file with a real call |

@@ -172,13 +172,13 @@ namespace BannerlordAgents.BattleRoom
                 ("front at", r => B(r) is { } q ? Js.At(q.At) : null), ("faces", r => Js.Pair(r["facing"]) is double[] d ? Js.At(d, 1) : null), ("wide x deep, m", Size), ("shape", r => Js.Str(r["shape"])), ("moves", Moves),
                 ("morale", r => Num(r, "morale")), ("may shoot", r => r["shooting"] == null || r["shooting"].Type != JTokenType.Boolean ? null : Js.Yes(r["shooting"]) ? "yes" : "no"), ("arrows left", r => Num(r, "arrows")), ("men with shields", r => Num(r, "shields")),
                 ("men with spears", r => Num(r, "spears")), ("javelins left", r => Num(r, "javelins")), ("mounted", r => Num(r, "mounted")), ("captain", r => Js.Str(r["captain"]) ?? "-"),
-                ("stands on", r => On(B(r), G, F)), ("in contact with", r => Js.Lines(r["contact"]) is { Count: > 0 } c ? string.Join(", ", c) : B(r) == null ? null : "-"), ("nearest of theirs", r => Near(B(r), _blocks.Values, false))
+                ("stands on", r => On(B(r), G, F)), ("where", r => Js.Str(r["where"])), ("in contact with", r => Js.Lines(r["contact"]) is { Count: > 0 } c ? string.Join(", ", c) : B(r) == null ? null : "-"), ("nearest of theirs", r => Near(B(r), _blocks.Values, false))
             });
 
             public void TheirTable(StringBuilder sb, List<JObject> rows) => Table(sb, rows, new (string, Func<JObject, string>)[]
             {
                 ("name", r => Js.Str(r["name"])), ("kind", Kind), ("men", r => Num(r, "men")), ("front at", r => B(r) is { } q ? Js.At(q.At) : null), ("faces", r => Js.Pair(r["facing"]) is double[] d ? Js.At(d, 1) : null), ("wide x deep, m", Size),
-                ("shape", r => Js.Str(r["shape"])), ("moves", r => B(r) == null ? null : Moves(r)), ("stands on", r => On(B(r), G, F)), ("nearest of yours", r => Near(B(r), _blocks.Values, true))
+                ("shape", r => Js.Str(r["shape"])), ("moves", r => B(r) == null ? null : Moves(r)), ("stands on", r => On(B(r), G, F)), ("where", r => Js.Str(r["where"])), ("nearest of yours", r => Near(B(r), _blocks.Values, true))
             }, false);
         }
 
@@ -227,7 +227,7 @@ namespace BannerlordAgents.BattleRoom
             var known = cells.Where(c => c.v.Any(v => v != null) && !(c.head == "kind" && c.v.All(v => v == "same" || v == null)) && !(c.head == "captain" && c.v.All(v => v == "-"))).ToList();
             sb.Append(string.Join(" | ", known.Select(c => c.head))).Append('\n');
             for (int i = 0; i < rows.Count; i++) sb.Append(string.Join(" | ", known.Select(c => c.v[i] ?? "?"))).Append('\n');
-            string[] silent = { "stands on", "kind", "nearest of theirs", "nearest of yours", "in contact with" };
+            string[] silent = { "stands on", "where", "kind", "nearest of theirs", "nearest of yours", "in contact with" };
             List<string> not = cells.Where(c => c.v.All(v => v == null) && !silent.Contains(c.head)).Select(c => c.head).ToList();
             if (tell && not.Count > 0) sb.Append("not known: ").Append(string.Join(", ", not)).Append('\n');
         }
@@ -241,7 +241,7 @@ namespace BannerlordAgents.BattleRoom
             Table(sb, things, new (string, Func<JObject, string>)[]
             {
                 ("name", t => Js.Str(t["name"])), ("what", t => Js.Str(t["kind"])), ("side", t => Js.Str(t["side"])), ("state", t => Js.Str(t["state"]) is string s && s.Length > 0 ? s : null), ("at", t => At(t) is double[] p ? Js.At(p) : null),
-                ("wide, m", t => Js.Had(t["width"]) > 0 ? Js.N(Js.Num(t["width"])) : null), ("still whole", t => Js.Had(t["hp"]) >= 0 ? Js.N(Js.Num(t["hp"]) * 100) + "%" : null), ("crew", t => Js.Str(t["crew"]) is string c && c.Length > 0 ? c : null)
+                ("wide, m", t => Js.Had(t["width"]) > 0 ? Js.N(Js.Num(t["width"])) : null), ("still whole", t => Js.Had(t["hp"]) >= 0 ? Js.N(Js.Num(t["hp"]) * 100) + "%" : null), ("shots left", t => Js.Had(t["shots"]) >= 0 ? Js.N(Js.Num(t["shots"])) : null), ("crew", t => Js.Str(t["crew"]) is string c && c.Length > 0 ? c : null)
             }, false);
         }
 

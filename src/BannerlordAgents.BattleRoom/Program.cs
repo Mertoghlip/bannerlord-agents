@@ -93,7 +93,7 @@ namespace BannerlordAgents.BattleRoom
             string file = Arg(args, "--recording"), outDir = Arg(args, "--out");
             if (file == null || outDir == null || !double.TryParse(Arg(args, "--t") ?? "0", NumberStyles.Float, CultureInfo.InvariantCulture, out double t))
             {
-                Console.Error.WriteLine("usage: BattleRoom page --recording <file> --t <seconds> --out <folder> [--kind field|fight|event] [--map <scene folder>] [--side <points>] [--formation <name>] [--no-survey]");
+                Console.Error.WriteLine("usage: BattleRoom page --recording <file> --t <seconds> --out <folder> [--kind field|fight|event] [--map <scene folder> [--levels <\"level_2 siege\">]] [--side <points>] [--formation <name>] [--no-survey]");
                 return 2;
             }
             outDir = Path.GetFullPath(outDir);
@@ -102,6 +102,7 @@ namespace BannerlordAgents.BattleRoom
             if (r.Fault != null) { Console.Error.WriteLine(r.Fault); return 1; }
             string kind = Arg(args, "--kind") ?? (t <= 1 ? "field" : "event");
             JObject wake = r.Wake(kind, Arg(args, "--map"), !args.Contains("--no-survey"));
+            if (Arg(args, "--levels") is string levels) wake["ground"]["levels"] = levels;
             File.WriteAllText(Path.Combine(outDir, "wake.json"), wake.ToString(Formatting.None), new UTF8Encoding(false));
             var b = new Battle(outDir);
             b.Take((int)wake["n"], wake);

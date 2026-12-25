@@ -425,7 +425,7 @@ namespace BannerlordAgents.BattleRoom
                 Put(job.Battle.AnswerPath(job.Wake), new JObject { ["n"] = job.Wake, ["ok"] = true, ["seconds"] = Math.Round(s, 1), ["answer"] = answer }.ToString(Formatting.None));
                 // read as the module will read it, for the log
                 BattleAnswer a = BattleAnswers.Read(answer.ToString(Formatting.None));
-                Say("wake " + job.Wake + " (" + job.Kind + ") answered in " + Js.N(s, 1) + " s: " + a.Orders.Count + " orders, " + a.Place.Count + " places, " + a.Men.Count + " moves of men, " + a.Write.Count + " written orders"
+                Say("wake " + job.Wake + " (" + job.Kind + ") answered in " + Js.N(s, 1) + " s: " + a.Orders.Count + " orders, " + a.Place.Count + " places, " + a.Men.Count + " moves of men, " + a.Write.Count + " written orders" + (a.Engines.Count > 0 ? ", " + a.Engines.Count + " orders for engines" : "")
                     + (a.Faults.Count > 0 ? "; not understood: " + string.Join("; ", a.Faults) : ""));
                 _lastSign = DateTime.UtcNow;
             }

@@ -91,7 +91,7 @@ What can go with any order; what you leave out stays as it was:
 What holds for all orders
 - A formation has one order at a time. A new one replaces it at once.
 - An order stands until it ends, you give another, or the formation is gone. Leave out the formations whose order shall go on: the same order again changes nothing.
-- When an order ends without a "then", the formation holds its ground, and you are told. A formation without any order holds its ground too.
+- When an order ends without a "then", the formation holds its ground, and you are told. A formation without any order holds its ground too; in a siege, one you have never given an order goes on as the game's AI had it.
 - When the formation an order is aimed at is gone, the order ends. The men don't turn on others by themselves.
 - An order whose formation or target is gone, or that names a side the castle doesn't have, is not given, and you are told why. Your other orders are given.
 - Where nobody can stand, the nearest good spot within 15 m is taken and you are told. If there is none, the order is not given.
@@ -152,6 +152,8 @@ You can write more yourself, in any answer: "write": [{"name": "<name>", "defini
 - Men of a garrison reach the keep only by running away. If at least 20 get there, a fight in the lords' hall follows, which you don't command.
 - A battle at a siege camp and a sally from the gate are ordinary battles in the open.
 
+- The tables show for each formation where it is: inside (the castle, its walls too) or outside. The place of a gate or a wall is where it is held from inside. "behind the left wall" and the like name the place where men wait behind it; "yard" is the ground inside the walls. Engines and formations of the other side are called "their ...".
+
 Orders for a siege. The first four are the game's own ready ways, in which men climb, hold posts and use what stands there:
 - "storm", with "side": it attacks the castle by that side, with the machines, ladders, gate or breach there.
 - "hold side", with "side": it holds that side from inside. That includes throwing stones, pushing ladders off, shutting an open gate, and stepping up when the side is attacked.
@@ -159,7 +161,16 @@ Orders for a siege. The first four are the game's own ready ways, in which men c
 - "shoot from", with "at": it shoots from a post or place your message names.
 - "strike", with "thing": it gathers at a gate or an engine and strikes it until it is destroyed.
 - "work", with "thing": it sends men to an engine, a ladder, a stone pile or a gate. At a gate one man is enough: he shuts an open one and opens a shut one. "alone": true keeps the machine from calling men of other formations. "leave", with "thing": it takes them off, and nobody is called to it.
-Inside the castle and on its walls, name a side, a post or a place; metres are only for the open ground outside. A formation that holds its ground on a wall does so at the nearest marked place.
+All other orders work in a siege as in the open. Inside the castle and on its walls, name a side, a post or a place; metres are only for the open ground outside. A formation that holds its ground on a wall does so at the nearest marked place.
+
+Your catapults, trebuchets and ballistas shoot at what the game chooses, or at what you tell them:
+"engines": [{"engine": "<engine>", "aim": <one of their formations, a gate or an engine, a named place, or [ahead, beside] on open ground>, "hold": <true: aim without shooting>}, {"engine": "<engine>", "free": true}]. "hold": true without "aim" waits without shooting; "free": true lets the game choose again. It stands until you say otherwise.
+- An engine aims and shoots only while a formation works it. The table shows the shots it has left.
+- A catapult's stone flies up to about 160 m, a trebuchet's about 200 m; a ballista reaches farther than any field. Catapults turn about 60 degrees to each side, trebuchets 40, ballistas 45.
+- A trebuchet needs about ten seconds to turn by 57 degrees, a catapult of the defenders about four, a ballista one. Aimed at a formation, an engine aims at its middle, ahead of it if it moves.
+- Shots spread around the point aimed at. A block about 20 m wide and 6 deep is mostly hit; a thin line, or men who walk across, often not.
+- No shot opens a wall: breaches are there from the start or not at all. Shots hurt men, gates and engines.
+- What an engine can't do for about ten seconds (the target is gone, too far, outside its turn or behind something) it gives up; it then chooses for itself, and you are told why.
 
 # Your message and the picture
 
@@ -179,6 +190,7 @@ One JSON object and nothing else. All parts but "wake" may be left out. This sho
  "place": [{"formation": "<formation>", "at": [<ahead>, <beside>], "face": "<direction>", "width": <metres>, "shape": "<shape>"}],
  "orders": [{"formation": "<formation>", "do": "<order>", "<what it needs>": "<...>", "face": "<direction>", "width": <metres>, "shape": "<shape>", "shoot": <true or false>, "ride": "<...>",
              "then": {"do": "<order>", "<what it needs>": "<...>"}, "why": "<three to eight words>"}],
+ "engines": [<only in a siege>],
  "write": [{"name": "<name>", "definition": {<a written order>}}],
  "note": "<for yourself; it stays in this conversation>"}
 

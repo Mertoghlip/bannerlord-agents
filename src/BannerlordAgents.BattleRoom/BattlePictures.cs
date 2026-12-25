@@ -527,14 +527,17 @@ namespace BannerlordAgents.BattleRoom
                     PointF p = _c.P(at);
                     bool broken = state != null && state.IndexOf("breach", StringComparison.OrdinalIgnoreCase) >= 0;
                     string drawn = kind == "wall" && broken ? "breach" : new[] { "gate", "wall", "ladder", "tower", "ram", "engine", "post", "place" }.Contains(kind) ? kind : "place";
-                    RectangleF shape = Shape(drawn, p, face, width, state);
+                    // engines are of one army or the other; everything else of a castle is neither's
+                    Color own = kind != "engine" ? ThingC : name != null && name.StartsWith("their ", StringComparison.OrdinalIgnoreCase) ? Color.FromArgb(150, 20, 20) : Color.FromArgb(16, 58, 146);
+                    RectangleF shape = Shape(drawn, p, face, width, state, own);
                     _c.Take(shape, 3);
                     string text = name ?? kind;
                     if (!string.IsNullOrWhiteSpace(state) && text.IndexOf(state, StringComparison.OrdinalIgnoreCase) < 0) text += ", " + state;
+                    if (kind == "engine" && state != null && !new[] { "out of use", "destroyed" }.Any(s => state.StartsWith(s, StringComparison.OrdinalIgnoreCase))) text = name ?? kind;   // what it aims at stands in the words
                     if (hp > 0 && hp < 0.995) text += " " + Js.N(hp * 100) + "%";
                     Mark(drawn, name, p, text);
-                    Color ink = drawn == "breach" ? Color.FromArgb(170, 66, 0) : drawn == "post" || drawn == "place" ? PlaceC : ThingC;
-                    bool small = drawn == "post" || drawn == "engine" || (kind == "wall" && !broken);
+                    Color ink = drawn == "breach" ? Color.FromArgb(170, 66, 0) : kind == "stones" ? ThingC : drawn == "post" || drawn == "place" ? PlaceC : own;
+                    bool small = drawn == "post" || drawn == "engine" || kind == "stones" || (kind == "wall" && !broken);
                     int order = drawn == "gate" || drawn == "breach" ? 0 : small ? 2 : 1;
                     _names.Add((order, () =>
                     {
@@ -550,7 +553,7 @@ namespace BannerlordAgents.BattleRoom
             private readonly List<(int order, Action write)> _names = new List<(int, Action)>();
 
             /// <summary>One thing's shape, in its true width where that is large enough to see. Gives the box it fills.</summary>
-            private RectangleF Shape(string kind, PointF p, double[] face, double width, string state)
+            private RectangleF Shape(string kind, PointF p, double[] face, double width, string state, Color own)
             {
                 Graphics g = _c.G;
                 double len = Math.Sqrt(face[0] * face[0] + face[1] * face[1]);
@@ -606,7 +609,8 @@ namespace BannerlordAgents.BattleRoom
                     case "engine":
                     {
                         float s = _c.Big ? 6 : 5;
-                        g.FillEllipse(fill, p.X - s, p.Y - s, 2 * s, 2 * s); g.DrawEllipse(white, p.X - s, p.Y - s, 2 * s, 2 * s);
+                        using var side = new SolidBrush(own);
+                        g.FillEllipse(side, p.X - s, p.Y - s, 2 * s, 2 * s); g.DrawEllipse(white, p.X - s, p.Y - s, 2 * s, 2 * s);
                         return new RectangleF(p.X - s, p.Y - s, 2 * s, 2 * s);
                     }
                     default:

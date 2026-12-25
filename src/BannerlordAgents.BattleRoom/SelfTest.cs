@@ -195,6 +195,16 @@ namespace BannerlordAgents.BattleRoom
             double[] at = p.ToPicture(-30, 20), z = p.ToPicture(0, 0);
             Check(p.Side == 672 && Math.Abs(mark.X - at[0]) < 1 && Math.Abs(mark.Y - at[1]) < 1 && mark.Text == "archers 200" && at[1] > z[1] && at[0] > z[0], "a formation's mark stands at its place, ahead is up, right is right");
             Check(p.Marks.Any(m => m.Kind == "theirs" && m.Text == "their infantry 1200"), "theirs are drawn in the fight");
+            // a siege's things, as the module names them
+            var siege = (JObject)b.Whole(e).DeepClone();
+            siege["ground"]["siege"] = true;
+            siege["ground"]["things"] = JArray.Parse("[{\"name\": \"outer gate\", \"kind\": \"gate\", \"side\": \"gate\", \"state\": \"shut\", \"x\": 700, \"y\": 500, \"facing\": [-1, 0], \"width\": 5, \"hp\": 0.8}, {\"name\": \"left wall\", \"kind\": \"wall\", \"side\": \"left\", \"state\": \"breached\", \"x\": 700, \"y\": 540}, "
+                + "{\"name\": \"ladder 1\", \"kind\": \"ladder\", \"state\": \"standing\", \"x\": 695, \"y\": 520}, {\"name\": \"their catapult 1\", \"kind\": \"engine\", \"state\": null, \"x\": 710, \"y\": 480}, {\"name\": \"catapult 1\", \"kind\": \"engine\", \"state\": \"aim at their infantry\", \"x\": 520, \"y\": 480, \"shots\": 12}, "
+                + "{\"name\": \"stones 1\", \"kind\": \"stones\", \"x\": 705, \"y\": 505}, {\"name\": \"yard\", \"kind\": \"place\", \"x\": 740, \"y\": 500}]");
+            Picture castle = BattlePictures.Field(siege, (JObject)e["moment"], null, 672);
+            string marks = string.Join(" | ", castle.Marks.Select(m => m.Kind + ":" + m.Text));
+            foreach (string want in new[] { "gate:outer gate, shut 80%", "breach:left wall, breached", "ladder:ladder 1, standing", "engine:their catapult 1", "engine:catapult 1", "place:stones 1", "place:yard" }) Check(marks.Contains(want), "in a siege \"" + want + "\" is drawn: " + marks);
+            Check(!castle.Marks.Any(m => m.Kind == "wall"), "a breached wall is no wall as well");
             foreach (PictureMark r in p.Marks.Where(m => m.Kind == "ruler"))
             {
                 double v = double.Parse(r.Text, System.Globalization.CultureInfo.InvariantCulture);
@@ -433,7 +443,7 @@ namespace BannerlordAgents.BattleRoom
         {
             string text = Room.Instructions("English");
             Check(!BattleWritten.OurFaults.Any() && BattleWritten.OurNames.Count() >= 4 && BattleWritten.OurNames.All(n => text.Contains("- \"" + n + "\"")) && !text.Contains("{{"), "the instructions name every order that is always there");
-            Check(text.Length < 24000, "the instructions keep their length: " + text.Length);
+            Check(text.Length < 26000, "the instructions keep their length: " + text.Length);
             string example = ObjectAt(text, "{\"name\": \"go and wait\"");
             BattleWritten w = BattleWritten.Read(example, out List<string> faults);
             Check(w != null, "the example of a written order is one: " + string.Join("; ", faults));

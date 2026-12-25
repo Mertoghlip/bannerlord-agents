@@ -27,6 +27,8 @@
     <!-- how a call to Claude Code is made, and how files are written: the war room's own, one file for both programs -->
     <Compile Include="..\BannerlordAgents.WarRoom\Claude.cs" Link="WarRoom\Claude.cs" />
     <Compile Include="..\BannerlordAgents.WarRoom\Disk.cs" Link="WarRoom\Disk.cs" />
+    <!-- the reader of a map's files, shared with the module -->
+    <Compile Include="..\Common\BattleMapFiles.cs" Link="Common\BattleMapFiles.cs" />
     <!-- how an answer and a written order are read and checked: the game module's own files, which need no game, so that both sides judge alike -->
     <Compile Include="..\BannerlordAgents\Battle\BattleAnswers.cs" Link="Module\BattleAnswers.cs" />
     <Compile Include="..\BannerlordAgents\Battle\BattleData.cs" Link="Module\BattleData.cs" />
@@ -34,12 +36,6 @@
     <Compile Include="..\BannerlordAgents\Battle\BattleWritten.cs" Link="Module\BattleWritten.cs" />
     <Compile Include="..\BannerlordAgents\Battle\BattleOurOrders.cs" Link="Module\BattleOurOrders.cs" />
     <Compile Include="..\BannerlordAgents\Tools\Expr.cs" Link="Module\Expr.cs" />
-  </ItemGroup>
-
-  <!-- the reader of a map's files (contract recorder-ground), shared with the module; until it is there a stand-in reads nothing -->
-  <ItemGroup Condition="Exists('..\Common\BattleMapFiles.cs')">
-    <Compile Include="..\Common\BattleMapFiles.cs" Link="Common\BattleMapFiles.cs" />
-    <Compile Remove="StandIn\**\*.cs" />
   </ItemGroup>
 
   <ItemGroup>
