@@ -1643,7 +1643,7 @@ namespace SmokeTest
             public bool Out;           // the drill has said that the trebuchets roll out
             public int Working;        // my engines that work
             public int OnTheWay;       // looks an engine out of the reserve needs to its place
-            public int Fewest = 99;    // the fewest throwing engines at work at once since four of them were
+            public int Fewest = 99;    // the fewest throwing engines at work at once since From
             public int WaitingAtRollOut = -1, RollOuts;   // trebuchets in reserve when the roll-out was said, and how often it was
             public readonly List<string> Done = new List<string>();
             public string Wrong;
@@ -1677,7 +1677,7 @@ namespace SmokeTest
                 }
                 for (int i = 0; i < 3; i++) if (halfBuilt.Contains("m" + i) && !View.Melee[i].Empty) View.Melee[i].Built = true;
                 int at = View.ActiveRanged();
-                if (Fewest < 99 || at == 4) Fewest = Math.Min(Fewest, at);
+                Fewest = Math.Min(Fewest, at);
                 return did || roll || halfBuilt.Count > 0 || View.Ranged.Any(s => s.Redeploying);
             }
 
@@ -1735,6 +1735,9 @@ namespace SmokeTest
                 for (int i = 0; i < 4; i++) if (View.Ranged[i].Type == type && View.Ranged[i].Active) { View.Ranged[i] = default(SiegeDrill.Slot); return; }
                 Bad("no " + type + " at work to fall");
             }
+
+            /// <summary>From here on the fewest engines at work are counted, those at work now first; how many these are.</summary>
+            public int From() => Fewest = View.ActiveRanged();
 
             public int At(string type) => View.ActiveIn(type);
             public int Towers => View.Melee.Count(s => s.Type == SiegeDrill.Tower && s.Built);
@@ -1823,11 +1826,11 @@ namespace SmokeTest
                 Check(y.Wrong == null && again && y.At(Fi) == 0, "besiege.fire-onagers: a trebuchet falls while my engines still work" + note + ": it is built again, and no fire onager takes its place (did then: " + y.Since(before) + ")");
                 before = y.Done.Count;
                 y.Working = 0;
-                y.Fewest = 99;
+                int firing = y.From();   // counted from before the first of them leaves
                 y.Until();
                 string[] swap = Enumerable.Range(0, 4).SelectMany(i => new[] { "trebuchet to reserve", "fire onager out" }).Concat(close).ToArray();
                 Check(y.Wrong == null && y.Done.Skip(before).SequenceEqual(swap) && y.At(Fi) == 4, "besiege.fire-onagers: none of my engines works any more" + note + ": the fire onagers take the trebuchets' places one by one, then come the towers and the ram (did then: " + y.Since(before) + "; " + y.At(Fi) + " fire onagers in place)");
-                Check(y.Fewest == 3 || y.Fewest == 4, "besiege.fire-onagers: at least three engines keep firing meanwhile" + note + " (the fewest at once: " + y.Fewest + ")");
+                Check(firing == 4 && y.Fewest >= 3, "besiege.fire-onagers: at least three engines keep firing meanwhile" + note + " (" + firing + " before the first leaves; the fewest at once: " + y.Fewest + ")");
                 before = y.Done.Count;
                 y.Falls(Fi);
                 y.Until();
@@ -1845,18 +1848,21 @@ namespace SmokeTest
                 Check(y.Wrong == null && wait && y.At(Fi) == 4 && y.Towers == 2 && y.Ram, "besiege.fire-onagers: with two trebuchets wanted, two places stay empty while my engines work, and no fire onager goes there before they are silenced; then four stand in place (" + (wait ? "" : "didn't wait; ") + "did: " + y.Saw + ")");
             }
             // I come to the place, or leave it, in the middle
+            foreach (int way in new[] { 0, 3 })
             {
-                var y = new SiegeYard { Working = 3 };
+                var y = new SiegeYard { Working = 3, OnTheWay = way };
                 y.Until(() => y.At(Tr) == 4);
                 y.Mine = true;
-                y.Fewest = 99;
+                int four = y.From();
                 y.Until();
                 bool wait = y.At(Fi) == 0;
                 y.Working = 0;
                 y.Until();
-                Check(y.Wrong == null && wait && y.At(Fi) == 4 && y.Fewest >= 3 && y.Towers == 2 && y.Ram, "besiege.fire-onagers: I come to the place when the trebuchets have rolled out already: no fire onager stands before my engines are silenced, then they take the places one by one, and the towers and the ram stand in the end (" + (wait ? "" : "one stood too early; ") + "the fewest at once: "
+                Check(y.Wrong == null && wait && four == 4 && y.At(Fi) == 4 && y.Fewest >= 3 && y.Towers == 2 && y.Ram, "besiege.fire-onagers: I come to the place when the trebuchets have rolled out already" + (way == 0 ? "" : ", an engine out of the reserve needing a while to its place") + ": no fire onager stands before my engines are silenced, then they take the places one by one, and the towers and the ram stand in the end (" + (wait ? "" : "one stood too early; ") + "the fewest at once: "
                       + y.Fewest + "; did: " + y.Saw + ")");
-                y = new SiegeYard { Mine = true, Working = 3 };
+            }
+            {
+                var y = new SiegeYard { Mine = true, Working = 3 };
                 y.Until(() => y.View.ReserveOf(Fi) == 1);
                 int before = y.Done.Count;
                 y.Mine = false;
