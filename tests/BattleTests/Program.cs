@@ -13,7 +13,7 @@ namespace BattleTests
         private static int Main(string[] args)
         {
             Console.OutputEncoding = Encoding.UTF8;
-            var parts = new (string Name, Action<string> Run)[] { ("after", AfterChecks.Run), ("picture", PictureChecks.Run) };
+            var parts = new (string Name, Action<string> Run)[] { ("after", AfterChecks.Run), ("picture", PictureChecks.Run), ("spots", SpotChecks.Run) };
             string unknown = args.FirstOrDefault(a => parts.All(p => p.Name != a));
             if (unknown != null)
             {
