@@ -7,7 +7,7 @@
   python ontology/onto.py find <words>              entries that say something about these words
   python ontology/onto.py for <file>                the units and entries a file is built from
   python ontology/onto.py pending                   what waits for approval or for an answer
-  python ontology/onto.py approve <id>... --by owner|command-center
+  python ontology/onto.py approve <id>... --by owner|command-center|battle-agent
   python ontology/onto.py built <unit> --by <who>   after a build whose tests passed: notes the entries and outputs as they are now
   python ontology/onto.py index                     writes INDEX.md
   python ontology/onto.py page-in entries=<file> units=<file> areas=<file> packs=<file>
@@ -336,6 +336,11 @@ def write_index(o):
         f.write(index(o))
 
 
+def mine_tonight(e):
+    """Entries the battle agent's chat may settle itself, on my word of Dec 25, 2026. I look them over afterwards."""
+    return e["_area"].startswith("battle-") or e["_area"] == "recorder"
+
+
 def pending(o):
     out = []
     for who in ("owner", "command-center"):
@@ -343,6 +348,9 @@ def pending(o):
         if rows:
             out.append("Waits for the " + who.replace("-", " ") + " (%d):" % len(rows))
             out += ["  %s: %s" % (e["id"], e["says"]) for e in sorted(rows, key=lambda e: e["id"])]
+    rows = [e for e in o.entries.values() if o.approved(e["id"]) and o.approvals[e["id"]]["by"] == "battle-agent"]
+    if rows:
+        out.append("Settled by the battle agent's chat, for the owner to look over (%d)." % len(rows))
     asks = [e for e in o.entries.values() if "open" in e]
     if asks:
         out.append("Open questions (%d):" % len(asks))
@@ -545,13 +553,15 @@ def main(argv):
     elif cmd == "pending":
         print(pending(o))
     elif cmd == "approve":
-        if by not in ("owner", "command-center"):
-            die("--by owner or --by command-center")
+        if by not in ("owner", "command-center", "battle-agent"):
+            die("--by owner, --by command-center or --by battle-agent")
         for i in args:
             e = o.entries.get(i) or die("no such entry: " + i)
             if "open" in e:
                 die(i + " has an open question; answer it first")
-            if KINDS[e["kind"]] == "owner" and by != "owner":
+            if by == "battle-agent" and not mine_tonight(e):
+                die(i + " is none of the battle agent's entries")
+            if KINDS[e["kind"]] == "owner" and by not in ("owner", "battle-agent"):
                 die(i + " is a " + e["kind"] + ": only the owner approves it")
             o.approvals[i] = {"by": by, "on": today, "text": digest(e)}
         save_json("approvals.json", o.approvals)
