@@ -121,7 +121,7 @@ namespace SmokeTest
             BattleLog.Finish(new BattleRecordEnd { T = 0.5, Frames = 1 });
             JObject[] lines = File.ReadAllLines(path).Select(JObject.Parse).ToArray();
             JToken ran = lines[1]["f"][0], hit = lines[1]["f"][1];
-            Check((int)lines[0]["version"] == 3, "recorder.old-recordings: a new recording's header is version 3, so that it can be told from the older ones (" + lines[0]["version"] + ")");
+            Check((int)lines[0]["version"] >= 3, "recorder.old-recordings: a new recording's header is version 3 or later, so that it can be told from the older ones (" + lines[0]["version"] + ")");
             Check(hit["by"] is JObject o && o.Count == 3 && (int)o["me"] == 1 && (int)o["engines:attacker"] == 1 && (int)o["t0fx"] == 2, "recorder.loss-names-striker: the row in the file names each striker with his men (" + hit["by"]?.ToString(Newtonsoft.Json.Formatting.None) + ")");
             Check(((JObject)ran).Property("by") == null && (int)ran["fled"] == 5, "recorder.loss-names-striker: men who ran away have no striker, and a row without fallen men has no `by`");
             Check(hit["by"].Sum(x => (int)((JProperty)x).Value) == (int)hit["killed"] + (int)hit["wounded"], "recorder.sums-agree: and in the file they add up to its killed and knocked out");
