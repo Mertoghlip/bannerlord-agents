@@ -498,6 +498,8 @@ namespace BannerlordAgents.Common
 
         private readonly List<float> _edge = new List<float>();          // points along the edges of the ground: x, y, z
         private Dictionary<int, List<int>> _edgeAt;                      // by squares of 4 m
+        private readonly List<float> _side = new List<float>();          // the same edges as lines, from x, y, z to x, y, z
+        private readonly Dictionary<int, List<int>> _sideAt = new Dictionary<int, List<int>>();
 
         /// <summary>Spreads a key's bits, one to one: net472 hashes a long by folding it once, and pairs of near numbers would all fall together (4 s instead of 0.1).</summary>
         private const long Mix = unchecked((long)0x9E3779B97F4A7C15UL);
@@ -529,6 +531,13 @@ namespace BannerlordAgents.Common
                     int a = f[k], b = f[(k + 1) % f.Length];
                     if (used[Key(a, b)] != 1) continue;
                     double ax = _v[3 * a], ay = _v[3 * a + 1], az = _v[3 * a + 2], dx = _v[3 * b] - ax, dy = _v[3 * b + 1] - ay, dz = _v[3 * b + 2] - az;
+                    for (int sy = (int)(Math.Min(ay, ay + dy) / 4); sy <= (int)(Math.Max(ay, ay + dy) / 4); sy++)
+                        for (int sx = (int)(Math.Min(ax, ax + dx) / 4); sx <= (int)(Math.Max(ax, ax + dx) / 4); sx++)
+                        {
+                            if (!_sideAt.TryGetValue(sy * 100000 + sx, out List<int> own)) _sideAt[sy * 100000 + sx] = own = new List<int>();
+                            own.Add(_side.Count / 6);
+                        }
+                    foreach (double v in new[] { ax, ay, az, ax + dx, ay + dy, az + dz }) _side.Add((float)v);
                     int parts = Math.Max(1, (int)(Math.Sqrt(dx * dx + dy * dy + dz * dz) / 0.15));
                     for (int j = 0; j <= parts; j++)
                     {
@@ -596,8 +605,34 @@ namespace BannerlordAgents.Common
                     if ((int)(_clear[i] / 0.05f) != t) continue;
                     for (int k = 0; k < 8; k++) { int j = _link[8 * i + k]; if (j >= 0) Offer(j, edge[i]); }
                 }
-            // two cells that both touch an edge can lie on either side of a thin wall
-            for (int i = 0; i < _n; i++) if (_clear[i] <= 0.3f) for (int k = 0; k < 8; k++) { int j = _link[8 * i + k]; if (j >= 0 && _clear[j] <= 0.3f) _link[8 * i + k] = -1; }
+            // two cells that both touch an edge can lie on either side of a thin wall; but a slit in it, however narrow, lets men through
+            for (int i = 0; i < _n; i++)
+            {
+                if (_clear[i] > 0.6f) continue;
+                for (int k = 0; k < 8; k++) { int j = _link[8 * i + k]; if (j >= 0 && _clear[j] <= 0.6f && Between(i, j)) _link[8 * i + k] = -1; }
+            }
+        }
+
+        /// <summary>Whether an edge of the ground runs between two neighbouring cells.</summary>
+        private bool Between(int i, int j)
+        {
+            double ax = X(i), ay = Y(i), bx = X(j), by = Y(j), z = (_z[i] + _z[j]) / 2;
+            for (int sy = (int)(Math.Min(ay, by) / 4); sy <= (int)(Math.Max(ay, by) / 4); sy++)
+                for (int sx = (int)(Math.Min(ax, bx) / 4); sx <= (int)(Math.Max(ax, bx) / 4); sx++)
+                {
+                    if (!_sideAt.TryGetValue(sy * 100000 + sx, out List<int> l)) continue;
+                    foreach (int e in l)
+                    {
+                        double cx = _side[6 * e], cy = _side[6 * e + 1], dx = _side[6 * e + 3], dy = _side[6 * e + 4];
+                        double one = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax), two = (bx - ax) * (dy - ay) - (by - ay) * (dx - ax);
+                        if (one > 0 == two > 0) continue;
+                        double three = (dx - cx) * (ay - cy) - (dy - cy) * (ax - cx), four = (dx - cx) * (by - cy) - (dy - cy) * (bx - cx);
+                        if (three > 0 == four > 0) continue;
+                        double t = one / (one - two), h = _side[6 * e + 2] + (_side[6 * e + 5] - _side[6 * e + 2]) * t;
+                        if (Math.Abs(h - z) < 1.2) return true;
+                    }
+                }
+            return false;
         }
 
         /// <summary>Over a breach the ground is an island in the file; the game joins it to the field and the yard, and so do I.</summary>
@@ -697,7 +732,7 @@ namespace BannerlordAgents.Common
             {
                 if (!Inside(i) || _clear[i] >= 6) continue;
                 float bare = _ground[Metre(X(i), Y(i))];
-                if (bare < float.MaxValue && _z[i] - bare < 1.5) continue;      // a cliff's edge, not something built
+                if (bare < float.MaxValue && _z[i] - bare < 0.6) continue;      // a cliff's edge, not something built; a wall along a ridge can stand on less than a metre
                 for (int k = 0; k < 4 && !_wall[i]; k++)
                 {
                     double n = k < 2 ? 1 : 0.7071;
@@ -766,7 +801,7 @@ namespace BannerlordAgents.Common
                 for (int k = 0; k < 8; k++)
                 {
                     int j = _link[8 * i + k];
-                    if (j < 0 || _clear[j] < 0.3f || _shut[j] == _shutNow) continue;
+                    if (j < 0 || _shut[j] == _shutNow) continue;
                     float dz = _z[j] - _z[i], flat = k == 0 || k == 1 || k == 4 || k == 5 ? Cell * Cell : 2 * Cell * Cell;
                     w.Offer(j, m + (float)Math.Sqrt(flat + dz * dz));
                 }
@@ -804,9 +839,9 @@ namespace BannerlordAgents.Common
             _two.Begin();
             for (int s = 0; s < _n; s++)
             {
-                if (seen[s] || Inside(s) || _clear[s] < 0.3f) continue;
+                if (seen[s] || Inside(s)) continue;
                 part.Clear(); part.Add(s); seen[s] = true;
-                for (int q = 0; q < part.Count; q++) for (int k = 0; k < 8; k++) { int j = _link[8 * part[q] + k]; if (j >= 0 && !seen[j] && !Inside(j) && _clear[j] >= 0.3f) { seen[j] = true; part.Add(j); } }
+                for (int q = 0; q < part.Count; q++) for (int k = 0; k < 8; k++) { int j = _link[8 * part[q] + k]; if (j >= 0 && !seen[j] && !Inside(j)) { seen[j] = true; part.Add(j); } }
                 if (part.Count * Cell * Cell >= 500) foreach (int i in part) _two.Offer(i, 0);
             }
             while (!_two.Empty) Pass(_two, 1000);
@@ -897,8 +932,8 @@ namespace BannerlordAgents.Common
         }
 
         /// <summary>
-        /// Areas grow from their widest spots outwards; a cell where two of them meet lies on a narrow line between them. Small bays, and necks nearly as wide as
-        /// what lies behind them, are swallowed.
+        /// Areas grow from their widest spots outwards; a cell where two of them meet lies on a narrow line between them. Niches, and necks nearly as wide
+        /// as what lies behind them, are swallowed.
         /// </summary>
         private void Narrow()
         {
@@ -927,7 +962,7 @@ namespace BannerlordAgents.Common
                     int p = Find(area[i]), q = Find(a);
                     if (p == q) continue;
                     int less = widest[q] <= widest[p] ? q : p;
-                    if (c > 0.72f * widest[less] || size[less] * Cell * Cell < 25 || 2 * c > 14) { if (widest[q] > widest[p]) { int t = p; p = q; q = t; } into[q] = p; size[p] += size[q]; }
+                    if (c > 0.72f * widest[less] || size[less] * Cell * Cell < 4 || 2 * c > 14) { if (widest[q] > widest[p]) { int t = p; p = q; q = t; } into[q] = p; size[p] += size[q]; }
                     else meets.Add(i);
                 }
             }
@@ -948,17 +983,8 @@ namespace BannerlordAgents.Common
                 Spot s = Across(i, 16);
                 if (s != null && s.W <= Widest) narrow.Add(s);
             }
-            // of several beside each other the narrowest stays
             narrow.Sort((a, b) => a.W != b.W ? a.W.CompareTo(b.W) : a.At.CompareTo(b.At));
-            foreach (Spot s in narrow)
-            {
-                bool taken = false;
-                foreach (Spot o in _spots) if (Far(s.X, s.Y, o.X, o.Y) < 6 && Math.Abs(s.Z - o.Z) < 2) { taken = true; break; }
-                if (taken) continue;
-                s.Main = MainAway(s.X, s.Y, mains);
-                _spots.Add(s);
-            }
-            _spots.Sort(mains, _spots.Count - mains, Comparer<Spot>.Create((a, b) => a.Main != b.Main ? a.Main.CompareTo(b.Main) : a.At.CompareTo(b.At)));      // when the time runs out, the nearest are done
+            _spots.AddRange(narrow);
         }
 
         /// <summary>Metres to the nearest gate or breach; with none of them, to what the game names or the file holds.</summary>
@@ -978,19 +1004,26 @@ namespace BannerlordAgents.Common
             foreach (Spot s in _spots)
             {
                 Time();
+                bool beside = false;        // of several beside each other the narrowest stays, if it is worth telling itself
+                if (s.Kind == null) foreach (Spot o in _spots) if (o.Rooms != null && Far(s.X, s.Y, o.X, o.Y) < 6 && Math.Abs(s.Z - o.Z) < 2) { beside = true; break; }
+                if (beside) continue;
                 s.Main = MainAway(s.X, s.Y, mains);
+                // the passage and its two sides are what one reaches from its middle: beside a stair along a wall runs the wall walk, near on the map and yet elsewhere
                 _shutNow++;
-                foreach (int i in Within(s.X, s.Y, s.Z, s.W / 2 + 1.2, s.W / 2 + 1.2)) if (Math.Abs((X(i) - s.X) * s.Dx + (Y(i) - s.Y) * s.Dy) < 0.65) _shut[i] = _shutNow;
-                for (int side = 0; side < 2; side++)
+                double reach = s.Kind == "breach" ? 9 : 5;
+                Spread(_one, s.At, reach);
+                double[] best = { double.MaxValue, double.MaxValue };
+                var across = new List<int>();
+                foreach (int i in _one.Reached)
                 {
-                    double sign = side == 0 ? 1 : -1, x = s.X + sign * s.Dx * 3, y = s.Y + sign * s.Dy * 3, best = s.Kind == "breach" ? 4.5 : 2.6;
-                    foreach (int i in Within(x, y, s.Z, best, best))
-                    {
-                        if (_clear[i] <= 0.3f || _shut[i] == _shutNow || sign * ((X(i) - s.X) * s.Dx + (Y(i) - s.Y) * s.Dy) <= 0.6) continue;
-                        double dz = _z[i] - s.Z, d = Math.Sqrt(Math.Pow(Far(X(i), Y(i), x, y), 2) + dz * dz);
-                        if (d < best) { best = d; s.Out[side] = i; }
-                    }
+                    double dx = X(i) - s.X, dy = Y(i) - s.Y, on = dx * s.Dx + dy * s.Dy, off = Math.Abs(dx * s.Dy - dy * s.Dx), m = _one.Metres[i];
+                    if (Math.Abs(on) < 0.65) { if (m <= s.W / 2 + 1.6) across.Add(i); continue; }
+                    if (_clear[i] <= 0.3f || m > reach) continue;
+                    int side = on > 0 ? 0 : 1;
+                    double d = Math.Abs(m - 3) + off / 2;
+                    if (d < best[side]) { best[side] = d; s.Out[side] = i; }
                 }
+                foreach (int i in across) _shut[i] = _shutNow;
                 if (s.Out[0] < 0 || s.Out[1] < 0) continue;
                 s.Round = Way(s.Out[0], s.Out[1]);
                 if (s.Kind == null && s.Round >= 0 && s.Round < WayRound) continue;     // one walks round it: a pillar, a cart
@@ -1000,6 +1033,7 @@ namespace BannerlordAgents.Common
                 s.Slope = Math.Abs(_z[s.Out[0]] - _z[s.Out[1]]) / u;
                 if (s.Kind == null)
                 {
+                    if (Math.Min(rooms[0].Area, rooms[1].Area) < 40) continue;      // a niche or a tower's stub: nobody has to go there
                     if (rooms[0].Word == "the field" && rooms[1].Word == "the field" && (s.Round >= 0 || s.Main > 60 || Math.Min(rooms[0].Area, rooms[1].Area) < 60)) continue;   // out there only the road to a gate counts
                     s.Kind = s.Slope > 0.3 || Math.Abs(rooms[0].Z - rooms[1].Z) > 3 ? "stairs" : rooms[0].Word == "the wall walk" && rooms[1].Word == "the wall walk" ? "wall walk narrows" : "passage";
                 }
@@ -1015,7 +1049,8 @@ namespace BannerlordAgents.Common
             Spread(_one, from, 28);
             var r = new Room { Cells = new List<int>() };
             var z = new List<float>(); var wide = new List<float>();
-            int inside = 0, wall = 0;
+            int inside = 0, wall = 0, all = 0;
+            foreach (int i in _one.Reached) if (_one.Metres[i] < 22) all++;
             for (int less = 5; less >= 0 && z.Count == 0; less -= 5)
                 foreach (int i in _one.Reached)
                 {
@@ -1028,7 +1063,7 @@ namespace BannerlordAgents.Common
                 }
             if (z.Count == 0) { z.Add(_z[from]); wide.Add(2 * _clear[from]); }
             z.Sort(); wide.Sort();
-            r.Inside = (double)inside / z.Count; r.Wall = (double)wall / z.Count; r.Z = z[z.Count / 2]; r.Width = wide[wide.Count / 2]; r.Area = z.Count * Cell * Cell;
+            r.Inside = (double)inside / z.Count; r.Wall = (double)wall / z.Count; r.Z = z[z.Count / 2]; r.Width = wide[wide.Count / 2]; r.Area = all * Cell * Cell;
             r.Word = r.Inside < 0.4 ? "the field" : r.Wall > 0.5 && r.Width < 6 ? "the wall walk" : r.Width > 5 ? "the yard" : "a lane";
             return r;
         }
