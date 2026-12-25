@@ -59,6 +59,8 @@ namespace BannerlordAgents
             public List<object> Waited = new List<object>();
             /// <summary>He stood on the commanded vassals' list when ours began ("Act as you see fit" takes him off it).</summary>
             public bool Commanded;
+            /// <summary>The realm he served when ours began.</summary>
+            public Kingdom Realm;
         }
 
         private static bool _resolved, _gaveUp;
@@ -69,6 +71,8 @@ namespace BannerlordAgents
         private static HashSet<string> _commanded;
         // the raids the ruler ordered in the talk: hero id to village id (TFAOMFixes)
         private static Dictionary<string, string> _raiding;
+        // the leaders, by hero id, of the armies the ruler has raised in the talk (TFAOMFixes)
+        private static HashSet<string> _raised;
         private static readonly Dictionary<string, PropertyInfo> Props = new Dictionary<string, PropertyInfo>();
 
         private static readonly Dictionary<MobileParty, Drive> Driving = new Dictionary<MobileParty, Drive>();
@@ -165,7 +169,9 @@ namespace BannerlordAgents
             {
                 Type vo = HarmonyLib.AccessTools.TypeByName("TFAOMFixes.VassalOrders");
                 _commanded = vo?.GetField("Commanded", Any)?.GetValue(null) as HashSet<string>;
-                _raiding = HarmonyLib.AccessTools.TypeByName("TFAOMFixes.VassalArmies")?.GetField("Raiding", Any)?.GetValue(null) as Dictionary<string, string>;
+                Type va = HarmonyLib.AccessTools.TypeByName("TFAOMFixes.VassalArmies");
+                _raiding = va?.GetField("Raiding", Any)?.GetValue(null) as Dictionary<string, string>;
+                _raised = va?.GetField("Raised", Any)?.GetValue(null) as HashSet<string>;
             }
             catch (Exception e) { Diag.Swallowed("finding the commanded vassals' list", e); }
             Status = "linked" + (_commanded != null ? ", vassals made manageable through TFAOMFixes' commanded list" : ", vassals manageable only if Party AI Controls manages the kingdom's parties");
@@ -330,7 +336,7 @@ namespace BannerlordAgents
                 _raiding.Remove(lord.StringId);
                 note = " (it replaces the ruler's own order to raid " + PlaceName(raid) + ")";
             }
-            var d = new Drive { Lord = lord, Party = party, OrderId = orderId, Mirror = mirror, Key = KeyOf(mirror), Waited = WaitingIn(s), Commanded = IsCommanded(lord) };
+            var d = new Drive { Lord = lord, Party = party, OrderId = orderId, Mirror = mirror, Key = KeyOf(mirror), Waited = WaitingIn(s), Commanded = IsCommanded(lord), Realm = realm };
             Driving[party] = d;
             if (old != null && Ours.TryGetValue(lord.StringId, out string was) && was.Length > 0) JustCleared.Add(lord.StringId + "#" + was);
             Ours[lord.StringId] = d.Key;
@@ -355,9 +361,14 @@ namespace BannerlordAgents
             object s = Existing(d.Lord);
             if (s == null) return;
             string id = d.Lord.StringId;
-            object current = Prop(s, "Order"), his = Given(d, s);
-            if (his != null || Raids(d.Lord)) Created.Remove(id);   // he is the ruler's now: his entry and his place on the commanded list stay as they are
-            if (his != null || Raids(d.Lord)) Added.Remove(id);
+            bool gone = Gone(d);
+            object current = Prop(s, "Order"), his = gone ? null : Given(d, s);
+            if (!gone && (his != null || Raids(d.Lord)))
+            {
+                // he is the ruler's now: his entry and his place on the commanded list stay as they are
+                Created.Remove(id);
+                Added.Remove(id);
+            }
             if (his != null || current == null || ReferenceEquals(current, d.Mirror) || (!next && Active(current)))
             {
                 IList q = Queue(s);
@@ -454,9 +465,10 @@ namespace BannerlordAgents
         {
             // a save the game gave up on without a word: what was taken out for it goes back first, or every vassal managed only for ours would look let go
             if (StrippedAdded.Count + StrippedEntries.Count + StrippedOrders.Count > 0) RestoreAfterSave();
+            if (Gone(d)) return false;   // our order ends of itself (Orders.LordGone), told for what it is
             object s = Existing(d.Lord), current = Prop(s, "Order"), his = Given(d, s);
             string id = d.Lord.StringId, raid = RaidOf(d.Lord);
-            PacRules.ByRuler did = PacRules.Did(his != null, raid != null, IsCommanded(d.Lord), d.Commanded);
+            PacRules.ByRuler did = PacRules.Did(his != null, raid != null, IsCommanded(d.Lord), d.Commanded, Orders.CalledByRuler(d.Party));
             if (did == PacRules.ByRuler.Nothing)
             {
                 if (current == null || ReferenceEquals(current, d.Mirror) || !Active(current)) return false;
@@ -498,6 +510,16 @@ namespace BannerlordAgents
             return Active(added) ? added : null;
         }
 
+        /// <summary>
+        /// Is he no longer the realm's to order: dead, a prisoner, without this party, or gone to another realm? Whatever the game's events have done to his entry there since is nobody's word: Party AI
+        /// Controls puts the first of a prisoner's queue in force, and one whose clan has left is off the commanded list.
+        /// </summary>
+        private static bool Gone(Drive d) => !d.Lord.IsAlive || d.Lord.IsPrisoner || !d.Party.IsActive || d.Party.LeaderHero != d.Lord || d.Lord.MapFaction != d.Realm;
+
+        /// <summary>Is this an army of the ruler's: one the player leads himself, or one he raised under another lord in the talk (VassalArmies.Raised)?</summary>
+        public static bool IsRulers(Army army)
+            => army?.LeaderParty != null && (army.LeaderParty == MobileParty.MainParty || (Resolve() && _raised != null && army.LeaderParty.LeaderHero != null && _raised.Contains(army.LeaderParty.LeaderHero.StringId)));
+
         // ---------- the ruler's own talk with a lord (TFAOMFixes) ----------
 
         /// <summary>The village this lord raids by his ruler's own word, by its id; null for none. Party AI Controls has no order to raid, so the talk clears his there and leads him itself (VassalArmies).</summary>
@@ -512,14 +534,15 @@ namespace BannerlordAgents
         private static string PlaceName(string id) => Settlement.Find(id ?? "") is Settlement place ? Names.Settlement(place) : "a village";
 
         /// <summary>
-        /// How a lord stands who gave way to his ruler's own order (Orders.WithRuler): it goes on, it is over, or the ruler has let him go. raided: he raided by the ruler's word at an earlier look, set
-        /// here for the next.
+        /// How a lord stands who gave way to his ruler's own order (Orders.WithRuler): it goes on, it is over, he waits with the army the ruler raised, or the ruler has let him go. raided and waits: how
+        /// it was at the last look, set here for the next.
         /// </summary>
-        public static PacRules.ByRuler Stands(Hero h, bool order, ref bool raided)
+        public static PacRules.ByRuler Stands(Hero h, bool order, ref bool raided, ref bool waits)
         {
-            bool raids = RaidOf(h) != null;
-            PacRules.ByRuler stands = PacRules.Stands(order, raids, IsCommanded(h), raided);
+            bool raids = RaidOf(h) != null, leads = _raised != null && _raised.Contains(h.StringId) && h.PartyBelongedTo?.Army != null && h.PartyBelongedTo.Army.LeaderParty == h.PartyBelongedTo;
+            PacRules.ByRuler stands = PacRules.Stands(order, raids, IsCommanded(h), raided, leads, waits);
             raided = raids;
+            waits = stands == PacRules.ByRuler.Waits;
             return stands;
         }
 
@@ -531,6 +554,7 @@ namespace BannerlordAgents
         private static bool TakenOff(Drive d)
         {
             if (d.Mirror == null) return false;   // none of ours stood there to be taken off: what is in force was put there by hand
+            if (Gone(d)) return true;
             if (d.Party.Army != null && d.Party.Army.LeaderParty != d.Party) return true;
             object target = Prop(d.Mirror, "Target");
             if (target is MobileParty p) return !p.IsActive;
@@ -1210,22 +1234,24 @@ namespace BannerlordAgents
             return null;
         }
 
-        /// <summary>What the ruler does with a lord by hand: nothing; an order there; a raid by his own talk; let go, "Act as you see fit" (or called to an army of the ruler's); and Over: what he had ordered is done.</summary>
-        internal enum ByRuler { Nothing, Order, Raid, LetGo, Over }
+        /// <summary>What the ruler does with a lord by hand: nothing; an order there; a raid by his own talk; let go, "Act as you see fit" (or called to an army); Over: what he had ordered is done; Waits: the same, with the army the ruler raised.</summary>
+        internal enum ByRuler { Nothing, Order, Raid, LetGo, Over, Waits }
 
         /// <summary>
         /// What the ruler has done since our last look with a lord an order of ours holds. order: he has given one by hand (ByHand, Added); raids: the talk leads him on a raid; commanded: he is one the
-        /// ruler may order (a raid puts him on that list, "Act as you see fit" takes him off it); was: he was one when ours began.
+        /// ruler may order (a raid puts him on that list, "Act as you see fit" takes him off it); was: he was one when ours began; called: the ruler has called him to an army since, his own or one he
+        /// raised (Orders.CalledByRuler): the game's army screen knows nothing of that list, and a lord of the player's clan is on it always.
         /// </summary>
-        public static ByRuler Did(bool order, bool raids, bool commanded, bool was)
-            => raids ? (commanded ? ByRuler.Raid : ByRuler.LetGo) : order ? ByRuler.Order : was && !commanded ? ByRuler.LetGo : ByRuler.Nothing;
+        public static ByRuler Did(bool order, bool raids, bool commanded, bool was, bool called)
+            => called ? ByRuler.LetGo : raids ? (commanded ? ByRuler.Raid : ByRuler.LetGo) : order ? ByRuler.Order : was && !commanded ? ByRuler.LetGo : ByRuler.Nothing;
 
         /// <summary>
         /// How a lord stands who follows his ruler's own order: it goes on (Order, Raid), it is over, so that he goes on guard, or he was let go, so that he is the game's. raided: at the last look he
-        /// raided by the ruler's word; the end of a raid takes him off the list by itself.
+        /// raided by the ruler's word; the end of a raid takes him off the list by itself. leads: he leads an army the ruler raised in the talk, which after a raid waits where it stands for the ruler's
+        /// next order (waited: it did so at the last look).
         /// </summary>
-        public static ByRuler Stands(bool order, bool raids, bool commanded, bool raided)
-            => raids ? (commanded ? ByRuler.Raid : ByRuler.LetGo) : order ? ByRuler.Order : raided || commanded ? ByRuler.Over : ByRuler.LetGo;
+        public static ByRuler Stands(bool order, bool raids, bool commanded, bool raided, bool leads, bool waited)
+            => raids ? (commanded ? ByRuler.Raid : ByRuler.LetGo) : order ? ByRuler.Order : leads && commanded && (raided || waited) ? ByRuler.Waits : raided || commanded ? ByRuler.Over : ByRuler.LetGo;
 
         /// <summary>
         /// What Party AI Controls' panel shows for one of our tools: the nearest of its own kinds (null: it has none, and shows no

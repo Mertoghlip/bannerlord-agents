@@ -1103,7 +1103,7 @@ namespace SmokeTest
                     int id = Also(_me, null, new[] { mate.Id });
                     Hours(1);
                     bool first = Closes(id, mate);
-                    At(mate, 395, 404);
+                    At(mate, 392, 404);   // 8 from him: within four hours by night too
                     Hours(2);
                     Check(first && (raid ? Raids(id, "village_archet") : Strikes(id, foe)), "harass.stays-close: a " + (raid ? "village he could raid" : "weak enemy") + " is near him, and Radbug at Dale more than four hours from him: he closes up first, and " + (raid ? "raids it" : "strikes") + " once they are together (" + (first ? "" : "he didn't close up; ") + Did(id) + ")");
                 }

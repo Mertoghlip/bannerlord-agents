@@ -24,7 +24,7 @@ KINDS = {"term": "command-center", "setting": "command-center", "fact": "command
 FIELDS = {"id", "kind", "says", "example", "uses", "because", "value", "min", "max", "unit", "known_from", "where", "version", "replaces", "since", "faults", "open", "note"}
 NEEDS = {"setting": ("value",), "fact": ("known_from", "where", "version")}
 KNOWN = {"read", "seen", "tried", "disputed"}
-LONGEST, INDEX_MOST, PACK_MOST = 250, 16 * 1024, 48000
+LONGEST, INDEX_MOST, PACK_MOST = 250, 20 * 1024, 48000
 LISTS = {"uses", "because", "entries", "outputs", "tests", "references", "faults"}
 UNIT_FIELDS = {"id", "what", "entries", "outputs", "tests", "references", "owner", "note"}
 
