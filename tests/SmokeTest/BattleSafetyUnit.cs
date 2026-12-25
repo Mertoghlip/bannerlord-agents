@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -12,9 +13,13 @@ namespace SmokeTest
     {
         /// <summary>
         /// The units battle-safety and battle-loading (ontology/contracts/battle-loading.md): the battle goes on by itself whatever the agent, its program or the files between them do. Who leads the enemy's army,
-        /// how long the loading picture may wait, and the files. Written from the entries and the contract alone; each check begins with the id of the entry it tests.
+        /// how long the loading picture may wait, the files, the settings, and which battles it joins. Written from the entries and the contract alone; each check begins with the id of the entry it tests.
         /// </summary>
-        private static void BattleSafetyUnitTests(string root) => new BattleSafetyBench(Path.Combine(root, "battle_safety")).Run();
+        private static void BattleSafetyUnitTests(string root)
+        {
+            new BattleOptionsBench().Run();
+            new BattleSafetyBench(Path.Combine(root, "battle_safety")).Run();
+        }
 
         private sealed class BattleSafetyBench
         {
@@ -469,6 +474,236 @@ namespace SmokeTest
                 Check(at0 == null && free != null && free.Ok, "battle-safety.files: a file somebody holds is tried again, and read once it is free");
                 using (new FileStream(Path.Combine(f, Battle, "answer-002.json"), FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { p.Answer(Battle, 2, Now); at4 = p.Answer(Battle, 2, Now.AddSeconds(4)); }
                 Check(at4 != null && !at4.Ok && p.Answer(Battle, 2, Now.AddSeconds(5)) == null, "contract, an answer: held for longer than 3 seconds it counts as one that can't be read, and isn't given out a second time once it is free (" + (at4?.Why ?? "nothing") + ")");
+            }
+        }
+
+        // ---------- the settings of a battle, and which battles it joins ----------
+
+        /// <summary>battle.txt and the kinds of battle the agent, and the trial without an agent, stay out of (contract battle-loading, BattleOptions). The way in must be shut unless I open it.</summary>
+        private sealed class BattleOptionsBench
+        {
+            private static readonly BattleKind[] Kinds = { BattleKind.Field, BattleKind.Storm, BattleKind.Ambush, BattleKind.Hideout, BattleKind.Sea, BattleKind.LordsHall };
+            private static readonly (string Name, bool Default, Func<BattleOptions, bool> Get, Action<BattleOptions, bool> Set)[] Switches =
+            {
+                ("battle_agent", false, o => o.Agent, (o, v) => o.Agent = v), ("battle_trial", false, o => o.Trial, (o, v) => o.Trial = v), ("battle_wait", true, o => o.Wait, (o, v) => o.Wait = v),
+                ("battle_place", true, o => o.Place, (o, v) => o.Place = v), ("battle_orders", true, o => o.Orders, (o, v) => o.Orders = v), ("battle_form", true, o => o.Form, (o, v) => o.Form = v),
+                ("battle_sieges", false, o => o.Sieges, (o, v) => o.Sieges = v), ("battle_engines", true, o => o.Engines, (o, v) => o.Engines = v),
+                ("battle_wait_unplaced", false, o => o.WaitUnplaced, (o, v) => o.WaitUnplaced = v), ("battle_any_enemy", false, o => o.AnyEnemy, (o, v) => o.AnyEnemy = v)
+            };
+            private static readonly (string Name, double Default, double Other, Func<BattleOptions, double> Get, Action<BattleOptions, double> Set)[] Numbers =
+            {
+                ("battle_wait_seconds", 180, 95, o => o.WaitSeconds, (o, v) => o.WaitSeconds = v), ("battle_least_gap", 20, 12.5, o => o.LeastGap, (o, v) => o.LeastGap = v),
+                ("battle_quiet_most", 120, 90, o => o.QuietMost, (o, v) => o.QuietMost = v), ("battle_silence", 60, 45, o => o.Silence, (o, v) => o.Silence = v),
+                ("battle_lost_share", 0.5, 0.35, o => o.LostShare, (o, v) => o.LostShare = v), ("battle_room_fresh", 15, 20, o => o.RoomFresh, (o, v) => o.RoomFresh = v)
+            };
+
+            private static BattleOptions Read(params string[] lines) => BattleOptions.Read(lines);
+            private static string[] Lines(BattleOptions o) => o.Written().Replace("\r\n", "\n").Split('\n');
+            private static bool Fine(BattleOptions o) => string.IsNullOrWhiteSpace(o.Problem);
+            /// <summary>All settings in a line, to compare two and to show them.</summary>
+            private static string All(BattleOptions o) => string.Join(" ", Switches.Select(s => s.Name.Substring(7) + "=" + (s.Get(o) ? "on" : "off")).Concat(Numbers.Select(n => n.Name.Substring(7) + "=" + n.Get(o).ToString("R", CultureInfo.InvariantCulture))))
+                                                                 + " room=[" + (o.Room ?? "") + "]";
+            private static string Differs(BattleOptions a, BattleOptions b) => string.Join(", ", All(a).Split(' ').Zip(All(b).Split(' '), (x, y) => x == y ? null : x + " / " + y).Where(x => x != null).DefaultIfEmpty("the same"));
+
+            public void Run()
+            {
+                foreach (Action part in new Action[] { AtFirst, WhichBattles, SwitchedByFile, OddWords, OddNumbers, OddLines, WrittenAndRead })
+                {
+                    try { part(); }
+                    catch (Exception e) { Check(false, "contract, settings: Read never throws, but " + part.Method.Name + " ended with " + e.GetType().Name + ": " + e.Message + " " + (e.StackTrace ?? "").Split('\n').FirstOrDefault()?.Trim()); }
+                }
+            }
+
+            private void AtFirst()
+            {
+                foreach (var (what, o) in new[] { ("a new one", new BattleOptions()), ("one read from an empty file", Read()), ("one read from no lines at all", BattleOptions.Read(null)), ("one read from blank lines", Read("", "   ", "\t")) })
+                {
+                    string[] wrong = Switches.Where(s => s.Get(o) != s.Default).Select(s => s.Name).Concat(Numbers.Where(n => n.Get(o) != n.Default).Select(n => n.Name)).ToArray();
+                    Check(wrong.Length == 0 && string.IsNullOrEmpty(o.Room) && Fine(o), "contract, settings: " + what + " has every setting as at first: agent, trial, sieges, wait_unplaced and any_enemy off, the rest on (wrong: " + (wrong.Length == 0 ? "none" : string.Join(", ", wrong)) + "; " + o.Problem + ")");
+                    Check(Kinds.All(k => !string.IsNullOrWhiteSpace(o.StaysOut(k))), "battle-safety.off: " + what + " joins no battle of any kind (joins: " + string.Join(", ", Kinds.Where(k => o.StaysOut(k) == null)) + ")");
+                }
+            }
+
+            /// <summary>Every kind of battle against every switch that could open the way in.</summary>
+            private void WhichBattles()
+            {
+                foreach (bool agent in new[] { false, true })
+                    foreach (bool sieges in new[] { false, true })
+                        foreach (bool trial in new[] { false, true })
+                            foreach (bool rest in new[] { false, true })   // all the other switches together
+                            {
+                                var o = new BattleOptions { Agent = agent, Sieges = sieges, Trial = trial, Wait = rest, Place = rest, Orders = rest, Form = rest, Engines = rest, WaitUnplaced = rest, AnyEnemy = rest };
+                                string set = "agent " + (agent ? "on" : "off") + ", sieges " + (sieges ? "on" : "off") + ", trial " + (trial ? "on" : "off") + ", the rest " + (rest ? "on" : "off");
+                                foreach (BattleKind k in Kinds)
+                                {
+                                    bool may = agent && (k == BattleKind.Field || k == BattleKind.Storm && sieges);
+                                    string why = o.StaysOut(k);
+                                    Check(may ? why == null : !string.IsNullOrWhiteSpace(why), (k == BattleKind.Storm ? "battle-siege.off-at-first" : !agent ? "battle-safety.off" : "contract, which battles") + ": " + set + ": " + (k == BattleKind.Field ? "a field battle" : k == BattleKind.Storm ? "a storm"
+                                          : k == BattleKind.Ambush ? "an ambush out of a besieged place" : k == BattleKind.Hideout ? "a hideout" : k == BattleKind.Sea ? "a battle at sea" : "the lords' hall") + (may ? " it may join" : " it stays out of, and says why") + " (" + (why ?? "may join") + ")");
+                                }
+                                Check(!string.IsNullOrWhiteSpace(o.StaysOut((BattleKind)99)) && !string.IsNullOrWhiteSpace(o.StaysOut((BattleKind)(-1))), "contract, which battles: a kind nobody has heard of it stays out of (" + set + ")");
+                            }
+                var on = new BattleOptions { Agent = true };
+                string first = on.StaysOut(BattleKind.Storm);
+                on.Sieges = true;
+                bool then = on.StaysOut(BattleKind.Storm) == null;
+                on.Sieges = false;
+                Check(first != null && then && on.StaysOut(BattleKind.Storm) != null, "battle-siege.off-at-first: the answer goes by the switches as they stand when it is asked");
+            }
+
+            private void SwitchedByFile()
+            {
+                BattleOptions trial = Read("battle_agent = on", "battle_trial = on"), field = Read("battle_agent = on"), storms = Read("battle_agent = on", "battle_sieges = on"), noAgent = Read("battle_trial = on", "battle_sieges = on", "battle_any_enemy = on");
+                Check(trial.Agent && trial.Trial && !trial.Sieges && trial.StaysOut(BattleKind.Field) == null && Kinds.Where(k => k != BattleKind.Field).All(k => trial.StaysOut(k) != null), "battle-siege.off-at-first: a file that turns on the agent and the trial: into field battles and nothing else (" + All(trial) + ")");
+                Check(field.StaysOut(BattleKind.Field) == null && field.StaysOut(BattleKind.Storm) != null, "battle-siege.off-at-first: a file that turns on the agent alone: no storm (" + All(field) + ")");
+                Check(storms.StaysOut(BattleKind.Storm) == null && storms.StaysOut(BattleKind.Ambush) != null && storms.StaysOut(BattleKind.LordsHall) != null, "contract, which battles: with sieges on it may storm, but no ambush and no lords' hall (" + All(storms) + ")");
+                Check(Kinds.All(k => noAgent.StaysOut(k) != null), "battle-safety.off: a file that turns on the trial, sieges and any enemy, but not the agent: into nothing (" + All(noAgent) + ")");
+                foreach (var s in Switches)
+                {
+                    BattleOptions o = Read(s.Name + " = " + (s.Default ? "off" : "on"));
+                    Check(s.Get(o) != s.Default && Fine(o) && All(o).Split(' ').Zip(All(new BattleOptions()).Split(' '), (x, y) => x != y).Count(d => d) == 1, "contract, settings: " + s.Name + " turned " + (s.Default ? "off" : "on") + " changes that and nothing else (" + Differs(o, new BattleOptions()) + "; " + o.Problem + ")");
+                    BattleOptions same = Read(s.Name + " = " + (s.Default ? "on" : "off"));
+                    Check(Fine(same) && All(same) == All(new BattleOptions()), "contract, settings: " + s.Name + " said as it is at first changes nothing (" + Differs(same, new BattleOptions()) + "; " + same.Problem + ")");
+                }
+                foreach (var n in Numbers)
+                {
+                    BattleOptions o = Read(n.Name + " = " + n.Other.ToString(CultureInfo.InvariantCulture));
+                    Check(n.Get(o) == n.Other && Fine(o) && All(o).Split(' ').Zip(All(new BattleOptions()).Split(' '), (x, y) => x != y).Count(d => d) == 1, "contract, settings: " + n.Name + " set to " + n.Other.ToString(CultureInfo.InvariantCulture) + " changes that and nothing else (" + Differs(o, new BattleOptions()) + "; " + o.Problem + ")");
+                }
+            }
+
+            /// <summary>A word written otherwise, and one that is no word: never on by mistake.</summary>
+            private void OddWords()
+            {
+                CultureInfo was = CultureInfo.CurrentCulture;
+                foreach (string culture in new[] { "en-US", "tr-TR", "de-DE" })
+                    try
+                    {
+                        CultureInfo.CurrentCulture = new CultureInfo(culture);
+                        foreach (string off in new[] { "off", "off ", "OFF", "Off", "\toff\t", "oFF" })
+                            foreach (string line in new[] { "battle_sieges = " + off, "battle_sieges=" + off, "  battle_sieges   =   " + off, "Battle_Sieges = " + off, "BATTLE_SIEGES = " + off })
+                            {
+                                BattleOptions o = Read("battle_agent = on", line, "battle_wait = " + off);
+                                if (!o.Sieges && !o.Wait && o.Agent && Fine(o) && o.StaysOut(BattleKind.Storm) != null) continue;
+                                Check(false, "contract, settings: [" + line.Replace("\t", "<tab>") + "] is off, " + culture + " (" + All(o) + "; " + o.Problem + ")");
+                            }
+                        foreach (string on in new[] { "on", "on ", "ON", "On", "\ton" })
+                            foreach (string line in new[] { "battle_sieges = " + on, "battle_sieges=" + on, "BATTLE_SIEGES = " + on })
+                            {
+                                BattleOptions o = Read("battle_agent = on", line);
+                                if (o.Sieges && Fine(o) && o.StaysOut(BattleKind.Storm) == null) continue;
+                                Check(false, "contract, settings: [" + line.Replace("\t", "<tab>") + "] is on, " + culture + " (" + All(o) + "; " + o.Problem + ")");
+                            }
+                        Check(true, "contract, settings: on and off in capitals, with spaces round them, with none, and names in capitals are read as what they say, " + culture);
+                    }
+                    finally { CultureInfo.CurrentCulture = was; }
+
+                foreach (string word in new[] { "of", "offf", "onn", "o n", "", "maybe", "not on", "on?", "off on", "on off", "=", "= on", "2", "-1", "nope", "none", "\u043en", "on" + "\u200b" })
+                    foreach (string name in new[] { "battle_agent", "battle_sieges", "battle_trial" })
+                    {
+                        BattleOptions o = Read(name + " = " + word);
+                        bool on = Switches.First(s => s.Name == name).Get(o);
+                        if (!on && !Fine(o) && o.Problem.Contains(name)) continue;
+                        Check(false, "contract, settings: " + name + " = [" + word + "] isn't understood: it stays off, and Problem names it (" + (on ? "ON" : "off") + "; " + (o.Problem ?? "no problem") + ")");
+                    }
+                Check(true, "contract, settings: words that are neither on nor off never turn on the agent, sieges or the trial, and are named");
+                BattleOptions wait = Read("battle_wait = of", "battle_sieges = off", "battle_agent = on");
+                Check(wait.Wait && wait.Agent && !wait.Sieges && (wait.Problem ?? "").Contains("battle_wait"), "contract, settings: one that is on at first and isn't understood stays on, is named, and the lines after it count (" + All(wait) + "; " + wait.Problem + ")");
+                // words people use for on and off: understood or named, but never the wrong way round
+                foreach (string word in new[] { "false", "no", "0", "False" }) { BattleOptions o = Read("battle_agent = " + word); Check(!o.Agent, "contract, settings: battle_agent = " + word + " doesn't turn it on (" + (o.Problem ?? "no problem") + ")"); }
+                foreach (string word in new[] { "true", "yes", "1" }) { BattleOptions o = Read("battle_agent = " + word); Check(o.Agent || !Fine(o), "contract, settings: battle_agent = " + word + " turns it on or is named, but isn't passed over in silence (" + (o.Agent ? "on" : "off") + "; " + (o.Problem ?? "no problem") + ")"); }
+            }
+
+            private void OddNumbers()
+            {
+                foreach (var n in Numbers)
+                    foreach (string word in new[] { "", "abc", "NaN", "-5", "Infinity", "-Infinity", "1e400", "12 3", "ten" })
+                    {
+                        BattleOptions o = Read(n.Name + " = " + word, "battle_agent = on");
+                        double v = n.Get(o);
+                        if (v == n.Default && !Fine(o) && o.Problem.Contains(n.Name) && o.Agent) continue;
+                        // one it understands but that is beyond its limits may be brought inside them
+                        if (word == "-5" && v >= 0 && !double.IsInfinity(v) && o.Agent) continue;
+                        Check(false, "contract, settings: " + n.Name + " = [" + word + "] isn't understood: it stays as at first, is named, and the lines after it count (" + v.ToString(CultureInfo.InvariantCulture) + "; " + (o.Problem ?? "no problem") + ")");
+                    }
+                Check(true, "contract, settings: numbers that are none, endless or below zero never get in");
+                foreach (string far in new[] { "1000", "9", "0", "301" })
+                {
+                    double v = Read("battle_wait_seconds = " + far).WaitSeconds;
+                    Check(v >= 10 && v <= 300, "battle-loading: battle_wait_seconds = " + far + " is outside 10 to 300: the loading is never held for longer or shorter than that (" + v.ToString(CultureInfo.InvariantCulture) + ")");
+                }
+                foreach (double edge in new[] { 10.0, 300 }) { double v = Read("battle_wait_seconds = " + edge.ToString(CultureInfo.InvariantCulture)).WaitSeconds; Check(v == edge, "battle-loading: battle_wait_seconds = " + edge + " is still allowed (" + v + ")"); }
+                foreach (string share in new[] { "1.5", "7" }) { double v = Read("battle_lost_share = " + share).LostShare; Check(v >= 0 && v <= 1, "contract, settings: battle_lost_share = " + share + " is more than all of them, and isn't taken as it is (" + v.ToString(CultureInfo.InvariantCulture) + ")"); }
+                CultureInfo was = CultureInfo.CurrentCulture;
+                try
+                {
+                    CultureInfo.CurrentCulture = new CultureInfo("tr-TR");
+                    BattleOptions o = Read("battle_lost_share = 0.35", "battle_least_gap = 12.5");
+                    Check(o.LostShare == 0.35 && o.LeastGap == 12.5 && Fine(o), "contract, settings: 0.35 and 12.5 are read the same on a Turkish computer, where a comma stands for the point (" + All(o) + ")");
+                }
+                finally { CultureInfo.CurrentCulture = was; }
+            }
+
+            private void OddLines()
+            {
+                foreach (string line in new[] { "# battle_agent = on", "#battle_agent = on", "   # battle_agent = on", "// battle_agent = on", "battle_agent = off # on later", "battle_agent", "battle_agents = on", "battle agent = on", "agent = on", "xbattle_agent = on", "= on", "on" })
+                {
+                    BattleOptions o = Read(line);
+                    Check(!o.Agent && Kinds.All(k => o.StaysOut(k) != null), "contract, settings: the line [" + line + "] doesn't turn the agent on (" + (o.Agent ? "ON" : "off") + "; " + (o.Problem ?? "no problem") + ")");
+                }
+                foreach (string line in new[] { "battle_seiges = on", "battle_storm = on", "battle_agents = on" })
+                {
+                    BattleOptions o = Read("battle_agent = on", line);
+                    Check(o.Agent && !o.Sieges && !Fine(o) && o.Problem.Contains(line.Split(' ')[0]), "contract, settings: a setting nobody knows, " + line.Split(' ')[0] + ", is named, and nothing is turned on by it (" + Differs(o, Read("battle_agent = on")) + "; " + (o.Problem ?? "no problem") + ")");
+                }
+                BattleOptions odd = Read(null, "\uFEFFbattle_agent = on", "", "%&/()=", "battle_sieges = off", null, "\0\0", "battle_trial = on");
+                Check(odd.Trial && !odd.Sieges, "contract, settings: missing and broken lines among good ones take none of the good ones with them (" + All(odd) + "; " + odd.Problem + ")");
+                BattleOptions bom = Read("\uFEFFbattle_agent = off", "battle_sieges = off"), bomOn = Read("\uFEFFbattle_agent = on");
+                Check(!bom.Agent && (bomOn.Agent || !Fine(bomOn)), "contract, settings: a mark at the file's beginning, as some editors leave it, doesn't turn a line round, nor is it passed over in silence (" + (bomOn.Agent ? "on" : "off") + "; " + (bomOn.Problem ?? "no problem") + ")");
+                BattleOptions twice = Read("battle_agent = on", "battle_sieges = on", "battle_agent = off", "battle_sieges = off");
+                Check(!twice.Agent && !twice.Sieges, "contract, settings: turned on and further down off again: off (" + All(twice) + ")");
+            }
+
+            /// <summary>What Written writes, Read reads back as it is: every setting by itself, and all of them otherwise at once.</summary>
+            private void WrittenAndRead()
+            {
+                CultureInfo was = CultureInfo.CurrentCulture;
+                foreach (string culture in new[] { "en-US", "tr-TR", "ar-SA", "sv-SE" })
+                    try
+                    {
+                        CultureInfo.CurrentCulture = new CultureInfo(culture);
+                        BattleOptions plain = new BattleOptions(), back = BattleOptions.Read(Lines(plain));
+                        Check(All(back) == All(plain) && Fine(back), "contract, settings: the file as first written is read back without a problem, " + culture + " (" + Differs(back, plain) + "; " + back.Problem + ")");
+                        var changed = new List<KeyValuePair<string, BattleOptions>>();
+                        foreach (var s in Switches) { var o = new BattleOptions(); s.Set(o, !s.Default); changed.Add(new KeyValuePair<string, BattleOptions>(s.Name, o)); }
+                        foreach (var n in Numbers) { var o = new BattleOptions(); n.Set(o, n.Other); changed.Add(new KeyValuePair<string, BattleOptions>(n.Name, o)); }
+                        foreach (string room in new[] { @"C:\Program Files\Battle Room\BattleRoom.exe", "D:\\Rh\u00fbn \u00e7\u0131\u011f\\a=b #1\\BattleRoom.exe" }) changed.Add(new KeyValuePair<string, BattleOptions>("battle_room", new BattleOptions { Room = room }));
+                        var all = new BattleOptions { Room = @"C:\x\BattleRoom.exe" };
+                        foreach (var s in Switches) s.Set(all, !s.Default);
+                        foreach (var n in Numbers) n.Set(all, n.Other);
+                        changed.Add(new KeyValuePair<string, BattleOptions>("everything at once", all));
+                        foreach (KeyValuePair<string, BattleOptions> c in changed)
+                        {
+                            back = BattleOptions.Read(Lines(c.Value));
+                            Check(All(back) == All(c.Value) && Fine(back), "contract, settings: " + c.Key + " changed, written and read back, is as it was, and so is the rest, " + culture + " (" + Differs(back, c.Value) + "; " + back.Problem + ")");
+                        }
+                    }
+                    finally { CultureInfo.CurrentCulture = was; }
+
+                // the whole file: every setting has its line, on which I can change it by hand
+                string[] file = Lines(new BattleOptions());
+                foreach (var s in Switches)
+                {
+                    int[] at = Enumerable.Range(0, file.Length).Where(i => file[i].TrimStart().StartsWith(s.Name, StringComparison.Ordinal) && !file[i].TrimStart().Substring(s.Name.Length).StartsWith("_", StringComparison.Ordinal)).ToArray();
+                    string[] mine = file.ToArray();
+                    if (at.Length == 1) mine[at[0]] = s.Name + " = " + (s.Default ? "off" : "on");
+                    BattleOptions o = BattleOptions.Read(mine);
+                    Check(at.Length == 1 && s.Get(o) != s.Default && Fine(o), "contract, settings: the file written has one line for " + s.Name + ", and changed there by hand it counts (" + at.Length + " lines; " + Differs(o, new BattleOptions()) + "; " + o.Problem + ")");
+                }
+                string whole = new BattleOptions().Written();
+                string[] missing = Switches.Select(s => s.Name).Concat(Numbers.Select(n => n.Name)).Concat(new[] { "battle_room" }).Where(n => !file.Any(l => l.TrimStart().StartsWith(n, StringComparison.Ordinal))).ToArray();
+                Check(missing.Length == 0, "contract, settings: the file holds every setting (missing: " + (missing.Length == 0 ? "none" : string.Join(", ", missing)) + ")");
+                Check(Kinds.All(k => BattleOptions.Read(Lines(new BattleOptions())).StaysOut(k) != null), "battle-safety.off: the file as first written lets it into no battle");
             }
         }
     }
