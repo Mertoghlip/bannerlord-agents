@@ -32,21 +32,22 @@ namespace SmokeTest
             bool prepHolds = SiegeDrill.Attacker(v0, rule, false, false, 0, out roll).Kind == SiegeDrill.Kind.Hold;
             SiegeDrill.SideView v1 = Camp();
             SiegeDrill.Act a1 = SiegeDrill.Attacker(v1, rule, false, false, 0, out roll);
-            v1.Melee[1] = Built(SiegeDrill.Tower);
-            SiegeDrill.Act a2 = SiegeDrill.Attacker(v1, rule, false, false, 0, out roll);
-            v1.Melee[2] = Built(SiegeDrill.Tower);
-            SiegeDrill.Act a3 = SiegeDrill.Attacker(v1, rule, false, false, 0, out roll);
-            v1.Melee[0] = Built(SiegeDrill.Ram);
-            SiegeDrill.Act a4 = SiegeDrill.Attacker(v1, rule, false, false, 0, out roll);
             v1.Ranged[0] = Half(SiegeDrill.Trebuchet);
-            SiegeDrill.Act a5 = SiegeDrill.Attacker(v1, rule, false, false, 0, out roll);
+            SiegeDrill.Act a2 = SiegeDrill.Attacker(v1, rule, false, false, 0, out roll);
             v1.Ranged[0] = Built(SiegeDrill.Trebuchet);
-            SiegeDrill.Act a6 = SiegeDrill.Attacker(v1, rule, false, false, 0, out roll);
-            bool order = a1.Kind == SiegeDrill.Kind.Build && a1.Type == SiegeDrill.Tower && !a1.Ranged && a1.Slot == 1
-                         && a2.Type == SiegeDrill.Tower && a2.Slot == 2 && a3.Type == SiegeDrill.Ram && a3.Slot == 0
-                         && a4.Kind == SiegeDrill.Kind.Build && a4.Type == SiegeDrill.Trebuchet && a4.Ranged && a4.Slot == 0
-                         && a5.Kind == SiegeDrill.Kind.Hold && a6.Kind == SiegeDrill.Kind.ToReserve && a6.Slot == 0;
-            Check(prepHolds && order, "the siege drill builds both towers, then the ram, then a trebuchet, holds while one is half built, and sends a finished trebuchet to reserve while massing ("
+            SiegeDrill.Act a3 = SiegeDrill.Attacker(v1, rule, false, false, 0, out roll);
+            // four of them stand rolled out: now the towers, then the ram
+            for (int i = 0; i < 4; i++) v1.Ranged[i] = Built(SiegeDrill.Trebuchet);
+            SiegeDrill.Act a4 = SiegeDrill.Attacker(v1, rule, false, true, 0, out roll);
+            v1.Melee[1] = Built(SiegeDrill.Tower);
+            SiegeDrill.Act a5 = SiegeDrill.Attacker(v1, rule, false, true, 0, out roll);
+            v1.Melee[2] = Built(SiegeDrill.Tower);
+            SiegeDrill.Act a6 = SiegeDrill.Attacker(v1, rule, false, true, 0, out roll);
+            bool order = a1.Kind == SiegeDrill.Kind.Build && a1.Type == SiegeDrill.Trebuchet && a1.Ranged && a1.Slot == 0
+                         && a2.Kind == SiegeDrill.Kind.Hold && a3.Kind == SiegeDrill.Kind.ToReserve && a3.Slot == 0
+                         && a4.Kind == SiegeDrill.Kind.Build && a4.Type == SiegeDrill.Tower && !a4.Ranged && a4.Slot == 1
+                         && a5.Type == SiegeDrill.Tower && a5.Slot == 2 && a6.Type == SiegeDrill.Ram && a6.Slot == 0;
+            Check(prepHolds && order, "the siege drill builds the trebuchets first (besiege.engine-drill), holds while one is half built, sends a finished one to reserve while massing, and once they stand rolled out builds both towers, then the ram ("
                                       + prepHolds + "; " + a1 + "; " + a2 + "; " + a3 + "; " + a4 + "; " + a5 + "; " + a6 + ")");
 
             // massing to four, then rolling out together; a fallen trebuchet rebuilt in its spot
@@ -89,16 +90,18 @@ namespace SmokeTest
             // a camp laid out by 0.20.0 (towers in the first two spots, the ram in the third: the map draws a ram only in the first spot, and broke on Nov 16)
             // is put right: the tower in the ram's spot to reserve, then the ram, then each back to its own spot; a half-built ram there is scrapped
             SiegeDrill.SideView bad = Camp();
+            for (int i = 0; i < 4; i++) bad.Ranged[i] = Built(SiegeDrill.Trebuchet);   // rolled out already: the towers' and the ram's turn
             bad.Melee[0] = Built(SiegeDrill.Tower); bad.Melee[1] = Built(SiegeDrill.Tower); bad.Melee[2] = Built(SiegeDrill.Ram);
-            SiegeDrill.Act fix1 = SiegeDrill.Attacker(bad, rule, false, false, 0, out roll);
+            SiegeDrill.Act fix1 = SiegeDrill.Attacker(bad, rule, false, true, 0, out roll);
             bad.Melee[0] = default(SiegeDrill.Slot); bad.Reserve.Add(SiegeDrill.Tower); bad.ReserveBuilt.Add(true);
-            SiegeDrill.Act fix2 = SiegeDrill.Attacker(bad, rule, false, false, 0, out roll);
+            SiegeDrill.Act fix2 = SiegeDrill.Attacker(bad, rule, false, true, 0, out roll);
             bad.Melee[2] = default(SiegeDrill.Slot); bad.Reserve.Add(SiegeDrill.Ram); bad.ReserveBuilt.Add(true);
-            SiegeDrill.Act fix3 = SiegeDrill.Attacker(bad, rule, false, false, 0, out roll);
+            SiegeDrill.Act fix3 = SiegeDrill.Attacker(bad, rule, false, true, 0, out roll);
             bad.Melee[2] = new SiegeDrill.Slot { Type = SiegeDrill.Tower, Built = true, Redeploying = true }; bad.Reserve.RemoveAt(0); bad.ReserveBuilt.RemoveAt(0);
-            SiegeDrill.Act fix4 = SiegeDrill.Attacker(bad, rule, false, false, 0, out roll);
+            SiegeDrill.Act fix4 = SiegeDrill.Attacker(bad, rule, false, true, 0, out roll);
             SiegeDrill.SideView half = Camp(); half.Melee[2] = Half(SiegeDrill.Ram);
-            SiegeDrill.Act fix5 = SiegeDrill.Attacker(half, rule, false, false, 0, out roll);
+            for (int i = 0; i < 4; i++) half.Ranged[i] = Built(SiegeDrill.Trebuchet);
+            SiegeDrill.Act fix5 = SiegeDrill.Attacker(half, rule, false, true, 0, out roll);
             bool repaired = fix1.Kind == SiegeDrill.Kind.ToReserve && fix1.Slot == 0 && fix1.Type == SiegeDrill.Tower && fix2.Kind == SiegeDrill.Kind.ToReserve && fix2.Slot == 2 && fix2.Type == SiegeDrill.Ram
                             && fix3.Kind == SiegeDrill.Kind.Deploy && fix3.Type == SiegeDrill.Tower && fix3.Slot == 2 && fix4.Kind == SiegeDrill.Kind.Deploy && fix4.Type == SiegeDrill.Ram && fix4.Slot == 0
                             && fix5.Kind == SiegeDrill.Kind.Scrap && fix5.Slot == 2;
@@ -154,20 +157,22 @@ namespace SmokeTest
             Forecast.SiegeClock walls = Forecast.Siege(Torech("drill"), 1000, new StormRule { Mode = 3 });
             Forecast.SiegeClock game = Forecast.Siege(Torech("game"), 1000);
             Forecast.SiegeClock ramsOnly = Forecast.Siege(Torech("rams"), 1000);
-            double expectRoll = (1 - 0.17) / 0.0348 + 2 / 0.1045 + 1 / 0.13933 + 4 / 0.06967;   // about 107.6 hours
-            double advDown = 2.0 / (1 + 0.25 + 0.16 + 0.24 + 4 * 0.08) * 1.2;
+            double expectRoll = (1 - 0.17) / 0.0348 + 4 / 0.06967;   // about 81.3 hours: the preparations and four trebuchets, before any tower
+            // what the walls are worth once they are down: with the trebuchets alone, or with the towers and the ram as well, by what is built by then
+            double fewest = 2.0 / (1 + 4 * 0.08) * 1.2, advDown = 2.0 / (1 + 0.25 + 0.16 + 0.24 + 4 * 0.08) * 1.2;
             bool clock = Math.Abs((c.RolledOutAt - 1000) - expectRoll) < 1.5 && c.SilencedAt > c.RolledOutAt && c.WallsDownAt > c.SilencedAt
-                         && c.WallsDownAt - c.RolledOutAt > 15 && c.WallsDownAt - c.RolledOutAt < 50 && Math.Abs(c.AdvDown - advDown) < 0.02
+                         && c.WallsDownAt - c.RolledOutAt > 15 && c.WallsDownAt - c.RolledOutAt < 50 && c.AdvDown > advDown - 0.02 && c.AdvDown < fewest + 0.02
                          && Math.Abs(walls.RuleStormAt - walls.WallsDownAt) <= 0.25 && double.IsNaN(ramsOnly.WallsDownAt) && (double.IsNaN(game.WallsDownAt) || game.WallsDownAt > c.WallsDownAt);
-            Check(clock, "the siege clock runs the drill at Torech Emel: the trebuchets roll out after the preparations, both towers, the ram and four trebuchets one at a time (about "
-                         + Math.Round(expectRoll) + " hours), silence the defenders' engines, then bring the walls down (worth " + Math.Round(advDown, 2) + " then); storm 3 storms then; rams only never breaks them "
+            Check(clock, "the siege clock runs the drill at Torech Emel: the trebuchets roll out after the preparations and four trebuchets built one at a time, before any tower (about "
+                         + Math.Round(expectRoll) + " hours), silence the defenders' engines, then bring the walls down (worth " + Math.Round(advDown, 2) + " to " + Math.Round(fewest, 2) + " then); storm 3 storms then; rams only never breaks them "
                          + "(rolled out +" + Math.Round(c.RolledOutAt - 1000, 1) + " h, silenced +" + Math.Round(c.SilencedAt - 1000, 1) + ", walls down +" + Math.Round(c.WallsDownAt - 1000, 1)
                          + ", worth " + Math.Round(c.AdvDown, 2) + ", rule storm +" + Math.Round(walls.RuleStormAt - 1000, 1) + "; the game's own strategy: walls down +" + Math.Round(game.WallsDownAt - 1000, 1) + ")");
 
             // against the player in person: four fire onagers after his engines are silenced; storm 3 waits for them too
             Forecast.SiegeClock fc = Forecast.Siege(Torech("drill", true), 1000, new StormRule { Mode = 3 });
-            bool fireClock = fc.FireCase && !double.IsNaN(fc.SwapDoneAt) && fc.SwapDoneAt > fc.SilencedAt && fc.RuleStormAt >= Math.Max(fc.WallsDownAt, fc.SwapDoneAt) - 0.25;
-            Check(fireClock, "against the player in person the clock gives the fire onagers their days, and storm 3 waits for both walls and four fire onagers (silenced +" + Math.Round(fc.SilencedAt - 1000, 1)
+            double expectFire = expectRoll + 4 / 0.0836;   // four fire onagers go into reserve as well before anything rolls out (besiege.fire-onagers)
+            bool fireClock = fc.FireCase && Math.Abs((fc.RolledOutAt - 1000) - expectFire) < 2 && !double.IsNaN(fc.SwapDoneAt) && fc.SwapDoneAt >= fc.SilencedAt && fc.RuleStormAt >= Math.Max(fc.WallsDownAt, fc.SwapDoneAt) - 0.25;
+            Check(fireClock, "against the player in person the clock gives the fire onagers their days before the trebuchets roll out (+" + Math.Round(fc.RolledOutAt - 1000, 1) + ", about " + Math.Round(expectFire) + "), and storm 3 waits for both walls and four fire onagers (silenced +" + Math.Round(fc.SilencedAt - 1000, 1)
                              + ", four fire onagers +" + Math.Round(fc.SwapDoneAt - 1000, 1) + ", walls down +" + Math.Round(fc.WallsDownAt - 1000, 1) + ", storm +" + Math.Round(fc.RuleStormAt - 1000, 1) + ")");
 
             // the words

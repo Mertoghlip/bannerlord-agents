@@ -348,7 +348,24 @@ namespace SmokeTest
             SettlementRow none = w20b.FeedMarket(feeder, keep, 10, 3, out double gainNone);
             Check(best?.Id == "town_far" && gain > 5 && none == null && gainNone < 0.5,
                   "item 20: of a market near with 5 food and one farther with 300, the guard rides to the second; with only the near one, the trip would add under half a day (" + best?.Id + ", " + Math.Round(gain, 1) + ", " + Math.Round(gainNone, 2) + ")");
-            Check(Library.Get("defend").Json.Contains("feed_gain(at) < 0.5") && Library.Get("defend").Json.Contains("now + 48"), "item 20: such a trip is not made: the agent is told once and it is tried again 2 days later");
+            // such a trip is not made, and nobody is told (guard.feed-not-worth, guard.tells); that he looks again two days later: OrderDefend.cs
+            moves.Clear();
+            Diag.Hours = 87100;
+            Brain.OnHour(s20);
+            var feeds = new ToolOrder { Tool = "defend", Lord = feeder.Leader, LordName = feeder.Name, Party = feeder.Id, At = "castle_orc", Realm = "orcs" };
+            feeds.Places.Add("castle_orc");
+            Runner.Start(25020, feeds);
+            for (int k = 1; k <= 6; k++)
+            {
+                Snapshot poor = ToolWorld(87100 + k, feeder);
+                SettlementRow low = poor.SettlementById["castle_orc"];
+                low.Food = 6; low.FoodCap = 800; low.FoodPerDay = 10;
+                poor.SettlementById["village_orc"].MarketFood = 5;
+                Diag.Hours = 87100 + k;
+                Brain.OnHour(poor);
+            }
+            Check(!moves.Any(m => m.Key == 25020 && m.Value.Verb == "supply") && !Notices().Contains("Asta"), "item 20: such a trip is not made, and nobody is told");
+            Runner.Ended(25020, "test over");
 
             // ---------- item 21: a followed lord's routine line wakes once a day ----------
             var follows = new HashSet<string> { "p_fol" };
@@ -359,9 +376,6 @@ namespace SmokeTest
             string lane25 = Line(88025, string.Format(siegeLine, 5000)).Lane;
             Check(lanes[0] == WakeRules.Now && lanes.Skip(1).All(l => l == WakeRules.Digest) && lane25 == WakeRules.Now,
                   "item 21: the same siege line six hours running, numbers aside, gives one wake; a day later it wakes again (" + string.Join(",", lanes) + ", " + lane25 + ")");
-            Check(Library.Get("besiege").Json.Contains("now >= held_at + 2") && Library.Get("besiege").Json.Contains("now >= clear_at + 2 or storm_relief(at) >= clear_relief * 1.25 + 50")
-                  && Library.Get("defend").Json.Contains("of your {sside}"),
-                  "item 21: the storm guard keeps a hold or a clear 2 hours unless a new force comes within reach, and the guard's siege line says why it stays out");
 
             // ---------- item 24: the relief rule caps free riders and sends none to a fight against bandits it wins anyway ----------
             Relief250Tests(moves);
@@ -377,10 +391,7 @@ namespace SmokeTest
             Brain.OnHour(ToolWorld(89000, chaser));
             Runner.Start(25060, new ToolOrder { Tool = "no_road", Def = noRoad, Lord = chaser.Leader, LordName = chaser.Name, Party = chaser.Id, At = "castle_orc", Realm = "orcs" });
             Brain.OnHour(ToolWorld(89001, chaser));
-            Check(!Notices().Contains("none hours") && Notices().Contains("Alvar goes at Looters: no road known to reach it")
-                  && Library.Get("defend").Json.Contains("\"if\": \"hours_to(foe) == none\", \"go\": \"round\", \"set\": { \"spurned[foe]\": \"now + 6\"")
-                  && Library.Get("harass").Json.Contains("\"if\": \"hours_to(foe) == none\""),
-                  "item 26: a guard skips a target he has no road to and sets it aside 6 hours, and no message ever says \"none hours\"");
+            Check(!Notices().Contains("none hours") && Notices().Contains("Alvar goes at Looters: no road known to reach it"), "item 26: no message ever says \"none hours\" of a target he has no road to");
             Runner.Ended(25060, "test over");
 
             // ---------- item 29: a gone partner by its last known name, and whether its lord is held ----------
@@ -467,7 +478,7 @@ namespace SmokeTest
             for (int k = 0; k < 25; k++) Runner.Ended(25100 + k, "test over");
         }
 
-        /// <summary>Item 25: a guard who never reaches the castle he rides into for a siege says he could not get in, never that he braces inside, and shelters elsewhere.</summary>
+        /// <summary>Item 25: a guard who never reaches the castle he rides into for a siege shelters elsewhere after a day.</summary>
         private static void Brace250Tests(List<KeyValuePair<int, Move>> moves)
         {
             string Notices() { Files.FlushAll(); return ReadIf(Path.Combine(Brain.Dir, "notices.jsonl")); }
@@ -483,15 +494,16 @@ namespace SmokeTest
             o.Places.AddRange(new[] { "castle_orc", "village_orc" });
             o.Settings["caution"] = 0;
             Runner.Start(25200, o);
-            string state = null;
             int k = 1;
-            for (; k <= 6 && state != "brace"; k++) { Brain.OnHour(ToolWorld(h + k, guard, host)); state = Runner.All().FirstOrDefault(x => x.Id == 25200)?.State; }
-            bool braced = state == "brace";
+            bool Braces() => moves.Any(m => m.Key == 25200 && m.Value.Verb == "supply" && m.Value.Place == "castle_orc");
+            for (; k <= 6 && !Braces(); k++) Brain.OnHour(ToolWorld(h + k, guard, host));
+            bool braced = Braces();
             // he never gets in: he stays where he is for a day
             for (int j = 0; j < 26; j++) Brain.OnHour(ToolWorld(h + k + j, guard, host));
             string notices = Notices();
-            Check(braced && notices.Contains("Durin could not get into Orc Castle") && !notices.Contains("Durin braces for the siege inside"),
-                  "item 25: a lord who never reaches the castle gets the \"could not get in\" notice, never \"braces inside\" (" + braced + ", " + Runner.All().FirstOrDefault(x => x.Id == 25200)?.State + ")");
+            Move last = moves.LastOrDefault(m => m.Key == 25200).Value;
+            Check(braced && last.Verb == "enter" && last.Place != "castle_orc" && !notices.Contains("Durin"),
+                  "item 25: a lord who never reaches the castle shelters elsewhere after a day (guard.cant-get-in), and since no siege has begun nobody is told (" + braced + ", " + last + ")");
             Runner.Ended(25200, "test over");
         }
     }

@@ -136,8 +136,8 @@ namespace SmokeTest
             }
             bool together = cameOut.Count == 4 && cameOut.Values.Max() - cameOut.Values.Min() <= Runner.OutTogetherHours + 1e-6;
             string n = Notices0290();
-            Check(allIn && together && backIn.Count == 0 && n.Contains("comes out of Orc Castle: the danger near him has passed") && n.Contains("Alenon comes out of Orc Castle with") && sideOut > 3700,
-                  "1 (Gwígar): four guards sheltering in one castle (3,781 together) with Chagun (2,076) outside come out together and are not sent back in: sheltering "
+            Check(allIn && together && backIn.Count == 0 && !n.Contains("comes out of Orc Castle") && sideOut > 3700,
+                  "1 (Gwígar): four guards sheltering in one castle (3,781 together) with Chagun (2,076) outside come out together and are not sent back in, and nobody is told (guard.tells): sheltering "
                   + allIn + ", out at " + string.Join(", ", cameOut.Select(kv => kv.Key + "@+" + (kv.Value - h0))) + ", back in within 12 hours: " + (backIn.Count == 0 ? "none" : string.Join(", ", backIn.Select(kv => kv.Key + " after " + kv.Value + " hours")))
                   + "; Tíli's side outside " + ToolDef.Num(Math.Round(sideOut)) + " (was his group's 972 at most)");
             foreach (int id in ids) Runner.Ended(id, "test over");
@@ -159,21 +159,22 @@ namespace SmokeTest
             Diag.Hours = h0;
             Brain.OnHour(ToolWorld(h0, alenon, chagun));
             Runner.Start(9911, Defend0290(alenon, "castle_orc"));
-            for (int k = 1; k <= 2 && Run0290(9911)?.State != "strike"; k++) { Diag.Hours = h0 + k; Brain.OnHour(ToolWorld(h0 + k, alenon, chagun)); }
-            bool struck = Run0290(9911)?.State == "strike";
+            bool Chases() => moves.Any(m => m.Key == 9911) && moves.Last(m => m.Key == 9911).Value is Move now && now.Verb == "engage" && now.Party == "p_cd2";
+            for (int k = 1; k <= 2 && !Chases(); k++) { Diag.Hours = h0 + k; Brain.OnHour(ToolWorld(h0 + k, alenon, chagun)); }
+            bool struck = Chases();
             double h1 = Diag.Hours + 1;
             Diag.Hours = h1;
             Snapshot s1 = ToolWorld(h1, alenon, chagun, other);
             Brain.OnHour(s1);
             World w = Runner.WorldFor(s1);
             IScope sc = ScopeFor(9911, w);
-            object hs = sc?.Get("hs");
+            object hs = 10.0;   // his reach, the most he looks ahead
             double all = Expr.Number(sc?.Call("threat_within", new object[] { "p_cd1", hs })), besides = Expr.Number(sc?.Call("threat_besides", new object[] { "p_cd2", hs }));
             double side = Expr.Number(sc?.Call("fight_side", new object[] { "p_cd2" }));
-            Check(struck && Run0290(9911)?.State == "strike" && Math.Abs(all - 1300) < 1 && Math.Abs(besides - 600) < 1 && Math.Abs(side - 1000) < 1,
+            Check(struck && Chases() && Math.Abs(all - 1300) < 1 && Math.Abs(besides - 600) < 1 && Math.Abs(side - 1000) < 1,
                   "2: a guard chasing Chagun (700) with another lord (600) come within his reach keeps chasing: the danger besides the chase is " + ToolDef.Num(besides)
                   + " (all of it " + ToolDef.Num(all) + ", which is over 1.2 times his 1,000 only with Chagun in it), against the side he struck with, " + ToolDef.Num(side)
-                  + "; state " + Run0290(9911)?.State + " (struck " + struck + ")");
+                  + " (struck " + struck + ", still after him " + Chases() + ")");
             Runner.Ended(9911, "test over");
             Runner.Reset();
         }
@@ -209,12 +210,10 @@ namespace SmokeTest
             for (int k = 0; k <= 3 && !moves.Any(m => m.Key == 9921 && m.Value.Verb == "engage"); k++) { Diag.Hours = h1 + k; Brain.OnHour(ToolWorld(h1 + k, simir, slow)); }
             World w1 = Runner.WorldFor(ToolWorld(Diag.Hours, simir, slow));
             double c1 = Expr.Number(ScopeFor(9921, w1)?.Call("catch_hours", new object[] { "p_ra3" }));
-            ToolInstance t = Run0290(9921);
-            double t0 = t != null && t.Memory.TryGetValue("t0", out object v0) ? Expr.Number(v0) : double.NaN;
             bool struckSlow = moves.Any(m => m.Key == 9921 && m.Value.Verb == "engage" && m.Value.Party == "p_ra3");
-            Check(noStrike && !(c0 <= 10) && struckSlow && c1 > 0 && c1 <= 10 && t0 <= 10,
+            Check(noStrike && !(c0 <= 10) && struckSlow && c1 > 0 && c1 <= 10,
                   "4: a band faster than him marching away is not struck (he would catch it only where it stops, " + (double.IsNaN(c0) ? "never" : "in about " + ToolDef.Num(Math.Round(c0, 1)) + " hours") + ", past his reach_hours 10); a slower one is, caught in about "
-                  + ToolDef.Num(Math.Round(c1, 1)) + " hours, the hours the strike states (" + ToolDef.Num(Math.Round(t0, 1)) + ") within reach_hours 10");
+                  + ToolDef.Num(Math.Round(c1, 1)) + " hours, within his reach_hours 10");
             Runner.Ended(9921, "test over");
 
             // 5: Gaín 50 from his holding (his area: 1.5 times his reach, about 42 at his pace), a band 10 from him and 40 from the holding
@@ -344,9 +343,9 @@ namespace SmokeTest
             Runner.Start(9951, Defend0290(far, "castle_orc"));
             for (int k = 1; k <= 3; k++) { Diag.Hours = h0 + k; Brain.OnHour(Hungry(h0 + k, far)); }
             double fh = Expr.Number(ScopeFor(9951, Runner.WorldFor(Hungry(h0 + 3, far)))?.Call("feed_hours", new object[] { "castle_orc" }));
-            bool noTrip = !moves.Any(m => m.Key == 9951 && m.Value.Verb == "supply") && Run0290(9951)?.State != "feed";
+            bool noTrip = !moves.Any(m => m.Key == 9951 && m.Value.Verb == "supply");
             Runner.Ended(9951, "test over");
-            // near: a trip begun, the lord never gets in; at 72 hours it ends, and says so
+            // near: a trip begun, the lord never gets in; after 72 hours it ends, and nobody is told (guard.tells)
             Runner.Reset();
             var near = Guard0290("fd2", "Feren", 600, 100, 110);
             near.FoodItems = 300; near.FoodEats = 10;
@@ -354,18 +353,19 @@ namespace SmokeTest
             Diag.Hours = h1;
             Brain.OnHour(Hungry(h1, near));
             Runner.Start(9952, Defend0290(near, "castle_orc"));
-            double began = double.NaN;
-            for (int k = 1; k <= 80; k++)
+            double began = double.NaN, ended = double.NaN;
+            int mark = Notices0290().Length;
+            for (int k = 1; k <= 90 && double.IsNaN(ended); k++)
             {
                 Diag.Hours = h1 + k;
                 Brain.OnHour(Hungry(h1 + k, near));
-                if (double.IsNaN(began) && Run0290(9952)?.State == "feed") began = h1 + k;
-                if (!double.IsNaN(began) && Run0290(9952)?.State != "feed") break;
+                bool rides = moves.Any(m => m.Key == 9952) && moves.Last(m => m.Key == 9952).Value.Verb == "supply";
+                if (double.IsNaN(began) && rides) began = h1 + k;
+                if (!double.IsNaN(began) && !rides) ended = h1 + k;
             }
-            string n = Notices0290();
-            Check(fh > 72 && noTrip && !double.IsNaN(began) && n.Contains("Feren goes to feed it, a trip of about") && n.Contains("Feren gave up carrying food to Orc Castle: he was not there after 72 hours")
-                  && !n.Contains("Feren is done feeding Orc Castle"),
-                  "10: no food trip from " + ToolDef.Num(Math.Round(fh)) + " hours away (over its 72); a trip not there after 72 hours says so, not \"done feeding\" (no trip " + noTrip + ", began " + !double.IsNaN(began) + ")");
+            string n = Notices0290().Substring(mark);
+            Check(fh > 72 && noTrip && !double.IsNaN(began) && ended - began >= 71 && ended - began <= 75 && !n.Split('\n').Any(l => l.Contains("Feren") && !l.Contains("has not moved for")),   // that he stands still is told of any lord
+                  "10: no food trip from " + ToolDef.Num(Math.Round(fh)) + " hours away (over its 72); a trip not there after 72 hours is given up, and nobody is told of either (no trip " + noTrip + ", ended after " + ToolDef.Num(Math.Round(ended - began)) + " hours; told: " + string.Join(" / ", n.Split('\n').Where(l => l.Contains("Feren"))) + ")");
             Runner.Ended(9952, "test over");
             Runner.Reset();
         }

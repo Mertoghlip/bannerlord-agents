@@ -127,9 +127,9 @@ namespace SmokeTest
             bool stayed = !moves.Any(x => x.Key == 9933 && x.Value.Verb == "engage" && x.Value.Party == "hideout_s1");
             Runner.Ended(9933, "test over");
 
-            Check(Equals(pick, "hideout_s1") && struck && told && spared && stayed,
+            Check(Equals(pick, "hideout_s1") && struck && !told && spared && stayed,
                   "0.33.0: the guard order picks the weakest bandit hideout it knows within reach (" + Show(pick) + ") and strikes it, an engage aimed at the hideout (" + struck
-                  + "), saying so by its name (" + told + "); one far stronger than his side is never struck (" + spared + "); and none while an enemy lord is in view near his holding (" + stayed + ")");
+                  + "), and nobody is told (" + !told + "); one far stronger than his side is never struck (" + spared + "); and none while an enemy lord is in view near his holding (" + stayed + ")");
             Runner.Reset();
         }
 

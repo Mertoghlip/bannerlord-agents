@@ -23,6 +23,10 @@ namespace SmokeTest
             Action<int, string> keptRelease = Runner.ReleaseSink;
             Runner.MoveSink = (id, m) => moves.Add(new KeyValuePair<int, Move>(id, m));
             Runner.ReleaseSink = (id, why) => released.Add(id);
+            var over = new List<KeyValuePair<int, JObject>>();   // whose harassing is over goes on guard
+            Action<int, JObject> thenBefore = Runner.ThenSink;
+            Runner.ThenSink = (id, then) => over.Add(new KeyValuePair<int, JObject>(id, then));
+            double Share(int id, World w, string foe) => Expr.Number(ScopeFor(id, w)?.Call("fight_odds", new object[] { foe }));
             Runner.Reset();
             PartyRow Orc(string id, string name, float strength, float x, float y) => new PartyRow
             {
@@ -61,11 +65,12 @@ namespace SmokeTest
             Hour(h0, null, ufthak);
             Runner.Start(9990, Harass(ufthak));
             bool roams = moves.Any(m => m.Key == 9990 && m.Value.Verb == "patrol" && m.Value.Place == "castle_men" && Math.Abs(m.Value.R - 12) < 0.01 && Math.Abs(m.Value.R0 - 4) < 0.01);
-            bool notYet = Expr.Number(Mem(9990, "told")) == 0;
             ufthak.X = 162;
+            int saidBefore = Notices0290().Length;
             Hour(h0 + 1, null, ufthak);
-            Check(roams && notYet && Expr.Number(Mem(9990, "told")) == 1 && StateOf(9990) == "round",
-                  "harass roams the enemy place's ground (a patrol within its radius, 12, no nearer its walls than its standoff, 4), and calls back once he is in position (" + roams + ", " + notYet + ", " + StateOf(9990) + "; " + string.Join(" / ", moves.Where(m => m.Key == 9990).Select(m => m.Value.ToString())) + ")");
+            string inPlace = Notices0290().Substring(saidBefore);
+            Check(roams && !inPlace.Contains("Ufthak"),
+                  "harass roams the enemy place's ground (a patrol within its radius, 12, no nearer its walls than its standoff, 4), and nobody is told that he is in position (harass.tells) (" + roams + ", " + inPlace.Contains("Ufthak") + "; " + string.Join(" / ", moves.Where(m => m.Key == 9990).Select(m => m.Value.ToString())) + ")");
             Runner.Reset();
 
             // it strikes an isolated enemy lord in its area, in the hour it weighs him
@@ -75,9 +80,9 @@ namespace SmokeTest
             Hour(h1, null, grishnakh, halbarad);
             Runner.Start(9991, Harass(grishnakh));
             Hour(h1 + 1, null, grishnakh, halbarad);
-            double odds1 = Expr.Number(Mem(9991, "odds"));
-            Check(Moved(9991, "engage", party: "p_hf1") && StateOf(9991) == "strike" && odds1 > 0.2 && odds1 < 0.35,
-                  "harass strikes an isolated enemy lord in its area by the shared weighing (80 against 300: " + ToolDef.Num(Math.Round(odds1, 2)) + " of our side); state " + StateOf(9991));
+            double odds1 = Share(9991, Runner.WorldFor(W(h1 + 1, null, grishnakh, halbarad)), "p_hf1");
+            Check(Moved(9991, "engage", party: "p_hf1") && odds1 > 0.2 && odds1 < 0.35,
+                  "harass strikes an isolated enemy lord in its area by the shared weighing (80 against 300: " + ToolDef.Num(Math.Round(odds1, 2)) + " of our side)");
             Runner.Reset();
 
             // raids: refused while an enemy that could reach the village before the raid is done outweighs the bar; taken when none could; begun; ended
@@ -120,28 +125,28 @@ namespace SmokeTest
                   + closes + ", " + near3 + ", " + group3 + ")");
             Runner.Reset();
 
-            // shelter: from a force that could reach him, into a castle that would hold with him inside; falling back toward one, outside, when none would
+            // shelter: from a force that could reach him, into a castle that would hold with him inside; when none would, the harassing is over
             var shagrat = Orc("hs1", "Shagrat", 300, 165, 100);
             var army1 = Man("ha1", "Imrahil", 1000, 172, 102);
             double h4 = 70400;
             Hour(h4, null, shagrat, army1);
             Runner.Start(9995, Harass(shagrat, caution: 0));
             Hour(h4 + 1, null, shagrat, army1);
-            bool shelters = StateOf(9995) == "shelter" && Moved(9995, "enter", "castle_two");
+            bool shelters = Moved(9995, "enter", "castle_two");
             Runner.Reset();
             var gorbag = Orc("hs2", "Gorbag", 300, 165, 100);
             var army2 = Man("ha2", "Imrahil", 3000, 172, 102);
             Hour(h4 + 10, null, gorbag, army2);
             Runner.Start(9996, Harass(gorbag, caution: 0));
             Hour(h4 + 11, null, gorbag, army2);
-            bool fallsBack = StateOf(9996) == "fallback" && Moved(9996, "near", "castle_two");
+            bool fallsBack = !Moved(9996, "enter") && OnGuard(over, 9996);
             Check(shelters && fallsBack,
                   "harass shelters from a force that outweighs it, in the castle of yours it reaches first that would hold with it inside (1,000 against Orc Keep's 250 and his 300 behind its walls), "
-                  + "and falls back toward it, staying outside, when it would not hold (3,000) (" + shelters + ", " + StateOf(9995) + ", " + fallsBack + ", " + StateOf(9996) + ")");
+                  + "and gives the harassing up and goes on guard when none would hold (3,000: harass.falls-back) (" + shelters + ", " + fallsBack + ")");
             Runner.Reset();
 
             // back to his post (0.19, Nov 13: harassers go back to their defensive posts once enemy strength gathers against them): strength near the place that matches
-            // his group's but is no sudden danger to him sends him home to the post he was sent from, where his harassing ends (his next order, else he holds there)
+            // his group's but is no sudden danger to him ends his harassing, and he goes on guard at the post he was sent from (harass.goes-home)
             var muzgash = Orc("hw1", "Radbug", 300, 160, 94);
             var gather1 = Man("hw2", "Beregond", 340, 178, 104);
             double h4b = 70450;
@@ -150,19 +155,16 @@ namespace SmokeTest
             home.Places.Add("castle_two");
             Runner.Start(9980, home);
             for (int k = 1; k <= 6; k++) Hour(h4b + k, null, muzgash, gather1);
-            bool notYetHome = StateOf(9980) != "withdraw" && Expr.Number(Mem(9980, "gath")) > 0;
+            bool notYetHome = !over.Any(o => o.Key == 9980);
             for (int k = 7; k <= 14; k++) Hour(h4b + k, null, muzgash, gather1);
-            bool goesHome = StateOf(9980) == "withdraw" && Moved(9980, "goto", "castle_two") && (Mem(9980, "home") as string) == "castle_two";
-            muzgash.X = 140; muzgash.Y = 100; muzgash.InSettlement = "castle_two";
-            Hour(h4b + 15, null, muzgash, gather1);
-            bool posted = StateOf(9980) == "posted" && Moved(9980, "hold");
+            bool goesHome = OnGuard(over, 9980, "castle_two");
             Runner.Reset();
             var golfimbul = Orc("hw3", "Snaga", 300, 160, 94);
             var gather2 = Man("hw4", "Beregond", 200, 178, 104);
             Hour(h4b + 20, null, golfimbul, gather2);
             Runner.Start(9981, Harass(golfimbul, caution: 0));
             for (int k = 21; k <= 36; k++) Hour(h4b + k, null, golfimbul, gather2);
-            bool stays = StateOf(9981) != "withdraw" && !Moved(9981, "goto", "castle_two");
+            bool stays = !over.Any(o => o.Key == 9981);
             // the two settings are the agent's: a shorter wait sends him home sooner; a higher bar keeps him out against the same even force
             Runner.Reset();
             var lugbur = Orc("hw5", "Lugbur", 300, 160, 94);
@@ -172,7 +174,7 @@ namespace SmokeTest
             quick.Settings["withdraw_hours"] = 3;
             Runner.Start(9982, quick);
             for (int k = 41; k <= 45; k++) Hour(h4b + k, null, lugbur, gather3);
-            bool sooner = StateOf(9982) == "withdraw";
+            bool sooner = OnGuard(over, 9982);
             Runner.Reset();
             var bolg2 = Orc("hw7", "Bolg", 300, 160, 94);
             Hour(h4b + 50, null, bolg2, gather3);
@@ -180,11 +182,11 @@ namespace SmokeTest
             hold.Settings["withdraw_at"] = 1.5;
             Runner.Start(9983, hold);
             for (int k = 51; k <= 66; k++) Hour(h4b + k, null, bolg2, gather3);
-            bool holdsOut = StateOf(9983) != "withdraw" && !Moved(9983, "goto", "castle_two");
-            Check(notYetHome && goesHome && posted && stays && sooner && holdsOut,
-                  "harass goes back to its post (castle_two, the first of places) once the enemy that could reach the place within reach_hours has matched its group for half a day (340 against 300, "
-                  + "no sudden danger to him), not within six hours, and its harassing ends there; a weaker gathering (200) does not send it home; withdraw_hours 3 sends it home within the hours, "
-                  + "and withdraw_at 1.5 keeps it out against the same even force (" + notYetHome + ", " + goesHome + ", " + posted + ", " + stays + ", " + sooner + ", " + holdsOut + ")");
+            bool holdsOut = !over.Any(o => o.Key == 9983);
+            Check(notYetHome && goesHome && stays && sooner && holdsOut,
+                  "harass gives up and goes on guard at its post (castle_two, the first of places) once the enemy that could reach the place within reach_hours has matched its group for half a day (340 against 300, "
+                  + "no sudden danger to him), not within six hours; a weaker gathering (200) does not send it home; withdraw_hours 3 sends it home within the hours, "
+                  + "and withdraw_at 1.5 keeps it out against the same even force (" + notYetHome + ", " + goesHome + ", " + stays + ", " + sooner + ", " + holdsOut + ")");
             Runner.Reset();
 
             // a siege of your realm's at the place: a post about keep from the camp; a relief struck by the weighing, the camp left out of a fight it is not in; the camp
@@ -207,16 +209,16 @@ namespace SmokeTest
             Hour(h5, Sieged(0.5f, 1000), radbug, camp);
             Runner.Start(9997, Harass(radbug));
             Hour(h5 + 1, Sieged(0.5f, 1000), radbug, camp);
-            bool posts = StateOf(9997) == "post" && Moved(9997, "shadow", party: "p_gb1") && Expr.Number(Mem(9997, "sieged")) == 1;
+            bool posts = Moved(9997, "shadow", party: "p_gb1");
             var beregond = Man("rl1", "Beregond", 150, 185, 100);
             beregond.Doing = "DefendSettlement";
             beregond.TargetSettlement = "castle_men";
             Hour(h5 + 2, Sieged(0.5f, 1000), radbug, camp, beregond);
-            double odds5 = Expr.Number(Mem(9997, "odds"));
-            bool strikesRelief = StateOf(9997) == "strike" && Moved(9997, "engage", party: "p_rl1") && odds5 > 0.4 && odds5 < 0.6;
+            double odds5 = Share(9997, Runner.WorldFor(W(h5 + 2, Sieged(0.5f, 1000), radbug, camp, beregond)), "p_rl1");
+            bool strikesRelief = Moved(9997, "engage", party: "p_rl1") && odds5 > 0.4 && odds5 < 0.6;
             Check(posts && strikesRelief,
                   "harass takes a post about keep from your siege camp at the place, and strikes a lord coming to its relief by the shared weighing, without counting the camp, which joins no fight "
-                  + "in the field (150 against his 300: " + ToolDef.Num(Math.Round(odds5, 2)) + "; " + posts + ", " + strikesRelief + ", " + StateOf(9997) + ")");
+                  + "in the field (150 against his 300: " + ToolDef.Num(Math.Round(odds5, 2)) + "; " + posts + ", " + strikesRelief + ")");
             Runner.Reset();
 
             var lurtz = Orc("hp2", "Lurtz", 300, 160, 95);
@@ -258,6 +260,7 @@ namespace SmokeTest
             CampStrengthTests(moves);
             Runner.MoveSink = keptMove;
             Runner.ReleaseSink = keptRelease;
+            Runner.ThenSink = thenBefore;
         }
 
         /// <summary>A tool run's scope on a world, as its rules read it (the smoke test's look at its functions).</summary>

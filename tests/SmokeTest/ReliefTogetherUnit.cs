@@ -630,13 +630,13 @@ namespace SmokeTest
             }
 
             /// <summary>
-            /// A guard of 1,500 who sets out at 75% of his side rides at the camp when it grows. His order turns him back only when the odds are clearly worse than that bar, and until
+            /// A guard of 1,500 who sets out at 75% of his side rides at the camp when it grows. His order turns him back only when the odds are worse than even (guard.break-off), and until
             /// then he is coming: whether a lord of 100 sets out beside him says by which bar he was counted. How much worse is the guard order's own affair, so each case first
             /// makes sure of what the guard does.
             /// </summary>
             private void GuardOnHisWay()
             {
-                foreach (var (camp, rides) in new[] { (1330f, true), (1500f, false) })
+                foreach (var (camp, rides) in new[] { (1330f, true), (1500f, true), (1700f, false) })
                 {
                     Siege();
                     PartyRow g = Away(Lord("fri", "Radbug", "orcs", 1500), 12, 50), r = Away(Lord("rel", "Grishnakh", "orcs", 100), 11, 0);
@@ -649,7 +649,7 @@ namespace SmokeTest
                     Hours(4);
                     bool asMeant = rode && AtCamp(Run(guard).Current) == rides;
                     Check(asMeant && Goes(id) == rides && (!rides || Near(Side(id), 1600)), "together.odds-asked: a guard of 1,500 who sets out at 75% of his side is riding when the camp grows to " + camp + ": " + (rides
-                              ? "at 83% of both he rides on, so he counts, and 100 set out beside him with 1,600" : "at 94% of both he turns back, so he doesn't count, and 100 don't set out") + " ("
+                              ? "at " + (camp < 1400 ? 83 : 94) + "% of both he rides on, so he counts, and 100 set out beside him with 1,600" : "at 106% of both he turns back, so he doesn't count, and 100 don't set out") + " ("
                               + (asMeant ? "" : "the guard isn't as this check means him to be; ") + Did(id, guard) + "; " + Numbers(id, guard) + ")");
                 }
             }
@@ -976,12 +976,12 @@ namespace SmokeTest
                 int guard = Order(g, "defend", Castle, null, null, ("strike_below", 0.5));
                 Hours(3);
                 bool rode = Goes(guard);
-                Camp(1300);
+                Camp(1600);
                 _moves.Clear();
                 one = Relieve(r);
                 Hours(5);
                 bool back = !AtCamp(Run(guard).Current);
-                Check(rode && back && !Goes(one), "together.only-who-goes: a guard of 1,000 rides at the camp, but it grows to 1,300 and he wants double: he turns back, and 500 who ask for equal odds don't set out counting him ("
+                Check(rode && back && !Goes(one), "together.only-who-goes: a guard of 1,000 rides at the camp, but it grows to 1,600, more than both of them: he turns back, and 500 who ask for equal odds don't set out counting him ("
                                                   + (rode && back ? "" : "the guard isn't as this check means him to be; ") + Did(one, guard) + ")");
             }
 
@@ -1174,7 +1174,8 @@ namespace SmokeTest
                     {
                         if (!Rides(ids[i])) return false;
                         if (lords[i].Kind == "relieve" && (!told.Any(m => m.Contains(Names[i]) && ReliefBench.Has(m, side)) || (go < lords.Length && told.Any(m => m.Contains(Names[i]) && ReliefBench.Has(m, whole))))) return false;
-                        return (othersGo != false && lords[i].Kind != "defend" && lords[i].Kind != "engage") || (Near(Side(ids[i]), side) && Near(Relief(ids[i]), side) && Near(Odds(ids[i]), theirs / side, 0.01));
+                        // who rides on whatever the odds, or, as a guard, at up to even odds (guard.break-off), would go with the late one too: for him it makes no difference whether that one counts
+                        return (othersGo != false && lords[i].Kind != "engage") || (Near(Side(ids[i]), side) && Near(Relief(ids[i]), side) && Near(Odds(ids[i]), theirs / side, 0.01));
                     }
                     if (!Enumerable.Range(0, go).All(Right) || (lords.Take(go).All(l => l.Kind == "relieve") && go > 1 && !Together(first))) wrong = wrong ?? Say();
                     if (othersGo == false ? rest.Any(Goes) : othersGo == true && !lords.Skip(go).All(l => Goes(l.Id) && Near(Side(l.Id), side + l.Strength))) others = others ?? Say();
@@ -1394,7 +1395,7 @@ namespace SmokeTest
                     Look();
                     int[] ids = r.Select((x, i) => Send(p[i], x)).ToArray();
                     Hours(4);
-                    bool rode = ids.All(Rides), turnsBack = kind == "defend" || kind == "engage";   // the other two orders ride on whatever the odds, so whether the third is late for them makes no difference
+                    bool rode = ids.All(Rides), turnsBack = kind == "engage";   // the others ride on, a guard at up to even odds (guard.break-off), so whether the third is late for them makes no difference
                     PartyRow army = Marching(611, 15.9);
                     string stopped = null;
                     for (int h = 0; h <= 3; h++)
@@ -1412,7 +1413,7 @@ namespace SmokeTest
                 // the late one is on his way first, whatever the odds; the others are sent hours later
                 foreach (string kind in new[] { "relieve", "defend", "own" })
                 {
-                    bool turnsBack = kind == "defend";
+                    bool turnsBack = false;   // all three ride on with the late one too, a guard at up to even odds
                     Siege(813);
                     Rider[] r = { R(711, 4, kind), R(713, 4.2, kind), R(200, 10, "engage", 0.1) };
                     PartyRow[] p = r.Select(Of).ToArray();

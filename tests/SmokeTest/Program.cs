@@ -286,6 +286,9 @@ namespace SmokeTest
             RelieveOrderTests(root);
             ReliefTogetherUnitTests(root);
             OrderAnyTests(root);
+            OrderHarassTests(root);
+            OrderDefendTests(root);
+            OrderBesiegeTests(root);
             ZoneTests(root);
             LeftAtLoadTests(root);
 
