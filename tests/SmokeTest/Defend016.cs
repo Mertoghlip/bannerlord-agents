@@ -71,7 +71,7 @@ namespace SmokeTest
             }
             bool rides = Moved(9960, "goto", "castle_orc");
             Hour(h0 + 1, lagduf, mauhur);
-            bool stands = Moved(9960, "hold");
+            bool stands = Moved(9960, "hold") || Moved(9960, "recruit", "castle_orc");   // he may take the volunteers in the hour he is there
             Hour(h0 + 2, lagduf, mauhur);
             bool takes = Moved(9960, "recruit", "castle_orc");
             Hour(h0 + 3, lagduf, mauhur);

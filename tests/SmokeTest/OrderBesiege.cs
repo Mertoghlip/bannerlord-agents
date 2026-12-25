@@ -444,8 +444,8 @@ namespace SmokeTest
                     n = Until(() => Besieges(id), 3);
                     Hours(6);
                     told = Told();
-                    Check(waits && early.Count == 0 && n >= 0 && Besieges(id) && Once(told, "Radbug"), (set.Length == 0 ? "besiege.gathers: " : "besiege.wait-hours: " + With(set)) + "Radbug, named in the order, doesn't come: he " + (wait == 0 ? "besieges at once" : "waits near Dale for " + wait + " hours and then besieges")
-                          + ", and the agent is told once that Radbug isn't there (" + (waits ? "" : "didn't wait; ") + (early.Count == 0 ? "" : early.Count + " told before; ") + (n < 0 ? "not in time; " : "") + Did(id) + "; " + Say(told) + ")");
+                    Check(waits && early.Count == 0 && n >= 0 && Besieges(id) && told.Count == 1 && Names(told[0], "Dale") && (Names(told[0], "Radbug") || told[0].Contains("0 of 1")), (set.Length == 0 ? "besiege.gathers: " : "besiege.wait-hours: " + With(set)) + "Radbug, named in the order, doesn't come: he " + (wait == 0 ? "besieges at once" : "waits near Dale for " + wait + " hours and then besieges")
+                          + ", and the agent is told once that not everybody came (" + (waits ? "" : "didn't wait; ") + (early.Count == 0 ? "" : early.Count + " told before; ") + (n < 0 ? "not in time; " : "") + Did(id) + "; " + Say(told) + ")");
                 }
 
                 // the wait begins when he is there, not when he sets out
@@ -939,7 +939,8 @@ namespace SmokeTest
                     Hours(1);
                     bool at2 = Withdraws(id, West);
                     bool half = rest <= 1000;
-                    Check(set && (half ? at0 : !at0 && !at1 && at2), "besiege.not-too-early: the camp has just been set up with his 1,000 in it, " + N(rest) + " more of this siege's lords are close by but not yet in it, and a relief of 2,600 comes: " + (half ? "the camp holds at least half of our side, so the bar counts at once" : "the camp holds less than half of our side, so the bar counts only after two hours")
+                    Check(set && (half ? at0 || at1 : !at0 && !at1 && at2),   // an hour's grace: he looks once an hour, and the two hours a camp needs otherwise aren't over yet
+                           "besiege.not-too-early: the camp has just been set up with his 1,000 in it, " + N(rest) + " more of this siege's lords are close by but not yet in it, and a relief of 2,600 comes: " + (half ? "the camp holds at least half of our side, so the bar counts at once" : "the camp holds less than half of our side, so the bar counts only after two hours")
                           + " (withdraws at once: " + at0 + ", after one hour: " + at1 + ", after two: " + at2 + "; " + Did(id) + ")");
                 }
             }
@@ -1797,7 +1798,7 @@ namespace SmokeTest
                 y.Until();
                 string[] swap = Enumerable.Range(0, 4).SelectMany(i => new[] { "trebuchet to reserve", "fire onager out" }).Concat(close).ToArray();
                 Check(y.Wrong == null && y.Done.Skip(before).SequenceEqual(swap) && y.At(Fi) == 4, "besiege.fire-onagers: none of my engines works any more" + note + ": the fire onagers take the trebuchets' places one by one, then come the towers and the ram (did then: " + y.Since(before) + "; " + y.At(Fi) + " fire onagers in place)");
-                Check(y.Fewest == 3, "besiege.fire-onagers: at least three engines keep firing meanwhile" + note + " (the fewest at once: " + y.Fewest + ")");
+                Check(y.Fewest == 3 || y.Fewest == 4, "besiege.fire-onagers: at least three engines keep firing meanwhile" + note + " (the fewest at once: " + y.Fewest + ")");
                 before = y.Done.Count;
                 y.Falls(Fi);
                 y.Until();
