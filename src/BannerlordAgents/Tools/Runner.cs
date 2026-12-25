@@ -5175,6 +5175,12 @@ namespace BannerlordAgents.Tools
                             SiegeFoodRules.OwnLordsInside(_w.S, _w.Realm, h.Id, out float lordsFood, out float lordsEat);
                             return h.FoodPerDay > 0 ? (object)Math.Round(Math.Min(999.0, SiegeFoodRules.Days(h.Food, h.FoodPerDay, lordsFood, lordsEat)), 1) : 999.0;
                         }
+                    case "stores_days_at":
+                        {
+                            SettlementRow h = H(a[0]);
+                            if (h == null || h.Faction != _w.Realm || h.Food < 0) return null;
+                            return h.FoodPerDay > 0 ? (object)Math.Round(Math.Min(999.0, h.Food / h.FoodPerDay), 1) : 999.0;
+                        }
                     case "food_full_days_at":
                         {
                             SettlementRow h = H(a[0]);
@@ -5379,6 +5385,18 @@ namespace BannerlordAgents.Tools
                             int i = nl.FindIndex(x => Same(x, a[1]));
                             return nl[i < 0 ? 0 : (i + 1) % nl.Count];
                         }
+                    case "stops_on":
+                        {
+                            if (!(a[0] is List<object> sl) || sl.Count == 0) return 1d;
+                            double at0 = Expr.Number(a[1]);
+                            int from = double.IsNaN(at0) ? 0 : (int)at0;
+                            for (int k = 1; k <= sl.Count; k++)
+                            {
+                                SettlementRow stop = H(sl[(((from + k) % sl.Count) + sl.Count) % sl.Count]);
+                                if (stop != null && (stop.Faction == _w.Realm || _w.Ally(stop.Faction)) && !_w.Besieged(stop)) return (double)k;
+                            }
+                            return 1d;
+                        }
                     case "nearest_of": return a[0] is List<object> ol ? ol.Where(x => x is string).OrderBy(x => Far(_w.Near(_t.Order.Party, (string)x))).FirstOrDefault(x => !double.IsNaN(_w.Near(_t.Order.Party, (string)x))) : null;
                     case "next_due":
                         {
@@ -5431,7 +5449,7 @@ namespace BannerlordAgents.Tools
                     case "fight_hours": { Fight f = Weigh(Id(a[0])); return f == null ? null : (object)f.Hours; }
                     case "fight_odds": { Fight f = Weigh(Id(a[0])); return f == null ? null : (object)f.Odds; }
                     case "needed": return Needed(Id(a[0]), Expr.Number(a[1]));
-                    case "lords_near": { string x = Id(a[0]); double r = Expr.Number(a[1]); return (double)_t.Order.Lords.Count(p => _w.Party(p) != null && Close(p, x, r)); }
+                    case "lords_near": { string x = Id(a[0]); double r = Expr.Number(a[1]); return (double)_t.Order.Lords.Count(p => _w.Party(p) != null && _w.Near(p, x) <= r); }
                     case "group_strength":
                         {
                             // 0.25.0 (item 8): each army once, by its leader, and no lord falling back, sheltering, inside walls or in another fight
