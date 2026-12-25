@@ -923,6 +923,7 @@ namespace BannerlordAgents.Tools
             bool camped = behind && t.Order.InCamp;
             NoteAside(t, w);
             NoteSight(t, w);
+            KnowsUnled(t, w);
             t.AskedAt = w.Hours;
             // the rules run in the hour a tool starts too, so a first step that decides at once (go in, or stop close) does;
             // riding to relieve a lord in a fight comes before both (0.13.15)
@@ -984,6 +985,22 @@ namespace BannerlordAgents.Tools
         /// </summary>
         internal static string Decider(Snapshot s, string realm, string place) => AtCamp(s, realm, place, out bool leads) is string id && (leads || Settings.StrongestDecides) ? id : null;
 
+        /// <summary>A realm's siege orders whose lords besiege a place now.</summary>
+        private static IEnumerable<ToolInstance> SiegesAt(string realm, string place)
+            => (Agents.Serving(realm)?.Tools.Values ?? Enumerable.Empty<ToolInstance>()).Where(t => t.Order.At == place && t.Settings.ContainsKey("storm") && Besieges(t));
+
+        private const string UnledKey = "unled_told";
+        private static bool ToldUnled(ToolInstance t) => t.Memory.TryGetValue(UnledKey, out object told) && Expr.Number(told) > 0;
+
+        /// <summary>
+        /// The agent is told once for the camp, not once by each order in it (besiege.unled-told): a siege order that stands there beside one that has told it knows it from then on, so nothing is said
+        /// again when that one has left, when another lord leads for a while, or after a load.
+        /// </summary>
+        private static void KnowsUnled(ToolInstance t, World w)
+        {
+            if (t.Memory.ContainsKey(UnledKey) && !ToldUnled(t) && Besieges(t) && SiegesAt(w.Realm, t.Order.At).Any(o => o != t && ToldUnled(o))) t.Memory[UnledKey] = 1.0;
+        }
+
         /// <summary>The lord whose order tells the agent, once, that the leader of our camp there has no siege order, so that no order of its decides on the engines and the storm: the strongest who has one.</summary>
         internal static string Unled(Snapshot s, string realm, string place) => AtCamp(s, realm, place, out bool leads) is string id && !leads && !Settings.StrongestDecides ? id : null;
 
@@ -995,7 +1012,7 @@ namespace BannerlordAgents.Tools
             leads = false;
             if (s == null || realm == null || place == null || !s.SettlementById.TryGetValue(place, out SettlementRow h) || h.Besieger == null || h.Besieger == s.PlayerParty) return null;
             if (!s.PartyById.TryGetValue(h.Besieger, out PartyRow lead) || lead.Faction != realm) return null;
-            IEnumerable<ToolInstance> sieges = (Agents.Serving(realm)?.Tools.Values ?? Enumerable.Empty<ToolInstance>()).Where(t => t.Order.At == place && t.Settings.ContainsKey("storm") && Besieges(t));
+            IEnumerable<ToolInstance> sieges = SiegesAt(realm, place);
             string key = realm + "|" + place;
             if (sieges.Any(t => t.Order.Party == lead.Id)) { leads = true; Deciding[key] = new KeyValuePair<string, double>(lead.Id, s.Hours); return lead.Id; }
             var orders = new HashSet<string>(sieges.Select(t => t.Order.Party));
