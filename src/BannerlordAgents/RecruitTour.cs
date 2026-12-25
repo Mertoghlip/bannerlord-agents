@@ -87,11 +87,11 @@ namespace BannerlordAgents
             Settlement here = Orders.Where(p);
             if (here == null || !MayRecruitHere(p, here)) return;
             double now = CampaignTime.Now.ToHours;
-            if (StandingSwept.TryGetValue(p, out KeyValuePair<Settlement, double> last) && last.Key == here && now - last.Value < StandingResweepHours) return;
-            // a lord on the recruit order sweeps by it, every half hour
-            IReadOnlyList<Orders.HandOrder> active = Orders.ActiveOrders;
-            for (int i = 0; i < active.Count; i++)
-                if (ReferenceEquals(active[i].Party, p) && active[i].Tool == "recruit") return;
+            double since = StandingSwept.TryGetValue(p, out KeyValuePair<Settlement, double> last) && last.Key == here ? now - last.Value : double.NaN;
+            if (since < StandingResweepHours) return;
+            // a lord on the recruit order sweeps by it, every half hour; the guards of a group take turns
+            Orders.HandOrder held = Orders.HeldBy(p);
+            if (!OrderRules.TakesVolunteers(held?.Tool == "recruit", held?.Grouped == true, held?.Verb, since, StandingResweepHours)) return;
             StandingSwept[p] = new KeyValuePair<Settlement, double>(here, now);
             int before = p.MemberRoster.TotalManCount;
             Sweep(p, here, limit, LinesOf(p));

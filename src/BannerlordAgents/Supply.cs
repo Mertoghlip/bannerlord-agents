@@ -226,7 +226,7 @@ namespace BannerlordAgents
             if (eats <= 0f) return 0;
             float days = s.IsVillage ? model.MinimumDaysFoodToLastWhileBuyingFoodFromVillage : model.MinimumDaysFoodToLastWhileBuyingFoodFromTown;
             int want = (int)Math.Ceiling(Math.Max(0f, days - p.TotalFoodAtInventory / eats) * eats);
-            int budget = p.PartyTradeGold / 2, bought = 0;
+            int budget = OrderRules.FoodPurse(p.PartyTradeGold), bought = 0;
             for (int i = 0; i < want; i++)
             {
                 model.FindItemToBuy(p, s, out ItemRosterElement element, out float price);
@@ -252,7 +252,7 @@ namespace BannerlordAgents
             e.Market = Names.Settlement(s);
             if (want <= 0) return;
             PartyFoodBuyingModel model = Campaign.Current.Models.PartyFoodBuyingModel;
-            int budget = p.PartyTradeGold / 2;
+            int budget = OrderRules.FoodPurse(p.PartyTradeGold);
             for (int i = 0; i < want; i++)
             {
                 model.FindItemToBuy(p, s, out ItemRosterElement element, out float price);

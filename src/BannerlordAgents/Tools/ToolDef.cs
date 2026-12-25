@@ -777,7 +777,7 @@ namespace BannerlordAgents.Tools
                           + "The same goes for a lord out of an army that a join, a gather or an add of yours brought him into, once it breaks up or its leader is lost (one message for all its lords), for a next order the game refuses, an order that could not be carried over a load, and a tool of yours stopped for being too slow.");
             sb.AppendLine();
             sb.AppendLine("Every move and tool also takes caution (default " + ToolDef.Num(Caution.Default) + "), danger_radius (default " + ToolDef.Num(DangerRadius.Default)
-                          + ") and danger_hours (default " + ToolDef.Num(DangerHours.Default) + "): " + Caution.About + "; how close counts: " + DangerHours.About + ". Lords holding your orders do not flee by themselves, so keep caution on unless you mean them to stand.");
+                          + ") and danger_hours (default " + ToolDef.Num(DangerHours.Default) + "): " + Caution.About + "; how close counts: " + DangerHours.About + ". Lords holding your orders do not flee by themselves: with caution 0 they stand, whatever comes.");
             sb.AppendLine("A lord who took shelter or keeps away by his caution comes out no sooner than " + ToolDef.Num(ComeOutHours) + " hours after he went, once the danger, looked at half as far ahead again, is under "
                           + ToolDef.Num(ComeOutShare * 10) + " tenths of his caution bar for your side outside, and no enemy marches on the place he is in. While that place is besieged he stays, until the odds let him go at the camp (at most his strike_below, "
                           + "0.75 for an order without one); then he attacks it. Afterwards his order goes on.");
