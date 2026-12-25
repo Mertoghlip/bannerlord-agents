@@ -11,6 +11,8 @@ namespace BannerlordAgents.Battle
     internal sealed class BattleFormation
     {
         public string Name, Kind, Shape;
+        /// <summary>In a siege: inside (the castle, its walls too) or outside.</summary>
+        public string Where;
         public int Slot, Men;
         public double[] At, Map, Facing, Heading;
         public double? Width, Depth, Speed;
@@ -52,6 +54,8 @@ namespace BannerlordAgents.Battle
         public double X, Y, Z;
         public double[] Facing;
         public double? Width, Hp;
+        /// <summary>Stones or bolts left, of its own engines.</summary>
+        public int? Shots;
     }
 
     internal sealed class BattleGround

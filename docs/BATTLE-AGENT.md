@@ -35,7 +35,8 @@ The first battle after the install writes `battle.txt` into `%LOCALAPPDATA%\Bann
 | `battle_place` | on | the agent places its men |
 | `battle_orders` | on | it gives orders in the fight |
 | `battle_form` | on | it splits and merges formations |
-| `battle_sieges`, `battle_engines` | on | sieges, and aiming engines, as far as they are built |
+| `battle_sieges` | off | it commands in sieges too; less sure than the field, so it is tried after it |
+| `battle_engines` | on | in sieges it aims catapults, trebuchets and ballistas |
 | `battle_wait_unplaced` | off | the loading waits also where I place no men; the least sure part |
 | `battle_any_enemy` | off | it commands any enemy army, also one whose realm has no agent |
 | `battle_least_gap`, `battle_quiet_most`, `battle_silence`, `battle_lost_share` | 20, 120, 60, 0.5 | when it is woken, and when it counts as silent |
@@ -46,6 +47,7 @@ The first battle after the install writes `battle.txt` into `%LOCALAPPDATA%\Bann
 1. **The trial, without an agent.** `battle_agent = on`, `battle_trial = on`. An ordinary field battle in which I place my men, with some hundred men on the other side. The lines beginning with "Trial:" say what is ordered and whether the men did it: set down before the fight, a shield wall, a march of 30 m, a third of the men split off to the left, an advance, the men back together, a charge, and the way back to the game's AI after 100 seconds.
 2. **The agent in the field.** `battle_trial = off`, and `battle_any_enemy = on` if the enemy's realm has no agent.
 3. Then a second field battle in which I attack, so that its men are hidden while I place mine.
+4. Sieges, with `battle_sieges = on`, once the field works: first one in which I storm.
 
 In both, after a battle: `helper.log` (lines "the battle agent"), and the battle's folder with every wake and answer. The recording holds the agent's wakes and orders too when `battle_record` is on.
 

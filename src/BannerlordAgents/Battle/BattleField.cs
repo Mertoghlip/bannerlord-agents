@@ -27,6 +27,8 @@ namespace BannerlordAgents.Battle
 
         internal readonly BattleNames Names = new BattleNames();
         internal BattleFrameOfReference Frame;
+        /// <summary>In a siege: whether a formation stands inside or outside.</summary>
+        internal Func<Formation, string> Where;
         internal Team Own => _own;
         internal IReadOnlyList<Team> Theirs => _theirs;
 
@@ -194,6 +196,7 @@ namespace BannerlordAgents.Battle
             b.Facing = Frame.TurnFromMap(dir.x, dir.y);
             b.Width = Math.Round(f.Width, 1);
             b.Depth = Math.Round(f.Depth, 1);
+            b.Where = Where?.Invoke(f);
             b.Shape = Shape(f.ArrangementOrder.OrderEnum);
             b.Speed = Math.Round(v.Length, 1);
             if (b.Speed >= 0.3) { Vec2 h = v; h.Normalize(); b.Heading = Frame.TurnFromMap(h.x, h.y); }

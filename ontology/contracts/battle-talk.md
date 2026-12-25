@@ -51,7 +51,8 @@ The module turns the map's coordinates into the army's own before anything is wr
 - `their_orders`: what the realm's agent had its lords doing, a line each; it comes with `field` when `opening` didn't have it yet. `campaign`, `hours` (the campaign's hour), `load` (which load of a save this is) and `undone` (battles that don't stand in the save now played) are for the memory (contract battle-after).
 - `at` of a formation is the middle of its front rank, as in the game's own orders; its block reaches `depth` back from there.
 - `about` comes with `opening` and `field`. `ground` comes with `field` and, where a thing's state changed, with later wakes. Its coordinates are the map's own, for drawing.
-- `things`: a castle's and a siege's: `{"name": "outer gate", "kind": "gate", "side": "gate", "state": "shut", "x": .., "y": .., "z": .., "facing": [x, y], "width": 4.0, "hp": 0.8, "crew": "archers"}`. Kinds: `gate`, `wall` (state `whole`, `breached`), `ladder`, `tower`, `ram`, `engine`, `post` (a marked place for archers), `place` (a named place that code found).
+- In a siege a formation of either side also has `"where"`: `inside` (the castle, its walls too) or `outside`.
+- `things`: a castle's and a siege's: `{"name": "outer gate", "kind": "gate", "side": "gate", "state": "shut", "x": .., "y": .., "z": .., "facing": [x, y], "width": 4.0, "hp": 0.8, "crew": "archers"}`. Kinds: `gate` (`shut`, `open`, `destroyed`), `wall` (`whole`, `breached`), `ladder` (`on the ground`, `on the move`, `standing`, `destroyed`), `tower` (`on its way`, `at the wall`, `ramp down`, `destroyed`), `ram` (`on its way`, `at the gate`, `destroyed`), `engine` (state null when it works, `out of use`, `destroyed`; one of its own that has an order says it; `shots`: stones or bolts left, only of its own), `stones` (a pile to throw from), `post` (a marked place for archers), `place` (the yard, and places that code found). The place of a gate or wall is where it is held from inside; `"behind the <gate or wall>"` is the place where men wait behind it. Engines of mine are called `their ...`.
 
 ## A moment
 
@@ -88,6 +89,8 @@ The module turns the map's coordinates into the army's own before anything is wr
  "note": "for itself; kept in the conversation and the recording"}
 ```
 
+In a siege it may also hold `"engines": [{"engine": "catapult 1", "aim": "their infantry"}, {"engine": "ballista 1", "aim": [40, 10], "hold": true}, {"engine": "catapult 2", "free": true}]`: `aim` is one of my formations, a thing, a named place or metres on open ground; `hold` true aims, or with no `aim` waits, without shooting; `free` leaves the choice to the game again.
+
 It may also hold `"write": [{"name": "...", "definition": {...}}]`: written orders of its own, new or changed (contract battle-runner), which can be used from then on.
 
 All parts may be left out. In `men`: `to` is one of its formations or a new name; without `men` all go; `kind` holds any of `shield`, `spear`, `javelins`, `bow`, `mounted`, `foot`; `best`: true for the best trained first, false for the least trained, left out for the rear ranks first.
@@ -121,6 +124,7 @@ internal static class BattleAnswers
 internal sealed class BattleAnswer
 {
     public List<BattleMove> Men; public List<BattlePlacing> Place; public List<BattleOrder> Orders;
+    public List<BattleEngineOrder> Engines;                    // Engine, At (a BattleSpot or null), Hold, Free; never null
     public List<KeyValuePair<string, string>> Write;           // written orders: the name, the definition as text; never null
     public List<string> Faults;                                // one line for each thing that could not be read; the rest still counts
     public bool Leads;                                         // it has at least one order, placing or move of men

@@ -79,6 +79,15 @@ namespace BannerlordAgents.Battle
         }
     }
 
+    /// <summary>What an engine of its own shall aim at (sieges). Hold: without shooting. Free: the game chooses again.</summary>
+    internal sealed class BattleEngineOrder
+    {
+        public string Engine;
+        public BattleSpot At;
+        public bool Hold, Free;
+        public string Said => Engine + ": " + (Free ? "free to choose" : At == null ? "hold its fire" : (Hold ? "aim, without shooting, at " : "aim at ") + At);
+    }
+
     internal sealed class BattleAnswer
     {
         public List<BattleMove> Men = new List<BattleMove>();
@@ -87,10 +96,11 @@ namespace BannerlordAgents.Battle
         /// <summary>A line for each thing that could not be read. The rest still counts.</summary>
         public List<string> Faults = new List<string>();
         public string Note;
+        public List<BattleEngineOrder> Engines = new List<BattleEngineOrder>();
         /// <summary>Written orders of its own, new or changed: the name and the definition as text.</summary>
         public List<KeyValuePair<string, string>> Write = new List<KeyValuePair<string, string>>();
         /// <summary>It says something to do: with it the agent leads.</summary>
-        public bool Leads => Men.Count + Place.Count + Orders.Count > 0;
+        public bool Leads => Men.Count + Place.Count + Orders.Count + Engines.Count > 0;
     }
 
     /// <summary>Reads what the agent wrote (ontology/contracts/battle-talk.md, "An answer"). Never throws: what can't be read is a fault, and the rest counts.</summary>
@@ -128,6 +138,16 @@ namespace BannerlordAgents.Battle
                 }
                 foreach (JObject m in Rows(o, "men", a)) Guard(a, "men", () => { BattleMove x = Move(m, a); if (x != null) a.Men.Add(x); });
                 foreach (JObject p in Rows(o, "place", a)) Guard(a, "place", () => { BattlePlacing x = Placing(p, a); if (x != null) a.Place.Add(x); });
+                foreach (JObject e in Rows(o, "engines", a)) Guard(a, "engines", () =>
+                {
+                    string engine = Text(Field(e, "engine"));
+                    if (engine == null) { a.Faults.Add("an order for an engine doesn't name it"); return; }
+                    JToken aim = Field(e, "aim");
+                    var x = new BattleEngineOrder { Engine = engine, Hold = Yes(Field(e, "hold")) == true, Free = Yes(Field(e, "free")) == true, At = Spot(aim) };
+                    if (aim != null && x.At == null) { a.Faults.Add(engine + ": what it shall aim at can't be read"); return; }
+                    if (aim == null && !x.Hold && !x.Free) { a.Faults.Add(engine + ": it needs \"aim\", \"hold\" or \"free\""); return; }
+                    a.Engines.Add(x);
+                });
                 foreach (JObject d in Rows(o, "orders", a)) Guard(a, "orders", () =>
                 {
                     string who = Text(Field(d, "formation"));
