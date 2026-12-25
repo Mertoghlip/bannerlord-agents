@@ -57,7 +57,7 @@ namespace BannerlordAgents
             foreach (PartyRow r in s.Parties)
             {
                 if (r.Kind != "lord" || r.Faction != fid || r.Id == s.PlayerParty || r.Leader == null || r.Men <= 0) continue;
-                char state = held.Contains(r.Id) || (Guarding.TryGetValue(r.Id, out double since) && s.Hours - since < 1) ? 'o' : r.Attached || (r.ArmyLeader != null && r.ArmyLeader != r.Id) ? 'a' : 'f';
+                char state = held.Contains(r.Id) || (Guarding.TryGetValue(r.Id, out double since) && Math.Abs(s.Hours - since) < 1) ? 'o' : r.Attached || (r.ArmyLeader != null && r.ArmyLeader != r.Id) ? 'a' : 'f';
                 now[r.Id] = state;
                 if (state == 'o') { st.Told.Remove(r.Id); continue; }
                 if (state != 'f' || fresh) continue;

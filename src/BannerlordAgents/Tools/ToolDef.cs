@@ -703,6 +703,9 @@ namespace BannerlordAgents.Tools
         /// </summary>
         public static readonly SettingDef UnseenFloor = new SettingDef { Name = "unseen_floor", Default = 1, Min = 0, Max = 1, About = "how the order counts enemy lords and armies last seen more than a day ago (in its caution, relief bars, storm guard and could_reach): 1, the default, at their pace when last seen +10% or speed 2.8, whichever is faster; 0, at their pace when last seen +10%, for when you judge they are still as slow as they were seen (an army dragging a siege camp, one you know is waiting for its lords). Seen within a day they always count at their pace then +10%; seen more than three days ago, not at all" };
 
+        /// <summary>How long a lord whose guard order the game refused holds before he tries again (orders.guard-again).</summary>
+        public const double GuardAgainHours = 6;
+
         /// <summary>When a lord who rides to help turns back (Dec 25, the entry orders.help-back; Runner.TurnsBack), on every order as caution is.</summary>
         public static readonly SettingDef HelpBack = new SettingDef { Name = "help_back_at", Default = 1, Min = 0, Max = 10, About = "while he rides to help one of your lords or an ally's in a fight, he turns back, and his order goes on, once the enemies in that fight with those who could join it in time are more than this many times your side there; 0: never, only the end of the fight or being too late for it stops him. Whatever it is, he sets out only when your side is the stronger, and not at odds at which he would turn back at once. For an army its leader's order counts" };
 
