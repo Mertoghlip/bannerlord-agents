@@ -245,7 +245,50 @@
   note: Settled by the battle agent's chat on Dec 26, 2026.
 - id: battle-shaped.page-stays
   kind: rule
-  says: While its page of the order menu is open, a click on an enemy, a machine or a gate gives no order, and the menu stays open after I choose a spacing. I can turn the camera all the time.
+  says: While its page of the order menu is open, a click on an enemy, a machine or a gate gives no order, and the page stays open after I choose a spacing or other formations. I can turn the camera all the time.
   uses: [battle-shaped.key]
   because: [battle-game.menu-closes]
   note: Settled by the battle agent's chat on Dec 26, 2026.
+- id: battle-shaped.own-place
+  kind: rule
+  says: On a castle's walls each man has a place of his own, in a scatter too. When one falls, one other man comes to the free place, and nobody else moves.
+  uses: [battle-shaped.best-view, battle-shaped.scatter]
+  because: [battle-game.files-shift]
+  note: Found on Dec 27, 2026, when a fresh reader went through the code; never seen in a battle, because nothing of it had run yet.
+- id: battle-shaped.shields-in-front
+  kind: rule
+  says: On the ground men with shields stand in front along a drawn line, archers of the same formation behind them. Archers come first only where the places are shooting places on a wall.
+  uses: [battle-shaped.shields-infantry, battle-shaped.best-view]
+  note: Found on Dec 27, 2026, when a fresh reader went through the code; never seen in a battle, because nothing of it had run yet.
+- id: battle-shaped.own-ground
+  kind: rule
+  says: "When a line is laid anew in the fight, the ground its men stand on stays theirs with the enemy on it: it never opens where they push."
+  uses: [battle-shaped.laid-anew, battle-shaped.left-out]
+  note: Found on Dec 27, 2026, when a fresh reader went through the code; never seen in a battle, because nothing of it had run yet.
+- id: battle-shaped.free-again
+  kind: rule
+  says: A stretch of the line that the enemy held is filled once they have left it.
+  uses: [battle-shaped.left-out, battle-shaped.laid-anew]
+  note: Found on Dec 27, 2026, when a fresh reader went through the code; never seen in a battle, because nothing of it had run yet.
+- id: battle-shaped.same-march
+  kind: rule
+  says: A line stands on when the game gives the same march anew. Any order of shape ends it, also one for the shape it has.
+  uses: [battle-shaped.ends]
+  because: [battle-game.march-again]
+  note: Found on Dec 27, 2026, when a fresh reader went through the code; never seen in a battle, because nothing of it had run yet.
+- id: battle-shaped.my-character
+  kind: rule
+  says: "My own character takes no place along a line: I lead it myself."
+  uses: [battle-shaped.drawn]
+  note: Found on Dec 27, 2026, when a fresh reader went through the code; never seen in a battle, because nothing of it had run yet.
+- id: battle-shaped.last-word
+  kind: rule
+  says: For men along a line our places count, also against another mod that lays formations out.
+  uses: [battle-shaped.drawn]
+  because: [battle-game.taom-mixed]
+  note: Found on Dec 27, 2026, when a fresh reader went through the code; never seen in a battle, because nothing of it had run yet.
+- id: battle-shaped.castle-later
+  kind: rule
+  says: A line given while the castle is still being looked through is worked out once more as soon as that is done.
+  uses: [battle-shaped.any-ground]
+  note: Found on Dec 27, 2026, when a fresh reader went through the code; never seen in a battle, because nothing of it had run yet.

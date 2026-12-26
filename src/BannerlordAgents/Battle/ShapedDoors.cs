@@ -110,8 +110,9 @@ namespace BannerlordAgents.Battle
             try
             {
                 ShapedHeld h = Of(__instance);
-                if (h == null || h.Scatter) return true;
+                if (h == null) return true;
                 if (!h.Stands()) { h.End(); return true; }
+                if (h.ByMan) return true;
                 h.Fill(__2, __3, __4, __5);
                 __result = true;
                 return false;
@@ -125,20 +126,25 @@ namespace BannerlordAgents.Battle
             try
             {
                 ShapedHeld h = Of(__instance);
-                if (h == null || !h.Scatter) return;
-                if (!h.Stands()) { h.End(); return; }
-                h.Lay(__2, __3, __4, __5);
+                if (h == null || !h.ByMan || !h.Stands()) return;
+                h.Clear(__2, __3, __4, __5);
             }
             catch (Exception e) { Break("filling the table of places", e); }
         }
 
-        private static void FramePostfix(Agent __instance, ref Vec2 __1, bool __result)
+        /// <summary>
+        /// The last word on where a man goes and looks. The place is said here too, and not only in the game's table: TAOM lays formations of archers and foot soldiers out by itself, past that
+        /// table (its mixed formations), and would draw them up as a block in the middle of my line.
+        /// </summary>
+        private static void FramePostfix(Agent __instance, ref WorldPosition __0, ref Vec2 __1, bool __result)
         {
             if (!_any || !__result) return;
             try
             {
                 ShapedHeld h = Of(__instance.Formation);
-                if (h != null && !h.Over && !__instance.IsDetachedFromFormation && h.Face(__instance, out Vec2 way)) __1 = way;
+                if (h == null || h.Over || __instance.IsDetachedFromFormation || !h.Frame(__instance, out WorldPosition at, out Vec2 way)) return;
+                __0 = at;
+                __1 = way;
             }
             catch (Exception e) { Break("telling a man where to look", e); }
         }
@@ -187,12 +193,12 @@ namespace BannerlordAgents.Battle
             return h == null || h.Over;
         }
 
-        /// <summary>The game brings shields to the front, which holds along a drawn line of infantry too. Where men shoot from their places it would put shields before archers.</summary>
+        /// <summary>The game brings shields to the front, and does so along a drawn line on the ground too. On walls each man has his own place, and whom it exchanges doesn't matter.</summary>
         private static bool SortPrefix(IFormation ___owner)
         {
             if (!_any) return true;
             ShapedHeld h = ___owner is Formation f ? Of(f) : null;
-            return h == null || h.Over || !h.Scatter && h.Plan.CanShoot == 0;
+            return h == null || h.Over || !h.ByMan;
         }
     }
 }

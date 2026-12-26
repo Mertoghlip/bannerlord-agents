@@ -38,7 +38,9 @@ namespace BannerlordAgents.Battle
         private readonly Stopwatch _since = new Stopwatch();
         private double _lookX, _lookY, _cost;
         private List<ShapedPart> _parts;
-        private bool _drawing, _dropped;
+        private bool _drawing, _dropped, _mouse;
+        /// <summary>I am drawing, or have dropped the drawing and still hold the button.</summary>
+        internal static bool Busy => _now != null && (_now._drawing || _now._dropped);
         private GauntletLayer _layer;
         private GauntletMovieIdentifier _movie;
         private BattleMarksVM _vm;
@@ -109,6 +111,7 @@ namespace BannerlordAgents.Battle
         private void Start()
         {
             _drawing = true;
+            _mouse = MissionScreen.MouseVisible;
             _line.Clear();
             _parts = null;
             _lookX = _lookY = 0;
@@ -121,6 +124,8 @@ namespace BannerlordAgents.Battle
         private bool Point(out Vec3 at)
         {
             at = Vec3.Invalid;
+            // while I turn the camera with the right button the mouse is hidden, and the middle of the screen isn't where I draw
+            if (_mouse && !MissionScreen.MouseVisible) return false;
             Vec2 on = MissionScreen.MouseVisible ? Input.GetMousePositionRanged() : new Vec2(0.5f, 0.5f);
             MissionScreen.ScreenPointToWorldRay(on, out Vec3 a, out Vec3 b);
             if (!Mission.Scene.RayCastForClosestEntityOrTerrain(a, b, out float far, out WeakGameEntity _, Thick, UnderCursor)) return false;

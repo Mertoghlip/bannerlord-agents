@@ -269,6 +269,7 @@ namespace BannerlordAgents.Battle
         /// <summary>One held formation's turn: its order ends, its rules are read, its line closes up. False: nothing more is to be looked at for it this time.</summary>
         private bool Turn(Formation f, Held h, Func<BattleMoment> now, Func<BattleMoment> withMen, BattleGround ground, bool look)
         {
+            Sighted(f, h);
             if (h.Ready)
             {
                 string done = look && h.Order != null ? Done(f, h) : null;

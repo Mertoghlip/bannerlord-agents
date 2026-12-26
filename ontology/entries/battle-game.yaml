@@ -360,6 +360,24 @@
   known_from: read
   where: Formation.GetHashCode
   version: 1.4.8
+- id: battle-game.files-shift
+  kind: fact
+  says: When a man of a line falls, the game closes up his file and the last rank, and draws the front together. Many others get another number by that, and with it another place.
+  known_from: read
+  where: LineFormation.RemoveUnit, FillInTheGapsOfFormationAfterRemove, TryToKeepDepth
+  version: 1.4.8
+- id: battle-game.march-again
+  kind: fact
+  says: When I choose or take away a formation's captain before the fight, the game gives it the same march once more.
+  known_from: read
+  where: OrderOfBattleFormationExtensions.Refresh, BannerBearerLogic.RepositionFormation
+  version: 1.4.8
+- id: battle-game.taom-mixed
+  kind: fact
+  says: "TAOM lays out my formations of archers and foot soldiers by itself in the open field, once a second: it gives each man a place of its own block, whatever place the game has for him."
+  known_from: read
+  where: "TAOM.dll: mixed formations, prefix on Formation.GetOrderPositionOfUnit"
+  version: 1.4.8
 - id: battle-game.field-full
   kind: fact
   says: "Each side keeps a set number of men on the field: as one falls another arrives, as long as there are any. At Ashúrz my side stood at about 2,420 to the end, though 703 of it had fallen."

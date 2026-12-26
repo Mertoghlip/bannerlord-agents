@@ -20,6 +20,8 @@ namespace BannerlordAgents.Battle
         internal readonly Shape Shape;
         /// <summary>A scatter: our stations come on top of the game's own places, and its order stays what it is.</summary>
         internal readonly bool Scatter;
+        /// <summary>Its places are shooting places on a castle's walls: each man has his own (ShapedSeats). Else a man's place goes by his file and rank.</summary>
+        internal readonly bool ByMan;
         internal readonly WorldPosition Middle;
         /// <summary>Which way the formation as a whole looks: the mean of its front. In a ring that is nearly closed it is the way its middle man looks.</summary>
         internal readonly Vec2 Way;
@@ -40,6 +42,7 @@ namespace BannerlordAgents.Battle
         internal ShapedHeld(Formation f, ShapedAsk ask, ShapedResult plan, Shape shape, bool scatter, Func<ShapedPlace, WorldPosition> of)
         {
             F = f; Ask = ask; Plan = plan; Shape = shape; Scatter = scatter;
+            ByMan = scatter || plan.Places.Exists(p => p.Station >= 0);
             _at = new WorldPosition[plan.Places.Count];
             _face = new Vec2[_at.Length];
             double x = 0, y = 0;
@@ -71,6 +74,9 @@ namespace BannerlordAgents.Battle
 
         /// <summary>Another order has come: from this moment on the game's own places count.</summary>
         internal void End() => _ended = true;
+        /// <summary>An order to march was given. The game itself gives the same one anew, for instance when I choose a captain: where it leads decides.</summary>
+        internal void Marched() => _marched = true;
+        private volatile bool _marched;
         internal bool Over => _ended;
 
         /// <summary>The formation is still under the order this belongs to. Asked from the game's own turn, whenever it fills its table of places.</summary>
@@ -79,6 +85,11 @@ namespace BannerlordAgents.Battle
             if (_ended) return false;
             if (F.ArrangementOrder.OrderEnum != Shape) return false;
             if (Scatter) return true;
+            if (_marched)
+            {
+                if (F.GetReadonlyMovementOrderReference().OrderEnum != MovementOrder.MovementOrderEnum.Move || F.GetReadonlyMovementOrderReference().GetPosition(F).Distance(Middle.AsVec2) > 0.5f) return false;
+                _marched = false;
+            }
             if (F.GetReadonlyMovementOrderReference().OrderEnum != MovementOrder.MovementOrderEnum.Move || F.FacingOrder.OrderEnum != FacingOrder.FacingOrderEnum.LookAtDirection) return false;
             FacingOrder facing = F.FacingOrder;
             return LookedAt(ref facing).DotProduct(Way) > 0.999f;
@@ -94,13 +105,25 @@ namespace BannerlordAgents.Battle
         private ShapedFiles Files(int files)
         {
             ShapedFiles l = _files;
-            if (l == null || l.Files != files) _files = l = Scatter ? ShapedFiles.Pour(_at.Length, files) : ShapedFiles.Lay(Plan.Places, files);
+            if (l == null || l.Files != files) _files = l = ShapedFiles.Lay(Plan.Places, files);
             return l;
         }
 
         /// <summary>The number of the place of this file and rank, as the game's table has them now; -1: none of ours.</summary>
         internal int At(int file, int rank) => _files?.At(file, rank) ?? -1;
-        internal int At(Agent a) { IFormationUnit u = a; return At(u.FormationFileIndex, u.FormationRankIndex); }
+        internal int At(Agent a)
+        {
+            if (ByMan) return _seats.TryGetValue(a, out int i) ? i : -1;
+            IFormationUnit u = a;
+            return At(u.FormationFileIndex, u.FormationRankIndex);
+        }
+
+        private volatile Dictionary<Agent, int> _seats = new Dictionary<Agent, int>();
+        /// <summary>Whose place is which from now on; never changed once it is here.</summary>
+        internal void Seats(Dictionary<Agent, int> now) => _seats = now;
+        internal int Seated => _seats.Count;
+        /// <summary>Its riders were told to dismount with the same order. Blind: given before the castle was looked through, so without its shooting places.</summary>
+        internal bool OnFoot, Blind;
 
         /// <summary>The whole table is ours: 2 is a place, 1 none, as the game marks them.</summary>
         internal void Fill(MBList2D<int> open, MBList2D<WorldPosition> at, int files, int ranks)
@@ -115,17 +138,12 @@ namespace BannerlordAgents.Battle
                 }
         }
 
-        /// <summary>Our stations in the first files and ranks of the game's own table; its other places stay, but for those on which somebody of ours stands.</summary>
-        internal void Lay(MBList2D<int> open, MBList2D<WorldPosition> at, int files, int ranks)
+        /// <summary>The game's own places stay for whoever has none of ours, but for those on which somebody of ours stands.</summary>
+        internal void Clear(MBList2D<int> open, MBList2D<WorldPosition> at, int files, int ranks)
         {
-            ShapedFiles l = Files(files);
             for (int f = 0; f < files; f++)
                 for (int r = 0; r < ranks; r++)
-                {
-                    int i = l.At(f, r);
-                    if (i >= 0) { open[f, r] = 2; at[f, r] = _at[i]; }
-                    else if (open[f, r] == 2 && Taken(at[f, r])) open[f, r] = 1;
-                }
+                    if (open[f, r] == 2 && Taken(at[f, r])) open[f, r] = 1;
         }
 
         private bool Taken(WorldPosition w)
@@ -136,10 +154,11 @@ namespace BannerlordAgents.Battle
             return false;
         }
 
-        /// <summary>Where a man looks at his place; false when he has none of ours.</summary>
-        internal bool Face(Agent a, out Vec2 way)
+        /// <summary>A man's place and where he looks there; false when he has none of ours.</summary>
+        internal bool Frame(Agent a, out WorldPosition at, out Vec2 way)
         {
             int i = At(a);
+            at = i < 0 ? WorldPosition.Invalid : _at[i];
             way = i < 0 ? Vec2.Invalid : _face[i];
             return i >= 0;
         }

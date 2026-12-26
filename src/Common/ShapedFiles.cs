@@ -65,15 +65,6 @@ namespace BannerlordAgents.Battle
             return laid;
         }
 
-        /// <summary>One after the other into the ranks: places that hang together in no line, as those of a scatter.</summary>
-        internal static ShapedFiles Pour(int places, int files)
-        {
-            files = Math.Max(1, files);
-            var laid = new ShapedFiles(files, (places + files - 1) / files);
-            for (int i = 0; i < places; i++) laid._place[i] = i;
-            return laid;
-        }
-
         private static List<int> Fewer(IList<ShapedPlace> places, List<int> row, int files)
         {
             if (row.Count <= files) return row;

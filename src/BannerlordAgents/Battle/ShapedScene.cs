@@ -20,6 +20,9 @@ namespace BannerlordAgents.Battle
         private readonly Dictionary<long, List<Vec3>> _foes = new Dictionary<long, List<Vec3>>();
         private Team _own;
         private bool _placing;
+        /// <summary>Places a formation stands on already: with the enemy close to them they are still its own.</summary>
+        internal IList<ShapedPlace> Own;
+        internal Team Whose => _own;
 
         internal ShapedScene(Mission mission) { _mission = mission; }
 
@@ -71,6 +74,7 @@ namespace BannerlordAgents.Battle
         public bool Held(double x, double y, double z)
         {
             if (_foes.Count == 0) return false;
+            if (Own != null) foreach (ShapedPlace p in Own) if ((p.X - x) * (p.X - x) + (p.Y - y) * (p.Y - y) < 2.25 && Math.Abs(p.Z - z) < High) return false;
             for (int u = -1; u <= 1; u++)
                 for (int v = -1; v <= 1; v++)
                     if (_foes.TryGetValue(Key(x + u * Near, y + v * Near), out List<Vec3> l))

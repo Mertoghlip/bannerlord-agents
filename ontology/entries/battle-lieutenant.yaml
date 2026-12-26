@@ -429,10 +429,11 @@
 - id: battle-lieutenant.chat-most
   kind: setting
   says: How many letters of a line the game's chat gets. The rest stands in the box.
-  value: 200
+  value: 240
   min: 80
   max: 600
   unit: letters
+  note: The longest answer in my storm of Dale had 202 letters with its beginning.
 - id: battle-lieutenant.game-chat
   kind: fact
   says: The game's chat shows a line for 10 seconds and keeps the last 100, which can be read when it is opened. A long line runs on over several rows. It can be switched off in the game's options.

@@ -89,10 +89,13 @@ internal static class ShapedOrder   { internal static int[] Who(IList<ShapedPlac
 ## 5. The men
 
 - A formation under this order has the game's `Move` order to the middle of its front, the shield wall or the line, and as many files as its front has places. Its men stay in their files and ranks. Only the table with a place for each file and rank is filled by us instead of the game (`IFormation.BatchUnitPositions`), and where a man looks (`Formation.GetDirectionOfUnit`). So the game's own ways hold: who falls is followed by the man behind him, who comes into the formation joins a rank, shields go by rank.
+- **On walls**, where the places are shooting places, each man has his own place instead (`ShapedSeats.Keep`), in a scatter too: who falls is followed by one man, the nearest who can shoot and has no such place, and nobody else moves. Whoever has nothing left to shoot changes places with one who has. My own character takes no place, on the ground neither.
+- **Archers among foot soldiers** go to the front only where the places are shooting places. On the ground a shield wall has shields in front.
 - **Row 0** is the first rank, row 1 the second and so on; within a row by `Along`, from left to right as the men see it.
 - **Who goes where:** men with something to shoot go to stations before others. Whoever is nearest to the way in goes to the farthest place, so that nobody has to pass men who stand already.
 - **Shields** (battle-shaped.shields-infantry, shields-archers). In shield wall spacing infantry hold them as in the game's shield wall, by their place in the drawn shape: the first rank before them, in the ranks behind it the outermost man on each side to his side, all others over their heads, each turned to the line's front at his own place. A man with a bow or crossbow and something left to shoot holds none, until his formation is told to hold its fire; without arrows he counts as infantry. In line spacing as in the game's line.
 - **Speed** as in the game's shield wall or line.
+- **Laid anew** by itself, when more men have come than it has places, when a line of one rank has thinned out and no enemy is close to it, when the enemy has left a stretch of it, and when the castle is looked through only after the order. Ground the formation stands on already counts as its own then, also with the enemy on it.
 - **It ends** with any other order of movement, of shape or of facing, with the end of the battle, and when the formation has no men left. Drawing again puts the new line in the place of the old.
 
 ## 6. My hand
@@ -101,7 +104,7 @@ internal static class ShapedOrder   { internal static int[] Who(IList<ShapedPlac
 - With the order menu open **F8** opens "Shaped formation"; in it **F1** is shield wall, **F2** line, F9 back. The one used last is chosen. Shield wall stays under Form.
 - While it is chosen, holding the left button and moving draws. A click alone (less than 1.5 m) lays a straight line there, square to my look and as wide as the chosen formations are now. F1 or F2 while the chosen formations stand along a line already: the same line in the other spacing. The game's own drag rests as long, and so do its other meanings of the click (attack what lies under the cursor, use a machine).
 - A small flag shows each place; in a siege its colour says how much of the field is seen from there. Arrows show where the men will look. Men on other floors are told apart. A line of text says how many have a place and where: `31 on the wall, 12 in the tower, 9 wait below`.
-- Letting go gives the order. The right button or closing the menu while drawing gives nothing.
+- Letting go gives the order. Leaving the page (Escape, F9, and on foot the right button) while drawing gives nothing, and what lies under the cursor when the button goes up isn't attacked either. Where the mouse shows, before the fight and with the free camera, the right button turns the camera, and no points are taken meanwhile.
 - **Several formations** share the line side by side in the game's own order, each as much of it as it has men.
 
 ## 7. The agents
