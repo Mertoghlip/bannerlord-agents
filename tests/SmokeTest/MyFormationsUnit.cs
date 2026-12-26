@@ -63,6 +63,7 @@ namespace SmokeTest
         private sealed partial class NoEngine : RealProxy
         {
             public NoEngine(Type t) : base(t) { }
+            public static bool NoPath;                                                                 // no way leads anywhere
             public static List<string> Asked;   // what it is asked, while somebody listens
             public static readonly Dictionary<UIntPtr, Vec2> Goes = new Dictionary<UIntPtr, Vec2>();   // who walks, and how fast over the field
             public override IMessage Invoke(IMessage msg)
@@ -90,7 +91,7 @@ namespace SmokeTest
                 if (r == typeof(float) && name.Contains("Height") && !name.Contains("Water")) o = 5f;
                 if (r == typeof(UIntPtr) && name.Contains("Navigation")) o = new UIntPtr(7);
                 if (r == typeof(TaleWorlds.Library.PathFaceRecord)) o = ground;
-                if (r == typeof(bool) && (name == "GetHeightAtPoint" || name.StartsWith("DoesPathExist") || name.Contains("PathDistance") || name.Contains("IsPositionInside") || name == "IsAnyFaceWithId")) o = true;
+                if (r == typeof(bool) && (name == "GetHeightAtPoint" || name.StartsWith("DoesPathExist") && !NoPath || name.Contains("PathDistance") || name.Contains("IsPositionInside") || name == "IsAnyFaceWithId")) o = true;
                 if (r == typeof(Vec2) && name.StartsWith("GetLastPoint")) o = args.OfType<Vec2>().LastOrDefault();
                 if (r == typeof(float) && name.StartsWith("GetTotal")) o = 100f;
                 if (name == "IsEnemy") o = !args[1].Equals(args[2]);
