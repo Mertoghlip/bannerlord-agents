@@ -39,8 +39,8 @@
   uses: [battle-moves.go]
 - id: battle-words.contact
   kind: term
-  says: Two enemy formations are in contact when 15 m or less lie between their edges.
-  note: The recorder's own measure, taken from the middles and depths of both.
+  says: Two enemy formations are in contact when 15 m or less lie between their blocks.
+  uses: [battle-words.block]
 - id: battle-words.gone
   kind: term
   says: "A formation is gone when it has no men left: fallen, fled or moved to others."
@@ -63,4 +63,14 @@
 - id: battle-words.beside
   kind: term
   says: Beside, before or behind a formation by so many metres means free ground between the two blocks. Left, right, front and back are that formation's own, as its men see them.
-  uses: [battle-words.place]
+  uses: [battle-words.place, battle-words.block]
+- id: battle-words.block
+  kind: term
+  says: A formation's block is the ground its men really stand on, turned the way it faces, with those far from all the others left out. Distances to a formation are measured from it.
+  because: [battle-game.block-planned]
+  note: From my first battle against the agent, Dec 25, 2026. It used to be drawn from the planned ranks.
+- id: battle-words.beside-itself
+  kind: term
+  says: "A place beside, before or behind the formation that is itself sent there is counted from where it stands: it moves by so many metres."
+  uses: [battle-words.beside]
+  note: From my first battle against the agent, Dec 25, 2026. Its own width used to be added, so "left of itself by so much" sent it twice as far.

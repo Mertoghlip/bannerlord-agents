@@ -284,11 +284,13 @@ namespace SmokeTest
             BattleMarksUnitTests();
             BattleMySideUnitTests();   // whose men they are, and my own hand
             LieutenantBattleUnitTests(root);   // the talk, the box and the pace
+            MyFormationsUnitTests(root);   // the same on the game's own formations and order menu. One check in it is known to fail (Dec 25): a formation he emptied is the game AI's when the next wave fills it
             RecorderCountsTests(root);
             RecorderGroundTests(root);
             BattleRunnerUnitTests();
             BattleSiegeOrdersUnitTests();   // Dec 26: my lieutenant in sieges: a siege's signs and the orders made of them
             BattleMineSiegeUnitTests();   // and what I am told of men on their way there
+            BattleFirstBattleUnitTests();   // Dec 26: what my first battle against the agent changes
             SimpleOrdersTests(root);
             TenOrdersTests(root);
             RelieveOrderTests(root);
