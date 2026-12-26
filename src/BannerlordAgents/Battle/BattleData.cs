@@ -21,15 +21,50 @@ namespace BannerlordAgents.Battle
         // only its own
         public int? Had, Fallen, Fled, Running, Arrows, Shields, Spears, Javelins, Mounted, Morale;
         public bool? Shooting;
-        /// <summary>Of its men who can shoot and have a target, by the engine's own last look: how many of a hundred have a clear shot, and how many a man of their own side in the way.</summary>
-        public int? ClearShot, FriendInWay;
         public string Order, Captain;
+        /// <summary>
+        /// The ground its men really stand on (battle-words.block): its middle {ahead, beside}, and its width and depth, turned the way it faces. Width and Depth are those of the ranks the
+        /// game has planned, which reach far back where men find no ground.
+        /// </summary>
+        public double[] Centre, Block;
+        /// <summary>The nearest formation of the other side, and the ground between the two blocks (m).</summary>
+        public string Nearest;
+        public double? Gap;
+        /// <summary>Its men who stand at the place its order names, and how many have ground there; null when it names none, or when that isn't known.</summary>
+        public int? There, Room;
+        public bool? Arrived;
+        /// <summary>In a siege: its men who stand on a wall.</summary>
+        public int? OnWall;
+        /// <summary>Men it has had who are in other formations now.</summary>
+        public int? MovedOn;
+        /// <summary>Its order is a retreat.</summary>
+        public bool? Retreats;
+        /// <summary>What brought its men down so far.</summary>
+        public BattleFelled Felled;
         /// <summary>Only on my own side: my bodyguards; and whose order it has, "me" or "you" (my lieutenant).</summary>
         public bool? Guards;
         public string By;
         public List<string> Contact;
-        /// <summary>Its men's middle and its facing on the map, for the distance between two blocks. Not written.</summary>
-        [Newtonsoft.Json.JsonIgnore] public double[] Middle, MapFacing;
+        /// <summary>Its men's middle on the map. Not written.</summary>
+        [Newtonsoft.Json.JsonIgnore] public double[] Middle;
+    }
+
+    /// <summary>What brought men down: arrows and all that is thrown, engines, weapons in the hand, anything else (a fall, a fire).</summary>
+    internal sealed class BattleFelled
+    {
+        public int Arrows, Engines, Hand, Other;
+        internal BattleFelled Copy() => new BattleFelled { Arrows = Arrows, Engines = Engines, Hand = Hand, Other = Other };
+        /// <summary>In words what came on top since an earlier count; "" when nothing did.</summary>
+        internal string Since(BattleFelled was)
+        {
+            var l = new List<string>();
+            void Say(string what, int now, int then) { if (now > then) l.Add(what + " " + (now - then)); }
+            Say("arrows and javelins", Arrows, was?.Arrows ?? 0);
+            Say("engines", Engines, was?.Engines ?? 0);
+            Say("weapons in the hand", Hand, was?.Hand ?? 0);
+            Say("something else", Other, was?.Other ?? 0);
+            return string.Join(", ", l);
+        }
     }
 
     internal sealed class BattleGeneral
@@ -44,6 +79,10 @@ namespace BannerlordAgents.Battle
         public double T;
         /// <summary>Men of its side still to come; -1 when not known.</summary>
         public int ToCome = -1;
+        /// <summary>Of both armies the men fallen since the battle began, of the other one those still to come, and of the fallen those an engine brought down; -1 when not known.</summary>
+        public int Fallen = -1, TheirFallen = -1, TheirToCome = -1, ToEngines = -1, TheirToEngines = -1;
+        /// <summary>Where its new men arrive, {ahead, beside}; null until the first have come.</summary>
+        public double[] NewMenAt;
         public List<BattleFormation> Own = new List<BattleFormation>(), Theirs = new List<BattleFormation>();
         /// <summary>Formations of others who fight on the same side and take no orders from here; null when there are none.</summary>
         public List<BattleFormation> Allies;
@@ -69,6 +108,10 @@ namespace BannerlordAgents.Battle
         public string Says;
         public double? Deep;
         public int? PlugMen, Line;
+        /// <summary>How many men have ground there in ranks, on a stretch of wall; null where it isn't known.</summary>
+        public int? Room;
+        /// <summary>Of an engine of its own: what of the other side it could hit now.</summary>
+        public List<string> CanHit;
     }
 
     internal sealed class BattleGround
@@ -87,11 +130,15 @@ namespace BannerlordAgents.Battle
         /// <summary>The army's own measure on the map: its origin, and the unit vector of ahead (BattleFrameOfReference).</summary>
         [Newtonsoft.Json.JsonIgnore] public double X, Y, Ax = 1, Ay;
         public List<BattleThing> Things = new List<BattleThing>();
+        /// <summary>The side the outer gate is on: left, middle or right. "gate" as a side means that one.</summary>
+        public string GateSide;
         /// <summary>The spots the agent has asked for, which its orders can name (BattleSpots.cs). Not written: the battle room has told them itself.</summary>
         [Newtonsoft.Json.JsonIgnore] public List<BattleThing> Spots = new List<BattleThing>();
 
         internal double[] ToMap(double[] p) => new[] { X + p[0] * Ax + p[1] * Ay, Y + p[0] * Ay - p[1] * Ax };
         internal double[] FromMap(double x, double y) { double dx = x - X, dy = y - Y; return new[] { dx * Ax + dy * Ay, dx * Ay - dy * Ax }; }
+        /// <summary>A side as it is called here: "gate" becomes the one the gate is on.</summary>
+        internal string SideOf(string word) => BattleText.Same(word, "gate") ? GateSide ?? "middle" : word?.Trim().ToLowerInvariant();
         internal BattleThing By(string name) => Things?.FirstOrDefault(t => BattleText.Same(t.Name, name)) ?? Spots?.FirstOrDefault(t => BattleText.Same(t.Name, name));
     }
 
