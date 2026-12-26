@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 
 namespace BannerlordAgents.Battle
 {
@@ -57,6 +58,19 @@ namespace BannerlordAgents.Battle
             }
             foreach (string gone in _said.Keys.Where(k => !there.Contains(k)).ToList()) _said.Remove(gone);
             return told;
+        }
+
+        /// <summary>A line that is only asked about, read as the order that would give it; null when it can't be, and why.</summary>
+        internal static BattleOrder Asked(JObject order, out string fault)
+        {
+            fault = "the question names no line";
+            if (order == null) return null;
+            order = (JObject)order.DeepClone();
+            order["do"] = "shape";
+            order.Remove("then");
+            BattleAnswer a = BattleAnswers.Read(new JObject { ["orders"] = new JArray(order) }.ToString(Formatting.None));
+            fault = a.Orders.Count == 1 && a.Faults.Count == 0 ? null : a.Faults.Count > 0 ? string.Join("; ", a.Faults) : fault;
+            return fault == null ? a.Orders[0] : null;
         }
 
         /// <summary>How many of its places its men can take: all of them, or as many as it has men.</summary>

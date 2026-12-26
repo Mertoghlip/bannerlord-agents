@@ -223,7 +223,7 @@ namespace BannerlordAgents.Battle
                 });
             _spots = new BattleSpotScene(Mission, _field, () => !_field.Seat.Hidden);
             if (_castle != null) _castle.Spots = _spots.Stand;
-            _asker = new BattleAsker(_field.Seat, _channel, _field, _spots, _ground, _castle) { Moment = () => Moment(true), Looked = _book.Looked };
+            _asker = new BattleAsker(_field.Seat, _channel, _field, _spots, _ground, _castle) { Moment = () => Moment(true), Looked = _book.Looked, Lined = _book.Lined };
             if (_level >= MyLevel.Orders)
             {
                 _hands = new BattleHands(Mission, _field) { Book = _men, Spots = _spots.Stand, Castle = _castle, Full = () => Seen(true) };
