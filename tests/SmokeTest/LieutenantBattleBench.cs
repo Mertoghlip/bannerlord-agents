@@ -240,7 +240,10 @@ namespace SmokeTest
             screen.EscNow = true;
             Frame();
             screen.EscNow = false;
-            // what is said while it is shut
+            // what is said while it is shut; that my words have waited longer than twenty seconds was said before
+            bool longWait = screen.Said.SequenceEqual(new[] { "(Still waiting for your lieutenant's answer.)" });
+            check(longWait, "the box: that an answer is still awaited is said in the chat, once (" + string.Join("|", screen.Said) + ")");
+            screen.Said.Clear();
             side.Answers(2, "{\"wake\": 2, \"say\": \"Archers to the hill.\"}");
             Frame();
             bool there = screen.Said.SequenceEqual(new[] { "Lieutenant: Archers to the hill." }) && !screen.Boxed;
@@ -289,6 +292,18 @@ namespace SmokeTest
             check(screen.Free, "the box: after the battle Enter is the game's again");
             string waits = (string)Field(typeof(LieutenantWindow), "_draft").GetValue(null);
             check(waits == "and the riders", "the box: what I had typed and not sent waits in the window on the map (" + waits + ")");
+            // an error while the last lines are said: what I had typed isn't lost with them
+            side = new Program.MadeUpSide();
+            LieutenantBattle.Opened(side);
+            Press();
+            screen.Vm.InputText = "hold the wall";
+            screen.EscNow = true;
+            Frame();
+            screen.EscNow = false;
+            screen.Fails = "Battle";
+            LieutenantBattle.Ended("won", false);
+            waits = (string)Field(typeof(LieutenantWindow), "_draft").GetValue(null);
+            check(screen.Fails == null && waits.EndsWith("hold the wall"), "the box: an error in the battle's last moment costs none of what I had typed (" + waits + ")");
             // errors of ours: three end the talk, and the tools are told
             side = new Program.MadeUpSide();
             LieutenantBattle.Opened(side);
@@ -297,6 +312,7 @@ namespace SmokeTest
             LieutenantBattle.Tick(0.02f);
             LieutenantBattle.Tick(0.02f);
             check(screen.Free && !LieutenantBattle.Talks && notYet && side.Stopped.Count == 1, "the box: when it keeps failing, the talk of this battle ends, and its orders with the battle's next frame, once");
+            check(screen.Said.Last().StartsWith("Your lieutenant can't be talked to for the rest of this battle: ") && screen.Said.Last().EndsWith("What you wrote is kept."), "the box: and I read so in the same chat, whole (" + screen.Said.Last() + ")");
             // an error of ours in the tools' calls: out once, after everything is given back
             foreach (string call in new[] { "Opened", "Tick", "Told", "Says" })
             {

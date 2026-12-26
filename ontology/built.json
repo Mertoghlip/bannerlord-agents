@@ -541,7 +541,7 @@
   },
   "on": "2026-12-27",
   "outputs": {
-   "src/BannerlordAgents.BattleRoom/LieutenantInstructions.md": "a7361ca1b83a7718",
+   "src/BannerlordAgents.BattleRoom/LieutenantInstructions.md": "6ee6d2d6fbe69894",
    "src/BannerlordAgents.BattleRoom/Lines.cs": "ee4e110bfa49b263",
    "src/BannerlordAgents/Battle/BattleLines.cs": "1022d9974a869d91",
    "src/BannerlordAgents/Battle/BattleUnused.cs": "84f9a4998c4336dd",
