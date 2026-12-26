@@ -27,9 +27,10 @@ namespace ShapedBench
         {
             var h = new Harmony("one.order.bench");
             h.Patch(typeof(BattleHands).GetMethod("Ways", Any), new HarmonyMethod(typeof(OneOrderChecks).GetMethod(nameof(Giving), Any)));
+            h.Patch(typeof(BattleField).GetMethod("Moment", Any), new HarmonyMethod(typeof(OneOrderChecks).GetMethod(nameof(Reading), Any)));
             h.Patch(typeof(BattleHands).GetMethod("Turn", Any), new HarmonyMethod(typeof(OneOrderChecks).GetMethod(nameof(Watching), Any)));
-            try { AsGiven(); AsLookedAfter(); Guards(); Third(); Unreadable(); Said(); }
-            finally { h.UnpatchAll("one.order.bench"); _given = _watched = null; MadeBattle.Over(); }
+            try { AsGiven(); AsLookedAfter(); Guards(); Third(); Unreadable(); Taking(); Said(); }
+            finally { h.UnpatchAll("one.order.bench"); _given = _watched = null; _field = false; MadeBattle.Over(); }
         }
 
         /// <summary>My lieutenant's part of that battle, as far as an error of ours goes through it.</summary>
@@ -123,6 +124,29 @@ namespace ShapedBench
             if (!asked) p.Guard(() => { MyPart m = p.B.Book.Take(BattleAnswers.Read("{\"orders\": [" + p.Go(4, 60) + "]}", true), p.B.Mission.CurrentTime, p.B.Now()); p.B.Hands.TakeMine(m, () => { throw new InvalidOperationException(Ours); }, p.B.Ground); p.B.Hands.Work(true); });
             Check.That("the field can't be read: that is outside any one order, and all of them end", Three.All(p.Free) && p.Errors == 1, p.State(Three) + ", " + p.Errors + " counted");
         }
+
+        /// <summary>An answer comes in through the talk: an error at it stays in here, and what is refused is said.</summary>
+        private static void Taking()
+        {
+            var p = new Part();
+            MadeBattle.Set(p.Mine, "_there", true);
+            MadeBattle.Set(p.Mine, "_ground", p.B.Ground);
+            BattleAnswer Answer(params string[] orders) => BattleAnswers.Read("{\"orders\": [" + string.Join(", ", orders) + "]}", true);
+            MySideTaken t = p.Mine.Take(Answer(p.Go(0, 60), p.Go(1, 60)), p.B.Mission.CurrentTime);
+            Check.That("an answer that goes well", t.Refused.Count == 0 && t.Given.Count == 2, string.Join(" | ", t.Refused.Concat(t.Given)));
+            _field = true;
+            Exception out_ = null;
+            try { t = p.Mine.Take(Answer(p.Go(2, 60)), p.B.Mission.CurrentTime); } catch (Exception e) { out_ = e; }
+            _field = false;
+            Check.That("the field can't be read at an answer: nothing of it gets out into the talk", out_ == null, OrderChecks.Told(out_ ?? new Exception("nothing")));
+            Check.That("and all formations are mine again, nothing counts as given", t.Given.Count == 0 && t.Refused.Count == 1 && Enumerable.Range(0, 8).All(s => !p.B.Book.Has(p.B.Name(s))), string.Join(" | ", t.Refused));
+            MadeBattle.Set(p.Mine, "_out", true);
+            t = p.Mine.Take(Answer(p.Go(3, 60)), p.B.Mission.CurrentTime + 1);
+            Check.That("after too many failures an answer is refused in words", t.Given.Count == 0 && t.Refused.Count == 1 && t.Refused[0].Contains("no more orders") && !p.B.Book.Has(p.B.Name(3)), string.Join(" | ", t.Refused));
+        }
+
+        private static bool _field;
+        private static void Reading() { if (_field) throw new InvalidOperationException(Ours); }
 
         private static void Said()
         {

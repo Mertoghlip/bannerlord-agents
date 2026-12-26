@@ -265,6 +265,7 @@ namespace BannerlordAgents.Battle
             }
             if (BattleShaped.Thin(p)) says.Add("they stand far apart");
             if (r.Waiting > 0) says.Add(r.Waiting + " wait below");
+            if (r.NoRoom > 0) says.Add(r.NoRoom + " find no room");
             if (r.Held >= 1) says.Add(Math.Round(r.Held) + " m held by the enemy");
             if (r.LeftOut >= 1) says.Add(Math.Round(r.LeftOut) + " m without ground");
             return string.Join(", ", says);

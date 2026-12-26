@@ -27,6 +27,8 @@ namespace BannerlordAgents.Battle
             public BattleOrder Order;
             public string Key => LineKey(Order);
             public float Since;
+            /// <summary>Orders of one answer can be given in the same moment: which came first.</summary>
+            public int No;
             public List<double[]> Line;
             public double[] Look;
             public string Edge;
@@ -58,12 +60,14 @@ namespace BannerlordAgents.Battle
         /// <remarks>told: the line it stands along already, when its men have been told to face something since: that stands.</remarks>
         private string Shaped(BattleOrder o, Formation f, Held h, ShapedHeld told = null) => Ours(() => Worked(o, f, h, told));
 
+        private int _ordered;
+
         private string Worked(BattleOrder o, Formation f, Held h, ShapedHeld told)
         {
             BattleShaped b = BattleShaped.Now;
             if (b == null || !b.Lines) return NoLine;
             if (!ReferenceEquals(_relays, b)) { _relays = b; b.Relaid += Relaid; b.Sighted += Sighted; }
-            var d = new Drawn { Order = o, Since = _mission.CurrentTime, Blind = b.Reading };
+            var d = new Drawn { Order = o, Since = _mission.CurrentTime, No = ++_ordered, Blind = b.Reading };
             string no = Lay(o, f, b.Stations, d);
             if (no != null) return no;
             if (told != null && told.Told != ShapedTold.Nothing) { d.Look = told.Ask.Look; d.Edge = b.Edge(d.Line, d.Look) ?? d.Edge; }
@@ -71,7 +75,7 @@ namespace BannerlordAgents.Battle
             var with = new List<Formation>();
             foreach (int s in _field.Seat.Places)          // my guards too, when my words named them (battle-shaped.guards-line)
                 if (s != f.Index && _drawn[s] is Drawn x && x.Key == d.Key && d.Since - x.Since <= Together && BattleShaped.On(_field.Of(s)) != null) with.Add(_field.Of(s));
-            with = with.OrderBy(g => _drawn[g.Index].Since).ToList();
+            with = with.OrderBy(g => _drawn[g.Index].No).ToList();
             with.Add(f);
             d.Parts = b.Work(with, d.Line, d.Shape, d.Look, null, d.Edge, onFoot: o.Ride == "dismount" ? f : null);
             // along the same places as before, wider, closer or shared otherwise: whoever has a shooting place there keeps it
@@ -249,7 +253,7 @@ namespace BannerlordAgents.Battle
             ShapedPlace m = Middle(p.Plan);
             return new BattleLineTold
             {
-                Formation = o.Formation, Men = p.Ask.Men, Places = b.Room(p), CanShoot = p.Plan.CanShoot, Waiting = p.Plan.Waiting, OtherFloors = p.Plan.OtherFloors, Arrows = p.Ask.Shooters,
+                Formation = o.Formation, Men = p.Ask.Men, Places = b.Room(p), CanShoot = p.Plan.CanShoot, Waiting = p.Plan.Waiting + p.Plan.NoRoom, OtherFloors = p.Plan.OtherFloors, Arrows = p.Ask.Shooters,
                 WaitAt = WaitName(p.Plan), Length = Math.Round(p.Plan.Length), HeldBy = Math.Round(p.Plan.Held), LeftOut = Math.Round(p.Plan.LeftOut), Thin = BattleShaped.Thin(p),
                 Stands = p.Plan.Places.Take(p.Ask.Men).Select(q => new[] { q.X, q.Y, q.Z }).ToList(), At = new[] { m.X, m.Y, m.Z }, Face = new[] { m.Fx, m.Fy }
             };

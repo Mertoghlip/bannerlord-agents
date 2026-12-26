@@ -438,7 +438,7 @@ namespace BannerlordAgents.Battle
             if (had != null) { Sit(h, men, ShapedSeats.Keep(h.Plan.Places, Where(men), men.Select(h.Shoots).ToList(), had)); return; }
             if (h.ByMan)
             {
-                int[] seat = ShapedOrder.Who(h.Plan.Places, Where(men), men.Select(h.Shoots).ToList());
+                int[] seat = ShapedOrder.Who(h.Plan.Places, Where(men), men.Select(h.Shoots).ToList(), Now?.Stations);
                 if (h.Scatter) for (int m = 0; m < seat.Length; m++) if (!h.Shoots(men[m])) seat[m] = -1;   // the shooting places are for those who shoot; the others stand where the game has them
                 Sit(h, men, seat);
                 return;
@@ -859,7 +859,7 @@ namespace BannerlordAgents.Battle
         internal int Room(ShapedPart p)
         {
             int has = p.Plan.Places.Count(q => !q.Waits);
-            if (p.Plan.Waiting > 0) return has;
+            if (p.Plan.Waiting + p.Plan.NoRoom > 0) return has;
             bool walls = p.Plan.Places.Exists(q => q.Station >= 0);
             if (!walls)
             {

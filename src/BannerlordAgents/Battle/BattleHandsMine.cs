@@ -309,7 +309,7 @@ namespace BannerlordAgents.Battle
         /// One order and nothing else. When it fails, it is over, its men keep the last thing they were told, or stand where they are under an order that goes on by itself, and all
         /// others go on. An engine goes back to targets of its own. formation: null for an engine.
         /// </summary>
-        private void One(string formation, string name, string said, Action a, int slot = -1)
+        internal void One(string formation, string name, string said, Action a, int slot = -1)
         {
             try { a(); }
             catch (Exception e) when (!(e is NotReadable))

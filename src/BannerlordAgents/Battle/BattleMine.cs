@@ -55,6 +55,8 @@ namespace BannerlordAgents.Battle
         private readonly List<MyPart> _later = new List<MyPart>();
         private bool _fought, _fell, _hears, _ordered, _let;
         private string _failedElsewhere;
+        /// <summary>The book was closed after an error at an answer; the battle's next frame gives the men back and counts it.</summary>
+        private bool _shut;
         private BattleAsker _asker;
         private DeploymentMissionController _deployment;
         private int _settled, _errors, _finds, _notes;
@@ -123,13 +125,15 @@ namespace BannerlordAgents.Battle
             {
                 Quietly("noting an error", () => Diag.Error(Who + ": " + what, e));
                 Quietly("taking the marks away", _book.Clear);
-                Quietly("ending the lieutenant's orders", () => { Stop("our own code failed"); LetGo(); });
+                Quietly("ending the lieutenant's orders", () => { if (!_shut) Stop("our own code failed"); LetGo(); });
+                _shut = false;
                 if (++_errors < ErrorsMost) return;
                 _out = true;
                 Quietly("ending the talk", () => TalkEnds(true));
                 Quietly("saying so", () => LieutenantBattle.Say("Your lieutenant's part stays out of this battle after an error (" + what + ")." + (_level == MyLevel.Orders ? LieutenantBattle.YoursAgain : "")));
             }
         }
+
 
         /// <summary>
         /// Our own code failed while one order was carried out: only that order ends, and I am told which (battle-lieutenant.our-error). When it has failed too often in this battle, all of
@@ -512,9 +516,28 @@ namespace BannerlordAgents.Battle
             return s + (f.FiringOrder.OrderEnum == FiringOrder.RangedWeaponUsageOrderEnum.HoldYourFire ? ", not shooting" : "") + (f.IsAIControlled ? " (the game's AI leads it)" : "");
         }
 
+        /// <summary>An answer of my lieutenant's. An error in here is this part's own: it never gets out into the talk, and what isn't given is said to be so.</summary>
         public MySideTaken Take(BattleAnswer a, double wordsAt)
         {
             var taken = new MySideTaken();
+            if (_out || _shut) { taken.Refused.Add(_out ? "our own code has failed too often: no more orders are given in this battle" : "our own code has just failed: nothing of it is given"); return taken; }
+            try { Take(a, wordsAt, taken); }
+            catch (Exception e)
+            {
+                // the talk is in the middle of its own turn: the book is closed now, all else happens in the battle's next frame, where Guard counts it (Tick)
+                Quietly("noting an error", () => Diag.Error(Who + ": taking an answer", e));
+                Quietly("closing the book", () => Stop("our own code failed"));
+                _shut = true;
+                _failedElsewhere = "taking an answer";
+                taken.Given.Clear();
+                taken.Any = false;
+                taken.Refused.Add("our own code failed at this answer: all its orders are over, and your formations are yours" + (_errors + 1 >= ErrorsMost ? "; no more orders are given in this battle" : ""));
+            }
+            return taken;
+        }
+
+        private MySideTaken Take(BattleAnswer a, double wordsAt, MySideTaken taken)
+        {
             if (!_there) { taken.Refused.Add("the field is still loading: nothing can be ordered yet"); return taken; }
             WhoseMen();
             if (a == null) return taken;
@@ -542,13 +565,15 @@ namespace BannerlordAgents.Battle
             {
                 if (x.Machine != null)
                 {
-                    string cant = _machines == null ? "this is no siege with places for engines" : _machines.Put(x.Machine, x.At.Name);
+                    string cant = "our own code failed";
+                    _hands.One(null, x.Machine, x.Said, () => cant = _machines == null ? "this is no siege with places for engines" : _machines.Put(x.Machine, x.At.Name));
                     if (string.IsNullOrEmpty(cant)) set++;
                     if (string.IsNullOrEmpty(cant)) taken.Given.Add(x.Said + (cant == null ? "" : BattleText.Same(x.Machine, BattleMachinePlaces.Nothing) ? " already" : ": it stands there already")); else taken.Refused.Add(x.Said + ": not done, " + cant);
                     _ground.Things = Things();
                     continue;
                 }
-                if (_hands.SetDown(x, now)) set++;
+                BattlePlacing place = x;
+                _hands.One(x.Formation, x.Formation.Trim(), x.Said, () => { if (_hands.SetDown(place, now)) set++; });
                 if (p.Once.Contains(x.Formation.Trim())) _hands.Let(x.Formation, false);
             }
             string when = Fight ? "" : ", when the fight begins";
