@@ -267,6 +267,8 @@ namespace SmokeTest
             // ---------- my army, my lieutenant and my hand ----------
 
             private BattleMine _lieutenant;
+            private string _lieutenantFolder;
+            private bool _roomThere;                                       // the battle room runs beside this battle
             private Agent _me;
             private readonly Dictionary<FormationClass, string> _name = new Dictionary<FormationClass, string>();
             private Exception _out;
@@ -290,7 +292,9 @@ namespace SmokeTest
                 if (castle != null) Quietly(castle);
                 var o = new BattleOptions { Lieutenant = MyLevel.Orders };
                 var about = castle != null ? new BattleAbout { Kind = "siege", Siege = true, Side = _mine.Side == BattleSideEnum.Attacker ? "attacker" : "defender", Realm = "Gondor" } : new BattleAbout { Kind = "field battle", Side = "attacker", Realm = "Gondor" };
-                var channel = new BattleChannel(Path.Combine(_dir, "b" + _no), "20261225-150000", 15, "", "", x => BattleAnswers.Read(x, mine: true));
+                _lieutenantFolder = _roomThere ? Path.Combine(_dir, "b" + _no, "20261225-150000") : Path.Combine(_dir, "b" + _no);
+                if (_roomThere) { _room = Path.GetDirectoryName(_lieutenantFolder); Directory.CreateDirectory(_lieutenantFolder); Alive(); }
+                var channel = _roomThere ? new BattleChannel("20261225-150000", "", 15, Path.Combine(_dir, "b" + _no), "", x => BattleAnswers.Read(x, mine: true)) : new BattleChannel(_lieutenantFolder, "20261225-150000", 15, "", "", x => BattleAnswers.Read(x, mine: true));
                 _lieutenant = new BattleMine(o, MyLevel.Orders, about, channel);
                 Set(_lieutenant, "Mission", _m);
                 Set(_m, "_missionMode", fight ? MissionMode.Battle : MissionMode.Deployment);
