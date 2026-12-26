@@ -1255,11 +1255,11 @@
    "recorder.sums-agree": "7fe300c87bf93673",
    "recorder.thinning-loses-no-one": "55897e5f639f741e"
   },
-  "on": "2026-12-25",
+  "on": "2026-12-26",
   "outputs": {
    "scripts/battle-replay.py#recorder-strikers": "7ba501b941ef5e42",
    "src/BannerlordAgents/BattleRecord.cs#recorder-strikers": "c90d133f5b35ea59",
-   "src/BannerlordAgents/BattleRecorder.cs#recorder-strikers": "349b47ad69ab4db9"
+   "src/BannerlordAgents/BattleRecorder.cs#recorder-strikers": "fcf7b5901cd36871"
   }
  },
  "relief-together": {
