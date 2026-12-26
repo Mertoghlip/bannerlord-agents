@@ -24,64 +24,170 @@ namespace BannerlordAgents.Battle
         private const double Even = 0.5;               // edges as near as this to each other: my look decides
         private const double Closed = 0.2;             // below this share of the length the squares of a line lean nowhere: a ring that is nearly closed
         private const double End = 1.5;                // an end this near to where nobody can stand goes on up to it
+        private const double Alike = 0.85;             // two directions as alike as this: the line runs the same way (30 degrees)
+        private const double Roof = 6;                 // so far under a roof the floor is meant
+        private const double Column = 0.8;             // the ground behind the front is asked in files this far apart (metres)
+        private const double Sample = 0.55;            // and at least this often on the way back: no ditch lies unseen between two ranks
+        private const double Loose = 0.6;              // corners are rounded: only what lies nearer by more than this counts as another part of the line
+        private const double Wide = 1.5;               // whoever waits keeps this far from the men of other formations
+        private const double Farthest = 60;            // no farther from the line's middle anybody waits
 
         private enum Kind { Open, Outer, Inner }
 
         private sealed class Point
         {
             internal double X, Y, Z, S, Ux, Uy, Nx, Ny;   // S: metres along the line; U: along it; N: where the men look
-            internal bool Ok;
+            internal double Drawn, Between, Metres;       // the height under the cursor, the same between two points of it, and how much of the line it stands for
+            internal int No;                              // its number along the line
+            internal bool Ok, Cut;                        // Cut: the line doesn't go on here from the point before, my hand began anew
             internal Kind Kind;
+            internal List<Point> Piece;                   // what was drawn in one go
+            internal double Low, Most;                    // behind it: the ground's height where its file has got to, and how far back the file may go
+            internal bool Shut;                           // its file has ended
+
+            /// <summary>A point between this one and another, t of the way.</summary>
+            internal Point To(Point o, double t)
+            {
+                double nx = Nx + (o.Nx - Nx) * t, ny = Ny + (o.Ny - Ny) * t, l = Math.Sqrt(nx * nx + ny * ny);
+                Point near = t < 0.5 ? this : o;
+                return new Point
+                {
+                    X = X + (o.X - X) * t, Y = Y + (o.Y - Y) * t, Z = Z + (o.Z - Z) * t, S = S + (o.S - S) * t, Low = Low + (o.Low - Low) * t, Most = Math.Min(Most, o.Most),
+                    Nx = l < 0.1 ? near.Nx : nx / l, Ny = l < 0.1 ? near.Ny : ny / l, Ux = near.Ux, Uy = near.Uy, Kind = near.Kind, No = near.No, Ok = true
+                };
+            }
         }
 
         internal static ShapedResult Plan(ShapedAsk ask, IShapedGround ground, ShapedCastle castle)
         {
             var r = new ShapedResult();
             if (ask.Men <= 0) { r.Why = "nobody is there to stand"; return r; }
+            r.NoRoom = ask.Men;
             if (ask.Line == null || ask.Line.Count < 2) { r.Why = "a line needs two points"; return r; }
             List<Point> way = Follow(ask, ground, castle, r), ok = way.FindAll(p => p.Ok);
             if (ok.Count == 0) { r.Why = r.Held > r.LeftOut ? "the enemy holds all of it" : "nobody can stand along it"; return r; }
             Pieces(ask, castle, way);
             Face(ask, way);
-            var fill = new ShapedFill(0.9 * Math.Min(ask.Across, ask.Deep), ask.Taken);
-            if (!Mixed(ask, ground, castle, ok, fill, r) && !Stations(ask, ground, castle, ok, fill, r)) Ranks(ask, ground, castle, ok, fill, r);
+            var fill = new ShapedFill(0.9 * Math.Min(ask.Across, ask.Deep), ask.Taken, castle);
+            if (!Mixed(ask, ground, castle, way, ok, fill, r)) Ranks(ask, ask.Men, ground, castle, way, ok, fill, r);
+            r.CanShoot = Math.Min(ask.Shooters, r.CanShoot);
             Wait(ask, ground, castle, ok, fill, r);
-            Order(r);
+            r.NoRoom = Math.Max(0, ask.Men - r.Places.Count);
+            if (r.Places.Count == 0) r.Why = fill.Others ? "other men stand along it already" : "nobody can stand along it";
+            else Order(r, way[way.Count - 1].S);
             return r;
         }
 
         // ---------------------------------------------------------------- the line itself
 
+        private static double Way(double ax, double ay, double bx, double by) { return Math.Sqrt((bx - ax) * (bx - ax) + (by - ay) * (by - ay)); }
+        private static double Way(Point a, Point b) { return Way(a.X, a.Y, b.X, b.Y); }
+
+        /// <summary>The line in steps of 0.4 m, each with the height under the cursor. What I drew twice, because my hand went back and on again, counts once.</summary>
+        private static List<Point> Steps(ShapedAsk ask)
+        {
+            List<double[]> line = ask.Line;
+            double all = 0, before = 0, twice = Math.Max(1, 0.9 * Math.Min(ask.Across, ask.Deep));
+            for (int n = 0; n + 1 < line.Count; n++) all += Way(line[n][0], line[n][1], line[n + 1][0], line[n + 1][1]);
+            var pieces = new List<List<Point>>();
+            var near = new Dictionary<long, List<Point>>();
+            List<Point> now = null;
+            int i = 0;
+            double length = Way(line[0][0], line[0][1], line[1][0], line[1][1]);
+            for (double at = 0; all > 1e-6; at = at + Step < all - Step / 2 ? at + Step : all)
+            {
+                while ((at > before + length + 1e-9 || length < 1e-9) && i + 2 < line.Count) { before += length; i++; length = Way(line[i][0], line[i][1], line[i + 1][0], line[i + 1][1]); }
+                double[] a = line[i], b = line[i + 1];
+                double t = length < 1e-9 ? 0 : Math.Min(1, (at - before) / length), dx = b[0] - a[0], dy = b[1] - a[1];
+                var p = new Point { X = a[0] + dx * t, Y = a[1] + dy * t, Drawn = t < 0.5 ? a[2] : b[2], Between = a[2] + (b[2] - a[2]) * t, Ux = length < 1e-9 ? 0 : dx / length, Uy = length < 1e-9 ? 0 : dy / length };
+                if (now == null && (now = pieces.Find(l => Beyond(l, p, twice, true) || Beyond(l, p, twice, false))) != null && !Beyond(now, p, twice, false))
+                {
+                    now.Reverse();                     // my hand went back past the beginning: the line grows there
+                    double from = now[0].S;
+                    foreach (Point q in now) q.S = from - q.S;
+                }
+                if (now != null) p.S = now[now.Count - 1].S + Way(now[now.Count - 1], p);
+                if (Drawn(near, now, p, twice)) now = null;
+                else
+                {
+                    if (now == null) pieces.Add(now = new List<Point>());
+                    p.Piece = now;
+                    now.Add(p);
+                    long key = Square(p.X, p.Y, twice);
+                    if (!near.TryGetValue(key, out List<Point> l)) near[key] = l = new List<Point>();
+                    l.Add(p);
+                }
+                if (at >= all) break;
+            }
+            // a short piece beside the line is a slip of my hand
+            double most = 0;
+            foreach (List<Point> l in pieces) most = Math.Max(most, l[l.Count - 1].S);
+            var way = new List<Point>();
+            foreach (List<Point> l in pieces)
+            {
+                if (l[l.Count - 1].S < Math.Min(most, Piece)) continue;
+                double from = way.Count == 0 ? 0 : way[way.Count - 1].S + Math.Max(3 * Step, Way(way[way.Count - 1], l[0]));
+                l[0].Cut = way.Count > 0;
+                for (int n = 0; n < l.Count; n++) { l[n].Metres = n + 1 < l.Count ? l[n + 1].S - l[n].S : 0; l[n].S += from; }
+                way.AddRange(l);
+            }
+            return way;
+        }
+
+        private static long Square(double x, double y, double size) { return ((long)Math.Floor(x / size) << 32) ^ (uint)(int)Math.Floor(y / size); }
+
+        /// <summary>The line drawn so far would go on to this point from one of its ends: from its beginning, or from its end.</summary>
+        private static bool Beyond(List<Point> piece, Point p, double within, bool beginning)
+        {
+            Point end = piece[beginning ? 0 : piece.Count - 1], next = piece[beginning ? Math.Min(1, piece.Count - 1) : Math.Max(0, piece.Count - 2)];
+            double d = Way(end, p), l = Way(end, next), ux = beginning ? -end.Ux : end.Ux, uy = beginning ? -end.Uy : end.Uy;
+            if (d >= within) return false;
+            if (l > 1e-6) { ux = (end.X - next.X) / l; uy = (end.Y - next.Y) / l; }
+            return (p.X - end.X) * ux + (p.Y - end.Y) * uy > Step / 2 && Math.Abs(p.Ux * ux + p.Uy * uy) > Alike;
+        }
+
+        /// <summary>The line lies here already: it runs the same way or back, close by, and this point isn't only its next one.</summary>
+        private static bool Drawn(Dictionary<long, List<Point>> near, List<Point> now, Point p, double within)
+        {
+            for (int u = -1; u <= 1; u++)
+                for (int v = -1; v <= 1; v++)
+                {
+                    if (!near.TryGetValue(Square(p.X + u * within, p.Y + v * within, within), out List<Point> l)) continue;
+                    foreach (Point a in l)
+                    {
+                        double d = Way(a, p);
+                        if (d >= within || Math.Abs(a.Drawn - p.Drawn) > 3 || Math.Abs(a.Ux * p.Ux + a.Uy * p.Uy) < Alike) continue;
+                        if (a.Piece == now && d > 0.15 && p.S - a.S <= 1.5 * d + 0.1 || Beyond(a.Piece, p, within, true) || Beyond(a.Piece, p, within, false)) continue;
+                        return true;
+                    }
+                }
+            return false;
+        }
+
         /// <summary>Follows the line over the ground: which floor it is on and where one can stand.</summary>
         private static List<Point> Follow(ShapedAsk ask, IShapedGround ground, ShapedCastle castle, ShapedResult r)
         {
-            List<double[]> line = Ends(ask.Line, ground);
-            var way = new List<Point>();
-            double along = 0, now = line[0][2];
+            List<Point> way = Steps(ask);
+            double now = way.Count == 0 ? 0 : way[0].Drawn;
             bool stood = false;
-            for (int i = 0; i + 1 < line.Count; i++)
+            foreach (Point p in way)
             {
-                double[] a = line[i], b = line[i + 1];
-                double dx = b[0] - a[0], dy = b[1] - a[1], length = Math.Sqrt(dx * dx + dy * dy);
-                for (; along < r.Length + length; along += Step)
-                {
-                    double t = (along - r.Length) / length;
-                    var p = new Point { X = a[0] + dx * t, Y = a[1] + dy * t, S = along };
-                    way.Add(p);
-                    // the height under the cursor, unless it leaps to another floor and the ground goes on here
-                    double drawn = t < 0.5 ? a[2] : b[2], z;
-                    bool leaps = stood && Math.Abs(drawn - now) > Jump;
-                    if (!ground.Stand(p.X, p.Y, leaps ? now : drawn, out z) && !ground.Stand(p.X, p.Y, leaps ? drawn : now, out z) && !ground.Stand(p.X, p.Y, a[2] + (b[2] - a[2]) * t, out z)
-                        && !Under(p, drawn, ground, castle, out z) && !Aside(p, dx / length, dy / length, stood ? now : drawn, ground, castle, out z)) { r.LeftOut += Step; continue; }
-                    p.Z = now = z;
-                    stood = true;
-                    if (castle != null && (castle.Stair(p.X, p.Y, z) || ask.Mounted && castle.Floor(p.X, p.Y, z) != 0)) r.LeftOut += Step;
-                    else if (ground.Held(p.X, p.Y, z)) r.Held += Step;
-                    else { p.Ok = true; r.Stands += Step; }
-                }
-                r.Length += length;
+                r.Length += p.Metres;
+                if (p.Cut) { now = p.Drawn; stood = false; }
+                // the height under the cursor, unless it leaps to another floor and the ground goes on here
+                double z;
+                bool leaps = stood && Math.Abs(p.Drawn - now) > Jump;
+                if (!ground.Stand(p.X, p.Y, leaps ? now : p.Drawn, out z) && !ground.Stand(p.X, p.Y, leaps ? p.Drawn : now, out z) && !ground.Stand(p.X, p.Y, p.Between, out z)
+                    && !Aside(p, stood ? now : p.Drawn, stood ? 1 : 2, ground, castle, out z) && !Under(p, ground, castle, out z) && !Aside(p, stood ? now : p.Drawn, 2, ground, castle, out z) && !Down(p, ground, out z)) { r.LeftOut += p.Metres; continue; }
+                p.Z = now = z;
+                stood = true;
+                if (castle != null && (castle.Stair(p.X, p.Y, z) || ask.Mounted && castle.Floor(p.X, p.Y, z) != 0)) r.LeftOut += p.Metres;
+                else if (ground.Held(p.X, p.Y, z)) r.Held += p.Metres;
+                else { p.Ok = true; r.Stands += p.Metres; }
             }
             Levels(way, r);
+            Ends(way, ground, castle, r);
+            for (int i = 0; i < way.Count; i++) { way[i].No = i; way[i].Low = way[i].Z; }
             return way;
         }
 
@@ -99,38 +205,49 @@ namespace BannerlordAgents.Battle
                 else runs[runs.Count - 1][1] = i;
                 last = way[i];
             }
-            if (runs.Count < 2 || !runs.Exists(n => (n[1] - n[0] + 1) * Step >= Perch)) return;
+            if (runs.Count < 2 || !runs.Exists(n => way[n[1]].S - way[n[0]].S + Step >= Perch)) return;
             foreach (int[] n in runs)
             {
-                if ((n[1] - n[0] + 1) * Step >= Perch) continue;
+                if (way[n[1]].S - way[n[0]].S + Step >= Perch) continue;
                 for (int i = n[0]; i <= n[1]; i++)
                 {
                     if (!way[i].Ok) continue;
                     way[i].Ok = false;
-                    r.Stands -= Step;
-                    r.LeftOut += Step;
+                    r.Stands -= way[i].Metres;
+                    r.LeftOut += way[i].Metres;
                 }
             }
         }
 
         /// <summary>The line was drawn over a roof: the ground under it is meant.</summary>
-        private static bool Under(Point p, double drawn, IShapedGround ground, ShapedCastle castle, out double z)
+        private static bool Under(Point p, IShapedGround ground, ShapedCastle castle, out double z)
         {
             z = 0;
-            int i = castle == null ? -1 : castle.Under(p.X, p.Y, drawn);
+            int i = castle == null ? -1 : castle.Under(p.X, p.Y, p.Drawn);
             return i >= 0 && ground.Stand(p.X, p.Y, castle.Place(i)[2], out z);
         }
 
-        /// <summary>Drawn over the teeth of a wall, where the cursor hits their tops: the walk beside them is meant, up to 2 m off.</summary>
-        private static bool Aside(Point p, double ux, double uy, double near, IShapedGround ground, ShapedCastle castle, out double z)
+        /// <summary>The same where no castle knows its floors: the highest ground under the roof, wherever the line begins.</summary>
+        private static bool Down(Point p, IShapedGround ground, out double z)
+        {
+            z = 0;
+            for (double down = 2; down <= Roof; down += 2) if (ground.Stand(p.X, p.Y, p.Drawn - down, out z) && z <= p.Drawn && z >= p.Drawn - Roof) return true;
+            return false;
+        }
+
+        /// <summary>
+        /// Drawn over the teeth of a wall, where the cursor hits their tops: the walk beside them is meant, up to 2 m off. heights: 1: only at this height, for where the line has a walk already a
+        /// covered one under the teeth doesn't pull it down; 2: also a man's height lower.
+        /// </summary>
+        private static bool Aside(Point p, double near, int heights, IShapedGround ground, ShapedCastle castle, out double z)
         {
             z = 0;
             if (castle == null) return false;
             for (double off = 0.4; off < 2.01; off += 0.4)
                 for (int side = -1; side <= 1; side += 2)
-                    for (int down = 0; down < 2; down++)
+                    for (int down = 0; down < heights; down++)
                     {
-                        double x = p.X - uy * off * side, y = p.Y + ux * off * side;
+                        double x = p.X - p.Uy * off * side, y = p.Y + p.Ux * off * side;
                         if (!ground.Stand(x, y, near - 1.8 * down, out z) || castle.Floor(x, y, z) == 0) continue;
                         p.X = x;
                         p.Y = y;
@@ -140,30 +257,66 @@ namespace BannerlordAgents.Battle
         }
 
         /// <summary>Both ends go on up to a wall or an edge that is near: nobody slips past them.</summary>
-        private static List<double[]> Ends(List<double[]> drawn, IShapedGround ground)
+        private static void Ends(List<Point> way, IShapedGround ground, ShapedCastle castle, ShapedResult r)
         {
-            var line = new List<double[]>(drawn);
-            for (int side = 0; side < 2; side++)
+            for (int side = 0; side < 2 && way.Count > 1; side++)
             {
-                double[] end = line[side == 0 ? 0 : line.Count - 1], next = end;
-                for (int n = 1; n < line.Count; n++)
+                int last = way.Count - 1;
+                Point end = way[side == 0 ? 0 : last], next = end, inner = end;
+                if (!end.Ok) continue;
+                for (int n = 1; n <= last && Way(end, inner) < 2; n++)
                 {
-                    next = line[side == 0 ? n : line.Count - 1 - n];
-                    if (Math.Abs(next[0] - end[0]) + Math.Abs(next[1] - end[1]) > 0.5) break;
+                    Point q = way[side == 0 ? n : last - n];
+                    if (Way(end, next) < 0.5) next = q;
+                    if (q.Ok) inner = q;
                 }
-                double dx = end[0] - next[0], dy = end[1] - next[1], l = Math.Sqrt(dx * dx + dy * dy), z = end[2];
-                if (l < 1e-6 || !ground.Stand(end[0], end[1], z, out z)) continue;
-                dx /= l;
-                dy /= l;
-                double last = 0;
-                for (double t = 0.2; t <= End + 0.01; t += 0.2)
+                double l = Way(end, next);
+                if (l < 1e-6) continue;
+                double[] to = null;
+                foreach (double turn in Turns)
                 {
-                    if (ground.Stand(end[0] + dx * t, end[1] + dy * t, z, out double on)) { last = t; z = on; continue; }
-                    if (last > 0.3) line.Insert(side == 0 ? 0 : line.Count, new[] { end[0] + dx * last, end[1] + dy * last, z });
+                    // straight on; else aslant, where the line runs at a wall, but not where the wall goes along beside it
+                    double c = Math.Cos(turn), s = Math.Sin(turn), dx = ((end.X - next.X) * c - (end.Y - next.Y) * s) / l, dy = ((end.X - next.X) * s + (end.Y - next.Y) * c) / l;
+                    double[] hit = Shut(end, dx, dy, ground);
+                    if (hit == null || turn != 0 && (castle != null && castle.Floor(end.X, end.Y, end.Z) != 0 || Shut(inner, dx, dy, ground) != null)) continue;
+                    to = hit;
                     break;
                 }
+                double more = to == null ? 0 : Way(end.X, end.Y, to[0], to[1]);
+                if (more < 0.05 || ground.Held(to[0], to[1], to[2]) || castle != null && castle.Stair(to[0], to[1], to[2])) continue;
+                if (side == 0) foreach (Point p in way) p.S += more;
+                int steps = (int)Math.Ceiling(more / Step);
+                for (int n = 1; n <= steps; n++)
+                {
+                    double t = n / (double)steps;
+                    way.Insert(side == 0 ? 0 : way.Count, new Point { X = end.X + (to[0] - end.X) * t, Y = end.Y + (to[1] - end.Y) * t, Z = end.Z + (to[2] - end.Z) * t, S = end.S + (side == 0 ? -t : t) * more, Metres = more / steps, Ok = true });
+                }
+                r.Length += more;
+                r.Stands += more;
             }
-            return line;
+        }
+
+        private static readonly double[] Turns = { 0, 0.45, -0.45, 0.9, -0.9 };
+
+        /// <summary>The last place one can stand on that way, when the ground ends within 1.5 m; else null.</summary>
+        private static double[] Shut(Point from, double dx, double dy, IShapedGround ground)
+        {
+            double z = from.Z;
+            for (int n = 1; n <= 5; n++)
+            {
+                double t = End * n / 5, on;
+                if (ground.Stand(from.X + dx * t, from.Y + dy * t, z, out on)) { z = on; continue; }
+                double last = End * (n - 1) / 5;
+                for (int k = 1; k <= 5; k++)
+                {
+                    t = End * (n - 1 + k / 6.0) / 5;
+                    if (!ground.Stand(from.X + dx * t, from.Y + dy * t, z, out on)) break;
+                    last = t;
+                    z = on;
+                }
+                return new[] { from.X + dx * last, from.Y + dy * last, z };
+            }
+            return null;
         }
 
         /// <summary>Which ground each piece of the line runs over: open, or a wall, and there which of its edges is nearer.</summary>
@@ -188,7 +341,7 @@ namespace BannerlordAgents.Battle
             }
             for (int n = 0; n < runs.Count; n++)
             {
-                if ((runs[n][1] - runs[n][0] + 1) * Step >= Piece || runs.Count == 1) continue;
+                if (way[runs[n][1]].S - way[runs[n][0]].S + Step >= Piece || runs.Count == 1) continue;
                 Kind other = way[runs[n > 0 ? n - 1 : 1][0]].Kind;
                 for (int i = runs[n][0]; i <= runs[n][1]; i++) way[i].Kind = other;
             }
@@ -198,15 +351,25 @@ namespace BannerlordAgents.Battle
         /// Where the men look. On a wall over its nearer edge. In the open square to the line at each man's place, all on one side of it: the one my look leans to. A ring
         /// that is nearly closed leans nowhere: standing in it I mean a ring round my own men, standing outside one round the enemy.
         /// </summary>
-        private static void Face(ShapedAsk ask, List<Point> way)
+        private static void Face(ShapedAsk ask, List<Point> whole)
         {
-            bool walls = way.Exists(p => p.Kind != Kind.Open);
-            int n = (int)((walls ? 1.5 : 3.0) / Step);
+            double wide = whole.Exists(p => p.Kind != Kind.Open) ? 1.5 : 3;
+            for (int i = 0, k = 1; k <= whole.Count; k++) if (k == whole.Count || whole[k].Cut) { Face(ask, whole.GetRange(i, k - i), wide); i = k; }
+        }
+
+        private static void Face(ShapedAsk ask, List<Point> way, double wide)
+        {
             double sx = 0, sy = 0, area = 0;
             int open = 0;
             for (int i = 0; i < way.Count; i++)
             {
-                Point p = way[i], a = way[Math.Max(0, i - n)], b = way[Math.Min(way.Count - 1, i + n)];
+                Point p = way[i];
+                // as far to the one side as to the other, so that a man at the end of an arc looks as square as one in its middle
+                double reach = Math.Max(1.2, Math.Min(wide, Math.Min(p.S - way[0].S, way[way.Count - 1].S - p.S))) + 1e-6;
+                int from = i, to = i;
+                while (from > 0 && p.S - way[from - 1].S <= reach) from--;
+                while (to + 1 < way.Count && way[to + 1].S - p.S <= reach) to++;
+                Point a = way[from], b = way[to];
                 double ux = b.X - a.X, uy = b.Y - a.Y, l = Math.Sqrt(ux * ux + uy * uy);
                 if (l < 1e-6) { ux = 1; uy = 0; l = 1; }
                 p.Ux = ux / l;
@@ -249,76 +412,353 @@ namespace BannerlordAgents.Battle
 
         // ---------------------------------------------------------------- in ranks
 
-        private static void Ranks(ShapedAsk ask, IShapedGround ground, ShapedCastle castle, List<Point> ok, ShapedFill fill, ShapedResult r)
+        /// <summary>So many men in ranks along these points. On open ground those in front can shoot; on a wall whoever stands at no station can't.</summary>
+        private static void Ranks(ShapedAsk ask, int men, IShapedGround ground, ShapedCastle castle, List<Point> way, List<Point> ok, ShapedFill fill, ShapedResult r)
         {
+            int before = r.Places.Count;
             if (castle != null) foreach (Point p in ok) Turn(castle, p);
-            double stands = ok.Count * Step;
-            int slots = Math.Max(1, (int)((stands - Step) / ask.Across + 1e-6) + 1), front = Math.Min(ask.Men, slots);
-            // fewer men than places: evenly, and one at each end, so that nobody slips past
-            double gap = front >= slots ? ask.Across : front > 1 ? (stands - Step) / (front - 1) : stands, first = front < slots && front == 1 ? stands / 2 : Math.Max(0, (stands - Step - (front - 1) * gap) / 2);
-            var files = new List<double[]>();          // for each file: metres over ground one can stand on, and the last man's place in it
-            for (int i = 0; i < front; i++)
-            {
-                double at = first + i * gap;
-                Point p = Between(ok, at, out double x, out double y);
-                if (!Room(fill, ground, x, y, p.Z, out double z)) continue;
-                files.Add(new[] { at, x, y, z });
-                Put(r, fill, castle, p, x, y, z, 0);
-            }
-            for (int row = 1, empty = 0; r.Places.Count < ask.Men && empty < 3 && row < 200; row++)
-            {
-                int had = r.Places.Count, left = ask.Men - had, from = Math.Max(0, (files.Count - left) / 2);      // a last rank that isn't full stands in the middle
-                for (int f = 0; f < files.Count; f++)
-                {
-                    double[] file = files[f];
-                    if (double.IsNaN(file[3])) continue;
-                    Point p = Between(ok, Math.Min(stands - Step, file[0] + (row % 2 == 1 ? gap / 2 : 0)), out double x, out double y);
-                    x -= p.Nx * row * ask.Deep;
-                    y -= p.Ny * row * ask.Deep;
-                    // straight back from the man before him: never over a wall or down an edge
-                    if (!ground.Stand((x + file[1]) / 2, (y + file[2]) / 2, file[3], out double mid) || !ground.Stand(x, y, mid, out double z) || castle != null && castle.Stair(x, y, z)) { file[3] = double.NaN; continue; }
-                    file[1] = x;
-                    file[2] = y;
-                    file[3] = z;
-                    if (f < from || r.Places.Count >= ask.Men || ground.Held(x, y, z) || !fill.Room(x, y, z)) continue;
-                    Put(r, fill, castle, p, x, y, z, row);
-                }
-                empty = r.Places.Count == had ? empty + 1 : 0;
-                if (row > 2 && left > files.Count && (r.Places.Count - had) * 3 < files.Count) break;      // in a lane behind the line they would only stand deep: they wait
-            }
-            r.CanShoot = Math.Min(ask.Shooters, files.Count);
+            new Block(ask, ground, castle, fill).Stand(men, way, ok, r);
+            for (int i = before; i < r.Places.Count; i++) if (r.Places[i].Row == 0 && r.Places[i].Floor == 0) r.CanShoot++;
         }
 
-        /// <summary>The place so many metres along the ground one can stand on.</summary>
-        private static Point Between(List<Point> ok, double at, out double x, out double y)
+        /// <summary>A piece of one rank without a gap: its points in order, where each lies in this rank, and how many metres along it.</summary>
+        private sealed class Stretch
         {
-            int i = Math.Max(0, Math.Min(ok.Count - 1, (int)(at / Step)));
-            Point p = ok[i];
-            double t = Math.Max(0, Math.Min(Step, at - i * Step));
-            if (i + 1 == ok.Count || ok[i + 1].S - p.S > 1.5 * Step) t = 0;
-            x = p.X + p.Ux * t;
-            y = p.Y + p.Uy * t;
-            return p;
+            internal readonly List<Point> At = new List<Point>();
+            internal readonly List<double> X = new List<double>(), Y = new List<double>(), Far = new List<double>();
+            internal double Length { get { return Far.Count == 0 ? 0 : Far[Far.Count - 1]; } }
+
+            /// <summary>The next point of it, so far behind the front.</summary>
+            internal void Add(Point p, double back)
+            {
+                double x = p.X - p.Nx * back, y = p.Y - p.Ny * back;
+                Add(p, x, y, Far.Count == 0 ? 0 : Length + Way(X[X.Count - 1], Y[Y.Count - 1], x, y));
+            }
+
+            internal void Add(Point p, double x, double y, double far) { At.Add(p); X.Add(x); Y.Add(y); Far.Add(far); }
+
+            /// <summary>So many metres along it. j: where the last one asked for lay, for they come in order.</summary>
+            internal Point Spot(double t, ref int j)
+            {
+                while (j > 0 && Far[j] > t) j--;
+                while (j + 2 < At.Count && Far[j + 1] < t) j++;
+                int k = Math.Min(j + 1, At.Count - 1);
+                double l = Far[k] - Far[j], f = l < 1e-9 ? 0 : Math.Max(0, Math.Min(1, (t - Far[j]) / l));
+                Point p = At[j].To(At[k], f);
+                p.X = X[j] + (X[k] - X[j]) * f;
+                p.Y = Y[j] + (Y[k] - Y[j]) * f;
+                p.Z = p.Low;
+                return p;
+            }
+
+            /// <summary>Only from here to there.</summary>
+            internal Stretch Part(double from, double to)
+            {
+                var part = new Stretch();
+                int j = 0;
+                Point p = Spot(from, ref j);
+                part.Add(p, p.X, p.Y, 0);
+                for (int i = 0; i < At.Count; i++) if (Far[i] > from + 0.01 && Far[i] < to - 0.01) part.Add(At[i], X[i], Y[i], Far[i] - from);
+                p = Spot(to, ref j);
+                part.Add(p, p.X, p.Y, to - from);
+                return part;
+            }
+
+            /// <summary>Several as one: what lies between them counts no metres.</summary>
+            internal static Stretch Join(List<Stretch> all)
+            {
+                if (all.Count == 1) return all[0];
+                var one = new Stretch();
+                foreach (Stretch s in all)
+                {
+                    double from = one.Length;
+                    for (int i = 0; i < s.At.Count; i++) one.Add(s.At[i], s.X[i], s.Y[i], from + s.Far[i]);
+                }
+                return one;
+            }
+        }
+
+        /// <summary>The men of a line in ranks: the front along it, each further rank along the same bends behind, as far as each file gets on foot.</summary>
+        private sealed class Block
+        {
+            private readonly ShapedAsk _ask;
+            private readonly IShapedGround _ground;
+            private readonly ShapedCastle _castle;
+            private readonly ShapedFill _fill;
+
+            internal Block(ShapedAsk ask, IShapedGround ground, ShapedCastle castle, ShapedFill fill) { _ask = ask; _ground = ground; _castle = castle; _fill = fill; }
+
+            /// <summary>Gives so many men their places.</summary>
+            internal void Stand(int men, List<Point> way, List<Point> ok, ShapedResult r)
+            {
+                List<Stretch> front = Left(Front(way, ok));
+                List<Point> rank = Lay(front, men, false);
+                int wide = rank.Count, left = men - wide;
+                Put(r, rank, 0);
+                List<List<Point>> files = left > 0 ? front.ConvertAll(s => Files(s, ok)) : null;
+                for (int row = 1; left > 0 && row < 200; row++)
+                {
+                    var now = new List<Stretch>();
+                    foreach (List<Point> f in files) Deeper(f, row * _ask.Deep, now);
+                    int stood = _fill.Count;
+                    rank = Lay(Left(now), wide, row % 2 == 1);
+                    if (row > 2 && rank.Count * 3 < wide) { _fill.Back(stood); break; }      // in a lane behind the line they would only stand deep: they wait
+                    if (rank.Count > left)
+                    {
+                        // a last rank that isn't full stands about the middle of the places there are
+                        _fill.Back(stood);
+                        rank = rank.GetRange((rank.Count - left) / 2, left);
+                        foreach (Point p in rank) _fill.Stand(p.X, p.Y, p.Z);
+                    }
+                    Put(r, rank, row);
+                    left -= rank.Count;
+                }
+            }
+
+            private void Put(ShapedResult r, List<Point> rank, int row)
+            {
+                foreach (Point p in rank) r.Places.Add(new ShapedPlace { X = p.X, Y = p.Y, Z = p.Z, Fx = p.Nx, Fy = p.Ny, Row = row, Along = p.S, Floor = _castle == null ? 0 : _castle.Floor(p.X, p.Y, p.Z) });
+            }
+
+            // ---- where a rank can stand
+
+            private List<Stretch> Front(List<Point> way, List<Point> ok)
+            {
+                var all = new List<Stretch>();
+                for (int i = 0; i < ok.Count; i++)
+                {
+                    Point p = ok[i], e;
+                    if (i == 0 || ok[i - 1].No + 1 != p.No || p.Cut)
+                    {
+                        all.Add(new Stretch());
+                        if (!p.Cut && p.No > 0 && (e = Edge(p, way[p.No - 1])) != null) all[all.Count - 1].Add(e, 0);
+                    }
+                    all[all.Count - 1].Add(p, 0);
+                    Point next = p.No + 1 < way.Count ? way[p.No + 1] : null;
+                    if (next != null && !next.Cut && (e = Edge(p, next)) != null) all[all.Count - 1].Add(e, 0);
+                }
+                return all;
+            }
+
+            /// <summary>The ground ends between these two points of the line: how far one gets.</summary>
+            private Point Edge(Point p, Point beyond)
+            {
+                if (beyond.Ok) return null;
+                for (double t = 0.75; t > 0.2; t -= 0.25)
+                {
+                    double x = p.X + (beyond.X - p.X) * t, y = p.Y + (beyond.Y - p.Y) * t;
+                    if (Room(_fill, _ground, x, y, p.Z, out double z) && !Barred(x, y, z))
+                        return new Point { X = x, Y = y, Z = z, Low = z, S = p.S + (beyond.S - p.S) * t, Ux = p.Ux, Uy = p.Uy, Nx = p.Nx, Ny = p.Ny, Kind = p.Kind, No = p.No, Ok = true };
+                }
+                return null;
+            }
+
+            /// <summary>A stair stays free, and riders stand on no floor.</summary>
+            private bool Barred(double x, double y, double z) { return _castle != null && (_castle.Stair(x, y, z) || _ask.Mounted && _castle.Floor(x, y, z) != 0); }
+
+            /// <summary>What other formations leave of it: a piece beside their men counts only when two of mine have room there side by side.</summary>
+            private List<Stretch> Left(List<Stretch> all)
+            {
+                if (!_fill.Others) return all;
+                var left = new List<Stretch>();
+                foreach (Stretch s in all)
+                {
+                    double from = -1, to = 0;
+                    int j = 0;
+                    for (double t = 0; ; t = t + 0.1 < s.Length ? t + 0.1 : s.Length)
+                    {
+                        Point p = s.Spot(t, ref j);
+                        bool free = !_fill.Other(p.X, p.Y, p.Z), end = t >= s.Length;
+                        if (free) { if (from < 0) from = t; to = t; }
+                        if (from >= 0 && (end || !free))
+                        {
+                            if (from == 0 && end && free) left.Add(s); else if (to - from >= _ask.Across) left.Add(s.Part(from, to));
+                            from = -1;
+                        }
+                        if (end) break;
+                    }
+                }
+                return left;
+            }
+
+            /// <summary>The files behind a piece of the front, and how far back each may go: never past the centre of a bend, nor among the ranks behind another part of the line.</summary>
+            private static List<Point> Files(Stretch front, List<Point> ok)
+            {
+                var files = new List<Point>();
+                double last = 0;
+                for (int i = 0; i < front.At.Count; i++)
+                {
+                    if (i > 0 && i + 1 < front.At.Count && front.Far[i] - last < Column - 0.05) continue;
+                    files.Add(front.At[i]);
+                    last = front.Far[i];
+                }
+                int some = Math.Max(1, ok.Count / 120);
+                for (int i = 0; i < files.Count; i++)
+                {
+                    Point p = files[i], a = p, b = p;
+                    for (int k = i; k >= 0 && p.S - files[k].S < 1.7; k--) a = files[k];
+                    for (int k = i; k < files.Count && files[k].S - p.S < 1.7; k++) b = files[k];
+                    double turn = b.S - a.S < 0.1 ? 0 : ((b.Nx - a.Nx) * p.Ux + (b.Ny - a.Ny) * p.Uy) / (b.S - a.S);
+                    p.Most = turn > 0.001 ? 1 / turn : 1000;
+                    for (int k = 0; k < ok.Count; k += some)
+                    {
+                        // a circle through his place at the front with its centre in his file: as soon as another part of the line lies well within it, he comes nearer to that than to his own
+                        double x = p.X - ok[k].X, y = p.Y - ok[k].Y, behind = x * p.Nx + y * p.Ny - Loose;
+                        if (behind > 0) p.Most = Math.Min(p.Most, (x * x + y * y - Loose * Loose) / (2 * behind));
+                    }
+                }
+                return files;
+            }
+
+            /// <summary>The next rank, so far behind the front: a file ends for good where a man can't go on.</summary>
+            private void Deeper(List<Point> files, double back, List<Stretch> into)
+            {
+                files.RemoveAll(p => p.Most < back);
+                foreach (Point p in files) Go(p, back - _ask.Deep, back);
+                // between a file that goes on and one that ends the ground ends somewhere: look closer
+                for (int i = 0; i + 1 < files.Count; i++)
+                    while (files[i].Shut != files[i + 1].Shut && files[i + 1].S - files[i].S > 0.15 && files[i + 1].S - files[i].S < 1.5 * Column)
+                    {
+                        Point m = files[i].To(files[i + 1], 0.5);
+                        m.Low = m.Z;
+                        Go(m, 0, back);
+                        files.Insert(i + 1, m);
+                    }
+                Point last = null;
+                foreach (Point p in files)
+                {
+                    if (!p.Shut)
+                    {
+                        if (last == null || last.Nx * p.Nx + last.Ny * p.Ny < 0 || Way(last.X - last.Nx * back, last.Y - last.Ny * back, p.X - p.Nx * back, p.Y - p.Ny * back) > 1.5 + back) into.Add(new Stretch());
+                        into[into.Count - 1].Add(p, back);
+                    }
+                    last = p.Shut ? null : p;
+                }
+            }
+
+            /// <summary>One file goes on from so far behind the front to so far: never over a wall, down an edge or through water, and up no stair.</summary>
+            private void Go(Point p, double from, double to)
+            {
+                int steps = (int)Math.Ceiling((to - from) / Sample);
+                for (int n = 1; n <= steps && !p.Shut; n++)
+                {
+                    double back = from + (to - from) * n / steps, x = p.X - p.Nx * back, y = p.Y - p.Ny * back, z;
+                    if (_ground.Stand(x, y, p.Low, out z) && (_castle == null || !_castle.Stair(x, y, z))) p.Low = z; else p.Shut = true;
+                }
+            }
+
+            // ---- who stands where in it
+
+            /// <summary>
+            /// As many places as there are on these stretches, but no more than so many: one every Across metres, in the middle of each stretch; when there are more places than men, evenly from
+            /// end to end. odd: every other rank stands half a place to the side, so that its men look between those before them.
+            /// </summary>
+            private List<Point> Lay(List<Stretch> all, int most, bool odd)
+            {
+                var rank = new List<Point>();
+                if (all.Count == 0 || most <= 0) return rank;
+                int stood = _fill.Count, room = 0;
+                var fits = new int[all.Count];
+                var slack = new double[all.Count];
+                double length = 0;
+                for (int k = 0; k < fits.Length; k++)
+                {
+                    fits[k] = Walk(all[k], 0, _ask.Across, 100000, false, true, null, out double end);
+                    slack[k] = all[k].Length - end;
+                    room += fits[k];
+                    length += all[k].Length;
+                }
+                _fill.Back(stood);
+                var fewer = new bool[all.Count];
+                if (room > most)
+                {
+                    Stretch one = Stretch.Join(all);
+                    if (most == 1) { Walk(one, length / 2, _ask.Across, 1, false, false, rank, out double _); if (rank.Count == 1) return rank; }
+                    double gap = length / Math.Max(1, most - 1), open = Way(one.X[0], one.Y[0], one.X[one.X.Count - 1], one.Y[one.Y.Count - 1]), end = length;
+                    if (open < Math.Min(gap, 2 * _ask.Across) && length > 4 * open) end = length + open - (length + open) / most;      // a ring: the last man stands before the first, not on him
+                    if (gap >= _ask.Across)
+                    {
+                        if (Walk(one, 0, end / Math.Max(1, most - 1), most, odd, false, rank, out double _, end) == most) return rank;
+                        _fill.Back(stood);
+                        rank.Clear();
+                    }
+                    for (; room > most; room--)
+                    {
+                        int least = -1;                // where one man less makes the smallest gap; a piece with one man last
+                        double gaps = double.MaxValue;
+                        for (int k = 0; k < fits.Length; k++)
+                        {
+                            double g = fits[k] == 0 ? double.MaxValue : fits[k] == 1 ? 1000 + all[k].Length : all[k].Length / fits[k];
+                            if (g < gaps) { gaps = g; least = k; }
+                        }
+                        fits[least]--;
+                        fewer[least] = true;
+                    }
+                }
+                for (int k = 0; k < fits.Length; k++)
+                {
+                    if (fits[k] == 0) continue;
+                    int before = _fill.Count, had = rank.Count;
+                    bool even = fewer[k] && fits[k] > 1;
+                    if (Walk(all[k], even ? 0 : fewer[k] ? all[k].Length / 2 : slack[k] / 2, even ? all[k].Length / (fits[k] - 1) : _ask.Across, fits[k], odd, false, rank, out double _, even ? all[k].Length : -1) == fits[k]) continue;
+                    // at a sharp corner they come too near to each other: once more from the end, close up
+                    List<Point> first = rank.GetRange(had, rank.Count - had);
+                    _fill.Back(before);
+                    rank.RemoveRange(had, rank.Count - had);
+                    if (Walk(all[k], 0, _ask.Across, fits[k], false, false, rank, out double _) >= first.Count) continue;
+                    _fill.Back(before);
+                    rank.RemoveRange(had, rank.Count - had);
+                    foreach (Point p in first) _fill.Stand(p.X, p.Y, p.Z);
+                    rank.AddRange(first);
+                }
+                return rank;
+            }
+
+            /// <summary>
+            /// Man after man along a stretch; where one can't stand, the next spot that is free. to: the last one stands there, and the gaps give way for it; -1: the gap stays as it is. tried: without
+            /// asking the ground. end: where the last one stands.
+            /// </summary>
+            private int Walk(Stretch s, double from, double gap, int men, bool odd, bool tried, List<Point> into, out double end, double to = -1)
+            {
+                int j = 0, n = 0;
+                end = from;
+                for (double t = from; n < men && t <= s.Length + 1e-6;)
+                {
+                    // half a place to the side, but for the men at both ends; so the rank has as many places as the one before it
+                    double aside = odd ? Math.Min(0.5, 0.08 * Math.Min(n, men - 1 - n)) * gap : 0;
+                    Point p = s.Spot(t + aside, ref j);
+                    if (!_fill.Room(p.X, p.Y, p.Z) || !tried && !Fits(p)) { t += 0.1; continue; }
+                    _fill.Stand(p.X, p.Y, p.Z);
+                    into?.Add(p);
+                    end = t;
+                    n++;
+                    if (to >= 0 && n < men) gap = (to - t) / (men - n);
+                    t += gap;
+                }
+                return n;
+            }
+
+            private bool Fits(Point p)
+            {
+                if (!_ground.Stand(p.X, p.Y, p.Z, out double z) || _ground.Held(p.X, p.Y, z) || Barred(p.X, p.Y, z)) return false;
+                p.Z = z;
+                return true;
+            }
         }
 
         private static bool Room(ShapedFill fill, IShapedGround ground, double x, double y, double near, out double z)
         {
-            return ground.Stand(x, y, near, out z) && !ground.Held(x, y, z) && fill.Room(x, y, z);
-        }
-
-        private static void Put(ShapedResult r, ShapedFill fill, ShapedCastle castle, Point p, double x, double y, double z, int row)
-        {
-            r.Places.Add(new ShapedPlace { X = x, Y = y, Z = z, Fx = p.Nx, Fy = p.Ny, Row = row, Along = p.S, Floor = castle == null ? 0 : castle.Floor(x, y, z) });
-            fill.Stand(x, y, z);
+            z = near;                                  // whether somebody stands there costs less to know than the ground
+            return fill.Room(x, y, near) && ground.Stand(x, y, near, out z) && !ground.Held(x, y, z) && fill.Room(x, y, z);
         }
 
         // ---------------------------------------------------------------- archers on a wall
 
         /// <summary>
-        /// A line of archers that runs over open ground and on a wall: each piece gets its share of the men by its length. The wall's piece fills its stations; whom it has no
-        /// room for, and the rest, stand in ranks on the open pieces. False: the line is of one kind.
+        /// A line of archers that runs over a wall, or over a wall and open ground: each piece gets its share of the men by its length. The wall's part fills its stations. Whom they have no room for
+        /// stands in ranks on the stretches of the wall that have none, and the rest in ranks on the open pieces. False: nobody can shoot from here, all stand in ranks along the line.
         /// </summary>
-        private static bool Mixed(ShapedAsk ask, IShapedGround ground, ShapedCastle castle, List<Point> ok, ShapedFill fill, ShapedResult r)
+        private static bool Mixed(ShapedAsk ask, IShapedGround ground, ShapedCastle castle, List<Point> way, List<Point> ok, ShapedFill fill, ShapedResult r)
         {
             if (castle == null || !castle.Ready || ask.Shooters <= 0 || ask.Mounted) return false;
             // runs over floors and over open ground
@@ -342,25 +782,30 @@ namespace BannerlordAgents.Battle
                 runs.RemoveRange(from + 1, to - from);
                 wall.RemoveRange(from + 1, to - from);
             }
-            if (!wall.Contains(true) || !wall.Contains(false)) return false;
             var high = new List<Point>();
-            double open = 0;
-            for (int n = 0; n < runs.Count; n++) if (wall[n]) high.AddRange(runs[n]); else open += runs[n].Count;
-            int share = (int)Math.Round(ask.Men * high.Count / (open + high.Count));
-            if (share > 0) Stations(Part(ask, share, Math.Min(ask.Shooters, share)), ground, castle, high, fill, r);
-            int can = r.CanShoot, shooters = Math.Max(0, ask.Shooters - r.Places.Count);
-            for (int n = 0; n < runs.Count; n++)
-            {
-                if (wall[n]) continue;
-                int men = (int)Math.Round((ask.Men - r.Places.Count) * runs[n].Count / open);
-                open -= runs[n].Count;
-                if (men <= 0) continue;
-                Ranks(Part(ask, r.Places.Count + men, Math.Min(shooters, men)), ground, castle, runs[n], fill, r);
-                can += r.CanShoot;
-                shooters = Math.Max(0, shooters - men);
-            }
-            r.CanShoot = can;
+            var open = new List<List<Point>>();
+            for (int n = 0; n < runs.Count; n++) if (wall[n]) high.AddRange(runs[n]); else open.Add(runs[n]);
+            if (high.Count == 0) return false;
+            int share = (int)Math.Round(ask.Men * high.Count / (double)ok.Count);
+            List<List<Point>> bare = Stations(Part(ask, share, Math.Min(ask.Shooters, share)), ground, castle, high, fill, r);
+            if (bare == null) return false;
+            Spread(ask, share - r.Places.Count, ground, castle, way, bare, fill, r);
+            Spread(ask, ask.Men - r.Places.Count, ground, castle, way, open, fill, r);
             return true;
+        }
+
+        /// <summary>So many men in ranks over several pieces, each piece as many as its length asks for.</summary>
+        private static void Spread(ShapedAsk ask, int men, IShapedGround ground, ShapedCastle castle, List<Point> way, List<List<Point>> pieces, ShapedFill fill, ShapedResult r)
+        {
+            double length = 0;
+            foreach (List<Point> l in pieces) length += l.Count;
+            foreach (List<Point> l in pieces)
+            {
+                int some = (int)Math.Round(men * l.Count / length), had = r.Places.Count;
+                length -= l.Count;
+                if (some > 0) Ranks(ask, some, ground, castle, way, l, fill, r);
+                men -= r.Places.Count - had;
+            }
         }
 
         /// <summary>The same order for some of the men.</summary>
@@ -369,15 +814,47 @@ namespace BannerlordAgents.Battle
             return new ShapedAsk { Line = ask.Line, Men = men, Shooters = shooters, Across = ask.Across, Deep = ask.Deep, Mounted = ask.Mounted, Look = ask.Look, From = ask.From, Edge = ask.Edge, Taken = ask.Taken };
         }
 
-        /// <summary>False when nobody can shoot from here: then the men stand in ranks along the line.</summary>
-        private static bool Stations(ShapedAsk ask, IShapedGround ground, ShapedCastle castle, List<Point> ok, ShapedFill fill, ShapedResult r)
+        /// <summary>Stretches of the line on a wall, 3 m or longer, with no station beside them.</summary>
+        private static List<List<Point>> Bare(List<Point> walls, List<ShapedCastle.Station> line, Dictionary<ShapedCastle.Station, Point> along)
         {
-            if (castle == null || !castle.Ready || ask.Shooters <= 0 || ask.Mounted) return false;
-            List<Point> walls = ok.FindAll(p => p.Kind != Kind.Open);
-            if (walls.Count * Step < 2) return false;
+            var near = new List<double>();
+            foreach (ShapedCastle.Station s in line) if (s.Sees.Count >= ShapedFill.Least * s.Field) near.Add(along[s].S);
+            near.Sort();
+            var bare = new List<List<Point>>();
+            int k = 0;
+            Point last = null;
+            foreach (Point p in walls)
+            {
+                while (k < near.Count && near[k] < p.S - Beside) k++;
+                if (k < near.Count && near[k] <= p.S + Beside) { last = null; continue; }
+                if (last == null || p.No != last.No + 1) bare.Add(new List<Point>());
+                bare[bare.Count - 1].Add(p);
+                last = p;
+            }
+            bare.RemoveAll(l => l.Count * Step < Piece);
+            return bare;
+        }
+
+        /// <summary>
+        /// The stations of a line on a wall, or of its part there. Gives the stretches that have none, for ranks; null: there is no station at all, on no floor and none before it, and nobody has a
+        /// place yet.
+        /// </summary>
+        private static List<List<Point>> Stations(ShapedAsk ask, IShapedGround ground, ShapedCastle castle, List<Point> ok, ShapedFill fill, ShapedResult r)
+        {
             foreach (Point p in ok) Turn(castle, p);
+            List<Point> walls = ok.FindAll(p => p.Kind != Kind.Open);
             var along = new Dictionary<ShapedCastle.Station, Point>();
-            List<ShapedCastle.Station> line = Along(walls, castle, ground, along);
+            List<ShapedCastle.Station> line = Along(walls, castle, ground, along), front = null;
+            List<List<Point>> bare = Bare(ok, line, along);
+            if (bare.Count > 0 && ask.Shooters > 0)
+            {
+                // along the middle of a wide walk: the stations straight before it, on the same floor
+                front = Front(ok, castle, ground, along);
+                var far = new HashSet<Point>();
+                foreach (List<Point> l in bare) far.UnionWith(l);
+                line.AddRange(front.FindAll(s => far.Contains(along[s]) && Math.Abs(s.Z - along[s].Z) <= Level && s.Floor == castle.Floor(along[s].X, along[s].Y, along[s].Z)));
+                bare = Bare(ok, line, along);
+            }
             int pieces = Math.Max(1, (int)(walls.Count * Step / 4)), most = Math.Max(1, (int)Math.Ceiling(ask.Shooters / (double)pieces));
             fill.Take(line, ask.Shooters, null, s => (int)(along[s].S / 4), most);
             fill.Take(line, ask.Shooters - fill.Chosen.Count, null, null, 0);
@@ -385,14 +862,14 @@ namespace BannerlordAgents.Battle
             List<Point> inner = walls.FindAll(p => p.Kind == Kind.Inner);
             if (fill.Chosen.Count < ask.Shooters && inner.Count > 0) fill.Take(Outer(inner, castle, ground, along), ask.Shooters - fill.Chosen.Count, null, null, 0);
             int onLine = fill.Chosen.Count;
-            if (onLine == 0) return false;
             if (onLine < ask.Shooters)
             {
                 // before anybody waits: the other floors of what the line passes, and what lies between it and the field
                 List<ShapedCastle.Station> more = Storeys(ok, castle, ground, along);
-                more.AddRange(Front(ok, castle, ground, along));
+                more.AddRange(front ?? Front(ok, castle, ground, along));
                 fill.Take(more, ask.Shooters - onLine, null, null, 0);
             }
+            if (fill.Chosen.Count == 0 && ask.Shooters > 0) return null;
             List<ShapedFill.Man> level = fill.Chosen.FindAll(m => Math.Abs(m.Z - along[m.At].Z) <= Level), other = fill.Chosen.FindAll(m => Math.Abs(m.Z - along[m.At].Z) > Level);
             onLine = level.Count;
             r.OtherFloors = other.Count;
@@ -415,7 +892,7 @@ namespace BannerlordAgents.Battle
                     if (row > 1) others--;
                     r.Places.Add(new ShapedPlace { X = x, Y = y, Z = z, Fx = before.Fx, Fy = before.Fy, Row = row, Along = before.Along, Floor = before.Floor });
                 }
-            return true;
+            return bare;
         }
 
         /// <summary>The stations beside the line, over the edge its men look over, each with its place along the line.</summary>
@@ -525,7 +1002,7 @@ namespace BannerlordAgents.Battle
         /// <summary>Those the front has no room for: below in the yard near the way up; where there is none, behind the line.</summary>
         private static void Wait(ShapedAsk ask, IShapedGround ground, ShapedCastle castle, List<Point> ok, ShapedFill fill, ShapedResult r)
         {
-            int left = ask.Men - r.Places.Count, wide = Math.Max(1, r.Places.FindAll(p => p.Row == 0).Count), row = 0;
+            int left = ask.Men - r.Places.Count, wide = r.Places.FindAll(p => p.Row == 0).Count, row = -1;
             if (left <= 0) return;
             foreach (ShapedPlace p in r.Places) row = Math.Max(row, p.Row);
             Point mid = ok[ok.Count / 2];
@@ -533,32 +1010,73 @@ namespace BannerlordAgents.Battle
             if (castle != null && !ask.Mounted && castle.Floor(mid.X, mid.Y, mid.Z) != 0)
                 foreach (double[] q in castle.Room(castle.Below(mid.X, mid.Y, mid.Z), left, ask.Across, p => Room(fill, ground, p[0], p[1], p[2], out double _)))
                     if (Room(fill, ground, q[0], q[1], q[2], out double z)) { fill.Stand(q[0], q[1], z); room.Add(new[] { q[0], q[1], z }); }
-            // behind the middle of the line, ring by ring
-            double step = Math.Max(1, Math.Max(ask.Across, ask.Deep));
-            for (int ring = 2; ring < 60 && room.Count < left; ring++)
-                for (int u = -ring; u <= ring && room.Count < left; u++)
-                {
-                    double x = mid.X - mid.Nx * ring * step + mid.Ux * u * step, y = mid.Y - mid.Ny * ring * step + mid.Uy * u * step;
-                    if (Room(fill, ground, x, y, mid.Z, out double z) && (castle == null || !castle.Stair(x, y, z))) { fill.Stand(x, y, z); room.Add(new[] { x, y, z }); }
-                }
-            // whoever finds nothing even there stands at the middle: the game itself moves men apart who stand in each other
-            while (room.Count < left) room.Add(new[] { mid.X, mid.Y, mid.Z });
+            if (room.Count < left) Behind(ask, left, mid, ok, ground, castle, fill, room);
+            if (wide == 0) wide = Math.Max(1, Math.Min(room.Count, (int)(r.Stands / ask.Across)));        // others hold the whole line
             double rx = mid.Ny, ry = -mid.Nx;          // to the right of where they look
             for (int i = 0; i < room.Count; i++)
                 r.Places.Add(new ShapedPlace { X = room[i][0], Y = room[i][1], Z = room[i][2], Fx = mid.Nx, Fy = mid.Ny, Row = row + 1 + i / wide, Waits = true, Along = (room[i][0] - mid.X) * rx + (room[i][1] - mid.Y) * ry });
             r.Waiting = room.Count;
         }
 
+        /// <summary>
+        /// Ground to wait on, the nearest to the line's middle first: wherever one gets on foot from the line without coming before it. Behind a ditch or a wall nobody is sent, unless there is
+        /// a way round it.
+        /// </summary>
+        private static void Behind(ShapedAsk ask, int men, Point mid, List<Point> ok, IShapedGround ground, ShapedCastle castle, ShapedFill fill, List<double[]> room)
+        {
+            double apart = Math.Max(1, Math.Max(ask.Across, ask.Deep));
+            int fine = (int)Math.Ceiling(apart / Sample), some = Math.Max(1, ok.Count / 80);
+            double step = apart / fine;                // squares so small that no ditch lies unseen between two of them
+            var heap = new ShapedHeap();
+            var squares = new List<int[]>();           // how many steps to the side and back
+            var from = new List<double>();             // the height one comes from
+            var seen = new HashSet<long>();
+            var close = new List<double[]>();
+            void Offer(int u, int v, double z)
+            {
+                int ring = Math.Max(Math.Abs(u), Math.Abs(v));
+                if (ring * step > Farthest || seen.Contains(((long)u << 32) ^ (uint)v)) return;
+                heap.Push(squares.Count, -ring - 0.001 * (Math.Abs(u) + Math.Abs(v)));
+                squares.Add(new[] { u, v });
+                from.Add(z);
+            }
+            for (int i = 0; i < ok.Count; i++)
+            {
+                double x = ok[i].X - mid.X, y = ok[i].Y - mid.Y;
+                Offer((int)Math.Round((x * mid.Ux + y * mid.Uy) / step), (int)Math.Round(-(x * mid.Nx + y * mid.Ny) / step), ok[i].Z);
+            }
+            for (int tries = 0; tries < 20000 && room.Count < men && heap.Pop(out int i, out double _); tries++)
+            {
+                int u = squares[i][0], v = squares[i][1];
+                if (seen.Contains(((long)u << 32) ^ (uint)v)) continue;
+                double x = mid.X + (mid.Ux * u - mid.Nx * v) * step, y = mid.Y + (mid.Uy * u - mid.Ny * v) * step, off = double.MaxValue;
+                Point near = mid;
+                for (int k = 0; k < ok.Count; k += some) { double d = Way(ok[k].X, ok[k].Y, x, y); if (d < off) { off = d; near = ok[k]; } }
+                double ahead = (x - near.X) * near.Nx + (y - near.Y) * near.Ny;
+                if (ahead > step || !ground.Stand(x, y, from[i], out double z)) continue;
+                seen.Add(((long)u << 32) ^ (uint)v);
+                Offer(u, v + 1, z);
+                Offer(u + 1, v, z);
+                Offer(u - 1, v, z);
+                Offer(u, v - 1, z);
+                if (ground.Held(x, y, z) || castle != null && (castle.Stair(x, y, z) || ask.Mounted && castle.Floor(x, y, z) != 0) || fill.Other(x, y, z, Wide) || ahead > 0.1) continue;
+                if (off < 1.9 * apart || ahead > -0.9 * apart || u % fine != 0 || v % fine != 0) close.Add(new[] { x, y, z });
+                else if (fill.Room(x, y, z)) { fill.Stand(x, y, z); room.Add(new[] { x, y, z }); }
+            }
+            // no more ground in ranks: wherever between them there is still room for a man
+            for (int i = 0; i < close.Count && room.Count < men; i++)
+                if (fill.Room(close[i][0], close[i][1], close[i][2])) { fill.Stand(close[i][0], close[i][1], close[i][2]); room.Add(close[i]); }
+        }
+
         // ---------------------------------------------------------------- the rows
 
         /// <summary>Row by row, and in each from left to right as the men see it.</summary>
-        private static void Order(ShapedResult r)
+        private static void Order(ShapedResult r, double length)
         {
-            if (r.Places.Count == 0) { r.Why = "nobody can stand along it"; return; }
             r.Places.Sort((a, b) => a.Row.CompareTo(b.Row));
             int last = r.Places[0].Row, row = 0;
             foreach (ShapedPlace p in r.Places) { if (p.Row != last) { last = p.Row; row++; } p.Row = row; }           // empty rows close up
-            if (FromRight(r)) foreach (ShapedPlace p in r.Places) if (!p.Waits) p.Along = r.Length - p.Along;
+            if (FromRight(r)) foreach (ShapedPlace p in r.Places) if (!p.Waits) p.Along = length - p.Along;
             r.Places.Sort((a, b) => a.Row != b.Row ? a.Row.CompareTo(b.Row) : a.Along.CompareTo(b.Along));
         }
 

@@ -49,6 +49,7 @@ namespace ShapedBench
             Seats();
             Faces();
             Directions();
+            OpenChecks.All();
             Falls("a straight line, one rank", 100, Straight(120), 0.76, 0.76, Shape.ShieldWall);
             Falls("a straight line, several ranks", 200, Straight(40), 1.52, 1.56, Shape.Line);
             Falls("an arc", 300, Arc(20, 200), 0.76, 0.76, Shape.ShieldWall);
