@@ -483,9 +483,16 @@
   note: Said in the contract from the start; an entry of its own since Dec 27, 2026, when a check found the first man right beside the stair.
 - id: battle-shaped.other-floor-double
   kind: rule
-  says: "When the nearest man for a place is looked for, the whole way counts double for one who stands more than 1.5 m higher or lower: it leads over stairs."
-  uses: [battle-shaped.who-waits-comes]
+  says: "When the nearest man for a place is looked for, the whole way counts double for one who stands on another floor: it leads over stairs."
+  uses: [battle-shaped.who-waits-comes, battle-shaped.floor-apart]
   note: Settled by the battle agent's chat on Dec 27, 2026.
+- id: battle-shaped.floor-apart
+  kind: setting
+  says: From which difference in height on a man counts as standing on another floor than a place.
+  value: 1.5
+  min: 0.5
+  max: 3
+  unit: m
 - id: battle-shaped.no-room
   kind: rule
   says: No two men get the same place, those who wait neither. For whoever finds no room to wait, ground farther back is looked for. Where there is none he gets no place, and I am told how many that are.

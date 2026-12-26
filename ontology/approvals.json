@@ -2304,6 +2304,11 @@
   "on": "2026-12-26",
   "text": "7e8ffed0d5709c36"
  },
+ "battle-shaped.floor-apart": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "0aa991f30135a109"
+ },
  "battle-shaped.foot-behind": {
   "by": "battle-agent",
   "on": "2026-12-27",
@@ -2417,7 +2422,7 @@
  "battle-shaped.other-floor-double": {
   "by": "battle-agent",
   "on": "2026-12-27",
-  "text": "18f8eec2d60d62b7"
+  "text": "76625c9d85169744"
  },
  "battle-shaped.other-floors": {
   "by": "battle-agent",
