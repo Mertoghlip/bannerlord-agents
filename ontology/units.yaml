@@ -31,7 +31,7 @@
 - id: read-answer
   what: An agent's answer is read order by order, and a broken one holds up nothing.
   owner: campaign agents
-  entries: [orders.unreadable, orders.read-alone, orders.next-unreadable, orders.broken-answer]
+  entries: [orders.unreadable, orders.read-alone, orders.next-unreadable, orders.broken-answer, orders.answer-once, lieutenant.answer-broken]
   outputs: [src/BannerlordAgents/AgentChannel.cs#read-answer]
   tests: [tests/SmokeTest/BrokenAnswers.cs]
   references: [ontology/contracts/broken-answers.md]

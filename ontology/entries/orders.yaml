@@ -228,6 +228,11 @@
   kind: rule
   says: If handling an answer breaks off for any other reason, it is set aside after that one try, with an alarm, and never read again. The agent is told, and its later answers are read as usual.
   uses: [orders.read-alone]
+- id: orders.answer-once
+  kind: rule
+  says: An answer is handled once, also when its file can't be set aside for a while because another program holds it.
+  uses: [orders.broken-answer]
+  note: "Dec 26, 2026: found by a reader. Until then its orders and letters went out again at every look."
 - id: orders.over
   kind: rule
   says: When an order is over, its lord is never handed back to the game. He starts his next order if he carries one, and otherwise goes on guard.

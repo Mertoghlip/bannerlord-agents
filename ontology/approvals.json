@@ -4024,6 +4024,11 @@
   "on": "2026-12-25",
   "text": "387ce0f9f731d65d"
  },
+ "lieutenant.answer-broken": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "387ef2dcf75fe47d"
+ },
  "lieutenant.clan-purses": {
   "by": "lieutenant",
   "on": "2026-12-26",
@@ -4388,6 +4393,11 @@
   "by": "owner",
   "on": "2026-12-24",
   "text": "43411b1c774e8576"
+ },
+ "orders.answer-once": {
+  "by": "campaign-agents",
+  "on": "2026-12-26",
+  "text": "28c1b8d80ceabb2f"
  },
  "orders.army-helps": {
   "by": "owner",

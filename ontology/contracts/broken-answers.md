@@ -1,6 +1,6 @@
 # Contract: reading an agent's answer
 
-For orders.unreadable, orders.read-alone, orders.next-unreadable, orders.broken-answer and lieutenant.answer-broken. Names and shapes only. What must happen is in the entries and their notes. The wording is free unless it stands in quotes here.
+For orders.unreadable, orders.read-alone, orders.next-unreadable, orders.broken-answer, orders.answer-once and lieutenant.answer-broken. Names and shapes only. What must happen is in the entries and their notes. The wording is free unless it stands in quotes here.
 
 ## An answer handed in
 
@@ -13,11 +13,11 @@ For orders.unreadable, orders.read-alone, orders.next-unreadable, orders.broken-
 
 In `receipts.log` of its channel (after `Files.FlushAll()`), which the war room reads: `Room.TakeRefusals()` gives the agent every line with `REFUSED` in it.
 
-- An order: `poke #N, poke-N.json order i (<lord> <do>): REFUSED. <why>`. `i` is its place in the answer, from 1. A lord or a `do` that can't be read is `?`.
+- An order: `poke #N, poke-N.json order i (<lord> <do>): REFUSED. <why>`. `i` is its place in the answer, from 1. A lord or a `do` that can't be read is `?`. The reason for something that is no order at all names its place in the answer, so that two of them stay two.
 - A next order left out: `poke #N, then order 1 (<lord> <what>): REFUSED. <why>`. `<what>` is its name, or `a list`, `the word ...`, `an order`.
 - A letter, an act, a tool, a watch: as before, `letter i`, `diplomacy i`, `tool i`, `watch i`, each `REFUSED`.
-- An answer that broke off: one line with `poke #N, poke-N.json` and `REFUSED`.
-- `<why>` names the field at fault where that is known: `"do"`, `"order"`, `"verb"`, `"lord"`, `"why"`, `"at"`, `"place"`, `"target"`, `"lords"`, `"places"`, `"poke"`.
+- An answer that broke off: one line with `poke #N, poke-N.json` and `REFUSED`. None of its orders goes to the game; what of its tools, acts, letters and watches was handled before stays.
+- `<why>` names the field at fault where that is known: `"do"`, `"order"`, `"verb"`, `"lord"`, `"why"`, `"at"`, `"place"`, `"target"`, `"lords"`, `"places"`, `"settings"`, `"poke"`.
 
 ## What I am told
 
@@ -25,12 +25,20 @@ In `receipts.log` of its channel (after `Files.FlushAll()`), which the war room 
 
 ## What can't be read
 
-- An order: a word, a number, a list or `null` in the place of an object; `do` missing, empty, a list or an object; `lord` or `why` a list or an object; `poke` no whole number; `at`, `place` or `target` an object; an object inside `lords` or `places`.
-- A next order: the same, and a list of orders. It holds for each link of a chain; the links before it stay.
-- Not broken: `then` empty (`{}`, `[]`, `""`, `null`), which is none; a list in `at` or `target`, whose first counts; `do` written as `order` or `verb`; `orders` holding one order without the list; an answer whose own `poke`, `kind` or `call` is of the wrong kind, which counts as not given.
+- An order: a word, a number, a list or `null` in the place of an object; `do` missing, empty, a list or an object; `lord` or `why` a list or an object; `poke` no whole number; `at`, `place` or `target` an object, or a list whose first is no word; `lords` or `places` a number or an object, or one with an object inside; `settings` anything but an object.
+- A next order: the same, and a list of orders. It holds for each link of a chain; the links before it stay. After `adjust`, which takes no next order, any next one is left out and told the same way.
+- An act between realms: any of its words a list or an object; `tribute` or `days` a text that is no number, or a number too large for a whole one.
+- Not broken, for an order and for each link of its chain: `then` empty (`{}`, `[]`, `""`, `null`), which is none; a list in `at`, `place` or `target`, whose first counts; a word alone in `lords` or `places`; a number in quotes, which counts as that number; the order's name under `order` or `verb` instead of `do`. The game gets such an order put straight: its name under `do`, one word in `at`, numbers as numbers.
+- Not broken, for the answer: `orders`, `tools`, `diplomacy`, `letters` or `watch` holding one without the list; a `poke`, `kind` or `call` of its own that is of the wrong kind, which counts as not given.
 - An order that can be read but that the game refuses (no such lord, no such order) is not this unit's.
+- A letter that is refused leaves nothing behind, no joint plan either.
+
+## Handled once
+
+- A file held open by another program can be read but not moved (`FileShare.Read`). `Diag.AlarmCount("answer_not_moved")` counts it. Its answer isn't handled again; once the file is let go, a later look moves it.
 
 ## In the war room
 
-- `Room.DecisionPicks(JsonArray orders)` picks the orders that get a map before they go out. One that can't be read is no pick, and doesn't keep the others from being picked.
-- An answer whose orders hold something that is no object, or an order without `lord` or `do`, is still given back to the agent to write again (`Room.Extract`), as before.
+- `Room.DecisionPicks(JsonArray orders)` picks the orders that get a map before they go out, two at most. One that can't be read is no pick, and doesn't take the place of another.
+- `Room.Extract(text, number, out JsonObject answer)` still gives an answer back to the agent to write again, with the reason, when its orders hold something that is no object, or an order without `lord` or `do`. The same now for one in which an object, at any depth, has the same name twice.
+- One tool, act, letter or watch written without its list goes on to the game as a list of one.
