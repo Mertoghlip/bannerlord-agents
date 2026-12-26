@@ -35,7 +35,7 @@
   note: Settled by the lieutenant's chat on Dec 26.
 - id: battle-my-sieges.calling-goes-back
   kind: rule
-  says: A machine that my lieutenant told to call nobody calls its crew by itself again as soon as the order for it is over, whatever ended it.
+  says: A machine given to one formation alone calls its crew by itself again as soon as that formation's order is over, whatever ended it. One that nobody shall work calls nobody until I say otherwise, stop my lieutenant, or the battle ends.
   uses: [battle-my-sieges.no-foreign-crews]
   note: Settled by the lieutenant's chat on Dec 26.
 - id: battle-my-sieges.crew-when-mine
