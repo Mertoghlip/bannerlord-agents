@@ -68,18 +68,18 @@ namespace BannerlordAgents.WarRoom
             var picks = new List<DecisionPick>();
             foreach (JsonObject o in (orders ?? new JsonArray()).OfType<JsonObject>())
             {
-                string lord = MapFacts.S(o["lord"]);   // an order that can't be read is no pick: the game refuses it by itself (Dec 26; it took the whole answer along)
+                string lord = MapView.S(o["lord"]);   // an order that can't be read is no pick: the game refuses it by itself (Dec 26; it took the whole answer along)
                 JsonObject step = o;
                 for (int depth = 0; step != null && depth < 6; depth++)
                 {
-                    string verb = (MapFacts.S(step["do"]) ?? "").ToLowerInvariant();
+                    string verb = (MapView.S(step["do"]) ?? "").ToLowerInvariant();
                     if (DecisionVerbs.Contains(verb) && step["at"] is JsonValue av && av.TryGetValue(out string at) && !string.IsNullOrEmpty(at))
                     {
                         DecisionPick pick = picks.FirstOrDefault(x => x.Verb == verb && x.At == at);
                         if (pick == null)
                         {
                             pick = new DecisionPick { Verb = verb, At = at };
-                            if (depth > 0) { pick.FirstDo = MapFacts.S(o["do"]); pick.FirstAt = o["at"] is JsonValue fv && fv.TryGetValue(out string fa) ? fa : null; }
+                            if (depth > 0) { pick.FirstDo = MapView.S(o["do"]); pick.FirstAt = o["at"] is JsonValue fv && fv.TryGetValue(out string fa) ? fa : null; }
                             picks.Add(pick);
                         }
                         if (lord != null && !pick.Lords.Contains(lord)) pick.Lords.Add(lord);
@@ -150,7 +150,7 @@ namespace BannerlordAgents.WarRoom
             // the second answer's orders; whatever else the first held that the second left out (its pages, watches, review hour) stays
             foreach (KeyValuePair<string, JsonNode> kv in answer.ToList())
                 if (!again.ContainsKey(kv.Key)) again[kv.Key] = kv.Value?.DeepClone();
-            string Sig(JsonObject a) => string.Join("|", (a["orders"] as JsonArray ?? new JsonArray()).OfType<JsonObject>().Select(o => MapFacts.S(o["lord"]) + " " + MapFacts.S(o["do"]) + " " + MapFacts.S(o["at"])));
+            string Sig(JsonObject a) => string.Join("|", (a["orders"] as JsonArray ?? new JsonArray()).OfType<JsonObject>().Select(o => MapView.S(o["lord"]) + " " + MapView.S(o["do"]) + " " + MapView.S(o["at"])));
             bool same = Sig(again) == Sig(answer);
             Say("Decision maps (" + images.Count + "): " + (same ? "the orders stand as they were." : "the orders changed: " + Sig(answer) + "  ->  " + Sig(again)));
             Log(new { at = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"), kind = "decision_maps", number, maps = images.Count, same, before = Sig(answer), after = Sig(again) });
