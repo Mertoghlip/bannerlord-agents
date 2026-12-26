@@ -29,7 +29,7 @@
   note: "My words, Dec 26, 2026, in the command center's chat: \"how do I draw a line that faces INTO the castle? Ideally, I would have the line's direction be dictated based on where my camera is facing. If I am using the RTS camera, the line should be facing where the RTS camera is facing. If I am controling my character, the line should be facing where my character is facing.\""
 - id: battle-shaped.best-view
   kind: rule
-  says: On a wall those places are filled first from which a man adds most to what the others see of the field already. Mostly these are the gaps between the teeth.
+  says: On a wall those places are filled first from which a man sees most of the field past his own men. Mostly these are the gaps between the teeth. What others see too doesn't count against a place, or most gaps would stay empty.
   uses: [battle-shaped.free]
   because: [battle-game.wall-teeth]
 - id: battle-shaped.left-out
@@ -56,7 +56,7 @@
   uses: [battle-shaped.drawn]
 - id: battle-shaped.ends
   kind: rule
-  says: Drawing again puts the new line in the place of the old one. Any other order ends it, and the men go back to their ranks.
+  says: Drawing again puts the new line in the place of the old one. Any other order ends it, and the men go back to their ranks. Only a plain order to stop leaves them where they stand along it; one that names a shape ends it.
   uses: [battle-shaped.drawn]
   because: [battle-game.own-place]
 - id: battle-shaped.as-points
@@ -169,6 +169,11 @@
   kind: rule
   says: Stones and barrels have one switch of their own. If anything in them fails, that ends both for this battle and nothing else, and one line on the screen says so.
   uses: [battle-shaped.stones, battle-shaped.barrels, battle-shaped.fails]
+  note: Settled by the battle agent's chat on Dec 27, 2026.
+- id: battle-shaped.stones-back
+  kind: rule
+  says: Told to go farther from the pile than from where it may send men, or to charge, follow or flee, a formation takes its throwers along at once.
+  uses: [battle-shaped.stones-who, battle-shaped.stones-near]
   note: Settled by the battle agent's chat on Dec 27, 2026.
 - id: battle-shaped.any-ground
   kind: rule
@@ -341,12 +346,12 @@
   note: Found on Dec 27, 2026, when a fresh reader went through the code; never seen in a battle, because nothing of it had run yet.
 - id: battle-shaped.shields-in-front
   kind: rule
-  says: On the ground men with shields stand in front along a drawn line, archers of the same formation behind them. Archers come first only where the places are shooting places on a wall.
+  says: On the ground men with shields stand in front along a drawn line, archers of the same formation behind them. As men fall, the nearest with a shield steps into a gap in front. Archers come first only at shooting places on a wall.
   uses: [battle-shaped.shields-infantry, battle-shaped.best-view]
   note: Found on Dec 27, 2026, when a fresh reader went through the code; never seen in a battle, because nothing of it had run yet.
 - id: battle-shaped.own-ground
   kind: rule
-  says: "When a line is laid anew in the fight, the ground its men stand on stays theirs with the enemy on it: it never opens where they push."
+  says: "When a line is laid anew, turned, or given another spacing in the fight, the ground its men stand on stays theirs with the enemy on it: it never opens where they push. If it can't be laid, the old line stands and its men look as before."
   uses: [battle-shaped.laid-anew, battle-shaped.left-out]
   note: Found on Dec 27, 2026, when a fresh reader went through the code; never seen in a battle, because nothing of it had run yet.
 - id: battle-shaped.free-again
@@ -373,7 +378,7 @@
   note: Found on Dec 27, 2026, when a fresh reader went through the code; never seen in a battle, because nothing of it had run yet.
 - id: battle-shaped.castle-later
   kind: rule
-  says: A line given while the castle is still being looked through is worked out once more as soon as that is done.
+  says: A line given while the castle is still being looked through is worked out once more as soon as that is done, also one that was given only once. What its men were told to face meanwhile stands.
   uses: [battle-shaped.any-ground]
   note: Found on Dec 27, 2026, when a fresh reader went through the code; never seen in a battle, because nothing of it had run yet.
 - id: battle-shaped.slit
@@ -394,7 +399,7 @@
   note: Found on Dec 27, 2026, on the first tower drawn floor by floor (Ashúrz, between the gate and the breach).
 - id: battle-shaped.scatter-stops
   kind: rule
-  says: Told to stop, scattered men who have reached their places stay there. On the way there they stop where they are.
+  says: Told to stop, by my hand or an agent's, scattered men who have reached their places stay there. On the way there they stop where they are, and aren't scattered anew until another order comes.
   uses: [battle-shaped.scatter]
   note: Found on Dec 27, 2026, when a fresh reader went through the code.
 - id: battle-shaped.looks-out
@@ -471,11 +476,91 @@
   max: 10
 - id: battle-shaped.least-view
   kind: setting
-  says: Nobody is sent to a place from which he adds less than this many hundredths of the field to what the others see already.
+  says: Nobody is sent to a place from which he sees less than this many hundredths of the field, what his own men hide taken off.
   uses: [battle-shaped.best-view]
   value: 1.5
   min: 0
   max: 10
+- id: battle-shaped.march-no-facing
+  kind: rule
+  says: What the game says about facing along with a click or a drag that sends men somewhere is no order of facing of mine.
+  uses: [battle-shaped.face-enemy]
+  note: Found on Dec 27, 2026, by a fresh reader.
+- id: battle-shaped.usual-facing
+  kind: rule
+  says: Whoever faced the enemy before he was scattered over the walls does so again once he leaves those places. A line I drag elsewhere keeps the direction I dragged.
+  uses: [battle-shaped.face-undone, battle-shaped.march-no-facing]
+  note: Found on Dec 27, 2026, by a fresh reader.
+- id: battle-shaped.face-holds
+  kind: rule
+  says: What scattered men were told to face holds for the point where they were told. Any other order of movement or shape ends it, and so does a formation that has no men left.
+  uses: [battle-shaped.face-undone]
+  note: Found on Dec 27, 2026, by a fresh reader.
+- id: battle-shaped.face-key
+  kind: rule
+  says: "For men at our places the menu's key for facing goes by what they were told last: after \"face the enemy\" it offers a direction, else the enemy."
+  uses: [battle-shaped.face-direction, battle-shaped.face-enemy]
+  note: Found on Dec 27, 2026, by a fresh reader. The game's own key offers a direction only while everybody faces the enemy, so for a drawn line it never did.
+- id: battle-shaped.other-words
+  kind: rule
+  says: An order to stop for men along a line, and the same line given again, carry out what else the order says of shooting, riding and facing. Nobody is laid out anew for it.
+  uses: [battle-shaped.ends, battle-shaped.same-line]
+  note: Found on Dec 27, 2026, by a fresh reader.
+- id: battle-shaped.fails-alone
+  kind: rule
+  says: An error in the shaped formation or the scatter that an agent's order meets ends these two for the battle and nothing else. That order counts as not given.
+  uses: [battle-shaped.fails]
+  note: Found on Dec 27, 2026, by a fresh reader.
+- id: battle-shaped.own-turn
+  kind: rule
+  says: What I say in the menu about facing, and a line I let go of, is noted at that moment and done in the battle's own next turn.
+  note: Found on Dec 27, 2026, by a fresh reader. The game's second thread may be at work while the menu is.
+- id: battle-shaped.floor-number
+  kind: rule
+  says: Two walks count as two, also at one height. A slope as steep as a stair parts them; a walk that goes on within a few steps at nearly the same height is one.
+  uses: [battle-shaped.who-waits-comes]
+  note: Found on Dec 27, 2026, by a fresh reader.
+- id: battle-shaped.thin-from
+  kind: setting
+  says: From how many times the usual gap between two men on a line is called thin.
+  uses: [battle-shaped.fewer]
+  value: 2
+  min: 1.5
+  max: 5
+  unit: times
+- id: battle-shaped.face-known
+  kind: rule
+  says: "A name in the facing of an order or a question is looked up like any other: one that nobody knows is refused by that name, and so is a formation of the enemy that whoever gives the order can't see."
+  uses: [battle-shaped.agent-faces, battle-orders.checked, battle-lieutenant.hidden-enemy, battle-spots.may-know]
+  note: Settled by the command center on Dec 27, 2026. Before the fight a question had told that a formation of theirs was there, and where.
+- id: battle-shaped.end-without-ground
+  kind: rule
+  says: When one end of a line an agent gives lies where nobody can stand, only that stretch is left out and it is told how much. In a castle an end given in metres goes to the nearest ground, as a march does, and that is told.
+  uses: [battle-shaped.left-out, battle-siege.metres-inside]
+  note: Settled by the command center on Dec 27, 2026.
+- id: battle-shaped.gate-near
+  kind: setting
+  says: From how far off, on the map, a shooting place counts for the ground before a gate.
+  uses: [battle-shaped.gate-first]
+  value: 40
+  min: 10
+  max: 80
+  unit: m
+  note: A tower's top beside a gate counts too; one stands 38 m off on the map and sees the ground.
+- id: battle-shaped.scatter-apart
+  kind: setting
+  says: How close to each other scattered men may stand on a wall.
+  uses: [battle-shaped.scatter]
+  value: 0.7
+  min: 0.5
+  max: 2
+  unit: m
+  note: About nine tenths of the gap in a shield wall, as along a line.
+- id: battle-shaped.stop-on-the-way
+  kind: rule
+  says: Told to stop on their way to a line, men stop where they are, and the line is over, as it is for scattered men.
+  uses: [battle-shaped.ends, battle-shaped.reached]
+  note: Settled by the command center on Dec 27, 2026.
 - id: battle-shaped.at-gate
   kind: setting
   says: From how near to a gate an order to scatter means the gate.
@@ -511,7 +596,7 @@
   unit: m
 - id: battle-shaped.gap-closes
   kind: rule
-  says: Where a line runs over open ground and a wall, a gap in the front on the open ground is closed by the man behind it, as in any other line. The place he leaves is filled in the same way.
+  says: Where a line runs over open ground and a wall, a gap in any rank on the open ground is closed by the man behind it, as in any other line, and his in the same way. When nobody stands behind it, one who waits comes.
   uses: [battle-shaped.own-place, battle-shaped.pieces]
   note: Found on Dec 27, 2026, by a fresh reader. In such a line each man has a place of his own, and only men who waited came up.
 - id: battle-shaped.not-a-hillside
