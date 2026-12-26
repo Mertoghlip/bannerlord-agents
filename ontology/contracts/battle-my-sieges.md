@@ -141,12 +141,26 @@ New kinds beside `refused`, `broken`, `asked` and `stopped`:
 
 | Kind | When | Words |
 |---|---|---|
-| `arrived` | an order that sent men to a place, or a storm, has brought them there | `First is on the left wall: 82 men, 14 fell on the way.` |
-| `stuck` | they get no nearer for `stuck` seconds and fight nobody, or no way leads there any more | `First can't get to the left wall: the ladder is destroyed. 74 men, 22 fell.` |
+| `arrived` | an order that sent men to a place, or a storm, has brought them there | `infantry: at the left wall, 82 men, 14 fell on the way.` |
+| `stuck` | they get no nearer for `Stuck` seconds and fight nobody, or no way leads there any more | `infantry can't get to the left wall: the ladder is destroyed. 74 men, 22 fell.` |
 
 Once for each order, only in a siege, only for orders the lieutenant gave. An order given again by a written order's `again`, or a step that goes to the same place, isn't a new one. "On the way" counts from when the order was given.
 
-Whether men have arrived is counted by men and not by the formation's block, which is drawn out long where men find no ground: the formation carries how many of its men stand at the ordered place and at its height (`BattleFormation.There`). When the place holds fewer men than the formation has, the line says how many found room: `First is on the left wall: 20 of 168 men, there is no room for more.`
+Whether men have arrived is counted by men (`BattleFormation.There`) and not by the formation's block, which is drawn out long where men find no ground. Arrived: `Most` (0.8) of its men stand there, or `Most` of those the place has room for; or at least `Fewest` (5, or all it has) stand there and for `Settled` (10) seconds nobody more has come. When not all are there the line says so: `infantry: at wall stretch 2, 20 of 168 men, there is no room for more.` or `..., the others haven't got there.`
+
+```csharp
+/// Told once for each order. No game types.
+internal sealed class BattleArrivals
+{
+    internal const double Stuck = 40, Settled = 10, Nearer = 3, Most = 0.8; internal const int Fewest = 5;
+    internal void Sent(string formation, string key, string place, double[] at, int? room, BattleMoment now);   // the same key again is no new order
+    internal void Over(string formation); internal void Clear();                                                 // nothing more is told of it
+    internal MyTold NoWay(string formation, string why, BattleMoment now);                                       // null when it was told already
+    internal MyTold Won(string formation, BattleMoment now);                                                     // the same; a storm won, a side taken back
+    /// busy: at a ram or a gate they strike, so standing still isn't being stuck. waits: a storm, which has arrived only when it is won (Won).
+    internal List<MyTold> Look(BattleMoment now, Func<string, bool> busy = null, Func<string, bool> waits = null);
+}
+```
 
 ## 7. Settings (battle.txt)
 

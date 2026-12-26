@@ -120,8 +120,18 @@
 - id: battle-my-sieges.told-of-orders
   kind: decision
   says: In a siege I am told once, without asking, when a formation sent somewhere has arrived, with how many men and how many it lost on the way, and when it can't get there, with the reason.
-  uses: [battle-lieutenant.not-unasked]
+  uses: [battle-lieutenant.not-unasked, battle-my-sieges.arrived]
+  because: [battle-my-sieges.counted-by-men]
   note: "Dec 26, 2026, my words: \"I want to be able to use it for sieges.\" In the field it stays silent about that."
+- id: battle-my-sieges.arrived
+  kind: term
+  says: Men sent to a place have arrived when four fifths of them stand there, or as many as have room there, or when at least five do and nobody more has come for ten seconds.
+- id: battle-my-sieges.counted-by-men
+  kind: fact
+  says: Where men find no ground on a wall, the game draws their formation out as much as 92 m deep. Its middle then says nothing about where the men stand.
+  known_from: seen
+  where: recording of the storm of Ashúrz, Dec 25, 2026
+  version: 1.4.8
 - id: battle-my-sieges.hold
   kind: rule
   says: Told to hold a side, men wait behind it. When it is open or threatened they step up to its place, as wide as the place is, push ladders off, throw stones and shut an open gate.
