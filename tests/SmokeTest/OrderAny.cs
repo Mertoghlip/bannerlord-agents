@@ -212,6 +212,7 @@ namespace SmokeTest
                 FromACamp();
                 CampLeaderStays();
                 CampPartOnlyToWin();
+                CampNotBitByBit();
                 TurningBack();
                 TheEnemyHeGoesAt();
                 HowDangerous();
@@ -895,6 +896,67 @@ namespace SmokeTest
                         if (sent) Check(rides.All(x => x) && (!beside || Helps(other, b)), "orders.camp-leader-stays: " + what + "he can be sent, so all go and win" + did);
                         else if (enough) Check(rode == 600 && (!ordered || !rides[0]) && (!beside || Helps(other, b)), "orders.camp-leader-stays: " + what + "less than half of the camp is enough to be the stronger, so that part goes" + did);
                         else Check(rode == 0 && (!beside || !Helps(other, b)), "orders.camp-leader-stays: " + what + "less than half of the camp isn't enough, so nobody goes" + (beside ? ", the lord near by neither" : "") + did);
+                    }
+            }
+
+            /// <summary>
+            /// One fight after another near a camp whose leader stays (orders.sent-are-gone). A reading of mine: "less than half of its strength" (orders.camp-leader-stays) is measured of the whole camp, those who are away included,
+            /// and all who are away at the same time count together.
+            /// </summary>
+            private void CampNotBitByBit()
+            {
+                foreach (string leader in new[] { "the human player", "a lord without an order" })
+                    foreach (bool oneIsBack in new[] { false, true })
+                    {
+                        // a camp of five lords of 300. Each fight, 1,000 of ours against 800, is won one and a half times over with one lord of 300 more; three of them would be more than half of the camp
+                        Fresh();
+                        var camp = new List<PartyRow> { Ours("head", "Gorbag", 300, 168, 101) };
+                        for (int i = 0; i < 4; i++) camp.Add(Ours("l" + i, Names[i], 300, 168 - i * 0.5, 99));
+                        foreach (PartyRow p in camp) { p.Besieging = p.TargetSettlement = "castle_men"; p.Doing = "BesiegeSettlement"; }
+                        _more = s =>
+                        {
+                            s.SettlementById["castle_men"].BesiegedBy = "orcs";
+                            s.SettlementById["castle_men"].Besieger = "p_head";
+                            s.SettlementById["castle_men"].GarrisonStrength = 100;
+                            if (leader == "the human player") { s.PlayerParty = "p_head"; s.HumanPlays = true; }
+                        };
+                        Look();
+                        PartyRow[] who = camp.Skip(1).ToArray();
+                        int[] ids = who.Select(p => Calm(p, "besiege", "castle_men", null, ("help_back_at", 0))).ToArray();
+                        Hours(2);
+                        Told();
+                        _moves.Clear();
+                        // two fights begin one after the other and go on; whoever rides leaves the camp, as in the game
+                        var fights = new List<BattleRow>();
+                        var riders = new List<int>();
+                        void Begins(string id, string friend, string foe, float y)
+                        {
+                            fights.Add(War(1000, 800, 168, y, id, friend, foe));
+                            Hours(2);
+                            for (int i = 0; i < ids.Length; i++)
+                                if (!riders.Contains(i) && fights.Any(f => Helps(ids[i], f))) { riders.Add(i); who[i].Besieging = who[i].TargetSettlement = null; who[i].Doing = "EngageParty"; who[i].Y = y; }
+                        }
+                        Begins("1", "Shagrat", "Halbarad", 108);
+                        int first = riders.Count;
+                        Begins("2", "Lugdush", "Denethor", 94);
+                        int second = riders.Count;
+                        string what = "a camp of 1,500 led by " + leader + ": ";
+                        Check(first == 1 && second == 2, "orders.camp-leader-stays: " + what + "two fights near by, each needs one lord of 300: one rides to each, 600 in all, less than half (" + first + ", then " + second + "; " + Did(ids) + ")");
+                        if (oneIsBack)
+                        {
+                            // the first fight is over, and its rider is back in the camp
+                            int back = riders.FirstOrDefault(i => Helps(ids[i], fights[0]));
+                            Over(fights[0]);
+                            who[back].X = 168; who[back].Y = 99; who[back].Besieging = who[back].TargetSettlement = "castle_men"; who[back].Doing = "BesiegeSettlement";
+                            riders.Remove(back);
+                            fights.RemoveAt(0);
+                            Hours(2);
+                        }
+                        int before = riders.Count;
+                        Begins("3", "Grishnakh", "Imrahil", 104);
+                        int more = riders.Count - before;
+                        if (oneIsBack) Check(more == 1, "orders.sent-are-gone: " + what + "one of the two is back when a third fight needs a lord of 300: one may ride again, 600 in all (" + more + " more; " + Did(ids) + ")");
+                        else Check(more == 0, "orders.sent-are-gone: " + what + "both are still away when a third fight needs a lord of 300: they count as gone, 900 would be more than half, so nobody else rides (" + more + " more; " + Did(ids) + ")");
                     }
             }
 
