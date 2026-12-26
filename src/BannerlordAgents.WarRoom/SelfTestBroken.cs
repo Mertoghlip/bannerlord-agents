@@ -242,9 +242,10 @@ namespace BannerlordAgents.WarRoom
                     finally { Room.GameRunningForTest = null; }
                     return prompts.Count + " calls, " + prompts.Count(p => p.Contains("WRITE YOUR HANDOVER NOW")) + " for the handover, " + prompts.Count(p => p.StartsWith("A NEW CONVERSATION BEGINS", StringComparison.Ordinal) || p.Contains("STRATEGY REVIEW")) + " in a new conversation";
                 }
-                string w = new string('w', 200), sound = Handed("{\"pages\": [], \"handover\": \"HANDOVER, Orcs, Summer 2 (" + w + ")\"}"), none = Handed("HANDOVER, Orcs, Summer 2 (" + w + ")"), twice = Handed("{\"pages\": [], \"handover\": \"HANDOVER, Orcs, Summer 1 (" + w + ")\", \"handover\": \"HANDOVER, Orcs, Summer 2 (" + w + ")\"}"),
+                // short enough that two of them stay under the 400 characters from which any plain text counts as a handover
+                string w = new string('w', 130), sound = Handed("{\"pages\": [], \"handover\": \"HANDOVER, Orcs, Summer 2 (" + w + ")\"}"), none = Handed("HANDOVER, Orcs, Summer 2 (" + w + ")"), twice = Handed("{\"pages\": [], \"handover\": \"HANDOVER, Orcs, Summer 1 (" + w + ")\", \"handover\": \"HANDOVER, Orcs, Summer 2 (" + w + ")\"}"),
                        deep = Handed("{\"pages\": [{\"id\": \"a\", \"text\": \"one\", \"text\": \"two\"}], \"handover\": \"HANDOVER, Orcs, Summer 2 (" + w + ")\"}");
-                Check(twice == none && deep == none, "contract: a handover in which an object has the same name twice goes the way of one that is no JSON: " + twice + " / deeper: " + deep + " / no JSON: " + none + " / a sound one: " + sound);
+                Check(sound != none && twice == none && deep == none, "contract: a handover in which an object has the same name twice goes the way of one that is no JSON: " + twice + " / deeper: " + deep + " / no JSON: " + none + " / a sound one: " + sound);
             }
             finally { Claude.Fake = null; Room.GameRunningForTest = null; PastTalk.ProjectsRoot = oldProjects; }
         }
