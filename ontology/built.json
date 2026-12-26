@@ -170,7 +170,7 @@
   },
   "on": "2026-12-26",
   "outputs": {
-   "src/BannerlordAgents/Battle/BattleMine.cs": "5ff0e59f29ba0dfe",
+   "src/BannerlordAgents/Battle/BattleMine.cs": "092ba662685e78a0",
    "src/BannerlordAgents/Battle/BattleMySide.cs": "85be54217758ae71",
    "src/BannerlordAgents/Battle/BattleWatch.cs": "6fb7525e762b373e"
   }
@@ -539,7 +539,7 @@
   },
   "on": "2026-12-26",
   "outputs": {
-   "src/BannerlordAgents.BattleRoom/LieutenantInstructions.md": "2c23b689d87f4b93",
+   "src/BannerlordAgents.BattleRoom/LieutenantInstructions.md": "82e439ca1715dc20",
    "src/BannerlordAgents.BattleRoom/Lines.cs": "ee4e110bfa49b263",
    "src/BannerlordAgents/Battle/BattleLines.cs": "1022d9974a869d91",
    "src/BannerlordAgents/Battle/BattleUnused.cs": "84f9a4998c4336dd",
