@@ -52,6 +52,8 @@ namespace BannerlordAgents.Battle
             public GameEntity Entity;
             /// <summary>The machine it works: when it no longer does, the order is done.</summary>
             public UsableMachine Machine;
+            /// <summary>What is done at that machine itself, after the movement.</summary>
+            public Action Go;
             public double? Width;
             public Vec2 Dir;
             /// <summary>When its line closes up into a shield wall (battle time); 0: not to happen; below 0: done.</summary>
@@ -303,10 +305,11 @@ namespace BannerlordAgents.Battle
             {
                 case "follow":
                     return !_field.Lives(h.Whom) || h.Whom.IsRunningAway ? o.Whom + (BattleText.Same(o.Whom, "general") ? " has fallen or left the field" : " has lost its captain") : null;
-                case "charge" when Castle != null && Castle.ChargeOpensGates():
-                    return "nobody of theirs is inside, and on a charge the men would open your own gates";
+                case "charge" when Castle != null && Castle.ChargeOpensGates(f):
+                    return "too few of theirs are inside, and on a charge the men would open your own gates";
                 case "strike":
-                    return f.GetReadonlyMovementOrderReference().OrderEnum != MovementOrder.MovementOrderEnum.AttackEntity ? o.Thing + " is destroyed or gone" : null;
+                    // the game itself ends it only then; any other change is somebody else's
+                    return h.Entity?.GetFirstScriptOfType<UsableMachine>()?.IsDestroyed != false ? o.Thing + " is destroyed or gone" : null;
                 case "work" when h.Machine != null && BattleSiege.Done(h.Machine) is string done:
                     return o.Thing + " " + done;
                 case "work" when h.Machine is CastleGate gate && !gate.IsUsedByFormation(f):
@@ -315,8 +318,9 @@ namespace BannerlordAgents.Battle
                     return "it no longer works at " + o.Thing + (h.Machine.IsDestroyed ? ", which is destroyed" : "");
                 case "leave" when o.Then != null:
                     return "it has left " + o.Thing;
-                case "work" when h.Move == MovementOrder.MovementOrderEnum.FollowEntity:
-                    return f.GetReadonlyMovementOrderReference().OrderEnum != MovementOrder.MovementOrderEnum.FollowEntity ? o.Thing + " has arrived, or is gone" : null;
+                case "work" when h.Move == MovementOrder.MovementOrderEnum.FollowEntity && f.GetReadonlyMovementOrderReference().OrderEnum != MovementOrder.MovementOrderEnum.FollowEntity:
+                    // the game itself ends it only when a tower arrives, for it sends the men up then, or when a machine is wrecked; any other change is somebody else's
+                    return h.Machine == null || h.Machine.IsDestroyed || h.Machine.IsDeactivated ? o.Thing + " is gone" : h.Machine is SiegeTower tower && tower.HasArrivedAtTarget ? o.Thing + " has arrived" : null;
                 case "charge":
                     return h.Target == null && f.GetReadonlyMovementOrderReference().OrderEnum == MovementOrder.MovementOrderEnum.Stop ? "no enemy is left on the field" : null;
                 case "go":
@@ -384,7 +388,7 @@ namespace BannerlordAgents.Battle
                 next.Formation = name;
                 no = Give(next, now(), ground);
             }
-            if (next == null || !string.IsNullOrEmpty(no)) { if (stays != null) _held[f.Index] = stays; else Hold(f); }
+            if (next == null || !string.IsNullOrEmpty(no)) { Leaves(f, h.Machine, null); if (stays != null) _held[f.Index] = stays; else Hold(f); }
             if (said != null)
             {
                 // one end is told once: in the words about the place, with what comes next
@@ -443,6 +447,7 @@ namespace BannerlordAgents.Battle
             Over(f, was, h);
             _held[f.Index] = h;
             Apply(f, h);
+            Join(f, h);
             Going(f, h, o);
             return null;
         }
@@ -480,13 +485,13 @@ namespace BannerlordAgents.Battle
                 case "work":
                 case "leave":
                     if (Castle == null) return "there is nothing here to work at";
-                    string no = Castle.Work(o, f, out h.Entity, out h.Machine);
+                    string no = Castle.Work(o, f, out h.Entity, out h.Machine, out h.Go);
                     if (no != null) return no;
                     h.Move = h.Entity != null ? MovementOrder.MovementOrderEnum.FollowEntity : MovementOrder.MovementOrderEnum.Move;
                     // whoever holds a place stays there while some of his men work
                     if (h.Entity == null) { Held stays = Stays(f, _held[f.Index]); h.At = stays?.At ?? Here(f); h.Dir = stays?.Dir ?? Vec2.Zero; }
                     break;
-                case "charge" when Castle != null && Castle.ChargeOpensGates(): return "nobody of theirs is inside, and on a charge your men would open your own gates";
+                case "charge" when Castle != null && Castle.ChargeOpensGates(f): return "too few of theirs are inside, and on a charge your men would open your own gates";
                 case "stop": h.Move = MovementOrder.MovementOrderEnum.Move; h.At = Here(f); break;
                 case "charge": h.Move = MovementOrder.MovementOrderEnum.Charge; break;
                 case "advance": h.Move = MovementOrder.MovementOrderEnum.Advance; break;
@@ -534,6 +539,7 @@ namespace BannerlordAgents.Battle
             if (no != null) return no;
             Over(f, _held[f.Index], h);
             _held[f.Index] = h;
+            Join(f, h);   // once more: the order before it may have had the same machine, and has just called its men off
             Going(f, h, ForSide(o) ? o : h.Now);
             return null;
         }
@@ -545,6 +551,8 @@ namespace BannerlordAgents.Battle
             BattleRun run = h.Rules.Look(now, done);
             // only the reading of the rules counts: what the game needs for a new order, which any change of step brings, is not theirs
             double took = sw.Elapsed.TotalMilliseconds;
+            // whatever its men have left meanwhile is ours no more: when I send them there myself, they aren't called back from it
+            h.Joined?.RemoveAll(m => !m.IsUsedByFormation(f));
             // a ladder that comes to the wall only now, a gate that opens only now
             if (h.Now?.Help == true && Castle != null) (h.Joined ?? (h.Joined = new List<UsableMachine>())).AddRange(Castle.Helps(f, h.Now.At?.Name));
             foreach (string c in run.Calls) Thing("asked", h.Order.Formation, h.Order.Formation + " calls: " + c);
@@ -581,19 +589,30 @@ namespace BannerlordAgents.Battle
             if (no != null) return no;
             // what the step before had sent its men to besides is over with it, unless this one asks for the same
             if (h.Joined != null && !o.Help) { BattleSiege.CallBack(f, h.Joined); h.Joined = null; }
-            if (o.Help && Castle != null) (h.Joined ?? (h.Joined = new List<UsableMachine>())).AddRange(Castle.Helps(f, o.At?.Name));
-            bool same = h.Now != null && !h.NowReady && h.Now.Do == o.Do && h.Entity == n.Entity && h.Move == n.Move && h.Target == n.Target && h.Whom == n.Whom && o.Shape == null && o.Face == null && o.Width == null && o.Ride == null && o.Shoot == null;
-            if (same && (n.Move != MovementOrder.MovementOrderEnum.Move || o.Do == "stop" || h.At.AsVec2.Distance(n.At.AsVec2) < 3f)) return null;
+            bool same = h.Now != null && !h.NowReady && h.Now.Do == o.Do && h.Entity == n.Entity && ReferenceEquals(h.Machine, n.Machine) && h.Move == n.Move && h.Target == n.Target && h.Whom == n.Whom && o.Shape == null && o.Face == null && o.Width == null && o.Ride == null && o.Shoot == null;
+            if (same && (n.Move != MovementOrder.MovementOrderEnum.Move || o.Do == "stop" || h.At.AsVec2.Distance(n.At.AsVec2) < 3f)) { h.Now.Help = o.Help; h.Go = n.Go; Join(f, h); return null; }
+            Leaves(f, h.Machine, n.Machine);
+            h.Go = n.Go;
             h.Now = o; h.NowOver = false; h.NowReady = false; h.Move = n.Move; h.At = n.At; h.Target = n.Target; h.Whom = n.Whom; h.Entity = n.Entity; h.Machine = n.Machine; h.Width = n.Width; h.Dir = n.Dir; h.CloseAt = 0; h.Files = 0; h.Room = n.Room; h.CountAt = 0; h.AtPlace = false;
             if (_held[f.Index] == h) Going(f, h, o);
             if (f.IsAIControlled) f.SetControlledByAI(false);
             Apply(f, h);
+            Join(f, h);
             return null;
+        }
+
+        /// <summary>Its men go to the machine its order names, and to what a step that holds a side does besides. Always last: a charge that ends with the new movement takes them off gates and ladders.</summary>
+        private void Join(Formation f, Held h)
+        {
+            h.Go?.Invoke();
+            if (h.Now?.Help == true && Castle != null) (h.Joined ?? (h.Joined = new List<UsableMachine>())).AddRange(Castle.Helps(f, h.Now.At?.Name));
         }
 
         /// <summary>Within a written order: what it did can't go on, and it stands where it is until the order's rules go on.</summary>
         private void Stand(Formation f, Held h)
         {
+            Leaves(f, h.Machine, null);
+            h.Go = null;
             h.Now = new BattleOrder { Formation = h.Order.Formation, Do = "stop" };
             h.NowOver = true; h.NowReady = false; h.Move = MovementOrder.MovementOrderEnum.Move; h.At = Here(f); h.Target = null; h.Whom = null; h.Entity = null; h.Machine = null; h.Width = null; h.Dir = Vec2.Zero; h.CloseAt = 0; h.Files = 0; h.Room = null;
             Apply(f, h);

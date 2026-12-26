@@ -500,7 +500,7 @@ namespace BannerlordAgents.Battle
                 if (x.Machine != null)
                 {
                     string cant = _machines == null ? "this is no siege with places for engines" : _machines.Put(x.Machine, x.At.Name);
-                    if (string.IsNullOrEmpty(cant)) taken.Given.Add(x.Said + (cant == null ? "" : ": it stands there already")); else taken.Refused.Add(x.Said + ": not done, " + cant);
+                    if (string.IsNullOrEmpty(cant)) taken.Given.Add(x.Said + (cant == null ? "" : BattleText.Same(x.Machine, BattleMachinePlaces.Nothing) ? " already" : ": it stands there already")); else taken.Refused.Add(x.Said + ": not done, " + cant);
                     _ground.Things = Things();
                     continue;
                 }
@@ -593,7 +593,8 @@ namespace BannerlordAgents.Battle
             {
                 List<Formation> l = (formations ?? new MBReadOnlyList<Formation>()).Concat((p ?? new object[0]).OfType<Formation>()).Where(f => f != null && f.Team == _field.Own && _field.Seat.Has(f.Index)).Distinct().ToList();
                 if (l.Count == 0) return;
-                foreach (Formation f in l) _hands.Let(f.Index, false);
+                UsableMachine at = (p ?? new object[0]).OfType<UsableMachine>().FirstOrDefault();
+                foreach (Formation f in l) _hands.Let(f.Index, false, at);
                 List<string> names = l.Select(f => _field.Name(f)).ToList(), had = names.Where(_men.Has).ToList();
                 _men.Hand(names, Mission.CurrentTime);
                 if (type != OrderType.HoldFire) foreach (string n in had) { string stays = _hands.Stays(n); if (stays.Length > 0) _men.Tell("hand", n + ":" + stays, n); }

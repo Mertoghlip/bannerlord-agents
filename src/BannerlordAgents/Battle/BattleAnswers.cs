@@ -46,7 +46,7 @@ namespace BannerlordAgents.Battle
         public BattleFacing Face;
         public double? Width;
         public bool Fit;
-        public string Said => (Formation ?? Machine) + ": placed at " + At;
+        public string Said => Formation == null && BattleText.Same(Machine, "none") ? At + ": left empty" : (Formation ?? Machine) + ": placed at " + At;
     }
 
     internal sealed class BattleOrder

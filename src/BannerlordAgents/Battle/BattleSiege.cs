@@ -615,11 +615,12 @@ namespace BannerlordAgents.Battle
         }
 
         /// <summary>
-        /// Defenders on a charge open their own gates when nobody of theirs stands inside and no way out is open. Then the charge isn't given, and one that runs ends.
+        /// Defenders on a charge open their own gates when no formation of theirs counts as inside and no way out is open. Then the charge isn't given, and one that runs ends. The game
+        /// does that only with a formation that is inside itself: men on a sally can charge.
         /// </summary>
-        internal bool ChargeOpensGates()
+        internal bool ChargeOpensGates(Formation own)
         {
-            if (Storms || _ai.CalculateIsAnyLaneOpenToGoOutside()) return false;
+            if (Storms || !Inside(own) || _ai.CalculateIsAnyLaneOpenToGoOutside()) return false;
             foreach (Team t in _field.Theirs)
                 for (int s = 0; s < 8; s++)
                 {
@@ -648,11 +649,15 @@ namespace BannerlordAgents.Battle
             return GameEntity.CreateFromWeakEntity(m.GameEntity);
         }
 
-        /// <summary>work and leave. Null: done; else why not. follow: what the formation goes along with, for a ram or a tower on its way.</summary>
-        internal string Work(BattleOrder o, Formation f, out GameEntity follow, out UsableMachine machine)
+        /// <summary>
+        /// work and leave. Null: it can be; else why not. follow: what the formation goes along with, for a ram or a tower whose work isn't done. go: what is done at the machine
+        /// itself, once the formation has its movement: the end of a charge takes its men off gates and ladders, and would undo it.
+        /// </summary>
+        internal string Work(BattleOrder o, Formation f, out GameEntity follow, out UsableMachine machine, out Action go)
         {
             follow = null;
             machine = null;
+            go = null;
             if (!_named.TryGetValue(o.Thing.Trim(), out object x) || !(x is UsableMachine m)) return "\"" + o.Thing + "\" is nothing to work at";
             if (!There(x)) return "there is no " + o.Thing + " in this battle";
             machine = m;
@@ -663,13 +668,22 @@ namespace BannerlordAgents.Battle
                 if (Storms && !OneInside(f)) return "a gate can only be worked from inside";
             }
             else if (m.IsDestroyed || m.IsDeactivated) return o.Thing + " is destroyed or out of use";
-            if (o.Do == "leave")
+            bool leave = o.Do == "leave", alone = o.Alone;
+            go = () => At(m, f, leave, alone);
+            // it goes along with a ram or a tower until the work is done, as in the game's own way: also when it is only sent there after the machine has arrived
+            if (!leave && (m is BatteringRam || m is SiegeTower) && Done(m) == null) follow = m.WaitEntity;
+            return null;
+        }
+
+        private void At(UsableMachine m, Formation f, bool leave, bool alone)
+        {
+            if (leave)
             {
                 if (m is SiegeWeapon s && !(m is SiegeLadder)) { s.SetForcedUse(false); _alone.Remove(s); _left.Add(s); }
                 foreach (Formation u in m.UserFormations.ToList()) if (Mine(u)) u.StopUsingMachine(m, true);
-                return null;
+                return;
             }
-            if (o.Alone && m is SiegeWeapon a && !(m is SiegeLadder))
+            if (alone && m is SiegeWeapon a && !(m is SiegeLadder))
             {
                 a.SetForcedUse(false);
                 _alone[a] = f;
@@ -678,9 +692,6 @@ namespace BannerlordAgents.Battle
             }
             else if (m is SiegeWeapon c && !(m is SiegeLadder)) { _alone.Remove(c); _left.Remove(c); c.SetForcedUse(true); }
             if (!m.IsUsedByFormation(f)) f.StartUsingMachine(m, true);
-            // it goes along with a ram or a tower until the work is done, as in the game's own way: also when it is only sent there after the machine has arrived
-            if ((m is BatteringRam || m is SiegeTower) && Done(m) == null) follow = m.WaitEntity;
-            return null;
         }
 
         /// <summary>The machine has done what it is there for: the ladder stands, the tower's ramp is down, the ram's gate is broken. Null while it hasn't.</summary>
@@ -751,6 +762,8 @@ namespace BannerlordAgents.Battle
             foreach (KeyValuePair<string, object> n in _named) if (n.Value is UsableMachine u && There(u)) m.Works[n.Key] = !u.IsDestroyed && !u.IsDeactivated && !u.IsDisabled;
             m.Sides = new List<BattleCastleSide>();
             var at = new List<Vec3>();
+            // the gates still shut on each side: the held place can lie a few metres behind one, and stormers who hack at it from outside have not reached the place
+            var before = new List<List<CastleGate>>();
             foreach (Side s in new[] { Side.Left, Side.Middle, Side.Right })
             {
                 SiegeLane lane = Lane(s);
@@ -793,6 +806,7 @@ namespace BannerlordAgents.Battle
                     }
                 }
                 m.Sides.Add(b);
+                before.Add(b.HasGate ? new[] { _ai.OuterGate, _ai.InnerGate }.Where(g => g != null && !g.IsDestroyed && !g.IsGateOpen).ToList() : null);
                 at.Add(place == null ? new Vec3(float.NaN, 0, 0) : Stand(place)?.At.GetGroundVec3() ?? new Vec3(float.NaN, 0, 0));
             }
             if (_field.Seat.Hidden) return;
@@ -807,10 +821,18 @@ namespace BannerlordAgents.Battle
                     for (int i = 0; i < m.Sides.Count; i++)
                     {
                         if (float.IsNaN(at[i].x) || Math.Abs(p.z - at[i].z) > BattleCastleSide.High || (p.AsVec2 - at[i].AsVec2).LengthSquared > BattleCastleSide.Near * BattleCastleSide.Near) continue;
-                        if (t.Side == BattleSideEnum.Attacker) m.Sides[i].Stormers++; else m.Sides[i].Defenders++;
+                        if (t.Side == BattleSideEnum.Attacker) { if (before[i]?.Any(g => Outside(g, p, at[i])) != true) m.Sides[i].Stormers++; } else m.Sides[i].Defenders++;
                     }
                 }
             }
+        }
+
+        /// <summary>This gate stands between a man at p and the place: he is on its outer side, and the place is not.</summary>
+        private static bool Outside(CastleGate g, Vec3 p, Vec3 place)
+        {
+            // the marks at a gate look outwards
+            Vec2 gate = g.GameEntity.GlobalPosition.AsVec2, outwards = g.MiddlePosition?.Direction ?? (g.MiddleFrame.Origin.IsValid ? g.MiddleFrame.Rotation.f.AsVec2 : Vec2.Zero);
+            return outwards.LengthSquared > 0.01f && (place.AsVec2 - gate).DotProduct(outwards) <= 0 && (p.AsVec2 - gate).DotProduct(outwards) > 0;
         }
 
         // ---------------------------------------------------------------- engines

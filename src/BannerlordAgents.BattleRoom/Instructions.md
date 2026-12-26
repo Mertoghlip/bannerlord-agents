@@ -148,7 +148,7 @@ You can write more yourself, in any answer: "write": [{"name": "<name>", "defini
 # Sieges
 
 - A castle has up to three ways in, its sides: "left", "middle" and "right", as the stormers see them. The gate lies on one of them, not always in the middle; "gate" as a side means that one.
-- Everyone fights on foot. New men arrive at places the map fixes. The game chooses the places of the engines.
+- Everyone fights on foot. New men arrive at places the map fixes. The game chooses the places of the engines for any army I don't lead.
 - A ladder is a way up as soon as it leans on the wall. A tower is one once a man in it has let its ramp down. A breached wall is an open way. Men whose way leads over a ladder or a tower line up for it by themselves, whatever their order is.
 - A ladder is raised by any storming formation whose middle comes within 20 m of it.
 - The ram breaks the outer gate and then stands idle. The inner gate has to be hacked down by men, unless its own side opens it. Your gates open only when you say so. When you defend, a charge that would make your men open them isn't given, and you are told.

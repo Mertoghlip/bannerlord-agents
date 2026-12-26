@@ -55,16 +55,22 @@ namespace BannerlordAgents.Battle
         internal BattleArrivals Arrivals;
 
         /// <summary>An order replaces another one: what our own steps had sent men to is called back, and a machine that was kept from calling its crew for it calls again.</summary>
-        private void Over(Formation f, Held was, Held now)
+        private void Over(Formation f, Held was, Held now, string name = null)
         {
             if (Castle == null) return;
             if (was != null) BattleSiege.CallBack(f, was.Joined);
             if (Book == null) return;
-            // men sent to push a ladder off, to a stone pile or a gate go back into their ranks; crews of a ram, a tower or an engine stay (crew-when-mine)
-            if ((was?.Machine is SiegeLadder || was?.Machine is StonePile || was?.Machine is CastleGate) && !ReferenceEquals(was.Machine, now?.Machine)) BattleSiege.CallBack(f, new List<UsableMachine> { was.Machine });
-            Castle.LetMine(f, now?.Machine);
+            Leaves(f, was?.Machine, now?.Machine);
             // nothing more is told of the place the old order sent it to; a new one that names a place is watched from its own beginning (Going)
-            Arrivals?.Over(_field.Name(f));
+            Arrivals?.Over(name ?? _field.Name(f));
+        }
+
+        /// <summary>On my side: what it worked is no longer its order's. Men at a ladder, a stone pile or a gate go back into their ranks; crews of a ram, a tower or an engine stay (crew-when-mine).</summary>
+        private void Leaves(Formation f, UsableMachine was, UsableMachine now)
+        {
+            if (Book == null || Castle == null) return;
+            if ((was is SiegeLadder || was is StonePile || was is CastleGate) && !ReferenceEquals(was, now)) BattleSiege.CallBack(f, new List<UsableMachine> { was });
+            Castle.LetMine(f, now);
         }
 
         /// <summary>What goes back when my own hand takes a formation: done in the battle's own turn, because that hand's word comes in the middle of the game's giving the order.</summary>
@@ -110,7 +116,6 @@ namespace BannerlordAgents.Battle
             if (Castle == null) return null;
             BattleSiege.CallBack(f, h.Joined);
             if (Book == null) return null;
-            Castle.LetMine(f);
             string name = _field.Name(f);
             bool ours = Arrivals != null && h.Order.Do == "rules" && BattleSiegeOrders.Ours(h.Order.Rules) != null;
             MyTold t = !ours ? null : BattleSiegeOrders.NoWay(why) ? Arrivals.NoWay(name, why, now()) : BattleSiegeOrders.Won(why) ? Arrivals.Won(name, now()) : null;
@@ -159,9 +164,8 @@ namespace BannerlordAgents.Battle
                     if (h == null) continue;
                     _held[s] = null;
                     string was = h.Order?.Formation ?? _field.Names.Has(s);
-                    // a machine it worked alone calls its crew again
-                    Castle?.LetMine(f);
-                    Arrivals?.Over(was);
+                    // what it had at a machine, a gate or a ladder ends with it, and a machine it worked alone calls its crew again
+                    Over(f, h, null, was ?? "");
                     if (was != null) Book.Tell("broken", was + " is gone" + _field.Fate(was), was);
                     continue;
                 }
@@ -174,7 +178,8 @@ namespace BannerlordAgents.Battle
                 string name = _field.Name(f);
                 if (!Book.Has(name)) { Let(s, true); continue; }
                 bool other = f.IsAIControlled || f.GetReadonlyMovementOrderReference().OrderEnum != h.Took || (h.Move == MovementOrder.MovementOrderEnum.Move && f.OrderPosition.Distance(h.Ordered) > 3f);
-                if (other && Over(f, h) == null)
+                // the game itself changes only orders that go by a machine or a gate, or that have no enemy left; a march it never touches, whether it has arrived or not
+                if (other && ((h.Now ?? h.Order)?.Do == "go" || Over(f, h) == null))
                 {
                     _held[s] = null;
                     Over(f, h, null);
@@ -190,10 +195,16 @@ namespace BannerlordAgents.Battle
         /// or at the castle's place where some of them already are.
         /// After an order of my own nothing is touched at all.
         /// </summary>
-        internal void Let(int slot, bool stand)
+        /// <remarks>at: the machine or gate my own hand has just sent it to, or called it off: there nothing is undone.</remarks>
+        internal void Let(int slot, bool stand, UsableMachine at = null)
         {
             Held h = _held[slot];
             _held[slot] = null;
+            if (h != null && at != null)
+            {
+                h.Joined?.RemoveAll(m => ReferenceEquals(m, at));
+                if (ReferenceEquals(h.Machine, at)) h.Machine = null;
+            }
             if (h != null && Castle != null) { Formation of = _field.Of(slot); if (stand) Over(of, h, null); else _back.Add(() => Over(of, _held[slot] == null ? h : new Held { Joined = h.Joined }, _held[slot])); }
             // men who were moved from here or to here are sent after the others no more: whoever puts them back means it
             Formation gone = _field.Of(slot);
