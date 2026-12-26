@@ -1769,6 +1769,11 @@
   "on": "2026-12-25",
   "text": "bff5ac076903a90b"
  },
+ "battle-siege.goes-along": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "b89abd25c126829e"
+ },
  "battle-siege.holds-from": {
   "by": "battle-agent",
   "on": "2026-12-26",
@@ -1782,7 +1787,7 @@
  "battle-siege.keeps-its-place": {
   "by": "battle-agent",
   "on": "2026-12-26",
-  "text": "77761f3d79bef814"
+  "text": "c27b82d2c22761c2"
  },
  "battle-siege.ladders-go": {
   "by": "battle-agent",

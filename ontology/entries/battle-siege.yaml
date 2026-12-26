@@ -360,7 +360,7 @@
   note: Settled by the battle agent's chat on Dec 26, 2026.
 - id: battle-siege.keeps-its-place
   kind: rule
-  says: Once a handful of a formation's men stand at a castle's named place, they hold it for the others. It stays theirs when the order ends, is stopped or can't be given, and while some of them work a gate.
+  says: Once a handful of a formation's men stand at a castle's named place, they hold it for the others. It stays theirs when the order ends, is stopped or can't be given, and while some of them work a gate, a ladder, stones or an engine.
   uses: [battle-siege.names-places, battle-siege.holds-from]
   note: From readers of the mends after my first battle, Dec 26, 2026. A storm that had won the wall would have gone back to its own middle, where most still queued outside.
 - id: battle-siege.queue-is-not-there
@@ -368,3 +368,8 @@
   says: In a castle a march to a named place has ended only when a handful of the men stand there, at its height. Men who queue below a wall haven't arrived.
   uses: [battle-orders.go-ends, battle-siege.holds-from]
   note: From readers of the mends after my first battle, Dec 26, 2026.
+- id: battle-siege.goes-along
+  kind: rule
+  says: Told to work a ram or a tower, a formation goes along with it with all its men and gives up the place it held. When the work is over it holds where it stands.
+  uses: [battle-siege.keeps-its-place]
+  note: Settled by the battle agent's chat and the lieutenant's on Dec 26, 2026. My own click on a ram or a tower does the same, and so does the game's own storm. The standing where it is afterwards isn't built yet.
