@@ -4316,3 +4316,9 @@ avmesh.bin`):
 - **Checks:** smoke test 8,337 passes, none failed; the battle room's 1,405 checks and its self-test (338); the war room's self-test; `onto.py check` passes with 42 of 45 units built from their entries. The battle replayed on paper: the plan Claude made for the same castle puts nobody into a breach. **Nobody has seen any of it in a running game.**
 - **At the install:** the mended memory over the agent's own (`C:\BannerlordArchive\battle-agent-notes\first-battle\mended-memory\summary.md`), if no battle has been fought in between; war rooms stopped and started.
 - **Open:** the slow load of that siege (4 min 37 s, up to 28.8 GB): the game's main thread waited for the engine's own helpers.
+
+### 20:37 (Dec 26, Turkey time) · 0.39.0 in my own game, and what was set around it (outside the repository)
+- **In use since my game of Dec 26, 20:37;** started anew at 20:57 from my save of 20:43. The three rivals and the enemy's battle agent on Opus 5.6, my lieutenant on 5.5, no day limit.
+- **20:50, the limit on my Claude plan:** `usage_most` from 90 to 99 in both `battleroom.txt` files (the enemy's agent and my lieutenant), on my word. At 90 percent of the week both had stopped themselves as the siege of Dale opened. The battle was left and fought anew.
+- **21:11 to 21:34, the storm of Dale:** the first battle on 0.39.0, won. Report and full record: `C:\BannerlordArchive\battle-agent-notes\second-battle`.
+- **22:14, the battle agent's own notes** (`BannerlordAgents\battle\memory\Ah2auppicLLJ`, also in the copy kept from before Dale): what they said about running for the keep is out, with a marked line that says why, and so are its two written orders "fight then keep" and "shoot then keep". My decision: the fight in the lords' hall is nearly always lost, so a garrison fights to the end. The notes as they were: `C:\BannerlordArchive\battle-agent-notes\memory-before-fighting-to-the-end`.
