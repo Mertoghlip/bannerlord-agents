@@ -213,7 +213,12 @@ namespace BannerlordAgents.Battle
             for (int i = 0; i < _wentTo.Length; i++) if (_wentTo[i] == gone) _wentTo[i] = null;
             if (!stand || h?.Rules == null) return;
             Formation f = _field.Of(slot);
-            if (f.CountOfUnits > 0 && !f.IsAIControlled && Stays(f, h) == null) f.SetMovementOrder(MovementOrder.MovementOrderMove(Here(f)));
+            if (f.CountOfUnits == 0 || f.IsAIControlled) return;
+            Held stays = null;
+            try { stays = Stays(f, h); }
+            catch (Exception e) { Diag.Swallowed("my lieutenant in this battle: the place a formation stays at", e); }   // this also ends its orders after an error of ours
+            if (stays == null) f.SetMovementOrder(MovementOrder.MovementOrderMove(Here(f)));
+            else if (stays.Anew) Apply(f, stays);
         }
 
         /// <summary>Set down before the fight: how the game holds it now is how it was left, so that a change by somebody else shows. Only on my side; the enemy's agent gives each order anew as the fight begins.</summary>

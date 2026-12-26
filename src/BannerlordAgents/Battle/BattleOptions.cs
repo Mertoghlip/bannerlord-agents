@@ -19,7 +19,7 @@ namespace BannerlordAgents.Battle
     internal sealed class BattleOptions
     {
         public bool Agent, Wait = true, Place = true, Orders = true, Form = true, Sieges, Engines = true, WaitUnplaced = true, AnyEnemy, Trial;
-        public double WaitSeconds = 180, LeastGap = 20, QuietMost = 120, Silence = 60, LostShare = 0.25, ArmyShare = 0.15, LeastLost = 10, LookEvery = 0.5, RoomFresh = 15;
+        public double WaitSeconds = 180, LeastGap = 20, QuietMost = 120, Silence = 60, WaitLeast = 200, LostShare = 0.25, ArmyShare = 0.15, LeastLost = 10, LookEvery = 0.5, RoomFresh = 15;
         public string Room = "";
         public MyLevel Lieutenant = MyLevel.Off, LieutenantSieges = MyLevel.Orders;
         public double Pace = 0.25, Old = 60;
@@ -42,6 +42,7 @@ namespace BannerlordAgents.Battle
             new[] { "battle_sieges", "it commands in sieges too" },
             new[] { "battle_engines", "it aims catapults and ballistas in sieges" },
             new[] { "battle_wait_unplaced", "the loading waits also in battles in which I place no men, and the battle's time stands still meanwhile" },
+            new[] { "battle_wait_least", "the loading waits only when the enemy's army has so many men, those still to come included (0 to 2000). 0: always" },
             new[] { "battle_any_enemy", "it commands any enemy army, also one without an agent of its own on the map" },
             new[] { "battle_trial", "no agent: a fixed list of orders by the clock, to see whether each is carried out; with battle_sieges on, in sieges too" },
             new[] { "battle_least_gap", "seconds between two wakes at least" },
@@ -72,6 +73,7 @@ namespace BannerlordAgents.Battle
                 case "battle_sieges": return On(Sieges);
                 case "battle_engines": return On(Engines);
                 case "battle_wait_unplaced": return On(WaitUnplaced);
+                case "battle_wait_least": return N(WaitLeast);
                 case "battle_any_enemy": return On(AnyEnemy);
                 case "battle_trial": return On(Trial);
                 case "battle_least_gap": return N(LeastGap);
@@ -104,6 +106,7 @@ namespace BannerlordAgents.Battle
                 case "battle_sieges": return Yes(v, ref Sieges);
                 case "battle_engines": return Yes(v, ref Engines);
                 case "battle_wait_unplaced": return Yes(v, ref WaitUnplaced);
+                case "battle_wait_least": return Num(v, 0, 2000, ref WaitLeast);
                 case "battle_any_enemy": return Yes(v, ref AnyEnemy);
                 case "battle_trial": return Yes(v, ref Trial);
                 case "battle_least_gap": return Num(v, 5, 120, ref LeastGap);

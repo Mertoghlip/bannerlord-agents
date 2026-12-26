@@ -67,6 +67,8 @@ namespace BannerlordAgents.Battle
             public bool AtPlace;
             /// <summary>On my own side: what our own step sent its men to besides, to be called back from (BattleSiege.Helps).</summary>
             public List<UsableMachine> Joined;
+            /// <summary>The game hasn't been given this order yet (Stays).</summary>
+            public bool Anew;
         }
 
         private readonly Mission _mission;
@@ -362,14 +364,20 @@ namespace BannerlordAgents.Battle
 
         /// <summary>
         /// The named place of a castle its order sends it to, once a handful of its men stand there: who stays, stays there. Its own middle would be the wrong place, because most of
-        /// a storm still queues outside when the first ones have won the wall. Null: no such place, and it stays where it stands.
+        /// a storm still queues outside when the first ones have won the wall. In the middle of the fight for a side, when a charge names no place, it is that side's own.
+        /// Null: no such place, and it stays where it stands.
         /// </summary>
         private Held Stays(Formation f, Held h)
         {
             BattleOrder o = h?.Now ?? h?.Order;
-            if (Castle == null || o == null || h.Ready || h.NowReady || h.NowOver || h.Move != MovementOrder.MovementOrderEnum.Move || o.Do != "go" || o.At?.Name == null) return null;
-            if (f.CountOfUnits == 0 || _field.There(f, Ordered(f.Index, h)) < Math.Min(BattleGathering.Fewest, f.CountOfUnits)) return null;
-            return new Held { Order = o, Key = Key(o), Move = h.Move, At = h.At, Dir = h.Dir, Width = h.Width, Files = h.Files, Room = h.Room, CloseAt = h.CloseAt, Ordered = h.Ordered, Took = h.Took };
+            if (Castle == null || o == null || h.Ready || h.NowReady || f.CountOfUnits == 0) return null;
+            int few = Math.Min(BattleGathering.Fewest, f.CountOfUnits);
+            if (!h.NowOver && h.Move == MovementOrder.MovementOrderEnum.Move && o.Do == "go" && o.At?.Name != null && _field.There(f, Ordered(f.Index, h)) >= few)
+                return new Held { Order = o, Key = Key(o), Move = h.Move, At = h.At, Dir = h.Dir, Width = h.Width, Files = h.Files, Room = h.Room, CloseAt = h.CloseAt, Ordered = h.Ordered, Took = h.Took };
+            string side = h.Order?.Do == "rules" ? h.Order.Side : null;
+            if (side == null || Castle.Up(f, side) < few || !(Castle.Stand(Castle.PlaceOf(side)) is BattleStand s)) return null;
+            var go = new BattleOrder { Formation = h.Order.Formation, Do = "go", At = new BattleSpot { Name = Castle.PlaceOf(side) } };
+            return new Held { Order = go, Key = Key(go), Move = MovementOrder.MovementOrderEnum.Move, At = s.At, Dir = s.Dir, Room = s.Room, Anew = true };
         }
 
         private void End(Formation f, Held h, string why, Func<BattleMoment> now, BattleGround ground)
@@ -388,7 +396,7 @@ namespace BannerlordAgents.Battle
                 next.Formation = name;
                 no = Give(next, now(), ground);
             }
-            if (next == null || !string.IsNullOrEmpty(no)) { Leaves(f, h.Machine, null); if (stays != null) _held[f.Index] = stays; else Hold(f); }
+            if (next == null || !string.IsNullOrEmpty(no)) { Leaves(f, h.Machine, null); if (stays == null) Hold(f); else { _held[f.Index] = stays; if (stays.Anew) Apply(f, stays); } }
             if (said != null)
             {
                 // one end is told once: in the words about the place, with what comes next
@@ -872,11 +880,13 @@ namespace BannerlordAgents.Battle
                 if (stand != null && !InZone(stand.At.AsVec2)) no = p.At + " lies outside your zone";
             }
             if (no != null) { Tell(p.Said + ": not done, " + no); return; }
-            bool ai = f.IsAIControlled;
-            if (ai) f.SetControlledByAI(false);
+            // the game's AI lets go of it only when it is really set down: one for which there is no room goes on as it was, in the siege's plan too
+            ArrangementOrder shape = f.ArrangementOrder;
+            FormOrder form = f.FormOrder;
             Look(f, p.Shape, null, null, p.Width, null);
             if (stand != null)
             {
+                if (f.IsAIControlled) f.SetControlledByAI(false);
                 Vec2 looks = p.Face != null && !BattleText.Same(p.Face.Word, "enemy") ? Direction(p.Face) : stand.Dir.Length > 0.5f ? stand.Dir : f.Direction;
                 if (p.Fit && stand.Width.HasValue) Width(f, stand.Width.Value, true);
                 Set(f, stand.At, looks);
@@ -889,7 +899,14 @@ namespace BannerlordAgents.Battle
             if (spot != null && p.Fit && spot.Width.HasValue) Width(f, spot.Width.Value, true);
             Vec2 dir = p.Face == null ? spot != null && spot.Dir.Length > 0.5f ? spot.Dir : f.Direction : BattleText.Same(p.Face.Word, "enemy") ? _field.TurnToMap(new[] { 1.0, 0 }) : Direction(p.Face);
             Vec2 want = spot != null ? spot.At.AsVec2 : p.At.Point != null ? _field.ToMap(p.At.Point) : Beside(p.At, f);
-            if (!Room(f, want, dir, out WorldPosition at, out Vec2 got)) { if (ai && _held[f.Index] == null) AiOn(f); Tell(p.Said + ": not done, there is no room for it there or anywhere within 150 m"); return; }
+            if (!Room(f, want, dir, out WorldPosition at, out Vec2 got))
+            {
+                if (p.Shape != null) f.SetArrangementOrder(shape);
+                if (p.Width.HasValue || (p.Fit && spot?.Width != null)) f.SetFormOrder(form);
+                Tell(p.Said + ": not done, there is no room for it there or anywhere within 150 m; it stays as it was");
+                return;
+            }
+            if (f.IsAIControlled) f.SetControlledByAI(false);
             Set(f, at, dir);
             _held[f.Index] = new Held { Order = null, Move = MovementOrder.MovementOrderEnum.Move, At = at };
             SetDownHere(f);

@@ -197,7 +197,7 @@ namespace BannerlordAgents.Battle
             if (siege)
                 Quietly("the castle's names", () =>
                 {
-                    var castle = new BattleSiege(Mission, _field, _level >= MyLevel.Orders) { Given = f => _men.Has(_field.Name(f)) };
+                    var castle = new BattleSiege(Mission, _field, _level >= MyLevel.Orders) { Given = f => _men.Has(_field.Name(f)), Commands = f => _field.Seat.Commands(f, _bodies), Guest = () => !_field.Own.IsPlayerGeneral };
                     if (!castle.Usable) return;
                     _field.Where = f => castle.Inside(f) ? "inside" : "outside";
                     _field.OnWall = castle.OnWall;
@@ -364,7 +364,7 @@ namespace BannerlordAgents.Battle
                 if (_castle != null && _hands != null && Fight)
                 {
                     foreach (string s in _castle.NobodyAlone()) _men.Note(s);
-                    foreach (string s in _castle.GaveUp()) _men.Tell("broken", s);
+                    foreach (string s in _castle.GaveUp().Concat(_castle.OthersNow())) _men.Tell("broken", s);
                 }
                 if (_watch.Count > 0) foreach (string say in _watch.Look(Seen(_watch.LooksAtMen))) _men.Tell("asked", say);
             }
@@ -495,6 +495,9 @@ namespace BannerlordAgents.Battle
                 p.Orders.Remove(o);
                 taken.Refused.Add(o.Said + ": not given, " + no);
             }
+            if (Fight && _castle != null)
+                foreach (BattleEngineOrder e in p.Engines.ToList())
+                    if (_castle.NotMine(e.Engine) is string others) { p.Engines.Remove(e); taken.Refused.Add(e.Said + ": not given, " + others); }
             foreach (BattlePlacing x in p.Place)
             {
                 if (x.Machine != null)

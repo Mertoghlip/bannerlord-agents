@@ -128,6 +128,14 @@ The page after a battle says it from my side: my lieutenant's `you` is me.
 | Line | From the start |
 |---|---|
 | `battle_wait_unplaced` | `on` |
+| `battle_wait_least` | 200 (0 to 2000) |
 | `battle_lost_share` | 0.25 |
 | `battle_army_share` | 0.15 (0.05 to 0.9) |
 | `battle_least_lost` | 10 (1 to 200) |
+
+## 13. After a walk through ten sieges
+
+- **A stop in the middle of a fight for a side** (stop, given back by word, an error of ours): with at least five of its men at the side's place (all, when it has fewer), a formation under `storm`, `hold side` or `take back` gets `go` to that place, whatever its step is, a charge too. They are counted as for the side itself (`BattleCastleSide`: 15 m, 3 m up or down, not outside a shut gate). With fewer it stands where it is. My own hand touches nothing, as before.
+- **Whose engine it is**, on my side only. An engine that men aim whom I don't command, another lord's or an allied army's, is refused: `men who aren't yours work ballista 2`. In another lord's army one that nobody works is refused too: `none of your men work ballista 2, and in another lord's army only what they work is yours`. For `leave`, and `work` with `alone`, all who work the machine count, and the same words are used. Plain `work` stays allowed. When others' men take over an engine that aims as I had it said, it chooses for itself again and I am told (`broken`): `ballista 2 chooses for itself again: men who aren't yours work ballista 2 now`.
+- **A placing for which there is no room** changes nothing of the formation: shape, width, order, and whether the game's AI leads it. The words end with `; it stays as it was`.
+- **`battle_wait_least`**: with fewer men than that in the enemy's army, those still to come included, no loading waits, whether I place my men or not. The agent is asked and leads as soon as it answers; places it names become marches. The trial isn't touched by it.
