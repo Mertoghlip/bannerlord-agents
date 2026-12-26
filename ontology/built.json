@@ -393,7 +393,7 @@
   }
  },
  "battle-talk": {
-  "by": "battle-agent",
+  "by": "lieutenant",
   "entries": {
    "battle-after.folder": "23ae2ef629d69e9b",
    "battle-game.ten-places": "823f1c40e89fff39",
@@ -450,8 +450,8 @@
   },
   "on": "2026-12-26",
   "outputs": {
-   "src/BannerlordAgents.BattleRoom/Page.cs": "affabb7bc024e888",
-   "src/BannerlordAgents.BattleRoom/Room.cs": "18a571e3ad8a05d0",
+   "src/BannerlordAgents.BattleRoom/Page.cs": "0f86eb96ca2a7bff",
+   "src/BannerlordAgents.BattleRoom/Room.cs": "dfda78854384664a",
    "src/BannerlordAgents/Battle/BattleDesk.cs": "0fe439a503d56ef4"
   }
  },
