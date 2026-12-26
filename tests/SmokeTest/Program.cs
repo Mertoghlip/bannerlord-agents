@@ -309,6 +309,7 @@ namespace SmokeTest
             OrderBesiegeTests(root);
             ZoneTests(root);
             LeftAtLoadTests(root);
+            ShapedWallsUnitTests(root);   // Dec 27: the line I draw on a castle's wall, and its shooting stations
 
             // whole-file writes are swapped in
             string swap = Path.Combine(root, "swap.txt");
