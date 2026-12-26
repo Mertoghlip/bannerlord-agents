@@ -1551,12 +1551,14 @@
    "battle-game.taom-mixed": "7262787c4a13d664",
    "battle-shaped.any-ground": "26da71d0d8ac76ca",
    "battle-shaped.archer-by-man": "bdc0891bf2608134",
+   "battle-shaped.bastion": "4e3601b11c949285",
    "battle-shaped.best-view": "6a070d6ec0aa5ca1",
    "battle-shaped.castle-later": "2cb52734e719a844",
    "battle-shaped.drawn": "452dfcf37f7e8119",
    "battle-shaped.ends": "c4cefe30e7eb0694",
    "battle-shaped.fails": "da6eea6c2e924c68",
    "battle-shaped.fewer": "3dce67b0b71e52d4",
+   "battle-shaped.floor": "7e8ffed0d5709c36",
    "battle-shaped.frame-time": "cd9e71f7abaa21ea",
    "battle-shaped.free": "1300a39210ce4419",
    "battle-shaped.free-again": "b05d15c92c83cb64",
@@ -1566,6 +1568,7 @@
    "battle-shaped.looks-out": "37d59480a5629405",
    "battle-shaped.my-character": "4509757a4813ea1b",
    "battle-shaped.no-arrows": "3e9ffff98b1acdb8",
+   "battle-shaped.other-floors": "433de083302d6e4c",
    "battle-shaped.own-ground": "fd334c8c3b964ee1",
    "battle-shaped.own-place": "6fca6813efda4381",
    "battle-shaped.same-march": "4dcb9925180d655e",
@@ -1577,7 +1580,8 @@
    "battle-shaped.shields-infantry": "ab0f75bfea0c0732",
    "battle-shaped.spacings": "b13d7e7ecdb1f951",
    "battle-shaped.thinned": "9458c21dd26779c4",
-   "battle-shaped.too-many": "ba7874ac52282eb1"
+   "battle-shaped.too-many": "ba7874ac52282eb1",
+   "battle-shaped.who-waits-comes": "4e587b7fa30af794"
   },
   "on": "2026-12-27",
   "outputs": {

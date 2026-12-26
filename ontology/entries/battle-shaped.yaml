@@ -179,7 +179,7 @@
   kind: rule
   says: In a ring that is nearly closed my look can't tell which side is meant, so my place does. If I stand inside it as I let go, the men look out; if I stand outside, they look in. With the free camera the ground under it counts.
   uses: [battle-shaped.look-mean]
-  note: Settled by the command center and the battle agent's chat on Dec 26, 2026; it goes to me as a question with the pictures of the ring.
+  note: "My words, Dec 27, 2026, in the command center's chat, on the pictures of the ring (inside: the men look out; outside: they look in): \"yes, that sounds good.\""
 - id: battle-shaped.closed-from
   kind: setting
   says: From how much of a full circle on a ring counts as nearly closed.
@@ -300,9 +300,9 @@
   note: Found on Dec 27, 2026, on the first tower drawn floor by floor (Ashúrz, between the gate and the breach).
 - id: battle-shaped.bastion
   kind: rule
-  says: Archers for whom a line on a wall has no place go to free shooting places between the line and the wall's outer edge, such as a bastion, as to a tower's other floors, before anybody waits below.
+  says: "Archers for whom a line on a wall has no place go to free shooting places close before it: a bastion, a walk a little lower or higher that they can reach on foot. These count like a tower's other floors, and nobody waits below while one is free."
   uses: [battle-shaped.other-floors, battle-shaped.too-many]
-  note: Said by the command center on Dec 27, 2026, from my rule for towers, on the tower at Ashúrz, where the bastion before the line stood empty.
+  note: Said by the command center on Dec 27, 2026, from my rule for towers, on the tower at Ashúrz, where the bastion before the line stood empty. Made wider the same day, on the covered walk at Ashúrz, where a lower walk before the line stood empty.
 - id: battle-shaped.wait-in-ranks
   kind: rule
   says: Those who wait stand together in ranks near the foot of the stair, off the way up.
@@ -318,3 +318,37 @@
   says: At his place on a wall a man keeps looking out, and holds his shield by the row he stands in there, whatever rank the game's own table gives him.
   uses: [battle-shaped.own-place, battle-shaped.shields-infantry]
   note: Found on Dec 27, 2026, when a fresh reader went through the code.
+- id: battle-shaped.before-within
+  kind: setting
+  says: How far before a line, seen from above, such places may lie.
+  uses: [battle-shaped.bastion]
+  value: 15
+  min: 5
+  max: 40
+  unit: m
+- id: battle-shaped.before-on-foot
+  kind: setting
+  says: How long the way on foot from the line to such a place may be.
+  uses: [battle-shaped.bastion]
+  value: 60
+  min: 20
+  max: 120
+  unit: m
+- id: battle-shaped.before-higher
+  kind: setting
+  says: How much lower or higher than the line such a place may lie.
+  uses: [battle-shaped.bastion]
+  value: 4
+  min: 1
+  max: 8
+  unit: m
+- id: battle-shaped.who-waits-comes
+  kind: rule
+  says: "To a place that falls free on another walk or floor comes one who waits, and only when nobody waits one who stands behind the shooters elsewhere: the way leads over the stairs."
+  uses: [battle-shaped.own-place, battle-shaped.bastion]
+  note: Said by the command center on Dec 27, 2026, on the covered walk.
+- id: battle-shaped.roof
+  kind: rule
+  says: Where I point at a roof nobody can get onto, the walk or floor under it is meant, for a line and for scatter.
+  uses: [battle-shaped.floor, battle-shaped.scatter]
+  note: Found on Dec 27, 2026, on the covered walk at Ashúrz.

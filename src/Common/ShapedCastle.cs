@@ -419,13 +419,19 @@ namespace BannerlordAgents.Battle
         internal int Knot(int cell) { return _knot[cell]; }
 
         /// <summary>Metres on foot from a cell to each knot of the net, no farther than most.</summary>
-        internal Dictionary<int, float> Metres(int cell, double most)
+        internal Dictionary<int, float> Metres(int cell, double most) { return Metres(new[] { cell }, most); }
+
+        /// <summary>The same from the nearest of several cells.</summary>
+        internal Dictionary<int, float> Metres(IEnumerable<int> cells, double most)
         {
             var d = new Dictionary<int, float>();
-            if (cell < 0 || _knot[cell] < 0) return d;
             var heap = new ShapedHeap();
-            d[_knot[cell]] = 0;
-            heap.Push(_knot[cell], 0);
+            foreach (int cell in cells)
+            {
+                if (cell < 0 || _knot[cell] < 0 || d.ContainsKey(_knot[cell])) continue;
+                d[_knot[cell]] = 0;
+                heap.Push(_knot[cell], 0);
+            }
             while (heap.Pop(out int k, out double less))
             {
                 if (-less > d[k] + 1e-4) continue;

@@ -120,6 +120,10 @@ namespace ShapedBench
             int most = 0, looks = 0;
             for (; looks < 40; looks++) { after = ShapedSeats.Keep(places, men, shoots, has); int n = Moved(after); most = Math.Max(most, n); if (n == 0) break; has = after.ToList(); }
             Check.That("on a wall: forty fall at once, and the shooting places fill up a few at a time", most <= 8 && has.Count(p => p >= 0 && places[p].Station >= 0) == 50, looks + " looks, " + most + " at most in one");
+            // a place on a walk 3 m lower falls free: somebody who waits comes, not the man behind the shooters above it
+            var two = new List<ShapedPlace> { new ShapedPlace { X = 0, Y = 0, Z = 10, View = 0.2, Station = 0 }, new ShapedPlace { X = 0, Y = 1, Z = 10, Row = 1 }, new ShapedPlace { X = 0, Y = -4, Z = 7, View = 0.2, Station = 1 }, new ShapedPlace { X = 5, Y = 30, Z = 0, Row = 2, Waits = true } };
+            int[] low = ShapedSeats.Keep(two, new List<double[]> { new[] { 0.0, 0, 10 }, new[] { 0.0, 1, 10 }, new[] { 5.0, 30, 0 } }, new[] { true, true, true }, new[] { 0, 1, 3 });
+            Check.That("on a wall: to a free place on another walk comes one who waits", low[1] == 1 && low[2] == 2, string.Join(" ", low));
             // the same wall with more places, numbered otherwise: everybody keeps his
             var more = places.Select(p => new ShapedPlace { X = p.X, Y = p.Y, Z = p.Z, View = p.View, Station = p.Station, Row = p.Row, Waits = p.Waits }).Reverse().ToList();
             for (int i = 0; i < 10; i++) more.Insert(i * 3, new ShapedPlace { X = 200 + i, Y = 0, Z = 8, View = 0.2, Station = 100 + i });

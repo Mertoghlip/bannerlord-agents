@@ -35,7 +35,7 @@ namespace BannerlordAgents.Battle
             foreach (int p in free)
             {
                 if (moved >= Most) break;
-                int m = Nearest(places[p], men, i => shoots[i] && (now[i] < 0 || !Shooting(places[now[i]])));
+                int m = Nearest(places[p], men, i => shoots[i] && (now[i] < 0 || !Shooting(places[now[i]])), i => Stairs(places, now[i], p));
                 if (m < 0) break;
                 if (now[m] >= 0) { who[now[m]] = -1; moved++; }
                 now[m] = p;
@@ -46,7 +46,7 @@ namespace BannerlordAgents.Battle
             {
                 int had = who[p];
                 if (had < 0 || !Shooting(places[p]) || shoots[had]) continue;
-                int m = Nearest(places[p], men, i => shoots[i] && (now[i] < 0 || !Shooting(places[now[i]])));
+                int m = Nearest(places[p], men, i => shoots[i] && (now[i] < 0 || !Shooting(places[now[i]])), i => Stairs(places, now[i], p));
                 if (m < 0) break;
                 int from = now[m];
                 now[m] = p; who[p] = m;
@@ -74,7 +74,7 @@ namespace BannerlordAgents.Battle
             for (int p = 0; p < places.Count && moved < Most; p++)
             {
                 if (who[p] >= 0 || places[p].Waits || Shooting(places[p])) continue;
-                int m = Nearest(places[p], men, i => now[i] >= 0 && places[now[i]].Waits);
+                int m = Nearest(places[p], men, i => now[i] >= 0 && places[now[i]].Waits, null);
                 if (m < 0) break;
                 who[now[m]] = -1;
                 now[m] = p;
@@ -124,14 +124,17 @@ namespace BannerlordAgents.Battle
 
         private static bool Shooting(ShapedPlace p) { return p.Station >= 0; }
 
-        private static int Nearest(ShapedPlace to, IList<double[]> men, Func<int, bool> may)
+        /// <summary>He stands behind the shooters on one walk, and the place lies on another: the way there leads over the stairs at the walls' ends. Whoever waits below comes before him.</summary>
+        private static bool Stairs(IList<ShapedPlace> places, int from, int to) { return from >= 0 && !places[from].Waits && Math.Abs(places[from].Z - places[to].Z) > 1.5; }
+
+        private static int Nearest(ShapedPlace to, IList<double[]> men, Func<int, bool> may, Func<int, bool> last)
         {
             int best = -1;
             double least = double.MaxValue;
             for (int m = 0; m < men.Count; m++)
             {
                 if (!may(m)) continue;
-                double d = Far(to, men[m]);
+                double d = Far(to, men[m]) + (last != null && last(m) ? 1e6 : 0);
                 if (d < least) { least = d; best = m; }
             }
             return best;

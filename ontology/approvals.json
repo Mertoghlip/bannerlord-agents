@@ -2112,7 +2112,22 @@
  "battle-shaped.bastion": {
   "by": "battle-agent",
   "on": "2026-12-27",
-  "text": "3205d95d2b714c7c"
+  "text": "4e3601b11c949285"
+ },
+ "battle-shaped.before-higher": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "9e76d018b8341c98"
+ },
+ "battle-shaped.before-on-foot": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "5690ff4853a799f7"
+ },
+ "battle-shaped.before-within": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "90206f55a62b3f1f"
  },
  "battle-shaped.best-view": {
   "by": "battle-agent",
@@ -2140,8 +2155,8 @@
   "text": "241129e12634c691"
  },
  "battle-shaped.closed-ring": {
-  "by": "battle-agent",
-  "on": "2026-12-26",
+  "by": "owner",
+  "on": "2026-12-27",
   "text": "f1b0b0b5606d4f24"
  },
  "battle-shaped.drawn": {
@@ -2294,6 +2309,11 @@
   "on": "2026-12-26",
   "text": "2b2e28e313bd7dc9"
  },
+ "battle-shaped.roof": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "28b768037bacfbe5"
+ },
  "battle-shaped.same-answer": {
   "by": "battle-agent",
   "on": "2026-12-26",
@@ -2378,6 +2398,11 @@
   "by": "battle-agent",
   "on": "2026-12-27",
   "text": "46e33bbf320b72b5"
+ },
+ "battle-shaped.who-waits-comes": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "4e587b7fa30af794"
  },
  "battle-shaped.yard-when-drawn": {
   "by": "battle-agent",

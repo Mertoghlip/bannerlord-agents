@@ -15,7 +15,9 @@ namespace BannerlordAgents.Battle
         private const double Beside = 1.5;             // how far beside the line a station may lie
         private const double Across1 = 8;              // from an inner edge to the outer edge of the same wall
         private const double InTower = 12;             // so far from the line's way through a tower its other floors reach
-        private const double Before = 15;              // so far before the line a bastion or a widening of the same walk still belongs to it
+        private const double Before = 15;              // so far before the line, seen from above, a bastion or a front walk still belongs to it
+        private const double Lower = 4;                // a front walk lies no more than this below or above the line
+        private const double OnFoot = 60;              // and is reached from it on foot within this (metres, stairs included)
         private const double Level = 1.5;              // what lies more than this above or below the line is another floor
         private const double Piece = 3;                // a shorter piece goes with the one before it
         private const double Perch = 6;                // on another height, with no stair to it, a shorter piece isn't meant: a wall walk is no wider
@@ -330,7 +332,7 @@ namespace BannerlordAgents.Battle
             if (onLine == 0) return false;
             if (onLine < ask.Shooters)
             {
-                // before anybody waits: the other floors of what the line passes, and what lies on its own walk between it and the outer edge
+                // before anybody waits: the other floors of what the line passes, and what lies between it and the field
                 List<ShapedCastle.Station> more = Storeys(ok, castle, ground, along);
                 more.AddRange(Front(ok, castle, ground, along));
                 fill.Take(more, ask.Shooters - onLine, null, null, 0);
@@ -417,28 +419,31 @@ namespace BannerlordAgents.Battle
         }
 
         /// <summary>
-        /// Stations on the line's own walk, reached without a stair, that lie straight before one of its points, out to the wall's outer edge: a bastion, a widening, the
-        /// walk's front edge when the line runs along its middle.
+        /// Stations that lie straight before one of the line's points, on the side of the field: a bastion, a widening of its walk, the walk's front edge when the line runs
+        /// along its middle, a front walk a little lower or higher.
         /// </summary>
         private static List<ShapedCastle.Station> Front(List<Point> ok, ShapedCastle castle, IShapedGround ground, Dictionary<ShapedCastle.Station, Point> along)
         {
             var away = new Dictionary<ShapedCastle.Station, double>();
             var close = new List<ShapedCastle.Station>();
+            var starts = new List<int>();
             for (int i = 0; i < ok.Count; i += 2)
             {
                 Point p = ok[i];
-                int floor = castle.Floor(p.X, p.Y, p.Z);
-                if (p.Kind == Kind.Inner || floor == 0) continue;
+                if (p.Kind == Kind.Inner || castle.Floor(p.X, p.Y, p.Z) == 0) continue;
+                starts.Add(castle.Near(p.X, p.Y, p.Z, 1.2));
                 close.Clear();
-                castle.Around(p.X, p.Y, p.Z, Before, Level, false, close);
+                castle.Around(p.X, p.Y, p.Z, Before, Lower, false, close);
                 foreach (ShapedCastle.Station s in close)
                 {
                     double dx = s.X - p.X, dy = s.Y - p.Y;
-                    if (s.Floor != floor || along.ContainsKey(s) && !away.ContainsKey(s) || dx * p.Nx + dy * p.Ny <= 0 || Math.Abs(dx * p.Ux + dy * p.Uy) > 1) continue;
+                    if (along.ContainsKey(s) && !away.ContainsKey(s) || dx * p.Nx + dy * p.Ny <= 0 || Math.Abs(dx * p.Ux + dy * p.Uy) > 1) continue;
                     Nearer(s, p, away, along);
                 }
             }
-            return Free(away.Keys, ground);
+            if (away.Count == 0) return new List<ShapedCastle.Station>();
+            Dictionary<int, float> metres = castle.Metres(starts, OnFoot);
+            return Free(away.Keys, ground).FindAll(s => metres.ContainsKey(castle.Knot(s.Cell)));
         }
 
         private static void Nearer(ShapedCastle.Station s, Point p, Dictionary<ShapedCastle.Station, double> away, Dictionary<ShapedCastle.Station, Point> along)
