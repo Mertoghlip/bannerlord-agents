@@ -607,7 +607,7 @@
   unit: m
 - id: battle-shaped.gap-closes
   kind: rule
-  says: Where a line runs over open ground and a wall, a gap in any rank on the open ground is closed by the man behind it, as in any other line, and his in the same way. When nobody stands behind it, one who waits comes.
+  says: Where a line runs over open ground and a wall, or over a wall nobody can shoot from, a gap in any of its ranks is closed by the man behind it on the same floor, and his in the same way. When nobody stands behind it, one who waits comes.
   uses: [battle-shaped.own-place, battle-shaped.pieces]
   note: Found on Dec 27, 2026, by a fresh reader. In such a line each man has a place of his own, and only men who waited came up.
 - id: battle-shaped.not-a-hillside
