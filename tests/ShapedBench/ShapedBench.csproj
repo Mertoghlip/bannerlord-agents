@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!-- The drawn line and the scatter (contract battle-shaped) in the game's own code, without the game running: whether each place the module takes hold of is there, and whether the
-       game's line formation keeps its men on our places when some fall and others come. Run: dotnet run -c Release (from this folder). -->
+       game's line formation keeps its men on our places when some fall and others come (LineChecks); and the order for such a line, for every formation my lieutenant can lead (OrderChecks). Run: dotnet run -c Release (from this folder). -->
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
@@ -16,6 +16,7 @@
     <!-- built against the game's files, never copied: they are found in the install -->
     <Reference Include="TaleWorlds.Library" HintPath="$(GameBin)\TaleWorlds.Library.dll" Private="false" />
     <Reference Include="TaleWorlds.Core" HintPath="$(GameBin)\TaleWorlds.Core.dll" Private="false" />
+    <Reference Include="TaleWorlds.ObjectSystem" HintPath="$(GameBin)\TaleWorlds.ObjectSystem.dll" Private="false" />
     <Reference Include="TaleWorlds.MountAndBlade" HintPath="$(GameBin)\TaleWorlds.MountAndBlade.dll" Private="false" />
     <Reference Include="TaleWorlds.DotNet" HintPath="$(GameBin)\TaleWorlds.DotNet.dll" Private="false" />
     <Reference Include="TaleWorlds.Engine" HintPath="$(GameBin)\TaleWorlds.Engine.dll" Private="false" />
