@@ -81,6 +81,11 @@
   kind: rule
   says: If an answer never reached me, because its file couldn't be written, my lieutenant is told so with my next words, also after its program was started again. It gives again what still stands.
   note: "Dec 25, 2026: until then a restart lost it."
+- id: lieutenant.answer-broken
+  kind: rule
+  says: If the game can't read an answer of my lieutenant's, nothing of it is carried out. It is set aside, at once when reading it broke off, and I am told which message it answered, so that I can say those words again.
+  uses: [lieutenant.never-reached]
+  note: Dec 26, 2026, written by the campaign's chat with the lieutenant's.
 - id: lieutenant.refused
   kind: rule
   says: If the game refuses orders of an answer, my lieutenant is woken once, after all orders of that answer have had their turn, and tells me in a line what didn't go through. What it would do instead it proposes.
