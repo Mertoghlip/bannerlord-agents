@@ -445,9 +445,12 @@ namespace BannerlordAgents.Battle
             if (no != null) return no;
             Formation f = _field.By(o.Formation);
             if (f == null || f.CountOfUnits == 0) return "there is no formation called \"" + o.Formation + "\" with men in it";
+            if (ToTheEnd && BattleGarrison.Not(o) is string end) return end;
+            bool cut = ToTheEnd && BattleGarrison.Cut(o);
             string key = Key(o);
             Held was = _held[f.Index];
             if (was != null && was.Key == key) return "";
+            if (cut) Tell(o.Said + ": the \"retreat\" that was to follow is left out, " + BattleGarrison.NoRetreat);
             // on my own side the ways to storm, hold and take back are steps of our own, made of the game's ordinary orders
             if (Castle != null && Book != null && BattleSiegeOrders.Instead(o) is BattleOrder steps) return Start(steps, f, key, now, ground);
             if (Castle != null)
@@ -478,6 +481,9 @@ namespace BannerlordAgents.Battle
             Going(f, h, o, now);
             return null;
         }
+
+        /// <summary>The agent commands a garrison that is stormed: it fights to the end (battle-siege.no-retreat-there). The open field and my lieutenant's men aren't meant.</summary>
+        private bool ToTheEnd => Castle != null && !Castle.Storms && Book == null;
 
         /// <summary>It stays: at the castle's place it holds, else where it stands. was: what it did until now.</summary>
         private void Rest(Formation f, Held h, Held was)
@@ -523,14 +529,15 @@ namespace BannerlordAgents.Battle
                     string no = Castle.Work(o, f, out h.Entity, out h.Machine, out h.Go);
                     if (no != null) return no;
                     h.Move = h.Entity != null ? MovementOrder.MovementOrderEnum.FollowEntity : MovementOrder.MovementOrderEnum.Move;
-                    // whoever holds a place stays there while some of his men work
-                    if (h.Entity == null) Rest(f, h, _held[f.Index]); else h.Post = Stays(f, _held[f.Index]);
+                    // whoever holds a place stays there while some of his men work. With a ram or a tower all go along and give it up (battle-siege.goes-along)
+                    if (h.Entity == null) Rest(f, h, _held[f.Index]);
                     break;
                 case "charge" when Castle != null && Castle.ChargeOpensGates(f): return "too few of theirs are inside, and on a charge your men would open your own gates";
                 case "stop": h.Move = MovementOrder.MovementOrderEnum.Move; Rest(f, h, _held[f.Index]); break;
                 case "charge": h.Move = MovementOrder.MovementOrderEnum.Charge; break;
                 case "advance": h.Move = MovementOrder.MovementOrderEnum.Advance; break;
                 case "fall back": h.Move = MovementOrder.MovementOrderEnum.FallBack; break;
+                case "retreat" when ToTheEnd: return BattleGarrison.NoRetreat;
                 case "retreat": h.Move = MovementOrder.MovementOrderEnum.Retreat; break;
                 case "follow":
                     h.Whom = BattleText.Same(o.Whom, "general") ? General : _field.By(o.Whom)?.Captain;
@@ -560,12 +567,14 @@ namespace BannerlordAgents.Battle
             if (w != null && BattleWritten.Ours(name) != null) faults.Add("one of the orders that are always there has that name");
             if (faults.Count > 0) { Tell("the written order \"" + name + "\" was refused: " + string.Join("; ", faults)); return; }
             Shelf[w.Name] = w;
-            if (!quiet) Tell("the written order \"" + w.Name + "\" can be used");
+            string end = ToTheEnd ? BattleGarrison.Not(w) : null;
+            if (!quiet) Tell("the written order \"" + w.Name + "\" " + (end == null ? "can be used" : "is kept for other battles and can't be used in this one: " + end));
         }
 
         private string Start(BattleOrder o, Formation f, string key, BattleMoment now, BattleGround ground)
         {
             if (!Shelf.TryGetValue(o.Rules.Trim(), out BattleWritten def)) def = BattleWritten.Ours(o.Rules);
+            if (ToTheEnd && BattleGarrison.Not(def) is string end) return end;
             BattleRunner r = BattleRunner.Start(def, o, now, out string refused, ground, Castle?.Storms);
             if (r == null) return refused;
             BattleRun first = r.Look(now, false);

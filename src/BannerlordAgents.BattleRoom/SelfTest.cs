@@ -858,6 +858,15 @@ namespace BannerlordAgents.BattleRoom
             foreach (string n in BattleWritten.Names) Check(text.Contains(n), "the instructions name \"" + n + "\"");
             foreach (string n in BattleWritten.Functions.Keys) Check(text.Contains(n + "("), "the instructions name the function \"" + n + "\"");
             foreach (string d in new[] { "go", "charge", "advance", "fall back", "follow", "stop", "retreat", "storm", "hold side", "take back", "shoot from", "strike", "work", "leave", "rules" }) Check(text.Contains("\"" + d + "\""), "the instructions name the order \"" + d + "\"");
+            // the agent that commands a stormed garrison reads that it fights to the end, and of no other way out; every other one reads what it always did
+            string garrison = Room.Instructions("English", true);
+            Check(!text.Contains("fights to the end") && text.Contains("- \"retreat\": the men run") && text.Contains("reach the keep only by running away"), "in the open and in a storm \"retreat\" is there");
+            string[] says = garrison.Split('\n').Where(l => l.Contains("retreat", StringComparison.OrdinalIgnoreCase)).ToArray();
+            Check(says.Length == 1 && says[0].Contains("a garrison fights to the end. There is no \"retreat\" here") && !garrison.Contains("the keep") && !garrison.Contains("{{") && !garrison.Contains("garrison:"), "a garrison is offered no \"retreat\": " + string.Join(" / ", says));
+            Check(garrison.Contains("In a charge no shape limits the speed.") && garrison.Contains("stop: nothing.") && garrison.Contains("\"stop\" never ends by itself.") && garrison.Contains("No order takes these men off the machine again."), "what a garrison reads is whole sentences");
+            Battle Of(string side, bool siege) => new Battle(NewRoot("side")) { About = new JObject { ["side"] = side, ["siege"] = siege } };
+            Check(Role.Enemy.Instructions("English", Of("defender", true)) == garrison && Role.Enemy.Instructions("English", Of("attacker", true)) == text && Role.Enemy.Instructions("English", Of("defender", false)) == text
+                && LieutenantRole.One.Instructions("English", Of("defender", true)) == LieutenantRole.One.Instructions("English"), "only a stormed garrison's agent reads it, and never my lieutenant");
             // written in a battle: into the folder only when it is over
             string root = NewRoot("written"), battle = "20260112-000000";
             Room room = NewRoom(root, out _);

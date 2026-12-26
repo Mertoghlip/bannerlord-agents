@@ -145,3 +145,29 @@ The page after a battle says it from my side: my lieutenant's `you` is me.
 - **Whose engine it is**, on my side only. An engine that men aim whom I don't command, another lord's or an allied army's, is refused: `men who aren't yours work ballista 2`. In another lord's army one that nobody works is refused too: `none of your men work ballista 2, and in another lord's army only what they work is yours`. For `leave`, and `work` with `alone`, all who work the machine count, and the same words are used. Plain `work` stays allowed. When others' men take over an engine that aims as I had it said, it chooses for itself again and I am told (`broken`): `ballista 2 chooses for itself again: men who aren't yours work ballista 2 now`.
 - **A placing for which there is no room** changes nothing of the formation: shape, width, order, and whether the game's AI leads it. The words end with `; it stays as it was`.
 - **`battle_wait_least`**: with fewer men than that in the enemy's army, those still to come included, no loading waits, whether I place my men or not. The agent is asked and leads as soon as it answers; places it names become marches. The trial isn't touched by it.
+
+## 14. After the storm of Dale (0.40.0)
+
+**A side's place** (battle-siege.side-place, led-wall-named). `BattleSiege.PlaceOf(side)` gives the name of the place where that side is held and won, for `storm`, `hold side`, `take back`, for `BattleCastleSide.Place`, and so for who stands there and who has won it. In this order:
+1. the outer gate, when it is on that side;
+2. the breached wall the map marks for that side;
+3. the wall that the side's tower or ladders lead to (`IPrimarySiegeWeapon.TargetCastlePosition`), when that wall has a place to stand. Of several the one with the highest `SiegeWeaponPriority`. What works counts (not destroyed, not `IsDeactivated`) or has done its work (`HasCompletedAction`), else one that is destroyed. A machine or ladder that isn't set up counts for nothing;
+4. the first wall or gate of that side with a place to stand; null when there is none.
+
+- A wall without a side of its own in the map (`WallSegment.DefenseSide` not set) to which a tower or a ladder leads gets that machine's side and the next free name: `left wall`, or `left wall 2` when there is a `left wall`. It has them whether the machine is set up or not. Walls the map does give a side keep it, whoever leads there. It is listed like any wall, and `behind the left wall 2` as well when the map marks a waiting place.
+- `BattleThing.LedBy` (`led_by`) of a wall: `the left tower`, `the left ladders`, `the left tower or the left ladders`; null when nothing leads there. The page shows it in the column `what leads there`.
+
+**An engine that aims at a place** (battle-siege.empty-spot, spot-near, empty-told), for the enemy's agent and for my lieutenant. A place is a point in metres, a spot, or any named place, a wall's too. Gates and engines are no places.
+- It shoots only while a man of the other side is within 10 m of the point it aims at, height counted, who isn't running away. That is looked at when the rules are read (`look_every`), so until the first look after the order it doesn't shoot. With `"hold": true` nothing changes.
+- `BattleSpotWait` (no game types): `Look(somebody)` gives true when whoever commands it is to be told that it waits, false that it goes on, null for nothing. Each once for one order: the first wait, and the first going on after a wait. An order that finds somebody there at once tells nothing. `Waits` is true until the first look.
+- Told: `catapult 2 aims at [40, 10] and waits with its shots: nobody of theirs is within 10 m of it. It goes on by itself when somebody is`, and `catapult 2 aims at [40, 10] and shoots now: some of theirs are there`. On my side `nobody of the enemy's` and `some of the enemy's men`. The enemy's agent is woken by the first and reads the second in its next message; both reach me through my lieutenant (`broken`).
+- The engine's line says `aims at [40, 10] (waits: nobody is there)` while it waits. When something stands in its way that is said instead, and after ten seconds it still gives the order up, as before.
+
+**Ram and tower** (battle-siege.goes-along): what section 13 says is built now. `work` on a ram or tower keeps no place, whoever stands there.
+
+**A garrison fights to the end** (battle-siege.to-the-death, no-retreat-there, told-to-the-end). Meant is the enemy's agent when it holds a castle or town that is stormed; not a battle in the open, not one in which it storms, never my lieutenant.
+- `"do": "retreat"` is refused: `a garrison fights to the end: there is no "retreat" here`.
+- As a next order, however deep in the chain, it is left out with all that would follow it; the order before it is given, and it is told: `<order>: the "retreat" that was to follow is left out, a garrison fights to the end: there is no "retreat" here`.
+- A written order with a step that gives it can't be started: `its step "x" gives "retreat", and a garrison fights to the end: there is no "retreat" here`. One it writes there is kept for other battles, and that is told instead of `can be used`.
+- `BattleGarrison` (no game types) holds these: `Not(order)`, `Not(written order)`, `Cut(order)`.
+- What the agent reads for such a battle (`Room.Instructions(language, true)`) offers no `retreat` and says nothing of the keep. It says that a garrison fights to the end. What it reads for any other battle has all it had before, and my lieutenant's text the same.

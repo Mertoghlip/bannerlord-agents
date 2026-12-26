@@ -374,6 +374,7 @@ namespace BannerlordAgents.Battle
                 {
                     foreach (string s in _castle.NobodyAlone()) _men.Note(s);
                     foreach (string s in _castle.GaveUp().Concat(_castle.OthersNow())) _men.Tell("broken", s);
+                    foreach (string s in _castle.Waits(out List<string> goesOn).Concat(goesOn)) _men.Tell("broken", s);
                 }
                 if (_watch.Count > 0) foreach (string say in _watch.Look(Seen(_watch.LooksAtMen))) _men.Tell("asked", say);
             }

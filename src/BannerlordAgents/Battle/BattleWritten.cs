@@ -62,8 +62,12 @@ namespace BannerlordAgents.Battle
 
         /// <summary>On my own side the ways to storm, to hold a side and to take one back are written orders themselves, and none runs inside another: a fault for each step that gives one.</summary>
         internal static IEnumerable<string> NotOnMySide(BattleWritten w)
-            => w == null ? new string[0] : w.Steps.Values.Select(s => new { s.Name, Do = s.Order?["do"]?.Type == JTokenType.String ? ((string)s.Order["do"]).Trim() : null })
-                .Where(s => new[] { "storm", "hold side", "take back" }.Any(d => BattleText.Same(d, s.Do))).Select(s => "step \"" + s.Name + "\": \"" + s.Do + "\" can't stand in a written order; give it as an order of its own").ToList();
+            => Giving(w, "storm", "hold side", "take back").Select(s => "step \"" + s.Key + "\": \"" + s.Value + "\" can't stand in a written order; give it as an order of its own").ToList();
+
+        /// <summary>The steps that give one of these orders: the step's name, and the order as it is written there.</summary>
+        internal static List<KeyValuePair<string, string>> Giving(BattleWritten w, params string[] what)
+            => w == null ? new List<KeyValuePair<string, string>>() : w.Steps.Values.Select(s => new KeyValuePair<string, string>(s.Name, s.Order?["do"]?.Type == JTokenType.String ? ((string)s.Order["do"]).Trim() : null))
+                .Where(s => what.Any(d => BattleText.Same(d, s.Value?.Replace('_', ' ')))).ToList();
 
         internal static BattleWritten Read(string json, out List<string> faults) => Read(json, out faults, false, null);
         /// <summary>name: the one it is given with, for a definition that doesn't say it itself (battle-written.name-beside).</summary>
