@@ -1,4 +1,21 @@
 # My lieutenant in sieges: What holds when my lieutenant commands my men in a siege: storming, defending, machines, and what I am told.
+- id: battle-my-sieges.after-all
+  kind: rule
+  says: When men of whom I was told that they can't get to their place do get there after all, I am told once more, with how many.
+  uses: [battle-my-sieges.told-of-orders, battle-my-sieges.stuck-after, battle-my-sieges.only-some-after, battle-my-sieges.storm-no-way]
+  note: "My word \"Sure.\", Dec 26, 2026, in the command center's chat, to a proposal of the lieutenant's chat after the storm of Dale. That a storm was won is told besides. It holds after \"they get no nearer\" and after \"no way is left\" alike: when the ladder breaks, those who are up already are cut off there. Settled by the lieutenant's chat and the command center on Dec 27."
+- id: battle-my-sieges.engines-shown
+  kind: rule
+  says: What my lieutenant does with an engine before a siege shows at once on my screen and in my order menu, as after a click of my own. The game's "auto deploy" doesn't undo it.
+  uses: [battle-my-sieges.engines-before]
+  because: [battle-my-sieges.engine-signs]
+  note: In the game since 0.39.0. Written down on Dec 27, 2026, when the Tester's planted faults showed that no entry said it.
+- id: battle-my-sieges.engine-signs
+  kind: fact
+  says: The game draws the signs over the places for engines, and its menu's list of engines, anew only after a click in that menu. Until then its "auto deploy" goes by the old signs.
+  known_from: read
+  where: MissionOrderVM.DeploymentController, DeploymentSiegeMachineVM.RefreshWithDeployedWeapon, OrderSiegeMachineVM.RefreshSiegeWeapon
+  version: 1.4.8
 - id: battle-my-sieges.commands
   kind: decision
   says: "In a siege my lieutenant commands my men as in the field: when I storm and when I defend, only on my word, only the formations I have given it."
@@ -412,8 +429,3 @@
   min: 1
   max: 20
   unit: m
-- id: battle-my-sieges.after-all
-  kind: rule
-  says: When men of whom I was told that they can't get to their place do get there after all, I am told once more, with how many.
-  uses: [battle-my-sieges.told-of-orders, battle-my-sieges.stuck-after, battle-my-sieges.only-some-after]
-  note: My word "Sure.", Dec 26, 2026, in the command center's chat, to a proposal of the lieutenant's chat after the storm of Dale. That a storm was won is told besides.

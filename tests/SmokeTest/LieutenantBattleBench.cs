@@ -116,7 +116,8 @@ namespace SmokeTest
         private sealed class MadeUpScreen : ILieutenantBoxScreen
         {
             public Mission M;
-            public bool Pressed, Up = true, Board = true, EscNow, EnterNow, Quiet, Boxed, Lined;
+            public bool Pressed, Up = true, Board = true, EscNow, EnterNow, Quiet, Boxed;
+            public readonly List<string> Said = new List<string>();
             public string Fails;
             public LieutenantBattleVM Vm;
             public int Let;
@@ -132,9 +133,7 @@ namespace SmokeTest
             public void LetGo() { Let++; May("LetGo"); }
             public void Hide() { Boxed = false; May("Hide"); }
             public void Follow(bool grown) => May("Follow");
-            public void Say(LieutenantBattleSaidVM lines) { Lined = true; May("Say"); }
-            public void Unsay() { Lined = false; }
-            public bool SaidGone => false;
+            public void Say(string line, uint colour) { May("Say"); Said.Add(line); }
             public double[] View => null;
             /// <summary>Nothing of mine is held: no box, no slower battle, no keys.</summary>
             public bool Free => !Boxed && !Quiet && Wishes(M) == "" && !LieutenantBattle.BoxOpen && !LieutenantBattleBox.HasKeys && !BattlePace.Slowed;
@@ -241,26 +240,70 @@ namespace SmokeTest
             screen.EscNow = true;
             Frame();
             screen.EscNow = false;
-            // what is said while it is shut
+            // what is said while it is shut; that my words have waited longer than twenty seconds was said before
+            bool longWait = screen.Said.SequenceEqual(new[] { "(Still waiting for your lieutenant's answer.)" });
+            check(longWait, "the box: that an answer is still awaited is said in the chat, once (" + string.Join("|", screen.Said) + ")");
+            screen.Said.Clear();
             side.Answers(2, "{\"wake\": 2, \"say\": \"Archers to the hill.\"}");
             Frame();
-            bool there = screen.Lined;
+            bool there = screen.Said.SequenceEqual(new[] { "Lieutenant: Archers to the hill." }) && !screen.Boxed;
+            Frame();
             Press();
-            bool under = screen.Lined;
             string recent = string.Join("|", screen.Vm.Lines.Select(l => l.Text));
+            // told while it is open: it stands there, and not a second time in the chat
+            LieutenantBattle.Told(new BannerlordAgents.Battle.MyTold { Kind = "broken", Text = "The archers were driven off the hill." });
+            Frame();
+            bool inBox = screen.Vm.Lines.Last().Text == "The archers were driven off the hill.";
+            wall += LieutenantBattleBox.ReadAfter + 0.1;
+            Frame();
             screen.EscNow = true;
             Frame();
             screen.EscNow = false;
-            check(there && !under && recent.StartsWith("You: archers to the hill|") && recent.EndsWith("|Lieutenant: Archers to the hill.") && screen.Lined, "the box: an answer stands on the screen by itself while the box is shut, and in the box when it is open (" + recent + ")");
-            // the battle ends with the box open and half a sentence in it
+            Frame();
+            check(there && recent.StartsWith("You: archers to the hill|") && recent.EndsWith("|Lieutenant: Archers to the hill."), "the box: an answer goes into the game's chat while the box is shut, opens nothing, and stands in the box when I open it (" + recent + ")");
+            check(inBox && screen.Said.Count == 1, "the box: what is said while it is open stands in it and not in the chat as well (" + string.Join("|", screen.Said) + ")");
+            // it came in the very moment in which I shut the box: nobody can have read it there
+            Press();
+            LieutenantBattle.Told(new BannerlordAgents.Battle.MyTold { Kind = "broken", Text = "The archers are back." });
+            screen.EscNow = true;
+            Frame();
+            screen.EscNow = false;
+            Frame();
+            check(screen.Said.Count == 2 && screen.Said.Last() == "Lieutenant: The archers are back.", "the box: a line that came as I shut it goes into the chat (" + string.Join("|", screen.Said) + ")");
+            // while no battle is on the screen it waits; and one that can't be said ends nothing
+            screen.M = null;
+            LieutenantBattle.Told(new BannerlordAgents.Battle.MyTold { Kind = "broken", Text = "One." });
+            Frame();
+            bool waited = screen.Said.Count == 2;
+            screen.M = m;
+            screen.Fails = "Say";
+            LieutenantBattle.Told(new BannerlordAgents.Battle.MyTold { Kind = "broken", Text = "Two." });
+            Frame();
+            check(waited && screen.Said.Last() == "Lieutenant: Two." && LieutenantBattle.Talks, "the box: a line waits until the battle is on the screen, and one that can't be said is lost for the chat alone (" + string.Join("|", screen.Said) + ")");
+            // the battle ends with the box open, half a sentence in it and a long line that has just come
             Press();
             screen.Vm.InputText = "and the riders";
+            string longest = "The archers " + new string('a', 300);
+            LieutenantBattle.Told(new BannerlordAgents.Battle.MyTold { Kind = "broken", Text = longest });
             LieutenantBattle.Ended("won", false);
-            check(screen.Free && !screen.Lined && !LieutenantBattle.Talks && LieutenantBattleBox.Draft(false) == "", "the box: the battle's end shuts it");
+            check(screen.Said.Last() == "Lieutenant: " + longest, "the box: what is told as the battle ends stands in the chat whole, since Enter shows no rest any more (" + screen.Said.Last().Length + ")");
+            check(screen.Free && !LieutenantBattle.Talks && LieutenantBattleBox.Draft(false) == "", "the box: the battle's end shuts it");
             Press();
             check(screen.Free, "the box: after the battle Enter is the game's again");
             string waits = (string)Field(typeof(LieutenantWindow), "_draft").GetValue(null);
             check(waits == "and the riders", "the box: what I had typed and not sent waits in the window on the map (" + waits + ")");
+            // an error while the last lines are said: what I had typed isn't lost with them
+            side = new Program.MadeUpSide();
+            LieutenantBattle.Opened(side);
+            Press();
+            screen.Vm.InputText = "hold the wall";
+            screen.EscNow = true;
+            Frame();
+            screen.EscNow = false;
+            screen.Fails = "Battle";
+            LieutenantBattle.Ended("won", false);
+            waits = (string)Field(typeof(LieutenantWindow), "_draft").GetValue(null);
+            check(screen.Fails == null && waits.EndsWith("hold the wall"), "the box: an error in the battle's last moment costs none of what I had typed (" + waits + ")");
             // errors of ours: three end the talk, and the tools are told
             side = new Program.MadeUpSide();
             LieutenantBattle.Opened(side);
@@ -269,6 +312,7 @@ namespace SmokeTest
             LieutenantBattle.Tick(0.02f);
             LieutenantBattle.Tick(0.02f);
             check(screen.Free && !LieutenantBattle.Talks && notYet && side.Stopped.Count == 1, "the box: when it keeps failing, the talk of this battle ends, and its orders with the battle's next frame, once");
+            check(screen.Said.Last().StartsWith("Your lieutenant can't be talked to for the rest of this battle: ") && screen.Said.Last().EndsWith("What you wrote is kept."), "the box: and I read so in the same chat, whole (" + screen.Said.Last() + ")");
             // an error of ours in the tools' calls: out once, after everything is given back
             foreach (string call in new[] { "Opened", "Tick", "Told", "Says" })
             {

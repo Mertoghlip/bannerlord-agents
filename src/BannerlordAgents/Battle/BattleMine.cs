@@ -127,7 +127,7 @@ namespace BannerlordAgents.Battle
                 if (++_errors < ErrorsMost) return;
                 _out = true;
                 Quietly("ending the talk", () => TalkEnds(true));
-                Quietly("saying so", () => Ui.Say("My lieutenant's part stays out of this battle after an error (" + what + ").", Colors.Yellow));
+                Quietly("saying so", () => LieutenantBattle.Say("Your lieutenant's part stays out of this battle after an error (" + what + ")."));
             }
         }
 
@@ -351,7 +351,7 @@ namespace BannerlordAgents.Battle
                 Quietly("the battle's own speed", BattlePace.Off);
                 Quietly("noting an error", () => Diag.Error(Who + ": the talk, " + what, e));
                 Quietly("ending the lieutenant's orders", () => Stop("our own code failed"));
-                Quietly("saying so", () => Ui.Say("My lieutenant can't be talked to for the rest of this battle: our own code failed.", Colors.Yellow));
+                Quietly("saying so", () => LieutenantBattle.Say("Your lieutenant can't be talked to for the rest of this battle: our own code failed."));
             }
         }
 

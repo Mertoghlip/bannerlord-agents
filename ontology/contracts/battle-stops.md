@@ -25,7 +25,7 @@ internal sealed class BattleStop { public string Kind, Why; internal static Batt
 internal static class BattleStops
 {
     /// What I read. mine: my lieutenant, else the enemy's agent. led: it had the enemy's army. told: the kind I was told of in this battle already, by the other one; null: none, or `failed` for another reason.
-    internal static string Words(bool mine, BattleStop stop, bool led, string told);
+    internal static string Words(bool mine, BattleStop stop, bool led, string told, string more = null);   // more: said right after the reason (1): my words that got no answer
 }
 ```
 

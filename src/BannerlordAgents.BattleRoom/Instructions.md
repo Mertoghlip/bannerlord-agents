@@ -212,7 +212,7 @@ Your catapults, trebuchets and ballistas shoot at what the game chooses, or at w
 While you write, before the fight and in it, you can ask from where something can be seen. Three tools answer in words. Each question takes the game a second or two, besides what you write; the fight goes on, and an answer that takes over two minutes is lost (the plan before the fight: nearly three). When a field's map can't be read, your message says so under THE GROUND, and the first two don't work there:
 - find_spots goes through an area ("around" a place, "within" so many metres, 60 when you leave it out). "see": what must be seen, one to three. "hidden_from": who shall not see the spot, up to four; may be left out. "for": your formation that shall stand there, or "men": how many; with "men" alone the way is told for your nearest formation. All places are [ahead, beside] or a name.
 - check_spot gives the same for one place ("at"), or for one of your formations as it stands now.
-- check_line tells for one of your formations ("formation") how many of its men would have a place along a line, how many could shoot from there and how many would wait. "along", "shape", "width" and "face" as in the order "shape". Nobody moves.
+- check_line tells for one of your formations ("formation") how many of its men would have a place along a line, could shoot from there or would wait. "along", "shape", "width", "face" and "edge" as in the order "shape". Nobody moves.
 
 What the numbers mean:
 - A sight line runs straight from the eyes of a man in the block to the breast of a man of the target. Free means that no ground, trunk, house or wall cuts it. Men in between and the arc of an arrow are not counted.

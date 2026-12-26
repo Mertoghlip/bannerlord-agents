@@ -1,4 +1,32 @@
 # My lieutenant in battles: What holds when my lieutenant commands my own men on my word, and shows me on the field what the tools answer.
+- id: battle-lieutenant.our-error
+  kind: rule
+  says: When our own code fails while carrying out one of its orders, only that order ends. Its formation is mine again, a line says which one and that the fault is ours, and all its other orders go on.
+  uses: [battle-lieutenant.our-error-all, battle-lieutenant.our-error-men]
+  note: "My words, Dec 27, 2026, in the command center's chat: \"End only the order it happened in.\" Until then every failure ended all its orders. One order is what one formation has been given, with the next one it carries; an order for an engine is one of its own."
+- id: battle-lieutenant.our-error-all
+  kind: rule
+  says: "When our code fails outside any one of its orders, all of them end, its formations are mine again, and a line says so. The same when it has failed too often in a battle, wherever that was: then it gives no more orders in that battle."
+  uses: [battle-lieutenant.our-errors-most, battle-lieutenant.our-error-men]
+  note: "My words, Dec 27, 2026, in the command center's chat: \"End only the order it happened in.\" The rest stays as it was in my plan \"Lieutenant:\" of Dec 25."
+- id: battle-lieutenant.our-errors-most
+  kind: setting
+  says: How many failures of our code in one battle are too many for my lieutenant's part.
+  value: 3
+  min: 1
+  max: 10
+  unit: failures
+  note: Failures while carrying out one order count, too.
+- id: battle-lieutenant.our-error-men
+  kind: rule
+  says: Men whose order has ended because our code failed keep the last one they were told. Only those under an order that goes on by itself stand where they are, or stay at the castle's place that some of them hold.
+  uses: [battle-lieutenant.no-ai, battle-siege.keeps-its-place]
+  note: So since 0.38.0, for sieges since 0.39.0. Until Dec 27, 2026, it stood in battle-lieutenant.our-error.
+- id: battle-lieutenant.stop
+  kind: rule
+  says: By a word or a key I end all its orders at once, not only one of them. Its formations are mine again, and their men do the same as after a failure of our own code.
+  uses: [battle-lieutenant.our-error-men]
+  note: "Dec 25, 2026: my plan \"Lieutenant:\" on this tab, approved by my word in the command center's chat. Words I sent before I stopped it move nobody any more, as after an order of my own."
 - id: battle-lieutenant.does-what-i-say
   kind: decision
   says: In a battle my lieutenant does what my words ask of my own men, with the tools the enemy's agent has. It moves nobody of its own accord, and proposes something only when I ask for advice.
@@ -165,16 +193,6 @@
   says: If no answer comes or its program stops, its formations keep the order they have, and written orders go on by themselves.
   uses: [battle-lieutenant.no-ai]
   note: "Dec 25, 2026: my plan \"Lieutenant:\" on this tab, approved by my word in the command center's chat."
-- id: battle-lieutenant.our-error
-  kind: rule
-  says: When our own code fails, all its orders end and its formations are mine again. Those under a written order stand where they are, the others keep the last order. A line says so.
-  uses: [battle-lieutenant.no-ai]
-  note: "Dec 25, 2026: my plan \"Lieutenant:\" on this tab, approved by my word in the command center's chat."
-- id: battle-lieutenant.stop
-  kind: rule
-  says: By a word or a key I end all its orders at once. Its formations are mine again, as when our own code fails.
-  uses: [battle-lieutenant.our-error]
-  note: "Dec 25, 2026: my plan \"Lieutenant:\" on this tab, approved by my word in the command center's chat. Words I sent before I stopped it move nobody any more, as after an order of my own."
 - id: battle-lieutenant.i-fall
   kind: decision
   says: When I fall it keeps the formations it has and still acts only on my words. Our code takes just these back from the game's AI, in the battle's next frame.
@@ -310,6 +328,55 @@
   says: "Code puts the number only where a line speaks of a formation of mine: the first time with the name beside it, after that alone. A wall, a kind of men or an enemy with the same word stays as it is, and so do words in quotation marks."
   uses: [battle-lieutenant.says-numbers]
   note: What my lieutenant writes itself is shown as it wrote it. Built in 0.40.0 and written down here on Dec 26, when I had every chat go through what it had built.
+- id: battle-lieutenant.left-alone
+  kind: rule
+  says: When I have typed nothing in its box for a while, the box shuts by itself and keeps what I had written. The battle runs at full speed again.
+  uses: [battle-lieutenant.pace-goes-back, battle-lieutenant.left-alone-after]
+  note: Built in 0.38.0 and written down here on Dec 26, when I had every chat go through what it had built.
+- id: battle-lieutenant.left-alone-after
+  kind: setting
+  says: How long I may type nothing before its box shuts by itself.
+  value: 180
+  min: 30
+  max: 600
+  unit: seconds
+- id: battle-lieutenant.pace-longest
+  kind: setting
+  says: How long a battle can stay slowed at most without word from the box that I am still writing.
+  value: 200
+  min: 30
+  max: 900
+  unit: seconds
+- id: battle-lieutenant.long-wait
+  kind: rule
+  says: When its answer takes long, a line says once that it is still awaited. After a longer while it is given up, and a line says that none came.
+  uses: [battle-lieutenant.words-answered, battle-lieutenant.still-waiting-after, battle-lieutenant.given-up-after]
+  note: Built in 0.38.0 and written down here on Dec 26, when I had every chat go through what it had built.
+- id: battle-lieutenant.still-waiting-after
+  kind: setting
+  says: How long after my words I am told that its answer is still awaited.
+  value: 20
+  min: 5
+  max: 120
+  unit: seconds
+- id: battle-lieutenant.given-up-after
+  kind: setting
+  says: How long after my words an answer that hasn't come is given up.
+  value: 300
+  min: 60
+  max: 900
+  unit: seconds
+- id: battle-lieutenant.ordered-once
+  kind: rule
+  says: My guards, and a formation given back in the same answer, get an order only once and are mine again right after. They take no order that goes on by itself, no next one, and in a siege no storm, no holding and no taking back of a side.
+  uses: [battle-lieutenant.guards]
+  note: Written down on Dec 26, when I had every chat go through what it had built. In the game since 0.38.0, for sieges since 0.39.0.
+- id: battle-lieutenant.nothing-dropped
+  kind: rule
+  says: "What is written into an order and changes nothing there, or can't be read, is never dropped without a word: a line names it to me. The rest of the order is carried out."
+  example: "infantry: \"side\" (left) means nothing for \"go\", and is left out"
+  uses: [battle-lieutenant.words-answered]
+  note: "Dec 26, 2026, for 0.41.0. The command center's word, after a look through what was built: a side given to the reserve had been passed over in silence."
 - id: battle-lieutenant.answer-takes
   kind: fact
   says: In my storm of Dale my lieutenant, on Opus 5.5, took 14 to 37 seconds for each of its five answers to words of mine.
@@ -361,74 +428,25 @@
   says: When its orders end, by my key, an error of ours, a stop or the end of the battle, a line it has given stands on as if I had drawn it, and the formation is mine.
   uses: [battle-lieutenant.gives-lines, battle-lieutenant.stop, battle-lieutenant.our-error, battle-safety.stop-told]
   note: For 0.41.0. Settled by the lieutenant's chat on Dec 26.
-- id: battle-lieutenant.left-alone
-  kind: rule
-  says: When I have typed nothing in its box for a while, the box shuts by itself and keeps what I had written. The battle runs at full speed again.
-  uses: [battle-lieutenant.pace-goes-back, battle-lieutenant.left-alone-after]
-  note: Built in 0.38.0 and written down here on Dec 26, when I had every chat go through what it had built.
-- id: battle-lieutenant.left-alone-after
-  kind: setting
-  says: How long I may type nothing before its box shuts by itself.
-  value: 180
-  min: 30
-  max: 600
-  unit: seconds
-- id: battle-lieutenant.pace-longest
-  kind: setting
-  says: How long a battle can stay slowed at most without word from the box that I am still writing.
-  value: 200
-  min: 30
-  max: 900
-  unit: seconds
-- id: battle-lieutenant.long-wait
-  kind: rule
-  says: When its answer takes long, a line says once that it is still awaited. After a longer while it is given up, and a line says that none came.
-  uses: [battle-lieutenant.words-answered, battle-lieutenant.still-waiting-after, battle-lieutenant.given-up-after]
-  note: Built in 0.38.0 and written down here on Dec 26, when I had every chat go through what it had built.
-- id: battle-lieutenant.still-waiting-after
-  kind: setting
-  says: How long after my words I am told that its answer is still awaited.
-  value: 20
-  min: 5
-  max: 120
-  unit: seconds
-- id: battle-lieutenant.given-up-after
-  kind: setting
-  says: How long after my words an answer that hasn't come is given up.
-  value: 300
-  min: 60
-  max: 900
-  unit: seconds
 - id: battle-lieutenant.line-named
   kind: rule
   says: "A line that was only asked about gets a name and is marked by it like a spot: small flags where the men would stand, and its numbers beside them."
   uses: [battle-lieutenant.marks, battle-lieutenant.flags-most]
   note: For 0.41.0. Settled by the lieutenant's chat on Dec 26.
-- id: battle-lieutenant.ordered-once
-  kind: rule
-  says: My guards, and a formation given back in the same answer, get an order only once and are mine again right after. They take no order that goes on by itself, no next one, and in a siege no storm, no holding and no taking back of a side.
-  uses: [battle-lieutenant.guards]
-  note: Written down on Dec 26, when I had every chat go through what it had built. In the game since 0.38.0, for sieges since 0.39.0.
-- id: battle-lieutenant.nothing-dropped
-  kind: rule
-  says: "What is written into an order and changes nothing there, or can't be read, is never dropped without a word: a line names it to me. The rest of the order is carried out."
-  example: "infantry: \"side\" (left) means nothing for \"go\", and is left out"
-  uses: [battle-lieutenant.words-answered]
-  note: "Dec 26, 2026, for 0.41.0. The command center's word, after a look through what was built: a side given to the reserve had been passed over in silence."
 - id: battle-lieutenant.in-the-chat
   kind: rule
-  says: "While its box is shut, whatever my lieutenant or code says to me in a battle stands in the game's own chat at the lower left: one line each, beginning with \"Lieutenant\". No area of ours opens for it."
+  says: "While its box is shut, what my lieutenant says to me in a battle and what code tells me of its orders and our talk stands in the game's own chat at the lower left: one line each, beginning with \"Lieutenant\" or naming it. No area of ours opens for it."
   uses: [battle-lieutenant.chat-most]
   because: [battle-lieutenant.game-chat]
   note: "My words, Dec 26, 2026, in the command center's chat: \"whenever the liutenant wants to 'tell me' something that opens the black text area on the left side, it can just use the game's normal chat that is on the lower side. The black text box takes up too much of the screen for just notifications.\""
 - id: battle-lieutenant.opens-by-enter
   kind: rule
   says: Its box opens only when I press Enter. What I have read in the open box isn't said again in the chat, and what was told while it was shut stands in it when I open it.
-  uses: [battle-lieutenant.in-the-chat]
+  uses: [battle-lieutenant.in-the-chat, battle-lieutenant.read-after]
   note: "My words, Dec 26, 2026, in the command center's chat: \"whenever the liutenant wants to 'tell me' something that opens the black text area on the left side, it can just use the game's normal chat that is on the lower side. The black text box takes up too much of the screen for just notifications.\""
 - id: battle-lieutenant.chat-most
   kind: setting
-  says: How many letters of a line the game's chat gets. The rest stands in the box.
+  says: How many letters of a line the game's chat gets; the rest stands in the box. A line that comes as the battle or our talk ends goes in whole, because the box can't be opened any more.
   value: 240
   min: 80
   max: 600
@@ -436,7 +454,20 @@
   note: The longest answer in my storm of Dale had 202 letters with its beginning.
 - id: battle-lieutenant.game-chat
   kind: fact
-  says: The game's chat shows a line for 10 seconds and keeps the last 100, which can be read when it is opened. A long line runs on over several rows. It can be switched off in the game's options.
+  says: The game's chat shows a line for 10 seconds and keeps the last 250, which can be read when it is opened. A long line runs on over several rows. In battles it is off when the chat or the whole battle display is switched off in the options.
   known_from: read
-  where: MPChatLineVM, MPChatVM, SPChatLog.xml, BannerlordConfig.EnableSingleplayerChatBox
+  where: MPChatLineVM, MPChatVM.IsChatAllowedByOptions, GauntletChatLogView.LoadMovie, SPChatLog.xml, BannerlordConfig.EnableSingleplayerChatBox and HideBattleUI
   version: 1.4.8
+  note: "Until Dec 27 it said the last 100: that is the number for several players."
+- id: battle-lieutenant.other-lines
+  kind: rule
+  says: What our code says to me besides, such as what came of a key for spots, begins with "[Agents]" in the game's chat. So does a line about my lieutenant when its own way into that chat is what broke, or when no battle is on my screen.
+  uses: [battle-lieutenant.in-the-chat]
+  note: "Settled by the lieutenant's chat and the command center on Dec 27: that my lieutenant can't be talked to any more goes its own way, too, as long as that works."
+- id: battle-lieutenant.read-after
+  kind: setting
+  says: How long a line must have stood in the open box to count as read. One that came only just before the box was shut, or had no room in it, still goes into the chat.
+  value: 1
+  min: 0
+  max: 10
+  unit: seconds

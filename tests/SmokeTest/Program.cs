@@ -2077,6 +2077,7 @@ namespace SmokeTest
             LieutenantWakesTests();
             LieutenantBattleChecks();
             LieutenantBattleGameChecks();
+            LieutenantLinesTests();   // Dec 26: a line my lieutenant gave, what became of men sent somewhere, and what in an order had no use
             BuildingGoldTests(channel);
             RefusedSentHeldChecks(channel);
             GarrisonWhoOrdersChecks(channel);

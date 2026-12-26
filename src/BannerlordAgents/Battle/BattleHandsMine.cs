@@ -66,6 +66,7 @@ namespace BannerlordAgents.Battle
             if (was != null) BattleSiege.CallBack(f, was.Joined);
             if (Book == null) return;
             Leaves(f, was?.Machine, now?.Machine);
+            _cut[f.Index] = null;
             // nothing more is told of the place the old order sent it to; a new one that names a place is watched from its own beginning (Going)
             Arrivals?.Over(name ?? _field.Name(f));
         }
@@ -132,7 +133,9 @@ namespace BannerlordAgents.Battle
             if (Arrivals != null && why == "it has arrived") Arriving(_field.Moment(false, true, null));
             bool ours = Arrivals != null && h.Order.Do == "rules" && BattleSiegeOrders.Ours(h.Order.Rules) != null;
             MyTold t = !ours ? null : BattleSiegeOrders.NoWay(why) ? ForSide(h.Order) ? Arrivals.NoWay(name, why, now()) : null : BattleSiegeOrders.Won(why) ? Arrivals.Won(name, now()) : null;
-            Arrivals?.Over(name);
+            // whoever can't get there any more is watched on: some may be up there already (battle-my-sieges.after-all)
+            if (ours && BattleSiegeOrders.NoWay(why) && ForSide(h.Order)) _cut[f.Index] = h.Order.Side;
+            else Arrivals?.Over(name);
             return t;
         }
 
@@ -142,7 +145,19 @@ namespace BannerlordAgents.Battle
             if (Arrivals == null) return;
             Held Of(string n) { Formation f = _field.By(n); return f == null ? null : _held[f.Index]; }
             Dictionary<string, BattleFormation> once = SentOnce(now);
-            foreach (MyTold t in Arrivals.Look(now, n => Of(n) is Held h && ((h.Now ?? h.Order)?.Do == "strike" || (h.Now ?? h.Order)?.Do == "work"), n => ForSide(Of(n)?.Order), n => once.TryGetValue(n, out BattleFormation f) ? f : null)) Book.Tell(t.Kind, t.Text, t.Formation);
+            foreach (MyTold t in Arrivals.Look(now, n => Of(n) is Held h && ((h.Now ?? h.Order)?.Do == "strike" || (h.Now ?? h.Order)?.Do == "work"), n => ForSide(Of(n)?.Order), n => once.TryGetValue(n, out BattleFormation f) ? f : null, Up)) Book.Tell(t.Kind, t.Text, t.Formation);
+        }
+
+        /// <summary>The side that a formation stormed or took back until no way was left, until it is ordered anew.</summary>
+        private readonly string[] _cut = new string[BattleSeat.Slots];
+
+        /// <summary>How many of a formation's men stand at the place of the side it storms or takes back, or did until no way was left; null for one that does neither.</summary>
+        private int? Up(string name)
+        {
+            Formation f = _field.By(name);
+            if (f == null || Castle == null) return null;
+            string side = _held[f.Index]?.Order is BattleOrder o && ForSide(o) ? o.Side : _cut[f.Index];
+            return side == null ? (int?)null : Castle.Up(f, side);
         }
 
         /// <summary>My guards and a formation given back have been sent somewhere once and are mine again. Nothing is held of that order; it is only watched whether they get there, until somebody orders them anew.</summary>
@@ -156,7 +171,7 @@ namespace BannerlordAgents.Battle
             for (int s = 0; s < _once.Length; s++)
             {
                 Errand w = _once[s];
-                if (w == null) continue;
+                if (w?.To == null) continue;
                 Formation f = _field.Of(s);
                 string name = _field.Name(f);
                 BattleFormation b = now.OwnBy(name);
@@ -164,6 +179,13 @@ namespace BannerlordAgents.Battle
                 {
                     _once[s] = null;
                     if (_held[s] == null) Arrivals.Over(name);   // else the new order has said already where they go
+                    continue;
+                }
+                // along a line places are counted, as for one that is held
+                if (b.Places.HasValue)
+                {
+                    b.NoMore = w.Comes.NoMore(new double[] { w.To.At.x, w.To.At.y }, b.There ?? 0, BattleLines.Wanted(b), null, now.T);
+                    rows[name] = b;
                     continue;
                 }
                 int there = _field.There(f, w.To);
@@ -187,7 +209,7 @@ namespace BannerlordAgents.Battle
             foreach (MyTold t in _lines.Look(now, n =>
             {
                 Formation f = _field.By(n);
-                Held h = f == null ? null : _held[f.Index];
+                Held h = f == null ? null : _held[f.Index] ?? _once[f.Index]?.Order;
                 BattleOrder o = h?.Now ?? h?.Order;
                 return o?.Do != "shape" ? null : new BattleLine { Key = h.Key + "|" + h.Rules?.Step, Along = o.Along };
             })) Book.Tell(t.Kind, t.Text, t.Formation);
@@ -202,7 +224,7 @@ namespace BannerlordAgents.Battle
             Held sent = _held[f.Index];
             BattleOrdered to = Arrivals == null ? null : Ordered(f.Index, sent);
             _held[f.Index] = null;
-            _once[f.Index] = to == null ? null : new Errand { Order = sent, To = to };
+            _once[f.Index] = to == null && o.Do != "shape" ? null : new Errand { Order = sent, To = to };
             if (to == null) Arrivals?.Over(_field.Name(f));
         }
 
@@ -307,6 +329,7 @@ namespace BannerlordAgents.Battle
             Array.Clear(_wentTo, 0, _wentTo.Length);
             Array.Clear(_sent, 0, _sent.Length);
             Array.Clear(_once, 0, _once.Length);
+            Array.Clear(_cut, 0, _cut.Length);
             _lines.Clear();
             foreach (int s in _field.Seat.Places) { int slot = s; Alone(() => Let(slot, stand), ref first); }
             Alone(GoBack, ref first);

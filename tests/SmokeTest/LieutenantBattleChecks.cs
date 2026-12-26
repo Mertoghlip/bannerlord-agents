@@ -96,12 +96,16 @@ namespace SmokeTest
             string shown = string.Join(" | ", talk.Shown.Select(l => l.Text));
             Check(shown == "Lieutenant: Archers to spot 2, the riders behind them. | Not done: cavalry: not given, you ordered them yourself since." && !talk.Waiting && talk.Status == "" && side.TakenAt.SequenceEqual(new[] { 0.0 }) && side.Shown.SequenceEqual(new[] { "spot 2" }),
                   "in a battle: the answer is one line on the screen, what couldn't be done another; the places it names are marked (" + shown + ")");
-            Check(talk.Lines.Any(l => l.Text == "(Given: archers: go to spot 2.)" && l.Until == 0), "in a battle: what was given stands in the box, small, and not on the screen");
+            Check(talk.Lines.Any(l => l.Text == "(Given: archers: go to spot 2.)" && !l.Chat), "in a battle: what was given stands in the box, small, and not in the chat");
             talk.Tick(9);
             bool still = talk.Shown.Count == 2;
-            int turn = talk.ShownTurn;
-            talk.Tick(1.2);
-            Check(still && talk.Shown.Count == 0 && talk.ShownTurn > turn && talk.Recent.Count > 0, "in a battle: after ten seconds the screen is free again, and the box still has it");
+            List<string> chat = talk.TakeShown().Select(LieutenantBattleTalk.InChat).ToList();
+            Check(still && chat.SequenceEqual(new[] { "Lieutenant: Archers to spot 2, the riders behind them.", "Lieutenant: Not done: cavalry: not given, you ordered them yourself since." }) && talk.Shown.Count == 0 && talk.Recent.Count > 0,
+                  "in a battle: each is said once in the game's chat, told apart by its beginning, and the box still has it (" + string.Join(" | ", chat) + ")");
+            string Chat(string text) => LieutenantBattleTalk.InChat(new LieutenantBattleTalk.Line { Kind = "it", Text = text });
+            Check(Chat("Lieutenant: One.\nTwo <b>.") == "Lieutenant: One. Two (b)." && Chat("Your lieutenant has stopped: x.") == "Your lieutenant has stopped: x." && Chat("(Still waiting for your lieutenant's answer.)") == "(Still waiting for your lieutenant's answer.)", "in a battle: a line for the chat is one line, and says once whose it is");
+            string cut = Chat("Lieutenant: " + new string('a', 400));
+            Check(cut.EndsWith("a... (Enter shows the rest)") && cut.Length == LieutenantBattleTalk.MostInChat + 26, "in a battle: a long one is cut there, and says where the rest is (" + cut.Length + ")");
 
             // I write again before the answer is there
             side.T = 20;
@@ -141,7 +145,7 @@ namespace SmokeTest
             side.T = 161;
             side.Answers(6, "{\"wake\": 6, \"say\": \"The riders charge.\", " + Send + "}");
             talk.Tick(20);
-            Check(side.TakenAt.Count == 2 && talk.Lines.Any(l => l.Text == "Lieutenant: The riders charge." && l.Until > 0) && talk.Lines.Any(l => l.Kind == "told" && l.Text.StartsWith("That took 61 seconds of the battle, so nothing of it was carried out.")),
+            Check(side.TakenAt.Count == 2 && talk.Lines.Any(l => l.Text == "Lieutenant: The riders charge." && l.Chat) && talk.Lines.Any(l => l.Kind == "told" && l.Text.StartsWith("That took 61 seconds of the battle, so nothing of it was carried out.")),
                   "in a battle: an answer after more than a minute of battle is shown and not carried out");
             talk.Says("where are the riders?");
             talk.Tick(0);
@@ -155,6 +159,7 @@ namespace SmokeTest
             talk.Says("shoot at will");
             talk.Tick(0);
             talk.Tick(19);
+            talk.TakeShown();
             bool quiet = talk.Status.Contains("thinking") && !talk.Shown.Any(l => l.Text.Contains("Still waiting"));
             talk.Tick(2);
             Check(quiet && talk.Status.StartsWith("Still waiting for your lieutenant, 21 seconds") && talk.Shown.Any(l => l.Text.Contains("Still waiting")), "in a battle: after twenty seconds it says that it still waits (" + talk.Status + ")");
@@ -187,6 +192,7 @@ namespace SmokeTest
             talk.Tell(new MyTold { Kind = "hand", Text = "archers are yours again", Formation = "archers" });
             bool hand = talk.Shown.Count == screen && talk.Lines.Last().Text == "(archers are yours again.)";
             talk.Tick(30);
+            talk.TakeShown();
             talk.Tell(new MyTold { Kind = "broken", Text = "The archers were driven off spot 2." });
             talk.Tell(new MyTold { Kind = "asked", Text = "Their riders are close to the archers." });
             talk.Tell(new MyTold { Kind = "refused", Text = "infantry: there is no ground there" });
@@ -195,6 +201,7 @@ namespace SmokeTest
             // since 0.40.0 with my numbers: the storm of Dale, in which my groups 4 and 6 were taken for 2 and 6
             side.Numbers["archers"] = 4; side.Numbers["archers 3"] = 6;
             talk.Tick(30);
+            talk.TakeShown();
             talk.Tell(new MyTold { Kind = "stuck", Text = "archers 3 can't get to the yard: they get no nearer. 170 men, nobody fell.", Formation = "archers 3" });
             talk.Tell(new MyTold { Kind = "asked", Text = "archers calls: the archers are back at spot 4", Formation = "archers" });
             Check(string.Join(" | ", talk.Shown.Select(l => l.Text)) == "group 6 (archers 3) can't get to the yard: they get no nearer. 170 men, nobody fell. | group 4 (archers) calls: the archers are back at spot 4"
