@@ -86,7 +86,7 @@ Written by `onto.py index`; don't edit. An id is the bold word and a name after 
 
 **sell.** loot, on-the-way, prisoners, purse
 
-**series.** begins-empty, by-turns, claude-code (fact), compared, counts, crash-again, days (setting), goes-on, hands-off, list-stays, map-pace (setting), mine-back, mods-frozen, my-changes, my-word, next-run, no-help, not-compared, result, run (term), runs-each (setting), same-instructions, thinking (fact), tools-frozen
+**series.** ahead-pairs (setting), begins-empty, better (decision), by-turns, claude-code (fact), compared, counts, course-days (setting), crash-again, days (setting), disk-room (setting), goes-on, graphics-anew (fact), hands-off, level-strength (setting), list-stays, map-pace (setting), measures-first, mine-back, mods-frozen, my-changes, my-word, new-mod-build, next-run, no-help, not-compared, own-no-end, own-on-my-word, own-save-first, paused-map-memory (fact), quiet-memory (setting), quiet-readings (setting), reader-guess, reader-names, reader-page, reader-twice, reader-who, records-apart, restart-memory (setting), restart-quiet, result, result-course, result-days (setting), result-enemies, result-fronts, result-land, result-strength, room-first, run (term), runs-each (setting), same-instructions, thinking (fact), tools-frozen, trade-places
 
 **shadow.** keep (setting), lose-hours (setting), report-hours (setting), reports, sight, trails, turns-on-him
 
