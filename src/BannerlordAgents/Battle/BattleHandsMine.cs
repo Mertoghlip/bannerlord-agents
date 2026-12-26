@@ -32,7 +32,7 @@ namespace BannerlordAgents.Battle
             foreach (BattleEngineOrder e in p.Engines)
             {
                 BattleEngineOrder engine = e;
-                _todo.Enqueue(_ => { string no = BattleCheck.Engine(engine, now(), ground) ?? (Castle == null ? "this is no siege" : Castle.Aim(engine)); Tell(engine.Said + ": " + (no == null ? "given" : "not given, " + no)); return true; });
+                _todo.Enqueue(_ => { string no = BattleCheck.Engine(engine, now(), ground) ?? (Castle == null ? "this is no siege" : Castle.Aim(engine)); Tell(engine.Said + ": " + (no == null ? "given" : no.Length == 0 ? "as before" : "not given, " + no)); return true; });
             }
             foreach (BattleOrder o in p.Orders)
             {
