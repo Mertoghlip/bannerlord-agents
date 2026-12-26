@@ -735,6 +735,9 @@ namespace BannerlordAgents.Battle
             return l;
         }
 
+        /// <summary>This machine calls its crew by itself again, whoever kept it from that.</summary>
+        internal void CallsAgain(SiegeWeapon w) { if ((_alone.Remove(w) | _left.Remove(w)) && !w.IsDisabled && !w.IsDestroyed) w.SetForcedUse(true); }
+
         /// <summary>A formation whose men it may call off a machine.</summary>
         private bool Mine(Formation f) => f.Team == _field.Own && (Given == null || Given(f));
 

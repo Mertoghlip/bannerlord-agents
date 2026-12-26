@@ -83,11 +83,14 @@ namespace BannerlordAgents.Battle
             foreach (Action a in now) a();
         }
 
+        /// <summary>I have sent men to this machine myself. The game then only lets them go along and waits for the machine to call them: what kept it from calling anybody is over.</summary>
+        internal void Click(UsableMachine at) { if (Castle != null && at is SiegeWeapon w) _back.Add(() => Castle.CallsAgain(w)); }
+
         /// <summary>A storm or the taking back of a side: it has arrived only when that side's place is won, whatever its steps are.</summary>
         private static bool ForSide(BattleOrder o) => o?.Do == "rules" && o.Side != null && (BattleText.Same(o.Rules, "storm by a side") || BattleText.Same(o.Rules, "take a side back"));
 
         /// <summary>Men are sent to a place: from now on it is watched whether they get there. A storm, or a side taken back, goes to that side's place whatever its steps are.</summary>
-        private void Going(Formation f, Held h, BattleOrder step)
+        private void Going(Formation f, Held h, BattleOrder step, BattleMoment now)
         {
             if (Arrivals == null) return;
             string name = _field.Name(f), place, key = h.Key;
@@ -100,14 +103,15 @@ namespace BannerlordAgents.Battle
             }
             else
             {
-                if (step.Do != "go" && step.Do != "shoot from" && step.Do != "hold side") return;
+                // a step that leads to no named place: whoever gets anywhere now wasn't sent there any more
+                if (step.Do != "go" && step.Do != "shoot from" && step.Do != "hold side") { Arrivals.Over(name); return; }
                 place = step.Do == "hold side" ? Castle.PlaceOf(step.Side) : step.At?.Name;
                 to = new BattleOrdered { At = h.At.GetGroundVec3(), Room = h.Room };
                 // holding a side goes to and fro between its place and the one behind it: that is one order, told once
                 if (!(h.Order.Do == "rules" && h.Order.Side != null && BattleSiegeOrders.Ours(h.Order.Rules) != null)) key += "|" + place;
             }
-            if (place == null || to == null) return;
-            Arrivals.Sent(name, key, place, _field.FromMap(to.At.AsVec2), _field.Moment(false, true, null));
+            if (place == null || to == null) { Arrivals.Over(name); return; }
+            Arrivals.Sent(name, key, place, _field.FromMap(to.At.AsVec2), now);
         }
 
         /// <summary>An order ended by itself. A storm won or a side taken back is told as arrived, one without a way left as stuck: gives those words, null when there is nothing of that to tell.</summary>
@@ -118,7 +122,7 @@ namespace BannerlordAgents.Battle
             if (Book == null) return null;
             string name = _field.Name(f);
             bool ours = Arrivals != null && h.Order.Do == "rules" && BattleSiegeOrders.Ours(h.Order.Rules) != null;
-            MyTold t = !ours ? null : BattleSiegeOrders.NoWay(why) ? Arrivals.NoWay(name, why, now()) : BattleSiegeOrders.Won(why) ? Arrivals.Won(name, now()) : null;
+            MyTold t = !ours ? null : BattleSiegeOrders.NoWay(why) ? ForSide(h.Order) ? Arrivals.NoWay(name, why, now()) : null : BattleSiegeOrders.Won(why) ? Arrivals.Won(name, now()) : null;
             Arrivals?.Over(name);
             return t;
         }
@@ -255,7 +259,7 @@ namespace BannerlordAgents.Battle
                 if (f == null || f.CountOfUnits == 0 || !f.IsAIControlled) continue;
                 Held h = _held[f.Index];
                 f.SetControlledByAI(false);
-                if (h != null) Apply(f, h);
+                if (h != null) { Apply(f, h); Join(f, h); }   // the game's AI may have had them on a charge, whose end takes them off gates and ladders
                 else f.SetMovementOrder(MovementOrder.MovementOrderMove(Here(f)));   // given by a word alone, without an order: it stands where it is
             }
         }

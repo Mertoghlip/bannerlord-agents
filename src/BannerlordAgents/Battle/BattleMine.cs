@@ -597,6 +597,9 @@ namespace BannerlordAgents.Battle
                 List<Formation> l = (formations ?? new MBReadOnlyList<Formation>()).Concat((p ?? new object[0]).OfType<Formation>()).Where(f => f != null && f.Team == _field.Own && _field.Seat.Has(f.Index)).Distinct().ToList();
                 if (l.Count == 0) return;
                 UsableMachine at = (p ?? new object[0]).OfType<UsableMachine>().FirstOrDefault();
+                if (at != null) _hands.Click(at);
+                // for the garrison a click on a ladder is only a march to it: nobody is sent to push it off, and those who were go back into their ranks
+                if (at is SiegeLadder && _field.Own.Side == BattleSideEnum.Defender) at = null;
                 foreach (Formation f in l) _hands.Let(f.Index, false, at);
                 List<string> names = l.Select(f => _field.Name(f)).ToList(), had = names.Where(_men.Has).ToList();
                 _men.Hand(names, Mission.CurrentTime);
