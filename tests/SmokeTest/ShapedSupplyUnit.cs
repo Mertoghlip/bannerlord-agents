@@ -59,19 +59,24 @@ namespace SmokeTest
             // no constants, so that I can try wrong ones
             internal static double Near = 40;
             internal static int OneIn = 10, Least = 1;
+            // what I call ordinary, few men and few barrels: no more barrels than this near one man, and no more ways than this in all. Here a limit to the ways asked for may cost nobody his barrel.
+            private const int FewBarrels = 4, FewWays = 32;
 
             public List<SupplyMan> Men = new List<SupplyMan>();
             public List<SupplyBarrel> Barrels = new List<SupplyBarrel>();
-            public int Away, Asked;
+            public int Away;                                    // those away are in the list too, busy
+            public int Asked;                                   // how many ways on foot were asked for
+            public readonly HashSet<(int, int)> Known = new HashSet<(int, int)>();   // and which
             public string Odd;                                  // a way asked for that can't be meant
             private readonly Dictionary<(SupplyMan, SupplyBarrel), double> _foot = new Dictionary<(SupplyMan, SupplyBarrel), double>();
 
             public SupplyYard Man(double x, double y = 0, bool bow = true, int arrows = 0, bool busy = false, bool enemy = false, double z = 0) { Men.Add(new SupplyMan { X = x, Y = y, Z = z, Bow = bow, Arrows = arrows, Busy = busy, Enemy = enemy }); return this; }
             /// <summary>So many more archers with arrows in their quivers: of twenty two may be away.</summary>
             public SupplyYard Archers(int many, int arrows = 20) { for (int i = 0; i < many; i++) Man(i % 10, 3 + i / 10, arrows: arrows); return this; }
+            /// <summary>So many who are at a barrel or on their way already.</summary>
+            public SupplyYard Gone(int many) { for (int i = 0; i < many; i++) Man(4 + i % 10, -5 - i / 10, busy: true); Away += many; return this; }
             public SupplyYard Foot(int many) { for (int i = 0; i < many; i++) Man(i % 10, 3 + i / 10, bow: false); return this; }
             public SupplyYard Barrel(double x, double y = 0, int free = 1, bool enemy = false, double z = 0) { Barrels.Add(new SupplyBarrel { X = x, Y = y, Z = z, Free = free, Enemy = enemy }); return this; }
-            public SupplyYard Out(int away) { Away = away; return this; }
             public double Straight(int m, int b) => SupplyMade.Far(Men[m], Barrels[b].X, Barrels[b].Y, Barrels[b].Z);
             public SupplyYard Way(int m, int b, double metres)
             {
@@ -83,7 +88,7 @@ namespace SmokeTest
             public double OnFoot(int m, int b)
             {
                 Asked++;
-                if (m >= 0 && m < Men.Count && b >= 0 && b < Barrels.Count) return Of(m, b);
+                if (m >= 0 && m < Men.Count && b >= 0 && b < Barrels.Count) { Known.Add((m, b)); return Of(m, b); }
                 Odd = "man " + m + " of " + Men.Count + " to barrel " + b + " of " + Barrels.Count;
                 return double.NaN;
             }
@@ -100,6 +105,14 @@ namespace SmokeTest
             public bool Goes(int m) => Men[m].Bow && Men[m].Arrows == 0 && !Men[m].Busy && !Men[m].Enemy;
             public bool Serves(int b) => Barrels[b].Free > 0 && !Barrels[b].Enemy;
             public bool Reaches(int m, int b) => Of(m, b) <= Near;   // no way at all, NaN, is never that
+            public bool Ordinary
+            {
+                get
+                {
+                    int[] near = Enumerable.Range(0, Men.Count).Where(Goes).Select(m => Enumerable.Range(0, Barrels.Count).Count(b => Serves(b) && Straight(m, b) <= Near)).ToArray();
+                    return near.All(n => n <= FewBarrels) && near.Sum() <= FewWays;
+                }
+            }
             public string Look() => string.Join("; ", Men.Select(SupplyMade.Look)) + " || " + string.Join("; ", Barrels.Select(SupplyMade.Look));
         }
 
@@ -111,7 +124,7 @@ namespace SmokeTest
 
             public void Run()
             {
-                foreach (Action part in new Action[] { WhoMayGo, OneAmongAll, WhichBarrel, HowFar, OnFootNotStraight, NoWay, NearestFirst, NoneForTwo, OneInTen, WhoCounts, HowManyAway, NoneAtAll, AllAlike, ByChance, OtherOrder, OneMoreAway, AtAnyPlace, InTime, TheSameAgain }) SupplyMade.Part("Barrels", part);
+                foreach (Action part in new Action[] { WhoMayGo, OneAmongAll, WhichBarrel, HowFar, OnFootNotStraight, NoWay, NearestFirst, NoneForTwo, OneInTen, WhoCounts, HowManyAway, NoneAtAll, AllAlike, ByChance, OtherOrder, OneMoreAway, AtAnyPlace, FewWays, TheSameAgain }) SupplyMade.Part("Barrels", part);
             }
 
             // ---------- asking ----------
@@ -123,6 +136,8 @@ namespace SmokeTest
             {
                 _questions++;
                 string before = y.Look();
+                y.Asked = 0;
+                y.Known.Clear();
                 List<int[]> got = SupplyMade.AskBarrels(y.Men, y.Barrels, y.Away, y.OnFoot);
                 string first = Text(got);
                 if (y.Look() != before) _touched.Add(before + " -> " + y.Look());
@@ -131,6 +146,8 @@ namespace SmokeTest
                 if (y.Odd != null) _odd.Add(y.Odd);
                 return got;
             }
+            /// <summary>What is wrong with an answer by any of the rules; nothing: "".</summary>
+            private static string Faults(SupplyYard y, List<int[]> got) => Shape(y, got) ?? string.Join(", ", Rules.Select(k => k.Look(y, got)).Where(f => f != null));
             /// <summary>Exactly these set out, each to this barrel, "man>barrel".</summary>
             private void Is(string id, string what, SupplyYard y, string expected)
             {
@@ -215,12 +232,16 @@ namespace SmokeTest
                     for (int b = 0; b < 3; b++) y.Way(0, b, order[b]);
                     Is(Near, "three barrels, " + string.Join(", ", order.Select(w => double.IsNaN(w) ? "no way" : SupplyMade.N(w) + " m")) + ": he goes to the one 10 m away", y, "0>" + Array.IndexOf(order, 10.0));
                 }
-                var many = new SupplyYard().Archers(170);
-                for (int i = 0; i < 30; i++) { many.Man(20 + i, 0); many.Barrel(i % 3 * 5 - 5, i / 3); }
-                for (int m = 170; m < 200; m++) for (int b = 0; b < 30; b++) if ((m * 7 + b * 3) % 4 != 0) many.Way(m, b, double.NaN);
-                List<int[]> got = Ask(many);
-                string wrong = got == null ? "null" : string.Join(", ", Rules.Select(r => r.Look(many, got)).Where(f => f != null));
-                Check(wrong == "", Near + ": thirty men and thirty barrels, three of four ways lead nowhere: the nearest of the others are found all the same (" + (wrong == "" ? "sent: " + got.Count : wrong) + ")");
+                foreach (int turn in new[] { 0, 1, 2, 3 })
+                {
+                    var y = new SupplyYard().Archers(72);
+                    for (int i = 0; i < 8; i++) y.Man(4 + 3 * i, 0);
+                    for (int b = 0; b < 4; b++) y.Barrel(7 * b, -3);
+                    for (int m = 72; m < 80; m++) for (int b = 0; b < 4; b++) if ((m * 3 + b + turn) % 4 != 0) y.Way(m, b, double.NaN);
+                    List<int[]> got = Ask(y);
+                    string wrong = Faults(y, got);
+                    Check(wrong == "", Near + ": eight men and four barrels, three of four ways lead nowhere: the nearest of the others are found all the same, layout " + turn + " (sent: " + Text(got) + (wrong == "" ? "" : "; " + wrong) + ")");
+                }
             }
 
             // ---------- the nearest first, one man to a place ----------
@@ -249,43 +270,51 @@ namespace SmokeTest
                 Is(Pairs, "three men, one barrel with two free places: two go", new SupplyYard().Man(5).Man(3).Man(4).Archers(40).Barrel(0, free: 2), "1>0 2>0");
                 Is(Pairs, "three men, the near barrel has one place, the far one two: one here, two there", new SupplyYard().Man(5).Man(3).Man(4).Archers(40).Barrel(0).Barrel(20, free: 2), "0>1 1>0 2>1");
                 Is(Pairs, "one man, two barrels with places for ten: he goes once", new SupplyYard().Man(0).Archers(40).Barrel(4, free: 10).Barrel(6, free: 10), "0>0");
-                var y = new SupplyYard();
-                for (int i = 0; i < 300; i++) y.Man(i % 20, i / 20);
+                var y = new SupplyYard().Archers(60);
+                for (int i = 0; i < 9; i++) y.Man(2 * i, 0);
                 for (int b = 0; b < 3; b++) y.Barrel(5 * b, -3, free: 2);
                 List<int[]> got = Ask(y);
-                Check(got != null && got.Count == 6 && got.GroupBy(p => p[1]).All(g => g.Count() == 2), Pairs + ": 300 men without arrows, thirty may go, three barrels with two free places each: six go, two to each (sent: " + Text(got) + ")");
+                Check(got != null && got.Count == 6 && got.GroupBy(p => p[1]).All(g => g.Count() == 2), Pairs + ": nine men without arrows, six may go, three barrels with two free places each: six go, two to each (sent: " + Text(got) + ")");
+                var all = new SupplyYard();
+                for (int i = 0; i < 300; i++) all.Man(i % 20, i / 20);
+                for (int b = 0; b < 3; b++) all.Barrel(5 * b, -3, free: 2);
+                got = Ask(all);
+                string wrong = Faults(all, got);
+                Check(wrong == "" && got.Count > 0, Pairs + ": 300 men without arrows at the same three barrels: somebody goes, no more than two to a barrel (sent: " + Text(got) + (wrong == "" ? "" : "; " + wrong) + ")");
             }
 
             // ---------- how many ----------
 
-            /// <summary>So many archers, all with empty quivers, those away already among them and busy; places enough for all.</summary>
+            /// <summary>So many archers. Those who are away already are among them and busy; without arrows are only a few more than may go, so that it is an ordinary case; the others have arrows. Places enough for all.</summary>
             private static SupplyYard Empty(int bows, int away)
             {
-                var y = new SupplyYard().Out(away);
-                for (int i = 0; i < bows; i++) y.Man(2 + i % 10, i / 10 * 0.5, busy: i < away);
-                return y.Barrel(0, free: bows + 1).Barrel(12, free: bows + 1);
+                var y = new SupplyYard().Gone(away);
+                int empty = Math.Min(bows - away, Math.Max(0, Math.Max(1, bows / 10) - away) + 3);
+                for (int i = 0; i < empty; i++) y.Man(2 + i % 10, i / 10 * 0.5);
+                return y.Archers(bows - away - empty).Barrel(0, free: bows + 1);
             }
 
             private void OneInTen()
             {
-                foreach (var (bows, may) in new[] { (1, 1), (2, 1), (9, 1), (10, 1), (11, 1), (19, 1), (20, 2), (21, 2), (29, 2), (30, 3), (99, 9), (100, 10), (109, 10), (110, 11), (330, 33) })
-                    Many(Few, bows + (bows == 1 ? " archer" : " archers") + " without arrows, places for all, nobody away: " + may + (may == 1 ? " goes" : " go"), Empty(bows, 0), may);
+                foreach (var (bows, may) in new[] { (1, 1), (2, 1), (9, 1), (10, 1), (11, 1), (19, 1), (20, 2), (21, 2), (29, 2), (30, 3), (99, 9), (100, 10), (109, 10), (110, 11) })
+                    Many(Few, bows + (bows == 1 ? " archer" : " archers") + ", places for all, nobody away: " + may + (may == 1 ? " goes" : " go"), Empty(bows, 0), may);
             }
 
             private void HowManyAway()
             {
-                foreach (var (bows, away, may) in new[] { (9, 1, 0), (10, 1, 0), (19, 1, 0), (19, 2, 0), (20, 1, 1), (20, 2, 0), (20, 5, 0), (100, 1, 9), (100, 9, 1), (100, 10, 0), (100, 11, 0), (100, 60, 0), (2, 1, 0), (8, 3, 0) })
-                    Many(Few, bows + " archers without arrows, " + away + " of them away already: " + (may == 0 ? "nobody else goes" : may + (may == 1 ? " more goes" : " more go")), Empty(bows, away), may);
-                Is(Few, "somebody is away, and he is the only one who may be: the man right beside a barrel stays", new SupplyYard().Man(0).Archers(9).Barrel(0.5, free: 3).Out(1), "nobody");
+                foreach (var (bows, away, may) in new[] { (9, 1, 0), (10, 1, 0), (19, 1, 0), (19, 2, 0), (20, 1, 1), (20, 2, 0), (20, 5, 0), (100, 1, 9), (100, 9, 1), (100, 10, 0), (100, 11, 0), (100, 60, 0), (2, 1, 0), (8, 3, 0), (330, 30, 3), (330, 32, 1), (330, 33, 0) })
+                    Many(Few, bows + " archers, " + away + " of them away already, and in the list with the others: " + (may == 0 ? "nobody else goes" : may + (may == 1 ? " more goes" : " more go")), Empty(bows, away), may);
+                Is(Few, "somebody is away, and he is the only one who may be: the man right beside a barrel stays", new SupplyYard().Man(0).Archers(8).Gone(1).Barrel(0.5, free: 3), "nobody");
                 var wrong = new List<string>();
-                int most = Math.Min(250, SupplyMade.Crowds);
+                int most = Math.Min(250, SupplyMade.Crowds), asked = 0;
                 for (int bows = 1; bows <= most; bows++)
-                    foreach (int away in new[] { 0, 1, bows / 10, bows / 10 + 1, bows }.Where(a => a <= bows).Distinct())
+                    foreach (int away in new[] { 0, 1, bows / 10 - 2, bows / 10 - 1, bows / 10, bows / 10 + 1, bows }.Where(a => a >= 0 && a <= bows && (bows <= 110 || a >= bows / 10 - 2)).Distinct())
                     {
+                        asked++;
                         int may = Math.Min(Math.Max(0, Math.Max(1, bows / 10) - away), bows - away), got = Ask(Empty(bows, away))?.Count ?? -1;
                         if (got != may) wrong.Add(bows + " archers, " + away + " away: " + got + ", not " + may);
                     }
-                Check(wrong.Count == 0, Few + ": from 1 to " + most + " archers, with nobody away up to all of them: never more away than one in ten rounded down, always at least one (" + SupplyMade.Wrong(wrong) + ")");
+                Check(wrong.Count == 0, Few + ": from 1 to " + most + " archers, from few of them away up to all, " + asked + " cases: never more away than one in ten rounded down, always at least one (" + SupplyMade.Wrong(wrong) + ")");
             }
 
             /// <summary>Of whom one in ten: of all the formation's men with a bow or crossbow, whatever they have left and whatever they do.</summary>
@@ -309,12 +338,10 @@ namespace SmokeTest
 
             private void NoneAtAll()
             {
-                foreach (int away in new[] { 0, 3 })
-                {
-                    Is(Pairs, "no men, " + away + " away: an empty list", new SupplyYard().Barrel(0).Out(away), "nobody");
-                    Is(Pairs, "no barrels, " + away + " away: an empty list", new SupplyYard().Man(0).Out(away), "nobody");
-                    Is(Pairs, "neither men nor barrels, " + away + " away: an empty list", new SupplyYard().Out(away), "nobody");
-                }
+                Is(Pairs, "no men: an empty list", new SupplyYard().Barrel(0), "nobody");
+                Is(Pairs, "neither men nor barrels: an empty list", new SupplyYard(), "nobody");
+                foreach (int away in new[] { 0, 3 }) Is(Pairs, "no barrels, " + away + " away: an empty list", new SupplyYard().Man(0).Gone(away), "nobody");
+                Is(Pairs, "all there are are away: an empty list", new SupplyYard().Gone(4).Barrel(0, free: 9), "nobody");
                 Is(Pairs, "only foot soldiers: an empty list, though at least one archer may always go", new SupplyYard().Foot(30).Barrel(0, free: 9), "nobody");
                 Is(Pairs, "everybody has arrows: an empty list", new SupplyYard().Archers(40).Barrel(0, free: 9), "nobody");
             }
@@ -322,12 +349,12 @@ namespace SmokeTest
             /// <summary>All at the same distance: whoever goes is right, as long as it is the same again.</summary>
             private void AllAlike()
             {
-                var y = new SupplyYard();
-                for (int i = 0; i < 40; i++) y.Man(0);
+                var y = new SupplyYard().Archers(30);
+                for (int i = 0; i < 10; i++) y.Man(0);
                 y.Barrel(10, free: 2).Barrel(-10, free: 2).Barrel(0, 10, free: 2);
                 List<int[]> got = Ask(y);
-                string wrong = got == null ? "null" : string.Join(", ", Rules.Select(r => r.Look(y, got)).Where(f => f != null));
-                Check(wrong == "" && got.Count == 4, Pairs + ": forty men on one spot, three barrels equally far: four go, whichever, each once, no more than two to a barrel (sent: " + Text(got) + (wrong == "" ? "" : "; " + wrong) + ")");
+                string wrong = Faults(y, got);
+                Check(wrong == "" && got.Count == 4, Pairs + ": ten men on one spot, four may go, three barrels equally far: four go, whichever, each once, no more than two to a barrel (sent: " + Text(got) + (wrong == "" ? "" : "; " + wrong) + ")");
             }
 
             // ---------- by chance ----------
@@ -345,20 +372,24 @@ namespace SmokeTest
             };
             private static string First(List<int[]> got, Func<int[], bool> wrong, Func<int[], string> say) { int[] p = got.FirstOrDefault(wrong); return p == null ? null : say(p); }
 
-            /// <summary>A pair that could have gone and didn't, though nothing nearer stood in its way: neither the man's own way, nor the men at that barrel, nor that enough go already.</summary>
+            /// <summary>
+            /// A pair that could have gone and didn't, though nothing nearer stood in its way: neither the man's own way, nor the men at that barrel, nor that enough go already.
+            /// In a large crowd only a few ways are asked for in one look, so there I look only at those it did ask for.
+            /// </summary>
             private static string Passed(SupplyYard y, List<int[]> got)
             {
                 const double same = 1e-4;
                 double farthest = got.Count == 0 ? double.NegativeInfinity : got.Max(p => y.Of(p[0], p[1]));
                 bool enough = got.Count >= y.May;
                 if (y.May == 0) return null;
+                bool ordinary = y.Ordinary;
                 for (int m = 0; m < y.Men.Count; m++)
                 {
                     if (!y.Goes(m)) continue;
                     int[] his = got.FirstOrDefault(p => p[0] == m);
                     for (int b = 0; b < y.Barrels.Count; b++)
                     {
-                        if (!y.Serves(b) || !y.Reaches(m, b) || his != null && his[1] == b) continue;
+                        if (!y.Serves(b) || !y.Reaches(m, b) || his != null && his[1] == b || !ordinary && !y.Known.Contains((m, b))) continue;
                         double way = y.Of(m, b) + same;
                         if (his != null && y.Of(his[0], his[1]) <= way) continue;
                         int[][] there = got.Where(p => p[1] == b).ToArray();
@@ -371,42 +402,56 @@ namespace SmokeTest
             }
             private static string Shape(SupplyYard y, List<int[]> got) => got == null ? "null instead of a list" : First(got, p => p == null || p.Length != 2 || p[0] < 0 || p[0] >= y.Men.Count || p[1] < 0 || p[1] >= y.Barrels.Count, p => "a pair that is none: " + (p == null ? "null" : string.Join(">", p)));
 
-            private static SupplyYard Crowd(Random dice, int number, bool ties)
+            /// <summary>A formation made up by chance. An ordinary one has up to eight men without arrows and up to four barrels, the others arrows or no bow; a large one has them in any number.</summary>
+            private static SupplyYard Crowd(Random dice, int number, bool ties, bool large)
             {
-                int men = number % 10 == 0 ? dice.Next(5) : number % 25 == 1 ? 200 + dice.Next(200) : 1 + dice.Next(90), barrels = number % 12 == 5 ? 0 : 1 + dice.Next(10);
-                double bows = new[] { 1, 0.9, 0.5, 0.15 }[dice.Next(4)], empty = new[] { 1, 0.5, 0.2, 0.05 }[dice.Next(4)], trouble = new[] { 0, 0.1, 0.3 }[dice.Next(3)];
                 var y = new SupplyYard();
-                for (int i = 0; i < men; i++) y.Man(dice.NextDouble() * 60, dice.NextDouble() * 25, dice.NextDouble() < bows, dice.NextDouble() < empty ? 0 : 1 + dice.Next(40), dice.NextDouble() < trouble, dice.NextDouble() < trouble, dice.Next(3) == 0 ? 8 : 0);
-                for (int b = 0; b < barrels; b++) y.Barrel(dice.NextDouble() * 60, dice.NextDouble() * 25, dice.Next(4), dice.NextDouble() < trouble / 2, dice.Next(3) == 0 ? 8 : 0);
-                for (int m = 0; m < men; m++)
+                double trouble = new[] { 0, 0.1, 0.3 }[dice.Next(3)];
+                bool Some(double share) => dice.NextDouble() < share;
+                double Y() => dice.NextDouble() * 25;
+                double Z() => dice.Next(3) == 0 ? 8 : 0;
+                int others = large ? 0 : dice.Next(4) == 0 ? dice.Next(12) : dice.Next(100), few = large ? number % 12 == 1 ? 200 + dice.Next(200) : 20 + dice.Next(90) : dice.Next(9), barrels = large ? 1 + dice.Next(10) : number % 12 == 5 ? 0 : 1 + dice.Next(4);
+                double bows = large ? new[] { 1, 0.9, 0.5 }[dice.Next(3)] : 0.95, empty = large ? new[] { 1, 0.5, 0.2 }[dice.Next(3)] : 0.95;
+                for (int i = 0; i < few; i++) y.Man(dice.NextDouble() * 60, Y(), Some(bows), Some(empty) ? 0 : 1 + dice.Next(40), Some(trouble), Some(trouble), Z());
+                for (int i = 0; i < others; i++) { bool bow = Some(0.8); y.Man(dice.NextDouble() * 60, Y(), bow, bow ? 1 + dice.Next(40) : 0, Some(trouble), Some(trouble), Z()); }
+                if (dice.Next(2) == 0) y.Gone(dice.Next(Math.Max(1, y.Bows / 10) + 2));
+                y.Men = SupplyMade.Mixed(y.Men, dice);
+                for (int b = 0; b < barrels; b++) y.Barrel(dice.NextDouble() * 60, Y(), dice.Next(4), Some(trouble / 2), Z());
+                for (int m = 0; m < y.Men.Count; m++)
                     for (int b = 0; b < barrels; b++)
                     {
                         double way = y.Straight(m, b) * (1 + dice.NextDouble() * 1.5) + (y.Men[m].Z != y.Barrels[b].Z ? 10 : 0);
                         y.Way(m, b, dice.Next(10) == 0 ? double.NaN : ties ? Math.Ceiling(way) : way);
                     }
-                return y.Out(dice.Next(2) == 0 ? 0 : dice.Next(Math.Max(1, y.Bows / 10) + 2));
+                return y;
             }
 
             private void ByChance()
             {
-                var dice = new Random(827);
-                int crowds = SupplyMade.Crowds;
-                var wrong = Rules.Select(r => new List<string>()).ToArray();
-                var shape = new List<string>();
-                int went = 0, full = 0, tenth = 0;
-                for (int i = 0; i < crowds; i++)
+                foreach (bool large in new[] { false, true })
                 {
-                    SupplyYard y = Crowd(dice, i, i % 3 == 0);
-                    List<int[]> got = Ask(y);
-                    string odd = Shape(y, got);
-                    if (odd != null) { shape.Add("crowd " + i + ": " + odd); continue; }
-                    if (got.Count > 0) went++;
-                    if (got.Count > 0 && got.Count == y.May) tenth++;
-                    if (got.GroupBy(p => p[1]).Any(g => g.Count() == y.Barrels[g.Key].Free)) full++;
-                    for (int r = 0; r < Rules.Length; r++) { string f = Rules[r].Look(y, got); if (f != null) wrong[r].Add("crowd " + i + ": " + f); }
+                    var dice = new Random(large ? 828 : 827);
+                    int crowds = large ? SupplyMade.Crowds / 4 : SupplyMade.Crowds;
+                    var wrong = Rules.Select(k => new List<string>()).ToArray();
+                    var shape = new List<string>();
+                    int went = 0, full = 0, tenth = 0, asked = 0, all = 0;
+                    for (int i = 0; i < crowds; i++)
+                    {
+                        SupplyYard y = Crowd(dice, i, i % 3 == 0, large);
+                        if (!large && !y.Ordinary) throw new InvalidOperationException("my own mistake: crowd " + i + " isn't an ordinary one");
+                        List<int[]> got = Ask(y);
+                        asked += y.Asked / 2; all += y.Men.Count * y.Barrels.Count;   // it is asked twice
+                        string odd = Shape(y, got);
+                        if (odd != null) { shape.Add("crowd " + i + ": " + odd); continue; }
+                        if (got.Count > 0) went++;
+                        if (got.Count > 0 && got.Count == y.May) tenth++;
+                        if (got.GroupBy(p => p[1]).Any(g => g.Count() == y.Barrels[g.Key].Free)) full++;
+                        for (int r = 0; r < Rules.Length; r++) { string f = Rules[r].Look(y, got); if (f != null) wrong[r].Add("crowd " + i + ": " + f); }
+                    }
+                    string say = crowds + (large ? " large" : " ordinary") + " crowds by chance, somebody goes in " + went + ", as many as may in " + tenth + ", a barrel is full in " + full + ", " + asked + " of " + all + " ways asked for: ";
+                    Check(shape.Count == 0, Pairs + ": " + say + "always a list, each pair a man's number and a barrel's (" + SupplyMade.Wrong(shape) + ")");
+                    for (int r = 0; r < Rules.Length; r++) Check(wrong[r].Count == 0, Rules[r].Id + ": " + say + (r == Rules.Length - 1 && large ? "of the ways it asked for the nearest pairs first, and nobody stays who could go by them" : Rules[r].What) + " (" + SupplyMade.Wrong(wrong[r]) + ")");
                 }
-                Check(shape.Count == 0, Pairs + ": " + crowds + " crowds by chance: always a list, each pair a man's number and a barrel's (" + SupplyMade.Wrong(shape) + ")");
-                for (int r = 0; r < Rules.Length; r++) Check(wrong[r].Count == 0, Rules[r].Id + ": " + crowds + " crowds by chance, somebody goes in " + went + ", as many as may in " + tenth + ", a barrel is full in " + full + ": " + Rules[r].What + " (" + SupplyMade.Wrong(wrong[r]) + ")");
             }
 
             /// <summary>No two ways are equally long here, so there is only one right answer, in whatever order they are listed.</summary>
@@ -418,7 +463,7 @@ namespace SmokeTest
                 int went = 0;
                 for (int i = 0; i < crowds; i++)
                 {
-                    SupplyYard y = Crowd(dice, 2 + i, false), other = y.InOrder(SupplyMade.Mixed(y.Men, dice), SupplyMade.Mixed(y.Barrels, dice));
+                    SupplyYard y = Crowd(dice, i, false, false), other = y.InOrder(SupplyMade.Mixed(y.Men, dice), SupplyMade.Mixed(y.Barrels, dice));
                     List<int[]> a = Ask(y), b = Ask(other);
                     if (Shape(y, a) != null || Shape(other, b) != null) { wrong.Add("crowd " + i + ": no proper answer"); continue; }
                     string back = Text(b.Select(p => new[] { y.Men.IndexOf(other.Men[p[0]]), y.Barrels.IndexOf(other.Barrels[p[1]]) }).ToList());
@@ -436,16 +481,17 @@ namespace SmokeTest
                 int fewer = 0;
                 for (int i = 0; i < crowds; i++)
                 {
-                    SupplyYard y = Crowd(dice, 2 + i, false);
+                    // one of his archers works at an engine, later he is at a barrel instead: the same list, one more away
+                    SupplyYard y = Crowd(dice, i, false, false).Man(1, 1, busy: true);
                     List<int[]> a = Ask(y);
                     if (Shape(y, a) != null) { wrong.Add("crowd " + i + ": no proper answer"); continue; }
                     string now = Text(a), left = Text(a.OrderBy(p => y.Of(p[0], p[1])).Take(Math.Max(0, y.May - 1)).ToList());
-                    y.Out(y.Away + 1);
+                    y.Away++;
                     string then = Text(Ask(y));
                     if (then != now) fewer++;
                     if (then != left) wrong.Add("crowd " + i + ": " + now + ", with one more away " + then);
-                    y.Out(y.Away - 1).Foot(35);
-                    string more = Text(Ask(y));
+                    y.Away--;
+                    string more = Text(Ask(y.Foot(35)));
                     if (more != now) foot.Add("crowd " + i + ": " + now + ", with 35 foot soldiers more " + more);
                 }
                 Check(wrong.Count == 0, Few + ": " + crowds + " crowds by chance, asked again with one more away: the same go, but for the farthest where as many as may went before; fewer in " + fewer + " (" + SupplyMade.Wrong(wrong) + ")");
@@ -459,16 +505,45 @@ namespace SmokeTest
                     Is(Near, "the same men and barrels at " + SupplyMade.N(x) + ", height " + SupplyMade.N(z) + ": three men, the two nearest go", new SupplyYard().Man(x + 9, x, z: z).Man(x + 3, x, z: z).Man(x - 5, x, z: z).Man(x + 60, x, z: z).Archers(20).Barrel(x, x, free: 5, z: z), "1>0 2>0");
             }
 
-            private void InTime()
+            /// <summary>
+            /// Each way on foot is work for the game, so only a few are asked for in one look, however many men stand there without arrows, and also when none of the ways leads anywhere.
+            /// How many is the build's own business; I only ask that it is far below men times barrels.
+            /// </summary>
+            private void FewWays()
             {
-                var y = new SupplyYard();
-                for (int i = 0; i < 330; i++) y.Man(i % 30, i / 30);
-                for (int b = 0; b < 10; b++) y.Barrel(3 * b, -4, free: 2);
-                var watch = new Stopwatch();
-                double best = double.MaxValue;
-                List<int[]> got = null;
-                for (int i = 0; i < 60; i++) { y.Asked = 0; watch.Restart(); got = SupplyMade.AskBarrels(y.Men, y.Barrels, 0, y.OnFoot); best = Math.Min(best, watch.Elapsed.TotalMilliseconds); }
-                Check(got != null && got.Count == 20 && best < 2, "contract 9, work in a frame: 330 archers without arrows and ten barrels, with ways that cost nothing: less than 2 ms (" + SupplyMade.N(best) + " ms at best; it asked for " + y.Asked + " ways on foot; sent: " + got?.Count + ")");
+                const int men = 330, barrels = 10;
+                foreach (string ways in new[] { "all ways are straight", "no way leads to any barrel", "every way is a little too long", "one way in ten leads to its barrel" })
+                {
+                    var y = new SupplyYard();
+                    for (int i = 0; i < men; i++) y.Man(i % 30, i / 30);
+                    for (int b = 0; b < barrels; b++) y.Barrel(3 * b, -4, free: 2);
+                    if (ways[0] != 'a') for (int m = 0; m < men; m++) for (int b = 0; b < barrels; b++) if (ways[0] != 'o' || (m * 3 + b) % 10 != 0) y.Way(m, b, ways[0] == 'e' ? SupplyYard.Near + 1 : double.NaN);
+                    List<int[]> got = Ask(y);
+                    int asked = y.Asked / 2;                    // it is asked twice
+                    Check(asked <= men * barrels / 5, Pairs + ": " + men + " archers without arrows, ten barrels, " + ways + ": far fewer ways on foot are asked for than the " + men * barrels + " there are, no more than one in five (" + asked + ")");
+                    string wrong = Faults(y, got);
+                    bool some = ways[0] != 'a' || got != null && got.Count > 0;
+                    Check(wrong == "" && some, Pairs + ": the same crowd, " + ways + ": " + (ways[0] == 'a' ? "somebody goes, and " : "") + "who goes may go (sent: " + Text(got) + (wrong == "" ? "" : "; " + wrong) + ")");
+                    if (ways[0] != 'a') continue;
+                    var watch = new Stopwatch();
+                    double best = double.MaxValue;
+                    for (int i = 0; i < 60; i++) { watch.Restart(); SupplyMade.AskBarrels(y.Men, y.Barrels, 0, y.OnFoot); best = Math.Min(best, watch.Elapsed.TotalMilliseconds); }
+                    Check(best < 2, "contract 9, work in a frame: the same crowd, with ways that cost nothing: less than 2 ms (" + SupplyMade.N(best) + " ms at best of sixty)");
+                }
+                // few men, few barrels: that only a few ways are asked for costs nobody his barrel
+                Is(Few, "one man, the three barrels nearest in a straight line lie behind a wall, 50 to 70 m on foot; the fourth is 20 m away, straight and on foot: he goes there", new SupplyYard().Man(0).Barrel(3).Barrel(4).Barrel(5).Barrel(-20).Way(0, 0, 50).Way(0, 1, 60).Way(0, 2, 70), "0>3");
+                Is(Few, "the same, and no way at all leads to the first three", new SupplyYard().Man(0).Barrel(3).Barrel(4).Barrel(5).Barrel(-20).Way(0, 0, double.NaN).Way(0, 1, double.NaN).Way(0, 2, double.NaN), "0>3");
+                var yard = new SupplyYard().Archers(74);
+                for (int i = 0; i < 6; i++) yard.Man(i, 0, z: 8);
+                yard.Barrel(2, 1, free: 6).Barrel(4, 1, free: 6).Barrel(30, 0, free: 6, z: 8);
+                for (int m = 74; m < 80; m++) yard.Way(m, 0, 55).Way(m, 1, 55);
+                Is(Few, "six men on a wall, two barrels right below them in the yard, 55 m by the stairs, one on the wall about 30 m along it: all six go to that one", yard, "74>2 75>2 76>2 77>2 78>2 79>2");
+                var eight = new SupplyYard().Archers(72);
+                for (int i = 0; i < 8; i++) eight.Man(i, 0);
+                for (int b = 0; b < 4; b++) eight.Barrel(2 * b, 2, free: 2);
+                List<int[]> sent = Ask(eight);
+                string fault = Faults(eight, sent);
+                Check(fault == "" && sent.Count == 8, Few + ": eight men, four barrels with two free places each, eight may go: all eight go (sent: " + Text(sent) + (fault == "" ? "" : "; " + fault) + ")");
             }
 
             private void TheSameAgain()
