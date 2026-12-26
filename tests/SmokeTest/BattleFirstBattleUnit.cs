@@ -97,6 +97,15 @@ namespace SmokeTest
                 two.AddRange(Ranks(10, 5, 1, -30, 0, 0));
                 double[] t = BattleBlocks.Of(two, Dir(0));
                 Check(t != null && t[3] > 25, "battle-words.block: a hundred men here and fifty there, 30 m behind: they all stand on it (" + Show(t) + ")");
+                Check(t != null && t[3] < 38, "battle-words.block: and it ends where the last of them stand, 34 m from the first: a distance measured from it is one to real men (" + Show(t) + ")");
+                // two halves, and three groups in a row, near enough to each other to be no strays: never a block that reaches beyond the men
+                foreach (double off in new[] { 10.0, 20, 30 })
+                {
+                    List<double> halves = Ranks(20, 4, 1, 0, 0, 0);
+                    halves.AddRange(Ranks(20, 4, 1, -off, 0, 0));
+                    double[] h = BattleBlocks.Of(halves, Dir(0));
+                    Check(h != null && h[3] < off + 3 + 3, "battle-words.block: two halves, " + off + " m one behind the other: the block is no deeper than they stand (" + Show(h) + ", they stand " + (off + 3) + " m deep)");
+                }
             }
 
             public void BlocksOdd()
@@ -108,12 +117,16 @@ namespace SmokeTest
                 Check(same != null && same.All(v => !double.IsNaN(v) && !double.IsInfinity(v)) && same[2] >= 0 && same[3] >= 0, "contract, blocks: three men on one spot give no endless number (" + Show(same) + ")");
                 var rnd = new Random(5);
                 bool sound = true;
+                string odd = "none";
                 for (int i = 0; i < 300; i++)
                 {
-                    double[] b = BattleBlocks.Of(Enumerable.Range(0, 2 * rnd.Next(1, 40)).Select(_ => rnd.NextDouble() * 200).ToList(), Dir(rnd.Next(360)));
-                    if (b == null || b.Any(v => double.IsNaN(v) || double.IsInfinity(v)) || b[2] < 0 || b[3] < 0 || b[2] > 300 || b[3] > 300) sound = false;
+                    List<double> crowd = Enumerable.Range(0, 2 * rnd.Next(1, 40)).Select(_ => rnd.NextDouble() * 200).ToList();
+                    double[] b = BattleBlocks.Of(crowd, Dir(rnd.Next(360)));
+                    if (b != null && !b.Any(v => double.IsNaN(v) || double.IsInfinity(v)) && b[2] >= 0 && b[3] >= 0 && b[2] <= 300 && b[3] <= 300) continue;
+                    if (sound) odd = crowd.Count / 2 + " men at " + string.Join("/", crowd.Take(8).Select(v => v.ToString("0", CultureInfo.InvariantCulture))) + ": " + (b == null ? "no block" : Show(b));
+                    sound = false;
                 }
-                Check(sound, "contract, blocks: three hundred crowds strewn by chance: always a block of real numbers, never larger than the crowd");
+                Check(sound, "contract, blocks: three hundred crowds strewn by chance: always a block of real numbers, never larger than the crowd (first one that isn't: " + odd + ")");
             }
 
             // ---------- who has arrived ----------

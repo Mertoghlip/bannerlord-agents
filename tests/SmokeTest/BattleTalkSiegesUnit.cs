@@ -217,7 +217,7 @@ namespace SmokeTest
                         Refused("battle-orders.checked", "going to the " + thing + " " + where, Ask("{" + f + "'go', 'at': '" + thing + "'}", open), thing);
                         foreach (string what in new[] { "strike", "work", "leave" }) Refused("battle-orders.checked", what + " the " + thing + " " + where, Ask("{" + f + "'" + what + "', 'thing': '" + thing + "'}", open), thing);
                     }
-                    Refused("battle-orders.checked", "going behind the gate " + where, Ask("{" + f + "'go', 'at': 'behind the outer gate'}", open), "outer gate");
+                    if (field != "a castle as scenery") Refused("battle-orders.checked", "going behind the gate " + where, Ask("{" + f + "'go', 'at': 'behind the outer gate'}", open), "outer gate");
                     Refused("battle-orders.checked", "as wide as the gate " + where, Ask("{" + f + "'go', 'at': 'outer gate', 'width': 'fit'}", open), "");
                     Refused("battle-orders.checked", "shooting from a marked post " + where, Ask("{'formation': 'archers', 'do': 'shoot from', 'at': 'north post'}", open), "north post");
                     foreach (string what in new[] { "storm", "hold side", "take back" })

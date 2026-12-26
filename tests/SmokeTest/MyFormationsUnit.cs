@@ -64,6 +64,7 @@ namespace SmokeTest
         {
             public NoEngine(Type t) : base(t) { }
             public static List<string> Asked;   // what it is asked, while somebody listens
+            public static readonly Dictionary<UIntPtr, Vec2> Goes = new Dictionary<UIntPtr, Vec2>();   // who walks, and how fast over the field
             public override IMessage Invoke(IMessage msg)
             {
                 var c = (IMethodCallMessage)msg;
@@ -92,6 +93,12 @@ namespace SmokeTest
                 if (r == typeof(bool) && (name == "GetHeightAtPoint" || name.StartsWith("DoesPathExist") || name.Contains("PathDistance") || name.Contains("IsPositionInside") || name == "IsAnyFaceWithId")) o = true;
                 if (r == typeof(Vec2) && name.StartsWith("GetLastPoint")) o = args.OfType<Vec2>().LastOrDefault();
                 if (name == "IsEnemy") o = !args[1].Equals(args[2]);
+                if (args.Length > 0 && args[0] is UIntPtr who && Goes.TryGetValue(who, out Vec2 v2) && v2.Length > 0)   // a man who walks: over the field as such, forward as seen by himself
+                {
+                    if (r == typeof(Vec3) && name.Contains("Velocity")) o = new Vec3(v2.x, v2.y);
+                    if (r == typeof(Vec2) && name.Contains("Velocity")) o = new Vec2(0, v2.Length);
+                    if (name == "GetRotationFrame") { MatrixFrame at = MatrixFrame.Identity; at.rotation.f = new Vec3(v2.x / v2.Length, v2.y / v2.Length); at.rotation.s = new Vec3(at.rotation.f.y, -at.rotation.f.x); args[1] = at; }
+                }
                 if (Asked != null) { string line = name + " -> " + (o ?? "nothing"); if (!Asked.Contains(line)) Asked.Add(line); }
                 return new ReturnMessage(o, args, args.Length, c.LogicalCallContext, c);
             }
@@ -130,6 +137,16 @@ namespace SmokeTest
             private static readonly HashSet<MissionEquipment> Bows = new HashSet<MissionEquipment>();
             private static bool Shoots(MissionEquipment __instance, ref bool __result) { __result = Bows.Contains(__instance); return false; }
             private static bool Place(Agent __instance, ref TaleWorlds.Engine.WorldPosition __result) { __result = new TaleWorlds.Engine.WorldPosition(Mission.Current.Scene, new UIntPtr(7), __instance.Position, true); return false; }
+            private static System.Collections.ArrayList Active;   // the modules the game says are switched on
+            private static Type OfModules(string name) => Assembly.Load("TaleWorlds.ModuleManager").GetType("TaleWorlds.ModuleManager." + name, true);
+            private static bool Modules(MethodBase __originalMethod, ref object __result)
+            {
+                var list = (System.Collections.IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(OfModules("ModuleInfo")));
+                foreach (object o in Active ?? new System.Collections.ArrayList()) list.Add(o);
+                Type wants = ((MethodInfo)__originalMethod).ReturnType;
+                __result = wants.IsInstanceOfType(list) ? list : Activator.CreateInstance(wants, list);
+                return false;
+            }
             private static bool Counted(ref bool __result) { __result = false; return false; }
             private static void Moved(Formation __instance, MethodBase __originalMethod, object[] __args)
             {
@@ -157,6 +174,7 @@ namespace SmokeTest
                 Stub(typeof(Agent).GetMethod("GetAgentFlags"), "Human");
                 Stub(AccessTools.Method(typeof(Agent), "ForceUpdateCachedAndFormationValues"), "Skip");
                 Stub(AccessTools.Method(typeof(Agent), "GetWorldPosition"), "Place");
+                Stub(AccessTools.Method(OfModules("ModuleHelper"), "GetActiveModules"), "Modules");
                 Stub(AccessTools.Method(typeof(TaleWorlds.MountAndBlade.ComponentInterfaces.BattleBannerBearersModel), "GetFormationBanner"), "Nothing");
                 Stub(typeof(MissionEquipment).GetMethod("ContainsNonConsumableRangedWeaponWithAmmo"), "Shoots");
                 foreach (string s in new[] { "CacheMovementSpeedOfUnits", "CacheFormationIntegrityData" }) Stub(AccessTools.Method(typeof(Formation), s), "Skip");   // how fast and how tidy they are: the engine's business
@@ -178,6 +196,7 @@ namespace SmokeTest
                         for (int i = 0; i < 64; i += 8) Marshal.WriteInt64(p, i, 0);
                         f.SetValue(a, new UIntPtr((ulong)p.ToInt64()));
                     }
+                Set(a, "_pointer", new UIntPtr(100000u + (uint)_no));   // by this the engine knows him
                 Marshal.WriteInt32((IntPtr)(long)((UIntPtr)Of(typeof(Agent), "_statePointer").GetValue(a)).ToUInt64(), (int)AgentState.Active);
                 var at = (IntPtr)(long)((UIntPtr)Of(typeof(Agent), "_positionPointer").GetValue(a)).ToUInt64();
                 Marshal.Copy(new[] { x, y, 5f, 0f }, 0, at, 4);
@@ -344,7 +363,7 @@ namespace SmokeTest
                     _now2 = false;
                 };
                 foreach (Action part in new Action[] { Stands, OneOrder, EachOrder, HandAfter, HandInTheSameFrame, HandToAll, HandBetweenThen, HandOnWritten, Stops, StopWhileTheyCharge, StopAndMyHand, Fall, SecondSoldier, TheEnd, OtherMods, TheGuards, Moves, HandInTheMiddle, MovedBackByHand, FilledAgain, FilledAgainAiMine, DiedOut, IntoANewOne, BeforeTheFight, PlaceInTheFight, KeptByName, GivenBack, LongPlay,
-                    FullPaths, NumberGivenOn, TheirGeneral, TrueSpeed, WhereTheyStand, OnTheirWay, MovedOn, ByWhatTheyFell, ContactAndNearest, NoOldWords })
+                    FullPaths, NumberGivenOn, TheirGeneral, TrueSpeed, WhereTheyStand, OnTheirWay, MovedOn, ByWhatTheyFell, ContactAndNearest, NoOldWords, WhatWasWritten })
                     try { part(); }
                     catch (Exception e) { _check(false, "contract: " + part.Method.Name + " ran to its end without an exception (" + (e.InnerException ?? e).ToString().Replace("\r\n", " | ") + ")"); }
                 _now = null;
@@ -356,15 +375,21 @@ namespace SmokeTest
             // ---------- what my first battle against the agent showed (ontology/contracts/battle-first-battle.md) ----------
 
             private static void PutAt(Agent a, float x, float y, float z = 5) => Marshal.Copy(new[] { x, y, z, 0f }, 0, (IntPtr)(long)((UIntPtr)Of(typeof(Agent), "_positionPointer").GetValue(a)).ToUInt64(), 4);
+            /// <summary>So he goes over the field, for whoever asks the engine: speed and the way he looks.</summary>
+            private static void Walks(Agent a, float x, float y)
+            {
+                NoEngine.Goes[(UIntPtr)Of(typeof(Agent), "_pointer").GetValue(a)] = new Vec2(x, y);
+                Marshal.Copy(new[] { new Vec2(x, y).RotationInRadians }, 0, (IntPtr)(long)((UIntPtr)Of(typeof(Agent), "_movementDirectionPointer").GetValue(a)).ToUInt64(), 1);
+            }
             private static void StateOf(Agent a, AgentState s) => Marshal.WriteInt32((IntPtr)(long)((UIntPtr)Of(typeof(Agent), "_statePointer").GetValue(a)).ToUInt64(), (int)s);
             private List<Agent> MenOf(Formation f) => _mine.ActiveAgents.Concat(_theirs.ActiveAgents).Where(a => a.Formation == f).ToList();
             private BattleFormation Own(FormationClass k) => _lieutenant.Moment(true).Own.FirstOrDefault(f => f.Slot == (int)k);
 
             /// <summary>He falls, as the game does it: the battle's parts are told, then he leaves his formation and the field.</summary>
-            private void Dies(Agent a, KillingBlow blow = default(KillingBlow), AgentState how = AgentState.Killed) => Quietly(() =>
+            private void Dies(Agent a, KillingBlow blow = default(KillingBlow), AgentState how = AgentState.Killed, Agent by = null) => Quietly(() =>
             {
                 StateOf(a, how);
-                try { _lieutenant.OnAgentRemoved(a, null, how, blow); } catch (Exception e) { _out = _out ?? e; }
+                try { _lieutenant.OnAgentRemoved(a, by, how, blow); } catch (Exception e) { _out = _out ?? e; }
                 if (_m.MainAgent == a) Set(_m, "_mainAgent", null);
                 foreach (var (o, list) in new (object, string)[] { (_m, "_activeAgents"), (a.Team, "_activeAgents") }) ((System.Collections.IList)Of(o.GetType(), list).GetValue(o)).Remove(a);
                 a.Formation = null;
@@ -383,17 +408,21 @@ namespace SmokeTest
                         string full = BattleField.Full(path);
                         _check(full != null && string.Equals(full.Replace('/', '\\'), Path.GetFullPath(want), StringComparison.OrdinalIgnoreCase), "battle-safety.full-paths: " + path + " seen from the game's folder is " + want.Substring(Math.Max(0, want.Length - 40)) + " (" + full + ")");
                     }
-                    _check(BattleField.Full(null) == null && BattleField.Full("") == null && true, "contract, paths: nothing is no path");
-                    Army();
-                    int n = _lieutenant.Send(new BattleWake { Kind = "event", Asks = "orders", T = 1, About = new BattleAbout { PlanFile = "..\\plan.md" }, Ground = new BannerlordAgents.Battle.BattleGround { Scene = "x", Folder = "..\\..\\Modules\\SandBoxCore\\SceneObj\\x" }, Moment = _lieutenant.Moment(true) });
-                    string[] files = { };
-                    for (int i = 0; i < 100 && files.Length == 0; i++) { System.Threading.Thread.Sleep(20); files = Directory.GetFiles(_dir, "wake-*.json", SearchOption.AllDirectories); }
-                    var bad = new List<string>();
-                    foreach (string f in files) Walk(Newtonsoft.Json.Linq.JToken.Parse(File.ReadAllText(f)), "", (where, text) => { if ((text.Contains("..\\") || text.Contains("../") || text.Contains("SceneObj") || text.EndsWith(".md") || text.EndsWith(".jsonl")) && !Path.IsPathRooted(text)) bad.Add(where + " = " + text); });
-                    _check(n > 0 && files.Length > 0 && bad.Count == 0, "battle-safety.full-paths: what is written for the battle room holds no path that only the game understands (" + files.Length + " files; " + All0(bad) + ")");
-                    // the map's folder itself, as the game names it
-                    BannerlordAgents.Battle.BattleGround g = _lieutenant.Ground;
-                    _check(g == null || g.Folder == null || Path.IsPathRooted(g.Folder) && !g.Folder.Contains(".."), "battle-safety.full-paths: and so is the folder of this map (" + g?.Folder + ")");
+                    _check(BattleField.Full(null) == null && BattleField.Full("") == null, "contract, paths: nothing is no path");
+                    // the folder of a map, found as in the game: in the last active module that brings it, whose own folder the game names as seen from its program
+                    Active = new System.Collections.ArrayList();
+                    foreach (string mod in new[] { "First", "Second", "Third" })
+                    {
+                        Directory.CreateDirectory(Path.Combine(_dir, "game", "Modules", mod, "SceneObj", mod == "Third" ? "another" : "my_field"));
+                        object info = FormatterServices.GetUninitializedObject(OfModules("ModuleInfo"));
+                        Set(info, "FolderPath", "..\\..\\Modules\\" + mod);
+                        Active.Add(info);
+                    }
+                    string folder = BattleField.SceneFolder("my_field"), there = Path.Combine(_dir, "game", "Modules", "Second", "SceneObj", "my_field");
+                    _check(folder != null && string.Equals(folder.Replace('/', '\\'), Path.GetFullPath(there), StringComparison.OrdinalIgnoreCase), "battle-safety.full-paths: the game names its modules by the way from its program: a map's folder is told whole all the same (" + folder + ")");
+                    Environment.CurrentDirectory = was;   // the battle room runs somewhere else
+                    _check(folder != null && Directory.Exists(folder), "battle-safety.full-paths: and seen from another program's folder it is there too");
+                    _check(BattleField.SceneFolder("nowhere") == null, "contract, paths: a map that no module brings has no folder");
                 }
                 finally { Environment.CurrentDirectory = was; }
             }
@@ -402,6 +431,16 @@ namespace SmokeTest
                 if (t is Newtonsoft.Json.Linq.JObject o) foreach (var p in o.Properties()) Walk(p.Value, where + "." + p.Name, each);
                 else if (t is Newtonsoft.Json.Linq.JArray a) foreach (var x in a) Walk(x, where + "[]", each);
                 else if (t.Type == Newtonsoft.Json.Linq.JTokenType.String) each(where, (string)t);
+            }
+
+            /// <summary>And in all that the battles of these checks have written, whoever put it there.</summary>
+            private void WhatWasWritten()
+            {
+                string[] files = Directory.GetFiles(_dir, "*.json", SearchOption.AllDirectories);
+                var bad = new List<string>();
+                var paths = new HashSet<string>();
+                foreach (string f in files) { Newtonsoft.Json.Linq.JToken t; try { t = Newtonsoft.Json.Linq.JToken.Parse(File.ReadAllText(f)); } catch (Exception) { continue; } Walk(t, "", (where, text) => { if (!text.Contains("\\") && !text.Contains("../")) return; paths.Add(where); if (text.Length < 260 && !text.Contains("\n") && !Path.IsPathRooted(text)) bad.Add(where + " = " + text); }); }
+                _check(files.Length > 0 && bad.Count == 0, "battle-safety.full-paths: in no file written by all these battles stands a path that isn't whole (" + files.Length + " files, paths in " + All0(paths) + "; not whole: " + All0(bad.Distinct()) + ")");
             }
 
             /// <summary>The engine gives a fallen man's number to a newcomer, and then answers for that one.</summary>
@@ -470,9 +509,20 @@ namespace SmokeTest
                 Army();
                 Agent[] twelve = MenOf(F(R)).ToArray();
                 float x = 0;
+                foreach (Agent a in twelve) Walks(a, 2, 0);
                 for (int i = 0; i < 60; i++) { x += 0.2f; Quietly(() => { for (int k = 0; k < twelve.Length; k++) PutAt(twelve[k], k + x, 60); F(R).OnUnitAddedOrRemoved(); }); Frames(1); }
                 BattleFormation f = Own(R);
                 _check(f?.Speed != null && f.Speed > 1.4 && f.Speed < 2.6, "battle-talk.true-speed: all twelve walk 2 m a second: that is told (" + (f?.Speed ?? -1).ToString("0.0", CultureInfo.InvariantCulture) + " m/s)");
+                double[] way = f?.Heading == null ? null : _lieutenant.Frame.TurnToMap(f.Heading);
+                _check(way != null && way[0] > 0.9 && Math.Abs(way[1]) < 0.3, "contract, a formation: and where they walk to: towards greater x on the map (" + (way == null ? "nothing" : string.Join("/", way.Select(v => v.ToString("0.0", CultureInfo.InvariantCulture)))) + ")");
+                foreach (Agent a in twelve.Take(4)) Walks(a, 0, 9);   // four of them are chased off
+                Frames(20);
+                f = Own(R);
+                _check(f?.Speed != null && f.Speed > 1.4 && f.Speed < 2.6, "contract, a formation: four of the twelve run at 9 m a second: the middle one of them still walks 2 (" + (f?.Speed ?? -1).ToString("0.0", CultureInfo.InvariantCulture) + " m/s)");
+                foreach (Agent a in twelve) Walks(a, 0, 0);
+                Frames(20);
+                f = Own(R);
+                _check(f?.Speed == null || f.Speed < 0.5, "battle-talk.true-speed: they stop: that is told too (" + (f?.Speed ?? 0).ToString("0.0", CultureInfo.InvariantCulture) + " m/s)");
             }
 
             /// <summary>The ground they stand on, not the ranks the game has planned.</summary>
@@ -498,19 +548,28 @@ namespace SmokeTest
                 Army();
                 BattleFormation none = Own(R);
                 Give(Orders(Order(R, "'do': 'go', 'at': " + Here(R))));
+                double[] place = _lieutenant.Frame.ToMap(none.At);
+                Agent[] men = MenOf(F(R)).ToArray();
+                void Stand(int elsewhere, float high = 5) => Quietly(() =>   // shoulder to shoulder along the front their ranks would have there
+                {
+                    double[] face = _lieutenant.Frame.TurnToMap(Own(R).Facing);
+                    double wide = Math.Min(11, Own(R).Width ?? 11);
+                    for (int i = 0; i < men.Length; i++) { double off = (i / 11.0 - 0.5) * wide; PutAt(men[i], i < elsewhere ? 300 + i : (float)(place[0] + face[1] * off - face[0] * 0.5), i < elsewhere ? 300 : (float)(place[1] - face[0] * off - face[1] * 0.5), high); }
+                    F(R).OnUnitAddedOrRemoved();
+                });
+                Stand(0);
                 Frames(20);
                 BattleFormation all = Own(R);
                 _check(none?.There == null && none?.Arrived == null, "contract, a formation: an order that names no place: nobody counts who stands there (" + none?.There + ")");
-                _check(all?.There == 12 && all.Arrived == true, "battle-talk.arrived: twelve sent to where they stand: all twelve are there, and have arrived (" + all?.There + ", " + all?.Arrived + ")");
-                Agent[] men = MenOf(F(R)).ToArray();
+                _check(all?.There == 12 && all.Arrived == true, "battle-talk.arrived: twelve sent to where they stand: all twelve are there, and have arrived (" + all?.There + ", " + all?.Arrived + ", room " + all?.Room + ", " + all?.Width + " x " + all?.Depth + ")");
                 foreach (var (away, arrived) in new[] { (3, true), (4, false), (12, false) })
                 {
-                    Quietly(() => { for (int i = 0; i < men.Length; i++) PutAt(men[i], i < away ? 300 + i : i, 60); });
+                    Stand(away);
                     Frames(20);
                     BattleFormation f = Own(R);
                     _check(f?.There == 12 - away && f.Arrived == arrived, "battle-talk.arrived-share: " + away + " of the twelve are elsewhere: " + (12 - away) + " are there, " + (arrived ? "still seven in ten" : "too few for having arrived") + " (" + f?.There + ", " + f?.Arrived + ")");
                 }
-                Quietly(() => { for (int i = 0; i < men.Length; i++) PutAt(men[i], i, 60, 40); });
+                Stand(0, 40);
                 Frames(20);
                 _check(Own(R)?.There == 12, "battle-talk.there-within: in the field the height doesn't count (" + Own(R)?.There + ")");
                 Give(Orders(Order(R, "'do': 'charge'")));
@@ -530,12 +589,17 @@ namespace SmokeTest
                 Frames(5);
                 from = Own(R);
                 _check(from?.MovedOn == 5 && from.Fallen == 4 && from.Men == 3 && from.Had == 12, "contract, a formation: then four fall: 12 it has had, 3 there, 4 fallen, 5 moved on, and nothing left over (" + from?.Had + " = " + from?.Men + " + " + from?.Fallen + " + " + from?.Fled + " + " + from?.MovedOn + ")");
+                foreach (Agent a in MenOf(F(R)).ToList()) Dies(a);
+                Frames(5);
+                _lieutenant.Moment(true);
                 string fate = Fate(N(R));
-                _check(fate != null && fate.Contains("of the 12 men it has had 4 fell") && fate.Contains("5 had gone to other formations"), "battle-orders.gone: and its fate names all three (" + fate + ")");
+                _check(fate != null && fate.Contains("of the 12 men it has had 7 fell") && fate.Contains("5 had gone to other formations"), "battle-orders.gone: the last three fall as well: it is gone, and its fate names the seven who fell and the five who had gone elsewhere (" + fate + ")");
                 Army();
-                foreach (Agent a in MenOf(F(R)).Take(4).ToList()) Dies(a);
+                foreach (Agent a in MenOf(F(R)).ToList()) Dies(a);
+                Frames(5);
+                _lieutenant.Moment(true);
                 fate = Fate(N(R));
-                _check(fate != null && fate.Contains("4 fell") && !fate.Contains("other formations"), "contract, changes: nobody moved on: nothing is said of it (" + fate + ")");
+                _check(fate != null && fate.Contains("12 fell") && !fate.Contains("other formations"), "contract, changes: nobody moved on: nothing is said of it (" + fate + ")");
             }
             private string Fate(string name)
             {
@@ -551,7 +615,9 @@ namespace SmokeTest
                 sword.IsValid = true; sword.WeaponClass = (int)WeaponClass.OneHandedSword; sword.OwnerId = 5;
                 fall.IsValid = true; fall.WeaponClass = (int)WeaponClass.Undefined; fall.OwnerId = -1; fall.OverrideKillInfo = Agent.KillInfo.Gravity;
                 Agent[] men = MenOf(F(I)).ToArray();
-                for (int i = 0; i < 9; i++) Dies(men[i], i < 5 ? arrow : i < 8 ? sword : fall);
+                Agent foe = _theirs.ActiveAgents.First();
+                arrow.OwnerId = sword.OwnerId = foe.Index;
+                for (int i = 0; i < 9; i++) Dies(men[i], i < 5 ? arrow : i < 8 ? sword : fall, by: i < 8 ? foe : null);
                 Frames(5);
                 BattleFormation f = Own(I);
                 BattleFelled w = f?.Felled;

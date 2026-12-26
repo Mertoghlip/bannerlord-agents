@@ -680,7 +680,7 @@ namespace SmokeTest
                 }
                 p = PlaceOf("not_behind(near(target, 150), -10)", m, o);
                 Check(At(p, -10, -4), "contract, not_behind: around another function (" + Point(p) + ")");
-                p = PlaceOf("there", m, o, "'init':{'there':'near(target, 30)'},");
+                p = PlaceOf("goal", m, o, "'init':{'goal':'near(target, 30)'},");
                 Check(At(p, 82, -4), "contract: a place can be remembered (" + Point(p) + ")");
             }
 
