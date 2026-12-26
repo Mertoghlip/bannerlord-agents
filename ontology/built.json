@@ -114,7 +114,7 @@
   }
  },
  "battle-marks": {
-  "by": "battle-agent",
+  "by": "lieutenant",
   "entries": {
    "battle-lieutenant.by-key": "89ee61a1261d121c",
    "battle-lieutenant.flags": "31e8a425107c0faa",
@@ -136,12 +136,12 @@
   "on": "2026-12-26",
   "outputs": {
    "src/BannerlordAgents.BattleRoom/Finds.cs": "162fbb7179472f09",
-   "src/BannerlordAgents/Battle/BattleMarks.cs": "fbbecdf8c31ec69c",
+   "src/BannerlordAgents/Battle/BattleMarks.cs": "da34c0ed3a58391c",
    "src/BannerlordAgents/Battle/BattleMarksView.cs": "df7be88f4b4b920a"
   }
  },
  "battle-my-side": {
-  "by": "battle-agent",
+  "by": "lieutenant",
   "entries": {
    "battle-lieutenant.afterwards": "2159d3f107416b55",
    "battle-lieutenant.decided": "aad3e0ab15d8b326",
@@ -170,13 +170,13 @@
   },
   "on": "2026-12-26",
   "outputs": {
-   "src/BannerlordAgents/Battle/BattleMine.cs": "a0bb502d773a1f4b",
+   "src/BannerlordAgents/Battle/BattleMine.cs": "5ff0e59f29ba0dfe",
    "src/BannerlordAgents/Battle/BattleMySide.cs": "85be54217758ae71",
    "src/BannerlordAgents/Battle/BattleWatch.cs": "6fb7525e762b373e"
   }
  },
  "battle-runner": {
-  "by": "battle-agent",
+  "by": "lieutenant",
   "entries": {
    "battle-game.panic": "b5f3aa4d770c7e9a",
    "battle-game.ten-places": "823f1c40e89fff39",
@@ -243,11 +243,11 @@
   "outputs": {
    "src/BannerlordAgents/Battle/BattleOurOrders.cs": "486bc4d450038153",
    "src/BannerlordAgents/Battle/BattleRunner.cs": "86edcc1d9b347dc0",
-   "src/BannerlordAgents/Battle/BattleWritten.cs": "7e90b083e7c534f0"
+   "src/BannerlordAgents/Battle/BattleWritten.cs": "6a2993c755cae906"
   }
  },
  "battle-safety": {
-  "by": "battle-agent",
+  "by": "lieutenant",
   "entries": {
    "battle-game.ten-places": "823f1c40e89fff39",
    "battle-orders.battle-over": "86c5008e203fbfc3",
@@ -295,13 +295,13 @@
   "on": "2026-12-26",
   "outputs": {
    "src/BannerlordAgents/Battle/BattleAgent.cs": "a53508cc0a4b0efe",
-   "src/BannerlordAgents/Battle/BattleChannel.cs": "46072d079d7b3e9a",
+   "src/BannerlordAgents/Battle/BattleChannel.cs": "4e7e4f0c36fc9fca",
    "src/BannerlordAgents/Battle/BattleLead.cs": "66b06039e151c385",
    "src/BannerlordAgents/Battle/BattlePost.cs": "b5ba1f06a62eca06"
   }
  },
  "battle-side": {
-  "by": "battle-agent",
+  "by": "lieutenant",
   "entries": {
    "battle-lieutenant.apart": "67d234343f01f00e",
    "battle-lieutenant.as-guest": "6c125c2abc6fcd42",
@@ -316,8 +316,8 @@
   "on": "2026-12-26",
   "outputs": {
    "src/BannerlordAgents.BattleRoom/Role.cs": "3faa1d76fc6c03df",
-   "src/BannerlordAgents/Battle/BattleAsker.cs": "f7d260dffa233694",
-   "src/BannerlordAgents/Battle/BattleChannel.cs": "46072d079d7b3e9a",
+   "src/BannerlordAgents/Battle/BattleAsker.cs": "9d40c263cce47cf7",
+   "src/BannerlordAgents/Battle/BattleChannel.cs": "4e7e4f0c36fc9fca",
    "src/BannerlordAgents/Battle/BattleSeat.cs": "580a5363b23abbc7"
   }
  },
@@ -460,7 +460,7 @@
   },
   "on": "2026-12-26",
   "outputs": {
-   "src/BannerlordAgents.BattleRoom/Page.cs": "0f86eb96ca2a7bff",
+   "src/BannerlordAgents.BattleRoom/Page.cs": "f96c5bad8bffc0c5",
    "src/BannerlordAgents.BattleRoom/Room.cs": "dfda78854384664a",
    "src/BannerlordAgents/Battle/BattleDesk.cs": "0fe439a503d56ef4"
   }
@@ -507,8 +507,8 @@
   },
   "on": "2026-12-26",
   "outputs": {
-   "src/BannerlordAgents.BattleRoom/LieutenantInstructions.md": "b7c6eb09c192aae4",
-   "src/BannerlordAgents/Battle/BattleUnused.cs": "52f996324ee01e3a",
+   "src/BannerlordAgents.BattleRoom/LieutenantInstructions.md": "f066dc0b93d6581c",
+   "src/BannerlordAgents/Battle/BattleUnused.cs": "84f9a4998c4336dd",
    "src/BannerlordAgents/LieutenantBattle.cs": "c260c5801404eecd",
    "src/BannerlordAgents/LieutenantNumbers.cs": "bed70856119f9dbe"
   }
@@ -570,7 +570,7 @@
    "battle-siege.aims": "4740c878c1978e72",
    "battle-siege.as-wide-as-the-place": "72de997cad190a48",
    "battle-siege.marked-place": "80633c461206d04c",
-   "battle-siege.metres-inside": "36fe981314bb48a9",
+   "battle-siege.metres-inside": "3db9038eb689517c",
    "battle-siege.names-places": "950722efbf8f444b",
    "battle-siege.passage": "d558a395eb2e03ae",
    "battle-siege.side": "d128f56e1415b8ae",
@@ -639,7 +639,7 @@
    "battle-siege.holds-from": "2d8dc12fd1ffa4cb",
    "battle-siege.keeps-its-place": "c27b82d2c22761c2",
    "battle-siege.marked-place": "80633c461206d04c",
-   "battle-siege.metres-inside": "36fe981314bb48a9",
+   "battle-siege.metres-inside": "3db9038eb689517c",
    "battle-siege.names-places": "950722efbf8f444b",
    "battle-siege.passage": "d558a395eb2e03ae",
    "battle-siege.side": "d128f56e1415b8ae",
