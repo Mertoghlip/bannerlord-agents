@@ -177,6 +177,8 @@ namespace SmokeTest
                 Check(!early && w.Told.Count == 2 && w.Told[1].What.Kind == "after all" && w.Told[1].What.Text == "infantry: 34 of 100 men got to " + Wall + " after all, 22 fell on the way.", "battle-my-sieges.after-all: thirty-four get up, and for ten seconds nobody more has come (" + (early ? "too early; " : "") + w.Said + ")");
                 w.At = 100; w.Go(60);
                 Check(w.Told.Count == 2, "contract, what is told: after it nothing more, also when the rest follow (" + w.Said + ")");
+                MyTold more = w.A.Won("infantry", w.Now()) ?? w.A.NoWay("infantry", "the ladder is destroyed", w.Now());
+                Check(more == null, "contract, what is told: after it nothing more for men who only marched: no win and no lost way, those belong to a storm (" + (more?.Text ?? "nothing") + ")");
 
                 foreach (var (there, told) in new[] { (4, false), (5, true) })
                 {
