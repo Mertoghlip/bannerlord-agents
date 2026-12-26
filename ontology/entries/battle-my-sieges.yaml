@@ -1,0 +1,179 @@
+# My lieutenant in sieges: What holds when my lieutenant commands my men in a siege: storming, defending, machines, and what I am told.
+- id: battle-my-sieges.commands
+  kind: decision
+  says: "In a siege my lieutenant commands my men as in the field: when I storm and when I defend, only on my word, only the formations I have given it."
+  uses: [battle-lieutenant.whose-men, battle-lieutenant.does-what-i-say]
+  note: "Dec 26, 2026, my words: \"I want to be able to use it for sieges.\" It takes the place of \"it shows and orders nothing in a siege\"."
+- id: battle-my-sieges.ready-ways-inside
+  kind: fact
+  says: "The game's own ways to storm, to hold a side and to take it back are ordinary orders in steps: follow the tower or ram, gather at a ladder, go up, charge there, work the gate. Only the joining of machines asks for the AI, or for a player's mark."
+  known_from: read
+  where: BehaviorUseSiegeMachines, BehaviorWaitForLadders, BehaviorAssaultWalls, BehaviorDefendCastleKeyPosition, BehaviorRetakeCastleKeyPosition, ModuleExtensions.StartUsingMachine
+  version: 1.4.8
+- id: battle-my-sieges.own-steps
+  kind: rule
+  says: My men storm, hold a side, take one back and shoot from a wall in steps of ours, made of the game's ordinary orders. The game's AI is never switched on for them.
+  uses: [battle-lieutenant.no-ai]
+  because: [battle-my-sieges.ready-ways-inside]
+  note: Settled by the lieutenant's chat on Dec 26.
+- id: battle-my-sieges.plan-untouched
+  kind: rule
+  says: The game's own siege plan goes on for formations I have handed to the game's AI myself. Nothing of it is set aside or changed because of my lieutenant.
+  uses: [battle-lieutenant.no-ai]
+  note: Settled by the lieutenant's chat on Dec 26.
+- id: battle-my-sieges.hand-told-too
+  kind: fact
+  says: The game also tells our code when I send a formation to a gate, a ladder, a ram, a tower or an engine by my order menu.
+  known_from: read
+  where: OrderController.SetOrderWithOrderableObject, Team.OnOrderIssued
+  version: 1.4.8
+- id: battle-my-sieges.no-foreign-crews
+  kind: rule
+  says: My lieutenant sends men to a machine only out of a formation it has. Whom a machine calls by itself is the game's business, and it isn't told to stop that unless I say who shall work it, or that nobody shall.
+  uses: [battle-lieutenant.whose-men]
+  because: [battle-siege.crews]
+  note: Settled by the lieutenant's chat on Dec 26.
+- id: battle-my-sieges.calling-goes-back
+  kind: rule
+  says: A machine that my lieutenant told to call nobody calls its crew by itself again as soon as the order for it is over, whatever ended it.
+  uses: [battle-my-sieges.no-foreign-crews]
+  note: Settled by the lieutenant's chat on Dec 26.
+- id: battle-my-sieges.crew-when-mine
+  kind: rule
+  says: When I take a formation back, its men at a ram, tower or engine stay there, as after an order of my own. Those my lieutenant had sent to push ladders off, throw stones or work a gate go back to their ranks.
+  uses: [battle-lieutenant.my-hand]
+  because: [battle-siege.crews-stay]
+  note: Settled by the lieutenant's chat on Dec 26.
+- id: battle-my-sieges.engines
+  kind: rule
+  says: On my word an engine of mine shoots at what I name, or holds its fire. It stands until I say otherwise. An engine I work myself is mine alone.
+  uses: [battle-siege.aims]
+  note: "Dec 26, 2026, my words: \"I want to be able to use it for sieges.\""
+- id: battle-my-sieges.open-side
+  kind: term
+  says: "A side is open when men can get in or out by it: its wall is breached, or a ladder stands on it, or a tower's ramp is down, or all its gates are open or broken."
+- id: battle-my-sieges.counted-at-a-side
+  kind: fact
+  says: The game counts how many defenders stand at each side's place and how many stormers are within 15 m of it. From 15 men on it takes the place for held, or for attacked.
+  known_from: read
+  where: SiegeQuerySystem, SiegeLane.IsDefended, SiegeLane.IsUnderAttack
+  version: 1.4.8
+- id: battle-my-sieges.lost-side
+  kind: term
+  says: A side is lost when it is open, 15 stormers or more are at its place, and fewer than 15 defenders.
+  uses: [battle-my-sieges.open-side]
+  because: [battle-my-sieges.counted-at-a-side]
+- id: battle-my-sieges.signs
+  kind: rule
+  says: "Orders that go on by themselves, and what I want to be told of, can go by a siege's signs: a side is open, threatened or lost, how many of either army stand there, a formation is inside or on the wall, a machine still works."
+  uses: [battle-my-sieges.open-side, battle-my-sieges.lost-side, battle-lieutenant.goes-on, battle-lieutenant.tell-me]
+  note: Settled by the lieutenant's chat on Dec 26.
+- id: battle-my-sieges.storm
+  kind: rule
+  says: Told to storm by a side, men go with its tower or ram until it has arrived. Without one they gather at a ladder's foot and raise it. At a shut gate without a ram they hack at the gate.
+  uses: [battle-my-sieges.own-steps]
+  because: [battle-siege.ladders-raise]
+  note: Settled by the lieutenant's chat on Dec 26.
+- id: battle-my-sieges.storm-in
+  kind: rule
+  says: As soon as the side is open they go up or in to its place and fight whoever holds it.
+  uses: [battle-my-sieges.storm, battle-my-sieges.open-side]
+  note: Settled by the lieutenant's chat on Dec 26.
+- id: battle-my-sieges.storm-won
+  kind: decision
+  says: When nobody of theirs holds that place any more, they stay there and I am told. They go on into the castle only when my words said so.
+  uses: [battle-my-sieges.storm-in]
+  note: Settled by the lieutenant's chat on Dec 26. The question stands at the top of the plan.
+- id: battle-my-sieges.storm-waits
+  kind: rule
+  says: I can have a formation wait at a place of my choice until a side is open, or until so many of mine are up there, and only then go in. So a reserve follows by itself.
+  uses: [battle-my-sieges.signs]
+  note: "Dec 26, 2026, my words: \"I want to be able to use it for sieges.\""
+- id: battle-my-sieges.storm-no-way
+  kind: rule
+  says: When a side has no way in any more, no breach, gate, ladder or machine that still works, its stormers stand where they are and I am told.
+  uses: [battle-my-sieges.storm]
+  note: Settled by the lieutenant's chat on Dec 26.
+- id: battle-my-sieges.tower-arrives
+  kind: fact
+  says: When a tower arrives, the game gives a charge to the formation that goes along with it, also when its AI is off.
+  known_from: read
+  where: UsableMachineAIBase, SiegeTowerAI
+  version: 1.4.8
+- id: battle-my-sieges.steps-over-game
+  kind: rule
+  says: When the game itself changes the order of a formation in the middle of our steps, because a tower has arrived or a gate has fallen, the steps go on from there. It doesn't count as somebody else's order.
+  uses: [battle-lieutenant.others-change]
+  because: [battle-my-sieges.tower-arrives]
+  note: Settled by the lieutenant's chat on Dec 26.
+- id: battle-my-sieges.told-of-orders
+  kind: decision
+  says: In a siege I am told once, without asking, when a formation sent somewhere has arrived, with how many men and how many it lost on the way, and when it can't get there, with the reason.
+  uses: [battle-lieutenant.not-unasked]
+  note: "Dec 26, 2026, my words: \"I want to be able to use it for sieges.\" In the field it stays silent about that."
+- id: battle-my-sieges.hold
+  kind: rule
+  says: Told to hold a side, men wait behind it. When it is open or threatened they step up to its place, as wide as the place is, push ladders off, throw stones and shut an open gate.
+  uses: [battle-my-sieges.own-steps, battle-siege.as-wide-as-the-place]
+  because: [battle-siege.only-with-ai]
+  note: Settled by the lieutenant's chat on Dec 26.
+- id: battle-my-sieges.retake
+  kind: rule
+  says: Told to take a side back, men gather behind it first and then go at it together.
+  uses: [battle-my-sieges.own-steps]
+  note: Settled by the lieutenant's chat on Dec 26.
+- id: battle-my-sieges.reserve
+  kind: decision
+  says: A reserve goes to a side that is lost only when my words said so, for one side or for whichever is lost first.
+  uses: [battle-my-sieges.lost-side, battle-lieutenant.does-what-i-say]
+  note: Settled by the lieutenant's chat on Dec 26. The question stands at the top of the plan.
+- id: battle-my-sieges.no-keep
+  kind: fact
+  says: When I defend there is no fight in the keep. Men told to retreat run off the field and are out of the battle.
+  known_from: read
+  where: BattleEndLogic, SandBoxMissions, BehaviorRetreatToKeep
+  version: 1.4.8
+- id: battle-my-sieges.gates-asked
+  kind: rule
+  says: My lieutenant opens a gate of mine only after I have said yes to its question. A charge that would make my men open their own gates isn't given, and I am told why.
+  uses: [battle-lieutenant.at-once]
+  because: [battle-siege.defenders-charge]
+  note: Settled by the lieutenant's chat on Dec 26.
+- id: battle-my-sieges.before
+  kind: rule
+  says: While I place my men before a siege, it sets formations down on my word, inside my zone, also at the castle's named places.
+  uses: [battle-lieutenant.my-places, battle-siege.names-places]
+  note: "Dec 26, 2026, my words: \"I want to be able to use it for sieges.\""
+- id: battle-my-sieges.switch
+  kind: rule
+  says: "How far my lieutenant goes in sieges can be set apart: off, marks, talk or orders. From the start it is orders. It never goes further than in the field."
+  uses: [battle-lieutenant.steps]
+  note: My lieutenant as a whole ships switched off, so this changes nothing until I turn it on.
+- id: battle-my-sieges.cleared
+  kind: setting
+  says: So many of theirs or fewer at a side's place count as nobody.
+  value: 5
+  min: 0
+  max: 50
+  unit: men
+- id: battle-my-sieges.quiet-after
+  kind: setting
+  says: How long nothing may threaten a side before the men who hold it step back behind it.
+  value: 30
+  min: 0
+  max: 600
+  unit: seconds
+- id: battle-my-sieges.gather-most
+  kind: setting
+  says: How long men gather behind a lost side at most before they go at it.
+  value: 20
+  min: 0
+  max: 300
+  unit: seconds
+- id: battle-my-sieges.stuck-after
+  kind: setting
+  says: How long men who are on their way may get no nearer, without fighting anybody, before I am told that they are stuck.
+  value: 40
+  min: 10
+  max: 300
+  unit: seconds

@@ -276,7 +276,7 @@
 - id: battle-my-side
   what: Carries out what my lieutenant answers, only for formations I gave it, and gives way to my own hand at once.
   owner: battle agent
-  entries: [battle-lieutenant.whose-men, battle-lieutenant.my-hand, battle-lieutenant.older-words, battle-lieutenant.guards, battle-lieutenant.others-change, battle-lieutenant.no-ai, battle-lieutenant.tell-me, battle-lieutenant.goes-on, battle-lieutenant.own-shelf, battle-lieutenant.my-places, battle-lieutenant.sieges-show, battle-lieutenant.no-answer, battle-lieutenant.our-error, battle-lieutenant.stop, battle-lieutenant.i-fall, battle-lieutenant.decided, battle-lieutenant.afterwards, battle-lieutenant.measured, battle-lieutenant.hand-is-told, battle-lieutenant.fall-ai, battle-lieutenant.taom-charge]
+  entries: [battle-lieutenant.whose-men, battle-lieutenant.my-hand, battle-lieutenant.older-words, battle-lieutenant.guards, battle-lieutenant.others-change, battle-lieutenant.no-ai, battle-lieutenant.tell-me, battle-lieutenant.goes-on, battle-lieutenant.own-shelf, battle-lieutenant.my-places, battle-lieutenant.no-answer, battle-lieutenant.our-error, battle-lieutenant.stop, battle-lieutenant.i-fall, battle-lieutenant.decided, battle-lieutenant.afterwards, battle-lieutenant.measured, battle-lieutenant.hand-is-told, battle-lieutenant.fall-ai, battle-lieutenant.taom-charge]
   outputs: [src/BannerlordAgents/Battle/BattleMySide.cs, src/BannerlordAgents/Battle/BattleMine.cs, src/BannerlordAgents/Battle/BattleWatch.cs]
   tests: [tests/SmokeTest/BattleMySideUnit.cs]
 - id: lieutenant-in-battle
@@ -285,3 +285,15 @@
   entries: [battle-lieutenant.does-what-i-say, battle-lieutenant.at-once, battle-lieutenant.where-shows, battle-lieutenant.not-unasked, battle-lieutenant.answer-old, battle-lieutenant.while-i-write, battle-lieutenant.pace, battle-lieutenant.pace-goes-back, battle-lieutenant.lowest-speed, battle-lieutenant.markers, battle-lieutenant.newer-words, battle-lieutenant.words-answered, battle-lieutenant.typed-alone, battle-lieutenant.raw-keys, battle-lieutenant.own-talk, battle-lieutenant.report, battle-lieutenant.war-words, battle-lieutenant.likes, battle-lieutenant.load-undoes, battle-lieutenant.seen-from]
   outputs: [src/BannerlordAgents/LieutenantBattle.cs, src/BannerlordAgents.BattleRoom/LieutenantInstructions.md]
   tests: [tests/SmokeTest/LieutenantBattleUnit.cs]
+- id: my-siege-orders
+  what: "A siege's signs, and the orders made of them: storm by a side, hold one, take one back, wait and follow. They run with the AI off, for my men and, if it wants them, for the enemy's agent."
+  owner: lieutenant
+  entries: [battle-my-sieges.ready-ways-inside, battle-my-sieges.own-steps, battle-my-sieges.open-side, battle-my-sieges.counted-at-a-side, battle-my-sieges.lost-side, battle-my-sieges.signs, battle-my-sieges.storm, battle-my-sieges.storm-in, battle-my-sieges.storm-won, battle-my-sieges.storm-waits, battle-my-sieges.storm-no-way, battle-my-sieges.hold, battle-my-sieges.retake, battle-my-sieges.reserve, battle-my-sieges.cleared, battle-my-sieges.quiet-after, battle-my-sieges.gather-most]
+  outputs: [src/BannerlordAgents/Battle/BattleSiegeSides.cs, src/BannerlordAgents/Battle/BattleSiegeOrders.cs]
+  tests: [tests/SmokeTest/BattleSiegeOrdersUnit.cs]
+- id: my-side-in-sieges
+  what: "Whose men and machines they are in a siege on my side: who may be sent to a machine, what goes back when I take a formation again, engines on my word, and what I am told."
+  owner: battle agent
+  entries: [battle-my-sieges.commands, battle-my-sieges.plan-untouched, battle-my-sieges.hand-told-too, battle-my-sieges.no-foreign-crews, battle-my-sieges.calling-goes-back, battle-my-sieges.crew-when-mine, battle-my-sieges.engines, battle-my-sieges.tower-arrives, battle-my-sieges.steps-over-game, battle-my-sieges.told-of-orders, battle-my-sieges.no-keep, battle-my-sieges.gates-asked, battle-my-sieges.before, battle-my-sieges.switch, battle-my-sieges.stuck-after]
+  outputs: [src/BannerlordAgents/Battle/BattleMineSiege.cs]
+  tests: [tests/SmokeTest/BattleMineSiegeUnit.cs]
