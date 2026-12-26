@@ -429,6 +429,11 @@
   "on": "2026-12-25",
   "text": "380697f2f1c3c943"
  },
+ "battle-lieutenant.answer-takes": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "9570412f59b8a2be"
+ },
  "battle-lieutenant.apart": {
   "by": "owner",
   "on": "2026-12-25",
@@ -593,6 +598,11 @@
   "by": "lieutenant",
   "on": "2026-12-26",
   "text": "fe0f291de53da73b"
+ },
+ "battle-lieutenant.numbers-where": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "c65342b0be802d30"
  },
  "battle-lieutenant.older-words": {
   "by": "owner",
@@ -839,10 +849,20 @@
   "on": "2026-12-26",
   "text": "a4257f7ced2027b2"
  },
+ "battle-my-sieges.charge-clear": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "72a3927339a8b159"
+ },
+ "battle-my-sieges.charge-lasts": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "a416be5b3eac5ee7"
+ },
  "battle-my-sieges.cleared": {
   "by": "lieutenant",
   "on": "2026-12-26",
-  "text": "5d2e73c53611ee86"
+  "text": "3fa8883cd08fe416"
  },
  "battle-my-sieges.commands": {
   "by": "lieutenant",
@@ -909,6 +929,11 @@
   "on": "2026-12-26",
   "text": "90b94f397f03f746"
  },
+ "battle-my-sieges.ladder-first-mark": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "288feedc2f6b5f9b"
+ },
  "battle-my-sieges.lost-side": {
   "by": "lieutenant",
   "on": "2026-12-26",
@@ -969,10 +994,20 @@
   "on": "2026-12-26",
   "text": "a30af343f27c859d"
  },
+ "battle-my-sieges.reserve-goes-back": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "927e11cba038f995"
+ },
  "battle-my-sieges.retake": {
   "by": "lieutenant",
   "on": "2026-12-26",
   "text": "99b0bc2cc2af61b9"
+ },
+ "battle-my-sieges.right-army": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "75b0870a37501cfb"
  },
  "battle-my-sieges.signs": {
   "by": "lieutenant",
@@ -997,12 +1032,17 @@
  "battle-my-sieges.storm-no-way": {
   "by": "lieutenant",
   "on": "2026-12-26",
-  "text": "f90f6151af416101"
+  "text": "f0fec1d2d0bb5bda"
  },
  "battle-my-sieges.storm-waits": {
   "by": "lieutenant",
   "on": "2026-12-26",
-  "text": "965409e89e110614"
+  "text": "7b19fa87005479f0"
+ },
+ "battle-my-sieges.storm-which-way": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "3dbf091643eb4a65"
  },
  "battle-my-sieges.storm-won": {
   "by": "lieutenant",
@@ -1033,6 +1073,26 @@
   "by": "lieutenant",
   "on": "2026-12-26",
   "text": "26236e16002b5f17"
+ },
+ "battle-my-sieges.tries-again": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "966e970fdabb280a"
+ },
+ "battle-my-sieges.tries-again-after": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "640875e9d0d50616"
+ },
+ "battle-my-sieges.won-after": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "2a1a7571c26e403f"
+ },
+ "battle-my-sieges.won-when": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "dde2f29aa8442299"
  },
  "battle-orders.arrived-within": {
   "by": "battle-agent",
@@ -1689,10 +1749,25 @@
   "on": "2026-12-25",
   "text": "2afaa38b58db4e58"
  },
+ "battle-safety.said-once": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "30f60c356270150d"
+ },
  "battle-safety.step-by-step": {
   "by": "battle-agent",
   "on": "2026-12-25",
   "text": "488e176e0636cdba"
+ },
+ "battle-safety.stop-and-answer": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "65e730aa550ffb31"
+ },
+ "battle-safety.stop-my-words": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "786ea01fc3bcfd10"
  },
  "battle-safety.stop-says": {
   "by": "lieutenant",
@@ -1703,6 +1778,11 @@
   "by": "lieutenant",
   "on": "2026-12-26",
   "text": "ac3850b1d5876420"
+ },
+ "battle-safety.stop-wait": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "8d4c9826b9eb179b"
  },
  "battle-safety.told-on-screen": {
   "by": "battle-agent",
@@ -3919,6 +3999,11 @@
   "on": "2026-12-25",
   "text": "387ce0f9f731d65d"
  },
+ "lieutenant.faulty-tool": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "7369b84463121d36"
+ },
  "lieutenant.handover": {
   "by": "lieutenant",
   "on": "2026-12-25",
@@ -4014,6 +4099,11 @@
   "on": "2026-12-25",
   "text": "79c597e2c8b4bcd9"
  },
+ "lieutenant.unshown": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "3946d7949dd61ae5"
+ },
  "lieutenant.waits": {
   "by": "command-center",
   "on": "2026-12-25",
@@ -4038,6 +4128,11 @@
   "by": "lieutenant",
   "on": "2026-12-25",
   "text": "b0c6d52bcede7622"
+ },
+ "lieutenant.watch-last": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "6b0749348f7f70c4"
  },
  "lieutenant.what-wakes": {
   "by": "lieutenant",
