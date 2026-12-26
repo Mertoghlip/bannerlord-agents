@@ -60,7 +60,7 @@
   version: 1.4.8
 - id: battle-my-sieges.counted-by-height
   kind: rule
-  says: How many of either army stand at a side's place our code counts itself, at every look, and only men at the place's own height.
+  says: How many of either army stand at a side's place our code counts itself, at every look, and only men at the place's own height, and no stormers who are still outside a shut gate.
   because: [battle-my-sieges.counted-at-a-side]
   note: Settled by the lieutenant's chat on Dec 26.
 - id: battle-my-sieges.threatened-side
@@ -117,6 +117,11 @@
   uses: [battle-lieutenant.others-change]
   because: [battle-my-sieges.tower-arrives]
   note: Settled by the lieutenant's chat on Dec 26.
+- id: battle-my-sieges.stays-there
+  kind: rule
+  says: When a storm is won, or an order in a siege ends or breaks off, a formation of which at least five men stand at the castle's place already keeps that place for all. It isn't called back to where most of its men are.
+  uses: [battle-lieutenant.our-error, battle-lieutenant.stop]
+  note: Settled by the lieutenant's chat on Dec 26. It says more exactly what "stand where they are" means there.
 - id: battle-my-sieges.told-of-orders
   kind: decision
   says: In a siege I am told once, without asking, when a formation sent somewhere has arrived, with how many men and how many it lost on the way, and when it can't get there, with the reason.
