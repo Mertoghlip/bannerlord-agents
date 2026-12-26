@@ -496,6 +496,7 @@ namespace BannerlordAgents.Battle
         private void Orders()
         {
             if (_hands == null) return;
+            _hands.GoBack();
             if (_let) LetGo();
             if (_fell) { _fell = false; _hands.TakeBack(_men.Fell()); }
             if (!Fight) { Told(); return; }

@@ -72,6 +72,8 @@ namespace BannerlordAgents.Battle
         /// <summary>Machines that one formation works alone, and those nobody shall work: they don't call anybody by themselves.</summary>
         private readonly Dictionary<SiegeWeapon, Formation> _alone = new Dictionary<SiegeWeapon, Formation>();
         private readonly HashSet<SiegeWeapon> _left = new HashSet<SiegeWeapon>();
+        /// <summary>On my side: by which formation's order nobody works it, for that order's end lets it call again.</summary>
+        private readonly Dictionary<SiegeWeapon, Formation> _leftFor = new Dictionary<SiegeWeapon, Formation>();
         private readonly Vec3? _yard;
         private List<TacticComponent> _tactics;
         private bool _quiet;
@@ -647,7 +649,7 @@ namespace BannerlordAgents.Battle
             else if (m.IsDestroyed || m.IsDeactivated) return o.Thing + " is destroyed or out of use";
             if (o.Do == "leave")
             {
-                if (m is SiegeWeapon s && !(m is SiegeLadder)) { s.SetForcedUse(false); _alone.Remove(s); _left.Add(s); }
+                if (m is SiegeWeapon s && !(m is SiegeLadder)) { s.SetForcedUse(false); _alone.Remove(s); _left.Add(s); if (_mine) _leftFor[s] = f; }
                 foreach (Formation u in m.UserFormations.ToList()) if (Mine(u)) u.StopUsingMachine(m, true);
                 return null;
             }
@@ -656,6 +658,7 @@ namespace BannerlordAgents.Battle
                 a.SetForcedUse(false);
                 _alone[a] = f;
                 _left.Remove(a);
+                _leftFor.Remove(a);
                 foreach (Formation u in m.UserFormations.ToList()) if (u != f && Mine(u)) u.StopUsingMachine(m, true);
             }
             else if (m is SiegeWeapon c && !(m is SiegeLadder)) { _alone.Remove(c); _left.Remove(c); c.SetForcedUse(true); }
@@ -703,13 +706,13 @@ namespace BannerlordAgents.Battle
             joined.Clear();
         }
 
-        /// <summary>The order that kept a machine from calling its crew is over: it calls again. f: only what was stopped for this formation; null: everything, the engines' orders too.</summary>
-        internal Exception LetMine(Formation f)
+        /// <summary>The order that kept a machine from calling its crew is over: it calls again. f: only what was stopped for this formation; null: everything, the engines' orders too. but: the machine its next order is for.</summary>
+        internal Exception LetMine(Formation f, UsableMachine but = null)
         {
             Exception first = null;
             void Alone(Action a) { try { a(); } catch (Exception e) { first = first ?? e; } }
-            foreach (SiegeWeapon w in (f == null ? _alone.Keys.Concat(_left) : _alone.Where(a => a.Value == f).Select(a => a.Key)).ToList())
-                Alone(() => { _alone.Remove(w); _left.Remove(w); if (!w.IsDisabled && !w.IsDestroyed) w.SetForcedUse(true); });
+            foreach (SiegeWeapon w in (f == null ? _alone.Keys.Concat(_left) : _alone.Where(a => a.Value == f).Select(a => a.Key).Concat(_leftFor.Where(a => a.Value == f).Select(a => a.Key))).ToList())
+                Alone(() => { if (ReferenceEquals(w, but)) return; _alone.Remove(w); _left.Remove(w); _leftFor.Remove(w); if (!w.IsDisabled && !w.IsDestroyed) w.SetForcedUse(true); });
             if (f == null) foreach (KeyValuePair<RangedSiegeWeapon, BattleEngineAi> e in _engines) Alone(() => e.Value.Order(null));
             return first;
         }
