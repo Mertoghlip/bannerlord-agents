@@ -431,7 +431,7 @@ namespace BannerlordAgents.Battle
         {
             if (m.UserFormations == null) return;
             foreach (Formation f in m.UserFormations)
-                if (f.Team == _field.Own && f.Index < 8 && f.CountOfUnits > 0) { t.Crew = _field.Names.Own(f.Index, BattleField.Kind(f)); return; }
+                if (f.Team == _field.Own && _field.Seat.Has(f.Index) && f.CountOfUnits > 0) { t.Crew = _field.Name(f); return; }
         }
 
         /// <summary>The marks look outwards, for those who hold them; stormers who get there look the other way, as the game's own do.</summary>
