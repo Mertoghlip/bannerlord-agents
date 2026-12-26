@@ -263,7 +263,7 @@ namespace SmokeTest
                 new Harmony("smoketest.my-siege").Patch(AccessTools.Method(typeof(BattleMyMen), "Told"), postfix: new HarmonyMethod(typeof(Field).GetMethod("Hears", All)));
                 NoScripts();
                 Listen();
-                foreach (Action part in new Action[] { StandsInASiege, ToTheRam, TheRamIsGone, AfterTheRam, LeaveIt, StormWithTheTower, Engines, AtTheLadder, OursAgain, HandedBackOnce, MyClickOnTheGate, StepAfterStep, NoPathYet, ChargeFromInside, EnginePlaces, MyClickOnAMachine, TheWallIsWon, StopOnTheWall, ArrivedByMen, KeepsItsPlace, WorksFromItsPlace, QueueBelow, FightForASide, OthersEngines, StormInAStep, NothingToWatch, WhereASideIsHeld, WhatLeadsThere, TwoSidesOnePlace, AnEngineWaits, TheSameAimAgain, ShootFromAPost, SetDownBeforeTheSiege, MyHandOnTheWay, HitsOnMySide, WhatIWantToBeToldOf, HowItEndsForMe })
+                foreach (Action part in new Action[] { StandsInASiege, ToTheRam, TheRamIsGone, AfterTheRam, LeaveIt, StormWithTheTower, Engines, AtTheLadder, OursAgain, HandedBackOnce, MyClickOnTheGate, StepAfterStep, NoPathYet, ChargeFromInside, EnginePlaces, MyClickOnAMachine, TheWallIsWon, StopOnTheWall, ArrivedByMen, KeepsItsPlace, WorksFromItsPlace, QueueBelow, FightForASide, OthersEngines, StormInAStep, NothingToWatch, WhereASideIsHeld, WhatLeadsThere, TwoSidesOnePlace, AnEngineWaits, TheSameAimAgain, ShootFromAPost, SetDownBeforeTheSiege, MyHandOnTheWay, HitsOnMySide, WhatIWantToBeToldOf, HowItEndsForMe, InOrStillOutside, OursAtAnOpenBreach, EveryPlaceIsTold, NothingDropped })
                     try { part(); }
                     catch (Exception e) { _check(false, "contract: " + part.Method.Name + " ran to its end without an exception (" + (e.InnerException ?? e).ToString().Replace("\r\n", " | ") + ")"); }
                 _now = null;
@@ -1024,6 +1024,84 @@ namespace SmokeTest
                     string said = File.Exists(over) ? (string)Newtonsoft.Json.Linq.JObject.Parse(File.ReadAllText(over))["result"] : "no over.json";
                     _check(said == words, "contract, the end: to my lieutenant \"you\" is me: I " + (won ? "win" : "lose") + ": \"" + words + "\" (" + said + ")");
                 }
+            }
+
+            /// <summary>Which stormers are in, and which still stand before the wall.</summary>
+            private void InOrStillOutside()
+            {
+                Siege(storming: false);
+                Agent[] they = _theirs.ActiveAgents.Take(12).ToArray();
+                Quietly(() => { for (int i = 0; i < 12; i++) PutAt(they[i], i < 4 ? 98 : i < 9 ? 100 : 104, 75 + i); });   // the place is at 102: four metres before it, two before it, two behind it
+                Frames(20);
+                BattleCastleSide s = _lieutenant.Moment(true).Sides[0];
+                _check(s.Stormers == 12 && s.StormersIn == 8, "battle-my-sieges.still-outside: twelve stormers at the left wall, four of them more than three metres before it: eight are in (" + s.Stormers + ", " + s.StormersIn + ")");
+                NoEngine.Ground = p => p.x >= 95 ? 1 : 0;       // here the castle's own ground reaches further out
+                Frames(20);
+                s = _lieutenant.Moment(true).Sides[0];
+                _check(s.StormersIn == 12, "battle-my-sieges.still-outside: the same men on ground that is the castle's: all of them are in (" + s.StormersIn + ")");
+            }
+
+            private void OursAtAnOpenBreach()
+            {
+                foreach (var (outside, ours) in new[] { (5, true), (6, false) })
+                {
+                    Siege(storming: false);
+                    Breached();
+                    Agent[] they = _theirs.ActiveAgents.Take(12).ToArray();
+                    Quietly(() => { for (int i = 0; i < 12; i++) PutAt(they[i], 103, 75 + i); });
+                    Give(Orders(Order(I, "'do': 'take back', 'side': 'left'")));
+                    Frames(20);
+                    ToTheWall(I, 20);
+                    Frames(260);
+                    bool on = _lieutenant.Given.Contains(N(I)) && !Heard.Any(l => l.Text.Contains("holds"));
+                    Quietly(() => { for (int i = 0; i < 12; i++) PutAt(they[i], i < outside ? 96 : -30, 75 + i); });
+                    Frames(100);
+                    _check(on && Heard.Any(l => l.Text.Contains("infantry holds the left wall: 20 men")) == ours, "battle-my-sieges.clear-place: the breach is open and " + outside + " stormers still stand before it, nobody is in: " + (ours ? "the side is ours again" : "too many, it isn't yet") + " (" + (on ? "" : "over too early; ") + Lines() + ")");
+                    Clean("a breach with some before it");
+                }
+            }
+
+            /// <summary>Metres, beside a formation, and my guards, who are ordered only once.</summary>
+            private void EveryPlaceIsTold()
+            {
+                Siege(storming: false);
+                double[] at = _lieutenant.Frame.FromMap(140, 20);
+                Give(Orders(Order(I, "'do': 'go', 'at': [" + N0(at[0]) + ", " + N0(at[1]) + "]")));
+                Frames(20);
+                Vec2 to = F(I).OrderPosition;
+                Quietly(() => { int i = 0; foreach (Agent a in MenOf(F(I))) PutAt(a, to.x, to.y - 5 + 0.5f * i++); F(I).OnUnitAddedOrRemoved(); });
+                Frames(40);
+                _check(Heard.Count(l => l.Kind == "arrived" && l.Text == "infantry: at the place it was sent to, 20 men, nobody fell on the way.") == 1, "battle-my-sieges.every-place: sent to metres: I am told when they are there (" + Lines() + ")");
+                Siege(storming: false);
+                Give(Orders(Order(I, "'do': 'go', 'at': {'behind': '" + N(R) + "', 'by': 10}")));
+                Frames(20);
+                to = F(I).OrderPosition;
+                Quietly(() => { int i = 0; foreach (Agent a in MenOf(F(I))) PutAt(a, to.x, to.y - 5 + 0.5f * i++); F(I).OnUnitAddedOrRemoved(); });
+                Frames(40);
+                _check(Heard.Count(l => l.Kind == "arrived" && l.Text.StartsWith("infantry: at its place 10 m behind " + N(R) + ", 20 men, nobody fell on the way")) == 1, "battle-my-sieges.every-place: sent behind my archers (" + Lines() + ")");
+                Siege(storming: false);
+                MySideTaken t = Give("{'say': 'yes', 'guards': true, 'orders': [{'formation': '" + N(G) + "', 'do': 'go', 'at': 'left wall'}]}");
+                Frames(20);
+                bool mine = !_lieutenant.Given.Contains(N(G));
+                ToTheWall(G, 5);
+                Frames(40);
+                _check(t.Any && mine && Heard.Count(l => l.Kind == "arrived" && l.Text == N(G) + ": at the left wall, 5 men, nobody fell on the way.") == 1, "battle-my-sieges.once-told: my guards were ordered once and are mine again: when they get there I am told all the same (" + Lines() + "; refused " + All0(t.Refused) + "; " + Has() + ")");
+            }
+
+            private void NothingDropped()
+            {
+                Siege();
+                MySideTaken t = Give(Orders(Order(I, "'do': 'go', 'at': [10, 0], 'side': 'left', 'speed': 'fast'")));
+                Frames(20);
+                List<string> all = t.Refused.Concat(Heard.Select(l => l.Text)).ToList();
+                _check(all.Any(l => l == "infantry: \"side\" (left) means nothing for \"go\", and is left out") && all.Any(l => l.Contains("infantry: an order has no part called \"speed\"")), "battle-lieutenant.nothing-dropped: a side and a speed in a march: both are named to me (" + All0(all) + ")");
+                _check(Does(F(I)) == "Move" && _lieutenant.Given.Contains(N(I)), "battle-lieutenant.nothing-dropped: and the march is carried out (" + Does(F(I)) + ")");
+                Siege();
+                t = Give(Orders(Order(I, "'do': 'storm', 'side': 'left', 'shape': 'wedge', 'width': 20")));
+                Frames(20);
+                all = t.Refused.Concat(Heard.Select(l => l.Text)).ToList();
+                _check(all.Any(l => l.Contains("\"shape\" (wedge), \"width\" (20 m) mean nothing for \"storm\", and are left out")) && Works(_tower, I), "battle-lieutenant.nothing-dropped: a wedge for a storm: named, and the storm begins (" + All0(all) + "; " + State(_tower) + ")");
+                Clean("an order with something left over");
             }
 
             /// <summary>Archers at a marked post, on my side: a step of ours or not, the game's AI is never switched on for them.</summary>
