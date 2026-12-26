@@ -309,6 +309,7 @@ namespace SmokeTest
             OrderBesiegeTests(root);
             ZoneTests(root);
             LeftAtLoadTests(root);
+            ShapedOrdersUnitTests(root);   // a line along points or places, as both agents give it, on the game's own formations too
 
             // whole-file writes are swapped in
             string swap = Path.Combine(root, "swap.txt");
