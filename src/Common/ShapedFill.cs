@@ -18,18 +18,35 @@ namespace BannerlordAgents.Battle
         {
             internal ShapedCastle.Station At;
             internal double X, Y, Z, View;
+            internal bool Other;                       // of another formation
             internal ShapedCastle.Sight Now;
         }
 
         private readonly double _apart;
         private readonly Dictionary<long, List<Man>> _near = new Dictionary<long, List<Man>>();
         private readonly List<Man> _beside = new List<Man>();
+        private readonly List<Man> _all = new List<Man>();
         internal readonly List<Man> Chosen = new List<Man>();
+        /// <summary>Another formation holds places somewhere.</summary>
+        internal readonly bool Others;
 
-        internal ShapedFill(double apart, IList<ShapedPlace> taken)
+        internal ShapedFill(double apart, IList<ShapedPlace> taken, ShapedCastle castle = null)
         {
             _apart = apart;
-            if (taken != null) foreach (ShapedPlace p in taken) Stand(p.X, p.Y, p.Z);
+            if (taken == null) return;
+            foreach (ShapedPlace p in taken)
+            {
+                // who stands at a station sees something, and that a new man beside him may take from him
+                ShapedCastle.Station at = castle != null && p.Station >= 0 && p.Station < castle.Stations.Count ? castle.Stations[p.Station] : null;
+                Put(new Man { At = at, X = p.X, Y = p.Y, Z = p.Z, Other = true, View = p.View, Now = at == null ? new ShapedCastle.Sight() : at.Sees });
+            }
+            Others = _all.Count > 0;
+            foreach (Man m in _all)
+            {
+                if (m.At == null) continue;
+                Gather(m.X, m.Y, m.Z);
+                foreach (Man o in _beside) if (o != m) m.Now = m.Now.Without(ShapedCastle.Hides(m.At, o.X, o.Y, o.Z));
+            }
         }
 
         private static long Key(double x, double y) { return ((long)Math.Floor(x / Close) << 32) ^ (uint)(int)Math.Floor(y / Close); }
@@ -39,32 +56,62 @@ namespace BannerlordAgents.Battle
             long key = Key(m.X, m.Y);
             if (!_near.TryGetValue(key, out List<Man> l)) _near[key] = l = new List<Man>();
             l.Add(m);
+            _all.Add(m);
+        }
+
+        /// <summary>So many men stand here, those of other formations with them.</summary>
+        internal int Count { get { return _all.Count; } }
+
+        /// <summary>Whoever came after so many goes again: a row was only tried.</summary>
+        internal void Back(int count)
+        {
+            for (int i = _all.Count - 1; i >= count; i--)
+            {
+                List<Man> l = _near[Key(_all[i].X, _all[i].Y)];
+                l.RemoveAt(l.Count - 1);               // the last to come is the last in his square
+                _all.RemoveAt(i);
+            }
         }
 
         /// <summary>Gathers those who stand within 3 m; false when one stands too close.</summary>
         private bool Beside(double x, double y, double z)
+        {
+            Gather(x, y, z);
+            foreach (Man m in _beside) if ((m.X - x) * (m.X - x) + (m.Y - y) * (m.Y - y) < _apart * _apart && Math.Abs(m.Z - z) < 1.8) return false;
+            return true;
+        }
+
+        private void Gather(double x, double y, double z)
         {
             _beside.Clear();
             for (int u = -1; u <= 1; u++)
                 for (int v = -1; v <= 1; v++)
                 {
                     if (!_near.TryGetValue(Key(x + u * Close, y + v * Close), out List<Man> l)) continue;
-                    foreach (Man m in l)
-                    {
-                        double d = (m.X - x) * (m.X - x) + (m.Y - y) * (m.Y - y), dz = Math.Abs(m.Z - z);
-                        if (dz > 3 || d > Close * Close) continue;
-                        if (d < _apart * _apart && dz < 1.8) return false;
-                        _beside.Add(m);
-                    }
+                    foreach (Man m in l) if (Math.Abs(m.Z - z) <= 3 && (m.X - x) * (m.X - x) + (m.Y - y) * (m.Y - y) <= Close * Close) _beside.Add(m);
                 }
-            return true;
         }
 
         /// <summary>One man to a slit: two of them so near to each other look through the same one.</summary>
         private static bool Same(Man m, ShapedCastle.Station s) { return (m.X - s.X) * (m.X - s.X) + (m.Y - s.Y) * (m.Y - s.Y) < 4 && Math.Abs(m.Z - s.Z) < 1.8; }
 
         /// <summary>Nobody stands closer than allowed.</summary>
-        internal bool Room(double x, double y, double z) { return Beside(x, y, z); }
+        internal bool Room(double x, double y, double z) { return !Stands(x, y, z, _apart, false); }
+
+        /// <summary>Another formation's man stands closer than allowed, or closer than this many metres.</summary>
+        internal bool Other(double x, double y, double z, double within = 0) { return Others && Stands(x, y, z, Math.Max(_apart, within), true); }
+
+        private bool Stands(double x, double y, double z, double within, bool other)
+        {
+            for (double u = Math.Floor((x - within) / Close); u <= Math.Floor((x + within) / Close); u++)
+                for (double v = Math.Floor((y - within) / Close); v <= Math.Floor((y + within) / Close); v++)
+                {
+                    if (!_near.TryGetValue(((long)u << 32) ^ (uint)(int)v, out List<Man> l)) continue;
+                    foreach (Man m in l)
+                        if ((m.Other || !other) && (m.X - x) * (m.X - x) + (m.Y - y) * (m.Y - y) < within * within && Math.Abs(m.Z - z) < 1.8) return true;
+                }
+            return false;
+        }
 
         /// <summary>A man who only stands there.</summary>
         internal void Stand(double x, double y, double z) { Put(new Man { X = x, Y = y, Z = z }); }
