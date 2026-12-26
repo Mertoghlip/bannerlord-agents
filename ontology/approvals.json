@@ -4484,6 +4484,81 @@
   "on": "2026-12-26",
   "text": "35edd5844cf75cca"
  },
+ "mods.battle-lines": {
+  "by": "my-game",
+  "on": "2026-12-26",
+  "text": "2ec6ca1bedd489c7"
+ },
+ "mods.bow-like-a-ballista": {
+  "by": "my-game",
+  "on": "2026-12-26",
+  "text": "4ca1d0a7ccc24c6c"
+ },
+ "mods.crowd-lets-go": {
+  "by": "my-game",
+  "on": "2026-12-26",
+  "text": "7d82e775ec7a2b66"
+ },
+ "mods.crowd-thinks-less": {
+  "by": "my-game",
+  "on": "2026-12-26",
+  "text": "edd7282b45635596"
+ },
+ "mods.cut-through-how": {
+  "by": "my-game",
+  "on": "2026-12-26",
+  "text": "612eaae4368f5f55"
+ },
+ "mods.cut-through-whom": {
+  "by": "my-game",
+  "on": "2026-12-26",
+  "text": "098b58d8674eddc0"
+ },
+ "mods.guards-closed": {
+  "by": "my-game",
+  "on": "2026-12-26",
+  "text": "f2858e344448dca2"
+ },
+ "mods.guards-in-the-hall": {
+  "by": "my-game",
+  "on": "2026-12-26",
+  "text": "59678816bc53d1e1"
+ },
+ "mods.guards-live-while-i-do": {
+  "by": "my-game",
+  "on": "2026-12-26",
+  "text": "a16b6ea17eca60d9"
+ },
+ "mods.guards-my-order": {
+  "by": "my-game",
+  "on": "2026-12-26",
+  "text": "a00c370baea14b47"
+ },
+ "mods.guards-not-replaced": {
+  "by": "my-game",
+  "on": "2026-12-26",
+  "text": "4fe9f6805da6e20c"
+ },
+ "mods.guards-share-health": {
+  "by": "my-game",
+  "on": "2026-12-26",
+  "text": "75363740152d478f"
+ },
+ "mods.guards-when-i-fall": {
+  "by": "my-game",
+  "on": "2026-12-26",
+  "text": "98289708cfb5d1e5"
+ },
+ "mods.guards-without-my-mount": {
+  "by": "my-game",
+  "on": "2026-12-26",
+  "text": "4bd43eb906fb090c"
+ },
+ "mods.real-battles-only": {
+  "by": "my-game",
+  "on": "2026-12-26",
+  "text": "1fc7e01bc773e78f"
+ },
  "orders.adjusted": {
   "by": "campaign-agents",
   "on": "2026-12-26",

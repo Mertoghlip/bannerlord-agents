@@ -1,0 +1,116 @@
+# My own mods: what the mods of my own game add to my battles: who cuts through, my bodyguards, my bow, and the soldiers in a dense crush. They never reach a test run, and the entries are held against their code by the chat for my own game.
+- id: mods.real-battles-only
+  kind: rule
+  says: What my mods add for my bodyguards and for named men works in real battles and sieges only. Tournaments, arena duels and practice fights stay as the game has them, except that my own swings cut through there too.
+  note: "My words, Dec 24, 2026: \"can do this as well in battle\". That it leaves the arena alone was settled by the chat for my own game; its card stood unmarked after my review of Dec 25."
+- id: mods.cut-through-whom
+  kind: rule
+  says: I, my bodyguards and every named man on both sides cut through several men with one swing, and nobody else does.
+  uses: [mods.named-man, mods.my-bodyguards, mods.real-battles-only]
+  note: "My words, Dec 24, 2026: \"For me in battle, I am able to cut through multiple enemies at once. Have the quality of life chat make it so that my bodyguards, named lords on both sides, and only them, can do this as well in battle.\" The battle agent's fact about it is battle-game.cuts-through."
+- id: mods.named-man
+  kind: term
+  says: "A named man is everyone the game keeps as a person of his own: lords, their families and companions, on either side."
+  note: Settled by the chat for my own game on Dec 24, 2026; its card stood unmarked after my review of Dec 25.
+- id: mods.cut-through-how
+  kind: rule
+  says: A swing that wounds and meets no shield, held or worn on the back, goes on into the next man with full force, as often as it meets one. Stabs with the point stay as the game has them.
+  uses: [mods.cut-through-share]
+  note: Settled by the chat for my own game on Dec 24, 2026; its card stood unmarked after my review of Dec 25. The card says only "a shield"; that one worn on the back counts too was always so in the code.
+- id: mods.cut-through-share
+  kind: setting
+  says: How many of the swings that may cut through do so.
+  value: 100
+  min: 0
+  max: 100
+  unit: percent
+- id: mods.my-bodyguards
+  kind: term
+  says: My bodyguards are the men the Bodyguards mod picks for me, until I dismiss them or fall. A companion I chose by hand in that mod who arrives later is one from then on.
+  note: Settled by the chat for my own game on Dec 25, 2026. When that mod picks by strength instead of by name, latecomers can't be told apart, so none is added.
+- id: mods.guards-share-health
+  kind: rule
+  says: At every moment of a battle my bodyguards have as many health points as I have and my full health, and the mounts under them have my mount's.
+  uses: [mods.my-bodyguards, mods.real-battles-only]
+  note: "My words, Dec 25, 2026: \"At every moment, the health of my bodyguards and their mounts if they have them should be set to the same exact level as my health and my mount's health - they should stay alive if I stay alive.\" The battle agent's fact about it is battle-game.guards-live."
+- id: mods.guards-live-while-i-do
+  kind: rule
+  says: While I am up, nothing can kill a bodyguard of mine or the mount under him, neither one heavy blow, a fall, fire nor a siege engine. What hits them never costs me any health.
+  uses: [mods.my-bodyguards, mods.real-battles-only]
+  note: "My words, Dec 25, 2026: \"they should stay alive if I stay alive\"."
+- id: mods.guards-without-my-mount
+  kind: rule
+  says: When I get off, my mount still counts as mine. When it falls, somebody else takes it or I never had one, the mounts under my bodyguards live on with the same share of health as I have myself.
+  uses: [mods.guards-share-health]
+  note: Settled by the chat for my own game on Dec 25, 2026 (card mygame-guards-mounts).
+- id: mods.guards-when-i-fall
+  kind: rule
+  says: When I fall, leave the field or dismiss them, each bodyguard gets his own full health back, keeps the points he has at that moment up to that, and can fall like anyone. After a battle he goes home with those points.
+  uses: [mods.guards-share-health]
+  note: "Settled by the chat for my own game on Dec 25, 2026. My word, Dec 26, on whether they should come home with my health or their own: \"No need to change 1 either.\""
+- id: mods.guards-in-the-hall
+  kind: rule
+  says: In the lords' hall, where the Bodyguards mod picks nobody, the companions I chose by hand share my health all the same. They stand in the game's own formations there.
+  uses: [mods.guards-share-health, mods.guards-live-while-i-do]
+  note: Settled by the chat for my own game on Dec 25, 2026 (card mygame-guards-who-else). Not seen in play yet.
+- id: mods.guards-closed
+  kind: rule
+  says: Only my bodyguards get into their formation, by whatever way a man can join one. New men go to the ordinary formation of their kind.
+  uses: [mods.my-bodyguards]
+  note: "My words, Dec 25, 2026: \"When I have my bodyguards as a separate formation, it should make certain that no other men join that formation, even when new men come as reinforcements. I have seen this happen before and we should look at every possible case and make sure that that formation only includes my bodyguards\". The battle agent's fact about it is battle-game.guards-closed. I myself may stand in it."
+- id: mods.guards-not-replaced
+  kind: rule
+  says: Nobody takes the place of a fallen bodyguard, not even when all of them have fallen.
+  uses: [mods.guards-closed]
+  note: "My words, Dec 25, 2026: \"if any of my bodyguards fall no one comes in to replace them\"."
+- id: mods.guards-my-order
+  kind: rule
+  says: My own order puts no other men into their formation either, and the screen tells me so. I can send a bodyguard away and bring him back. The game's AI can do neither.
+  uses: [mods.guards-closed]
+  note: Settled by the chat for my own game on Dec 25, 2026 (card mygame-guards-formation).
+- id: mods.bow-like-a-ballista
+  kind: rule
+  says: The arrows from my Bow of the North hit like the bolts of a ballista. Each does a bolt's damage and goes on through every man it hits and through shields.
+  uses: [mods.bow-damage]
+  note: "My words, Dec 21, 2026: \"I want the arrows from my bow of the north to hit like ballista projectiles\". I chose the full ballista. The code asks what the archer holds when the arrow lands, not when it was shot. If I put the bow away while an arrow is in the air, it hits as hard but doesn't go through; left so on Dec 26."
+- id: mods.bow-damage
+  kind: setting
+  says: The damage of the Bow of the North, the same as the game gives a ballista's bolt.
+  value: 2000
+  unit: points
+- id: mods.crowd-thinks-less
+  kind: rule
+  says: While men are pressed together in a dense crush, foot soldiers look for their way and steer less often, so that the game keeps its pace. Riders and I are left out, and everybody goes back to normal when the crush ends.
+  uses: [mods.dense-crush, mods.crowd-how-much-less]
+  note: "Built in October 2026, before there were entries. The switch stands at \"test\": in a crush it goes on and off in turn, so that the log can compare the two. No crush has been seen since at least Dec 20."
+- id: mods.dense-crush
+  kind: term
+  says: A dense crush is on when the game's own warnings about crowded soldiers come thickly for some seconds in a row, and over when they have thinned out for much longer than that.
+  uses: [mods.crush-begins]
+- id: mods.crush-begins
+  kind: setting
+  says: How many such warnings a second it takes, for three seconds in a row, before a crush counts as dense.
+  value: 3000
+  unit: warnings a second
+- id: mods.crowd-how-much-less
+  kind: setting
+  says: How many times longer a pressed foot soldier waits before he looks and steers again.
+  value: 2
+  unit: times
+- id: mods.crowd-lets-go
+  kind: rule
+  says: A soldier who falls, flees or is cleared away leaves the list of those who steer less often at once, so that nothing of his can be written onto the man who gets his place.
+  uses: [mods.crowd-thinks-less]
+  because: [mods.place-used-again]
+  note: "My words, Dec 26, 2026: \"yes, fix the fault in my own mods too.\""
+- id: mods.place-used-again
+  kind: fact
+  says: The game gives the number and the place of a man it has cleared away to the next one who arrives. A program that still keeps the old man can then get the newcomer's answer when it asks whether he is up.
+  known_from: read
+  where: Agent.Index, Agent.State, Mission.OnAgentDeleted. In the storm of Ashúrz my guard against the same fault in TAOM replaced thousands of outdated entries
+  version: 1.4.8
+- id: mods.battle-lines
+  kind: rule
+  says: "After each battle the log of my mods holds what I need to check them: how often each group cut through, what each named man did, whether a bodyguard fell while I was up, and whether a stranger was in their formation."
+  uses: [mods.cut-through-whom, mods.guards-live-while-i-do, mods.guards-closed]
+  note: "Settled by the chat for my own game, Dec 24 to 26, 2026. Known to be off: a blade that passes through a man already down counts as gone through, though the game reports no hit; mended with the next build."
