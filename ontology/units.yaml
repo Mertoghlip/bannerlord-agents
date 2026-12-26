@@ -318,7 +318,7 @@
 - id: battle-supplies
   what: Men throw stones from a pile near them while attackers stand under it, and archers without arrows fill up at a barrel near them.
   owner: battle agent
-  entries: [battle-shaped.stones, battle-shaped.stones-near, battle-shaped.stones-who, battle-shaped.barrels, battle-shaped.barrels-garrison, battle-shaped.barrels-near, battle-shaped.barrels-enemy, battle-shaped.barrels-few, battle-shaped.barrels-place, battle-shaped.barrels-back, battle-shaped.supplies-switch, battle-siege.pile-calls, battle-siege.stone-piles, battle-siege.barrels-by-hand, battle-siege.garrison-refilled, battle-siege.arrows-last]
+  entries: [battle-shaped.stones, battle-shaped.stones-near, battle-shaped.stones-who, battle-shaped.barrels, battle-shaped.barrels-garrison, battle-shaped.barrels-near, battle-shaped.barrels-enemy, battle-shaped.barrels-few, battle-shaped.barrels-place, battle-shaped.barrels-back, battle-shaped.barrels-longest, battle-shaped.barrels-again, battle-shaped.supplies-switch, battle-siege.pile-calls, battle-siege.stone-piles, battle-siege.barrels-by-hand, battle-siege.garrison-refilled, battle-siege.arrows-last]
   outputs: [src/Common/ShapedSupply.cs, src/BannerlordAgents/Battle/BattleSupplies.cs]
   tests: [tests/SmokeTest/ShapedSupplyUnit.cs]
 - id: shaped-hand

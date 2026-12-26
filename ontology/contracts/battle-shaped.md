@@ -194,7 +194,7 @@ internal sealed class SupplyBarrel
 }
 internal static class ShapedSupply   // src/Common/ShapedSupply.cs, no game types
 {
-    /// Who sets out now: pairs of a man's and a barrel's number. away: how many of this formation are at a barrel or on their way already. way: metres on foot from man to barrel, NaN when there is none.
+    /// Who sets out now: pairs of a man's and a barrel's number. men: all of the formation, those away at a barrel too, as Busy: one in ten is reckoned from all with a bow or crossbow. away: how many of this formation are at a barrel or on their way already. way: metres on foot from man to barrel, NaN when there is none.
     internal static List<int[]> Barrels(IList<SupplyMan> men, IList<SupplyBarrel> barrels, int away, Func<int, int, double> way);
     /// The number of the formation that sends men to a pile with so many places, -1 for none. formations: for each that stands at its place, its men who aren't busy.
     internal static int Stones(IList<IList<SupplyMan>> formations, double x, double y, double z, int places);
@@ -202,16 +202,31 @@ internal static class ShapedSupply   // src/Common/ShapedSupply.cs, no game type
 ```
 
 - **Stones** (battle-shaped.stones, stones-near, stones-who). Only the garrison's piles, only with stones left and attackers in the area under the pile, and only when nobody is at it or on his way. The formation whose nearest man stands nearest, straight and at most 25 m off, and which has at least as many free men as the pile has places. Which of its men go the game chooses, the nearest. The game lets them go when nobody is below any more or the stones are gone; then they come back like anybody who joins. Who throws gives his place in the line up meanwhile. A pile that a formation was ordered to is that order's.
-- **Barrels** (battle-shaped.barrels and the entries beside it). Whoever has a bow or crossbow and no arrow left, isn't busy, and has no enemy within 15 m; a barrel with a free place, no enemy within 15 m, and at most 40 m on foot. The nearest pairs first, one man to a free place. Away at the same time at most one in ten of the formation's men with a bow or crossbow, rounded down, and always at least one (barrels-few). Men whose arrows the game fills up itself never go: every side the battle's `AmmoSupplyLogic` serves, which is each garrison (barrels-garrison).
-- He keeps his place in the line (barrels-place). He comes back with full quivers; at a new order to his formation, when an enemy comes within 15 m of him, or after 30 seconds he comes back at once, and none of his formation tries that barrel again for 20 seconds (barrels-back).
+- **Barrels** (battle-shaped.barrels and the entries beside it). Whoever has a bow or crossbow and no arrow left, isn't busy, and has no enemy within 15 m; a barrel with a free place, no enemy within 15 m, and at most 40 m on foot. The nearest pairs first, one man to a free place. A way on foot costs the game's time: they are asked for one after the other, the nearest barrel in a straight line first, and no more than the choice needs, a few in one look; a look that needs more goes on in the next frame. Away at the same time at most one in ten of the formation's men with a bow or crossbow, rounded down, and always at least one, those who are away counted among the men (barrels-few). Men whose arrows the game fills up itself never go: every side the battle's `AmmoSupplyLogic` serves, which is each garrison (barrels-garrison).
+- He keeps his place in the line (barrels-place). He comes back with full quivers; at a new order to his formation, when an enemy comes within 15 m of him, or after 30 seconds he comes back at once, and nobody of his formation tries that barrel again for 20 seconds, while he may go to another at once (barrels-back, barrels-longest, barrels-again).
 - Nobody is told of it; the log counts at a battle's end how many stones' throwers and how many quivers it was.
+- **The game's side**, `src/BannerlordAgents/Battle/BattleSupplies.cs`. What a check needs of it:
+
+```csharp
+internal sealed class BattleSupplies : MissionLogic
+{
+    internal static void Attach(Mission mission);        // as SubModule does it for each battle; nothing when battle_supplies is off
+    internal static BattleSupplies Now { get; }          // this battle's; null when there is none
+    internal bool Off { get; }                           // an error has ended stones and barrels for this battle
+    internal IList<KeyValuePair<Agent, ArrowBarrel>> Away { get; }          // who is at a barrel or on his way, and which
+    internal IList<KeyValuePair<Formation, StonePile>> Throwing { get; }    // the formations put to a pile by this, not by an order
+    internal Action Trouble;                             // for checks alone: called at the start of each look; what it throws is an error of ours
+    public override void OnMissionTick(float dt);        // everything happens in here
+}
+```
+
+  So it can be checked with the game's own types: an error ends only these two; a side served by `AmmoSupplyLogic` never sends anybody to a barrel; a pile that a formation was put to by an order is in nobody's `Throwing`, and that formation stays there.
 
 ## 9. When something fails
 
 - `battle.txt`: `battle_shaped = on|off`, `battle_scatter = on|off`, `scatter_reach = 80` (20 to 200), `battle_supplies = on|off` for stones and barrels. The other settings of this area are fixed in the code; their entries say what they are.
-- An error in stones or barrels ends only these two for the battle (battle-shaped.supplies-switch).
-- Any error in ours ends ours for this battle: every formation goes back to the game's own places at once, its own drag and scatter work as if ours weren't there, and one line on the screen says so.
-- Work in a frame: at most 2 ms for ours together, however many formations scatter at once; while I draw, 4 ms. A scatter that is still being worked out stands as the game's own until it is ready.
+- Any error in ours ends ours for this battle, but one in stones or barrels ends only these two (battle-shaped.supplies-switch). Then every formation goes back to the game's own places at once, its own drag and scatter work as if ours weren't there, and one line on the screen says so.
+- Work in a frame: at most 2 ms for ours together, stones and barrels with it, however many formations scatter at once; while I draw, 4 ms. A scatter that is still being worked out stands as the game's own until it is ready.
 
 ## 10. The proof without the game
 
