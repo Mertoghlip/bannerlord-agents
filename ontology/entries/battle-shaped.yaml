@@ -223,6 +223,11 @@
   min: 3
   max: 20
   note: Asked for by the command center on Dec 26, 2026, on the picture of a ring with far too many men.
+- id: battle-shaped.guards-line
+  kind: rule
+  says: My bodyguards can stand along a line like any other formation, drawn by my hand or given by my lieutenant when my words name them. They share it with the others of the same answer, and it is mine as soon as it is given.
+  uses: [battle-shaped.same-line, battle-lieutenant.guards, battle-lieutenant.ordered-once]
+  note: Written down on Dec 27, 2026, after a line for my guards was found to end all of my lieutenant's orders. Nobody had tried it.
 - id: battle-shaped.same-answer
   kind: setting
   says: Orders for the same line that come within this time count as one answer, so that the formations share it.

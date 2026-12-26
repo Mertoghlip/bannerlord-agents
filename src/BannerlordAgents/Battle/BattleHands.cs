@@ -918,7 +918,7 @@ namespace BannerlordAgents.Battle
         {
             Formation of = _field.By(at.Of) ?? _field.TheirsBy(at.Of);
             // set down in the same answer, its men only jump to their new places a moment later: what counts is where it was sent
-            Held h = of.Team == Own && of.Index < 8 ? _held[of.Index] : null;
+            Held h = of.Team == Own && _field.Seat.Has(of.Index) ? _held[of.Index] : null;
             Vec2 front = _mission.IsTeleportingAgents && h != null && h.Move == MovementOrder.MovementOrderEnum.Move && h.At.IsValid ? h.At.AsVec2 : of.CurrentPosition;
             Vec2 dir = of.Direction, right = dir.RightVec();
             float by = (float)at.By;
