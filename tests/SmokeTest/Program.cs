@@ -309,6 +309,7 @@ namespace SmokeTest
             OrderBesiegeTests(root);
             ZoneTests(root);
             LeftAtLoadTests(root);
+            OneOrderEndsUnitTests(root);   // our own code fails at one of my lieutenant's orders in a battle: only that one ends
 
             // whole-file writes are swapped in
             string swap = Path.Combine(root, "swap.txt");
