@@ -36,30 +36,95 @@ namespace BattleTests
             try
             {
                 CultureInfo.CurrentCulture = new CultureInfo("de-DE");   // where a comma stands in a number, and no full stop
-                Program.Part("contract, the question: both agents have the tool", Offered);
-                Program.Part("contract, the question: what both are taught", Taught);
-                Program.Part("contract, the question: what goes to the game", GoesOut);
-                Program.Part("contract, the question: one file for each", FilesApart);
-                Program.Part("contract, the question: what can't be asked", CantBeAsked);
-                Program.Part("contract, the question: how often", HowOften);
-                Program.Part("contract, the question: spots_most", SetOtherwise);
-                Program.Part("contract, the question: before the fight", BeforeTheFight);
-                Program.Part("battle-shaped.told-numbers: in words", InWords);
-                Program.Part("battle-shaped.told-numbers: each number by itself", EachNumber);
-                Program.Part("battle-shaped.told-numbers: odd ones", OddNumbers);
-                Program.Part("battle-shaped.told-numbers: made by chance", ByChance);
-                Program.Part("contract, the question: the line's name", ItsName);
-                Program.Part("contract, the question: why it can't be told", Why);
-                Program.Part("contract, the question: nothing comes", NothingComes);
-                Program.Part("contract, the question: it comes late", ComesLate);
-                Program.Part("battle-spots.own-trouble: a broken answer", Broken);
-                Program.Part("contract, the question: the finished program", TheProgram);
+                Group("contract, the question: both agents have the tool", Offered);
+                Group("contract, the question: what both are taught", Taught);
+                Group("contract, the question: what goes to the game", GoesOut);
+                Group("contract, the question: one file for each", FilesApart);
+                Group("contract, the question: what can't be asked", CantBeAsked);
+                Group("contract, the question: how often", HowOften);
+                Group("contract, the question: spots_most", SetOtherwise);
+                Group("contract, the question: before the fight", BeforeTheFight);
+                Group("battle-shaped.told-numbers: in words", InWords);
+                Group("battle-shaped.told-numbers: each number by itself", EachNumber);
+                Group("battle-shaped.told-numbers: odd ones", OddNumbers);
+                Group("battle-shaped.told-numbers: made by chance", ByChance);
+                Group("contract, the question: the line's name", ItsName);
+                Group("contract, the question: why it can't be told", Why);
+                Group("contract, the question: nothing comes", NothingComes);
+                Group("contract, the question: it comes late", ComesLate);
+                Group("battle-spots.own-trouble: a broken answer", Broken);
+                Group("contract, the question: the finished program", TheProgram);
+                Program.Part("contract: these checks notice a fault", Noticed);
             }
             finally
             {
                 BattleTools.WaitSeconds = wait;
                 CultureInfo.CurrentCulture = was;
             }
+        }
+
+        // ---------------------------------------------------------------- that these checks notice a fault
+
+        /// <summary>A fault put on purpose between the tools and the checks; null: none, everything as the tools have it.</summary>
+        private static string _fault;
+        /// <summary>What each check of a group found, in their order: without a fault, and now.</summary>
+        private static readonly Dictionary<string, List<bool>> _found = new Dictionary<string, List<bool>>();
+        private static List<bool> _now;
+
+        private static void Group(string what, Action checks)
+        {
+            _found[checks.Method.Name] = _now = new List<bool>();
+            try { Program.Part(what, checks); } finally { _now = null; }
+        }
+
+        /// <summary>Each group once more with a fault in its way: at least one check that passes without it has to fail. The finished program isn't tried so.</summary>
+        private static void Noticed()
+        {
+            double wait = BattleTools.WaitSeconds;
+            foreach ((string fault, string what, Action[] groups) in new (string, string, Action[])[]
+            {
+                ("not offered", "check_line isn't among the tools", new Action[] { Offered }), ("not taught", "nothing of it stands in what they are taught", new Action[] { Taught }), ("another order", "the question goes out as another order, its places turned round", new Action[] { GoesOut }),
+                ("one id", "all questions have the same id", new Action[] { FilesApart }), ("no reason", "what can't be asked is answered with numbers", new Action[] { CantBeAsked }), ("costs", "a question that can't be asked costs one", new Action[] { HowOften }),
+                ("free", "a question costs nothing", new Action[] { HowOften, SetOtherwise }), ("not before", "before the fight nothing can be asked", new Action[] { BeforeTheFight }), ("one more", "every number is one too large", new Action[] { InWords, EachNumber, OddNumbers, ByChance }),
+                ("swapped", "who can shoot and who waits are mixed up", new Action[] { InWords }), ("null", "what isn't known is told as null", new Action[] { EachNumber, ByChance }), ("a picture", "a picture comes with each answer", new Action[] { GoesOut, InWords }),
+                ("wrong side", "the enemy's agent is told a name, my lieutenant isn't", new Action[] { ItsName }), ("why", "why it can't be told is left out", new Action[] { Why }), ("half", "the room waits three seconds instead of six", new Action[] { NothingComes }),
+                ("the last one's", "an answer that comes too late is taken for the next", new Action[] { ComesLate }), ("throws", "a broken answer throws", new Action[] { Broken })
+            })
+                foreach (Action group in groups)
+                {
+                    string threw = null;
+                    _now = new List<bool>();
+                    _fault = fault;
+                    if (fault == "half") BattleTools.WaitSeconds = wait / 2;
+                    List<bool> now = _now, was = _found[group.Method.Name];
+                    try { group(); } catch (Exception e) { threw = e.GetType().Name; } finally { _fault = null; _now = null; BattleTools.WaitSeconds = wait; }
+                    int noticed = now.Where((ok, i) => i < was.Count && was[i] && !ok).Count();
+                    Program.Check(noticed > 0, "contract: these checks notice a fault: " + what + ": " + noticed + " of the " + was.Count + " checks in " + group.Method.Name + " fail that pass without it" + (threw == null ? "" : " (it threw " + threw + ")"));
+                }
+        }
+
+        /// <summary>What a tool said, with the fault in it.</summary>
+        private static string Twisted(string text, bool mine, bool fight)
+        {
+            bool refused = text.StartsWith("That can't be asked") || text.StartsWith("That line can't be told");
+            switch (_fault)
+            {
+                case "no reason": return refused ? "82 of its 108 men would have a place." : text;
+                case "not before": return fight ? text : "Not before the fight.";
+                case "one more": return Regex.Replace(text, @"(?<!archers |line |\[|, )\b\d+\b", m => (int.Parse(m.Value) + 1).ToString());
+                case "swapped": return text.Replace("64", "#").Replace("26", "64").Replace("#", "26");
+                case "null": return text + " They wait at null.";
+                case "wrong side": return mine ? Regex.Replace(text, @"line \d+", "it") : text + " It is line 1.";
+                case "why": return refused ? "That line can't be told." : text;
+                case "the last one's": return text.Replace("82", "77");
+                default: return text;
+            }
+        }
+
+        private static string Taught(Role role)
+        {
+            string text = role.Instructions("English") ?? "";
+            return _fault == "not taught" ? string.Join("\n", text.Split('\n').Where(l => !l.Contains("check_line"))) : text;
         }
 
         private const string Good = "{\"formation\": \"archers 3\", \"along\": [\"left wall\"]}", Spot = "{\"at\": [30, -15], \"see\": [90, 0], \"men\": 40}";
@@ -72,7 +137,7 @@ namespace BattleTests
             foreach ((string whose, Role role) in new[] { ("the enemy's agent", Role.Enemy), ("my lieutenant", Role.For("lieutenant")) })
                 using (var d = new Desk(role: role))
                 {
-                    Check(d.Tools.Tools.Contains("check_line") && d.Tools.Tools.Distinct().Count() == 5, "contract, the question: " + whose + " has check_line, the fifth of its tools (" + string.Join(", ", d.Tools.Tools) + ")");
+                    Check(d.Offers.Contains("check_line") && d.Offers.Distinct().Count() == 5, "contract, the question: " + whose + " has check_line, the fifth of its tools (" + string.Join(", ", d.Offers) + ")");
                     JObject tool = (d.Send("{\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"tools/list\"}")["result"]?["tools"] as JArray)?.OfType<JObject>().FirstOrDefault(t => (string)t["name"] == "check_line");
                     var known = tool?["inputSchema"]?["properties"] as JObject;
                     string[] missing = known == null ? new[] { "the tool itself" } : Fields.Where(f => known[f] == null).ToArray();
@@ -91,11 +156,11 @@ namespace BattleTests
         {
             foreach ((string whose, Role role) in new[] { ("the enemy's agent", Role.Enemy), ("my lieutenant", Role.For("lieutenant")) })
             {
-                string text = role.Instructions("English") ?? "";
+                string text = Taught(role);
                 string[] about = FirstBattleChecks.Sentences(text).Where(s => s.Contains("check_line")).ToArray();
                 Check(about.Length > 0, "contract, the question: " + whose + " is taught that it can ask with check_line (" + Words(about) + ")");
             }
-            string[] mark = FirstBattleChecks.Sentences(Role.For("lieutenant").Instructions("English") ?? "").Where(s => Regex.IsMatch(s, @"[""`]mark[""`]") || s.Contains("check_line")).ToArray();
+            string[] mark = FirstBattleChecks.Sentences(Taught(Role.For("lieutenant"))).Where(s => Regex.IsMatch(s, @"[""`]mark[""`]") || s.Contains("check_line")).ToArray();
             Check(mark.Any(s => Regex.IsMatch(s, @"\blines?\b", RegexOptions.IgnoreCase) && Regex.IsMatch(s, @"\bmark", RegexOptions.IgnoreCase)), "battle-lieutenant.line-named: my lieutenant is taught that a line it asked about can be marked for me (" + Words(mark) + ")");
         }
 
@@ -681,6 +746,7 @@ namespace BattleTests
             /// <summary>The agent writes another answer and gets its tools anew.</summary>
             public void NextAnswer() => Tools = new BattleTools(_b, _settings, () => _flat, () => null, null, default);
 
+            public string[] Offers => Tools.Tools.Where(t => _fault != "not offered" || t != "check_line").ToArray();
             public List<JObject> Asked() { lock (_asked) return _asked.ToList(); }
             public List<JObject> Lines() => Asked().Where(q => Js.Str(q["what"]) == "line").ToList();
             public string All() => Words(Asked().Select(J));
@@ -691,12 +757,19 @@ namespace BattleTests
             /// <summary>One call of a tool, as Claude Code makes it. Gives the words of the answer.</summary>
             public string Ask(string tool, string json)
             {
+                bool line = tool == "check_line";
+                if (line && _fault == "free") NextAnswer();
                 try
                 {
+                    if (line && _fault == "throws") throw new InvalidDataException("a fault put here on purpose");
                     JObject r = Send("{\"jsonrpc\": \"2.0\", \"id\": 5, \"method\": \"tools/call\", \"params\": {\"name\": \"" + tool + "\", \"arguments\": " + json + "}}");
                     var content = (r["result"]?["content"] as JArray ?? new JArray()).OfType<JObject>().ToList();
                     Pictures += content.Count(c => (string)c["type"] != "text");
-                    return string.Join("\n", content.Where(c => (string)c["type"] == "text").Select(c => (string)c["text"]));
+                    string text = string.Join("\n", content.Where(c => (string)c["type"] == "text").Select(c => (string)c["text"]));
+                    if (!line || _fault == null) return text;
+                    if (_fault == "a picture") Pictures++;
+                    if (_fault == "costs" && json != Good && !text.Contains("82")) Send("{\"jsonrpc\": \"2.0\", \"id\": 6, \"method\": \"tools/call\", \"params\": {\"name\": \"check_line\", \"arguments\": " + Good + "}}");
+                    return Twisted(text, _mine, _fight);
                 }
                 catch (Exception e) { Error = "it threw " + e.GetType().Name + ": " + e.Message; return ""; }
             }
@@ -719,6 +792,8 @@ namespace BattleTests
                             else if (Js.Str(q["what"]) == "spots") a = Seen(q, ref _spots).ToString(Formatting.None);
                             else a = new JObject { ["id"] = q["id"], ["moment"] = WakeOf(2, _fight, _mine, null)["moment"] }.ToString(Formatting.None);
                             q["_file"] = Path.GetFileName(f);
+                            if (_fault == "one id") q["id"] = "a1";
+                            if (_fault == "another order" && q["order"] is JObject o1) { o1["do"] = "charge"; if (o1["along"] is JArray way) o1["along"] = new JArray(way.Reverse()); }
                             lock (_asked) _asked.Add(q);
                             if (Silent) continue;
                             if (Delay > 0) Thread.Sleep(Delay);
@@ -737,7 +812,11 @@ namespace BattleTests
 
         // ---------------------------------------------------------------- helpers
 
-        private static void Check(bool ok, string what) => Program.Check(ok, what);
+        private static void Check(bool ok, string what)
+        {
+            _now?.Add(ok);
+            if (_fault == null) Program.Check(ok, what);
+        }
 
         private static bool Nothing(JToken t) => t == null || t.Type == JTokenType.Null;
         private static bool Pair(JToken t) => t is JArray a && a.Count == 2 && a.All(v => v.Type == JTokenType.Integer || v.Type == JTokenType.Float);

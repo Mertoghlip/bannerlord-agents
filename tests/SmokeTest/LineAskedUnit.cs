@@ -31,8 +31,8 @@ namespace SmokeTest
             {
                 CultureInfo.CurrentCulture = new CultureInfo("de-DE");
                 var bench = new LineAskedBench();
-                foreach (Action part in new Action[] { bench.Named, bench.Beside, bench.AsManyAsMayStand, bench.WithSpots, bench.TwoLines, bench.ByChance, bench.Odd })
-                    try { part(); }
+                foreach (Action part in new Action[] { bench.Named, bench.Beside, bench.AsManyAsMayStand, bench.WithSpots, bench.TwoLines, bench.ByChance, bench.Odd, bench.Noticed })
+                    try { bench.Group(part); }
                     catch (Exception e) { Check(false, "contract: " + part.Method.Name + " ran to its end without an exception (" + e.GetType().Name + ": " + e.Message + " " + (e.StackTrace ?? "").Split('\n').FirstOrDefault()?.Trim() + ")"); }
             }
             finally { CultureInfo.CurrentCulture = was; }
@@ -49,6 +49,50 @@ namespace SmokeTest
 
         private sealed class LineAskedBench
         {
+            /// <summary>A fault put on purpose between the marks and the checks; null: none.</summary>
+            private string _fault;
+            private readonly Dictionary<string, List<bool>> _found = new Dictionary<string, List<bool>>();
+            private List<bool> _now;
+            private void Check(bool ok, string what) { _now?.Add(ok); if (_fault == null) Program.Check(ok, what); }
+            public void Group(Action part) { _found[part.Method.Name] = _now = new List<bool>(); try { part(); } finally { _now = null; } }
+
+            /// <summary>The groups once more with a fault in their way: at least one check that passes without it has to fail.</summary>
+            public void Noticed()
+            {
+                _now = null;
+                foreach (var (fault, what, part) in new (string, string, Action)[]
+                {
+                    ("at one end", "the flags stand at the first 96 places", AsManyAsMayStand), ("at one end", "the flags stand at the first 96 places", ByChance), ("one more", "one flag more than may stand", AsManyAsMayStand), ("one more", "one flag more than may stand", TwoLines), ("bunched", "every second flag stands beside the one before", ByChance),
+                    ("bunched", "every second flag stands beside the one before", TwoLines), ("spots alone", "a line gets no flags when spots are shown", WithSpots), ("shown at once", "a line is marked as soon as it was asked about", Named), ("other numbers", "the numbers beside it are one too large", Beside)
+                })
+                {
+                    string threw = null;
+                    List<bool> was = _found[part.Method.Name], now = _now = new List<bool>();
+                    _fault = fault;
+                    try { part(); } catch (Exception e) { threw = e.GetType().Name; } finally { _fault = null; _now = null; }
+                    int noticed = now.Where((ok, i) => i < was.Count && was[i] && !ok).Count();
+                    Program.Check(noticed > 0, "contract: these checks notice a fault: " + what + ": " + noticed + " of the " + was.Count + " checks in " + part.Method.Name + " fail that pass without it" + (threw == null ? "" : " (it threw " + threw + ")"));
+                }
+            }
+
+            /// <summary>The small flags as the book has them, with the fault in them.</summary>
+            private List<double[]> Flags(BattleMarkBook b)
+            {
+                List<double[]> f = b.Flags();
+                if (f.Count == 0) return f;
+                if (_fault == "at one end") return f.Select((p, i) => new[] { f[0][0] + i, p[1], p[2] }).ToList();
+                if (_fault == "one more") return f.Concat(Enumerable.Repeat(f[0], 97 - f.Count > 0 ? 97 - f.Count : 1)).ToList();
+                if (_fault == "bunched") return f.Select((p, i) => i % 2 == 1 ? new[] { f[i - 1][0] + 1, p[1], p[2] } : p).ToList();
+                if (_fault == "spots alone") return f.Where(p => p[0] >= 5000).ToList();
+                return f;
+            }
+            private void Asks(BattleMarkBook b, BattleOrder o, BattleLineTold t) { b.Lined(o, t); if (_fault == "shown at once" && t?.Name != null) b.Show(new[] { t.Name }); }
+            private string Told(IEnumerable<string> lines)
+            {
+                string text = string.Join(" / ", lines);
+                return _fault == "other numbers" ? Regex.Replace(text, @"\d+", m => (int.Parse(m.Value) + 1).ToString()) : text;
+            }
+
             private static BattleOrder Order(string along = "left wall") => new BattleOrder { Formation = "archers 3", Do = "shape", Along = new List<BattleSpot> { new BattleSpot { Name = along } } };
             /// <summary>So many places in a row, one metre apart, the first at x: a flag's place says which one it is.</summary>
             private static BattleLineTold Line(int places, double x = 0, int men = 108) => new BattleLineTold
@@ -63,21 +107,21 @@ namespace SmokeTest
             {
                 var b = new BattleMarkBook();
                 BattleLineTold one = Line(82), two = Line(40, 1000);
-                b.Lined(Order(), one);
-                Check(one.Name == "line 1" && b.Shown.Count == 0 && b.Flags().Count == 0, "battle-lieutenant.line-named: a line that was asked about gets a name, and as with spots nothing is marked before it is shown (" + one.Name + "; " + Shown(b) + ")");
-                b.Lined(Order("gate"), two);
+                Asks(b, Order(), one);
+                Check(one.Name == "line 1" && b.Shown.Count == 0 && Flags(b).Count == 0, "battle-lieutenant.line-named: a line that was asked about gets a name, and as with spots nothing is marked before it is shown (" + one.Name + "; " + Shown(b) + ")");
+                Asks(b, Order("gate"), two);
                 Check(two.Name == "line 2", "battle-lieutenant.line-named: the next one another name (" + two.Name + ")");
                 b.Show(new[] { "line 1" });
                 MyMark m = b.Shown.SingleOrDefault();
                 Check(m != null && m.Name == "line 1" && m.No == null && m.At != null && Math.Abs(m.At[0] - 41) < 0.01 && Math.Abs(m.At[1] - 50) < 0.01, "battle-lieutenant.line-named: it is marked by its name, at the middle of its front (" + Shown(b) + "; " + (m?.At == null ? "nowhere" : string.Join("/", m.At.Select(v => v.ToString(CultureInfo.InvariantCulture)))) + ")");
                 b.Show(new[] { " Line 2 ", "line 9" });
-                Check(Shown(b) == "line 2" && b.Flags().All(f => f[0] >= 1000), "battle-lieutenant.line-named: like a spot, whatever its capitals, and a line nobody asked about is passed over (" + Shown(b) + ")");
+                Check(Shown(b) == "line 2" && Flags(b).All(f => f[0] >= 1000), "battle-lieutenant.line-named: like a spot, whatever its capitals, and a line nobody asked about is passed over (" + Shown(b) + ")");
                 Check(b.By("line 1") != null, "battle-lieutenant.line-named: line 1 is still known by its name (" + b.By("line 1")?.Name + ")");
                 b.Show(new string[0]);
-                Check(b.Shown.Count == 0 && b.Flags().Count == 0, "battle-lieutenant.marks-go: its mark and its flags go when I say so (" + Shown(b) + ", " + b.Flags().Count + " flags)");
+                Check(b.Shown.Count == 0 && Flags(b).Count == 0, "battle-lieutenant.marks-go: its mark and its flags go when I say so (" + Shown(b) + ", " + Flags(b).Count + " flags)");
                 b.Show(new[] { "line 1" });
                 b.Clear();
-                Check(b.Shown.Count == 0 && b.Flags().Count == 0, "battle-lieutenant.marks-go: cleared, nothing of it is left on the field");
+                Check(b.Shown.Count == 0 && Flags(b).Count == 0, "battle-lieutenant.marks-go: cleared, nothing of it is left on the field");
                 int v = b.Version;
                 b.Show(new[] { "line 1" });
                 Check(b.Version != v, "contract, marks: Version tells that the marks have changed");
@@ -87,18 +131,18 @@ namespace SmokeTest
             {
                 var b = new BattleMarkBook();
                 BattleLineTold t = Line(82);
-                b.Lined(Order(), t);
+                Asks(b, Order(), t);
                 b.Show(new[] { "line 1" });
-                string board = string.Join(" / ", b.Shown.Single().Lines);
+                string board = Told(b.Shown.Single().Lines);
                 foreach (var (n, what) in new[] { (82, "how many have a place"), (108, "of how many"), (64, "how many can shoot"), (26, "how many wait"), (12, "how much the enemy holds") })
                     Check(Number(board, n), "battle-lieutenant.line-named: its numbers stand beside it: " + what + ", " + n + " (" + board + ")");
                 Check(board.Contains("yard"), "battle-shaped.told-numbers: and where they wait (" + board + ")");
                 string little = b.Shown.Single().Short;
                 Check(!string.IsNullOrWhiteSpace(little) && little.Length <= 60 && Number(little, 82), "contract, marks: a short line for while I look at another one, with how many have a place (" + little + ")");
                 b = new BattleMarkBook();
-                b.Lined(Order(), new BattleLineTold { Formation = "archers 3", Men = 108, Places = 82, Stands = Line(82).Stands });
+                Asks(b, Order(), new BattleLineTold { Formation = "archers 3", Men = 108, Places = 82, Stands = Line(82).Stands });
                 b.Show(new[] { "line 1" });
-                board = string.Join(" / ", b.Shown.Single().Lines) + " / " + b.Shown.Single().Short;
+                board = Told(b.Shown.Single().Lines) + " / " + b.Shown.Single().Short;
                 Check(Number(board, 82) && !board.Contains("-") && !Regex.IsMatch(board, @"\b(shoot|waits?|holds?|null|NaN)\b"), "battle-shaped.told-numbers: only its men and its places are known: nothing is made up for the rest (" + board + ")");
             }
 
@@ -123,9 +167,9 @@ namespace SmokeTest
                 foreach (int places in new[] { 1, 2, 50, 82, 95, 96, 97, 108, 191, 192, 193, 200, 500, 3000 })
                 {
                     var b = new BattleMarkBook();
-                    b.Lined(Order(), Line(places));
+                    Asks(b, Order(), Line(places));
                     b.Show(new[] { "line 1" });
-                    string wrong = Wrong(b.Flags(), places, 0, BattleMarkBook.FlagsMost);
+                    string wrong = Wrong(Flags(b), places, 0, BattleMarkBook.FlagsMost);
                     Check(wrong == null, "battle-lieutenant.flags-most: " + places + " places: " + Math.Min(places, 96) + " small flags, spread evenly over them (" + (wrong ?? "so it is") + ")");
                 }
                 Check(BattleMarkBook.FlagsMost == 96, "battle-lieutenant.flags-most: 96 at most, as set (" + BattleMarkBook.FlagsMost + ")");
@@ -142,10 +186,10 @@ namespace SmokeTest
                 var b = new BattleMarkBook();
                 b.Looked(Ask(7), Enumerable.Range(0, 7).Select(i => new SpotRow { Name = "spot " + (i + 1), At = new[] { 5000.0 + 30 * i, 200, 5 }, See = new List<SpotSeen> { new SpotSeen { Lines = 48, Free = 41, InRange = 37, Near = 72, Far = 118, Above = 4 } }, Hidden = new List<SpotSeen>(), Front = new List<double[]>() }).ToList());
                 BattleLineTold t = Line(300);
-                b.Lined(Order(), t);
+                Asks(b, Order(), t);
                 Check(t.Name == "line 1", "battle-lieutenant.line-named: a line's name has nothing to do with the spots' (" + t.Name + ")");
                 b.Show(Enumerable.Range(1, 7).Select(i => "spot " + i).Concat(new[] { "line 1" }));
-                List<double[]> f = b.Flags();
+                List<double[]> f = Flags(b);
                 int line = f.Count(p => p[0] < 1000);
                 Check(b.Shown.Count == 8 && f.Count <= 96 && line > 0 && Enumerable.Range(0, 7).All(i => f.Any(p => p[0] >= 5000 + 30 * i && p[0] < 5006 + 30 * i)), "battle-lieutenant.flags-most: seven spots and a line of 300 places: 96 flags at most together, and each has some (" + Shown(b) + "; " + f.Count + ", " + line + " of them on the line)");
             }
@@ -153,10 +197,10 @@ namespace SmokeTest
             public void TwoLines()
             {
                 var b = new BattleMarkBook();
-                b.Lined(Order(), Line(200));
-                b.Lined(Order("gate"), Line(150, 1000));
+                Asks(b, Order(), Line(200));
+                Asks(b, Order("gate"), Line(150, 1000));
                 b.Show(new[] { "line 1", "line 2" });
-                List<double[]> f = b.Flags(), one = f.Where(p => p[0] < 1000).ToList(), two = f.Where(p => p[0] >= 1000).ToList();
+                List<double[]> f = Flags(b), one = f.Where(p => p[0] < 1000).ToList(), two = f.Where(p => p[0] >= 1000).ToList();
                 string wrong = Wrong(one, 200, 0, one.Count) ?? Wrong(two, 150, 1000, two.Count);
                 Check(f.Count <= 96 && one.Count > 0 && two.Count > 0 && wrong == null, "battle-lieutenant.flags-most: two lines at once: 96 at most together, on each evenly (" + one.Count + " and " + two.Count + "; " + (wrong ?? "evenly") + ")");
             }
@@ -169,9 +213,9 @@ namespace SmokeTest
                 {
                     int places = r.Next(1, r.Next(2) == 0 ? 130 : 1500);
                     var b = new BattleMarkBook();
-                    b.Lined(Order(), Line(places));
+                    Asks(b, Order(), Line(places));
                     b.Show(new[] { "line 1" });
-                    string wrong = Wrong(b.Flags(), places, 0, 96);
+                    string wrong = Wrong(Flags(b), places, 0, 96);
                     if (wrong != null) faults.Add(places + " places: " + wrong);
                 }
                 Check(faults.Count == 0, "battle-lieutenant.flags-most: four hundred lines made by chance: as many flags as places, 96 at most, always evenly spread (" + faults.Count + " wrong; " + (faults.FirstOrDefault() ?? "none") + ")");
@@ -181,18 +225,18 @@ namespace SmokeTest
             {
                 var b = new BattleMarkBook();
                 var refused = new BattleLineTold { Why = "one point is no line" };
-                b.Lined(Order(), refused);
+                Asks(b, Order(), refused);
                 BattleLineTold good = Line(20);
-                b.Lined(Order(), good);
+                Asks(b, Order(), good);
                 Check(refused.Name == null && good.Name == "line 1", "battle-lieutenant.line-named: a line that can't be told gets no name and uses none up, as with spots (" + (refused.Name ?? "none") + ", " + good.Name + ")");
-                b.Lined(Order(), new BattleLineTold { Formation = "archers 3", Men = 10, Places = 0 });
+                Asks(b, Order(), new BattleLineTold { Formation = "archers 3", Men = 10, Places = 0 });
                 b.Show(new[] { "line 1", "line 2" });
-                List<double[]> f = b.Flags();
+                List<double[]> f = Flags(b);
                 Check(f.Count == 20, "contract, marks: a line without a single place throws nothing and has no flags (" + f.Count + ", " + Shown(b) + ")");
-                b.Lined(null, null);
-                b.Lined(null, Line(5, 2000));
-                b.Lined(Order(), null);
-                Check(b.Shown != null && b.Flags() != null, "contract, marks: nor does no order or no answer at all");
+                Asks(b, null, null);
+                Asks(b, null, Line(5, 2000));
+                Asks(b, Order(), null);
+                Check(b.Shown != null && Flags(b) != null, "contract, marks: nor does no order or no answer at all");
             }
         }
     }
@@ -243,10 +287,59 @@ namespace SmokeTest
                 {
                     _askMine = mine;
                     foreach (Action part in new Action[] { FieldByField, NotKnown, WhyNot, EachFrame, SixSeconds, TwoAtOnce, CantBeRead, CantBeGiven, AtACastle, ItsNames, ShownByName, NobodyIsOrdered, BeforeTheFightAsked, Reckons, ReckonsBefore, ReckonsAtACastle })
+                    {
+                        _askWas[AskWhose + part.Method.Name] = _askNow = new List<bool>();
                         try { part(); }
                         catch (Exception e) { _check(false, "contract: " + part.Method.Name + " ran to its end without an exception, " + AskWhose + " (" + (e.InnerException ?? e).ToString().Replace("\r\n", " | ") + ")"); }
+                        finally { _askNow = null; }
+                    }
+                    AskNoticed();
                 }
+                NoLines();
                 _roomThere = false;
+            }
+
+            // ---------- that these checks notice a fault ----------
+
+            private string _askFault;                    // put on purpose between the game's part and the checks; null: none
+            private readonly Dictionary<string, List<bool>> _askWas = new Dictionary<string, List<bool>>();   // what each check of a part found, in their order
+            private List<bool> _askNow;
+            private void AskCheck(bool ok, string what) { _askNow?.Add(ok); if (_askFault == null) _check(ok, what); }
+
+            /// <summary>Each part once more with a fault in its way: at least one check that passes without it has to fail. Both sides go through the same checks, so the enemy's shows only what is different there.</summary>
+            private void AskNoticed()
+            {
+                var all = new List<(string fault, string what, Action part)> { ("another copy", "every number one too large, the places written, the name on the wrong side", FieldByField), ("another copy", "every number one too large, the places written, the name on the wrong side", ItsNames) };
+                if (_askMine) all.AddRange(new (string, string, Action)[]
+                {
+                    ("zeros", "0 stands for what isn't known", NotKnown), ("no reason", "why is left out", WhyNot), ("no reason", "why is left out", CantBeRead), ("no reason", "why is left out", CantBeGiven), ("twice", "it is asked twice in a frame", EachFrame), ("goes on", "it is still asked after seven seconds", SixSeconds),
+                    ("another id", "the answer has another question's id", TwoAtOnce), ("another copy", "every number one too large", AtACastle), ("marked", "a line is marked as soon as it was asked about", ShownByName), ("ordered", "a formation is ordered while its line is reckoned", NobodyIsOrdered),
+                    ("moved", "one man takes a step while its line is reckoned", NobodyIsOrdered), ("ordered", "a formation is ordered before the fight", BeforeTheFightAsked), ("another copy", "every number one too large", Reckons), ("another copy", "every number one too large", ReckonsAtACastle)
+                });
+                foreach (var (fault, what, part) in all)
+                {
+                    string threw = null;
+                    List<bool> was = _askWas[AskWhose + part.Method.Name], now = _askNow = new List<bool>();
+                    _askFault = fault;
+                    try { part(); } catch (Exception e) { threw = (e.InnerException ?? e).GetType().Name; } finally { _askFault = null; _askNow = null; }
+                    int noticed = now.Where((ok, i) => i < was.Count && was[i] && !ok).Count();
+                    _check(noticed > 0, "contract: these checks notice a fault, " + AskWhose + ": " + what + ": " + noticed + " of the " + was.Count + " checks in " + part.Method.Name + " fail that pass without it" + (threw == null ? "" : " (it threw " + threw + ")"));
+                }
+            }
+
+            /// <summary>An answer as the file has it, with the fault in it.</summary>
+            private JObject AskTwisted(JObject a)
+            {
+                if (a == null || _askFault == null) return a;
+                if (_askFault == "no reason") a.Remove("why");
+                if (_askFault == "another id") a["id"] = "a1";
+                if (_askFault == "zeros") foreach (string f in Reckoned) if (Empty(a[f])) a[f] = 0;
+                if (_askFault == "marked" && _askMine && !Empty(a["name"])) _lieutenant.Mark(new List<string> { (string)a["name"] });
+                if (_askFault != "another copy") return a;
+                foreach (JProperty p in a.Properties().ToList()) if (p.Value.Type == JTokenType.Integer || p.Value.Type == JTokenType.Float) p.Value = (double)p.Value + 1;
+                a["stands"] = new JArray();
+                if (_askMine) a.Remove("name"); else a["name"] = "line 1";
+                return a;
             }
 
             /// <summary>A battle in the open, both armies on the field, the fight begun or not yet.</summary>
@@ -264,9 +357,9 @@ namespace SmokeTest
             }
 
             /// <summary>In the place of the reckoning: what it answers, and what it was asked.</summary>
-            private void Instead(Func<BattleOrder, BattleLineTold> line) => PartOf<BattleAsker>().Line = o => { _asks.Add(o == null ? "nothing" : o.Formation + "|" + o.Do + "|" + o.Shape + "|" + string.Join("+", (o.Along ?? new List<BattleSpot>()).Select(s => s.Name ?? string.Join("/", (s.Point ?? new double[0]).Select(v => v.ToString(CultureInfo.InvariantCulture)))))); return line(o); };
+            private void Instead(Func<BattleOrder, BattleLineTold> line) => PartOf<BattleAsker>().Line = o => { _asks.Add(o == null ? "nothing" : o.Formation + "|" + o.Do + "|" + o.Shape + "|" + string.Join("+", (o.Along ?? new List<BattleSpot>()).Select(s => s.Name ?? string.Join("/", (s.Point ?? new double[0]).Select(v => v.ToString(CultureInfo.InvariantCulture)))))); if (_askFault == "ordered") AskMen.SetMovementOrder(MovementOrder.MovementOrderRetreat); if (_askFault == "moved") { Agent a = MenOf(AskMen).First(); Quietly(() => PutAt(a, a.Position.x + 1, a.Position.y)); } return line(o); };
 
-            private void AskFrame() { Alive(); if (_askMine) Frames(1); else Beats(1); _askLines?.OnMissionTick(0.1f); }
+            private void AskFrame() { Alive(); int n = _askFault == "twice" ? 2 : 1; if (_askMine) Frames(n); else Beats(n); _askLines?.OnMissionTick(0.1f); }
             private MissionLogic _askLines;              // the game's part that lays the shaped formation, where a check wants its reckoning
             private string AskPut(string order, string rest = "")
             {
@@ -280,7 +373,7 @@ namespace SmokeTest
             {
                 var since = Stopwatch.StartNew();
                 while (!File.Exists(AskFile(id)) && since.ElapsedMilliseconds < ms) { AskFrame(); System.Threading.Thread.Sleep(4); }
-                return File.Exists(AskFile(id)) ? JObject.Parse(Whole(AskFile(id))) : null;
+                return File.Exists(AskFile(id)) ? AskTwisted(JObject.Parse(Whole(AskFile(id)))) : null;
             }
             private JObject Asked(string order, int ms = 4000) => AskOut(AskPut(order), ms);
             /// <summary>Two lines of thirty metres in the open, twenty and forty metres ahead: this side of a castle no place has a name.</summary>
@@ -307,23 +400,23 @@ namespace SmokeTest
                 Instead(o => Example());
                 string id = AskPut(Near);
                 JObject a = AskOut(id);
-                _check(a != null && (string)a["id"] == id, "contract, the question: " + AskWhose + ": it is answered in look-" + id + ".out.json, with its id (" + One(a) + ")");
+                AskCheck(a != null && (string)a["id"] == id, "contract, the question: " + AskWhose + ": it is answered in look-" + id + ".out.json, with its id (" + One(a) + ")");
                 if (a == null) return;
-                _check(_asks.Count == 1 && _asks[0] == "archers|shape|line|20/-15+20/15", "contract, the question: " + AskWhose + ": asked was the order as it stands in the file (" + string.Join("; ", _asks) + ")");
+                AskCheck(_asks.Count == 1 && _asks[0] == "archers|shape|line|20/-15+20/15", "contract, the question: " + AskWhose + ": asked was the order as it stands in the file (" + string.Join("; ", _asks) + ")");
                 foreach (var want in JObject.Parse("{'why': null, 'formation': 'archers', 'men': 108, 'places': 82, 'can_shoot': 64, 'waiting': 26, 'wait_at': 'yard', 'other_floors': 9, 'length': 60, 'held_by': 0, 'left_out': 4, 'thin': false}".Replace('\'', '"')).Properties())
                 {
                     JToken got = a[want.Name];
                     bool same = Empty(want.Value) ? Empty(got) : !Empty(got) && (want.Value.Type == JTokenType.Integer ? (got.Type == JTokenType.Integer || got.Type == JTokenType.Float) && Math.Abs((double)got - (double)want.Value) < 0.001 : JToken.DeepEquals(got, want.Value));
-                    _check(same, "contract, the question: " + AskWhose + ": " + want.Name + " " + One(want.Value) + " (" + One(got) + ")");
+                    AskCheck(same, "contract, the question: " + AskWhose + ": " + want.Name + " " + One(want.Value) + " (" + One(got) + ")");
                 }
                 string text = Whole(AskFile(id));
-                _check(a["stands"] == null && a["at"] == null && a["face"] == null && !Regex.IsMatch(text, "stands|\"at\"|\"face\"", RegexOptions.IgnoreCase) && !text.Contains("777.25") && !text.Contains("555.25") && !text.Contains("666.5"), "contract, the question: " + AskWhose + ": the places, the middle and the direction aren't written (" + text + ")");
+                AskCheck(a["stands"] == null && a["at"] == null && a["face"] == null && !Regex.IsMatch(text, "stands|\"at\"|\"face\"", RegexOptions.IgnoreCase) && !text.Contains("777.25") && !text.Contains("555.25") && !text.Contains("666.5"), "contract, the question: " + AskWhose + ": the places, the middle and the direction aren't written (" + text + ")");
                 string[] more = a.Properties().Select(p => p.Name).Except(new[] { "id", "why", "name", "formation" }.Concat(Reckoned)).ToArray();
-                _check(more.Except(new[] { "arrows" }).Count() == 0, "contract, the question: " + AskWhose + ": and nothing the contract doesn't name (more: " + (more.Length == 0 ? "none" : string.Join(", ", more)) + ")");
+                AskCheck(more.Except(new[] { "arrows" }).Count() == 0, "contract, the question: " + AskWhose + ": and nothing the contract doesn't name (more: " + (more.Length == 0 ? "none" : string.Join(", ", more)) + ")");
                 // numbers with a fraction, on a computer that writes them with a comma
                 Instead(o => { BattleLineTold t = Example(); t.Length = 60.5; t.HeldBy = 12.25; t.Thin = true; t.WaitAt = "behind"; return t; });
                 a = Asked(Near);
-                _check(a != null && !Empty(a["length"]) && Math.Abs((double)a["length"] - 60.5) < 0.06 && Math.Abs((double)a["held_by"] - 12.25) < 0.3 && (bool)a["thin"] && (string)a["wait_at"] == "behind", "contract, the question: " + AskWhose + ": 60.5 m of which the enemy holds 12.25, far apart, waiting behind it (" + One(a) + ")");
+                AskCheck(a != null && !Empty(a["length"]) && Math.Abs((double)a["length"] - 60.5) < 0.06 && Math.Abs((double)a["held_by"] - 12.25) < 0.3 && (bool)a["thin"] && (string)a["wait_at"] == "behind", "contract, the question: " + AskWhose + ": 60.5 m of which the enemy holds 12.25, far apart, waiting behind it (" + One(a) + ")");
             }
 
             private void NotKnown()
@@ -331,7 +424,7 @@ namespace SmokeTest
                 AskField();
                 Instead(o => new BattleLineTold { Formation = "archers", Men = 108, Places = 82 });
                 JObject a = Asked(Near);
-                _check(a != null && (int?)a["men"] == 108 && (int?)a["places"] == 82 && Reckoned.Skip(2).All(f => Empty(a[f])) && Empty(a["why"]), "contract, the question: " + AskWhose + ": what isn't known isn't made up: no 0 and no -1 stands for it (" + One(a) + ")");
+                AskCheck(a != null && (int?)a["men"] == 108 && (int?)a["places"] == 82 && Reckoned.Skip(2).All(f => Empty(a[f])) && Empty(a["why"]), "contract, the question: " + AskWhose + ": what isn't known isn't made up: no 0 and no -1 stands for it (" + One(a) + ")");
             }
 
             private void WhyNot()
@@ -339,7 +432,7 @@ namespace SmokeTest
                 AskField();
                 Instead(o => new BattleLineTold { Why = "the left wall has fallen" });
                 JObject a = Asked(Near);
-                _check(a != null && (string)a["why"] == "the left wall has fallen" && Reckoned.All(f => Empty(a[f])) && Empty(a["name"]), "contract, the question: " + AskWhose + ": why it can't be told, and no numbers and no name with it (" + One(a) + ")");
+                AskCheck(a != null && (string)a["why"] == "the left wall has fallen" && Reckoned.All(f => Empty(a[f])) && Empty(a["name"]), "contract, the question: " + AskWhose + ": why it can't be told, and no numbers and no name with it (" + One(a) + ")");
             }
 
             // ---------- when it is asked and when it is answered ----------
@@ -355,15 +448,15 @@ namespace SmokeTest
                 var each = new List<int>();
                 for (int i = 0; i < 30; i++) { int had = _asks.Count; AskFrame(); each.Add(_asks.Count - had); }
                 bool early = File.Exists(AskFile(id));
-                _check(first > 0 && each.All(n => n == 1), "contract, the question: " + AskWhose + ": it isn't ready yet: it is asked again in each frame, once (" + first + " at first; then in thirty frames " + string.Join(" ", each) + ")");
-                _check(!early && _asks.Distinct().Count() == 1, "contract, the question: " + AskWhose + ": nothing is written meanwhile, and it stays the same question (" + (early ? Whole(AskFile(id)) : "no file") + "; " + string.Join("; ", _asks.Distinct()) + ")");
+                AskCheck(first > 0 && each.All(n => n == 1), "contract, the question: " + AskWhose + ": it isn't ready yet: it is asked again in each frame, once (" + first + " at first; then in thirty frames " + string.Join(" ", each) + ")");
+                AskCheck(!early && _asks.Distinct().Count() == 1, "contract, the question: " + AskWhose + ": nothing is written meanwhile, and it stays the same question (" + (early ? Whole(AskFile(id)) : "no file") + "; " + string.Join("; ", _asks.Distinct()) + ")");
                 ready = true;
                 AskFrame();
                 int then = _asks.Count;
                 JObject a = AskOut(id);
-                _check(a != null && (int?)a["places"] == 82, "contract, the question: " + AskWhose + ": as soon as it is ready it is answered (" + One(a) + ")");
+                AskCheck(a != null && (int?)a["places"] == 82, "contract, the question: " + AskWhose + ": as soon as it is ready it is answered (" + One(a) + ")");
                 for (int i = 0; i < 20; i++) AskFrame();
-                _check(_asks.Count == then, "contract, the question: " + AskWhose + ": and not asked again after that (" + (_asks.Count - then) + " times more)");
+                AskCheck(_asks.Count == then, "contract, the question: " + AskWhose + ": and not asked again after that (" + (_asks.Count - then) + " times more)");
             }
 
             /// <summary>The battle's clock and the one on the wall go alike here, so it doesn't matter by which of them the six seconds are counted.</summary>
@@ -381,14 +474,15 @@ namespace SmokeTest
                     int had = _asks.Count;
                     AskFrame();
                     frames++;
+                    if (frames == 70 && _askFault == "goes on") AskPut(Near);
                     if (_asks.Count > had) last = since.Elapsed.TotalSeconds;
                     double ahead = frames * 0.1 - since.Elapsed.TotalSeconds;
                     if (ahead > 0) System.Threading.Thread.Sleep((int)(ahead * 1000));
                 }
-                _check(last > 5 && last < 7, "contract, the question: " + AskWhose + ": never ready: after six seconds nobody waits for it any more and it isn't asked again (last asked after " + last.ToString("0.0", CultureInfo.InvariantCulture) + " s of 8.5; " + (File.Exists(AskFile(id)) ? Whole(AskFile(id)) : "no answer written") + ")");
+                AskCheck(last > 5 && last < 7, "contract, the question: " + AskWhose + ": never ready: after six seconds nobody waits for it any more and it isn't asked again (last asked after " + last.ToString("0.0", CultureInfo.InvariantCulture) + " s of 8.5; " + (File.Exists(AskFile(id)) ? Whole(AskFile(id)) : "no answer written") + ")");
                 Instead(o => Example());
                 JObject a = Asked(Near);
-                _check(a != null && (int?)a["places"] == 82, "battle-spots.own-trouble: " + AskWhose + ": the next question is answered as ever (" + One(a) + ")");
+                AskCheck(a != null && (int?)a["places"] == 82, "battle-spots.own-trouble: " + AskWhose + ": the next question is answered as ever (" + One(a) + ")");
             }
 
             private void TwoAtOnce()
@@ -400,7 +494,7 @@ namespace SmokeTest
                 for (int i = 0; i < 40; i++) { AskFrame(); System.Threading.Thread.Sleep(4); }
                 ready = true;
                 JObject a = AskOut(one), b = AskOut(two);
-                _check((int?)a?["places"] == 82 && (string)a["id"] == one && (int?)b?["places"] == 11 && (string)b["id"] == two, "contract, the question: " + AskWhose + ": two at once, the first of them not ready yet: each gets its own answer (" + One(a) + " / " + One(b) + ")");
+                AskCheck((int?)a?["places"] == 82 && (string)a["id"] == one && (int?)b?["places"] == 11 && (string)b["id"] == two, "contract, the question: " + AskWhose + ": two at once, the first of them not ready yet: each gets its own answer (" + One(a) + " / " + One(b) + ")");
                 // another kind of question while a line isn't ready: whether it has to wait for the line stands nowhere, but none is forgotten
                 ready = false;
                 one = AskPut(Near);
@@ -411,7 +505,7 @@ namespace SmokeTest
                 ready = true;
                 a = AskOut(one);
                 JObject c = AskOut(look);
-                _check(c?["moment"] is JObject && (int?)a?["places"] == 82, "contract, the question: " + AskWhose + ": a look at the field while a line isn't ready yet: once it is, both are answered (" + (c == null ? "no look" : "the look") + ", " + (a == null ? "no line" : "the line") + ")");
+                AskCheck(c?["moment"] is JObject && (int?)a?["places"] == 82, "contract, the question: " + AskWhose + ": a look at the field while a line isn't ready yet: once it is, both are answered (" + (c == null ? "no look" : "the look") + ", " + (a == null ? "no line" : "the line") + ")");
             }
 
             private void CantBeRead()
@@ -423,7 +517,7 @@ namespace SmokeTest
                 {
                     _asks.Clear();
                     JObject a = Asked(order, 2500);
-                    _check(a != null && !string.IsNullOrWhiteSpace((string)a["why"]) && Reckoned.All(f => Empty(a[f])) && _asks.Count == 0, "contract, the question: " + AskWhose + ": one that can't be read (" + what + ") is answered with why, and nothing is reckoned (" + One(a) + "; asked " + _asks.Count + " times)");
+                    AskCheck(a != null && !string.IsNullOrWhiteSpace((string)a["why"]) && Reckoned.All(f => Empty(a[f])) && _asks.Count == 0, "contract, the question: " + AskWhose + ": one that can't be read (" + what + ") is answered with why, and nothing is reckoned (" + One(a) + "; asked " + _asks.Count + " times)");
                 }
             }
 
@@ -443,11 +537,11 @@ namespace SmokeTest
                 {
                     _asks.Clear();
                     JObject a = Asked("{'formation': 'archers', 'do': 'shape', 'along': " + along + ", 'edge': 'inner'}");
-                    _check((int?)a?["places"] == 82 && _asks.LastOrDefault()?.StartsWith("archers|shape||left wall") == true && _asks.Last().EndsWith("outer gate") == along.Contains("gate"), "battle-shaped.one-name: " + AskWhose + ": at a castle: " + what + " (" + One(a) + "; " + _asks.LastOrDefault() + ")");
+                    AskCheck((int?)a?["places"] == 82 && _asks.LastOrDefault()?.StartsWith("archers|shape||left wall") == true && _asks.Last().EndsWith("outer gate") == along.Contains("gate"), "battle-shaped.one-name: " + AskWhose + ": at a castle: " + what + " (" + One(a) + "; " + _asks.LastOrDefault() + ")");
                 }
                 _asks.Clear();
                 JObject moon = Asked("{'formation': 'archers', 'do': 'shape', 'along': ['left wall', 'the moon']}");
-                _check(((string)moon?["why"] ?? "").Contains("moon") && Reckoned.All(f => Empty(moon[f])) && _asks.Count == 0, "contract, the question: " + AskWhose + ": at a castle: a place nobody knows is named in why (" + One(moon) + ")");
+                AskCheck(((string)moon?["why"] ?? "").Contains("moon") && Reckoned.All(f => Empty(moon[f])) && _asks.Count == 0, "contract, the question: " + AskWhose + ": at a castle: a place nobody knows is named in why (" + One(moon) + ")");
             }
 
             // ---------- its name and its mark ----------
@@ -462,15 +556,15 @@ namespace SmokeTest
                 JObject no = Asked(Near);
                 well = true;
                 JObject b = Asked(Farther);
-                if (_askMine) _check((string)a?["name"] == "line 1" && Empty(no?["name"]) && (string)b?["name"] == "line 2", "battle-lieutenant.line-named: on my side each line that was asked about gets a name, and one that can't be told uses up none (" + One(a?["name"]) + ", " + One(no?["name"]) + ", " + One(b?["name"]) + ")");
-                else _check(a != null && b != null && Empty(a["name"]) && Empty(b["name"]), "contract, the question: on the enemy's side no line has a name (" + One(a) + ")");
+                if (_askMine) AskCheck((string)a?["name"] == "line 1" && Empty(no?["name"]) && (string)b?["name"] == "line 2", "battle-lieutenant.line-named: on my side each line that was asked about gets a name, and one that can't be told uses up none (" + One(a?["name"]) + ", " + One(no?["name"]) + ", " + One(b?["name"]) + ")");
+                else AskCheck(a != null && b != null && Empty(a["name"]) && Empty(b["name"]), "contract, the question: on the enemy's side no line has a name (" + One(a) + ")");
             }
 
             private void ShownByName()
             {
                 if (!_askMine)
                 {
-                    _check(PartOf<BattleMarkBook>() == null, "contract, the question: and nothing of the enemy's is kept to be marked");
+                    AskCheck(PartOf<BattleMarkBook>() == null, "contract, the question: and nothing of the enemy's is kept to be marked");
                     return;
                 }
                 AskField();
@@ -478,21 +572,21 @@ namespace SmokeTest
                 Asked(Near);
                 Asked(Farther);
                 List<string> marks = _lieutenant.Marks ?? new List<string>();
-                _check(marks.Count == 0, "battle-lieutenant.marks: asked about and not shown: nothing is marked yet (" + string.Join(" / ", marks) + ")");
+                AskCheck(marks.Count == 0, "battle-lieutenant.marks: asked about and not shown: nothing is marked yet (" + string.Join(" / ", marks) + ")");
                 _lieutenant.Mark(new List<string> { "line 2" });
                 AskFrame();
                 marks = _lieutenant.Marks ?? new List<string>();
-                _check(marks.Count == 1 && marks[0].Contains("line 2") && marks[0].Contains("200") && marks[0].Contains("300"), "battle-lieutenant.line-named: \"mark\" shows it on the field by its name, with its numbers (" + string.Join(" / ", marks) + ")");
+                AskCheck(marks.Count == 1 && marks[0].Contains("line 2") && marks[0].Contains("200") && marks[0].Contains("300"), "battle-lieutenant.line-named: \"mark\" shows it on the field by its name, with its numbers (" + string.Join(" / ", marks) + ")");
                 var book = PartOf<BattleMarkBook>();
                 List<double[]> flags = book?.Flags();
                 int[] at = (flags ?? new List<double[]>()).Select(f => (int)Math.Round(f[0] - 777.25)).OrderBy(i => i).ToArray(), steps = at.Zip(at.Skip(1), (x, y) => y - x).ToArray();
-                _check(at.Length == 96 && steps.Max() - steps.Min() <= 1 && at[0] <= 3 && at[95] >= 196, "battle-lieutenant.flags-most: with 96 small flags spread evenly over its 200 places (" + at.Length + ", from " + at.FirstOrDefault() + " to " + at.LastOrDefault() + ", steps " + (steps.Length == 0 ? "none" : steps.Min() + " to " + steps.Max()) + ")");
+                AskCheck(at.Length == 96 && steps.Max() - steps.Min() <= 1 && at[0] <= 3 && at[95] >= 196, "battle-lieutenant.flags-most: with 96 small flags spread evenly over its 200 places (" + at.Length + ", from " + at.FirstOrDefault() + " to " + at.LastOrDefault() + ", steps " + (steps.Length == 0 ? "none" : steps.Min() + " to " + steps.Max()) + ")");
                 _lieutenant.Mark(new List<string> { "line 1", "line 2" });
                 AskFrame();
-                _check((_lieutenant.Marks ?? new List<string>()).Count == 2 && book.Flags().Count <= 96, "battle-lieutenant.line-named: both at once, with no more flags than may stand (" + string.Join(" / ", _lieutenant.Marks) + "; " + book.Flags().Count + ")");
+                AskCheck((_lieutenant.Marks ?? new List<string>()).Count == 2 && book.Flags().Count <= 96, "battle-lieutenant.line-named: both at once, with no more flags than may stand (" + string.Join(" / ", _lieutenant.Marks) + "; " + book.Flags().Count + ")");
                 _lieutenant.Mark(new List<string>());
                 AskFrame();
-                _check((_lieutenant.Marks ?? new List<string>()).Count == 0 && book.Flags().Count == 0, "battle-lieutenant.marks-go: and an empty \"mark\" takes them away (" + string.Join(" / ", _lieutenant.Marks) + ")");
+                AskCheck((_lieutenant.Marks ?? new List<string>()).Count == 0 && book.Flags().Count == 0, "battle-lieutenant.marks-go: and an empty \"mark\" takes them away (" + string.Join(" / ", _lieutenant.Marks) + ")");
             }
 
             // ---------- nobody moves ----------
@@ -512,15 +606,15 @@ namespace SmokeTest
                 string before = AskState();
                 JObject a = Asked(order, 7000);
                 for (int i = 0; i < 30; i++) AskFrame();
-                _check(a != null && Calls.Count == 0, "battle-lieutenant.line-asked: " + AskWhose + ", " + what + ": nobody is ordered anywhere: not one order, shape, width or facing was set for any formation (" + All0(Calls) + "; " + One(a) + ")");
-                _check(AskState() == before, "battle-lieutenant.where-shows: " + AskWhose + ", " + what + ": every man stands where he stood, under the order he had");
+                AskCheck(a != null && Calls.Count == 0, "battle-lieutenant.line-asked: " + AskWhose + ", " + what + ": nobody is ordered anywhere: not one order, shape, width or facing was set for any formation (" + All0(Calls) + "; " + One(a) + ")");
+                AskCheck(AskState() == before, "battle-lieutenant.where-shows: " + AskWhose + ", " + what + ": every man stands where he stood, under the order he had");
                 if (!_askMine) return a;
                 List<string> since = _lieutenant.Since() ?? new List<string>();
-                _check(_lieutenant.Given.SequenceEqual(given) && since.Count == 0 && _touched.Count == 0 && _out == null, "battle-lieutenant.whose-men: " + what + ": a formation that was only asked about isn't given to it (" + Has() + "; since " + All0(since) + ")");
+                AskCheck(_lieutenant.Given.SequenceEqual(given) && since.Count == 0 && _touched.Count == 0 && _out == null, "battle-lieutenant.whose-men: " + what + ": a formation that was only asked about isn't given to it (" + Has() + "; since " + All0(since) + ")");
                 _lieutenant.Mark(new List<string> { (string)a?["name"] ?? "line 1" });
                 for (int i = 0; i < 10; i++) AskFrame();
                 int flags = PartOf<BattleMarkBook>().Flags().Count;
-                _check((string)a?["name"] == "line 1" && flags > 0 && flags <= 96 && Calls.Count == 0 && AskState() == before, "battle-lieutenant.line-asked: " + what + ": it can show me the places on the field, and nobody moves for that either (" + One(a?["name"]) + ", " + flags + " flags; " + All0(Calls) + ")");
+                AskCheck((string)a?["name"] == "line 1" && flags > 0 && flags <= 96 && Calls.Count == 0 && AskState() == before, "battle-lieutenant.line-asked: " + what + ": it can show me the places on the field, and nobody moves for that either (" + One(a?["name"]) + ", " + flags + " flags; " + All0(Calls) + ")");
                 return a;
             }
 
@@ -543,7 +637,7 @@ namespace SmokeTest
                 {
                     _asks.Clear();
                     JObject a = Asked(order);
-                    _check(Regex.IsMatch((string)a?["why"] ?? "", word, RegexOptions.IgnoreCase) && Reckoned.All(f => Empty(a[f])) && _asks.Count == 0, "contract, the question: " + AskWhose + ": " + what + ": why it can't be told names it, and nothing is reckoned (" + One(a) + ")");
+                    AskCheck(Regex.IsMatch((string)a?["why"] ?? "", word, RegexOptions.IgnoreCase) && Reckoned.All(f => Empty(a[f])) && _asks.Count == 0, "contract, the question: " + AskWhose + ": " + what + ": why it can't be told names it, and nothing is reckoned (" + One(a) + ")");
                 }
             }
 
@@ -552,7 +646,7 @@ namespace SmokeTest
                 AskField(false);
                 Instead(o => Example());
                 JObject a = WhileNobodyMoves(Near, "before the fight");
-                _check((int?)a?["places"] == 82, "contract, the question: " + AskWhose + " can ask before the fight, too (" + One(a) + ")");
+                AskCheck((int?)a?["places"] == 82, "contract, the question: " + AskWhose + " can ask before the fight, too (" + One(a) + ")");
             }
 
             // ---------- with the reckoning of the places itself, where it is there (contract battle-shaped, section 7) ----------
@@ -591,19 +685,19 @@ namespace SmokeTest
                 if (!CanReckon("in the fight")) return;
                 int men = AskMen.CountOfUnits;
                 JObject a = WhileNobodyMoves(Near, "reckoned by the game's side");
-                _check(a != null && Empty(a["why"]) && (int?)a["men"] == men && !Empty(a["places"]) && (int)a["places"] >= men, "battle-lieutenant.line-asked: " + AskWhose + ": thirty metres of open field have room for its " + men + " archers (" + One(a) + ")");
-                _check(a != null && !Empty(a["length"]) && Math.Abs((double)a["length"] - 30) < 2, "battle-shaped.told-numbers: " + AskWhose + ": and are thirty metres long (" + One(a?["length"]) + ")");
+                AskCheck(a != null && Empty(a["why"]) && (int?)a["men"] == men && !Empty(a["places"]) && (int)a["places"] >= men, "battle-lieutenant.line-asked: " + AskWhose + ": thirty metres of open field have room for its " + men + " archers (" + One(a) + ")");
+                AskCheck(a != null && !Empty(a["length"]) && Math.Abs((double)a["length"] - 30) < 2, "battle-shaped.told-numbers: " + AskWhose + ": and are thirty metres long (" + One(a?["length"]) + ")");
                 JObject again = Asked(Near, 7000);
-                _check(again != null && Reckoned.All(f => One(again[f]) == One(a?[f])), "battle-lieutenant.line-asked: " + AskWhose + ": asked twice, nobody having moved, it has the same numbers (" + One(again) + ")");
+                AskCheck(again != null && Reckoned.All(f => One(again[f]) == One(a?[f])), "battle-lieutenant.line-asked: " + AskWhose + ": asked twice, nobody having moved, it has the same numbers (" + One(again) + ")");
                 JObject moon = Asked(Near.Replace("'shape': 'line'", "'face': 'the moon'"), 7000);
-                _check(Regex.IsMatch((string)moon?["why"] ?? "", "moon"), "contract, checks of an order: " + AskWhose + ": they shall look at a place nobody knows: why names it, and no line is made up that looks somewhere else (" + One(moon) + ")");
+                AskCheck(Regex.IsMatch((string)moon?["why"] ?? "", "moon"), "contract, checks of an order: " + AskWhose + ": they shall look at a place nobody knows: why names it, and no line is made up that looks somewhere else (" + One(moon) + ")");
                 if (!_askMine) return;
                 // the same line given: what its row says then is what the question said. Who waits isn't compared: nobody walks to his place on this field
                 MySideTaken t = Give(Orders("{'formation': 'archers', 'do': 'shape', 'along': [[20, -15], [20, 15]], 'shape': 'line'}"));
                 BattleFormation row = null;
                 var since = Stopwatch.StartNew();
                 while (since.ElapsedMilliseconds < 5000 && (row = Own(R))?.Places == null) { AskFrame(); System.Threading.Thread.Sleep(4); }
-                _check(t.Any && row?.Places != null && a != null && row.Men == (int?)a["men"] && row.Places == (int?)a["places"] && row.CanShoot == (int?)a["can_shoot"] && row.OtherFloors == (int?)a["other_floors"] && row.Thin == (bool?)a["thin"] && Math.Abs((row.Length ?? -1) - (double)a["length"]) < 0.6,
+                AskCheck(t.Any && row?.Places != null && a != null && row.Men == (int?)a["men"] && row.Places == (int?)a["places"] && row.CanShoot == (int?)a["can_shoot"] && row.OtherFloors == (int?)a["other_floors"] && row.Thin == (bool?)a["thin"] && Math.Abs((row.Length ?? -1) - (double)a["length"]) < 0.6,
                     "battle-lieutenant.line-asked: the same numbers: the line is given now, and its row says what the question said (" + (row == null ? "no row" : row.Men + " men, " + row.Places + " places, " + row.CanShoot + " can shoot, " + row.OtherFloors + " on other floors, " + row.Length + " m, thin " + row.Thin) + "; refused " + All0(t.Refused) + "; asked " + One(a) + ")");
             }
 
@@ -613,12 +707,12 @@ namespace SmokeTest
                 AskCastle();
                 if (!CanReckon("at a castle")) return;
                 JObject a = WhileNobodyMoves("{'formation': 'archers', 'do': 'shape', 'along': 'left wall'}", "along a wall");
-                _check(a != null && Empty(a["why"]) && !Empty(a["length"]) && Math.Abs((double)a["length"] - 12) < 1.1 && (int?)a["places"] >= AskMen.CountOfUnits, "battle-shaped.one-name: " + AskWhose + ": a wall by its name means its whole walk, twelve metres, with room for its " + AskMen.CountOfUnits + " archers (" + One(a) + ")");
+                AskCheck(a != null && Empty(a["why"]) && !Empty(a["length"]) && Math.Abs((double)a["length"] - 12) < 1.1 && (int?)a["places"] >= AskMen.CountOfUnits, "battle-shaped.one-name: " + AskWhose + ": a wall by its name means its whole walk, twelve metres, with room for its " + AskMen.CountOfUnits + " archers (" + One(a) + ")");
                 a = Asked("{'formation': 'infantry', 'do': 'shape', 'along': 'left wall', 'shape': 'line'}", 7000);
-                _check(a != null && Empty(a["why"]) && (int?)a["men"] == 20 && !Empty(a["waiting"]) && (int)a["waiting"] == Math.Max(0, 20 - (int)a["places"]), "contract, numbers: " + AskWhose + ": twenty of its infantry there: whoever has no place waits (" + One(a) + ")");
+                AskCheck(a != null && Empty(a["why"]) && (int?)a["men"] == 20 && !Empty(a["waiting"]) && (int)a["waiting"] == Math.Max(0, 20 - (int)a["places"]), "contract, numbers: " + AskWhose + ": twenty of its infantry there: whoever has no place waits (" + One(a) + ")");
                 JObject half = Asked("{'formation': 'archers', 'do': 'shape', 'along': 'left wall', 'width': 6}", 7000);
-                _check(half != null && Empty(half["why"]) && Math.Abs((double)half["length"] - 6) < 1.1, "contract, width: " + AskWhose + ": only six metres of it (" + One(half) + ")");
-                _check(Calls.Count == 0, "battle-lieutenant.line-asked: " + AskWhose + ": and still nobody is ordered anywhere (" + All0(Calls) + ")");
+                AskCheck(half != null && Empty(half["why"]) && Math.Abs((double)half["length"] - 6) < 1.1, "contract, width: " + AskWhose + ": only six metres of it (" + One(half) + ")");
+                AskCheck(Calls.Count == 0, "battle-lieutenant.line-asked: " + AskWhose + ": and still nobody is ordered anywhere (" + All0(Calls) + ")");
             }
 
             private void ReckonsBefore()
@@ -626,9 +720,9 @@ namespace SmokeTest
                 AskField(false);
                 if (!CanReckon("before the fight")) return;
                 JObject a = WhileNobodyMoves(Near, "reckoned before the fight");
-                _check(a != null && Empty(a["why"]) && !Empty(a["places"]) && (int)a["places"] >= AskMen.CountOfUnits, "contract, the question: " + AskWhose + ": reckoned before the fight, too (" + One(a) + ")");
+                AskCheck(a != null && Empty(a["why"]) && !Empty(a["places"]) && (int)a["places"] >= AskMen.CountOfUnits, "contract, the question: " + AskWhose + ": reckoned before the fight, too (" + One(a) + ")");
                 a = Asked(Near.Replace("'shape': 'line'", "'face': 'their infantry'"), 7000);
-                _check(a != null && !Empty(a["why"]), (_askMine ? "battle-lieutenant.hidden-enemy" : "battle-spots.may-know") + ": " + AskWhose + ": and with the reckoning itself no question names one of their formations before the fight (" + One(a) + ")");
+                AskCheck(a != null && !Empty(a["why"]), (_askMine ? "battle-lieutenant.hidden-enemy" : "battle-spots.may-know") + ": " + AskWhose + ": and with the reckoning itself no question names one of their formations before the fight (" + One(a) + ")");
             }
         }
     }
