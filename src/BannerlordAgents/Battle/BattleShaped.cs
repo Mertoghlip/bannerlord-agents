@@ -46,6 +46,7 @@ namespace BannerlordAgents.Battle
         private volatile ShapedCastle _read;
         private ShapedCastle _castle;
         private bool _begun, _out, _giving;
+        private volatile bool _reads;
         private double _castleMs, _worst, _ms;
         private int _frames;
 
@@ -99,6 +100,7 @@ namespace BannerlordAgents.Battle
             string folder = BattleField.SceneFolder(Mission.SceneName), levels = Mission.SceneLevels;
             if (folder == null) { Log.Line(What + ": no files of this castle are found, so its walls are ground like any other"); return true; }
             var joined = new List<int>();
+            _reads = true;
             List<int> closed = BattleGroundSurvey.ShutGround(Mission.ActiveMissionObjects, joined).ToList();
             new Thread(() =>
             {
@@ -106,6 +108,7 @@ namespace BannerlordAgents.Battle
                 var t = Stopwatch.StartNew();
                 try { _read = ShapedCastle.Read(folder, levels, closed, out fault); }
                 catch (Exception e) { fault = e.Message; }
+                if (_read == null) _reads = false;   // nothing comes any more
                 Log.Line(What + ": " + (fault != null ? "the castle's shooting places: " + fault : "the castle's ground was read in " + N(t.Elapsed.TotalSeconds) + " s, " + _read.Offered + " places to look out from"));
             }) { IsBackground = true, Priority = ThreadPriority.BelowNormal, Name = "castle stations" }.Start();
             return true;
@@ -118,7 +121,7 @@ namespace BannerlordAgents.Battle
             if (_castle == null || _castle.Ready && _castle.Want(Nothing)) return;
             bool was = _castle.Ready;
             double from = _clock.Elapsed.TotalMilliseconds;
-            _scene.For(Mission.PlayerTeam);
+            _scene.For(Mission.PlayerTeam, false);
             if (_castle.Work(_scene, () => _clock.Elapsed.TotalMilliseconds < FrameMost) && !was) Log.Line(What + ": the castle has " + _castle.Stations.Count + " shooting places; " + _castle.Lines + " sight lines took " + N((_castleMs + _clock.Elapsed.TotalMilliseconds - from) / 1000) + " s of the battle's frames");
             _castleMs += _clock.Elapsed.TotalMilliseconds - from;
         }
@@ -135,6 +138,11 @@ namespace BannerlordAgents.Battle
 
         /// <summary>The castle's shooting places, once all of them are looked through; null before that and where there is no castle.</summary>
         internal ShapedCastle Stations => _castle != null && _castle.Ready ? _castle : null;
+        /// <summary>The castle is still being read or looked through.</summary>
+        internal bool Reading => _reads && Stations == null;
+        /// <summary>Lines can be drawn and given in this battle.</summary>
+        internal bool Lines => _begun && !_out && _opt.Shaped;
+        internal TaleWorlds.Engine.WorldPosition At(ShapedPlace p) => _scene.Of(p);
 
         protected override void OnEndMission()
         {
@@ -454,6 +462,53 @@ namespace BannerlordAgents.Battle
         }
 
         // ---------------------------------------------------------------- what is told of it
+
+        /// <summary>So many of its places taken, and a line is reached (contract battle-shaped, section 7).</summary>
+        private const double Enough = 0.7;
+
+        internal static bool Reached(ShapedHeld h) => There(h, out int of) >= Enough * of;
+
+        /// <summary>For how many a line has room in this spacing, those on other floors with them, also when the formation has fewer. In the open: its front, as many ranks deep as its men make.</summary>
+        internal int Room(ShapedPart p)
+        {
+            int has = p.Plan.Places.Count(q => !q.Waits);
+            if (p.Plan.Waiting > 0) return has;
+            bool walls = p.Plan.Places.Exists(q => q.Station >= 0);
+            if (!walls)
+            {
+                int front = p.Plan.Places.Count(q => q.Row == 0), ranks = p.Plan.Places.Max(q => q.Row) + 1;
+                return p.Ask.Men <= front ? Math.Max(has, (int)(p.Plan.Stands / p.Ask.Across)) : front * ranks;
+            }
+            var many = new ShapedAsk { Line = p.Ask.Line, Look = p.Ask.Look, From = p.Ask.From, Edge = p.Ask.Edge, Across = p.Ask.Across, Deep = p.Ask.Deep, Mounted = p.Ask.Mounted, Taken = p.Ask.Taken, Men = p.Ask.Men + 300, Shooters = p.Ask.Shooters + 300 };
+            return Math.Max(has, ShapedLine.Plan(many, _scene, Stations).Places.Count(q => !q.Waits));
+        }
+
+        /// <summary>Its men stand far apart: a man and more would fit between two of them.</summary>
+        internal static bool Thin(ShapedPart p)
+        {
+            int front = p.Plan.Places.Count(q => q.Row == 0);
+            return front > 1 && !p.Plan.Places.Exists(q => q.Station >= 0) && p.Plan.Stands / front > 2 * p.Ask.Across;
+        }
+
+        /// <summary>A formation's row while it stands along a line. fight: also how many have a free shot at this moment, by the game's own count (state three of its look at a man's target).</summary>
+        internal static void Row(ShapedHeld h, BattleFormation b, bool fight)
+        {
+            var p = new ShapedPart { F = h.F, Ask = h.Ask, Plan = h.Plan };
+            if (h.Room == null && Now != null) { Now._scene.For(h.F.Team); h.Room = Now.Room(p); }
+            b.There = There(h, out int of);
+            b.Places = Math.Max(h.Room ?? of, of);
+            b.Arrived = b.There >= Enough * of;
+            b.CanShoot = Math.Min(h.Plan.CanShoot, h.ShootersNow);
+            b.Waiting = Math.Max(0, h.F.CountOfUnitsWithoutDetachedOnes - of);
+            b.WaitAt = b.Waiting > 0 ? h.WaitAt ?? "behind" : null;
+            b.OtherFloors = h.Plan.OtherFloors;
+            b.Length = Math.Round(h.Plan.Length); b.HeldBy = Math.Round(h.Plan.Held); b.LeftOut = Math.Round(h.Plan.LeftOut);
+            b.Thin = Thin(p);
+            if (!fight || h.Plan.CanShoot == 0 || !h.F.Team.Mission.IsDeploymentFinished) return;
+            int free = 0;
+            foreach (Agent a in h.F.GetUnitsWithoutDetachedOnes()) if (h.Shoots(a) && (int)a.GetLastTargetVisibilityState() == 3) free++;
+            b.FreeShots = free;
+        }
 
         /// <summary>What the drawn line of a formation is now; null when it has none.</summary>
         internal static ShapedHeld On(Formation f) => ShapedDoors.Of(f) is ShapedHeld h && !h.Over && !h.Scatter ? h : null;

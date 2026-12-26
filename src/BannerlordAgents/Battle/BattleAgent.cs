@@ -361,7 +361,7 @@ namespace BannerlordAgents.Battle
             if (_channel != null)
                 _asker = new BattleAsker(_field.Seat, _channel, _field, _spots, _ground, _castle)
                 {
-                    Moment = () => _field.Moment(true, _stage == Stage.Fight, _hands.Doing), Seen = () => _pictureGone, Record = line => Record("spots", line),
+                    Line = _hands.AskLine, Moment = () => _field.Moment(true, _stage == Stage.Fight, _hands.Doing), Seen = () => _pictureGone, Record = line => Record("spots", line),
                     Asked = () => { if (_stage == Stage.Fight) _desk.Asked(Mission.CurrentTime); }
                 };
             Quietly("the agent's own orders", Shelf);

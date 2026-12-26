@@ -24,12 +24,13 @@ namespace BannerlordAgents.Battle
         internal ShapedScene(Mission mission) { _mission = mission; }
 
         /// <summary>For whom places are looked for from now on, and where his enemies stand at this moment.</summary>
-        internal ShapedScene For(Team own)
+        /// <remarks>zone: false for looking a castle through, which holds for the whole battle and not only for the ground on which I may place my men.</remarks>
+        internal ShapedScene For(Team own, bool zone = true)
         {
             _own = own;
-            _placing = _mission.Mode == MissionMode.Deployment && _mission.DeploymentPlan != null && _mission.DeploymentPlan.HasDeploymentBoundaries(own);
+            _placing = zone && _mission.Mode == MissionMode.Deployment && _mission.DeploymentPlan != null && _mission.DeploymentPlan.HasDeploymentBoundaries(own);
             _foes.Clear();
-            if (_placing) return this;   // while men are still being placed nobody holds anything
+            if (_placing || !zone) return this;   // while men are still being placed nobody holds anything
             foreach (Team t in _mission.Teams)
             {
                 if (t == null || !t.IsEnemyOf(own)) continue;

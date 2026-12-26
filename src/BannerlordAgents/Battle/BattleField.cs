@@ -399,6 +399,8 @@ namespace BannerlordAgents.Battle
         /// <remarks>onWalls: also who stands on a wall, which only a message asks for: every man against every stretch.</remarks>
         private void Places(Formation f, BattleFormation b, BattleOrdered to, bool onWalls)
         {
+            // along a line, an agent's or one I drew, its own places are counted
+            if (BattleShaped.On(f) is ShapedHeld line) { BattleShaped.Row(line, b, onWalls); to = null; }
             bool siege = OnWall != null, walls = siege && onWalls;
             if (to == null && !walls) return;
             _xyz.Clear();

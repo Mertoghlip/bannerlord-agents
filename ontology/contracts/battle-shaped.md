@@ -99,7 +99,7 @@ internal static class ShapedOrder   { internal static int[] Who(IList<ShapedPlac
 
 - **My look** is that of the camera, taken at each half metre I draw, and its mean counts. That is my character's look when I steer him, and the free camera's while that is on. The arrows of the preview follow it at once.
 - With the order menu open **F8** opens "Shaped formation"; in it **F1** is shield wall, **F2** line, F9 back. The one used last is chosen. Shield wall stays under Form.
-- While it is chosen, holding the left button and moving draws. The game's own drag rests as long, and so do its other meanings of the click (attack what lies under the cursor, use a machine).
+- While it is chosen, holding the left button and moving draws. A click alone (less than 1.5 m) lays a straight line there, square to my look and as wide as the chosen formations are now. F1 or F2 while the chosen formations stand along a line already: the same line in the other spacing. The game's own drag rests as long, and so do its other meanings of the click (attack what lies under the cursor, use a machine).
 - A small flag shows each place; in a siege its colour says how much of the field is seen from there. Arrows show where the men will look. Men on other floors are told apart. A line of text says how many have a place and where: `31 on the wall, 12 in the tower, 9 wait below`.
 - Letting go gives the order. The right button or closing the menu while drawing gives nothing.
 - **Several formations** share the line side by side in the game's own order, each as much of it as it has men.
@@ -112,11 +112,12 @@ internal static class ShapedOrder   { internal static int[] Who(IList<ShapedPlac
 2. **`shape`**: left out, the one of the two the formation has now, else `line`.
 3. **Which way they look:** `"edge": "inner"` or `"outer"` on a wall; left out, the outer one. In the open `face` decides: a direction, `enemy`, or the name of a place or a side they shall look at; without it towards the nearest enemy.
 4. **The same `along` and `shape` for several formations in one answer:** they share the line side by side, in the order in which the orders stand.
-5. **What comes back**, with the order's result and in the formation's row: `men`, `places`, `can_shoot` (men with something to shoot at a place with a free line out), `waiting`, `wait_at` (a place's name, or `behind`), `other_floors`, `length`, `held_by` and `left_out` (m), `thin`; in the fight also `free_shots`, how many have a free shot at that moment by the game's own count (state 3 of `Agent.GetLastTargetVisibilityState`). No reckoned "free at the same moment" is told to anybody.
+5. **What comes back**, with the order's result and in the formation's row: `men`, `places`, `can_shoot` (men with something to shoot at a place with a free line out), `waiting`, `wait_at` (a place's name, or `behind`), `other_floors`, `length`, `held_by` and `left_out` (m), `thin`. `places` is for how many there is room in this spacing, other floors with it, also when the formation has fewer men; in the open it is its front, as many ranks deep as its men make. In the fight also `free_shots`, how many have a free shot at that moment by the game's own count (state 3 of `Agent.GetLastTargetVisibilityState`). No reckoned "free at the same moment" is told to anybody.
 6. **Arrived** when seven in ten of the places are taken; those who wait don't count. `there` counts places taken. With a `then` it ends then, as `go` does. Allowed in a written order's step.
 7. **Before the fight** it is carried out when the fight begins. By my own hand it works while I place my men, too.
 8. **My line is my hand's order:** the lieutenant's part is told of it as of any order of mine. When the lieutenant's orders end, a line it gave stands on as if I had drawn it.
-9. **Asked without moving anybody:** `BattleShaped.Ask(formation, along, shape)` gives the numbers of point 5 and the places for the flags.
+9. **Asked without moving anybody:** `BattleHands.AskLine(order)` gives the numbers of point 5 and the places for the flags; null as long as the castle isn't looked through yet.
+10. **The same line for several** in one answer means: given within three seconds of the battle. A formation that gets a line on which another one stands already gets the places that are left.
 
 ## 8. When something fails
 

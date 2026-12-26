@@ -227,6 +227,7 @@ namespace BannerlordAgents.Battle
             if (_level >= MyLevel.Orders)
             {
                 _hands = new BattleHands(Mission, _field) { Book = _men, Spots = _spots.Stand, Castle = _castle, Full = () => Seen(true) };
+                _asker.Line = _hands.AskLine;
                 if (_castle != null) _hands.Arrivals = new BattleArrivals();
                 _field.Ordered = _hands.Ordered;
                 Quietly("the orders I had it remember", Shelf);

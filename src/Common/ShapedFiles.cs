@@ -109,6 +109,27 @@ namespace BannerlordAgents.Battle
             return parts;
         }
 
+        /// <summary>Only so many metres of a line: about the point of it nearest to this place, or about its middle.</summary>
+        internal static List<double[]> Trim(List<double[]> line, double width, double[] about)
+        {
+            double all = 0, mid = 0, least = double.MaxValue;
+            for (int i = 0; i + 1 < line.Count; i++) all += Way(line[i], line[i + 1]);
+            if (all <= width) return line;
+            if (about == null) mid = all / 2;
+            else
+            {
+                double at = 0;
+                for (int i = 0; i < line.Count; i++)
+                {
+                    if (i > 0) at += Way(line[i - 1], line[i]);
+                    double d = Way(line[i], about) + 2 * Math.Abs(line[i][2] - about[2]);
+                    if (d < least) { least = d; mid = at; }
+                }
+            }
+            double from = Math.Max(0, Math.Min(all - width, mid - width / 2));
+            return Cut(line, from, from + width) ?? line;
+        }
+
         private static double Way(double[] a, double[] b) { return Math.Sqrt((b[0] - a[0]) * (b[0] - a[0]) + (b[1] - a[1]) * (b[1] - a[1])); }
 
         private static List<double[]> Cut(List<double[]> line, double from, double to)

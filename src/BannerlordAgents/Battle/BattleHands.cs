@@ -56,6 +56,8 @@ namespace BannerlordAgents.Battle
             public Action Go;
             public double? Width;
             public Vec2 Dir;
+            /// <summary>The line its men stand along, when the order gave one.</summary>
+            public Drawn Drawn;
             /// <summary>When its line closes up into a shield wall (battle time); 0: not to happen; below 0: done.</summary>
             public float CloseAt;
             /// <summary>The width its front was given to fill the place (m); 0: none.</summary>
@@ -276,7 +278,7 @@ namespace BannerlordAgents.Battle
             }
             if (h.Rules != null)
             {
-                if (!h.NowReady && !h.NowOver && h.Now.Do != "go" && Over(f, h) != null) Stand(f, h);
+                if (!h.NowReady && !h.NowOver && h.Now.Do != "go" && h.Now.Do != "shape" && Over(f, h) != null) Stand(f, h);
                 if (look) Run(f, h, h.Rules.LooksAtMen ? withMen() : now(), ground);
                 if (_held[f.Index] != h) return false;
                 if (h.NowReady) { if (!f.IsAIControlled) AiOn(f); return false; }
@@ -330,6 +332,7 @@ namespace BannerlordAgents.Battle
                 case "charge":
                     return h.Target == null && f.GetReadonlyMovementOrderReference().OrderEnum == MovementOrder.MovementOrderEnum.Stop ? "no enemy is left on the field" : null;
                 case "go":
+                case "shape":
                     return (h.Now != null || o.Then != null) && AtPlace(f, h) ? "it has arrived" : null;
                 default: return null;
             }
@@ -341,6 +344,7 @@ namespace BannerlordAgents.Battle
         /// </summary>
         private bool AtPlace(Formation f, Held h)
         {
+            if (h.Drawn != null && BattleShaped.On(f) is ShapedHeld line) return BattleShaped.Reached(line);
             bool front = f.CurrentPosition.Distance(h.At.AsVec2) <= Arrived && f.CachedCurrentVelocity.Length < Standing;
             if (Castle == null || (front && (h.Now ?? h.Order)?.At?.Name == null)) return front;
             float now = _mission.CurrentTime;
@@ -372,7 +376,7 @@ namespace BannerlordAgents.Battle
                 Formation f = _field.Of(slot);
                 return o.Do != "hold side" || f.GetReadonlyMovementOrderReference().OrderEnum != MovementOrder.MovementOrderEnum.Move ? null : new BattleOrdered { At = f.OrderGroundPosition, Dir = f.Direction };
             }
-            if ((o.Do != "go" && o.Do != "shoot from" && o.Do != "hold side") || !h.At.IsValid) return null;
+            if ((o.Do != "go" && o.Do != "shoot from" && o.Do != "hold side" && o.Do != "shape") || !h.At.IsValid) return null;
             return new BattleOrdered { At = h.At.GetGroundVec3(), Dir = o.Face == null ? h.Dir : Vec2.Zero, Room = h.Room };
         }
 
@@ -384,6 +388,12 @@ namespace BannerlordAgents.Battle
         private Held Stays(Formation f, Held h)
         {
             BattleOrder o = h?.Now ?? h?.Order;
+            if (o != null && !h.Ready && !h.NowReady && h.Drawn != null && BattleShaped.On(f) != null)
+            {
+                // the line stands on as if I had drawn it (battle-shaped, section 7)
+                var line = new BattleOrder { Formation = h.Order.Formation, Do = "shape", Along = o.Along, Edge = o.Edge, Face = o.Face, Width = o.Width, Shape = o.Shape, Ride = o.Ride, Shoot = o.Shoot };
+                return new Held { Order = line, Key = Key(line), Move = h.Move, At = h.At, Dir = h.Dir, Drawn = h.Drawn, Ordered = h.Ordered, Took = h.Took };
+            }
             if (Castle == null || o == null || h.Ready || h.NowReady || f.CountOfUnits == 0) return null;
             int few = Few(f);
             if (!h.NowOver && h.Move == MovementOrder.MovementOrderEnum.Move && o.Do == "go" && o.At?.Name != null && _field.There(f, Ordered(f.Index, h)) >= few)
@@ -409,7 +419,7 @@ namespace BannerlordAgents.Battle
             MyTold said = Ended(f, h, why, now);
             // a place that its men hold is kept, whatever ended the order. Only a storm without a way in stands where it is
             Held stays = BattleSiegeOrders.NoWay(why) ? null : Stays(f, h);
-            string no = null, stands = stays == null ? "it holds its ground" : "it stays at " + stays.Order.At.Name;
+            string no = null, stands = stays == null ? "it holds its ground" : stays.Drawn != null ? "it stays along its line" : "it stays at " + stays.Order.At.Name;
             if (next != null)
             {
                 next.Formation = name;
@@ -517,6 +527,11 @@ namespace BannerlordAgents.Battle
                     if (h.Room < f.CountOfUnits) Tell(_field.Name(f) + ": there is ground for about " + h.Room + " men at " + o.At + ", it has " + f.CountOfUnits + "; the others crowd near it");
                     h.Move = MovementOrder.MovementOrderEnum.Move;
                     if (o.Do == "shoot from") { o.Shape = o.Shape ?? "scattered"; o.Shoot = true; }
+                    break;
+                case "shape":
+                    string along = Shaped(o, f, h);
+                    if (along != null) return along;
+                    h.Move = MovementOrder.MovementOrderEnum.Move;
                     break;
                 case "strike":
                     if (Castle == null) return "there is nothing here to strike";
@@ -628,6 +643,8 @@ namespace BannerlordAgents.Battle
                 if (s != null && s.Length > 0) return s;
                 if (s != null) { h.Now = o; h.NowReady = true; h.NowOver = false; h.Target = null; h.Whom = null; return null; }
             }
+            // the same line once more: its men stand along it, or are on their way
+            if (o.Do == "shape" && h.Now?.Do == "shape" && !h.NowOver && h.Drawn?.Key == LineKey(o) && BattleShaped.On(f) != null) { h.Now.Help = o.Help; return null; }
             var n = new Held();
             int told = _told.Count;
             no = Ways(o, f, n);
@@ -640,7 +657,7 @@ namespace BannerlordAgents.Battle
             Leaves(f, h.Machine, n.Machine);
             h.Go = n.Go;
             h.Post = n.Post;
-            h.Now = o; h.NowOver = false; h.NowReady = false; h.Move = n.Move; h.At = n.At; h.Target = n.Target; h.Whom = n.Whom; h.Entity = n.Entity; h.Machine = n.Machine; h.Width = n.Width; h.Dir = n.Dir; h.CloseAt = 0; h.Files = 0; h.Room = n.Room; h.CountAt = 0; h.AtPlace = false;
+            h.Now = o; h.NowOver = false; h.NowReady = false; h.Move = n.Move; h.At = n.At; h.Target = n.Target; h.Whom = n.Whom; h.Entity = n.Entity; h.Machine = n.Machine; h.Width = n.Width; h.Dir = n.Dir; h.CloseAt = 0; h.Files = 0; h.Room = n.Room; h.CountAt = 0; h.AtPlace = false; h.Drawn = n.Drawn;
             if (_held[f.Index] == h) Going(f, h, o, now);
             if (f.IsAIControlled) f.SetControlledByAI(false);
             Apply(f, h);
@@ -662,7 +679,7 @@ namespace BannerlordAgents.Battle
             Rest(f, h, h);
             h.Go = null;
             h.Now = new BattleOrder { Formation = h.Order.Formation, Do = "stop" };
-            h.NowOver = true; h.NowReady = false; h.Move = MovementOrder.MovementOrderEnum.Move; h.Target = null; h.Whom = null; h.Entity = null; h.Machine = null; h.Width = null; h.CloseAt = 0; h.Files = 0; h.Room = null;
+            h.NowOver = true; h.NowReady = false; h.Move = MovementOrder.MovementOrderEnum.Move; h.Target = null; h.Whom = null; h.Entity = null; h.Machine = null; h.Width = null; h.CloseAt = 0; h.Files = 0; h.Room = null; h.Drawn = null;
             Apply(f, h);
         }
 
@@ -677,6 +694,15 @@ namespace BannerlordAgents.Battle
         private void Apply(Formation f, Held h)
         {
             BattleOrder o = h.Now ?? h.Order;
+            // told to stop while it stands along a line: it stays along it
+            bool lined = o?.Do == "stop" && h.Post?.Drawn != null && BattleShaped.On(f) != null;
+            if (o?.Do == "shape" && h.Drawn != null || lined)
+            {
+                if (!lined) Give(f, h);
+                h.Ordered = f.OrderPosition;
+                h.Took = f.GetReadonlyMovementOrderReference().OrderEnum;
+                return;
+            }
             if (o != null && o.Fit && h.Width.HasValue) Fit(f, h, o);
             else if (o != null) Look(f, o.Shape, o.Ride, o.Shoot, o.Width, o.Face);
             if (o != null && o.Face == null && h.Dir.Length > 0.5f) f.SetFacingOrder(FacingOrder.FacingOrderLookAtDirection(h.Dir));

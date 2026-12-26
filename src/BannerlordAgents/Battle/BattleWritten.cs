@@ -59,7 +59,7 @@ namespace BannerlordAgents.Battle
         };
 
         /// <summary>What an order in a step may hold; formation and then have faults of their own.</summary>
-        private static readonly HashSet<string> OrderParts = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "do", "at", "along", "face", "width", "shape", "shoot", "ride", "target", "whom", "side", "thing", "alone", "why", "formation", "then" };
+        private static readonly HashSet<string> OrderParts = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "do", "at", "along", "edge", "face", "width", "shape", "shoot", "ride", "target", "whom", "side", "thing", "alone", "why", "formation", "then" };
         private static readonly Regex Word = new Regex("^[A-Za-z_][A-Za-z0-9_]*$"), Title = new Regex("^[\\p{L}0-9][\\p{L}0-9 -]{0,39}$"), Hole = new Regex("\\{([^{}]*)\\}");
 
         /// <summary>On my own side the ways to storm, to hold a side and to take one back are written orders themselves, and none runs inside another: a fault for each step that gives one.</summary>

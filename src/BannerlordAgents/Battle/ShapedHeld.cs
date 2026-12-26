@@ -26,6 +26,11 @@ namespace BannerlordAgents.Battle
         /// <summary>How many places the front has.</summary>
         internal readonly int Front;
 
+        /// <summary>Where those wait who have no place along it, by name, as an agent's order found it.</summary>
+        internal string WaitAt;
+        /// <summary>For how many the line has room in this spacing; worked out when somebody asks for the first time.</summary>
+        internal int? Room;
+
         private readonly WorldPosition[] _at;
         private readonly Vec2[] _face;
         private volatile ShapedFiles _files;
