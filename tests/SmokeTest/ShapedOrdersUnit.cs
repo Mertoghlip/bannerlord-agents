@@ -532,7 +532,7 @@ namespace SmokeTest
                 Listen();
                 ForLines();
                 foreach (Action part in new Action[] { AsIfDrawn, AsIfDrawnByChance, WhichWay, WhichShape, HowWide, NamesInACastle, LooksInACastle, WhereNobodyStands, TheNumbers, WhoCanShoot, HeldByThem, WhatTheirAgentIsTold, ReachedAtSeven, ReachedWithSomeWaiting, ThereIsPlaces, ThenAtSeven, InAStep, Shared, SharedForHowLong, PartOfItTaken, NoGroundForSome, SharedByTheirs, NotShared, EachKind,
-                    MyGuards, MyGuardsAndTheOthers, TheirGeneralsOwn, BeforeTheFightMine, BeforeTheFightTheirs, WhatEndsIt, WhatDoesnt, MyHandEndsIt, OverTakesNoLine, DrawnByMyHand, OnlyAsked, GivenAgain, ScatterAndFace, AlongSpots, WhenOursFails, WhatTheseChecksNotice }.Where(p => only == null || only.Split(' ').Contains(p.Method.Name)))
+                    MyGuards, MyGuardsAndTheOthers, TheirGeneralsOwn, BeforeTheFightMine, BeforeTheFightTheirs, WhatEndsIt, StopWithSomeThere, WhatDoesnt, MyHandEndsIt, OverTakesNoLine, DrawnByMyHand, OnlyAsked, GivenAgain, ScatterAndFace, AlongSpots, WhenOursFails, WhatTheseChecksNotice }.Where(p => only == null || only.Split(' ').Contains(p.Method.Name)))
                     try { part(); }
                     catch (Exception e) { _check(false, "contract: " + part.Method.Name + " ran to its end without an exception (" + (e.InnerException ?? e).ToString().Replace("\r\n", " | ") + ")"); }
                 _hole = null; _beat = null; _now = null;
@@ -1343,6 +1343,50 @@ namespace SmokeTest
                 Lay(I, Forty);
                 foreach (string m in new[] { "OnEndMission", "OnMissionStateFinalized", "OnRemoveBehavior" }) typeof(MissionBehavior).GetMethod(m, All).Invoke(_shaped, null);
                 _check(ShapedDoors.All.Count == 0, "contract 5: the battle is over: no line is left (" + ShapedDoors.All.Count + ")");
+            }
+
+            /// <summary>A plain stop while some have reached their places and the others are 20 m behind them. It goes by the whole formation: from seven in ten on the line stands and the others still walk up to it, before that all stop where they are.</summary>
+            private void StopWithSomeThere()
+            {
+                foreach (int there in new[] { 13, 14, 15 })
+                {
+                    InTheOpen();
+                    ShapedHeld h = Lay(I, Forty + ", 'shape': 'line'");
+                    if (h == null) { _check(false, "battle-shaped.ends: a line for twenty men stands (" + _said + ")"); return; }
+                    List<double[]> places = Stands(h);
+                    double[] middle = new double[2];
+                    Quietly(() =>
+                    {
+                        int i = 0;
+                        foreach (Agent a in MenOf(F(I)))
+                        {
+                            int seat = h.At(a);
+                            if (seat < 0) continue;
+                            double[] at = { places[seat][0] - (i++ < there ? 0 : 20), places[seat][1] }, map = _lieutenant.Frame.ToMap(at);
+                            PutAt(a, (float)map[0], (float)map[1]);
+                            middle[0] += at[0] / 20; middle[1] += at[1] / 20;
+                        }
+                        F(I).OnUnitAddedOrRemoved();
+                    });
+                    Frames(6);
+                    int? before = Own(I)?.There;
+                    GiveAll("", Order(I, "'do': 'stop'"));
+                    Frames(20);
+                    ShapedHeld still = H1(I);
+                    if (there < 14)
+                    {
+                        double[] sent = Off(F(I).OrderPosition);
+                        _check(before == there && still == null && Apart(sent, middle) < 12, "battle-shaped.ends: " + there + " of twenty have reached their places, just under seven in ten, and then a plain stop: the line is over, and all stop where they are (" + before + " there before; " + (still == null ? "no line" : "it stands; " + Row(I)) + "; about " + M(middle) + ", sent to " + M(sent) + "; " + _said + ")");
+                        continue;
+                    }
+                    bool same = still != null && Stands(still).Count == places.Count && Stands(still).Zip(places, (p, q) => Apart(p, q)).Max() < 0.6;
+                    _check(before == there && same && Own(I)?.There == there, "battle-shaped.ends: " + there + " of twenty have reached their places, " + (there == 14 ? "exactly seven in ten" : "a little more than seven in ten") + ", and then a plain stop: the line stands as it was (" + before + " there before; " + (still == null ? "no line; " + Does(F(I)) : same ? Row(I) : "other places; " + Row(I)) + "; " + _said + ")");
+                    if (still == null) continue;
+                    _check(MenOf(F(I)).All(a => still.At(a) >= 0), "battle-shaped.ends: and each of the " + (20 - there) + " who are still on their way keeps his place on it (" + MenOf(F(I)).Count(a => still.At(a) < 0) + " have none)");
+                    AtTheirPlaces(I, still, 20);
+                    Frames(6);
+                    _check(H1(I) != null && Own(I)?.There == 20, "battle-shaped.ends: they walk up to it after the stop, and then all twenty stand there (" + Row(I) + ")");
+                }
             }
             private static string Q0(string s) => s.Replace('\'', '"');
 
