@@ -63,14 +63,16 @@ namespace BannerlordAgents.Battle
             foreach (KeyValuePair<string, Expr> i in def.Init) _kept[i.Key] = Safe(i.Value, scope);
         }
 
-        internal static BattleRunner Start(BattleWritten def, BattleOrder order, BattleMoment now, out string refused, BattleGround ground = null)
+        /// <summary>storms: whether the army storms a castle; null when that isn't known.</summary>
+        internal static BattleRunner Start(BattleWritten def, BattleOrder order, BattleMoment now, out string refused, BattleGround ground = null, bool? storms = null)
         {
-            refused = null;
+            refused = def == null ? null : BattleSiegeOrders.No(order, now, storms);
+            if (refused != null) return null;
             if (def == null) refused = "there is no written order called \"" + order.Rules + "\"";
             else if (BattleMoment.Gone(now.OwnBy(order.Formation))) refused = "there is no formation called \"" + order.Formation + "\" with men in it";
             else
             {
-                string missing = def.Needs.FirstOrDefault(n => n == "at" ? order.At == null : n == "target" ? order.Target == null : order.Whom == null);
+                string missing = def.Needs.FirstOrDefault(n => n == "at" ? order.At == null : n == "target" ? order.Target == null : n == "side" ? order.Side == null : order.Whom == null);
                 if (missing != null) refused = "\"" + def.Name + "\" needs \"" + missing + "\"";
                 else if (order.Settings != null)
                     foreach (KeyValuePair<string, double> s in order.Settings)
@@ -183,6 +185,7 @@ namespace BannerlordAgents.Battle
             public object Get(string name)
             {
                 if (_r._settings.TryGetValue(name, out double set)) return set;
+                if (BattleSiegeSides.Get(name, _now, _r._order, _me, out object castle)) return castle;
                 switch (name.ToLowerInvariant())
                 {
                     case "place": return _r._place;
@@ -224,6 +227,7 @@ namespace BannerlordAgents.Battle
 
             public object Call(string fn, object[] a)
             {
+                if (BattleSiegeSides.Call(fn, a, _now, out object castle)) return castle;
                 switch (fn.ToLowerInvariant())
                 {
                     case "min": { double x = Expr.Number(a[0]), y = Expr.Number(a[1]); return double.IsNaN(x) || double.IsNaN(y) ? (object)null : Math.Min(x, y); }

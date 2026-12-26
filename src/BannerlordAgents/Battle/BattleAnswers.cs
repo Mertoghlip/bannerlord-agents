@@ -57,6 +57,10 @@ namespace BannerlordAgents.Battle
         public bool? Shoot;
         public Dictionary<string, double> Settings;
         public BattleOrder Then;
+        /// <summary>Only in written orders of ours: while it stands, the men also push ladders off, throw stones and shut an open gate of the side they are at.</summary>
+        public bool Help;
+        /// <summary>What was ordered in the first place, when this order only carries it out (BattleSiegeOrders.Instead).</summary>
+        public string Called;
 
         /// <summary>In words, as the agent hears of it again.</summary>
         public string Said => (Formation == null ? "" : Formation + ": ") + Words;
@@ -64,6 +68,7 @@ namespace BannerlordAgents.Battle
         {
             get
             {
+                if (Called != null) return Called;
                 string s = Do == "rules" ? "rules \"" + Rules + "\"" : Do;
                 if (Do == "go") s += " to " + At;
                 else if (Do == "shoot from") s += " " + At;
@@ -117,7 +122,7 @@ namespace BannerlordAgents.Battle
         internal const int LongestChain = 5;
         internal static readonly string[] Shapes = { "line", "shield wall", "loose", "circle", "square", "wedge", "column", "scattered" };
         internal static readonly string[] Kinds = { "shield", "spear", "javelins", "bow", "mounted", "foot" };
-        private static readonly string[] Rides = { "mount", "dismount", "free" }, Sides = { "left", "gate", "right" }, FaceWords = { "enemy", "ahead", "back" }, Besides = { "ahead of", "behind", "left of", "right of" };
+        private static readonly string[] Rides = { "mount", "dismount", "free" }, Sides = { "left", "middle", "right", "gate" }, FaceWords = { "enemy", "ahead", "back" }, Besides = { "ahead of", "behind", "left of", "right of" };
         /// <summary>Each thing to do, and what it needs.</summary>
         internal static readonly Dictionary<string, string> Needs = new Dictionary<string, string>
         {
@@ -166,7 +171,10 @@ namespace BannerlordAgents.Battle
                     string who = Text(Field(d, "formation"));
                     if (who == null) { a.Faults.Add("an order names no formation"); return; }
                     BattleOrder x = Order(d, who, a, 1);
-                    if (x != null) { x.Formation = who; a.Orders.Add(x); }
+                    if (x == null) return;
+                    x.Formation = who;
+                    for (BattleOrder y = x; y != null; y = y.Then) y.Help = false;   // only our own written orders let men help at the walls
+                    a.Orders.Add(x);
                 });
             }
             catch (Exception e) { a.Faults.Add("the answer could not be read: " + e.Message); }
@@ -257,6 +265,8 @@ namespace BannerlordAgents.Battle
             if (t == null) return null;
             double[] p = Pair(t);
             if (p != null) return new BattleSpot { Point = p };
+            // worked out by a rule from where a formation stands: the point, and whose height it has
+            if (t is JArray by3 && by3.Count == 3 && by3[2].Type == JTokenType.String && Pair(new JArray(by3[0], by3[1])) is double[] q) return new BattleSpot { Point = q, Of = Text(by3[2]) };
             if (t is JObject o)
             {
                 foreach (string b in Besides)
@@ -372,7 +382,7 @@ namespace BannerlordAgents.Battle
             {
                 Do = what, Target = Text(Field(o, "target")), Whom = Text(Field(o, "whom")), Thing = Text(Field(o, "thing")), Rules = Text(Field(o, "order")), Why = Text(Field(o, "why")),
                 At = Spot(Field(o, "at")), Face = Face(o, who, a), Shoot = Yes(Field(o, "shoot")), Alone = Yes(Field(o, "alone")) == true,
-                Ride = OneOf(Text(Field(o, "ride")), Rides)
+                Ride = OneOf(Text(Field(o, "ride")), Rides), Help = Yes(Field(o, "help")) == true
             };
             if (Field(o, "ride") != null && d.Ride == null) a.Faults.Add(who + ": \"ride\" is mount, dismount or free");
             if (Field(o, "shoot") != null && d.Shoot == null) a.Faults.Add(who + ": \"shoot\" is true or false");
@@ -385,7 +395,7 @@ namespace BannerlordAgents.Battle
             if (what == "shoot from" && has && d.At.Name == null) { a.Faults.Add(who + ": \"shoot from\" needs the name of a place"); return null; }
             if (!has)
             {
-                a.Faults.Add(who + ": \"" + what + "\" needs \"" + need + "\"" + (need == "side" ? " (left, gate or right)" : ""));
+                a.Faults.Add(who + ": \"" + what + "\" needs \"" + need + "\"" + (need == "side" ? " (left, middle, right or gate)" : ""));
                 return null;
             }
             if (Field(o, "settings") is JObject set)
@@ -432,7 +442,7 @@ namespace BannerlordAgents.Battle
             if (o.Side != null)
             {
                 if (ground == null || !ground.Siege) return "this is no siege: there is no side \"" + o.Side + "\"";
-                if (ground.Things?.Any(t => BattleText.Same(t.Side, o.Side)) != true) return "the castle has no side \"" + o.Side + "\"";
+                if (ground.Things?.Any(t => BattleText.Same(t.Side, ground.SideOf(o.Side))) != true) return "the castle has no side \"" + o.Side + "\"";
             }
             else if (o.Do == "storm" || o.Do == "hold side" || o.Do == "take back") return "it names no side";
             if (o.Thing != null && (ground?.Siege != true || ground.By(o.Thing) == null)) return "there is nothing called \"" + o.Thing + "\" here";
@@ -503,16 +513,7 @@ namespace BannerlordAgents.Battle
         private static bool Known(string name, BattleGround ground)
         {
             BattleThing t = ground.By(name);
-            return ground.Siege ? t != null || Behind(name, ground) : t?.Kind == "place";
-        }
-
-        /// <summary>The place where men wait behind a gate or a wall that is there.</summary>
-        private static bool Behind(string name, BattleGround ground)
-        {
-            string n = name.Trim();
-            if (!n.StartsWith("behind the ", StringComparison.OrdinalIgnoreCase)) return false;
-            BattleThing t = ground.By(n.Substring(11));
-            return t != null && (t.Kind == "gate" || t.Kind == "wall");
+            return ground.Siege ? t != null : t?.Kind == "place";
         }
 
         /// <summary>Whether a point of the map lies inside the field's edge; true when the edge isn't known.</summary>

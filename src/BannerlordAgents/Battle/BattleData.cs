@@ -87,6 +87,9 @@ namespace BannerlordAgents.Battle
         /// <summary>Formations of others who fight on the same side and take no orders from here; null when there are none.</summary>
         public List<BattleFormation> Allies;
         public BattleGeneral General;
+        /// <summary>In a siege: the castle's sides, and of each machine, gate and engine whether it still works (contract battle-my-sieges). Not written: they are read anew at each look.</summary>
+        [Newtonsoft.Json.JsonIgnore] public List<BattleCastleSide> Sides;
+        [Newtonsoft.Json.JsonIgnore] public Dictionary<string, bool> Works;
 
         /// <summary>Gone: not there, or no man left. A number that isn't known (-1) is not gone.</summary>
         internal static bool Gone(BattleFormation f) => f == null || f.Men == 0;
