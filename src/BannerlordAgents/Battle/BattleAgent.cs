@@ -73,6 +73,17 @@ namespace BannerlordAgents.Battle
         /// <summary>The enemy's agent serves in this battle: what concerns the field is then said once, by it.</summary>
         internal static bool Here => _current != null && !_current._lead.Out;
 
+        private static Mission _toldIn;
+        private static string _told;
+        /// <summary>What concerns the field and both battle rooms find is said once in a battle, by whoever finds it first.</summary>
+        internal static bool Untold(string trouble)
+        {
+            if (_toldIn == Mission.Current && _told == trouble) return false;
+            _toldIn = Mission.Current;
+            _told = trouble;
+            return true;
+        }
+
         // ---------------------------------------------------------------- the two doors from SubModule
 
         /// <summary>Every frame of the game. All it does: when a battle I fight begins to load, the agent is told, so that it can read and think while the game loads.</summary>
@@ -166,6 +177,7 @@ namespace BannerlordAgents.Battle
         private BattleStop _stop;
         private void GiveBack(bool led, string more = null)
         {
+            Quietly("the recording's name", () => _recording = _recording ?? BattleLog.File);   // once it is out it doesn't look again, and at the end the recorder may have closed it
             Quietly("letting the battle run on", LetGo);
             Quietly("handing the army back", () =>
             {
@@ -284,7 +296,7 @@ namespace BannerlordAgents.Battle
             // before the answers: orders that are taken back in the same moment are given to nobody
             if (_channel?.TakeStopped() is BattleStop stop) { _stop = stop; GiveBack(_lead.Back("no further answer comes in this battle, " + stop.Why, true)); return; }
             Replies();
-            if (_channel != null && _channel.TakeTrouble() is string trouble) { Log.Line("the battle agent: " + trouble); Ui.Say(trouble, Colors.Yellow); }
+            if (_channel != null && _channel.TakeTrouble() is string trouble) { Log.Line("the battle agent: " + trouble); if (Untold(trouble)) Ui.Say(trouble, Colors.Yellow); }
             switch (_stage)
             {
                 case Stage.Opening: if (Settled()) Field(); break;

@@ -132,9 +132,17 @@ namespace BannerlordAgents.Battle
         private readonly ConcurrentQueue<string> _troubles = new ConcurrentQueue<string>();
         private bool _troubled;
 
-        /// <summary>No further answer comes in this battle, and why: once, as soon as the battle room knows it (contract battle-stops). What it had answered until then comes out of Take.</summary>
-        internal BattleStop TakeStopped() => _stops.TryDequeue(out BattleStop s) ? s : null;
-        private readonly ConcurrentQueue<BattleStop> _stops = new ConcurrentQueue<BattleStop>();
+        /// <summary>No further answer comes in this battle, and why: once, as soon as the battle room knows it (contract battle-stops). What came with it lies in CameWith, not in Take.</summary>
+        internal BattleStop TakeStopped()
+        {
+            if (!_stops.TryDequeue(out KeyValuePair<BattleStop, List<BattleReply>> s)) return null;
+            CameWith = s.Value;
+            return s.Key;
+        }
+        /// <summary>The answers that came with the stop, oldest first. Only on the game's own thread, after TakeStopped.</summary>
+        internal List<BattleReply> CameWith { get; private set; } = new List<BattleReply>();
+        private readonly ConcurrentQueue<KeyValuePair<BattleStop, List<BattleReply>>> _stops = new ConcurrentQueue<KeyValuePair<BattleStop, List<BattleReply>>>();
+        private readonly BattleStopHold _hold = new BattleStopHold();
         private bool _stopped;
 
         internal bool Take(out BattleReply r) => _replies.TryDequeue(out r);
@@ -194,9 +202,9 @@ namespace BannerlordAgents.Battle
                     _open.Remove(n);
                     came.Add(r);
                 }
-            // the room writes that it has stopped before the answer that came with it: whoever finds the answer finds this, too, and it is handed on first. An answer that lies there
-            // and can't be read yet is waited for
-            if (!_stopped && !_open.Any(n => File.Exists(Path.Combine(Folder, BattlePost.Name("answer", n)))) && StopFile() is BattleStop stop) { _stopped = true; _stops.Enqueue(stop); }
+            bool there = !_stopped && File.Exists(Path.Combine(Folder, BattleStop.File));
+            came = _hold.Turn(came, there, there ? StopFile() : null, _open.Count > 0, _clock.Elapsed.TotalSeconds, out BattleStop stop, out List<BattleReply> with);
+            if (stop != null) { _stopped = true; _stops.Enqueue(new KeyValuePair<BattleStop, List<BattleReply>>(stop, with)); }
             foreach (BattleReply r in came) _replies.Enqueue(r);
             if (_finds.Count > 0)
                 foreach (string id in new List<string>(_finds))

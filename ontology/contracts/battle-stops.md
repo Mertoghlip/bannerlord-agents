@@ -29,7 +29,9 @@ internal static class BattleStops
 }
 ```
 
-`BattleChannel.TakeStopped()`: a `BattleStop` once, null else. It is there no later than the answer it was written before.
+`BattleStop.Of(string why)`: the same from the reason alone, as the room gives it.
+
+`BattleChannel.TakeStopped()`: a `BattleStop` once, null else. `CameWith` then holds the answers that came with it; they don't come out of `Take`. From the first sign of a stop (the file lies there, or an answer marked `last`) all answers are kept back until the file could be read and no question is open, 2.5 seconds at most (`BattleStopHold`, no game types). If its file never comes or can't be read, the answer marked `last` makes the stop.
 
 What `Words` holds, in this order:
 1. Who: `The enemy's agent has stopped` or `Your lieutenant has stopped`; then `why`. When `told` is the same kind: `for the same reason` instead of `why`.
@@ -60,7 +62,7 @@ What `Words` holds, in this order:
 internal static class LieutenantNumbers
 {
     /// The names of my formations in a line that code wrote, with my number: "archers 3 can't get to the yard" becomes "group 6 (archers 3) can't get to the yard". Each name the first time so,
-    /// afterwards only "group 6". Only where our lines speak of a formation of mine: at the line's beginning and after a semicolon (also `now: `), in `men from A to B`, after so many metres `ahead of`, `behind`, `left of` or `right of`, after `follow`, and right after `not given, `, `not done, `, `ended: ` and `went, `. Anywhere else the same word stays: a place, a kind of men, an enemy's name, words in quotation marks. A null line or null groups come back as they are. The longest name counts: "archers 3" is never read as "archers".
+    /// afterwards only "group 6". Only where our lines speak of a formation of mine: at the line's beginning and after a semicolon (also `now: `), in `men from A to B`, after so many metres `ahead of`, `behind`, `left of` or `right of`, after `follow`, and right after `not given, `, `not done, `, `not understood: `, `ended: ` and `went, `. Anywhere else the same word stays: a place, a kind of men, an enemy's name, words in quotation marks. A null line or null groups come back as they are. The longest name counts: "archers 3" is never read as "archers".
     internal static string In(string line, IReadOnlyDictionary<string, int> groups);
 }
 ```
