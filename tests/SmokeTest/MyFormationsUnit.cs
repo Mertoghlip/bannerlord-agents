@@ -38,7 +38,7 @@ namespace SmokeTest
         }
     }
 
-    internal sealed class MyFormationsUnit : MarshalByRefObject
+    internal sealed partial class MyFormationsUnit : MarshalByRefObject
     {
         private readonly List<string> _lines = new List<string>();
         public override object InitializeLifetimeService() => null;
@@ -60,7 +60,7 @@ namespace SmokeTest
         private void Check(bool ok, string what) => _lines.Add((ok ? "+" : "-") + what);
 
         /// <summary>The engine: a flat field, 5 m high, on which men can stand and walk everywhere. Whatever else it is asked, it answers nothing.</summary>
-        private sealed class NoEngine : RealProxy
+        private sealed partial class NoEngine : RealProxy
         {
             public NoEngine(Type t) : base(t) { }
             public static List<string> Asked;   // what it is asked, while somebody listens
@@ -92,6 +92,7 @@ namespace SmokeTest
                 if (r == typeof(TaleWorlds.Library.PathFaceRecord)) o = ground;
                 if (r == typeof(bool) && (name == "GetHeightAtPoint" || name.StartsWith("DoesPathExist") || name.Contains("PathDistance") || name.Contains("IsPositionInside") || name == "IsAnyFaceWithId")) o = true;
                 if (r == typeof(Vec2) && name.StartsWith("GetLastPoint")) o = args.OfType<Vec2>().LastOrDefault();
+                if (r == typeof(float) && name.StartsWith("GetTotal")) o = 100f;
                 if (name == "IsEnemy") o = !args[1].Equals(args[2]);
                 if (args.Length > 0 && args[0] is UIntPtr who && Goes.TryGetValue(who, out Vec2 v2) && v2.Length > 0)   // a man who walks: over the field as such, forward as seen by himself
                 {
@@ -99,17 +100,19 @@ namespace SmokeTest
                     if (r == typeof(Vec2) && name.Contains("Velocity")) o = new Vec2(0, v2.Length);
                     if (name == "GetRotationFrame") { MatrixFrame at = MatrixFrame.Identity; at.rotation.f = new Vec3(v2.x / v2.Length, v2.y / v2.Length); at.rotation.s = new Vec3(at.rotation.f.y, -at.rotation.f.x); args[1] = at; }
                 }
+                if (args.Length > 0 && args[0] is UIntPtr thing) OfThings(thing, name, args, ref o);
                 if (Asked != null) { string line = name + " -> " + (o ?? "nothing"); if (!Asked.Contains(line)) Asked.Add(line); }
                 return new ReturnMessage(o, args, args.Length, c.LogicalCallContext, c);
             }
         }
 
-        private sealed class Field
+        private sealed partial class Field
         {
             private const BindingFlags All = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
             private readonly Action<bool, string> _check;
             private Mission _m;
             private Team _mine, _theirs;
+            private bool _holds;                                                     // I hold a castle, they storm it
             private int _no = 1;
             private static readonly List<string> Calls = new List<string>();          // every setter of a formation that was called: "Infantry SetMovementOrder Charge"
             private static bool _quiet;                                              // my own hand and the check's own doings aren't written down
@@ -243,9 +246,9 @@ namespace SmokeTest
                 Set(_m, "Boundaries", make.Invoke(make.GetParameters().Select(x => x.ParameterType == typeof(Mission) ? (object)_m : null).ToArray()));
                 Set(_m, "MissionTeamAIType", Mission.MissionTeamAITypeEnum.FieldBattle);
                 Set(_m, "MissionTimeTracker", Activator.CreateInstance(Of(typeof(Mission), "MissionTimeTracker").FieldType, All, null, new object[0], null));
-                _mine = Side(BattleSideEnum.Attacker); _theirs = Side(BattleSideEnum.Defender);
+                _mine = Side(_holds ? BattleSideEnum.Defender : BattleSideEnum.Attacker); _theirs = Side(_holds ? BattleSideEnum.Attacker : BattleSideEnum.Defender);
                 Set(teams, "_playerTeam", _mine);
-                Set(teams, "_mission", _m); Set(teams, "Attacker", _mine); Set(teams, "Defender", _theirs); Set(teams, "PlayerEnemy", _theirs);
+                Set(teams, "_mission", _m); Set(teams, "Attacker", _holds ? _theirs : _mine); Set(teams, "Defender", _holds ? _mine : _theirs); Set(teams, "PlayerEnemy", _theirs);
                 Set(teams, "_items", new[] { _mine, _theirs, null, null }); Set(teams, "_size", 2);
                 Calls.Clear();
                 _quiet = false;
@@ -269,7 +272,7 @@ namespace SmokeTest
             private bool May(Formation f) => _names.TryGetValue(f.Index, out string n) && (_had.Contains(n) || (_lieutenant?.Given ?? new List<string>()).Any(g => string.Equals(g, n, StringComparison.OrdinalIgnoreCase)) || n == _once);
             private void Quietly(Action a) { bool was = _quiet; _quiet = true; try { a(); } finally { _quiet = was; } }
 
-            private void Army(bool fight = true, bool general = true)
+            private void Army(bool fight = true, bool general = true, Action castle = null)
             {
                 _now = null;
                 Fresh();
@@ -286,7 +289,8 @@ namespace SmokeTest
                     foreach (string field in new[] { "_captain", "Captain" }) try { Set(F(I), field, _mine.ActiveAgents.First(a => a.Formation == F(I))); break; } catch (MissingFieldException) { }
                 });
                 var o = new BattleOptions { Lieutenant = MyLevel.Orders };
-                var about = new BattleAbout { Kind = "field battle", Side = "attacker", Realm = "Gondor" };
+                if (castle != null) Quietly(castle);
+                var about = castle != null ? new BattleAbout { Kind = "siege", Siege = true, Side = _mine.Side == BattleSideEnum.Attacker ? "attacker" : "defender", Realm = "Gondor" } : new BattleAbout { Kind = "field battle", Side = "attacker", Realm = "Gondor" };
                 var channel = new BattleChannel(Path.Combine(_dir, "b" + _no), "20261225-150000", 15, "", "", x => BattleAnswers.Read(x, mine: true));
                 _lieutenant = new BattleMine(o, MyLevel.Orders, about, channel);
                 Set(_lieutenant, "Mission", _m);
