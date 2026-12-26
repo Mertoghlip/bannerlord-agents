@@ -34,6 +34,7 @@ namespace ShapedBench
             Say("own ground", OwnGround);
             Say("the same line turned on a wall", Turned);
             Say("aiming with care", Careful);
+            Say("men without a place", WithoutRoom);
             Say("facing sent with a march", AlongAMarch);
             Say("how long a facing holds", Holds);
             Say("stopped on the way", Stopped);
@@ -132,6 +133,17 @@ namespace ShapedBench
             Check.That("whoever has a shooting place aims with care", Care.Count == 50, Care.Count);
             Give(b, Work(b, f, Straight(40), Shape.Line, new[] { 0.0, 1 }), Shape.Line, false);
             Check.That("after a new line on the ground nobody does any more", Care.Count == 0, Care.Count + " still do");
+        }
+
+        private static void WithoutRoom()
+        {
+            BattleShaped b = Begin();
+            Formation f = Group(53, Shape.Line);
+            foreach (Agent a in Men(f)) Archers.Add(a);
+            Give(b, OnTheWall(f, Walk()), Shape.Line, false);   // three of them found no ground
+            ShapedHeld was = BattleShaped.On(f);
+            for (int i = 0; i < 12; i++) Frame(b, 0.6f);
+            Check.That("a line isn't laid anew again and again for men who found no room", was != null && ReferenceEquals(BattleShaped.On(f), was));
         }
 
         // ---------------------------------------------------------------- what is an order of facing, and for how long (2, 3)

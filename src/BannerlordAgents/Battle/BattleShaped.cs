@@ -553,7 +553,8 @@ namespace BannerlordAgents.Battle
                 return;
             }
             int men = h.F.CountOfUnitsWithoutDetachedOnes;
-            bool more = men > h.Plan.Places.Count, blind = h.Blind && !Reading && (_castle == null || _castle.Want(h.Ask.Line)), thin = !h.ByMan && h.Plan.Places.Count <= h.Front && men < Thinned * h.Plan.Places.Count, held = h.Plan.Held >= 2;
+            // for whom there was no ground when it was laid, there is none now: only more men than it was laid for count (battle-shaped.no-room)
+            bool more = men > Math.Max(h.Plan.Places.Count, h.Ask.Men), blind = h.Blind && !Reading && (_castle == null || _castle.Want(h.Ask.Line)), thin = !h.ByMan && h.Plan.Places.Count <= h.Front && men < Thinned * h.Plan.Places.Count, held = h.Plan.Held >= 2;
             if (!more && !thin && !held && !blind) return;
             if (_clock.Elapsed.TotalMilliseconds > FrameMost) { _looked.Remove(h.F); return; }   // this frame is full: its turn comes in the next one
             _anew[h.F] = now + (more || blind ? 2 : 4);
