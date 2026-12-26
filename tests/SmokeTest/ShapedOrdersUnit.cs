@@ -1320,6 +1320,16 @@ namespace SmokeTest
                 Frames(20);
                 ShapedHeld still = H1(I);
                 _check(on != null && still != null && Own(I)?.There == 20 && Stands(still).Count == before.Count && Stands(still).Zip(before, (p, q) => Apart(p, q)).Max() < 0.6, id + ": all twenty stand along a line, and then a stop without a shape: that doesn't end it, they stay where they stand (" + (still == null ? "no line; " + Does(F(I)) : Row(I)) + "; " + _said + ")");
+                // the same stop while they are still on their way, 30 m before the line: they stop where they are
+                InTheOpen();
+                bool gone = Lay(I, Forty + ", 'shape': 'line'") != null;
+                Quietly(() => { int i = 0; foreach (Agent a in MenOf(F(I))) { double[] way = _lieutenant.Frame.ToMap(new[] { 10.0, i++ - 9.5 }); PutAt(a, (float)way[0], (float)way[1]); } F(I).OnUnitAddedOrRemoved(); });
+                Frames(6);
+                GiveAll("", Order(I, "'do': 'stop'"));
+                Frames(20);
+                still = H1(I);
+                double[] sent = Off(F(I).OrderPosition);
+                _check(gone && Apart(sent, new[] { 10.0, 0 }) < 12 && (still == null || Stands(still).All(p => p[0] < 25)), id + ": told to stop while they are on their way to a line, 30 m before it: they stop where they are, and no place on that line calls them any more (they are at [10, 0], sent to " + M(sent) + ", " + (still == null ? "no line" : "a line about " + M(Stands(still).Average(p => p[0])) + " ahead") + "; " + _said + ")");
                 InTheOpen();
                 Lay(I, Forty);
                 GiveAll("", Order(I, "'do': 'shape', 'along': [[60, -10], [60, 10]]"));
