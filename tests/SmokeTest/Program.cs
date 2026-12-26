@@ -318,6 +318,8 @@ namespace SmokeTest
             ShapedScatterUnitTests(root);
             ShapedMenUnitTests(root);   // the men of a shaped formation: who goes where, each his own place on a wall, the settings
             ShapedOrdersUnitTests(root);   // a line along points or places, as both agents give it, on the game's own formations too
+            ShapedSupplyUnitTests(root);   // stones and arrow barrels: who sets out, which formation throws, their switch
+            SupplyCastleUnitTests(root);   // the same two on the game's own castle: an error ends only them, a garrison goes to no barrel, a pile somebody was ordered to stays his
 
             // whole-file writes are swapped in
             string swap = Path.Combine(root, "swap.txt");
