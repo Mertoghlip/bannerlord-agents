@@ -172,7 +172,7 @@
  "battle-game.clear-shot": {
   "by": "battle-agent",
   "on": "2026-12-26",
-  "text": "36aece3033cfac8a"
+  "text": "6228ca291041342b"
  },
  "battle-game.cuts-through": {
   "by": "command-center",
@@ -234,6 +234,16 @@
   "on": "2026-12-25",
   "text": "dec4d23feb50dc9d"
  },
+ "battle-game.line-faces": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "7741dd23419f63e8"
+ },
+ "battle-game.line-two-ends": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "b397f966ef37493d"
+ },
  "battle-game.men-to-come": {
   "by": "command-center",
   "on": "2026-12-25",
@@ -279,10 +289,25 @@
   "on": "2026-12-25",
   "text": "eb6f2ba9ac3cb728"
  },
+ "battle-game.one-grid": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "1418eb1d211960d8"
+ },
+ "battle-game.one-target": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "928aa4b60688e9db"
+ },
  "battle-game.order-swapped": {
   "by": "command-center",
   "on": "2026-12-25",
   "text": "53e952bd068d4571"
+ },
+ "battle-game.own-place": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "29bacfa9d23f202b"
  },
  "battle-game.panic": {
   "by": "command-center",
@@ -334,6 +359,11 @@
   "on": "2026-12-25",
   "text": "adfaa69cdb46790d"
  },
+ "battle-game.spots-for-one": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "0cd2b6fb1899b26f"
+ },
  "battle-game.starts-with-five": {
   "by": "command-center",
   "on": "2026-12-25",
@@ -363,6 +393,11 @@
   "by": "command-center",
   "on": "2026-12-25",
   "text": "e122e30095340de3"
+ },
+ "battle-game.wall-teeth": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "6748dafc420c543e"
  },
  "battle-game.warg-riders": {
   "by": "command-center",
@@ -1699,10 +1734,20 @@
   "on": "2026-12-25",
   "text": "27ef34ea0f4ecdad"
  },
+ "battle-siege.arrows-last": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "00754a085f66e774"
+ },
  "battle-siege.as-wide-as-the-place": {
   "by": "battle-agent",
   "on": "2026-12-25",
   "text": "72de997cad190a48"
+ },
+ "battle-siege.barrels-by-hand": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "36c38b326212b5d7"
  },
  "battle-siege.behind-only-marked": {
   "by": "battle-agent",
@@ -1818,6 +1863,11 @@
   "by": "battle-agent",
   "on": "2026-12-26",
   "text": "9d1718f8e06f1986"
+ },
+ "battle-siege.garrison-refilled": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "aca852dd8c01d90d"
  },
  "battle-siege.gate-any-side": {
   "by": "battle-agent",
@@ -1936,13 +1986,18 @@
  },
  "battle-siege.over-the-shield-wall": {
   "by": "battle-agent",
-  "on": "2026-12-25",
-  "text": "f1a5610ba635dba9"
+  "on": "2026-12-26",
+  "text": "f8bb75573a0d494e"
  },
  "battle-siege.passage": {
   "by": "battle-agent",
   "on": "2026-12-25",
   "text": "d558a395eb2e03ae"
+ },
+ "battle-siege.pile-calls": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "5a0bea04bea24876"
  },
  "battle-siege.place-facts": {
   "by": "battle-agent",
@@ -2008,6 +2063,11 @@
   "by": "battle-agent",
   "on": "2026-12-26",
   "text": "fc678ce753b53ce4"
+ },
+ "battle-siege.stone-piles": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "2b9e945c5208d27a"
  },
  "battle-siege.storm-charge": {
   "by": "battle-agent",

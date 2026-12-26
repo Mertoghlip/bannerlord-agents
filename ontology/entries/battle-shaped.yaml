@@ -1,0 +1,92 @@
+# Shaped formation and scatter: The order "shaped formation" that I draw on the ground, and a scatter that fills the walls. Planned: nothing of it is built before my yes.
+- id: battle-shaped.free
+  kind: term
+  says: "Free at the same moment: how many archers of a formation have a free shot at one time. Each aims at one enemy, and no wall and none of his own men stands between them."
+  because: [battle-game.one-target]
+  note: By this number the plan compares places. Tested on Dale's recording, where it came out rather too high.
+- id: battle-shaped.drawn
+  kind: rule
+  says: I choose the order 'shaped formation', hold the left button and draw. The line I have drawn, bends and all, is the front of the formation. It works on any ground, not only for archers or on walls.
+  because: [battle-game.one-grid, battle-game.line-two-ends]
+  note: "My words, Dec 26, 2026, in the command center's chat: \"For the vantage, I like the idea of me being able to draw a line to dictate the shape of the formation. We can call the order something like 'shaped formation', and then holding left click on the field simply draws the front line of the formation, with both shield wall and line-level spaced options available for the same order.\""
+- id: battle-shaped.spacings
+  kind: rule
+  says: It has two spacings, shield wall and line, with the gaps those have today. The one I used last is already chosen.
+  uses: [battle-shaped.drawn]
+  note: "My words, Dec 26, 2026, in the command center's chat: \"For the vantage, I like the idea of me being able to draw a line to dictate the shape of the formation. We can call the order something like 'shaped formation', and then holding left click on the field simply draws the front line of the formation, with both shield wall and line-level spaced options available for the same order.\""
+- id: battle-shaped.key
+  kind: rule
+  says: In the order menu it takes the key that is the short cut for shield wall today. Shield wall stays under Form.
+  uses: [battle-shaped.drawn]
+- id: battle-shaped.preview
+  kind: rule
+  says: While I draw, a small flag shows each man's place and how much of the field he sees from there, and arrows show which way the men will look. The men move only when I let go.
+  uses: [battle-shaped.drawn]
+- id: battle-shaped.faces
+  kind: rule
+  says: On a wall the men look out to the enemy. On open ground they look as with a line I draw today.
+  uses: [battle-shaped.drawn]
+  because: [battle-game.line-faces]
+- id: battle-shaped.best-view
+  kind: rule
+  says: On a wall those places are filled first from which a man adds most to what the others see of the field already. Mostly these are the gaps between the teeth.
+  uses: [battle-shaped.free]
+  because: [battle-game.wall-teeth]
+- id: battle-shaped.left-out
+  kind: rule
+  says: "Stairs, gaps in the wall and ground nobody can stand on are left out, and the line goes on behind them. A stretch the enemy holds is left out too: the men wait beside it, and I am told how much of the line that is."
+  uses: [battle-shaped.drawn]
+- id: battle-shaped.floor
+  kind: rule
+  says: In a tower the line stays on the floor on which I drew it, until I draw over a stair or a ramp.
+  uses: [battle-shaped.drawn]
+- id: battle-shaped.fewer
+  kind: rule
+  says: With fewer men than the line holds they spread evenly from end to end, and I am told when it gets thin.
+  uses: [battle-shaped.drawn]
+- id: battle-shaped.too-many
+  kind: rule
+  says: On a wall one row stands close behind the shooters. The others wait in the yard, so that the walk stays free, and come up when a place falls free. On open ground further ranks follow the same bends.
+  uses: [battle-shaped.best-view]
+  because: [battle-siege.breach-crowd]
+- id: battle-shaped.several
+  kind: rule
+  says: Several formations chosen at once share the line side by side, each as much of it as it has men.
+  uses: [battle-shaped.drawn]
+- id: battle-shaped.ends
+  kind: rule
+  says: Drawing again puts the new line in the place of the old one. Any other order ends it, and the men go back to their ranks.
+  uses: [battle-shaped.drawn]
+  because: [battle-game.own-place]
+- id: battle-shaped.as-points
+  kind: rule
+  says: My lieutenant and the enemy's agent give the same order as a list of points or places. They get the same places as I would by drawing there.
+  uses: [battle-shaped.drawn]
+- id: battle-shaped.scatter
+  kind: rule
+  says: In a siege scatter gives each archer a place with a free shot, the best view first, on every floor he can reach on foot. It goes on along the walls before it puts men behind men. This holds for both armies.
+  uses: [battle-shaped.best-view, battle-shaped.scatter-reach]
+  because: [battle-game.spots-for-one]
+  note: "My words, Dec 26, 2026, in the command center's chat: scatter \"should still be distributing men for each shooting station, maximizing the amount of men for each shooting station, including the ones where men can be shooting down at the gate.\""
+- id: battle-shaped.scatter-reach
+  kind: setting
+  says: How far along the walls to each side scattered archers may spread from their order's point.
+  value: 80
+  min: 20
+  max: 200
+  unit: m
+  note: "Today the marked spots count up to 40 m. For 108 men at Dale: 22 to 30 free at the same moment with 40 m, 53 to 59 with 80."
+- id: battle-shaped.no-inner
+  kind: rule
+  says: Scatter puts nobody at an edge from which one only looks down into the yard. Drawing a line there does.
+  uses: [battle-shaped.scatter, battle-shaped.drawn]
+- id: battle-shaped.gate-first
+  kind: rule
+  says: Given near a gate, scatter first fills the places from which the ground before the gate and the gateway can be shot at.
+  uses: [battle-shaped.scatter]
+  note: "My words, Dec 26, 2026, in the command center's chat: scatter \"should still be distributing men for each shooting station, maximizing the amount of men for each shooting station, including the ones where men can be shooting down at the gate.\""
+- id: battle-shaped.stones
+  kind: rule
+  says: "A second step of the plan: near a pile with attackers under it, as many men as it has places throw stones, and go back when nobody is below. All others go on shooting."
+  because: [battle-siege.pile-calls, battle-siege.stone-piles, battle-siege.garrison-refilled]
+  note: "My words, Dec 26, 2026, in the command center's chat: \"Men should also be able to refill their arrows from arrow barrels and throw down stones if they are near.\" Barrels bring almost nothing: a garrison is refilled by the game itself."

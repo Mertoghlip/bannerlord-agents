@@ -276,11 +276,11 @@
   version: 1.4.8
 - id: battle-siege.over-the-shield-wall
   kind: fact
-  says: Archers don't shoot through their own men. Behind a standing shield wall on level ground they need about 10 m to shoot over it, and reach nobody nearer than about 45 m.
-  known_from: read
-  where: worked out from the game's sizes and an arrow of 85 m a second
+  says: "Archers don't shoot through their own men. On level ground they need about 10 m to shoot over a shield wall. Upwards they do shoot from behind others: at Dale up to 143 of 313 men, 36 wide and 8 deep, had a free shot at the walls."
+  known_from: seen
+  where: the 10 m worked out from the game's sizes and an arrow of 85 m a second; the rest from the recording of Dale, Dec 26, 2026
   version: 1.4.8
-  note: The arrow's speed is assumed. Not tried.
+  note: The arrow's speed is assumed.
 - id: battle-siege.single-posts
   kind: fact
   says: "Castles have single spots for archers, mostly for one man each: 71 to 154 on the four I looked at. Most are set for shooting outwards. Scattered archers take those within 40 m of them."
@@ -456,3 +456,34 @@
   max: 200
   unit: m
   note: Picked by the battle agent's chat on Dec 26, 2026, after a fresh reading of the four fixes.
+- id: battle-siege.garrison-refilled
+  kind: fact
+  says: In a siege the game fills up the arrows of the garrison's men every three seconds, all but one, wherever they stand. Nobody of a garrison runs out of arrows.
+  known_from: read
+  where: AmmoSupplyLogic, SandBoxMissions (for the defenders only)
+  version: 1.4.8
+- id: battle-siege.barrels-by-hand
+  kind: fact
+  says: Arrow barrels stand in most castles, about ten each. The game's own men never go to one by themselves; only I can use them by hand. Stormers pick up arrows that lie about.
+  known_from: read
+  where: ArrowBarrel, AmmoBarrelBase, HumanAIComponent.ItemPickupTick; 95 castle maps
+  version: 1.4.8
+- id: battle-siege.arrows-last
+  kind: fact
+  says: My archers have about 110 arrows each and shot 13 to 28 of them in a whole siege. At most 28 of 330 men were ever without arrows.
+  known_from: seen
+  where: The recordings of Ashúrz and Dale, Dec 25 and 26, 2026
+  version: 1.4.8
+- id: battle-siege.stone-piles
+  kind: fact
+  says: A pile has 12 stones and one or two places to throw from. Most castles have a single one. Men throw only while attackers stand in the small area under it, at Dale 5 by 5 m between the gates.
+  known_from: read
+  where: StonePile, props_siege.xml throwable_rock_pile, 95 castle maps
+  version: 1.4.8
+- id: battle-siege.pile-calls
+  kind: fact
+  says: "When attackers stand under a pile it calls the garrison's nearest formation by itself. Formations whose AI is off don't hear it: all that the agent leads, and mine when I defend."
+  known_from: read
+  where: StonePile.TickOccasionally, ModuleExtensions.StartUsingMachine
+  version: 1.4.8
+  note: "At Dale 12 men were sent to a pile with two places: ten had to stand idle. Whether two threw, the recording can't tell."
