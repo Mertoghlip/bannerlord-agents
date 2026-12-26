@@ -216,6 +216,9 @@ namespace BannerlordAgents.Battle
 
         // ---------------------------------------------------------------- what is shown
 
+        /// <summary>Whoever stands behind so many ranks neither fights nor steps up in time (battle-shaped.useful-ranks).</summary>
+        private const int Useful = 7;
+
         /// <summary>"31 on the wall, 12 in the tower, 9 wait below"; in the open "120 in 2 ranks".</summary>
         internal static string Says(ShapedPart p)
         {
@@ -229,7 +232,13 @@ namespace BannerlordAgents.Battle
                 if (r.OtherFloors > 0) says.Add(r.OtherFloors + " on other floors");
                 if (stand > r.CanShoot) says.Add((stand - r.CanShoot) + " behind them");
             }
-            else says.Add(stand + (ranks == 1 ? " in one rank" : " in " + ranks + " ranks"));
+            else
+            {
+                says.Add(stand + (ranks == 1 ? " in one rank" : " in " + ranks + " ranks"));
+                int deep = r.Places.Take(p.Ask.Men).Count(q => !q.Waits && q.Row >= Useful);
+                if (deep > 0) says.Add(deep + " of them too far back to help");
+            }
+            if (BattleShaped.Thin(p)) says.Add("they stand far apart");
             if (r.Waiting > 0) says.Add(r.Waiting + " wait below");
             if (r.Held >= 1) says.Add(Math.Round(r.Held) + " m held by the enemy");
             if (r.LeftOut >= 1) says.Add(Math.Round(r.LeftOut) + " m without ground");

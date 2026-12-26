@@ -188,3 +188,64 @@
   min: 200
   max: 360
   unit: degrees
+- id: battle-shaped.click
+  kind: rule
+  says: A click without drawing lays a straight line there, square to the way I look and as wide as the chosen formations are now.
+  uses: [battle-shaped.drawn, battle-shaped.faces]
+  note: Settled by the battle agent's chat on Dec 26, 2026.
+- id: battle-shaped.other-spacing
+  kind: rule
+  says: When I choose the other spacing for men who stand along a line already, the line stays and only the gaps change.
+  uses: [battle-shaped.spacings]
+  note: Settled by the battle agent's chat on Dec 26, 2026.
+- id: battle-shaped.laid-anew
+  kind: rule
+  says: The same line is laid anew for the men who are there when more have joined than it has places for, or when a line of one rank has thinned out.
+  uses: [battle-shaped.fewer, battle-shaped.too-many]
+  note: Settled by the battle agent's chat on Dec 26, 2026.
+- id: battle-shaped.thinned
+  kind: setting
+  says: The share of its men at which a line of one rank is stretched anew over those who are left.
+  uses: [battle-shaped.laid-anew]
+  value: 0.85
+  min: 0.5
+  max: 0.95
+- id: battle-shaped.no-arrows
+  kind: rule
+  says: A man at a shooting place who has nothing left to shoot changes places with one farther back who has.
+  uses: [battle-shaped.archer-by-man, battle-shaped.best-view]
+  note: Settled by the battle agent's chat on Dec 26, 2026.
+- id: battle-shaped.useful-ranks
+  kind: setting
+  says: Whoever stands behind so many ranks can't help any more. While I draw I am told how many men that would be.
+  uses: [battle-shaped.preview]
+  value: 7
+  min: 3
+  max: 20
+  note: Asked for by the command center on Dec 26, 2026, on the picture of a ring with far too many men.
+- id: battle-shaped.same-answer
+  kind: setting
+  says: Orders for the same line that come within this time count as one answer, so that the formations share it.
+  uses: [battle-shaped.same-line]
+  value: 3
+  min: 1
+  max: 10
+  unit: seconds
+- id: battle-shaped.reached
+  kind: setting
+  says: The share of its places that must be taken for a line to count as reached. Whoever waits doesn't count.
+  uses: [battle-shaped.told-numbers]
+  value: 0.7
+  min: 0.5
+  max: 0.95
+- id: battle-shaped.yard-when-drawn
+  kind: rule
+  says: The places that look down into the yard are only worked out beside a line I draw or an agent names. A castle has more inner edges than walls, and nobody ever stands on most of them.
+  uses: [battle-shaped.nearer-edge, battle-shaped.frame-time]
+  note: Settled by the battle agent's chat on Dec 26, 2026.
+- id: battle-shaped.page-stays
+  kind: rule
+  says: While its page of the order menu is open, a click on an enemy, a machine or a gate gives no order, and the menu stays open after I choose a spacing. I can turn the camera all the time.
+  uses: [battle-shaped.key]
+  because: [battle-game.menu-closes]
+  note: Settled by the battle agent's chat on Dec 26, 2026.

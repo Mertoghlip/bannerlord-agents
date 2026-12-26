@@ -342,6 +342,24 @@
   known_from: read
   where: LineFormation.BatchUnitPositionAvailabilities, IFormation.BatchUnitPositions
   version: 1.4.8
+- id: battle-game.menu-closes
+  kind: fact
+  says: After an order given by a key the game closes its order menu; while I place my men it only leaves the page. An open page then also holds the camera still.
+  known_from: read
+  where: GauntletOrderUIHandler.TickInput, IsOrderRadialActive
+  version: 1.4.8
+- id: battle-game.shields-by-rank
+  kind: fact
+  says: In a shield wall the first rank holds its shields in front, at both ends too. Behind it the outermost man on each side holds his to the side, all others over their heads.
+  known_from: read
+  where: ArrangementOrder.GetShieldDirectionOfUnit
+  version: 1.4.8
+- id: battle-game.formation-key
+  kind: fact
+  says: The game makes a formation's key from its team and number. The formations it draws previews with have no team, so asking for their key fails.
+  known_from: read
+  where: Formation.GetHashCode
+  version: 1.4.8
 - id: battle-game.field-full
   kind: fact
   says: "Each side keeps a set number of men on the field: as one falls another arrives, as long as there are any. At Ashúrz my side stood at about 2,420 to the end, though 703 of it had fallen."

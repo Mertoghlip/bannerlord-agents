@@ -282,7 +282,7 @@
 - id: lieutenant-in-battle
   what: The box in the battle, my words and its answers, the pace while I write, and the report to the campaign's conversation.
   owner: lieutenant
-  entries: [battle-lieutenant.my-numbers, battle-lieutenant.says-numbers, battle-lieutenant.number-is-place, battle-lieutenant.does-what-i-say, battle-lieutenant.at-once, battle-lieutenant.where-shows, battle-lieutenant.not-unasked, battle-lieutenant.answer-old, battle-lieutenant.while-i-write, battle-lieutenant.pace, battle-lieutenant.pace-goes-back, battle-lieutenant.lowest-speed, battle-lieutenant.markers, battle-lieutenant.newer-words, battle-lieutenant.words-answered, battle-lieutenant.typed-alone, battle-lieutenant.raw-keys, battle-lieutenant.own-talk, battle-lieutenant.report, battle-lieutenant.war-words, battle-lieutenant.likes, battle-lieutenant.load-undoes, battle-lieutenant.seen-from, battle-lieutenant.numbers-where, battle-lieutenant.answer-takes, battle-lieutenant.left-alone, battle-lieutenant.left-alone-after, battle-lieutenant.pace-longest, battle-lieutenant.long-wait, battle-lieutenant.still-waiting-after, battle-lieutenant.given-up-after, battle-lieutenant.ordered-once, battle-lieutenant.nothing-dropped]
+  entries: [battle-lieutenant.my-numbers, battle-lieutenant.says-numbers, battle-lieutenant.number-is-place, battle-lieutenant.does-what-i-say, battle-lieutenant.at-once, battle-lieutenant.where-shows, battle-lieutenant.not-unasked, battle-lieutenant.answer-old, battle-lieutenant.while-i-write, battle-lieutenant.pace, battle-lieutenant.pace-goes-back, battle-lieutenant.lowest-speed, battle-lieutenant.markers, battle-lieutenant.newer-words, battle-lieutenant.words-answered, battle-lieutenant.typed-alone, battle-lieutenant.raw-keys, battle-lieutenant.own-talk, battle-lieutenant.report, battle-lieutenant.war-words, battle-lieutenant.likes, battle-lieutenant.load-undoes, battle-lieutenant.seen-from, battle-lieutenant.numbers-where, battle-lieutenant.answer-takes, battle-lieutenant.left-alone, battle-lieutenant.left-alone-after, battle-lieutenant.pace-longest, battle-lieutenant.long-wait, battle-lieutenant.still-waiting-after, battle-lieutenant.given-up-after, battle-lieutenant.ordered-once, battle-lieutenant.nothing-dropped, battle-lieutenant.gives-lines, battle-lieutenant.can-shoot, battle-lieutenant.line-told, battle-lieutenant.line-told-again, battle-lieutenant.line-changed, battle-lieutenant.line-arrived, battle-lieutenant.line-asked, battle-lieutenant.line-stands, battle-lieutenant.line-named, battle-lieutenant.in-the-chat, battle-lieutenant.opens-by-enter, battle-lieutenant.chat-most, battle-lieutenant.game-chat]
   outputs: [src/BannerlordAgents/LieutenantBattle.cs, src/BannerlordAgents.BattleRoom/LieutenantInstructions.md, src/BannerlordAgents/LieutenantNumbers.cs, src/BannerlordAgents/Battle/BattleUnused.cs]
   tests: [tests/SmokeTest/LieutenantBattleUnit.cs]
 - id: my-siege-orders
@@ -294,7 +294,7 @@
 - id: my-side-in-sieges
   what: "Whose men and machines they are in a siege on my side: who may be sent to a machine, what goes back when I take a formation again, engines on my word, and what I am told."
   owner: battle agent
-  entries: [battle-my-sieges.commands, battle-my-sieges.plan-untouched, battle-my-sieges.hand-told-too, battle-my-sieges.no-foreign-crews, battle-my-sieges.calling-goes-back, battle-my-sieges.crew-when-mine, battle-my-sieges.engines, battle-my-sieges.others-engines, battle-my-sieges.tower-arrives, battle-my-sieges.steps-over-game, battle-my-sieges.told-of-orders, battle-my-sieges.only-some, battle-my-sieges.only-some-after, battle-my-sieges.counted-by-men, battle-my-sieges.no-keep, battle-my-sieges.gates-asked, battle-my-sieges.before, battle-my-sieges.engine-places, battle-my-sieges.engine-too-many, battle-my-sieges.engines-before, battle-my-sieges.switch, battle-my-sieges.stuck-after, battle-my-sieges.every-place, battle-my-sieges.gone-on, battle-my-sieges.once-told, battle-my-sieges.no-order-in-order, battle-my-sieges.my-click-stays, battle-my-sieges.crew-when-over, battle-my-sieges.helps-both, battle-my-sieges.stones-within, battle-my-sieges.guest-engines, battle-my-sieges.end-told-once, battle-my-sieges.nearer]
+  entries: [battle-my-sieges.commands, battle-my-sieges.plan-untouched, battle-my-sieges.hand-told-too, battle-my-sieges.no-foreign-crews, battle-my-sieges.calling-goes-back, battle-my-sieges.crew-when-mine, battle-my-sieges.engines, battle-my-sieges.others-engines, battle-my-sieges.tower-arrives, battle-my-sieges.steps-over-game, battle-my-sieges.told-of-orders, battle-my-sieges.only-some, battle-my-sieges.only-some-after, battle-my-sieges.counted-by-men, battle-my-sieges.no-keep, battle-my-sieges.gates-asked, battle-my-sieges.before, battle-my-sieges.engine-places, battle-my-sieges.engine-too-many, battle-my-sieges.engines-before, battle-my-sieges.switch, battle-my-sieges.stuck-after, battle-my-sieges.every-place, battle-my-sieges.gone-on, battle-my-sieges.once-told, battle-my-sieges.no-order-in-order, battle-my-sieges.my-click-stays, battle-my-sieges.crew-when-over, battle-my-sieges.helps-both, battle-my-sieges.stones-within, battle-my-sieges.guest-engines, battle-my-sieges.end-told-once, battle-my-sieges.nearer, battle-my-sieges.after-all]
   outputs: [src/BannerlordAgents/Battle/BattleArrivals.cs, src/BannerlordAgents/Battle/BattleMachinePlaces.cs]
   tests: [tests/SmokeTest/MySiegeUnit.cs]
 - id: battle-stops
@@ -303,3 +303,27 @@
   entries: [battle-safety.stop-told, battle-safety.stop-says, battle-safety.next-battle, battle-safety.last-answer, battle-safety.stop-and-answer, battle-safety.stop-wait, battle-safety.stop-my-words, battle-safety.said-once]
   outputs: [src/BannerlordAgents/Battle/BattleStops.cs, src/BannerlordAgents/Battle/BattleStopHold.cs, src/BannerlordAgents/Battle/BattleStopLines.cs]
   tests: [tests/SmokeTest/BattleStopsUnit.cs]
+- id: shaped-places
+  what: The places along a drawn line and over a castle's walls, worked out from the ground alone; no game types.
+  owner: battle agent
+  entries: [battle-shaped.free, battle-shaped.drawn, battle-shaped.faces, battle-shaped.look-mean, battle-shaped.closed-ring, battle-shaped.closed-from, battle-shaped.nearer-edge, battle-shaped.pieces, battle-shaped.ring, battle-shaped.best-view, battle-shaped.left-out, battle-shaped.floor, battle-shaped.fewer, battle-shaped.too-many, battle-shaped.other-floors, battle-shaped.no-inner, battle-shaped.gate-first, battle-shaped.scatter-reach, battle-shaped.any-ground, battle-shaped.yard-when-drawn]
+  outputs: [src/Common/ShapedGround.cs, src/Common/ShapedCastle.cs, src/Common/ShapedFill.cs, src/Common/ShapedLine.cs, src/Common/ShapedScatter.cs, src/Common/ShapedOrder.cs, src/Common/ShapedFiles.cs]
+  tests: [tests/SmokeTest/ShapedPlacesUnit.cs]
+- id: shaped-men
+  what: The men stand along the line in the game's own files and ranks, hold their shields as they should, and are looked after; scatter in a siege.
+  owner: battle agent
+  entries: [battle-shaped.spacings, battle-shaped.ends, battle-shaped.shields-infantry, battle-shaped.shields-archers, battle-shaped.archer-by-man, battle-shaped.no-arrows, battle-shaped.laid-anew, battle-shaped.thinned, battle-shaped.scatter, battle-shaped.fails, battle-shaped.frame-time, battle-game.table-of-places, battle-game.square-shields, battle-game.shields-by-rank, battle-game.formation-key]
+  outputs: [src/BannerlordAgents/Battle/BattleShaped.cs, src/BannerlordAgents/Battle/ShapedDoors.cs, src/BannerlordAgents/Battle/ShapedHeld.cs, src/BannerlordAgents/Battle/ShapedScene.cs]
+  tests: [tests/ShapedBench/LineChecks.cs]
+- id: shaped-hand
+  what: I draw the line with the mouse, by a page of the order menu, and see where everybody will stand.
+  owner: battle agent
+  entries: [battle-shaped.key, battle-shaped.preview, battle-shaped.several, battle-shaped.click, battle-shaped.other-spacing, battle-shaped.useful-ranks, battle-shaped.page-stays, battle-shaped.by-hand, battle-game.menu-closes]
+  outputs: [src/BannerlordAgents/Battle/ShapedMenu.cs, src/BannerlordAgents/Battle/ShapedView.cs]
+  tests: [tests/ShapedBench/LineChecks.cs]
+- id: shaped-orders
+  what: The agents give the same line by names, spots and metres, and are told its numbers.
+  owner: battle agent
+  entries: [battle-shaped.as-points, battle-shaped.one-name, battle-shaped.agent-faces, battle-shaped.same-line, battle-shaped.same-answer, battle-shaped.told-numbers, battle-shaped.reached]
+  outputs: [src/BannerlordAgents/Battle/BattleHandsShape.cs]
+  tests: [tests/SmokeTest/ShapedOrdersUnit.cs]
