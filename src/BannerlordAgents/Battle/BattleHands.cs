@@ -269,7 +269,6 @@ namespace BannerlordAgents.Battle
         /// <summary>One held formation's turn: its order ends, its rules are read, its line closes up. False: nothing more is to be looked at for it this time.</summary>
         private bool Turn(Formation f, Held h, Func<BattleMoment> now, Func<BattleMoment> withMen, BattleGround ground, bool look)
         {
-            Sighted(f, h);
             if (h.Ready)
             {
                 string done = look && h.Order != null ? Done(f, h) : null;
@@ -389,11 +388,14 @@ namespace BannerlordAgents.Battle
         private Held Stays(Formation f, Held h)
         {
             BattleOrder o = h?.Now ?? h?.Order;
-            if (o != null && !h.Ready && !h.NowReady && h.Drawn != null && BattleShaped.On(f) != null)
+            if ((h == null || !h.Ready && !h.NowReady) && Line(f, h) is Drawn d)
             {
-                // the line stands on as if I had drawn it (battle-shaped, section 7)
-                var line = new BattleOrder { Formation = h.Order.Formation, Do = "shape", Along = o.Along, Edge = o.Edge, Face = o.Face, Width = o.Width, Shape = o.Shape, Ride = o.Ride, Shoot = o.Shoot };
-                return new Held { Order = line, Key = Key(line), Move = h.Move, At = h.At, Dir = h.Dir, Drawn = h.Drawn, Ordered = h.Ordered, Took = h.Took };
+                // the line stands on as if I had drawn it (battle-shaped, section 7), also when it was given once or its men have been told to stop along it before
+                BattleOrder l = d.Order;
+                var line = new BattleOrder { Formation = l.Formation, Do = "shape", Along = l.Along, Edge = l.Edge, Face = l.Face, Width = l.Width, Shape = l.Shape, Ride = l.Ride, Shoot = l.Shoot };
+                var stays = new Held { Order = line, Key = Key(line), Move = MovementOrder.MovementOrderEnum.Move, Drawn = d };
+                Stands(f, stays, BattleShaped.On(f));
+                return stays;
             }
             if (Castle == null || o == null || h.Ready || h.NowReady || f.CountOfUnits == 0) return null;
             int few = Few(f);
@@ -469,6 +471,8 @@ namespace BannerlordAgents.Battle
                 BattleShaped.Now.Faces(f, null);
                 return null;
             }
+            // the line it stands along already, with another word to shooting, riding or facing: its men aren't laid out anew for that
+            if (o.Do == "shape" && Again(o, f, was, key, now, out no)) return no;
             // on my own side the ways to storm, hold and take back are steps of our own, made of the game's ordinary orders
             if (Castle != null && Book != null && BattleSiegeOrders.Instead(o) is BattleOrder steps) return Start(steps, f, key, now, ground);
             if (Castle != null)
@@ -495,6 +499,7 @@ namespace BannerlordAgents.Battle
             Over(f, was, h);
             _held[f.Index] = h;
             Apply(f, h);
+            if (o.Do == "shape" && h.Drawn == null) return Back(f, was);
             Join(f, h);
             Going(f, h, o, now);
             return null;
@@ -556,7 +561,11 @@ namespace BannerlordAgents.Battle
                     if (h.Entity == null) Rest(f, h, _held[f.Index]);
                     break;
                 case "charge" when Castle != null && Castle.ChargeOpensGates(f): return "too few of theirs are inside, and on a charge your men would open your own gates";
-                case "stop": h.Move = MovementOrder.MovementOrderEnum.Move; Rest(f, h, _held[f.Index]); break;
+                case "stop":
+                    h.Move = MovementOrder.MovementOrderEnum.Move;
+                    Rest(f, h, _held[f.Index]);
+                    if (h.Post?.Drawn != null && (o.Shape != null || o.Width.HasValue || o.Fit)) Tell(o.Said + ": it stays along its line as that is, so the shape and the width said with it are left out");
+                    break;
                 case "charge": h.Move = MovementOrder.MovementOrderEnum.Charge; break;
                 case "advance": h.Move = MovementOrder.MovementOrderEnum.Advance; break;
                 case "fall back": h.Move = MovementOrder.MovementOrderEnum.FallBack; break;
@@ -651,7 +660,7 @@ namespace BannerlordAgents.Battle
                 if (s != null) { h.Now = o; h.NowReady = true; h.NowOver = false; h.Target = null; h.Whom = null; return null; }
             }
             // the same line once more: its men stand along it, or are on their way
-            if (o.Do == "shape" && h.Now?.Do == "shape" && !h.NowOver && h.Drawn?.Key == LineKey(o) && BattleShaped.On(f) != null) { h.Now.Help = o.Help; return null; }
+            if (o.Do == "shape" && h.Now?.Do == "shape" && !h.NowOver && h.Drawn?.Key == LineKey(o) && BattleShaped.On(f) != null) { h.Now = h.Drawn.Order = o; Look(f, null, o.Ride, o.Shoot, null, null); return null; }
             var n = new Held();
             int told = _told.Count;
             no = Ways(o, f, n);
@@ -668,6 +677,7 @@ namespace BannerlordAgents.Battle
             if (_held[f.Index] == h) Going(f, h, o, now);
             if (f.IsAIControlled) f.SetControlledByAI(false);
             Apply(f, h);
+            if (o.Do == "shape" && h.Drawn == null) return NoLine;
             Join(f, h);
             return null;
         }
@@ -706,6 +716,12 @@ namespace BannerlordAgents.Battle
             if (o?.Do == "shape" && h.Drawn != null || lined)
             {
                 if (!lined) Give(f, h);
+                else
+                {
+                    // what the order says besides holds along the line too (battle-shaped.other-words)
+                    Look(f, null, o.Ride, o.Shoot, null, null);
+                    if (o.Face != null) BattleShaped.Now.Faces(f, Facing(o.Face));
+                }
                 h.Ordered = f.OrderPosition;
                 h.Took = f.GetReadonlyMovementOrderReference().OrderEnum;
                 return;
@@ -713,6 +729,8 @@ namespace BannerlordAgents.Battle
             if (o != null && o.Fit && h.Width.HasValue) Fit(f, h, o);
             else if (o != null) Look(f, o.Shape, o.Ride, o.Shoot, o.Width, o.Face);
             if (o != null && o.Face == null && h.Dir.Length > 0.5f) f.SetFacingOrder(FacingOrder.FacingOrderLookAtDirection(h.Dir));
+            // scattered men told to stop on their way to their places stop where they are (battle-shaped.scatter-stops). A step that can't go on isn't told so
+            bool halts = o?.Do == "stop" && !h.NowOver && h.Post == null && o.Shape == null && o.Face == null && BattleShaped.Middle(f) == null;
             switch (h.Move)
             {
                 case MovementOrder.MovementOrderEnum.Move: f.SetMovementOrder(MovementOrder.MovementOrderMove(h.At)); break;
@@ -728,6 +746,7 @@ namespace BannerlordAgents.Battle
                 case MovementOrder.MovementOrderEnum.Follow: f.SetMovementOrder(MovementOrder.MovementOrderFollow(h.Whom)); break;
             }
             if (h.Target != null) f.SetTargetFormation(h.Target);
+            if (halts) BattleShaped.Now?.Stops(f);
             h.Ordered = f.OrderPosition;
             h.Took = f.GetReadonlyMovementOrderReference().OrderEnum;
         }
@@ -780,11 +799,14 @@ namespace BannerlordAgents.Battle
             }
             // scattered men on a castle's walls take their places by it (battle-shaped.face-enemy); scatter without it goes by the view alone
             if (f.ArrangementOrder.OrderEnum != ArrangementOrder.ArrangementOrderEnum.Scatter || BattleShaped.Now == null) return;
-            if (face != null) BattleShaped.Now.Faces(f, BattleText.Same(face.Word, "enemy") ? (Vec2?)null : Direction(face));
+            if (face != null) BattleShaped.Now.Faces(f, Facing(face));
             else if (shape != null) BattleShaped.Now.ByView(f);
         }
 
         private static float Between(float v, float min, float max) => max < min ? min : Math.Max(min, Math.Min(max, v));
+
+        /// <summary>The direction said; null: the enemy.</summary>
+        private Vec2? Facing(BattleFacing face) => BattleText.Same(face.Word, "enemy") ? (Vec2?)null : Direction(face);
 
         private Vec2 Direction(BattleFacing face) => _field.TurnToMap(face.Dir ?? (BattleText.Same(face.Word, "back") ? new[] { -1.0, 0 } : new[] { 1.0, 0 }));
 

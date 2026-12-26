@@ -78,9 +78,13 @@ namespace BannerlordAgents.Battle
         internal void Marched() => _marched = true;
         private volatile bool _marched;
         internal bool Over => _ended;
+        /// <summary>Scattered men were told to stop: whether they have reached their places is looked at in the battle's own turn.</summary>
+        internal bool Halted { get => _halted; set => _halted = value; }
+        private volatile bool _halted;
 
         /// <summary>The formation is still under the order this belongs to. Asked from the game's own turn, whenever it fills its table of places.</summary>
-        internal bool Stands()
+        /// <remarks>facing: false while an order of facing may be on its way to us. It turns a line and doesn't end it (battle-shaped.face-line).</remarks>
+        internal bool Stands(bool facing = true)
         {
             if (_ended) return false;
             if (F.ArrangementOrder.OrderEnum != Shape) return false;
@@ -90,10 +94,27 @@ namespace BannerlordAgents.Battle
                 if (F.GetReadonlyMovementOrderReference().OrderEnum != MovementOrder.MovementOrderEnum.Move || F.GetReadonlyMovementOrderReference().GetPosition(F).Distance(Middle.AsVec2) > 0.5f) return false;
                 _marched = false;
             }
-            if (F.GetReadonlyMovementOrderReference().OrderEnum != MovementOrder.MovementOrderEnum.Move || F.FacingOrder.OrderEnum != FacingOrder.FacingOrderEnum.LookAtDirection) return false;
-            FacingOrder facing = F.FacingOrder;
-            return LookedAt(ref facing).DotProduct(Way) > 0.999f;
+            if (F.GetReadonlyMovementOrderReference().OrderEnum != MovementOrder.MovementOrderEnum.Move) return false;
+            return !facing || LooksTo(Way);
         }
+
+        /// <summary>The formation has the order to face this direction, and not the enemy.</summary>
+        private bool LooksTo(Vec2 way) => way.IsValid && F.FacingOrder.OrderEnum == FacingOrder.FacingOrderEnum.LookAtDirection && Looks(F).DotProduct(way) > 0.999f;
+
+        /// <summary>The direction a formation was ordered to face.</summary>
+        internal static Vec2 Looks(Formation f) { FacingOrder facing = f.FacingOrder; return LookedAt(ref facing); }
+
+        // ---------------------------------------------------------------- what its men were told to face
+
+        /// <summary>The last word about it, by an order of its own: by it the menu's key says what comes next.</summary>
+        internal ShapedTold Told;
+        /// <summary>Of a scatter: its men faced the enemy before they got these places, as the game has everybody do of itself.</summary>
+        internal bool Enemy;
+        /// <summary>Of a scatter: the direction they were told to face here; and whether the game has sent one along with a march of theirs.</summary>
+        internal Vec2 Faces = Vec2.Invalid;
+        internal bool Sent;
+        /// <summary>The direction they have now was meant for these places, or came with a click: whoever faced the enemy before does so again once he leaves them (battle-shaped.usual-facing).</summary>
+        internal bool Borrowed => Scatter && Enemy && (LooksTo(Faces) || Sent && F.FacingOrder.OrderEnum == FacingOrder.FacingOrderEnum.LookAtDirection);
 
         /// <summary>The direction a facing order holds, without the game's working it out anew for riders.</summary>
         private static readonly AccessTools.StructFieldRef<FacingOrder, Vec2> LookedAt = AccessTools.StructFieldRefAccess<FacingOrder, Vec2>("_lookAtDirection");
@@ -122,10 +143,8 @@ namespace BannerlordAgents.Battle
         /// <summary>Whose place is which from now on; never changed once it is here.</summary>
         internal void Seats(Dictionary<Agent, int> now) => _seats = now;
         internal Dictionary<Agent, int> Seated => _seats;
-        /// <summary>Its riders were told to dismount with the same order. Blind: given before the castle was looked through, so without its shooting places.</summary>
-        internal bool OnFoot, Blind;
-        /// <summary>When its places were given (s of battle).</summary>
-        internal float Since;
+        /// <summary>Given before the castle, or the inner edge beside the line, was looked through, so without its shooting places: it is laid once more when that is done.</summary>
+        internal bool Blind;
 
         /// <summary>The whole table is ours: 2 is a place, 1 none, as the game marks them.</summary>
         internal void Fill(MBList2D<int> open, MBList2D<WorldPosition> at, int files, int ranks)
