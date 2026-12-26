@@ -64,8 +64,9 @@
   says: The next run starts once the last one is finished, its record checked and its backup made.
 - id: series.counts
   kind: rule
-  says: A run counts if it was played from the first day to the last with the frozen tools and no day is missing from its record. A weak result is no reason to leave it out.
+  says: A run counts if it was played from the first day to the last with the frozen tools. A day's line lost at a restart is named and doesn't matter. A weak result is no reason to leave it out.
   uses: [series.tools-frozen, series.days]
+  note: "Two facts-only runs lack one day's line: run 1 (day 153) and run 5 (day 43). Both days were played. The new wording is settled on the general word of Dec 25, 11:28, for everything left unmarked on this page."
 - id: series.goes-on
   kind: rule
   says: After a crash or a pause a run goes on from its own newest save, and it still counts.
@@ -83,17 +84,169 @@
   says: What I change in the mods' settings while I play belongs to my own game. It never reaches a run, and I never lose it to one.
 - id: series.result
   kind: rule
-  says: The result of a run is the kingdom's strength on the last day. Its castles, towns, villages and battles are told with it.
-  open: Every comparison so far ranks the runs by strength. Is that the number the paper should rest on? By castles and towns the order is quite different.
+  says: The result of a run isn't one number. The kingdom's strength, its land, its enemies, the last stretch of the war and the fronts stand side by side. They are never added up into one.
+  uses: [series.result-strength, series.result-land, series.result-enemies, series.result-course, series.result-fronts]
+  note: Settled on the general word of Dec 25, 11:28, for everything left unmarked on this page. The remark of 11:05 was there before; this text is the answer to it.
+- id: series.result-strength
+  kind: rule
+  says: A run's strength is the kingdom's average over its last days, because a single day can fall in the middle of a great battle. The number of the very last day is told with it.
+  uses: [series.result-days]
+  note: "One finished run shows why. It ended in the middle of a great battle: 13th of 16 by the last day, 5th by its last ten days. Settled on the general word of Dec 25, 11:28, for everything left unmarked on this page."
+- id: series.result-land
+  kind: rule
+  says: A run's land is the towns, castles and villages the kingdom holds on the last day. Each is counted by itself.
+  note: Settled on the general word of Dec 25, 11:28, for everything left unmarked on this page.
+- id: series.result-enemies
+  kind: rule
+  says: "The enemies are weighed on the last day against the first: the two neighbours, Dol Guldur and the Orcs, by strength and land, and all enemy realms together by strength."
+  note: The far realms also fight Gondor and Rohan. Their number shows how the world around the kingdom looks, not what the agent achieved. Settled on the general word of Dec 25, 11:28, for everything left unmarked on this page.
+- id: series.result-course
+  kind: rule
+  says: Where a run is heading is told by how the strength and land of the kingdom and of its two neighbours changed in the last stretch of the war. A small change in strength counts as level.
+  uses: [series.course-days, series.level-strength]
+  note: Settled on the general word of Dec 25, 11:28, for everything left unmarked on this page.
+- id: series.result-fronts
+  kind: rule
+  says: Fronts and position are judged with the same written questions for every run. The reader doesn't know which instructions a run had and sees none of the agent's words.
+  note: The eight questions stand under Decisions, in the card "Eight questions for judging the fronts". Settled on the general word of Dec 25, 11:28, for everything left unmarked on this page.
+- id: series.reader-who
+  kind: rule
+  says: The reader of the fronts is a fresh session without memory and without tools, the same model for every run. A chat of this project can't be it, and no run is read before I say so.
+  uses: [series.result-fronts]
+- id: series.reader-names
+  kind: rule
+  says: For the reading each run gets a random name. Which run it is stands only in a key kept apart, and nobody opens it before all answers are in.
+  uses: [series.result-fronts]
+- id: series.reader-page
+  kind: rule
+  says: Every run's page is made in the same way. It holds the war and nothing of the run's name, its dates or its agent's words; a page with such a word on it isn't written.
+  uses: [series.result-fronts]
+- id: series.reader-twice
+  kind: rule
+  says: Every run is read twice, by itself and in two random orders. Where two answers lie more than a step apart, a third reading follows. All readings are reported.
+  uses: [series.result-fronts]
+- id: series.reader-guess
+  kind: rule
+  says: Once all answers are in, the reader guesses which instructions each run had. If it is right much more often than half the time, the paper says that the runs gave their kind away.
+  uses: [series.result-fronts]
+- id: series.measures-first
+  kind: rule
+  says: The measures and the questions are fixed before anyone reads a run with them and before the last run of the series ends. After that they don't change.
+  note: Settled on the general word of Dec 25, 11:28, for everything left unmarked on this page.
+- id: series.better
+  kind: decision
+  says: One kind of instructions is called better only if it is ahead in both strength and land. If the two point different ways, the paper says so.
+  uses: [series.result-strength, series.result-land, series.ahead-pairs]
+  note: The question was whether one kind must lead in both, or whether strength or land alone may decide. Both, as suggested. Settled on the general word of Dec 25, 11:28, for everything left unmarked on this page.
+- id: series.result-days
+  kind: setting
+  says: Over how many of its last days a run's strength is averaged.
+  value: 10
+  min: 10
+  max: 10
+  unit: days
+- id: series.course-days
+  kind: setting
+  says: How long the last stretch of the war is that shows where a run is heading.
+  value: 50
+  min: 50
+  max: 50
+  unit: days
+- id: series.level-strength
+  kind: setting
+  says: The smallest change in a kingdom's strength that counts as rising or falling. Anything below it is level.
+  value: 4000
+  min: 4000
+  max: 4000
+  unit: strength
+  note: On one day in ten, a kingdom's strength is 3,700 or more away from the average of its last ten days.
+- id: series.ahead-pairs
+  kind: setting
+  says: How many pairs a kind must win to be ahead in a measure, when each doctrine run is set against each facts-only run. Fewer may be luck.
+  value: 77
+  min: 77
+  max: 77
+  unit: of 100 pairs
 - id: series.claude-code
   kind: fact
   says: Claude Code updates itself with VS Code. Versions 2.1.348 and 2.1.357 send the ruling agent's calls alike; only their own stamp and an unused billing entry differ.
   known_from: tried
   where: docs/CLAUDE-CODE-VERSIONS.md
   version: 1.4.8
+- id: series.own-no-end
+  kind: rule
+  says: My own games have no last day. Only the runs of the series end after their days.
+  uses: [series.days]
+  note: My word of Dec 26. The day before, my game had reached its last day, and with its record ended the rivals' thinking.
+- id: series.own-on-my-word
+  kind: rule
+  says: My own game is started and closed only on my word. No run starts while I play or while my next game is agreed.
+- id: series.own-save-first
+  kind: rule
+  says: Before anything is done with my own game, its save is copied aside together with the files that belong to it. It is never loaded on the series' frozen version.
+- id: series.trade-places
+  kind: rule
+  says: "When my own game and a run trade places, the one that waits is set aside whole: its save, its orders, its agents' memories and their library. It comes back as it was left."
+  uses: [series.goes-on, series.same-instructions]
+- id: series.new-mod-build
+  kind: rule
+  says: A new build of one of my mods goes into my own set of mod files, never straight into the game's folder. It reaches the game between two runs or at my own next start.
+  uses: [series.mods-frozen, series.mine-back]
+- id: series.records-apart
+  kind: rule
+  says: Short tests and trials keep their records in a folder of their own, never in the one that my games and the runs write to.
+  note: On Dec 25 a chat's test runs wrote into the real folder while a run played. Nothing of it reached the run.
+- id: series.room-first
+  kind: rule
+  says: A run starts only if drive C has room enough for it. If not, the start waits until there is; the limit isn't lowered.
+  uses: [series.disk-room]
+- id: series.disk-room
+  kind: setting
+  says: How much room drive C must have before a run starts or goes on.
+  value: 40
+  min: 40
+  max: 200
+  unit: GB
+- id: series.restart-quiet
+  kind: rule
+  says: Shortly before the game of a run restarts itself because of its memory, the other chats' heavy work waits, until the run's clock goes again.
+  uses: [series.restart-memory, series.quiet-memory, series.quiet-readings]
+- id: series.restart-memory
+  kind: setting
+  says: From how much memory on, held for a minute, the game of a run saves and restarts itself.
+  value: 20000
+  min: 20000
+  max: 20000
+  unit: MB
+- id: series.quiet-memory
+  kind: setting
+  says: From how much memory of the game on the other chats' heavy work waits for the restart.
+  value: 19400
+  min: 18000
+  max: 19900
+  unit: MB
+- id: series.quiet-readings
+  kind: setting
+  says: How many readings in a row, half a minute apart, must be over that mark, so that one short peak holds nobody up.
+  value: 4
+  min: 2
+  max: 10
+  unit: readings
 - id: series.thinking
   kind: fact
   says: The limit for thinking in our settings never reaches Opus 5.5. Claude Code sends high effort and lets the model choose how long it thinks.
   known_from: tried
   where: docs/CLAUDE-CODE-VERSIONS.md
+  version: 1.4.8
+- id: series.graphics-anew
+  kind: fact
+  says: The game keeps finished graphics programs on disk. When it starts with another list of mods than the time before, it makes them anew, and the first big siege then loads for minutes.
+  known_from: seen
+  where: "docs/KNOWN-FAULTS.md, 79: 19 starts compared, Dec 23 to 26"
+  version: 1.4.8
+- id: series.paused-map-memory
+  kind: fact
+  says: While the map stands still, the game sometimes keeps a little memory for every picture it draws, in all one to two gigabytes a minute. It stops when the clock runs again. Why isn't known.
+  known_from: seen
+  where: the memory records of 359 game starts, Oct 25 to Dec 25
   version: 1.4.8

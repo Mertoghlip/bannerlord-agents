@@ -305,3 +305,15 @@
   known_from: seen
   where: MissionOrderTroopControllerVM.OnSelectFormationWithIndex; my storm of Dale, Dec 26, 2026
   version: 1.4.8
+- id: battle-lieutenant.numbers-where
+  kind: rule
+  says: "Code puts the number only where a line speaks of a formation of mine: the first time with the name beside it, after that alone. A wall, a kind of men or an enemy with the same word stays as it is, and so do words in quotation marks."
+  uses: [battle-lieutenant.says-numbers]
+  note: What my lieutenant writes itself is shown as it wrote it. Built in 0.40.0 and written down here on Dec 26, when I had every chat go through what it had built.
+- id: battle-lieutenant.answer-takes
+  kind: fact
+  says: In my storm of Dale my lieutenant, on Opus 5.5, took 14 to 37 seconds for each of its five answers to words of mine.
+  known_from: seen
+  where: battle\lieutenant\calls.jsonl, battle 20261226-211111
+  version: 0.39.0
+  note: Its instructions still say some eight seconds. Since Dec 26 it plays my battles on Opus 5.6; to be measured again after the next one.

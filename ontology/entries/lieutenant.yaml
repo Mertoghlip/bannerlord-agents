@@ -130,3 +130,18 @@
   says: "A handover that can't be read is never taken for none. No conversation begins without it: I am told that it couldn't answer, and my next words begin one with it."
   uses: [lieutenant.handover]
   note: Dec 25, 2026.
+- id: lieutenant.watch-last
+  kind: rule
+  says: Of several watches with one name that wait for that first hour, only the last counts. One that was ended again meanwhile is never set.
+  uses: [lieutenant.watch-held]
+  note: Built in 0.37.0 and written down here on Dec 26, when I had every chat go through what it had built.
+- id: lieutenant.faulty-tool
+  kind: rule
+  says: A tool my lieutenant has written that can't be read is refused with the reason, like one with a fault in it. The answer's other orders and letters, the window and my next words go on.
+  uses: [lieutenant.proposal-whole]
+  note: Built in 0.38.0 and written down here on Dec 26, when I had every chat go through what it had built.
+- id: lieutenant.unshown
+  kind: rule
+  says: If a proposal's list can't be made, my yes to it gives nothing and I am told why. What my lieutenant's next answer would give is shown as a new proposal and waits for my words.
+  uses: [lieutenant.unread-proposal, lieutenant.proposal-whole]
+  note: Built in 0.38.0 and written down here on Dec 26, when I had every chat go through what it had built.
