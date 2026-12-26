@@ -151,8 +151,9 @@
   because: [battle-game.ai-off, battle-game.ai-gathers, battle-siege.plan-counts-ours]
 - id: battle-orders.go-ends
   kind: rule
-  says: An order to go that carries a next one ends once the formation stands at the place and has come to rest. Without a next one it goes on until another order.
-  uses: [battle-orders.when-it-ends, battle-words.formation-place, battle-orders.arrived-within, battle-orders.at-rest]
+  says: An order to go that carries a next one ends once the formation stands at the place and has come to rest, and in a castle also once it has arrived by the count of its men. Without a next one it goes on until another order.
+  uses: [battle-orders.when-it-ends, battle-words.formation-place, battle-orders.arrived-within, battle-orders.at-rest, battle-talk.arrived]
+  note: From my first battle against the agent, Dec 25, 2026. Men who find no ground crowd elsewhere, and the formation's front never comes to the place.
 - id: battle-orders.trial
   kind: rule
   says: Without an agent, a fixed list of orders can be run by the battle's clock instead. The log and my screen say of each whether the men did it, and at the end the army goes back to the game's AI.

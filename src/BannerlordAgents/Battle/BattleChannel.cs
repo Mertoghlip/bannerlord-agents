@@ -126,6 +126,11 @@ namespace BannerlordAgents.Battle
 
         internal void Send(BattleOver over) => _out.Enqueue(() => Put("over.json", Json.Line(over)));
 
+        /// <summary>What the battle room can't do in this battle, in words for me: once (battle-safety.missing-files).</summary>
+        internal string TakeTrouble() => _troubles.TryDequeue(out string t) ? t : null;
+        private readonly ConcurrentQueue<string> _troubles = new ConcurrentQueue<string>();
+        private bool _troubled;
+
         internal bool Take(out BattleReply r) => _replies.TryDequeue(out r);
         internal bool Take(out BattleAsk a) => _asks.TryDequeue(out a);
 
@@ -183,6 +188,12 @@ namespace BannerlordAgents.Battle
                     _finds.Remove(id);
                     _found.Enqueue(new KeyValuePair<string, string>(id, (string)JObject.Parse(File.ReadAllText(told))["text"]));
                 }
+            if (!_troubled && File.Exists(Path.Combine(Folder, "trouble.json")))
+            {
+                JObject t = JObject.Parse(File.ReadAllText(Path.Combine(Folder, "trouble.json")));
+                _troubled = true;
+                _troubles.Enqueue(((string)t["what"] == "spots" ? "The walking ground of this battlefield can't be read, so no spots can be looked for: " : "The map of this battlefield can't be read, so no heights, woods or spots are known: ") + (string)t["why"]);
+            }
             foreach (string path in Directory.GetFiles(Folder, "look-*.json"))
             {
                 string name = Path.GetFileName(path);

@@ -142,6 +142,21 @@ namespace BannerlordAgents.BattleRoom
             return Wakes.TryGetValue(n, out JObject now) && Has(now) && !Wakes.Any(w => w.Key < n && Has(w.Value));
         }
 
+        /// <summary>How it ended, in the words of now: battles from before 0.39.0 can hold the game's own word (battle-after.end-in-words). Null when that isn't known.</summary>
+        public string Ended(JObject over)
+        {
+            string r = Js.Str(over?["result"]);
+            bool storms = Js.Str(About["side"]) == "attacker";
+            return r switch
+            {
+                "None" => "it ended undecided",
+                "AttackerVictory" => storms ? "you won" : "they won",
+                "DefenderVictory" => storms ? "they won" : "you won",
+                "DefenderPullBack" => storms ? "the walls are won, and enough of theirs got away to the keep: a fight there follows, which you don't command" : "the walls are lost, and enough of your men got away to the keep: a fight there follows, which you don't command",
+                _ => r
+            };
+        }
+
         public bool Siege => Js.Yes(Ground?["siege"]) || Js.Yes(About["siege"]);
 
         /// <summary>
@@ -152,15 +167,28 @@ namespace BannerlordAgents.BattleRoom
 
         private readonly object _reading = new object();
 
+        /// <summary>What can't be done in this battle because of its map's files, for the agent's message, the log and my screen: "map" (nothing is known of the ground) or "spots" (only no places can be looked for).</summary>
+        public (string what, string why)? Trouble { get; private set; }
+
         private FieldMap ReadMap()
         {
             if (Ground == null) return null;
+            FieldMap m = ReadFiles();
+            Trouble = m == null ? ("map", MapWhy ?? "not known why") : m.Faces == null ? ("spots", m.Fault ?? "its walking ground isn't in the files") : null;
+            return m;
+        }
+
+        private FieldMap ReadFiles()
+        {
             string folder = Js.Str(Ground["folder"]);
             string key = folder ?? "";
             if (key == _mapKey) return _map;
             _mapKey = key;
             _map = null;
             if (string.IsNullOrWhiteSpace(folder)) { MapWhy = "the wake names no folder for the map"; return null; }
+            // the module sees its paths from the game's own folder, this program from another
+            if (!Path.IsPathFullyQualified(folder)) { MapWhy = "the wake names the map's folder without a full path: " + folder; return null; }
+            if (!Directory.Exists(folder)) { MapWhy = "the map's folder is not there: " + folder; return null; }
             List<double[]> edge = Js.Points(Ground["edge"]);
             if (edge.Count < 3) { MapWhy = "the wake names no edge of the field"; return null; }
             FieldMap m;
@@ -171,6 +199,7 @@ namespace BannerlordAgents.BattleRoom
                 m = MapFiles.Read(folder, edge.Min(p => p[0]), edge.Min(p => p[1]), edge.Max(p => p[0]), edge.Max(p => p[1]), Siege ? 1 : 2, Siege, levels, Groups("closed"), Groups("joined"));
                 if (m == null) { MapWhy = "the map's files couldn't be read"; return null; }
                 List<double[]> points = Points(Ground);
+                if (points.Count > 0 && m.Fault != null && points.All(p => m.HeightAt(p[0], p[1]) == null)) { MapWhy = "the map's heights couldn't be read (" + m.Fault + ")"; return null; }
                 if (points.Count > 0 && !MapFiles.Agrees(m, points)) { MapWhy = "the heights in the map's files don't agree with the game's" + (m.Fault == null ? "" : " (" + m.Fault + ")"); return null; }
             }
             catch (Exception e) { MapWhy = "the map's files couldn't be read: " + e.Message; return null; }

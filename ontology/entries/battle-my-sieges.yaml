@@ -35,7 +35,7 @@
   note: Settled by the lieutenant's chat on Dec 26.
 - id: battle-my-sieges.calling-goes-back
   kind: rule
-  says: A machine that my lieutenant told to call nobody calls its crew by itself again as soon as the order for it is over, whatever ended it.
+  says: A machine given to one formation alone calls its crew by itself again as soon as that formation's order is over, whatever ended it. One that nobody shall work calls nobody until I say otherwise, stop my lieutenant, or the battle ends.
   uses: [battle-my-sieges.no-foreign-crews]
   note: Settled by the lieutenant's chat on Dec 26.
 - id: battle-my-sieges.crew-when-mine
@@ -94,7 +94,7 @@
   kind: decision
   says: When nobody of theirs holds that place any more, they stay there and I am told. They go on into the castle only when my words said so.
   uses: [battle-my-sieges.storm-in]
-  note: Settled by the lieutenant's chat on Dec 26. The question stands at the top of the plan.
+  note: "Recommended by the lieutenant's chat; my word on it, Dec 26, 2026, in the command center's chat: \"Suggestions from the liutenant side are good.\""
 - id: battle-my-sieges.storm-waits
   kind: rule
   says: I can have a formation wait at a place of my choice until a side is open, or until so many of mine are up there, and only then go in. So a reserve follows by itself.
@@ -120,8 +120,27 @@
 - id: battle-my-sieges.told-of-orders
   kind: decision
   says: In a siege I am told once, without asking, when a formation sent somewhere has arrived, with how many men and how many it lost on the way, and when it can't get there, with the reason.
-  uses: [battle-lieutenant.not-unasked]
+  uses: [battle-lieutenant.not-unasked, battle-talk.arrived]
+  because: [battle-my-sieges.counted-by-men]
   note: "Dec 26, 2026, my words: \"I want to be able to use it for sieges.\" In the field it stays silent about that."
+- id: battle-my-sieges.only-some
+  kind: rule
+  says: When too few stand at their place to have arrived, and nobody more comes, I am told once how many got there.
+  uses: [battle-talk.arrived]
+  note: "Settled by the command center on Dec 26, for both agents: one meaning of \"arrived\", and this beside it."
+- id: battle-my-sieges.only-some-after
+  kind: setting
+  says: How long nobody more may have come to the place before I am told that only some got there.
+  value: 10
+  min: 2
+  max: 120
+  unit: seconds
+- id: battle-my-sieges.counted-by-men
+  kind: fact
+  says: Where men find no ground on a wall, the game draws their formation out as much as 92 m deep. Its middle then says nothing about where the men stand.
+  known_from: seen
+  where: recording of the storm of Ashúrz, Dec 25, 2026
+  version: 1.4.8
 - id: battle-my-sieges.hold
   kind: rule
   says: Told to hold a side, men wait behind it. When it is open or threatened they step up to its place, as wide as the place is, push ladders off, throw stones and shut an open gate.
@@ -130,14 +149,14 @@
   note: Settled by the lieutenant's chat on Dec 26.
 - id: battle-my-sieges.retake
   kind: rule
-  says: Told to take a side back, men gather behind it first and then go at it together.
+  says: "Told to take a side back, men gather behind it first and then go at it together, in ranks. They don't charge: the game's own men don't either, and a charge can open our gates."
   uses: [battle-my-sieges.own-steps]
   note: Settled by the lieutenant's chat on Dec 26.
 - id: battle-my-sieges.reserve
   kind: decision
   says: A reserve goes to a side that is lost only when my words said so, for one side or for whichever is lost first.
   uses: [battle-my-sieges.lost-side, battle-lieutenant.does-what-i-say]
-  note: Settled by the lieutenant's chat on Dec 26. The question stands at the top of the plan.
+  note: "Recommended by the lieutenant's chat; my word on it, Dec 26, 2026, in the command center's chat: \"Suggestions from the liutenant side are good.\""
 - id: battle-my-sieges.no-keep
   kind: fact
   says: When I defend there is no fight in the keep. Men told to retreat run off the field and are out of the battle.
@@ -154,6 +173,24 @@
   kind: rule
   says: While I place my men before a siege, it sets formations down on my word, inside my zone, also at the castle's named places.
   uses: [battle-lieutenant.my-places, battle-siege.names-places]
+  note: "Dec 26, 2026, my words: \"I want to be able to use it for sieges.\""
+- id: battle-my-sieges.engine-places
+  kind: fact
+  says: Before a siege the game offers me places for engines. Each takes only certain kinds, and I have so many of each. Where a tower could stand and none does, that side has ladders.
+  known_from: read
+  where: DeploymentPoint, SiegeDeploymentHandler, MissionOrderDeploymentControllerVM
+  version: 1.4.8
+- id: battle-my-sieges.engine-too-many
+  kind: fact
+  says: The game breaks when code sets down an engine that I don't have. Only its own menu keeps that from happening.
+  known_from: read
+  where: MissionSiegeWeaponsController.OnWeaponDeployed
+  version: 1.4.8
+- id: battle-my-sieges.engines-before
+  kind: rule
+  says: While I place my men before a siege, my lieutenant puts an engine at such a place or takes one away, only on my word, and only one that fits there and that I still have.
+  uses: [battle-my-sieges.before]
+  because: [battle-my-sieges.engine-places, battle-my-sieges.engine-too-many]
   note: "Dec 26, 2026, my words: \"I want to be able to use it for sieges.\""
 - id: battle-my-sieges.switch
   kind: rule

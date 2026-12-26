@@ -742,7 +742,7 @@ namespace BattleTests
 
         private static JObject Thing(Frame f, string name, string kind, string state, double ahead, double beside) => new JObject
         {
-            ["name"] = name, ["kind"] = kind, ["side"] = "gate", ["state"] = state, ["x"] = f.Map(ahead, beside)[0], ["y"] = f.Map(ahead, beside)[1], ["z"] = 12.5, ["facing"] = new JArray(-f.Ax, -f.Ay), ["width"] = 4.0, ["hp"] = 0.8, ["crew"] = null
+            ["name"] = name, ["kind"] = kind, ["side"] = "middle", ["state"] = state, ["x"] = f.Map(ahead, beside)[0], ["y"] = f.Map(ahead, beside)[1], ["z"] = 12.5, ["facing"] = new JArray(-f.Ax, -f.Ay), ["width"] = 4.0, ["hp"] = 0.8, ["crew"] = null
         };
 
         /// <summary>Three formations of its own and two of mine, 300 m apart, and its general.</summary>

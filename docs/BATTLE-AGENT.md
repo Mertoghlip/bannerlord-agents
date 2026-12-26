@@ -2,7 +2,7 @@
 
 In a battle I fight against a realm with an agent, that army's formations can be led by an agent of their own instead of the game's AI. It places its men while the loading picture waits, gives orders, and is woken when something happens. This page says what is built, how to switch it on, and what to watch. The rules it follows are the battle entries in [ontology/entries](../ontology/entries); the shapes both programs agree on are in [ontology/contracts](../ontology/contracts).
 
-**Nothing of this has been tried in a battle yet** (Dec 25, 2026). It compiles, its parts without the game are checked, and a reader went over the way back to the game's AI.
+**Tried once in a battle:** my storm of Ashúrz on Dec 25, 2026, with 0.38.0. The agent led from the first seconds to the end, and the castle fell after 913 seconds. I went through that battle second by second afterwards. 39 faults came out of it, most of them ours, and 0.39.0 mends them; what they were and what each did stands on my ontology page, in the battle agent's plan. Nothing that is new in 0.39.0 has run in the game yet.
 
 ## Two programs
 
@@ -35,11 +35,12 @@ The loading waits at most 3 minutes once both armies stand there, and never beyo
 | `battle_place` | on | the agent places its men |
 | `battle_orders` | on | it gives orders in the fight |
 | `battle_form` | on | it splits and merges formations |
-| `battle_sieges` | off | it commands in sieges too; less sure than the field, so it is tried after it |
+| `battle_sieges` | off | it commands in sieges too |
 | `battle_engines` | on | in sieges it aims catapults, trebuchets and ballistas |
-| `battle_wait_unplaced` | off | the loading waits also where I place no men; the least sure part |
+| `battle_wait_unplaced` | on | the loading waits also where I place no men, for example when another lord leads the siege; the battle's time stands still meanwhile |
 | `battle_any_enemy` | off | it commands any enemy army, also one whose realm has no agent |
-| `battle_least_gap`, `battle_quiet_most`, `battle_silence`, `battle_lost_share` | 20, 120, 60, 0.5 | when it is woken, and when it counts as silent |
+| `battle_least_gap`, `battle_quiet_most`, `battle_silence` | 20, 120, 60 | seconds: when it is woken, and when it counts as silent |
+| `battle_lost_share`, `battle_army_share`, `battle_least_lost` | 0.25, 0.15, 10 | heavy losses since the last wake: the share of a formation, the share of the whole army, and so many men at least. They wake it each time anew |
 | `battle_room`, `battle_room_fresh` | empty, 15 | the battle room's program if it lies elsewhere; seconds without a sign of life until it counts as gone |
 
 ## Trying it, in this order
@@ -68,11 +69,23 @@ Code names no high places. The agent asks: from where can these men see and shoo
 2. The module looks at them in the loaded field with real sight lines, a millisecond in each of the game's pictures. Where the game shows fewer than 40 pictures a second it is a twenty-fifth of each, and under the loading picture it is five milliseconds; it is never more than that. The call is the one the recorder's sight uses, passing over what an arrow passes over.
 3. The best five are looked at once more with 48 lines for each target, get a name ("spot 3") and are told with their numbers: height, how much is seen and in reach, how much the others see and reach, room, way and time, and what lies in front. An order can name them.
 
-In a siege it is the same question: it looks on the walls and in the yard as well as outside. The battle room knows the walls' bodies from the ground on top of them, and lets a block turn up to 60 degrees to line up along a wall. Men count as having room on a wall only where they stand up there, not down the stairs. A spot keeps its height, so an order can send men up there by its name, while bare metres inside a castle stay refused.
+In a siege it is the same question: it looks on the walls and in the yard as well as outside. The battle room knows the walls' bodies from the ground on top of them, and lets a block turn up to 60 degrees to line up along a wall. Men count as having room on a wall only where they stand up there, not down the stairs. A spot keeps its height, so an order can send men up there by its name. Bare metres inside a castle mean the ground, the yard and its lanes, and never the top of a wall.
 
 The lines are straight: men in between and an arrow's arc aren't counted, and the answer says so. How many lines were looked at and how long that took stands in `helper.log` and in the recording, the searches for a way apart, since one of them can't be spread over several pictures. The recorder asks for ways too, once for each separate piece of ground; `battle_ground_ways = off` in the module's settings stops that alone.
 
 Ground counts as passable only where men can get to (`MapReach` in `src/Common/BattleMapFiles.cs`). The maps have no walking ground under closed houses, but castles and towns have small pieces that no way leads to; these are closed on the picture, in the recording and for the castle's places.
+
+## What it is told of its men
+
+A formation's numbers come from its men, not from the ranks the game has planned: in a castle, where many places have no ground, those reach up to 90 m back from men who stand together somewhere else.
+
+- **Its block** is the ground its men stand on (`BattleBlocks`). Contact, the nearest enemy and every distance in a written order are measured from it, by one measure.
+- **At its place:** how many of its men stand where its order sends them, at that height, and how many have ground there. It has arrived when seven in ten do, or seven in ten of as many as have ground. When fewer got there and nobody more comes, that is told too.
+- **Losses** come with what brought the men down: arrows and javelins, engines, or weapons in the hand. Not who did it, for that would tell where I am. The score of both armies stands under the tables.
+- **Places** that the search in the map's files finds after the fight has begun are told in words in the next message. "Behind" a gate or wall is a place only where the map marks one; else the message says that none is marked, and that the gate's or wall's own place is the opening.
+- **A castle's sides** are left, middle and right. The gate can lie on any of them.
+- **The map's files** are named with their full path. When they can't be read, the agent's message, the log and a line on my screen say so.
+- The numbers for a clear shot are left out until it is certain what the game means by them. The recording keeps them raw.
 
 ## The same tools on my own side
 
@@ -81,7 +94,7 @@ My lieutenant can use them for my own men (docs/LIEUTENANT.md "In a battle" has 
 - **off**, as it ships: no part joins the battle and no program is started.
 - **marks**: **Ctrl+B** marks the spots from which the formation I have chosen sees the nearest enemy, without Claude and without moving anybody: the game's facing arrow at each spot, small flags where some of the men would stand, a board with the numbers (whole at the spot I look at, one line at the others), the refused places with their reason, and that spot's sight lines, green where they are free and red up to where something cuts them. Ctrl+B again takes it all away. **Ctrl+P** measures the point I look at. **Ctrl+M** keeps the moment as a note, "this was wrong", with the question, everything the game saw for it and where everybody stood (`note-<n>.json` in the battle's folder). `battle_lieutenant_keys` holds the four letters.
 - **talk**: Enter opens the box. It answers and shows, and every order in its answer comes back as refused.
-- **orders**: it orders my men on my word, in field battles; in a storm it stays at talk.
+- **orders**: it orders my men on my word, in the field and in sieges. `battle_lieutenant_sieges` sets a step of its own for sieges, never further than `battle_lieutenant`. There its ways to storm, hold and take back a side are steps of our own, made of the game's ordinary orders (contract `ontology/contracts/battle-my-sieges.md`); the game's plan and its AI are not touched.
 
 **Whose men they are** is one book without the game (`BattleMyMen`), and only what comes out of it is carried out (`BattleHandsMine`):
 
@@ -104,7 +117,7 @@ My lieutenant can use them for my own men (docs/LIEUTENANT.md "In a battle" has 
 - The program ends after 20 minutes without work, within a minute of the game's closing when no session waits, and in any case after three hours without a new file.
 - During a battle nothing is written into the agent's folder (`memory\<campaign>\`). The orders it wrote are put there when the battle is over, its notes and its summary after the session.
 
-**What the agent is told.** `Instructions.md` holds facts only: how battles work in this game, what each order does, how to answer. The orders that are always there are filled in from the module's own code. I give no advice on how to fight. The pictures (`BattlePictures.cs`) are made for a model to read: flat colours, names on the things themselves, the agent's own metres along the edges, ahead up. Heights, woods and the ground men can walk on come from the map's files, and what isn't known is written on the picture. In a siege a second picture shows the castle from closer by. While it writes, the agent can look again: `show_formation` and `show_field` ask the module for the field as it is at that moment.
+**What the agent is told.** `Instructions.md` holds facts only: how battles work in this game, what each order does, how to answer. The orders that are always there are filled in from the module's own code. I give no advice on how to fight. The pictures (`BattlePictures.cs`) are made for a model to read: flat colours, names on the things themselves, the agent's own metres along the edges, ahead up. Heights, woods and the ground men can walk on come from the map's files, and what isn't known is written on the picture. In a siege a second picture shows the castle from closer by; a castle's many places have their names only in the large one of these, at a battle's start and when it asks for the field. While it writes, the agent can look again: `show_formation` and `show_field` ask the module for the field as it is at that moment.
 
 | `BattleRoom ...` | What |
 |---|---|

@@ -10,6 +10,8 @@ namespace BannerlordAgents.Battle
         public readonly List<BattleOrder> Orders = new List<BattleOrder>();
         public readonly List<BattleMove> Men = new List<BattleMove>();
         public readonly List<BattlePlacing> Place = new List<BattlePlacing>();
+        /// <summary>What engines of mine shall aim at (sieges).</summary>
+        public readonly List<BattleEngineOrder> Engines = new List<BattleEngineOrder>();
         public readonly List<BattleTell> Tell = new List<BattleTell>();
         /// <summary>Written orders, new or changed.</summary>
         public readonly List<KeyValuePair<string, string>> Write = new List<KeyValuePair<string, string>>();
@@ -119,12 +121,14 @@ namespace BannerlordAgents.Battle
             p.Tell.AddRange(a.Tell);
             if (_level < MyLevel.Orders)
             {
-                foreach (string s in a.Take.Select(n => n + ": not taken").Concat(a.Men.Select(m => m.Said + ": not done")).Concat(a.Place.Select(x => x.Said + ": not done")).Concat(a.Orders.Select(o => o.Said + ": not given")).Concat(a.Write.Select(w => "the written order \"" + w.Key + "\": not kept")))
+                foreach (string s in a.Take.Select(n => n + ": not taken").Concat(a.Men.Select(m => m.Said + ": not done")).Concat(a.Place.Select(x => x.Said + ": not done")).Concat(a.Orders.Select(o => o.Said + ": not given")).Concat(a.Engines.Select(e => e.Said + ": not given")).Concat(a.Write.Select(w => "the written order \"" + w.Key + "\": not kept")))
                     p.Refused.Add(s + ", orders are switched off (battle_lieutenant)");
                 Back(a, p);
                 return p;
             }
             p.Write.AddRange(a.Write);
+            foreach (BattleEngineOrder e in a.Engines)
+                if (_stopped >= wordsAt) p.Refused.Add(e.Said + ": not given, you stopped its orders since"); else p.Engines.Add(e);
 
             foreach (string n in a.Take.Select(N).Where(n => n.Length > 0))
             {
@@ -148,6 +152,13 @@ namespace BannerlordAgents.Battle
             }
             foreach (BattlePlacing x in a.Place)
             {
+                // an engine belongs to no formation: nobody's men are ordered by it
+                if (x.Machine != null)
+                {
+                    string not = Fight ? "the siege has begun, and no engine is placed any more" : _stopped >= wordsAt ? "you stopped its orders since" : null;
+                    if (not != null) p.Refused.Add(x.Said + ": not done, " + not); else p.Place.Add(x);
+                    continue;
+                }
                 string n = N(x.Formation), no = Fight ? "the fight has begun, and nobody is set down any more" : Guards(n) ? a.Guards ? Since(n, wordsAt) : NoGuards : made.Contains(n) ? null : No(n, wordsAt);
                 if (no != null) { p.Refused.Add(x.Said + ": not done, " + no); continue; }
                 Give(p, n);
@@ -160,7 +171,8 @@ namespace BannerlordAgents.Battle
                 string n = N(o.Formation);
                 bool guards = Guards(n), once = guards || all || back.Contains(n);
                 string no = guards && !a.Guards ? NoGuards : guards ? Since(n, wordsAt) ?? (_mine.Contains(n) ? null : Unknown(n)) : made.Contains(n) ? null : No(n, wordsAt);
-                if (no == null && once && o.Do == "rules") no = guards ? "your guards take no order that goes on by itself" : "an order that goes on by itself needs the formation, and it is given back";
+                // in a siege storm, hold side and take back are steps that go on by themselves, too
+                if (no == null && once && (o.Do == "rules" || now?.Sides?.Count > 0 && BattleSiegeOrders.Instead(o) != null)) no = guards ? "your guards take no order that goes on by itself" : "an order that goes on by itself needs the formation, and it is given back";
                 if (no != null) { p.Refused.Add(o.Said + ": not given, " + no); continue; }
                 if (once && o.Then != null) { p.Refused.Add(n + ": the order after it is left out" + (guards ? ", your guards are ordered once" : ", the formation is given back")); o.Then = null; }
                 if (once) Single(p, n); else Give(p, n);

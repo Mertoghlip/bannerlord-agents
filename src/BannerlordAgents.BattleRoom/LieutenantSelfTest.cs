@@ -14,28 +14,38 @@ namespace BannerlordAgents.BattleRoom
             ["width"] = 40.0, ["depth"] = 8.0, ["shape"] = "line", ["speed"] = 0.0, ["order"] = order, ["by"] = by, ["guards"] = name == "guards" ? true : null
         };
 
-        private static JObject Wake(string kind, string said, double t, bool fight, params string[] earlier) => new JObject
+        /// <summary>As the module writes it: what it doesn't know is left out, never null.</summary>
+        private static JObject Wake(string kind, string said, double t, bool fight, params string[] earlier)
         {
-            ["kind"] = kind, ["asks"] = kind == "opening" ? "nothing" : "answer", ["t"] = t, ["level"] = "orders", ["said"] = said, ["fight"] = fight, ["given"] = new JArray("archers"),
-            ["earlier"] = earlier.Length > 0 ? new JArray(earlier) : null, ["last"] = new JArray("archers: at spot 2"), ["marks"] = kind == "opening" ? null : new JArray("spot 2 at [40, -10]: 9 m higher"), ["look_from"] = new JArray(-20.0, 4.0), ["look_to"] = new JArray(0.8, 0.6),
-            ["war"] = kind == "opening" ? "HOW THE WAR STANDS\nAt war with Mordor.\n\nHOW I LIKE MY BATTLES FOUGHT\n- riders last" : null,
-            ["about"] = new JObject { ["kind"] = "field battle", ["side"] = "defender", ["realm"] = "Gondor", ["place"] = "Osgiliath", ["own_men"] = 900, ["their_men"] = 1500, ["lords"] = new JArray(new JObject { ["name"] = "Boromir", ["men"] = 300 }) },
-            ["frame"] = kind == "opening" ? null : new JObject { ["x"] = 0, ["y"] = 0, ["ax"] = 1, ["ay"] = 0 },
-            ["ground"] = kind == "opening" ? null : new JObject { ["edge"] = new JArray(-200, -200, 200, -200, 200, 200, -200, 200), ["things"] = new JArray() },
-            ["moment"] = kind == "opening" ? null : new JObject { ["t"] = t, ["own"] = new JArray(Row("archers", "archers", 80, 0, "go to spot 2", "you"), Row("infantry", "infantry", 300, 20, "hold", "me"), Row("guards", "infantry", 40, -10, null, "me"), Row("cavalry", "cavalry", 50, -30, "charge", "another")), ["theirs"] = new JArray(Row("their infantry", "infantry", 900, 150, null)), ["allies"] = new JArray(Row("Faramir's infantry", "infantry", 200, 5, null)), ["general"] = new JObject { ["name"] = "Mert", ["at"] = new JArray(-10, 0) } }
-        };
+            var w = new JObject
+            {
+                ["kind"] = kind, ["asks"] = kind == "opening" ? "nothing" : "answer", ["t"] = t, ["level"] = "orders", ["said"] = said, ["fight"] = fight, ["given"] = new JArray("archers"),
+                ["earlier"] = earlier.Length > 0 ? new JArray(earlier) : null, ["last"] = new JArray("archers: at spot 2"), ["marks"] = kind == "opening" ? null : new JArray("spot 2 at [40, -10]: 9 m higher"), ["look_from"] = new JArray(-20.0, 4.0), ["look_to"] = new JArray(0.8, 0.6),
+                ["war"] = kind == "opening" ? "HOW THE WAR STANDS\nAt war with Mordor.\n\nHOW I LIKE MY BATTLES FOUGHT\n- riders last" : null,
+                ["about"] = new JObject { ["kind"] = "field battle", ["side"] = "defender", ["realm"] = "Gondor", ["place"] = "Osgiliath", ["own_men"] = 900, ["their_men"] = 1500, ["lords"] = new JArray(new JObject { ["name"] = "Boromir", ["men"] = 300 }) },
+                ["frame"] = kind == "opening" ? null : new JObject { ["x"] = 0, ["y"] = 0, ["ax"] = 1, ["ay"] = 0 },
+                ["ground"] = kind == "opening" ? null : new JObject { ["edge"] = new JArray(-200, -200, 200, -200, 200, 200, -200, 200), ["things"] = new JArray() },
+                ["moment"] = kind == "opening" ? null : new JObject { ["t"] = t, ["own"] = new JArray(Row("archers", "archers", 80, 0, "go to spot 2", "you"), Row("infantry", "infantry", 300, 20, "hold", "me"), Row("guards", "infantry", 40, -10, null, "me"), Row("cavalry", "cavalry", 50, -30, "charge", "another")), ["theirs"] = new JArray(Row("their infantry", "infantry", 900, 150, null)), ["allies"] = new JArray(Row("Faramir's infantry", "infantry", 200, 5, null)), ["general"] = new JObject { ["name"] = "Mert", ["at"] = new JArray(-10, 0) } }
+            };
+            foreach (JProperty p in w.Properties().Where(p => p.Value.Type == JTokenType.Null).ToList()) p.Remove();
+            return w;
+        }
 
         internal static void Run(string root, Action<bool, string> check)
         {
             string text = LieutenantRole.One.Instructions("English"), theirs = Room.Instructions("English");
             check(!text.Contains("{{") && !text.Contains("}}\n#") && text.StartsWith("You are my lieutenant."), "my lieutenant's instructions have every part they name");
-            foreach (string part in new[] { "Places and directions", "The orders", "Written orders", "Making formations and moving men", "Your message and the picture", "Asking for spots" })
+            foreach (string part in new[] { "Places and directions", "The orders", "Written orders", "Making formations and moving men", "Your message and the picture", "Asking for spots", "Sieges", "Engines in a siege" })
                 check(text.Contains(LieutenantRole.Part(theirs, part)), "\"" + part + "\" stands in both agents' instructions word for word");
             bool none = false;
             try { LieutenantRole.Part(theirs, "Nothing of the kind"); } catch (InvalidDataException) { none = true; }
             check(none && LieutenantRole.Part("# A\nx\n\n# B\ny\n", "A") == "# A\nx" && LieutenantRole.Part("# A\nx\n\n# B\ny\n", "B") == "# B\ny", "a part that isn't there is an error, never a gap");
-            check(text.Length < 42000, "my lieutenant's instructions keep their length: " + text.Length);
-            foreach (string field in new[] { "say", "take", "give_back", "guards", "men", "place", "orders", "write", "keep", "tell", "mark", "wrong", "note", "war" }) check(text.Contains("\"" + field + "\":"), "the form of an answer names \"" + field + "\"");
+            check(!text.Contains(LieutenantRole.Part(theirs, "Orders for a siege").Split('\n').Last().Trim()), "the game's ready ways, which need its AI, aren't in my lieutenant's instructions");
+            check(!BattleSiegeOrders.Faults.Any() && BattleSiegeOrders.Names.All(o => text.Contains("- \"" + o + "\"")), "its instructions name every order for a siege");
+            foreach (string f in BattleSiegeSides.Functions.Keys) check(text.Contains(f + "("), "its instructions name the function \"" + f + "\"");
+            foreach (string w in BattleSiegeSides.Words.Concat(BattleSiegeSides.OrderWords)) check(text.Contains(w), "its instructions name \"" + w + "\"");
+            check(text.Length < 56000, "my lieutenant's instructions keep their length: " + text.Length);
+            foreach (string field in new[] { "say", "take", "give_back", "guards", "men", "place", "orders", "engines", "write", "keep", "tell", "mark", "wrong", "note", "war" }) check(text.Contains("\"" + field + "\":"), "the form of an answer names \"" + field + "\"");
             check(LieutenantRole.One.Instructions("Turkish").Contains("in Turkish") && !text.Contains("Turkish"), "another language");
 
             string folder = Path.Combine(root, "20260101-000000");

@@ -293,13 +293,25 @@ namespace BannerlordAgents.BattleRoom
             catch (Fault e) { return "That can't be asked: " + e.Message + "."; }
             catch (NoAnswer)
             {
-                counted = true;
-                return "The game has not answered within " + Js.N(BattleTools.SpotSeconds) + " seconds; it may be standing still, paused by the player. Nothing could be looked at, and this counts as one of your questions.";
+                counted = false;
+                return "The game has not answered within " + Js.N(BattleTools.SpotSeconds) + " seconds; it may be standing still, paused by the player. Nothing could be looked at. This doesn't count as one of your questions.";
             }
+        }
+
+        private Fault Closed() => new Fault("this field's files can't be used" + (string.IsNullOrEmpty(_b.MapWhy) ? "" : " (" + _b.MapWhy + ")") + ", so no places can be found on it; only your own formations can be looked at, as they stand");
+
+        /// <summary>The name of a place or an earlier spot, and not of a formation.</summary>
+        private bool Place(string name)
+        {
+            static bool Same(string a, string b) => string.Equals(a?.Trim(), b?.Trim(), StringComparison.OrdinalIgnoreCase);
+            lock (_b.Spots) if (_b.Spots.Keys.Any(k => Same(k, name))) return true;
+            return Js.Rows(_b.Ground?["things"]).Any(t => Same(Js.Str(t["name"]), name));
         }
 
         private string Go(SpotAsk ask, ref bool counted)
         {
+            // what this field doesn't allow is said at once: the game can stand still, and then no answer of its would ever come to say it
+            if (_map?.Faces == null && !(ask.One && ask.At.Type == JTokenType.String && !Place((string)ask.At))) throw Closed();
             // first the formations as they stand at this moment: the places in the message can be minutes old
             string who = ask.For ?? (ask.One && ask.At.Type == JTokenType.String && Row("own", (string)ask.At, _b.Last) != null ? (string)ask.At : null);
             JObject told = Look(new JObject { ["for"] = who, ["hidden"] = new JArray(ask.Hidden.Where(t => t.Type == JTokenType.String && (Row("own", (string)t, _b.Last) ?? Row("theirs", (string)t, _b.Last))?["at"] != null).Select(t => new JObject { ["name"] = t.DeepClone() })) });
@@ -329,7 +341,7 @@ namespace BannerlordAgents.BattleRoom
                 return sb.ToString();
             }
             if (men < 1) throw new Fault("it isn't known how many men shall stand there");
-            if (_map?.Faces == null) throw new Fault("this field's files can't be used" + (string.IsNullOrEmpty(_b.MapWhy) ? "" : " (" + _b.MapWhy + ")") + ", so no places can be found on it; only your own formations can be looked at, as they stand");
+            if (_map?.Faces == null) throw Closed();
             double[] at = Resolve(ask.At, out _, out double? floor);
             // with only a number of men the way is looked for from the nearest formation of its own, and the answer says from which
             string from = who ?? Js.Rows(_moment["own"]).Where(r => Js.Pair(r["at"]) != null).OrderBy(r => { double[] p = Js.Pair(r["at"]), q = _f.ToMap(p[0], p[1]); return (q[0] - at[0]) * (q[0] - at[0]) + (q[1] - at[1]) * (q[1] - at[1]); }).Select(r => Js.Str(r["name"])).FirstOrDefault();

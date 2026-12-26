@@ -29,6 +29,9 @@ namespace SmokeTest
         private static int Main(string[] args)
         {
             if (args.Length > 0 && args[0] == "--spin") return Spin();
+            // whatever runs below writes into a folder of its own, never the game's (Dec 25: short runs of mine wrote into the real one while a test run played); those that make one themselves replace it
+            if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("BANNERLORD_AGENTS_ROOT")))
+                Environment.SetEnvironmentVariable("BANNERLORD_AGENTS_ROOT", Path.Combine(Path.GetTempPath(), "BannerlordAgents-smoketest-" + System.Diagnostics.Process.GetCurrentProcess().Id));
             if (args.Length > 1 && args[0] == "--library") return ExportLibrary(args[1]);
             if (args.Length > 0 && args[0] == "--save-exit") return SaveExitAlone();   // a save's files at "save and exit", its checks alone, in seconds
             if (args.Length > 0 && args[0] == "--left-at-load") return LeftAtLoadAlone();   // what waits at a load, its checks alone, in seconds

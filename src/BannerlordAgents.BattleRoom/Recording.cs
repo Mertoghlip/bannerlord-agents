@@ -295,6 +295,7 @@ namespace BannerlordAgents.BattleRoom
             // left and right of the gate, as the stormers see them
             double[] gate = Gate();
             string Side(JObject o) => _f.FromMap(N(o["x"]), N(o["y"]))[1] < (gate?[1] ?? 0) ? "left" : "right";
+            const string GateSide = "middle";   // a recording doesn't say on which side the gate is: walls are told by where they lie from it, so it is the middle of them
             List<JObject> rows = Js.Rows(GroundLine["objects"]).ToList();
             var walls = new List<List<JObject>>();
             foreach (JObject o in rows.Where(o => Js.Str(o["kind"]) == "wall"))
@@ -316,11 +317,11 @@ namespace BannerlordAgents.BattleRoom
                 {
                     case "gate":
                         double other = rows.Where(x => Js.Str(x["kind"]) == "gate" && x != o).Select(x => _f.FromMap(N(x["x"]), N(x["y"]))[0]).DefaultIfEmpty(double.MaxValue).Min();
-                        Add(_f.FromMap(N(o["x"]), N(o["y"]))[0] <= other ? "outer gate" : "inner gate", "gate", o, now == "Closed" ? "shut" : now?.ToLowerInvariant(), 5, back, "gate");
+                        Add(_f.FromMap(N(o["x"]), N(o["y"]))[0] <= other ? "outer gate" : "inner gate", "gate", o, now == "Closed" ? "shut" : now?.ToLowerInvariant(), 5, back, GateSide);
                         break;
                     case "ladder": Add(Side(o) + " ladder", "ladder", o, now == "OnLand" ? "on the ground" : now == "OnWall" ? "standing" : now == "destroyed" ? "destroyed" : "on the move", 2, ahead, Side(o)); break;
                     case "tower": Add(Side(o) + " tower", "tower", o, now == "destroyed" ? "destroyed" : now == "Open" ? "ramp down" : "on its way", 6, ahead, Side(o)); break;
-                    case "ram": Add("ram", "ram", o, now == "destroyed" ? "destroyed" : "on its way", 4, ahead, "gate"); break;
+                    case "ram": Add("ram", "ram", o, now == "destroyed" ? "destroyed" : "on its way", 4, ahead, GateSide); break;
                     case "wall": break;
                     default:
                         if (st == "inactive") break;

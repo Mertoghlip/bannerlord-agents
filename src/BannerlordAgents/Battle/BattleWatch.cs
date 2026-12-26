@@ -51,8 +51,8 @@ namespace BannerlordAgents.Battle
             try { e = Expr.Parse(Quoted.Replace(when, m => { string w = "_name" + named.Count; named[w] = (m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value).Trim(); return w; })); }
             catch (Exception x) { fault = "tell \"" + when + "\" can't be read: " + x.Message; return null; }
             string bad = null;
-            e.Walk(n => { if (!Names.Contains(n) && !named.ContainsKey(n)) bad = bad ?? "there is nothing called \"" + n + "\""; },
-                (f, n) => { if (!Functions.TryGetValue(f, out int want)) bad = bad ?? "there is no function called \"" + f + "\""; else if (want != n) bad = bad ?? f + " takes " + want; });
+            e.Walk(n => { if (!Names.Contains(n) && !BattleSiegeSides.Words.Contains(n) && !named.ContainsKey(n)) bad = bad ?? "there is nothing called \"" + n + "\""; },
+                (f, n) => { if (!Functions.TryGetValue(f, out int want) && !BattleSiegeSides.Functions.TryGetValue(f, out want)) bad = bad ?? "there is no function called \"" + f + "\""; else if (want != n) bad = bad ?? f + " takes " + want; });
             if (bad != null) { fault = "tell \"" + when + "\": " + bad; return null; }
             return new BattleTell { When = e, Text = when, Say = say, Named = named };
         }
@@ -111,6 +111,7 @@ namespace BannerlordAgents.Battle
             public object Get(string name)
             {
                 if (_named.TryGetValue(name, out string n)) return n;
+                if (BattleSiegeSides.Get(name, _now, null, null, out object castle)) return castle;
                 switch (name.ToLowerInvariant())
                 {
                     case "battle_seconds": return _now.T;
@@ -126,6 +127,7 @@ namespace BannerlordAgents.Battle
             public object Call(string fn, object[] a)
             {
                 fn = fn.ToLowerInvariant();
+                if (BattleSiegeSides.Call(fn, a, _now, out object castle)) return castle;
                 if (fn == "min" || fn == "max" || fn == "abs")
                 {
                     double x = Expr.Number(a[0]), y = a.Length > 1 ? Expr.Number(a[1]) : 0;

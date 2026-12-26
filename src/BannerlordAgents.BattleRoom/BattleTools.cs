@@ -242,7 +242,7 @@ namespace BannerlordAgents.BattleRoom
             Page.Field(sb, _b, moment, map, true, false);
             JObject wake = _b.Whole(null);
             var png = new List<byte[]> { BattlePictures.Field(wake, moment, map, _c.Large).Png };
-            if (_b.Siege && _c.SiegeNear && BattlePictures.Near(wake, moment, map, _c.Small) is Picture near) png.Add(near.Png);
+            if (_b.Siege && _c.SiegeNear && BattlePictures.Near(wake, moment, map, _c.Large) is Picture near) png.Add(near.Png);
             return (sb.ToString(), png);
         }
 

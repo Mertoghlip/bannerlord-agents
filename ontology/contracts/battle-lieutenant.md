@@ -18,7 +18,7 @@ Everything in the game runs on the game's thread, inside a frame of the battle. 
 | `off` | nothing of all this: no part joins the battle, no program is started |
 | `marks` | the key for spots, the marks, the key for "this was wrong". No conversation, no call to Claude, no order |
 | `talk` | also the box and the conversation. `Take` gives nothing and says so |
-| `orders` | also orders, in field battles. In a siege it stays at `talk` |
+| `orders` | also orders, in the field and in sieges. For sieges `battle_lieutenant_sieges` sets a step of its own, never further than this one (contract battle-my-sieges) |
 
 It doesn't lean on `battle_agent`: either runs without the other. `battle_lieutenant_pace` (0.25, 0.1 to 1): the battle's speed while the box is open; 1 is full speed. `battle_lieutenant_old` (60, 10 to 600): seconds of battle after which an answer is only shown.
 
@@ -32,7 +32,7 @@ namespace BannerlordAgents.Battle
     /// My side of the battle I'm in, for my lieutenant. One for each battle.
     internal interface IMySide
     {
-        MyLevel Level { get; }                 // as it counts in this battle: never Orders in a siege
+        MyLevel Level { get; }                 // as it counts in this battle: in a siege never further than battle_lieutenant_sieges
         double Pace { get; }                   // battle_lieutenant_pace
         double Old { get; }                    // battle_lieutenant_old
         bool There { get; }                    // both armies stand on the field: it can be looked at and asked about
@@ -249,7 +249,7 @@ internal sealed class MyPart                                   // what may be ca
 
 **The conditions of `tell`:** `BattleWatch` with `static BattleTell Read(JToken t, out string fault)`, `void Add(BattleTell t, double at)`, `List<string> Look(BattleMoment now)` (what came true, each once), `void Clear()`. One that is true already is told at the next look. Giving a formation back or ordering it by hand leaves them; `Stop`, an error of ours and the battle's end clear them.
 
-**The settings:** `BattleOptions.Lieutenant`, `.Pace`, `.Old`, `.Keys` (four names), `MyLevel LevelIn(BattleKind kind)`: in the field as set, in a storm `Talk` at most, in every other kind `Off`.
+**The settings:** `BattleOptions.Lieutenant`, `.Pace`, `.Old`, `.Keys` (four names), `MyLevel LevelIn(BattleKind kind)`: in the field as set, in a storm the lower of this and `LieutenantSieges`, in every other kind `Off`.
 
 ## 10. What a wake and the battle's facts hold
 
