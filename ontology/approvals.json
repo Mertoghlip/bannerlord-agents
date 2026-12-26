@@ -474,6 +474,11 @@
   "on": "2026-12-26",
   "text": "cf913bb255256350"
  },
+ "battle-lieutenant.chat-most": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "a473531efe83cda5"
+ },
  "battle-lieutenant.decided": {
   "by": "owner",
   "on": "2026-12-25",
@@ -498,6 +503,11 @@
   "by": "battle-agent",
   "on": "2026-12-25",
   "text": "8e4be7b7a3224f2c"
+ },
+ "battle-lieutenant.game-chat": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "faaf44d8fee09ab6"
  },
  "battle-lieutenant.given-up-after": {
   "by": "lieutenant",
@@ -533,6 +543,11 @@
   "by": "owner",
   "on": "2026-12-25",
   "text": "8878050d228efc9d"
+ },
+ "battle-lieutenant.in-the-chat": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "10dc810136c6af53"
  },
  "battle-lieutenant.left-alone": {
   "by": "lieutenant",
@@ -703,6 +718,11 @@
   "by": "owner",
   "on": "2026-12-25",
   "text": "d3a50b93e217e2d9"
+ },
+ "battle-lieutenant.opens-by-enter": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "31a3c35c4a64dc5c"
  },
  "battle-lieutenant.ordered-once": {
   "by": "lieutenant",
@@ -938,6 +958,11 @@
   "by": "battle-agent",
   "on": "2026-12-25",
   "text": "e11802f693eeea9b"
+ },
+ "battle-my-sieges.after-all": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "5f38f6ff91612c65"
  },
  "battle-my-sieges.before": {
   "by": "lieutenant",

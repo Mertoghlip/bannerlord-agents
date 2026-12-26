@@ -798,9 +798,7 @@ namespace SmokeTest
             public void Still(bool on) { Listens = !on; Use(0); }
             public void LetGo() { Use(0); }
             public void Follow(bool grown) { Use(0); }
-            public void Say(LieutenantBattleSaidVM lines) { SaidUp = true; Use(0); }
-            public void Unsay() { SaidUp = false; }
-            public bool SaidGone => Use(false);
+            public void Say(string line, uint colour) { SaidUp = true; Use(0); }
             public double[] View => Use((double[])null);
         }
 

@@ -1,4 +1,9 @@
 # My lieutenant in sieges: What holds when my lieutenant commands my men in a siege: storming, defending, machines, and what I am told.
+- id: battle-my-sieges.after-all
+  kind: rule
+  says: When men of whom I was told that they can't get to their place do get there after all, I am told once more, with how many.
+  uses: [battle-my-sieges.told-of-orders, battle-my-sieges.stuck-after, battle-my-sieges.only-some-after]
+  note: My word "Sure.", Dec 26, 2026, in the command center's chat, to a proposal of the lieutenant's chat after the storm of Dale. That a storm was won is told besides.
 - id: battle-my-sieges.others-engines
   kind: rule
   says: An engine, ram or tower that men I don't command are working can't be aimed, kept for one formation or emptied by my lieutenant. It may send men of mine there to help. In another lord's army it takes orders only while men of mine work it.

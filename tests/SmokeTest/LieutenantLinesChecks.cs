@@ -67,6 +67,36 @@ namespace SmokeTest
             said = Told(guards.Look(At(5, new BattleFormation { Name = "infantry", Men = 100, Fallen = 0, At = new double[] { 0, 0 } }), null, null, n => inf));
             Check(said.StartsWith("arrived| infantry: at the left wall, 90 of 100 men"), "one that was ordered once goes by its own row (" + said + ")");
 
+            // they can't get there, and then some do after all: once more, with how many (battle-my-sieges.after-all)
+            BattleFormation Way(int there, bool? all = false, bool? noMore = false) => new BattleFormation { Name = "infantry", Men = 100, Fallen = 0, At = new double[] { 0, 0 }, There = there, Arrived = all, NoMore = noMore };
+            BattleArrivals Stuck(Func<string, bool> storm, out string first)
+            {
+                var w = new BattleArrivals();
+                w.Sent("infantry", "1", "left wall", new double[] { 30, 0 }, At(0, Way(0)));
+                w.Look(At(0, Way(0)), null, storm);
+                first = Told(w.Look(At(41, Way(0)), null, storm));
+                return w;
+            }
+            BattleArrivals late = Stuck(null, out string stuck);
+            bool still = late.Look(At(60, Way(4))).Count == 0 && late.Look(At(62, Way(34))).Count == 0 && late.Look(At(70, Way(34))).Count == 0;
+            said = Told(late.Look(At(73, Way(34))));
+            Check(stuck.StartsWith("stuck| infantry can't get to the left wall: they get no nearer") && still && said == "after all| infantry: 34 of 100 men got to the left wall after all, nobody fell on the way.", "some get there after all: told once nobody more has come for ten seconds (" + said + ")");
+            Check(late.Look(At(90, Way(90, true))).Count == 0, "and not a second time");
+            late = Stuck(null, out stuck);
+            said = Told(late.Look(At(50, Way(80, true))));
+            Check(said == "after all| infantry: 80 of 100 men got to the left wall after all, nobody fell on the way.", "most of them do: told at once (" + said + ")");
+            int up2 = 0;
+            late = Stuck(n => true, out stuck);
+            bool foot = late.Look(At(50, Way(60, true)), null, n => true, null, n => up2).Count == 0 && late.Look(At(65, Way(60, true)), null, n => true, null, n => up2).Count == 0;
+            up2 = 22;
+            late.Look(At(70, Way(60)), null, n => true, null, n => up2);
+            said = Told(late.Look(At(80, Way(60)), null, n => true, null, n => up2));
+            string won = late.Won("infantry", At(120, Way(30)))?.Text;
+            Check(foot && said.StartsWith("after all| infantry: 22 of 100 men got to the left wall after all") && won == "infantry holds the left wall: 30 of 100 men, nobody fell on the way.", "a storm: who waits at the ladder's foot isn't up, and that they have won is told besides (" + said + " / " + won + ")");
+            late = Stuck(n => true, out stuck);
+            won = late.Won("infantry", At(60, Way(30)))?.Text;
+            Check(won.StartsWith("infantry holds the left wall after all: 30 of 100 men") && Stuck(null, out stuck).NoWay("infantry", "the ladder is destroyed", At(60, Way(0))) == null, "won before that was told; and a second reason why they can't is none (" + won + ")");
+
             // nothing is dropped without a word
             string Unused(string order, out string faults)
             {
