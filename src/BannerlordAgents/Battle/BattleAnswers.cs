@@ -40,11 +40,13 @@ namespace BannerlordAgents.Battle
     internal sealed class BattlePlacing
     {
         public string Formation, Shape;
+        /// <summary>Only from my lieutenant, before a siege of mine: an engine instead of a formation, set down at one of the places the game offers for them (BattleMachinePlaces).</summary>
+        public string Machine;
         public BattleSpot At;
         public BattleFacing Face;
         public double? Width;
         public bool Fit;
-        public string Said => Formation + ": placed at " + At;
+        public string Said => (Formation ?? Machine) + ": placed at " + At;
     }
 
     internal sealed class BattleOrder
@@ -154,7 +156,7 @@ namespace BannerlordAgents.Battle
                     a.Write.Add(new KeyValuePair<string, string>(name, d.ToString(Formatting.None)));
                 }
                 foreach (JObject m in Rows(o, "men", a)) Guard(a, "men", () => { BattleMove x = Move(m, a); if (x != null) a.Men.Add(x); });
-                foreach (JObject p in Rows(o, "place", a)) Guard(a, "place", () => { BattlePlacing x = Placing(p, a); if (x != null) a.Place.Add(x); });
+                foreach (JObject p in Rows(o, "place", a)) Guard(a, "place", () => { BattlePlacing x = Text(Field(p, "machine")) != null ? Engine(p, a, mine) : Placing(p, a); if (x != null) a.Place.Add(x); });
                 foreach (JObject e in Rows(o, "engines", a)) Guard(a, "engines", () =>
                 {
                     string engine = Field(e, "engine")?.Type == JTokenType.String ? Text(Field(e, "engine")) : null;
@@ -332,6 +334,18 @@ namespace BannerlordAgents.Battle
                 }
             }
             return m;
+        }
+
+        /// <summary>An engine to one of the places for engines, by that place's name.</summary>
+        private static BattlePlacing Engine(JObject o, BattleAnswer a, bool mine)
+        {
+            string machine = Text(Field(o, "machine"));
+            if (!mine) { a.Faults.Add(machine + ": the game chooses where your engines stand"); return null; }
+            if (Text(Field(o, "formation")) != null) { a.Faults.Add("a placing names a formation or a machine, not both"); return null; }
+            var p = new BattlePlacing { Machine = machine, At = Spot(Field(o, "at")) };
+            if (p.At?.Name != null) return p;
+            a.Faults.Add(machine + ": an engine is placed at one of the places for engines, by its name");
+            return null;
         }
 
         private static BattlePlacing Placing(JObject o, BattleAnswer a)

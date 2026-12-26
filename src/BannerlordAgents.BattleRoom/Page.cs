@@ -301,6 +301,7 @@ namespace BannerlordAgents.BattleRoom
                 {
                     ("name", t => Js.Str(t["name"])), ("what", t => Js.Str(t["kind"])), ("side", t => Text(t, "side")), ("state", t => Text(t, "state")), ("at", At), ("wide, m", t => Many(t, "width")),
                     ("still whole", t => Js.Had(t["hp"]) >= 0 ? Js.N(Js.Num(t["hp"]) * 100) + "%" : null), ("shots left", t => Js.Had(t["shots"]) >= 0 ? Js.N(Js.Num(t["shots"])) : null), ("crew", t => Text(t, "crew")),
+                    ("which engines fit there", t => Js.Str(t["kind"]) == "engine place" ? Text(t, "says") : null),
                     ("could hit now", t => t["can_hit"] is JArray h ? h.Count > 0 ? string.Join(", ", Js.Lines(h)) : "nothing" : null)
                 }, false, "-");
                 var names = new HashSet<string>(all.Select(t => Js.Str(t["name"])).Where(n => n != null), StringComparer.OrdinalIgnoreCase);

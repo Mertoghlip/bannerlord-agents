@@ -152,6 +152,13 @@ namespace BannerlordAgents.Battle
             }
             foreach (BattlePlacing x in a.Place)
             {
+                // an engine belongs to no formation: nobody's men are ordered by it
+                if (x.Machine != null)
+                {
+                    string not = Fight ? "the siege has begun, and no engine is placed any more" : _stopped >= wordsAt ? "you stopped its orders since" : null;
+                    if (not != null) p.Refused.Add(x.Said + ": not done, " + not); else p.Place.Add(x);
+                    continue;
+                }
                 string n = N(x.Formation), no = Fight ? "the fight has begun, and nobody is set down any more" : Guards(n) ? a.Guards ? Since(n, wordsAt) : NoGuards : made.Contains(n) ? null : No(n, wordsAt);
                 if (no != null) { p.Refused.Add(x.Said + ": not done, " + no); continue; }
                 Give(p, n);

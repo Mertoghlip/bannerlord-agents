@@ -47,6 +47,8 @@ namespace BannerlordAgents.Battle
         private BattleField _field;
         private BattleGround _ground;
         private BattleSiege _castle;
+        /// <summary>Where my engines can stand, while I place my men before a siege.</summary>
+        private BattleMachinePlaces _machines;
         private BattleSpotScene _spots;
         private BattleHands _hands;
         /// <summary>Orders that came while the men are still being placed: they are given when the fight begins.</summary>
@@ -203,6 +205,8 @@ namespace BannerlordAgents.Battle
                     castle.Search(_ground.Folder, _ground.Levels, _ground.Closed);
                     _ground.Things = castle.Things();
                     _castle = castle;
+                    if (_level >= MyLevel.Orders) _machines = new BattleMachinePlaces(Mission);
+                    _ground.Things = Things();
                 });
             _spots = new BattleSpotScene(Mission, _field, () => !_field.Seat.Hidden);
             if (_castle != null) _castle.Spots = _spots.Stand;
@@ -225,7 +229,15 @@ namespace BannerlordAgents.Battle
             if (_castle == null || _named || Mission.CurrentTime < _nextNames) return;
             _nextNames = Mission.CurrentTime + 0.5;
             _named = _castle.Found();
-            _ground.Things = _castle.Things();
+            _ground.Things = Things();
+        }
+
+        /// <summary>The castle's things, and before the siege the places for my engines.</summary>
+        private List<BattleThing> Things()
+        {
+            List<BattleThing> l = _castle.Things();
+            if (_machines != null) l.AddRange(_machines.Things());
+            return l;
         }
 
         // ---------------------------------------------------------------- the keys
@@ -451,6 +463,13 @@ namespace BannerlordAgents.Battle
             }
             foreach (BattlePlacing x in p.Place)
             {
+                if (x.Machine != null)
+                {
+                    string cant = _machines == null ? "this is no siege with places for engines" : _machines.Put(x.Machine, x.At.Name);
+                    if (string.IsNullOrEmpty(cant)) taken.Given.Add(x.Said + (cant == null ? "" : ": it stands there already")); else taken.Refused.Add(x.Said + ": not done, " + cant);
+                    _ground.Things = Things();
+                    continue;
+                }
                 _hands.SetDown(x, now);
                 if (p.Once.Contains(x.Formation.Trim())) _hands.Let(x.Formation, false);
             }
