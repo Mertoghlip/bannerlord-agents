@@ -20,7 +20,7 @@ namespace BannerlordAgents.Battle
         {
             var r = new ShapedResult();
             if (castle == null || !castle.Ready) { r.Why = "the castle isn't looked through yet"; return r; }
-            int start = castle.Start(x, y, z);
+            int start = castle.Meant(x, y, z);
             if (!castle.IsFloor(start)) { r.Why = "no wall walk and no tower within 6 m"; return r; }
             bool gate = false;
             foreach (double[] g in castle.Gates) gate |= (g[0] - x) * (g[0] - x) + (g[1] - y) * (g[1] - y) < AtGate * AtGate;

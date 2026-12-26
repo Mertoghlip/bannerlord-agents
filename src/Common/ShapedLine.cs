@@ -15,6 +15,8 @@ namespace BannerlordAgents.Battle
         private const double Beside = 1.5;             // how far beside the line a station may lie
         private const double Across1 = 8;              // from an inner edge to the outer edge of the same wall
         private const double InTower = 12;             // so far from the line's way through a tower its other floors reach
+        private const double Before = 15;              // so far before the line a bastion or a widening of the same walk still belongs to it
+        private const double Level = 1.5;              // what lies more than this above or below the line is another floor
         private const double Piece = 3;                // a shorter piece goes with the one before it
         private const double Perch = 6;                // on another height, with no stair to it, a shorter piece isn't meant: a wall walk is no wider
         private const double Even = 0.5;               // edges as near as this to each other: my look decides
@@ -68,7 +70,7 @@ namespace BannerlordAgents.Battle
                     double drawn = t < 0.5 ? a[2] : b[2], z;
                     bool leaps = stood && Math.Abs(drawn - now) > Jump;
                     if (!ground.Stand(p.X, p.Y, leaps ? now : drawn, out z) && !ground.Stand(p.X, p.Y, leaps ? drawn : now, out z) && !ground.Stand(p.X, p.Y, a[2] + (b[2] - a[2]) * t, out z)
-                        && !Aside(p, dx / length, dy / length, stood ? now : drawn, ground, castle, out z)) { r.LeftOut += Step; continue; }
+                        && !Under(p, drawn, ground, castle, out z) && !Aside(p, dx / length, dy / length, stood ? now : drawn, ground, castle, out z)) { r.LeftOut += Step; continue; }
                     p.Z = now = z;
                     stood = true;
                     if (castle != null && (castle.Stair(p.X, p.Y, z) || ask.Mounted && castle.Floor(p.X, p.Y, z) != 0)) r.LeftOut += Step;
@@ -107,6 +109,14 @@ namespace BannerlordAgents.Battle
                     r.LeftOut += Step;
                 }
             }
+        }
+
+        /// <summary>The line was drawn over a roof: the ground under it is meant.</summary>
+        private static bool Under(Point p, double drawn, IShapedGround ground, ShapedCastle castle, out double z)
+        {
+            z = 0;
+            int i = castle == null ? -1 : castle.Under(p.X, p.Y, drawn);
+            return i >= 0 && ground.Stand(p.X, p.Y, castle.Place(i)[2], out z);
         }
 
         /// <summary>Drawn over the teeth of a wall, where the cursor hits their tops: the walk beside them is meant, up to 2 m off.</summary>
@@ -318,10 +328,19 @@ namespace BannerlordAgents.Battle
             if (fill.Chosen.Count < ask.Shooters && inner.Count > 0) fill.Take(Outer(inner, castle, ground, along), ask.Shooters - fill.Chosen.Count, null, null, 0);
             int onLine = fill.Chosen.Count;
             if (onLine == 0) return false;
-            if (onLine < ask.Shooters) fill.Take(Storeys(ok, castle, ground, along), ask.Shooters - onLine, null, null, 0);
-            r.OtherFloors = fill.Chosen.Count - onLine;
+            if (onLine < ask.Shooters)
+            {
+                // before anybody waits: the other floors of what the line passes, and what lies on its own walk between it and the outer edge
+                List<ShapedCastle.Station> more = Storeys(ok, castle, ground, along);
+                more.AddRange(Front(ok, castle, ground, along));
+                fill.Take(more, ask.Shooters - onLine, null, null, 0);
+            }
+            List<ShapedFill.Man> level = fill.Chosen.FindAll(m => Math.Abs(m.Z - along[m.At].Z) <= Level), other = fill.Chosen.FindAll(m => Math.Abs(m.Z - along[m.At].Z) > Level);
+            onLine = level.Count;
+            r.OtherFloors = other.Count;
             r.CanShoot = fill.Chosen.Count;
-            foreach (ShapedFill.Man m in fill.Chosen)
+            level.AddRange(other);
+            foreach (ShapedFill.Man m in level)
                 r.Places.Add(new ShapedPlace { X = m.X, Y = m.Y, Z = m.Z, Fx = m.At.Fx, Fy = m.At.Fy, View = m.View, Along = along[m.At].S, Floor = m.At.Floor, Station = m.At.Number });
             // close behind the shooters on the line: one row of archers, and what there is room for of those who don't shoot
             int rows = ask.Men > ask.Shooters ? 3 : 1;
@@ -394,6 +413,31 @@ namespace BannerlordAgents.Battle
                     foreach (Point p in l) { double d = (s.X - p.X) * (s.X - p.X) + (s.Y - p.Y) * (s.Y - p.Y); if (d < least) { least = d; best = p; } }
                     if (best != null) Nearer(s, best, away, along);
                 }
+            return Free(away.Keys, ground);
+        }
+
+        /// <summary>
+        /// Stations on the line's own walk, reached without a stair, that lie straight before one of its points, out to the wall's outer edge: a bastion, a widening, the
+        /// walk's front edge when the line runs along its middle.
+        /// </summary>
+        private static List<ShapedCastle.Station> Front(List<Point> ok, ShapedCastle castle, IShapedGround ground, Dictionary<ShapedCastle.Station, Point> along)
+        {
+            var away = new Dictionary<ShapedCastle.Station, double>();
+            var close = new List<ShapedCastle.Station>();
+            for (int i = 0; i < ok.Count; i += 2)
+            {
+                Point p = ok[i];
+                int floor = castle.Floor(p.X, p.Y, p.Z);
+                if (p.Kind == Kind.Inner || floor == 0) continue;
+                close.Clear();
+                castle.Around(p.X, p.Y, p.Z, Before, Level, false, close);
+                foreach (ShapedCastle.Station s in close)
+                {
+                    double dx = s.X - p.X, dy = s.Y - p.Y;
+                    if (s.Floor != floor || along.ContainsKey(s) && !away.ContainsKey(s) || dx * p.Nx + dy * p.Ny <= 0 || Math.Abs(dx * p.Ux + dy * p.Uy) > 1) continue;
+                    Nearer(s, p, away, along);
+                }
+            }
             return Free(away.Keys, ground);
         }
 

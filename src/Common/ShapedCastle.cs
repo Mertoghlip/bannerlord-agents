@@ -745,6 +745,28 @@ namespace BannerlordAgents.Battle
                 if (j != i && _floor[j] != 0 && _floor[j] != _floor[i] && _part[j] == _part[i] && !into.Contains(_floor[j])) into.Add(_floor[j]);
         }
 
+        /// <summary>
+        /// The cursor lay on a roof: the highest ground under it here, no more than 6 m down. -1: none. A covered walk and a tower's closed floor are meant that way, since
+        /// from above nobody can point at them.
+        /// </summary>
+        internal int Under(double x, double y, double z)
+        {
+            int ix = (int)((x - _x0) / CastleCells.Size), iy = (int)((y - _y0) / CastleCells.Size), best = -1;
+            if (x < _x0 || y < _y0 || ix >= _c.Nx || iy >= _c.Ny) return -1;
+            int c = iy * _c.Nx + ix;
+            for (int j = _c.First[c]; j < _c.First[c + 1]; j++)
+                if (_c.Z[j] <= z && _c.Z[j] > z - 6 && !_field[j] && (best < 0 || _c.Z[j] > _c.Z[best])) best = j;
+            return best;
+        }
+
+        /// <summary>What a point under the cursor means: the ground right there, else what lies under it, else what lies beside it. -1: nothing.</summary>
+        internal int Meant(double x, double y, double z)
+        {
+            int i = Near(x, y, z, 1.2);
+            if (i < 0) i = Under(x, y, z);
+            return i >= 0 && !_field[i] ? i : Start(x, y, z);
+        }
+
         /// <summary>The castle's ground nearest a place, within 6 m of it; -1: none.</summary>
         internal int Start(double x, double y, double z)
         {
