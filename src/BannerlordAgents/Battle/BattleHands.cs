@@ -439,6 +439,10 @@ namespace BannerlordAgents.Battle
 
         internal bool Holds(int slot) => _held[slot] != null;
 
+        /// <summary>What its order is to work at; null when it isn't one to work.</summary>
+        internal UsableMachine WorksAt(Formation f)
+            => f.Team == Own && _field.Seat.Has(f.Index) && _held[f.Index] is Held h && (h.Now ?? h.Order)?.Do == "work" ? h.Machine : null;
+
         /// <summary>What a formation is doing for the agent, in words.</summary>
         internal string Doing(int slot)
         {

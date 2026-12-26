@@ -576,6 +576,9 @@ namespace BannerlordAgents.Battle
         /// <summary>The field for our own code: how orders are checked and carried out.</summary>
         private BattleMoment Now() => _field.Moment(false, true, null);
 
+        /// <summary>For stones and arrow barrels (BattleSupplies): what the lieutenant's order for this formation is to work at; null for nothing.</summary>
+        internal UsableMachine WorksAt(Formation f) => _hands?.WorksAt(f);
+
         /// <summary>One frame of the orders: what waits is given, the formations it has are looked over, and what became of it goes into the book.</summary>
         private void Orders()
         {

@@ -73,6 +73,10 @@ namespace BannerlordAgents.Battle
         /// <summary>The enemy's agent serves in this battle: what concerns the field is then said once, by it.</summary>
         internal static bool Here => _current != null && !_current._lead.Out;
 
+        /// <summary>For stones and arrow barrels (BattleSupplies): the agent leads this formation now; and what its order is to work at, null for nothing.</summary>
+        internal bool Has(Formation f) => !_finished && _lead.Leads && _field != null && f.Team == _field.Own;
+        internal UsableMachine WorksAt(Formation f) => _hands?.WorksAt(f);
+
         private static Mission _toldIn;
         private static string _told;
         /// <summary>What concerns the field and both battle rooms find is said once in a battle, by whoever finds it first.</summary>
