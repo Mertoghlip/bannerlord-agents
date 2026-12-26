@@ -414,7 +414,7 @@
   note: "My word, Dec 26, 2026, in the command center's chat, on the fixes after the storm of Dale: \"You can also build the other five fixes.\" At Dale \"left wall\" lay far from where the left tower landed."
 - id: battle-siege.led-wall-named
   kind: rule
-  says: "A wall that a machine leads to has a name also when the map marks no side for it: the machine's side and the next free number. The agent is told of each wall whether the tower or the ladders lead there, also while neither is set up."
+  says: "A wall that a machine leads to has a name also when the map marks no side for it: the machine's side and the next free number. The agent is told of each wall and gate what leads there or, before the fight, what can still be set up."
   uses: [battle-siege.names-places, battle-siege.side-place]
   note: Picked by the battle agent's chat on Dec 26, 2026. The agent plans while the stormers still choose their machines.
 - id: battle-siege.empty-spot
@@ -436,3 +436,23 @@
   says: The first time an engine waits for that, and the first time it goes on, whoever commands it is told. After that only the engine's own line says so, until it gets another order.
   uses: [battle-siege.empty-spot]
   note: Picked by the battle agent's chat on Dec 26, 2026, on the command center's word "told once each way".
+- id: battle-siege.marks-far-off
+  kind: fact
+  says: "In some castles the wall a tower or ladder names has its mark far from where that tower or ladder lands: over 100 m at Osgiliath, Moria's west gate and a town of Mordor. The game's own ways go to the mark all the same."
+  known_from: read
+  where: "Middle marks of the walls against the ladders' places and the ends of the towers' paths in 95 castle maps: most lie under 25 m apart, about ten castles of the original game 40 to 90 m"
+  version: 1.4.8
+- id: battle-siege.far-mark-told
+  kind: rule
+  says: When a tower or ladder lands far from the mark of the wall it leads to, that wall's line says how far off and where. The side's place stays at the mark.
+  uses: [battle-siege.led-wall-named, battle-siege.far-off]
+  because: [battle-siege.marks-far-off]
+  note: Picked by the battle agent's chat on Dec 26, 2026, after a fresh reading of the four fixes. To move the place itself is left for a later version.
+- id: battle-siege.far-off
+  kind: setting
+  says: From so far on the line of a wall says how far from its mark a tower or ladder lands.
+  value: 30
+  min: 10
+  max: 200
+  unit: m
+  note: Picked by the battle agent's chat on Dec 26, 2026, after a fresh reading of the four fixes.
