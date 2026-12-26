@@ -112,7 +112,7 @@ The page after a battle says it from my side: my lieutenant's `you` is me.
 - YOUR FORMATIONS: without the two columns on clear shots. New: `at its place` (`150 of 178`; when fewer have ground there than it has men, `22 of 178, ground for 22`), `on the wall`, `its men stand` (`24 x 30 m about [160, -20]`; only when that lies more than 8 m from the planned ranks' middle or is more than half as wide or deep again).
 - `nearest of theirs` and `nearest of yours` are the module's `nearest` and `gap` when they are there.
 - Under the armies: `Fallen so far: yours 1050 (30 to engines), theirs 61 (61 to engines)` and `Still to come: yours 3017, theirs 8900`.
-- With more than 12 places the names of places stand only in the large picture of the castle. In the others each is a point, and those that an order in force names are written on.
+- With more than 12 places, archers' posts included, their names stand only in the large picture of the castle, whatever size large is set to. The first message of a battle that shows a castle has the large pictures, for my lieutenant too. In the others each is a point, and those that an order in force names are written on.
 - Engines: new column `could hit now`.
 - NAMED PLACES, and gates and walls in the table of the castle: new column `height, m`, on the same scale as the formations' height; in a siege only.
 - When the castle marks no place to wait behind a gate or a section of wall, whole or breached: `No place to wait is marked behind: outer gate, right wall. The place of a gate or wall is the opening itself.`

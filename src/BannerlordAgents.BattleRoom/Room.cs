@@ -503,6 +503,10 @@ namespace BannerlordAgents.BattleRoom
             Put(path, new JObject { ["what"] = t.what, ["why"] = t.why }.ToString(Formatting.None));
         }
 
+        /// <summary>An earlier message of this battle that showed the field got an answer.</summary>
+        private static bool Shown(Battle b, int before)
+            => b.Between(-1, before).Any(w => w.Value["moment"] is JObject && Js.ReadFile(b.AnswerPath(w.Key), out _) is JObject a && Js.Yes(a["ok"]));
+
         private Prepared Draw(Battle b, Settings c, JObject wake)
         {
             var p = new Prepared();
@@ -516,8 +520,12 @@ namespace BannerlordAgents.BattleRoom
             JObject whole = b.Whole(wake);
             try
             {
-                p.Pictures.Add(BattlePictures.Field(whole, moment, p.Map, c.LargePictureAt.Contains(kind) ? c.Large : c.Small).Png);
-                if (b.Siege && c.SiegeNear && BattlePictures.Near(whole, moment, p.Map, c.LargePictureAt.Contains(kind) ? c.Large : c.Small) is Picture near) p.Pictures.Add(near.Png);
+                // the first message with the field of a castle has the large pictures whatever wakes it: on them stand the names of its places, by which orders go
+                bool large = c.LargePictureAt.Contains(kind) || (b.Siege && !Shown(b, (int)Js.Num(wake["n"])));
+                int side = large ? c.Large : c.Small;
+                Picture near = b.Siege && c.SiegeNear ? BattlePictures.Near(whole, moment, p.Map, side, large) : null;
+                p.Pictures.Add(BattlePictures.Field(whole, moment, p.Map, side, large && near == null).Png);
+                if (near != null) p.Pictures.Add(near.Png);
             }
             catch (Exception e) { Say("the picture of wake " + Js.Str(wake["n"]) + " could not be drawn, the words go alone: " + e); }
             return p;

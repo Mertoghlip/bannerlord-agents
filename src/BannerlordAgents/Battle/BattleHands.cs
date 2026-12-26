@@ -890,7 +890,8 @@ namespace BannerlordAgents.Battle
         /// While the loading picture is up and the game still sets men down at once: a formation gets its place, facing, width and shape. All its ranks must fit into the army's
         /// zone on ground men can stand on; else the nearest place where they do is taken, and the agent is told.
         /// </summary>
-        internal void SetDown(BattlePlacing p, BattleMoment now)
+        /// <returns>True: it stands somewhere new.</returns>
+        internal bool SetDown(BattlePlacing p, BattleMoment now)
         {
             string no = BattleCheck.Placing(p, now);
             Formation f = no == null ? _field.By(p.Formation) : null;
@@ -909,7 +910,7 @@ namespace BannerlordAgents.Battle
                 else no = "nobody can stand on the ground there; a place on a wall is named, not given in metres";
                 if (stand != null && !InZone(stand.At.AsVec2)) no = p.At + " lies outside your zone";
             }
-            if (no != null) { Tell(p.Said + ": not done, " + no); return; }
+            if (no != null) { Tell(p.Said + ": not done, " + no); return false; }
             // the game's AI lets go of it only when it is really set down: one for which there is no room goes on as it was, in the siege's plan too
             ArrangementOrder shape = f.ArrangementOrder;
             FormOrder form = f.FormOrder;
@@ -924,7 +925,7 @@ namespace BannerlordAgents.Battle
                 SetDownHere(f);
                 Carried();
                 Tell(p.Said);
-                return;
+                return true;
             }
             if (spot != null && p.Fit && spot.Width.HasValue) Width(f, spot.Width.Value, true);
             Vec2 dir = p.Face == null ? spot != null && spot.Dir.Length > 0.5f ? spot.Dir : f.Direction : BattleText.Same(p.Face.Word, "enemy") ? _field.TurnToMap(new[] { 1.0, 0 }) : Direction(p.Face);
@@ -934,7 +935,7 @@ namespace BannerlordAgents.Battle
                 if (p.Shape != null) f.SetArrangementOrder(shape);
                 if (p.Width.HasValue || (p.Fit && spot?.Width != null)) f.SetFormOrder(form);
                 Tell(p.Said + ": not done, there is no room for it there or anywhere within 150 m; it stays as it was");
-                return;
+                return false;
             }
             if (f.IsAIControlled) f.SetControlledByAI(false);
             Set(f, at, dir);
@@ -943,6 +944,7 @@ namespace BannerlordAgents.Battle
             Carried();
             float moved = got.Distance(want);
             Tell(moved < 1f ? p.Said : p.Said + ": it didn't fit there and stands at " + BattleText.At(_field.FromMap(got)));
+            return true;
         }
 
         private void Set(Formation f, WorldPosition at, Vec2 dir)

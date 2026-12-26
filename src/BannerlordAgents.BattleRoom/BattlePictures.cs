@@ -12,7 +12,7 @@ namespace BannerlordAgents.BattleRoom
         public string Kind;      // height, wood, water, bridge, blocked, edge, zone, wall, breach, gate, ladder, tower, ram, engine, post, place, own, theirs, general, ruler, words
         public string Name;      // the name written on it, the same as in the words; null when it has none
         public double X, Y;      // its middle in the picture, in points
-        public string Text;      // what is written there, whole ("infantry 905")
+        public string Text;      // what is written there, whole ("infantry 905"); null when nothing is
     }
 
     internal sealed class Picture
@@ -40,13 +40,15 @@ namespace BannerlordAgents.BattleRoom
             ThingC = Color.FromArgb(82, 48, 20), BreachC = Color.FromArgb(214, 96, 0), PlaceC = Color.FromArgb(92, 28, 122), NotC = Color.FromArgb(160, 30, 30);
 
         /// <summary>The field with everything the wake holds. map may be null (its files couldn't be read or trusted): then what only the files know is not known.</summary>
-        internal static Picture Field(JObject wake, JObject moment, FieldMap map, int side) => new Drawing(wake, moment, map).Whole(side);
+        /// <remarks>named: all names of places are written on it, however many there are: when no picture of the castle from closer by goes along that could hold them.</remarks>
+        internal static Picture Field(JObject wake, JObject moment, FieldMap map, int side, bool named = false) => new Drawing(wake, moment, map) { AllNames = named }.Whole(side);
 
         /// <summary>
         /// The part of the field where the things and the armies are, from closer by; for sieges, where the castle is small on the whole field. Formations outside it are named at its
         /// rim. Null when it would show nearly the whole field anyway.
         /// </summary>
-        internal static Picture Near(JObject wake, JObject moment, FieldMap map, int side) => new Drawing(wake, moment, map).Part(side);
+        /// <remarks>named: it is the large one, on which all names of places stand, whatever size large is set to; null: by its size.</remarks>
+        internal static Picture Near(JObject wake, JObject moment, FieldMap map, int side, bool? named = null) => new Drawing(wake, moment, map) { AllNames = named }.Part(side);
 
         /// <summary>One formation as it stands: every man a dot with the way he faces, its width and depth in metres, the ground under it, its neighbours by name.</summary>
         internal static Picture Formation(JObject wake, JObject moment, string name, IList<double[]> men, FieldMap map, int side) => new Drawing(wake, moment, map).One(name, men, side);
@@ -528,10 +530,12 @@ namespace BannerlordAgents.BattleRoom
             /// </summary>
             private const int NamesMost = 12;
 
+            internal bool? AllNames;
+
             private void Things(bool inner)
             {
                 string orders = string.Join("\n", Js.Rows(_moment["own"]).Select(r => Js.Str(r["order"]) ?? ""));
-                bool few = Js.Rows(_ground["things"]).Count(t => (Js.Str(t["kind"]) ?? "place") == "place") <= NamesMost || (inner && _c.Big);
+                bool few = Js.Rows(_ground["things"]).Count(t => Js.Str(t["kind"]) is null or "place" or "post") <= NamesMost || (AllNames ?? (inner && _c.Big));
                 foreach (JObject t in Js.Rows(_ground["things"]))
                 {
                     double[] at = Spot(t);
@@ -552,11 +556,12 @@ namespace BannerlordAgents.BattleRoom
                     if (!string.IsNullOrWhiteSpace(state) && text.IndexOf(state, StringComparison.OrdinalIgnoreCase) < 0) text += ", " + state;
                     if (kind == "engine" && state != null && !new[] { "out of use", "destroyed" }.Any(s => state.StartsWith(s, StringComparison.OrdinalIgnoreCase))) text = name ?? kind;   // what it aims at stands in the words
                     if (hp > 0 && hp < 0.995) text += " " + Js.N(hp * 100) + "%";
-                    Mark(drawn, name, p, text);
+                    bool written = few || !(kind is "place" or "post") || (name != null && Named(orders, name));
+                    Mark(drawn, name, p, written ? text : null);
                     Color ink = drawn == "breach" ? Color.FromArgb(170, 66, 0) : kind == "stones" ? ThingC : drawn == "post" || drawn == "place" ? PlaceC : own;
                     bool small = drawn == "post" || drawn == "engine" || kind == "stones" || (kind == "wall" && !broken);
                     int order = drawn == "gate" || drawn == "breach" ? 0 : small ? 2 : 1;
-                    if (!few && kind == "place" && (name == null || !Named(orders, name))) continue;
+                    if (!written) continue;
                     _names.Add((order, () =>
                     {
                         Font f = _c.F(small ? (_c.Big ? 13 : 11) : _c.Big ? 15 : 12);

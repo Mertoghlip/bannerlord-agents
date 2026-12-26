@@ -498,21 +498,23 @@ namespace BannerlordAgents.Battle
             if (Fight && _castle != null)
                 foreach (BattleEngineOrder e in p.Engines.ToList())
                     if (_castle.NotMine(e.Engine) is string others) { p.Engines.Remove(e); taken.Refused.Add(e.Said + ": not given, " + others); }
+            int set = 0;
             foreach (BattlePlacing x in p.Place)
             {
                 if (x.Machine != null)
                 {
                     string cant = _machines == null ? "this is no siege with places for engines" : _machines.Put(x.Machine, x.At.Name);
+                    if (string.IsNullOrEmpty(cant)) set++;
                     if (string.IsNullOrEmpty(cant)) taken.Given.Add(x.Said + (cant == null ? "" : BattleText.Same(x.Machine, BattleMachinePlaces.Nothing) ? " already" : ": it stands there already")); else taken.Refused.Add(x.Said + ": not done, " + cant);
                     _ground.Things = Things();
                     continue;
                 }
-                _hands.SetDown(x, now);
+                if (_hands.SetDown(x, now)) set++;
                 if (p.Once.Contains(x.Formation.Trim())) _hands.Let(x.Formation, false);
             }
             string when = Fight ? "" : ", when the fight begins";
             taken.Given.AddRange(p.Men.Select(m => m.Said + when).Concat(p.Orders.Select(o => o.Said + when)).Concat(p.Engines.Select(e => e.Said + when)));
-            taken.Any |= p.Men.Count + p.Orders.Count + p.Place.Count + p.Engines.Count > 0;
+            taken.Any |= p.Men.Count + p.Orders.Count + p.Engines.Count + set > 0;
             if (taken.Any) NotForComparing();
             foreach (string k in a.Keep)
                 if (!_hands.Knows(k) && !p.Write.Any(w => BattleText.Same(w.Key, k))) taken.Refused.Add("\"" + k + "\" can't be remembered: no written order has that name");
