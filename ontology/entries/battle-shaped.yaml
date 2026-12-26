@@ -504,6 +504,16 @@
   min: 0.5
   max: 3
   unit: m
+- id: battle-shaped.gap-closes
+  kind: rule
+  says: Where a line runs over open ground and a wall, a gap in the front on the open ground is closed by the man behind it, as in any other line. The place he leaves is filled in the same way.
+  uses: [battle-shaped.own-place, battle-shaped.pieces]
+  note: Found on Dec 27, 2026, by a fresh reader. In such a line each man has a place of his own, and only men who waited came up.
+- id: battle-shaped.not-a-hillside
+  kind: rule
+  says: A slope or a raised yard is no wall. A floor is what is built above the bare ground, or bare ground right at a steep drop. Archers in a line on any other ground stand in ranks along it.
+  uses: [battle-shaped.any-ground, battle-shaped.best-view]
+  note: Found on Dec 27, 2026, by a fresh reader. On one map 125 of 128 men on a hillside went to wait, because it counted as a wall.
 - id: battle-shaped.no-room
   kind: rule
   says: No two men get the same place, those who wait neither. For whoever finds no room to wait, ground farther back is looked for. Where there is none he gets no place, and I am told how many that are.
