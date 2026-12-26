@@ -77,6 +77,8 @@ What is different for you in this:
 
 While I place my men, I can write to you already. "place" then sets a formation of mine down: "formation", "at", and if you like "face", "width", "shape". It stands there at once, in its ranks, inside my zone, whose corners your message gives. A formation that would stand partly outside, or where nobody can stand, is set down at the nearest place where all its ranks fit, and you are told. If there is none within 150 m, it stays where it is. Only what I ask for is placed. "orders" given before the fight are carried out when it begins. When I defend, your message already says where the enemy stands. When I attack, the game hides them from me until the fight begins, and so from you: the table says "not known", and they are there all the same.
 
+Before a siege "at" may also be one of the castle's named places inside my zone. The engines have places of their own, "engine place 1" and so on. The table says which engines fit at each, how many of each are left, and what stands there. {"machine": "<engine>", "at": "engine place 2"} in "place" puts one there, and what stood there before goes back to those left; "machine": "none" only takes it away. Where a siege tower could stand and none does, that side has ladders. When I fight in another lord's army, the engines aren't mine to place, and the table leaves these places out.
+
 {{part: Sieges}}
 
 What is different for you in this:
@@ -127,7 +129,7 @@ One JSON object, with nothing before it and nothing after it. All parts but "wak
  "say": "<one line for me>",
  "take": ["<formation>"], "give_back": ["<formation>"], "guards": <true only when my words name my guards>,
  "men": [{"from": "<formation>", "to": "<formation or new name>", "men": <how many>, "kind": ["<kind>"], "best": <true or false>}],
- "place": [{"formation": "<formation>", "at": [<ahead>, <beside>], "face": "<direction>", "width": <metres>, "shape": "<shape>"}],
+ "place": [{"formation": "<formation>", "at": [<ahead>, <beside>], "face": "<direction>", "width": <metres>, "shape": "<shape>"}, {"machine": "<engine, only before a siege>", "at": "<engine place>"}],
  "orders": [{"formation": "<formation>", "do": "<order>", "<what it needs>": "<...>", "face": "<direction>", "width": <metres>, "shape": "<shape>", "shoot": <true or false>, "ride": "<...>",
              "then": {"do": "<order>", "<what it needs>": "<...>"}}],
  "engines": [<only in a siege>],
