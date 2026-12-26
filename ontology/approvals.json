@@ -4919,10 +4919,20 @@
   "on": "2026-12-25",
   "text": "870315db65d8d187"
  },
+ "series.disk-room": {
+  "by": "command-center",
+  "on": "2026-12-26",
+  "text": "8ac6173963b284e3"
+ },
  "series.goes-on": {
   "by": "owner",
   "on": "2026-12-25",
   "text": "bb00a0a8f18c2fa3"
+ },
+ "series.graphics-anew": {
+  "by": "command-center",
+  "on": "2026-12-26",
+  "text": "0c48638985b3cf00"
  },
  "series.hands-off": {
   "by": "owner",
@@ -5004,6 +5014,21 @@
   "on": "2026-12-26",
   "text": "fbd9fe2c3a1855e9"
  },
+ "series.paused-map-memory": {
+  "by": "command-center",
+  "on": "2026-12-26",
+  "text": "9654cf2ba95be058"
+ },
+ "series.quiet-memory": {
+  "by": "command-center",
+  "on": "2026-12-26",
+  "text": "68ea98e94fd3ec30"
+ },
+ "series.quiet-readings": {
+  "by": "command-center",
+  "on": "2026-12-26",
+  "text": "0e55b999d5949feb"
+ },
  "series.reader-guess": {
   "by": "testing",
   "on": "2026-12-26",
@@ -5033,6 +5058,11 @@
   "by": "testing",
   "on": "2026-12-26",
   "text": "50aa3bf9a5e0ef1f"
+ },
+ "series.restart-memory": {
+  "by": "command-center",
+  "on": "2026-12-26",
+  "text": "97a4f1dc4430c3a5"
  },
  "series.restart-quiet": {
   "by": "testing",

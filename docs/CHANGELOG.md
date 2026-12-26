@@ -4334,3 +4334,8 @@ avmesh.bin`):
 - **Checks:** smoke test 8,668 passes, none failed; the battle room's 1,688 checks and its self-test (342); the war room's self-test (580); `onto.py check` passes with 1,031 entries. Not checked by anybody: the line about a stop on the map, when a battle is left before it was on the screen. **Nobody has seen any of it in a running game.**
 - **At the install:** no settings change. `agent/` and `scripts\` are as in 0.39.0.
 - **Open:** a standing shield wall at the foot of a tower hardly gets up (seen at Dale, to be tried in loose order); the first big siege after a change of the mod list loads for minutes (KNOWN-FAULTS 79).
+
+### 23:15 (Dec 26, Turkey time) · 0.40.0 in my own game, and the rules behind the test scripts written down
+- **23:10, install:** module 0.40.0 (2148666) and its battle room into my own set of mod files, the game closed. BannerlordAgents.dll 38059ed0ba52453c, BattleRoom.dll 003f964eb3e93849. Not started yet. My lieutenant plays on Opus 5.6 in the battles of my own games since tonight (`model` in `battle\lieutenant\battleroom.txt`).
+- **The ontology's part "series":** the page and the files say the same again. 11 entries on how the runs are ranked had stood only on the page; 19 are new, for rules that so far lived only in scripts (my own games have no last day; my save is copied aside first; nothing starts but on my word). Rules only, no code.
+- **Why:** every change is to carry its rule from now on, or to name the one it follows.
