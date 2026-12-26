@@ -72,7 +72,8 @@ namespace SmokeTest
         private sealed class ShapedWhoBench
         {
             private static double[] P(double x, double y, double z = 0) => ShapedMade.P(x, y, z);
-            private static ShapedPlace S(double x, double y, double z, double view, int row = 0, bool waits = false, double? along = null) => ShapedMade.S(x, y, z, view, row, waits, 0, along);
+            /// <summary>Whatever lies higher than the ground is a wall's floor, number 1; the ground's places have 0, the mark of open ground.</summary>
+            private static ShapedPlace S(double x, double y, double z, double view, int row = 0, bool waits = false, double? along = null) => ShapedMade.S(x, y, z, view, row, waits, z > 0 ? 1 : 0, along);
             /// <summary>A place on a walk that goes on in the direction dx, dy: he looks square to it, so that Along runs from left to right as he sees it.</summary>
             private static ShapedPlace On(double x, double y, double view, double along, double dx, double dy) { ShapedPlace p = S(x, y, 8, view, along: along); p.Fx = -dy; p.Fy = dx; return p; }
             private static int[] Who(IList<ShapedPlace> places, IList<double[]> men, IList<bool> shoots) => ShapedMade.AskWho(places, men, shoots);
@@ -521,7 +522,7 @@ namespace SmokeTest
 
             public void Run()
             {
-                foreach (Action part in new Action[] { Nothing, OneFalls, TheNearest, HowFarApart, TheManBehind, OnAnotherWalk, OnAnotherFloor, StationNotView, NotAShooter, BestViewFirst, NoArrows, ManyWithoutArrows, WhoJoins, MoreJoin, ThreeDeep, AtATimeOnly, WhileTheyWalk, ManyFall, GapCloses, ShieldsClose, LastRank, WhoJoinsTheLine, NobodyBehind, SeveralGaps, WallAndGround, AllTogether, ByChance, LinesByChance, HowLong }) ShapedMade.Part("each his own place", part);
+                foreach (Action part in new Action[] { Nothing, OneFalls, TheNearest, HowFarApart, TheManBehind, OnAnotherWalk, OnAnotherFloor, StationNotView, NotAShooter, BestViewFirst, NoArrows, ManyWithoutArrows, WhoJoins, MoreJoin, ThreeDeep, AtATimeOnly, WhileTheyWalk, ManyFall, GapCloses, ForemostFirst, ShieldsClose, NobodyChanges, LastRank, WhoJoinsTheLine, NobodyBehind, SeveralGaps, WallAndGround, AllTogether, ByChance, LinesByChance, HowLong }) ShapedMade.Part("each his own place", part);
             }
 
             private static void Nothing()
@@ -910,11 +911,10 @@ namespace SmokeTest
                 for (int i = 0; i < wait; i++) all.Add(S(40 + i % 10, -30 - i / 10, 0, 0, ranks + 1, true, 0));
                 return all.OrderBy(p => p.Waits).ThenBy(p => p.Row).ThenBy(p => p.X).ToList();
             }
-            /// <summary>A place on open ground, as a line has it. The mark by which Keep knows it stands here and nowhere else: floor 0 and no station near.</summary>
             private static ShapedPlace OnGround(double x, double y, int row) => S(x, y, 0, 0, row, floor: 0);
-            /// <summary>Which of my places are which, by their height alone: the ground lies at 0, every wall higher.</summary>
-            private static bool Open(ShapedPlace p) => p.Z == 0 && !p.Waits;
-            private static bool OnWall(ShapedPlace p) => p.Z > 0 && !p.Waits;
+            /// <summary>The contract's mark of a place in a rank on open ground.</summary>
+            private static bool Open(ShapedPlace p) => p.Station == -1 && p.Floor == 0 && !p.Waits;
+            private static bool OnWall(ShapedPlace p) => p.Floor != 0 && !p.Waits;
             /// <summary>The number of the place on open ground in this file and rank, both counted from 0.</summary>
             private static int G(List<ShapedPlace> places, int file, int rank) => places.FindIndex(p => Open(p) && p.X == file && p.Row == rank);
             /// <summary>A man at every place but those to wait at, and so many who wait; only those at shooting places have something to shoot.</summary>
@@ -961,6 +961,38 @@ namespace SmokeTest
                     }
             }
 
+            /// <summary>One man for many gaps: he goes into the foremost.</summary>
+            private static void ForemostFirst()
+            {
+                List<ShapedPlace> places = Line(8, 3, 4, 2, 0);
+                List<ShapedMan> men = Manned(places);
+                Fall(men, Enumerable.Range(0, 8).SelectMany(f => new[] { G(places, f, 1), f == 4 ? G(places, 4, 0) : G(places, f, 2) }).ToArray());
+                int[] now = Keep(places, men);
+                Check(Only(men, now, "at " + G(places, 4, 2), G(places, 4, 0)), "contract 5, keep 4: a gap in the front, the second rank empty, one man left in the third: he goes into the front, not into the second rank (" + Moves(men, now) + ")");
+                // the front and the man behind him fall in one file: the front is closed from the second rank, the second at the same look from the third
+                men = Manned(places); Fall(men, G(places, 0, 0), G(places, 0, 1));
+                now = Keep(places, men);
+                Check(Only(men, now, "at " + G(places, 1, 1), G(places, 0, 0), "at " + G(places, 0, 2), G(places, 0, 1)), "contract 5, keep 4: the first two men of the outermost file fall: into the front comes the nearest behind it, from the file beside it in the second rank, and the third man of the file into the second (" + Moves(men, now) + ")");
+            }
+
+            /// <summary>Two men never change places for a gap or for the front.</summary>
+            private static void NobodyChanges()
+            {
+                List<ShapedPlace> places = Line(8, 3, 4, 2, 2);
+                List<ShapedMan> men = Manned(places, 2);
+                foreach (int file in new[] { 2, 3, 6 }) men.First(m => m.Has == G(places, file, 0)).Shoots = true;
+                int[] now = Keep(places, men);
+                Check(Only(men, now), "contract 5, keep 4: three archers stand in the front on open ground, men with shields behind them, and there is no gap: two men never change places for it (" + Moves(men, now) + ")");
+                // in the ranks behind simply the nearest comes, archer or not
+                foreach (bool archer in new[] { true, false })
+                {
+                    men = Manned(places); Fall(men, G(places, 3, 1));
+                    foreach (ShapedMan m in men) if (Open(places[m.Has]) && places[m.Has].Row == 2) m.Shoots = m.Has == G(places, 3, 2) == archer;
+                    now = Keep(places, men);
+                    Check(Only(men, now, "at " + G(places, 3, 2), G(places, 3, 1)), "contract 5, keep 4: a gap in the second rank, " + (archer ? "an archer right behind it and shields beside him" : "a shield right behind it and archers beside him") + ": there simply the nearest comes (" + Moves(men, now) + ")");
+                }
+            }
+
             /// <summary>A man with a shield closes a gap in the front, wherever he stands behind it; an archer only when no such man is there.</summary>
             private static void ShieldsClose()
             {
@@ -1004,6 +1036,19 @@ namespace SmokeTest
                     int[] now = Keep(places, men);
                     Check(Only(men, now, "new", G(places, 5, 2)), "battle-shaped.comes-behind: " + (archer ? "an archer" : "a man with a shield") + " joins, a place in the last rank on the ground and some to wait at are free: he goes into the rank, though he stands right beside the others (" + Moves(men, now) + ")");
                 }
+                // whoever has no place yet has his turn before the ranks close
+                List<ShapedMan> gap = Manned(places); Fall(gap, G(places, 3, 0)); gap.Add(New(44, -31, 0, false, "new"));
+                int[] to = Keep(places, gap);
+                Check(Only(gap, to, "new", G(places, 3, 0)), "contract 5, keep 3 before 4: a man with a shield joins, and the only free place in a rank is a gap in the front: he gets it, and nobody has to step up (" + Moves(gap, to) + ")");
+                // behind the shooters or in a rank on the ground: whichever is nearer
+                places = Line(8, 3, 4, 4, 5, 10, 4);
+                int second = places.FindIndex(p => Behind(p) && OnWall(p) && p.X == 10), rank = G(places, 0, 2);
+                foreach (var (what, x, y, z, goes) in new[] { ("he stands on the wall, 2 m from the first", 12.0, -2.0, 4.0, second), ("he stands on the ground, 3 m from the second", 0.0, -6.0, 0.0, rank) })
+                {
+                    gap = Manned(places); Fall(gap, second, rank); gap.Add(New(x, y, z, false, "new"));
+                    to = Keep(places, gap);
+                    Check(Only(gap, to, "new", goes), "contract 5, keep 3: a man with a shield joins, a place behind the shooters and one in the last rank on the ground are free; " + what + ": he gets the nearest (" + Moves(gap, to) + ")");
+                }
             }
 
             private static void LastRank()
@@ -1018,8 +1063,10 @@ namespace SmokeTest
                     men = Manned(places, 1); Fall(men, gone); men.First(m => m.Has == waits).Shoots = archer;
                     now = Keep(places, men);
                     Check(Only(men, now, "at " + waits, gone), "contract 5, keep 5: a man of the fourth rank on open ground falls, and " + (archer ? "an archer waits: he comes up too, for no shooters stand before that rank" : "a foot soldier waits: he comes up") + " (" + Moves(men, now) + ")");
-                    // a gap in the front, and one waits: in the end the front is closed and nobody waits
+                    // a gap in the front, and one waits: as long as somebody stands behind he keeps waiting; in the end the front is closed and nobody waits
                     men = Manned(places, 1); Fall(men, G(places, 3, 0)); men.First(m => m.Has == waits).Shoots = archer;
+                    now = Keep(places, men);
+                    Check(Only(men, now, "at " + G(places, 3, 1), G(places, 3, 0)), "contract 5, keep 4 and 5: a man of the front falls and " + (archer ? "an archer" : "a foot soldier") + " waits: the man behind steps up; the one who waits doesn't come yet, for men still stand behind the place that is free now (" + Moves(men, now) + ")");
                     Rest r = Quiet(places, men);
                     Check(r.Quiet && r.Back == null && men.All(m => m.Has >= 0 && !places[m.Has].Waits), "contract 5, keep 4 and 5: a man of the front falls and " + (archer ? "an archer" : "a foot soldier") + " waits: in the end every place of the line is taken and nobody waits (" + men.Count(m => m.Has >= 0 && places[m.Has].Waits) + " wait; " + r + ")");
                 }
