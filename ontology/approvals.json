@@ -2144,6 +2144,51 @@
   "on": "2026-12-27",
   "text": "53dc4d21d21a73c0"
  },
+ "battle-shaped.barrels": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "447ff3e80cd6e14b"
+ },
+ "battle-shaped.barrels-again": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "797ad6c7799e0f92"
+ },
+ "battle-shaped.barrels-back": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "0377c09e97c30402"
+ },
+ "battle-shaped.barrels-enemy": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "15d85b96db7ec2e9"
+ },
+ "battle-shaped.barrels-few": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "c2a7d0c37911fbc0"
+ },
+ "battle-shaped.barrels-garrison": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "fbce227cf2eb6a75"
+ },
+ "battle-shaped.barrels-longest": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "57bb0d4160304963"
+ },
+ "battle-shaped.barrels-near": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "a2bc6d168304cf82"
+ },
+ "battle-shaped.barrels-place": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "92c392dff98a0ff1"
+ },
  "battle-shaped.bastion": {
   "by": "battle-agent",
   "on": "2026-12-27",
@@ -2197,7 +2242,7 @@
  "battle-shaped.comes-behind": {
   "by": "battle-agent",
   "on": "2026-12-27",
-  "text": "1edab2613ff63f87"
+  "text": "3c3c8cca6bdf8092"
  },
  "battle-shaped.drawn": {
   "by": "owner",
@@ -2269,15 +2314,30 @@
   "on": "2026-12-27",
   "text": "daa543799c4430f4"
  },
+ "battle-shaped.first-goes-farthest": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "9b370ceeee6525be"
+ },
+ "battle-shaped.first-obstacle": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "bcf19aff7b2d3e0e"
+ },
  "battle-shaped.floor": {
   "by": "battle-agent",
   "on": "2026-12-26",
   "text": "7e8ffed0d5709c36"
  },
+ "battle-shaped.floor-apart": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "0aa991f30135a109"
+ },
  "battle-shaped.foot-behind": {
   "by": "battle-agent",
   "on": "2026-12-27",
-  "text": "e64188cd6273bfc5"
+  "text": "d0d0039e9069f2b0"
  },
  "battle-shaped.frame-time": {
   "by": "battle-agent",
@@ -2293,6 +2353,11 @@
   "by": "battle-agent",
   "on": "2026-12-27",
   "text": "b05d15c92c83cb64"
+ },
+ "battle-shaped.gap-closes": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "fd1e20bba881dfbf"
  },
  "battle-shaped.gate-first": {
   "by": "battle-agent",
@@ -2364,6 +2429,21 @@
   "on": "2026-12-26",
   "text": "822d2b5a7705dd3c"
  },
+ "battle-shaped.no-room": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "326e9a3e605b03a9"
+ },
+ "battle-shaped.no-slope-is-stair": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "bed1b9e046a4623b"
+ },
+ "battle-shaped.not-a-hillside": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "b6ad4c92d27fb179"
+ },
  "battle-shaped.not-all-at-once": {
   "by": "battle-agent",
   "on": "2026-12-27",
@@ -2373,6 +2453,11 @@
   "by": "battle-agent",
   "on": "2026-12-26",
   "text": "bd9d73a193ea641d"
+ },
+ "battle-shaped.other-floor-double": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "76625c9d85169744"
  },
  "battle-shaped.other-floors": {
   "by": "battle-agent",
@@ -2392,7 +2477,7 @@
  "battle-shaped.own-place": {
   "by": "battle-agent",
   "on": "2026-12-27",
-  "text": "6fca6813efda4381"
+  "text": "7ae17c25a278f722"
  },
  "battle-shaped.page-stays": {
   "by": "battle-agent",
@@ -2483,6 +2568,31 @@
   "by": "owner",
   "on": "2026-12-26",
   "text": "b13d7e7ecdb1f951"
+ },
+ "battle-shaped.stones": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "cb37ed9027e28851"
+ },
+ "battle-shaped.stones-near": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "50b09b3e43a8da19"
+ },
+ "battle-shaped.stones-who": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "c814a4834bf22c37"
+ },
+ "battle-shaped.supplies-switch": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "8782d725dc028dd4"
+ },
+ "battle-shaped.taken-line": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "4d7588dd1717492a"
  },
  "battle-shaped.thinned": {
   "by": "battle-agent",
