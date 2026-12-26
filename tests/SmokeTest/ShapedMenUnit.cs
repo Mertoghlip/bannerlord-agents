@@ -11,7 +11,7 @@ namespace SmokeTest
     internal static partial class Program
     {
         /// <summary>
-        /// The men of a shaped formation, without the game (ontology/contracts/battle-shaped.md, sections 1, 5 and 8): who goes to which place (ShapedOrder.Who), each man's own place on a castle's walls and who follows
+        /// The men of a shaped formation, without the game (ontology/contracts/battle-shaped.md, sections 1, 5 and 9): who goes to which place (ShapedOrder.Who), each man's own place on a castle's walls and who follows
         /// whom there (ShapedSeats), and the three settings in battle.txt. Written from the entries and the contract alone, on places made up here; each check begins with the id of its entry or with the contract's section.
         /// </summary>
         private static void ShapedMenUnitTests(string root)
@@ -47,6 +47,8 @@ namespace SmokeTest
                 new ShapedPlace { X = p.X, Y = p.Y, Z = p.Z, Fx = p.Fx, Fy = p.Fy, View = p.View, Row = p.Row, Waits = p.Waits, Floor = p.Floor, Along = p.Along, Station = p.Station };
             internal static bool Shooting(ShapedPlace p) => p.Station >= 0;
             internal static bool Behind(ShapedPlace p) => p.Station < 0 && !p.Waits;
+            /// <summary>The second and third row behind the shooters: for men with nothing to shoot.</summary>
+            internal static bool Deep(ShapedPlace p) => Behind(p) && p.Row > 1;
             internal static string L(IEnumerable<int> who) => who == null ? "none" : string.Join(" ", who);
             internal static string N(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
             internal static string Wrong(List<string> wrong) => wrong.Count == 0 ? "all right" : string.Join(" | ", wrong.Take(4)) + (wrong.Count > 4 ? " | and " + (wrong.Count - 4) + " more" : "");
@@ -79,7 +81,7 @@ namespace SmokeTest
 
             public void Run()
             {
-                foreach (Action part in new Action[] { Odd, Stations, TooFewArchers, StationNotView, Ground, GroundFewer, GroundAndWall, ThreeDeep, FromTheEnd, UpTheStair, FromTheMiddle, RoundTheCorner, NarrowAndDeep, WallsByChance, GroundByChance, BothByChance, WalksByChance }) ShapedMade.Part("who goes where", part);
+                foreach (Action part in new Action[] { Odd, Stations, TooFewArchers, StationNotView, Ground, GroundFewer, GroundAndWall, ThreeDeep, FromTheEnd, UpTheStair, FromTheMiddle, RoundACourt, OnTheGround, WallsByChance, GroundByChance, BothByChance, WalksByChance }) ShapedMade.Part("who goes where", part);
             }
 
             private static void Odd()
@@ -89,11 +91,11 @@ namespace SmokeTest
                 int[] who = Who(places, new List<double[]>(), new bool[0]);
                 Check(who != null && who.Length == 0, "contract 1, who: nobody to be sent: nobody is (" + L(who) + ")");
                 who = Who(new List<ShapedPlace>(), men, All(5, true));
-                Check(who != null && who.SequenceEqual(new[] { -1, -1, -1, -1, -1 }), "contract 1, who: five men and no place: -1 for each (" + L(who) + ")");
+                Check(who != null && who.SequenceEqual(new[] { -1, -1, -1, -1, -1 }), "battle-shaped.no-room: five men and no place: none for each, and nobody shares one (" + L(who) + ")");
                 who = Who(places, men, All(5, true));
                 Check(ShapedMade.Faulty(who, 5, 5) == null && who.All(w => w >= 0), "contract 1, who: five men and five places: each has one of his own (" + L(who) + ")");
                 who = Who(places.Take(3).ToList(), men, All(5, false));
-                Check(ShapedMade.Faulty(who, 5, 3) == null && who.Count(w => w < 0) == 2, "contract 1, who: five men and three places: three have one, two have none (" + L(who) + ")");
+                Check(ShapedMade.Faulty(who, 5, 3) == null && who.Count(w => w < 0) == 2, "battle-shaped.no-room: five men and three places: three have one, two have none, and nobody shares one (" + L(who) + ")");
                 who = Who(places.Take(1).ToList(), men.Take(1).ToList(), All(1, false));
                 Check(who != null && who.SequenceEqual(new[] { 0 }), "battle-shaped.comes-behind: one man with nothing to shoot, and a shooting place is all there is: it is his (" + L(who) + ")");
                 who = Who(places, men.Select(m => P(30, 30)).ToList(), All(5, true));
@@ -123,21 +125,26 @@ namespace SmokeTest
                 Check(ShapedMade.Faulty(w8, 16, 16) == null && Enumerable.Range(0, 16).Where(i => w8[i] >= 0 && w8[i] < 6).All(i => shoots[i]) && w8.All(w => w >= 0), "battle-shaped.shields-in-front: on a wall archers come first: eight archers and eight others, six shooting places: only archers stand there (" + L(w8) + ")");
             }
 
-            /// <summary>Fewer archers than shooting places: which of them they get, and where the others go.</summary>
+            /// <summary>Fewer archers than shooting places: which of them they get, and where the others go. In a row the places stand from left to right.</summary>
             private static void TooFewArchers()
             {
-                var wall = Enumerable.Range(0, 8).Select(i => S((i * 5) % 8 * 3, 0, 8, 0.8 - i * 0.08)).Concat(Enumerable.Range(0, 8).Select(i => S(i * 3, -1, 8, 0, 1))).ToList();
+                double[] views = { 0.4, 0.8, 0.3, 0.72, 0.24, 0.64, 0.56, 0.48 };   // the best are 1, 3, 5, 6 and 7
+                var wall = Enumerable.Range(0, 8).Select(i => S(i * 3, 0, 8, views[i])).Concat(Enumerable.Range(0, 8).Select(i => S(i * 3, -1, 8, 0, 1))).ToList();
                 var men = Enumerable.Range(0, 12).Select(i => P(-6 - i, 0, 8)).ToList();
                 bool[] shoots = Enumerable.Range(0, 12).Select(i => i == 1 || i == 6 || i == 11).ToArray();
                 int[] who = Who(wall, men, shoots);
                 bool fine = ShapedMade.Faulty(who, 12, 16) == null;
                 Check(fine && new[] { 1, 6, 11 }.All(i => who[i] >= 0 && who[i] < 8), "contract 5, who goes where: three archers among twelve, eight shooting places: each of the three has one (" + L(who) + ")");
-                Check(fine && new[] { who[1], who[6], who[11] }.OrderBy(x => x).SequenceEqual(new[] { 0, 1, 2 }), "battle-shaped.best-view: and theirs are the three with the best view, for those are filled first (" + (fine ? L(new[] { who[1], who[6], who[11] }) : L(who)) + ")");
+                Check(fine && new[] { who[1], who[6], who[11] }.OrderBy(x => x).SequenceEqual(new[] { 1, 3, 5 }), "battle-shaped.best-view: and theirs are the three with the best view, 1, 3 and 5, for those are filled first (" + (fine ? L(new[] { who[1], who[6], who[11] }) : L(who)) + ")");
                 Check(fine && who.All(w => w >= 0) && Enumerable.Range(0, 12).Count(i => !shoots[i] && who[i] < 8) == 1, "battle-shaped.comes-behind: and of the nine with nothing to shoot eight stand behind; one gets a shooting place, for nothing else is left (" + (fine ? Enumerable.Range(0, 12).Count(i => !shoots[i] && who[i] >= 0 && who[i] < 8) + " at shooting places; " : "") + L(who) + ")");
                 who = Who(wall, men.Take(5).ToList(), All(5, true));
-                Check(ShapedMade.Faulty(who, 5, 16) == null && who.OrderBy(x => x).SequenceEqual(new[] { 0, 1, 2, 3, 4 }), "contract 1, places: they stand in the order in which they are filled: five archers take the first five of sixteen (" + L(who) + ")");
+                Check(ShapedMade.Faulty(who, 5, 16) == null && who.OrderBy(x => x).SequenceEqual(new[] { 1, 3, 5, 6, 7 }), "battle-shaped.best-view: five archers, eight shooting places: they take the five with the best view, 1, 3, 5, 6 and 7 (" + L(who) + ")");
                 who = Who(wall, men.Take(5).ToList(), All(5, false));
                 Check(ShapedMade.Faulty(who, 5, 16) == null && who.All(w => w >= 8), "battle-shaped.comes-behind: five men with nothing to shoot, eight shooting places and eight behind them: all five stand behind (" + L(who) + ")");
+                // the same with places to wait at only
+                var yard = wall.Take(8).Concat(Enumerable.Range(0, 5).Select(i => S(i, -20, 0, 0, 2, true))).ToList();
+                who = Who(yard, men.Take(6).ToList(), All(6, false));
+                Check(ShapedMade.Faulty(who, 6, 13) == null && who.All(w => w >= 0) && who.Count(w => w >= 8) == 5, "battle-shaped.comes-behind: six men with nothing to shoot, eight shooting places and five to wait at: five wait, and the sixth gets a shooting place (" + L(who) + ")");
             }
 
             /// <summary>What makes a place a shooting place is its number, not its view.</summary>
@@ -177,12 +184,12 @@ namespace SmokeTest
                 bool fine = ShapedMade.Faulty(who, 22, 30) == null && who.All(w => w >= 0);
                 Check(fine && Enumerable.Range(8, 14).Count(i => who[i] < 10) == 10, "battle-shaped.shields-in-front: fourteen shields and eight archers, a front of ten: only shields in front (" + L(who) + ")");
                 Check(fine && Enumerable.Range(8, 14).Max(i => places[who[i]].Row) <= Enumerable.Range(0, 8).Min(i => places[who[i]].Row), "battle-shaped.shields-in-front: and no archer stands in a row before a shield (" + L(who) + ")");
-                Check(fine && who.Count(w => w < 10) == 10 && who.Count(w => w < 20) == 20, "contract 1, places: twenty-two men, thirty places: two whole rows, and two men in the third (" + (fine ? L(who.OrderBy(x => x)) : L(who)) + ")");
+                Check(fine && who.Count(w => w < 10) == 10 && who.Count(w => w < 20) == 20, "contract 2, ranks: twenty-two men, thirty places: two whole ranks, and two men in the third (" + (fine ? L(who.OrderBy(x => x)) : L(who)) + ")");
             }
 
-            /// <summary>A line from the yard up onto a wall: places on the ground, stations, and a row behind both.</summary>
+            /// <summary>A line from the yard up onto a wall: from left to right places on the ground and stations, and a row behind both.</summary>
             private static List<ShapedPlace> Both(int ground, int stations) =>
-                Enumerable.Range(0, stations).Select(i => S(100 + i, 0, 8, 0.9 - i * 0.8 / Math.Max(1, stations))).Concat(Enumerable.Range(0, ground).Select(i => S(i, 0, 0, 0)))
+                Enumerable.Range(0, ground).Select(i => S(i, 0, 0, 0)).Concat(Enumerable.Range(0, stations).Select(i => S(100 + i, 0, 8, 0.9 - i * 0.8 / Math.Max(1, stations))))
                     .Concat(Enumerable.Range(0, ground).Select(i => S(i, -1.5, 0, 0, 1))).Concat(Enumerable.Range(0, stations).Select(i => S(100 + i, -1, 8, 0, 1))).ToList();
 
             private static void GroundAndWall()
@@ -192,12 +199,12 @@ namespace SmokeTest
                 bool[] shoots = Enumerable.Range(0, 34).Select(i => i % 17 < 6).ToArray();   // twelve archers, twenty-two others
                 int[] who = Who(places, men, shoots);
                 bool fine = ShapedMade.Faulty(who, 34, 40) == null;
-                Check(fine && Enumerable.Range(0, 34).Count(i => shoots[i] && who[i] >= 0 && who[i] < 10) == 10, "battle-shaped.shields-in-front: a line from the ground onto a wall, twelve archers, ten shooting places: archers stand in all ten (" + L(who) + ")");
-                Check(fine && Enumerable.Range(0, 34).Count(i => !shoots[i] && who[i] >= 10 && who[i] < 20) == 10, "battle-shaped.shields-in-front: and on its ground the whole front is men with shields (" + L(who) + ")");
+                Check(fine && Enumerable.Range(0, 34).Count(i => shoots[i] && who[i] >= 10 && who[i] < 20) == 10, "battle-shaped.shields-in-front: a line from the ground onto a wall, twelve archers, ten shooting places: archers stand in all ten (" + L(who) + ")");
+                Check(fine && Enumerable.Range(0, 34).Count(i => !shoots[i] && who[i] >= 0 && who[i] < 10) == 10, "battle-shaped.shields-in-front: and on its ground the whole front is men with shields (" + L(who) + ")");
                 shoots = Enumerable.Range(0, 34).Select(i => i == 3 || i == 20 || i == 33).ToArray();
                 who = Who(places, men, shoots);
                 fine = ShapedMade.Faulty(who, 34, 40) == null;
-                Check(fine && new[] { 3, 20, 33 }.All(i => who[i] >= 0 && who[i] < 10) && who.All(w => w >= 0), "contract 5, who goes where: the same line and only three archers: each of them has a shooting place, and everybody a place (" + L(who) + ")");
+                Check(fine && new[] { 3, 20, 33 }.All(i => who[i] >= 10 && who[i] < 20) && who.All(w => w >= 0), "contract 5, who goes where: the same line and only three archers: each of them has a shooting place, and everybody a place (" + L(who) + ")");
             }
 
             /// <summary>On a wall foot soldiers may stand three deep behind the shooters, archers one row deep.</summary>
@@ -205,11 +212,17 @@ namespace SmokeTest
             {
                 var places = Enumerable.Range(0, 10).Select(i => S(i * 2, 0, 8, 0.6 - i * 0.03)).Concat(Enumerable.Range(0, 25).Select(i => S(i % 10 * 2, -1 - i / 10, 8, 0, 1 + i / 10))).Concat(Enumerable.Range(0, 15).Select(i => S(i, -25, 0, 0, 4, true))).ToList();
                 bool[] shoots = Enumerable.Range(0, 50).Select(i => i % 5 < 3).ToArray();   // thirty archers, twenty foot soldiers
-                int[] who = Who(places, Enumerable.Range(0, 50).Select(i => P(i % 10, -30 - i / 10)).ToList(), shoots);
+                var men = Enumerable.Range(0, 50).Select(i => P(i % 10, -30 - i / 10)).ToList();
+                int[] who = Who(places, men, shoots);
                 bool fine = ShapedMade.Faulty(who, 50, 50) == null && who.All(w => w >= 0);
                 Check(fine && Enumerable.Range(0, 50).Count(i => shoots[i] && who[i] < 10) == 10, "battle-shaped.foot-behind: thirty archers and twenty foot soldiers on a wall, ten shooting places, twenty-five behind them three deep, fifteen to wait at: archers have the ten (" + L(who) + ")");
-                int deep = fine ? Enumerable.Range(0, 50).Count(i => shoots[i] && !places[who[i]].Waits && places[who[i]].Row > 1) : -1;
-                Check(deep == 0, "battle-shaped.foot-behind: and no archer stands in the second or third row behind the shooters (" + deep + " do; " + L(who) + ")");
+                int deep = fine ? Enumerable.Range(0, 50).Count(i => shoots[i] && ShapedMade.Deep(places[who[i]])) : -1;
+                Check(deep == 0, "battle-shaped.foot-behind: and no archer stands in the second or third row behind the shooters, for they may wait (" + deep + " do; " + L(who) + ")");
+                who = Who(places, men.Take(35).ToList(), All(35, true));
+                fine = ShapedMade.Faulty(who, 35, 50) == null && who.All(w => w >= 0);
+                Check(fine && who.Count(w => w < 10) == 10 && who.Count(w => ShapedMade.Behind(places[w]) && places[w].Row == 1) == 10 && who.Count(w => places[w].Waits) == 15, "battle-shaped.foot-behind: thirty-five archers alone on the same wall: ten shoot, ten stand behind them, fifteen wait, and the second and third row stay empty (" + L(who) + ")");
+                who = Who(places.Take(35).ToList(), men.Take(35).ToList(), All(35, true));
+                Check(ShapedMade.Faulty(who, 35, 35) == null && who.All(w => w >= 0), "contract 5, who goes where: the same and no place to wait at: the second and third row are all there is, and each has a place (" + L(who) + ")");
             }
 
             // ---------- nobody has to pass anybody ----------
@@ -220,7 +233,7 @@ namespace SmokeTest
                 int n = 0;
                 for (int a = 0; a < who.Length; a++) for (int b = 0; b < who.Length; b++)
                     {
-                        if (who[a] < 0 || who[b] < 0 || order[a] >= order[b] - 1e-9 || places[who[a]].Row != places[who[b]].Row) continue;
+                        if (who[a] < 0 || who[b] < 0 || order[a] >= order[b] - 1e-9 || places[who[a]].Row != places[who[b]].Row || places[who[a]].Waits) continue;
                         double pa = places[who[a]].Along - entry, pb = places[who[b]].Along - entry;
                         if (Math.Abs(pa) < Math.Abs(pb) - 1e-9 && (Math.Abs(pa) < 1e-9 || Math.Sign(pa) == Math.Sign(pb))) n++;
                     }
@@ -229,113 +242,138 @@ namespace SmokeTest
 
             private static void FromTheEnd()
             {
-                foreach (bool shoots in new[] { true, false })
-                    foreach (int side in new[] { -1, 1 })
-                    {
-                        // ten places on a walk; the men come along it in a file, from its left or its right end; in the list the last of them stands first
-                        var places = Enumerable.Range(0, 10).Select(i => S(i * 3, 0, 8, shoots ? 0.5 : 0)).ToList();
-                        double end = side < 0 ? 0 : 27;
-                        var men = Enumerable.Range(0, 10).Select(i => P(end + side * (6 + (9 - i) * 2), 0, 8)).ToList();
-                        double[] order = Enumerable.Range(0, 10).Select(i => (double)(9 - i)).ToArray();
-                        int[] who = Who(places, men, All(10, shoots));
-                        string at = (shoots ? "ten archers" : "ten men with shields") + " come along a walk from its " + (side < 0 ? "left" : "right") + " end";
-                        bool fine = ShapedMade.Faulty(who, 10, 10) == null && who.All(w => w >= 0);
-                        Check(fine && places[who[9]].Along == 27 - end, "contract 5, who goes where: " + at + ": the first of them goes to the farthest place (" + (fine ? ShapedMade.N(places[who[9]].Along) + " m along" : L(who)) + ")");
-                        Check(fine && Passed(places, who, order, end) == 0, "contract 5, who goes where: " + at + ": nobody has to pass a man who stands already (" + (fine ? Passed(places, who, order, end) + " times; " : "") + L(who) + ")");
-                    }
+                foreach (int side in new[] { -1, 1 })
+                {
+                    // ten stations on a walk; the men come along it in a file, from its left or its right end; in the list the last of them stands first
+                    var places = Enumerable.Range(0, 10).Select(i => S(i * 3, 0, 8, 0.5)).ToList();
+                    double end = side < 0 ? 0 : 27;
+                    var men = Enumerable.Range(0, 10).Select(i => P(end + side * (6 + (9 - i) * 2), 0, 8)).ToList();
+                    double[] order = Enumerable.Range(0, 10).Select(i => (double)(9 - i)).ToArray();
+                    int[] who = Who(places, men, All(10, true));
+                    string at = "ten archers come along a walk from its " + (side < 0 ? "left" : "right") + " end";
+                    bool fine = ShapedMade.Faulty(who, 10, 10) == null && who.All(w => w >= 0);
+                    Check(fine && places[who[9]].Along == 27 - end, "battle-shaped.first-goes-farthest: " + at + ": the first of them goes to the farthest place (" + (fine ? ShapedMade.N(places[who[9]].Along) + " m along" : L(who)) + ")");
+                    Check(fine && Passed(places, who, order, end) == 0, "battle-shaped.first-goes-farthest: " + at + ": nobody has to pass a man who stands already (" + (fine ? Passed(places, who, order, end) + " times; " : "") + L(who) + ")");
+                }
                 // a row of shooters and one behind them, from the same end
                 var two = Enumerable.Range(0, 8).Select(i => S(i * 3, 0, 8, 0.5)).Concat(Enumerable.Range(0, 8).Select(i => S(i * 3, -1, 8, 0, 1))).ToList();
                 int[] w2 = Who(two, Enumerable.Range(0, 16).Select(i => P(-6 - i * 2, 0, 8)).ToList(), Enumerable.Range(0, 16).Select(i => i % 2 == 0).ToArray());
                 bool f2 = ShapedMade.Faulty(w2, 16, 16) == null && w2.All(w => w >= 0);
-                Check(f2 && Passed(two, w2, Enumerable.Range(0, 16).Select(i => (double)i).ToArray(), 0) == 0, "contract 5, who goes where: archers and others come one after the other, a row of shooting places and one behind it: in neither row anybody has to pass (" + L(w2) + ")");
+                Check(f2 && Passed(two, w2, Enumerable.Range(0, 16).Select(i => (double)i).ToArray(), 0) == 0, "battle-shaped.first-goes-farthest: archers and others come one after the other, a row of shooting places and one behind it: in neither row anybody has to pass (" + L(w2) + ")");
             }
 
+            /// <summary>The stair comes up at right angles to the walk; the men stand on it one behind the other.</summary>
             private static void UpTheStair()
             {
-                // the stair comes up at right angles to the walk, at its left or right end; the men stand on it one behind the other
-                foreach (int at in new[] { 0, 33 })
+                foreach (bool foot in new[] { false, true })
+                    foreach (int at in new[] { 0, 33 })
+                    {
+                        // twelve stations; with foot soldiers, who come mixed with the archers, also a row of twelve behind them
+                        var places = Enumerable.Range(0, 12).Select(i => S(i * 3, 0, 8, 0.5)).Concat(Enumerable.Range(0, foot ? 12 : 0).Select(i => S(i * 3, -1, 8, 0, 1))).ToList();
+                        int n = places.Count;
+                        int[] who = Who(places, Enumerable.Range(0, n).Select(i => P(at, -6 - i * 1.5, 7 - i * 0.3)).ToList(), Enumerable.Range(0, n).Select(i => !foot || i % 2 == 0).ToArray());
+                        bool fine = ShapedMade.Faulty(who, n, n) == null && who.All(w => w >= 0);
+                        int passed = fine ? Passed(places, who, Enumerable.Range(0, n).Select(i => (double)i).ToArray(), at) : -1;
+                        Check(fine && places[who[0]].Along == 33 - at && passed == 0, "battle-shaped.first-goes-farthest: up a stair at the " + (at == 0 ? "left" : "right") + " end of a walk of 33 m, " + (foot ? "twelve archers and twelve others" : "twelve archers") + " one behind the other: the first goes to the other end, and in no row anybody has to pass (" + (fine ? "the first goes " + ShapedMade.N(Math.Abs(places[who[0]].Along - at)) + " m, " + passed + " times somebody passes; " : "") + L(who) + ")");
+                    }
+            }
+
+            /// <summary>The walk goes on to both sides of the stair: the farthest first holds for each side.</summary>
+            private static void FromTheMiddle()
+            {
+                foreach (int at in new[] { 20, 6, 32 })
                 {
-                    var places = Enumerable.Range(0, 12).Select(i => S(i * 3, 0, 8, 0.5)).ToList();
-                    int[] who = Who(places, Enumerable.Range(0, 12).Select(i => P(at, -6 - i * 1.5, 7 - i * 0.3)).ToList(), All(12, true));
-                    bool fine = ShapedMade.Faulty(who, 12, 12) == null && who.All(w => w >= 0);
-                    int passed = fine ? Passed(places, who, Enumerable.Range(0, 12).Select(i => (double)i).ToArray(), at) : -1;
-                    Check(fine && places[who[0]].Along == 33 - at && passed == 0, "contract 5, who goes where: up a stair at the " + (at == 0 ? "left" : "right") + " end of a walk of 33 m, twelve men one behind the other: the first goes to the other end, and nobody has to pass (" + (fine ? "the first goes " + ShapedMade.N(Math.Abs(places[who[0]].Along - at)) + " m, " + passed + " times somebody passes; " : "") + L(who) + ")");
+                    var places = Enumerable.Range(0, 21).Select(i => S(i * 2, 0, 8, 0.5)).ToList();
+                    int[] who = Who(places, Enumerable.Range(0, 21).Select(i => P(at, -6 - i * 1.5, 7 - i * 0.3)).ToList(), All(21, true));
+                    bool fine = ShapedMade.Faulty(who, 21, 21) == null && who.All(w => w >= 0);
+                    string what = "battle-shaped.first-goes-farthest: a stair comes up " + at + " m along a walk of 40 m: ";
+                    double Of(int side) => places[who[Enumerable.Range(0, 21).First(i => Math.Sign(places[who[i]].Along - at) == side)]].Along;
+                    Check(fine && Of(-1) == 0 && Of(1) == 40, what + "of those who go to the left and to the right the first goes to the end (" + (fine ? ShapedMade.N(Of(-1)) + " m and " + ShapedMade.N(Of(1)) + " m" : L(who)) + ")");
+                    int passed = fine ? Passed(places, who, Enumerable.Range(0, 21).Select(i => (double)i).ToArray(), at) : -1;
+                    Check(passed == 0, what + "nobody has to pass a man who stands already (" + passed + " times; " + L(who) + ")");
                 }
             }
 
-            private static void FromTheMiddle()
-            {
-                // a stair comes up at 20 m of a walk of 40; the men stand on it one behind the other
-                var places = Enumerable.Range(0, 21).Select(i => S(i * 2, 0, 8, 0.5)).ToList();
-                var men = Enumerable.Range(0, 21).Select(i => P(20, -6 - i * 1.5, 7 - i * 0.3)).ToList();
-                int[] who = Who(places, men, All(21, true));
-                bool fine = ShapedMade.Faulty(who, 21, 21) == null && who.All(w => w >= 0);
-                double[] order = Enumerable.Range(0, 21).Select(i => (double)i).ToArray();
-                Check(fine && Math.Abs(places[who[0]].Along - 20) == 20 && who[20] == 10, "contract 5, who goes where: up a stair in the middle of a walk: the first goes to one of its ends, the last stays at the stair (" + (fine ? ShapedMade.N(places[who[0]].Along) + " m and " + ShapedMade.N(places[who[20]].Along) + " m of 40" : L(who)) + ")");
-                Check(fine && Passed(places, who, order, 20) == 0, "contract 5, who goes where: up a stair in the middle of a walk: nobody has to pass a man who stands already (" + (fine ? Passed(places, who, order, 20) + " times" : "") + "; " + L(who) + ")");
-            }
-
-            /// <summary>A walk that goes round a court and comes back near the way in: farthest is meant along the walk, for the men have to pass there.</summary>
-            private static void RoundTheCorner()
+            /// <summary>A walk that goes round a court and comes back near its beginning: farthest is meant along the walk, for the men have to pass there.</summary>
+            private static void RoundACourt()
             {
                 var places = new List<ShapedPlace>();
                 for (int i = 0; i <= 40; i += 4) places.Add(On(i, 0, 0.5, i, 1, 0));
                 for (int i = 4; i <= 12; i += 4) places.Add(On(40, i, 0.5, 40 + i, 0, 1));
                 for (int i = 40; i >= 0; i -= 4) places.Add(On(i, 16, 0.5, 56 + 40 - i, -1, 0));
                 int n = places.Count;
-                int[] who = Who(places, Enumerable.Range(0, n).Select(i => P(-6 - i * 1.5, 0, 8)).ToList(), All(n, true));
-                bool fine = ShapedMade.Faulty(who, n, n) == null && who.All(w => w >= 0);
-                int passed = fine ? Passed(places, who, Enumerable.Range(0, n).Select(i => (double)i).ToArray(), 0) : -1;
-                Check(passed == 0, "contract 5, who goes where: a walk that turns round a court and ends near the way in again: farthest is the end of the walk, and nobody has to pass (" + (fine ? "the first goes " + ShapedMade.N(places[who[0]].Along) + " m along, " + passed + " times somebody passes" : L(who)) + ")");
+                foreach (var (what, entry, men) in new[]
+                {
+                    ("along the walk to its beginning", 0.0, Enumerable.Range(0, n).Select(i => P(-6 - i * 1.5, 0, 8)).ToList()),
+                    ("up a stair at its beginning", 0.0, Enumerable.Range(0, n).Select(i => P(0, -6 - i * 1.5, 7 - i * 0.3)).ToList()),
+                    ("up a stair in its middle", 48.0, Enumerable.Range(0, n).Select(i => P(46 + i * 1.5, 8, 7 - i * 0.3)).ToList())
+                })
+                {
+                    int[] who = Who(places, men, All(n, true));
+                    bool fine = ShapedMade.Faulty(who, n, n) == null && who.All(w => w >= 0);
+                    int passed = fine ? Passed(places, who, Enumerable.Range(0, n).Select(i => (double)i).ToArray(), entry) : -1;
+                    Check(passed == 0, "battle-shaped.first-goes-farthest: a walk of 96 m round a court that ends near its beginning again, the men come " + what + ": farthest is meant along the walk, and nobody has to pass (" + (fine ? "the first goes " + ShapedMade.N(Math.Abs(places[who[0]].Along - entry)) + " m, " + passed + " times somebody passes" : L(who)) + ")");
+                }
             }
 
-            private static void NarrowAndDeep()
+            /// <summary>On the ground no such order is asked for: only that each has a place of his own, from wherever they come.</summary>
+            private static void OnTheGround()
             {
-                // a way for two abreast, eight deep; the men come up from behind, two abreast
-                var places = Enumerable.Range(0, 16).Select(i => S(i % 2, -(i / 2) * 1.5, 0, 0, i / 2)).ToList();
-                int[] who = Who(places, Enumerable.Range(0, 16).Select(i => P(i % 2, -20 - i / 2 * 1.5)).ToList(), All(16, false));
-                bool fine = ShapedMade.Faulty(who, 16, 16) == null && who.All(w => w >= 0);
-                int passed = 0;
-                if (fine) for (int a = 0; a < 16; a++) for (int b = 0; b < 16; b++) if (a / 2 < b / 2 && places[who[a]].Row > places[who[b]].Row) passed++;
-                Check(fine && passed == 0, "contract 5, who goes where: a narrow way, two abreast and eight deep, men come from behind: the first go to the front, and nobody has to pass (" + passed + " times; " + L(who) + ")");
+                var line = Enumerable.Range(0, 12).Select(i => S(i * 3, 0, 0, 0)).ToList();
+                var block = Enumerable.Range(0, 16).Select(i => S(i % 2, -(i / 2) * 1.5, 0, 0, i / 2)).ToList();
+                foreach (var (what, places, men) in new[]
+                {
+                    ("a line, they come from its end", line, Enumerable.Range(0, 12).Select(i => P(-6 - i * 2, 0)).ToList()), ("a line, they come one behind the other at right angles to its end", line, Enumerable.Range(0, 12).Select(i => P(0, -6 - i * 2)).ToList()),
+                    ("two abreast and eight deep, they come from behind", block, Enumerable.Range(0, 16).Select(i => P(i % 2, -20 - i / 2 * 1.5)).ToList())
+                })
+                {
+                    int[] who = Who(places, men, All(men.Count, false));
+                    Check(ShapedMade.Faulty(who, men.Count, places.Count) == null && who.All(w => w >= 0), "contract 5, who goes where: on the ground, " + what + ": each has a place of his own; who goes farthest nobody asks there (" + L(who) + ")");
+                }
             }
 
             // ---------- by chance ----------
 
             private static void WallsByChance()
             {
-                var rnd = new Random(5); List<string> once = new List<string>(), none = new List<string>(), first = new List<string>(), best = new List<string>(), filled = new List<string>(), foot = new List<string>(); int mixed = 0, few = 0;
+                var rnd = new Random(5); List<string> once = new List<string>(), none = new List<string>(), first = new List<string>(), best = new List<string>(), filled = new List<string>(), foot = new List<string>(), deeper = new List<string>(); int mixed = 0, few = 0, three = 0;
                 for (int k = 0; k < 400; k++)
                 {
-                    int stations = rnd.Next(0, 50), behind = rnd.Next(0, stations + 1), wait = rnd.Next(0, 40), np = stations + behind + wait, nm = rnd.Next(0, 120);
-                    var views = Enumerable.Range(0, stations).Select(i => 0.05 + rnd.NextDouble() * 0.9).OrderByDescending(v => v).ToArray();
-                    var xs = Enumerable.Range(0, stations).Select(i => (double)rnd.Next(300)).ToArray();
-                    var places = views.Select((v, i) => S(xs[i], 0, 8, v)).Concat(Enumerable.Range(0, behind).Select(i => S(xs[i], -1, 8, 0, 1))).Concat(Enumerable.Range(0, wait).Select(i => S(40 + i % 8, -20 - i / 8, 0, 0, 2, true))).ToList();
-                    var men = Enumerable.Range(0, nm).Select(i => P(rnd.NextDouble() * 60 - 20, rnd.NextDouble() * -40)).ToList();
+                    // in the order of the contract: row by row, in a row from left to right
+                    int stations = rnd.Next(0, 50), behind = rnd.Next(0, stations + 1), deep = rnd.Next(3) == 0 && behind == stations ? 0 : rnd.Next(0, behind + 1), wait = rnd.Next(0, 40), np = stations + behind + deep + wait, nm = rnd.Next(0, 130);
+                    var xs = Enumerable.Range(0, 100).OrderBy(i => rnd.Next()).Take(stations).OrderBy(x => x).Select(x => x * 3.0).ToArray();
+                    var places = xs.Select(x => S(x, 0, 8, 0.05 + rnd.NextDouble() * 0.9)).Concat(xs.Take(behind).Select(x => S(x, -1, 8, 0, 1))).Concat(xs.Take(deep).Select((x, i) => S(x, i < deep / 2 ? -3 : -2, 8, 0, i < deep / 2 ? 3 : 2)).OrderBy(p => p.Row)).Concat(Enumerable.Range(0, wait).Select(i => S(40 + i % 8, -20 - i / 8, 0, 0, 4, true))).ToList();
+                    var men = Enumerable.Range(0, nm).Select(i => P(rnd.NextDouble() * 60 - 20, -8 - rnd.NextDouble() * 32)).ToList();
                     int part = rnd.Next(0, 5);
                     bool[] shoots = Enumerable.Range(0, nm).Select(i => rnd.Next(4) < part).ToArray();
                     int[] who = Who(places, men, shoots);
-                    string at = "crowd " + k + ", " + nm + " men, " + shoots.Count(s => s) + " archers, " + stations + "+" + behind + "+" + wait + " places: ", fault = ShapedMade.Faulty(who, nm, np);
+                    int archers = shoots.Count(s => s);
+                    string at = "crowd " + k + ", " + nm + " men, " + archers + " archers, " + stations + "+" + behind + "+" + deep + "+" + wait + " places: ", fault = ShapedMade.Faulty(who, nm, np);
                     if (fault != null) { once.Add(at + fault); continue; }
-                    int archers = shoots.Count(s => s), at1 = Enumerable.Range(0, nm).Count(i => shoots[i] && who[i] >= 0 && who[i] < stations);
                     if (archers > 0 && archers < nm) mixed++;
                     if (who.Count(w => w >= 0) != Math.Min(np, nm)) none.Add(at + who.Count(w => w >= 0) + " have one");
-                    if (at1 < Math.Min(archers, stations)) first.Add(at + at1 + " archers at one");
-                    double worst = Enumerable.Range(0, nm).Where(i => shoots[i] && who[i] >= 0 && who[i] < stations).Select(i => places[who[i]].View).DefaultIfEmpty(1).Min(), other = Enumerable.Range(0, nm).Where(i => !shoots[i] && who[i] >= 0 && who[i] < stations).Select(i => places[who[i]].View).DefaultIfEmpty(0).Max();
-                    if (other > worst) best.Add(at + "an archer sees " + ShapedMade.N(worst) + ", somebody without arrows stands where one sees " + ShapedMade.N(other));
-                    int needless = Enumerable.Range(0, nm).Count(i => !shoots[i] && who[i] >= 0 && who[i] < stations), free = np - stations - who.Count(w => w >= stations);
+                    int[] At(bool archer, Func<ShapedPlace, bool> which) => Enumerable.Range(0, nm).Where(i => shoots[i] == archer && who[i] >= 0 && which(places[who[i]])).ToArray();
+                    int Free(Func<ShapedPlace, bool> which) => Enumerable.Range(0, np).Except(who).Count(p => which(places[p]));
+                    int[] shooting = At(true, ShapedMade.Shooting), needless = At(false, ShapedMade.Shooting);
+                    if (shooting.Length < Math.Min(archers, stations)) first.Add(at + shooting.Length + " archers at one");
+                    if (shooting.Length > 0 && Enumerable.Range(0, stations).Except(shooting.Select(i => who[i])).Any(p => places[p].View > shooting.Min(i => places[who[i]].View))) best.Add(at + "an archer sees " + ShapedMade.N(shooting.Min(i => places[who[i]].View)) + ", and no archer stands where one sees " + ShapedMade.N(Enumerable.Range(0, stations).Except(shooting.Select(i => who[i])).Max(p => places[p].View)));
                     if (archers < stations) few++;
-                    if (needless > 0 && free > 0) foot.Add(at + needless + " with nothing to shoot at shooting places, " + free + " other places free");
-                    // with archers enough for every shooting place: the best of those first, then the row behind them, then the places to wait at
-                    int Kind(int p) => p < stations ? p : p < stations + behind ? 1000 : 2000;
-                    if ((archers >= stations || archers == nm) && !who.Where(w => w >= 0).Select(Kind).OrderBy(w => w).SequenceEqual(Enumerable.Range(0, Math.Min(np, nm)).Select(Kind))) filled.Add(at + who.Count(w => w >= 0 && w < stations) + " at shooting places, " + who.Count(w => w >= stations && w < stations + behind) + " behind, " + who.Count(w => w >= stations + behind) + " wait");
+                    if (needless.Length > 0 && Free(p => !ShapedMade.Shooting(p)) > 0) foot.Add(at + needless.Length + " with nothing to shoot at shooting places, " + Free(p => !ShapedMade.Shooting(p)) + " other places free");
+                    // nobody has to stand deeper than one row as an archer unless the archers are more than all other places
+                    int must = Math.Max(0, archers - stations - behind - wait), sunk = At(true, ShapedMade.Deep).Length;
+                    if (deep > 0 && archers > stations) three++;
+                    if (sunk > must) deeper.Add(at + sunk + " archers in the second or third row, " + must + " would have to");
+                    bool Row1(ShapedPlace p) => ShapedMade.Behind(p) && p.Row == 1;
+                    if (Free(Row1) > 0 && At(true, p => p.Waits).Length + At(false, p => p.Waits).Length > 0) filled.Add(at + "somebody waits, " + Free(Row1) + " places right behind the shooters are free");
+                    if (Free(ShapedMade.Deep) > 0 && At(false, p => p.Waits).Length > 0) filled.Add(at + "a foot soldier waits, " + Free(ShapedMade.Deep) + " places in the second and third row are free");
                 }
-                Check(once.Count == 0 && mixed > 150, "contract 1, who: four hundred crowds and walls by chance, " + mixed + " with archers and others: each place once (" + ShapedMade.Wrong(once) + ")");
-                Check(none.Count == 0, "contract 1, who: and nobody is left without a place while there is one (" + ShapedMade.Wrong(none) + ")");
+                Check(once.Count == 0 && mixed > 150, "battle-shaped.no-room: four hundred crowds and walls by chance, " + mixed + " with archers and others, also with more men than places: nobody shares a place (" + ShapedMade.Wrong(once) + ")");
+                Check(none.Count == 0, "battle-shaped.no-room: and nobody is left without a place while there is one (" + ShapedMade.Wrong(none) + ")");
                 Check(first.Count == 0, "contract 5, who goes where: and archers have the shooting places before others (" + ShapedMade.Wrong(first) + ")");
-                Check(best.Count == 0, "battle-shaped.best-view: and nobody with nothing to shoot stands where one sees more than an archer does from his (" + ShapedMade.Wrong(best) + ")");
+                Check(best.Count == 0, "battle-shaped.best-view: and theirs are those with the best view (" + ShapedMade.Wrong(best) + ")");
                 Check(foot.Count == 0 && few > 50, "battle-shaped.comes-behind: and in " + few + " with fewer archers than shooting places, a man with nothing to shoot has one only when nothing else is left (" + ShapedMade.Wrong(foot) + ")");
-                Check(filled.Count == 0, "contract 1, places: and with archers for all shooting places the list is filled from its beginning: the best views, the row behind, those who wait (" + ShapedMade.Wrong(filled) + ")");
+                Check(deeper.Count == 0 && three > 50, "battle-shaped.foot-behind: and in " + three + " with a second or third row and archers behind the shooters, none of them stands there while there is any other place, one to wait at too (" + ShapedMade.Wrong(deeper) + ")");
+                Check(filled.Count == 0, "contract 5, kinds of places: and nobody waits while a place behind the shooters is free that he may take (" + ShapedMade.Wrong(filled) + ")");
             }
 
             private static void GroundByChance()
@@ -350,16 +388,14 @@ namespace SmokeTest
                     int[] who = Who(places, men, shoots);
                     string at = "crowd " + k + ", " + nm + " men, " + shoots.Count(s => s) + " archers, " + np + " places, " + wide + " wide: ", fault = ShapedMade.Faulty(who, nm, np);
                     if (fault != null || who.Count(w => w >= 0) != Math.Min(np, nm)) { once.Add(at + (fault ?? who.Count(w => w >= 0) + " have a place")); continue; }
-                    // whoever has no place counts as standing behind the last row
-                    int Row(int i) => who[i] < 0 ? 1000 : places[who[i]].Row;
-                    int last = Enumerable.Range(0, nm).Where(i => !shoots[i]).Select(Row).DefaultIfEmpty(-1).Max(), earliest = Enumerable.Range(0, nm).Where(i => shoots[i]).Select(Row).DefaultIfEmpty(2000).Min();
+                    int last = Enumerable.Range(0, nm).Where(i => !shoots[i] && who[i] >= 0).Select(i => places[who[i]].Row).DefaultIfEmpty(-1).Max(), earliest = Enumerable.Range(0, nm).Where(i => shoots[i] && who[i] >= 0).Select(i => places[who[i]].Row).DefaultIfEmpty(2000).Min();
                     if (last >= 0 && earliest < 2000) mixed++;
-                    if (last > earliest) front.Add(at + "an archer in row " + earliest + ", a shield in row " + (last == 1000 ? "none" : last.ToString()));
+                    if (last > earliest) front.Add(at + "an archer in row " + earliest + ", a shield in row " + last);
                     if (!who.Where(w => w >= 0).Select(w => places[w].Row).OrderBy(r => r).SequenceEqual(Enumerable.Range(0, Math.Min(np, nm)).Select(i => i / wide))) filled.Add(at + "a row begun before the one in front of it was full");
                 }
-                Check(once.Count == 0, "contract 1, who: three hundred crowds on open ground by chance: each place once, and nobody without one while there is one (" + ShapedMade.Wrong(once) + ")");
-                Check(front.Count == 0 && mixed > 200, "battle-shaped.shields-in-front: and in " + mixed + " with both, no archer stands in a row before a man with a shield (" + ShapedMade.Wrong(front) + ")");
-                Check(filled.Count == 0, "contract 1, places: and row by row (" + ShapedMade.Wrong(filled) + ")");
+                Check(once.Count == 0, "battle-shaped.no-room: three hundred crowds on open ground by chance: nobody shares a place, and nobody is without one while there is one (" + ShapedMade.Wrong(once) + ")");
+                Check(front.Count == 0 && mixed > 150, "battle-shaped.shields-in-front: and in " + mixed + " with both, no archer stands in a row before a man with a shield (" + ShapedMade.Wrong(front) + ")");
+                Check(filled.Count == 0, "contract 2, ranks: and every place of a rank is taken before the next one begins (" + ShapedMade.Wrong(filled) + ")");
             }
 
             private static void BothByChance()
@@ -374,19 +410,19 @@ namespace SmokeTest
                     int[] who = Who(places, men, shoots);
                     string at = "crowd " + k + ", " + nm + " men, " + shoots.Count(s => s) + " archers, " + stations + " stations, " + ground + " on the ground: ", fault = ShapedMade.Faulty(who, nm, np);
                     if (fault != null || who.Count(w => w >= 0) != Math.Min(np, nm)) { once.Add(at + (fault ?? who.Count(w => w >= 0) + " have a place")); continue; }
-                    int archers = shoots.Count(s => s), at1 = Enumerable.Range(0, nm).Count(i => shoots[i] && who[i] >= 0 && who[i] < stations);
+                    int archers = shoots.Count(s => s), at1 = Enumerable.Range(0, nm).Count(i => shoots[i] && who[i] >= ground && who[i] < ground + stations);
                     if (at1 < Math.Min(archers, stations)) first.Add(at + at1 + " archers at one");
                     // on the ground: no archer in front while a man with a shield stands behind on the same ground
-                    bool Ground(int i, int row) => who[i] >= stations && who[i] < stations + 2 * ground && places[who[i]].Row == row;
+                    bool Ground(int i, int row) => who[i] >= 0 && places[who[i]].X < 50 && places[who[i]].Row == row;
                     int inFront = Enumerable.Range(0, nm).Count(i => shoots[i] && Ground(i, 0)), shieldBehind = Enumerable.Range(0, nm).Count(i => !shoots[i] && Ground(i, 1));
                     if (inFront > 0 && shieldBehind > 0) front.Add(at + inFront + " archers in front, " + shieldBehind + " shields behind");
                 }
-                Check(once.Count == 0, "contract 1, who: three hundred lines from the ground onto a wall by chance: each place once, and nobody without one while there is one (" + ShapedMade.Wrong(once) + ")");
+                Check(once.Count == 0, "battle-shaped.no-room: three hundred lines from the ground onto a wall by chance: nobody shares a place, and nobody is without one while there is one (" + ShapedMade.Wrong(once) + ")");
                 Check(first.Count == 0, "battle-shaped.shields-in-front: and archers come first where the places are shooting places (" + ShapedMade.Wrong(first) + ")");
                 Check(front.Count == 0, "battle-shaped.shields-in-front: and on the ground of the same line shields stand before archers (" + ShapedMade.Wrong(front) + ")");
             }
 
-            /// <summary>Straight walks and some that bend a little, and a file of men that comes from one end of it.</summary>
+            /// <summary>Straight walks and some that bend a little, and a file of men that comes to one end of it.</summary>
             private static void WalksByChance() { Walks(false); Walks(true); }
             private static void Walks(bool bent)
             {
@@ -394,22 +430,23 @@ namespace SmokeTest
                 for (int k = 0; k < 300; k++)
                 {
                     int np = rnd.Next(2, 60), nm = rnd.Next(2, np + 1); double x = 0, y = 0, way = rnd.NextDouble() * 6.28, along = 0, bend = bent ? (rnd.NextDouble() - 0.5) * 1.2 / np : 0;
-                    double fx = Math.Cos(way), fy = Math.Sin(way); bool archers = rnd.Next(2) == 0;
+                    double fx = Math.Cos(way), fy = Math.Sin(way); int up = rnd.Next(3);   // they come along the walk, or up a stair on its left or right side; then it bends away from them, so that its beginning is the nearest for all
+                    if (up > 0) bend = up == 1 ? -Math.Abs(bend) : Math.Abs(bend);
                     var places = new List<ShapedPlace>();
-                    for (int i = 0; i < np; i++) { places.Add(On(x, y, archers ? 0.05 + rnd.NextDouble() * 0.9 : 0, along, Math.Cos(way), Math.Sin(way))); double d = 1 + rnd.NextDouble() * 3; along += d; x += d * Math.Cos(way); y += d * Math.Sin(way); way += bend; }
-                    if (archers) places = places.OrderByDescending(p => p.View).ToList();   // as they are planned: the best view first
+                    for (int i = 0; i < np; i++) { places.Add(On(x, y, 0.05 + rnd.NextDouble() * 0.9, along, Math.Cos(way), Math.Sin(way))); double d = 1 + rnd.NextDouble() * 3; along += d; x += d * Math.Cos(way); y += d * Math.Sin(way); way += bend; }
+                    double wx = up == 0 ? -fx : up == 1 ? -fy : fy, wy = up == 0 ? -fy : up == 1 ? fx : -fx;
                     double off = 6; var far = new double[nm];
                     for (int i = 0; i < nm; i++) { far[i] = off; off += 0.6 + rnd.NextDouble() * 2; }
                     far = far.OrderBy(f => rnd.Next()).ToArray();
-                    int[] who = Who(places, far.Select(f => P(-fx * f, -fy * f, 8)).ToList(), All(nm, archers));
+                    int[] who = Who(places, far.Select(f => P(wx * f, wy * f, 8)).ToList(), All(nm, true));
                     string at = "walk " + k + ", " + nm + " men, " + np + " places: ", fault = ShapedMade.Faulty(who, nm, np);
                     if (fault != null || who.Any(w => w < 0)) { wrong.Add(at + (fault ?? "somebody has no place")); continue; }
                     all++;
-                    // the way in is the end of the walk they come from
+                    // the way in is the walk's beginning
                     int passed = Passed(places, who, far, 0);
                     if (passed > 0) wrong.Add(at + passed + " times somebody passes one who stands");
                 }
-                Check(wrong.Count == 0 && all > 0, "contract 5, who goes where: three hundred " + (bent ? "walks that bend a little" : "straight walks") + " by chance, men come along them one behind the other: nobody has to pass a man who stands already (" + ShapedMade.Wrong(wrong) + ")");
+                Check(wrong.Count == 0 && all > 0, "battle-shaped.first-goes-farthest: three hundred " + (bent ? "walks that bend a little" : "straight walks") + " by chance, men come to their beginning one behind the other, along the walk or up a stair beside it: nobody has to pass a man who stands already (" + ShapedMade.Wrong(wrong) + ")");
             }
         }
 
@@ -484,7 +521,7 @@ namespace SmokeTest
 
             public void Run()
             {
-                foreach (Action part in new Action[] { Nothing, OneFalls, TheNearest, TheManBehind, OnAnotherWalk, OnAnotherFloor, StationNotView, NotAShooter, BestViewFirst, NoArrows, ManyWithoutArrows, WhoJoins, MoreJoin, ThreeDeep, AtATimeOnly, WhileTheyWalk, ManyFall, ByChance, HowLong }) ShapedMade.Part("each his own place", part);
+                foreach (Action part in new Action[] { Nothing, OneFalls, TheNearest, HowFarApart, TheManBehind, OnAnotherWalk, OnAnotherFloor, StationNotView, NotAShooter, BestViewFirst, NoArrows, ManyWithoutArrows, WhoJoins, MoreJoin, ThreeDeep, AtATimeOnly, WhileTheyWalk, ManyFall, ByChance, HowLong }) ShapedMade.Part("each his own place", part);
             }
 
             private static void Nothing()
@@ -503,7 +540,7 @@ namespace SmokeTest
                 Check(now != null && now.Length == 0, "battle-shaped.own-place: nobody is left: no answer and no fault (" + ShapedMade.L(now) + ")");
                 men = Enumerable.Range(0, 3).Select(i => New(i, -10, 0, true, "new " + i)).ToList();
                 now = Keep(new List<ShapedPlace>(), men);
-                Check(now != null && now.SequenceEqual(new[] { -1, -1, -1 }), "battle-shaped.own-place: three men and no place: none for each (" + ShapedMade.L(now) + ")");
+                Check(now != null && now.SequenceEqual(new[] { -1, -1, -1 }), "battle-shaped.no-room: three men and no place: none for each (" + ShapedMade.L(now) + ")");
                 men = new List<ShapedMan> { New(1, -10, 0, true, "new") };
                 now = Keep(places.Take(1).ToList(), men);
                 Check(now != null && now.SequenceEqual(new[] { 0 }), "battle-shaped.own-place: one man without a place and one free place: it is his (" + ShapedMade.L(now) + ")");
@@ -533,14 +570,41 @@ namespace SmokeTest
                 now = Keep(places, men);
                 Check(Moved(men, now) == 1 && (At(men, now, "at 7") == 2 || At(men, now, "at 9") == 2), "contract 5, keep 1: the nearest has nothing left to shoot: the nearest who has comes (" + Moves(men, now) + ")");
                 // one stands behind the shooters of the same walk, so many metres along it; another waits below, 21.5 m away
-                foreach (var (along, comes, why) in new[] { (12, 31, "the one on the walk is nearer"), (32, 31, "the other is nearer, but another floor counts double"), (56, 32, "the one below is nearer also when that counts double"), (116, 32, "the one below is much nearer") })
+                foreach (var (along, comes, why) in new[] { (12, 31, "the one on the walk is nearer"), (32, 31, "the other is nearer, but his whole way counts double"), (40, 31, "the same, 43 m against 40"), (48, 32, "the one below is nearer also when that counts double, 43 m against 48"), (116, 32, "the one below is much nearer") })
                 {
                     places = Enumerable.Range(0, 31).Select(i => S(i * 4, 0, 8, 0.5 - i * 0.01)).ToList();
                     places.Add(S(along, -1, 8, 0, 1)); places.Add(S(0, -20, 0, 0, 2, true, 0));
                     men = Standing(places);
                     men.RemoveAt(0);
                     now = Keep(places, men);
-                    Check(At(men, now, "at " + comes) == 0, "contract 5, keep 1: one stands behind the shooters " + along + " m along the walk, another waits below, 21.5 m away: " + why + " (" + Moves(men, now) + ")");
+                    Check(At(men, now, "at " + comes) == 0, "battle-shaped.other-floor-double: one stands behind the shooters " + along + " m along the walk, another waits below, 21.5 m away: " + why + " (" + Moves(men, now) + ")");
+                }
+            }
+
+            /// <summary>Another floor is more than 1.5 m higher or lower: 20 m to there count as 40, against 30 m on the walk itself.</summary>
+            private static void HowFarApart()
+            {
+                foreach (double up in new[] { -1.4, 1.4, -1.6, 1.6, -8, 5 })
+                {
+                    bool other = Math.Abs(up) > 1.5; string how = ShapedMade.N(Math.Abs(up)) + " m " + (up < 0 ? "lower" : "higher") + ": " + (other ? "that is another floor, and the one on the walk comes" : "that is the same floor, and he comes");
+                    // to a free shooting place
+                    var places = new List<ShapedPlace> { S(0, 0, 8, 0.6), S(30, 0, 8, 0.5), S(30, -1, 8, 0, 1), S(0, -20, 8 + up, 0, 2, true, 0) };
+                    List<ShapedMan> men = Standing(places, 1, 2, 3);
+                    int[] now = Keep(places, men);
+                    Check(At(men, now, other ? "at 2" : "at 3") == 0, "battle-shaped.floor-apart: a shooting place falls free, one stands behind the shooters 30 m along the walk, one waits 20 m away and " + how + " (" + Moves(men, now) + ")");
+                    // one who has only just joined, by where he stands
+                    men = Standing(places, 1, 2); men.Add(New(0, -20, 8 + up, true, "new"));
+                    now = Keep(places, men);
+                    Check(At(men, now, other ? "at 2" : "new") == 0, "battle-shaped.floor-apart: the same with one who has no place yet, 20 m away and " + how + " (" + Moves(men, now) + ")");
+                    // whoever changes places with one who has nothing left
+                    men = Standing(places); men[0].Shoots = false;
+                    now = Keep(places, men);
+                    Check(Only(men, now, "at 0", other ? 2 : 3, other ? "at 2" : "at 3", 0), "battle-shaped.other-floor-double: a shooter has nothing left, one behind the shooters 30 m along the walk has, one who waits 20 m away too, " + how + " to change places with him (" + Moves(men, now) + ")");
+                    // up to a free place behind the shooters: one waits 30 m off on the walk's own height
+                    places = new List<ShapedPlace> { S(0, 0, 8, 0.6), S(0, -1, 8, 0, 1), S(0, -21, 8 + up, 0, 2, true, 0), S(30, -1, 8, 0, 2, true, 0) };
+                    men = Standing(places, 0, 2, 3);
+                    now = Keep(places, men);
+                    Check(Only(men, now, other ? "at 3" : "at 2", 1), "battle-shaped.other-floor-double: a place behind the shooters falls free, one waits 30 m off at its height, one 20 m off, " + how.Replace("the one on the walk", "the other one") + " (" + Moves(men, now) + ")");
                 }
             }
 
@@ -554,7 +618,7 @@ namespace SmokeTest
                     men.RemoveAt(gone);
                     int[] now = Keep(places, men);
                     Check(At(men, now, "at " + (gone + 6)) == gone, "contract 5, keep 1: the man at shooting place " + gone + " falls: the one close behind him follows (" + Moves(men, now) + ")");
-                    Check(Only(men, now, "at " + (gone + 6), gone, "at " + (gone + 12), gone + 6), "battle-shaped.comes-behind: and to his place comes the nearest of those who wait; nobody else moves (" + Moves(men, now) + ")");
+                    Check(Only(men, now, "at " + (gone + 6), gone, "at " + (gone + 12), gone + 6), "battle-shaped.own-place: and up to where he stood comes the nearest of those who wait; nobody else moves (" + Moves(men, now) + ")");
                 }
                 List<ShapedMan> row = Standing(places);
                 row.RemoveAt(8);   // behind station 2
@@ -730,26 +794,35 @@ namespace SmokeTest
                 Check(r.Quiet && r.Moved.Count == 3 && old.Take(8).All(m => m.Name == "at " + m.Has) && old.Count(m => m.Has >= 12) == 3, "battle-shaped.own-place: three more shooting places with a better view: three who wait come, and none of the eight shooters leaves his (" + string.Join(", ", r.Moved.Select(m => m.Name + " to " + m.Has)) + "; " + r + ")");
             }
 
-            /// <summary>Foot soldiers may stand three deep behind the shooters, archers never deeper than one row.</summary>
+            /// <summary>Foot soldiers may stand three deep behind the shooters, archers never deeper than one row while there is any other place.</summary>
             private static void ThreeDeep()
             {
                 List<ShapedPlace> places = Enumerable.Range(0, 4).Select(i => S(i * 4, 0, 8, 0.6 - i * 0.05)).Concat(Enumerable.Range(0, 12).Select(i => S(i % 4 * 4, -1 - i / 4, 8, 0, 1 + i / 4))).Concat(Enumerable.Range(0, 4).Select(i => S(i * 4, -20, 0, 0, 4, true, 0))).ToList();
-                // of the second row behind the shooters the place at 4 m, number 9, falls free; right below it waits an archer, farther off a foot soldier
-                List<ShapedMan> men = Standing(places, Enumerable.Range(0, 16).Except(new[] { 9 }).Concat(new[] { 17, 19 }).ToArray());
-                foreach (ShapedMan m in men) m.Shoots = m.Has < 8 || m.Has == 17;
-                int[] now = Keep(places, men);
-                Check(Only(men, now, "at 19", 9), "battle-shaped.foot-behind: a place in the second row behind the shooters falls free, an archer and a foot soldier wait: the foot soldier comes up, archers never stand deeper than one row (" + Moves(men, now) + ")");
-                men.RemoveAll(m => m.Has == 19);
-                now = Keep(places, men);
-                Check(Only(men, now), "battle-shaped.foot-behind: the same, and only an archer waits: he stays below (" + Moves(men, now) + ")");
-                men = Standing(places, Enumerable.Range(0, 16).Except(new[] { 9 }).ToArray());
-                foreach (ShapedMan m in men) m.Shoots = m.Has < 8;
-                men.Add(New(4, -5, 8, true, "an archer"));
-                now = Keep(places, men);
-                Check(At(men, now, "an archer") >= 16 && Moved(men, now) == 1, "battle-shaped.foot-behind: an archer joins, free are one place in the second row behind the shooters and some to wait at: he waits (" + Moves(men, now) + ")");
-                men[men.Count - 1].Shoots = false;
-                now = Keep(places, men);
-                Check(Only(men, now, "an archer", 9), "battle-shaped.foot-behind: and one with nothing to shoot goes there (" + Moves(men, now).Replace("an archer", "he") + ")");
+                foreach (int free in new[] { 9, 13 })
+                {
+                    // the place at 4 m in the second or third row falls free; right below it waits an archer, farther off a foot soldier
+                    string row = free == 9 ? "second" : "third";
+                    List<ShapedMan> men = Standing(places, Enumerable.Range(0, 16).Except(new[] { free }).Concat(new[] { 17, 19 }).ToArray());
+                    foreach (ShapedMan m in men) m.Shoots = m.Has < 8 || m.Has == 17;
+                    int[] now = Keep(places, men);
+                    Check(Only(men, now, "at 19", free), "battle-shaped.foot-behind: a place in the " + row + " row behind the shooters falls free, an archer and a foot soldier wait: the foot soldier comes up, archers never stand deeper than one row (" + Moves(men, now) + ")");
+                    men.RemoveAll(m => m.Has == 19);
+                    now = Keep(places, men);
+                    Check(Only(men, now), "battle-shaped.foot-behind: the same, and only an archer waits: he stays below (" + Moves(men, now) + ")");
+                    men = Standing(places, Enumerable.Range(0, 16).Except(new[] { free }).ToArray());
+                    foreach (ShapedMan m in men) m.Shoots = m.Has < 8;
+                    men.Add(New(4, -5, 8, true, "an archer"));
+                    now = Keep(places, men);
+                    Check(At(men, now, "an archer") >= 16 && Moved(men, now) == 1, "battle-shaped.foot-behind: an archer joins, free are one place in the " + row + " row behind the shooters and some to wait at: he waits (" + Moves(men, now) + ")");
+                    men[men.Count - 1].Shoots = false;
+                    now = Keep(places, men);
+                    Check(Only(men, now, "an archer", free), "battle-shaped.foot-behind: and one with nothing to shoot goes there (" + Moves(men, now).Replace("an archer", "he") + ")");
+                    men = Standing(places, Enumerable.Range(0, 20).Except(new[] { free }).ToArray());
+                    foreach (ShapedMan m in men) m.Shoots = m.Has < 8 || m.Has >= 16;
+                    men.Add(New(4, -5, 8, true, "an archer"));
+                    now = Keep(places, men);
+                    Check(Only(men, now, "an archer", free), "battle-shaped.foot-behind: an archer joins and that place is the only one free: he gets it, for there is no other (" + Moves(men, now) + ")");
+                }
             }
 
             /// <summary>No more than six leave a place they have in one look; two who change places count once; whoever had none doesn't count.</summary>
@@ -818,25 +891,25 @@ namespace SmokeTest
 
             // ---------- by chance ----------
 
-            /// <summary>One to three walks of their own at different heights, each with stations and some places behind them, and a yard where the others wait. In the order in which they are filled.</summary>
+            /// <summary>One to three walks of their own, mostly at different heights, each with stations and some places behind them, up to three deep, and a yard where the others wait. Row by row, and from left to right.</summary>
             internal static List<ShapedPlace> Castle(Random rnd)
             {
                 var all = new List<ShapedPlace>();
-                int walks = rnd.Next(1, 4);
+                int walks = rnd.Next(1, 4); bool level = rnd.Next(3) == 0;   // now and then all of the same height
                 for (int w = 0; w < walks; w++)
                 {
-                    int stations = rnd.Next(1, 25), behind = rnd.Next(0, stations + 1); double z = 6 + w * 4, y = w * 12, x = rnd.Next(0, 40);
-                    for (int i = 0; i < stations; i++) { x += 1 + rnd.Next(0, 4); all.Add(S(x, y, z, 0.05 + rnd.NextDouble() * 0.9, floor: w + 1)); if (i < behind) all.Add(S(x, y - 1, z, 0, 1, floor: w + 1)); }
+                    int stations = rnd.Next(1, 25), behind = rnd.Next(0, stations + 1), deep = rnd.Next(1, 4); double z = level ? 8 : 6 + w * 4, y = w * 12, x = rnd.Next(0, 40);
+                    for (int i = 0; i < stations; i++) { x += 1 + rnd.Next(0, 4); all.Add(S(x, y, z, 0.05 + rnd.NextDouble() * 0.9, floor: w + 1)); if (i < behind) all.Add(S(x, y - 1, z, 0, 1, floor: w + 1)); for (int d = 2; d <= deep; d++) if (i < behind / d) all.Add(S(x, y - d, z, 0, d, floor: w + 1)); }
                 }
-                for (int i = rnd.Next(0, 40); i > 0; i--) all.Add(S(10 + i % 8, -25 - i / 8, 0, 0, 2, true, 0));
-                return all.OrderBy(p => p.Waits).ThenBy(p => p.Row).ThenByDescending(p => p.View).ToList();
+                for (int i = rnd.Next(0, 40); i > 0; i--) all.Add(S(10 + i % 8, -25 - i / 8, 0, 0, 4, true, 0));
+                return all.OrderBy(p => p.Row).ThenBy(p => p.Floor).ThenBy(p => p.X).ToList();
             }
 
             /// <summary>Castles and crowds by chance. In each one man after the other falls, runs out of arrows or joins, or many fall, and after each I look how many had to move and who.</summary>
             private static void ByChance()
             {
                 var rnd = new Random(11);
-                List<string> begin = new List<string>(), quiet = new List<string>(), back = new List<string>(), six = new List<string>(), few = new List<string>(), stay = new List<string>(), taken = new List<string>(), waits = new List<string>(), empty = new List<string>(), none = new List<string>(), up = new List<string>(), foot = new List<string>();
+                List<string> begin = new List<string>(), quiet = new List<string>(), back = new List<string>(), six = new List<string>(), few = new List<string>(), stay = new List<string>(), taken = new List<string>(), waits = new List<string>(), empty = new List<string>(), sunk = new List<string>(), none = new List<string>(), up = new List<string>(), foot = new List<string>();
                 int falls = 0, many = 0, dry = 0, joins = 0, most = 0, elsewhere = 0, looks = 0;
                 for (int k = 0; k < 400; k++)
                 {
@@ -885,7 +958,9 @@ namespace SmokeTest
                         if (matters && could.Length == 0 && r.Moved.Count > 0) empty.Add(now + "nobody farther back has, and " + r.Moved.Count + " move");
                         ShapedPlace[] free = Enumerable.Range(0, places.Count).Except(men.Select(m => m.Has)).Select(i => places[i]).ToArray();
                         if (men.Any(m => m.Has < 0) && free.Length > 0) none.Add(now + men.Count(m => m.Has < 0) + " have none, " + free.Length + " are free");
-                        if (men.Any(m => m.Has >= 0 && places[m.Has].Waits && (free.Any(Behind) || m.Shoots && free.Any(Shooting)))) up.Add(now + "somebody waits below, " + free.Count(p => !p.Waits) + " places on the walls are free");
+                        if (men.Any(m => m.Has >= 0 && places[m.Has].Waits && (free.Any(p => Behind(p) && (!m.Shoots || !ShapedMade.Deep(p))) || m.Shoots && free.Any(Shooting)))) up.Add(now + "somebody waits below, " + free.Count(p => !p.Waits) + " places on the walls are free");
+                        ShapedMan[] low = r.Moved.Where(m => m.Shoots && m.Has >= 0 && ShapedMade.Deep(places[m.Has])).ToArray();
+                        if (low.Length > 0 && free.Any(p => !ShapedMade.Deep(p))) sunk.Add(now + low.Length + " archers got places in the second or third row, " + free.Count(p => !ShapedMade.Deep(p)) + " others are free");
                         ShapedMan[] needless = r.Moved.Where(m => !m.Shoots && m.Has >= 0 && Shooting(places[m.Has])).ToArray();
                         if (needless.Length > 0 && free.Any(p => !Shooting(p))) foot.Add(now + needless.Length + " with nothing to shoot got shooting places, " + free.Count(p => !Shooting(p)) + " others are free");
                     }
@@ -895,13 +970,14 @@ namespace SmokeTest
                 Check(quiet.Count == 0, "contract 5, keep: " + seen + ": at every look each place is one man's at most, and it always comes to rest; " + looks + " looks with something to do (" + ShapedMade.Wrong(quiet) + ")");
                 Check(back.Count == 0, "contract 5, keep: and nobody goes back to a place he has just left (" + ShapedMade.Wrong(back) + ")");
                 Check(six.Count == 0, "battle-shaped.at-a-time: and never more than six leave their places at one look (" + ShapedMade.Wrong(six) + ")");
-                Check(few.Count == 0, "battle-shaped.own-place: when one falls or has nothing left to shoot, no more than two move: whoever comes, and one who comes up behind him or goes back for him (" + ShapedMade.Wrong(few) + "; at most " + most + " when one fell)");
+                Check(few.Count == 0, "battle-shaped.own-place: when one falls or has nothing left to shoot, no more than two move: whoever comes, and one who comes up to where he stood or goes back for him (" + ShapedMade.Wrong(few) + "; at most " + most + " when one fell)");
                 Check(stay.Count == 0, "battle-shaped.own-place: whoever shoots from his place never moves, whoever falls or joins (" + ShapedMade.Wrong(stay) + ")");
                 Check(taken.Count == 0, "contract 5, keep 1: a shooting place that falls free is taken by one who can shoot, while there is one without such a place (" + ShapedMade.Wrong(taken) + ")");
                 Check(waits.Count == 0 && elsewhere > 0, "battle-shaped.who-waits-comes: nobody from behind the shooters of another walk comes while somebody else could; " + elsewhere + " times one came from there (" + ShapedMade.Wrong(waits) + ")");
                 Check(empty.Count == 0, "battle-shaped.no-arrows: whoever has nothing left to shoot makes room for one who has (" + ShapedMade.Wrong(empty) + ")");
-                Check(none.Count == 0, "contract 5, keep 3: nobody is left without a place while there is a free one (" + ShapedMade.Wrong(none) + ")");
+                Check(none.Count == 0, "battle-shaped.no-room: nobody is left without a place while there is a free one (" + ShapedMade.Wrong(none) + ")");
                 Check(up.Count == 0, "battle-shaped.too-many: nobody waits below while a place on a wall is free that he may take (" + ShapedMade.Wrong(up) + ")");
+                Check(sunk.Count == 0, "battle-shaped.foot-behind: no archer is given a place in the second or third row while any other is free, one to wait at too (" + ShapedMade.Wrong(sunk) + ")");
                 Check(foot.Count == 0, "battle-shaped.comes-behind: nobody with nothing to shoot is given a shooting place while anything else is free (" + ShapedMade.Wrong(foot) + ")");
             }
 
@@ -912,7 +988,7 @@ namespace SmokeTest
                 var took = new List<double>();
                 for (int i = 0; i < 60; i++) { var t = Stopwatch.StartNew(); Keep(places, men); took.Add(t.Elapsed.TotalMilliseconds); }
                 double half = took.OrderBy(t => t).ElementAt(30);
-                Check(half <= 2, "contract 8, work in a frame: a look at five hundred men on a wall takes no more than the 2 ms all of it may take (" + ShapedMade.N(half) + " ms, half of sixty looks took less)");
+                Check(half <= 2, "contract 9, work in a frame: a look at five hundred men on a wall takes no more than the 2 ms all of it may take (" + ShapedMade.N(half) + " ms, half of sixty looks took less)");
             }
         }
 
@@ -1027,8 +1103,8 @@ namespace SmokeTest
                     double lose = rnd.Next(3) * 0.1;
                     List<ShapedPlace> anew = Copies(old.Where(p => rnd.NextDouble() >= lose));
                     foreach (ShapedPlace p in anew) if (p.Station >= 0) p.View = Math.Max(0.01, p.View * (0.5 + rnd.NextDouble()));
-                    for (int i = rnd.Next(0, 15); i > 0; i--) anew.Add(rnd.Next(2) == 0 ? S(400 + i * 2, 0, 8, 0.05 + rnd.NextDouble() * 0.5) : S(400 + i * 2, -20, 0, 0, 2, true, 0));
-                    anew = anew.OrderBy(p => p.Waits).ThenBy(p => p.Row).ThenByDescending(p => p.View).ThenBy(p => rnd.Next()).ToList();
+                    for (int i = rnd.Next(0, 15); i > 0; i--) anew.Add(rnd.Next(2) == 0 ? S(400 + i * 2, 0, 8, 0.05 + rnd.NextDouble() * 0.5) : S(400 + i * 2, -20, 0, 0, 4, true, 0));
+                    anew = anew.OrderBy(p => p.Row).ThenBy(p => p.Floor).ThenBy(p => p.X).ToList();
                     int[] now = Carry(old, anew, had);
                     string at = "castle " + k + ", " + had.Length + " men: ", fault = ShapedMade.Faulty(now, had.Length, anew.Count);
                     if (fault != null) { once.Add(at + fault); continue; }
@@ -1057,7 +1133,7 @@ namespace SmokeTest
 
         // ---------- the settings ----------
 
-        /// <summary>battle_shaped, battle_scatter and scatter_reach in battle.txt (contract 8, battle-shaped.fails, scatter-reach). What their fields are called the contract doesn't say, so I find them by what a line changes.</summary>
+        /// <summary>battle_shaped, battle_scatter and scatter_reach in battle.txt (contract 9, battle-shaped.fails, scatter-reach). What their fields are called the contract doesn't say, so I find them by what a line changes.</summary>
         private sealed class ShapedSettingsBench
         {
             // no constants, so that I can try wrong ones
@@ -1113,9 +1189,9 @@ namespace SmokeTest
                     Check(Metres(o) == Reach, "battle-shaped.scatter-reach: " + what + ": " + ShapedMade.N(Reach) + " m (" + ShapedMade.N(Metres(o)) + ")");
                 }
                 BattleOptions said = Read(Switches[0] + " = on", Switches[1] + " = on", Far + " = 80");
-                Check(Fine(said) && Differ(said, Read()).Length == 0, "contract 8, settings: said as they are at first they change nothing (" + Say(said, Read()) + ")");
+                Check(Fine(said) && Differ(said, Read()).Length == 0, "contract 9, settings: said as they are at first they change nothing (" + Say(said, Read()) + ")");
                 BattleOptions all = Read(Switches[0] + " = off", Switches[1] + " = off", Far + " = 55");
-                Check(!On(all, Switches[0]) && !On(all, Switches[1]) && Metres(all) == 55 && Fine(all), "contract 8, settings: all three set at once (" + Say(all, Read()) + ")");
+                Check(!On(all, Switches[0]) && !On(all, Switches[1]) && Metres(all) == 55 && Fine(all), "contract 9, settings: all three set at once (" + Say(all, Read()) + ")");
                 foreach (BattleOptions o in new[] { said, all }) Check(Kinds.All(k => o.StaysOut(k) == Read().StaysOut(k)), "battle-safety.off: the three have no say in which battles the agent joins (" + string.Join(", ", Kinds.Where(k => o.StaysOut(k) == null).Select(k => k.ToString()).DefaultIfEmpty("none")) + ")");
             }
 
@@ -1236,7 +1312,7 @@ namespace SmokeTest
                 string[] file = Lines(Read("battle_agent = on", "battle_sieges = on"));
                 string[] older = file.Where(l => !l.Contains(Switches[0]) && !l.Contains(Switches[1]) && !l.Contains(Far)).ToArray();
                 BattleOptions o = BattleOptions.Read(older);
-                Check(older.Length < file.Length && On(o, Switches[0]) && On(o, Switches[1]) && Metres(o) == Reach && Fine(o) && o.Agent && o.Sieges, "contract 8, settings: a file from before that has none of the three lines: they are as from the start, and nothing is named (" + Say(o, Read("battle_agent = on", "battle_sieges = on")) + ")");
+                Check(older.Length < file.Length && On(o, Switches[0]) && On(o, Switches[1]) && Metres(o) == Reach && Fine(o) && o.Agent && o.Sieges, "contract 9, settings: a file from before that has none of the three lines: they are as from the start, and nothing is named (" + Say(o, Read("battle_agent = on", "battle_sieges = on")) + ")");
             }
         }
     }
