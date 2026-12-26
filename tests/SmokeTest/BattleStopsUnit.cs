@@ -114,27 +114,55 @@ namespace SmokeTest
                 c.Close();
             }
 
-            /// <summary>The stop was written before the answer of the same call: whoever has the answer has the stop.</summary>
+            private static void Put(string folder, string name, string text) { File.WriteAllText(Path.Combine(folder, name + ".tmp"), text); File.Move(Path.Combine(folder, name + ".tmp"), Path.Combine(folder, name)); }
+            private const string TheStop = "{\"kind\": \"plan\", \"why\": \"" + Why + "\"}", Good = "{\"n\": 1, \"ok\": true, \"seconds\": 2, \"answer\": {\"say\": \"yes\"}}", LastOne = "{\"n\": 1, \"ok\": false, \"why\": \"" + Why + "\", \"last\": true}";
+            /// <summary>One question is out. What the battle room writes then, in this order; and what the module hands on, and when.</summary>
+            private (BattleStop stop, double after, List<BattleReply> with, List<BattleReply> alone) Asked(string name, params (string file, string text)[] files)
+            {
+                string root = Path.Combine(_dir, name), f = Path.Combine(root, "20261226-204600");
+                Directory.CreateDirectory(f);
+                File.WriteAllText(Path.Combine(root, "room.json"), "{}");
+                var c = new BattleChannel("20261226-204600", "", 15, root, "");
+                c.Send(new BattleWake { N = 1, Battle = "20261226-204600", Kind = "words", Asks = "answer" });
+                for (int i = 0; i < 400 && !File.Exists(Path.Combine(f, "wake-001.json")); i++) Thread.Sleep(5);
+                foreach (var (file, text) in files) Put(f, file, text);
+                var since = System.Diagnostics.Stopwatch.StartNew();
+                BattleStop s = null; double after = -1; var alone = new List<BattleReply>(); var with = new List<BattleReply>();
+                while (since.ElapsedMilliseconds < 5000)
+                {
+                    if (c.Take(out BattleReply r)) { alone.Add(r); if (s == null && !files.Any(x => x.file == "stopped.json" || x.text == LastOne)) break; }
+                    BattleStop now = c.TakeStopped();
+                    if (now != null) { s = now; after = since.Elapsed.TotalSeconds; with.AddRange(c.CameWith); since.Restart(); while (since.ElapsedMilliseconds < 400) { if (c.Take(out r)) alone.Add(r); Thread.Sleep(5); } break; }
+                    Thread.Sleep(5);
+                }
+                c.Close();
+                return (s, after, with, alone);
+            }
+
+            /// <summary>The stop and the answer that came with it are handed on together, whatever comes into the reading.</summary>
             public void NoLaterThanTheAnswer()
             {
-                int late = 0, tries = 25, none = 0;
-                for (int k = 0; k < tries; k++)
+                int wrong = 0; string odd = "";
+                for (int k = 0; k < 20; k++)
                 {
-                    string root = Path.Combine(_dir, "order" + k), f = Path.Combine(root, "20261226-204600");
-                    Directory.CreateDirectory(f);
-                    File.WriteAllText(Path.Combine(root, "room.json"), "{}");
-                    var c = new BattleChannel("20261226-204600", "", 15, root, "");
-                    var w = new BattleWake { N = 1, Battle = "20261226-204600", Kind = "words", Asks = "answer" };
-                    c.Send(w);
-                    for (int i = 0; i < 200 && !File.Exists(Path.Combine(f, "wake-001.json")); i++) Thread.Sleep(5);
-                    foreach (var (name, text) in new[] { ("stopped.json", "{\"kind\": \"plan\", \"why\": \"" + Why + "\"}"), ("answer-001.json", "{\"n\": 1, \"ok\": true, \"seconds\": 2, \"answer\": {\"say\": \"yes\"}}") })
-                    { File.WriteAllText(Path.Combine(f, name + ".tmp"), text); File.Move(Path.Combine(f, name + ".tmp"), Path.Combine(f, name)); }
-                    BattleReply r = null;
-                    for (int i = 0; i < 1500 && !c.Take(out r); i++) Thread.Sleep(2);
-                    if (r == null) none++; else if (c.TakeStopped() == null) late++;
-                    c.Close();
+                    var (s, after, with, alone) = Asked("together" + k, ("stopped.json", TheStop), ("answer-001.json", Good));
+                    if (s?.Kind == "plan" && with.Count == 1 && with[0].N == 1 && with[0].Ok && alone.Count == 0 && after < 2) continue;
+                    wrong++; odd = (s?.Kind ?? "no stop") + " after " + after.ToString("0.0", CultureInfo.InvariantCulture) + " s, " + with.Count + " with it, " + alone.Count + " alone";
                 }
-                Check(late == 0 && none == 0, "contract, the module: the stop is there no later than the answer that was written after it (" + tries + " times; " + late + " times too late, " + none + " times no answer)");
+                Check(wrong == 0, "contract, the module: the stop and a good answer lie there: both are handed on together, twenty times (" + (wrong == 0 ? "all right" : wrong + " wrong, " + odd) + ")");
+                var a = Asked("last alone", ("answer-001.json", LastOne));
+                Check(a.stop != null && a.stop.Kind == "plan" && a.stop.Why == Why && a.after > 1.5 && a.after < 4 && a.alone.Count == 0, "contract, the module: an answer marked as the last, and its stopped.json never comes: after two and a half seconds it makes the stop itself (" + a.stop?.Kind + " after " + a.after.ToString("0.0", CultureInfo.InvariantCulture) + " s; " + a.alone.Count + " alone)");
+                a = Asked("broken", ("stopped.json", "{\"kind\": \"pl"), ("answer-001.json", LastOne));
+                Check(a.stop != null && a.stop.Kind == "plan" && a.alone.Count == 0, "contract, the module: its file can't be read: the last answer makes the stop (" + a.stop?.Kind + ", " + a.stop?.Why + ")");
+                a = Asked("no answer", ("stopped.json", TheStop));
+                Check(a.stop?.Kind == "plan" && a.after < 4 && a.with.Count == 0, "contract, the module: the question stays open: the stop is told all the same, after two and a half seconds at most (" + a.after.ToString("0.0", CultureInfo.InvariantCulture) + " s)");
+                a = Asked("only an answer", ("answer-001.json", Good));
+                Check(a.stop == null && a.alone.Count == 1 && a.alone[0].Ok, "contract, the module: without a sign of a stop an answer is handed on as ever (" + a.alone.Count + ")");
+                foreach (var (why, kind) in new[] { (Why, "plan"), ("Claude Code is signed out", "sign-in"), ("something nobody has heard of", "failed") })
+                {
+                    BattleStop s = BattleStop.Of(why);
+                    Check(s?.Kind == kind && s.Why == why, "contract, the module: from the reason alone: \"" + why + "\" is " + kind + " (" + s?.Kind + ")");
+                }
             }
 
             public void Unreadable()
