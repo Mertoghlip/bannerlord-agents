@@ -317,3 +317,53 @@
   where: battle\lieutenant\calls.jsonl, battle 20261226-211111
   version: 0.39.0
   note: Its instructions still say some eight seconds. Since Dec 26 it plays my battles on Opus 5.6; to be measured again after the next one.
+- id: battle-lieutenant.gives-lines
+  kind: rule
+  says: When my words draw a line for my men, such as "along the left wall, round the bend" or "from the gate to the tower", my lieutenant gives them the shaped formation there. For all other places it keeps to its other orders.
+  uses: [battle-shaped.as-points, battle-lieutenant.at-once]
+  note: "Planned for 0.41.0, nothing of it is built yet. My word, Dec 26, 2026, in the command center's chat: the shaped formation is approved, and the lieutenant gives it too, by a list of points or a named wall, tower or gate, and says how many men have a place and how many can shoot."
+- id: battle-lieutenant.can-shoot
+  kind: term
+  says: A man can shoot from his place when he has something to shoot and nothing solid stands between him and the field outside. Whether an enemy is free for his shot at that moment is counted apart.
+  uses: [battle-shaped.free]
+  note: Planned for 0.41.0, nothing of it is built yet. Settled by the lieutenant's chat on Dec 26.
+- id: battle-lieutenant.line-told
+  kind: rule
+  says: As soon as the places of a line it gave are worked out, code tells me how many men have a place there, how many of them can shoot from it, how many wait and where, and how much of the line the enemy holds.
+  example: "group 6 (archers 3) along the left wall: 82 of 108 men have a place, 64 of them can shoot from there, 26 wait in the yard"
+  uses: [battle-lieutenant.gives-lines, battle-lieutenant.can-shoot, battle-lieutenant.says-numbers]
+  note: "Planned for 0.41.0, nothing of it is built yet. My word, Dec 26, 2026, in the command center's chat: the shaped formation is approved, and the lieutenant gives it too, by a list of points or a named wall, tower or gate, and says how many men have a place and how many can shoot."
+- id: battle-lieutenant.line-told-again
+  kind: rule
+  says: I am told of a line's places again only when their number has changed much.
+  uses: [battle-lieutenant.line-told, battle-lieutenant.line-changed]
+  note: Planned for 0.41.0, nothing of it is built yet. Settled by the lieutenant's chat on Dec 26.
+- id: battle-lieutenant.line-changed
+  kind: setting
+  says: By how much the number of places in a line must have changed before I am told again.
+  value: 20
+  min: 5
+  max: 100
+  unit: percent
+  note: Planned for 0.41.0, nothing of it is built yet.
+- id: battle-lieutenant.line-arrived
+  kind: rule
+  says: A line is reached when enough of its places are taken, by the same share as at any other place. Men for whom it has no place, and who wait, don't count as missing.
+  uses: [battle-lieutenant.gives-lines, battle-talk.arrived-share, battle-my-sieges.told-of-orders]
+  note: Planned for 0.41.0, nothing of it is built yet. Settled by the lieutenant's chat on Dec 26.
+- id: battle-lieutenant.line-asked
+  kind: rule
+  says: When I only ask how many would fit along a wall, my lieutenant answers with the same numbers and shows me the places on the field. Nobody moves.
+  uses: [battle-lieutenant.where-shows, battle-lieutenant.line-told]
+  note: Planned for 0.41.0, nothing of it is built yet. Settled by the lieutenant's chat on Dec 26.
+- id: battle-lieutenant.line-stands
+  kind: rule
+  says: When its orders end, by my key, an error of ours, a stop or the end of the battle, a line it has given stands on as if I had drawn it, and the formation is mine.
+  uses: [battle-lieutenant.gives-lines, battle-lieutenant.stop, battle-lieutenant.our-error, battle-safety.stop-told]
+  note: Planned for 0.41.0, nothing of it is built yet. Settled by the lieutenant's chat on Dec 26.
+- id: battle-lieutenant.drawn-is-my-hand
+  kind: rule
+  says: A line I draw for a formation is an order by my hand, like any order from my menu.
+  uses: [battle-lieutenant.my-hand, battle-shaped.drawn]
+  because: [battle-lieutenant.hand-is-told]
+  note: Planned for 0.41.0, nothing of it is built yet. The game tells our code only of orders from its own menu, and the drawing goes past that. Settled by the lieutenant's chat on Dec 26.

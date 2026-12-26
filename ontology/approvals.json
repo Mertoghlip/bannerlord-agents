@@ -454,6 +454,11 @@
   "on": "2026-12-25",
   "text": "89ee61a1261d121c"
  },
+ "battle-lieutenant.can-shoot": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "cf913bb255256350"
+ },
  "battle-lieutenant.decided": {
   "by": "owner",
   "on": "2026-12-25",
@@ -463,6 +468,11 @@
   "by": "owner",
   "on": "2026-12-25",
   "text": "f00be3d11ab922d0"
+ },
+ "battle-lieutenant.drawn-is-my-hand": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "4e657dbf523459f5"
  },
  "battle-lieutenant.fall-ai": {
   "by": "battle-agent",
@@ -478,6 +488,11 @@
   "by": "battle-agent",
   "on": "2026-12-25",
   "text": "8e4be7b7a3224f2c"
+ },
+ "battle-lieutenant.gives-lines": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "9891a930c15bec70"
  },
  "battle-lieutenant.goes-on": {
   "by": "owner",
@@ -508,6 +523,36 @@
   "by": "lieutenant",
   "on": "2026-12-25",
   "text": "a043b2a445b72df3"
+ },
+ "battle-lieutenant.line-arrived": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "e930f784d6f783e0"
+ },
+ "battle-lieutenant.line-asked": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "d117ba6ab868e869"
+ },
+ "battle-lieutenant.line-changed": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "d47053bc5cdf2d6b"
+ },
+ "battle-lieutenant.line-stands": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "482e2854d7c60cec"
+ },
+ "battle-lieutenant.line-told": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "ba2d12cfd3f446de"
+ },
+ "battle-lieutenant.line-told-again": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "2c83eddad38a74df"
  },
  "battle-lieutenant.lines-most": {
   "by": "battle-agent",
