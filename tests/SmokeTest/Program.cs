@@ -314,6 +314,7 @@ namespace SmokeTest
             OneOrderEndsUnitTests(root);   // our own code fails at one of my lieutenant's orders in a battle: only that one ends
             LineAskedUnitTests(root);
             ShapedPlacesUnitTests();   // the places along a line I draw on open ground
+            ShapedWallsUnitTests(root);   // Dec 27: the line I draw on a castle's wall, and its shooting stations
 
             // whole-file writes are swapped in
             string swap = Path.Combine(root, "swap.txt");
