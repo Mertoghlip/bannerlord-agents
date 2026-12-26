@@ -293,8 +293,8 @@ namespace BannerlordAgents.BattleRoom
             catch (Fault e) { return "That can't be asked: " + e.Message + "."; }
             catch (NoAnswer)
             {
-                counted = true;
-                return "The game has not answered within " + Js.N(BattleTools.SpotSeconds) + " seconds; it may be standing still, paused by the player. Nothing could be looked at, and this counts as one of your questions.";
+                counted = false;
+                return "The game has not answered within " + Js.N(BattleTools.SpotSeconds) + " seconds; it may be standing still, paused by the player. Nothing could be looked at. This doesn't count as one of your questions.";
             }
         }
 

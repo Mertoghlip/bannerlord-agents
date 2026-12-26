@@ -493,6 +493,16 @@ namespace BannerlordAgents.BattleRoom
             _ready = Task.Run(() => Draw(b, c, wake));
         }
 
+        /// <summary>What the map's files don't allow in this battle is written down once for the module, which says it to me (battle-safety.missing-files).</summary>
+        private void Troubled(Battle b)
+        {
+            if (b.Trouble is not { } t) return;
+            string path = Path.Combine(b.Folder, "trouble.json");
+            if (File.Exists(path)) return;
+            Say(t.what == "map" ? "this battle has no map: " + t.why : "no places can be looked for in this battle: " + t.why);
+            Put(path, new JObject { ["what"] = t.what, ["why"] = t.why }.ToString(Formatting.None));
+        }
+
         private Prepared Draw(Battle b, Settings c, JObject wake)
         {
             var p = new Prepared();
@@ -501,6 +511,7 @@ namespace BannerlordAgents.BattleRoom
             string was = b.MapWhy;
             p.Map = b.Map();
             if (b.MapWhy != was) Say("the map of " + b.Name + ": " + (b.MapWhy == "" ? "read from its files" : b.MapWhy));
+            Troubled(b);
             if (wake["moment"] is not JObject moment) return p;
             JObject whole = b.Whole(wake);
             try
@@ -544,7 +555,7 @@ namespace BannerlordAgents.BattleRoom
                 bool first = !talk.Started;
                 string message = _role.Compose(b, n, wake, new Page.Extra
                 {
-                    First = first, Memory = first ? Opening(memory) : null, Plan = Plan(b), Missed = b.Between(talk.LastTold, n).Where(w => Js.Str(w.Value["kind"]) != "opening").TakeLast(3).ToList(),
+                    LastTold = talk.LastTold, First = first, Memory = first ? Opening(memory) : null, Plan = Plan(b), Missed = b.Between(talk.LastTold, n).Where(w => Js.Str(w.Value["kind"]) != "opening").TakeLast(3).ToList(),
                     Map = ready.Map, Picture = ready.Pictures.Count > 0, Notes = first ? Notes(b, n) : new List<string>(),
                     Written = first ? WrittenIn(b, n).Where(w => OrderFault(new[] { w.Value })(w.Value["definition"]?.ToString(Formatting.None) ?? "") == null).Select(w => w.Key + ": " + w.Value["definition"].ToString(Formatting.None)).ToList() : new List<string>()
                 });
@@ -655,10 +666,11 @@ namespace BannerlordAgents.BattleRoom
         }
 
         /// <summary>The written orders that are always there, from the module's own code: what each needs, does and can be set to.</summary>
-        internal static string OurOrders()
+        internal static string OurOrders() => OurOrders(BattleWritten.OurNames);
+        internal static string OurOrders(IEnumerable<string> names)
         {
             var sb = new StringBuilder();
-            foreach (string name in BattleWritten.OurNames)
+            foreach (string name in names)
             {
                 BattleWritten w = BattleWritten.Ours(name);
                 sb.Append(sb.Length > 0 ? "\n" : "").Append("- \"").Append(w.Name).Append("\"").Append(w.Needs.Count > 0 ? ", with " + string.Join(" and ", w.Needs.Select(n => "\"" + n + "\"")) : "").Append(": ").Append(w.Does).Append('.');
@@ -767,6 +779,7 @@ namespace BannerlordAgents.BattleRoom
         private string Plan(Battle b)
         {
             string path = Js.Str(b.About["plan_file"]);
+            if (!string.IsNullOrWhiteSpace(path) && !Path.IsPathFullyQualified(path)) { Say("the realm's plan isn't read: \"" + path + "\" is no full path"); return null; }
             string text = string.IsNullOrWhiteSpace(path) ? null : Js.ReadText(path)?.Trim();
             return string.IsNullOrEmpty(text) ? null : text.Length > 8000 ? text.Substring(0, 8000) + "\n(cut here)" : text;
         }

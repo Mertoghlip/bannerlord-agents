@@ -58,6 +58,10 @@ namespace BannerlordAgents.BattleRoom
             public bool Mine;
             public double Men, Width, Depth, Speed;
             public double[] At, Facing, Heading;
+            /// <summary>The middle of the front rank as the game has planned it, by which places in orders go. At is the front of the ground its men really stand on, where that is known.</summary>
+            public double[] Front;
+            /// <summary>Width and depth of the planned ranks.</summary>
+            public double RanksWide, RanksDeep;
 
             public static Block Of(JObject f, bool mine, Frame frame)
             {
@@ -65,10 +69,15 @@ namespace BannerlordAgents.BattleRoom
                 if (at == null && Js.Pair(f["map"]) is double[] m) at = frame.FromMap(m[0], m[1]);
                 if (at == null) return null;
                 double w = Js.Had(f["width"]), d = Js.Had(f["depth"]), v = Js.Had(f["speed"]);
+                double[] front = at, facing = Unit(Js.Pair(f["facing"])) ?? new[] { mine ? 1.0 : -1.0, 0 };
+                double wide = double.IsNaN(w) ? 0 : w, deep = double.IsNaN(d) ? 0 : d;
+                // the ground its men stand on: in a castle the planned ranks reach far over ground that isn't there
+                if (Js.Pair(f["centre"]) is double[] mid && Js.Pair(f["block"]) is double[] block) { w = block[0]; d = block[1]; at = new[] { mid[0] + facing[0] * d / 2, mid[1] + facing[1] * d / 2 }; }
                 return new Block
                 {
+                    Front = front, RanksWide = wide, RanksDeep = deep,
                     Name = Js.Str(f["name"]) ?? (mine ? "ours" : "theirs"), Mine = mine, Men = Js.Had(f["men"]), At = at, Width = double.IsNaN(w) ? 0 : w, Depth = double.IsNaN(d) ? 0 : d, Speed = double.IsNaN(v) ? 0 : v,
-                    Facing = Unit(Js.Pair(f["facing"])) ?? new[] { mine ? 1.0 : -1.0, 0 }, Heading = Unit(Js.Pair(f["heading"]))
+                    Facing = facing, Heading = Unit(Js.Pair(f["heading"]))
                 };
             }
 
