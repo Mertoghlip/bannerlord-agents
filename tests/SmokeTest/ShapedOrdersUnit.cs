@@ -1300,7 +1300,7 @@ namespace SmokeTest
                 foreach (var (what, rest) in new[]
                 {
                     ("a march", "'do': 'go', 'at': [0, 0]"), ("a charge", "'do': 'charge'"), ("an advance", "'do': 'advance', 'target': 'their infantry'"), ("falling back", "'do': 'fall back'"), ("following me", "'do': 'follow', 'whom': 'general'"), ("running from the field", "'do': 'retreat'"), ("a written order", "'do': 'rules', 'order': 'hold a place', 'at': [0, 0]"),
-                    ("a stop in loose order", "'do': 'stop', 'shape': 'loose'"), ("a stop in the shape it has, a line", "'do': 'stop', 'shape': 'line'"), ("a stop", "'do': 'stop'")
+                    ("a stop in loose order", "'do': 'stop', 'shape': 'loose'"), ("a stop in the shape it has, a line", "'do': 'stop', 'shape': 'line'")
                 })
                 {
                     InTheOpen();
@@ -1310,6 +1310,16 @@ namespace SmokeTest
                     _check(stood && H1(I) == null && Own(I)?.Places == null, id + ": along a line, and then " + what + " (" + Q0(rest) + "): the line is over (" + (H1(I) == null ? "it is" : "it stands; " + Row(I)) + "; " + _said + ")");
                     if (rest.Contains("loose")) _check(Own(I)?.Shape == "loose" || !_said.Contains("loose: given"), "battle-orders.one-order: and the men stand in loose order, or it isn't called given (" + Own(I)?.Shape + "; " + _said + ")");
                 }
+                // a stop that says nothing of a shape: they stay where they stand, as scattered men do
+                InTheOpen();
+                ShapedHeld on = Lay(I, Forty + ", 'shape': 'line'");
+                if (on != null) AtTheirPlaces(I, on, 20);
+                Frames(6);
+                List<double[]> before = on == null ? new List<double[]>() : Stands(on);
+                GiveAll("", Order(I, "'do': 'stop'"));
+                Frames(20);
+                ShapedHeld still = H1(I);
+                _check(on != null && still != null && Own(I)?.There == 20 && Stands(still).Count == before.Count && Stands(still).Zip(before, (p, q) => Apart(p, q)).Max() < 0.6, id + ": all twenty stand along a line, and then a stop without a shape: that doesn't end it, they stay where they stand (" + (still == null ? "no line; " + Does(F(I)) : Row(I)) + "; " + _said + ")");
                 InTheOpen();
                 Lay(I, Forty);
                 GiveAll("", Order(I, "'do': 'shape', 'along': [[60, -10], [60, 10]]"));
