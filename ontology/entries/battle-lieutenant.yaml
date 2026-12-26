@@ -1,4 +1,32 @@
 # My lieutenant in battles: What holds when my lieutenant commands my own men on my word, and shows me on the field what the tools answer.
+- id: battle-lieutenant.our-error
+  kind: rule
+  says: When our own code fails while carrying out one of its orders, only that order ends. Its formation is mine again, a line says which one and that the fault is ours, and all its other orders go on.
+  uses: [battle-lieutenant.our-error-all, battle-lieutenant.our-error-men]
+  note: "My words, Dec 27, 2026, in the command center's chat: \"End only the order it happened in.\" Until then every failure ended all its orders. One order is what one formation has been given, with the next one it carries; an order for an engine is one of its own."
+- id: battle-lieutenant.our-error-all
+  kind: rule
+  says: "When our code fails outside any one of its orders, all of them end, its formations are mine again, and a line says so. The same when it has failed too often in a battle, wherever that was: then it gives no more orders in that battle."
+  uses: [battle-lieutenant.our-errors-most, battle-lieutenant.our-error-men]
+  note: "My words, Dec 27, 2026, in the command center's chat: \"End only the order it happened in.\" The rest stays as it was in my plan \"Lieutenant:\" of Dec 25."
+- id: battle-lieutenant.our-errors-most
+  kind: setting
+  says: How many failures of our code in one battle are too many for my lieutenant's part.
+  value: 3
+  min: 1
+  max: 10
+  unit: failures
+  note: Failures while carrying out one order count, too.
+- id: battle-lieutenant.our-error-men
+  kind: rule
+  says: Men whose order has ended because our code failed keep the last one they were told. Only those under an order that goes on by itself stand where they are, or stay at the castle's place that some of them hold.
+  uses: [battle-lieutenant.no-ai, battle-siege.keeps-its-place]
+  note: So since 0.38.0, for sieges since 0.39.0. Until Dec 27, 2026, it stood in battle-lieutenant.our-error.
+- id: battle-lieutenant.stop
+  kind: rule
+  says: By a word or a key I end all its orders at once, not only one of them. Its formations are mine again, and their men do the same as after a failure of our own code.
+  uses: [battle-lieutenant.our-error-men]
+  note: "Dec 25, 2026: my plan \"Lieutenant:\" on this tab, approved by my word in the command center's chat. Words I sent before I stopped it move nobody any more, as after an order of my own."
 - id: battle-lieutenant.does-what-i-say
   kind: decision
   says: In a battle my lieutenant does what my words ask of my own men, with the tools the enemy's agent has. It moves nobody of its own accord, and proposes something only when I ask for advice.
@@ -165,16 +193,6 @@
   says: If no answer comes or its program stops, its formations keep the order they have, and written orders go on by themselves.
   uses: [battle-lieutenant.no-ai]
   note: "Dec 25, 2026: my plan \"Lieutenant:\" on this tab, approved by my word in the command center's chat."
-- id: battle-lieutenant.our-error
-  kind: rule
-  says: When our own code fails, all its orders end and its formations are mine again. Those under a written order stand where they are, the others keep the last order. A line says so.
-  uses: [battle-lieutenant.no-ai]
-  note: "Dec 25, 2026: my plan \"Lieutenant:\" on this tab, approved by my word in the command center's chat."
-- id: battle-lieutenant.stop
-  kind: rule
-  says: By a word or a key I end all its orders at once. Its formations are mine again, as when our own code fails.
-  uses: [battle-lieutenant.our-error]
-  note: "Dec 25, 2026: my plan \"Lieutenant:\" on this tab, approved by my word in the command center's chat. Words I sent before I stopped it move nobody any more, as after an order of my own."
 - id: battle-lieutenant.i-fall
   kind: decision
   says: When I fall it keeps the formations it has and still acts only on my words. Our code takes just these back from the game's AI, in the battle's next frame.

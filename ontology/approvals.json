@@ -790,9 +790,24 @@
   "text": "f265b36d0e6086d6"
  },
  "battle-lieutenant.our-error": {
-  "by": "owner",
-  "on": "2026-12-25",
-  "text": "dadfa4e625d373d0"
+  "by": "lieutenant",
+  "on": "2026-12-27",
+  "text": "7a9a6dc607d99f20"
+ },
+ "battle-lieutenant.our-error-all": {
+  "by": "lieutenant",
+  "on": "2026-12-27",
+  "text": "c40179574dc19081"
+ },
+ "battle-lieutenant.our-error-men": {
+  "by": "lieutenant",
+  "on": "2026-12-27",
+  "text": "cd910adddf7c46bb"
+ },
+ "battle-lieutenant.our-errors-most": {
+  "by": "lieutenant",
+  "on": "2026-12-27",
+  "text": "6e71cb2e531bdb01"
  },
  "battle-lieutenant.own-shelf": {
   "by": "owner",
@@ -875,9 +890,9 @@
   "text": "e522df2c4708804f"
  },
  "battle-lieutenant.stop": {
-  "by": "owner",
-  "on": "2026-12-25",
-  "text": "39de3e0d944bdb5d"
+  "by": "lieutenant",
+  "on": "2026-12-27",
+  "text": "dada3a3892c41d15"
  },
  "battle-lieutenant.taom-charge": {
   "by": "battle-agent",
