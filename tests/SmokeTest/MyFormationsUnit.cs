@@ -226,7 +226,7 @@ namespace SmokeTest
                 Set(_m, "MissionTimeTracker", Activator.CreateInstance(Of(typeof(Mission), "MissionTimeTracker").FieldType, All, null, new object[0], null));
                 _mine = Side(BattleSideEnum.Attacker); _theirs = Side(BattleSideEnum.Defender);
                 Set(teams, "_playerTeam", _mine);
-                Set(teams, "_mission", _m); Set(teams, "Attacker", _mine); Set(teams, "Defender", _theirs);
+                Set(teams, "_mission", _m); Set(teams, "Attacker", _mine); Set(teams, "Defender", _theirs); Set(teams, "PlayerEnemy", _theirs);
                 Set(teams, "_items", new[] { _mine, _theirs, null, null }); Set(teams, "_size", 2);
                 Calls.Clear();
                 _quiet = false;
