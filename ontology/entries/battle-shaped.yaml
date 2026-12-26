@@ -347,6 +347,67 @@
   says: "To a place that falls free on another walk or floor comes one who waits, and only when nobody waits one who stands behind the shooters elsewhere: the way leads over the stairs."
   uses: [battle-shaped.own-place, battle-shaped.bastion]
   note: Said by the command center on Dec 27, 2026, on the covered walk.
+- id: battle-shaped.foot-behind
+  kind: rule
+  says: When a formation on a wall has foot soldiers too, they may stand up to three deep behind the shooters, as many as there are of them. Archers never stand deeper than the one row.
+  uses: [battle-shaped.too-many, battle-shaped.archer-by-man]
+  note: Written down on Dec 27, 2026, when contract and code were compared. Foot soldiers are of use there as soon as somebody climbs up.
+- id: battle-shaped.comes-behind
+  kind: rule
+  says: When a place in the row behind the shooters falls free, one who waits below comes up to it. Whoever joins later goes there too, or waits. A man with nothing to shoot gets a shooting place only when nothing else is left.
+  uses: [battle-shaped.own-place, battle-shaped.too-many, battle-shaped.no-arrows]
+  note: Written down on Dec 27, 2026, when contract and code were compared.
+- id: battle-shaped.not-all-at-once
+  kind: rule
+  says: On a wall only a few men change places at the same moment, however many places have fallen free, so that a wall never empties at once. The next ones follow half a second later.
+  uses: [battle-shaped.own-place]
+  note: Written down on Dec 27, 2026, when contract and code were compared.
+- id: battle-shaped.at-a-time
+  kind: setting
+  says: How many men of one formation may leave the place they have at the same moment.
+  uses: [battle-shaped.not-all-at-once]
+  value: 6
+  min: 1
+  max: 50
+  unit: men
+- id: battle-shaped.face-within
+  kind: setting
+  says: Enemies farther than this from a shooting place don't count for it when men are told to face the enemy.
+  uses: [battle-shaped.face-anew]
+  value: 120
+  min: 80
+  max: 200
+  unit: m
+- id: battle-shaped.way-counts
+  kind: setting
+  says: What ten metres on foot from the point of the order count against a place in a scatter, in hundredths of the field a man sees from there. Of two places with the same view the nearer is filled first.
+  uses: [battle-shaped.scatter, battle-shaped.best-view]
+  value: 1
+  min: 0
+  max: 10
+- id: battle-shaped.least-view
+  kind: setting
+  says: Nobody is sent to a place from which he adds less than this many hundredths of the field to what the others see already.
+  uses: [battle-shaped.best-view]
+  value: 1.5
+  min: 0
+  max: 10
+- id: battle-shaped.at-gate
+  kind: setting
+  says: From how near to a gate an order to scatter means the gate.
+  uses: [battle-shaped.gate-first]
+  value: 20
+  min: 5
+  max: 60
+  unit: m
+- id: battle-shaped.gate-ground
+  kind: setting
+  says: How far before a gate the ground reaches that counts as the ground before it.
+  uses: [battle-shaped.gate-first]
+  value: 15
+  min: 5
+  max: 50
+  unit: m
 - id: battle-shaped.roof
   kind: rule
   says: Where I point at a roof nobody can get onto, the walk or floor under it is meant, for a line and for scatter.

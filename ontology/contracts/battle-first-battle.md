@@ -14,7 +14,7 @@ Names and shapes only, on top of the contracts battle-talk, battle-runner, battl
 - Names: `left wall`, `middle wall`, `right wall`. Of places found by code: `... on the left`, `... in the middle`, `... on the right`, `... far back`.
 - The ram's `side` is the one it goes to.
 - `"behind the <gate or wall>"` is in `things` only when it lies at least 3 m from that gate or wall. Else the name is unknown everywhere, also in orders.
-- A stretch of a wall that lies no more than 1 m above the ground outside or inside is no wall stretch and isn't told.
+- A stretch of a wall that lies less than 1 m above the ground outside or inside is no wall stretch and isn't told.
 - `BattleThing.Room` (`"room": 22`): how many men have ground there in ranks, for a stretch of wall; left out where it isn't known.
 - An engine of its own without an order has the state `the game chooses`. `BattleThing.CanHit` (`"can_hit": ["their archers 3"]`): the formations and things of the other side it could hit now; own engines only, empty when none. Left out while nobody works the engine: the game asks its gunner.
 
