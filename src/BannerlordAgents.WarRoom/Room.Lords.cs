@@ -199,6 +199,8 @@ namespace BannerlordAgents.WarRoom
                 CheckWatchNames(more);
                 if (!Give(number, more, "the question about lords with no order", "lords", folder, ref problem, out lost)) more = null;
             }
+            // an answer that can't be read: the agent is told with its next message, and the lords are asked about again (Dec 26; both were left out, and nobody ordered them for a day)
+            else if (r.Ok) lost = NoAnswerNote("the question about lords with no order", problem, read: true);
             if (more != null)
             {
                 Remember(more, number, meta?.Date, meta);

@@ -434,13 +434,20 @@ namespace BannerlordAgents
             }
             foreach (string k in new[] { "at", "place", "target" })
                 if (o[k] is JArray) { string word = Str(o[k]); if (word == null) o.Remove(k); else o[k] = word; }
-            foreach (string k in new[] { "lords", "places" })
-                if (o[k] is JArray l && l.Any(x => !(x is JValue))) o[k] = new JArray(l.Select(Str).Where(x => x != null).Cast<object>().ToArray());
-            IEnumerable<JProperty> numbers = o.Properties().Where(p => !OrderKeys.Contains(p.Name));
-            if (o["settings"] is JObject set) numbers = numbers.Concat(set.Properties());
-            foreach (JProperty p in numbers.ToList())
-                if (p.Value.Type == JTokenType.String && double.TryParse((string)p.Value, NumberStyles.Float, Text.Inv, out double d) && !double.IsNaN(d) && !double.IsInfinity(d)) p.Value = d;
+            if (o["at"]?.Type == JTokenType.Null) o.Remove("at");   // the place may stand under "place"
+            foreach (JProperty p in Numbers(o).ToList())
+                if (p.Value.Type == JTokenType.String && Number((string)p.Value, out double d)) p.Value = d;
+                else if (p.Value.Type == JTokenType.Boolean && OfSettings(o, p)) p.Value = (bool)p.Value ? 1 : 0;   // yes and no, as the settings have them
         }
+
+        private static bool Number(string text, out double d) => double.TryParse(text, NumberStyles.Float, Text.Inv, out d) && !double.IsNaN(d) && !double.IsInfinity(d);
+
+        /// <summary>What stands in an order where its numbers do: in "settings", or under a name of its own at the top.</summary>
+        private static IEnumerable<JProperty> Numbers(JObject o) => ((o["settings"] as JObject)?.Properties() ?? Enumerable.Empty<JProperty>()).Concat(o.Properties().Where(p => !OrderKeys.Contains(p.Name)));
+
+        /// <summary>Is this one of the order's numbers: anything in "settings", and at the top only what our order of that name has a number for (a remark of the agent's own may stand there too)?</summary>
+        private static bool OfSettings(JObject o, JProperty p)
+            => p.Parent != o || (Tools.Library.Get((LieutenantWords.VerbOf(o) ?? "").ToLowerInvariant()) is Tools.ToolDef d && d.Settings.ContainsKey(p.Name));
 
         /// <summary>Why this can't be read as an order (LieutenantWords.Unread, one reading for every agent), with what is of the wrong kind named; null when it can.</summary>
         private static string WhyUnread(JToken t) => (t is JObject o ? WrongKind(o) : null) ?? LieutenantWords.Unread(t);
@@ -459,9 +466,11 @@ namespace BannerlordAgents
             {
                 if (o[k] == null || o[k].Type == JTokenType.Null || o[k].Type == JTokenType.String) continue;
                 if (!(o[k] is JArray l)) return "\"" + k + "\" is " + (o[k] is JObject ? "an object" : "no word") + ", and a list of words belongs there";
-                if (l.Any(x => x is JObject)) return "\"" + k + "\" holds an object, and it is a list of words";
+                if (l.FirstOrDefault(x => x is JContainer) is JToken wrong) return "\"" + k + "\" holds " + (wrong is JObject ? "an object" : "a list") + ", and it is a list of words";
             }
             if (!OrderFields.Empty(o["settings"]) && !(o["settings"] is JObject)) return Is("settings").Replace("neither a list nor an object", "a word or a number") + ", and an object with names and numbers belongs there";
+            foreach (JProperty p in Numbers(o))
+                if (OfSettings(o, p) && (p.Value is JContainer || (p.Value.Type == JTokenType.String && !Number((string)p.Value, out _)))) return "\"" + p.Name + "\" is no number, and it is one of the order's numbers";
             return null;
         }
 
@@ -1233,9 +1242,9 @@ namespace BannerlordAgents
                         if (sayAgain.Length == 0 && ++tries < 5) { Unreadable[f] = tries; fresh = true; continue; }
                         Diag.Alarm("lieutenant_unreadable", "The lieutenant's answer " + Path.GetFileName(f) + " could not be read (" + chatError + ")." + sayAgain);
                     }
-                    // ontology:end read-answer
                     Unreadable.Remove(f);
-                    MoveDone(f);
+                    MoveDone(f, taken || sayAgain.Length > 0);
+                    // ontology:end read-answer
                     continue;
                 }
                 if (!AgentChannel.Parse(f, out int poke, out List<AgentChannel.AgentOrder> orders, out AgentChannel.Answer ans, out string error))
@@ -1243,11 +1252,11 @@ namespace BannerlordAgents
                     Unreadable.TryGetValue(f, out int tries);
                     if (++tries < 5) { Unreadable[f] = tries; fresh = true; continue; }
                     Unreadable.Remove(f);
-                    MoveDone(f);
+                    bool gone = MoveDone(f, false);   // one that another program holds is neither read nor moved: it is read once it is let go
                     Diag.Count("agent:unreadable");
                     Diag.Event("answer", "unreadable", new { realm = Realm, file = Path.GetFileName(f), error });
                     Diag.Alarm("agent_unreadable", Whose + "An answer file from the agent could not be read: " + Path.GetFileName(f) + " (" + error + ").");
-                    Line("file " + Path.GetFileName(f) + ": UNREADABLE, nothing in it was carried out (" + error + ")");
+                    if (gone) Line("file " + Path.GetFileName(f) + ": UNREADABLE and so REFUSED whole, nothing in it was carried out (" + error + ")");
                     continue;
                 }
                 Unreadable.Remove(f);
@@ -1688,7 +1697,8 @@ namespace BannerlordAgents
             catch (Exception e) { Diag.Swallowed("reading a file's time", e); return DateTime.Now; }
         }
 
-        private void MoveDone(string f)
+        /// <summary>Sets an answer's file aside; false when it can't be moved now. handled: what is in it was taken, or refused, so it isn't looked into again even while it lies there (orders.answer-once).</summary>
+        private bool MoveDone(string f, bool handled = true)
         {
             try
             {
@@ -1696,12 +1706,14 @@ namespace BannerlordAgents
                 string to = Path.Combine(done, Path.GetFileName(f));
                 if (System.IO.File.Exists(to)) to = Path.Combine(done, Path.GetFileNameWithoutExtension(f) + "-" + DateTime.Now.ToString("HHmmssfff") + ".json");
                 System.IO.File.Move(f, to);
+                return true;
             }
             catch (Exception e)
             {
-                try { _handled.Add(FileKey(f)); } catch (Exception t) { Diag.Swallowed("reading a file's time", t); }
+                if (handled) try { _handled.Add(FileKey(f)); } catch (Exception t) { Diag.Swallowed("reading a file's time", t); }
                 Diag.Error("moving an answer file to done", e);
-                Diag.Alarm("answer_not_moved", Whose + "An answer file could not be moved to done. It is handled and not read again: " + Path.GetFileName(f) + " (" + e.Message + ").");
+                Diag.Alarm("answer_not_moved", Whose + "An answer file could not be moved to done. " + (handled ? "It is handled and not read again: " : "It could not be read either and is tried again: ") + Path.GetFileName(f) + " (" + e.Message + ").");
+                return false;
             }
         }
 

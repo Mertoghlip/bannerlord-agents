@@ -294,7 +294,7 @@ namespace BannerlordAgents.WarRoom
             {
                 try
                 {
-                    if (JsonNode.Parse(candidate) is not JsonObject o || o["handover"] is not JsonValue hv || !hv.TryGetValue(out string h) || h.Trim().Length < 100) continue;
+                    if (ReadWhole(candidate) is not JsonObject o || o["handover"] is not JsonValue hv || !hv.TryGetValue(out string h) || h.Trim().Length < 100) continue;
                     if (o["pages"] != null)
                     {
                         List<string> notes = _mem.ApplyPages(o, hours, date);
@@ -490,7 +490,7 @@ namespace BannerlordAgents.WarRoom
             {
                 try
                 {
-                    if (JsonNode.Parse(candidate) is not JsonObject o || o["days"] is not JsonObject dj) continue;
+                    if (ReadWhole(candidate) is not JsonObject o || o["days"] is not JsonObject dj) continue;
                     var top = new Dictionary<string, string>(StringComparer.Ordinal);
                     foreach (string k in new[] { "the_war_so_far", "turning_points", "our_orders" })
                         if ((o[k] ?? dj[k])?.ToString() is string v && v.Trim().Length > 0) top[k] = v;

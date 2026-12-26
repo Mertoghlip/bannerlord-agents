@@ -58,14 +58,17 @@ namespace BannerlordAgents.WarRoom
             public bool After => FirstDo != null;
         }
 
+        private static string Verb(JsonObject o) => MapView.S(o["do"] ?? o["order"] ?? o["verb"]);
+
         /// <summary>Can the game read this order (AgentChannel.WrongKind, without what bears on no map)? Its next ones are left out by themselves.</summary>
         private static bool Readable(JsonObject o)
         {
-            if (MapView.S(o["lord"]) == null || string.IsNullOrWhiteSpace(MapView.S(o["do"] ?? o["order"] ?? o["verb"]))) return false;
-            foreach (string k in new[] { "why", "poke" }) if (o[k] is JsonArray or JsonObject) return false;
-            foreach (string k in new[] { "at", "place", "target" }) if (o[k] is JsonObject) return false;
-            foreach (string k in new[] { "lords", "places" }) if (o[k] is JsonObject || o[k] is JsonArray l && l.Any(x => x is JsonObject)) return false;
-            return o["settings"] is null or JsonObject;
+            if (string.IsNullOrWhiteSpace(Verb(o))) return false;
+            foreach (string k in new[] { "why", "poke", "lord" }) if (o[k] is JsonArray or JsonObject) return false;
+            if (o["poke"] is JsonValue p && !int.TryParse(p.ToString(), out _)) return false;
+            foreach (string k in new[] { "at", "place", "target" }) if (o[k] is JsonObject || o[k] is JsonArray a && a.Count > 0 && a[0] is not JsonValue) return false;
+            foreach (string k in new[] { "lords", "places" }) if (o[k] is JsonObject || o[k] is JsonValue && MapView.S(o[k]) == null || o[k] is JsonArray l && l.Any(x => x is JsonObject or JsonArray)) return false;
+            return o["settings"] is null or JsonObject or JsonArray { Count: 0 };
         }
 
         /// <summary>
@@ -77,20 +80,21 @@ namespace BannerlordAgents.WarRoom
         {
             var picks = new List<DecisionPick>();
             // an order that can't be read is no pick: the game refuses it by itself (Dec 26; it took the whole answer along)
-            foreach (JsonObject o in (orders ?? new JsonArray()).OfType<JsonObject>().Where(Readable))
+            foreach (JsonObject o in (orders ?? new JsonArray()).OfType<JsonObject>().Where(o => MapView.S(o["lord"]) != null && Readable(o)))
             {
                 string lord = MapView.S(o["lord"]);
                 JsonObject step = o;
                 for (int depth = 0; step != null && depth < 6; depth++)
                 {
-                    string verb = (MapView.S(step["do"]) ?? "").ToLowerInvariant();
+                    if (depth > 0 && !Readable(step)) break;   // it will be left out, with what follows it
+                    string verb = Verb(step).ToLowerInvariant();
                     if (DecisionVerbs.Contains(verb) && MapView.S(step["at"] is JsonArray af && af.Count > 0 ? af[0] : step["at"]) is string at && at.Length > 0)
                     {
                         DecisionPick pick = picks.FirstOrDefault(x => x.Verb == verb && x.At == at);
                         if (pick == null)
                         {
                             pick = new DecisionPick { Verb = verb, At = at };
-                            if (depth > 0) { pick.FirstDo = MapView.S(o["do"]); pick.FirstAt = o["at"] is JsonValue fv && fv.TryGetValue(out string fa) ? fa : null; }
+                            if (depth > 0) { pick.FirstDo = Verb(o); pick.FirstAt = o["at"] is JsonValue fv && fv.TryGetValue(out string fa) ? fa : null; }
                             picks.Add(pick);
                         }
                         if (lord != null && !pick.Lords.Contains(lord)) pick.Lords.Add(lord);

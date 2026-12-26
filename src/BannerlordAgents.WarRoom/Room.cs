@@ -700,7 +700,7 @@ namespace BannerlordAgents.WarRoom
                 {
                     try
                     {
-                        if (JsonNode.Parse(candidate) is JsonObject o && o["story"] is JsonValue sv && sv.TryGetValue(out string s) && s.Trim().Length > 0)
+                        if (ReadWhole(candidate) is JsonObject o && o["story"] is JsonValue sv && sv.TryGetValue(out string s) && s.Trim().Length > 0)
                         {
                             newStory = s.Trim();
                             if (o["lessons"] is JsonArray la) lessons = la.Select(x => x?.ToString() ?? "").Where(x => x.Trim().Length > 0).ToList();
@@ -1664,7 +1664,18 @@ namespace BannerlordAgents.WarRoom
 
         // ---------- the answer ----------
 
-        /// <summary>Looks into every object of it once.</summary>
+        /// <summary>
+        /// JSON out of an agent's words, read whole. An object with the same name twice shows only when it is first looked into, as an ArgumentException nobody waits for (Dec 26: past every catch, or once
+        /// the orders were given, so that it could end the war room). Here it is a JsonException like any other text that is no JSON.
+        /// </summary>
+        internal static JsonNode ReadWhole(string json)
+        {
+            JsonNode n = JsonNode.Parse(json);
+            try { Whole(n); }
+            catch (ArgumentException e) { throw new JsonException("an object in it has the same name twice: " + e.Message, e); }
+            return n;
+        }
+
         private static void Whole(JsonNode n)
         {
             if (n is JsonObject o) foreach (KeyValuePair<string, JsonNode> kv in o) Whole(kv.Value);
@@ -1683,16 +1694,13 @@ namespace BannerlordAgents.WarRoom
             {
                 try
                 {
-                    JsonNode read = JsonNode.Parse(candidate);
-                    Whole(read);
-                    if (read is JsonObject found && (found["orders"] != null || found["poke"] != null)) { o = found; break; }
+                    if (ReadWhole(candidate) is JsonObject found && (found["orders"] != null || found["poke"] != null)) { o = found; break; }
                 }
-                // the same name twice in one object shows only when the object is first looked into (Dec 26): that threw past here, or once the orders were given, and ended the war room
-                catch (ArgumentException e) { lastError = "an object in it has the same name twice (" + e.Message + ")"; }
                 catch (JsonException e) { lastError = "it is not valid JSON (" + e.Message + ")"; }
             }
             if (o == null) return lastError == "there is no JSON object in it" ? Unbalanced(text) ?? lastError : lastError;
             if (o["orders"] == null) o["orders"] = new JsonArray();
+            if (o["orders"] is JsonObject alone) o["orders"] = new JsonArray(alone.DeepClone());   // one order without its list (Dec 26)
             if (o["orders"] is not JsonArray list) return "\"orders\" is not a list";
             int i = 0;
             foreach (JsonNode n in list)
