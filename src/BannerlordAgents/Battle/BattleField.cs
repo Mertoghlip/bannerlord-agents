@@ -106,6 +106,8 @@ namespace BannerlordAgents.Battle
             foreach (Team t in teams)
                 for (int s = 0; s < 8; s++)
                     t.GetFormation((FormationClass)s).ApplyActionOnEachUnit(a => { Vec3 p = a.Position; x += p.x; y += p.y; n++; });
+            // nobody but a leader and his guards: then they are the army
+            if (n == 0) foreach (Team t in teams) foreach (Agent a in t.ActiveAgents) if (a.IsHuman) { Vec3 p = a.Position; x += p.x; y += p.y; n++; }
             return n == 0 ? Vec2.Zero : new Vec2((float)(x / n), (float)(y / n));
         }
 
@@ -177,7 +179,7 @@ namespace BannerlordAgents.Battle
         /// <summary>The game's own averages are brought up to date: just after the men were set down they can still be those from before.</summary>
         internal void Refresh()
         {
-            for (int s = 0; s < 8; s++) { Formation f = Of(s); if (f.CountOfUnits > 0) f.ForceCalculateCaches(); }
+            foreach (int s in _seat.Places) { Formation f = Of(s); if (f.CountOfUnits > 0) f.ForceCalculateCaches(); }
         }
 
         /// <summary>Who stands in a formation now is noted among those it has had; whoever fled and is back in its ranks no longer counts as fled.</summary>
