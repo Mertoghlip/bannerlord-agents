@@ -1320,6 +1320,26 @@
    "src/BannerlordAgents/Tools/Library/watch.json": "28f2391fceba2070"
   }
  },
+ "read-answer": {
+  "by": "campaign-agents",
+  "entries": {
+   "lieutenant.answer-broken": "387ef2dcf75fe47d",
+   "lieutenant.never-reached": "af519306b4439729",
+   "orders.answer-once": "28c1b8d80ceabb2f",
+   "orders.broken-answer": "65d5b29fde6eadbc",
+   "orders.goes-on-guard": "79f1410de036b9a5",
+   "orders.next-at-once": "d68ad83e80438666",
+   "orders.next-order": "92c24ec8c7989265",
+   "orders.next-unreadable": "c1fa940ba6a577ad",
+   "orders.over": "77d2128cd83b7487",
+   "orders.read-alone": "fe31e595b53ebd68",
+   "orders.unreadable": "e394a62cdfff869f"
+  },
+  "on": "2026-12-27",
+  "outputs": {
+   "src/BannerlordAgents/AgentChannel.cs#read-answer": "55d93af80f3cf478"
+  }
+ },
  "recorder-counts": {
   "by": "battle-agent",
   "entries": {

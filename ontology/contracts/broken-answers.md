@@ -22,6 +22,7 @@ In `receipts.log` of its channel (after `Files.FlushAll()`), which the war room 
 ## What I am told
 
 - `Diag.AlarmCount("agent_answer_broke_off")` counts the alarms for a realm agent's answer, `Diag.AlarmCount("lieutenant_unreadable")` those for my lieutenant's, whose text names `chat-N`.
+- `Diag.AlarmCount("lieutenant_held")`: once for an answer of my lieutenant's whose file can't be opened for five looks. It isn't counted as unreadable.
 
 ## What can't be read
 
@@ -40,7 +41,7 @@ In `receipts.log` of its channel (after `Files.FlushAll()`), which the war room 
 
 ## In the war room
 
-- `Room.DecisionPicks(JsonArray orders)` picks the orders that get a map before they go out, two at most. One that can't be read is no pick, and doesn't take the place of another.
+- `Room.DecisionPicks(JsonArray orders)` picks the orders that get a map before they go out, two at most. One that can't be read is no pick, and doesn't take the place of another; a wrong number at the order's top counts as well, but for an order of the agent's own, whose numbers only the game knows.
 - `Room.Extract(text, number, out JsonObject answer)` still gives an answer back to the agent to write again, with the reason, when its orders hold something that is no object, or an order without `lord` or `do`. An object that has the same name twice, at any depth, counts as text that is no JSON, there as in a handover, a story and the chronicler's pages (`Room.ReadWhole`). `orders` holding one order without the list is read as that one, and so is an order written straight into the answer (`lord` and `do` beside `poke`, no `orders`).
 - The question about lords with no order: when its answer can't be read, the agent is told with its next message, and the lords are asked about again, once. After a second answer that can't be read they wait their day, as before.
 - One tool, act, letter or watch written without its list goes on to the game as a list of one.
