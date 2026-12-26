@@ -1,0 +1,68 @@
+# The agents' own program: a realm agent's notes, story and conversation, and what happens when a file, an answer or the game's folder fails.
+- id: memory.unreadable
+  kind: rule
+  says: When an agent's notes or story are there but can't be read, it isn't asked and nothing is written over them until they can be. The log says why. Only an agent that never had notes starts with empty ones.
+  uses: [memory.try-again]
+  note: Dec 25, 2026. Until then they counted as empty, and the next save wrote that over them.
+- id: memory.try-again
+  kind: setting
+  says: How often a file that couldn't be read or written is tried again.
+  value: 5
+  unit: seconds
+- id: memory.blank
+  kind: rule
+  says: Notes, a story or chronicle pages that a power cut left blank are set aside, and their last copy from the same game is taken.
+  uses: [memory.unreadable]
+- id: memory.each-file
+  kind: rule
+  says: Each file of an agent's memory is written on its own, so one that another program holds doesn't keep the others back. What couldn't be written is written later.
+  uses: [memory.try-again]
+- id: memory.earlier-save
+  kind: rule
+  says: When I load an earlier save, an agent's notes, story and conversation go back to that save. While they can't be read, it waits, so that they are never taken back by halves.
+- id: memory.own-campaign
+  kind: rule
+  says: No report, review or order of one campaign reaches another. An answer that comes after I have loaded another campaign is thrown away.
+  note: Dec 25, 2026. At most one paid answer is lost at such a change.
+- id: memory.details-wait
+  kind: setting
+  says: How long a message waits for the file that names its date and campaign.
+  value: 1
+  unit: minutes
+- id: memory.no-details
+  kind: rule
+  says: If that file still doesn't come, the message takes the date and campaign of the one before, but only if that one is of the campaign now up and no save was loaded since. Otherwise it goes on waiting.
+  uses: [memory.details-wait, memory.own-campaign]
+- id: memory.no-way
+  kind: rule
+  says: While no answer could reach the game, because nothing can be written into the folder for orders, an agent isn't asked, so nothing is paid for in vain.
+  uses: [memory.try-again]
+- id: memory.lost-in-row
+  kind: setting
+  says: How many paid answers in a row may fail to reach the game before the agent rests.
+  value: 3
+  unit: answers
+- id: memory.rest-most
+  kind: setting
+  says: The longest such rest.
+  value: 10
+  unit: minutes
+  note: "An hour until Dec 25, 2026: about 22 in-game days at a test run's pace."
+- id: memory.rests
+  kind: rule
+  says: After a set number of answers in a row that didn't reach the game the agent rests, each time twice as long, up to a set time. The rest ends sooner when a test shows that the trouble is over.
+  uses: [memory.lost-in-row, memory.rest-most]
+- id: memory.never-reached
+  kind: rule
+  says: When an answer never reached the game, the agent is told so with its next message, also after its program was started again.
+  note: "For my lieutenant: lieutenant.never-reached."
+- id: memory.news-most
+  kind: setting
+  says: How much older news the first message after an outage brings at most.
+  value: 12000
+  unit: characters
+  note: About two pages.
+- id: memory.missed-news
+  kind: rule
+  says: The first message after an outage names each wake the agent missed, once. Of older news it brings the newest, up to a set length, and says how many lines it leaves out.
+  uses: [memory.news-most]

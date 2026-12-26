@@ -58,3 +58,30 @@
   where: DefaultBuildingConstructionModel (TownBoostCost, CastleBoostCost), BuildingHelper.BoostBuildingProcessWithGold
   version: 1.4.8
   note: Whether the Lord of the Rings pack changes these numbers was not looked at.
+- id: game.panel-lets-go
+  kind: fact
+  says: When a party is gone, a lord joins an army or a holding changes hands, Party AI Controls takes off the order it shows for a lord, if it was about that, and switches the game's AI on for him.
+  known_from: read
+  where: PartyAIUpdated.dll, what it does at these events of the game
+  version: Party AI Controls 1.4.5
+- id: game.panel-prisoner
+  kind: fact
+  says: When a lord is captured, Party AI Controls puts the first order of his queue in force. A lord whose clan has left our realm drops off its list of those I command.
+  known_from: read
+  where: PartyAIUpdated.dll
+  version: Party AI Controls 1.4.5
+  note: So neither is an order of mine (orders.by-hand).
+- id: game.my-battle-ring
+  kind: fact
+  says: A battle I fight takes in the parties within 3 map units of it, or 3.75 while I'm in a siege, and time stands still until it is over. A storm I lead or defend takes only the camp and those inside.
+  known_from: read
+  where: DefaultEncounterModel.cs (FindNonAttachedNpcPartiesWhoWillJoinPlayerEncounter); World.cs, Ring
+  version: 1.4.8
+  note: Until Dec 25, 2026 our sums took 3 in a siege too.
+- id: game.fast-speeds
+  kind: fact
+  says: "The Lord of the Rings pack gives the map three fast speeds: 4 times the usual one with Space, 8 times with E, and 16 times while Ctrl and Space are held. Each can be changed in its options."
+  known_from: read
+  where: TAOM.dll, TimeAccelerationService and TaomSettings
+  version: The Age of Men 2.0.26
+  note: The keys and numbers are its defaults. My setting map_speed = 0.5 halves all of them.

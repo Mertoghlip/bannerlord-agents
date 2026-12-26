@@ -662,6 +662,7 @@
    "orders.over-in-siege": "82fc154902776e6d",
    "orders.ruler-first": "4463414d0922e5c5",
    "orders.rulers-waiting": "a7644434e9c0759f",
+   "orders.sent-are-gone": "384b5217609f8584",
    "orders.shelter-where": "957d9afcaf439eba",
    "orders.shelters": "54e82102489bd2a0",
    "orders.target-danger": "cd9c9506b9b0b8ee",
@@ -671,7 +672,7 @@
    "orders.which-first": "a2bb8c6c719f199c",
    "together.only-who-goes": "60093db35b8853a5"
   },
-  "on": "2026-12-25",
+  "on": "2026-12-26",
   "outputs": {
    "src/BannerlordAgents/Tools/Runner.cs#any-order": "60b9a498d867c9ee"
   }
@@ -749,6 +750,7 @@
    "game.defenders-come-out": "9c394d272d77ff91",
    "game.relief-battle": "242743485f41cfc1",
    "guard.area": "19aa7b28940a7122",
+   "guard.behind-walls": "26b533ab04c422c7",
    "guard.break-off": "1fcb0e5bcce4b529",
    "guard.breaks-siege": "1fc2975c9c8f8882",
    "guard.calm": "e5cfe8291447665e",
@@ -827,7 +829,7 @@
    "relieve.their-side": "bdd75c18a61d69bb",
    "together.one-reckoning": "1460f633bec61409"
   },
-  "on": "2026-12-25",
+  "on": "2026-12-26",
   "outputs": {
    "src/BannerlordAgents/Tools/Library/defend.json": "fea07aa97c963bb7"
   }
@@ -944,6 +946,7 @@
    "guard.side": "b184fdfba5e8d7c9",
    "guard.weigh-hours": "947f43e19be2292b",
    "harass.after-siege": "c34cca41a8eeaacb",
+   "harass.behind-walls": "3a2965e255248dae",
    "harass.chase-ends": "65479101ce70969d",
    "harass.chase-hours": "3dc247b17e0febee",
    "harass.comes-back": "218b2bfb72e08f8f",
@@ -999,7 +1002,7 @@
    "orders.time-to-spare": "ca22f2935d436dc0",
    "together.one-reckoning": "1460f633bec61409"
   },
-  "on": "2026-12-25",
+  "on": "2026-12-26",
   "outputs": {
    "src/BannerlordAgents/Tools/Library/harass.json": "3b1e29bf3e83846b"
   }

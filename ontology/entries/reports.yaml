@@ -1,0 +1,51 @@
+# How old the reports are: the helper that works beside the game, and what the reports do when the map runs fast.
+- id: reports.moves-first
+  kind: rule
+  says: One helper works beside the game. It does first what moves a lord, then the records, and writes the agents' reports only when nothing else waits.
+  note: So since 0.12.0; before, orders came up to a game day late.
+- id: reports.newest
+  kind: rule
+  says: Reports are written of the newest hour. What happened in the hours between is folded into them, so that old hours never pile up.
+  uses: [reports.moves-first]
+- id: reports.behind
+  kind: setting
+  says: From how many in-game hours behind the reports count as late.
+  value: 1
+  unit: hours
+- id: reports.picture-most
+  kind: setting
+  says: How old the dashboard's picture may get while it waits.
+  value: 6
+  unit: hours
+- id: reports.light
+  kind: rule
+  says: In a game I play, my lieutenant's look-ups and the dashboard's picture wait while the map runs fast or the reports are late. The rivals' reports never wait for them.
+  uses: [reports.behind, reports.picture-most]
+  note: Since Dec 14, 2026 (0.29.4), built for the pace of 4 times. In a run nobody plays the map waits for the helper instead.
+- id: reports.caught-up
+  kind: rule
+  says: What waited is written from the newest hour as soon as the clock stops. My lieutenant's part is always brought up to date before my words go to it.
+  uses: [reports.light]
+- id: reports.how-old
+  kind: fact
+  says: At 4 times the usual speed the rivals' reports were 1.3 in-game hours old when written, 2.4 at most. At about 16 times they were usually 5 hours old, and 16 at most.
+  uses: [game.fast-speeds]
+  known_from: seen
+  where: "written_ms_after_the_hour in trace.jsonl: session 20261226-203432 (4 times, 27 reports, 57 hours fast) and 20261225-182653 (about 16 times, 46 reports, 473 hours fast, nearly all of them at that pace)"
+  version: modules 0.38.0 and 0.39.0, map_speed 0.5
+  note: Middle values. That it was 16 times is read from the pace; the log doesn't name the key. 8 times isn't measured. The helper itself was up to 43 hours behind then, and had caught up 6 seconds after the clock stopped. It isn't the time after a load. What follows from it waits for my word (ticket C26).
+- id: reports.no-room
+  kind: fact
+  says: At about 16 times the usual speed an in-game hour lasts half a second. The orders of some 240 lords take about two thirds of it and the records most of the rest, so the reports hardly get a turn.
+  uses: [reports.moves-first, game.fast-speeds]
+  known_from: seen
+  where: orders_total_ms of each hour in trace.jsonl, session 20261226-205551, 21:44:15 to 21:44:49
+  version: module 0.39.0, map_speed 0.5
+  note: For the orders 0.22 to 0.67 seconds, 0.32 in the middle, over 44 hours. That the records take most of the rest is read from the pieces waiting, up to 1,967.
+- id: reports.thinking-time
+  kind: fact
+  says: A rival's answer comes about a minute after its report, however fast the map runs. In my game of Dec 25 usually 8 in-game hours had passed by then, and once 93.
+  known_from: seen
+  where: after_poke_s in trace.jsonl, session 20261225-182653
+  version: module 0.38.0, map_speed 0.5
+  note: "Middle values of 70 answers, all speeds together: 65 seconds, 8.4 hours."

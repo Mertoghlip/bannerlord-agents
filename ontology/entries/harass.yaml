@@ -88,6 +88,11 @@
 - id: harass.loses-sight
   kind: rule
   says: When a harasser loses sight of the enemy he chases, he goes back to his ground at once. The agent isn't told.
+- id: harass.behind-walls
+  kind: rule
+  says: If the enemy he chases reaches the inside of a castle or town, a harasser gives him up there and then, and doesn't go at him again for as long as after other chases.
+  uses: [harass.chase-ends, harass.chase-hours]
+  note: Built Dec 25, 2026.
 - id: harass.raids
   kind: setting
   says: Whether he raids villages in his area (1 yes, 0 no).
