@@ -1,6 +1,6 @@
 # How the runs of the series are ranked
 
-Settled Dec 25, 2026, when 16 of the 20 runs were finished. The rules are the entries `series.result` to `series.better` of the ontology; this page says how they are carried out. The scripts are in `tools/run-ranking/` and only read the runs' records.
+Settled Dec 25, 2026, when 16 of the 20 runs were finished. The rules are entries of the ontology: `series.result` and its parts, `series.measures-first`, `series.better`, and `series.reader-who`, `-names`, `-page`, `-twice`, `-guess` for the reader. This page says how they are carried out. The scripts are in `tools/run-ranking/` and only read the runs' records.
 
 ## The measures
 

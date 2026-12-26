@@ -330,6 +330,18 @@
   known_from: read
   where: The solid shapes of the wall pieces in the game's files
   version: 1.4.8
+- id: battle-game.square-shields
+  kind: fact
+  says: "In a square or circle the game lets nobody hold a shield who carries a bow or crossbow, unless the formation holds its fire. In a shield wall it makes everybody hold one, by his rank: the first before him, the ends to their side, the others up."
+  known_from: read
+  where: ArrangementOrder.GetShieldDirectionOfUnit, Agent.IsShieldUsageEncouraged
+  version: 1.4.8
+- id: battle-game.table-of-places
+  kind: fact
+  says: The game keeps a table with a place for each file and rank of a formation. Men find their place in it by file and rank, and the man behind moves up when one falls. Code can fill that table with other places.
+  known_from: read
+  where: LineFormation.BatchUnitPositionAvailabilities, IFormation.BatchUnitPositions
+  version: 1.4.8
 - id: battle-game.field-full
   kind: fact
   says: "Each side keeps a set number of men on the field: as one falls another arrives, as long as there are any. At Ashúrz my side stood at about 2,420 to the end, though 703 of it had fallen."

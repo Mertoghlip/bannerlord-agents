@@ -172,7 +172,7 @@
  "battle-game.clear-shot": {
   "by": "battle-agent",
   "on": "2026-12-26",
-  "text": "36aece3033cfac8a"
+  "text": "6228ca291041342b"
  },
  "battle-game.cuts-through": {
   "by": "command-center",
@@ -364,6 +364,11 @@
   "on": "2026-12-26",
   "text": "0cd2b6fb1899b26f"
  },
+ "battle-game.square-shields": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "8cd9515b84716b7f"
+ },
  "battle-game.starts-with-five": {
   "by": "command-center",
   "on": "2026-12-25",
@@ -373,6 +378,11 @@
   "by": "battle-agent",
   "on": "2026-12-25",
   "text": "84d114edeaed303f"
+ },
+ "battle-game.table-of-places": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "2d3aad328b04b3fc"
  },
  "battle-game.target-lost": {
   "by": "command-center",
@@ -1869,6 +1879,156 @@
   "on": "2026-12-25",
   "text": "3d4a49664de309a4"
  },
+ "battle-shaped.agent-faces": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "da23fa2b61092cca"
+ },
+ "battle-shaped.any-ground": {
+  "by": "owner",
+  "on": "2026-12-26",
+  "text": "26da71d0d8ac76ca"
+ },
+ "battle-shaped.archer-by-man": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "bdc0891bf2608134"
+ },
+ "battle-shaped.as-points": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "fcf96f457bc52d08"
+ },
+ "battle-shaped.best-view": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "6a070d6ec0aa5ca1"
+ },
+ "battle-shaped.by-hand": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "07d91c30dc6e2436"
+ },
+ "battle-shaped.drawn": {
+  "by": "owner",
+  "on": "2026-12-26",
+  "text": "452dfcf37f7e8119"
+ },
+ "battle-shaped.ends": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "c4cefe30e7eb0694"
+ },
+ "battle-shaped.faces": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "7d4907ab029ed72f"
+ },
+ "battle-shaped.fails": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "da6eea6c2e924c68"
+ },
+ "battle-shaped.fewer": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "3dce67b0b71e52d4"
+ },
+ "battle-shaped.floor": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "7e8ffed0d5709c36"
+ },
+ "battle-shaped.frame-time": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "cd9e71f7abaa21ea"
+ },
+ "battle-shaped.free": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "1300a39210ce4419"
+ },
+ "battle-shaped.gate-first": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "4b31cad8cb55fc06"
+ },
+ "battle-shaped.key": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "e5c256abddcf1b0b"
+ },
+ "battle-shaped.left-out": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "35c286caef162135"
+ },
+ "battle-shaped.no-inner": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "822d2b5a7705dd3c"
+ },
+ "battle-shaped.one-name": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "bd9d73a193ea641d"
+ },
+ "battle-shaped.other-floors": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "433de083302d6e4c"
+ },
+ "battle-shaped.preview": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "3e4d45242d9f295b"
+ },
+ "battle-shaped.same-line": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "83fa68e40606a85e"
+ },
+ "battle-shaped.scatter": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "836e0a01426b7d0e"
+ },
+ "battle-shaped.scatter-reach": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "00973d0ca118e8c6"
+ },
+ "battle-shaped.several": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "1d0d5f0b704bf61e"
+ },
+ "battle-shaped.shields-archers": {
+  "by": "owner",
+  "on": "2026-12-26",
+  "text": "8e64ef6621d3838d"
+ },
+ "battle-shaped.shields-infantry": {
+  "by": "owner",
+  "on": "2026-12-26",
+  "text": "ab0f75bfea0c0732"
+ },
+ "battle-shaped.spacings": {
+  "by": "owner",
+  "on": "2026-12-26",
+  "text": "b13d7e7ecdb1f951"
+ },
+ "battle-shaped.told-numbers": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "7fbf3a48d2b9ea70"
+ },
+ "battle-shaped.too-many": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "ba7874ac52282eb1"
+ },
  "battle-siege.aim-gives-up": {
   "by": "battle-agent",
   "on": "2026-12-25",
@@ -2141,8 +2301,8 @@
  },
  "battle-siege.over-the-shield-wall": {
   "by": "battle-agent",
-  "on": "2026-12-25",
-  "text": "f1a5610ba635dba9"
+  "on": "2026-12-26",
+  "text": "f8bb75573a0d494e"
  },
  "battle-siege.passage": {
   "by": "battle-agent",
@@ -2984,6 +3144,11 @@
   "on": "2026-12-24",
   "text": "624002fad856012d"
  },
+ "besiege.answers": {
+  "by": "campaign-agents",
+  "on": "2026-12-26",
+  "text": "f6c0b5e1e7aa6b00"
+ },
  "besiege.asks-first": {
   "by": "owner",
   "on": "2026-12-24",
@@ -3033,6 +3198,11 @@
   "by": "owner",
   "on": "2026-12-24",
   "text": "b6dd0fc9455b0baa"
+ },
+ "besiege.given-again": {
+  "by": "campaign-agents",
+  "on": "2026-12-26",
+  "text": "77f58e8c353054ae"
  },
  "besiege.guard-clears": {
   "by": "owner",
@@ -3240,7 +3410,7 @@
   "text": "9ee19c095b3f9879"
  },
  "decision.series-one-difference": {
-  "by": "testing",
+  "by": "owner",
   "on": "2026-12-25",
   "text": "1d50f7caa7f5fa62"
  },
@@ -3324,10 +3494,30 @@
   "on": "2026-12-23",
   "text": "51296ee44a3285ae"
  },
+ "game.fast-speeds": {
+  "by": "campaign-agents",
+  "on": "2026-12-26",
+  "text": "9f219abda334a129"
+ },
  "game.lord-ransom": {
   "by": "command-center",
   "on": "2026-12-24",
   "text": "0f4b0bca2c92d73c"
+ },
+ "game.my-battle-ring": {
+  "by": "campaign-agents",
+  "on": "2026-12-26",
+  "text": "32524f6b06953274"
+ },
+ "game.panel-lets-go": {
+  "by": "campaign-agents",
+  "on": "2026-12-26",
+  "text": "e546bd7ba5dd8877"
+ },
+ "game.panel-prisoner": {
+  "by": "campaign-agents",
+  "on": "2026-12-26",
+  "text": "73e343e1fea64ae4"
  },
  "game.raid-holds": {
   "by": "command-center",
@@ -3544,6 +3734,11 @@
   "on": "2026-12-24",
   "text": "19aa7b28940a7122"
  },
+ "guard.behind-walls": {
+  "by": "campaign-agents",
+  "on": "2026-12-26",
+  "text": "26b533ab04c422c7"
+ },
  "guard.break-off": {
   "by": "command-center",
   "on": "2026-12-24",
@@ -3678,6 +3873,16 @@
   "by": "command-center",
   "on": "2026-12-24",
   "text": "c2621933963c79d1"
+ },
+ "guard.looks-at": {
+  "by": "campaign-agents",
+  "on": "2026-12-26",
+  "text": "0b3cf80393a2af9e"
+ },
+ "guard.looks-few": {
+  "by": "campaign-agents",
+  "on": "2026-12-26",
+  "text": "2930b172dfed1371"
  },
  "guard.loop": {
   "by": "command-center",
@@ -3838,6 +4043,11 @@
   "by": "owner",
   "on": "2026-12-24",
   "text": "c34cca41a8eeaacb"
+ },
+ "harass.behind-walls": {
+  "by": "campaign-agents",
+  "on": "2026-12-26",
+  "text": "3a2965e255248dae"
  },
  "harass.chase-ends": {
   "by": "owner",
@@ -4244,6 +4454,161 @@
   "on": "2026-12-25",
   "text": "c012ba1f3dd01c4d"
  },
+ "memory.blank": {
+  "by": "campaign-agents",
+  "on": "2026-12-26",
+  "text": "5022d0a325268daa"
+ },
+ "memory.details-wait": {
+  "by": "campaign-agents",
+  "on": "2026-12-26",
+  "text": "652a3aaaa13db9f2"
+ },
+ "memory.each-file": {
+  "by": "campaign-agents",
+  "on": "2026-12-26",
+  "text": "7a1fa0135aafbaab"
+ },
+ "memory.earlier-save": {
+  "by": "campaign-agents",
+  "on": "2026-12-26",
+  "text": "472435abf7804ce7"
+ },
+ "memory.lost-in-row": {
+  "by": "campaign-agents",
+  "on": "2026-12-26",
+  "text": "43070ea59ec94269"
+ },
+ "memory.missed-news": {
+  "by": "campaign-agents",
+  "on": "2026-12-26",
+  "text": "d50927f31804a503"
+ },
+ "memory.never-reached": {
+  "by": "campaign-agents",
+  "on": "2026-12-26",
+  "text": "7552f10c38d83a2d"
+ },
+ "memory.news-most": {
+  "by": "campaign-agents",
+  "on": "2026-12-26",
+  "text": "d1ce43d134395505"
+ },
+ "memory.no-details": {
+  "by": "campaign-agents",
+  "on": "2026-12-26",
+  "text": "a2d6e69eab3f9251"
+ },
+ "memory.no-way": {
+  "by": "campaign-agents",
+  "on": "2026-12-26",
+  "text": "43b0a6095333d493"
+ },
+ "memory.own-campaign": {
+  "by": "campaign-agents",
+  "on": "2026-12-26",
+  "text": "c3a681f60071a412"
+ },
+ "memory.rest-most": {
+  "by": "campaign-agents",
+  "on": "2026-12-26",
+  "text": "68b16b866c1edb6e"
+ },
+ "memory.rests": {
+  "by": "campaign-agents",
+  "on": "2026-12-26",
+  "text": "f7777c2cf4533af4"
+ },
+ "memory.try-again": {
+  "by": "campaign-agents",
+  "on": "2026-12-26",
+  "text": "d22e7babf72a743f"
+ },
+ "memory.unreadable": {
+  "by": "campaign-agents",
+  "on": "2026-12-26",
+  "text": "35edd5844cf75cca"
+ },
+ "mods.battle-lines": {
+  "by": "my-game",
+  "on": "2026-12-26",
+  "text": "2ec6ca1bedd489c7"
+ },
+ "mods.bow-like-a-ballista": {
+  "by": "my-game",
+  "on": "2026-12-26",
+  "text": "4ca1d0a7ccc24c6c"
+ },
+ "mods.crowd-lets-go": {
+  "by": "my-game",
+  "on": "2026-12-26",
+  "text": "7d82e775ec7a2b66"
+ },
+ "mods.crowd-thinks-less": {
+  "by": "my-game",
+  "on": "2026-12-26",
+  "text": "edd7282b45635596"
+ },
+ "mods.cut-through-how": {
+  "by": "my-game",
+  "on": "2026-12-26",
+  "text": "612eaae4368f5f55"
+ },
+ "mods.cut-through-whom": {
+  "by": "my-game",
+  "on": "2026-12-26",
+  "text": "098b58d8674eddc0"
+ },
+ "mods.guards-closed": {
+  "by": "my-game",
+  "on": "2026-12-26",
+  "text": "f2858e344448dca2"
+ },
+ "mods.guards-in-the-hall": {
+  "by": "my-game",
+  "on": "2026-12-26",
+  "text": "59678816bc53d1e1"
+ },
+ "mods.guards-live-while-i-do": {
+  "by": "my-game",
+  "on": "2026-12-26",
+  "text": "a16b6ea17eca60d9"
+ },
+ "mods.guards-my-order": {
+  "by": "my-game",
+  "on": "2026-12-26",
+  "text": "a00c370baea14b47"
+ },
+ "mods.guards-not-replaced": {
+  "by": "my-game",
+  "on": "2026-12-26",
+  "text": "4fe9f6805da6e20c"
+ },
+ "mods.guards-share-health": {
+  "by": "my-game",
+  "on": "2026-12-26",
+  "text": "75363740152d478f"
+ },
+ "mods.guards-when-i-fall": {
+  "by": "my-game",
+  "on": "2026-12-26",
+  "text": "98289708cfb5d1e5"
+ },
+ "mods.guards-without-my-mount": {
+  "by": "my-game",
+  "on": "2026-12-26",
+  "text": "4bd43eb906fb090c"
+ },
+ "mods.real-battles-only": {
+  "by": "my-game",
+  "on": "2026-12-26",
+  "text": "1fc7e01bc773e78f"
+ },
+ "orders.adjusted": {
+  "by": "campaign-agents",
+  "on": "2026-12-26",
+  "text": "45a370a6e9a00f1d"
+ },
  "orders.all-help": {
   "by": "owner",
   "on": "2026-12-24",
@@ -4268,6 +4633,16 @@
   "by": "command-center",
   "on": "2026-12-24",
   "text": "97774af0a032489a"
+ },
+ "orders.by-hand": {
+  "by": "campaign-agents",
+  "on": "2026-12-26",
+  "text": "5b20e9582e771139"
+ },
+ "orders.by-hand-over": {
+  "by": "campaign-agents",
+  "on": "2026-12-26",
+  "text": "3ce6a9b69a7ec734"
  },
  "orders.camp-food": {
   "by": "owner",
@@ -4318,6 +4693,11 @@
   "by": "campaign-agents",
   "on": "2026-12-25",
   "text": "48aa0d26808b5d87"
+ },
+ "orders.given-back": {
+  "by": "campaign-agents",
+  "on": "2026-12-26",
+  "text": "6d994a375be0b780"
  },
  "orders.goes-on-guard": {
   "by": "command-center",
@@ -4389,6 +4769,11 @@
   "on": "2026-12-24",
   "text": "0880a1e72a55da46"
  },
+ "orders.kept-ours": {
+  "by": "campaign-agents",
+  "on": "2026-12-26",
+  "text": "70087a89fc916cd9"
+ },
  "orders.later-word": {
   "by": "campaign-agents",
   "on": "2026-12-25",
@@ -4399,10 +4784,25 @@
   "on": "2026-12-24",
   "text": "4f750f8386fd5e4b"
  },
+ "orders.lord-lost": {
+  "by": "campaign-agents",
+  "on": "2026-12-26",
+  "text": "85dabae316aaeca2"
+ },
  "orders.lost-track": {
   "by": "owner",
   "on": "2026-12-24",
   "text": "260293001ba132c6"
+ },
+ "orders.my-army-stays": {
+  "by": "campaign-agents",
+  "on": "2026-12-26",
+  "text": "9795cb556dbe48cb"
+ },
+ "orders.next-at-once": {
+  "by": "campaign-agents",
+  "on": "2026-12-26",
+  "text": "d68ad83e80438666"
  },
  "orders.next-order": {
   "by": "owner",
@@ -4413,6 +4813,11 @@
   "by": "command-center",
   "on": "2026-12-24",
   "text": "89d827eead78e37e"
+ },
+ "orders.older-version": {
+  "by": "campaign-agents",
+  "on": "2026-12-26",
+  "text": "ebec6014a68c4bc6"
  },
  "orders.one-fight": {
   "by": "owner",
@@ -4449,10 +4854,25 @@
   "on": "2026-12-25",
   "text": "a7644434e9c0759f"
  },
+ "orders.same-again": {
+  "by": "campaign-agents",
+  "on": "2026-12-26",
+  "text": "33b2a70f3dfaf6c4"
+ },
  "orders.search": {
   "by": "owner",
   "on": "2026-12-24",
   "text": "075440869bd2cff5"
+ },
+ "orders.seen-in-time": {
+  "by": "campaign-agents",
+  "on": "2026-12-26",
+  "text": "7cf4f3dda1af8422"
+ },
+ "orders.sent-are-gone": {
+  "by": "campaign-agents",
+  "on": "2026-12-26",
+  "text": "384b5217609f8584"
  },
  "orders.shelter-where": {
   "by": "owner",
@@ -5014,6 +5434,51 @@
   "on": "2026-12-23",
   "text": "d8e5dfc83c000089"
  },
+ "reports.behind": {
+  "by": "campaign-agents",
+  "on": "2026-12-26",
+  "text": "7f6ad5a84480fb6d"
+ },
+ "reports.caught-up": {
+  "by": "campaign-agents",
+  "on": "2026-12-26",
+  "text": "95c4c2f1b34b87c8"
+ },
+ "reports.how-old": {
+  "by": "campaign-agents",
+  "on": "2026-12-26",
+  "text": "97630204aa999dc8"
+ },
+ "reports.light": {
+  "by": "campaign-agents",
+  "on": "2026-12-26",
+  "text": "d13313116734f3c3"
+ },
+ "reports.moves-first": {
+  "by": "campaign-agents",
+  "on": "2026-12-26",
+  "text": "eaf3237c0873b719"
+ },
+ "reports.newest": {
+  "by": "campaign-agents",
+  "on": "2026-12-26",
+  "text": "f96d641a89a7ab20"
+ },
+ "reports.no-room": {
+  "by": "campaign-agents",
+  "on": "2026-12-26",
+  "text": "fe006867b7df720d"
+ },
+ "reports.picture-most": {
+  "by": "campaign-agents",
+  "on": "2026-12-26",
+  "text": "9c858b7a4aaa58f8"
+ },
+ "reports.thinking-time": {
+  "by": "campaign-agents",
+  "on": "2026-12-26",
+  "text": "fed3a6abf41cf301"
+ },
  "reserve.away": {
   "by": "command-center",
   "on": "2026-12-24",
@@ -5114,13 +5579,23 @@
   "on": "2026-12-24",
   "text": "692b0c32528c5363"
  },
- "series.begins-empty": {
+ "series.ahead-pairs": {
   "by": "testing",
+  "on": "2026-12-25",
+  "text": "c98fbb188f091754"
+ },
+ "series.begins-empty": {
+  "by": "owner",
   "on": "2026-12-25",
   "text": "8b593ba629a97db8"
  },
- "series.by-turns": {
+ "series.better": {
   "by": "testing",
+  "on": "2026-12-25",
+  "text": "0a0d5a6e23fb4ce9"
+ },
+ "series.by-turns": {
+  "by": "owner",
   "on": "2026-12-25",
   "text": "2c9b79755024337f"
  },
@@ -5130,17 +5605,22 @@
   "text": "fcea467b2fff8593"
  },
  "series.compared": {
-  "by": "testing",
+  "by": "owner",
   "on": "2026-12-25",
   "text": "471fa2be0973cdd7"
  },
  "series.counts": {
   "by": "testing",
   "on": "2026-12-25",
-  "text": "a2b69460517eba09"
+  "text": "9242bfb0a1e6e725"
+ },
+ "series.course-days": {
+  "by": "testing",
+  "on": "2026-12-25",
+  "text": "04a6f36c8c64e115"
  },
  "series.crash-again": {
-  "by": "testing",
+  "by": "owner",
   "on": "2026-12-25",
   "text": "a6223981b7ecaeac"
  },
@@ -5149,18 +5629,33 @@
   "on": "2026-12-25",
   "text": "870315db65d8d187"
  },
+ "series.disk-room": {
+  "by": "command-center",
+  "on": "2026-12-26",
+  "text": "8ac6173963b284e3"
+ },
  "series.goes-on": {
-  "by": "testing",
+  "by": "owner",
   "on": "2026-12-25",
   "text": "bb00a0a8f18c2fa3"
  },
+ "series.graphics-anew": {
+  "by": "command-center",
+  "on": "2026-12-26",
+  "text": "0c48638985b3cf00"
+ },
  "series.hands-off": {
-  "by": "testing",
+  "by": "owner",
   "on": "2026-12-25",
   "text": "a532c1ce907b8be4"
  },
- "series.list-stays": {
+ "series.level-strength": {
   "by": "testing",
+  "on": "2026-12-25",
+  "text": "378dc51daf7c0a18"
+ },
+ "series.list-stays": {
+  "by": "owner",
   "on": "2026-12-25",
   "text": "b4c9a1f149bb0f0e"
  },
@@ -5169,40 +5664,160 @@
   "on": "2026-12-25",
   "text": "2ed62dca6e6713a9"
  },
- "series.mine-back": {
+ "series.measures-first": {
   "by": "testing",
+  "on": "2026-12-25",
+  "text": "ebadddf61c137a73"
+ },
+ "series.mine-back": {
+  "by": "owner",
   "on": "2026-12-25",
   "text": "4f9118ca7410c661"
  },
  "series.mods-frozen": {
-  "by": "testing",
+  "by": "owner",
   "on": "2026-12-25",
   "text": "38f2cfd53d0c9c86"
  },
  "series.my-changes": {
-  "by": "testing",
+  "by": "owner",
   "on": "2026-12-25",
   "text": "9476a3a2a87645c1"
  },
  "series.my-word": {
-  "by": "testing",
+  "by": "owner",
   "on": "2026-12-25",
   "text": "d4efc588ad606e7c"
  },
- "series.next-run": {
+ "series.new-mod-build": {
   "by": "testing",
+  "on": "2026-12-26",
+  "text": "bb86bb4e1e9dbecf"
+ },
+ "series.next-run": {
+  "by": "owner",
   "on": "2026-12-25",
   "text": "89e331a530d5dd4f"
  },
  "series.no-help": {
-  "by": "testing",
+  "by": "owner",
   "on": "2026-12-25",
   "text": "e22d17eee8b3f8ae"
  },
  "series.not-compared": {
-  "by": "testing",
+  "by": "owner",
   "on": "2026-12-25",
   "text": "c20a062273d61296"
+ },
+ "series.own-no-end": {
+  "by": "testing",
+  "on": "2026-12-26",
+  "text": "502e69ad278eb757"
+ },
+ "series.own-on-my-word": {
+  "by": "testing",
+  "on": "2026-12-26",
+  "text": "ae03f945495f7d58"
+ },
+ "series.own-save-first": {
+  "by": "testing",
+  "on": "2026-12-26",
+  "text": "fbd9fe2c3a1855e9"
+ },
+ "series.paused-map-memory": {
+  "by": "command-center",
+  "on": "2026-12-26",
+  "text": "9654cf2ba95be058"
+ },
+ "series.quiet-memory": {
+  "by": "command-center",
+  "on": "2026-12-26",
+  "text": "68ea98e94fd3ec30"
+ },
+ "series.quiet-readings": {
+  "by": "command-center",
+  "on": "2026-12-26",
+  "text": "0e55b999d5949feb"
+ },
+ "series.reader-guess": {
+  "by": "testing",
+  "on": "2026-12-26",
+  "text": "65b22808129e8cd8"
+ },
+ "series.reader-names": {
+  "by": "testing",
+  "on": "2026-12-26",
+  "text": "875859332d35e011"
+ },
+ "series.reader-page": {
+  "by": "testing",
+  "on": "2026-12-26",
+  "text": "16897ddba8e8ba0d"
+ },
+ "series.reader-twice": {
+  "by": "testing",
+  "on": "2026-12-26",
+  "text": "d55673e357c39945"
+ },
+ "series.reader-who": {
+  "by": "testing",
+  "on": "2026-12-26",
+  "text": "76a0eabcaaf3cb97"
+ },
+ "series.records-apart": {
+  "by": "testing",
+  "on": "2026-12-26",
+  "text": "50aa3bf9a5e0ef1f"
+ },
+ "series.restart-memory": {
+  "by": "command-center",
+  "on": "2026-12-26",
+  "text": "97a4f1dc4430c3a5"
+ },
+ "series.restart-quiet": {
+  "by": "testing",
+  "on": "2026-12-26",
+  "text": "bf444df597c4743c"
+ },
+ "series.result": {
+  "by": "testing",
+  "on": "2026-12-25",
+  "text": "432122c51253c2e5"
+ },
+ "series.result-course": {
+  "by": "testing",
+  "on": "2026-12-25",
+  "text": "71a5467b2cffc53b"
+ },
+ "series.result-days": {
+  "by": "testing",
+  "on": "2026-12-25",
+  "text": "4da112b2860f651e"
+ },
+ "series.result-enemies": {
+  "by": "testing",
+  "on": "2026-12-25",
+  "text": "2f0cd61100366d0a"
+ },
+ "series.result-fronts": {
+  "by": "testing",
+  "on": "2026-12-25",
+  "text": "82242a17f0077ce4"
+ },
+ "series.result-land": {
+  "by": "testing",
+  "on": "2026-12-25",
+  "text": "43440c6b1d2aea6a"
+ },
+ "series.result-strength": {
+  "by": "testing",
+  "on": "2026-12-25",
+  "text": "905b8feb7dd8d07e"
+ },
+ "series.room-first": {
+  "by": "testing",
+  "on": "2026-12-26",
+  "text": "fcb94bdbc13dba44"
  },
  "series.run": {
   "by": "command-center",
@@ -5215,7 +5830,7 @@
   "text": "9f8781c3b8f81ea8"
  },
  "series.same-instructions": {
-  "by": "testing",
+  "by": "owner",
   "on": "2026-12-25",
   "text": "93c47ce6a5b5765c"
  },
@@ -5225,9 +5840,14 @@
   "text": "fda85a3dc136d552"
  },
  "series.tools-frozen": {
-  "by": "testing",
+  "by": "owner",
   "on": "2026-12-25",
   "text": "93e4eab4f95efb7c"
+ },
+ "series.trade-places": {
+  "by": "testing",
+  "on": "2026-12-26",
+  "text": "c732305e3616e488"
  },
  "shadow.keep": {
   "by": "command-center",
@@ -5358,6 +5978,31 @@
   "by": "owner",
   "on": "2026-12-24",
   "text": "3aa246668bf347a9"
+ },
+ "wakes.at-once": {
+  "by": "campaign-agents",
+  "on": "2026-12-26",
+  "text": "557776746a8bd281"
+ },
+ "wakes.gathered": {
+  "by": "campaign-agents",
+  "on": "2026-12-26",
+  "text": "b9195cecd4a684d2"
+ },
+ "wakes.listed": {
+  "by": "campaign-agents",
+  "on": "2026-12-26",
+  "text": "74978b1b18d286bb"
+ },
+ "wakes.never": {
+  "by": "campaign-agents",
+  "on": "2026-12-26",
+  "text": "166db37a9a104c4c"
+ },
+ "wakes.wait-hours": {
+  "by": "campaign-agents",
+  "on": "2026-12-26",
+  "text": "d671cc0745bbaba4"
  },
  "watch.also-lords": {
   "by": "command-center",

@@ -39,9 +39,9 @@ internal sealed class ShapedAsk
 }
 internal sealed class ShapedResult
 {
-    public List<ShapedPlace> Places; // in the order in which they are filled; never more than Men
+    public List<ShapedPlace> Places; // row by row, in the order in which they are filled: a place for every man, so at least Men of them. No row has more places than row 0
     public double Length, Stands, LeftOut, Held;   // metres drawn, to stand on, with no ground or stairs, held by the enemy
-    public int Waiting;
+    public int Waiting, OtherFloors, CanShoot;   // men who wait below; shooters on other floors of what the line passes; shooters at a place with a free line out
     public string Why;               // null, or why there are no places
 }
 internal sealed class ShapedCastle   // the castle's shooting stations, worked out once a battle
@@ -62,7 +62,7 @@ internal static class ShapedOrder   { internal static int[] Who(IList<ShapedPlac
 - **Where they look.** On a wall out to the field. In the open to the left of the way drawn (from left to right: away from me), square to the line at their place.
 - **Ranks.** More men than the front has places: further ranks `Deep` metres behind, along the same bends, each only where men can stand. Two men are never closer than 0.9 of `Across` or `Deep`, whichever is less, on the same floor.
 - **Fewer men** than places: they stand evenly from end to end.
-- **Archers on a wall** (shooters, and a drop of at least 2.5 m within 4 m of the line on the side of the field): the stations within 1.5 m of the line are filled first, the one that adds most view first, then one row close behind the shooters. The others wait (`Waits`) on the ground inside, near the way up; where there is none, in ranks behind.
+- **Archers on a wall** (shooters, and a drop of at least 2.5 m within 4 m of the line on the side of the field): the stations within 1.5 m of the line are filled first, the one that adds most view first, then free stations on the other floors of a tower or a covered walk the line really passes, its top included, by the stairs (`OtherFloors`); then one row close behind the shooters on the line. The others wait (`Waits`) on the ground inside, near the way up; where there is none, in ranks behind. The line always comes first. Infantry keep to the line.
 - **Riders** have their own `Across` and `Deep`, and stand only on open ground.
 
 ## 3. Shooting stations
@@ -80,28 +80,40 @@ internal static class ShapedOrder   { internal static int[] Who(IList<ShapedPlac
 
 ## 5. The men
 
-- A formation under this order has the game's `Move` order to the middle of its front, the shield wall or the line, and its width. Its men stay in it. Only where each man stands and looks is answered by us (`Formation.GetOrderPositionOfUnit`, `GetDirectionOfUnit`).
-- **Who goes where:** men with something to shoot go to stations. Whoever is nearest to the way in goes to the farthest place, so that nobody has to pass men who stand already.
-- When a man falls or leaves, one who waits takes his place, the best one first. Men who come into the formation wait, or take a free place.
+- A formation under this order has the game's `Move` order to the middle of its front, the shield wall or the line, and as many files as its front has places. Its men stay in their files and ranks. Only the table with a place for each file and rank is filled by us instead of the game (`IFormation.BatchUnitPositions`), and where a man looks (`Formation.GetDirectionOfUnit`). So the game's own ways hold: who falls is followed by the man behind him, who comes into the formation joins a rank, shields go by rank.
+- **Row 0** is the first rank, row 1 the second and so on; within a row by `Along`, from left to right as the men see it.
+- **Who goes where:** men with something to shoot go to stations before others. Whoever is nearest to the way in goes to the farthest place, so that nobody has to pass men who stand already.
+- **Shields** (battle-shaped.shields-infantry, shields-archers). In shield wall spacing infantry hold them as in the game's shield wall, by their place in the drawn shape: the first rank before them, the men at the two ends to their side, those behind over their heads, each turned to the line's front at his own place. A man with a bow or crossbow and something left to shoot holds none, until his formation is told to hold its fire; without arrows he counts as infantry. In line spacing as in the game's line.
+- **Speed** as in the game's shield wall or line.
 - **It ends** with any other order of movement, of shape or of facing, with the end of the battle, and when the formation has no men left. Drawing again puts the new line in the place of the old.
 
 ## 6. My hand
 
 - With the order menu open **F8** opens "Shaped formation"; in it **F1** is shield wall, **F2** line, F9 back. The one used last is chosen. Shield wall stays under Form.
 - While it is chosen, holding the left button and moving draws. The game's own drag rests as long, and so do its other meanings of the click (attack what lies under the cursor, use a machine).
-- A small flag shows each place; in a siege its colour says how much of the field is seen from there. Arrows show where the men will look. A line of text says how many men have a place.
+- A small flag shows each place; in a siege its colour says how much of the field is seen from there. Arrows show where the men will look. Men on other floors are told apart. A line of text says how many have a place and where: `31 on the wall, 12 in the tower, 9 wait below`.
 - Letting go gives the order. The right button or closing the menu while drawing gives nothing.
 - **Several formations** share the line side by side in the game's own order, each as much of it as it has men.
 
 ## 7. The agents
 
-`{"do": "shape", "along": [<places by name, or [ahead, beside], in order>], "shape": "shield wall" or "line"}`. Two points or more. The places come out as if I had drawn there. A named stretch of wall stands for its whole length. For my lieutenant and for the enemy's agent.
+`{"formation": "...", "do": "shape", "along": [...], "shape": "shield wall" or "line", "width": <m>, "face": ..., "then": ...}`, for my lieutenant and for the enemy's agent.
+
+1. **`along`**: one to twelve places in order, by name, as a spot, or `[ahead, beside]`; one place may stand without the list. One alone must have a length: a wall or a stretch of wall means its whole walk, a tower the outer edge of its floor, a gate the walk above it. `width` takes only so many metres about the middle. Between two names on one wall the line follows the walk along its front edge. Bare metres inside a castle mean the ground (battle-siege.metres-inside).
+2. **`shape`**: left out, the one of the two the formation has now, else `line`.
+3. **Which way they look:** on a wall out. In the open `face` decides, without it towards the nearest enemy; the list is turned round when need be.
+4. **The same `along` and `shape` for several formations in one answer:** they share the line side by side, in the order in which the orders stand.
+5. **What comes back**, with the order's result and in the formation's row: `men`, `places`, `can_shoot` (men with something to shoot at a place with a free line out), `waiting`, `wait_at` (a place's name, or `behind`), `other_floors`, `length`, `held_by` and `left_out` (m), `thin`; in the fight also `free_shots`, how many have a free shot at that moment by the game's own count (state 3 of `Agent.GetLastTargetVisibilityState`). No reckoned "free at the same moment" is told to anybody.
+6. **Arrived** when seven in ten of the places are taken; those who wait don't count. `there` counts places taken. With a `then` it ends then, as `go` does. Allowed in a written order's step.
+7. **Before the fight** it is carried out when the fight begins. By my own hand it works while I place my men, too.
+8. **My line is my hand's order:** the lieutenant's part is told of it as of any order of mine. When the lieutenant's orders end, a line it gave stands on as if I had drawn it.
+9. **Asked without moving anybody:** `BattleShaped.Ask(formation, along, shape)` gives the numbers of point 5 and the places for the flags.
 
 ## 8. When something fails
 
 - `battle.txt`: `battle_shaped = on|off`, `battle_scatter = on|off`, `scatter_reach = 80` (20 to 200).
 - Any error in ours ends ours for this battle: every formation goes back to the game's own places at once, its own drag and scatter work as if ours weren't there, and one line on the screen says so.
-- Work in a frame: at most 2 ms for ours together; while I draw, 4 ms.
+- Work in a frame: at most 2 ms for ours together, however many formations scatter at once; while I draw, 4 ms. A scatter that is still being worked out stands as the game's own until it is ready.
 
 ## 9. The proof without the game
 

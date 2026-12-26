@@ -51,6 +51,10 @@
 - id: besiege.already-camped
   kind: rule
   says: Given to a lord who already stands in our camp there, the order goes on from there, without a march or a wait.
+- id: besiege.given-again
+  kind: rule
+  says: A siege order for the place a lord already besieges or marches on goes on where it stands and takes over the new numbers, lords and next order. If its bar had made him lift the siege, it starts anew.
+  uses: [besiege.already-camped, besiege.withdraws]
 - id: besiege.leader-decides
   kind: rule
   says: The leader of the camp decides on the engines and the storm by his own order. The order of any other lord there decides only when he himself withdraws.
@@ -237,6 +241,11 @@
   says: If a storm would last long enough for every lord of the place's realm, or of another realm that would help it, to arrive, the camp holds it and asks the agent, once a day until it answers. A camp told not to storm asks nothing.
   uses: [besiege.whole-realm, besiege.storm]
   note: A camp told not to storm, but with a bar for storming (besiege.storms-at-bar), has been told to storm once the relief meets that bar. It asks then too, or the storm would be held and nobody would know. Dec 25, 2026, campaign chat and command center.
+- id: besiege.answers
+  kind: rule
+  says: The question about whole realms is answered only when the agent changes one of the order's numbers about the storm.
+  uses: [besiege.asks-first, orders.adjusted]
+  note: "Dec 25, 2026: found by a reader. Any change used to count as the answer."
 - id: besiege.tell-at
   kind: setting
   says: How strong the relief must be, as a share of our side, for the agent to be told.

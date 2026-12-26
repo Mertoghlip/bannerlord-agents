@@ -1,0 +1,23 @@
+# What wakes a realm's agent: which news makes the program ask it, and which waits for the next message.
+- id: wakes.at-once
+  kind: rule
+  says: A siege given up to help elsewhere, and a castle or town of ours that wouldn't hold, wake the agent at once.
+  uses: [orders.help-from-camp, orders.leaves-weak-place]
+  note: A realm's agent, not my lieutenant (lieutenant.what-wakes). Dec 25, 2026.
+- id: wakes.wait-hours
+  kind: setting
+  says: How long news that isn't urgent may wait before it wakes the agent.
+  value: 6
+  unit: hours
+- id: wakes.gathered
+  kind: rule
+  says: Lords who went on guard by themselves, and food running low in a siege camp, wake the agent within a set time, all together.
+  uses: [wakes.wait-hours, orders.goes-on-guard, orders.camp-food]
+- id: wakes.never
+  kind: rule
+  says: A lord who turns back from helping, or who changes his shelter, never wakes the agent. It reads of that with its next message.
+  uses: [orders.helps, orders.shelters]
+- id: wakes.listed
+  kind: rule
+  says: The list in an agent's instructions names everything that wakes it by itself. For all else it sets watches of its own.
+  note: "Dec 25, 2026: five things were missing from it."

@@ -72,6 +72,11 @@
   kind: rule
   says: An order to be at a friendly place ends when that place is no longer friendly, or is besieged while he is outside it. The agent is told.
   uses: [orders.friendly]
+- id: orders.lord-lost
+  kind: rule
+  says: An order also ends when its own lord dies, is captured, loses his party, leaves our realm or joins another lord's army. The agent is told.
+  uses: [orders.over]
+  note: "Dec 26, 2026: written down as the code has it."
 - id: orders.idle-days
   kind: setting
   says: How many days a lord may stay inside one place, with no siege of it and no battle of his, before the agent is told.
@@ -188,14 +193,41 @@
   says: A lord's next order starts when his order was carried out. When it failed or was broken off, he goes on guard and the next order doesn't start.
   uses: [orders.goes-on-guard, orders.over]
   note: "Losing sight of an enemy isn't a failure here: what happens then is told by its own rule, and his next order does start. Dec 24, 2026."
+- id: orders.next-at-once
+  kind: rule
+  says: Disbanding an army, adding lords to it, letting some of them go and buying cohesion are done the moment they are given, so a next order starts right then. For the few orders that can't have one, the agent is told so.
+  uses: [orders.next-order]
+  note: "Built Dec 25, 2026; until then such a next order was dropped without a word. Not yet so when a realm's agent writes several next orders as a list: they are still lost without a word."
+- id: orders.same-again
+  kind: rule
+  says: When the agent gives a lord the very order he already has, it goes on as it was. If that order was over, it starts anew, unless it left him standing where it sent him. Then he goes back there if he has gone.
+  uses: [orders.over, orders.stands]
+  note: Built Dec 25, 2026. An order for a siege has a rule of its own (besiege.given-again).
+- id: orders.adjusted
+  kind: rule
+  says: The agent can change the numbers of an order under way, within their limits. They count from that moment, for a storm too, and the order goes on where it stands.
+  note: For a storm at once since Dec 25, 2026; before, from the next hour on.
+- id: orders.older-version
+  kind: rule
+  says: An order carried over from a save keeps the rules it was given by, except those brought up to date when the save is loaded. If the agent gives the same order again, it starts anew by today's rules.
+  uses: [orders.same-again]
 - id: orders.over
   kind: rule
   says: When an order is over, its lord is never handed back to the game. He starts his next order if he carries one, and otherwise goes on guard.
   uses: [orders.goes-on-guard]
+- id: orders.given-back
+  kind: rule
+  says: "Only three things give a lord back to the game: the agent's word to release him, my own word to him to act as he sees fit, or that no agent serves his realm any more. Then he doesn't go on guard."
+  uses: [orders.over]
+  note: My own word is "Act as you see fit" in a talk; it was undone within the hour until Dec 25, 2026.
 - id: orders.leaves-weak-place
   kind: rule
   says: A lord in a castle or town that wouldn't hold against an enemy marching on it leaves in time and goes on guard elsewhere, unless his order says he stays. One who only shelters there keeps his order and seeks a better shelter, or stays if none holds.
   uses: [orders.goes-on-guard]
+- id: orders.by-hand
+  kind: term
+  says: An order by hand is one I give in the panel of Party AI Controls, also into a lord's queue, or in my own talk with him. His backup order, and what moves up in the queue or starts by itself there, isn't. In doubt it counts as mine.
+  note: "Dec 26, 2026: until now only in the note of orders.rulers-waiting."
 - id: orders.rulers-waiting
   kind: rule
   says: What waits for a lord in Party AI Controls, in his queue or as his backup order, counts for nothing. When his order is over he goes on guard all the same, and nothing waiting there ends an order of ours. Only an order I give him by hand does.
@@ -206,6 +238,20 @@
   says: A guard order a lord goes on by himself never replaces an order I gave him, nor takes him out of an army or off the way to one. He goes on guard once he is out of that army.
   uses: [orders.goes-on-guard]
   note: "Dec 25, 2026: found by a reader."
+- id: orders.by-hand-over
+  kind: rule
+  says: When an order I gave a lord by hand is over, a raid too, he goes on guard. One I called to an army goes on guard once he is out of it.
+  uses: [orders.by-hand, orders.goes-on-guard, orders.ruler-first]
+- id: orders.seen-in-time
+  kind: rule
+  says: What I order by hand is looked for every hour, before each move of our orders, after a talk and before a save, so that none of ours is laid over it.
+  uses: [orders.by-hand, orders.ruler-first]
+  note: "Dec 25, 2026: found by a reader."
+- id: orders.kept-ours
+  kind: rule
+  says: When Party AI Controls lets go of a lord by itself, our order for him goes on, and the game's AI is switched off for him again at once. If I have given him an order by hand by then, that one counts.
+  uses: [game.panel-lets-go, orders.by-hand]
+  note: Built Dec 25, 2026; until then the game's AI led him for up to an hour.
 - id: orders.later-word
   kind: rule
   says: What I do with a lord myself is a later word than what I wrote before it. An order that answers older words of mine doesn't take him out of an army I have called him to since; I am told. One that answers later words does.
@@ -216,10 +262,20 @@
   says: A lord whose order is over inside a castle or town under siege stays there until the siege is over. Only then does he go on guard. The agent is told once.
   uses: [orders.over, orders.goes-on-guard]
   note: "Dec 25, 2026: found by a reader. He would have ridden out into the camp."
+- id: orders.my-army-stays
+  kind: rule
+  says: An older answer to the leader of an army doesn't let go the lords I have called into it since, nor break it up while one of them is there. The others go, and the agent is told.
+  uses: [orders.later-word]
+  note: "Dec 25, 2026: found by a reader."
 - id: orders.camp-leader-stays
   kind: rule
   says: A siege camp is given up for a fight only when its leader can be sent as well. Otherwise, as when I lead it myself, less than half of its strength goes IF that force is enough to beat the enemy.
   uses: [orders.help-from-camp]
+  note: "Dec 25, 2026: found by a reader."
+- id: orders.sent-are-gone
+  kind: rule
+  says: Lords sent out of a siege camp to a fight count as gone from it until they are back, so that a camp whose leader stays isn't emptied bit by bit.
+  uses: [orders.camp-leader-stays]
   note: "Dec 25, 2026: found by a reader."
 - id: orders.guard-again
   kind: setting
