@@ -269,6 +269,7 @@ namespace BannerlordAgents.Battle
         /// <summary>One held formation's turn: its order ends, its rules are read, its line closes up. False: nothing more is to be looked at for it this time.</summary>
         private bool Turn(Formation f, Held h, Func<BattleMoment> now, Func<BattleMoment> withMen, BattleGround ground, bool look)
         {
+            Sighted(f, h);
             if (h.Ready)
             {
                 string done = look && h.Order != null ? Done(f, h) : null;
@@ -771,6 +772,10 @@ namespace BannerlordAgents.Battle
                 if (BattleText.Same(face.Word, "enemy")) f.SetFacingOrder(FacingOrder.FacingOrderLookAtEnemy);
                 else f.SetFacingOrder(FacingOrder.FacingOrderLookAtDirection(Direction(face)));
             }
+            // scattered men on a castle's walls take their places by it (battle-shaped.face-enemy); scatter without it goes by the view alone
+            if (f.ArrangementOrder.OrderEnum != ArrangementOrder.ArrangementOrderEnum.Scatter || BattleShaped.Now == null) return;
+            if (face != null) BattleShaped.Now.Faces(f, BattleText.Same(face.Word, "enemy") ? (Vec2?)null : Direction(face));
+            else if (shape != null) BattleShaped.Now.ByView(f);
         }
 
         private static float Between(float v, float min, float max) => max < min ? min : Math.Max(min, Math.Min(max, v));

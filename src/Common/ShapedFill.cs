@@ -60,6 +60,9 @@ namespace BannerlordAgents.Battle
             return true;
         }
 
+        /// <summary>One man to a slit: two of them so near to each other look through the same one.</summary>
+        private static bool Same(Man m, ShapedCastle.Station s) { return (m.X - s.X) * (m.X - s.X) + (m.Y - s.Y) * (m.Y - s.Y) < 4 && Math.Abs(m.Z - s.Z) < 1.8; }
+
         /// <summary>Nobody stands closer than allowed.</summary>
         internal bool Room(double x, double y, double z) { return Beside(x, y, z); }
 
@@ -86,7 +89,7 @@ namespace BannerlordAgents.Battle
                 ShapedCastle.Station s = offered[i];
                 int part = 0;
                 if (held != null) { part = piece(s); held.TryGetValue(part, out int n); if (n >= most) continue; }
-                if (!Beside(s.X, s.Y, s.Z)) continue;
+                if (!Beside(s.X, s.Y, s.Z) || s.Slit && _beside.Exists(m => m.At != null && m.At.Slit && Same(m, s))) continue;
                 ShapedCastle.Sight sees = s.Sees;
                 double lost = 0;
                 foreach (Man m in _beside)

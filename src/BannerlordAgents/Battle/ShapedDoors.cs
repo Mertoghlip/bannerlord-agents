@@ -77,6 +77,10 @@ namespace BannerlordAgents.Battle
                 int n = Array.FindIndex(map.InterfaceMethods, m => m.Name == nameof(IFormation.BatchUnitPositions));
                 Patch(h, n < 0 ? null : map.TargetMethods[n], "the table of places", nameof(PlacesPrefix), nameof(PlacesPostfix));
                 Patch(h, AccessTools.Method(typeof(Agent), nameof(Agent.GetBaseFormationFrame)), "a man's place", null, nameof(FramePostfix));
+                Patch(h, AccessTools.Method(typeof(Formation), nameof(Formation.GetOrderPositionOfUnit)), "a man's place, for its flag", null, nameof(PlacePostfix));
+                // the small one first: once it is changed the other can't have it folded in
+                Patch(h, AccessTools.Method(typeof(Formation), nameof(Formation.CalculateFormationDirectionEnforcingFactorForRank)), "how firmly a rank keeps its face to the front", null, nameof(RankPostfix));
+                Patch(h, AccessTools.Method(typeof(Agent), nameof(Agent.TrySetFormationFrame)), "how firmly a man keeps his face to the front", nameof(FirmPrefix), nameof(FirmPostfix));
                 Patch(h, AccessTools.Method(typeof(Formation), nameof(Formation.GetCurrentGlobalPositionOfUnit)), "a man's place on the march", nameof(MarchPrefix), null);
                 Patch(h, AccessTools.Method(typeof(ArrangementOrder), nameof(ArrangementOrder.GetShieldDirectionOfUnit)), "how a shield is held", nameof(ShieldPrefix), null);
                 Patch(h, AccessTools.Method(typeof(ArrangementOrder), nameof(ArrangementOrder.TickOccasionally)), "a scattered formation", nameof(ScatterPrefix), null);
@@ -110,8 +114,9 @@ namespace BannerlordAgents.Battle
             try
             {
                 ShapedHeld h = Of(__instance);
-                if (h == null || h.Scatter) return true;
+                if (h == null) return true;
                 if (!h.Stands()) { h.End(); return true; }
+                if (h.ByMan) return true;
                 h.Fill(__2, __3, __4, __5);
                 __result = true;
                 return false;
@@ -125,23 +130,51 @@ namespace BannerlordAgents.Battle
             try
             {
                 ShapedHeld h = Of(__instance);
-                if (h == null || !h.Scatter) return;
-                if (!h.Stands()) { h.End(); return; }
-                h.Lay(__2, __3, __4, __5);
+                if (h == null || !h.ByMan || !h.Stands()) return;
+                h.Clear(__2, __3, __4, __5);
             }
             catch (Exception e) { Break("filling the table of places", e); }
         }
 
-        private static void FramePostfix(Agent __instance, ref Vec2 __1, bool __result)
+        /// <summary>
+        /// The last word on where a man goes and looks. The place is said here too, and not only in the game's table: TAOM lays formations of archers and foot soldiers out by itself, past that
+        /// table (its mixed formations), and would draw them up as a block in the middle of my line.
+        /// </summary>
+        private static void FramePostfix(Agent __instance, ref WorldPosition __0, ref Vec2 __1, bool __result)
         {
             if (!_any || !__result) return;
             try
             {
                 ShapedHeld h = Of(__instance.Formation);
-                if (h != null && !h.Over && !__instance.IsDetachedFromFormation && h.Face(__instance, out Vec2 way)) __1 = way;
+                if (h == null || h.Over || __instance.IsDetachedFromFormation || !h.Frame(__instance, out WorldPosition at, out Vec2 way)) return;
+                __0 = at;
+                __1 = way;
             }
             catch (Exception e) { Break("telling a man where to look", e); }
         }
+
+        /// <summary>The game's flags for where everybody goes ask here, past the one above.</summary>
+        private static void PlacePostfix(Formation __instance, Agent __0, ref WorldPosition __result)
+        {
+            if (!_any) return;
+            try
+            {
+                ShapedHeld h = Of(__instance);
+                if (h != null && !h.Over && !__0.IsDetachedFromFormation && h.Frame(__0, out WorldPosition at, out Vec2 _)) __result = at;
+            }
+            catch (Exception e) { Break("telling a man's place", e); }
+        }
+
+        // whose place is being set on this thread: on walls he looks out firmly, whatever rank the game's own table gives him
+        [ThreadStatic] private static bool _firm;
+        private static void FirmPrefix(Agent __instance)
+        {
+            if (!_any) return;
+            try { ShapedHeld h = Of(__instance.Formation); _firm = h != null && h.ByMan && !h.Over && h.At(__instance) >= 0; }
+            catch (Exception e) { _firm = false; Break("keeping a man's face to the front", e); }
+        }
+        private static void FirmPostfix() => _firm = false;
+        private static void RankPostfix(ref float __result) { if (_firm) __result = 1f; }
 
         /// <summary>The game keeps men together on the march by where they would stand in a straight block. Along a bent line everybody goes his own way instead, at the formation's pace.</summary>
         private static bool MarchPrefix(Formation __instance, Agent __0, ref Vec2 __result)
@@ -164,8 +197,12 @@ namespace BannerlordAgents.Battle
             try
             {
                 ShapedHeld h = Of(__0);
-                if (h == null || h.Over || !h.Shoots(__1) || __0.FiringOrder.OrderEnum == FiringOrder.RangedWeaponUsageOrderEnum.HoldYourFire) return true;
-                __result = Agent.UsageDirection.None;
+                if (h == null || h.Over) return true;
+                bool shoots = h.Shoots(__1) && __0.FiringOrder.OrderEnum != FiringOrder.RangedWeaponUsageOrderEnum.HoldYourFire;
+                int place = h.ByMan && !shoots ? h.At(__1) : -1;
+                if (!shoots && place < 0) return true;
+                // on walls the row of his own place counts, not the rank he has in the game's table
+                __result = shoots ? Agent.UsageDirection.None : h.Plan.Places[place].Row == 0 ? Agent.UsageDirection.DefendDown : Agent.UsageDirection.AttackEnd;
                 return false;
             }
             catch (Exception e) { Break("holding shields", e); return true; }
@@ -187,12 +224,12 @@ namespace BannerlordAgents.Battle
             return h == null || h.Over;
         }
 
-        /// <summary>The game brings shields to the front, which holds along a drawn line of infantry too. Where men shoot from their places it would put shields before archers.</summary>
+        /// <summary>The game brings shields to the front, and does so along a drawn line on the ground too. On walls each man has his own place, and whom it exchanges doesn't matter.</summary>
         private static bool SortPrefix(IFormation ___owner)
         {
             if (!_any) return true;
             ShapedHeld h = ___owner is Formation f ? Of(f) : null;
-            return h == null || h.Over || !h.Scatter && h.Plan.CanShoot == 0;
+            return h == null || h.Over || !h.ByMan;
         }
     }
 }

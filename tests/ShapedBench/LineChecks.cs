@@ -46,6 +46,8 @@ namespace ShapedBench
             Check.That("each of the game's questions about a man's place is found and answered", ShapedDoors.Install(), ShapedDoors.Fault);
             Check.That("the order menu and the drag are found", ShapedMenu.Install());
             Files();
+            Seats();
+            Faces();
             Falls("a straight line, one rank", 100, Straight(120), 0.76, 0.76, Shape.ShieldWall);
             Falls("a straight line, several ranks", 200, Straight(40), 1.52, 1.56, Shape.Line);
             Falls("an arc", 300, Arc(20, 200), 0.76, 0.76, Shape.ShieldWall);
@@ -87,6 +89,72 @@ namespace ShapedBench
                 Check.That(men + " men: every place has its file and rank, once", seen.Count == r.Places.Count && behind >= 0, seen.Count + " of " + r.Places.Count);
                 Check.That(men + " men: whoever stands behind another stands close behind him", off <= behind / 20, off + " of " + behind + " more than 1.6 m to the side");
             }
+        }
+
+        /// <summary>Told to face the enemy: a place counts by how many of them stand where it sees.</summary>
+        private static void Faces()
+        {
+            // one place looks east, one west, each out to 80 m
+            ShapedCastle.Station At(int way)
+            {
+                var s = new ShapedCastle.Station { Fx = Math.Cos(way * Math.PI / 12), Fy = Math.Sin(way * Math.PI / 12) };
+                for (int n = -2; n <= 2; n++) for (int b = 0; b < ShapedCastle.Bands; b++) s.Sees.Set((way + n + ShapedCastle.Ways) % ShapedCastle.Ways * ShapedCastle.Bands + b);
+                return s;
+            }
+            ShapedCastle.Station east = At(0), west = At(12);
+            var foes = new List<double[]>();
+            for (int i = 0; i < 400; i++) foes.Add(new[] { 30 + i % 20, i / 20 - 10.0 });
+            var enemy = new ShapedToward(foes, null);
+            Check.That("face the enemy: a place that sees them all counts fully, one that looks away not at all", enemy.Counts(east) > 0.95 && enemy.Counts(west) == 0, enemy.Counts(east).ToString("0.00") + " and " + enemy.Counts(west).ToString("0.00"));
+            double[] looks = enemy.Looks(east);
+            Check.That("face the enemy: he looks at the nearest one he sees, and as his place looks where he sees none", looks != null && looks[0] > 0.9 && enemy.Looks(west) == null);
+            var way = new ShapedToward(null, new[] { -1.0, 0 });
+            Check.That("face a direction: the places that look there count", way.Counts(west) == 1 && way.Counts(east) == 0);
+            Check.That("face the enemy with nobody on the field: nothing counts", new ShapedToward(new List<double[]>(), null).Counts(east) == 0);
+        }
+
+        /// <summary>On walls: whoever falls is followed by one man, and nobody else goes elsewhere.</summary>
+        private static void Seats()
+        {
+            var chance = new Random(3);
+            var places = new List<ShapedPlace>();
+            for (int i = 0; i < 50; i++) places.Add(new ShapedPlace { X = chance.Next(160), Y = 0, Z = 8, View = 0.05 + 0.01 * chance.Next(20), Station = i });
+            for (int i = 0; i < 20; i++) places.Add(new ShapedPlace { X = places[i].X, Y = 1, Z = 8, Row = 1 });
+            for (int i = 0; i < 30; i++) places.Add(new ShapedPlace { X = 70 + i % 10, Y = 20 + i / 10, Z = 0, Row = 2, Waits = true });
+            var men = places.Select(p => new[] { p.X, p.Y, p.Z }).ToList();
+            var shoots = men.Select(m => true).ToList();
+            var has = Enumerable.Range(0, 100).ToList();
+            int Moved(int[] now) => Enumerable.Range(0, now.Length).Count(m => now[m] != has[m]);
+            Check.That("on a wall: with nothing changed nobody moves", Moved(ShapedSeats.Keep(places, men, shoots, has)) == 0);
+            men.RemoveAt(10); shoots.RemoveAt(10); has.RemoveAt(10);
+            int[] after = ShapedSeats.Keep(places, men, shoots, has);
+            Check.That("on a wall: one shooter falls, the man behind him takes his place, and one who waits comes up", Moved(after) <= 2 && after.Contains(10), Moved(after) + " moved");
+            Check.That("on a wall: no two men on one place", after.Where(p => p >= 0).Distinct().Count() == after.Count(p => p >= 0));
+            has = after.ToList();
+            for (int m = 0; m < men.Count; m++) if (has[m] >= 0) men[m] = new[] { places[has[m]].X, places[has[m]].Y, places[has[m]].Z };
+            Check.That("on a wall: then all is quiet again", Moved(ShapedSeats.Keep(places, men, shoots, has)) == 0);
+            shoots[5] = false;
+            after = ShapedSeats.Keep(places, men, shoots, has);
+            Check.That("on a wall: whoever has nothing left to shoot changes places with one who has", Moved(after) == 2 && !(places[after[5]].Station >= 0), Moved(after) + " moved");
+            men.Add(new double[] { 0, 30, 0 }); shoots.Add(true); has.Add(-1);
+            after = ShapedSeats.Keep(places, men, shoots, has);
+            Check.That("on a wall: a newcomer gets a free place", after[after.Length - 1] >= 0);
+            for (int i = 0; i < 40; i++) { men.RemoveAt(0); shoots.RemoveAt(0); has.RemoveAt(0); }
+            int most = 0, looks = 0;
+            for (; looks < 40; looks++) { after = ShapedSeats.Keep(places, men, shoots, has); int n = Moved(after); most = Math.Max(most, n); if (n == 0) break; has = after.ToList(); }
+            Check.That("on a wall: forty fall at once, and the shooting places fill up a few at a time", most <= 8 && has.Count(p => p >= 0 && places[p].Station >= 0) == 50, looks + " looks, " + most + " at most in one");
+            // a place on a walk 3 m lower falls free: somebody who waits comes, not the man behind the shooters above it
+            var two = new List<ShapedPlace> { new ShapedPlace { X = 0, Y = 0, Z = 10, View = 0.2, Station = 0 }, new ShapedPlace { X = 0, Y = 1, Z = 10, Row = 1 }, new ShapedPlace { X = 0, Y = -4, Z = 7, View = 0.2, Station = 1 }, new ShapedPlace { X = 5, Y = 30, Z = 0, Row = 2, Waits = true } };
+            int[] low = ShapedSeats.Keep(two, new List<double[]> { new[] { 0.0, 0, 10 }, new[] { 0.0, 1, 10 }, new[] { 5.0, 30, 0 } }, new[] { true, true, true }, new[] { 0, 1, 3 });
+            Check.That("on a wall: to a free place on another walk comes one who waits", low[1] == 1 && low[2] == 2, string.Join(" ", low));
+            // the same wall with more places, numbered otherwise: everybody keeps his
+            var more = places.Select(p => new ShapedPlace { X = p.X, Y = p.Y, Z = p.Z, View = p.View, Station = p.Station, Row = p.Row, Waits = p.Waits }).Reverse().ToList();
+            for (int i = 0; i < 10; i++) more.Insert(i * 3, new ShapedPlace { X = 200 + i, Y = 0, Z = 8, View = 0.2, Station = 100 + i });
+            int[] carried = ShapedSeats.Carry(places, more, has);
+            Check.That("on a wall: laid anew for more men, whoever has a place keeps it", Enumerable.Range(0, has.Count).All(m => has[m] < 0 || carried[m] >= 0 && Math.Abs(more[carried[m]].X - places[has[m]].X) < 1 && more[carried[m]].Station == places[has[m]].Station), carried.Count(p => p >= 0) + " of " + has.Count(p => p >= 0));
+            var t = Stopwatch.StartNew();
+            for (int i = 0; i < 100; i++) ShapedSeats.Keep(places, men, shoots, has);
+            Console.WriteLine("        a look at " + men.Count + " men on a wall: " + (t.Elapsed.TotalMilliseconds / 100).ToString("0.000") + " ms");
         }
 
         private static ShapedResult Plan(int men, List<double[]> line, double across, double deep, IShapedGround g)

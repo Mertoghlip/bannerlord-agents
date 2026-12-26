@@ -135,7 +135,8 @@ namespace BannerlordAgents.Battle
             __state = null;
             if (BattleShaped.Now == null || ____dataSource == null) return;
             if (_menu == null || !_menu.TryGetTarget(out MissionOrderVM m) || m != ____dataSource) _menu = new WeakReference<MissionOrderVM>(____dataSource);
-            if (!Open || ____focusedFormationsCache == null || ____focusedFormationsCache.Count == 0) return;
+            _page = Open ? ____dataSource.SelectedOrderSet : null;
+            if (!Ours || ____focusedFormationsCache == null || ____focusedFormationsCache.Count == 0) return;
             // letting the button go over an enemy formation would send everybody at it
             __state = ____focusedFormationsCache;
             ____focusedFormationsCache = null;
@@ -145,6 +146,9 @@ namespace BannerlordAgents.Battle
         {
             if (__state != null) ____focusedFormationsCache = __state;
             _stay = false;
+            // choosing formations by their numbers makes the menu anew: our page opens again with it
+            if (_page != null && ____dataSource != null && ____dataSource.IsToggleOrderShown && !____dataSource.OrderSets.Contains(_page)) _back = true;
+            _page = null;
             if (!_back) return;
             _back = false;
             if (BattleShaped.Now == null || ____dataSource == null || !____dataSource.IsToggleOrderShown || Open) return;
@@ -153,7 +157,11 @@ namespace BannerlordAgents.Battle
             catch (Exception e) { Broke("the order menu", e); }
         }
 
-        private static void FocusPostfix(ref IOrderable __result) { if (__result != null && Open) __result = null; }
+        /// <summary>The page is open, or was left while I drew and the button isn't up yet: whatever lies under the cursor when I let go means nothing.</summary>
+        private static bool Ours => Open || ShapedView.Busy;
+        private static OrderSetVM _page;
+
+        private static void FocusPostfix(ref IOrderable __result) { if (__result != null && Ours) __result = null; }
 
         /// <summary>While I place my men an open page counts as an order wheel, which holds the camera: with ours open I still turn it, for my look says which way the men shall face.</summary>
         private static void WheelPostfix(ref bool __result) { if (__result && Open && !TaleWorlds.InputSystem.Input.IsGamepadActive) __result = false; }
@@ -168,10 +176,11 @@ namespace BannerlordAgents.Battle
             catch (Exception e) { b.Fail("drawing a line", e); return true; }
         }
 
-        /// <summary>Over a machine or a gate the game's cursor doesn't draw: with ours open it does everywhere.</summary>
+        /// <summary>Over a machine or a gate the game's cursor doesn't draw, and over the sky it doesn't even notice that I let go: with ours open it does everywhere.</summary>
         private static void CursorPostfix(OrderTroopPlacer __instance, ref OrderTroopPlacer.CursorState __result)
         {
-            if ((__result == OrderTroopPlacer.CursorState.OrderableEntity || __result == OrderTroopPlacer.CursorState.Rotation) && Open) __result = __instance.GetGroundOrNormalCursor();
+            if (ShapedView.Busy) __result = OrderTroopPlacer.CursorState.Ground;
+            else if ((__result == OrderTroopPlacer.CursorState.OrderableEntity || __result == OrderTroopPlacer.CursorState.Rotation) && Open) __result = __instance.GetGroundOrNormalCursor();
         }
     }
 }

@@ -360,6 +360,51 @@
   known_from: read
   where: Formation.GetHashCode
   version: 1.4.8
+- id: battle-game.files-shift
+  kind: fact
+  says: When a man of a line falls, the game closes up his file and the last rank, and draws the front together. Many others get another number by that, and with it another place.
+  known_from: read
+  where: LineFormation.RemoveUnit, FillInTheGapsOfFormationAfterRemove, TryToKeepDepth
+  version: 1.4.8
+- id: battle-game.march-again
+  kind: fact
+  says: When I choose or take away a formation's captain before the fight, the game gives it the same march once more.
+  known_from: read
+  where: OrderOfBattleFormationExtensions.Refresh, BannerBearerLogic.RepositionFormation
+  version: 1.4.8
+- id: battle-game.taom-mixed
+  kind: fact
+  says: "TAOM lays out my formations of archers and foot soldiers by itself in the open field, once a second: it gives each man a place of its own block, whatever place the game has for him."
+  known_from: read
+  where: "TAOM.dll: mixed formations, prefix on Formation.GetOrderPositionOfUnit"
+  version: 1.4.8
+- id: battle-game.slits
+  kind: fact
+  says: Closed tower floors have slits about 0.3 m wide. At Ashúrz a man right behind one sees at most 7 in 100 of the field, on the open top up to 39 in 100. Whether archers shoot through them isn't known.
+  known_from: read
+  where: empire_castle_g, the round tower between the gate and the breach, 12.5 m above the yard
+  version: 1.4.8
+  note: Found on Dec 27, 2026, on the first tower drawn floor by floor (Ashúrz, between the gate and the breach).
+- id: battle-game.steps-aside
+  kind: fact
+  says: At its own marked spots the game tells an archer to aim with care. By the engine's code he may then move a little when something is in his line. How far isn't known.
+  known_from: read
+  where: StrategicArea.AddAgent, RemoveAgent; Agent.SetPreciseRangedAimingEnabled; TaleWorlds.Native.dll
+  version: 1.4.8
+  note: Read in the engine's machine code, never watched.
+- id: battle-game.looks-anew
+  kind: fact
+  says: After about a second without a free shot an archer looks for another enemy among some sixteen near ones. The game has no call that gives a single man a target in an ordinary battle.
+  known_from: read
+  where: TaleWorlds.Native.dll; no caller of Agent.SetTargetAgent outside two story missions
+  version: 1.4.8
+  note: Read in the engine's machine code, never watched.
+- id: battle-game.own-in-the-way
+  kind: fact
+  says: At Dale, of the archers without a free shot about seven in ten had one of their own men in the way, on both sides. The rest had something solid before them.
+  known_from: seen
+  where: "the recording of Dale, Dec 26, 2026, from 135 seconds on: the game's own count for each formation"
+  version: 1.4.8
 - id: battle-game.field-full
   kind: fact
   says: "Each side keeps a set number of men on the field: as one falls another arrives, as long as there are any. At Ashúrz my side stood at about 2,420 to the end, though 703 of it had fallen."
