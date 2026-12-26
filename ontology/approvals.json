@@ -929,11 +929,6 @@
   "on": "2026-12-26",
   "text": "3c05adc0c4376b0c"
  },
- "battle-my-sieges.stays-there": {
-  "by": "lieutenant",
-  "on": "2026-12-26",
-  "text": "e37a8fe48daf0f6e"
- },
  "battle-my-sieges.steps-over-game": {
   "by": "lieutenant",
   "on": "2026-12-26",
@@ -962,7 +957,7 @@
  "battle-my-sieges.storm-won": {
   "by": "lieutenant",
   "on": "2026-12-26",
-  "text": "3d2b272457220eb0"
+  "text": "e57acc0306770d50"
  },
  "battle-my-sieges.stuck-after": {
   "by": "lieutenant",
