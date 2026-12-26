@@ -61,7 +61,7 @@
   "outputs": {
    "src/BannerlordAgents/Battle/BattleDesk.cs": "0fe439a503d56ef4",
    "src/BannerlordAgents/Battle/BattleForming.cs": "a87e35e39b735fa0",
-   "src/BannerlordAgents/Battle/BattleHands.cs": "9a2ae3722facf5e5"
+   "src/BannerlordAgents/Battle/BattleHands.cs": "fa22d2f983ce4847"
   }
  },
  "battle-loading": {
@@ -108,7 +108,7 @@
   },
   "on": "2026-12-26",
   "outputs": {
-   "src/BannerlordAgents/Battle/BattleAgent.cs": "c6eadda82516f9bc",
+   "src/BannerlordAgents/Battle/BattleAgent.cs": "a53508cc0a4b0efe",
    "src/BannerlordAgents/Battle/BattleHold.cs": "2d5935847055c3d4",
    "src/BannerlordAgents/Battle/BattleLead.cs": "66b06039e151c385"
   }
@@ -170,8 +170,8 @@
   },
   "on": "2026-12-26",
   "outputs": {
-   "src/BannerlordAgents/Battle/BattleMine.cs": "032f26d102be6f08",
-   "src/BannerlordAgents/Battle/BattleMySide.cs": "8e45bd50738e7711",
+   "src/BannerlordAgents/Battle/BattleMine.cs": "a0bb502d773a1f4b",
+   "src/BannerlordAgents/Battle/BattleMySide.cs": "85be54217758ae71",
    "src/BannerlordAgents/Battle/BattleWatch.cs": "6fb7525e762b373e"
   }
  },
@@ -243,7 +243,7 @@
   "outputs": {
    "src/BannerlordAgents/Battle/BattleOurOrders.cs": "486bc4d450038153",
    "src/BannerlordAgents/Battle/BattleRunner.cs": "86edcc1d9b347dc0",
-   "src/BannerlordAgents/Battle/BattleWritten.cs": "9adff21675f63929"
+   "src/BannerlordAgents/Battle/BattleWritten.cs": "f307cc523f5b8115"
   }
  },
  "battle-safety": {
@@ -294,8 +294,8 @@
   },
   "on": "2026-12-26",
   "outputs": {
-   "src/BannerlordAgents/Battle/BattleAgent.cs": "c6eadda82516f9bc",
-   "src/BannerlordAgents/Battle/BattleChannel.cs": "166cfa72cc9e0467",
+   "src/BannerlordAgents/Battle/BattleAgent.cs": "a53508cc0a4b0efe",
+   "src/BannerlordAgents/Battle/BattleChannel.cs": "46072d079d7b3e9a",
    "src/BannerlordAgents/Battle/BattleLead.cs": "66b06039e151c385",
    "src/BannerlordAgents/Battle/BattlePost.cs": "b5ba1f06a62eca06"
   }
@@ -315,9 +315,9 @@
   },
   "on": "2026-12-26",
   "outputs": {
-   "src/BannerlordAgents.BattleRoom/Role.cs": "51c750fa0b17d271",
+   "src/BannerlordAgents.BattleRoom/Role.cs": "3faa1d76fc6c03df",
    "src/BannerlordAgents/Battle/BattleAsker.cs": "f7d260dffa233694",
-   "src/BannerlordAgents/Battle/BattleChannel.cs": "166cfa72cc9e0467",
+   "src/BannerlordAgents/Battle/BattleChannel.cs": "46072d079d7b3e9a",
    "src/BannerlordAgents/Battle/BattleSeat.cs": "580a5363b23abbc7"
   }
  },
@@ -378,8 +378,22 @@
    "src/BannerlordAgents/Battle/BattleSpots.cs": "ca9a6f3b95d95a75"
   }
  },
+ "battle-stops": {
+  "by": "lieutenant",
+  "entries": {
+   "battle-safety.last-answer": "0ca80d5544b759f5",
+   "battle-safety.next-battle": "dd059f16aad052b1",
+   "battle-safety.stop-says": "93dfd7fb8ea20cf8",
+   "battle-safety.stop-told": "ac3850b1d5876420",
+   "battle-safety.told-on-screen": "9049f2af984c4843"
+  },
+  "on": "2026-12-26",
+  "outputs": {
+   "src/BannerlordAgents/Battle/BattleStops.cs": "a170511436561385"
+  }
+ },
  "battle-talk": {
-  "by": "battle-agent",
+  "by": "lieutenant",
   "entries": {
    "battle-after.folder": "23ae2ef629d69e9b",
    "battle-game.ten-places": "823f1c40e89fff39",
@@ -436,8 +450,8 @@
   },
   "on": "2026-12-26",
   "outputs": {
-   "src/BannerlordAgents.BattleRoom/Page.cs": "5f4e18d515c93d99",
-   "src/BannerlordAgents.BattleRoom/Room.cs": "d81a1b2d601e00b1",
+   "src/BannerlordAgents.BattleRoom/Page.cs": "0f86eb96ca2a7bff",
+   "src/BannerlordAgents.BattleRoom/Room.cs": "dfda78854384664a",
    "src/BannerlordAgents/Battle/BattleDesk.cs": "0fe439a503d56ef4"
   }
  },
@@ -454,7 +468,7 @@
    "battle-lieutenant.my-numbers": "6019d1a21c75bd40",
    "battle-lieutenant.newer-words": "a4b162277ab52639",
    "battle-lieutenant.not-unasked": "3775e2611ef1cdef",
-   "battle-lieutenant.number-is-place": "d4c8d3b5f98546ef",
+   "battle-lieutenant.number-is-place": "fe0f291de53da73b",
    "battle-lieutenant.own-talk": "6e05eca83b69801e",
    "battle-lieutenant.pace": "ffa575992b948cfc",
    "battle-lieutenant.pace-goes-back": "cd59119f5b7e31c0",
@@ -472,8 +486,8 @@
   },
   "on": "2026-12-26",
   "outputs": {
-   "src/BannerlordAgents.BattleRoom/LieutenantInstructions.md": "838b04c94be752c0",
-   "src/BannerlordAgents/LieutenantBattle.cs": "65347f529db21bc1"
+   "src/BannerlordAgents.BattleRoom/LieutenantInstructions.md": "1ac96c9c782e5ef8",
+   "src/BannerlordAgents/LieutenantBattle.cs": "c260c5801404eecd"
   }
  },
  "my-side-in-sieges": {

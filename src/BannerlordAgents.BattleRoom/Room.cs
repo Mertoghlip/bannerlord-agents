@@ -390,7 +390,7 @@ namespace BannerlordAgents.BattleRoom
                 if (_battle == null || talk == null || talk.StopTold || _battle.IsOver || NoMore(talk) is not string why) return;
                 talk.StopTold = true;
                 talk.Save();
-                Put(Path.Combine(_battle.Folder, BattleStop.File), new JObject { ["kind"] = BattleStop.Of(why).Kind, ["why"] = why, ["at"] = DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss") }.ToString(Formatting.None));
+                Put(Path.Combine(_battle.Folder, BattleStop.File), new JObject { ["kind"] = BattleStop.Of(why).Kind, ["why"] = why, ["at"] = DateTimeOffset.Now.ToString("yyyy-MM-ddTHH:mm:sszzz") }.ToString(Formatting.None));
             }
         }
 

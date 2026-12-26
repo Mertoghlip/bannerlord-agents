@@ -374,11 +374,12 @@ namespace BannerlordAgents.Battle
                     t.State = g.IsDestroyed ? "destroyed" : g.IsGateOpen ? "open" : "shut";
                     Hp(t, g.DestructionComponent);
                     Put(t, g.MiddlePosition, g.MiddleFrame, g.GetPosition());
+                    t.LedBy = LedBy(g, new Vec2((float)t.X, (float)t.Y));
                     return t;
                 case WallSegment w:
                     t.Kind = "wall"; t.Side = Word(SideOf(w)); t.State = w.IsBreachedWall ? "breached" : "whole";
                     Put(t, w.MiddlePosition, w.MiddleFrame, w.GetPosition());
-                    t.LedBy = LedBy(w);
+                    t.LedBy = LedBy(w, new Vec2((float)t.X, (float)t.Y));
                     return t;
                 case SiegeLadder s:
                     t.Kind = "ladder"; t.Side = Word(s.WeaponSide);
@@ -605,12 +606,44 @@ namespace BannerlordAgents.Battle
         }
 
         /// <summary>What leads to this piece of wall, in words; null for a wall nothing leads to.</summary>
-        private string LedBy(WallSegment w)
+        private string LedBy(object there, Vec2 mark)
         {
             var l = new List<string>();
+            var seen = new HashSet<string>();
             foreach (IPrimarySiegeWeapon m in _ai.PrimarySiegeWeapons)
-                if (ReferenceEquals(m.TargetCastlePosition, w) && Word(m.WeaponSide) is string side && (m is SiegeTower ? "the " + side + " tower" : m is SiegeLadder ? "the " + side + " ladders" : null) is string what && !l.Contains(what)) l.Add(what);
+            {
+                // what the stormers didn't choose, and what a breach makes needless, the game switches off for good
+                if (!ReferenceEquals(m.TargetCastlePosition, there) || !(m is SiegeWeapon x) || (x.IsDisabled && !x.IsDestroyed)) continue;
+                string side = Word(m.WeaponSide), what = m is BatteringRam ? "the ram" : side == null ? null : m is SiegeTower ? "the " + side + " tower" : m is SiegeLadder ? "the " + side + " ladders" : null;
+                if (what == null || !seen.Add(what)) continue;
+                if (m is BatteringRam || !Lands(m, out Vec2 at) || at.Distance(mark) <= FarOff) { l.Add(what); continue; }
+                l.Add(what + ", which " + (m is SiegeTower ? "lands " : "stand ") + BattleText.N(at.Distance(mark)) + " m from this mark, at " + BattleText.At(_field.FromMap(at)));
+            }
             return l.Count > 0 ? string.Join(" or ", l) : null;
+        }
+
+        /// <summary>From so far on the wall's line says how far from its mark a tower or ladder lands (battle-siege.far-off, m): in some castles the marks lie elsewhere.</summary>
+        private const float FarOff = 30f;
+        private readonly Dictionary<IPrimarySiegeWeapon, Vec2> _lands = new Dictionary<IPrimarySiegeWeapon, Vec2>();
+
+        /// <summary>Where a ladder stands, and where a tower's way ends. False when that can't be had.</summary>
+        private bool Lands(IPrimarySiegeWeapon m, out Vec2 at)
+        {
+            if (_lands.TryGetValue(m, out at)) return at.IsValid;
+            at = Vec2.Invalid;
+            try
+            {
+                if (m is SiegeLadder l) at = l.GameEntity.GlobalPosition.AsVec2;
+                else if (m is SiegeTower t && !string.IsNullOrEmpty(t.PathEntity) && _mission.Scene.GetPathWithName(t.PathEntity) is TaleWorlds.Engine.Path path)
+                {
+                    var way = new PathTracker(path, Vec3.One);
+                    way.Advance(way.GetPathLength());
+                    at = way.CurrentFrame.origin.AsVec2;
+                }
+            }
+            catch (Exception e) { Diag.Swallowed("the battle agent: where a machine lands", e); }
+            _lands[m] = at;
+            return at.IsValid;
         }
 
         private static bool Marked(ICastleKeyPosition k) => k.MiddlePosition != null || k.MiddleFrame.Origin.IsValid;
@@ -795,12 +828,17 @@ namespace BannerlordAgents.Battle
         {
             var joined = new List<UsableMachine>();
             void Join(UsableMachine m) { if (m.IsUsedByFormation(f)) return; f.StartUsingMachine(m, true); joined.Add(m); }
-            SiegeLane lane = TeamAISiegeComponent.SiegeLanes?.FirstOrDefault(l => l.DefensePoints.Count > 0 && Word(l.LaneSide) is string s && BattleText.Same(PlaceOf(s), place)) ?? Nearest(f);
-            if (lane == null) return joined;
-            if (_ai.OuterGate.DefenseSide == lane.LaneSide)
-                foreach (CastleGate g in new[] { _ai.OuterGate, _ai.InnerGate }) if (g != null && g.IsGateOpen && !g.IsDestroyed) { Join(g); break; }
-            foreach (SiegeLadder l in _ai.Ladders) if (l.WeaponSide == lane.LaneSide && !l.IsDisabled && !l.IsDestroyed && !l.IsDisabledForBattleSide(BattleSideEnum.Defender)) Join(l);
-            Vec3 at = Stand(PlaceOf(Word(lane.LaneSide)))?.At.GetGroundVec3() ?? f.CachedMedianPosition.GetNavMeshVec3();
+            // in some castles two sides have the same place: whoever stands there helps on both
+            List<SiegeLane> lanes = TeamAISiegeComponent.SiegeLanes?.Where(l => l.DefensePoints.Count > 0 && Word(l.LaneSide) is string s && BattleText.Same(PlaceOf(s), place)).ToList() ?? new List<SiegeLane>();
+            if (lanes.Count == 0 && Nearest(f) is SiegeLane near) lanes.Add(near);
+            if (lanes.Count == 0) return joined;
+            foreach (SiegeLane lane in lanes)
+            {
+                if (_ai.OuterGate.DefenseSide == lane.LaneSide)
+                    foreach (CastleGate g in new[] { _ai.OuterGate, _ai.InnerGate }) if (g != null && g.IsGateOpen && !g.IsDestroyed) { Join(g); break; }
+                foreach (SiegeLadder l in _ai.Ladders) if (l.WeaponSide == lane.LaneSide && !l.IsDisabled && !l.IsDestroyed && !l.IsDisabledForBattleSide(BattleSideEnum.Defender)) Join(l);
+            }
+            Vec3 at = Stand(PlaceOf(Word(lanes[0].LaneSide)))?.At.GetGroundVec3() ?? f.CachedMedianPosition.GetNavMeshVec3();
             foreach (KeyValuePair<string, object> n in _named)
                 if (n.Value is StonePile s && !s.IsDestroyed && !s.IsDeactivated && !s.IsDisabled && s.GameEntity.GlobalPosition.Distance(at) < 25f) Join(s);
             return joined;
@@ -965,6 +1003,7 @@ namespace BannerlordAgents.Battle
         /// <summary>In its reach and its arc, by the same questions as when it is aimed (BattleEngineAi).</summary>
         private static bool Hits(RangedSiegeWeapon w, Vec3 at) => w.GetTargetReleaseAngle(at) <= (float)Math.PI / 2f && w.CanShootAtPoint(at);
 
+        /// <summary>Null: given. "": it does just that already. Else why not, in words for the agent.</summary>
         internal string Aim(BattleEngineOrder o)
         {
             if (!_mayAim) return "aiming is switched off";
@@ -995,6 +1034,8 @@ namespace BannerlordAgents.Battle
                 else return "there is nothing called \"" + o.At + "\" to aim at";
                 if (aim.Spot.HasValue && !aim.Hold) aim.Wait = new BattleSpotWait();
             }
+            // the same again: it goes on, with its count of shots and with what was already told
+            if (aim != null && _engines.TryGetValue(w, out BattleEngineAi has) && aim.Same(has.Aim)) return "";
             if (!_engines.TryGetValue(w, out BattleEngineAi ai) || aim == null)
             {
                 if (ai == null && aim == null) return null;

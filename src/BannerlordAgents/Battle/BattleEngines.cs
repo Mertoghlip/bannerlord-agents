@@ -17,6 +17,9 @@ namespace BannerlordAgents.Battle
         internal bool Aims => Men != null || Thing != null || Spot.HasValue;
         /// <summary>In words, as the agent named it.</summary>
         public string Said;
+
+        /// <summary>The same order: the same target or, within a pace, the same place, shooting or not.</summary>
+        internal bool Same(BattleAim o) => o != null && Hold == o.Hold && ReferenceEquals(Men, o.Men) && ReferenceEquals(Thing, o.Thing) && Spot.HasValue == o.Spot.HasValue && (!Spot.HasValue || Spot.Value.Distance(o.Spot.Value) < 1f);
     }
 
     /// <summary>
