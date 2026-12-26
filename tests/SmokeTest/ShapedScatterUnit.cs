@@ -323,7 +323,7 @@ namespace SmokeTest
             private const string Stage = "level_1 siege";
             private Ask On(string where, double x, double y, double z = 8, int men = 60, double reach = 80) => new Ask { G = _keep, C = _castle, Where = where, X = x, Y = y, Z = z, Men = men, Reach = reach };
 
-            private IEnumerable<Action> Parts() => new Action[] { Reading, OnMyWalls, ByChance, WayOnFoot, TheGate, GapsAndSlits, WhatOthersSee, EveryWall, HowMany, WhereTheOrderIs, OtherFormations, SameAgain, FacingTheEnemy, FacingAWay, RealMaps, Bites };
+            private IEnumerable<Action> Parts() => new Action[] { Reading, OnMyWalls, ByChance, WayOnFoot, TheGate, GapsAndSlits, WhatOthersSee, EveryWall, HowMany, WhereTheOrderIs, AHillInTheYard, OtherFormations, SameAgain, FacingTheEnemy, FacingAWay, RealMaps, Bites };
 
             private void Reading()
             {
@@ -626,6 +626,27 @@ namespace SmokeTest
                 ShapedPlace top = Of(On("", 250.5, 149.5, 14, 1, 20).Plan()).FirstOrDefault();
                 List<ShapedPlace> high = Of(On("on the tower's top", 244, 156, 14, 8, 20).Plan());
                 Check(high.Count == 8 && high.Count(p => p.Z > 13) >= 6 && top != null && top.Z > 13, "battle-shaped.way-counts: men scattered on the tower's top take places up there, not on the floor below (" + high.Count(p => p.Z > 13) + " of " + high.Count + ", " + At(top) + ")");
+            }
+
+            /// <summary>A hill in the yard, higher than the wall about it: whoever stands on top sees the field, but it is bare ground that slopes, no floor.</summary>
+            private void AHillInTheYard()
+            {
+                var k = new Keep(3.2, 12, true); string folder = k.Write(Path.Combine(_dir, "hill"));
+                FieldMap map = MapFiles.Read(folder, 0, 0, Keep.Side, Keep.Side, 1, true, Stage, null);
+                ShapedCastle c = Looked(k, folder, Stage, null, out string fault);
+                double sees = Part(k, new ShapedPlace { X = 172, Y = 224, Z = Keep.Peak, Fx = -1 }), bare = map.HeightAt(179, 224) ?? -1;
+                Check(c != null && Math.Abs(bare - Keep.Peak) < 0.2 && map.StandAt(179, 224).Count == 1 && sees > 0.05, "contract 1: my castle with a hill in its yard is read, one can stand on the hill, and from its brow one sees the field over the wall (" + (fault ?? map.Fault ?? "no fault") + "; " + N(bare) + " m high; " + N(100 * sees) + " in 100 of the field)");
+                if (c == null) return;
+                string wrong = null;
+                foreach (var (where, x, y) in new[] { ("on the hill's top", 179.0, 224.0), ("at its brow", 173, 224), ("on its slope", 165, 224) })
+                {
+                    var a = new Ask { G = k, C = c, Where = where, X = x, Y = y, Z = k.Rise(x, y), Men = 40 }; ShapedResult r = a.Plan();
+                    if (Of(r).Count > 0) wrong = wrong ?? a + ": " + Of(r).Count + " places, as " + At(Of(r)[0]);
+                }
+                var wall = new Ask { G = k, C = c, Where = "on the west wall", X = 152, Y = 224, Z = 3.2, Men = 3000, Reach = 200 }; List<ShapedPlace> all = Of(wall.Plan());
+                ShapedPlace there = all.FirstOrDefault(p => k.Rise(p.X, p.Y) > 0.1);
+                if (there != null) wrong = wrong ?? wall + ": " + At(there);
+                Check(wrong == null && all.Count > 0, "battle-shaped.not-a-hillside: a hill in the yard, higher than the walls and nothing built on it, is no floor: an order on it brings no places, and an order on the wall sends nobody there (" + (wrong ?? all.Count + " places on the walls") + ")");
             }
 
             private void OtherFormations()
@@ -987,6 +1008,11 @@ namespace SmokeTest
                 public readonly double Run;
                 public const double Tooth = 1.9, Gap = 1.4;
                 public readonly double High;
+                /// <summary>A hill in the yard, 8 m high, with a flat top of 14 by 14 m and slopes of 30 degrees; nothing is built on it.</summary>
+                public readonly bool Hill;
+                public const double Hill0 = 158, Hill1 = 200, Hill2 = 203, Hill3 = 245, Slope = 14, Peak = 8;
+                /// <summary>How high the bare ground lies.</summary>
+                public double Rise(double x, double y) => !Hill ? 0 : Peak * Math.Max(0, Math.Min(1, Math.Min(Math.Min(x - Hill0, Hill1 - x), Math.Min(y - Hill2, Hill3 - y)) / Slope));
                 public bool Marks;
                 /// <summary>The middles of all gaps between the teeth: x, y, the floor's height, and which way is out.</summary>
                 public readonly List<double[]> Gaps = new List<double[]>();
@@ -999,9 +1025,9 @@ namespace SmokeTest
                 private readonly List<int>[] _near = new List<int>[41 * 41];
                 private readonly List<double[]> _boxes = new List<double[]>();
 
-                public Keep(double high = 8, double run = 12)
+                public Keep(double high = 8, double run = 12, bool hill = false)
                 {
-                    High = high; Run = run; X1 = Y1 = Side; Steep = Math.Max(0.8, high / run + 0.05);
+                    High = high; Hill = hill; Run = run; X1 = Y1 = Side; Steep = Math.Max(0.8, high / run + 0.05);
                     Gates.Add(new[] { Out1 - 0.5, (Gate0 + Gate1) / 2, 0, 1, 0 });
                     Below(); Walks(); Walls(); Tower();
                     for (int i = 0; i < _faces.Count; i++)
@@ -1015,7 +1041,10 @@ namespace SmokeTest
                 private void Layer(IEnumerable<double> xs, IEnumerable<double> ys, double z, Func<double, double, bool> here)
                 {
                     double[] x = xs.Distinct().OrderBy(v => v).ToArray(), y = ys.Distinct().OrderBy(v => v).ToArray();
-                    for (int j = 0; j + 1 < y.Length; j++) for (int i = 0; i + 1 < x.Length; i++) if (here((x[i] + x[i + 1]) / 2, (y[j] + y[j + 1]) / 2)) Quad(x[i], y[j], x[i + 1], y[j + 1], z, z, z, z, z == 0 && !In(x[i], y[j], Out0, Out0, Out1, Out1) ? 0 : 1);
+                    double Up(double cx, double cy) => z == 0 ? Rise(cx, cy) : z;
+                    for (int j = 0; j + 1 < y.Length; j++) for (int i = 0; i + 1 < x.Length; i++)
+                        if (here((x[i] + x[i + 1]) / 2, (y[j] + y[j + 1]) / 2))
+                            Quad(x[i], y[j], x[i + 1], y[j + 1], Up(x[i], y[j]), Up(x[i + 1], y[j]), Up(x[i + 1], y[j + 1]), Up(x[i], y[j + 1]), z == 0 && !In(x[i], y[j], Out0, Out0, Out1, Out1) ? 0 : 1);
                 }
 
                 public static bool In(double x, double y, double x0, double y0, double x1, double y1) => x > x0 && x < x1 && y > y0 && y < y1;
@@ -1023,7 +1052,9 @@ namespace SmokeTest
                 private void Below()
                 {
                     double[] far = { 5, 25, 50, 75, 100, 125, 170, 190, 215, 230, 270, 300, 325, 350, 375, 395 };
-                    Layer(far.Concat(new[] { Out0 - 1, In0, Stair, T0 - 1, In1, Out1 + 1, T1 + 1 }), far.Concat(new[] { T2 - 1, Out0 - 1, In0, T3 + 1, Landing - Run, Landing + 2, Gate0 + 0.4, Gate1 - 0.4, In1, Out1 + 1 }), 0, (x, y) =>
+                    // over a hill the squares are 2 m wide
+                    double[] Fine(double from) => Hill ? Enumerable.Range(0, 22).Select(n => from + 2 * n).ToArray() : new double[0];
+                    Layer(far.Concat(Fine(Hill0)).Concat(new[] { Out0 - 1, In0, Stair, T0 - 1, In1, Out1 + 1, T1 + 1 }), far.Concat(Fine(Hill2)).Concat(new[] { T2 - 1, Out0 - 1, In0, T3 + 1, Landing - Run, Landing + 2, Gate0 + 0.4, Gate1 - 0.4, In1, Out1 + 1 }), 0, (x, y) =>
                     {
                         bool tower = In(x, y, T0 - 1, T2 - 1, T1 + 1, T3 + 1);
                         if (!In(x, y, Out0 - 1, Out0 - 1, Out1 + 1, Out1 + 1)) return !tower;
@@ -1076,6 +1107,12 @@ namespace SmokeTest
                 {
                     double top = High - 0.001;
                     Box(0, 0, -5, Side, Side, -0.01);
+                    if (Hill)
+                        for (double y = Hill2; y < Hill3 - 0.1; y += 2) for (double x = Hill0; x < Hill1 - 0.1; x += 2)
+                        {
+                            double low = Math.Min(Math.Min(Rise(x, y), Rise(x + 2, y)), Math.Min(Rise(x, y + 2), Rise(x + 2, y + 2)));
+                            if (low > 0.1) Box(x, y, 0, x + 2, y + 2, low - 0.05);
+                        }
                     Box(Out0, Out0, 0, Out1, W0, top); Box(Out0, W1, 0, Out1, Out1, top); Box(Out0, Out0, 0, W0, Out1, top);
                     double lintel = Math.Min(4.5, High - 0.5);
                     Wall(false, W1, Out1, Out0, Out1, 0, top, new[] { Gate0, Gate1, 0, lintel });
@@ -1220,12 +1257,18 @@ namespace SmokeTest
                 /// <summary>A block with its head of 40 bytes, not packed.</summary>
                 private static byte[] Block(byte[] data) => Bytes(w => { w.Write(0); w.Write(0); w.Write((long)data.Length); w.Write((long)data.Length + 40); w.Write(new byte[16]); w.Write(data); });
 
-                /// <summary>Level ground as the heights' file: a grey picture, black all over.</summary>
-                private static void Level(string path)
+                /// <summary>The bare ground as the heights' file: a grey picture, black where it is level, a point each metre.</summary>
+                private void Level(string path)
                 {
                     const int n = (int)Side + 1;
                     var rows = new MemoryStream();
-                    using (var z = new DeflateStream(rows, CompressionLevel.Fastest, true)) z.Write(new byte[n * (1 + 2 * n)], 0, n * (1 + 2 * n));
+                    using (var z = new DeflateStream(rows, CompressionLevel.Fastest, true))
+                        for (int y = 0; y < n; y++)
+                        {
+                            var line = new byte[1 + 2 * n];
+                            for (int x = 0; x < n; x++) { int v = (int)Math.Round(Rise(x, y) * 1000); line[1 + 2 * x] = (byte)(v >> 8); line[2 + 2 * x] = (byte)v; }
+                            z.Write(line, 0, line.Length);
+                        }
                     var png = new MemoryStream();
                     void Big(uint v) { for (int s = 24; s >= 0; s -= 8) png.WriteByte((byte)(v >> s)); }
                     void Chunk(string mark, byte[] d) { Big((uint)d.Length); png.Write(Encoding.ASCII.GetBytes(mark), 0, 4); png.Write(d, 0, d.Length); Big(0); }
