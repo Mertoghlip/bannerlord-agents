@@ -6,22 +6,20 @@ namespace BannerlordAgents.Battle
 {
     /// <summary>
     /// What becomes of men who were sent to a place in a siege, where I can't see it (contract battle-my-sieges, section 6): each order is told once, when they have arrived or when they
-    /// don't get on. Goes by how many men stand at the place, never by the formation's block, which is drawn out long where men find no ground. What counts as arrived is the same for both
-    /// agents (BattleFormation.Arrived, entry battle-talk.arrived). No game types.
+    /// don't get on. Goes by how many men stand at the place, never by the formation's block, which is drawn out long where men find no ground. What counts as arrived, and when
+    /// nobody more comes, is the same for both agents (BattleFormation.Arrived and NoMore, entry battle-talk.arrived). No game types.
     /// </summary>
     internal sealed class BattleArrivals
     {
-        /// <summary>Seconds without getting nearer, or without another man arriving, before it is told; and what counts as nearer (m).</summary>
-        internal const double Stuck = 40, Settled = 10, Nearer = 3;
-        /// <summary>So many men at the place are the fewest of whom it is told that only they got there.</summary>
-        internal const int Fewest = 5;
+        /// <summary>Seconds without getting nearer before it is told; and what counts as nearer (m).</summary>
+        internal const double Stuck = 40, Nearer = 3;
 
         private sealed class Way
         {
             public string Key, Place;
             public double[] At;
             public int? Fallen;
-            public double Nearest = double.MaxValue, Since, GrewAt;
+            public double Nearest = double.MaxValue, Since;
             public int Best;
             /// <summary>Partly: told that only some got there. That they have arrived after all can still be told.</summary>
             public bool Partly, Told;
@@ -36,7 +34,7 @@ namespace BannerlordAgents.Battle
         {
             if (formation == null || place == null || now == null) return;
             if (_ways.TryGetValue(formation, out Way w) && w.Key == key) return;
-            _ways[formation] = new Way { Key = key, Place = place, At = at, Fallen = now.OwnBy(formation)?.Fallen, Since = now.T, GrewAt = now.T };
+            _ways[formation] = new Way { Key = key, Place = place, At = at, Fallen = now.OwnBy(formation)?.Fallen, Since = now.T };
         }
 
         /// <summary>The order is over, or the formation is mine again: nothing more is told of it.</summary>
@@ -71,7 +69,7 @@ namespace BannerlordAgents.Battle
                 if (BattleMoment.Gone(f)) { _ways.Remove(p.Key); continue; }
                 if (w.Told) continue;
                 int there = f.There ?? -1;
-                if (there > w.Best) { w.Best = there; w.GrewAt = w.Since = now.T; }
+                if (there > w.Best) { w.Best = there; w.Since = now.T; }
                 if (waits?.Invoke(p.Key) != true)
                 {
                     if (f.Arrived == true)
@@ -80,7 +78,7 @@ namespace BannerlordAgents.Battle
                         said.Add(new MyTold { Kind = "arrived", Formation = p.Key, Text = p.Key + ": at " + The(w.Place) + ", " + Count(f) + Fell(w, f, " on the way") + "." });
                         continue;
                     }
-                    if (!w.Partly && there >= Fewest && now.T - w.GrewAt >= Settled)
+                    if (!w.Partly && f.NoMore == true)
                     {
                         w.Partly = true;
                         said.Add(new MyTold { Kind = "partly", Formation = p.Key, Text = p.Key + ": only " + there + (f.Men < 0 ? "" : " of " + f.Men) + " men got to " + The(w.Place) + ", nobody more comes" + Fell(w, f, " on the way") + "." });
@@ -89,7 +87,7 @@ namespace BannerlordAgents.Battle
                 double far = f.At == null || w.At == null ? double.NaN : BattleDesk.Distance(f.At, w.At);
                 if (far < w.Nearest - Nearer) { w.Nearest = far; w.Since = now.T; }
                 if (f.Contact?.Count > 0 || busy?.Invoke(p.Key) == true) w.Since = now.T;
-                if (now.T - w.Since < Stuck || there >= Fewest) continue;
+                if (now.T - w.Since < Stuck || there >= BattleGathering.Fewest) continue;
                 w.Told = true;
                 said.Add(Lost(p.Key, w, f, "they get no nearer"));
             }

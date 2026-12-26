@@ -20,7 +20,7 @@ internal sealed class BattleCastleSide
     public string Machine;           // the tower or ram of this side that still works; null when there is none, or when it has done its work
     public bool Arrived;             // that machine stands at the wall or gate
     public string Ladder;            // a ladder of this side that isn't destroyed; null when there is none
-    public double[] Foot;            // where men wait for that ladder, in the army's own metres; null without one
+    public double[] Foot;            // that ladder's foot, less than 20 m from it so that it is raised, in the army's own metres; null without one
     public int Defenders, Stormers;  // men of either army at this side's place; -1 when not known
     public bool Lost { get; }        // Open, Stormers >= Held and Defenders < Held
     internal const int Held = 15;
@@ -39,7 +39,7 @@ In written orders and in `tell`. `side` is a side's name; in an expression the w
 |---|---|
 | `open(side)`, `breach(side)`, `threatened(side)`, `lost(side)` | true or false |
 | `wall(side)`, `behind(side)` | the place where it is held, and the one behind it: something for `at` |
-| `foot(side)` | where men wait for its ladder: something for `at` |
+| `foot(side)` | the foot of its ladder, near enough for it to be raised: something for `at` |
 | `gate(side)`, `machine(side)`, `ladder(side)` | a thing's name, for `thing`; none when there is none |
 | `arrived(side)` | its machine stands at the wall or gate |
 | `defenders_at(side)`, `stormers_at(side)` | numbers |
@@ -90,6 +90,8 @@ internal static class BattleSiegeOrders
     internal static string No(BattleOrder o, BattleMoment now, bool? storms = null);
     /// Whether these words, with which one of the five ended, say that no way is left.
     internal static bool NoWay(string ended);
+    /// Whether they say that a storm was won or a side taken back: not of one that ended because nobody was there, and not of the waiting.
+    internal static bool Won(string ended);
 }
 ```
 
@@ -143,21 +145,21 @@ New kinds beside `refused`, `broken`, `asked` and `stopped`:
 |---|---|---|
 | `arrived` | `BattleFormation.Arrived` has become true (contract battle-first-battle, 3: the same for both agents) | `infantry: at the left wall, 80 of 100 men, 14 fell on the way.` |
 | `arrived` | a storm is won, or a side taken back (`Won`) | `infantry holds the left wall: 30 of 80 men, 4 fell on the way.` |
-| `partly` | they haven't arrived, but at least `Fewest` stand there and for `Settled` seconds nobody more has come | `infantry: only 34 of 100 men got to the left wall, nobody more comes, 14 fell on the way.` |
-| `stuck` | fewer than `Fewest` stand there, they get no nearer for `Stuck` seconds and fight nobody; or no way leads there any more (`NoWay`) | `infantry can't get to the left wall: the ladder is destroyed. 74 men, 22 fell.` |
+| `partly` | `BattleFormation.NoMore`: they haven't arrived, but at least five stand there and for ten seconds nobody more has come (the same for both agents) | `infantry: only 34 of 100 men got to the left wall, nobody more comes, 14 fell on the way.` |
+| `stuck` | fewer than `BattleGathering.Fewest` stand there, they get no nearer for `Stuck` seconds and fight nobody; or no way leads there any more (`NoWay`) | `infantry can't get to the left wall: the ladder is destroyed. 74 men, 22 fell.` |
 
 - The number counted (`There`) is always told. `100 men` stands there only when all hundred do. When they have arrived and the place has ground for fewer than the formation has: `20 of 168 men, there is no ground for more`.
 - Nobody lost on the way: `nobody fell on the way`. Not known: that part is left out. "On the way" counts from when the order was given.
-- Each once for an order, only in a siege, only for orders the lieutenant gave. After `partly`, `arrived` can still come; after `arrived` or `stuck` nothing more. An order given again by a written order's `again`, or a step that goes to the same place, isn't a new one.
+- Each once for an order, only in a siege, only for orders the lieutenant gave. The place of a storm and of taking back is the side's own; of holding, waiting and the reserve it is that of their first `go`, and the reserve is told of anew for each side it goes to. When the end of an order is told so, the line about its end isn't told besides. After `partly`, `arrived` can still come; after `arrived` or `stuck` nothing more. An order given again by a written order's `again`, or a step that goes to the same place, isn't a new one.
 
 ```csharp
 /// No game types.
 internal sealed class BattleArrivals
 {
-    internal const double Stuck = 40, Settled = 10, Nearer = 3; internal const int Fewest = 5;
+    internal const double Stuck = 40, Nearer = 3;
     internal void Sent(string formation, string key, string place, double[] at, BattleMoment now);   // the same key again is no new order
     internal void Over(string formation); internal void Clear();                                      // nothing more is told of it
-    internal MyTold NoWay(string formation, string why, BattleMoment now);                            // null when arrived or stuck was told already
+    internal MyTold NoWay(string formation, string why, BattleMoment now);                            // null when arrived or stuck was told already; Won also when There isn't known
     internal MyTold Won(string formation, BattleMoment now);                                          // the same
     /// busy: at a ram or a gate they strike, so standing still isn't being stuck. waits: a storm, which has arrived only when it is won (Won).
     internal List<MyTold> Look(BattleMoment now, Func<string, bool> busy = null, Func<string, bool> waits = null);
