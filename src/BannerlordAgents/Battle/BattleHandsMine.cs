@@ -63,7 +63,8 @@ namespace BannerlordAgents.Battle
             // men sent to push a ladder off, to a stone pile or a gate go back into their ranks; crews of a ram, a tower or an engine stay (crew-when-mine)
             if ((was?.Machine is SiegeLadder || was?.Machine is StonePile || was?.Machine is CastleGate) && !ReferenceEquals(was.Machine, now?.Machine)) BattleSiege.CallBack(f, new List<UsableMachine> { was.Machine });
             Castle.LetMine(f, now?.Machine);
-            if (now == null) Arrivals?.Over(_field.Name(f));
+            // nothing more is told of the place the old order sent it to; a new one that names a place is watched from its own beginning (Going)
+            Arrivals?.Over(_field.Name(f));
         }
 
         /// <summary>What goes back when my own hand takes a formation: done in the battle's own turn, because that hand's word comes in the middle of the game's giving the order.</summary>
@@ -132,7 +133,11 @@ namespace BannerlordAgents.Battle
             if (f == null || _held[f.Index] == null) return;
             if (_held[f.Index].CloseAt > 0) f.SetArrangementOrder(ArrangementOrder.ArrangementOrderShieldWall);
             _held[f.Index] = null;
+            Arrivals?.Over(_field.Name(f));   // nobody counts who gets there
         }
+
+        /// <summary>Some written order that runs asks about arrows, shields or morale.</summary>
+        internal bool LooksAtMen => Array.Exists(_held, h => h?.Rules?.LooksAtMen == true);
 
         /// <summary>
         /// The formations it has are looked over: an order that has ended goes on to its next one, rules are read. One whose order somebody else has changed, or whose AI somebody
@@ -154,6 +159,9 @@ namespace BannerlordAgents.Battle
                     if (h == null) continue;
                     _held[s] = null;
                     string was = h.Order?.Formation ?? _field.Names.Has(s);
+                    // a machine it worked alone calls its crew again
+                    Castle?.LetMine(f);
+                    Arrivals?.Over(was);
                     if (was != null) Book.Tell("broken", was + " is gone" + _field.Fate(was), was);
                     continue;
                 }
@@ -169,6 +177,7 @@ namespace BannerlordAgents.Battle
                 if (other && Over(f, h) == null)
                 {
                     _held[s] = null;
+                    Over(f, h, null);
                     Book.Changed(name, _mission.CurrentTime);
                     continue;
                 }
@@ -177,7 +186,8 @@ namespace BannerlordAgents.Battle
         }
 
         /// <summary>
-        /// This formation is no longer the lieutenant's. It keeps what it was told last; only under a written order, which nobody follows any more, its men stand where they are (stand).
+        /// This formation is no longer the lieutenant's. It keeps what it was told last; only under a written order, which nobody follows any more, its men stand where they are (stand),
+        /// or at the castle's place where some of them already are.
         /// After an order of my own nothing is touched at all.
         /// </summary>
         internal void Let(int slot, bool stand)
@@ -192,7 +202,7 @@ namespace BannerlordAgents.Battle
             for (int i = 0; i < _wentTo.Length; i++) if (_wentTo[i] == gone) _wentTo[i] = null;
             if (!stand || h?.Rules == null) return;
             Formation f = _field.Of(slot);
-            if (f.CountOfUnits > 0 && !f.IsAIControlled) f.SetMovementOrder(MovementOrder.MovementOrderMove(Here(f)));
+            if (f.CountOfUnits > 0 && !f.IsAIControlled && Stays(f, h) == null) f.SetMovementOrder(MovementOrder.MovementOrderMove(Here(f)));
         }
 
         /// <summary>Set down before the fight: how the game holds it now is how it was left, so that a change by somebody else shows. Only on my side; the enemy's agent gives each order anew as the fight begins.</summary>

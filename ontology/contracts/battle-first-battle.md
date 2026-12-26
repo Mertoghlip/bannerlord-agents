@@ -16,7 +16,7 @@ Names and shapes only, on top of the contracts battle-talk, battle-runner, battl
 - `"behind the <gate or wall>"` is in `things` only when it lies at least 3 m from that gate or wall. Else the name is unknown everywhere, also in orders.
 - A stretch of a wall that lies no more than 1 m above the ground outside or inside is no wall stretch and isn't told.
 - `BattleThing.Room` (`"room": 22`): how many men have ground there in ranks, for a stretch of wall; left out where it isn't known.
-- An engine of its own without an order has the state `the game chooses`. `BattleThing.CanHit` (`"can_hit": ["their archers 3"]`): the formations and things of the other side it could hit now; own engines only, empty when none.
+- An engine of its own without an order has the state `the game chooses`. `BattleThing.CanHit` (`"can_hit": ["their archers 3"]`): the formations and things of the other side it could hit now; own engines only, empty when none. Left out while nobody works the engine: the game asks its gunner.
 
 ## 3. A formation
 
@@ -57,11 +57,11 @@ internal static class BattleBlocks
 
 `BattlePlaces.Middle` and `BattlePlaces.Gap` go by `Centre` and `Block` where they are known, else as before. So `distance`, `nearest_distance`, `coming`, `near`, `in_contact` do too. `width` and `depth` in expressions stay those of the planned ranks.
 
-- `bool? NoMore` (`no_more`): too few stand there to have arrived, and nobody more comes: at least five, for ten seconds (`BattleGathering`, for each formation by itself).
+- `bool? NoMore` (`no_more`): too few stand there to have arrived, and nobody more comes: at least five, for ten seconds (`BattleGathering`, for each formation by itself). A formation that has once arrived at that place is never told so there again: who is missing later fell or fights. For `hold side` the place that counts is where the game sends the men at the moment, not the middle of the side.
 
 ## 4. A moment
 
-`BattleMoment`: `int Fallen, TheirFallen, TheirToCome, ToEngines, TheirToEngines` (-1 not known; `fallen`, `their_fallen`, `their_to_come`, `to_engines`, `their_to_engines`): men of either army fallen since the battle began, still to come, and of the fallen those brought down by an engine. `double[] NewMenAt` (`new_men_at`): where its new men arrive; null until the first have come.
+`BattleMoment`: `int Fallen, TheirFallen, TheirToCome, ToEngines, TheirToEngines` (-1 not known; `fallen`, `their_fallen`, `their_to_come`, `to_engines`, `their_to_engines`): men of either army fallen since the battle began (one who panicked and is then struck down counts for the formation he ran from), still to come, and of the fallen those brought down by an engine. `double[] NewMenAt` (`new_men_at`): where its new men arrive; null until the first have come.
 
 `general` is null once he has fallen or left, whatever happens to his number afterwards.
 
@@ -72,7 +72,7 @@ internal BattleDesk(double leastGap, double quietMost, double silence, double lo
 ```
 
 - Counted since the last `Sent` (before the first one: since the first `Look`), from the moment given to the last `Look` before it.
-- A formation: `lost / (men then + joined since)` at or above `lostShare`, and `lost` at least `leastLost`. Lost are `Fallen` and `Fled`; of a formation whose `Retreats` is true only `Fallen`. A formation that wasn't there then has 0 men then, and all its `Had` have joined.
+- A formation: `lost / (men then + joined since)` at or above `lostShare`, and `lost` at least `leastLost`. Lost are `Fallen` and `Fled`; of a formation whose `Retreats` is true now or was true at the last wake only `Fallen`. A formation that wasn't there then has 0 men then, and all its `Had` have joined.
 - The army: the same over all its formations together, those gone since included as far as their numbers were known, with `armyShare`.
 - Never with a number of -1.
 - Words: `infantry has lost 128 of its 383 men since the last wake`, `your army has lost 193 of its 1263 men since the last wake`.

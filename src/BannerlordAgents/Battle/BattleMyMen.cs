@@ -171,7 +171,8 @@ namespace BannerlordAgents.Battle
                 string n = N(o.Formation);
                 bool guards = Guards(n), once = guards || all || back.Contains(n);
                 string no = guards && !a.Guards ? NoGuards : guards ? Since(n, wordsAt) ?? (_mine.Contains(n) ? null : Unknown(n)) : made.Contains(n) ? null : No(n, wordsAt);
-                if (no == null && once && o.Do == "rules") no = guards ? "your guards take no order that goes on by itself" : "an order that goes on by itself needs the formation, and it is given back";
+                // in a siege storm, hold side and take back are steps that go on by themselves, too
+                if (no == null && once && (o.Do == "rules" || now?.Sides?.Count > 0 && BattleSiegeOrders.Instead(o) != null)) no = guards ? "your guards take no order that goes on by itself" : "an order that goes on by itself needs the formation, and it is given back";
                 if (no != null) { p.Refused.Add(o.Said + ": not given, " + no); continue; }
                 if (once && o.Then != null) { p.Refused.Add(n + ": the order after it is left out" + (guards ? ", your guards are ordered once" : ", the formation is given back")); o.Then = null; }
                 if (once) Single(p, n); else Give(p, n);

@@ -24,8 +24,8 @@ namespace SmokeTest
                 foreach (Action part in new Action[]
                 {
                     bench.Lost, bench.Signs, bench.NotKnown, bench.InTheField, bench.GateIsASide, bench.LostSide, bench.InWrittenOrders, bench.InTell, bench.FiveOrders, bench.InsteadOfTheGames, bench.Refused,
-                    bench.StormABreach, bench.StormWithFew, bench.StormWithATower, bench.StormByALadder, bench.StormAShutGate, bench.StormNoWay, bench.StormShutsAgain, bench.StormAnEmptyPlace, bench.StormNoCount, bench.StormOpenFirst, bench.StormGate, bench.Dropped, bench.WhatIsWon, bench.StormThen,
-                    bench.HoldAQuietSide, bench.HoldSteppedUp, bench.HoldBack, bench.HoldABreach, bench.HoldNoPlaceBehind, bench.TakeBack, bench.TakeBackNobody, bench.Waits, bench.WaitsForMen, bench.WaitsInVain,
+                    bench.StormABreach, bench.StormWithFew, bench.StormWithATower, bench.StormByALadder, bench.StormAShutGate, bench.StormNoWay, bench.StormShutsAgain, bench.StormAnEmptyPlace, bench.StormNoCount, bench.StormOpenFirst, bench.StormGate, bench.OpenBesideTheirWay, bench.ShutWhileTheyFight, bench.Dropped, bench.DroppedElsewhere, bench.WhatIsWon, bench.StormThen,
+                    bench.HoldAQuietSide, bench.HoldSteppedUp, bench.HoldBack, bench.HoldABreach, bench.HoldNoPlaceBehind, bench.TakeBack, bench.TakeBackNobody, bench.TheyLeaveAndComeBack, bench.ReserveNoPlaceBehind, bench.Waits, bench.WaitsForMen, bench.WaitsInVain,
                     bench.Reserve, bench.ReserveTwoSides, bench.LongSieges
                 })
                 {
@@ -86,6 +86,7 @@ namespace SmokeTest
                 public double EndedAt = -1, T;
                 private readonly BattleRunner _run;
                 private BattleOrder _doing;
+                private bool _over;                     // the game has dropped what they were told to do last
                 private string _sentTo;                 // the last place they were sent to, by its name
                 public int All = 100;                   // how many of the hundred get to stand there: the place may be small
                 /// <summary>How many of them stand at the place they were sent to.</summary>
@@ -136,10 +137,11 @@ namespace SmokeTest
                         Me.There = Here;
                         // a march ends with arriving; at a gate or a machine they are done when it has fallen or works no longer
                         bool done = _doing != null && (Same(_doing.Do, "strike") || Same(_doing.Do, "work")) ? _doing.Thing != null && C.Works.TryGetValue(_doing.Thing, out bool still) && !still : there;
-                        if (Drops != null && Drops(T)) { done = true; _doing = null; }
+                        if (Drops != null && Drops(T)) { _over = true; _doing = null; }
+                        done |= _over;   // over is over, at every look until there is a new one
                         BattleRun r = _run.Look(Now(), done);
                         if (r.Calls != null) Calls.AddRange(r.Calls);
-                        if (r.Give != null) { Gives.Add((T, r.Give)); _doing = r.Give; if (r.Give.At != null) _sentTo = r.Give.At.Name; }
+                        if (r.Give != null) { Gives.Add((T, r.Give)); _doing = r.Give; _over = false; if (r.Give.At != null) _sentTo = r.Give.At.Name; }
                         if (r.Ended != null) { Ended = r.Ended; EndedAt = T; }
                     }
                     return this;
@@ -506,6 +508,68 @@ namespace SmokeTest
                 Check(axes >= 0 && axes <= t + 1 && s.Ended == null, "battle-my-sieges.storm: the ram is destroyed: then with their axes (" + s.Orders + ")");
             }
 
+            /// <summary>A breach opens on their side while the ladder, the tower or the gate they are at is still what it was: an open side comes first, always.</summary>
+            public void OpenBesideTheirWay()
+            {
+                foreach (string way in new[] { "a ladder", "a tower", "a shut gate" })
+                {
+                    var c = new Castle();
+                    BattleCastleSide side = way == "a shut gate" ? c.Middle : c.Left;
+                    side.Threatened = true; side.Defenders = 30;
+                    if (way == "a ladder") { side.Ladder = "ladder 1"; side.Foot = new[] { 90.0, -80 }; }
+                    if (way == "a tower") { side.Machine = "tower 1"; c.Works["tower 1"] = true; }
+                    if (way == "a shut gate") { side.HasGate = true; side.Gate = "outer gate"; c.Works["outer gate"] = true; }
+                    Siege s = new Siege(c, StormBy, side.Name, Outside, "outside").Play(15);
+                    bool before = s.Gives.Count > 0 && !s.Gives.Any(g => In(g.O, side.Place));
+                    double t = s.T;
+                    side.Breach = side.Open = true;
+                    s.Play(10);
+                    double into = s.When(o => In(o, side.Place), t);
+                    Check(before && into >= t && into <= t + 1, "contract, the orders: they are at " + way + " when the wall beside it is breached: in they go at once, an open side counts first (" + s.Orders + ")");
+                }
+            }
+
+            /// <summary>Some were up and fighting; the side shuts and nobody of theirs is up there any more.</summary>
+            public void ShutWhileTheyFight()
+            {
+                var c = new Castle();
+                c.Left.Ladder = "ladder 1"; c.Left.Foot = new[] { 90.0, -80 }; c.Left.Open = c.Left.Threatened = true; c.Left.Defenders = 40; c.Left.Stormers = 10;
+                Siege s = new Siege(c, StormBy, "left", Outside, "outside").Play(20);
+                bool charged = s.Gives.Any(g => Same(g.O.Do, "charge"));
+                double t = s.T;
+                c.Left.Open = false; c.Left.Stormers = 0;
+                s.Play(10);
+                double foot = s.When(o => Same(o.Do, "go") && o.At?.Point != null && Math.Abs(o.At.Point[0] - 90) < 1, t);
+                Check(charged && foot >= t && foot <= t + 2, "contract, the orders: they fight for the place, the side shuts and nobody of mine is up there: back to the ladder, they don't go on charging at a shut wall (" + s.Orders + ")");
+            }
+
+            /// <summary>The same for the other orders: a march the game drops before anybody has got there is given again.</summary>
+            public void DroppedElsewhere()
+            {
+                void Again(string what, Siege s, Func<BattleOrder, bool> march)
+                {
+                    BattleOrder first = s.Last.O;
+                    bool on = march(first);
+                    double t = s.T;
+                    s.Drops = x => x >= t && x < t + 0.4;
+                    s.Play(12);
+                    double again = s.When(march, t);
+                    Check(on && s.Ended == null && again >= t && again <= t + 7, "contract, the orders: " + what + " and the game drops the march: it is given again within a few seconds (" + (on ? "" : "they weren't on it; ") + s.Orders + ")");
+                }
+                var c = new Castle();
+                Again("holding a side, on their way behind it,", new Siege(c, HoldA, "left", new[] { 170.0, 60 }, "inside").Play(5), o => To(o, "behind the left wall"));
+                c = new Castle(); c.Left.Threatened = true; c.Left.Ladder = "ladder 1";
+                Again("holding a threatened side, on their way up,", new Siege(c, HoldA, "left", new[] { 170.0, 60 }, "inside").Play(5), o => To(o, "the left wall"));
+                c = new Castle(); c.Where["the hill"] = new[] { 20.0, -60 }; c.Left.Ladder = "ladder 1"; c.Left.Foot = new[] { 90.0, -80 };
+                Again("waiting for a way in, on their way to the hill,", new Siege(c, WaitFor, "left", new[] { -60.0, 60 }, "outside", "the hill").Play(5), o => To(o, "the hill"));
+                c = new Castle();
+                Again("a reserve on its way to the yard", new Siege(c, GoWhere, null, new[] { 170.0, -150 }, "inside", "the yard").Play(5), o => To(o, "the yard"));
+                c = new Castle(); c.Right.Behind = null; c.Where.Remove("behind the right wall"); c.Right.Open = c.Right.Threatened = true; c.Right.Stormers = 40;
+                Siege r = new Siege(c, GoWhere, null, new[] { 170.0, -150 }, "inside", "the yard").Play(2);
+                c.Right.Stormers = 0;
+                Again("a reserve on its way to a lost side whose stormers have fallen meanwhile", r.Play(2), o => To(o, "the right wall"));
+            }
+
             /// <summary>The game ends a step of its own accord, or refuses it: the men stand about, and the storm goes on all the same.</summary>
             public void Dropped()
             {
@@ -764,6 +828,47 @@ namespace SmokeTest
                 c.Right.Behind = null; c.Where.Remove("behind the right wall"); c.Right.Open = true; c.Right.Stormers = 40;
                 s = new Siege(c, TakeA, "right", Yard, "inside").Play(10);
                 Check(s.Gives.Count > 0 && s.Gives[0].T <= 1 && In(s.Gives[0].O, "the right wall"), "contract, the orders: no place to gather behind this wall: they go at it at once (" + s.Orders + ")");
+            }
+
+            /// <summary>Stormers who fall or run while the men are on their way, and others who come after them.</summary>
+            public void TheyLeaveAndComeBack()
+            {
+                foreach (bool reserve in new[] { false, true })
+                {
+                    string who = reserve ? "the reserve" : "taking a side back";
+                    var c = new Castle();
+                    c.Right.Open = c.Right.Threatened = true; c.Right.Stormers = 40; c.Right.Defenders = 0;
+                    Siege Start() => reserve ? new Siege(c, GoWhere, null, new[] { 140.0, 80 }, "inside", "the yard") : new Siege(c, TakeA, "right", new[] { 140.0, 80 }, "inside");
+                    Siege s = Start();
+                    for (int i = 0; i < 120 && !s.Gives.Any(g => To(g.O, "the right wall")); i++) s.Play(0.5);
+                    double t = s.T;
+                    c.Right.Stormers = 0;   // the last of them falls just as they start
+                    s.Play(20);
+                    Check(!s.Gives.Any(g => g.T >= t && Same(g.O.Do, "charge")), "contract, the orders: " + who + ": no stormer is left when they go up: nobody is sent charging at an empty wall (" + s.Orders + ")");
+                    if (!reserve) Check(s.Ended != null && s.EndedAt >= t + 4 && s.EndedAt <= t + 7, "contract, the orders: and five seconds later it is over (none from " + N(t) + " s on; " + s.Orders + ")");
+                    // three seconds nobody, then others come up
+                    c.Right.Stormers = 40;
+                    s = Start().Play(60);
+                    c.Right.Stormers = 0; s.Play(3);
+                    c.Right.Stormers = 20; t = s.T; s.Play(15);
+                    double at = s.When(o => In(o, "the right wall"), t);
+                    Check(s.Ended == null && at >= t && at <= t + 6, "contract, the orders: " + who + ": three seconds nobody, then twenty more come up: at them again, and it isn't over (" + s.Orders + ")");
+                    if (reserve) continue;
+                    c.Right.Stormers = 0; t = s.T; s.Play(15);
+                    Check(s.Ended != null && s.EndedAt >= t + 4, "contract, the orders: it ends five seconds after the last of those (" + s.Orders + ")");
+                }
+            }
+
+            public void ReserveNoPlaceBehind()
+            {
+                var c = new Castle();
+                c.Right.Behind = null; c.Where.Remove("behind the right wall");
+                Siege s = new Siege(c, GoWhere, null, Yard, "inside", "the yard").Play(10);
+                double t = s.T;
+                c.Right.Open = c.Right.Threatened = true; c.Right.Stormers = 40;
+                s.Play(4);
+                double at = s.When(o => In(o, "the right wall"), t);
+                Check(at >= t && at <= t + 1 && !s.Gives.Any(g => Same(g.O.Do, "go") && g.O.At == null) && !s.Gives.Any(g => g.T >= t && Same(g.O.Do, "stop")), "contract, the orders: a lost side without a place of its own to gather behind: the reserve goes at it at once, it doesn't stand about first (" + s.Orders + ")");
             }
 
             // ---------- waiting and the reserve ----------

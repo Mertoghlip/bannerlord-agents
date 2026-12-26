@@ -113,14 +113,17 @@ namespace BannerlordAgents.Battle
         private double[] _place;
         private int _most;
         private double _grew;
+        /// <summary>It has arrived at this place once: who is missing there later has fallen or fights, and didn't fail to come.</summary>
+        private bool _was;
 
         internal bool NoMore(double[] place, int there, int men, int? room, double t)
         {
             if (place == null) { _place = null; return false; }
             // another place, or the battle's clock went back: counted afresh
-            if (_place == null || Math.Abs(_place[0] - place[0]) > 1 || Math.Abs(_place[1] - place[1]) > 1 || t < _grew) { _place = (double[])place.Clone(); _most = 0; _grew = t; }
+            if (_place == null || Math.Abs(_place[0] - place[0]) > 1 || Math.Abs(_place[1] - place[1]) > 1 || t < _grew) { _place = (double[])place.Clone(); _most = 0; _grew = t; _was = false; }
             if (there > _most) { _most = there; _grew = t; }
-            return !BattleBlocks.Arrived(there, men, room) && there >= Math.Min(Fewest, Math.Max(1, men)) && t - _grew >= Settled;
+            _was |= BattleBlocks.Arrived(there, men, room);
+            return !_was && there >= Math.Min(Fewest, Math.Max(1, men)) && t - _grew >= Settled;
         }
     }
 }

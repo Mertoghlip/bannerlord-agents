@@ -142,6 +142,8 @@ namespace BannerlordAgents.Battle
 
         private void Tick(float dt)
         {
+            _field?.NewFrame();
+            _seen = null;
             if (Mission.MainAgent != null) { _me = Mission.MainAgent; _bodies.Add(_me); }
             if (!_there) { if (Settled()) Stand(); else { if (_talks) Talk("a frame of the talk", () => LieutenantBattle.Tick(dt)); return; } }
             if (_field != null && !_field.Seat.Stands)
@@ -213,7 +215,7 @@ namespace BannerlordAgents.Battle
             _asker = new BattleAsker(_field.Seat, _channel, _field, _spots, _ground, _castle) { Moment = () => Moment(true), Looked = _book.Looked };
             if (_level >= MyLevel.Orders)
             {
-                _hands = new BattleHands(Mission, _field) { Book = _men, Spots = _spots.Stand, Castle = _castle, Full = () => _field.Moment(true, true, null) };
+                _hands = new BattleHands(Mission, _field) { Book = _men, Spots = _spots.Stand, Castle = _castle, Full = () => Seen(true) };
                 if (_castle != null) _hands.Arrivals = new BattleArrivals();
                 _field.Ordered = _hands.Ordered;
                 Quietly("the orders I had it remember", Shelf);
@@ -231,6 +233,9 @@ namespace BannerlordAgents.Battle
             _named = _castle.Found();
             _ground.Things = Things();
         }
+
+        /// <summary>What stands and still works changes all the time, and a tower can be set down after the names were found: read anew at each look, and for each message.</summary>
+        private void Fresh() { if (_castle != null) _ground.Things = Things(); }
 
         /// <summary>The castle's things, and before the siege the places for my engines.</summary>
         private List<BattleThing> Things()
@@ -272,6 +277,7 @@ namespace BannerlordAgents.Battle
         {
             if (_channel.RoomGone) { Ui.Say("No spots can be looked for: " + (_channel.Dead ?? "the battle room's program gives no sign of life") + ".", Colors.Yellow); return; }
             if (_field.Seat.Hidden) { Ui.Say("While you place your men as the attacker the game hides the enemy from you, so no spots can be measured against them. They can once the fight begins.", Colors.Yellow); return; }
+            Fresh();
             Formation f = Chosen();
             if (f == null) { Ui.Say("You have no formation with men in it.", Colors.Yellow); return; }
             BattleMoment m = _field.Moment(false, true, null);
@@ -350,15 +356,31 @@ namespace BannerlordAgents.Battle
         private void Look()
         {
             if (_level < MyLevel.Talk) return;
-            double t = Mission.CurrentTime;
-            if (t >= _nextLook || t < _nextLook - 5)
+            if (Due)
             {
-                _nextLook = t + _opt.LookEvery;
+                _nextLook = Mission.CurrentTime + _opt.LookEvery;
                 WhoseMen();
-                if (_castle != null && _hands != null && Fight) { _castle.Causes(); _hands.Arriving(_field.Moment(false, true, null)); }
-                if (_watch.Count > 0) foreach (string say in _watch.Look(_field.Moment(_watch.LooksAtMen, true, null))) _men.Tell("asked", say);
+                Fresh();
+                if (_castle != null && _hands != null && Fight)
+                {
+                    foreach (string s in _castle.NobodyAlone()) _men.Note(s);
+                    foreach (string s in _castle.GaveUp()) _men.Tell("broken", s);
+                }
+                if (_watch.Count > 0) foreach (string say in _watch.Look(Seen(_watch.LooksAtMen))) _men.Tell("asked", say);
             }
             foreach (MyTold told in _men.Told()) { MyTold x = told; if (_talks) Talk("telling me something", () => LieutenantBattle.Told(x)); }
+        }
+
+        /// <summary>It is time for a look; also when the battle's clock has begun anew.</summary>
+        private bool Due => Mission.CurrentTime >= _nextLook || Mission.CurrentTime < _nextLook - 5;
+
+        private BattleMoment _seen;
+        private bool _seenMen;
+        /// <summary>The field as it is in this frame, read once for all who look at it. men: with arrows, shields and morale.</summary>
+        private BattleMoment Seen(bool men)
+        {
+            if (_seen == null || (men && !_seenMen)) { _seen = _field.Moment(men, true, null); _seenMen = men; }
+            return _seen;
         }
 
         /// <summary>The formations I command go into the book, with my guards' among them.</summary>
@@ -391,7 +413,19 @@ namespace BannerlordAgents.Battle
         public double T => Math.Round((double)(Mission?.CurrentTime ?? 0), 1);
         public BattleAbout About => _about;
         public BattleFrameOfReference Frame => _there ? _field.Frame : null;
-        public BattleGround Ground => _there ? _ground : null;
+        /// <summary>For a message: with the castle's things as they are now and what my engines could hit, in a copy of its own, because the message is written a little later.</summary>
+        public BattleGround Ground
+        {
+            get
+            {
+                if (!_there) return null;
+                if (_castle == null) return _ground;
+                Fresh();
+                BattleGround g = BattleAgent.Copy(_ground);
+                Quietly("what my engines could hit", () => _castle.Hits(g.Things, Seen(false)));
+                return g;
+            }
+        }
         public List<string> Given => _men.Given;
         public List<string> Since() => _men.Since();
         public string[] Keys => _keys.Select(k => k.ToString()).ToArray();
@@ -527,7 +561,11 @@ namespace BannerlordAgents.Battle
                 _later.Clear();
             }
             _hands.Work(false);
-            _hands.WatchMine(Now, _ground, Mission.CurrentTime >= _nextLook);
+            bool look = Due;
+            if (look && (_watch.LooksAtMen || _hands.LooksAtMen)) Seen(true);
+            // before any rule changes an order: the men were counted at the places of the orders that stand now
+            if (look && _castle != null) _hands.Arriving(Seen(false));
+            _hands.WatchMine(() => Seen(false), _ground, look);
             Told();
         }
 

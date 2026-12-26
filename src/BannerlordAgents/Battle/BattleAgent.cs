@@ -278,6 +278,7 @@ namespace BannerlordAgents.Battle
             if (_failedElsewhere != null) { string what = _failedElsewhere; _failedElsewhere = null; GiveBack(_lead.Error(what)); return; }
             if (_field != null && !_field.Seat.Stands) { GiveBack(_lead.Back("the sides were switched", true)); return; }
             if (_lead.Decided) return;
+            _field?.NewFrame();
             Replies();
             if (_channel != null && _channel.TakeTrouble() is string trouble) { Log.Line("the battle agent: " + trouble); Ui.Say(trouble, Colors.Yellow); }
             switch (_stage)
@@ -285,7 +286,8 @@ namespace BannerlordAgents.Battle
                 case Stage.Opening: if (Settled()) Field(); break;
                 case Stage.Field:
                 case Stage.Ready:
-                    if (_planWake < 0 && _trial == null && !Mission.IsDeploymentFinished) Ask();
+                    // where I place nobody the game has ended the placing already: there the question waits for the castle's places as long as the battle's time stands still
+                    if (_planWake < 0 && _trial == null && (_paused || !Mission.IsDeploymentFinished)) Ask();
                     if (_settleLeft > 0 && --_settleLeft == 0) { _stage = Stage.Ready; LetGo(); }
                     if (_paused && _sinceField.Elapsed.TotalSeconds > _opt.WaitSeconds + 5) LetGo();
                     if (Mission.IsDeploymentFinished && Mission.Mode != MissionMode.Deployment && !_paused) Begin();
@@ -520,7 +522,7 @@ namespace BannerlordAgents.Battle
             if (w.Last.Count > 0) Record("what became of the last answer", string.Join("; ", w.Last));
         }
 
-        private static BattleGround Copy(BattleGround g) => new BattleGround { GateSide = g.GateSide, Scene = g.Scene, Folder = g.Folder, Levels = g.Levels, Points = g.Points, Closed = g.Closed, Joined = g.Joined, Edge = g.Edge, Zone = g.Zone, Siege = g.Siege, X = g.X, Y = g.Y, Ax = g.Ax, Ay = g.Ay, Things = g.Things };
+        internal static BattleGround Copy(BattleGround g) => new BattleGround { GateSide = g.GateSide, Scene = g.Scene, Folder = g.Folder, Levels = g.Levels, Points = g.Points, Closed = g.Closed, Joined = g.Joined, Edge = g.Edge, Zone = g.Zone, Siege = g.Siege, X = g.X, Y = g.Y, Ax = g.Ax, Ay = g.Ay, Things = g.Things };
 
         // ---------------------------------------------------------------- what comes from the battle room
 
