@@ -114,3 +114,17 @@
   kind: rule
   says: A guard apart from the battle watches over a loading that is held. If a hold has gone on well past its longest time, whatever the reason, the guard ends it.
   uses: [battle-placing.longest-wait]
+- id: battle-safety.full-paths
+  kind: rule
+  says: Every path the game and the battle room give each other is a full one, so that both mean the same file.
+  note: From my first battle against the agent, Dec 25, 2026. The map's folder was given as seen from the game's own folder. In no battle could the room have found it.
+- id: battle-safety.missing-files
+  kind: rule
+  says: When a map's files can't be found or used, the agent is told in its message what it has to do without, the log names the file and the reason, and a line on my screen says it.
+  uses: [battle-picture.file-trusted, battle-safety.told-on-screen]
+  note: From my first battle against the agent, Dec 25, 2026.
+- id: battle-safety.really-lives
+  kind: rule
+  says: Before code asks the game about a man it has kept in mind, it makes sure that he hasn't fallen or left meanwhile.
+  because: [battle-game.number-given-on]
+  note: From my first battle against the agent, Dec 25, 2026.
