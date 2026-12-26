@@ -224,7 +224,7 @@ namespace BannerlordAgents.BattleRoom
             WriteAgain();
             if (_job != null && _job.Task.IsCompleted) _job = null;
             Newest();
-            Stopped();
+            if (_job == null || _job.Session) Stopped();   // that of a call under way is told as it ends (Finish, Refuse)
             if (_battle == null) return Stay(false);
 
             (List<int> all, List<int> open) = Battle.Numbers(_battle.Folder);
@@ -379,16 +379,15 @@ namespace BannerlordAgents.BattleRoom
         }
 
         /// <summary>
-        /// The game hears that no further answer comes the moment it is known, not only when it asks for the next one (contract battle-stops). Only once the call under way has ended: what it
-        /// brought is written first.
+        /// The game hears that no further answer comes the moment it is known, not only when it asks for the next one (contract battle-stops). Written before the answer of the call that
+        /// brought the news, so that nobody finds that answer without it.
         /// </summary>
         private void Stopped()
         {
-            Talk talk = _talk;
-            if (_battle == null || talk == null || talk.StopTold || _battle.IsOver || (_job != null && !_job.Session)) return;
             lock (_gate)
             {
-                if (NoMore(talk) is not string why) return;
+                Talk talk = _talk;
+                if (_battle == null || talk == null || talk.StopTold || _battle.IsOver || NoMore(talk) is not string why) return;
                 talk.StopTold = true;
                 talk.Save();
                 Put(Path.Combine(_battle.Folder, BattleStop.File), new JObject { ["kind"] = Kind(why), ["why"] = why, ["at"] = DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss") }.ToString(Formatting.None));
@@ -399,7 +398,7 @@ namespace BannerlordAgents.BattleRoom
 
         /// <summary>Which of its own reasons this is, for what I am told to do about it.</summary>
         internal static string Kind(string why)
-            => why.StartsWith(LimitReached, StringComparison.Ordinal) ? "limit" : why.StartsWith(IsSignedOut, StringComparison.Ordinal) ? "sign-in" : why.StartsWith(CallsReached, StringComparison.Ordinal) ? "calls" : why.StartsWith(UsedUp, StringComparison.Ordinal) ? "plan" : "failed";
+            => why.Contains("credit balance", StringComparison.OrdinalIgnoreCase) ? "failed" : why.StartsWith(LimitReached, StringComparison.Ordinal) || why.StartsWith(UsedUp + " up", StringComparison.Ordinal) ? "limit" : why.StartsWith(IsSignedOut, StringComparison.Ordinal) ? "sign-in" : why.StartsWith(CallsReached, StringComparison.Ordinal) ? "calls" : why.StartsWith(UsedUp, StringComparison.Ordinal) ? "plan" : "failed";
 
         /// <summary>One more call of this battle brought nothing that could be used; after a few in a row no further one is made in it.</summary>
         private void Failed(Talk talk, string why)
@@ -647,6 +646,7 @@ namespace BannerlordAgents.BattleRoom
             {
                 if (job.Dead) return;
                 if (answer == null) { Refuse(job.Battle, job.Wake, why ?? "no answer"); return; }
+                if (job.Battle == _battle) Stopped();
                 double s = job.Clock.Elapsed.TotalSeconds;
                 Put(job.Battle.AnswerPath(job.Wake), new JObject { ["n"] = job.Wake, ["ok"] = true, ["seconds"] = Math.Round(s, 1), ["answer"] = answer }.ToString(Formatting.None));
                 // read as the module will read it, for the log
@@ -660,6 +660,7 @@ namespace BannerlordAgents.BattleRoom
         /// <summary>A wake without an answer: the module then leaves the army to the game's own AI.</summary>
         private void Refuse(Battle b, int n, string why)
         {
+            if (b == _battle) Stopped();
             var no = new JObject { ["n"] = n, ["ok"] = false, ["why"] = why };
             if (b == _battle && _talk?.Stopped != null) no["last"] = true;   // no further answer comes in this battle: the module needn't wait for a second lost one
             Put(b.AnswerPath(n), no.ToString(Formatting.None));

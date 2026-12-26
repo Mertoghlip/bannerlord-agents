@@ -145,7 +145,7 @@ namespace BannerlordAgents.Battle
             _field?.NewFrame();
             _seen = null;
             if (Mission.MainAgent != null) { _me = Mission.MainAgent; _bodies.Add(_me); }
-            if (!_there) { if (Settled()) Stand(); else { if (_talks) Talk("a frame of the talk", () => LieutenantBattle.Tick(dt)); Stopped(); return; } }
+            if (!_there) { if (Settled()) Stand(); else { Stopped(); if (_talks) Talk("a frame of the talk", () => LieutenantBattle.Tick(dt)); return; } }
             if (_field != null && !_field.Seat.Stands)
             {
                 _out = true;
@@ -171,8 +171,8 @@ namespace BannerlordAgents.Battle
             }
             Sights();
             Look();
-            if (_talks) Talk("a frame of the talk", () => LieutenantBattle.Tick(dt));
             Stopped();
+            if (_talks) Talk("a frame of the talk", () => LieutenantBattle.Tick(dt));
         }
 
         /// <summary>No further answer comes in this battle: I am told without having to write to it (battle-safety.stop-told). Its men keep their orders; nothing of theirs is touched.</summary>
@@ -298,7 +298,7 @@ namespace BannerlordAgents.Battle
             if (at.HasValue) q["at"] = "the point"; else q["around"] = mine;
             _find = "k" + ++_finds;
             _add = at.HasValue;
-            _said = at.HasValue ? "the point you look at" : "spots for " + mine;
+            _said = at.HasValue ? "the point you look at" : "spots for " + LieutenantNumbers.In(mine, Groups);
             _channel.Find(_find, new Dictionary<string, object>
             {
                 ["id"] = _find, [at.HasValue ? "check" : "find"] = q, ["point"] = at.HasValue ? new[] { Math.Round(at.Value.x, 1), Math.Round(at.Value.y, 1), Math.Round(at.Value.z, 1) } : null,

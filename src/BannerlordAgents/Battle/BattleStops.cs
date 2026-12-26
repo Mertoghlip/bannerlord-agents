@@ -8,7 +8,7 @@ namespace BannerlordAgents.Battle
     internal sealed class BattleStop
     {
         internal const string File = "stopped.json";
-        /// <summary>plan (my own setting), limit (Claude's), sign-in, calls, failed.</summary>
+        /// <summary>plan (my own setting), limit (the plan is used up), sign-in, calls, failed.</summary>
         public string Kind, Why;
 
         /// <summary>Null when it can't be read. A kind nobody knows counts as failed: then I'm told at least why.</summary>
@@ -41,7 +41,7 @@ namespace BannerlordAgents.Battle
             switch (kind)
             {
                 case "plan": return "That limit is yours (usage_most, one for each of the two agents): any chat can change it for you. It counts from the next battle.";
-                case "limit": return "Only waiting helps. The next battle tries again.";
+                case "limit": return "Nothing in the game can lift that: the plan fills up again by itself. The next battle tries again.";
                 case "sign-in": return "Sign in to Claude Code again. It counts from the next battle.";
                 case "calls": return "That limit is yours (calls_most, for one battle). The next battle begins anew.";
                 default: return "The next battle tries again. If it happens there too, tell any chat.";

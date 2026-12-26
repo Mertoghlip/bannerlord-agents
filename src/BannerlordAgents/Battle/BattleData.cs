@@ -45,6 +45,8 @@ namespace BannerlordAgents.Battle
         public BattleFelled Felled;
         /// <summary>Only on my own side: my bodyguards; and whose order it has, "me" or "you" (my lieutenant).</summary>
         public bool? Guards;
+        /// <summary>Only on my own side: the number under which I know it, the order menu's: its place in the army, counted from one. Null behind the eight places, where my guards mostly are.</summary>
+        public int? Group;
         public string By;
         public List<string> Contact;
         /// <summary>Its men's middle on the map. Not written.</summary>

@@ -213,22 +213,27 @@ namespace BannerlordAgents
         }
 
         /// <summary>
-        /// Its program makes no further call in this battle: whatever I write from now on is told so at once. Gives what is said of words that still waited, for the one line about the stop;
-        /// null when none did.
+        /// Its program makes no further call in this battle: whatever I write from now on is told so at once. An answer that had come before counts and is read first. Gives what is said of
+        /// words that still waited, for the one line about the stop; null when none did.
         /// </summary>
         internal string Stops(string why)
         {
             why = (why ?? "").Trim().TrimEnd('.');
             _dead = "your lieutenant has stopped" + (why.Length > 0 ? " (" + why + ")" : "");
             if (_closed) return null;
+            _stopping = true;
+            try { if (!Over && !_side.Over) while (_side.Answer(out BattleReply r)) On(r); }
+            finally { _stopping = false; }
             Told.Add(N(_side.T) + " s: you could answer no more in this battle" + (why.Length > 0 ? ": " + why : ""));
             if (_sent.Count + _unsent.Count == 0) return null;
-            string words = _unsent.Count > 0 ? _unsent[_unsent.Count - 1] : _sent[_sent.Count - 1].Words;
+            List<string> waited = _sent.Select(s => s.Words).Concat(_unsent).ToList();
             _sent.Clear();
             _unsent.Clear();
-            Unanswered(words, _dead);
-            return "Your words \"" + Short(words, 60) + "\" got no answer.";
+            Unanswered(waited[waited.Count - 1], _dead);
+            return "Your words " + string.Join(" and ", waited.Select(w => "\"" + Short(w, 60) + "\"")) + " got no answer.";
         }
+        /// <summary>The one line about the stop is still to come: a refusal that lies there says nothing of its own.</summary>
+        private bool _stopping;
 
         internal void StopLine(string text)
         {
@@ -283,6 +288,7 @@ namespace BannerlordAgents
             if (!r.Ok)
             {
                 if (r.Last) _dead = _dead ?? r.Why ?? "it can't answer any more in this battle";
+                if (_stopping) return;
                 if (newest || r.Last) GiveAllUp(r.Why);   // else overtaken by newer words of mine, which hold these too: their answer is still to come
                 return;
             }

@@ -301,7 +301,7 @@
   note: "My word, Dec 26, 2026, in the command center's chat, on the fixes after the storm of Dale: \"You can also build the other five fixes.\""
 - id: battle-lieutenant.number-is-place
   kind: fact
-  says: I choose a formation by the number of its place in the army, 1 to 8. New formations get the lowest place that is free. My guards have a place of their own and no such number.
+  says: I choose a formation by the number of its place in the army, 1 to 8. New formations get the lowest place that is free. One behind these eight, as my guards mostly are, has no number.
   known_from: seen
   where: MissionOrderTroopControllerVM.OnSelectFormationWithIndex; my storm of Dale, Dec 26, 2026
   version: 1.4.8

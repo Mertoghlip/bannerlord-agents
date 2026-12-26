@@ -210,7 +210,7 @@ namespace BannerlordAgents.BattleRoom
             }, false);
         }
 
-        /// <summary>The number by which I know a formation of mine; only on my lieutenant's pages (LieutenantRole gives it).</summary>
+        /// <summary>The number by which I know a formation of mine; only my lieutenant's formations carry it (BattleField.Moment).</summary>
         private const string MyNumber = "my number";
 
         private static string Kind(JObject r)

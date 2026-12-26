@@ -11,18 +11,24 @@ namespace BannerlordAgents
     /// </summary>
     internal static class LieutenantNumbers
     {
-        /// <summary>groups: the number by the name in the tables. "archers 3 can't get up" becomes "group 6 (archers 3) can't get up"; a name that comes again is only "group 6".</summary>
+        /// <summary>
+        /// groups: the number by the name in the tables. "archers 3 can't get up" becomes "group 6 (archers 3) can't get up"; a name that comes again is only "group 6". Only where our lines
+        /// speak of a formation of mine: at the beginning, after a semicolon, "men from A to B", so many metres beside one, and whom one follows. Elsewhere the same word can be a wall, a kind
+        /// of men or part of an enemy's name, because the lieutenant may call a formation what it likes.
+        /// </summary>
         internal static string In(string line, IReadOnlyDictionary<string, int> groups)
         {
-            if (string.IsNullOrEmpty(line) || groups == null || groups.Count == 0) return line;
+            if (string.IsNullOrEmpty(line) || groups == null) return line;
+            string names = string.Join("|", groups.Keys.Where(k => !string.IsNullOrWhiteSpace(k)).Select(k => k.Trim()).OrderByDescending(k => k.Length).Select(Regex.Escape));
+            if (names.Length == 0) return line;
             var told = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            return Names(groups).Replace(line, m =>
+            const string Men = @"\bmen(?: \([^)]*\))? from ";
+            string before = @"(?<=^|; |; now: | Now: |given \(|went, |\d m (?:ahead of|behind|left of|right of) |\bfollow |" + Men + "|" + Men + "(?:" + names + ") to )", after = @"(?![\p{L}\p{N}]|[ -]\d)";
+            return Regex.Replace(line, before + "(?:" + names + ")" + after, m =>
             {
-                if (m.Groups["other"].Success) return m.Value;   // the enemy's, or an ally's
-                string name = m.Groups["name"].Value;
-                int n = groups.First(g => string.Equals(g.Key.Trim(), name, StringComparison.OrdinalIgnoreCase)).Value;
-                return told.Add(name) ? "group " + n + " (" + name + ")" : "group " + n;
-            });
+                int n = groups.First(g => string.Equals(g.Key.Trim(), m.Value, StringComparison.OrdinalIgnoreCase)).Value;
+                return told.Add(m.Value) ? "group " + n + " (" + m.Value + ")" : "group " + n;
+            }, RegexOptions.IgnoreCase);
         }
 
         /// <summary>Only the name with which the line begins: what follows are words the lieutenant wrote itself.</summary>
@@ -31,9 +37,5 @@ namespace BannerlordAgents
             if (string.IsNullOrEmpty(line) || string.IsNullOrEmpty(name) || groups == null || !line.StartsWith(name, StringComparison.OrdinalIgnoreCase)) return line;
             return In(line.Substring(0, name.Length), groups) + line.Substring(name.Length);
         }
-
-        /// <summary>The longest name first, as a whole word, and not the beginning of a longer one: "archers" isn't found in "archers 3", also when that one is no formation of mine.</summary>
-        private static Regex Names(IReadOnlyDictionary<string, int> groups)
-            => new Regex(@"(?<![\p{L}\p{N}])(?<other>(?:their|allied)\s+)?(?<name>" + string.Join("|", groups.Keys.Select(k => k.Trim()).Where(k => k.Length > 0).OrderByDescending(k => k.Length).Select(Regex.Escape)) + @")(?![\p{L}\p{N}]|\s+\d)", RegexOptions.IgnoreCase);
     }
 }
