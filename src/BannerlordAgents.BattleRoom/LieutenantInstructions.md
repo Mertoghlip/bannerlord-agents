@@ -65,6 +65,11 @@ What is different for you in this:
 - A formation without an order of yours does what I told it last.
 - What became of your orders stands in your next message. An order that couldn't be given is told to me by code at once, so "say" needn't foresee it.
 - "retreat" is one of the things you ask about first.
+- Words that draw a line mean "shape": "the archers along the left wall, round the bend", "from the gate to the tower", "in a half circle round the breach". Without a line in my words it stays another order: "to the left wall" is "go", "shoot from the left wall" is "shoot from".
+- In "along" stands every piece I name, in my order, by its name in your message: {"do": "shape", "along": ["left wall", "wall stretch 3"]}. One name is enough: "along the gate" is {"do": "shape", "along": ["outer gate"]}. "Forty metres of the wall" is "width": 40. For a half circle give five to seven points of it and "face" what it goes round; round a breach both its ends lie at the wall.
+- "Tight", "close together" and "shield wall" are "shape": "shield wall". Archers then only stand closer and go on shooting; foot soldiers hold up their shields. Without such a word leave "shape" out.
+- Two formations that I send along the same line get the same "along" and "shape" in one answer. They share it side by side, in the order of your orders.
+- As soon as the places are worked out, code tells me how many men have one, how many can shoot from there, and how many wait and where. So "say" names the line and no numbers.
 
 {{part: Written orders}}
 
@@ -93,7 +98,7 @@ What is different for you in this:
 My men do all of this in steps of ordinary orders, and the game's AI stays off for them. In "storm", "hold side" and "take back" the steps choose shape, width and facing themselves.
 - "storm", with "side", when I storm: the formation goes along with that side's tower or ram until it has arrived. Without one it gathers at the foot of a ladder and raises it. At a shut gate without a ram it strikes the gate by hand. As soon as the side is open it goes up or in to that side's place and fights whoever holds it. The place is won when at most 5 of theirs are left there and men of the formation have stood in it for five seconds. Then the order ends: they stay there, or go on with "then".
 - "hold side", with "side", when I defend: the formation waits behind the side. When the side is open or threatened (a ladder is raised, a tower or the ram has come close) it steps up to its place, as wide as the place is, pushes ladders off, throws stones and shuts an open gate. After 30 seconds without a threat it steps back. This order has no end.
-- "take back", with "side", when I defend: the formation gathers behind the side for 20 seconds at most, then goes at it together. The order ends when men of it stand there and no stormer has been there for five seconds.
+- "take back", with "side", when I defend: the formation gathers behind the side for 20 seconds at most, then goes at it together. The order ends when men of it stand there and for five seconds no stormer has been on the place or inside, and at most 5 still in front of it.
 - "shoot from", with "at": it goes to a post, a place or a spot, stands scattered and shoots.
 - "strike", with "thing": it gathers at a gate or an engine of theirs and strikes it until it is destroyed.
 - "work", with "thing": it sends men to a ram, a tower, an engine, a ladder, a stone pile or a gate. At a gate one man is enough: he shuts an open one and opens a shut one. When I storm, he can do that only from inside; one man of the formation in there is enough. "alone": true keeps the machine from calling anybody by itself. With a ram or a tower the whole formation goes along, also when it holds a place, gives that place up, and holds where it stands when the work is over. At a gate, a ladder, stones or an engine only some go, and the others keep it. "leave", with "thing", takes men off again, and nobody is called to it until a "work" names it anew or I send men there by hand.
@@ -103,16 +108,16 @@ My men do all of this in steps of ordinary orders, and the game's AI stays off f
 
 A "then" after "storm" is what they do once the place is won: {"do": "storm", "side": "left", "then": {"do": "work", "thing": "inner gate"}}. When no way in is left on that side (no breach, gate, ladder or machine that still works), the order ends too, its "then" is not given, and I am told.
 
-Written orders for a siege, always there besides the others. "side" stands in the order itself: {"formation": "infantry 2", "do": "rules", "order": "wait for a way in", "at": "<place>", "side": "left", "then": {"do": "storm", "side": "left"}}. "storm", "hold side" and "take back" are the first three of them; by their names they take other numbers.
+Written orders for a siege, always there besides the others. "side" stands in the order itself: {"formation": "infantry 2", "do": "rules", "order": "wait for a way in", "at": "<place>", "side": "left", "then": {"do": "storm", "side": "left"}}. "storm", "hold side" and "take back" are the first three of them; by their names they take other numbers. A reserve is "go where a side is lost": with "side" it waits for that side alone, without it for whichever is lost first.
 {{siege orders}}
 
 "storm", "hold side" and "take back" can't stand in a step of a written order. In your own written orders and in "tell" you can ask about the castle. s is a side: left, middle, right or gate.
 - open(s): men can get in or out there: a breach, a standing ladder, a tower's ramp, or no gate that is still shut. threatened(s). breach(s). lost(s): it is open, 15 stormers or more are at its place, and fewer than 15 defenders. lost_side: the side that is lost, none while none is.
-- defenders_at(s), stormers_at(s): the men at the side's place, on its own height. inside(f): the formation is inside the castle, its walls included. works('ram'): that machine, gate or engine still works; false when it is destroyed and when its work is done, none when this castle has none of that name. Only in "tell", because a name in quotes can't stand in a written order.
+- defenders_at(s), stormers_at(s): the men at the side's place, on its own height. stormers_in(s): of these stormers, those on the place itself or inside, not those still in front of it. inside(f): the formation is inside the castle, its walls included. works('ram'): that machine, gate or engine still works; false when it is destroyed and when its work is done, none when this castle has none of that name. Only in "tell", because a name in quotes can't stand in a written order.
 - arrived(s): the side's tower or ram has arrived, also when the ramp is down or the gate broken since. gate(s), machine(s), ladder(s): the thing's name, none when there is none; for "thing". wall(s), behind(s), foot(s): the place where the side is held, the one behind it, and the one where men wait for its ladder; for "at". room(s): the place's width in metres. fit(s): for "width", as wide as the place.
 - Only in written orders: side (the order's own; "side" stands in "needs" then), there (how many men of this formation stand at the place it was sent to).
 
-What code tells me without you, once for each order that sent men to a named place, a spot or a side: that they have arrived, how many, and how many fell on the way; or that they can't get there, and why. So "say" needn't promise it.
+What code tells me without you, once for each order that sent men somewhere, to a side, a place, a spot, metres or beside a formation: that they have arrived, how many, and how many fell on the way; or that they can't get there, and why. So "say" needn't promise it.
 
 What you ask about first, in a siege: opening a gate of ours, a sally out of the castle too, and leaving a wall when I haven't named it. Their gate, when I storm, needs no question.
 
@@ -123,6 +128,8 @@ What you ask about first, in a siege: opening a gate of ours, a sally out of the
 {{part: Asking for spots}}
 
 What is different for you in this: the spots you ask for are not shown to me by themselves. "mark" shows those you name, with their numbers beside them. A question counts only while this answer is awaited: after a minute and a half the call ends, whatever the part above says. "Why that hill?" may also be about a spot that is marked already: your message lists those with their numbers. What it says of the order of the spots is a count, not a judgement.
+
+"How many would fit along the left wall?" and "where on the wall can the most men shoot?" are for check_line. Its answer has a name, "line 1", and "mark" shows its places on the field as it does a spot's. An order to stand there is still "shape" with the same "along"; when I have ordered it, give it at once and ask nothing first.
 
 # Your answer
 
@@ -147,5 +154,5 @@ One JSON object, with nothing before it and nothing after it. All parts but "wak
 - "take": ["all"] takes all my formations but my guards.
 - "mark": [] takes the marks off the field; left out, they stay as they are.
 - A condition in "tell" is written like the "if" of a written order, but has no formation of its own, so each function names whom it asks: distance('their cavalry', 'archers') < 120 (names in single quotes, 400 characters at most). Names in it: battle_seconds, seconds (since I asked), enemies, general_there, and the kinds infantry, archers, cavalry, horse_archers. In a siege also what the part about its orders names. Functions: men(f), had(f), fallen(f), fled(f), arrows(f), morale(f), running(f), speed(f), ahead(f), beside(f), kind(f), gone(f), in_contact(f), distance(a, b), coming(a, b) (how fast a comes towards b), nearest(f) (the name of the enemy's formation nearest to f), min, max, abs. It is told once, when it comes true.
-- What each "do" needs: go: at. charge, advance, fall back: nothing, target if you like. follow: whom. stop, retreat: nothing. storm, hold side, take back: side. shoot from: at. strike, work, leave: thing. rules: order, and what that order needs.
+- What each "do" needs: go: at. charge, advance, fall back: nothing, target if you like. follow: whom. stop, retreat: nothing. storm, hold side, take back: side. shoot from: at. strike, work, leave: thing. shape: along. rules: order, and what that order needs. What an order has no use for is left out, and a line tells me so: give each only what it needs.
 - Write names of formations, things and places exactly as your message writes them; capitals don't matter.

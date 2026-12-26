@@ -28,6 +28,10 @@ namespace BannerlordAgents.Battle
         public double[] Foot;
         /// <summary>Men of either army at the side's place, on its own height; -1 when not known.</summary>
         public int Defenders = -1, Stormers = -1;
+        /// <summary>Of these stormers, those who stand on the place itself or inside the castle. The others are still outside, in front of a breach or an open gate; -1 when not known: then all of them count as there.</summary>
+        public int StormersIn = -1;
+        /// <summary>Who isn't inside and stands more than so far in front of the place (m) is still outside.</summary>
+        internal const double Before = 3;
 
         public bool Lost => Open && Stormers >= Held && Defenders >= 0 && Defenders < Held;
     }
@@ -40,7 +44,7 @@ namespace BannerlordAgents.Battle
         internal static readonly Dictionary<string, int> Functions = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
         {
             ["open"] = 1, ["breach"] = 1, ["threatened"] = 1, ["lost"] = 1, ["arrived"] = 1, ["wall"] = 1, ["behind"] = 1, ["foot"] = 1, ["room"] = 1, ["fit"] = 1,
-            ["gate"] = 1, ["machine"] = 1, ["ladder"] = 1, ["defenders_at"] = 1, ["stormers_at"] = 1, ["inside"] = 1, ["works"] = 1
+            ["gate"] = 1, ["machine"] = 1, ["ladder"] = 1, ["defenders_at"] = 1, ["stormers_at"] = 1, ["stormers_in"] = 1, ["inside"] = 1, ["works"] = 1
         };
         internal static readonly HashSet<string> Words = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "left", "middle", "right", "gate", "lost_side" };
         /// <summary>Only in written orders: they belong to one order and its formation.</summary>
@@ -101,6 +105,7 @@ namespace BannerlordAgents.Battle
                 case "ladder": value = s?.Ladder; break;
                 case "defenders_at": value = Known(s?.Defenders); break;
                 case "stormers_at": value = Known(s?.Stormers); break;
+                case "stormers_in": value = Known(s == null || s.StormersIn < 0 ? s?.Stormers : s.StormersIn); break;
             }
             return true;
         }

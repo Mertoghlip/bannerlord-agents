@@ -31,8 +31,52 @@ namespace BannerlordAgents.BattleRoom
             return w;
         }
 
+        /// <summary>The question for a line: what can be asked, what the module gets, and the words that come of its answer (contract battle-lines, section 4).</summary>
+        private static void Lines(string root, Action<bool, string> check)
+        {
+            JObject Q(string s) => JObject.Parse(s.Replace('\'', '"'));
+            foreach ((string q, string says) in new[] { ("{}", "\"formation\" is needed"), ("{'formation': 'archers'}", "\"along\" is needed"), ("{'formation': 'archers', 'along': []}", "\"along\" is needed"), ("{'formation': 'archers', 'along': ['a'], 'see': [1, 2]}", "no part called \"see\"") })
+                check(LineAsk.Read(Q(q), out string no) == null && no.Contains(says), "a line that can't be asked for: " + no);
+            JObject ask = LineAsk.Read(Q("{'formation': 'archers 3', 'along': ['left wall', 'wall stretch 3'], 'shape': 'line'}"), out _);
+            check(ask.ToString(Formatting.None) == "{\"what\":\"line\",\"order\":{\"do\":\"shape\",\"formation\":\"archers 3\",\"along\":[\"left wall\",\"wall stretch 3\"],\"shape\":\"line\"}}", "the module gets the order that would give the line: " + ask.ToString(Formatting.None));
+            string said = LineAsk.Words(ask, Q("{'name': 'line 1', 'formation': 'archers 3', 'men': 108, 'places': 82, 'can_shoot': 64, 'waiting': 26, 'wait_at': 'yard', 'other_floors': 9, 'length': 60, 'held_by': 12, 'left_out': 4, 'thin': false}"));
+            check(said == "archers 3 along left wall, wall stretch 3, line: 82 of its 108 men would have a place, 64 of them could shoot from there, 9 of them on other floors, 26 would wait at yard. It is 60 m long, the enemy holds 12 m of it, on 4 m nobody can stand. Nobody has moved. \"mark\": [\"line 1\"] shows the places on the field.", "the numbers in words: " + said);
+            said = LineAsk.Words(LineAsk.Read(Q("{'formation': 'infantry', 'along': [[40, -10], [40, 30]]}"), out _), Q("{'men': 30, 'places': 52, 'length': 41, 'thin': true}"));
+            check(said == "infantry along [40, -10], [40, 30]: all its 30 men would have a place. In this spacing it has room for 52. It is 41 m long. They would stand far apart. Nobody has moved.", "fewer men than places, and nothing known of shooting: " + said);
+            check(LineAsk.Words(ask, null).Contains("has not answered") && LineAsk.Words(ask, Q("{'why': 'there is no place of that name here'}")).StartsWith("That line can't be told: there is no place"), "no answer, and one that says why not");
+            // the row of a formation that stands along a line
+            JObject line = Wake("words", "how many can shoot?", 60, true);
+            foreach ((string f, JToken v) in new (string, JToken)[] { ("there", 71), ("places", 75), ("can_shoot", 60), ("free_shots", 22), ("waiting", 5), ("wait_at", "yard") }) line["moment"]["own"][0][f] = v;
+            string field = Path.Combine(root, "lines", "20261226-000001");
+            Directory.CreateDirectory(field);
+            var battle = new Battle(field);
+            line["n"] = 1;
+            battle.Take(1, line);
+            string page = LieutenantRole.One.Compose(battle, 1, line, new Page.Extra { First = true });
+            check(page.Contains("71 of 75 places taken, 60 can shoot from there, 22 have a free shot now, 5 wait at yard"), "the numbers of a line stand in the formation's row");
+            // through the files, as in a battle
+            string folder = Path.Combine(root, "lines", "20261226-000000");
+            Directory.CreateDirectory(folder);
+            var t = new BattleTools(new Battle(folder), new Settings { SpotsMost = 1 }, () => null, () => BattleTools.BeforeTheFight, null, default);
+            var game = new Thread(() =>
+            {
+                string at = Path.Combine(folder, "look-a1.json");
+                for (int i = 0; i < 200 && !File.Exists(at); i++) Thread.Sleep(10);
+                Thread.Sleep(30);
+                bool line = Js.Str(Js.ReadFile(at, out _)?["what"]) == "line";
+                Disk.Replace(Path.Combine(folder, "look-a1.out.json"), line ? "{\"id\": \"a1\", \"men\": 20, \"places\": 20, \"can_shoot\": 0}" : "{\"why\": \"another question\"}");
+            });
+            game.Start();
+            check(t.Line(Q("{'formation': 'archers'}")).StartsWith("That can't be asked") && t.Asked == 0, "a question that can't be asked costs nothing");
+            said = t.Line(Q("{'formation': 'archers', 'along': 'left wall'}"));
+            game.Join();
+            check(said.StartsWith("archers along left wall: all its 20 men would have a place, none of them could shoot from there.") && t.Asked == 1, "asked before the fight and answered by the game: " + said);
+            check(t.Line(Q("{'formation': 'archers', 'along': 'left wall'}")).Contains("no further question is possible"), "it counts with the questions for spots");
+        }
+
         internal static void Run(string root, Action<bool, string> check)
         {
+            Lines(root, check);
             string text = LieutenantRole.One.Instructions("English"), theirs = Room.Instructions("English");
             check(!text.Contains("{{") && !text.Contains("}}\n#") && text.StartsWith("You are my lieutenant."), "my lieutenant's instructions have every part they name");
             foreach (string part in new[] { "Places and directions", "The orders", "Written orders", "Making formations and moving men", "Your message and the picture", "Asking for spots", "Sieges", "Engines in a siege" })

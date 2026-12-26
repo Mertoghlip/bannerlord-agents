@@ -19,7 +19,7 @@ namespace SmokeTest
             {
                 CultureInfo.CurrentCulture = new CultureInfo("de-DE");
                 var bench = new BattleMineSiegeBench();
-                foreach (Action part in new Action[] { bench.Arrive, bench.HowMany, bench.NoRoom, bench.OnceForAnOrder, bench.FewWhoStay, bench.Stuck, bench.NotStuck, bench.NoWay, bench.StormsAreWon, bench.OverAndDone, bench.Several, bench.NotKnown, bench.StepByStep, bench.EnginesRead, bench.LongSieges })
+                foreach (Action part in new Action[] { bench.Arrive, bench.HowMany, bench.NoRoom, bench.OnceForAnOrder, bench.FewWhoStay, bench.Stuck, bench.NotStuck, bench.NoWay, bench.StormsAreWon, bench.OverAndDone, bench.Several, bench.NotKnown, bench.StepByStep, bench.EveryPlace, bench.OrderedOnce, bench.EnginesRead, bench.LongSieges })
                 {
                     try { part(); }
                     catch (Exception e) { Check(false, "contract: " + part.Method.Name + " ran to its end without an exception (" + e.GetType().Name + ": " + e.Message + " " + (e.StackTrace ?? "").Split('\n').FirstOrDefault()?.Trim() + ")"); }
@@ -243,6 +243,39 @@ namespace SmokeTest
                 none.At = 0;
                 MyTold t = none.A.Won("infantry", none.Now());
                 Check(t == null || t.Text.Contains("0 of 80 men"), "contract, what is told: nobody of them stands there: never told as \"80 men\" (" + (t?.Text ?? "nothing") + ")");
+            }
+
+            /// <summary>Metres, and a place beside a formation, which may have gone on since.</summary>
+            public void EveryPlace()
+            {
+                Check(BattleArrivals.Called(new BattleSpot { Point = new[] { 40.0, 10 } }) == "the place it was sent to", "contract, what is told: metres are called \"the place it was sent to\" (" + BattleArrivals.Called(new BattleSpot { Point = new[] { 40.0, 10 } }) + ")");
+                string beside = BattleArrivals.Called(new BattleSpot { Of = "archers 2", Where = "behind", By = 10 });
+                Check(beside == "its place 10 m behind archers 2", "contract, what is told: a place beside a formation is called so (" + beside + ")");
+                foreach (var (moved, men, end) in new[] { (0.0, 60, "."), (9.0, 60, "."), (12.0, 60, "; archers 2 has gone on since."), (0.0, 0, "; archers 2 is gone since.") })
+                {
+                    var a = new BattleArrivals();
+                    BattleFormation Him(double ahead, int there) => new BattleFormation { Name = "archers 2", Men = there, Had = 60, At = new[] { ahead, -70.0 }, Map = new[] { ahead, 70.0 }, Facing = new[] { 1.0, 0 }, Fallen = 0, Fled = 0 };
+                    var w = new Way { Ahead = 40 };
+                    BattleMoment M(double t, int there, double ahead, int n) { w.At = there; BattleMoment m = w.Now(); m.T = t; m.Own.Add(Him(ahead, n)); return m; }
+                    a.Sent("infantry", "1", beside, There, M(0, 0, 50, 60), "archers 2");
+                    a.Look(M(5, 0, 50, 60));
+                    string got = Lines(a.Look(M(20, 80, 50 + moved, men)));
+                    Check(got == "arrived: infantry: at its place 10 m behind archers 2, 80 of 100 men, nobody fell on the way" + end, "battle-my-sieges.every-place: beside archers 2, who " + (men == 0 ? "have fallen since" : moved == 0 ? "stand where they stood" : "stand " + moved + " m further on") + " (" + got + ")");
+                }
+            }
+
+            /// <summary>My guards were ordered once and are mine again: they stand in no row of the lieutenant's, and are watched all the same.</summary>
+            public void OrderedOnce()
+            {
+                var a = new BattleArrivals();
+                var w = new Way("guards") { Ahead = 40, Men = 5 };
+                BattleMoment without() => new BattleMoment { T = w.T, Own = new List<BattleFormation>(), Theirs = new List<BattleFormation>() };
+                a.Sent("guards", "1", Wall, There, w.Now());
+                w.T = 3;
+                string early = Lines(a.Look(without(), null, null, n => n == "guards" ? w.Me() : null));
+                w.T = 20; w.At = 5; w.Ahead = 100;
+                string got = Lines(a.Look(without(), null, null, n => n == "guards" ? w.Me() : null));
+                Check(early == "nothing" && got == "arrived: guards: at the left wall, 5 men, nobody fell on the way.", "battle-my-sieges.once-told: they get there, and I am told (" + got + ")");
             }
 
             /// <summary>An answer's entries for engines, as the module reads them.</summary>

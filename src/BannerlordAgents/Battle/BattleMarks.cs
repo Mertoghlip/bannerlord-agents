@@ -100,6 +100,18 @@ namespace BannerlordAgents.Battle
             }
         }
 
+        private int _lines;
+
+        /// <summary>A line was only asked about: it gets its name and can be marked by it like a spot (battle-lieutenant.line-named).</summary>
+        internal void Lined(BattleOrder o, BattleLineTold t)
+        {
+            List<double[]> stands = t?.Stands ?? new List<double[]>();
+            if (stands.Count == 0) return;
+            t.Name = "line " + ++_lines;
+            string said = BattleLines.Words("", "", t).TrimStart(' ', ':');
+            _spots[t.Name] = new MyMark { Name = t.Name, At = t.At ?? stands[stands.Count / 2], Face = t.Face, Width = t.Length, Stands = stands, Short = said, Lines = { BattleLines.Along(o?.Along, t.Length) + (o?.Shape == null ? "" : ", " + o.Shape), said } };
+        }
+
         private static IEnumerable<KeyValuePair<SpotTry, SpotRow>> Pairs(SpotQuestion q, IReadOnlyList<SpotRow> rows)
             => rows.Take(q.Try.Count).Select((r, i) => new KeyValuePair<SpotTry, SpotRow>(q.Try[i], r));
 
@@ -149,7 +161,7 @@ namespace BannerlordAgents.Battle
         internal void Show(IEnumerable<string> names)
         {
             List<MyMark> l = (names ?? Enumerable.Empty<string>()).Select(By).Where(m => m != null).Distinct().ToList();
-            Set(l, l.Any(m => ReferenceEquals(m.Asked, Question)) ? _refused : new List<MyMark>());
+            Set(l, l.Any(m => m.Asked != null && ReferenceEquals(m.Asked, Question)) ? _refused : new List<MyMark>());
         }
 
         /// <summary>What is marked now, a line each: for my lieutenant, who may be asked "why spot 2?". frame: its measure of the field.</summary>
@@ -171,8 +183,11 @@ namespace BannerlordAgents.Battle
         internal List<double[]> Flags()
         {
             List<MyMark> l = Shown.Where(m => m.Spot).ToList();
-            return l.SelectMany(m => m.Stands.Take(FlagsMost / Math.Max(1, l.Count))).ToList();
+            return l.SelectMany(m => Spread(m.Stands, FlagsMost / Math.Max(1, l.Count))).ToList();
         }
+
+        /// <summary>All of them, or so many taken evenly from first to last.</summary>
+        private static IEnumerable<double[]> Spread(List<double[]> all, int most) => all.Count <= most ? all : Enumerable.Range(0, most).Select(i => all[(int)((long)i * all.Count / most)]);
 
         /// <summary>
         /// The sight lines of one spot, taken from all there are between its men and their targets so that they spread over both. free: how far a line gets from one point to another, by share of its length;

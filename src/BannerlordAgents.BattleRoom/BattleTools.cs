@@ -13,7 +13,7 @@ namespace BannerlordAgents.BattleRoom
     /// </summary>
     internal sealed class BattleTools : IToolHost
     {
-        public const string ShowFormation = "show_formation", ShowField = "show_field", FindSpots = "find_spots", CheckSpot = "check_spot";
+        public const string ShowFormation = "show_formation", ShowField = "show_field", FindSpots = "find_spots", CheckSpot = "check_spot", CheckLine = "check_line";
 
         private readonly Battle _b;
         private readonly Settings _c;
@@ -44,7 +44,7 @@ namespace BannerlordAgents.BattleRoom
         }
 
         public string Server => "battle";
-        public IEnumerable<string> Tools => new[] { ShowFormation, ShowField, FindSpots, CheckSpot };
+        public IEnumerable<string> Tools => new[] { ShowFormation, ShowField, FindSpots, CheckSpot, CheckLine };
 
         public Stj.JsonNode Handle(Stj.JsonObject msg)
         {
@@ -68,6 +68,13 @@ namespace BannerlordAgents.BattleRoom
                     if (name == FindSpots || name == CheckSpot)
                     {
                         result = new Stj.JsonObject { ["content"] = new Stj.JsonArray(new Stj.JsonObject { ["type"] = "text", ["text"] = AskSpots(name == CheckSpot, (msg["params"]?["arguments"] as Stj.JsonObject)?.ToJsonString() ?? "{}") }) };
+                        break;
+                    }
+                    if (name == CheckLine)
+                    {
+                        string asked = (msg["params"]?["arguments"] as Stj.JsonObject)?.ToJsonString() ?? "{}", told = Line(Js.Parse(asked));
+                        Kept(CheckLine, asked, told);
+                        result = new Stj.JsonObject { ["content"] = new Stj.JsonArray(new Stj.JsonObject { ["type"] = "text", ["text"] = told }) };
                         break;
                     }
                     string of = msg["params"]?["arguments"] is Stj.JsonObject args && args["name"] is Stj.JsonValue v && v.TryGetValue(out string s) ? s : null;
@@ -140,7 +147,8 @@ namespace BannerlordAgents.BattleRoom
                     },
                     ["required"] = new Stj.JsonArray("at", "see")
                 }
-            });
+            },
+            LineAsk.Definition(CheckLine, Say));
 
         /// <summary>One field of a tool's form. Without a type it takes a pair of numbers, a name or a list of these.</summary>
         private static Stj.JsonObject Say(string what, string type = null)
@@ -172,6 +180,22 @@ namespace BannerlordAgents.BattleRoom
                 return text;
             }
             catch (Exception e) { _log?.Invoke((one ? CheckSpot : FindSpots) + " failed: " + e.Message); return "It could not be looked at (" + e.Message + ")."; }
+        }
+
+        /// <summary>The question for a line; it counts with those for spots, and one that can't be asked costs nothing.</summary>
+        internal string Line(JObject args)
+        {
+            try
+            {
+                if (_notNow?.Invoke() is string why && why != BeforeTheFight) return why;
+                JObject q = LineAsk.Read(args, out string fault);
+                if (q == null) return "That can't be asked: " + fault + ".";
+                if (_spots >= _c.SpotsMost) return "You have asked for spots and lines " + _c.SpotsMost + " times for this answer, and no further question is possible before the next wake. Write your answer.";
+                JObject told = Look(q, SpotSeconds);
+                if (Js.Str(told?["why"]) == null) { _spots++; Asked++; }
+                return LineAsk.Words(q, told);
+            }
+            catch (Exception e) { _log?.Invoke(CheckLine + " failed: " + e.Message); return "It could not be looked at (" + e.Message + ")."; }
         }
 
         /// <summary>Why nothing is shown before the fight; the question for spots can be asked all the same.</summary>

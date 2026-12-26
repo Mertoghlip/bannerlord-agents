@@ -25,7 +25,7 @@ namespace SmokeTest
                 {
                     bench.Lost, bench.Signs, bench.NotKnown, bench.InTheField, bench.GateIsASide, bench.LostSide, bench.InWrittenOrders, bench.InTell, bench.FiveOrders, bench.InsteadOfTheGames, bench.Refused,
                     bench.StormABreach, bench.StormWithFew, bench.StormWithATower, bench.StormByALadder, bench.StormAShutGate, bench.StormNoWay, bench.StormShutsAgain, bench.StormAnEmptyPlace, bench.StormNoCount, bench.StormOpenFirst, bench.StormGate, bench.OpenBesideTheirWay, bench.ShutWhileTheyFight, bench.Dropped, bench.DroppedElsewhere, bench.WhatIsWon, bench.StormThen,
-                    bench.HoldAQuietSide, bench.HoldSteppedUp, bench.HoldBack, bench.HoldABreach, bench.HoldNoPlaceBehind, bench.TakeBack, bench.TakeBackNobody, bench.TheyLeaveAndComeBack, bench.ReserveNoPlaceBehind, bench.Waits, bench.WaitsForMen, bench.WaitsInVain,
+                    bench.HoldAQuietSide, bench.HoldSteppedUp, bench.HoldBack, bench.HoldABreach, bench.HoldNoPlaceBehind, bench.TakeBack, bench.TakeBackNobody, bench.TheyLeaveAndComeBack, bench.ReserveNoPlaceBehind, bench.StormersIn, bench.ClearWithSomeOutside, bench.ReserveForOneSide, bench.Waits, bench.WaitsForMen, bench.WaitsInVain,
                     bench.Reserve, bench.ReserveTwoSides, bench.LongSieges
                 })
                 {
@@ -217,9 +217,9 @@ namespace SmokeTest
                 Check(foot != null && Ask("foot", m, "left") == null, "contract, a siege's signs: foot(right) is a place, foot(left), a side without a ladder, is none (" + Show(foot) + ")");
                 m = Storm(c => c.Middle.Arrived = true);
                 Check(Is(Ask("arrived", m, "middle"), true), "contract, a siege's signs: the ram stands at the gate: arrived(middle)");
-                foreach (string fn in new[] { "open", "breach", "threatened", "lost", "wall", "behind", "foot", "gate", "machine", "ladder", "arrived", "defenders_at", "stormers_at", "room", "fit", "inside", "works" })
+                foreach (string fn in new[] { "open", "breach", "threatened", "lost", "wall", "behind", "foot", "gate", "machine", "ladder", "arrived", "defenders_at", "stormers_at", "stormers_in", "room", "fit", "inside", "works" })
                     Check(BattleSiegeSides.Functions.TryGetValue(fn, out int n) && n == 1, "contract, a siege's signs: " + fn + " is known, with one value");
-                Check(BattleSiegeSides.Functions.Count == 17 && !BattleSiegeSides.Call("wombat", new object[] { "left" }, m, out _) && !BattleSiegeSides.Get("wombat", m, null, null, out _), "contract, a siege's signs: these seventeen, and nothing else is taken for one (" + BattleSiegeSides.Functions.Count + ")");
+                Check(BattleSiegeSides.Functions.Count == 18 && !BattleSiegeSides.Call("wombat", new object[] { "left" }, m, out _) && !BattleSiegeSides.Get("wombat", m, null, null, out _), "contract, a siege's signs: these eighteen, and nothing else is taken for one (" + BattleSiegeSides.Functions.Count + ")");
             }
 
             public void NotKnown()
@@ -228,7 +228,7 @@ namespace SmokeTest
                 foreach (string side in new[] { "right", "wombat", "", "north" })
                 {
                     foreach (string fn in new[] { "open", "breach", "threatened", "lost", "arrived" }) { object v = Ask(fn, m, side); Check(Is(v, false), "contract, not known: " + fn + "(" + side + ") for a side this castle lacks is false, never none (" + Show(v) + ")"); }
-                    foreach (string fn in new[] { "defenders_at", "stormers_at", "wall", "behind", "foot", "room", "fit", "gate", "machine", "ladder" }) { object v = Ask(fn, m, side); Check(v == null, "contract, not known: " + fn + "(" + side + ") for a side this castle lacks is none (" + Show(v) + ")"); }
+                    foreach (string fn in new[] { "defenders_at", "stormers_at", "stormers_in", "wall", "behind", "foot", "room", "fit", "gate", "machine", "ladder" }) { object v = Ask(fn, m, side); Check(v == null, "contract, not known: " + fn + "(" + side + ") for a side this castle lacks is none (" + Show(v) + ")"); }
                 }
                 foreach (object odd in new object[] { null, 5.0, true })
                     Check(Is(Ask("open", m, odd), false) && Ask("wall", m, odd) == null && Ask("inside", m, odd) == null && Ask("works", m, odd) == null, "contract, not known: a value that is no name (" + Show(odd) + ") throws nothing");
@@ -873,6 +873,81 @@ namespace SmokeTest
                 s.Play(4);
                 double at = s.When(o => In(o, "the right wall"), t);
                 Check(at >= t && at <= t + 1 && !s.Gives.Any(g => Same(g.O.Do, "go") && g.O.At == null) && !s.Gives.Any(g => g.T >= t && Same(g.O.Do, "stop")), "contract, the orders: a lost side without a place of its own to gather behind: the reserve goes at it at once, it doesn't stand about first (" + s.Orders + ")");
+            }
+
+            // ---------- in, or still outside (0.41.0) ----------
+
+            public void StormersIn()
+            {
+                BattleMoment m = Storm(c => { c.Left.Stormers = 40; c.Left.StormersIn = 12; });
+                Check(Is(Ask("stormers_in", m, "left"), 12.0) && Is(Ask("stormers_at", m, "left"), 40.0), "contract, a siege's signs: forty stormers at the left side, twelve of them in (" + Show(Ask("stormers_in", m, "left")) + ")");
+                m = Storm(c => { c.Left.Stormers = 40; });
+                Check(Is(Ask("stormers_in", m, "left"), 40.0), "contract, a siege's signs: how many are in isn't known: all of them count as there (" + Show(Ask("stormers_in", m, "left")) + ")");
+                m = Storm(c => { c.Left.Stormers = -1; c.Left.StormersIn = -1; });
+                Check(Ask("stormers_in", m, "left") == null, "contract, not known: the game has no count at all: none (" + Show(Ask("stormers_in", m, "left")) + ")");
+            }
+
+            /// <summary>An open breach, with some stormers who stand before it: up to five of them count as nobody, one who is in counts.</summary>
+            public void ClearWithSomeOutside()
+            {
+                foreach (var (at, inside, ends) in new[] { (0, 0, true), (1, 0, true), (5, 0, true), (6, 0, false), (1, 1, false), (5, 1, false) })
+                {
+                    var c = new Castle();
+                    c.Right.Open = c.Right.Breach = c.Right.Threatened = true; c.Right.Stormers = 40; c.Right.StormersIn = 25;
+                    Siege s = new Siege(c, TakeA, "right", new[] { 135.0, 75 }, "inside").Play(60);
+                    bool goes = s.Ended == null;
+                    double t = s.T;
+                    c.Right.Stormers = at; c.Right.StormersIn = inside;
+                    s.Play(60);
+                    Check(goes && (s.Ended != null) == ends && (!ends || s.EndedAt >= t + 4 && s.EndedAt <= t + 7 && BattleSiegeOrders.Won(s.Ended)), "battle-my-sieges.clear-place: the breach stays open, " + at + " stormers at it, " + inside + " of them in: " + (ends ? "five seconds later the side is ours again" : "it isn't clear, they stay at it") + " (" + s.Orders + ")");
+                }
+                // as I say it
+                foreach (var (few, ends) in new[] { (0.0, false), (10.0, true) })
+                {
+                    var c = new Castle();
+                    c.Right.Open = c.Right.Breach = c.Right.Threatened = true; c.Right.Stormers = 40; c.Right.StormersIn = 25;
+                    Siege s = new Siege(c, TakeA, "right", new[] { 135.0, 75 }, "inside", null, ("few", few)).Play(60);
+                    c.Right.Stormers = 3; c.Right.StormersIn = 0;
+                    s.Play(60);
+                    Check((s.Ended != null) == ends, "contract, take back: with \"few\" at " + N(few) + " three who stand outside " + (ends ? "are nobody" : "count") + " (" + s.Orders + ")");
+                }
+                // one stormer outside is enough to begin
+                var one = new Castle();
+                one.Right.Open = one.Right.Breach = one.Right.Threatened = true; one.Right.Stormers = 1; one.Right.StormersIn = 0;
+                Siege b = new Siege(one, TakeA, "right", Yard, "inside").Play(3);
+                Check(b.Ended == null && b.Gives.Count > 0, "contract, take back: it still begins as soon as one stormer is there, also outside (" + b.Orders + ")");
+            }
+
+            /// <summary>A reserve that waits for one side only.</summary>
+            public void ReserveForOneSide()
+            {
+                var c = new Castle();
+                Siege s = new Siege(c, GoWhere, "left", Yard, "inside", "the yard").Play(5);
+                c.Right.Open = c.Right.Threatened = true; c.Right.Stormers = 40; c.Right.Defenders = 0;
+                s.Play(40);
+                bool stays = s.Refused == null && s.Gives.All(g => To(g.O, "the yard"));
+                double t = s.T;
+                c.Left.Open = c.Left.Threatened = true; c.Left.Stormers = 40; c.Left.Defenders = 0;
+                s.Play(40);
+                Check(stays && s.When(o => To(o, "behind the left wall") || In(o, "the left wall"), t) >= t && !s.Gives.Any(g => To(g.O, "behind the right wall") || In(g.O, "the right wall")), "battle-my-sieges.reserve: a reserve for the left side: the right one is lost and it stays, the left one is lost and it goes (" + (s.Refused ?? s.Orders) + ")");
+                // back again at an open breach with some still outside, once they stand there and fifteen others hold it
+                s.Play(40, Others(c.Left, () => 15));
+                bool up = s.IsAt("the left wall");
+                t = s.T;
+                c.Left.Breach = true; c.Left.Stormers = 5; c.Left.StormersIn = 0;
+                s.Play(60, Others(c.Left, () => 15));
+                double home = s.When(o => To(o, "the yard"), t);
+                Check(up && home >= t + 4 && home <= t + 8 && s.Ended == null, "contract, the reserve: five still stand before the open breach, and fifteen others hold it: after five seconds it goes back (" + s.Orders + ")");
+                // the gate's side by the word "gate"
+                c = new Castle(); c.Middle.HasGate = true;
+                s = new Siege(c, GoWhere, "gate", Yard, "inside", "the yard").Play(5);
+                c.Middle.Open = c.Middle.Threatened = true; c.Middle.Stormers = 40; c.Middle.Defenders = 0;
+                s.Play(40);
+                Check(s.Refused == null && s.Gives.Any(g => To(g.O, "behind the middle wall") || In(g.O, "the middle wall")), "contract, the reserve: \"gate\" is the side the gate is on (" + (s.Refused ?? s.Orders) + ")");
+                BattleMoment m = Storm(null, x => x.Sides.RemoveAll(y => y.Name == "right"));
+                foreach (BattleFormation f in m.Own) f.Where = "inside";
+                string no = BattleSiegeOrders.No(new BattleOrder { Formation = "First", Do = "rules", Rules = GoWhere, Side = "right", At = new BattleSpot { Name = "the yard" } }, m);
+                Check(no != null && no.Contains("right"), "contract, the reserve: a side the castle lacks refuses the order, and it is named (" + (no ?? "it wasn't refused") + ")");
             }
 
             // ---------- waiting and the reserve ----------

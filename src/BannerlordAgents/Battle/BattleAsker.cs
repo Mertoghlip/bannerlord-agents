@@ -32,6 +32,9 @@ namespace BannerlordAgents.Battle
         private SpotCheck _check;
         private BattleSpotsTold _told;
         private DateTime _at;
+        /// <summary>A question for a line that isn't answered yet.</summary>
+        private BattleAsk _line;
+        private bool _lineChecked;
 
         /// <summary>The field as the one who asks may see it now, with arrows, shields and morale.</summary>
         internal Func<BattleMoment> Moment;
@@ -41,6 +44,10 @@ namespace BannerlordAgents.Battle
         internal Action Asked = () => { };
         /// <summary>Some places were looked at, with what was found: for my marks.</summary>
         internal Action<SpotQuestion, List<SpotRow>> Looked = (q, r) => { };
+        /// <summary>The places along a line, worked out without moving anybody; null: not ready yet, asked again with the next frame. None: lines can't be looked at.</summary>
+        internal Func<BattleOrder, BattleLineTold> Line;
+        /// <summary>A line was looked at: my marks give it its name.</summary>
+        internal Action<BattleOrder, BattleLineTold> Lined = (o, t) => { };
         /// <summary>A question for spots was answered: what it cost, in words.</summary>
         internal Action<string> Record = s => { };
 
@@ -62,9 +69,11 @@ namespace BannerlordAgents.Battle
                 Drop();   // the game stood still meanwhile, and nobody waits for it any more
                 _told = null;
             }
+            if (_line != null) { if (!Late(_line.At)) { Along(); return; } _line = null; }
             BattleAsk a;
             do if (!_channel.Take(out a)) return; while (Late(a.At));
             Asked();
+            if (a.What == "line") { _line = a; _lineChecked = false; Along(); return; }
             if (a.Spots != null)
             {
                 try { Question(a); }
@@ -73,6 +82,33 @@ namespace BannerlordAgents.Battle
             }
             BattleMoment m = Moment();
             _channel.Send(a, m, a.What == "formation" ? _field.ManByMan(_field.By(a.Name)) : null);
+        }
+
+        /// <summary>The question for a line: how many would have a place there (contract battle-lines, section 4).</summary>
+        private void Along()
+        {
+            BattleAsk a = _line;
+            BattleLineTold t;
+            try
+            {
+                string no = _lineChecked ? null : a.LineFault ?? (Line == null ? "lines can't be looked at in this battle" : BattleCheck.Order(a.Line, Moment(), _ground));
+                _lineChecked = true;
+                t = no != null ? new BattleLineTold { Why = no } : Line(a.Line);
+                if (t == null) return;
+                t.Formation = t.Formation ?? a.Line?.Formation;
+                if (t.Why == null) Lined(a.Line, t);
+            }
+            catch (Exception e)
+            {
+                Diag.Swallowed(_who + ": a question for a line", e);
+                t = new BattleLineTold { Why = "the game could not look at it (" + e.Message + ")" };
+            }
+            _line = null;
+            t.Id = a.Id;
+            _channel.Send(t);
+            string line = "a question for a line: " + (t.Why ?? BattleLines.Words(t.Formation, BattleLines.Along(a.Line.Along, t.Length), t));
+            Log.Line(_who + ": " + line);
+            Record(line);
         }
 
         private void Drop() { _check = null; _busy.Remove(this); }
