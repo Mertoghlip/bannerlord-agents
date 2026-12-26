@@ -322,8 +322,9 @@ namespace BannerlordAgents.Battle
                         if (!(o.Gap <= gap)) { o.Gap = gap; o.Nearest = x.Name; }
                         if (!(x.Gap <= gap)) { x.Gap = gap; x.Nearest = o.Name; }
                     }
+            // the guards of the one who leads them too, and himself
             foreach (Team t in _seat.Allies)
-                for (int s = 0; s < 8; s++)
+                for (int s = 0; s < BattleSeat.Slots; s++)
                 {
                     Formation f = t.GetFormation((FormationClass)s);
                     if (f.CountOfUnits > 0) (m.Allies ?? (m.Allies = new List<BattleFormation>())).Add(Block(f, "allied " + Kind(f) + " " + (s + 1), true));

@@ -359,6 +359,11 @@
   "on": "2026-12-25",
   "text": "01797633e7f0de60"
  },
+ "battle-game.plain-behind": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "8d4de2ae47dbc07f"
+ },
  "battle-game.retreat-stops-new-men": {
   "by": "battle-agent",
   "on": "2026-12-25",
@@ -2253,6 +2258,16 @@
   "by": "battle-agent",
   "on": "2026-12-26",
   "text": "3dce67b0b71e52d4"
+ },
+ "battle-shaped.field": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "1d91457db4932337"
+ },
+ "battle-shaped.field-unknown": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "daa543799c4430f4"
  },
  "battle-shaped.floor": {
   "by": "battle-agent",

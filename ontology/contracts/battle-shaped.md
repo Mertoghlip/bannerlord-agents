@@ -96,6 +96,7 @@ internal static class ShapedSeats    // on walls: each man his own place
 ## 3. Shooting stations
 
 - A station is a place where a man can stand and has a free line to the field outside: a gap in the teeth, a window or slit, a tower's top, an opening above a gate. They are looked for on every floor that can be reached on foot from the castle's inside.
+- **The field** (battle-shaped.field) is the open ground the attackers come from: each piece of at least 100 m2 that lies before a gate, or on which a ladder, a tower or the ram stands or is set up. A gate looks the way the map turns it; its ground is taken straight before it. Only where a map shows neither, the largest open ground counts, and any at least a quarter as large (battle-shaped.field-unknown).
 - `View` is the share of the field he sees, out to 80 m, that others at stations filled before him don't see already in his way: his own men count as bodies of 0.45 m to each side.
 - A slit (he sees out in three directions at most, and the wall is shut beside his best line) gets one man, right behind it.
 - There are two kinds: over the field, and over the yard (a free line to the castle's own ground below, at least 2.5 m down, out to 80 m). Scatter uses only the first.

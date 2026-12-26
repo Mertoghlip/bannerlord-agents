@@ -397,6 +397,17 @@
   value: 1.5
   min: 0
   max: 10
+- id: battle-shaped.field
+  kind: rule
+  says: "The field the shooting places look out on is the open ground the attackers come from: what lies before a gate, and where their ladders, towers and ram stand. However large a plain behind the town is, it isn't the field."
+  uses: [battle-shaped.scatter, battle-shaped.best-view, battle-shaped.any-ground]
+  because: [battle-game.plain-behind]
+  note: Found on Dec 27, 2026. Until then the largest open ground counted, and at Osgiliath every scatter and every line looked away from the storm.
+- id: battle-shaped.field-unknown
+  kind: rule
+  says: Where a map shows neither a gate with open ground before it nor a place for ladders, towers or a ram, the largest open ground counts as the field, and any at least a quarter as large.
+  uses: [battle-shaped.field]
+  note: Settled by the battle agent's chat on Dec 27, 2026. No map of the campaign needs it.
 - id: battle-shaped.at-gate
   kind: setting
   says: From how near to a gate an order to scatter means the gate.

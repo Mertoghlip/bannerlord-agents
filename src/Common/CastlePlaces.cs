@@ -224,6 +224,7 @@ namespace BannerlordAgents.Common
             internal double X, Y, Z, Yaw, Sx = 1, Sy = 1;
             internal List<string> Levels = new List<string>(), Tags = new List<string>();
             internal Dictionary<string, string> Gate, Wall;
+            internal bool Gear;                              // the attackers' ladder, tower or ram, or the place where it is set up
             internal List<Thing> In = new List<Thing>();
         }
 
@@ -330,7 +331,8 @@ namespace BannerlordAgents.Common
                     if (r.NodeType != XmlNodeType.Element) continue;
                     if (r.Name == "script")
                     {
-                        string name = r.GetAttribute("name");
+                        string name = r.GetAttribute("name") ?? "";
+                        t.Gear |= name.StartsWith("SiegeLadder", StringComparison.Ordinal) || name.StartsWith("SiegeTower", StringComparison.Ordinal) || name.StartsWith("BatteringRam", StringComparison.Ordinal);
                         into = name == "CastleGate" ? t.Gate = new Dictionary<string, string>() : name == "WallSegment" ? t.Wall = new Dictionary<string, string>() : null;
                     }
                     else if (r.Name == "variable" && into != null && r.GetAttribute("name") != null) into[r.GetAttribute("name")] = r.GetAttribute("value") ?? "";
@@ -358,7 +360,7 @@ namespace BannerlordAgents.Common
             t.X = x; t.Y = y; t.Z = z; t.Yaw = turn;
             if (own != null && inForce.Count > 0) foreach (string l in inForce) if (!own.Contains(l)) return;
             if (t.Gate != null || t.Prefab.IndexOf("castle_gate_", StringComparison.OrdinalIgnoreCase) >= 0) _gates.Add(t);
-            if (t.Prefab.StartsWith("siege_ladder_") || t.Prefab.StartsWith("siege_tower_") || t.Prefab.StartsWith("batteringram_") || t.Name.StartsWith("siege_ladder_") || t.Name.StartsWith("siege_tower_") || t.Name.StartsWith("batteringram_")) _gear.Add(new[] { x, y, z });
+            if (t.Gear) _gear.Add(new[] { x, y, z });
             if (t.Wall == null) return;
             string side = t.Wall.TryGetValue("SideTag", out string tag) && tag.Length > 0 ? tag : t.Tags.Contains("wall_segment_left") ? "left" : t.Tags.Contains("wall_segment_right") ? "right" : null;
             if (side == null) return;

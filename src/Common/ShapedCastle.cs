@@ -33,6 +33,9 @@ namespace BannerlordAgents.Battle
         private const double Bastion = 4000;
         /// <summary>Within this of a gate the view of its ground is asked for, and so far before it that ground reaches (metres).</summary>
         internal const double GateNear = 30, GateAhead = 15;
+        /// <summary>Open ground smaller than this is a scrap between walls (square metres); so far before a gate the attackers' ground is looked for, and on so many of the steps of a metre it must lie.</summary>
+        private const double Scrap = 100;
+        private const int GateOut = 30, GateSteps = 5;
         private const float Coarse = 4;                // the field's heights are kept in squares of this size
         private const byte None = 255;
 
@@ -133,8 +136,10 @@ namespace BannerlordAgents.Battle
             Offer();
         }
 
-        /// <summary>The field is the great open ground outside; scraps of such ground between the walls are none.</summary>
-        internal int Theirs;
+        /// <summary>
+        /// The field is the open ground the attackers come from: what lies before a gate, and where their ladders, towers and ram stand. The largest open ground may be a plain
+        /// behind the town, where nobody storms. Only where a map tells neither, the largest counts, and what is at least a quarter as large. Scraps between the walls are none.
+        /// </summary>
         private void Field()
         {
             int n = _c.N;
@@ -162,14 +167,30 @@ namespace BannerlordAgents.Battle
             }
             int most = 0;
             foreach (int s in size) most = Math.Max(most, s);
-            // the attackers' ground: what lies before a gate, and where their ladders, towers and ram stand. Only where the map tells neither the largest counts
             var theirs = new HashSet<int>();
-            int Part(double x, double y, double z, double dz) { int best = 0; for (int u = -1; u <= 1 && best == 0; u++) for (int v = -1; v <= 1 && best == 0; v++) { int j = Near(x + u, y + v, z, dz); if (j >= 0) best = part[j]; } return best; }
-            foreach (double[] g in _c.Gates) { var hit = new Dictionary<int, int>(); for (int t = 3; t <= 30; t++) { int j = Near(g[0] + g[3] * t, g[1] + g[4] * t, g[2], 3 + t * 0.2); int id = j < 0 ? 0 : part[j]; if (id == 0) continue; hit.TryGetValue(id, out int had); hit[id] = had + 1; if (had >= 4 && size[id] * CastleCells.Size * CastleCells.Size >= 100) theirs.Add(id); } }
-            foreach (double[] g in _c.Gear) { int id = Part(g[0], g[1], g[2], 4); if (id > 0 && size[id] * CastleCells.Size * CastleCells.Size >= 100) theirs.Add(id); }
-            Theirs = theirs.Count;
+            foreach (double[] g in _c.Gates)
+            {
+                var steps = new Dictionary<int, int>();
+                for (int t = 3; t <= GateOut; t++)
+                {
+                    int j = Near(g[0] + g[3] * t, g[1] + g[4] * t, g[2], 3 + t * 0.2), id = j < 0 ? 0 : part[j];
+                    if (id == 0) continue;
+                    steps.TryGetValue(id, out int had);
+                    steps[id] = had + 1;
+                    if (had + 1 >= GateSteps && Large(size[id])) theirs.Add(id);
+                }
+            }
+            foreach (double[] g in _c.Gear)
+                for (int u = -1; u <= 1; u++)
+                    for (int v = -1; v <= 1; v++)
+                    {
+                        int j = Near(g[0] + u, g[1] + v, g[2], 4), id = j < 0 ? 0 : part[j];
+                        if (id != 0 && Large(size[id])) theirs.Add(id);
+                    }
             for (int i = 0; i < n; i++) _field[i] = part[i] > 0 && (theirs.Count > 0 ? theirs.Contains(part[i]) : size[part[i]] * 4L >= most);
         }
+
+        private static bool Large(int cells) { return cells * CastleCells.Size * CastleCells.Size >= Scrap; }
 
         /// <summary>Ground that hangs together on foot without crossing the field: whoever stands on one part can't get to another.</summary>
         private void Parts()
@@ -702,13 +723,16 @@ namespace BannerlordAgents.Battle
         private double[][] Before(double[] g)
         {
             if (_before.TryGetValue(g, out double[][] p)) return p;
-            double best = -1, dx = g[3], dy = g[4];
-            for (int k = 0; k < Ways && dx == 0 && dy == 0; k++)
+            // the way the map turns it, out to the field; a gate the map has turned round is taken the other way
+            double dx = g[3], dy = g[4];
+            int ahead = 0, back = 0;
+            for (double t = 4; t <= 40; t += 4)
             {
-                int have = 0;
-                for (double t = 4; t <= 40; t += 4) { int j = Near(g[0] + Dx[k] * t, g[1] + Dy[k] * t, g[2], 3 + t * 0.2); if (j >= 0 && _field[j]) have++; }
-                if (have > best) { best = have; dx = Dx[k]; dy = Dy[k]; }
+                int j = Near(g[0] + dx * t, g[1] + dy * t, g[2], 3 + t * 0.2), k = Near(g[0] - dx * t, g[1] - dy * t, g[2], 3 + t * 0.2);
+                if (j >= 0 && _field[j]) ahead++;
+                if (k >= 0 && _field[k]) back++;
             }
+            if (ahead == 0 && back > 0) { dx = -dx; dy = -dy; }
             p = new double[4][];
             for (int n = 0; n < 4; n++)
             {

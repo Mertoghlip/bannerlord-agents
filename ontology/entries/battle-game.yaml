@@ -385,6 +385,12 @@
   where: empire_castle_g, the round tower between the gate and the breach, 12.5 m above the yard
   version: 1.4.8
   note: Found on Dec 27, 2026, on the first tower drawn floor by floor (Ashúrz, between the gate and the breach).
+- id: battle-game.plain-behind
+  kind: fact
+  says: On both Osgiliath maps the largest open ground is a plain behind the town, where nobody storms. On Mordor's map of Minas the ground the attackers stand on is less than a quarter as large as the largest.
+  known_from: read
+  where: the walking ground and the ladder, tower and ram spawners of the 70 castle maps the campaign uses, counted on Dec 27, 2026
+  version: 1.4.8
 - id: battle-game.steps-aside
   kind: fact
   says: At its own marked spots the game tells an archer to aim with care. By the engine's code he may then move a little when something is in his line. How far isn't known.
