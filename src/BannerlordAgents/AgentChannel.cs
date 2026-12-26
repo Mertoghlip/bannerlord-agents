@@ -588,6 +588,9 @@ namespace BannerlordAgents
         private int _scanQueued;
         private readonly Dictionary<int, PokeInfo> Pokes = new Dictionary<int, PokeInfo>();
         private readonly Dictionary<string, int> Unreadable = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        /// <summary>My lieutenant's answers whose file could not be opened, with how many looks found them so.</summary>
+        private readonly Dictionary<string, int> _held = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        private const int HeldTold = 5, HeldFast = 150;
         private readonly HashSet<string> Shown = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         /// <summary>
         /// The ids the agent itself wrote in its orders and watches this session (Dec 7, KNOWN-FAULTS 26): a receipt that quotes one back reveals nothing, so the fog check
@@ -704,6 +707,7 @@ namespace BannerlordAgents
         {
             Pokes.Clear();
             Unreadable.Clear();
+            _held.Clear();
             Shown.Clear();
             Named.Clear();
             _lastPoke = -1;
@@ -1172,7 +1176,15 @@ namespace BannerlordAgents
             });
         }
 
-        public void Scan()
+        private readonly object _scanGate = new object();
+
+        /// <summary>
+        /// One look into the orders folder, one at a time whichever thread asks (Dec 27, orders.answer-once). In the game only the helper looks; in the tests their own thread does too, and both together
+        /// could take the same answer.
+        /// </summary>
+        public void Scan() { lock (_scanGate) ScanNow(); }
+
+        private void ScanNow()
         {
             LastScan = System.Diagnostics.Stopwatch.GetTimestamp();
             _scanAlarmed = false;
@@ -1250,7 +1262,16 @@ namespace BannerlordAgents
                     }
                     // ontology:begin read-answer
                     // one that another program holds says nothing about the answer: it is read once it is let go (Dec 26, orders.answer-once)
-                    if (!Opens(f)) { Diag.Count("agent:lieutenant's answer held"); fresh = true; continue; }
+                    if (!Opens(f))
+                    {
+                        _held.TryGetValue(f, out int looks);
+                        _held[f] = ++looks;
+                        // told once, after some two seconds, as a realm agent's is (Dec 27: nobody learned of it, and my lieutenant seemed to go on thinking)
+                        if (looks == HeldTold) Diag.Alarm("lieutenant_held", "The lieutenant's answer " + Path.GetFileName(f) + " is there, but its file can't be opened, as when another program holds it. It is read once it can be.");
+                        if (looks < HeldFast) fresh = true;   // after about a minute the slow look goes on with it
+                        continue;
+                    }
+                    _held.Remove(f);
                     // reading it that breaks off isn't tried again (Dec 26, lieutenant.answer-broken): nothing of it has reached the game, since it is handed over in the last step
                     string chatError, sayAgain = "";
                     bool taken;

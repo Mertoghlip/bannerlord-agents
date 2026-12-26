@@ -1175,7 +1175,7 @@ namespace BannerlordAgents.WarRoom
 
         /// <summary>The names of the tools an answer wrote.</summary>
         private static List<string> ToolNamesOf(JsonArray tools)
-            => tools.Select(t => t is JsonObject o ? (string)(o["name"] as JsonValue) : null).Select(n => string.IsNullOrWhiteSpace(n) ? "(unnamed)" : n.Trim()).ToList();
+            => tools.Select(t => t is JsonObject o ? MapView.S(o["name"]) : null).Select(n => string.IsNullOrWhiteSpace(n) ? "(unnamed)" : n.Trim()).ToList();
 
         /// <summary>A name in a text, as a whole word, whatever its case.</summary>
         internal static bool Mentions(string text, string name)

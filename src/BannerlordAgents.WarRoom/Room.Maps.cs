@@ -58,7 +58,14 @@ namespace BannerlordAgents.WarRoom
             public bool After => FirstDo != null;
         }
 
-        private static bool IsNumber(JsonNode n) => n is null || n is JsonValue v && (v.TryGetValue(out double _) || MapView.S(n) is string s && (s.Trim().Length == 0 || double.TryParse(s, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out _)));
+        /// <summary>A number as the game reads one of an order's (AgentChannel.BadNumber): written as one or in quotes; nothing at all is no fault.</summary>
+        private static bool IsNumber(JsonNode n)
+        {
+            if (n is null or JsonArray { Count: 0 } or JsonObject { Count: 0 }) return true;
+            if (n is not JsonValue v) return false;
+            if (MapView.S(n) is not string s) return v.TryGetValue(out double _);
+            return s.Trim().Length == 0 || double.TryParse(s, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double d) && double.IsFinite(d);
+        }
 
         private static string Verb(JsonObject o) => MapView.S(o["do"] ?? o["order"] ?? o["verb"]);
 
@@ -70,8 +77,11 @@ namespace BannerlordAgents.WarRoom
             if (o["poke"] is JsonValue p && !int.TryParse(p.ToString(), out _)) return false;
             foreach (string k in new[] { "at", "place", "target" }) if (o[k] is JsonObject || o[k] is JsonArray a && a.Count > 0 && a[0] is not JsonValue) return false;
             foreach (string k in new[] { "lords", "places" }) if (o[k] is JsonObject || o[k] is JsonValue && MapView.S(o[k]) == null || o[k] is JsonArray l && l.Any(x => x is JsonObject or JsonArray)) return false;
+            // at the top only what our order of that name has a number for, since a remark may stand there too; the numbers of an order of the agent's own are the game's to look into
+            Tools.ToolDef def = Tools.Library.Get(Verb(o));
+            if (def != null && o.Any(kv => def.Settings.ContainsKey(kv.Key) && !IsNumber(kv.Value))) return false;
             if (o["settings"] is JsonObject set) return set.All(kv => IsNumber(kv.Value));
-            return o["settings"] is null or JsonArray { Count: 0 };
+            return o["settings"] is null or JsonArray { Count: 0 } || MapView.S(o["settings"]) is string none && none.Trim().Length == 0;
         }
 
         /// <summary>
