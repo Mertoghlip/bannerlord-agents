@@ -97,6 +97,16 @@
   kind: rule
   says: If he can't strike the weakest, because he leaves that one alone or it is outside his area, he looks at the next weakest of the same kind.
   uses: [guard.area]
+- id: guard.looks-at
+  kind: setting
+  says: How many enemies of one kind a guard weighs in an hour.
+  value: 4
+  unit: enemies
+  note: Weighing takes the computer's time. If the four weakest are too strong, the others nearly always are.
+- id: guard.looks-few
+  kind: rule
+  says: Of the lords and armies, of the hideouts and of the bands near him he weighs only a set number each hour, the weakest first. The others have their turn once he leaves those alone.
+  uses: [guard.next-weakest, guard.looks-at, guard.look-again]
 - id: guard.ruler
   kind: rule
   says: He joins his ruler's own attack at the same odds as any other, but up to twice as far from the holding.
@@ -149,6 +159,11 @@
 - id: guard.loses-sight
   kind: rule
   says: When a guard loses sight of the enemy he chases, he goes back to his loop at once. The agent isn't told.
+- id: guard.behind-walls
+  kind: rule
+  says: A chase is over at once when the enemy gets into a castle or town. The guard leaves him alone as after any chase he gives up.
+  uses: [guard.chase-ends, guard.chase-hours]
+  note: Built Dec 25, 2026; until then he rode on toward the walls.
 - id: guard.breaks-siege
   kind: rule
   says: When the holding is besieged, a guard outside goes at the siege camp when the odds are at or under his bar.
