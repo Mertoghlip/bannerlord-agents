@@ -665,6 +665,18 @@ namespace BannerlordAgents.Battle
             return dx * dx + dy * dy > 9;
         }
 
+        /// <summary>It stands scattered over a castle's walls by our places.</summary>
+        internal static bool Scatters(Formation f) => Now != null && ShapedDoors.Of(f) is ShapedHeld h && h.Scatter && !h.Over;
+
+        /// <summary>The point its scatter was ordered to, once its men have reached their places there; null: it isn't scattered by our places, or still on its way.</summary>
+        internal static TaleWorlds.Engine.WorldPosition? Middle(Formation f)
+        {
+            if (!Scatters(f)) return null;
+            ShapedHeld h = ShapedDoors.Of(f);
+            if (Farther(h) || !Reached(h)) return null;
+            return f.CreateNewOrderWorldPosition(TaleWorlds.Engine.WorldPosition.WorldPositionEnforcedCache.NavMeshVec3);
+        }
+
         // ---------------------------------------------------------------- what is told of it
 
         /// <summary>So many of its places taken, and a line is reached (contract battle-shaped, section 7).</summary>

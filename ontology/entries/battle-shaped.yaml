@@ -223,6 +223,11 @@
   min: 3
   max: 20
   note: Asked for by the command center on Dec 26, 2026, on the picture of a ring with far too many men.
+- id: battle-shaped.guards-line
+  kind: rule
+  says: My bodyguards can stand along a line like any other formation, drawn by my hand or given by my lieutenant when my words name them. They share it with the others of the same answer, and it is mine as soon as it is given.
+  uses: [battle-shaped.same-line, battle-lieutenant.guards, battle-lieutenant.ordered-once]
+  note: Written down on Dec 27, 2026, after a line for my guards was found to end all of my lieutenant's orders. Nobody had tried it.
 - id: battle-shaped.same-answer
   kind: setting
   says: Orders for the same line that come within this time count as one answer, so that the formations share it.
@@ -423,6 +428,11 @@
   says: "Told to face the enemy, scattered men choose their places anew, once: where the enemy stands at that moment counts as much as the view, and they look at him. Whoever stands well stays. Nobody walks later because the enemy shifts."
   uses: [battle-shaped.face-enemy, battle-shaped.own-place]
   note: The command center's reading of my words, Dec 27, 2026. To be put right if I meant only that the men turn their heads.
+- id: battle-shaped.face-again
+  kind: rule
+  says: Told once more to face the enemy, by my hand or by an agent in the same words as before, scattered men choose anew by where he stands now. It is the one order that counts when it is given again unchanged.
+  uses: [battle-shaped.face-anew, battle-orders.same-again]
+  note: Asked by the lieutenant's chat on Dec 27, 2026. By my hand it did so already, an agent was told "as before".
 - id: battle-shaped.face-line
   kind: rule
   says: Told to face the enemy, a drawn line stays where it is and its men turn to the side on which the enemy stands. On a wall that decides between the inner and the outer edge.
