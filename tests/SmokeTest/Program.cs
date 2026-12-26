@@ -310,6 +310,7 @@ namespace SmokeTest
             ZoneTests(root);
             LeftAtLoadTests(root);
             ShapedSupplyUnitTests(root);   // stones and arrow barrels: who sets out, which formation throws, their switch
+            SupplyCastleUnitTests(root);   // the same two on the game's own castle: an error ends only them, a garrison goes to no barrel, a pile somebody was ordered to stays his
 
             // whole-file writes are swapped in
             string swap = Path.Combine(root, "swap.txt");
