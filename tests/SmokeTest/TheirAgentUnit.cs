@@ -82,7 +82,7 @@ namespace SmokeTest
                 foreach (MethodInfo when in typeof(BattleAgent).Assembly.GetType("BannerlordAgents.Text").GetMethods(All).Where(m => m.Name == "When" && m.ReturnType == typeof(string))) h.Patch(when, prefix: new HarmonyMethod(typeof(Field).GetMethod("SomeDay", All)));
                 ISee(true);
                 Listen();
-                foreach (Action part in new Action[] { FirstMessage, ItsPlan, ItsLosses, ItsGeneral, ItArrives, OnlySomeArrive, BySiegeEngines, WhoFled, TheNextWave, NewMen, StillToCome, OnAWall, TheLoadingWaits, TheLoadingWaitsAtACastle, NearestOfBoth, ItsCastle, ItsEngine, BesideInTheCastle, TheEndOfIt, MapUnreadable, Recorded, StopInTheFight, StopWithAnAnswer, StopWhileLoading, StopUnderThePicture, MyLieutenantStops, BothStop, MyNumbersForThem })
+                foreach (Action part in new Action[] { FirstMessage, ItsPlan, ItsLosses, ItsGeneral, ItArrives, OnlySomeArrive, BySiegeEngines, WhoFled, TheNextWave, NewMen, StillToCome, OnAWall, TheLoadingWaits, TheLoadingWaitsAtACastle, NearestOfBoth, ItsCastle, ItsEngine, BesideInTheCastle, ToTheDeath, ItsEngineWaits, TheEndOfIt, MapUnreadable, Recorded, StopInTheFight, StopWithAnAnswer, StopWhileLoading, StopUnderThePicture, MyLieutenantStops, BothStop, MyNumbersForThem })
                     try { part(); }
                     catch (Exception e) { _check(false, "contract: " + part.Method.Name + " ran to its end without an exception (" + (e.InnerException ?? e).ToString().Replace("\r\n", " | ") + ")"); }
             }
@@ -141,6 +141,7 @@ namespace SmokeTest
             {
                 int n = (int)Last["n"];
                 string to = Path.Combine(_files, "answer-" + n.ToString("000", CultureInfo.InvariantCulture) + ".json");
+                if (File.Exists(to)) return;   // that one has its answer
                 File.WriteAllText(to + ".tmp", "{\"n\": " + n + ", \"ok\": true, \"seconds\": 2.0, \"answer\": " + answer.Replace('\'', '"') + "}");
                 File.Move(to + ".tmp", to);
             }
@@ -516,6 +517,63 @@ namespace SmokeTest
                 Quietly(() => { Set(_outer.DestructionComponent, "_hitPoint", 0f); foreach (SiegeLane l in TeamAISiegeComponent.SiegeLanes) l.RefreshLane(); });
                 JObject w = Next(had);
                 _check(!f.IsAIControlled && does == "Move", "contract, places beside a formation: inside the castle its archers go behind its infantry: it is given (" + does + "; " + string.Join(" | ", Wakes().Select(x => Texts(x["last"]) + " " + Texts(x["changes"]))) + "; " + All0(Calls.Where(c => c.StartsWith("their "))) + "; AI " + f.IsAIControlled + "; screen " + All0(Screen) + "; seen " + string.Join(" || ", _seen.Where(x => !x.StartsWith("MissingField")).Take(8)) + ")");
+            }
+
+            private const string NoRetreat = "a garrison fights to the end: there is no \"retreat\" here";
+            private void GateFalls(CastleGate g) => Quietly(() => { Set(g.DestructionComponent, "_hitPoint", 0f); foreach (SiegeLane l in TeamAISiegeComponent.SiegeLanes) l.RefreshLane(); });
+
+            /// <summary>Its agent holds a stormed castle: no retreat, alone, as a next order or in a written one. In the open and as the stormer it has one.</summary>
+            private void ToTheDeath()
+            {
+                Theirs(() => Castle(true));
+                Begins("{'wake': 1, 'write': [{'name': 'to the keep', 'definition': {'name': 'to the keep', 'start': 'a', 'steps': {'a': {'order': {'do': 'go', 'at': 'left wall'}, 'rules': [{'if': 'seconds_in_step > 3', 'go_on': 'b'}]}, 'b': {'order': {'do': 'retreat'}, 'rules': [{'if': 'false', 'end': true}]}}}}], 'orders': [{'formation': 'infantry', 'do': 'retreat', 'why': 'away'}, {'formation': 'archers', 'do': 'go', 'at': 'left wall', 'then': {'do': 'go', 'at': 'behind the left wall', 'then': {'do': 'retreat'}}, 'why': 'up, then away'}]}");
+                int had = (int)Last["n"];
+                GateFalls(_outer);
+                JObject w = Next(had);
+                string told = string.Join(" | ", Wakes().Select(x => Texts(x["last"]) + " " + Texts(x["changes"])));
+                _check(!Does(_theirs.GetFormation(I)).StartsWith("Retreat") && told.Contains("retreat") && told.Contains(NoRetreat), "battle-siege.no-retreat-there: its infantry in the stormed castle is to run: refused, with the reason (" + Does(_theirs.GetFormation(I)) + "; " + told + ")");
+                _check(Does(_theirs.GetFormation(R)) != "Retreat" && told.Contains("the \"retreat\" that was to follow is left out, " + NoRetreat), "battle-siege.no-retreat-there: a retreat deep in the chain is left out, and the order before it is given (" + Does(_theirs.GetFormation(R)) + "; " + told + ")");
+                _check(told.Contains("its step \"b\" gives \"retreat\", and " + NoRetreat) && !told.Contains("can be used"), "battle-siege.no-retreat-there: a written order with a retreat is kept for other battles, and it is told that it can't be started here (" + told + ")");
+                if (w == null) return;
+                had = (int)w["n"];
+                Answers("{'wake': " + had + ", 'orders': [{'formation': 'infantry', 'do': 'rules', 'order': 'to the keep', 'why': 'away'}]}");
+                Until(() => false, 700);
+                GateFalls(_inner);
+                w = Next(had);
+                _check(Texts(w?["last"]).Contains("gives \"retreat\"") && !Does(_theirs.GetFormation(I)).StartsWith("Retreat"), "battle-siege.no-retreat-there: and it isn't started when it is given all the same (" + Texts(w?["last"]) + ")");
+                // where it storms, it may
+                Theirs(() => Castle(false), true);
+                Begins("{'wake': 1, 'orders': [{'formation': 'infantry', 'do': 'retreat', 'why': 'away'}]}");
+                _check(Does(_theirs.GetFormation(I)) == "Retreat", "contract, a garrison: it storms my castle: there it may retreat (" + Does(_theirs.GetFormation(I)) + "; " + string.Join(" | ", Wakes().Select(x => Texts(x["last"]))) + ")");
+            }
+
+            /// <summary>The same for the engine of the enemy's agent: it is woken when the engine begins to wait, and reads later that it goes on.</summary>
+            private void ItsEngineWaits()
+            {
+                Reach = p => true;
+                try
+                {
+                    Theirs(() => { Castle(true); Set(_ballista, "DefaultSide", BattleSideEnum.Defender); Set(_ballista, "CurrentAmmo", 20); Set(_ballista, "StartingAmmoCount", 20); Agent gunner = MenOf(_theirs.GetFormation(R)).First(); Set(_ballista.StandingPoints[0], "_userAgent", gunner); });
+                    double[] at = FieldOf().Frame.FromMap(-60, 0);
+                    int had = 1;
+                    Begins("{'wake': 1, 'orders': [{'formation': 'infantry', 'do': 'stop', 'why': 'hold'}], 'engines': [{'engine': 'ballista', 'aim': [" + N0(at[0]) + ", " + N0(at[1]) + "]}]}");
+                    JObject w = null;
+                    Until(() => (w = Wakes().FirstOrDefault(x => Texts(x["why"]).Contains("waits with its shots"))) != null);
+                    _check(w != null && Texts(w["why"]).Contains("nobody of theirs is within 10 m of it"), "battle-siege.empty-told: its ballista aims at bare ground: that wakes it (" + string.Join(" | ", Wakes().Select(x => Texts(x["why"]))) + ")");
+                    if (w == null) return;
+                    had = (int)w["n"];
+                    _check(Texts(ThingOf(w, "ballista")?["state"]).Contains("(waits: nobody is there)"), "contract, an engine that waits: and its line says so (" + Texts(ThingOf(w, "ballista")) + ")");
+                    Answers("{'wake': " + had + ", 'orders': []}");
+                    Until(() => false, 700);
+                    int n = (int)Last["n"];
+                    Quietly(() => { int i = 0; foreach (Agent a in MenOf(F(I))) PutAt(a, -60 + i++ % 4, 0); });
+                    JObject woken = Next(n, 1500);
+                    _check(woken == null || !Texts(woken["why"]).Contains("shoots now"), "battle-siege.empty-told: mine come there and it goes on: that alone doesn't wake it (" + Texts(woken?["why"]) + ")");
+                    GateFalls(_outer);
+                    w = Next(woken == null ? n : (int)woken["n"]);
+                    _check(string.Join(" ", Wakes().Select(x => Texts(x["changes"]) + Texts(x["last"]) + Texts(x["why"]))).Contains("shoots now: some of theirs are there"), "battle-siege.empty-told: it reads it in its next message (" + Texts(w?["changes"]) + "; " + Texts(w?["last"]) + ")");
+                }
+                finally { Reach = null; }
             }
 
             private void TheEndOfIt()
