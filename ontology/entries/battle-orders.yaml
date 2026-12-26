@@ -108,11 +108,12 @@
   because: [battle-game.guard-changed]
 - id: battle-orders.frame-time
   kind: setting
-  says: How long reading all rules and giving the orders may take in any frame of the game.
+  says: How long reading the rules of one written order may take at a look, and how long giving the orders of an answer may take in a frame of the game.
   value: 1
   min: 0.2
   max: 5
   unit: ms
+  note: Found on Dec 26, 2026, when 27 commits were compared with the entries. It said that all rules and orders together keep within it. In the code these are two numbers of the same size.
 - id: battle-orders.slow-looks
   kind: setting
   says: At how many looks running a written order may be too slow before it is stopped.
@@ -122,8 +123,9 @@
   unit: looks
 - id: battle-orders.too-slow
   kind: rule
-  says: Reading rules and giving orders keep within their time in a frame. A written order that is too slow at a set number of looks running is ended, and the agent is told.
+  says: A written order whose rules take too long to read at a set number of looks running is ended, and the agent is told. The giving of a new step isn't counted. The orders of an answer that take too long for one frame go on in the next.
   uses: [battle-orders.frame-time, battle-orders.slow-looks, battle-orders.when-it-ends]
+  note: Found on Dec 26, 2026, when 27 commits were compared with the entries. It said that reading and giving together keep within their time in a frame. The code counts only the reading, for each written order by itself, because what a new step costs is the game's own time. All written orders together have no limit; whether they need one is open.
 - id: battle-orders.when-taken
   kind: rule
   says: When the fight begins, the game and other mods change things first. Then code sets the AI of each of the agent's formations as its order needs and gives the order, also if it had done so before.

@@ -101,8 +101,9 @@
   because: [battle-placing.set-down]
 - id: battle-placing.fits
   kind: rule
-  says: A formation that would stand partly outside the zone or where men can't stand is set down at the nearest place where all its ranks fit. If there is none near enough, it stays where it is. The agent is told in either case.
+  says: In the open a formation that would stand partly outside the zone or where men can't stand is set down at the nearest place where all its ranks fit. If there is none near enough, it stays where it is. The agent is told in either case.
   uses: [battle-placing.zone, battle-placing.search, battle-words.told]
+  note: "Found on Dec 26, 2026, when 27 commits were compared with the entries. New is \"in the open\": for a siege's named places and metres inside a castle battle-placing.fits-castle holds."
 - id: battle-placing.no-place-named
   kind: rule
   says: A formation the agent names no place for stays where the game's AI has placed it.
@@ -141,6 +142,30 @@
   max: 60
   unit: seconds
   note: "For each time the game asks, a second at most is counted: setting the men down can take over a minute in one go, once 95 seconds."
+- id: battle-placing.waits-for-places
+  kind: rule
+  says: In a siege the agent is asked for its plan once code has found the castle's places, or after a short while without them. That holds also where I place nobody.
+  uses: [battle-placing.places-most, battle-siege.names-places, battle-placing.time-stands-still]
+  note: Found on Dec 26, 2026, when 27 commits were compared with the entries.
+- id: battle-placing.places-most
+  kind: setting
+  says: How long the question for the plan waits at most for a castle's places to be found.
+  uses: [battle-siege.names-places]
+  value: 7
+  min: 0
+  max: 60
+  unit: seconds
+  note: Found on Dec 26, 2026, when 27 commits were compared with the entries. In the code it is a fixed number; the limits are proposed. By the clock on the wall. The search itself stops after 6 seconds.
+- id: battle-placing.no-room-no-change
+  kind: rule
+  says: "When there is no room for a formation where it shall be set down, nothing of it changes: not its place, its shape or its width, and not who leads it."
+  uses: [battle-placing.fits]
+  note: Found on Dec 26, 2026, when 27 commits were compared with the entries. It holds for my lieutenant too.
+- id: battle-placing.fits-castle
+  kind: rule
+  says: At a named place in a siege, and in metres inside a castle, only the middle of the front must lie in the zone on good ground. The formation is set down there, whatever its ranks find. Else it isn't set down, and the agent is told why.
+  uses: [battle-placing.zone, battle-siege.names-places, battle-siege.metres-inside, battle-words.told]
+  note: Found on Dec 26, 2026, when 27 commits were compared with the entries. Split off from battle-placing.fits, which said that all ranks must fit everywhere. A block hardly ever fits whole on a wall or in a lane. My lieutenant's text says it so; the enemy's agent still reads the opposite (Instructions.md, "Before the fight") and needs the same sentence.
 - id: battle-placing.wait-least
   kind: setting
   says: How many men the agent's army must have for the loading to wait, those still to come included.

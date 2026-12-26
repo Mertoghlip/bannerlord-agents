@@ -36,6 +36,10 @@ internal sealed class ShapedAsk
     public int Men, Shooters;        // Shooters: those with something to shoot
     public double Across, Deep;      // from man to man and from rank to rank (m), as the formation has them in this spacing
     public bool Mounted;
+    public double[] Look;            // which way I look, x and y, the mean over the drawing; null: towards the field, or as Edge says
+    public string Edge;              // "inner" or "outer": said by an agent; null: the nearer edge
+    public double[] From;            // where I stand as I let go, x and y; with the free camera the ground under it; may be missing
+    public IList<ShapedPlace> Taken; // places other formations hold already; null: none
 }
 internal sealed class ShapedResult
 {
@@ -59,17 +63,21 @@ internal static class ShapedOrder   { internal static int[] Who(IList<ShapedPlac
 
 - **Its height.** Each point has the height of what lies under the cursor. When that jumps by more than 2 m from the point before, and there is ground to stand on at the height before, the line stays on that: a line along a wall walk goes on inside a tower instead of climbing its roof. Else it takes the new height. A stair or a ramp drawn over carries it to the other floor.
 - **The front.** One place every `Across` metres along the line. Where nobody can stand, on a stair, and where enemies hold the ground, places are left out and the line goes on behind; `LeftOut` and `Held` say how much.
-- **Where they look.** On a wall out to the field. In the open to the left of the way drawn (from left to right: away from me), square to the line at their place.
+- **Where they look, in the open** (battle-shaped.faces, look-mean). The way I look decides the side of the line, once for the whole of it; each man then stands square to the line at his own place, on that side. So in an arc round a breach everybody faces the breach. Which way round it was drawn doesn't count. The side is the one to which the squares of all its pieces, weighed by length, lean with my look. When they lean nowhere (a ring of more than about 300 degrees: the sum is less than 0.2 of the length) my place decides (battle-shaped.closed-ring): if I stand inside the ring as I let go, the men look out; if I stand outside, they look in; when my place isn't known, they look out.
+- **Where they look, on a wall** (battle-shaped.nearer-edge). The nearer edge decides, not my look. Nearer to the inner edge: stations over the yard are filled first, with men who look into the castle, and only those without a place there go to the outer edge and look out. Nearer to the outer edge: the outer stations first, as in section 3; the inner ones are not used. Where the two are equally near (less than half a metre apart), my look decides. `CanShoot` counts a free line to the ground on the side a man looks to.
+- **Pieces.** A line may run from the yard onto a wall, or from one edge to the other. Each piece of at least 3 m goes by its own ground: open pieces by my look, pieces on a wall by their nearer edge. A shorter one goes with the piece before it.
 - **Ranks.** More men than the front has places: further ranks `Deep` metres behind, along the same bends, each only where men can stand. Two men are never closer than 0.9 of `Across` or `Deep`, whichever is less, on the same floor.
 - **Fewer men** than places: they stand evenly from end to end.
 - **Archers on a wall** (shooters, and a drop of at least 2.5 m within 4 m of the line on the side of the field): the stations within 1.5 m of the line are filled first, the one that adds most view first, then free stations on the other floors of a tower or a covered walk the line really passes, its top included, by the stairs (`OtherFloors`); then one row close behind the shooters on the line. The others wait (`Waits`) on the ground inside, near the way up; where there is none, in ranks behind. The line always comes first. Infantry keep to the line.
 - **Riders** have their own `Across` and `Deep`, and stand only on open ground.
 
+- **A ring round a breach** needs no rule of its own: an arc whose ends touch the wall on both sides. A line's end that lies less than 1.5 m from ground nobody can stand on goes on up to it, so that nobody slips past.
+
 ## 3. Shooting stations
 
 - A station is a place where a man can stand and has a free line to the field outside: a gap in the teeth, a window or slit, a tower's top, an opening above a gate. They are looked for on every floor that can be reached on foot from the castle's inside.
 - `View` is the share of the field he sees, out to 80 m, that others at stations filled before him don't see already in his way: his own men count as bodies of 0.45 m to each side.
-- A station from which one sees only the yard is none for scatter.
+- There are two kinds: over the field, and over the yard (a free line to the castle's own ground below, at least 2.5 m down, out to 80 m). Scatter uses only the first.
 
 ## 4. Scatter in a siege
 
@@ -89,6 +97,7 @@ internal static class ShapedOrder   { internal static int[] Who(IList<ShapedPlac
 
 ## 6. My hand
 
+- **My look** is that of the camera, taken at each half metre I draw, and its mean counts. That is my character's look when I steer him, and the free camera's while that is on. The arrows of the preview follow it at once.
 - With the order menu open **F8** opens "Shaped formation"; in it **F1** is shield wall, **F2** line, F9 back. The one used last is chosen. Shield wall stays under Form.
 - While it is chosen, holding the left button and moving draws. The game's own drag rests as long, and so do its other meanings of the click (attack what lies under the cursor, use a machine).
 - A small flag shows each place; in a siege its colour says how much of the field is seen from there. Arrows show where the men will look. Men on other floors are told apart. A line of text says how many have a place and where: `31 on the wall, 12 in the tower, 9 wait below`.
@@ -101,7 +110,7 @@ internal static class ShapedOrder   { internal static int[] Who(IList<ShapedPlac
 
 1. **`along`**: one to twelve places in order, by name, as a spot, or `[ahead, beside]`; one place may stand without the list. One alone must have a length: a wall or a stretch of wall means its whole walk, a tower the outer edge of its floor, a gate the walk above it. `width` takes only so many metres about the middle. Between two names on one wall the line follows the walk along its front edge. Bare metres inside a castle mean the ground (battle-siege.metres-inside).
 2. **`shape`**: left out, the one of the two the formation has now, else `line`.
-3. **Which way they look:** on a wall out. In the open `face` decides, without it towards the nearest enemy; the list is turned round when need be.
+3. **Which way they look:** `"edge": "inner"` or `"outer"` on a wall; left out, the outer one. In the open `face` decides: a direction, `enemy`, or the name of a place or a side they shall look at; without it towards the nearest enemy.
 4. **The same `along` and `shape` for several formations in one answer:** they share the line side by side, in the order in which the orders stand.
 5. **What comes back**, with the order's result and in the formation's row: `men`, `places`, `can_shoot` (men with something to shoot at a place with a free line out), `waiting`, `wait_at` (a place's name, or `behind`), `other_floors`, `length`, `held_by` and `left_out` (m), `thin`; in the fight also `free_shots`, how many have a free shot at that moment by the game's own count (state 3 of `Agent.GetLastTargetVisibilityState`). No reckoned "free at the same moment" is told to anybody.
 6. **Arrived** when seven in ten of the places are taken; those who wait don't count. `there` counts places taken. With a `then` it ends then, as `go` does. Allowed in a written order's step.
