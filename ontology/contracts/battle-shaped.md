@@ -226,7 +226,8 @@ internal sealed class BattleSupplies : MissionLogic
 ## 9. When something fails
 
 - `battle.txt`: `battle_shaped = on|off`, `battle_scatter = on|off`, `scatter_reach = 80` (20 to 200), `battle_supplies = on|off` for stones and barrels. The other settings of this area are fixed in the code; their entries say what they are.
-- Any error in ours ends ours for this battle, but one in stones or barrels ends only these two (battle-shaped.supplies-switch). Then every formation goes back to the game's own places at once, its own drag and scatter work as if ours weren't there, and one line on the screen says so.
+- An error in stones or barrels ends only these two for the battle, and one line on the screen says so (battle-shaped.supplies-switch).
+- Any other error in ours ends ours for this battle, stones and barrels excepted: every formation goes back to the game's own places at once, its own drag and scatter work as if ours weren't there, and one line on the screen says so.
 - Work in a frame: at most 2 ms for ours together, stones and barrels with it, however many formations scatter at once; while I draw, 4 ms. A scatter that is still being worked out stands as the game's own until it is ready.
 
 ## 10. The proof without the game
