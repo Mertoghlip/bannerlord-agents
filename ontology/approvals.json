@@ -479,11 +479,6 @@
   "on": "2026-12-25",
   "text": "f00be3d11ab922d0"
  },
- "battle-lieutenant.drawn-is-my-hand": {
-  "by": "lieutenant",
-  "on": "2026-12-26",
-  "text": "4e657dbf523459f5"
- },
  "battle-lieutenant.fall-ai": {
   "by": "battle-agent",
   "on": "2026-12-25",
@@ -557,12 +552,17 @@
  "battle-lieutenant.line-asked": {
   "by": "lieutenant",
   "on": "2026-12-26",
-  "text": "d117ba6ab868e869"
+  "text": "3e22ccc9f8359799"
  },
  "battle-lieutenant.line-changed": {
   "by": "lieutenant",
   "on": "2026-12-26",
   "text": "d47053bc5cdf2d6b"
+ },
+ "battle-lieutenant.line-named": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "a474c20bf0ff90c6"
  },
  "battle-lieutenant.line-stands": {
   "by": "lieutenant",
@@ -572,7 +572,7 @@
  "battle-lieutenant.line-told": {
   "by": "lieutenant",
   "on": "2026-12-26",
-  "text": "ba2d12cfd3f446de"
+  "text": "823f0822481a9e02"
  },
  "battle-lieutenant.line-told-again": {
   "by": "lieutenant",
