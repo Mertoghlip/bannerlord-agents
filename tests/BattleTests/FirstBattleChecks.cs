@@ -26,7 +26,7 @@ namespace BattleTests
     /// from other folders than its own, with a real map where the game is installed. In the place of Claude Code stands this program (StandsIn), so nothing is asked and nothing of mine
     /// is touched.
     /// </summary>
-    internal static class FirstBattleChecks
+    internal static partial class FirstBattleChecks
     {
         private const string One = "20260101-100000", Two = "20260101-120000", Relative = "..\\..\\Modules\\MadeUp\\SceneObj\\made_up";
 
@@ -68,6 +68,7 @@ namespace BattleTests
                 Program.Part("battle-written: names", WrittenNames);
                 Program.Part("battle-written.name-beside: in the room", WrittenInTheRoom);
                 Program.Part("contract: older recordings", OlderRecordings);
+                Later();
             }
             finally
             {
@@ -712,13 +713,13 @@ namespace BattleTests
 
         // ---------------------------------------------------------------- the end
 
-        private const string LostWalls = "the walls are lost, and enough of your men got away to the keep: a fight there follows, which you don't command", WonWalls = "the walls are won, and enough of theirs got away to the keep: a fight there follows, which you don't command", Undecided = "it was left before it was decided";
+        private const string LostWalls = "the walls are lost, and enough of your men got away to the keep: a fight there follows, which you don't command", WonWalls = "the walls are won, and enough of theirs got away to the keep: a fight there follows, which you don't command", Undecided = "it was left before it was decided", NoVictor = "it ended undecided";
         /// <summary>The game's own words for an end that an older battle's over.json can hold.</summary>
         private static readonly string[] Raw = { "DefenderPullBack", "None" };
 
         private static void EndInTheSession()
         {
-            foreach (string end in new[] { "you won", "they won", "you retreated", "they retreated", LostWalls, WonWalls, Undecided }.Concat(Raw))
+            foreach (string end in new[] { "you won", "they won", "you retreated", "they retreated", LostWalls, WonWalls, Undecided, NoVictor }.Concat(Raw))
                 using (var t = new Talking("enemy"))
                 {
                     t.Reply = m => m.Contains("session after it") ? "{\"notes\": \"it is over\", \"summary\": \"S\"}" : null;
@@ -763,6 +764,7 @@ namespace BattleTests
             Reads("enemy", LostWalls, @"\bkeep\b", @"walls are lost|your men|you don't command");
             Reads("enemy", WonWalls, @"\bkeep\b", @"walls are won|enough of theirs|you don't command", "attacker");
             Reads("enemy", Undecided, @"before it was decided", @"\bI won\b|you won|agent won");
+            Reads("enemy", NoVictor, @"undecided", @"\bI won\b|you won|agent won");
             Reads("enemy", "DefenderPullBack", @"\bkeep\b", @"pull ?back|your men");
             Reads("enemy", "None", @"It ended", @"\bNone\b|\bwon\b|\blost\b");
             // my lieutenant: its "you" is me
@@ -970,7 +972,7 @@ namespace BattleTests
             foreach (JObject t in Js.Rows(step?["tools"]))
             {
                 JObject r = Use("tools/call", new JObject { ["name"] = t["name"], ["arguments"] = t["arguments"]?.DeepClone() });
-                used.Add(new JObject { ["name"] = t["name"], ["text"] = string.Join("\n", Js.Rows(r?["content"]).Where(c => Js.Str(c["type"]) == "text").Select(c => Js.Str(c["text"]))) });
+                used.Add(new JObject { ["name"] = t["name"], ["text"] = string.Join("\n", Js.Rows(r?["content"]).Where(c => Js.Str(c["type"]) == "text").Select(c => Js.Str(c["text"]))), ["pictures"] = new JArray(Js.Rows(r?["content"]).Where(c => Js.Str(c["type"]) == "image").Select(c => Seen(Convert.FromBase64String(Js.Str(c["data"]))))) });
             }
             File.WriteAllText(Path.Combine(dir, "call-" + n.ToString("000") + ".json"), new JObject { ["args"] = new JArray(args), ["from"] = Environment.CurrentDirectory, ["instructions"] = File.Exists(sys) ? File.ReadAllText(sys) : null, ["message"] = message, ["list"] = list, ["used"] = used }.ToString());
             string say = "{\"wake\": " + n + ", \"note\": \"n\"}";
@@ -978,6 +980,9 @@ namespace BattleTests
             Out(new JObject { ["type"] = "result", ["is_error"] = false, ["result"] = say, ["duration_api_ms"] = 10, ["num_turns"] = 1, ["total_cost_usd"] = 0.01, ["usage"] = new JObject { ["input_tokens"] = 1, ["output_tokens"] = 10 } });
             return true;
         }
+
+        /// <summary>A picture in few words: how many points wide it is, and a sum that changes with any of them.</summary>
+        private static string Seen(byte[] png) => ((png[16] << 24) | (png[17] << 16) | (png[18] << 8) | png[19]) + " " + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(png)).Substring(0, 16);
 
         private static JObject Tool(string name, string arguments) => new JObject { ["name"] = name, ["arguments"] = JObject.Parse(arguments) };
         private static JObject Spots() => Tool("find_spots", "{\"around\": [60, 0], \"within\": 60, \"see\": [\"their infantry\"], \"for\": \"archers\"}");
