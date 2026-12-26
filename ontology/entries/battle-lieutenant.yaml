@@ -288,3 +288,20 @@
   kind: rule
   says: While I place my men as the attacker, the game hides the enemy from me. Until the fight begins nothing of them is told, asked or marked on my side, and the keys for spots say why they do nothing.
   uses: [battle-lieutenant.sees-theirs]
+- id: battle-lieutenant.my-numbers
+  kind: rule
+  says: My lieutenant is told for each of my formations the number I know it by. A group with a number in my words is the formation with that number, whatever its name in the tables.
+  because: [battle-lieutenant.number-is-place]
+  note: "My word, Dec 26, 2026, in the command center's chat, on the fixes after the storm of Dale: \"You can also build the other five fixes.\" At Dale it took my groups 4 and 6 for 2 and 6."
+- id: battle-lieutenant.says-numbers
+  kind: rule
+  says: Whatever it or code tells me about a formation of mine names it by that number first, with its name in the tables beside it.
+  example: group 6 (archers 3) can't get to the yard
+  uses: [battle-lieutenant.my-numbers]
+  note: "My word, Dec 26, 2026, in the command center's chat, on the fixes after the storm of Dale: \"You can also build the other five fixes.\""
+- id: battle-lieutenant.number-is-place
+  kind: fact
+  says: I choose a formation by the number of its place in the army, 1 to 8. New formations get the lowest place that is free. One behind these eight, as my guards mostly are, has no number.
+  known_from: seen
+  where: MissionOrderTroopControllerVM.OnSelectFormationWithIndex; my storm of Dale, Dec 26, 2026
+  version: 1.4.8

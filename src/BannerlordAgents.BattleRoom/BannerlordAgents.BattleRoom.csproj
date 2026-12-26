@@ -34,6 +34,7 @@
     <Compile Include="..\BannerlordAgents\Battle\BattleData.cs" Link="Module\BattleData.cs" />
     <Compile Include="..\BannerlordAgents\Battle\BattleDesk.cs" Link="Module\BattleDesk.cs" />
     <Compile Include="..\BannerlordAgents\Battle\BattleBlocks.cs" Link="Module\BattleBlocks.cs" />
+    <Compile Include="..\BannerlordAgents\Battle\BattleStops.cs" Link="Module\BattleStops.cs" />
     <Compile Include="..\BannerlordAgents\Battle\BattleSiegeSides.cs" Link="Module\BattleSiegeSides.cs" />
     <Compile Include="..\BannerlordAgents\Battle\BattleSiegeOrders.cs" Link="Module\BattleSiegeOrders.cs" />
     <Compile Include="..\BannerlordAgents\Battle\BattleWritten.cs" Link="Module\BattleWritten.cs" />

@@ -10,16 +10,21 @@ namespace BannerlordAgents.Battle
         public Formation Men;
         public ITargetable Thing;
         public Vec3? Spot;
+        /// <summary>Of a place it shall shoot at: whether anybody is there. Null for everything else.</summary>
+        public BattleSpotWait Wait;
         public bool Hold;
         /// <summary>It names something to aim at; else it only holds its fire.</summary>
         internal bool Aims => Men != null || Thing != null || Spot.HasValue;
         /// <summary>In words, as the agent named it.</summary>
         public string Said;
+
+        /// <summary>The same order: the same target or, within a pace, the same place, shooting or not.</summary>
+        internal bool Same(BattleAim o) => o != null && Hold == o.Hold && ReferenceEquals(Men, o.Men) && ReferenceEquals(Thing, o.Thing) && Spot.HasValue == o.Spot.HasValue && (!Spot.HasValue || Spot.Value.Distance(o.Spot.Value) < 1f);
     }
 
     /// <summary>
     /// The aiming of a catapult, trebuchet or ballista that got an order from the enemy's agent, or on my side from my lieutenant. Without an order it is the game's own. With one it aims at the middle of a formation, at a gate or an
-    /// engine, or at a point, at about the game's own pace, under the game's own rules of what can be hit. After a while without a possible shot it goes back to the game's choice,
+    /// engine, or at a point, at about the game's own pace, under the game's own rules of what can be hit. At a point it shoots only while somebody of theirs is near it. After a while without a possible shot it goes back to the game's choice,
     /// and the agent is told. The game asks it only while one of its own men works the engine: one that I work myself is mine.
     /// </summary>
     internal sealed class BattleEngineAi : RangedSiegeWeaponAi
@@ -78,7 +83,7 @@ namespace BannerlordAgents.Battle
             }
             _without = 0;
             _steady = w.AimAtTarget(_spot) ? _steady + dt : 0f;
-            if (!a.Hold && _idle > (w is Ballista ? 1.2f : 2.5f) && _steady > 0.2f) { w.AiRequestsShoot(); _asked = true; }
+            if (!a.Hold && a.Wait?.Waits != true && _idle > (w is Ballista ? 1.2f : 2.5f) && _steady > 0.2f) { w.AiRequestsShoot(); _asked = true; }
         }
 
         private bool Look(RangedSiegeWeapon w, BattleAim a)

@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Runtime.Serialization;
 using BannerlordAgents;
 using BannerlordAgents.Battle;
 using HarmonyLib;
@@ -79,8 +80,9 @@ namespace SmokeTest
                 h.Patch(AccessTools.PropertyGetter(typeof(TaleWorlds.CampaignSystem.CampaignTime), "Now"), prefix: new HarmonyMethod(typeof(Field).GetMethod("Skip", All)));
                 h.Patch(AccessTools.PropertyGetter(typeof(TaleWorlds.CampaignSystem.CampaignTime), "ToHours"), prefix: new HarmonyMethod(typeof(Field).GetMethod("Skip", All)));
                 foreach (MethodInfo when in typeof(BattleAgent).Assembly.GetType("BannerlordAgents.Text").GetMethods(All).Where(m => m.Name == "When" && m.ReturnType == typeof(string))) h.Patch(when, prefix: new HarmonyMethod(typeof(Field).GetMethod("SomeDay", All)));
+                ISee(true);
                 Listen();
-                foreach (Action part in new Action[] { FirstMessage, ItsPlan, ItsLosses, ItsGeneral, ItArrives, OnlySomeArrive, BySiegeEngines, WhoFled, TheNextWave, NewMen, StillToCome, NearestOfBoth, ItsCastle, ItsEngine, BesideInTheCastle, TheEndOfIt, MapUnreadable, Recorded })
+                foreach (Action part in new Action[] { FirstMessage, ItsPlan, ItsLosses, ItsGeneral, ItArrives, OnlySomeArrive, BySiegeEngines, WhoFled, TheNextWave, NewMen, StillToCome, OnAWall, TheLoadingWaits, TheLoadingWaitsAtACastle, NearestOfBoth, ItsCastle, ItsEngine, BesideInTheCastle, ToTheDeath, ItsEngineWaits, NobodyWorksItAlone, TheEndOfIt, MapUnreadable, Recorded, StopInTheFight, StopWithAnAnswer, StopWhileLoading, StopUnderThePicture, MyLieutenantStops, BothStop, MyNumbersForThem })
                     try { part(); }
                     catch (Exception e) { _check(false, "contract: " + part.Method.Name + " ran to its end without an exception (" + (e.InnerException ?? e).ToString().Replace("\r\n", " | ") + ")"); }
             }
@@ -107,13 +109,14 @@ namespace SmokeTest
                 Set(e, "About", new BattleAbout { Kind = castle != null ? "siege" : "field battle", Siege = castle != null, Side = _theirs.Side == BattleSideEnum.Attacker ? "attacker" : "defender", Realm = "Mordor" });
                 _agent = (BattleAgent)Activator.CreateInstance(typeof(BattleAgent), All, null, new[] { e }, null);
                 Set(_agent, "Mission", _m);
+                if (_least != null) { o.WaitLeast = _least.Value; Set(_agent, "_hold", true); Set(_m, "_missionMode", MissionMode.Deployment); Set(_m, "IsDeploymentFinished", false); }
                 Calls.Clear();
                 Until(() => Wakes().Any());
             }
 
             private void Beats(int n = 1)
             {
-                for (; n > 0; n--) { Set(_m, "_cachedMissionTime", _m.CurrentTime + 0.1f); _agent.OnMissionTick(0.1f); }
+                for (; n > 0; n--) { Set(_m, "_cachedMissionTime", _m.CurrentTime + 0.1f); _agent.OnMissionTick(0.1f); BattleStopLines.Look(); }   // the last is a frame of the game itself
             }
             /// <summary>The battle goes on until this is so, ten seconds of ours at most.</summary>
             private bool Until(Func<bool> so, int ms = 4000)
@@ -122,7 +125,12 @@ namespace SmokeTest
                 while (since.ElapsedMilliseconds < ms) { Alive(); Beats(); if (so()) return true; System.Threading.Thread.Sleep(5); }
                 return so();
             }
-            private List<JObject> Wakes() => Directory.GetFiles(_files, "wake-*.json").OrderBy(f => f, StringComparer.Ordinal).Select(f => JObject.Parse(File.ReadAllText(f))).ToList();
+            private List<JObject> Wakes() => Directory.GetFiles(_files, "wake-*.json").OrderBy(f => f, StringComparer.Ordinal).Select(f => JObject.Parse(Whole(f))).ToList();
+            /// <summary>A file that somebody else may be moving into its place just now.</summary>
+            private static string Whole(string file)
+            {
+                for (int i = 0; ; i++) try { using (var s = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) using (var r = new StreamReader(s)) return r.ReadToEnd(); } catch (IOException) when (i < 50) { System.Threading.Thread.Sleep(10); }
+            }
             private JObject Last => Wakes().LastOrDefault();
             private static string Texts(JToken t) => t == null ? "none" : t is JArray a ? string.Join(" / ", a.Select(x => x.ToString())) : t.ToString(Newtonsoft.Json.Formatting.None);
             private JObject Own1(JObject wake, string name) => (wake?["moment"]?["own"] as JArray)?.OfType<JObject>().FirstOrDefault(f => (string)f["name"] == name);
@@ -133,6 +141,7 @@ namespace SmokeTest
             {
                 int n = (int)Last["n"];
                 string to = Path.Combine(_files, "answer-" + n.ToString("000", CultureInfo.InvariantCulture) + ".json");
+                if (File.Exists(to)) return;   // that one has its answer
                 File.WriteAllText(to + ".tmp", "{\"n\": " + n + ", \"ok\": true, \"seconds\": 2.0, \"answer\": " + answer.Replace('\'', '"') + "}");
                 File.Move(to + ".tmp", to);
             }
@@ -165,6 +174,7 @@ namespace SmokeTest
                 _check(w != null && (string)w["kind"] == "field" && (string)w["asks"] == "plan" && w["ground"] is JObject && w["frame"] is JObject, "contract, a wake: both armies stand on the field: the agent is shown it and asked for its plan (" + (w == null ? "no message; " + Texts(new JArray(Screen)) : (string)w["kind"] + ", " + w["asks"]) + ")");
                 JObject inf = Own1(w, "infantry"), arc = Own1(w, "archers");
                 _check(inf != null && (int)inf["men"] == 20 && arc != null && (int)arc["men"] == 10 && ((JArray)w["moment"]["theirs"]).Count >= 4, "contract, a moment: its own twenty and ten, and mine beside them (" + Texts(new JArray((w?["moment"]?["own"] as JArray ?? new JArray()).Select(f => f["name"] + " " + f["men"]))) + ")");
+                _check(!w.ToString().Contains("\"group\""), "contract, my numbers: no such number in the messages of the enemy's agent");
                 _check(inf?["clear_shot"] == null && arc?["clear_shot"] == null && arc?["friend_in_way"] == null, "battle-talk.sure-numbers: no word of clear shots");
                 _check(inf?["centre"] != null && inf["block"] != null, "contract, a formation: its middle and its block (" + Texts(inf?["centre"]) + ", " + Texts(inf?["block"]) + ")");
                 JToken mine = (w?["moment"]?["theirs"] as JArray)?.FirstOrDefault();
@@ -346,6 +356,56 @@ namespace SmokeTest
                 _check(none && moved && map != null && Math.Abs(map[0] - 301) < 4 && Math.Abs(map[1] - 70.5) < 4, "contract, a moment: where its new men arrive is known once the first have come, at 301/70 on the map; not before, and men who only change their formation are no new ones (" + (none ? "" : "told at once; ") + (moved ? "" : "told of men who only changed; ") + (map == null ? "none" : N0(map[0]) + "/" + N0(map[1])) + ")");
             }
 
+            /// <summary>How many stand on a wall, and for how many there is ground where they were sent.</summary>
+            private void OnAWall()
+            {
+                Theirs(() => Castle(true));
+                BattleField field = FieldOf();
+                field.OnWall = p => p.z > 10;
+                Agent[] men = MenOf(_theirs.GetFormation(I)).ToArray();
+                Quietly(() => { for (int i = 0; i < 6; i++) PutAt(men[i], 102, 78 + i, 12); });
+                Beats(5);
+                field.OnWall = p => p.z > 10;
+                BattleFormation inf = Now1("infantry"), arc = Now1("archers");
+                _check(inf?.OnWall == 6 && arc?.OnWall == 0, "contract, a formation: six of its infantry stand on a wall, none of its archers (" + inf?.OnWall + ", " + arc?.OnWall + ")");
+                field.Ordered = s => s == 0 ? new BattleOrdered { At = new Vec3(102, 80, 12), Dir = new Vec2(-1, 0), Room = 8 } : null;
+                inf = Now1("infantry");
+                _check(inf?.Room == 8 && inf.There == 6 && inf.Arrived == true, "contract, a formation: there is ground for eight at its place and six of its twenty stand there: that is told, and it has arrived (room " + inf?.Room + ", " + inf?.There + " there, " + inf?.Arrived + ")");
+            }
+
+            /// <summary>The loading waits for the plan of a large army; a small one is asked all the same, and nothing waits.</summary>
+            private void TheLoadingWaits()
+            {
+                foreach (int least in new[] { 0, 30, 31 })
+                {
+                    _least = least;
+                    try { Theirs(); } finally { _least = null; }
+                    bool waits = _agent.HoldsPicture(out string say);
+                    JObject w = Last;
+                    _check(waits == (least <= 30) && w != null && (string)w["asks"] == "plan", "battle-placing.small-fights: its army has 30 men and the loading waits from " + least + " on: it " + (least <= 30 ? "waits" : "doesn't wait") + ", and the agent is asked either way (" + waits + ", " + say + "; " + (w == null ? "no message" : (string)w["asks"]) + ")");
+                }
+            }
+            private static bool _slow;
+            private static int _search;
+            private static bool NotYet(ref bool __result) { if (_search <= 0) return true; _search--; __result = false; return false; }
+            /// <summary>At a castle the question waits for the castle's places, which are found a little later. The plan is asked for all the same while the loading waits, and once it is there nothing waits any more.</summary>
+            private void TheLoadingWaitsAtACastle()
+            {
+                if (!_slow) { _slow = true; new Harmony("smoketest.their-agent").Patch(AccessTools.Method(typeof(BattleSiege), "Found"), prefix: new HarmonyMethod(typeof(Field).GetMethod("NotYet", All))); }
+                _search = 40;   // so many looks later the places are found
+                _least = 0;
+                try { Theirs(() => Castle(true)); } finally { _least = null; }
+                bool asked = Until(() => Last != null && (string)Last["asks"] == "plan");
+                bool waits = _agent.HoldsPicture(out string say);
+                _check(asked && waits && !_m.IsDeploymentFinished, "battle-placing.waits: at a castle the plan is asked for while the loading still waits, not only when the fight begins (" + (Last == null ? "no message" : (string)Last["asks"]) + "; waits " + waits + ", " + say + "; looks left " + _search + ")");
+                _search = 0;
+                if (!asked) return;
+                Answers("{'wake': 1, 'orders': [{'formation': 'infantry', 'do': 'hold side', 'side': 'left', 'why': 'the tower comes there'}]}");
+                bool over = Until(() => !_agent.HoldsPicture(out _), 6000);
+                _check(over, "battle-placing.waits: its plan is there: the loading goes on (" + say + "; " + string.Join(" / ", Screen) + ")");
+            }
+            private int? _least;                          // from how many men on the loading waits; null: it is over already
+
             /// <summary>Who still has how many men to come: mine attack with 300 left, its own side defends with 700.</summary>
             private void StillToCome()
             {
@@ -459,6 +519,74 @@ namespace SmokeTest
                 _check(!f.IsAIControlled && does == "Move", "contract, places beside a formation: inside the castle its archers go behind its infantry: it is given (" + does + "; " + string.Join(" | ", Wakes().Select(x => Texts(x["last"]) + " " + Texts(x["changes"]))) + "; " + All0(Calls.Where(c => c.StartsWith("their "))) + "; AI " + f.IsAIControlled + "; screen " + All0(Screen) + "; seen " + string.Join(" || ", _seen.Where(x => !x.StartsWith("MissingField")).Take(8)) + ")");
             }
 
+            private const string NoRetreat = "a garrison fights to the end: there is no \"retreat\" here";
+            private void GateFalls(CastleGate g) => Quietly(() => { Set(g.DestructionComponent, "_hitPoint", 0f); foreach (SiegeLane l in TeamAISiegeComponent.SiegeLanes) l.RefreshLane(); });
+
+            /// <summary>Its agent holds a stormed castle: no retreat, alone, as a next order or in a written one. In the open and as the stormer it has one.</summary>
+            private void ToTheDeath()
+            {
+                Theirs(() => Castle(true));
+                Begins("{'wake': 1, 'write': [{'name': 'to the keep', 'definition': {'name': 'to the keep', 'start': 'a', 'steps': {'a': {'order': {'do': 'go', 'at': 'left wall'}, 'rules': [{'if': 'seconds_in_step > 3', 'go_on': 'b'}]}, 'b': {'order': {'do': 'retreat'}, 'rules': [{'if': 'false', 'end': true}]}}}}], 'orders': [{'formation': 'infantry', 'do': 'retreat', 'why': 'away'}, {'formation': 'archers', 'do': 'go', 'at': 'left wall', 'then': {'do': 'go', 'at': 'behind the left wall', 'then': {'do': 'retreat'}}, 'why': 'up, then away'}]}");
+                int had = (int)Last["n"];
+                GateFalls(_outer);
+                JObject w = Next(had);
+                string told = string.Join(" | ", Wakes().Select(x => Texts(x["last"]) + " " + Texts(x["changes"])));
+                _check(!Does(_theirs.GetFormation(I)).StartsWith("Retreat") && told.Contains("retreat") && told.Contains(NoRetreat), "battle-siege.no-retreat-there: its infantry in the stormed castle is to run: refused, with the reason (" + Does(_theirs.GetFormation(I)) + "; " + told + ")");
+                _check(Does(_theirs.GetFormation(R)) != "Retreat" && told.Contains("the \"retreat\" that was to follow is left out, " + NoRetreat), "battle-siege.no-retreat-there: a retreat deep in the chain is left out, and the order before it is given (" + Does(_theirs.GetFormation(R)) + "; " + told + ")");
+                _check(told.Contains("its step \"b\" gives \"retreat\", and " + NoRetreat) && !told.Contains("can be used"), "battle-siege.no-retreat-there: a written order with a retreat is kept for other battles, and it is told that it can't be started here (" + told + ")");
+                if (w == null) return;
+                had = (int)w["n"];
+                Answers("{'wake': " + had + ", 'orders': [{'formation': 'infantry', 'do': 'rules', 'order': 'to the keep', 'why': 'away'}]}");
+                Until(() => false, 700);
+                GateFalls(_inner);
+                w = Next(had);
+                _check(Texts(w?["last"]).Contains("gives \"retreat\"") && !Does(_theirs.GetFormation(I)).StartsWith("Retreat"), "battle-siege.no-retreat-there: and it isn't started when it is given all the same (" + Texts(w?["last"]) + ")");
+                // where it storms, it may
+                Theirs(() => Castle(false), true);
+                Begins("{'wake': 1, 'orders': [{'formation': 'infantry', 'do': 'retreat', 'why': 'away'}]}");
+                _check(Does(_theirs.GetFormation(I)) == "Retreat", "contract, a garrison: it storms my castle: there it may retreat (" + Does(_theirs.GetFormation(I)) + "; " + string.Join(" | ", Wakes().Select(x => Texts(x["last"]))) + ")");
+            }
+
+            /// <summary>The same for the engine of the enemy's agent: it is woken when the engine begins to wait, and reads later that it goes on.</summary>
+            private void ItsEngineWaits()
+            {
+                Reach = p => true;
+                try
+                {
+                    Theirs(() => { Castle(true); Set(_ballista, "DefaultSide", BattleSideEnum.Defender); Set(_ballista, "CurrentAmmo", 20); Set(_ballista, "StartingAmmoCount", 20); Agent gunner = MenOf(_theirs.GetFormation(R)).First(); Set(_ballista.StandingPoints[0], "_userAgent", gunner); });
+                    double[] at = FieldOf().Frame.FromMap(-60, 0);
+                    int had = 1;
+                    Begins("{'wake': 1, 'orders': [{'formation': 'infantry', 'do': 'stop', 'why': 'hold'}], 'engines': [{'engine': 'ballista', 'aim': [" + N0(at[0]) + ", " + N0(at[1]) + "]}]}");
+                    JObject w = null;
+                    Until(() => (w = Wakes().FirstOrDefault(x => Texts(x["why"]).Contains("waits with its shots"))) != null);
+                    _check(w != null && Texts(w["why"]).Contains("nobody of theirs is within 10 m of it"), "battle-siege.empty-told: its ballista aims at bare ground: that wakes it (" + string.Join(" | ", Wakes().Select(x => Texts(x["why"]))) + ")");
+                    if (w == null) return;
+                    had = (int)w["n"];
+                    _check(Texts(ThingOf(w, "ballista")?["state"]).Contains("(waits: nobody is there)"), "contract, an engine that waits: and its line says so (" + Texts(ThingOf(w, "ballista")) + ")");
+                    Answers("{'wake': " + had + ", 'orders': []}");
+                    Until(() => false, 700);
+                    int n = (int)Last["n"];
+                    Quietly(() => { int i = 0; foreach (Agent a in MenOf(F(I))) PutAt(a, -60 + i++ % 4, 0); });
+                    JObject woken = Next(n, 1500);
+                    _check(woken == null || !Texts(woken["why"]).Contains("shoots now"), "battle-siege.empty-told: mine come there and it goes on: that alone doesn't wake it (" + Texts(woken?["why"]) + ")");
+                    GateFalls(_outer);
+                    w = Next(woken == null ? n : (int)woken["n"]);
+                    _check(string.Join(" ", Wakes().Select(x => Texts(x["changes"]) + Texts(x["last"]) + Texts(x["why"]))).Contains("shoots now: some of theirs are there"), "battle-siege.empty-told: it reads it in its next message (" + Texts(w?["changes"]) + "; " + Texts(w?["last"]) + ")");
+                }
+                finally { Reach = null; }
+            }
+
+            /// <summary>Its archers alone were to work the ballista, and they are all gone: it calls whoever is near again.</summary>
+            private void NobodyWorksItAlone()
+            {
+                Theirs(() => { Castle(true); Set(_ballista, "DefaultSide", BattleSideEnum.Defender); });
+                Begins("{'wake': 1, 'orders': [{'formation': 'infantry', 'do': 'stop', 'why': 'hold'}, {'formation': 'archers', 'do': 'work', 'thing': 'ballista', 'alone': true, 'why': 'shoot'}]}");
+                bool alone = !_ballista.ForcedUse && _ballista.IsUsedByFormation(_theirs.GetFormation(R));
+                foreach (Agent a in MenOf(_theirs.GetFormation(R)).ToList()) Fell(a, _me);
+                Until(() => _ballista.ForcedUse, 3000);
+                _check(alone && _ballista.ForcedUse, "battle-siege.crews: the archers who worked the ballista alone have all fallen: it calls its crew by itself again (" + (alone ? "" : "they never worked it alone; ") + "calls " + _ballista.ForcedUse + "; " + string.Join(" | ", Wakes().Select(x => Texts(x["changes"]))) + ")");
+            }
+
             private void TheEndOfIt()
             {
                 foreach (var (what, result, words) in new[] { ("I am beaten", false, "won"), ("I win", true, "won") })
@@ -517,6 +645,212 @@ namespace SmokeTest
                 _check(count?["f"] is JObject rowsOf && rowsOf.Properties().All(p => (p.Value["sight"] as JArray)?.Count == 5), "contract, the recording: a count holds the game's five answers about their targets (" + Texts(count?["f"]?["t0f1"]) + ")");
             }
             private static List<string> ReadShared(string file) { using (var s = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)) using (var r = new StreamReader(s)) return r.ReadToEnd().Split('\n').Where(l => l.Trim().Length > 0).ToList(); }
+
+            // ---------- no further answer comes (ontology/contracts/battle-stops.md) ----------
+
+            private void Stops(string folder, string kind, string why = "the Claude plan is used to 90 percent (its week), and the agent stops at 90")
+            {
+                string to = Path.Combine(folder, "stopped.json");
+                File.WriteAllText(to + ".tmp", "{\"kind\": \"" + kind + "\", \"why\": \"" + why + "\", \"at\": \"" + DateTime.Now.ToString("yyyy-MM-ddTHH:mm:sszzz", CultureInfo.InvariantCulture) + "\"}");
+                File.Move(to + ".tmp", to);
+            }
+            private static string Shows() => Screen.Count == 0 ? "nothing" : string.Join(" / ", Screen);
+            private const string HasStopped = "The enemy's agent has stopped";
+
+            /// <summary>The battle is on my screen, or something else is.</summary>
+            private static void ISee(bool battle)
+            {
+                Type screens = Assembly.Load("TaleWorlds.ScreenSystem").GetType("TaleWorlds.ScreenSystem.ScreenManager", true);
+                object screen = null;
+                if (battle) { screen = FormatterServices.GetUninitializedObject(Assembly.Load("TaleWorlds.MountAndBlade.View").GetType("TaleWorlds.MountAndBlade.View.Screens.MissionScreen", true)); GC.SuppressFinalize(screen); }
+                Set(screens, "TopScreen", screen);
+            }
+
+            private void StopInTheFight()
+            {
+                Theirs();
+                Begins("{'wake': 1, 'orders': [{'formation': 'infantry', 'do': 'go', 'at': [60, 0], 'why': 'forward'}]}");
+                Formation inf = _theirs.GetFormation(I);
+                bool led = !inf.IsAIControlled;
+                Screen.Clear();
+                Stops(_files, "plan");
+                Until(() => Screen.Any(s => s.Contains(HasStopped)));
+                _check(led && inf.IsAIControlled && _theirs.GetFormation(R).IsAIControlled, "battle-safety.last-answer: the plan is used up in the middle of the fight: its army is the game's again at once (" + (led ? "" : "it had never led; ") + (inf.IsAIControlled ? "the game leads" : "nobody leads it") + ")");
+                string[] said = Screen.Where(s => s.Contains(HasStopped)).ToArray();
+                _check(said.Length == 1 && said[0].Contains("90 percent") && said[0].IndexOf("The game's AI leads the enemy's army again", StringComparison.OrdinalIgnoreCase) >= 0 && said[0].Contains("usage_most"), "battle-safety.stop-told: and I read it: who has stopped, why, who leads now, and what I can do (" + Shows() + ")");
+                _check(Screen.Count == 1, "battle-safety.stop-told: in one line, not in two (" + Shows() + ")");
+                Until(() => false, 1200);
+                int n = (int)Last["n"];
+                File.WriteAllText(Path.Combine(_files, "answer-" + n.ToString("000", CultureInfo.InvariantCulture) + ".json"), "{\"n\": " + n + ", \"ok\": false, \"why\": \"the plan is used up\", \"last\": true}");
+                Until(() => false, 1500);
+                _check(Screen.Count == 1, "contract, the module: an answer marked as the last one is found afterwards: no second line (" + Shows() + ")");
+                foreach (Agent a in MenOf(inf).Take(12).ToList()) Fell(a, _me);
+                _check(Next(n, 1500) == null, "battle-safety.stop-told: nobody is asked any more, whatever happens (" + Texts(Last["why"]) + ")");
+            }
+
+            /// <summary>The call that brought the news brought an answer, too. Both files lie there when the module looks.</summary>
+            private void StopWithAnAnswer()
+            {
+                Theirs();
+                Begins("{'wake': 1, 'orders': [{'formation': 'infantry', 'do': 'stop', 'why': 'hold'}]}");
+                Agent me = _mine.ActiveAgents.First();
+                int had = (int)Last["n"];
+                foreach (Agent a in MenOf(_theirs.GetFormation(I)).Take(12).ToList()) Fell(a, me);
+                JObject w = Next(had);
+                if (w == null) { _check(false, "contract, the module: it was woken by its losses"); return; }
+                Calls.Clear(); Screen.Clear();
+                Stops(_files, "calls", "40 calls were made in this battle, and calls_most is 40");
+                Answers("{'wake': " + w["n"] + ", 'orders': [{'formation': 'infantry', 'do': 'charge', 'why': 'now'}, {'formation': 'archers', 'do': 'charge', 'why': 'now'}]}");
+                System.Threading.Thread.Sleep(600);       // both are there before the next frame
+                Until(() => Screen.Any(s => s.Contains(HasStopped)));
+                Until(() => false, 600);
+                _check(!Calls.Any(c => c.Contains("SetMovementOrder Charge")) && _theirs.GetFormation(I).IsAIControlled && _theirs.GetFormation(R).IsAIControlled, "battle-safety.last-answer: an answer lay beside it: nothing of that is given, the game leads (" + All0(Calls) + "; " + Shows() + ")");
+                _check(Screen.Count(s => s.Contains(HasStopped)) == 1, "battle-safety.stop-told: told once (" + Shows() + ")");
+            }
+
+            private void StopWhileLoading()
+            {
+                _least = 0;
+                try { Theirs(); } finally { _least = null; }
+                bool waits = _agent.HoldsPicture(out string say);
+                Stops(_files, "sign-in", "Claude Code is signed out");
+                bool over = Until(() => !_agent.HoldsPicture(out _), 3000);
+                _check(waits && over, "contract, the module: the loading waits for the plan, and that can't come any more: it goes on at once (" + (waits ? "" : "it never waited; ") + (over ? "it went on" : "it still waits: " + say) + ")");
+                Until(() => false, 600);
+                _check(_theirs.GetFormation(I).IsAIControlled && !Calls.Any(c => c.StartsWith("their ") && c.Contains("SetMovementOrder")), "contract, the module: its men stay as the game places them (" + All0(Calls) + ")");
+                _check(Screen.Count(s => s.Contains(HasStopped)) == 1 && Screen.Any(s => s.Contains("signed out") && s.IndexOf("again", StringComparison.OrdinalIgnoreCase) >= 0), "battle-safety.stop-told: and I read it (" + Shows() + ")");
+                _check(!Screen.Any(s => s.Contains("the enemy's army again")), "contract, the words: it had never led, so the game doesn't lead \"again\" (" + Shows() + ")");
+            }
+
+            /// <summary>While the loading picture is up nobody could read it.</summary>
+            private void StopUnderThePicture()
+            {
+                PropertyInfo up = typeof(TaleWorlds.Engine.LoadingWindow).GetProperty("IsLoadingWindowActive", All);
+                Theirs();
+                Until(() => false, 300);
+                Screen.Clear();
+                try
+                {
+                    up.SetValue(null, true);
+                    Stops(_files, "limit", "Claude's limit is reached; it opens again at 23:00");
+                    Until(() => false, 1800);
+                    int hidden = Screen.Count(s => s.Contains(HasStopped));
+                    ISee(false);
+                    up.SetValue(null, false);
+                    Until(() => false, 500);
+                    hidden += Screen.Count(s => s.Contains(HasStopped));   // the picture is gone, but the battle isn't there yet
+                    ISee(true);
+                    Until(() => Screen.Any(s => s.Contains(HasStopped)), 2000);
+                    _check(hidden == 0 && Screen.Count(s => s.Contains(HasStopped)) == 1, "battle-safety.stop-told: under the loading picture nothing is shown, and as soon as I see the battle it is, once (" + hidden + " under it; " + Shows() + ")");
+                }
+                finally { up.SetValue(null, false); ISee(true); }
+            }
+
+            private void MyLieutenantStops()
+            {
+                _roomThere = true;
+                Army();
+                _roomThere = false;
+                Screen.Clear(); Heard.Clear();
+                // the talk is open, as in a battle that began in the game
+                var talk = new LieutenantBattleTalk(_lieutenant, "The war stands well.");
+                talk.Open();
+                Set(typeof(LieutenantBattle), "_talk", talk); Set(typeof(LieutenantBattle), "_side", _lieutenant); Set(typeof(LieutenantBattle), "_mission", _m);
+                foreach (FieldInfo f in typeof(BattleMine).GetFields(All)) if (f.FieldType == typeof(bool) && f.Name.IndexOf("talk", StringComparison.OrdinalIgnoreCase) >= 0) f.SetValue(_lieutenant, true);
+                Give(Orders(Order(R, "'do': 'go', 'at': [40, 10]"), Order(C, "'do': 'charge'")));
+                Frames(20);
+                string archers = Does(F(R)), riders = Does(F(C));
+                Calls.Clear();
+                string folder = _lieutenantFolder;
+                talk.Says("Hold where you are, all of you."); talk.Tick(0.001);
+                string wake = null;
+                for (int i = 0; i < 200 && wake == null; i++) { Alive(); Frames(1); talk.Tick(0.1); System.Threading.Thread.Sleep(10); wake = Directory.Exists(folder) ? Directory.GetFiles(folder, "wake-*.json").OrderBy(x => x).LastOrDefault() : null; }
+                int n = wake == null ? 1 : (int)JObject.Parse(Whole(wake))["n"];
+                Stops(folder, "plan");
+                File.WriteAllText(Path.Combine(folder, "answer-" + n.ToString("000", CultureInfo.InvariantCulture) + ".json"), "{\"n\": " + n + ", \"ok\": true, \"seconds\": 2.0, \"answer\": {\"say\": \"they hold\"}}");
+                System.Threading.Thread.Sleep(1200);
+                string All1() => string.Join(" / ", talk.Lines.Select(l => l.Kind + ": " + l.Text));
+                int At1(string words) { for (int i = 0; i < talk.Lines.Count; i++) if (talk.Lines[i].Text != null && talk.Lines[i].Text.Contains(words)) return i; return -1; }
+                for (int i = 0; i < 250; i++) { Alive(); Frames(1); talk.Tick(0.1); BattleStopLines.Look(); System.Threading.Thread.Sleep(10); }
+                int said = At1("they hold"), told = At1("Your lieutenant has stopped");
+                _check(said >= 0 && told > said, "battle-safety.last-answer: my lieutenant's last answer lies beside the stop: it still counts, and I read it before the stop (" + All1() + ")");
+                _check(Does(F(R)) == archers && Does(F(C)) == riders && !Calls.Any(AiOn) && !F(R).IsAIControlled && !F(C).IsAIControlled, "battle-safety.stop-says: my men keep the orders they have, and the game's AI isn't switched on for them (" + archers + " and " + riders + ", now " + Does(F(R)) + " and " + Does(F(C)) + ")");
+                string line = told < 0 ? "" : talk.Lines[told].Text;
+                _check(line.Contains("90 percent") && line.Contains("only you give new ones") && line.Contains("usage_most") && talk.Lines.Concat(Screen.Select(x => new LieutenantBattleTalk.Line { Text = x })).Count(l => l.Text != null && l.Text.Contains("Your lieutenant has stopped")) == 1, "battle-safety.stop-told: and I read once, in its box, that it has stopped (" + All1() + "; screen " + Shows() + ")");
+                // whatever I write to it afterwards
+                int wakes = Directory.GetFiles(folder, "wake-*.json").Length, lines = talk.Lines.Count;
+                talk.Says("Archers back"); talk.Tick(0.001);
+                for (int i = 0; i < 30; i++) { Alive(); Frames(1); talk.Tick(0.1); System.Threading.Thread.Sleep(10); }
+                _check(Directory.GetFiles(folder, "wake-*.json").Length == wakes && talk.Lines.Skip(lines).Any(l => l.Text != null && l.Text.IndexOf("stopped", StringComparison.OrdinalIgnoreCase) >= 0) && !talk.Waiting, "contract, the module: my next words aren't sent any more, and I read at once why (" + string.Join(" / ", talk.Lines.Skip(lines).Select(l => l.Kind + ": " + l.Text)) + ")");
+                Set(typeof(LieutenantBattle), "_talk", null); Set(typeof(LieutenantBattle), "_side", null);
+
+                // words of mine still wait when it stops
+                _roomThere = true;
+                Army();
+                _roomThere = false;
+                Screen.Clear();
+                talk = new LieutenantBattleTalk(_lieutenant, "The war stands well.");
+                talk.Open();
+                Set(typeof(LieutenantBattle), "_talk", talk); Set(typeof(LieutenantBattle), "_side", _lieutenant); Set(typeof(LieutenantBattle), "_mission", _m);
+                foreach (FieldInfo f in typeof(BattleMine).GetFields(All)) if (f.FieldType == typeof(bool) && f.Name.IndexOf("talk", StringComparison.OrdinalIgnoreCase) >= 0) f.SetValue(_lieutenant, true);
+                Frames(10);
+                talk.Says("Archers to the wood"); talk.Tick(0.001);
+                for (int i = 0; i < 40; i++) { Alive(); Frames(1); talk.Tick(0.1); System.Threading.Thread.Sleep(10); }
+                talk.Says("And the riders back"); talk.Tick(0.001);
+                for (int i = 0; i < 100; i++) { Alive(); Frames(1); talk.Tick(0.1); System.Threading.Thread.Sleep(10); }
+                Stops(_lieutenantFolder, "limit", "Claude's limit is reached; it opens again at 23:00");
+                foreach (string sent in Directory.GetFiles(_lieutenantFolder, "wake-*.json")) { int k = (int)JObject.Parse(Whole(sent))["n"]; File.WriteAllText(Path.Combine(_lieutenantFolder, "answer-" + k.ToString("000", CultureInfo.InvariantCulture) + ".json"), "{\"n\": " + k + ", \"ok\": false, \"why\": \"Claude's limit is reached\", \"last\": true}"); }
+                for (int i = 0; i < 250; i++) { Alive(); Frames(1); talk.Tick(0.1); BattleStopLines.Look(); System.Threading.Thread.Sleep(10); }
+                told = At1("Your lieutenant has stopped");
+                line = told < 0 ? "" : talk.Lines[told].Text;
+                _check(line.Contains("Your words \"Archers to the wood\" and \"And the riders back\" got no answer.") && talk.Lines.Skip(told + 1).Count() == 0 && !talk.Waiting, "contract, the module: two words of mine still waited, and a refusal came with the stop: the one line names both, and nothing else is said of them (" + All1() + ")");
+                Set(typeof(LieutenantBattle), "_talk", null); Set(typeof(LieutenantBattle), "_side", null);
+            }
+
+            /// <summary>Both stop for the same reason: the second line is short. In the next battle the first one is whole again.</summary>
+            private void BothStop()
+            {
+                foreach (string battle in new[] { "the first battle", "the next battle" })
+                {
+                    Army();
+                    Screen.Clear();
+                    BattleStop plan() => new BattleStop { Kind = "plan", Why = "the Claude plan is used to 90 percent (its week), and the agent stops at 90" };
+                    BattleStopLines.Add(false, plan(), true);
+                    BattleStopLines.Look();
+                    BattleStopLines.Add(true, plan(), false);
+                    BattleStopLines.Look();
+                    _check(Screen.Count == 2 && Screen[0].StartsWith(HasStopped) && Screen[0].Contains("90 percent") && Screen[1].StartsWith("Your lieutenant has stopped") && Screen[1].Contains("for the same reason") && !Screen[1].Contains("90 percent"), "battle-safety.stop-says: " + battle + ": the enemy's agent stops, and then my lieutenant for the same reason: the first line whole, the second short (" + Shows() + ")");
+                }
+            }
+
+            /// <summary>By which number I choose each of my formations.</summary>
+            private void MyNumbersForThem()
+            {
+                Army();
+                Screen.Clear();
+                BattleStopLines.Add(false, new BattleStop { Kind = "failed", Why = "three calls in a row brought nothing: the network is down" }, true);
+                BattleStopLines.Look();
+                BattleStopLines.Add(true, new BattleStop { Kind = "failed", Why = "three calls in a row brought nothing: the program ended" }, false);
+                BattleStopLines.Look();
+                _check(Screen.Count == 2 && Screen[1].Contains("the program ended") && !Screen[1].Contains("for the same reason"), "contract, the words: both have failed, but for different reasons: the second line is whole, too (" + Shows() + ")");
+                List<BattleFormation> own = _lieutenant.Moment(true).Own;
+                _check(own.All(f => f.Group == (f.Slot < 8 ? f.Slot + 1 : (int?)null)) && _lieutenant.Moment(true).Theirs.All(f => f.Group == null), "battle-lieutenant.my-numbers: each formation of mine carries its number into the tables, my guards none, and theirs none (" + string.Join(", ", own.Select(f => f.Name + " " + (f.Group?.ToString() ?? "-"))) + ")");
+                IReadOnlyDictionary<string, int> g = _lieutenant.Groups;
+                int Of1(string n) => g.TryGetValue(n, out int k) ? k : 0;
+                _check(g != null && Of1(N(I)) == 1 && Of1(N(R)) == 2 && Of1(N(C)) == 3 && Of1(N(H)) == 6 && !g.ContainsKey(N(G)) && g.Count == 4, "battle-lieutenant.my-numbers: my formations by the number of their place in the army: 1, 2, 3 and 6, and none for my guards (" + (g == null ? "none" : string.Join(", ", g.Select(x => x.Key + " " + x.Value))) + ")");
+                string archers = N(R);
+                foreach (Agent a in MenOf(F(R)).ToList()) Dies(a);
+                Frames(20);
+                g = _lieutenant.Groups;
+                _check(Of1(archers) == 2, "contract, my numbers: the archers have died out: a line about them can still name their number (" + string.Join(", ", g.Select(x => x.Key + " " + x.Value)) + ")");
+                Quietly(() => { for (int i = 0; i < 8; i++) Man(_mine, FormationClass.HorseArcher, i, 90).Formation = F(FormationClass.HorseArcher); });
+                Frames(20);
+                BattleFormation fresh = _lieutenant.Moment(true).Own.FirstOrDefault(f => f.Slot == (int)FormationClass.HorseArcher);
+                g = _lieutenant.Groups;
+                _check(fresh != null && Of1(fresh.Name) == 4, "battle-lieutenant.number-is-place: a new formation at the fourth place has the four, whatever its name (" + fresh?.Name + "; " + string.Join(", ", g.Select(x => x.Key + " " + x.Value)) + ")");
+                Army(true, false);
+                _check(_lieutenant.Groups != null, "contract, my numbers: in another lord's army the list is there, too");
+            }
 
             private void MapUnreadable()
             {

@@ -71,7 +71,18 @@ namespace BannerlordAgents.Battle
         private string _result, _recording;
 
         /// <summary>The enemy's agent serves in this battle: what concerns the field is then said once, by it.</summary>
-        internal static bool Here => _current != null;
+        internal static bool Here => _current != null && !_current._lead.Out;
+
+        private static Mission _toldIn;
+        private static string _told;
+        /// <summary>What concerns the field and both battle rooms find is said once in a battle, by whoever finds it first.</summary>
+        internal static bool Untold(string trouble)
+        {
+            if (_toldIn == Mission.Current && _told == trouble) return false;
+            _toldIn = Mission.Current;
+            _told = trouble;
+            return true;
+        }
 
         // ---------------------------------------------------------------- the two doors from SubModule
 
@@ -163,8 +174,10 @@ namespace BannerlordAgents.Battle
         /// The army goes back to the game's AI, and the loading picture is let go of. Works from any state, also a half-built one, and never throws. Whether the agent may lead
         /// again after its next answer is for BattleLead to say.
         /// </summary>
+        private BattleStop _stop;
         private void GiveBack(bool led, string more = null)
         {
+            Quietly("the recording's name", () => _recording = _recording ?? BattleLog.File);   // once it is out it doesn't look again, and at the end the recorder may have closed it
             Quietly("letting the battle run on", LetGo);
             Quietly("handing the army back", () =>
             {
@@ -176,7 +189,8 @@ namespace BannerlordAgents.Battle
                 string why = _lead.Why + (more == null ? "" : " (" + more + ")") + (_lead.Out ? "; it stays out of this battle" : "");
                 Log.Line("the battle agent: the enemy's army " + (led ? "is back under" : "stays under") + " the game's AI: " + why);
                 Record("given back", why);
-                if (led || _lead.Out) Ui.Say("The enemy army " + (led ? "is back under" : "stays under") + " the game's AI: " + why, Colors.Yellow);
+                if (_stop != null) { BattleStopLines.Add(false, _stop, led); _stop = null; }
+                else if (led || _lead.Out) Ui.Say("The enemy army " + (led ? "is back under" : "stays under") + " the game's AI: " + why, Colors.Yellow);
             });
         }
 
@@ -279,8 +293,10 @@ namespace BannerlordAgents.Battle
             if (_field != null && !_field.Seat.Stands) { GiveBack(_lead.Back("the sides were switched", true)); return; }
             if (_lead.Decided) return;
             _field?.NewFrame();
+            // before the answers: orders that are taken back in the same moment are given to nobody
+            if (_channel?.TakeStopped() is BattleStop stop) { _stop = stop; GiveBack(_lead.Back("no further answer comes in this battle, " + stop.Why, true)); return; }
             Replies();
-            if (_channel != null && _channel.TakeTrouble() is string trouble) { Log.Line("the battle agent: " + trouble); Ui.Say(trouble, Colors.Yellow); }
+            if (_channel != null && _channel.TakeTrouble() is string trouble) { Log.Line("the battle agent: " + trouble); if (Untold(trouble)) Ui.Say(trouble, Colors.Yellow); }
             switch (_stage)
             {
                 case Stage.Opening: if (Settled()) Field(); break;
@@ -499,7 +515,7 @@ namespace BannerlordAgents.Battle
             BattleMoment now = _field.Moment(false, true, _hands.Doing);
             if (_lead.Leads && _desk.Silent(t)) GiveBack(_lead.Silent(), "no answer for " + BattleText.N(_opt.Silence) + " seconds");
             List<string> things = _hands.TakeThings();
-            if (_castle != null) { things.AddRange(_castle.Causes()); _castle.Found(); _ground.Things = _castle.Things(); }
+            if (_castle != null) { things.AddRange(_castle.Causes()); foreach (string on in _castle.TakeGoesOn()) _hands.Tell(on); _castle.Found(); _ground.Things = _castle.Things(); }
             List<string> why = _desk.Look(now, things);
             if (why == null) return;
             for (int i = 0; i < why.Count; i++) if (why[i].EndsWith(" is gone", StringComparison.Ordinal)) why[i] += _field.Fate(why[i].Substring(0, why[i].Length - 8));
@@ -583,7 +599,7 @@ namespace BannerlordAgents.Battle
         /// <summary>The battle is decided: the agent no longer leads, and the game does with the men what it likes.</summary>
         public override void OnMissionResultReady(MissionResult r)
         {
-            Quietly("the battle's result", () => _result = BattleEnd.Said(r, false, _field?.Own?.Side == BattleSideEnum.Attacker));
+            Quietly("the battle's result", () => _result = BattleEnd.Said(r, false, (_field?.Own?.Side ?? Mission?.PlayerEnemyTeam?.Side) == BattleSideEnum.Attacker));
             Guard("the battle's end", Decided);
         }
 
@@ -614,7 +630,8 @@ namespace BannerlordAgents.Battle
             Quietly("the end's word", () =>
             {
                 if (_channel == null) return;
-                if (_stage == Stage.Opening) _channel.Send(new BattleOver { Result = LeftLoading });
+                // one that was out before the armies stood there saw nothing of the battle, but fought it was
+                if (_stage == Stage.Opening && !(_lead.Out && (_result != null || Mission?.IsDeploymentFinished == true))) _channel.Send(new BattleOver { Result = LeftLoading });
                 else _channel.Send(new BattleOver { T = Math.Round((double)(Mission?.CurrentTime ?? 0), 1), Result = _result ?? BattleEnd.Left, Recording = BattleLog.File ?? _recording, Moment = last });
                 _channel.Close();
             });

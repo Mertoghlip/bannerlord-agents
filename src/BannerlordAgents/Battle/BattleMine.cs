@@ -145,7 +145,7 @@ namespace BannerlordAgents.Battle
             _field?.NewFrame();
             _seen = null;
             if (Mission.MainAgent != null) { _me = Mission.MainAgent; _bodies.Add(_me); }
-            if (!_there) { if (Settled()) Stand(); else { if (_talks) Talk("a frame of the talk", () => LieutenantBattle.Tick(dt)); return; } }
+            if (!_there) { if (Settled()) Stand(); else { Stopped(); if (_talks) Talk("a frame of the talk", () => LieutenantBattle.Tick(dt)); return; } }
             if (_field != null && !_field.Seat.Stands)
             {
                 _out = true;
@@ -156,7 +156,7 @@ namespace BannerlordAgents.Battle
                 Log.Line(Who + ": it is out, the sides were switched");
                 return;
             }
-            if (_channel.TakeTrouble() is string trouble) { Log.Line(Who + ": " + trouble); if (!BattleAgent.Here) Ui.Say(trouble, Colors.Yellow); }
+            if (_channel.TakeTrouble() is string trouble) { Log.Line(Who + ": " + trouble); if (!BattleAgent.Here && BattleAgent.Untold(trouble)) Ui.Say(trouble, Colors.Yellow); }
             Pressed();
             if (_over) { TalkEnds(false); return; }
             if (_failedElsewhere != null) { string what = _failedElsewhere; _failedElsewhere = null; throw new InvalidOperationException("an error while " + what); }
@@ -171,7 +171,18 @@ namespace BannerlordAgents.Battle
             }
             Sights();
             Look();
+            Stopped();
             if (_talks) Talk("a frame of the talk", () => LieutenantBattle.Tick(dt));
+        }
+
+        /// <summary>No further answer comes in this battle: I am told without having to write to it (battle-safety.stop-told). Its men keep their orders; nothing of theirs is touched.</summary>
+        private void Stopped()
+        {
+            if (!(_channel.TakeStopped() is BattleStop stop)) return;
+            Log.Line(Who + ": it has stopped: " + stop.Why);
+            while (_channel.Take(out BattleReply r)) _before.Enqueue(r);   // older ones first
+            foreach (BattleReply r in _channel.CameWith) _before.Enqueue(r);
+            if (_talks) Talk("saying that it has stopped", () => LieutenantBattle.Stopped(stop));
         }
 
         /// <summary>Both armies are set down and have stood there for a moment, so that places can be read.</summary>
@@ -289,7 +300,7 @@ namespace BannerlordAgents.Battle
             if (at.HasValue) q["at"] = "the point"; else q["around"] = mine;
             _find = "k" + ++_finds;
             _add = at.HasValue;
-            _said = at.HasValue ? "the point you look at" : "spots for " + mine;
+            _said = at.HasValue ? "the point you look at" : "spots for " + LieutenantNumbers.In(mine, Groups);
             _channel.Find(_find, new Dictionary<string, object>
             {
                 ["id"] = _find, [at.HasValue ? "check" : "find"] = q, ["point"] = at.HasValue ? new[] { Math.Round(at.Value.x, 1), Math.Round(at.Value.y, 1), Math.Round(at.Value.z, 1) } : null,
@@ -365,6 +376,7 @@ namespace BannerlordAgents.Battle
                 {
                     foreach (string s in _castle.NobodyAlone()) _men.Note(s);
                     foreach (string s in _castle.GaveUp().Concat(_castle.OthersNow())) _men.Tell("broken", s);
+                    foreach (string s in _castle.Waits(out List<string> goesOn).Concat(goesOn)) _men.Tell("broken", s);
                 }
                 if (_watch.Count > 0) foreach (string say in _watch.Look(Seen(_watch.LooksAtMen))) _men.Tell("asked", say);
             }
@@ -386,6 +398,7 @@ namespace BannerlordAgents.Battle
         /// <summary>The formations I command go into the book, with my guards' among them.</summary>
         private void WhoseMen()
         {
+            _ = Groups;   // looked at twice a second, so that one which is gone soon is remembered, too
             var mine = new List<string>();
             string guards = null;
             foreach (int s in _field.Seat.Places)
@@ -427,10 +440,22 @@ namespace BannerlordAgents.Battle
             }
         }
         public List<string> Given => _men.Given;
+        private readonly Dictionary<string, int> _groups = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        /// <summary>The order menu goes by a formation's place in the army, counted from one. A name is never given twice in a battle, so one that has gone keeps its number here.</summary>
+        public IReadOnlyDictionary<string, int> Groups
+        {
+            get
+            {
+                if (_there && _field != null) for (int s = 0; s < 8; s++) if (_field.Names.Has(s) is string name) _groups[name] = s + 1;
+                return _groups;
+            }
+        }
         public List<string> Since() => _men.Since();
         public string[] Keys => _keys.Select(k => k.ToString()).ToArray();
         public string Gone => _channel.RoomGone ? _channel.Dead ?? "its program gives no sign of life" : null;
-        public bool Answer(out BattleReply r) => _channel.Take(out r);
+        /// <summary>What came with a stop is read before it: a last answer still counts (battle-safety.last-answer).</summary>
+        public bool Answer(out BattleReply r) { if (_before.Count == 0) return _channel.Take(out r); r = _before.Dequeue(); return true; }
+        private readonly Queue<BattleReply> _before = new Queue<BattleReply>();
         public void Mark(List<string> spots) => _book.Show(spots);
         public List<string> Marks => _there ? _book.Said(_field.Frame) : new List<string>();
 

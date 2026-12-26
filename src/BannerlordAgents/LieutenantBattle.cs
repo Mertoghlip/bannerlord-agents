@@ -60,6 +60,23 @@ namespace BannerlordAgents
 
         internal static void Told(MyTold what) { if (_talk != null) Guarded(() => _talk.Tell(what)); }
 
+        /// <summary>The battle room makes no further call in this battle. What it had answered before that is read first and counts; the line for me waits until my screen can show it.</summary>
+        internal static void Stopped(BattleStop stop)
+        {
+            if (_talk == null) return;
+            string more = null;
+            Guarded(() => more = _talk.Stops(stop.Why));
+            BattleStopLines.Add(true, stop, false, more);
+        }
+
+        /// <summary>That line, in the box and on the screen as all others from the talk. False when there is no talk any more to show it.</summary>
+        internal static bool StopLine(string text)
+        {
+            if (_talk == null || _talk.Over) return false;
+            Guarded(() => _talk.StopLine(text));
+            return true;
+        }
+
         /// <summary>The battle is decided, or I have left it.</summary>
         internal static void Ended(string result, bool left) => End(result, left, null, true);
 

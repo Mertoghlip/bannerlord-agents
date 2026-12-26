@@ -224,6 +224,7 @@ namespace BannerlordAgents.BattleRoom
             WriteAgain();
             if (_job != null && _job.Task.IsCompleted) _job = null;
             Newest();
+            if (_job == null || _job.Session) Stopped();   // that of a call under way is told as it ends (Finish, Refuse)
             if (_battle == null) return Stay(false);
 
             (List<int> all, List<int> open) = Battle.Numbers(_battle.Folder);
@@ -365,7 +366,7 @@ namespace BannerlordAgents.BattleRoom
         /// <summary>Why no further call may be made in this battle, or null. What stops them is kept with the battle, so that a new start of the program doesn't begin to count again.</summary>
         private string NoMore(Talk talk)
         {
-            if (talk.Stopped == null && talk.Calls >= _c.CallsMost) Stop(talk, "the limit of calls for one battle is reached");
+            if (talk.Stopped == null && talk.Calls >= _c.CallsMost) Stop(talk, BattleStop.CallsReached);
             return talk.Stopped;
         }
 
@@ -375,6 +376,22 @@ namespace BannerlordAgents.BattleRoom
             talk.Stopped = why;
             talk.Save();
             Say("no further call is made in this battle: " + why);
+        }
+
+        /// <summary>
+        /// The game hears that no further answer comes the moment it is known, not only when it asks for the next one (contract battle-stops). Written before the answer of the call that
+        /// brought the news, so that nobody finds that answer without it.
+        /// </summary>
+        private void Stopped()
+        {
+            lock (_gate)
+            {
+                Talk talk = _talk;
+                if (_battle == null || talk == null || talk.StopTold || _battle.IsOver || NoMore(talk) is not string why) return;
+                talk.StopTold = true;
+                talk.Save();
+                Put(Path.Combine(_battle.Folder, BattleStop.File), new JObject { ["kind"] = BattleStop.Of(why).Kind, ["why"] = why, ["at"] = DateTimeOffset.Now.ToString("yyyy-MM-ddTHH:mm:sszzz") }.ToString(Formatting.None));
+            }
         }
 
         /// <summary>One more call of this battle brought nothing that could be used; after a few in a row no further one is made in it.</summary>
@@ -395,7 +412,7 @@ namespace BannerlordAgents.BattleRoom
         internal static string Barred(CallResult r)
         {
             string said = r.Ok ? (r.Text != null && r.Text.Length < 400 && !r.Text.Contains('{') ? r.Text : "") : string.Join("\n", r.Error, r.Text, r.ErrorOutput);
-            string plain = UsageLimit.IsMatch(said) ? "the usage limit of the Claude subscription is reached" : SignedOut.IsMatch(said) ? "Claude Code is signed out and needs a new sign-in" : null;
+            string plain = UsageLimit.IsMatch(said) ? BattleStop.LimitReached : SignedOut.IsMatch(said) ? BattleStop.IsSignedOut + " and needs a new sign-in" : null;
             if (plain == null) return null;
             string words = said.Split('\n').Select(l => l.Trim()).First(l => UsageLimit.IsMatch(l) || SignedOut.IsMatch(l)).Replace("Claude Code reported an error: ", "");
             return plain + " (" + (words.Length > 200 ? words.Substring(0, 200) + "..." : words) + ")";
@@ -413,14 +430,14 @@ namespace BannerlordAgents.BattleRoom
             foreach (string line in raw.Split('\n'))
             {
                 if (!line.Contains("\"rate_limit_event\"") || Js.Parse(line) is not JObject o || Js.Str(o["type"]) != "rate_limit_event" || o["rate_limit_info"] is not JObject i) continue;
-                if (Js.Yes(i["isUsingOverage"])) return "the Claude plan is used up, and further calls would be charged as extra usage";
-                if (Js.Str(i["status"]) == "rejected") return "the usage limit of the Claude subscription is reached (" + Window(Js.Str(i["rateLimitType"])) + ")";
+                if (Js.Yes(i["isUsingOverage"])) return BattleStop.UsedUp + " up, and further calls would be charged as extra usage";
+                if (Js.Str(i["status"]) == "rejected") return BattleStop.LimitReached + " (" + Window(Js.Str(i["rateLimitType"])) + ")";
                 var full = new List<(string name, double share)> { (Js.Str(i["rateLimitType"]), Js.Num(i["utilization"])) };
                 if (i["unifiedWindows"] is JObject w) full.AddRange(w.Properties().Select(p => (p.Name, Js.Num((p.Value as JObject)?["utilization"]))));
                 if ((i["usageScopes"] as JObject)?["claimed"] is JObject c) full.Add(("this model's", Js.Yes(c["at_limit"]) ? 1 : Js.Num(c["utilization"])));
                 (string name, double share) top = full.Where(f => double.IsFinite(f.share)).OrderByDescending(f => f.share).FirstOrDefault();
                 // the last report of a call counts
-                why = top.share * 100 >= most - 1e-6 ? "the Claude plan is used to " + Js.N(top.share * 100) + " percent (" + Window(top.name) + "), and the agent stops at " + most : null;
+                why = top.share * 100 >= most - 1e-6 ? BattleStop.UsedUp + " to " + Js.N(top.share * 100) + " percent (" + Window(top.name) + "), and the agent stops at " + most : null;
             }
             return why;
         }
@@ -623,6 +640,7 @@ namespace BannerlordAgents.BattleRoom
             {
                 if (job.Dead) return;
                 if (answer == null) { Refuse(job.Battle, job.Wake, why ?? "no answer"); return; }
+                if (job.Battle == _battle) Stopped();
                 double s = job.Clock.Elapsed.TotalSeconds;
                 Put(job.Battle.AnswerPath(job.Wake), new JObject { ["n"] = job.Wake, ["ok"] = true, ["seconds"] = Math.Round(s, 1), ["answer"] = answer }.ToString(Formatting.None));
                 // read as the module will read it, for the log
@@ -636,6 +654,7 @@ namespace BannerlordAgents.BattleRoom
         /// <summary>A wake without an answer: the module then leaves the army to the game's own AI.</summary>
         private void Refuse(Battle b, int n, string why)
         {
+            if (b == _battle) Stopped();
             var no = new JObject { ["n"] = n, ["ok"] = false, ["why"] = why };
             if (b == _battle && _talk?.Stopped != null) no["last"] = true;   // no further answer comes in this battle: the module needn't wait for a second lost one
             Put(b.AnswerPath(n), no.ToString(Formatting.None));
@@ -665,11 +684,18 @@ namespace BannerlordAgents.BattleRoom
         /// <summary>The settings every call of a conversation carries: the one-hour cache, and Claude Code's own compaction off.</summary>
         private static readonly Dictionary<string, string> Env = new Dictionary<string, string> { ["CLAUDE_CODE_PROMPT_CACHE_TTL"] = "1h", ["DISABLE_AUTO_COMPACT"] = "1" };
 
-        internal static string Instructions(string language)
+        /// <summary>What a text says only to the agent that commands a stormed garrison, or only to any other, stands in {{garrison:...}} and {{no garrison:...}}, within one line.</summary>
+        private static readonly Regex ForGarrison = new Regex(@"\{\{(no )?garrison:(.*?)\}\}");
+
+        private static string For(bool garrison, string text)
+            => string.Join("\n", text.Split('\n').Select(l => (was: l, now: ForGarrison.Replace(l, m => m.Groups[1].Success != garrison ? m.Groups[2].Value : ""))).Where(l => l.now.Length > 0 || l.was.Length == 0).Select(l => l.now));
+
+        /// <summary>garrison: it commands a stormed castle's garrison, which fights to the end (battle-siege.told-to-the-end).</summary>
+        internal static string Instructions(string language, bool garrison = false)
         {
             using Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream("BannerlordAgents.BattleRoom.Instructions.md");
             using var r = new StreamReader(s, Encoding.UTF8);
-            string text = r.ReadToEnd().Replace("\r\n", "\n").Trim().Replace("{{our orders}}", OurOrders()) + "\n";
+            string text = For(garrison, r.ReadToEnd().Replace("\r\n", "\n").Trim()).Replace("{{our orders}}", OurOrders()).Replace("{{spot near}}", Js.N(BattleSpotWait.Near)) + "\n";
             return string.Equals(language, "English", StringComparison.OrdinalIgnoreCase) ? text : text + "\nWrite \"note\", \"why\", \"notes\" and \"summary\" in " + language + ". Everything else in an answer stays as it is described here.\n";
         }
 
@@ -707,7 +733,7 @@ namespace BannerlordAgents.BattleRoom
                 }
                 if (talk.SystemFile == null || !File.Exists(talk.SystemFile))
                 {
-                    string text = _role.Instructions(_c.Language), path = Path.Combine(job.Battle.Folder, "instructions.md");
+                    string text = _role.Instructions(_c.Language, job.Battle), path = Path.Combine(job.Battle.Folder, "instructions.md");
                     Disk.Replace(path, text);
                     talk.SystemFile = path;
                 }
@@ -827,7 +853,7 @@ namespace BannerlordAgents.BattleRoom
             _talk.Over = true;
             _talk.Save();
             _due = true;
-            Say("battle " + _battle.Name + " is over" + (!_role.LooksBack ? "" : !seen ? " before the armies stood on the field, so there is no session" : _talk.Answers > 0 ? "" : "; the agent never answered in it, so there is no session"));
+            Say("battle " + _battle.Name + " is over" + (!_role.LooksBack ? "" : !seen ? "; the agent was out of it before the armies stood on the field, or it was left while it was loading, so there is no session" : _talk.Answers > 0 ? "" : "; the agent never answered in it, so there is no session"));
         }
 
         /// <summary>The written orders of its answers in this battle go into its folder now that the battle is over, the last of each name.</summary>

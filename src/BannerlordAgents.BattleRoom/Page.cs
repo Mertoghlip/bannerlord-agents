@@ -195,7 +195,7 @@ namespace BannerlordAgents.BattleRoom
 
             public void OwnTable(StringBuilder sb, List<JObject> rows) => Table(sb, rows, new (string, Func<JObject, string>)[]
             {
-                ("name", r => Js.Str(r["name"])), ("kind", Kind), ("men", r => Num(r, "men")), ("has had", r => Num(r, "had")), ("fallen", r => Num(r, "fallen")), ("fled", r => Num(r, "fled")), ("running now", r => Num(r, "running")),
+                ("name", r => Js.Str(r["name"])), (MyNumber, r => Num(r, "group")), ("kind", Kind), ("men", r => Num(r, "men")), ("has had", r => Num(r, "had")), ("fallen", r => Num(r, "fallen")), ("fled", r => Num(r, "fled")), ("running now", r => Num(r, "running")),
                 ("front at", r => B(r) is { } q ? Js.At(q.Front) : null), ("faces", r => Js.Pair(r["facing"]) is double[] d ? Js.At(d, 1) : null), ("wide x deep, m", Size), ("its men stand", r => Stand(B(r), true)), ("shape", r => Js.Str(r["shape"])), ("moves", Moves),
                 ("at its place", Placed), ("on the wall", r => Num(r, "on_wall")),
                 ("morale", r => Num(r, "morale")), ("may shoot", r => r["shooting"] == null || r["shooting"].Type != JTokenType.Boolean ? null : Js.Yes(r["shooting"]) ? "yes" : "no"), ("arrows left", r => Num(r, "arrows")), ("men with shields", r => Num(r, "shields")),
@@ -209,6 +209,9 @@ namespace BannerlordAgents.BattleRoom
                 ("shape", r => Js.Str(r["shape"])), ("moves", r => B(r) == null ? null : Moves(r)), ("stands on", r => On(B(r), G, F, r)), ("where", r => Js.Str(r["where"])), ("nearest of yours", r => Near(r, B(r), _blocks.Values, true))
             }, false);
         }
+
+        /// <summary>The number by which I know a formation of mine; only my lieutenant's formations carry it (BattleField.Moment).</summary>
+        private const string MyNumber = "my number";
 
         private static string Kind(JObject r)
         {
@@ -279,8 +282,8 @@ namespace BannerlordAgents.BattleRoom
             var cells = columns.Select(c => (c.head, v: rows.Select(c.cell).ToList())).ToList();
             var known = cells.Where(c => c.v.Any(v => v != null) && !(c.head == "its men stand" && c.v.All(v => v is null or "-")) && !(c.head == "kind" && c.v.All(v => v == "same" || v == null)) && !(c.head == "captain" && c.v.All(v => v == "-"))).ToList();
             sb.Append(string.Join(" | ", known.Select(c => c.head))).Append('\n');
-            for (int i = 0; i < rows.Count; i++) sb.Append(string.Join(" | ", known.Select(c => c.v[i] ?? none))).Append('\n');
-            string[] silent = { "stands on", "where", "its men stand", "at its place", "on the wall", "kind", "nearest of theirs", "nearest of yours", "in contact with" };
+            for (int i = 0; i < rows.Count; i++) sb.Append(string.Join(" | ", known.Select(c => c.v[i] ?? (c.head == MyNumber ? "" : none)))).Append('\n');
+            string[] silent = { MyNumber, "stands on", "where", "its men stand", "at its place", "on the wall", "kind", "nearest of theirs", "nearest of yours", "in contact with" };
             List<string> not = cells.Where(c => c.v.All(v => v == null) && !silent.Contains(c.head)).Select(c => c.head).ToList();
             if (tell && not.Count > 0) sb.Append("not known: ").Append(string.Join(", ", not)).Append('\n');
         }
@@ -304,7 +307,7 @@ namespace BannerlordAgents.BattleRoom
                 Table(sb, things, new (string, Func<JObject, string>)[]
                 {
                     ("name", t => Js.Str(t["name"])), ("what", t => Js.Str(t["kind"])), ("side", t => Text(t, "side")), ("state", t => Text(t, "state")), ("at", At), ("height, m", t => Js.Str(t["kind"]) is "gate" or "wall" ? High(t) : null), ("wide, m", t => Many(t, "width")),
-                    ("still whole", t => Js.Had(t["hp"]) >= 0 ? Js.N(Js.Num(t["hp"]) * 100) + "%" : null), ("shots left", t => Js.Had(t["shots"]) >= 0 ? Js.N(Js.Num(t["shots"])) : null), ("crew", t => Text(t, "crew")),
+                    ("still whole", t => Js.Had(t["hp"]) >= 0 ? Js.N(Js.Num(t["hp"]) * 100) + "%" : null), ("what leads there", t => Text(t, "led_by")), ("shots left", t => Js.Had(t["shots"]) >= 0 ? Js.N(Js.Num(t["shots"])) : null), ("crew", t => Text(t, "crew")),
                     ("which engines fit there", t => Js.Str(t["kind"]) == "engine place" ? Text(t, "says") : null),
                     ("could hit now", t => t["can_hit"] is JArray h ? h.Count > 0 ? string.Join(", ", Js.Lines(h)) : "nothing" : null)
                 }, false, "-");

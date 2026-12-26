@@ -98,7 +98,7 @@
 - id: battle-my-sieges.storm-won
   kind: decision
   says: When nobody of theirs holds that place any more, they stay there and I am told. They go on into the castle only when my words said so.
-  uses: [battle-my-sieges.storm-in]
+  uses: [battle-my-sieges.storm-in, battle-siege.keeps-its-place]
   note: "Recommended by the lieutenant's chat; my word on it, Dec 26, 2026, in the command center's chat: \"Suggestions from the liutenant side are good.\""
 - id: battle-my-sieges.storm-waits
   kind: rule
@@ -122,11 +122,6 @@
   uses: [battle-lieutenant.others-change]
   because: [battle-my-sieges.tower-arrives]
   note: Settled by the lieutenant's chat on Dec 26.
-- id: battle-my-sieges.stays-there
-  kind: rule
-  says: When a storm is won, or an order in a siege ends or breaks off, a formation of which at least five men stand at the castle's place already keeps that place for all. It isn't called back to where most of its men are.
-  uses: [battle-lieutenant.our-error, battle-lieutenant.stop]
-  note: Settled by the lieutenant's chat on Dec 26. It says more exactly what "stand where they are" means there.
 - id: battle-my-sieges.told-of-orders
   kind: decision
   says: In a siege I am told once, without asking, when a formation sent somewhere has arrived, with how many men and how many it lost on the way, and when it can't get there, with the reason.

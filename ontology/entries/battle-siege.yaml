@@ -360,7 +360,7 @@
   note: Settled by the battle agent's chat on Dec 26, 2026.
 - id: battle-siege.keeps-its-place
   kind: rule
-  says: Once a handful of a formation's men stand at a castle's named place, they hold it for the others. It stays theirs when the order ends, is stopped or can't be given, and while some of them work a gate.
+  says: Once a handful of a formation's men stand at a castle's named place, they hold it for the others. It stays theirs when the order ends, is stopped or can't be given, and while some of them work a gate, a ladder, stones or an engine.
   uses: [battle-siege.names-places, battle-siege.holds-from]
   note: From readers of the mends after my first battle, Dec 26, 2026. A storm that had won the wall would have gone back to its own middle, where most still queued outside.
 - id: battle-siege.queue-is-not-there
@@ -368,3 +368,91 @@
   says: In a castle a march to a named place has ended only when a handful of the men stand there, at its height. Men who queue below a wall haven't arrived.
   uses: [battle-orders.go-ends, battle-siege.holds-from]
   note: From readers of the mends after my first battle, Dec 26, 2026.
+- id: battle-siege.goes-along
+  kind: rule
+  says: Told to work a ram or a tower, a formation goes along with it with all its men and gives up the place it held. When the work is over it holds where it stands.
+  uses: [battle-siege.keeps-its-place]
+  note: Settled by the battle agent's chat and the lieutenant's on Dec 26, 2026. My own click on a ram or a tower does the same, and so does the game's own storm.
+- id: battle-siege.to-the-death
+  kind: decision
+  says: When its castle or town is stormed, the agent always tries to fight to the death.
+  note: "My words on Dec 26, 2026, in the command center's chat: \"The lords' hall fight is usually always lost, so the agent should always be trying to fight to the death in those situations.\""
+- id: battle-siege.no-retreat-there
+  kind: rule
+  says: The agent that commands a stormed garrison has no 'retreat'. It isn't offered there, and it is refused when given anyway, also in a written order or as a next order. Men who panic still run by themselves.
+  uses: [battle-siege.to-the-death]
+  because: [battle-siege.keep]
+  note: Settled by the command center on Dec 26, 2026, on my decision. Battles in the open and my lieutenant stay as they are.
+- id: battle-siege.told-to-the-end
+  kind: rule
+  says: What it reads says as a plain rule that a garrison fights to the end. The lines on reaching the keep go, and its own notes about running there are put right from outside, marked as such.
+  uses: [battle-siege.to-the-death, battle-after.lessons-mended]
+  note: Settled by the command center on Dec 26, 2026, on my decision. At Dale it sent everybody running because its notes from Ashúrz advised it.
+- id: battle-siege.led-elsewhere
+  kind: fact
+  says: The wall a side's tower or ladders lead to is often not the one the map marks for that side, and some of these walls have no side marked at all. At Dale the left tower landed 58 m from the marked left wall.
+  known_from: seen
+  where: "WallSegment.SideTag against TargetWallSegmentTag of the tower and ladder spawners in 95 castle maps, each wall level: 148 of 570 sides lie more than 5 m apart; the recording of Dale, Dec 26, 2026"
+  version: 1.4.8
+- id: battle-siege.tower-or-ladders
+  kind: fact
+  says: "A side is stormed either by its tower or by its ladders, never by both: while the tower is set up its ladders are gone, and without a tower they are there. On 108 of 570 sides the two lead to different walls."
+  known_from: read
+  where: DeploymentPoint (TowerLadder), and the maps' files
+  version: 1.4.8
+- id: battle-siege.game-side-place
+  kind: fact
+  says: The game's own ready ways go to the gate on the gate's side, else to a breach there, else to the wall that the side's working tower or ladder leads to.
+  known_from: read
+  where: ResetOrderPositions of BehaviorDefendCastleKeyPosition and BehaviorAssaultWalls
+  version: 1.4.8
+- id: battle-siege.side-place
+  kind: rule
+  says: "A side's place is where its storm gets in: the gate on the gate's side, else a breach there, else the wall its tower or ladders lead to. It counts for holding, storming and taking back a side, and for who has won it."
+  uses: [battle-siege.side]
+  because: [battle-siege.game-side-place, battle-siege.led-elsewhere, battle-siege.tower-or-ladders]
+  note: "My word, Dec 26, 2026, in the command center's chat, on the fixes after the storm of Dale: \"You can also build the other five fixes.\" At Dale \"left wall\" lay far from where the left tower landed."
+- id: battle-siege.led-wall-named
+  kind: rule
+  says: "A wall that a machine leads to has a name also when the map marks no side for it: the machine's side and the next free number. The agent is told of each wall and gate what leads there or, before the fight, what can still be set up."
+  uses: [battle-siege.names-places, battle-siege.side-place]
+  note: Picked by the battle agent's chat on Dec 26, 2026. The agent plans while the stormers still choose their machines.
+- id: battle-siege.empty-spot
+  kind: rule
+  says: An engine told to shoot at a place, a wall's too, shoots only while men of the other side are near it. Else it stays aimed, keeps its shots, and goes on by itself once some are there. At gates and machines it shoots as before.
+  uses: [battle-siege.aims, battle-siege.spot-near]
+  note: "My word, Dec 26, 2026, in the command center's chat, on the fixes after the storm of Dale: \"You can also build the other five fixes.\" The way was proposed by the command center. At Dale three catapults of my army shot their last stones at bare ground. A wall counts as a place because no shot opens one."
+- id: battle-siege.spot-near
+  kind: setting
+  says: So near to the place an engine aims at must a man of the other side be for it to shoot.
+  because: [battle-siege.engine-spread]
+  value: 10
+  min: 3
+  max: 40
+  unit: m
+  note: Picked by the battle agent's chat on Dec 26, 2026, from how far shots spread.
+- id: battle-siege.empty-told
+  kind: rule
+  says: The first time an engine waits for that, and the first time it goes on, whoever commands it is told. After that only the engine's own line says so, until it gets another order.
+  uses: [battle-siege.empty-spot]
+  note: Picked by the battle agent's chat on Dec 26, 2026, on the command center's word "told once each way".
+- id: battle-siege.marks-far-off
+  kind: fact
+  says: "In some castles the wall a tower or ladder names has its mark far from where that tower or ladder lands: over 100 m at Osgiliath, Moria's west gate and a town of Mordor. The game's own ways go to the mark all the same."
+  known_from: read
+  where: "Middle marks of the walls against the ladders' places and the ends of the towers' paths in 95 castle maps: most lie under 25 m apart, about ten castles of the original game 40 to 90 m"
+  version: 1.4.8
+- id: battle-siege.far-mark-told
+  kind: rule
+  says: When a tower or ladder lands far from the mark of the wall it leads to, that wall's line says how far off and where. The side's place stays at the mark.
+  uses: [battle-siege.led-wall-named, battle-siege.far-off]
+  because: [battle-siege.marks-far-off]
+  note: Picked by the battle agent's chat on Dec 26, 2026, after a fresh reading of the four fixes. To move the place itself is left for a later version.
+- id: battle-siege.far-off
+  kind: setting
+  says: From so far on the line of a wall says how far from its mark a tower or ladder lands.
+  value: 30
+  min: 10
+  max: 200
+  unit: m
+  note: Picked by the battle agent's chat on Dec 26, 2026, after a fresh reading of the four fixes.

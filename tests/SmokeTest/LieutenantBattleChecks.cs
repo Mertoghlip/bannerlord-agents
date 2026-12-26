@@ -30,6 +30,8 @@ namespace SmokeTest
             public BattleMoment Moment(bool full) => Look() ?? new BattleMoment { T = T, Own = { new BattleFormation { Name = "archers", Men = 80, Fallen = 12 }, new BattleFormation { Name = "infantry", Men = 300, Fallen = 30 } } };
             private BattleMoment Look() { Looks++; return null; }
             public List<string> Given { get; } = new List<string> { "archers" };
+            public readonly Dictionary<string, int> Numbers = new Dictionary<string, int>();
+            public IReadOnlyDictionary<string, int> Groups => Numbers;
             public readonly List<string> Became = new List<string>();
             public List<string> Since() { List<string> l = Became.ToList(); Became.Clear(); return l; }
             public string[] Keys { get; } = { "B", "P", "M", "C" };
@@ -189,6 +191,52 @@ namespace SmokeTest
             talk.Tell(new MyTold { Kind = "asked", Text = "Their riders are close to the archers." });
             talk.Tell(new MyTold { Kind = "refused", Text = "infantry: there is no ground there" });
             Check(hand && string.Join(" | ", talk.Shown.Select(l => l.Text)) == "The archers were driven off spot 2. | Their riders are close to the archers. | Not done: infantry: there is no ground there", "in a battle: I hear what broke down, what I asked for and what couldn't be given; that I took a formation back myself stands only in the box");
+
+            // since 0.40.0 with my numbers: the storm of Dale, in which my groups 4 and 6 were taken for 2 and 6
+            side.Numbers["archers"] = 4; side.Numbers["archers 3"] = 6;
+            talk.Tick(30);
+            talk.Tell(new MyTold { Kind = "stuck", Text = "archers 3 can't get to the yard: they get no nearer. 170 men, nobody fell.", Formation = "archers 3" });
+            talk.Tell(new MyTold { Kind = "asked", Text = "archers calls: the archers are back at spot 4", Formation = "archers" });
+            Check(string.Join(" | ", talk.Shown.Select(l => l.Text)) == "group 6 (archers 3) can't get to the yard: they get no nearer. 170 men, nobody fell. | group 4 (archers) calls: the archers are back at spot 4"
+                  && talk.Told.Any(x => x.Contains("archers 3 can't get")) && !talk.Told.Any(x => x.Contains("group 6")), "in a battle: what code tells me names my formations by my numbers, what the lieutenant wrote stays as it wrote it, and its report keeps the tables' names (" + string.Join(" | ", talk.Shown.Select(l => l.Text)) + ")");
+            side.Numbers.Clear();
+
+            // it stops: an answer that had come counts, words that wait are named once, and new ones are told so at once
+            var there = new MadeUpSide();
+            var stops = new LieutenantBattleTalk(there, "", o => { });
+            stops.Open();
+            stops.Says("archers to the hill");
+            stops.Tick(0.1);
+            string more = stops.Stops("the Claude plan is used up.");
+            stops.StopLine("Your lieutenant has stopped. " + more);
+            there.Refuses(2, "the Claude plan is used up", true);
+            stops.Tick(0.1);
+            int toldOf = stops.Lines.Count(l => l.Kind == "told"), went = there.Wakes.Count;
+            stops.Says("and the riders?");
+            stops.Tick(0.1);
+            Check(more == "Your words \"archers to the hill\" got no answer." && toldOf == 1 && !stops.Waiting && there.Wakes.Count == went && stops.Lines.Last().Text.Contains("your lieutenant has stopped (the Claude plan is used up)") && new LieutenantBattleTalk(there, "", o => { }).Stops("x") == null,
+                  "in a battle: when it has stopped I read it once, with my words that got no answer, and new words of mine are told so at once and not sent (" + string.Join(" | ", stops.Lines.Select(l => l.Text)) + ")");
+
+            // as the battle room really writes it: the refusal, or a last good answer, lies there already when the stop is told
+            there = new MadeUpSide();
+            stops = new LieutenantBattleTalk(there, "", o => { });
+            stops.Open();
+            stops.Says("archers to the hill");
+            stops.Tick(0.1);
+            stops.Says("no, to the wood");
+            stops.Tick(0.1);
+            there.Refuses(2, "overtaken");
+            there.Refuses(3, "the Claude plan is used up", true);
+            more = stops.Stops("the Claude plan is used up");
+            Check(more == "Your words \"archers to the hill\" and \"no, to the wood\" got no answer." && !stops.Lines.Any(l => l.Kind == "told") && !stops.Waiting, "in a battle: a refusal that comes with the stop says nothing of its own, and all my words that waited are named (" + more + ")");
+            there = new MadeUpSide();
+            stops = new LieutenantBattleTalk(there, "", o => { });
+            stops.Open();
+            stops.Says("archers to the hill");
+            stops.Tick(0.1);
+            there.Next = new MySideTaken { Any = true, Given = { "archers: go to spot 2" } };
+            there.Answers(2, "{\"wake\": 2, \"say\": \"Archers go up.\", " + Send + "}");
+            Check(stops.Stops("the Claude plan is used up") == null && there.TakenAt.Count == 1 && stops.Lines.Any(l => l.Text == "Lieutenant: Archers go up."), "in a battle: a last answer that came with the stop is still carried out");
 
             // the end
             talk.Says("one more thing");

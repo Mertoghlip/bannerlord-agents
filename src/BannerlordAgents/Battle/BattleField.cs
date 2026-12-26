@@ -283,6 +283,7 @@ namespace BannerlordAgents.Battle
                 Note(s, f);
                 BattleFormation b = Block(f, Name(f), true);
                 if (_seat.Mine && _seat.Guards(f)) b.Guards = true;
+                if (_seat.Mine && s < 8) b.Group = s + 1;
                 b.Had = _had[s].Count;
                 b.Fallen = _fell[s];
                 b.Fled = _fled[s]?.Count ?? 0;
