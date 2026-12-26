@@ -80,7 +80,7 @@ namespace SmokeTest
                 h.Patch(AccessTools.PropertyGetter(typeof(TaleWorlds.CampaignSystem.CampaignTime), "ToHours"), prefix: new HarmonyMethod(typeof(Field).GetMethod("Skip", All)));
                 foreach (MethodInfo when in typeof(BattleAgent).Assembly.GetType("BannerlordAgents.Text").GetMethods(All).Where(m => m.Name == "When" && m.ReturnType == typeof(string))) h.Patch(when, prefix: new HarmonyMethod(typeof(Field).GetMethod("SomeDay", All)));
                 Listen();
-                foreach (Action part in new Action[] { FirstMessage, ItsPlan, ItsLosses, ItsGeneral, ItArrives, OnlySomeArrive, BySiegeEngines, WhoFled, TheNextWave, NewMen, StillToCome, OnAWall, TheLoadingWaits, NearestOfBoth, ItsCastle, ItsEngine, BesideInTheCastle, TheEndOfIt, MapUnreadable, Recorded })
+                foreach (Action part in new Action[] { FirstMessage, ItsPlan, ItsLosses, ItsGeneral, ItArrives, OnlySomeArrive, BySiegeEngines, WhoFled, TheNextWave, NewMen, StillToCome, OnAWall, TheLoadingWaits, TheLoadingWaitsAtACastle, NearestOfBoth, ItsCastle, ItsEngine, BesideInTheCastle, TheEndOfIt, MapUnreadable, Recorded })
                     try { part(); }
                     catch (Exception e) { _check(false, "contract: " + part.Method.Name + " ran to its end without an exception (" + (e.InnerException ?? e).ToString().Replace("\r\n", " | ") + ")"); }
             }
@@ -375,6 +375,19 @@ namespace SmokeTest
                     JObject w = Last;
                     _check(waits == (least <= 30) && w != null && (string)w["asks"] == "plan", "battle-placing.small-fights: its army has 30 men and the loading waits from " + least + " on: it " + (least <= 30 ? "waits" : "doesn't wait") + ", and the agent is asked either way (" + waits + ", " + say + "; " + (w == null ? "no message" : (string)w["asks"]) + ")");
                 }
+            }
+            /// <summary>At a castle the question waits for the castle's places, which are found a little later. The plan is asked for all the same while the loading waits, and once it is there nothing waits any more.</summary>
+            private void TheLoadingWaitsAtACastle()
+            {
+                _least = 0;
+                try { Theirs(() => Castle(true)); } finally { _least = null; }
+                bool asked = Until(() => Last != null && (string)Last["asks"] == "plan");
+                bool waits = _agent.HoldsPicture(out string say);
+                _check(asked && waits && !_m.IsDeploymentFinished, "battle-placing.waits: at a castle the plan is asked for while the loading still waits, not only when the fight begins (" + (Last == null ? "no message" : (string)Last["asks"]) + "; waits " + waits + ", " + say + ")");
+                if (!asked) return;
+                Answers("{'wake': 1, 'orders': [{'formation': 'infantry', 'do': 'hold side', 'side': 'left', 'why': 'the tower comes there'}]}");
+                bool over = Until(() => !_agent.HoldsPicture(out _), 6000);
+                _check(over, "battle-placing.waits: its plan is there: the loading goes on (" + say + "; " + string.Join(" / ", Screen) + ")");
             }
             private int? _least;                          // from how many men on the loading waits; null: it is over already
 
