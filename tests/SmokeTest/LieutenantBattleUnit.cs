@@ -457,7 +457,7 @@ namespace SmokeTest
                     ("refused", "archers: go to spot 2: not given, spot 2 lies outside your zone", "group 2 (archers): go to spot 2: not given, spot 2 lies outside your zone"),
                     ("broken", "archers 3 can't get to the yard", "group 6 (archers 3) can't get to the yard"),
                     ("hand", "infantry is yours again", "group 1 (infantry) is yours again"),
-                    ("stopped", "infantry and archers 3 are yours again", "group 1 (infantry) and group 6 (archers 3) are yours again"),
+                    ("stopped", "Your lieutenant's orders are over (you said stop): all your formations are yours, and keep what they were told last.", "Your lieutenant's orders are over (you said stop): all your formations are yours, and keep what they were told last."),
                     ("arrived", "infantry: at the left wall, 80 of 100 men, 14 fell on the way.", "group 1 (infantry): at the left wall, 80 of 100 men, 14 fell on the way."),
                     ("partly", "archers: only 34 of 100 men got to the left wall, nobody more comes, nobody fell on the way.", "group 2 (archers): only 34 of 100 men got to the left wall, nobody more comes, nobody fell on the way."),
                     ("stuck", "archers 3 can't get to the left wall: the ladder is destroyed. 74 men, 22 fell.", "group 6 (archers 3) can't get to the left wall: the ladder is destroyed. 74 men, 22 fell."),
