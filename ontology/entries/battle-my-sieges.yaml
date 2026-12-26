@@ -174,6 +174,24 @@
   says: While I place my men before a siege, it sets formations down on my word, inside my zone, also at the castle's named places.
   uses: [battle-lieutenant.my-places, battle-siege.names-places]
   note: "Dec 26, 2026, my words: \"I want to be able to use it for sieges.\""
+- id: battle-my-sieges.engine-places
+  kind: fact
+  says: Before a siege the game offers me places for engines. Each takes only certain kinds, and I have so many of each. Where a tower could stand and none does, that side has ladders.
+  known_from: read
+  where: DeploymentPoint, SiegeDeploymentHandler, MissionOrderDeploymentControllerVM
+  version: 1.4.8
+- id: battle-my-sieges.engine-too-many
+  kind: fact
+  says: The game breaks when code sets down an engine that I don't have. Only its own menu keeps that from happening.
+  known_from: read
+  where: MissionSiegeWeaponsController.OnWeaponDeployed
+  version: 1.4.8
+- id: battle-my-sieges.engines-before
+  kind: rule
+  says: While I place my men before a siege, my lieutenant puts an engine at such a place or takes one away, only on my word, and only one that fits there and that I still have.
+  uses: [battle-my-sieges.before]
+  because: [battle-my-sieges.engine-places, battle-my-sieges.engine-too-many]
+  note: "Dec 26, 2026, my words: \"I want to be able to use it for sieges.\""
 - id: battle-my-sieges.switch
   kind: rule
   says: "How far my lieutenant goes in sieges can be set apart: off, marks, talk or orders. From the start it is orders. It never goes further than in the field."
