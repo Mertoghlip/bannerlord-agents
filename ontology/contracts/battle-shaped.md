@@ -9,7 +9,7 @@ Entries: area `battle-shaped`. I draw the front of a formation with the mouse, b
 | the places | `src/Common/Shaped*.cs` | none |
 | the men, the drawing, the menu, scatter | `src/BannerlordAgents/Battle/Shaped*.cs` | yes |
 
-Everything named `Shaped...` in this contract is in the namespace `BannerlordAgents.Battle`, the files under `src/Common` too; `CastlePlaces` and `NavCopy` are in `BannerlordAgents.Common`. The checks of the places and of the agents' orders are in one file, `tests/SmokeTest/ShapedUnit.cs`.
+Everything named `Shaped...` in this contract is in the namespace `BannerlordAgents.Battle`, the files under `src/Common` too; `CastlePlaces` and `NavCopy` are in `BannerlordAgents.Common`. The checks are in `tests/SmokeTest`: `ShapedPlacesUnit.cs` (lines on open ground), `ShapedWallsUnit.cs` (lines on walls, stations), `ShapedScatterUnit.cs` (scatter, facing), `ShapedMenUnit.cs` (who stands where, `Keep` and `Carry`, the settings) and `ShapedOrdersUnit.cs` (the agents' order).
 
 The places are worked out from what `IShapedGround` answers. In the game the scene answers; in the checks the maps' own files do. The same code runs in both.
 
@@ -46,8 +46,9 @@ internal sealed class ShapedAsk
 }
 internal sealed class ShapedResult
 {
-    public List<ShapedPlace> Places; // row by row, in the order in which they are filled: a place for every man, so at least Men of them. No row has more places than row 0
+    public List<ShapedPlace> Places; // row by row, and in a row from left to right as the men see it: at least Men - NoRoom of them. No row has more places than row 0. Which kind of place is filled first says section 5, not the order in this list
     public double Length, Stands, LeftOut, Held;   // metres drawn, to stand on, with no ground or stairs, held by the enemy
+    public int NoRoom;               // men for whom there is no ground at all, not even to wait: they get no place
     public int Waiting, OtherFloors, CanShoot;   // men who wait below; shooters on other floors of what the line passes; shooters at a place with a free line out
     public string Why;               // null, or why there are no places
 }
@@ -86,12 +87,18 @@ internal static class ShapedSeats    // on walls: each man his own place
 - **Where they look, in the open** (battle-shaped.faces, look-mean). The way I look decides the side of the line, once for the whole of it; each man then stands square to the line at his own place, on that side. So in an arc round a breach everybody faces the breach. Which way round it was drawn doesn't count. The side is the one to which the squares of all its pieces, weighed by length, lean with my look. When they lean nowhere (a ring of more than about 300 degrees: the sum is less than 0.2 of the length) my place decides (battle-shaped.closed-ring): if I stand inside the ring as I let go, the men look out; if I stand outside, they look in; when my place isn't known, they look out.
 - **Where they look, on a wall** (battle-shaped.nearer-edge). The nearer edge decides, not my look. Nearer to the inner edge: stations over the yard are filled first, with men who look into the castle, and only those without a place there go to the outer edge and look out. Nearer to the outer edge: the outer stations first, as in section 3; the inner ones are not used. Where the two are equally near (less than half a metre apart), my look decides. `CanShoot` counts a free line to the ground on the side a man looks to.
 - **Pieces.** A line may run from the yard onto a wall, or from one edge to the other. Each piece of at least 3 m goes by its own ground: open pieces by my look, pieces on a wall by their nearer edge. A shorter one goes with the piece before it.
-- **Ranks.** More men than the front has places: further ranks `Deep` metres behind, along the same bends, each only where men can stand. From the fourth rank on the ranks end where fewer than a third of the front's number still find room; the others wait. Two men are never closer than 0.9 of `Across` or `Deep`, whichever is less, on the same floor.
+- **Ranks.** More men than the front has places: further ranks `Deep` metres behind, along the same bends, each only where men can stand. From the fourth rank on the ranks end where fewer than a third of the front's number still find room; the others wait. Two men are never closer than 0.9 of `Across` or `Deep`, whichever is less, on the same floor, those who wait neither.
+  - A rank that isn't full stands about the middle of the places it has, and every place that exists in it is filled before the next rank begins. In a ring or an arc no rank goes past its centre.
+  - Each file ends at the first thing a man can't cross: nobody stands behind a ditch, a pond or a wall (battle-shaped.first-obstacle). To every place behind the front there is a way on foot from the man before it.
+  - Stairs are left out only where the castle's own files know them. In the open, ground that carries a man is ground, however steep (battle-shaped.no-slope-is-stair).
+  - A piece of the line drawn twice, because the mouse went back, counts once.
+- **No room.** Whoever finds no ground to wait on near the line gets ground farther back. Where there is none he gets no place, `NoRoom` counts him, and the line of text and the agents' answer say how many that are (battle-shaped.no-room). Nobody shares a place.
+- **Places others hold** (`Taken`). My men get the stretches of the line that are left, each room for at least two of them side by side, and stand there in their own spacing; the further ranks come only when these are full. Where another formation stands along the whole line, mine don't go in between, also when its men stand two metres apart: they wait (battle-shaped.taken-line).
 - **Fewer men** than places: they stand evenly from end to end.
 - **Archers on a wall** (shooters, and a drop of at least 2.5 m within 4 m of the line on the side of the field): the stations within 1.5 m of the line are filled first, the one that adds most view first, then, the best view first, free stations on the other floors of a tower or a covered walk the line really passes, its top included, by the stairs (`OtherFloors`), and those straight before one of the line's points: at most 15 m out seen from above, at most 4 m lower or higher, and at most 60 m on foot from the line (a bastion, a lower walk before the wall); then one row close behind the shooters on the line; foot soldiers of the same formation, who have nothing to shoot, may stand there up to three deep, as many as there are of them (battle-shaped.foot-behind). The others wait (`Waits`) on the ground inside, near the way up; where there is none, in ranks behind. The line always comes first. Infantry keep to the line.
 - **Riders** have their own `Across` and `Deep`, and stand only on open ground.
 
-- **A ring round a breach** needs no rule of its own: an arc whose ends touch the wall on both sides. A line's end that lies less than 1.5 m from ground nobody can stand on goes on up to it, so that nobody slips past.
+- **A ring round a breach** needs no rule of its own: an arc whose ends touch the wall on both sides. A line's end that lies less than 1.5 m from ground nobody can stand on goes on up to it, for each distance below that, so that nobody slips past.
 
 ## 3. Shooting stations
 
@@ -106,7 +113,7 @@ internal static class ShapedSeats    // on walls: each man his own place
 - Archers get stations along the walls and floors, no farther than `scatter_reach` metres on foot from the order's point, the most view first. Within 20 m of a gate those come first that see the gateway or the ground 15 m before it (battle-shaped.at-gate, gate-ground).
 - A nearer station comes first when the view is alike: ten metres on foot count as much as 1 in 100 of the field (battle-shaped.way-counts). A station from which a man adds less than 1.5 in 100 of the field gets nobody, unless it sees a gate's ground or, after an order to face something, what they were told to face (battle-shaped.least-view).
 - Men with nothing to shoot, and archers for whom no station is left, get the game's own places.
-- Told to stop, scattered men who have reached their places stay there; on the way there they stop where they are.
+- Told to stop, scattered men who have reached their places (seven in ten of them) stay there; on the way there they stop where they are. An agent's `"do": "stop"` does the same: the point of the scatter stays where it was ordered, also when I had scattered them by hand.
 - The map's marked spots are stations like any other. No station is given to two men, also not of two formations.
 
 ## 5. The men
@@ -114,19 +121,20 @@ internal static class ShapedSeats    // on walls: each man his own place
 - A formation under this order has the game's `Move` order to the middle of its front, the shield wall or the line, and as many files as its front has places. Its men stay in their files and ranks. Only the table with a place for each file and rank is filled by us instead of the game (`IFormation.BatchUnitPositions`), and where a man looks (`Formation.GetDirectionOfUnit`). So the game's own ways hold: who falls is followed by the man behind him, who comes into the formation joins a rank, shields go by rank.
 - **On walls**, where the places are shooting places, each man has his own place instead (`ShapedSeats.Keep`), in a scatter too: who falls is followed by one man, the nearest who can shoot and has no such place, and nobody else moves. Whoever has nothing left to shoot changes places with one who has. My own character takes no place, on the ground neither.
 - **`Keep`, in this order,** looked at every half second:
-  1. Free shooting places, the best view first: the nearest man with something to shoot who has none. Another floor counts double; one who stands behind the shooters on another walk comes only when nobody else is there (battle-shaped.who-waits-comes).
+  1. Free shooting places, the best view first: the nearest man with something to shoot who has none. The whole way counts double for one who stands more than 1.5 m higher or lower than the place (battle-shaped.other-floor-double, floor-apart); one who stands behind the shooters on another walk comes only when nobody else is there (battle-shaped.who-waits-comes). Another walk is one with another `Floor`, also at the same height.
   2. At a shooting place a man with nothing left to shoot: he and the nearest who can shoot and has none change places.
   3. Whoever has no place yet: the nearest free place behind the shooters, else one to wait at, and a shooting place only when nothing else is left (battle-shaped.comes-behind). By then all who can shoot had their turn in 1.
   4. Free places behind the shooters: the nearest of those who wait comes up.
 
   In 1, 2 and 4 together no more than 6 men leave a place they have in one look; two who change places count once (battle-shaped.at-a-time). A man who had none doesn't count.
 - **Archers among foot soldiers** go to the front only where the places are shooting places. On the ground a shield wall has shields in front.
+  In both `ShapedOrder.Who` and `Keep`: archers never get a place in the second or third row behind shooters while there is any other, a place to wait at counting too (battle-shaped.foot-behind), and men with nothing to shoot get a shooting place only when nothing else is left (battle-shaped.comes-behind).
 - **Row 0** is the first rank, row 1 the second and so on; within a row by `Along`, from left to right as the men see it.
-- **Who goes where:** men with something to shoot go to stations before others. Whoever is nearest to the way in goes to the farthest place, so that nobody has to pass men who stand already.
+- **Who goes where:** men with something to shoot go to stations before others. On the ground men with nothing to shoot get the front, archers the ranks behind them (battle-shaped.shields-in-front). On a wall whoever is nearest to the way in goes to the farthest place, so that nobody has to pass men who stand already: with a stair at a walk's end, in its middle (then on each side) and round a court (battle-shaped.first-goes-farthest).
 - **Shields** (battle-shaped.shields-infantry, shields-archers). In shield wall spacing infantry hold them as in the game's shield wall, by their place in the drawn shape: the first rank before them, in the ranks behind it the outermost man on each side to his side, all others over their heads, each turned to the line's front at his own place. A man with a bow or crossbow and something left to shoot holds none, until his formation is told to hold its fire; without arrows he counts as infantry. In line spacing as in the game's line.
 - **Speed** as in the game's shield wall or line.
 - **Laid anew** by itself, when more men have come than it has places, when a line of one rank has thinned out and no enemy is close to it, when the enemy has left a stretch of it, and when the castle is looked through only after the order. Ground the formation stands on already counts as its own then, also with the enemy on it.
-- **Told to face something** (battle-shaped.face-enemy, face-anew, face-line, face-direction, face-undone), as an order by itself: the enemy, or a direction. A drawn line stays, and its men turn to that side; on a wall it decides between the inner and the outer edge, and in a ring that is nearly closed whether they look in or out. Scattered men get their places anew, once: what the place sees of the enemies who stand there at that moment counts as much as its view (`ShapedToward`: the share of them it sees; those farther than 120 m from it count as not seen, battle-shaped.face-within; for a direction, what it sees in the 75 degrees about it), whoever has a place that is still one keeps it, and each looks at the nearest enemy he sees. Scatter given anew, or a march elsewhere, goes back to the view alone.
+- **Told to face something** (battle-shaped.face-enemy, face-anew, face-line, face-direction, face-undone), as an order by itself: the enemy, or a direction. A drawn line stays, and its men turn to that side; on a wall it decides between the inner and the outer edge, and in a ring that is nearly closed whether they look in or out. Scattered men get their places anew, once: what the place sees of the enemies who stand there at that moment counts as much as its view (`ShapedToward`: the share of them it sees; those farther than 120 m from it count as not seen, battle-shaped.face-within; for a direction, what it sees in the 75 degrees about it), whoever has a place that is still one keeps it, and each looks at the nearest enemy he sees. Scatter given anew, or a march elsewhere, goes back to the view alone. Told again to face the enemy they choose anew by where he stands then, also when an agent gives its order again word for word; the answer is `given` then, not `as before` (battle-shaped.face-again).
 - **It ends** with any other order of movement or of shape, with the end of the battle, and when the formation has no men left. Drawing again puts the new line in the place of the old.
 
 - **How often:** the men are looked after every half second. A line is laid anew at the earliest 2 seconds after the last time when men are without a place, and 4 seconds when it only brings something; a scatter 5 seconds after, when it has got more archers than it was worked out for. Ground the enemy held counts as left when at least 2 m of it are free again.
@@ -155,7 +163,7 @@ internal static class ShapedSeats    // on walls: each man his own place
 2. **`shape`**: left out, the one of the two the formation has now, else `line`.
 3. **Beside scatter,** `"face": "enemy"` or a direction chooses the places by it, once, as my own order of facing does; left out, the view alone counts.
    **Which way they look:** `"edge": "inner"` or `"outer"` on a wall; left out, the edge that looks to what `face` says, and without `face` the outer one. In the open `face` decides: a direction, `enemy`, or the name of a place or a side they shall look at; without it towards the nearest enemy.
-4. **The same `along` and `shape` for several formations in one answer:** they share the line side by side, in the order in which the orders stand.
+4. **The same `along` and `shape` for several formations in one answer:** they share the line side by side, in the order in which the orders stand. On my side my bodyguards are one of them when my words name them (place 9 of my team, `BattleSeat.Has`), and like every order to them the line is mine again right after (battle-shaped.guards-line). The enemy's agent has only the places 0 to 7.
 5. **What comes back**, with the order's result and in the formation's row: `men`, `places`, `can_shoot` (men with something to shoot at a place with a free line out), `waiting`, `wait_at` (a place's name, or `behind`), `other_floors`, `length`, `held_by` and `left_out` (m), `thin`. `places` is for how many there is room in this spacing, other floors with it, also when the formation has fewer men; in the open it is its front, as many ranks deep as its men make. In the fight also `free_shots`, how many have a free shot at that moment by the game's own count (state 3 of `Agent.GetLastTargetVisibilityState`). No reckoned "free at the same moment" is told to anybody.
 6. **Arrived** when seven in ten of the places are taken; those who wait don't count. `there` counts places taken. With a `then` it ends then, as `go` does. Allowed in a written order's step.
 7. **Before the fight** it is carried out when the fight begins. By my own hand it works while I place my men, too.
@@ -163,13 +171,47 @@ internal static class ShapedSeats    // on walls: each man his own place
 9. **Asked without moving anybody:** `BattleHands.AskLine(order)` gives the numbers of point 5 and the places for the flags; null as long as the castle isn't looked through yet.
 10. **The same line for several** in one answer means: given within three seconds of the battle. A formation that gets a line on which another one stands already gets the places that are left.
 
-## 8. When something fails
+## 8. Stones and arrow barrels
 
-- `battle.txt`: `battle_shaped = on|off`, `battle_scatter = on|off`, `scatter_reach = 80` (20 to 200).
+Everywhere and by itself, no order needed, for every formation that stands at its place: mine by hand, my lieutenant's, and the enemy's while its agent leads. A formation stands at its place when its order is to go somewhere or to stop, not to charge, follow, advance, give way, flee or work at something. Looked at once a second.
+
+```csharp
+internal sealed class SupplyMan
+{
+    public double X, Y, Z;
+    public bool Bow;        // he has a bow or a crossbow
+    public int Arrows;      // what he has left for it
+    public bool Busy;       // at a machine, on his way to one, running away, or my own character
+    public bool Enemy;      // an enemy stands within 15 m of him
+}
+internal sealed class SupplyBarrel
+{
+    public double X, Y, Z;
+    public int Free;        // places at it that nobody is at or on his way to
+    public bool Enemy;      // an enemy stands within 15 m of it
+}
+internal static class ShapedSupply   // src/Common/ShapedSupply.cs, no game types
+{
+    /// Who sets out now: pairs of a man's and a barrel's number. away: how many of this formation are at a barrel or on their way already. way: metres on foot from man to barrel, NaN when there is none.
+    internal static List<int[]> Barrels(IList<SupplyMan> men, IList<SupplyBarrel> barrels, int away, Func<int, int, double> way);
+    /// The number of the formation that sends men to a pile with so many places, -1 for none. formations: for each that stands at its place, its men who aren't busy.
+    internal static int Stones(IList<IList<SupplyMan>> formations, double x, double y, double z, int places);
+}
+```
+
+- **Stones** (battle-shaped.stones, stones-near, stones-who). Only the garrison's piles, only with stones left and attackers in the area under the pile, and only when nobody is at it or on his way. The formation whose nearest man stands nearest, straight and at most 25 m off, and which has at least as many free men as the pile has places. Which of its men go the game chooses, the nearest. The game lets them go when nobody is below any more or the stones are gone; then they come back like anybody who joins. Who throws gives his place in the line up meanwhile. A pile that a formation was ordered to is that order's.
+- **Barrels** (battle-shaped.barrels and the entries beside it). Whoever has a bow or crossbow and no arrow left, isn't busy, and has no enemy within 15 m; a barrel with a free place, no enemy within 15 m, and at most 40 m on foot. The nearest pairs first, one man to a free place. Away at the same time at most one in ten of the formation's men with a bow or crossbow, rounded down, and always at least one (barrels-few). Men whose arrows the game fills up itself never go: every side the battle's `AmmoSupplyLogic` serves, which is each garrison (barrels-garrison).
+- He keeps his place in the line (barrels-place). He comes back with full quivers; at a new order to his formation, when an enemy comes within 15 m of him, or after 30 seconds he comes back at once, and none of his formation tries that barrel again for 20 seconds (barrels-back).
+- Nobody is told of it; the log counts at a battle's end how many stones' throwers and how many quivers it was.
+
+## 9. When something fails
+
+- `battle.txt`: `battle_shaped = on|off`, `battle_scatter = on|off`, `scatter_reach = 80` (20 to 200), `battle_supplies = on|off` for stones and barrels. The other settings of this area are fixed in the code; their entries say what they are.
+- An error in stones or barrels ends only these two for the battle (battle-shaped.supplies-switch).
 - Any error in ours ends ours for this battle: every formation goes back to the game's own places at once, its own drag and scatter work as if ours weren't there, and one line on the screen says so.
 - Work in a frame: at most 2 ms for ours together, however many formations scatter at once; while I draw, 4 ms. A scatter that is still being worked out stands as the game's own until it is ready.
 
-## 9. The proof without the game
+## 10. The proof without the game
 
 Over the files of all castle maps at each wall level, and over the fields, villages and hideouts:
 1. every place can be stood on, and is reached on foot from where the men come from;
