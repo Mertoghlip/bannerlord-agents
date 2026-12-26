@@ -136,6 +136,7 @@ In the steps an order may have `"help": true`: while it stands, the formation's 
 - `work` with `alone` stops the machine's calling and sends the given formation. Men of formations that aren't given stay where they are. It is bound to that formation: when its order ends in any way, the machine calls again.
 - `leave` is an order about the machine: it calls off the men of given formations, and the machine calls nobody until a `work` names it again, I send any formation to it by hand, or until stop, an error or the end of the battle. What becomes of the formation doesn't matter: not its next order, not its `then`, not an order of mine that has nothing to do with the machine.
 - `work` at a gate from inside needs one man of the formation inside, not the formation. `work` at a ladder of my own ends when it stands.
+- An engine or machine that men I don't command are working takes no `engines`, no `alone` and no `leave`: refused with the reason. In another lord's army it takes them only while men of mine work it. An engine that others' men take over later chooses for itself again, and I am told.
 - Engine orders (`engines` in an answer) go through as for the enemy's agent. An engine a man of mine works himself (me) isn't aimed by code. Its order ends with `free`, with stop, with an error and when the battle is decided.
 
 ## 5. Whose change it was

@@ -49,6 +49,11 @@
   says: On my word an engine of mine shoots at what I name, or holds its fire. It stands until I say otherwise. An engine I work myself is mine alone.
   uses: [battle-siege.aims]
   note: "Dec 26, 2026, my words: \"I want to be able to use it for sieges.\""
+- id: battle-my-sieges.others-engines
+  kind: rule
+  says: An engine, ram or tower that men I don't command are working takes no orders from my lieutenant. In another lord's army it takes them only while men of mine work it.
+  uses: [battle-lieutenant.as-guest, battle-my-sieges.no-foreign-crews]
+  note: Settled by the battle agent's chat on Dec 26.
 - id: battle-my-sieges.open-side
   kind: term
   says: "A side is open when men can get in or out by it: its wall is breached, or a ladder stands on it, or a tower's ramp is down, or all its gates are open or broken."
