@@ -589,11 +589,6 @@
   "on": "2026-12-25",
   "text": "e10d30218a1fb6da"
  },
- "battle-lieutenant.sieges-show": {
-  "by": "owner",
-  "on": "2026-12-25",
-  "text": "588c2835c7779746"
- },
  "battle-lieutenant.spots-most": {
   "by": "battle-agent",
   "on": "2026-12-25",
@@ -748,6 +743,176 @@
   "by": "battle-agent",
   "on": "2026-12-25",
   "text": "e11802f693eeea9b"
+ },
+ "battle-my-sieges.before": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "fd74ae01e498cede"
+ },
+ "battle-my-sieges.calling-goes-back": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "7b5a8b0eb67c3ba4"
+ },
+ "battle-my-sieges.cleared": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "5d2e73c53611ee86"
+ },
+ "battle-my-sieges.commands": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "af382952214cad91"
+ },
+ "battle-my-sieges.counted-at-a-side": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "f53e683147b69032"
+ },
+ "battle-my-sieges.counted-by-height": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "5f2ed93672bfa3df"
+ },
+ "battle-my-sieges.crew-when-mine": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "f277aa5a45222040"
+ },
+ "battle-my-sieges.engines": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "e28316dcc658aaac"
+ },
+ "battle-my-sieges.gates-asked": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "523b6abb84e28c7f"
+ },
+ "battle-my-sieges.gather-most": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "76593c899c7c8b4a"
+ },
+ "battle-my-sieges.hand-told-too": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "2b1df9e245a74b66"
+ },
+ "battle-my-sieges.hold": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "90b94f397f03f746"
+ },
+ "battle-my-sieges.lost-side": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "f531abea979335d9"
+ },
+ "battle-my-sieges.no-foreign-crews": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "9954db149413f9c7"
+ },
+ "battle-my-sieges.no-keep": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "55bc27d7c19e29d2"
+ },
+ "battle-my-sieges.open-side": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "a410106e8af2c5bc"
+ },
+ "battle-my-sieges.own-steps": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "bcabe4a12812fa0c"
+ },
+ "battle-my-sieges.plan-untouched": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "a525023026ed18e4"
+ },
+ "battle-my-sieges.quiet-after": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "7585a371cc289f8b"
+ },
+ "battle-my-sieges.ready-ways-inside": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "1986b78f5ba50ca1"
+ },
+ "battle-my-sieges.reserve": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "a30af343f27c859d"
+ },
+ "battle-my-sieges.retake": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "ee81a99981f42d4a"
+ },
+ "battle-my-sieges.signs": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "3c05adc0c4376b0c"
+ },
+ "battle-my-sieges.steps-over-game": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "6f35103d4de87fa6"
+ },
+ "battle-my-sieges.storm": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "4118bd668ca43fb2"
+ },
+ "battle-my-sieges.storm-in": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "e21eb21c548142a7"
+ },
+ "battle-my-sieges.storm-no-way": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "f90f6151af416101"
+ },
+ "battle-my-sieges.storm-waits": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "965409e89e110614"
+ },
+ "battle-my-sieges.storm-won": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "3d2b272457220eb0"
+ },
+ "battle-my-sieges.stuck-after": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "c7076026671adad5"
+ },
+ "battle-my-sieges.switch": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "05888085ce54d86a"
+ },
+ "battle-my-sieges.threatened-side": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "0db5f8a875c39da7"
+ },
+ "battle-my-sieges.told-of-orders": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "ad399fad8ec5cb56"
+ },
+ "battle-my-sieges.tower-arrives": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "26236e16002b5f17"
  },
  "battle-orders.arrived-within": {
   "by": "battle-agent",

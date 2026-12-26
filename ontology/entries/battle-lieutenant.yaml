@@ -159,11 +159,7 @@
 - id: battle-lieutenant.steps
   kind: rule
   says: "How much of the lieutenant's part runs in a battle: off, marks, talk or orders. Each holds what stands before it. Off: nothing of it runs and no program is started."
-  note: "It ships as off. Marks: only spots by a key. Talk: it answers and shows, and orders nothing. Orders: it orders, in field battles."
-- id: battle-lieutenant.sieges-show
-  kind: rule
-  says: In a siege it shows spots and answers, and orders nothing, until the siege tools have been seen to work on the enemy's side.
-  note: "Dec 25, 2026: my plan \"Lieutenant:\" on this tab, approved by my word in the command center's chat."
+  note: "It ships as off. Marks: only spots by a key. Talk: it answers and shows, and orders nothing. Orders: it orders, in the field, and in sieges as far as their own setting lets it."
 - id: battle-lieutenant.no-answer
   kind: rule
   says: If no answer comes or its program stops, its formations keep the order they have, and written orders go on by themselves.
