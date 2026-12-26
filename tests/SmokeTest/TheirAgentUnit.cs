@@ -64,6 +64,7 @@ namespace SmokeTest
                 try { File.WriteAllText(Path.Combine(_room, "room.json"), "{\"at\": \"" + DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss.fffzzz", CultureInfo.InvariantCulture) + "\", \"version\": \"0.39.0\", \"busy\": false}"); } catch (IOException) { }
             }
             private static readonly List<string> Screen = new List<string>();
+            private static bool SomeDay(ref string __result) { __result = "Autumn 13, 1089, 18:00"; return false; }
             private static bool Shown(string text) { Screen.Add(text); return false; }
 
             public void RunTheirs()
@@ -72,8 +73,14 @@ namespace SmokeTest
                 Engine();
                 NoScripts();
                 new Harmony("smoketest.their-agent").Patch(AccessTools.Method(typeof(BattleAgent).Assembly.GetType("BannerlordAgents.Ui"), "Say"), prefix: new HarmonyMethod(typeof(Field).GetMethod("Shown", All)));
+                foreach (MethodBase none in new MethodBase[] { AccessTools.PropertyGetter(typeof(TaleWorlds.CampaignSystem.MapEvents.MapEvent), "PlayerMapEvent"), AccessTools.PropertyGetter(typeof(TaleWorlds.CampaignSystem.Party.MobileParty), "MainParty") })
+                    new Harmony("smoketest.their-agent").Patch(none, prefix: new HarmonyMethod(typeof(Field).GetMethod("Nothing", All)));   // no campaign around this battle
+                var h = new Harmony("smoketest.their-agent");
+                h.Patch(AccessTools.PropertyGetter(typeof(TaleWorlds.CampaignSystem.CampaignTime), "Now"), prefix: new HarmonyMethod(typeof(Field).GetMethod("Skip", All)));
+                h.Patch(AccessTools.PropertyGetter(typeof(TaleWorlds.CampaignSystem.CampaignTime), "ToHours"), prefix: new HarmonyMethod(typeof(Field).GetMethod("Skip", All)));
+                foreach (MethodInfo when in typeof(BattleAgent).Assembly.GetType("BannerlordAgents.Text").GetMethods(All).Where(m => m.Name == "When" && m.ReturnType == typeof(string))) h.Patch(when, prefix: new HarmonyMethod(typeof(Field).GetMethod("SomeDay", All)));
                 Listen();
-                foreach (Action part in new Action[] { FirstMessage, ItsPlan, ItsLosses, ItsGeneral, ItArrives, OnlySomeArrive, BySiegeEngines, WhoFled, TheNextWave, NewMen, NearestOfBoth, ItsCastle, ItsEngine, BesideInTheCastle, TheEndOfIt, MapUnreadable })
+                foreach (Action part in new Action[] { FirstMessage, ItsPlan, ItsLosses, ItsGeneral, ItArrives, OnlySomeArrive, BySiegeEngines, WhoFled, TheNextWave, NewMen, NearestOfBoth, ItsCastle, ItsEngine, BesideInTheCastle, TheEndOfIt, MapUnreadable, Recorded })
                     try { part(); }
                     catch (Exception e) { _check(false, "contract: " + part.Method.Name + " ran to its end without an exception (" + (e.InnerException ?? e).ToString().Replace("\r\n", " | ") + ")"); }
             }
@@ -448,6 +455,47 @@ namespace SmokeTest
                     _check(o != null && (o["recording"] == null || o["recording"].Type == JTokenType.Null || Path.IsPathRooted((string)o["recording"])), "battle-safety.full-paths: the recording is named by its whole path, or not at all (" + Texts(o?["recording"]) + ")");
                 }
             }
+
+            /// <summary>The recording of such a battle: every man's height beside his place, and how high each formation stands.</summary>
+            private void Recorded()
+            {
+                _now = null; _lieutenant = null;
+                Fresh();
+                Quietly(() => Soldiers(true));
+                Quietly(() => { int i = 0; foreach (Agent a in _m.Agents) PutAt(a, a.Position.x, a.Position.y, 5 + i++ % 7); });   // each at his own height
+                Set(_m, "_missionMode", MissionMode.Battle); Set(_m, "IsDeploymentFinished", true);
+                _seen.Clear();
+                var rec = new BattleRecorder();
+                Set(rec, "Mission", _m);
+                rec.EarlyStart();
+                var since = DateTime.Now.AddSeconds(-1);
+                for (int i = 0; i < 120; i++) { Set(_m, "_cachedMissionTime", _m.CurrentTime + 0.1f); rec.OnMissionTick(0.1f); }
+                typeof(BattleRecorder).GetMethod("OnEndMission", All).Invoke(rec, null);
+                System.Threading.Thread.Sleep(500);
+                string root = Environment.GetEnvironmentVariable("BANNERLORD_AGENTS_ROOT");
+                string file = Directory.GetFiles(root, "battle-*.jsonl", SearchOption.AllDirectories).Where(f => File.GetLastWriteTime(f) >= since).OrderBy(f => f).LastOrDefault();
+                List<JObject> rows = file == null ? new List<JObject>() : ReadShared(file).Select(l => JObject.Parse(l)).ToList();
+                JObject head = rows.FirstOrDefault(r => r["version"] != null);
+                List<JObject> frames = rows.Where(r => r["a"] != null).ToList();
+                _check(head != null && (int)head["version"] == 5 && frames.Count >= 5, "contract, the recording: a new one is version 5 and has frames (" + (file == null ? "no file; seen " + string.Join(" || ", _seen.Where(x => !x.StartsWith("MissingField")).Take(5)) : (head == null ? "no header" : (string)head["version"].ToString()) + ", " + frames.Count + " frames, " + rows.Count + " rows") + ")");
+                if (frames.Count == 0) return;
+                JObject f0 = frames[0];
+                _check(frames.All(f => f["az"] is JArray), "contract, the recording: every frame has the height of each man (" + frames.Count(f => f["az"] is JArray) + " of " + frames.Count + ")");
+                _check(f0["f"] is JObject fs && fs.Properties().All(p => p.Value["z"] != null) || f0["f"] is JArray fa && fa.All(x => x["z"] != null), "contract, the recording: every formation's row has its height (" + Texts(f0["f"]).Substring(0, Math.Min(200, Texts(f0["f"]).Length)) + ")");
+                var high = new Dictionary<string, float>();
+                foreach (Agent a in _m.Agents) high[a.Position.x.ToString("0.0", CultureInfo.InvariantCulture) + "/" + a.Position.y.ToString("0.0", CultureInfo.InvariantCulture)] = a.Position.z;
+                int right = 0, off = 0;
+                foreach (JObject f in frames)
+                {
+                    double[] a = f["a"].Select(v => (double)v).ToArray(), z = f["az"].Select(v => (double)v).ToArray();
+                    if (z.Length * 3 != a.Length) { off++; continue; }
+                    for (int k = 0; k < z.Length; k++) if (high.TryGetValue(a[3 * k].ToString("0.0", CultureInfo.InvariantCulture) + "/" + a[3 * k + 1].ToString("0.0", CultureInfo.InvariantCulture), out float h0) && Math.Abs(h0 - z[k]) < 0.06) right++; else off++;
+                }
+                _check(off == 0 && right == frames.Count * 86, "contract, the recording: the heights stand in the same order as the men, each man with his own (" + right + " right, " + off + " wrong)");
+                JObject count = frames.Select(f => f["count"] as JObject).FirstOrDefault(c => c != null);
+                _check(count?["f"] is JObject rowsOf && rowsOf.Properties().All(p => (p.Value["sight"] as JArray)?.Count == 5), "contract, the recording: a count holds the game's five answers about their targets (" + Texts(count?["f"]?["t0f1"]) + ")");
+            }
+            private static List<string> ReadShared(string file) { using (var s = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)) using (var r = new StreamReader(s)) return r.ReadToEnd().Split('\n').Where(l => l.Trim().Length > 0).ToList(); }
 
             private void MapUnreadable()
             {

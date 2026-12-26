@@ -182,6 +182,7 @@ namespace SmokeTest
                 Stub(typeof(Agent).GetMethod("GetAgentFlags"), "Human");
                 Stub(AccessTools.Method(typeof(Agent), "ForceUpdateCachedAndFormationValues"), "Skip");
                 Stub(AccessTools.Method(typeof(Agent), "GetWorldPosition"), "Place");
+                foreach (string s in new[] { "OnDeploymentStateChangedAux", "ToggleDeploymentPointVisibility", "ToggleWeaponVisibility" }) Stub(AccessTools.Method(typeof(DeploymentPoint), s), "Skip");   // what is seen of it
                 Stub(AccessTools.Method(typeof(TeamAIComponent), "ResetTactic"), "Skip"); Stub(AccessTools.Method(typeof(TacticComponent), "SetDefaultBehaviorWeights"), "Skip");   // what the game's own AI thinks up is the game's business
                 Stub(AccessTools.Method(typeof(RangedSiegeWeapon), "CanShootAtPoint"), "Reaches"); Stub(AccessTools.Method(typeof(RangedSiegeWeapon), "CanShootAtAgent"), "ReachesHim"); Stub(AccessTools.Method(typeof(RangedSiegeWeapon), "GetTargetReleaseAngle"), "Raises");
                 Stub(AccessTools.Method(OfModules("ModuleHelper"), "GetActiveModules"), "Modules");

@@ -86,6 +86,7 @@ namespace SmokeTest
                 public double EndedAt = -1, T;
                 private readonly BattleRunner _run;
                 private BattleOrder _doing;
+                public readonly Dictionary<string, double> Reached = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);   // when they first stood at a place
                 private bool _over;                     // the game has dropped what they were told to do last
                 private string _sentTo;                 // the last place they were sent to, by its name
                 public int All = 100;                   // how many of the hundred get to stand there: the place may be small
@@ -135,6 +136,7 @@ namespace SmokeTest
                         else Me.Speed = 0;
                         if (Me.At[0] >= 99) Me.Where = "inside"; else Me.Where = "outside";
                         Me.There = Here;
+                        foreach (string place in C.Where.Keys) if (!Reached.ContainsKey(place) && IsAt(place)) Reached[place] = T;
                         // a march ends with arriving; at a gate or a machine they are done when it has fallen or works no longer
                         bool done = _doing != null && (Same(_doing.Do, "strike") || Same(_doing.Do, "work")) ? _doing.Thing != null && C.Works.TryGetValue(_doing.Thing, out bool still) && !still : there;
                         if (Drops != null && Drops(T)) { _over = true; _doing = null; }
@@ -803,7 +805,7 @@ namespace SmokeTest
                 {
                     var c = new Castle();
                     c.Right.Open = true; c.Right.Stormers = 40; c.Right.Defenders = 2;
-                    Siege s = (gather == 20 ? new Siege(c, TakeA, "right", from, "inside") : new Siege(c, TakeA, "right", from, "inside", null, ("gather", gather))).Play(120);
+                    Siege s = (gather == 20 ? new Siege(c, TakeA, "right", from, "inside") : new Siege(c, TakeA, "right", from, "inside", null, ("gather", gather))).Play(240);   // the farthest have 280 m to go
                     double at = s.When(o => In(o, "the right wall"));
                     Check(s.Gives.Count >= 2 && To(s.Gives[0].O, "behind the right wall"), "battle-my-sieges.retake: they gather behind it first (" + s.Orders + ")");
                     double there = all ? 8 : gather;
@@ -845,7 +847,9 @@ namespace SmokeTest
                     c.Right.Stormers = 0;   // the last of them falls just as they start
                     s.Play(20);
                     Check(!s.Gives.Any(g => g.T >= t && Same(g.O.Do, "charge")), "contract, the orders: " + who + ": no stormer is left when they go up: nobody is sent charging at an empty wall (" + s.Orders + ")");
-                    if (!reserve) Check(s.Ended != null && s.EndedAt >= t + 4 && s.EndedAt <= t + 7, "contract, the orders: and five seconds later it is over (none from " + N(t) + " s on; " + s.Orders + ")");
+                    double up = s.Reached.TryGetValue("the right wall", out double r0) ? r0 : -1;
+                    if (!reserve) Check(up > t && s.Ended != null && s.EndedAt >= Math.Max(t + 4, up) && s.EndedAt <= Math.Max(t + 7, up + 2) && BattleSiegeOrders.Won(s.Ended), "contract, the orders: it isn't ours before some of ours stand there: they go on up, and then it is over (none from " + N(t) + " s on, up there at " + N(up) + " s; " + s.Orders + ")");
+                    Check(s.Gives.Where(g => g.O.Help).All(g => up >= 0 && g.T >= up), "contract, the orders: " + who + ": they push and throw only once they stand there, nobody goes alone for the ladder (up there at " + N(up) + " s; " + s.Orders + ")");
                     // three seconds nobody, then others come up
                     c.Right.Stormers = 40;
                     s = Start().Play(60);
