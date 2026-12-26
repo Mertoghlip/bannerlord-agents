@@ -254,7 +254,7 @@ namespace SmokeTest
                 new Harmony("smoketest.my-siege").Patch(AccessTools.Method(typeof(BattleMyMen), "Told"), postfix: new HarmonyMethod(typeof(Field).GetMethod("Hears", All)));
                 NoScripts();
                 Listen();
-                foreach (Action part in new Action[] { StandsInASiege, ToTheRam, AfterTheRam, LeaveIt, StormWithTheTower, Engines, AtTheLadder, ChargeFromInside, EnginePlaces })
+                foreach (Action part in new Action[] { StandsInASiege, ToTheRam, AfterTheRam, LeaveIt, StormWithTheTower, Engines, AtTheLadder, ChargeFromInside, EnginePlaces, MyClickOnAMachine, TheWallIsWon, StopOnTheWall })
                     try { part(); }
                     catch (Exception e) { _check(false, "contract: " + part.Method.Name + " ran to its end without an exception (" + (e.InnerException ?? e).ToString().Replace("\r\n", " | ") + ")"); }
                 _now = null;
@@ -425,6 +425,75 @@ namespace SmokeTest
                 Quietly(() => F(I).SetMovementOrder(MovementOrder.MovementOrderCharge));
                 Frames(20);
                 _check(!_lieutenant.Given.Contains(N(I)) && Heard.Any(l => l.Formation == N(I) || l.Text.Contains(N(I))), "contract, whose change it was: the tower is still on its way when somebody gives them a charge: that is another's order, they are mine again, and I am told (does " + Does(F(I)) + "; " + State(_tower) + ")");
+            }
+
+            /// <summary>I send a formation to a machine myself, in the game's own order menu, by a click on it.</summary>
+            private void Click(IOrderable thing, FormationClass who) => Quietly(() =>
+            {
+                _letGo.Remove(N(who));
+                OrderController c = _mine.PlayerOrderController;
+                c.ClearSelectedFormations();
+                c.SelectFormation(F(who));
+                c.SetOrderWithOrderableObject(thing);
+            });
+
+            private void MyClickOnAMachine()
+            {
+                Siege();
+                Give(Orders(Order(I, "'do': 'work', 'thing': 'ram'"))); Frames(10);
+                Give(Orders(Order(I, "'do': 'leave', 'thing': 'ram'"))); Frames(10);
+                bool silent = !_ram.ForcedUse;
+                Click(_ram, C);
+                Frames(20);
+                _check(silent && _ram.ForcedUse && Does(F(C)) == "FollowEntity", "contract, men and machines: after \"leave\" I send my riders to the ram myself: they follow it, as the game does after such a click, and it calls its crew again (they do " + Does(F(C)) + "; " + (silent ? "" : "it had never stopped; ") + State(_ram) + ")");
+                Siege();
+                Give(Orders(Order(I, "'do': 'work', 'thing': 'ram', 'alone': true"))); Frames(10);
+                Click(_ram, I); Frames(20);
+                _check(!_lieutenant.Given.Contains(N(I)) && Works(_ram, I) && _ram.ForcedUse, "battle-lieutenant.my-hand: I send the infantry to the same ram by hand: it is mine again, stays at the ram, and the ram calls again (" + State(_ram) + ")");
+                Clean("my click on a machine");
+            }
+
+            private void ToTheWall(FormationClass k, int many, float y = 80) => Quietly(() => { int i = 0; foreach (Agent a in MenOf(F(k)).Take(many)) { PutAt(a, 102 + i / 10, y - 5 + i % 10); i++; } F(k).OnUnitAddedOrRemoved(); });
+            private double From(FormationClass k, float x, float y) => F(k).OrderPosition.Distance(new Vec2(x, y));
+
+            /// <summary>The left wall is breached and nobody of theirs is there: they go up, it is won, I am told, and they keep it.</summary>
+            private void TheWallIsWon()
+            {
+                foreach (bool then in new[] { false, true })
+                {
+                    Siege();
+                    Quietly(() => { Set(_leftWall, "IsBreachedWall", true); foreach (SiegeLane l in TeamAISiegeComponent.SiegeLanes) l.RefreshLane(); });
+                    Give(Orders(Order(I, "'do': 'storm', 'side': 'left'" + (then ? ", 'then': {'do': 'go', 'at': 'behind the left wall'}" : ""))));
+                    Frames(20);
+                    double goes = From(I, 102, 80);
+                    ToTheWall(I, 20);
+                    Frames(30);
+                    bool early = Heard.Any(l => l.Text.Contains("holds"));
+                    Frames(60);
+                    string[] won = Heard.Where(l => l.Text.Contains("holds the left wall")).Select(l => l.Kind + ": " + l.Text).ToArray();
+                    _check(goes < 3 && !early && won.Length == 1 && won[0].StartsWith("arrived: infantry holds the left wall: 20 men, nobody fell on the way."), "battle-my-sieges.told-of-orders: they go up through the breach, nobody of theirs is there, and after five seconds I am told once that they hold it (sent " + N0(goes) + " m beside it; " + Lines() + ")");
+                    if (!then) _check(From(I, 102, 80) < 3 && !F(I).IsAIControlled && _lieutenant.Given.Contains(N(I)), "battle-my-sieges.storm-won: and there they stay (" + Does(F(I)) + ", " + N0(From(I, 102, 80)) + " m from it)");
+                    else _check(From(I, 125, 80) < 3, "battle-orders.then: then what I said comes: behind the wall (" + Does(F(I)) + ", " + N0(From(I, 125, 80)) + " m from there; " + Lines() + ")");
+                    Clean("a wall won" + (then ? ", and then further" : ""));
+                }
+            }
+
+            /// <summary>I say stop while they stand on the wall: they keep it. While too few are up there they stand where they are.</summary>
+            private void StopOnTheWall()
+            {
+                foreach (var (up, keeps) in new[] { (20, true), (6, true), (3, false) })
+                {
+                    Siege();
+                    Quietly(() => { Set(_leftWall, "IsBreachedWall", true); foreach (SiegeLane l in TeamAISiegeComponent.SiegeLanes) l.RefreshLane(); });
+                    Give(Orders(Order(I, "'do': 'storm', 'side': 'left'")));
+                    Frames(10);
+                    ToTheWall(I, up);
+                    Frames(20);
+                    StopNow("I said stop");
+                    Frames(20);
+                    double off = From(I, 102, 80);
+                    _check(keeps ? off < 3 : off > 10 || Does(F(I)) == "Stop", "contract, the orders: " + up + " of twenty stand on the wall when I say stop: " + (keeps ? "the formation stays with that place" : "too few, it stands where it is") + " (" + Does(F(I)) + ", " + N0(off) + " m from it; has " + All0(_lieutenant.Given) + ")");
+                }
             }
 
             // ---------- behind the walls ----------
