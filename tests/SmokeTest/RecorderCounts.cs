@@ -401,7 +401,7 @@ namespace SmokeTest
                 string Names(JToken o) => o is JObject j ? string.Join(" ", j.Properties().Select(p => p.Name).OrderBy(p => p, StringComparer.Ordinal)) : "nothing";
                 string Flat(JToken o) => o?.ToString(Newtonsoft.Json.Formatting.None) ?? "nothing";
 
-                Check((int)lines[0]["version"] == 4, "contract: a new recording's header is version 4 (" + lines[0]["version"] + ")");
+                Check((int)lines[0]["version"] == 5, "contract, the recording: a new recording's header is version 5 (" + lines[0]["version"] + ")");
                 Check(Names(full) == "f from known to" && (double)full["from"] == 12.5 && (double)full["to"] == 12.75 && (bool)full["known"], "recorder.count-written: a finished count says when it began and when it ended (" + Flat(full) + ")");
                 Check(Names(full["f"]) == "t0f0 t1f8", "recorder.count-written: a row for each formation, by the id the frame has for it (" + Names(full["f"]) + ")");
                 const string fields = "archers arrows dry javelins mounted shields spears steps throwers";
