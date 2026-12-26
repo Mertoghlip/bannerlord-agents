@@ -38,8 +38,9 @@
   uses: [battle-shaped.drawn]
 - id: battle-shaped.floor
   kind: rule
-  says: In a tower the line stays on the floor on which I drew it, until I draw over a stair or a ramp.
+  says: "A line keeps the height it had as long as men can stand there: along a wall walk it goes on inside a tower instead of climbing its roof. A stair or a ramp drawn over takes it to another floor."
   uses: [battle-shaped.drawn]
+  note: Settled by the battle agent's chat on Dec 26, 2026.
 - id: battle-shaped.fewer
   kind: rule
   says: With fewer men than the line holds they spread evenly from end to end, and I am told when it gets thin.
@@ -90,3 +91,67 @@
   says: "A second step of the plan: near a pile with attackers under it, as many men as it has places throw stones, and go back when nobody is below. All others go on shooting."
   because: [battle-siege.pile-calls, battle-siege.stone-piles, battle-siege.garrison-refilled]
   note: "My words, Dec 26, 2026, in the command center's chat: \"Men should also be able to refill their arrows from arrow barrels and throw down stones if they are near.\" Barrels bring almost nothing: a garrison is refilled by the game itself."
+- id: battle-shaped.any-ground
+  kind: rule
+  says: "It works on ground nobody has looked at: every kind of settlement, tower floors, covered walks, the places above a gate, and the open field. Places are worked out from the ground a battle really has. There is no list of maps."
+  uses: [battle-shaped.drawn, battle-shaped.scatter]
+  note: "My words, Dec 26, 2026, in the command center's chat, on the walk along Dale's wall: \"Perfect, looks good. The battle chat can start building now. Make sure it works for all different settlement types and ideally adapts to unfamiliar ground automatically and also works with the tower floors, covered walls, and the spots above gates. Also make sure that it works for field battles\"."
+- id: battle-shaped.shields-infantry
+  kind: rule
+  says: "In shield wall spacing infantry use their shields as in a shield wall, but along the shape I drew: each man to the line's front at his own place."
+  uses: [battle-shaped.spacings]
+  note: "My words, Dec 26, 2026, in the command center's chat: \"in shield wall setting, infantry should use shields the same way as they would in a shield wall but at the shape of the formation. For archers, they shouldn't use shields unless they are told to hold fire and they should just stand closer together.\""
+- id: battle-shaped.shields-archers
+  kind: rule
+  says: In shield wall spacing archers only stand closer together. They use no shields unless they are told to hold their fire.
+  uses: [battle-shaped.spacings]
+  because: [battle-game.square-shields]
+  note: "My words, Dec 26, 2026, in the command center's chat: \"in shield wall setting, infantry should use shields the same way as they would in a shield wall but at the shape of the formation. For archers, they shouldn't use shields unless they are told to hold fire and they should just stand closer together.\""
+- id: battle-shaped.archer-by-man
+  kind: rule
+  says: "Who counts as an archer goes by the man, not by the formation: whoever has a bow or crossbow and something left to shoot. Without arrows he counts as infantry."
+  uses: [battle-shaped.shields-archers]
+  note: Settled by the battle agent's chat on Dec 26, 2026, on the command center's reading.
+- id: battle-shaped.other-floors
+  kind: rule
+  says: Where the line passes a tower or a covered walk, archers for whom the line has no place left go to free places with a shot out on its other floors, the top included, before anybody waits below. The line itself comes first.
+  uses: [battle-shaped.drawn, battle-shaped.floor]
+  note: "My words, Dec 26, 2026: \"maybe part of the wall has a tower where some archers mights stand on the wall, others might man the turrets, and the others might go all the way to the top of the tower to shoot down\". Its reading for the drawn line is the command center's."
+- id: battle-shaped.fails
+  kind: rule
+  says: If anything in it fails, the game's own drag and scatter go on as if ours weren't there, and one line on the screen says so. Each of the two can be switched off.
+  uses: [battle-shaped.drawn, battle-shaped.scatter]
+  note: Settled by the command center on Dec 26, 2026, on my yes.
+- id: battle-shaped.frame-time
+  kind: setting
+  says: The most time it takes in one picture of the battle, all formations together. While I draw it may take twice as much.
+  value: 2
+  min: 0.5
+  max: 8
+  unit: ms
+- id: battle-shaped.one-name
+  kind: rule
+  says: "For an agent one name is enough when it has a length: a wall means its whole walk, a tower the outer edge of its floor, a gate the walk above it. Between two names on one wall the line follows the walk."
+  uses: [battle-shaped.as-points, battle-siege.metres-inside]
+  note: Settled by the lieutenant's chat and the battle agent's on Dec 26, 2026.
+- id: battle-shaped.agent-faces
+  kind: rule
+  says: In the open an agent says which way the men shall look. If it doesn't, they look towards the nearest enemy, whichever way round its points stand.
+  uses: [battle-shaped.as-points, battle-shaped.faces]
+  note: Settled by the lieutenant's chat and the battle agent's on Dec 26, 2026.
+- id: battle-shaped.same-line
+  kind: rule
+  says: Formations that get the same line in one answer share it side by side, in the order in which their orders stand.
+  uses: [battle-shaped.as-points, battle-shaped.several]
+  note: Settled by the lieutenant's chat and the battle agent's on Dec 26, 2026.
+- id: battle-shaped.told-numbers
+  kind: rule
+  says: Told are how many men have a place, how many of them can shoot out, how many wait and where, and how much of the line the enemy holds. In the fight also how many have a free shot at that moment, by the game's own count.
+  uses: [battle-shaped.drawn]
+  because: [battle-game.clear-shot]
+  note: Settled by the lieutenant's chat and the battle agent's on Dec 26, 2026.
+- id: battle-shaped.by-hand
+  kind: rule
+  says: "A line I draw is an order of my own hand: my lieutenant learns of it like of any other and lets that formation go."
+  uses: [battle-shaped.drawn, battle-lieutenant.my-hand]
+  note: Settled by the lieutenant's chat and the battle agent's on Dec 26, 2026.

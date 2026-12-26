@@ -364,6 +364,11 @@
   "on": "2026-12-26",
   "text": "0cd2b6fb1899b26f"
  },
+ "battle-game.square-shields": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "8cd9515b84716b7f"
+ },
  "battle-game.starts-with-five": {
   "by": "command-center",
   "on": "2026-12-25",
@@ -373,6 +378,11 @@
   "by": "battle-agent",
   "on": "2026-12-25",
   "text": "84d114edeaed303f"
+ },
+ "battle-game.table-of-places": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "2d3aad328b04b3fc"
  },
  "battle-game.target-lost": {
   "by": "command-center",
@@ -454,6 +464,11 @@
   "on": "2026-12-25",
   "text": "89ee61a1261d121c"
  },
+ "battle-lieutenant.can-shoot": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "cf913bb255256350"
+ },
  "battle-lieutenant.decided": {
   "by": "owner",
   "on": "2026-12-25",
@@ -463,6 +478,11 @@
   "by": "owner",
   "on": "2026-12-25",
   "text": "f00be3d11ab922d0"
+ },
+ "battle-lieutenant.drawn-is-my-hand": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "4e657dbf523459f5"
  },
  "battle-lieutenant.fall-ai": {
   "by": "battle-agent",
@@ -478,6 +498,11 @@
   "by": "battle-agent",
   "on": "2026-12-25",
   "text": "8e4be7b7a3224f2c"
+ },
+ "battle-lieutenant.gives-lines": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "9891a930c15bec70"
  },
  "battle-lieutenant.goes-on": {
   "by": "owner",
@@ -508,6 +533,36 @@
   "by": "lieutenant",
   "on": "2026-12-25",
   "text": "a043b2a445b72df3"
+ },
+ "battle-lieutenant.line-arrived": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "e930f784d6f783e0"
+ },
+ "battle-lieutenant.line-asked": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "d117ba6ab868e869"
+ },
+ "battle-lieutenant.line-changed": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "d47053bc5cdf2d6b"
+ },
+ "battle-lieutenant.line-stands": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "482e2854d7c60cec"
+ },
+ "battle-lieutenant.line-told": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "ba2d12cfd3f446de"
+ },
+ "battle-lieutenant.line-told-again": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "2c83eddad38a74df"
  },
  "battle-lieutenant.lines-most": {
   "by": "battle-agent",
@@ -1793,6 +1848,156 @@
   "by": "battle-agent",
   "on": "2026-12-25",
   "text": "3d4a49664de309a4"
+ },
+ "battle-shaped.agent-faces": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "da23fa2b61092cca"
+ },
+ "battle-shaped.any-ground": {
+  "by": "owner",
+  "on": "2026-12-26",
+  "text": "26da71d0d8ac76ca"
+ },
+ "battle-shaped.archer-by-man": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "bdc0891bf2608134"
+ },
+ "battle-shaped.as-points": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "fcf96f457bc52d08"
+ },
+ "battle-shaped.best-view": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "6a070d6ec0aa5ca1"
+ },
+ "battle-shaped.by-hand": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "07d91c30dc6e2436"
+ },
+ "battle-shaped.drawn": {
+  "by": "owner",
+  "on": "2026-12-26",
+  "text": "452dfcf37f7e8119"
+ },
+ "battle-shaped.ends": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "c4cefe30e7eb0694"
+ },
+ "battle-shaped.faces": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "7d4907ab029ed72f"
+ },
+ "battle-shaped.fails": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "da6eea6c2e924c68"
+ },
+ "battle-shaped.fewer": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "3dce67b0b71e52d4"
+ },
+ "battle-shaped.floor": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "7e8ffed0d5709c36"
+ },
+ "battle-shaped.frame-time": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "cd9e71f7abaa21ea"
+ },
+ "battle-shaped.free": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "1300a39210ce4419"
+ },
+ "battle-shaped.gate-first": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "4b31cad8cb55fc06"
+ },
+ "battle-shaped.key": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "e5c256abddcf1b0b"
+ },
+ "battle-shaped.left-out": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "35c286caef162135"
+ },
+ "battle-shaped.no-inner": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "822d2b5a7705dd3c"
+ },
+ "battle-shaped.one-name": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "bd9d73a193ea641d"
+ },
+ "battle-shaped.other-floors": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "433de083302d6e4c"
+ },
+ "battle-shaped.preview": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "3e4d45242d9f295b"
+ },
+ "battle-shaped.same-line": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "83fa68e40606a85e"
+ },
+ "battle-shaped.scatter": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "836e0a01426b7d0e"
+ },
+ "battle-shaped.scatter-reach": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "00973d0ca118e8c6"
+ },
+ "battle-shaped.several": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "1d0d5f0b704bf61e"
+ },
+ "battle-shaped.shields-archers": {
+  "by": "owner",
+  "on": "2026-12-26",
+  "text": "8e64ef6621d3838d"
+ },
+ "battle-shaped.shields-infantry": {
+  "by": "owner",
+  "on": "2026-12-26",
+  "text": "ab0f75bfea0c0732"
+ },
+ "battle-shaped.spacings": {
+  "by": "owner",
+  "on": "2026-12-26",
+  "text": "b13d7e7ecdb1f951"
+ },
+ "battle-shaped.told-numbers": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "7fbf3a48d2b9ea70"
+ },
+ "battle-shaped.too-many": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "ba7874ac52282eb1"
  },
  "battle-siege.aim-gives-up": {
   "by": "battle-agent",
@@ -4278,121 +4483,6 @@
   "by": "campaign-agents",
   "on": "2026-12-26",
   "text": "35edd5844cf75cca"
- },
- "mods.battle-lines": {
-  "by": "my-game",
-  "on": "2026-12-26",
-  "text": "2ec6ca1bedd489c7"
- },
- "mods.bow-damage": {
-  "by": "command-center",
-  "on": "2026-12-26",
-  "text": "9c9c546892458904"
- },
- "mods.bow-like-a-ballista": {
-  "by": "my-game",
-  "on": "2026-12-26",
-  "text": "4ca1d0a7ccc24c6c"
- },
- "mods.crowd-how-much-less": {
-  "by": "command-center",
-  "on": "2026-12-26",
-  "text": "f4cfd80e34da5059"
- },
- "mods.crowd-lets-go": {
-  "by": "my-game",
-  "on": "2026-12-26",
-  "text": "7d82e775ec7a2b66"
- },
- "mods.crowd-thinks-less": {
-  "by": "my-game",
-  "on": "2026-12-26",
-  "text": "edd7282b45635596"
- },
- "mods.crush-begins": {
-  "by": "command-center",
-  "on": "2026-12-26",
-  "text": "0a202bc26d626888"
- },
- "mods.cut-through-how": {
-  "by": "my-game",
-  "on": "2026-12-26",
-  "text": "612eaae4368f5f55"
- },
- "mods.cut-through-share": {
-  "by": "command-center",
-  "on": "2026-12-26",
-  "text": "9e7edd5622e1c547"
- },
- "mods.cut-through-whom": {
-  "by": "my-game",
-  "on": "2026-12-26",
-  "text": "098b58d8674eddc0"
- },
- "mods.dense-crush": {
-  "by": "command-center",
-  "on": "2026-12-26",
-  "text": "b26051e716286aef"
- },
- "mods.guards-closed": {
-  "by": "my-game",
-  "on": "2026-12-26",
-  "text": "f2858e344448dca2"
- },
- "mods.guards-in-the-hall": {
-  "by": "my-game",
-  "on": "2026-12-26",
-  "text": "59678816bc53d1e1"
- },
- "mods.guards-live-while-i-do": {
-  "by": "my-game",
-  "on": "2026-12-26",
-  "text": "a16b6ea17eca60d9"
- },
- "mods.guards-my-order": {
-  "by": "my-game",
-  "on": "2026-12-26",
-  "text": "a00c370baea14b47"
- },
- "mods.guards-not-replaced": {
-  "by": "my-game",
-  "on": "2026-12-26",
-  "text": "4fe9f6805da6e20c"
- },
- "mods.guards-share-health": {
-  "by": "my-game",
-  "on": "2026-12-26",
-  "text": "75363740152d478f"
- },
- "mods.guards-when-i-fall": {
-  "by": "my-game",
-  "on": "2026-12-26",
-  "text": "98289708cfb5d1e5"
- },
- "mods.guards-without-my-mount": {
-  "by": "my-game",
-  "on": "2026-12-26",
-  "text": "4bd43eb906fb090c"
- },
- "mods.my-bodyguards": {
-  "by": "command-center",
-  "on": "2026-12-26",
-  "text": "bebd685158aaef60"
- },
- "mods.named-man": {
-  "by": "command-center",
-  "on": "2026-12-26",
-  "text": "6c28d7622f5002a1"
- },
- "mods.place-used-again": {
-  "by": "command-center",
-  "on": "2026-12-26",
-  "text": "b4f1afb88f9b2eca"
- },
- "mods.real-battles-only": {
-  "by": "my-game",
-  "on": "2026-12-26",
-  "text": "1fc7e01bc773e78f"
  },
  "orders.adjusted": {
   "by": "campaign-agents",
