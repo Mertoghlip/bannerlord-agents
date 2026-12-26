@@ -33,9 +33,12 @@ namespace BattleTests
         private static string _root;
         private static int _folders;
 
+        /// <summary>The folder everything lies in from now on: for the parts that use what is here.</summary>
+        internal static void In(string root) => _root = root;
+
         internal static void Run(string root)
         {
-            _root = root;
+            In(root);
             string was = Environment.GetEnvironmentVariable("BANNERLORD_AGENTS_ROOT"), here = Environment.CurrentDirectory;
             double grace = Room.OpeningGrace, delay = Room.SessionDelay;
             Room.OpeningGrace = 0.3;
@@ -477,7 +480,7 @@ namespace BattleTests
         // ---------------------------------------------------------------- the numbers of the message
 
         /// <summary>One moment of a siege in which every number is another one, so that each can be found again.</summary>
-        private static JObject Siege()
+        internal static JObject Siege()
         {
             JObject g = Ground(null);
             g["siege"] = true;
@@ -975,18 +978,19 @@ namespace BattleTests
                 used.Add(new JObject { ["name"] = t["name"], ["text"] = string.Join("\n", Js.Rows(r?["content"]).Where(c => Js.Str(c["type"]) == "text").Select(c => Js.Str(c["text"]))), ["pictures"] = new JArray(Js.Rows(r?["content"]).Where(c => Js.Str(c["type"]) == "image").Select(c => Seen(Convert.FromBase64String(Js.Str(c["data"]))))) });
             }
             File.WriteAllText(Path.Combine(dir, "call-" + n.ToString("000") + ".json"), new JObject { ["args"] = new JArray(args), ["from"] = Environment.CurrentDirectory, ["instructions"] = File.Exists(sys) ? File.ReadAllText(sys) : null, ["message"] = message, ["list"] = list, ["used"] = used }.ToString());
-            string say = "{\"wake\": " + n + ", \"note\": \"n\"}";
+            string say = Js.Str(step?["error"]) ?? "{\"wake\": " + n + ", \"note\": \"n\"}";
             Out(new JObject { ["type"] = "assistant", ["uuid"] = Guid.NewGuid().ToString(), ["message"] = new JObject { ["role"] = "assistant", ["content"] = new JArray(new JObject { ["type"] = "text", ["text"] = say }), ["usage"] = new JObject { ["input_tokens"] = 5000, ["output_tokens"] = 10 } } });
-            Out(new JObject { ["type"] = "result", ["is_error"] = false, ["result"] = say, ["duration_api_ms"] = 10, ["num_turns"] = 1, ["total_cost_usd"] = 0.01, ["usage"] = new JObject { ["input_tokens"] = 1, ["output_tokens"] = 10 } });
+            if (step?["news"] is JObject news) Out(news);
+            Out(new JObject { ["type"] = "result", ["is_error"] = step?["error"] != null, ["result"] = say, ["duration_api_ms"] = 10, ["num_turns"] = 1, ["total_cost_usd"] = 0.01, ["usage"] = new JObject { ["input_tokens"] = 1, ["output_tokens"] = 10 } });
             return true;
         }
 
         /// <summary>A picture in few words: how many points wide it is, and a sum that changes with any of them.</summary>
         private static string Seen(byte[] png) => ((png[16] << 24) | (png[17] << 16) | (png[18] << 8) | png[19]) + " " + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(png)).Substring(0, 16);
 
-        private static JObject Tool(string name, string arguments) => new JObject { ["name"] = name, ["arguments"] = JObject.Parse(arguments) };
+        internal static JObject Tool(string name, string arguments) => new JObject { ["name"] = name, ["arguments"] = JObject.Parse(arguments) };
         private static JObject Spots() => Tool("find_spots", "{\"around\": [60, 0], \"within\": 60, \"see\": [\"their infantry\"], \"for\": \"archers\"}");
-        private static JObject Step(int n, params JObject[] tools) => new JObject { ["n"] = n, ["tools"] = new JArray(tools.Select(t => t.DeepClone())) };
+        internal static JObject Step(int n, params JObject[] tools) => new JObject { ["n"] = n, ["tools"] = new JArray(tools.Select(t => t.DeepClone())) };
 
         private static string Beside(string name)
         {
@@ -1014,7 +1018,7 @@ namespace BattleTests
         }
 
         /// <summary>The finished program, waiting for battles as in the game: started from a folder that isn't its own, with this program in Claude Code's place and a thread in the module's.</summary>
-        private sealed class Real : IDisposable
+        internal sealed class Real : IDisposable
         {
             public readonly string Dir = New("real");
             /// <summary>The spots the game gave a name.</summary>
@@ -1022,19 +1026,24 @@ namespace BattleTests
             private readonly string _battle, _stand;
             /// <summary>The game answers nothing.</summary>
             public volatile bool Silent;
-            private readonly string _from, _named;
+            private readonly string _from, _named, _whom;
             private Process _p;
             private readonly Thread _module;
             private volatile bool _stop;
             private volatile JObject _moment;
 
             public Real(string from, params JObject[] script) : this(from, false, script) { }
+            /// <summary>My lieutenant's room.</summary>
+            public Real(string from, string whom, params JObject[] script) : this(from, false, script, whom) { }
 
             /// <summary>seen: the folder of all battles is named as seen from where the program is started.</summary>
-            public Real(string from, bool seen, params JObject[] script)
+            public Real(string from, bool seen, params JObject[] script) : this(from, seen, script, null) { }
+
+            private Real(string from, bool seen, JObject[] script, string whom)
             {
+                _whom = whom;
                 _named = seen ? Path.GetRelativePath(from, Dir) : Dir;
-                string room = Path.Combine(Dir, "battle"), standIn = Beside("BattleTests.exe");
+                string room = whom == null ? Path.Combine(Dir, "battle") : Path.Combine(Dir, "battle", whom), standIn = Beside("BattleTests.exe");
                 _battle = Path.Combine(room, One);
                 _stand = Path.Combine(Dir, "stand");
                 Directory.CreateDirectory(_battle);
@@ -1052,7 +1061,7 @@ namespace BattleTests
             public void Start()
             {
                 Stop();
-                var psi = new ProcessStartInfo(Beside("BattleRoom.exe"), "run") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = _from };
+                var psi = new ProcessStartInfo(Beside("BattleRoom.exe"), _whom == null ? "run" : "run --for " + _whom) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = _from };
                 psi.Environment["BANNERLORD_AGENTS_ROOT"] = _named;
                 psi.Environment[StandIn] = _stand;
                 _p = Process.Start(psi);
@@ -1132,7 +1141,7 @@ namespace BattleTests
 
         // ---------------------------------------------------------------- a room of its own, with made-up answers
 
-        private sealed class Talking : IDisposable
+        internal sealed class Talking : IDisposable
         {
             public readonly string Dir;
             public Room Room;
@@ -1141,6 +1150,8 @@ namespace BattleTests
             public readonly List<string> Messages = new List<string>();
             /// <summary>What Claude answers; null: an answer without orders.</summary>
             public Func<string, string> Reply;
+            /// <summary>All that a call brings, by its message; null: what Reply, Fails and Tokens say.</summary>
+            public Func<string, CallResult> Brings;
             /// <summary>How many of the next calls bring nothing, after a minute or at once, and how long the conversation is after each.</summary>
             public int Fails;
             public bool Slow;
@@ -1161,6 +1172,7 @@ namespace BattleTests
                 Claude.Fake = (message, session) =>
                 {
                     lock (Messages) Messages.Add(message);
+                    if (Brings?.Invoke(message) is CallResult brought) return brought;
                     if (Fails > 0) { Fails--; return new CallResult { Error = "nothing came", Seconds = Slow ? 60 : 1 }; }
                     return new CallResult { Ok = true, Text = Reply?.Invoke(message) ?? "{\"wake\": 1, \"note\": \"n\"}", Seconds = 1, LastUuid = Guid.NewGuid().ToString(), LastContext = Tokens, Cost = 0.01 };
                 };
@@ -1212,13 +1224,13 @@ namespace BattleTests
         private static readonly SpotChecks.Land Hill = new SpotChecks.Land { Height = HillAt };
         private static double HillAt(double x, double y) { double d = Math.Max(Math.Abs(x - 120), Math.Abs(y - 160)); return d <= 16 ? 12 : d >= 56 ? 0 : 12 * (56 - d) / 40; }
 
-        private static JObject Ground(string folder) => new JObject
+        internal static JObject Ground(string folder) => new JObject
         {
             ["scene"] = "made_up", ["folder"] = folder, ["edge"] = new JArray(10.0, 10.0, 310.0, 10.0, 310.0, 310.0, 10.0, 310.0), ["siege"] = false, ["things"] = new JArray(),
             ["points"] = new JArray(new[] { (120, 160), (30, 40), (150, 160), (120, 130), (280, 200), (90, 170), (200, 60), (60, 250) }.Select(p => new JArray { (double)p.Item1, (double)p.Item2, HillAt(p.Item1, p.Item2) }))
         };
 
-        private static JObject Wake(int n, string kind, JObject ground)
+        internal static JObject Wake(int n, string kind, JObject ground)
         {
             JObject F(string name, string of, int men, double ahead, double width, double facing) => new JObject { ["name"] = name, ["slot"] = of == "archers" ? 1 : 0, ["kind"] = of, ["men"] = men, ["at"] = new JArray(ahead, 0.0), ["map"] = new JArray(60 + ahead, 160.0), ["facing"] = new JArray(facing, 0.0), ["width"] = width, ["depth"] = 6.0, ["shape"] = "line", ["speed"] = 0.0 };
             var w = new JObject
@@ -1234,10 +1246,10 @@ namespace BattleTests
         }
 
         /// <summary>A later wake: neither who fights nor the ground, which it had already.</summary>
-        private static JObject Event(int n) { JObject w = Wake(n, "event", null); w.Remove("about"); w.Remove("frame"); return w; }
+        internal static JObject Event(int n) { JObject w = Wake(n, "event", null); w.Remove("about"); w.Remove("frame"); return w; }
 
         /// <summary>One of my lieutenant's wakes: my words.</summary>
-        private static JObject Mine(int n, JObject ground)
+        internal static JObject Mine(int n, JObject ground)
         {
             JObject w = Wake(n, "words", ground);
             w["asks"] = "answer"; w["said"] = "what do you see"; w["level"] = "orders"; w["fight"] = true; w["given"] = new JArray("archers", "infantry");
@@ -1247,7 +1259,7 @@ namespace BattleTests
         // ---------------------------------------------------------------- reading a message
 
         /// <summary>A table of the message: its heading, a line with the columns' heads, and a line for each row.</summary>
-        private sealed class Table
+        internal sealed class Table
         {
             public string[] Heads;
             public readonly List<string[]> Rows = new List<string[]>();
@@ -1272,7 +1284,7 @@ namespace BattleTests
         private static int Rows(string message, string name) => (message ?? "").Split('\n').Count(l => l.StartsWith(name + " | ", StringComparison.OrdinalIgnoreCase));
 
         /// <summary>The lines under a heading, up to the next empty one; null without that heading.</summary>
-        private static string Part(string message, string heading)
+        internal static string Part(string message, string heading)
         {
             string[] lines = (message ?? "").Replace("\r", "").Split('\n');
             int at = Array.IndexOf(lines, heading);
@@ -1280,14 +1292,14 @@ namespace BattleTests
         }
 
         /// <summary>The first line under a heading, or anywhere, that fits.</summary>
-        private static string Line(string message, string heading, string pattern) => ((heading == null ? message : Part(message, heading)) ?? "").Replace("\r", "").Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.Length > 0 && Regex.IsMatch(l, pattern));
+        internal static string Line(string message, string heading, string pattern) => ((heading == null ? message : Part(message, heading)) ?? "").Replace("\r", "").Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.Length > 0 && Regex.IsMatch(l, pattern));
 
         /// <summary>The message holds these words as a line of their own, a full stop aside.</summary>
         private static bool Whole(string message, string line) => message.Split('\n').Any(l => l.Trim().TrimEnd('.') == line);
 
         private static List<double> Numbers(string text) => Regex.Matches(text ?? "", @"(?<![\w.])\d+(?:\.\d+)?(?![\w])").Select(m => double.Parse(m.Value, CultureInfo.InvariantCulture)).ToList();
 
-        private static IEnumerable<string> Sentences(string text) => text.Split('\n').SelectMany(l => Regex.Split(l.Trim().TrimStart('-').Trim(), @"(?<=[.:;])\s+(?=[""A-Z])")).Where(s => s.Length > 0);
+        internal static IEnumerable<string> Sentences(string text) => text.Split('\n').SelectMany(l => Regex.Split(l.Trim().TrimStart('-').Trim(), @"(?<=[.:;])\s+(?=[""A-Z])")).Where(s => s.Length > 0);
 
         /// <summary>Whether a text holds these words, whatever its spaces and capitals are.</summary>
         private static bool Holds(string text, string words)
@@ -1329,13 +1341,13 @@ namespace BattleTests
 
         private static void Check(bool ok, string what) => Program.Check(ok, what);
 
-        private static string New(string name) { string d = Path.Combine(_root, name + _folders++); Directory.CreateDirectory(d); return d; }
+        internal static string New(string name) { string d = Path.Combine(_root, name + _folders++); Directory.CreateDirectory(d); return d; }
         /// <summary>A folder that has nothing to do with the program, the game or the battle.</summary>
-        private static string Elsewhere() => Directory.CreateDirectory(Path.Combine(New("elsewhere"), "deep", "down")).FullName;
+        internal static string Elsewhere() => Directory.CreateDirectory(Path.Combine(New("elsewhere"), "deep", "down")).FullName;
 
         private static string ToolList() => new BattleTools(new Battle(New("none")), new Settings(), () => null, () => null, null, default).Handle((Stj.JsonObject)Stj.JsonNode.Parse("{\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"tools/list\"}")).ToJsonString();
 
-        private static string Words(IEnumerable<string> all) => all == null ? "null" : all.Any() ? string.Join("; ", all.Take(6).Select(n => n ?? "null")) : "none";
-        private static string Short(string text) => text == null ? "null" : text.Length <= 200 ? text : text.Substring(0, 200) + "...";
+        internal static string Words(IEnumerable<string> all) => all == null ? "null" : all.Any() ? string.Join("; ", all.Take(6).Select(n => n ?? "null")) : "none";
+        internal static string Short(string text) => text == null ? "null" : text.Length <= 200 ? text : text.Substring(0, 200) + "...";
     }
 }
