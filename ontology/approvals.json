@@ -2149,10 +2149,15 @@
   "on": "2026-12-27",
   "text": "447ff3e80cd6e14b"
  },
+ "battle-shaped.barrels-again": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "797ad6c7799e0f92"
+ },
  "battle-shaped.barrels-back": {
   "by": "battle-agent",
   "on": "2026-12-27",
-  "text": "e2f1d802aa7d3310"
+  "text": "0377c09e97c30402"
  },
  "battle-shaped.barrels-enemy": {
   "by": "battle-agent",
@@ -2168,6 +2173,11 @@
   "by": "battle-agent",
   "on": "2026-12-27",
   "text": "fbce227cf2eb6a75"
+ },
+ "battle-shaped.barrels-longest": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "57bb0d4160304963"
  },
  "battle-shaped.barrels-near": {
   "by": "battle-agent",
@@ -2562,7 +2572,7 @@
  "battle-shaped.stones": {
   "by": "battle-agent",
   "on": "2026-12-27",
-  "text": "6e3e90efd5f9ea92"
+  "text": "cb37ed9027e28851"
  },
  "battle-shaped.stones-near": {
   "by": "battle-agent",
