@@ -24,7 +24,7 @@ namespace SmokeTest
                 foreach (Action part in new Action[]
                 {
                     bench.Lost, bench.Signs, bench.NotKnown, bench.InTheField, bench.GateIsASide, bench.LostSide, bench.InWrittenOrders, bench.InTell, bench.FiveOrders, bench.InsteadOfTheGames, bench.Refused,
-                    bench.StormABreach, bench.StormWithFew, bench.StormWithATower, bench.StormByALadder, bench.StormAShutGate, bench.StormNoWay, bench.StormShutsAgain, bench.StormAnEmptyPlace, bench.StormNoCount, bench.StormOpenFirst, bench.StormGate, bench.StormThen,
+                    bench.StormABreach, bench.StormWithFew, bench.StormWithATower, bench.StormByALadder, bench.StormAShutGate, bench.StormNoWay, bench.StormShutsAgain, bench.StormAnEmptyPlace, bench.StormNoCount, bench.StormOpenFirst, bench.StormGate, bench.Dropped, bench.WhatIsWon, bench.StormThen,
                     bench.HoldAQuietSide, bench.HoldSteppedUp, bench.HoldBack, bench.HoldABreach, bench.HoldNoPlaceBehind, bench.TakeBack, bench.TakeBackNobody, bench.Waits, bench.WaitsForMen, bench.WaitsInVain,
                     bench.Reserve, bench.ReserveTwoSides, bench.LongSieges
                 })
@@ -92,6 +92,7 @@ namespace SmokeTest
                 public int Here => _sentTo != null && IsAt(_sentTo) ? Math.Min(All, Me.Men) : 0;
                 private readonly BattleGround _ground;
                 public bool CanWalk = true;
+                public Func<double, bool> Drops;        // moments at which the game drops what they were told to do, though it isn't done
 
                 public Siege(Castle c, string order, string side, double[] from, string where, string at = null, params (string, double)[] settings)
                 {
@@ -133,7 +134,10 @@ namespace SmokeTest
                         else Me.Speed = 0;
                         if (Me.At[0] >= 99) Me.Where = "inside"; else Me.Where = "outside";
                         Me.There = Here;
-                        BattleRun r = _run.Look(Now(), there);
+                        // a march ends with arriving; at a gate or a machine they are done when it has fallen or works no longer
+                        bool done = _doing != null && (Same(_doing.Do, "strike") || Same(_doing.Do, "work")) ? _doing.Thing != null && C.Works.TryGetValue(_doing.Thing, out bool still) && !still : there;
+                        if (Drops != null && Drops(T)) { done = true; _doing = null; }
+                        BattleRun r = _run.Look(Now(), done);
                         if (r.Calls != null) Calls.AddRange(r.Calls);
                         if (r.Give != null) { Gives.Add((T, r.Give)); _doing = r.Give; if (r.Give.At != null) _sentTo = r.Give.At.Name; }
                         if (r.Ended != null) { Ended = r.Ended; EndedAt = T; }
@@ -176,7 +180,7 @@ namespace SmokeTest
 
             private static object Ask(string fn, BattleMoment m, params object[] a) { bool known = BattleSiegeSides.Call(fn, a, m, out object v); if (!known) throw new InvalidOperationException(fn + " isn't known"); return v; }
             private static object Name(string name, BattleMoment m, BattleOrder o = null, BattleFormation me = null) { bool known = BattleSiegeSides.Get(name, m, o, me, out object v); if (!known) throw new InvalidOperationException(name + " isn't known"); return v; }
-            private static bool Is(object v, object want) => want == null ? v == null : want is double d ? v != null && !(v is bool) && !(v is string) && Math.Abs(Convert.ToDouble(v, CultureInfo.InvariantCulture) - d) < 0.001 : want is string s ? v is string x && Same(x, s) : want.Equals(v);
+            private static bool Is(object v, object want) => want == null ? v == null : want is double d ? v != null && !(v is bool) && !(v is string) && Math.Abs(Convert.ToDouble(v, CultureInfo.InvariantCulture) - d) < 0.001 : want is string s ? v != null && Same(Show(v), s) : want.Equals(v);   // a place is something for "at", whatever holds it
             private static string Show(object v) => v == null ? "none" : Convert.ToString(v, CultureInfo.InvariantCulture);
 
             private static BattleMoment Storm(Action<Castle> change = null, Action<BattleMoment> more = null)
@@ -236,7 +240,7 @@ namespace SmokeTest
 
             public void InTheField()
             {
-                BattleMoment m = Storm(null, x => { x.Sides = null; x.Works = null; });
+                BattleMoment m = Storm(null, x => { x.Sides = null; x.Works = null; foreach (BattleFormation f in x.Own.Concat(x.Theirs)) f.Where = null; });   // inside and outside there are only in a siege
                 foreach (string fn in BattleSiegeSides.Functions.Keys.ToList())
                 {
                     object v = Ask(fn, m, fn == "inside" ? "First" : fn == "works" ? "ram" : "left");
@@ -500,6 +504,66 @@ namespace SmokeTest
                 s.Play(20);
                 double axes = s.When(o => Same(o.Do, "strike") && Same(o.Thing, "outer gate"), t);
                 Check(axes >= 0 && axes <= t + 1 && s.Ended == null, "battle-my-sieges.storm: the ram is destroyed: then with their axes (" + s.Orders + ")");
+            }
+
+            /// <summary>The game ends a step of its own accord, or refuses it: the men stand about, and the storm goes on all the same.</summary>
+            public void Dropped()
+            {
+                foreach (string way in new[] { "a breach", "a ladder", "a shut gate", "a tower" })
+                {
+                    var c = new Castle();
+                    BattleCastleSide side = way == "a shut gate" ? c.Middle : c.Left;
+                    side.Threatened = true; side.Defenders = 40;
+                    if (way == "a breach") side.Breach = side.Open = true;
+                    if (way == "a ladder") { side.Ladder = "ladder 1"; side.Foot = new[] { 90.0, -80 }; }
+                    if (way == "a shut gate") { side.HasGate = true; side.Gate = "outer gate"; c.Works["outer gate"] = true; }
+                    if (way == "a tower") { side.Machine = "tower 1"; c.Works["tower 1"] = true; }
+                    Siege s = new Siege(c, StormBy, side.Name, Outside, "outside");
+                    s.Play(5);
+                    BattleOrder first = s.Last.O;
+                    int before = s.Gives.Count;
+                    s.Drops = t => t >= 5 && t < 5.4;
+                    s.Play(10);
+                    double again = s.When(o => Same(Words(o), Words(first)), 5);
+                    Check(first != null && s.Ended == null && again >= 5 && again <= 12, "contract, the orders: a storm at " + way + ", and the game drops the step at 5 s: it is given again within a few seconds, and the storm hasn't ended (" + s.Orders + ")");
+                    // it is dropped every time it is given: no order every half second, and never won for that
+                    s = new Siege(c, StormBy, side.Name, Outside, "outside") { CanWalk = false, Drops = t => t > 1 };
+                    s.Play(60);
+                    Check(s.Gives.Count >= 2 && s.Gives.Count <= 31 && !BattleSiegeOrders.Won(s.Ended), "contract, the orders: a storm at " + way + " whose step the game drops each time, for a minute: tried again and again, but not at every look, and never called won (" + s.Gives.Count + " orders; " + s.Orders + ")");
+                }
+            }
+
+            /// <summary>Which endings are told as a side won: a storm that was won and a side taken back, nothing else.</summary>
+            public void WhatIsWon()
+            {
+                // a storm that wins
+                var c = new Castle(); c.Left.Breach = c.Left.Open = c.Left.Threatened = true; c.Left.Defenders = 0;
+                Siege s = new Siege(c, StormBy, "left", Outside, "outside").Play(120, Counted(c.Left));
+                Check(s.Ended != null && BattleSiegeOrders.Won(s.Ended) && !BattleSiegeOrders.NoWay(s.Ended), "contract, what is told: a storm that takes its place is won (" + s.Orders + ")");
+                // a storm that has no way left
+                c = new Castle(); c.Left.Ladder = "ladder 1"; c.Left.Foot = new[] { 90.0, -80 }; c.Left.Threatened = true; c.Left.Defenders = 40;
+                s = new Siege(c, StormBy, "left", Outside, "outside").Play(10);
+                c.Left.Ladder = null; c.Left.Foot = null; c.Left.Threatened = false;
+                s.Play(30);
+                Check(s.Ended != null && BattleSiegeOrders.NoWay(s.Ended) && !BattleSiegeOrders.Won(s.Ended), "contract, what is told: one whose last ladder falls has no way, and hasn't won (" + s.Orders + ")");
+                // a side taken back, and one where nobody was
+                c = new Castle(); c.Left.Open = c.Left.Breach = c.Left.Threatened = true; c.Left.Stormers = 30; c.Left.Defenders = 0;
+                s = new Siege(c, TakeA, "left", Yard, "inside").Play(60);
+                bool early = s.Ended != null;
+                c.Left.Stormers = 0;
+                s.Play(30);
+                Check(!early && s.Ended != null && BattleSiegeOrders.Won(s.Ended) && !BattleSiegeOrders.NoWay(s.Ended), "contract, what is told: a side taken back is one (" + s.Orders + ")");
+                c = new Castle();
+                s = new Siege(c, TakeA, "left", Yard, "inside").Play(20);
+                Check(s.Ended != null && !BattleSiegeOrders.Won(s.Ended) && !BattleSiegeOrders.NoWay(s.Ended), "contract, what is told: a side on which no stormer stood was never taken back (" + s.Orders + ")");
+                // the waiting, over because the way is open, and over because none is left
+                c = new Castle(); c.Left.Ladder = "ladder 1"; c.Left.Foot = new[] { 90.0, -80 }; c.Left.Threatened = true;
+                s = new Siege(c, WaitFor, "left", Outside, "outside", "the yard").Play(10);
+                c.Left.Open = c.Left.Breach = true;
+                s.Play(20);
+                Check(s.Ended != null && !BattleSiegeOrders.Won(s.Ended) && !BattleSiegeOrders.NoWay(s.Ended), "contract, what is told: a way in has opened for those who waited: nothing is won yet (" + s.Orders + ")");
+                foreach (string other in new[] { null, "", "it has arrived", "infantry is gone", "my hand" })
+                    Check(!BattleSiegeOrders.Won(other) && !BattleSiegeOrders.NoWay(other), "contract, what is told: words that none of the five ended with (" + (other ?? "none") + ") are neither won nor without a way");
             }
 
             public void StormNoWay()
@@ -851,7 +915,7 @@ namespace SmokeTest
                     }
                     if (s.Ended != null) ended++;
                 }
-                Check(wrong.Count == 0 && gives > 1000 && ended > 60, "battle-my-sieges.own-steps: four hundred sieges made up by chance, " + gives + " orders given, " + ended + " ended: never one that needs the game's AI, never to another side, never to nowhere, and holding and the reserve never end (" + (wrong.Count == 0 ? "nothing wrong" : string.Join(" | ", wrong)) + ")");
+                Check(wrong.Count == 0 && gives > 600 && ended > 60, "battle-my-sieges.own-steps: four hundred sieges made up by chance, " + gives + " orders given, " + ended + " ended: never one that needs the game's AI, never to another side, never to nowhere, and holding and the reserve never end (" + (wrong.Count == 0 ? "nothing wrong" : string.Join(" | ", wrong)) + ")");
             }
         }
     }

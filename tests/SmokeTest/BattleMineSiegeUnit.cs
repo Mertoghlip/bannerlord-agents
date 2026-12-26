@@ -46,10 +46,12 @@ namespace SmokeTest
                 public int? Room;                                       // for how many the place has ground
                 public readonly string Name;
                 public Way(string name = "infantry") { Name = name; }
+                private readonly BattleGathering _comes = new BattleGathering();   // whether more still come: one count for both agents
+                private bool? _nobody;
 
                 public BattleFormation Me() => new BattleFormation { Name = Name, Kind = "infantry", Men = Men, Had = Men + Fallen, Fallen = Fallen, Fled = 0, At = new[] { Ahead, -80.0 }, Map = new[] { Ahead, 80.0 }, Facing = new[] { 1.0, 0 }, Heading = new[] { 1.0, 0 }, Width = 20, Depth = 6, Speed = Pace, Contact = Fights ? new List<string> { "their infantry" } : new List<string>(), There = Known ? At : (int?)null, Room = Room,
                     // the battle agent's own measure: seven in ten of them, or of as many as have ground there
-                    Arrived = Known ? At >= 0.7 * Math.Min(Men, Room ?? Men) - 1e-9 : (bool?)null };
+                    Arrived = Known ? At >= 0.7 * Math.Min(Men, Room ?? Men) - 1e-9 : (bool?)null, NoMore = _nobody };
                 public BattleMoment Now() => new BattleMoment { T = T, Own = new List<BattleFormation> { Me() }, Theirs = new List<BattleFormation>() };
                 public Way Sent(string key = "1", string place = Wall) { A.Sent(Name, key, place, There, Now()); return this; }
                 public Way Go(double seconds, Action<Way> script = null)
@@ -59,6 +61,7 @@ namespace SmokeTest
                         T += 0.5;
                         Ahead = Math.Min(100, Ahead + Pace * 0.5);
                         script?.Invoke(this);
+                        _nobody = Known ? _comes.NoMore(There, At, Men, Room, T) : (bool?)null;
                         foreach (MyTold t in A.Look(Now(), f => Busy, f => Storms) ?? new List<MyTold>()) Told.Add((T, t));
                     }
                     return this;
