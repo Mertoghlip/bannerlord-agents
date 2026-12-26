@@ -326,6 +326,7 @@ namespace SmokeTest
                     for (int i = 0; i < n; i++) Man(_mine, kind, i, y).Formation = F(kind);
                 for (int i = 0; i < 20; i++) Man(_theirs, FormationClass.Infantry, 200 + i, 0).Formation = _theirs.GetFormation(FormationClass.Infantry);
                 for (int i = 0; i < 10; i++) Man(_theirs, FormationClass.Ranged, 220 + i, 30).Formation = _theirs.GetFormation(FormationClass.Ranged);
+                TheOthers();
                 _me = Man(_mine, FormationClass.Infantry, -10, 0, true);
                 Set(_m, "_mainAgent", _me);
                 Set(_mine, "IsPlayerGeneral", general);
