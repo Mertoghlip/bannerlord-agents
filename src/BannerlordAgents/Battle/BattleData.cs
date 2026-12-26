@@ -117,6 +117,39 @@ namespace BannerlordAgents.Battle
         public int? Room;
         /// <summary>Of an engine of its own: what of the other side it could hit now.</summary>
         public List<string> CanHit;
+        /// <summary>Of a piece of wall: what leads there, its side's tower or its ladders, whether they are set up or not. A storm has only one of the two.</summary>
+        public string LedBy;
+    }
+
+    /// <summary>
+    /// An engine told to shoot at a place shoots only while somebody of the other side is near it (battle-siege.empty-spot): whether it waits now, and the two times on which whoever
+    /// commands it is told, the first wait and the first going on after one (battle-siege.empty-told). No game types.
+    /// </summary>
+    internal sealed class BattleSpotWait
+    {
+        /// <summary>So near to the place somebody must be, height included (battle-siege.spot-near, m).</summary>
+        internal const double Near = 10;
+        // until the first look nobody knows whether anybody is there
+        private volatile bool _waits = true;
+        private bool _looked, _toldWait, _toldOn;
+        /// <summary>It holds its shots now; read beside the game's thread.</summary>
+        internal bool Waits => _waits;
+        /// <summary>For its line in the table: it has been looked at, and nobody is there.</summary>
+        internal bool Empty => _looked && _waits;
+
+        internal static bool IsNear(double dx, double dy, double dz) => dx * dx + dy * dy + dz * dz <= Near * Near;
+
+        /// <summary>somebody: a man of theirs who isn't running away is near the place now. True: it began to wait, false: it goes on, each told once; null: nothing is to be told.</summary>
+        internal bool? Look(bool somebody)
+        {
+            bool was = _waits;
+            _looked = true;
+            _waits = !somebody;
+            if (_waits) { if (_toldWait) return null; _toldWait = true; return true; }
+            if (!was || !_toldWait || _toldOn) return null;
+            _toldOn = true;
+            return false;
+        }
     }
 
     internal sealed class BattleGround

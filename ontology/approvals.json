@@ -524,6 +524,11 @@
   "on": "2026-12-25",
   "text": "a93227ad24e80ed7"
  },
+ "battle-lieutenant.my-numbers": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "6019d1a21c75bd40"
+ },
  "battle-lieutenant.my-places": {
   "by": "owner",
   "on": "2026-12-25",
@@ -548,6 +553,11 @@
   "by": "owner",
   "on": "2026-12-25",
   "text": "3775e2611ef1cdef"
+ },
+ "battle-lieutenant.number-is-place": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "d4c8d3b5f98546ef"
  },
  "battle-lieutenant.older-words": {
   "by": "owner",
@@ -608,6 +618,11 @@
   "by": "lieutenant",
   "on": "2026-12-25",
   "text": "24be398c44944c37"
+ },
+ "battle-lieutenant.says-numbers": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "d444e5c0056ca6fd"
  },
  "battle-lieutenant.seen-from": {
   "by": "lieutenant",
@@ -1554,6 +1569,11 @@
   "on": "2026-12-25",
   "text": "1af090a8490f789b"
  },
+ "battle-safety.last-answer": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "0ca80d5544b759f5"
+ },
  "battle-safety.late": {
   "by": "battle-agent",
   "on": "2026-12-25",
@@ -1594,6 +1614,11 @@
   "on": "2026-12-25",
   "text": "8000092b3c62e0f1"
  },
+ "battle-safety.next-battle": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "dd059f16aad052b1"
+ },
  "battle-safety.off": {
   "by": "battle-agent",
   "on": "2026-12-25",
@@ -1633,6 +1658,16 @@
   "by": "battle-agent",
   "on": "2026-12-25",
   "text": "488e176e0636cdba"
+ },
+ "battle-safety.stop-says": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "93dfd7fb8ea20cf8"
+ },
+ "battle-safety.stop-told": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "ac3850b1d5876420"
  },
  "battle-safety.told-on-screen": {
   "by": "battle-agent",
@@ -1724,6 +1759,16 @@
   "on": "2026-12-25",
   "text": "0483a529edb84d6d"
  },
+ "battle-siege.empty-spot": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "82b2dfcd65ca5bbd"
+ },
+ "battle-siege.empty-told": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "93ec4e9e362310e8"
+ },
  "battle-siege.engine-needs-crew": {
   "by": "battle-agent",
   "on": "2026-12-25",
@@ -1758,6 +1803,11 @@
   "by": "battle-agent",
   "on": "2026-12-25",
   "text": "d08d14bf176c0e12"
+ },
+ "battle-siege.game-side-place": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "9d1718f8e06f1986"
  },
  "battle-siege.gate-any-side": {
   "by": "battle-agent",
@@ -1804,6 +1854,16 @@
   "on": "2026-12-25",
   "text": "7ed973279a22390b"
  },
+ "battle-siege.led-elsewhere": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "833c3b2961fa2954"
+ },
+ "battle-siege.led-wall-named": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "3ab5fca574f8bae8"
+ },
  "battle-siege.line-first": {
   "by": "battle-agent",
   "on": "2026-12-25",
@@ -1828,6 +1888,11 @@
   "by": "battle-agent",
   "on": "2026-12-26",
   "text": "950722efbf8f444b"
+ },
+ "battle-siege.no-retreat-there": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "f6146afa8685878e"
  },
  "battle-siege.no-waiting-mark": {
   "by": "battle-agent",
@@ -1904,6 +1969,11 @@
   "on": "2026-12-26",
   "text": "d128f56e1415b8ae"
  },
+ "battle-siege.side-place": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "65e462c4d78d5a5f"
+ },
  "battle-siege.single-posts": {
   "by": "battle-agent",
   "on": "2026-12-25",
@@ -1919,15 +1989,35 @@
   "on": "2026-12-25",
   "text": "a198869cb6410731"
  },
+ "battle-siege.spot-near": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "fc678ce753b53ce4"
+ },
  "battle-siege.storm-charge": {
   "by": "battle-agent",
   "on": "2026-12-25",
   "text": "e600ffeb53a52866"
  },
+ "battle-siege.to-the-death": {
+  "by": "owner",
+  "on": "2026-12-26",
+  "text": "b39a51ce2975d757"
+ },
+ "battle-siege.told-to-the-end": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "d141d84990b2d71f"
+ },
  "battle-siege.too-many-men": {
   "by": "battle-agent",
   "on": "2026-12-26",
   "text": "8248bfa6b893803e"
+ },
+ "battle-siege.tower-or-ladders": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "aa5dcb57d0ffc52b"
  },
  "battle-siege.trial": {
   "by": "battle-agent",

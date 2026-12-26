@@ -499,7 +499,7 @@ namespace BannerlordAgents.Battle
             BattleMoment now = _field.Moment(false, true, _hands.Doing);
             if (_lead.Leads && _desk.Silent(t)) GiveBack(_lead.Silent(), "no answer for " + BattleText.N(_opt.Silence) + " seconds");
             List<string> things = _hands.TakeThings();
-            if (_castle != null) { things.AddRange(_castle.Causes()); _castle.Found(); _ground.Things = _castle.Things(); }
+            if (_castle != null) { things.AddRange(_castle.Causes()); foreach (string on in _castle.TakeGoesOn()) _hands.Tell(on); _castle.Found(); _ground.Things = _castle.Things(); }
             List<string> why = _desk.Look(now, things);
             if (why == null) return;
             for (int i = 0; i < why.Count; i++) if (why[i].EndsWith(" is gone", StringComparison.Ordinal)) why[i] += _field.Fate(why[i].Substring(0, why[i].Length - 8));

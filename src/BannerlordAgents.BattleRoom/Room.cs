@@ -665,11 +665,18 @@ namespace BannerlordAgents.BattleRoom
         /// <summary>The settings every call of a conversation carries: the one-hour cache, and Claude Code's own compaction off.</summary>
         private static readonly Dictionary<string, string> Env = new Dictionary<string, string> { ["CLAUDE_CODE_PROMPT_CACHE_TTL"] = "1h", ["DISABLE_AUTO_COMPACT"] = "1" };
 
-        internal static string Instructions(string language)
+        /// <summary>What a text says only to the agent that commands a stormed garrison, or only to any other, stands in {{garrison:...}} and {{no garrison:...}}, within one line.</summary>
+        private static readonly Regex ForGarrison = new Regex(@"\{\{(no )?garrison:(.*?)\}\}");
+
+        private static string For(bool garrison, string text)
+            => string.Join("\n", text.Split('\n').Select(l => (was: l, now: ForGarrison.Replace(l, m => m.Groups[1].Success != garrison ? m.Groups[2].Value : ""))).Where(l => l.now.Length > 0 || l.was.Length == 0).Select(l => l.now));
+
+        /// <summary>garrison: it commands a stormed castle's garrison, which fights to the end (battle-siege.told-to-the-end).</summary>
+        internal static string Instructions(string language, bool garrison = false)
         {
             using Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream("BannerlordAgents.BattleRoom.Instructions.md");
             using var r = new StreamReader(s, Encoding.UTF8);
-            string text = r.ReadToEnd().Replace("\r\n", "\n").Trim().Replace("{{our orders}}", OurOrders()) + "\n";
+            string text = For(garrison, r.ReadToEnd().Replace("\r\n", "\n").Trim()).Replace("{{our orders}}", OurOrders()).Replace("{{spot near}}", Js.N(BattleSpotWait.Near)) + "\n";
             return string.Equals(language, "English", StringComparison.OrdinalIgnoreCase) ? text : text + "\nWrite \"note\", \"why\", \"notes\" and \"summary\" in " + language + ". Everything else in an answer stays as it is described here.\n";
         }
 
@@ -707,7 +714,7 @@ namespace BannerlordAgents.BattleRoom
                 }
                 if (talk.SystemFile == null || !File.Exists(talk.SystemFile))
                 {
-                    string text = _role.Instructions(_c.Language), path = Path.Combine(job.Battle.Folder, "instructions.md");
+                    string text = _role.Instructions(_c.Language, job.Battle), path = Path.Combine(job.Battle.Folder, "instructions.md");
                     Disk.Replace(path, text);
                     talk.SystemFile = path;
                 }

@@ -128,3 +128,24 @@
   says: Before code asks the game about a man it has kept in mind, it makes sure that he hasn't fallen or left meanwhile.
   because: [battle-game.number-given-on]
   note: From my first battle against the agent, Dec 25, 2026.
+- id: battle-safety.stop-told
+  kind: rule
+  says: When no further answer can come in a battle, because the Claude plan, the sign-in or a limit has run out, I am told as soon as the screen can show it. That holds for the enemy's agent and for my lieutenant, also when I have asked nothing.
+  uses: [battle-safety.told-on-screen]
+  note: "My word, Dec 26, 2026, in the command center's chat, on the fixes after the storm of Dale: \"You can also build the other five fixes.\" At Dale both knew it at 20:46; I read it at 20:50, and only of the enemy's."
+- id: battle-safety.stop-says
+  kind: rule
+  says: That line says in plain words what has stopped and why, who leads those men now, and what I can do about it. If both have stopped for the same reason, the second line is short.
+  uses: [battle-safety.stop-told]
+  note: Settled by the lieutenant's chat on Dec 26.
+- id: battle-safety.next-battle
+  kind: fact
+  says: The battle rooms read their settings anew for each battle, and after a lost sign-in or a used-up plan they try one call in the next one. What I change therefore counts from the next battle, without a new start of the game.
+  known_from: read
+  where: "Room.cs: Settings.Load for each new battle; Wakes, NoMore"
+  version: 0.39.0
+- id: battle-safety.last-answer
+  kind: rule
+  says: An answer that comes with the stop still counts for my lieutenant. The enemy's army goes back to the game's AI at once, also while the men are being placed, and that answer is given up.
+  uses: [battle-safety.stop-told]
+  note: "Settled by the lieutenant's chat on Dec 26. The battle agent's chat agrees: a fair price for a line that is true."
