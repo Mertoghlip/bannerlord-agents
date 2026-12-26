@@ -309,6 +309,7 @@ namespace SmokeTest
             OrderBesiegeTests(root);
             ZoneTests(root);
             LeftAtLoadTests(root);
+            ShapedPlacesUnitTests();   // the places along a line I draw on open ground
 
             // whole-file writes are swapped in
             string swap = Path.Combine(root, "swap.txt");
