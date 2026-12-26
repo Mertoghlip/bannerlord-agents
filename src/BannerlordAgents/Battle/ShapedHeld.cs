@@ -121,9 +121,11 @@ namespace BannerlordAgents.Battle
         private volatile Dictionary<Agent, int> _seats = new Dictionary<Agent, int>();
         /// <summary>Whose place is which from now on; never changed once it is here.</summary>
         internal void Seats(Dictionary<Agent, int> now) => _seats = now;
-        internal int Seated => _seats.Count;
+        internal Dictionary<Agent, int> Seated => _seats;
         /// <summary>Its riders were told to dismount with the same order. Blind: given before the castle was looked through, so without its shooting places.</summary>
         internal bool OnFoot, Blind;
+        /// <summary>When its places were given (s of battle).</summary>
+        internal float Since;
 
         /// <summary>The whole table is ours: 2 is a place, 1 none, as the game marks them.</summary>
         internal void Fill(MBList2D<int> open, MBList2D<WorldPosition> at, int files, int ranks)

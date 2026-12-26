@@ -71,7 +71,7 @@ Each order names a formation and says what it does ("do").
   The table says of each formation how many of its men stand at the place its order names, at that height. It has arrived when about seven in ten do, or seven in ten of as many as have ground there; that is told once.
 - "shape", with "along": it stands along a line that leads by the places you name, twelve at most: "along": ["<place>", [<ahead>, <beside>]]. The line is its front; each man looks square to it at his own place, and the ranks behind follow its bends.
   One name is enough where it has a length: a wall or a stretch means its whole walk, a tower the outer edge of its floor, a gate the walk above it. Between two places on the walls the line follows the walk's front edge.
-  "shape" is then "shield wall" or "line", "width" only so many metres about its middle. "face" can also name a place, a side or a formation; left out: the nearest enemy. On a wall "edge" counts instead: "outer", also when left out, or "inner", over the yard, where whoever finds no place stands at the outer edge.
+  "shape" is then "shield wall" or "line", "width" only so many metres about its middle. "face" can also name a place, a side or a formation; left out: the nearest enemy. On a wall "edge" counts: "outer", also when both are left out, or "inner", over the yard, where whoever finds no place stands at the outer edge.
   On a wall men with something to shoot come first, to places with a free line out; the others of them go to other floors of a tower the line passes, a row stands behind, the rest wait below. Archers in a shield wall only stand closer here and hold no shields while they may shoot.
   Formations with the same "along" and "shape" in one answer share the line side by side. It ends by itself only with a "then": as soon as seven in ten of its places are taken.
 - "charge", with or without "target": the ranks break up and each man picks his own enemy, or enemies of the formation you name. It goes on while there are enemies on the field, or until that formation is gone.
@@ -91,7 +91,7 @@ What can go with any order; what you leave out stays as it was:
   - "square": the same, facing all ways. Archers in it hold shields only while shooting is held.
   - "circle": facing outwards with shields up, the gaps of a line, half the speed. Archers in it hold shields only while shooting is held.
   - "loose": three times the gaps of a line on foot, about twice mounted, 0.9 of the speed.
-  - "scattered": the gaps of a line; 0.9 of the speed. In a siege, on a wall or a tower's floor, each archer gets a place with a free line out, up to 80 m along the walls to each side, tower floors too; near a gate first those that see the ground before it.
+  - "scattered": the gaps of a line; 0.9 of the speed. In a siege, on a wall or a tower's floor, each archer gets a place with a free line out, up to 80 m along the walls to each side, tower floors too; near a gate first those that see the ground before it. With "face" the enemy's places at that moment count as much as the view.
   - "wedge": 0.9 of the speed. "column": no limit to its speed.
   In a charge {{no garrison:or a retreat }}no shape limits the speed.
 - "shoot": true (at will) or false (held until another order).

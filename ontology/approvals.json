@@ -259,6 +259,11 @@
   "on": "2026-12-26",
   "text": "b397f966ef37493d"
  },
+ "battle-game.looks-anew": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "6ccd5fb347d3254c"
+ },
  "battle-game.march-again": {
   "by": "battle-agent",
   "on": "2026-12-27",
@@ -328,6 +333,11 @@
   "by": "command-center",
   "on": "2026-12-25",
   "text": "53e952bd068d4571"
+ },
+ "battle-game.own-in-the-way": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "3f34650ad197571d"
  },
  "battle-game.own-place": {
   "by": "battle-agent",
@@ -408,6 +418,11 @@
   "by": "command-center",
   "on": "2026-12-25",
   "text": "1c3e0936d132180e"
+ },
+ "battle-game.steps-aside": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "f56a2ebb079c244f"
  },
  "battle-game.stop-trap": {
   "by": "battle-agent",
@@ -2094,6 +2109,11 @@
   "on": "2026-12-26",
   "text": "bed25b9126e05ea1"
  },
+ "battle-shaped.aims-with-care": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "87798f4ad3db1bd0"
+ },
  "battle-shaped.any-ground": {
   "by": "owner",
   "on": "2026-12-26",
@@ -2168,6 +2188,31 @@
   "by": "battle-agent",
   "on": "2026-12-26",
   "text": "c4cefe30e7eb0694"
+ },
+ "battle-shaped.face-anew": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "2b73753530700ada"
+ },
+ "battle-shaped.face-direction": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "40f1496909561e2e"
+ },
+ "battle-shaped.face-enemy": {
+  "by": "owner",
+  "on": "2026-12-27",
+  "text": "32f4efbbda4668b0"
+ },
+ "battle-shaped.face-line": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "017941a7a1d656ef"
+ },
+ "battle-shaped.face-undone": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "3f12777dacced5ef"
  },
  "battle-shaped.faces": {
   "by": "owner",

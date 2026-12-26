@@ -171,7 +171,6 @@ namespace BannerlordAgents.Battle
             if (line == null || line.Count < 2) return "no line can be laid there";
             if (o.Width.HasValue) line = ShapedFiles.Trim(line, o.Width.Value, by.Count == 1 ? by[0].At : null);
             d.Line = line;
-            d.Edge = castle == null ? null : o.Edge ?? "outer";
             double[] mid = line[line.Count / 2];
             if (o.Face?.At != null)
             {
@@ -183,6 +182,8 @@ namespace BannerlordAgents.Battle
             }
             else if (o.Face != null && !BattleText.Same(o.Face.Word, "enemy")) { Vec2 v = Direction(o.Face); d.Look = new double[] { v.x, v.y }; }
             else d.Look = Enemy(mid) ?? new double[] { f.Direction.x, f.Direction.y };
+            // on a wall the outer edge, unless the order says which one, or what the men shall look at
+            d.Edge = castle == null ? null : o.Edge ?? (o.Face != null ? BattleShaped.Now?.Edge(line, d.Look) : null) ?? "outer";
             return null;
         }
 

@@ -47,6 +47,7 @@ namespace ShapedBench
             Check.That("the order menu and the drag are found", ShapedMenu.Install());
             Files();
             Seats();
+            Faces();
             Falls("a straight line, one rank", 100, Straight(120), 0.76, 0.76, Shape.ShieldWall);
             Falls("a straight line, several ranks", 200, Straight(40), 1.52, 1.56, Shape.Line);
             Falls("an arc", 300, Arc(20, 200), 0.76, 0.76, Shape.ShieldWall);
@@ -88,6 +89,28 @@ namespace ShapedBench
                 Check.That(men + " men: every place has its file and rank, once", seen.Count == r.Places.Count && behind >= 0, seen.Count + " of " + r.Places.Count);
                 Check.That(men + " men: whoever stands behind another stands close behind him", off <= behind / 20, off + " of " + behind + " more than 1.6 m to the side");
             }
+        }
+
+        /// <summary>Told to face the enemy: a place counts by how many of them stand where it sees.</summary>
+        private static void Faces()
+        {
+            // one place looks east, one west, each out to 80 m
+            ShapedCastle.Station At(int way)
+            {
+                var s = new ShapedCastle.Station { Fx = Math.Cos(way * Math.PI / 12), Fy = Math.Sin(way * Math.PI / 12) };
+                for (int n = -2; n <= 2; n++) for (int b = 0; b < ShapedCastle.Bands; b++) s.Sees.Set((way + n + ShapedCastle.Ways) % ShapedCastle.Ways * ShapedCastle.Bands + b);
+                return s;
+            }
+            ShapedCastle.Station east = At(0), west = At(12);
+            var foes = new List<double[]>();
+            for (int i = 0; i < 400; i++) foes.Add(new[] { 30 + i % 20, i / 20 - 10.0 });
+            var enemy = new ShapedToward(foes, null);
+            Check.That("face the enemy: a place that sees them all counts fully, one that looks away not at all", enemy.Counts(east) > 0.95 && enemy.Counts(west) == 0, enemy.Counts(east).ToString("0.00") + " and " + enemy.Counts(west).ToString("0.00"));
+            double[] looks = enemy.Looks(east);
+            Check.That("face the enemy: he looks at the nearest one he sees, and as his place looks where he sees none", looks != null && looks[0] > 0.9 && enemy.Looks(west) == null);
+            var way = new ShapedToward(null, new[] { -1.0, 0 });
+            Check.That("face a direction: the places that look there count", way.Counts(west) == 1 && way.Counts(east) == 0);
+            Check.That("face the enemy with nobody on the field: nothing counts", new ShapedToward(new List<double[]>(), null).Counts(east) == 0);
         }
 
         /// <summary>On walls: whoever falls is followed by one man, and nobody else goes elsewhere.</summary>

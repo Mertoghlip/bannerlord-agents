@@ -352,3 +352,34 @@
   says: Where I point at a roof nobody can get onto, the walk or floor under it is meant, for a line and for scatter.
   uses: [battle-shaped.floor, battle-shaped.scatter]
   note: Found on Dec 27, 2026, on the covered walk at Ashúrz.
+- id: battle-shaped.face-enemy
+  kind: rule
+  says: Scatter goes by the view alone, not by where the enemy stands. But if I tell the men to face the enemy as an order of its own, they do so.
+  uses: [battle-shaped.scatter, battle-shaped.best-view]
+  note: "My words, Dec 27, 2026, in the command center's chat, asked whether scatter should prefer the sides where enemies are: \"no, but if I tell them to face the enemy as a separate order, they should do so.\""
+- id: battle-shaped.face-anew
+  kind: rule
+  says: "Told to face the enemy, scattered men choose their places anew, once: where the enemy stands at that moment counts as much as the view, and they look at him. Whoever stands well stays. Nobody walks later because the enemy shifts."
+  uses: [battle-shaped.face-enemy, battle-shaped.own-place]
+  note: The command center's reading of my words, Dec 27, 2026. To be put right if I meant only that the men turn their heads.
+- id: battle-shaped.face-line
+  kind: rule
+  says: Told to face the enemy, a drawn line stays where it is and its men turn to the side on which the enemy stands. On a wall that decides between the inner and the outer edge.
+  uses: [battle-shaped.face-enemy, battle-shaped.nearer-edge]
+  note: The command center's reading of my words, Dec 27, 2026. To be put right if I meant only that the men turn their heads.
+- id: battle-shaped.face-direction
+  kind: rule
+  says: The order to face a direction does the same as facing the enemy, for a line and for scattered men, by the direction I point at.
+  uses: [battle-shaped.face-anew, battle-shaped.face-line]
+  note: For the line the command center's reading, for scatter the battle agent's proposal, Dec 27, 2026.
+- id: battle-shaped.face-undone
+  kind: rule
+  says: Scatter given anew goes back to the view alone. So does a march to another place.
+  uses: [battle-shaped.face-anew]
+  note: The command center's reading of my words, Dec 27, 2026. To be put right if I meant only that the men turn their heads.
+- id: battle-shaped.aims-with-care
+  kind: rule
+  says: "Whoever has a shooting place is told to aim with care, as the game does at its own marked spots: he may step aside for a clear shot. When he leaves it, that ends."
+  uses: [battle-shaped.best-view]
+  because: [battle-game.steps-aside]
+  note: "Settled by the battle agent's chat on Dec 27, 2026: our places take the place of those spots."
