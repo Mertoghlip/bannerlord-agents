@@ -127,7 +127,7 @@ namespace BannerlordAgents.Battle
                 if (++_errors < ErrorsMost) return;
                 _out = true;
                 Quietly("ending the talk", () => TalkEnds(true));
-                Quietly("saying so", () => LieutenantBattle.Say("Your lieutenant's part stays out of this battle after an error (" + what + ")."));
+                Quietly("saying so", () => LieutenantBattle.Say("Your lieutenant's part stays out of this battle after an error (" + what + ")." + (_level == MyLevel.Orders ? LieutenantBattle.YoursAgain : "")));
             }
         }
 
