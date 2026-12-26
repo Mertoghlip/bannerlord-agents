@@ -24,7 +24,7 @@ namespace SmokeTest
                 {
                     bench.Blocks, bench.BlocksTurned, bench.BlocksStray, bench.BlocksOdd, bench.There, bench.ThereByHeight, bench.Arrived, bench.Distances,
                     bench.HeavyLosses, bench.HeavyAgain, bench.JoinedSince, bench.AHandful, bench.Retreating, bench.WholeArmy, bench.MovedAway, bench.NotKept, bench.NotKnown, bench.AsAtAshurz, bench.LongBattles,
-                    bench.WhatFelledThem, bench.CaptainFalls, bench.ArrivedOnce, bench.NewMen, bench.BesideItself, bench.GateSide, bench.NamesOfOrders, bench.SettingsAsTheyShip
+                    bench.WhatFelledThem, bench.CaptainFalls, bench.ArrivedOnce, bench.Gathering, bench.NobodyMore, bench.NewMen, bench.BesideItself, bench.GateSide, bench.NamesOfOrders, bench.SettingsAsTheyShip
                 })
                 {
                     try { part(); }
@@ -450,6 +450,51 @@ namespace SmokeTest
                 Check(!Changed(Now(0, arc), Now(30, now)).Any(l => l.Contains("arrived")), "battle-talk.arrived: not while only sixty are there");
                 now.Arrived = true; now.There = 150; now.Room = null; arc.Arrived = null; arc.There = null;
                 Check(Changed(Now(0, arc), Now(30, now)).Count(l => l.Contains("has arrived")) == 1, "contract, changes: also when it had no place at the last wake");
+            }
+
+            /// <summary>Some got there, too few for having arrived, and nobody more comes.</summary>
+            public void Gathering()
+            {
+                double[] place = { 10, 20, 5 };
+                foreach (var (there, men, room, so) in new (int, int, int?, bool)[] { (5, 100, null, true), (4, 100, null, false), (69, 100, null, true), (70, 100, null, false), (15, 178, 22, true), (16, 178, 22, false), (0, 100, null, false) })
+                {
+                    var g = new BattleGathering();
+                    bool early = false, late = false;
+                    for (double t = 0; t < 9.9; t += 0.5) early |= g.NoMore(place, there, men, room, t);
+                    for (double t = 10; t <= 11; t += 0.5) late = g.NoMore(place, there, men, room, t);
+                    Check(!early && late == so, "battle-talk.arrived: " + there + " of " + men + (room == null ? "" : ", ground for " + room) + " stand there for ten seconds and nobody more comes: " + (so ? "that is how many got there" : there < 5 ? "too few to say anything" : there == 0 ? "nobody" : "they have arrived, which is something else") + " (" + (early ? "too early; " : "") + late + ")");
+                }
+                var more = new BattleGathering();
+                bool said = false;
+                for (double t = 0; t < 60; t += 0.5) said |= more.NoMore(place, 5 + (int)(t / 9), 100, null, t);
+                Check(!said, "battle-talk.arrived: one more every nine seconds: they are still coming");
+                var fewer = new BattleGathering();
+                said = false;
+                for (double t = 0; t < 14; t += 0.5) said |= fewer.NoMore(place, 40 - (int)t, 100, null, t);
+                Check(said, "battle-talk.arrived: men who fall there are nobody more who comes");
+                var other = new BattleGathering();
+                for (double t = 0; t <= 12; t += 0.5) other.NoMore(place, 30, 100, null, t);
+                bool anew = other.NoMore(new double[] { 200, 20, 5 }, 30, 100, null, 12.5);
+                Check(!anew, "battle-talk.arrived: sent to another place, the ten seconds begin anew (" + anew + ")");
+                Check(!new BattleGathering().NoMore(null, 30, 100, null, 50), "contract, a formation: sent to no place: nothing to say");
+            }
+
+            public void NobodyMore()
+            {
+                BattleFormation arc = F("archers", 100), now = Then(arc);
+                arc.There = 12; arc.Arrived = false; now.There = 34; now.Arrived = false; now.NoMore = true;
+                List<string> c = Changed(Now(0, arc), Now(30, now));
+                Check(c.SequenceEqual(new[] { "archers: only 34 of its 100 men got to its place, nobody more comes" }), "contract, changes: told as what it is, and not as arrived (" + Text(c) + ")");
+                now.Room = 60;
+                c = Changed(Now(0, arc), Now(30, now));
+                Check(c.SequenceEqual(new[] { "archers: only 34 of its 100 men got to its place, nobody more comes; there is ground for 60" }), "contract, changes: with how many have ground there, when that is fewer than it has (" + Text(c) + ")");
+                now.Room = 300;
+                Check(Changed(Now(0, arc), Now(30, now)).SequenceEqual(new[] { "archers: only 34 of its 100 men got to its place, nobody more comes" }), "contract, changes: with ground for all it isn't said");
+                BattleFormation still = Then(now); still.There = 34; still.Arrived = false; still.NoMore = true;
+                Check(Changed(Now(0, now), Now(30, still)).Count == 0, "contract, changes: once");
+                BattleFormation all = Then(now); all.There = 80; all.Arrived = true;
+                c = Changed(Now(0, now), Now(30, all));
+                Check(c.Count == 1 && c[0].Contains("has arrived: 80 of its 100 men"), "contract, changes: and when they come after all, they have arrived (" + Text(c) + ")");
             }
 
             public void NewMen()

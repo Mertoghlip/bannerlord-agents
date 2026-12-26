@@ -46,6 +46,36 @@ namespace SmokeTest
                 Due(f, 45.5, "from 45.5 to 45.5, 3 men", "the next is due 5 seconds after it");
                 Check(f.Asked == 3 + 6, "contract: the men on the field are asked for once a count, when it begins (" + (f.Asked - 3) + " times for 6 counts)");
             });
+            // ---- since my first battle against the agent (contract battle-first-battle, 11)
+
+            Part("recorder.raw-sight", () =>
+            {
+                var f = new KitField(5);
+                void Man(string at, int? sight, int times = 1) { for (int i = 0; i < times; i++) f.Men.Add(new KitMan { At = at, Kit = new BattleKit { Bow = sight != null, Arrows = sight != null ? 9 : 0, Step = 3, Sight = sight } }); }
+                Man("t0f1", 0, 2); Man("t0f1", 1, 3); Man("t0f1", 3, 7); Man("t0f1", 4, 1); Man("t0f1", null, 11);
+                Man("t0f1", 5, 2); Man("t0f1", -1, 2); Man("t0f1", 99, 1);   // answers nobody knows
+                Man("t0f0", null, 4); Man("t1f1", 2, 6);
+                f.Tick(1);
+                BattleCountRow got = f.Count.Take();
+                string S(string id) => got?.F != null && got.F.TryGetValue(id, out BattleKitRow r) ? r.Sight == null ? "null" : string.Join(" ", r.Sight) : "no row";
+                Check(S("t0f1") == "2 3 0 7 1", "recorder.raw-sight: how often each of the game's five answers came, by its own number, and none is read into another; an answer outside 0 to 4 is left out (" + S("t0f1") + ")");
+                Check(S("t0f0") == "0 0 0 0 0" && S("t1f1") == "0 0 6 0 0", "recorder.raw-sight: five numbers for each formation, also when nobody has a bow, and never one formation's with another's (" + S("t0f0") + "; " + S("t1f1") + ")");
+            });
+            Part("recorder.tidying-apart", () =>
+            {
+                foreach (var (ms, most, gc, over) in new[] { (5.0, 3.0, false, true), (3.0, 3.0, false, false), (2.9, 3.0, false, false), (45.4, 3.0, true, false), (3.1, 3.0, false, true), (0.0, 3.0, true, false) })
+                    Check(BattleBudget.Over(ms, most, gc) == over, "recorder.tidying-apart: a snapshot of " + Say(ms) + " ms where " + Say(most) + " are allowed" + (gc ? ", in which the game tidied its memory" : "") + ": " + (over ? "over its time" : "not counted against the recorder"));
+            });
+            Part("recorder.heights", () =>
+            {
+                var frame = new BattleFrame { N = 1, T = 1, A = new List<float> { 10, 20, 0, 30, 40, 1 }, Az = new List<float> { 5.5f, 12 }, Gc = true };
+                frame.F.Add(new BattleFormationRow { Id = "t0f0", Z = 240.7, Up = 22 });
+                frame.F.Add(new BattleFormationRow { Id = "t0f1" });
+                JObject o = JObject.Parse(Json.Line(frame));
+                Check(o["az"] is JArray az && az.Count == 2 && Near((double)az[0], 5.5) && Near((double)az[1], 12) && (bool)o["gc"], "recorder.heights: the men's heights stand beside their places, in the same order, and that the memory was tidied (" + o["az"] + ", " + o["gc"] + ")");
+                Check(Near((double)o["f"][0]["z"], 240.7) && (int)o["f"][0]["up"] == 22, "recorder.heights: each formation's height, and how many of it stand on the wall (" + o["f"][0]["z"] + ", " + o["f"][0]["up"] + ")");
+                Check(((JObject)o["f"][1]).Property("z") == null && ((JObject)o["f"][1]).Property("up") == null && JObject.Parse(Json.Line(new BattleFrame { N = 2 })).Property("gc") == null, "contract, the recording: what isn't known, or isn't so, is left out");
+            });
             Part("recorder.count-every", () =>
             {
                 var f = new KitField(5);
@@ -404,7 +434,7 @@ namespace SmokeTest
                 Check((int)lines[0]["version"] == 5, "contract, the recording: a new recording's header is version 5 (" + lines[0]["version"] + ")");
                 Check(Names(full) == "f from known to" && (double)full["from"] == 12.5 && (double)full["to"] == 12.75 && (bool)full["known"], "recorder.count-written: a finished count says when it began and when it ended (" + Flat(full) + ")");
                 Check(Names(full["f"]) == "t0f0 t1f8", "recorder.count-written: a row for each formation, by the id the frame has for it (" + Names(full["f"]) + ")");
-                const string fields = "archers arrows dry javelins mounted shields spears steps throwers";
+                const string fields = "archers arrows dry javelins mounted shields sight spears steps throwers";
                 JToken foot = full["f"]?["t0f0"], horse = full["f"]?["t1f8"];
                 Check(Names(foot) == fields && Names(horse) == fields, "recorder.not-known: every number is written, also when it is 0, so that a missing one never stands for none (" + Names(foot) + ")");
                 Check((int)foot["arrows"] == 0 && (int)foot["archers"] == 0 && (int)foot["dry"] == 0 && (int)foot["shields"] == 1 && (int)foot["spears"] == 0 && (int)foot["javelins"] == 4 && (int)foot["throwers"] == 1 && (int)foot["mounted"] == 0
