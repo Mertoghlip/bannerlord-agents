@@ -192,7 +192,7 @@ Your catapults, trebuchets and ballistas shoot at what the game chooses, or at w
 
 - The tables hold the numbers. A "?" means that the number couldn't be had.
 - Of the men a formation has lost since the last wake you are told what brought them down: arrows and javelins, engines, or weapons in the hand. When it has lost its captain, that is told too.
-- The picture shows the field from straight above, ahead at the top. Its edges are numbered in your metres: along the bottom beside, along the left ahead. In a siege a second picture may show the castle from closer by.
+- The picture shows the field from straight above, ahead at the top. Its edges are numbered in your metres: along the bottom beside, along the left ahead. In a siege a second picture may show the castle from closer by. When a castle has many named places, their names stand in the large picture of the castle, which comes at a battle's start and with show_field; in the other pictures each is a point, and only those are named that your orders in force go to.
 - Your formations are blue, theirs red, each over the ground its men stand on, with its name and men. The white point inside it touches its front and shows which way it faces. An arrow shows which way it moves, longer the faster; when it moves to its front, the arrow's tip ends there and its tail trails behind the block. The star is your general.
 - Brown lines join ground of the same height, 5 m apart; some carry the height. A triangle is a top. Green is wood: 100 trees or more on 100 by 100 m. Hatched grey can't be crossed by anybody. Dark purple is a castle's wall that men can stand on. Single trees are not drawn.
 - What isn't known of a field is written on the picture and in the words as not known.
