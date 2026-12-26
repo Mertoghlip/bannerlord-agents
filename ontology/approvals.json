@@ -2344,6 +2344,11 @@
   "on": "2026-12-27",
   "text": "b05d15c92c83cb64"
  },
+ "battle-shaped.gap-closes": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "fd1e20bba881dfbf"
+ },
  "battle-shaped.gate-first": {
   "by": "battle-agent",
   "on": "2026-12-26",
@@ -2423,6 +2428,11 @@
   "by": "battle-agent",
   "on": "2026-12-27",
   "text": "bed1b9e046a4623b"
+ },
+ "battle-shaped.not-a-hillside": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "b6ad4c92d27fb179"
  },
  "battle-shaped.not-all-at-once": {
   "by": "battle-agent",

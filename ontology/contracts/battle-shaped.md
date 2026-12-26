@@ -96,13 +96,14 @@ internal static class ShapedSeats    // on walls: each man his own place
 - **Places others hold** (`Taken`). My men get the stretches of the line that are left, each room for at least two of them side by side, and stand there in their own spacing; the further ranks come only when these are full. Where another formation stands along the whole line, mine don't go in between, also when its men stand two metres apart: they wait (battle-shaped.taken-line).
 - **Fewer men** than places: they stand evenly from end to end.
 - **Archers on a wall** (shooters, and a drop of at least 2.5 m within 4 m of the line on the side of the field): the stations within 1.5 m of the line are filled first, the one that adds most view first, then, the best view first, free stations on the other floors of a tower or a covered walk the line really passes, its top included, by the stairs (`OtherFloors`), and those straight before one of the line's points: at most 15 m out seen from above, at most 4 m lower or higher, and at most 60 m on foot from the line (a bastion, a lower walk before the wall); then one row close behind the shooters on the line; foot soldiers of the same formation, who have nothing to shoot, may stand there up to three deep, as many as there are of them (battle-shaped.foot-behind). The others wait (`Waits`) on the ground inside, near the way up; where there is none, in ranks behind. The line always comes first. Infantry keep to the line.
+- **A stretch of wall without a station** gets ranks like open ground, also in a line that runs over open ground and a wall; `CanShoot` counts nobody there. A line along the middle of a wide walk fills the stations straight before it.
 - **Riders** have their own `Across` and `Deep`, and stand only on open ground.
 
 - **A ring round a breach** needs no rule of its own: an arc whose ends touch the wall on both sides. A line's end that lies less than 1.5 m from ground nobody can stand on goes on up to it, for each distance below that, so that nobody slips past.
 
 ## 3. Shooting stations
 
-- A station is a place where a man can stand and has a free line to the field outside: a gap in the teeth, a window or slit, a tower's top, an opening above a gate. They are looked for on every floor that can be reached on foot from the castle's inside.
+- A station is a place where a man can stand and has a free line to the field outside: a gap in the teeth, a window or slit, a tower's top, an opening above a gate. They are looked for on every floor that can be reached on foot from the castle's inside. A floor is what is built above the bare ground, or bare ground right at a steep drop, a hill fort's edge; a slope or a raised yard is none (battle-shaped.not-a-hillside).
 - **The field** (battle-shaped.field) is the open ground the attackers come from: each piece of at least 100 m2 that lies before a gate, or on which a ladder, a tower or the ram stands or is set up. A gate looks the way the map turns it; its ground is taken straight before it. Only where a map shows neither, the largest open ground counts, and any at least a quarter as large (battle-shaped.field-unknown).
 - `View` is the share of the field he sees, out to 80 m, that others at stations filled before him don't see already in his way: his own men count as bodies of 0.45 m to each side.
 - A slit (he sees out in three directions at most, and the wall is shut beside his best line) gets one man, right behind it.
@@ -125,9 +126,10 @@ internal static class ShapedSeats    // on walls: each man his own place
   1. Free shooting places, the best view first: the nearest man with something to shoot who has none. The whole way counts double for one who stands more than 1.5 m higher or lower than the place (battle-shaped.other-floor-double, floor-apart); one who stands behind the shooters on another walk comes only when nobody else is there (battle-shaped.who-waits-comes). Another walk is one with another `Floor`, also at the same height.
   2. At a shooting place a man with nothing left to shoot: he and the nearest who can shoot and has none change places.
   3. Whoever has no place yet: the nearest free place behind the shooters, else one to wait at, and a shooting place only when nothing else is left (battle-shaped.comes-behind). By then all who can shoot had their turn in 1.
-  4. Free places behind the shooters: the nearest of those who wait comes up.
+  4. Free places in the front on open ground, in a line that also runs over a wall: the nearest who stands in a rank behind on open ground steps up; the place he leaves is filled in the same way in the next look (battle-shaped.gap-closes).
+  5. Free places behind the shooters, and free ranks: the nearest of those who wait comes up.
 
-  In 1, 2 and 4 together no more than 6 men leave a place they have in one look; two who change places count once (battle-shaped.at-a-time). A man who had none doesn't count.
+  In 1, 2, 4 and 5 together no more than 6 men leave a place they have in one look; two who change places count once (battle-shaped.at-a-time). A man who had none doesn't count.
 - **Archers among foot soldiers** go to the front only where the places are shooting places. On the ground a shield wall has shields in front.
   In both `ShapedOrder.Who` and `Keep`: archers never get a place in the second or third row behind shooters while there is any other, a place to wait at counting too (battle-shaped.foot-behind), and men with nothing to shoot get a shooting place only when nothing else is left (battle-shaped.comes-behind).
 - **Row 0** is the first rank, row 1 the second and so on; within a row by `Along`, from left to right as the men see it.
