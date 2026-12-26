@@ -65,7 +65,7 @@ namespace BannerlordAgents.WarRoom
                 string With(string value) => Picks("[{\"lord\": \"lord_b\", " + order + ", \"" + number + "\": " + value + ", \"then\": {\"do\": \"relieve\", \"at\": \"castle_z\"}}, " + Siege + "]");
                 string bad = string.Join(" / ", new[] { "\"much\"", "[1]", "true", "\"3,000\"" }.Select(With).Distinct()), good = With("5"), quoted = With("\"5\"");
                 Check(bad == "besiege castle_d by lord_k", "contract: a wrong number at the top, " + number + " of {" + order + "}, and then a relief: nothing of that order is picked, and the sound siege is (" + bad + ")");
-                if (next) Check(good.Contains("relieve castle_z by lord_b") && good.Contains("besiege castle_d by lord_k") && quoted == good, "contract: the same with a number, or one in quotes: the relief is picked (" + good + " / " + quoted + ")");
+                if (next) Check(good.Contains(order.Contains("gather") ? "gather village_x by lord_b" : "relieve castle_z by lord_b") && good.Contains("besiege castle_d by lord_k") && quoted == good, "contract: the same with a number, or one in quotes: " + (order.Contains("gather") ? "the gathering is picked, a decision of its own" : "the relief is picked") + " (" + good + " / " + quoted + ")");
             }
             // an order of the agent's own: only the game knows its numbers, so nothing at its top keeps what follows it from being picked
             foreach (string top in new[] { "\"reach\": \"far\"", "\"caution\": \"much\"", "\"reach\": 20" })
