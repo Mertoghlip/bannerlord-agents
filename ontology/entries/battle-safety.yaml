@@ -149,3 +149,25 @@
   says: An answer that comes with the stop still counts for my lieutenant. The enemy's army goes back to the game's AI at once, also while the men are being placed, and that answer is given up.
   uses: [battle-safety.stop-told]
   note: "Settled by the lieutenant's chat on Dec 26. The battle agent's chat agrees: a fair price for a line that is true."
+- id: battle-safety.stop-and-answer
+  kind: rule
+  says: From the first sign of a stop, answers are kept back for a short while, until it is clear which came with it. So my lieutenant's last answer isn't lost, and nothing the enemy's agent still answers is carried out.
+  uses: [battle-safety.last-answer, battle-safety.stop-wait]
+  note: Built in 0.40.0 and written down here on Dec 26, when I had every chat go through what it had built.
+- id: battle-safety.stop-wait
+  kind: setting
+  says: How long answers are kept back at most after the first sign of a stop.
+  value: 2.5
+  min: 0.5
+  max: 10
+  unit: seconds
+- id: battle-safety.stop-my-words
+  kind: rule
+  says: "The line about my lieutenant's stop names all words of mine that got no answer. What I write to it after that isn't sent: a line says at once that it has stopped."
+  uses: [battle-safety.stop-told, battle-lieutenant.words-answered]
+  note: Built in 0.40.0 and written down here on Dec 26, when I had every chat go through what it had built.
+- id: battle-safety.said-once
+  kind: rule
+  says: What both battle rooms find out about the field, such as a map whose files are missing, I am told once in a battle, by whichever finds it first.
+  uses: [battle-safety.missing-files]
+  note: Built in 0.40.0 and written down here on Dec 26, when I had every chat go through what it had built.
