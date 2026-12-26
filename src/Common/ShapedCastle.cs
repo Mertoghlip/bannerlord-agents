@@ -27,10 +27,15 @@ namespace BannerlordAgents.Battle
         private const int Few = 3;
         /// <summary>A floor is one that lies this much above ground beside it (metres).</summary>
         private const double Above = 2.5;
+        /// <summary>What lies this much above the bare ground is built; bare ground is a floor only as near as this to the edge of a steep drop, as wide as a walk behind a palisade (metres).</summary>
+        private const double Built = 0.5, Brink = 3;
         /// <summary>No floor is smaller than this (square metres).</summary>
         private const double Ledge = 3;
         /// <summary>No floor is larger than this, all the walls that hang together with it included (square metres).</summary>
         private const double Bastion = 4000;
+        /// <summary>Two floors no more than so many cells of 0.4 m apart, at heights that differ by less than this, are one walk: a threshold, a step, a tower's door (metres).</summary>
+        private const int Threshold = 7;
+        private const double Even = 1;
         /// <summary>Within this of a gate the view of its ground is asked for, and so far before it that ground reaches (metres).</summary>
         internal const double GateNear = 30, GateAhead = 15;
         /// <summary>Open ground smaller than this is a scrap between walls (square metres); so far before a gate the attackers' ground is looked for, and on so many of the steps of a metre it must lie.</summary>
@@ -77,11 +82,11 @@ namespace BannerlordAgents.Battle
 
         private readonly CastleCells _c;
         private readonly double _x0, _y0;
-        private bool[] _field, _stair, _up;
+        private bool[] _field, _stair, _steep, _up, _built;
         private readonly byte[][] _side = new byte[2][];        // for floors: the direction in which the ground falls away, 0 towards the field, 1 towards the yard
         private readonly float[][] _fall = new float[2][];      // and how far off that edge is (metres)
         private readonly List<bool> _scrap = new List<bool> { true };   // for each floor: too small to be one, a ladder's middle or a ledge
-        private int[] _floor, _part;                   // floors that hang together without stairs; ground that hangs together on foot
+        private int[] _floor, _part;                   // floors that hang together without stairs or slopes as steep; ground that hangs together on foot
         private int[] _down;                           // for each cell the cell of the yard one comes to first on foot
         private readonly float[][] _far = new float[2][];       // the lowest ground of the field, of the yard, in each coarse square; NaN: none
         private int _fx, _fy;
@@ -232,9 +237,22 @@ namespace BannerlordAgents.Battle
             var low = new float[gx * gy];
             for (int i = 0; i < low.Length; i++) low[i] = float.MaxValue;
             int Metre(double x, double y) { return Math.Max(0, Math.Min(gy - 1, (int)(y - _y0))) * gx + Math.Max(0, Math.Min(gx - 1, (int)(x - _x0))); }
-            for (int i = 0; i < n; i++) { int m = Metre(X(i), Y(i)); if (_c.Z[i] < low[m]) low[m] = _c.Z[i]; }
+            var outside = (float[])low.Clone();        // the same of the field alone
+            for (int i = 0; i < n; i++) { int m = Metre(X(i), Y(i)); if (_c.Z[i] < low[m]) low[m] = _c.Z[i]; if (_field[i] && _c.Z[i] < outside[m]) outside[m] = _c.Z[i]; }
+            // the bare ground's height is known for the middle of each metre; between them it is reckoned, or every steep slope would seem built
+            var bare = new float[low.Length];
+            for (int i = 0; i < bare.Length; i++) bare[i] = float.MaxValue;
+            for (int i = 0; i < n; i++) bare[Metre(X(i), Y(i))] = _c.Bare[i];
+            float Ground(int i)
+            {
+                double x = X(i) - 0.5, y = Y(i) - 0.5, s = x - _x0 - Math.Floor(x - _x0), t = y - _y0 - Math.Floor(y - _y0);
+                float a = bare[Metre(x, y)], b = bare[Metre(x + 1, y)], c = bare[Metre(x, y + 1)], d = bare[Metre(x + 1, y + 1)];
+                return Math.Max(Math.Max(a, b), Math.Max(c, d)) > float.MaxValue / 2 ? _c.Bare[i] : (float)((a * (1 - s) + b * s) * (1 - t) + (c * (1 - s) + d * s) * t);
+            }
+            _built = new bool[n];
             _up = new bool[n];
             _stair = new bool[n];
+            _steep = new bool[n];
             for (int i = 0; i < n; i++)
             {
                 float lo = _c.Z[i], hi = _c.Z[i];
@@ -246,13 +264,15 @@ namespace BannerlordAgents.Battle
                     lo = Math.Min(lo, _c.Z[j]);
                     hi = Math.Max(hi, _c.Z[j]);
                 }
-                bool built = _c.Bare[i] > float.MaxValue / 2 || Math.Abs(_c.Z[i] - _c.Bare[i]) > 0.5f;
-                _stair[i] = built && hi - lo > 0.7f;
+                _built[i] = _c.Bare[i] > float.MaxValue / 2 || Math.Abs(_c.Z[i] - Ground(i)) > Built;
+                _steep[i] = hi - lo > 0.7f;
+                _stair[i] = _built[i] && _steep[i];
                 if (_field[i]) continue;
                 double x = X(i), y = Y(i);
                 for (int r = 0; r < 4 && !_up[i]; r++)
                     for (int k = 0; k < Ways && !_up[i]; k += 2)
                         _up[i] = low[Metre(x + Dx[k] * (r * 2.5), y + Dy[k] * (r * 2.5))] < _c.Z[i] - Above;
+                if (_up[i] && !_built[i]) _up[i] = AtDrop(i, (a, b) => low[Metre(a, b)], (a, b) => outside[Metre(a, b)]);
             }
             Platforms();
             _fx = (int)(_c.Nx * CastleCells.Size / Coarse) + 2;
@@ -272,8 +292,31 @@ namespace BannerlordAgents.Battle
         }
 
         /// <summary>
-        /// The middle of a wide bastion lies farther than that from any low ground and is a floor all the same: ground that hangs together without stairs, no larger
-        /// than a bastion, and a quarter of it a floor, is one throughout. Without this men who wait below would be sent there.
+        /// Bare ground right at a steep drop, a hill fort's edge with its palisade: within a walk's width it ends, and beyond the end the field lies far enough below, or other ground that falls
+        /// away as steeply as a wall. Down a slope or round a rock on it one can go on: that is a hillside, and no wall.
+        /// </summary>
+        private bool AtDrop(int i, Func<double, double, float> low, Func<double, double, float> outside)
+        {
+            if (_c.Clear[i] > Brink) return false;
+            for (int k = 0; k < Ways; k++)
+            {
+                double end = -1, z = _c.Z[i];
+                for (double t = 0.4; t <= 7.6; t += 0.4)
+                {
+                    double x = X(i) + Dx[k] * t, y = Y(i) + Dy[k] * t;
+                    int j = Near(x, y, z, end < 0 ? 0.6 : 1.2);
+                    if (end < 0 && j >= 0 && t <= Brink) { z = _c.Z[j]; continue; }
+                    if (j >= 0 && !_field[j]) break;   // it goes on: no edge, or a gap no wider than a rock. The field close below, though, lies beyond a palisade
+                    if (end < 0) end = t;
+                    if (outside(x, y) < _c.Z[i] - Above || low(x, y) < _c.Z[i] - Math.Max(Above, t - end)) return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// The middle of a wide bastion lies farther than that from any low ground and is a floor all the same: built ground that hangs together without stairs, no larger
+        /// than a bastion, and a quarter of it a floor, is one throughout. Without this men who wait below would be sent there. A raised yard is bare ground, and none.
         /// </summary>
         private void Platforms()
         {
@@ -281,7 +324,7 @@ namespace BannerlordAgents.Battle
             var part = new List<int>();
             for (int i = 0; i < _c.N; i++)
             {
-                if (done[i] || !_up[i] || _stair[i] || _field[i]) continue;
+                if (done[i] || !_up[i] || !_built[i] || _stair[i] || _field[i]) continue;
                 part.Clear();
                 part.Add(i);
                 done[i] = true;
@@ -290,32 +333,86 @@ namespace BannerlordAgents.Battle
                 {
                     int k = part[n];
                     if (_up[k]) up++;
-                    for (int d = 0; d < 8; d++) { int j = _c.Link[8 * k + d]; if (j >= 0 && !done[j] && !_stair[j] && !_field[j]) { done[j] = true; part.Add(j); } }
+                    for (int d = 0; d < 8; d++) { int j = _c.Link[8 * k + d]; if (j >= 0 && !done[j] && _built[j] && !_stair[j] && !_field[j]) { done[j] = true; part.Add(j); } }
                 }
                 if (part.Count * CastleCells.Size * CastleCells.Size > Bastion || up * 4 < part.Count) continue;
                 foreach (int k in part) _up[k] = true;
             }
         }
 
+        /// <summary>
+        /// Numbers the floors, so that two walks have two numbers also at one height, when only stairs or the yard join them. A slope as steep as a stair parts them too, built or bare
+        /// ground. A walk that goes on at nearly the same height within a few steps, through a tower or over a threshold, is one.
+        /// </summary>
         private void Floors()
         {
-            _floor = new int[_c.N];
-            var stack = new Stack<int>();
-            int id = 0;
-            for (int i = 0; i < _c.N; i++)
+            int n = _c.N;
+            int[] whole = Flood(i => _up[i] && !_stair[i], out List<int> sizes), part = Flood(i => _up[i] && !_steep[i], out List<int> level);
+            // from every level cell a few steps out, ledges aside: where two of them meet at nearly one height, their parts are one
+            var same = new int[level.Count];
+            for (int k = 0; k < same.Length; k++) same[k] = k;
+            int One(int k) { while (same[k] != k) k = same[k] = same[same[k]]; return k; }
+            int[] from = new int[n], steps = new int[n];
+            var now = new Queue<int>();
+            for (int i = 0; i < n; i++) { from[i] = part[i] != 0 && !Small(sizes[whole[i]]) ? i : -1; if (from[i] >= 0) now.Enqueue(i); }
+            while (now.Count > 0)
             {
-                if (_floor[i] != 0 || !_up[i] || _stair[i]) continue;
-                _floor[i] = ++id;
+                int k = now.Dequeue();
+                for (int d = 0; d < 8; d++)
+                {
+                    int j = _c.Link[8 * k + d];
+                    if (j < 0 || _field[j]) continue;
+                    if (from[j] < 0) { if (2 * steps[k] >= Threshold) continue; from[j] = from[k]; steps[j] = steps[k] + 1; now.Enqueue(j); continue; }
+                    int a = One(part[from[k]]), b = One(part[from[j]]);
+                    if (a == b || steps[k] + steps[j] >= Threshold || Math.Abs(_c.Z[from[k]] - _c.Z[from[j]]) >= Even) continue;
+                    same[b] = a;
+                    level[a] += level[b];
+                }
+            }
+            // the slopes between them, and what is too small to be a floor, go with the floor nearest on foot
+            _floor = new int[n];
+            var number = new Dictionary<int, int>();
+            int Number(int key, int i)
+            {
+                if (!number.TryGetValue(key, out int id)) { number[key] = id = _scrap.Count; _scrap.Add(Small(sizes[whole[i]])); }
+                return id;
+            }
+            for (int i = 0; i < n; i++)
+            {
+                if (whole[i] == 0 || part[i] == 0 || Small(level[One(part[i])])) continue;
+                _floor[i] = Number(One(part[i]), i);
+                now.Enqueue(i);
+            }
+            while (now.Count > 0)
+            {
+                int k = now.Dequeue();
+                for (int d = 0; d < 8; d++) { int j = _c.Link[8 * k + d]; if (j >= 0 && whole[j] != 0 && _floor[j] == 0) { _floor[j] = _floor[k]; now.Enqueue(j); } }
+            }
+            for (int i = 0; i < n; i++) if (whole[i] != 0 && _floor[i] == 0) _floor[i] = Number(-whole[i], i);
+        }
+
+        private static bool Small(int cells) { return cells * CastleCells.Size * CastleCells.Size < Ledge; }
+
+        /// <summary>Numbers what hangs together on foot of the cells asked for, from 1 on, and counts how many each has; 0: not asked for.</summary>
+        private int[] Flood(Func<int, bool> of, out List<int> sizes)
+        {
+            var id = new int[_c.N];
+            sizes = new List<int> { 0 };
+            var stack = new Stack<int>();
+            for (int i = 0; i < id.Length; i++)
+            {
+                if (id[i] != 0 || !of(i)) continue;
+                int own = id[i] = sizes.Count, count = 0;
                 stack.Push(i);
-                int cells = 0;
                 while (stack.Count > 0)
                 {
                     int k = stack.Pop();
-                    cells++;
-                    for (int d = 0; d < 8; d++) { int j = _c.Link[8 * k + d]; if (j >= 0 && _floor[j] == 0 && _up[j] && !_stair[j]) { _floor[j] = id; stack.Push(j); } }
+                    count++;
+                    for (int d = 0; d < 8; d++) { int j = _c.Link[8 * k + d]; if (j >= 0 && id[j] == 0 && of(j)) { id[j] = own; stack.Push(j); } }
                 }
-                _scrap.Add(cells * CastleCells.Size * CastleCells.Size < Ledge);
+                sizes.Add(count);
             }
+            return id;
         }
 
         /// <summary>From every open place of the yard on foot over the whole castle: each cell learns where one comes down from it.</summary>
@@ -624,13 +721,12 @@ namespace BannerlordAgents.Battle
                     if (!there.Has(k * Bands + c)) continue;
                     if (c < b && !all && (c == near || !Sees(x, y, eye, k, c, ends, ground))) break;
                     s.Sees.Set(k * Bands + c);
-                    fx += Dx[k];
-                    fy += Dy[k];
                 }
             }
             if (side == 0) s.Gate = GateView(s, ground);
             if (s.Gate < 0.25) Seams(s, ends, ground);
             if (s.Sees.Count < 2 && s.Gate < 0.25) return;
+            for (int k = 0; k < Ways; k++) for (int b = 0; b < Bands; b++) if (s.Sees.Has(k * Bands + b)) { fx += Dx[k]; fy += Dy[k]; }     // where he looks: what is left to see, seams not counted
             double l = Math.Sqrt(fx * fx + fy * fy);
             if (l > 0.3) { s.Fx = fx / l; s.Fy = fy / l; }
             else { s.Fx = Dx[ahead]; s.Fy = Dy[ahead]; }
@@ -845,33 +941,79 @@ namespace BannerlordAgents.Battle
 
         /// <summary>
         /// Room for men who wait: a block of ranks on open ground of the yard, its front to the foot of the way up and 3 m off, so that the way itself stays free. The
-        /// nearest place where all of them fit; else the one that takes most. The front rank first. free: nobody else stands there.
+        /// nearest place where all of them fit; else the one that takes most. The front rank first. free: nobody else stands there. That costs far more than all the rest, so each spot
+        /// is asked for once, and only for the block that is best by the map.
         /// </summary>
         internal List<double[]> Room(double[] foot, int men, double apart, Func<double[], bool> free)
         {
             var best = new List<double[]>();
             if (foot == null || men <= 0) return best;
             double step = Math.Max(1.0, apart);
-            int part = Part(Near(foot[0], foot[1], foot[2], 1)), wide = Math.Max(2, (int)Math.Ceiling(Math.Sqrt(2.0 * men))), deep = (men + wide - 1) / wide;
-            for (double off = 3; off <= 40 && best.Count < men; off++)
-                for (int k = 0; k < Ways && best.Count < men; k++)
+            // a rank more than needed makes up for places that are taken by something
+            int part = Part(Near(foot[0], foot[1], foot[2], 1)), wide = Math.Max(2, (int)Math.Ceiling(Math.Sqrt(2.0 * men))), deep = (men + wide - 1) / wide + 1, first = (int)Math.Ceiling(3 / step), asks = 3 * men + 100;
+            for (int half = Math.Min((int)(40 / step), 2 * wide + first); ; half = (int)(40 / step))
+            {
+                // the ground about the foot, spot by spot: 0 nobody can wait there, 1 by the map one can, 2 asked and free
+                int across = 2 * half + 1;
+                var spot = new byte[across * across];
+                var at = new double[spot.Length][];
+                for (int v = 0; v < across; v++)
+                    for (int u = 0; u < across; u++)
+                    {
+                        double dx = (u - half) * step, dy = (v - half) * step;
+                        int j = Near(foot[0] + dx, foot[1] + dy, foot[2], 1 + Math.Sqrt(dx * dx + dy * dy) * 0.15);
+                        if (j < 0 || _field[j] || _up[j] || _stair[j] || _c.Clear[j] < 0.6f || _part[j] != part) continue;
+                        spot[v * across + u] = 1;
+                        at[v * across + u] = new[] { foot[0] + dx, foot[1] + dy, (double)_c.Z[j] };
+                    }
+                while (Block(spot, half, wide, deep, first, men, out int side, out int off, out int shift))
                 {
                     var l = new List<double[]>();
-                    // a rank more than needed makes up for places that are taken by something
-                    for (int row = 0; row <= deep && l.Count < men; row++)
+                    bool lost = false;                 // a spot of it turned out to be taken: another block may be better now
+                    for (int row = 0; row < deep && l.Count < men; row++)
                         for (int n = 0; n < wide && l.Count < men; n++)
                         {
-                            double along = off + row * step, aside = ((n + 1) / 2) * (n % 2 == 0 ? step : -step) + (wide % 2 == 0 ? step / 2 : 0);
-                            double x = foot[0] + Dx[k] * along - Dy[k] * aside, y = foot[1] + Dy[k] * along + Dx[k] * aside;
-                            int j = Near(x, y, foot[2], 1 + along * 0.15);
-                            if (j < 0 || _field[j] || _up[j] || _stair[j] || _c.Clear[j] < 0.6f || _part[j] != part) continue;
-                            l.Add(new[] { x, y, (double)_c.Z[j] });
+                            int i = Spot(half, side, off + row, shift + (n % 2 == 0 ? n / 2 : -(n + 1) / 2));
+                            if (spot[i] == 1) { if (asks-- <= 0) break; spot[i] = (byte)(free(at[i]) ? 2 : 0); lost |= spot[i] == 0; }
+                            if (spot[i] == 2) l.Add(at[i]);
                         }
-                    // asking the ground costs more than all of the above: only where it can bring more than there is
-                    if (l.Count > best.Count) l = l.FindAll(p => free(p));
                     if (l.Count > best.Count) best = l;
+                    if (best.Count >= men || !lost || asks <= 0) break;
                 }
-            return best;
+                if (best.Count >= men || asks <= 0 || half >= (int)(40 / step)) return best;
+            }
+        }
+
+        /// <summary>The spot so many steps off to one of the four sides of the foot, and so many aside; -1: beyond the ground looked at.</summary>
+        private static int Spot(int half, int side, int off, int aside)
+        {
+            int u = side == 0 ? off : side == 1 ? -off : aside, v = side == 2 ? off : side == 3 ? -off : aside;
+            return Math.Abs(u) > half || Math.Abs(v) > half ? -1 : (v + half) * (2 * half + 1) + u + half;
+        }
+
+        /// <summary>The block nearest the foot that has room for all; else the one with the most. False: there is no room at all.</summary>
+        private static bool Block(byte[] spot, int half, int wide, int deep, int first, int men, out int side, out int off, out int shift)
+        {
+            int across = 2 * half + 1, most = 0;
+            double least = double.MaxValue;
+            side = off = shift = 0;
+            var sum = new int[(across + 1) * (across + 1)];                 // how many spots lie below and to the left of each
+            for (int v = 0; v < across; v++)
+                for (int u = 0; u < across; u++)
+                    sum[(v + 1) * (across + 1) + u + 1] = (spot[v * across + u] > 0 ? 1 : 0) + sum[v * (across + 1) + u + 1] + sum[(v + 1) * (across + 1) + u] - sum[v * (across + 1) + u];
+            for (int s = 0; s < 4; s++)
+                for (int o = first; o + deep - 1 <= half; o++)
+                    for (int a = -wide; a <= wide; a++)
+                    {
+                        int from = Spot(half, s, o, a - wide / 2), to = Spot(half, s, o + deep - 1, a + (wide - 1) / 2);
+                        if (from < 0 || to < 0) continue;
+                        int u0 = Math.Min(from % across, to % across), u1 = Math.Max(from % across, to % across) + 1, v0 = Math.Min(from / across, to / across), v1 = Math.Max(from / across, to / across) + 1;
+                        int have = Math.Min(men, sum[v1 * (across + 1) + u1] - sum[v0 * (across + 1) + u1] - sum[v1 * (across + 1) + u0] + sum[v0 * (across + 1) + u0]);
+                        double way = o + 0.5 * Math.Abs(a);
+                        if (have < most || have == most && way >= least || have == 0) continue;
+                        most = have; least = way; side = s; off = o; shift = a;
+                    }
+            return most > 0;
         }
 
         /// <summary>The way from one place to another along the front edge of the walls: what an agent means with two names. Null: there is none on foot.</summary>

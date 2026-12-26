@@ -47,6 +47,8 @@ namespace ShapedBench
             Check.That("the order menu and the drag are found", ShapedMenu.Install());
             Files();
             Seats();
+            WhoChecks.All();
+            MapChecks.All();
             Faces();
             Directions();
             OpenChecks.All();

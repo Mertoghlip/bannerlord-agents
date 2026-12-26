@@ -4,7 +4,8 @@ using System.Collections.Generic;
 namespace BannerlordAgents.Battle
 {
     /// <summary>
-    /// On walls each man has a place of his own, not his file and rank: when one falls, one other man comes to the place that is free, and nobody else moves. Neighbouring numbers in the
+    /// On walls each man has a place of his own, not his file and rank: when one falls, one other man comes to the place that is free, one who waits may come up to where that one stood, and nobody
+    /// else moves. Where the line runs on over open ground, a gap there is closed from behind as in any line. Neighbouring numbers in the
     /// game's files can lie a hundred metres apart on a castle's walls.
     /// </summary>
     internal static class ShapedSeats
@@ -14,12 +15,14 @@ namespace BannerlordAgents.Battle
 
         /// <summary>
         /// has: for each man the number of the place he has, -1 for none. Gives the same with what has changed: free shooting places go to the nearest man who can shoot and has none, whoever
-        /// has nothing left to shoot gives his to one who has, newcomers get what is free, and who waits comes up behind the shooters.
+        /// has nothing left to shoot gives his to one who has, newcomers get what is free, a gap on open ground is closed from the rank behind it, and who waits comes up behind the shooters. Archers stand one row deep there: farther back only when
+        /// nothing else is left. Every step fills a place that was worse filled before, so given its own result again and again it comes to rest.
         /// </summary>
         internal static int[] Keep(IList<ShapedPlace> places, IList<double[]> men, IList<bool> shoots, IList<int> has)
         {
             var now = new int[men.Count];
             var who = new int[places.Count];
+            ShapedOrder.Spot[] spots = ShapedOrder.Spots(places);
             for (int p = 0; p < who.Length; p++) who[p] = -1;
             for (int m = 0; m < now.Length; m++)
             {
@@ -28,14 +31,13 @@ namespace BannerlordAgents.Battle
                 who[now[m]] = m;
             }
             int moved = 0;
-            // the shooting places first, the one that adds most view before the others
+            // the shooting places first, the one that adds most view before the others. Whoever has no place at all leaves none: he may come at any time
             var free = new List<int>();
             for (int p = 0; p < places.Count; p++) if (Shooting(places[p]) && who[p] < 0) free.Add(p);
             free.Sort((a, b) => places[a].View != places[b].View ? places[b].View.CompareTo(places[a].View) : a.CompareTo(b));
             foreach (int p in free)
             {
-                if (moved >= Most) break;
-                int m = Nearest(places[p], men, i => shoots[i] && (now[i] < 0 || !Shooting(places[now[i]])), i => Stairs(places, now[i], p));
+                int m = Nearest(places[p], men, i => shoots[i] && (now[i] < 0 || moved < Most && !Shooting(places[now[i]])), i => Stairs(places, now[i], p));
                 if (m < 0) break;
                 if (now[m] >= 0) { who[now[m]] = -1; moved++; }
                 now[m] = p;
@@ -54,28 +56,49 @@ namespace BannerlordAgents.Battle
                 if (from >= 0) who[from] = had;
                 moved++;
             }
-            // whoever has no place yet: behind the shooters before waiting below, a shooting place only when nothing else is left
-            for (int m = 0; m < now.Length; m++)
-            {
-                if (now[m] >= 0) continue;
-                int best = -1;
-                double least = double.MaxValue;
-                for (int p = 0; p < places.Count; p++)
+            // whoever has no place yet: behind the shooters before waiting below. What suits him least only when nothing else is left
+            for (int turn = 0; turn < 2; turn++)
+                for (int m = 0; m < now.Length; m++)
                 {
-                    if (who[p] >= 0) continue;
-                    double d = Far(places[p], men[m]) + (Shooting(places[p]) ? 1e9 : places[p].Waits ? 1e6 : 0);
-                    if (d < least) { least = d; best = p; }
+                    if (now[m] >= 0 || shoots[m] != (turn == 0)) continue;
+                    int best = -1, worst = 0;
+                    double least = double.MaxValue;
+                    for (int p = 0; p < places.Count; p++)
+                    {
+                        if (who[p] >= 0) continue;
+                        int last = spots[p] == (shoots[m] ? ShapedOrder.Spot.Deep : ShapedOrder.Spot.Shooting) ? 2 : places[p].Waits ? 1 : 0;
+                        double d = ShapedOrder.Far(places[p], men[m]);
+                        if (best >= 0 && (last > worst || last == worst && d >= least)) continue;
+                        least = d;
+                        worst = last;
+                        best = p;
+                    }
+                    if (best < 0) break;
+                    now[m] = best;
+                    who[best] = m;
                 }
-                if (best < 0) break;
-                now[m] = best;
-                who[best] = m;
+            // a gap in a rank on open ground is closed from behind; the place that man leaves is filled in the same way in the next look
+            var gaps = new List<int>();
+            for (int p = 0; p < places.Count; p++) if (who[p] < 0 && spots[p] == ShapedOrder.Spot.Rank) gaps.Add(p);
+            gaps.Sort((a, b) => places[a].Row != places[b].Row ? places[a].Row.CompareTo(places[b].Row) : a.CompareTo(b));
+            foreach (int p in gaps)
+            {
+                if (moved >= Most) break;
+                int m = Nearest(places[p], men, i => now[i] >= 0 && spots[now[i]] == ShapedOrder.Spot.Rank && places[now[i]].Row > places[p].Row, null);
+                if (m < 0) continue;
+                who[now[m]] = -1;
+                now[m] = p;
+                who[p] = m;
+                moved++;
             }
-            // and who waits comes up into the row behind them
+            int back = 0;                              // the last rank on open ground in which somebody stands
+            for (int p = 0; p < places.Count; p++) if (who[p] >= 0 && spots[p] == ShapedOrder.Spot.Rank) back = Math.Max(back, places[p].Row);
+            // and who waits comes up into the rows behind the shooters, into the farther ones only men with nothing to shoot, and into the ranks nobody stands behind
             for (int p = 0; p < places.Count && moved < Most; p++)
             {
-                if (who[p] >= 0 || places[p].Waits || Shooting(places[p])) continue;
-                int m = Nearest(places[p], men, i => now[i] >= 0 && places[now[i]].Waits, null);
-                if (m < 0) break;
+                if (who[p] >= 0 || places[p].Waits || Shooting(places[p]) || spots[p] == ShapedOrder.Spot.Rank && places[p].Row < back) continue;
+                int m = Nearest(places[p], men, i => now[i] >= 0 && places[now[i]].Waits && !(shoots[i] && spots[p] == ShapedOrder.Spot.Deep), null);
+                if (m < 0) continue;
                 who[now[m]] = -1;
                 now[m] = p;
                 who[p] = m;
@@ -124,27 +147,33 @@ namespace BannerlordAgents.Battle
 
         private static bool Shooting(ShapedPlace p) { return p.Station >= 0; }
 
-        /// <summary>He stands behind the shooters on one walk, and the place lies on another: the way there leads over the stairs at the walls' ends. Whoever waits below comes before him.</summary>
-        private static bool Stairs(IList<ShapedPlace> places, int from, int to) { return from >= 0 && !places[from].Waits && Math.Abs(places[from].Z - places[to].Z) > 1.5; }
+        /// <summary>
+        /// He stands behind the shooters on one walk, and the place lies on another: the way there leads over the stairs at the walls' ends. Whoever waits below comes before him. The floor's
+        /// number tells two walks apart, also at one height; and the height does where one number goes for several floors of a tower.
+        /// </summary>
+        private static bool Stairs(IList<ShapedPlace> places, int from, int to)
+        {
+            if (from < 0 || places[from].Waits) return false;
+            ShapedPlace a = places[from], b = places[to];
+            return a.Floor != b.Floor || Math.Abs(a.Z - b.Z) > ShapedOrder.Apart;
+        }
 
         private static int Nearest(ShapedPlace to, IList<double[]> men, Func<int, bool> may, Func<int, bool> last)
         {
             int best = -1;
+            bool late = false;
             double least = double.MaxValue;
             for (int m = 0; m < men.Count; m++)
             {
                 if (!may(m)) continue;
-                double d = Far(to, men[m]) + (last != null && last(m) ? 1e6 : 0);
-                if (d < least) { least = d; best = m; }
+                bool after = last != null && last(m);
+                double d = ShapedOrder.Far(to, men[m]);
+                if (best >= 0 && (after && !late || after == late && d >= least)) continue;
+                least = d;
+                late = after;
+                best = m;
             }
             return best;
-        }
-
-        /// <summary>Another floor counts double: the way there leads over stairs.</summary>
-        private static double Far(ShapedPlace p, double[] at)
-        {
-            double dx = p.X - at[0], dy = p.Y - at[1], dz = 2 * (p.Z - at[2]);
-            return dx * dx + dy * dy + dz * dz;
         }
     }
 }
