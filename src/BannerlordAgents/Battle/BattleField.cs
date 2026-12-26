@@ -267,6 +267,9 @@ namespace BannerlordAgents.Battle
         }
 
         /// <summary>What became of the men of a formation that is gone; "" when it isn't known.</summary>
+        /// <summary>All men of its army, those still to come included.</summary>
+        internal int Army => _own.ActiveAgents.Count + (_spawner == null ? 0 : _own.Side == BattleSideEnum.Attacker ? _spawner.NumberOfRemainingAttackerTroops : _spawner.NumberOfRemainingDefenderTroops);
+
         internal string Fate(string name) => _fates.TryGetValue(name, out string f) ? f : "";
 
         /// <summary>withMen: arrows, shields and morale too, which takes a look at every man. seen: the places of the other side are shown; to the enemy's agent only once the fight has begun.</summary>

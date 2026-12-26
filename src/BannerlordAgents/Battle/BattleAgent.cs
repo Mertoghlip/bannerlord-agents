@@ -353,6 +353,8 @@ namespace BannerlordAgents.Battle
             _about.Siege = siege;
             // in a siege the trial tries places too: their names are found while the picture is up, and it takes them as they come
             if (_opt.Trial) _trial = new BattleTrial(_field, _hands, _spots, _ground, _castle);
+            // no picture of a small fight waits for a plan: the agent is asked all the same, and leads as soon as it answers
+            if (_hold && _trial == null && _field.Army < _opt.WaitLeast) { Log.Line("the battle agent: the loading doesn't wait, its army has " + _field.Army + " men (battle_wait_least = " + _opt.WaitLeast + ")"); _hold = false; }
             // where I place nobody the fight would begin under the picture: either its time stands still, or nothing waits
             if (!Placing)
             {
@@ -381,7 +383,7 @@ namespace BannerlordAgents.Battle
             Send(_channel, new BattleWake
             {
                 N = _planWake, Battle = _channel.Battle, Kind = "field", T = _shown.T, Asks = "plan", About = _about, Frame = _field.Frame, Ground = _ground, Moment = _shown,
-                Why = { "the field is loaded and both armies stand on it" + (Placing ? "; the loading waits for your places and your plan" : "; the fight begins with your answer or before it") }
+                Why = { "the field is loaded and both armies stand on it" + (Placing && _hold ? "; the loading waits for your places and your plan" : "; the fight begins with your answer or before it") }
             });
         }
 

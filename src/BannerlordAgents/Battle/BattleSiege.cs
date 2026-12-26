@@ -669,6 +669,8 @@ namespace BannerlordAgents.Battle
             }
             else if (m.IsDestroyed || m.IsDeactivated) return o.Thing + " is destroyed or out of use";
             bool leave = o.Do == "leave", alone = o.Alone;
+            // both keep the machine from calling anybody's men, not only mine
+            if ((leave || alone) && m is SiegeWeapon own && !(m is SiegeLadder) && NotMine(own, o.Thing, true) is string not) return not;
             go = () => At(m, f, leave, alone);
             // it goes along with a ram or a tower until the work is done, as in the game's own way: also when it is only sent there after the machine has arrived
             if (!leave && (m is BatteringRam || m is SiegeTower) && Done(m) == null) follow = m.WaitEntity;
@@ -690,13 +692,51 @@ namespace BannerlordAgents.Battle
                 _left.Remove(a);
                 foreach (Formation u in m.UserFormations.ToList()) if (u != f && Mine(u)) u.StopUsingMachine(m, true);
             }
-            else if (m is SiegeWeapon c && !(m is SiegeLadder)) { _alone.Remove(c); _left.Remove(c); c.SetForcedUse(true); }
+            else if (m is SiegeWeapon c && !(m is SiegeLadder)) { if (_alone.Remove(c) | _left.Remove(c) || Guest?.Invoke() != true) c.SetForcedUse(true); }
             if (!m.IsUsedByFormation(f)) f.StartUsingMachine(m, true);
         }
 
         /// <summary>The machine has done what it is there for: the ladder stands, the tower's ramp is down, the ram's gate is broken. Null while it hasn't.</summary>
         internal static string Done(UsableMachine m)
             => m is IPrimarySiegeWeapon p && !m.IsDestroyed && p.HasCompletedAction() ? m is SiegeLadder ? "stands on the wall" : "has done its work" : null;
+
+        /// <summary>On my side: a formation I command; and whether I fight in another lord's army. Null for the agent of the army I fight: everything of its army is its own.</summary>
+        internal Func<Formation, bool> Commands;
+        internal Func<bool> Guest;
+
+        /// <summary>
+        /// Why this engine or machine isn't mine to give orders for; null when it is. What other lords' or allied men work is theirs, and in another lord's army only what my own men
+        /// work is mine. crew: everybody who works it counts, not only who aims it.
+        /// </summary>
+        internal string NotMine(SiegeWeapon w, string name, bool crew)
+        {
+            if (Commands == null || w.PilotAgent != null && w.PilotAgent == _mission.MainAgent) return null;
+            var at = !crew && w.PilotAgent?.Formation is Formation gunner ? new List<Formation> { gunner } : w.UserFormations.Where(u => u != null && u.CountOfUnits > 0).ToList();
+            if (at.Any(u => u.Team != _field.Own || !Commands(u))) return "men who aren't yours work " + name;
+            return at.Count == 0 && Guest?.Invoke() == true ? "none of your men work " + name + ", and in another lord's army only what they work is yours" : null;
+        }
+
+        /// <summary>The same for an engine by its name.</summary>
+        internal string NotMine(string engine) => _named.TryGetValue(engine.Trim(), out object x) && x is RangedSiegeWeapon w && w.Side == _field.Own.Side ? NotMine(w, engine.Trim(), false) : null;
+
+        /// <summary>Engines that aim as I had it said and that others' men work by now: they choose for themselves again. A line for each.</summary>
+        internal List<string> OthersNow()
+        {
+            var l = new List<string>();
+            if (Commands == null) return l;
+            foreach (KeyValuePair<RangedSiegeWeapon, BattleEngineAi> e in _engines)
+            {
+                if (e.Value.Aim == null || e.Key.IsDestroyed || e.Key.PilotAgent?.Formation == null) continue;
+                string name = _named.FirstOrDefault(n => ReferenceEquals(n.Value, e.Key)).Key;
+                if (!(NotMine(e.Key, name, false) is string no)) continue;
+                e.Value.Order(null);
+                l.Add(name + " chooses for itself again: " + no + " now");
+            }
+            return l;
+        }
+
+        /// <summary>This machine calls its crew by itself again, whoever kept it from that.</summary>
+        internal void CallsAgain(SiegeWeapon w) { if ((_alone.Remove(w) | _left.Remove(w)) && !w.IsDisabled && !w.IsDestroyed) w.SetForcedUse(true); }
 
         /// <summary>A formation whose men it may call off a machine.</summary>
         private bool Mine(Formation f) => f.Team == _field.Own && (Given == null || Given(f));
@@ -806,7 +846,7 @@ namespace BannerlordAgents.Battle
                     }
                 }
                 m.Sides.Add(b);
-                before.Add(b.HasGate ? new[] { _ai.OuterGate, _ai.InnerGate }.Where(g => g != null && !g.IsDestroyed && !g.IsGateOpen).ToList() : null);
+                before.Add(b.HasGate ? Shut(s) : null);
                 at.Add(place == null ? new Vec3(float.NaN, 0, 0) : Stand(place)?.At.GetGroundVec3() ?? new Vec3(float.NaN, 0, 0));
             }
             if (_field.Seat.Hidden) return;
@@ -820,11 +860,28 @@ namespace BannerlordAgents.Battle
                     Vec3 p = a.Position;
                     for (int i = 0; i < m.Sides.Count; i++)
                     {
-                        if (float.IsNaN(at[i].x) || Math.Abs(p.z - at[i].z) > BattleCastleSide.High || (p.AsVec2 - at[i].AsVec2).LengthSquared > BattleCastleSide.Near * BattleCastleSide.Near) continue;
+                        if (float.IsNaN(at[i].x) || !By(p, at[i])) continue;
                         if (t.Side == BattleSideEnum.Attacker) { if (before[i]?.Any(g => Outside(g, p, at[i])) != true) m.Sides[i].Stormers++; } else m.Sides[i].Defenders++;
                     }
                 }
             }
+        }
+
+        /// <summary>A man at p counts as standing at the place.</summary>
+        private static bool By(Vec3 p, Vec3 place) => Math.Abs(p.z - place.z) <= BattleCastleSide.High && (p.AsVec2 - place.AsVec2).LengthSquared <= BattleCastleSide.Near * BattleCastleSide.Near;
+
+        /// <summary>The gates of this side that are shut; none on a side without a gate.</summary>
+        private List<CastleGate> Shut(Side s) => _ai.OuterGate.DefenseSide != s ? new List<CastleGate>() : new[] { _ai.OuterGate, _ai.InnerGate }.Where(g => g != null && !g.IsDestroyed && !g.IsGateOpen).ToList();
+
+        /// <summary>How many men of this formation are at that side's place, counted as for the side itself.</summary>
+        internal int Up(Formation f, string side)
+        {
+            if (!(Stand(PlaceOf(side)) is BattleStand s)) return 0;
+            Vec3 at = s.At.GetGroundVec3();
+            List<CastleGate> shut = Storms ? Shut(SideOf(side)) : new List<CastleGate>();
+            int n = 0;
+            f.ApplyActionOnEachUnit(a => { Vec3 p = a.Position; if (By(p, at) && !shut.Any(g => Outside(g, p, at))) n++; });
+            return n;
         }
 
         /// <summary>This gate stands between a man at p and the place: he is on its outer side, and the place is not.</summary>
@@ -871,6 +928,7 @@ namespace BannerlordAgents.Battle
             if (!_named.TryGetValue(o.Engine.Trim(), out object x) || !(x is RangedSiegeWeapon w) || w.Side != _field.Own.Side) return "there is no engine of yours called \"" + o.Engine + "\"";
             if (w.IsDestroyed || w.IsDeactivated) return o.Engine + " is destroyed or out of use";
             if (_mine && w.PilotAgent != null && w.PilotAgent == _mission.MainAgent) return "you work " + o.Engine + " yourself";
+            if (NotMine(w, o.Engine, false) is string not) return not;
             BattleAim aim = null;
             if (o.Free) { }
             else if (o.At == null) { if (!o.Hold) return "it names nothing to aim at"; aim = new BattleAim { Hold = true, Said = "holds its fire" }; }
