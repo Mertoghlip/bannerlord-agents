@@ -310,6 +310,7 @@ namespace SmokeTest
             ZoneTests(root);
             LeftAtLoadTests(root);
             LieutenantAnswersTests(root);   // after which answers my lieutenant goes on hearing me in a battle, and what I read when it is gone
+            ShapedOrdersUnitTests(root);   // a line along points or places, as both agents give it, on the game's own formations too
 
             // whole-file writes are swapped in
             string swap = Path.Combine(root, "swap.txt");
