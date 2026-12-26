@@ -156,7 +156,7 @@ namespace BannerlordAgents.Battle
                 Log.Line(Who + ": it is out, the sides were switched");
                 return;
             }
-            if (_channel.TakeTrouble() is string trouble) { Log.Line(Who + ": " + trouble); if (!BattleAgent.Here) Ui.Say(trouble, Colors.Yellow); }
+            if (_channel.TakeTrouble() is string trouble) { Log.Line(Who + ": " + trouble); if (!BattleAgent.Here && BattleAgent.Untold(trouble)) Ui.Say(trouble, Colors.Yellow); }
             Pressed();
             if (_over) { TalkEnds(false); return; }
             if (_failedElsewhere != null) { string what = _failedElsewhere; _failedElsewhere = null; throw new InvalidOperationException("an error while " + what); }
@@ -180,6 +180,8 @@ namespace BannerlordAgents.Battle
         {
             if (!(_channel.TakeStopped() is BattleStop stop)) return;
             Log.Line(Who + ": it has stopped: " + stop.Why);
+            while (_channel.Take(out BattleReply r)) _before.Enqueue(r);   // older ones first
+            foreach (BattleReply r in _channel.CameWith) _before.Enqueue(r);
             if (_talks) Talk("saying that it has stopped", () => LieutenantBattle.Stopped(stop));
         }
 
@@ -451,7 +453,9 @@ namespace BannerlordAgents.Battle
         public List<string> Since() => _men.Since();
         public string[] Keys => _keys.Select(k => k.ToString()).ToArray();
         public string Gone => _channel.RoomGone ? _channel.Dead ?? "its program gives no sign of life" : null;
-        public bool Answer(out BattleReply r) => _channel.Take(out r);
+        /// <summary>What came with a stop is read before it: a last answer still counts (battle-safety.last-answer).</summary>
+        public bool Answer(out BattleReply r) { if (_before.Count == 0) return _channel.Take(out r); r = _before.Dequeue(); return true; }
+        private readonly Queue<BattleReply> _before = new Queue<BattleReply>();
         public void Mark(List<string> spots) => _book.Show(spots);
         public List<string> Marks => _there ? _book.Said(_field.Frame) : new List<string>();
 

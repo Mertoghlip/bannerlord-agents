@@ -23,7 +23,7 @@ namespace BannerlordAgents
             if (names.Length == 0) return line;
             var told = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             const string Men = @"\bmen(?: \([^)]*\))? from ";
-            string before = @"(?<=^|; |; now: | Now: |given \(|went, |not given, |not done, |ended: |\d m (?:ahead of|behind|left of|right of) |\bfollow |" + Men + "|" + Men + "(?:" + names + ") to )", after = @"(?![\p{L}\p{N}]|[ -]\d)";
+            string before = @"(?<=^|; |; now: | Now: |given \(|went, |not given, |not done, |ended: |not understood: |\d m (?:ahead of|behind|left of|right of) |\bfollow |" + Men + "|" + Men + "(?:" + names + ") to )", after = @"(?![\p{L}\p{N}]|[ -]\d)";
             return Regex.Replace(line, before + "(?:" + names + ")" + after, m =>
             {
                 int n = groups.First(g => string.Equals(g.Key.Trim(), m.Value, StringComparison.OrdinalIgnoreCase)).Value;
