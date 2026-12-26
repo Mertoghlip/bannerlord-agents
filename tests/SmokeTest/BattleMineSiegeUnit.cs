@@ -33,8 +33,6 @@ namespace SmokeTest
             private const string Wall = "the left wall";
             private static readonly double[] There = { 100, -80 };
 
-            /// <summary>That nobody fell may be said or left out.</summary>
-            private static bool Reads(string text, string want) => text == want || text == want.TrimEnd('.') + ", nobody fell on the way.";
             private static string Lines(IEnumerable<MyTold> t) => t == null || !t.Any() ? "nothing" : string.Join(" / ", t.Select(x => x.Kind + ": " + x.Text));
 
             /// <summary>One formation on its way, looked at twice a second.</summary>
@@ -45,12 +43,15 @@ namespace SmokeTest
                 public double T, Ahead, Pace = 2;
                 public int Men = 100, Fallen, At;                       // At: how many stand at the place
                 public bool Fights, Busy, Storms, Known = true;
+                public int? Room;                                       // for how many the place has ground
                 public readonly string Name;
                 public Way(string name = "infantry") { Name = name; }
 
-                public BattleFormation Me() => new BattleFormation { Name = Name, Kind = "infantry", Men = Men, Had = Men + Fallen, Fallen = Fallen, Fled = 0, At = new[] { Ahead, -80.0 }, Map = new[] { Ahead, 80.0 }, Facing = new[] { 1.0, 0 }, Heading = new[] { 1.0, 0 }, Width = 20, Depth = 6, Speed = Pace, Contact = Fights ? new List<string> { "their infantry" } : new List<string>(), There = Known ? At : (int?)null };
+                public BattleFormation Me() => new BattleFormation { Name = Name, Kind = "infantry", Men = Men, Had = Men + Fallen, Fallen = Fallen, Fled = 0, At = new[] { Ahead, -80.0 }, Map = new[] { Ahead, 80.0 }, Facing = new[] { 1.0, 0 }, Heading = new[] { 1.0, 0 }, Width = 20, Depth = 6, Speed = Pace, Contact = Fights ? new List<string> { "their infantry" } : new List<string>(), There = Known ? At : (int?)null, Room = Room,
+                    // the battle agent's own measure: seven in ten of them, or of as many as have ground there
+                    Arrived = Known ? At >= 0.7 * Math.Min(Men, Room ?? Men) - 1e-9 : (bool?)null };
                 public BattleMoment Now() => new BattleMoment { T = T, Own = new List<BattleFormation> { Me() }, Theirs = new List<BattleFormation>() };
-                public Way Sent(string key = "1", string place = Wall, int? room = null) { A.Sent(Name, key, place, There, room, Now()); return this; }
+                public Way Sent(string key = "1", string place = Wall) { A.Sent(Name, key, place, There, Now()); return this; }
                 public Way Go(double seconds, Action<Way> script = null)
                 {
                     for (double end = T + seconds; T < end - 0.01; )
@@ -69,14 +70,13 @@ namespace SmokeTest
             {
                 Way w = new Way { Ahead = 40 }.Sent().Go(20);
                 bool quiet = w.Told.Count == 0;
-                w.At = 79; w.Go(3);
+                w.At = 69; w.Go(3);
                 bool most = w.Told.Count == 0;
-                w.At = 80; double t = w.T; w.Go(3);
-                Check(quiet && most && w.Told.Count == 1 && w.Told[0].What.Kind == "arrived" && w.Told[0].T <= t + 0.5 && w.Told[0].What.Formation == "infantry" && w.Told[0].What.Text.StartsWith("infantry: at " + Wall + ", 80 of 100 men"), "battle-my-sieges.arrived: on the way nothing is told, nor with 79 of a hundred there; with 80, four fifths, they have arrived (" + w.Said + ")");
-                Check(w.Told.Count == 1 && w.Told[0].What.Text.Contains("the others haven't got there"), "contract, what is told: and that the others haven't got there (" + w.Said + ")");
+                w.At = 70; double t = w.T; w.Go(3);
+                Check(quiet && most && w.Told.Count == 1 && w.Told[0].What.Kind == "arrived" && w.Told[0].T <= t + 0.5 && w.Told[0].What.Formation == "infantry" && w.Told[0].What.Text == "infantry: at " + Wall + ", 70 of 100 men, nobody fell on the way.", "battle-my-sieges.told-of-orders: on the way nothing is told, nor with 69 of a hundred there; with 70 they have arrived, and the number that stands there is told (" + w.Said + ")");
                 w = new Way { Ahead = 40 }.Sent();
                 w.At = 100; w.Go(2);
-                Check(w.Told.Count == 1 && Reads(w.Told[0].What.Text, "infantry: at " + Wall + ", 100 men."), "contract, what is told: all are there and nobody fell: just that (" + w.Said + ")");
+                Check(w.Told.Count == 1 && w.Told[0].What.Text == "infantry: at " + Wall + ", 100 men, nobody fell on the way.", "contract, what is told: \"100 men\" only when all hundred stand there (" + w.Said + ")");
             }
 
             public void HowMany()
@@ -89,11 +89,14 @@ namespace SmokeTest
 
             public void NoRoom()
             {
-                Way w = new Way { Ahead = 40, Men = 168 }.Sent(room: 22).Go(10);
-                w.At = 17; w.Go(2);
+                Way w = new Way { Ahead = 40, Men = 168, Room = 22 }.Sent().Go(10);
+                w.At = 15; w.Go(2);
                 bool early = w.Told.Count > 0;
                 w.At = 20; w.Go(2);
-                Check(!early && w.Told.Count == 1 && w.Told[0].What.Kind == "arrived" && Reads(w.Told[0].What.Text, "infantry: at " + Wall + ", 20 of 168 men, there is no room for more."), "battle-my-sieges.arrived: the stretch has room for 22: with 20 of 168 up there they have arrived, and I read that there is no room for more (" + w.Said + ")");
+                Check(!early && w.Told.Count == 1 && w.Told[0].What.Kind == "arrived" && w.Told[0].What.Text.StartsWith("infantry: at " + Wall + ", 20 of 168 men, there is no ground for more"), "battle-my-sieges.told-of-orders: the stretch has ground for 22: with 20 of 168 up there they have arrived, and I read that there is no ground for more (" + w.Said + ")");
+                w = new Way { Ahead = 40, Men = 100, Room = 500 }.Sent();
+                w.At = 80; w.Go(2);
+                Check(w.Told.Count == 1 && !w.Told[0].What.Text.Contains("ground"), "contract, what is told: with ground for all nothing is said of it (" + w.Said + ")");
             }
 
             public void OnceForAnOrder()
@@ -107,20 +110,25 @@ namespace SmokeTest
                 Check(w.Told.Count == 2, "contract, what is told: a new order is told of anew (" + w.Said + ")");
             }
 
-            /// <summary>Some found their way up, and nobody more comes.</summary>
+            /// <summary>Some found their way up, and nobody more comes: that is a thing of its own, not an arrival.</summary>
             public void FewWhoStay()
             {
-                foreach (var (men, there, told) in new[] { (100, 5, true), (100, 4, false), (3, 3, true), (100, 40, true) })
+                foreach (var (men, there, told) in new[] { (100, 5, true), (100, 4, false), (100, 34, true), (100, 69, true) })
                 {
                     Way w = new Way { Ahead = 98, Men = men, Pace = 0, Fights = true }.Sent().Go(2);   // in a fight, so that nobody calls them stuck
                     w.At = there; w.Go(9);
-                    bool early = w.Told.Count > 0 && there < men * 0.8;
-                    w.Go(3);
-                    Check(!early && w.Told.Count(t => t.What.Kind == "arrived") == (told ? 1 : 0), "battle-my-sieges.arrived: " + there + " of " + men + " stand there and for ten seconds nobody more has come: " + (told ? "that is all who will" : "too few to say so") + " (" + (early ? "too early; " : "") + w.Said + ")");
+                    bool early = w.Told.Count > 0;
+                    w.Go(4);
+                    Check(!early && w.Told.Count == (told ? 1 : 0) && (!told || w.Told[0].What.Kind == "partly" && w.Told[0].What.Text == "infantry: only " + there + " of " + men + " men got to " + Wall + ", nobody more comes, nobody fell on the way."), "contract, what is told: " + there + " of " + men + " stand there and for ten seconds nobody more has come: " + (told ? "told as such, and not as arrived" : "too few to say so") + " (" + (early ? "too early; " : "") + w.Said + ")");
+                    if (!told) continue;
+                    w.Go(60);
+                    bool once = w.Told.Count == 1;
+                    w.At = 80; w.Go(3);
+                    Check(once && w.Told.Count == 2 && w.Told[1].What.Kind == "arrived", "contract, what is told: once; and when the rest does come after all, they have arrived (" + w.Said + ")");
                 }
                 Way more = new Way { Ahead = 98, Men = 100, Fights = true }.Sent();
-                more.Go(30, x => x.At = Math.Min(70, (int)(x.T * 2)));   // one more each half second: they are still coming
-                Check(more.Told.Count == 0, "battle-my-sieges.arrived: as long as more come it isn't over (" + more.Said + ")");
+                more.Go(30, x => x.At = Math.Min(69, (int)(x.T * 2)));   // one more each half second: they are still coming
+                Check(more.Told.Count == 0, "contract, what is told: as long as more come nobody says that nobody more comes (" + more.Said + ")");
             }
 
             public void Stuck()
@@ -131,8 +139,8 @@ namespace SmokeTest
                 bool early = w.Told.Count > 0;
                 w.Go(6);
                 Check(!early && w.Told.Count == 1 && w.Told[0].What.Kind == "stuck" && w.Told[0].T >= t + 38 && w.Told[0].T <= t + 42.5 && w.Told[0].What.Text.Contains("infantry can't get to " + Wall) && w.Told[0].What.Text.Contains("100 men"), "battle-my-sieges.stuck-after: they get no nearer for forty seconds and fight nobody: they are stuck (" + (early ? "too early; " : "") + w.Said + ")");
-                w.Go(200);
-                Check(w.Told.Count == 1, "contract, what is told: once (" + w.Said + ")");
+                w.At = 100; w.Go(200);
+                Check(w.Told.Count == 1, "contract, what is told: once, and nothing more after it (" + w.Said + ")");
                 // crawling: a metre in half a minute is no getting nearer
                 w = new Way { Ahead = 40, Pace = 0.03 }.Sent().Go(60);
                 Check(w.Told.Count == 1 && w.Told[0].What.Kind == "stuck", "battle-my-sieges.stuck-after: two metres in a minute is standing still, too (" + w.Said + ")");
@@ -158,6 +166,10 @@ namespace SmokeTest
                 MyTold t = w.A.NoWay("infantry", "the ladder is destroyed", w.Now());
                 Check(t != null && t.Kind == "stuck" && t.Formation == "infantry" && t.Text == "infantry can't get to " + Wall + ": the ladder is destroyed. 74 men, 22 fell.", "battle-my-sieges.told-of-orders: no way leads there any more: told with the reason, and how many are left (" + t?.Kind + ": " + t?.Text + ")");
                 Check(w.A.NoWay("infantry", "the ladder is destroyed", w.Now()) == null, "contract, what is told: once");
+                var some = new Way { Ahead = 98, Fights = true };
+                some.Sent().Go(2); some.At = 20; some.Go(15);
+                MyTold cut = some.A.NoWay("infantry", "the ladder is destroyed", some.Now());
+                Check(some.Told.Count == 1 && some.Told[0].What.Kind == "partly" && cut != null && cut.Kind == "stuck", "contract, what is told: twenty got up, and then the ladder is destroyed: that is told too (" + some.Said + "; " + cut?.Text + ")");
                 w.Pace = 0; w.Go(120);
                 Check(w.Told.Count == 0, "contract, what is told: and afterwards nobody says that they are stuck as well (" + w.Said + ")");
                 Check(w.A.NoWay("nobody", "why", w.Now()) == null, "contract, what is told: a formation that was sent nowhere has no way to miss");
@@ -171,7 +183,11 @@ namespace SmokeTest
                 Check(!w.Told.Any(t => t.What.Kind == "arrived"), "contract, what is told: 95 of a hundred stand on the wall in a storm: that isn't told as arrived yet, it is a fight (" + w.Said + ")");
                 w.Men = 82; w.Fallen = 14; w.At = 82;
                 MyTold won = w.A.Won("infantry", w.Now());
-                Check(won != null && won.Kind == "arrived" && won.Text.StartsWith("infantry: at " + Wall + ", 82 men, 14 fell on the way"), "contract, what is told: when it is won, it is (" + won?.Kind + ": " + won?.Text + ")");
+                Check(won != null && won.Kind == "arrived" && won.Text == "infantry holds " + Wall + ": 82 men, 14 fell on the way.", "contract, what is told: when it is won, it is (" + won?.Kind + ": " + won?.Text + ")");
+                Way part = new Way { Ahead = 98, Storms = true, Men = 84 }.Sent().Go(2);
+                part.Men = 80; part.Fallen = 4; part.At = 30;
+                MyTold few = part.A.Won("infantry", part.Now());
+                Check(few?.Text == "infantry holds " + Wall + ": 30 of 80 men, 4 fell on the way.", "contract, what is told: a storm can be won with thirty of eighty up there (" + few?.Text + ")");
                 w.Storms = false; w.Go(60);
                 Check(w.A.Won("infantry", w.Now()) == null && !w.Told.Any(t => t.What.Kind == "arrived"), "contract, what is told: once (" + w.Said + ")");
             }
@@ -196,11 +212,11 @@ namespace SmokeTest
                 var a = new BattleArrivals();
                 BattleFormation F(string name, int there, int men = 100) { BattleFormation f = new Way(name) { At = there, Men = men, Ahead = 40 }.Me(); return f; }
                 BattleMoment M(double t, params BattleFormation[] f) => new BattleMoment { T = t, Own = f.ToList(), Theirs = new List<BattleFormation>() };
-                a.Sent("infantry", "1", Wall, There, null, M(0, F("infantry", 0), F("archers", 0)));
-                a.Sent("archers", "2", "wall stretch 2", new[] { 90.0, 10 }, 22, M(0, F("infantry", 0), F("archers", 0)));
-                List<MyTold> first = a.Look(M(5, F("infantry", 0), F("archers", 21))), both = a.Look(M(6, F("infantry", 100), F("archers", 21)));
+                a.Sent("infantry", "1", Wall, There, M(0, F("infantry", 0), F("archers", 0)));
+                a.Sent("archers", "2", "wall stretch 2", new[] { 90.0, 10 }, M(0, F("infantry", 0), F("archers", 0)));
+                List<MyTold> first = a.Look(M(5, F("infantry", 0), F("archers", 81))), both = a.Look(M(6, F("infantry", 100), F("archers", 81)));
                 Check(first.Count == 1 && first[0].Formation == "archers" && first[0].Text.Contains("wall stretch 2") && both.Count == 1 && both[0].Formation == "infantry" && both[0].Text.Contains(Wall), "contract, what is told: two formations on their way are two, each with its own place (" + Lines(first) + "; " + Lines(both) + ")");
-                a.Sent("cavalry", "3", Wall, There, null, M(7, F("infantry", 100)));   // not on the field
+                a.Sent("cavalry", "3", Wall, There, M(7, F("infantry", 100)));   // not on the field
                 Check((a.Look(M(8, F("infantry", 100))) ?? new List<MyTold>()).Count == 0, "contract, what is told: one that isn't there throws nothing");
             }
 
@@ -209,7 +225,7 @@ namespace SmokeTest
                 Way w = new Way { Ahead = 40, Known = false }.Sent().Go(100);
                 Check(!w.Told.Any(t => t.What.Kind == "arrived"), "battle-my-sieges.counted-by-men: how many stand there isn't known: nobody says that they have arrived (" + w.Said + ")");
                 var a = new BattleArrivals();
-                a.Sent(null, null, null, null, null, new BattleMoment());
+                a.Sent(null, null, null, null, new BattleMoment());
                 Check((a.Look(new BattleMoment()) ?? new List<MyTold>()).Count == 0, "contract, what is told: a moment of which nothing is known throws nothing");
             }
 
@@ -217,12 +233,12 @@ namespace SmokeTest
             public void LongSieges()
             {
                 var wrong = new List<string>();
-                int arrived = 0, stuck = 0;
+                int arrived = 0, stuck = 0, partly = 0;
                 for (int seed = 1; seed <= 500 && wrong.Count < 3; seed++)
                 {
                     var r = new Random(seed);
                     int? room = r.Next(2) == 0 ? r.Next(5, 60) : (int?)null;
-                    Way w = new Way { Ahead = r.Next(60), Men = r.Next(6, 200) }.Sent(room: room);
+                    Way w = new Way { Ahead = r.Next(60), Men = r.Next(6, 200), Room = room }.Sent();
                     for (int k = 0; k < 30; k++)
                     {
                         w.Pace = r.Next(3) == 0 ? 0 : r.Next(1, 4); w.Fights = r.Next(3) == 0;
@@ -231,16 +247,16 @@ namespace SmokeTest
                         if (w.Men > 10 && r.Next(4) == 0) { int lose = r.Next(4); w.Men -= lose; w.Fallen += lose; w.At = Math.Min(w.At, Math.Min(w.Men, room ?? 999)); }
                         int had = w.Told.Count;
                         w.Go(r.Next(1, 25));
-                        if (w.Told.Count > 1) { wrong.Add("march " + seed + ": " + w.Said); break; }
-                        if (w.Told.Count > had)
+                        string kinds = string.Join(" ", w.Told.Select(t => t.What.Kind));
+                        if (!new[] { "", "arrived", "stuck", "partly", "partly arrived", "partly stuck" }.Contains(kinds)) { wrong.Add("march " + seed + ": " + w.Said); break; }
+                        foreach (MyTold t in w.Told.Skip(had).Select(x => x.What))
                         {
-                            MyTold t = w.Told.Last().What;
-                            if (t.Kind == "arrived") { arrived++; if (w.At < Math.Min(5, w.Men) && w.At < 0.8 * most) wrong.Add("march " + seed + ": arrived with " + w.At + " of " + w.Men + " (" + t.Text + ")"); }
-                            else if (t.Kind == "stuck") stuck++; else wrong.Add("march " + seed + ": " + t.Kind);
+                            if (t.Kind == "arrived") arrived++; else if (t.Kind == "stuck") stuck++; else partly++;
+                            if (t.Kind != "stuck" && !System.Text.RegularExpressions.Regex.IsMatch(t.Text, @"\d+( of \d+)? men")) wrong.Add("march " + seed + ": no number: " + t.Text);
                         }
                     }
                 }
-                Check(wrong.Count == 0 && arrived > 100, "battle-my-sieges.told-of-orders: five hundred marches made up by chance, " + arrived + " arrived and " + stuck + " stuck: one word for each order at most, and none of an arrival without men (" + (wrong.Count == 0 ? "nothing wrong" : string.Join(" | ", wrong)) + ")");
+                Check(wrong.Count == 0 && arrived > 100 && partly > 30, "battle-my-sieges.told-of-orders: five hundred marches made up by chance, " + arrived + " arrived, " + partly + " in part and " + stuck + " stuck: each once for an order, nothing after an arrival, and always with its number (" + (wrong.Count == 0 ? "nothing wrong" : string.Join(" | ", wrong)) + ")");
             }
         }
     }
