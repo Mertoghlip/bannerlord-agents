@@ -80,7 +80,7 @@ namespace SmokeTest
                 h.Patch(AccessTools.PropertyGetter(typeof(TaleWorlds.CampaignSystem.CampaignTime), "ToHours"), prefix: new HarmonyMethod(typeof(Field).GetMethod("Skip", All)));
                 foreach (MethodInfo when in typeof(BattleAgent).Assembly.GetType("BannerlordAgents.Text").GetMethods(All).Where(m => m.Name == "When" && m.ReturnType == typeof(string))) h.Patch(when, prefix: new HarmonyMethod(typeof(Field).GetMethod("SomeDay", All)));
                 Listen();
-                foreach (Action part in new Action[] { FirstMessage, ItsPlan, ItsLosses, ItsGeneral, ItArrives, OnlySomeArrive, BySiegeEngines, WhoFled, TheNextWave, NewMen, NearestOfBoth, ItsCastle, ItsEngine, BesideInTheCastle, TheEndOfIt, MapUnreadable, Recorded })
+                foreach (Action part in new Action[] { FirstMessage, ItsPlan, ItsLosses, ItsGeneral, ItArrives, OnlySomeArrive, BySiegeEngines, WhoFled, TheNextWave, NewMen, StillToCome, NearestOfBoth, ItsCastle, ItsEngine, BesideInTheCastle, TheEndOfIt, MapUnreadable, Recorded })
                     try { part(); }
                     catch (Exception e) { _check(false, "contract: " + part.Method.Name + " ran to its end without an exception (" + (e.InnerException ?? e).ToString().Replace("\r\n", " | ") + ")"); }
             }
@@ -346,6 +346,25 @@ namespace SmokeTest
                 _check(none && moved && map != null && Math.Abs(map[0] - 301) < 4 && Math.Abs(map[1] - 70.5) < 4, "contract, a moment: where its new men arrive is known once the first have come, at 301/70 on the map; not before, and men who only change their formation are no new ones (" + (none ? "" : "told at once; ") + (moved ? "" : "told of men who only changed; ") + (map == null ? "none" : N0(map[0]) + "/" + N0(map[1])) + ")");
             }
 
+            /// <summary>Who still has how many men to come: mine attack with 300 left, its own side defends with 700.</summary>
+            private void StillToCome()
+            {
+                _seen.Clear();
+                foreach (bool mineAttack in new[] { true, false })
+                {
+                    Theirs(() =>
+                    {
+                        var s = Bare<DefaultBattleMissionAgentSpawnLogic>();
+                        List<MissionSpawnPhase> Left(int n) { var p = Bare<MissionSpawnPhase>(); Set(p, "RemainingSpawnNumber", n); return new List<MissionSpawnPhase> { p }; }
+                        Set(s, "_phases", new[] { Left(700), Left(300) });   // the defenders', the attackers'
+                        ((System.Collections.IList)_m.MissionBehaviors).Add(s);
+                    }, !mineAttack);
+                    JToken m = Last?["moment"];
+                    int own = mineAttack ? 700 : 300, theirs = mineAttack ? 300 : 700;
+                    _check((int?)m?["to_come"] == own && (int?)m["their_to_come"] == theirs, "battle-talk.the-score: " + (mineAttack ? "I attack" : "I defend") + ": it still has " + own + " to come, and I have " + theirs + " (" + Texts(m?["to_come"]) + ", " + Texts(m?["their_to_come"]) + (m == null ? "; no message: " + string.Join(" / ", Screen) + " " + string.Join(" || ", _seen.Where(x => !x.StartsWith("MissingField")).Take(6)) : "") + ")");
+                }
+            }
+
             /// <summary>Two of mine and two of its own, each at its own distance: the nearest one is told for either side.</summary>
             private void NearestOfBoth()
             {
@@ -380,6 +399,8 @@ namespace SmokeTest
                 JObject w = Last;
                 _check(w != null && (string)w["kind"] == "field" && (string)w["ground"]?["gate_side"] == "middle" && ThingOf(w, "outer gate") != null && (string)ThingOf(w, "outer gate")["state"] == "shut", "contract, a castle: the first message names its things and on which side the gate is (" + (w == null ? "no message; " + Texts(new JArray(Screen)) : w["ground"]?["gate_side"] + "; " + Texts(new JArray((w["ground"]?["things"] as JArray ?? new JArray()).Select(t => t["name"] + " " + t["state"])))) + ")");
                 if (w == null) return;
+                List<BattleCastleSide> sides = FieldOf().Moment(true, true, null).Sides;
+                _check(sides != null && sides.Count == 3 && sides.All(s => !s.Open), "contract, the sides: its written orders can ask about the castle too: three sides, all shut (" + (sides == null ? "none" : string.Join(", ", sides.Select(s => s.Name + " " + s.Open))) + ")");
                 Begins("{'wake': 1, 'orders': [{'formation': 'infantry', 'do': 'hold side', 'side': 'left', 'why': 'the tower comes there'}]}");
                 int had = (int)Last["n"];
                 Quietly(() => { Set(_leftWall, "IsBreachedWall", true); Set(_outer.DestructionComponent, "_hitPoint", 0f); foreach (SiegeLane l in TeamAISiegeComponent.SiegeLanes) l.RefreshLane(); });
