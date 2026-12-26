@@ -2144,10 +2144,15 @@
   "on": "2026-12-27",
   "text": "447ff3e80cd6e14b"
  },
+ "battle-shaped.barrels-again": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "797ad6c7799e0f92"
+ },
  "battle-shaped.barrels-back": {
   "by": "battle-agent",
   "on": "2026-12-27",
-  "text": "e2f1d802aa7d3310"
+  "text": "0377c09e97c30402"
  },
  "battle-shaped.barrels-enemy": {
   "by": "battle-agent",
@@ -2163,6 +2168,11 @@
   "by": "battle-agent",
   "on": "2026-12-27",
   "text": "fbce227cf2eb6a75"
+ },
+ "battle-shaped.barrels-longest": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "57bb0d4160304963"
  },
  "battle-shaped.barrels-near": {
   "by": "battle-agent",
@@ -2196,8 +2206,8 @@
  },
  "battle-shaped.best-view": {
   "by": "battle-agent",
-  "on": "2026-12-26",
-  "text": "6a070d6ec0aa5ca1"
+  "on": "2026-12-27",
+  "text": "03f0db324a8e4d65"
  },
  "battle-shaped.by-hand": {
   "by": "battle-agent",
@@ -2207,7 +2217,7 @@
  "battle-shaped.castle-later": {
   "by": "battle-agent",
   "on": "2026-12-27",
-  "text": "2cb52734e719a844"
+  "text": "b661a7a7c758eba2"
  },
  "battle-shaped.click": {
   "by": "battle-agent",
@@ -2234,10 +2244,15 @@
   "on": "2026-12-26",
   "text": "452dfcf37f7e8119"
  },
+ "battle-shaped.end-without-ground": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "10bc98e5b1b3e189"
+ },
  "battle-shaped.ends": {
   "by": "battle-agent",
-  "on": "2026-12-26",
-  "text": "c4cefe30e7eb0694"
+  "on": "2026-12-27",
+  "text": "933f93c02083ffa0"
  },
  "battle-shaped.face-again": {
   "by": "battle-agent",
@@ -2258,6 +2273,21 @@
   "by": "owner",
   "on": "2026-12-27",
   "text": "32f4efbbda4668b0"
+ },
+ "battle-shaped.face-holds": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "3de403503acc80ac"
+ },
+ "battle-shaped.face-key": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "a8001290b6945b9c"
+ },
+ "battle-shaped.face-known": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "5e62c4ab0248a1a1"
  },
  "battle-shaped.face-line": {
   "by": "battle-agent",
@@ -2284,6 +2314,11 @@
   "on": "2026-12-26",
   "text": "da6eea6c2e924c68"
  },
+ "battle-shaped.fails-alone": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "dc6e892fc3b9beff"
+ },
  "battle-shaped.fewer": {
   "by": "battle-agent",
   "on": "2026-12-26",
@@ -2309,6 +2344,11 @@
   "on": "2026-12-27",
   "text": "0aa991f30135a109"
  },
+ "battle-shaped.floor-number": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "0d8ba9f18fdc3400"
+ },
  "battle-shaped.foot-behind": {
   "by": "battle-agent",
   "on": "2026-12-27",
@@ -2329,6 +2369,11 @@
   "on": "2026-12-27",
   "text": "b05d15c92c83cb64"
  },
+ "battle-shaped.gap-closes": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "fa86fab57ccd6f24"
+ },
  "battle-shaped.gate-first": {
   "by": "battle-agent",
   "on": "2026-12-26",
@@ -2338,6 +2383,11 @@
   "by": "battle-agent",
   "on": "2026-12-27",
   "text": "bd713ba3f449af63"
+ },
+ "battle-shaped.gate-near": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "2581d2af1d4d45c0"
  },
  "battle-shaped.guards-line": {
   "by": "battle-agent",
@@ -2362,7 +2412,7 @@
  "battle-shaped.least-view": {
   "by": "battle-agent",
   "on": "2026-12-27",
-  "text": "657b7dd688c8f979"
+  "text": "24393fcd0f074c1e"
  },
  "battle-shaped.left-out": {
   "by": "battle-agent",
@@ -2378,6 +2428,11 @@
   "by": "battle-agent",
   "on": "2026-12-27",
   "text": "37d59480a5629405"
+ },
+ "battle-shaped.march-no-facing": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "0474a6734b00363c"
  },
  "battle-shaped.my-character": {
   "by": "battle-agent",
@@ -2409,6 +2464,11 @@
   "on": "2026-12-27",
   "text": "bed1b9e046a4623b"
  },
+ "battle-shaped.not-a-hillside": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "b6ad4c92d27fb179"
+ },
  "battle-shaped.not-all-at-once": {
   "by": "battle-agent",
   "on": "2026-12-27",
@@ -2434,15 +2494,25 @@
   "on": "2026-12-26",
   "text": "ded9f2549528dc41"
  },
+ "battle-shaped.other-words": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "afd417564dd1f657"
+ },
  "battle-shaped.own-ground": {
   "by": "battle-agent",
   "on": "2026-12-27",
-  "text": "fd334c8c3b964ee1"
+  "text": "66430496a85b8b66"
  },
  "battle-shaped.own-place": {
   "by": "battle-agent",
   "on": "2026-12-27",
   "text": "7ae17c25a278f722"
+ },
+ "battle-shaped.own-turn": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "dbde7bfa452cea1b"
  },
  "battle-shaped.page-stays": {
   "by": "battle-agent",
@@ -2494,6 +2564,11 @@
   "on": "2026-12-26",
   "text": "836e0a01426b7d0e"
  },
+ "battle-shaped.scatter-apart": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "cb357c6bb3ea3773"
+ },
  "battle-shaped.scatter-reach": {
   "by": "battle-agent",
   "on": "2026-12-26",
@@ -2502,7 +2577,7 @@
  "battle-shaped.scatter-stops": {
   "by": "battle-agent",
   "on": "2026-12-27",
-  "text": "f9a974ed1a76d5ef"
+  "text": "21ce2b5cf3cdd61c"
  },
  "battle-shaped.several": {
   "by": "battle-agent",
@@ -2517,7 +2592,7 @@
  "battle-shaped.shields-in-front": {
   "by": "battle-agent",
   "on": "2026-12-27",
-  "text": "4c0d76dd5a67f921"
+  "text": "fd8237536ae31780"
  },
  "battle-shaped.shields-infantry": {
   "by": "owner",
@@ -2537,7 +2612,12 @@
  "battle-shaped.stones": {
   "by": "battle-agent",
   "on": "2026-12-27",
-  "text": "6e3e90efd5f9ea92"
+  "text": "cb37ed9027e28851"
+ },
+ "battle-shaped.stones-back": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "6141318b20bbd809"
  },
  "battle-shaped.stones-near": {
   "by": "battle-agent",
@@ -2549,6 +2629,11 @@
   "on": "2026-12-27",
   "text": "c814a4834bf22c37"
  },
+ "battle-shaped.stop-on-the-way": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "279ad641757597c1"
+ },
  "battle-shaped.supplies-switch": {
   "by": "battle-agent",
   "on": "2026-12-27",
@@ -2558,6 +2643,11 @@
   "by": "battle-agent",
   "on": "2026-12-27",
   "text": "4d7588dd1717492a"
+ },
+ "battle-shaped.thin-from": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "abc5ea337fd7e023"
  },
  "battle-shaped.thinned": {
   "by": "battle-agent",
@@ -2578,6 +2668,11 @@
   "by": "battle-agent",
   "on": "2026-12-26",
   "text": "f5c5f8a618d05851"
+ },
+ "battle-shaped.usual-facing": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "04bf3b65b08bf3ec"
  },
  "battle-shaped.wait-in-ranks": {
   "by": "battle-agent",
