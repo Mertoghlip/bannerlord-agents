@@ -61,7 +61,7 @@
   "outputs": {
    "src/BannerlordAgents/Battle/BattleDesk.cs": "0fe439a503d56ef4",
    "src/BannerlordAgents/Battle/BattleForming.cs": "a87e35e39b735fa0",
-   "src/BannerlordAgents/Battle/BattleHands.cs": "25016cff28a8c886"
+   "src/BannerlordAgents/Battle/BattleHands.cs": "9a2ae3722facf5e5"
   }
  },
  "battle-loading": {
@@ -108,7 +108,7 @@
   },
   "on": "2026-12-26",
   "outputs": {
-   "src/BannerlordAgents/Battle/BattleAgent.cs": "3964054e7578bbf2",
+   "src/BannerlordAgents/Battle/BattleAgent.cs": "c6eadda82516f9bc",
    "src/BannerlordAgents/Battle/BattleHold.cs": "2d5935847055c3d4",
    "src/BannerlordAgents/Battle/BattleLead.cs": "66b06039e151c385"
   }
@@ -170,7 +170,7 @@
   },
   "on": "2026-12-26",
   "outputs": {
-   "src/BannerlordAgents/Battle/BattleMine.cs": "292672b9c489df14",
+   "src/BannerlordAgents/Battle/BattleMine.cs": "032f26d102be6f08",
    "src/BannerlordAgents/Battle/BattleMySide.cs": "8e45bd50738e7711",
    "src/BannerlordAgents/Battle/BattleWatch.cs": "6fb7525e762b373e"
   }
@@ -243,7 +243,7 @@
   "outputs": {
    "src/BannerlordAgents/Battle/BattleOurOrders.cs": "486bc4d450038153",
    "src/BannerlordAgents/Battle/BattleRunner.cs": "86edcc1d9b347dc0",
-   "src/BannerlordAgents/Battle/BattleWritten.cs": "ce83fc640c00f94d"
+   "src/BannerlordAgents/Battle/BattleWritten.cs": "9adff21675f63929"
   }
  },
  "battle-safety": {
@@ -294,7 +294,7 @@
   },
   "on": "2026-12-26",
   "outputs": {
-   "src/BannerlordAgents/Battle/BattleAgent.cs": "3964054e7578bbf2",
+   "src/BannerlordAgents/Battle/BattleAgent.cs": "c6eadda82516f9bc",
    "src/BannerlordAgents/Battle/BattleChannel.cs": "166cfa72cc9e0467",
    "src/BannerlordAgents/Battle/BattleLead.cs": "66b06039e151c385",
    "src/BannerlordAgents/Battle/BattlePost.cs": "b5ba1f06a62eca06"
@@ -437,7 +437,7 @@
   "on": "2026-12-26",
   "outputs": {
    "src/BannerlordAgents.BattleRoom/Page.cs": "5f4e18d515c93d99",
-   "src/BannerlordAgents.BattleRoom/Room.cs": "ea162258c98cd1a9",
+   "src/BannerlordAgents.BattleRoom/Room.cs": "d81a1b2d601e00b1",
    "src/BannerlordAgents/Battle/BattleDesk.cs": "0fe439a503d56ef4"
   }
  },
