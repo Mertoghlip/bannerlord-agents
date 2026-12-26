@@ -1,3 +1,4 @@
+using BannerlordAgents.Battle;
 using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -18,7 +19,7 @@ namespace BannerlordAgents.BattleRoom
         internal override string Instructions(string language)
         {
             string both = Room.Instructions("English").Replace("\r\n", "\n");
-            string text = Regex.Replace(Resource("LieutenantInstructions.md"), @"\{\{part: ([^}]+)\}\}", m => Part(both, m.Groups[1].Value.Trim()));
+            string text = Regex.Replace(Resource("LieutenantInstructions.md"), @"\{\{part: ([^}]+)\}\}", m => Part(both, m.Groups[1].Value.Trim())).Replace("{{siege orders}}", Room.OurOrders(BattleSiegeOrders.Names));
             return text.Trim() + "\n" + (string.Equals(language, "English", StringComparison.OrdinalIgnoreCase) ? "" : "\nWrite \"say\", also the one in \"tell\", and \"note\" in " + language + ". Everything else in an answer stays as it is described here.\n");
         }
 
@@ -84,7 +85,7 @@ namespace BannerlordAgents.BattleRoom
             // the ground in words once: with the first message of the field that got an answer
             if (wake["moment"] is JObject moment)
             {
-                Page.Field(sb, b, Whose(moment), x.Map, x.First || !GroundTold(b, n), !Js.Yes(wake["fight"]));
+                Page.Field(sb, b, Whose(moment), x.Map, x.First || !GroundTold(b, n), !Js.Yes(wake["fight"]), Page.PlacesTold(b, LastTold(b, n)));
                 if (Js.Rows(moment["own"]).Where(r => Js.Yes(r["guards"])).Select(r => Js.Str(r["name"])).FirstOrDefault() is string guards) sb.Append("\nMy bodyguards: ").Append(guards).Append(".\n");
                 if (moment["allies"] is JArray allies && allies.Count > 0)
                 {
@@ -121,6 +122,9 @@ namespace BannerlordAgents.BattleRoom
 
         /// <summary>The wake got an answer, so its message stands in the conversation.</summary>
         private static JObject Answer(Battle b, int k) => Js.ReadFile(b.AnswerPath(k), out _) is JObject a && Js.Yes(a["ok"]) ? a["answer"] as JObject : null;
+
+        /// <summary>The last message before this one that got an answer: what it said of the field stands in the conversation.</summary>
+        private static int LastTold(Battle b, int before) => b.Between(0, before).Where(w => Answer(b, w.Key) != null).Select(w => w.Key).DefaultIfEmpty(-1).Max();
 
         private static bool GroundTold(Battle b, int before) => b.Between(0, before).Any(w => w.Value["ground"] is JObject && Answer(b, w.Key) != null);
 

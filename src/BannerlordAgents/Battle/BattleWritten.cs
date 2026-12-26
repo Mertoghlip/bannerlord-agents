@@ -42,6 +42,8 @@ namespace BannerlordAgents.Battle
         public Dictionary<string, BattleStep> Steps = new Dictionary<string, BattleStep>(StringComparer.OrdinalIgnoreCase);
         /// <summary>It asks about arrows, shields and the like, which takes a look at every man.</summary>
         public bool LooksAtMen;
+        private bool _ofOurs;
+        private string _called;
 
         private static readonly string[] MenNames = { "running", "morale", "arrows", "shields", "spears", "javelins", "mounted" };
         internal static readonly HashSet<string> Names = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
@@ -58,11 +60,17 @@ namespace BannerlordAgents.Battle
         private static readonly HashSet<string> OrderParts = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "do", "at", "face", "width", "shape", "shoot", "ride", "target", "whom", "side", "thing", "alone", "why", "formation", "then" };
         private static readonly Regex Word = new Regex("^[A-Za-z_][A-Za-z0-9_]*$"), Title = new Regex("^[\\p{L}0-9][\\p{L}0-9 -]{0,39}$"), Hole = new Regex("\\{([^{}]*)\\}");
 
-        internal static BattleWritten Read(string json, out List<string> faults)
+        internal static BattleWritten Read(string json, out List<string> faults) => Read(json, out faults, false, null);
+        /// <summary>name: the one it is given with, for a definition that doesn't say it itself (battle-written.name-beside).</summary>
+        internal static BattleWritten Read(string json, out List<string> faults, string name) => Read(json, out faults, false, name);
+        /// <summary>ours: one of our own, which may let its men help at the walls.</summary>
+        internal static BattleWritten Read(string json, out List<string> faults, bool ours) => Read(json, out faults, ours, null);
+
+        private static BattleWritten Read(string json, out List<string> faults, bool ours, string name)
         {
             var bad = new List<string>();
             faults = bad;
-            var w = new BattleWritten();
+            var w = new BattleWritten { _ofOurs = ours, _called = string.IsNullOrWhiteSpace(name) ? null : name.Trim() };
             try
             {
                 JObject o;
@@ -79,14 +87,15 @@ namespace BannerlordAgents.Battle
         {
             foreach (JProperty p in o.Properties())
                 if (!new[] { "name", "does", "needs", "settings", "init", "start", "steps" }.Contains(p.Name)) bad.Add("there is no part called \"" + p.Name + "\"");
-            Name = Str(o["name"]);
+            Name = Str(o["name"]) ?? _called;
             Does = Str(o["does"]);
             if (Name == null) bad.Add("the order has no name");
+            else if (_called != null && !BattleText.Same(Name, _called)) bad.Add("it is given the name \"" + _called + "\", but its definition calls it \"" + Name + "\"");
             else if (!Title.IsMatch(Name)) bad.Add("the name \"" + Name + "\" may hold letters, digits, spaces and hyphens, 40 at most");
             if (o["needs"] != null)
             {
                 if (!(o["needs"] is JArray needs)) bad.Add("\"needs\" is no list");
-                else foreach (JToken n in needs) { string s = Str(n); if (s == "at" || s == "target" || s == "whom") Needs.Add(s); else bad.Add("an order can need at, target or whom, not \"" + (s ?? "?") + "\""); }
+                else foreach (JToken n in needs) { string s = Str(n); if (s == "at" || s == "target" || s == "whom" || s == "side") Needs.Add(s); else bad.Add("an order can need at, target, whom or side, not \"" + (s ?? "?") + "\""); }
             }
             foreach (JProperty p in Part(o, "settings", bad))
             {
@@ -133,11 +142,11 @@ namespace BannerlordAgents.Battle
                 s.Order = order;
                 if (order["formation"] != null || order["then"] != null) bad.Add(at + ": an order in a step names no formation and carries no \"then\"");
                 if (string.Equals(Str(order["do"]), "rules", StringComparison.OrdinalIgnoreCase)) bad.Add(at + ": \"rules\" can't stand in a step, a written order doesn't start another one");
-                foreach (JProperty x in order.Properties()) if (!OrderParts.Contains(x.Name)) bad.Add(at + ": an order has no part called \"" + x.Name + "\"");
+                foreach (JProperty x in order.Properties()) if (!OrderParts.Contains(x.Name) && !(_ofOurs && x.Name == "help")) bad.Add(at + ": an order has no part called \"" + x.Name + "\"");
                 var trial = (JObject)Filled(order, (text, field) =>
                 {
                     Parse(text, at + ", " + field, kept, bad);
-                    return field == "at" ? new JArray(0, 0) : field == "width" || field == "by" ? new JValue(20) : field == "face" ? (JToken)"enemy" : field == "shoot" || field == "alone" ? new JValue(true) : "x";
+                    return field == "at" ? new JArray(0, 0) : field == "width" || field == "by" ? new JValue(20) : field == "face" ? (JToken)"enemy" : field == "shoot" || field == "alone" ? new JValue(true) : field == "side" ? (JToken)"left" : "x";
                 });
                 var faults = new List<string>();
                 BattleAnswers.One(trial, at, faults);
@@ -191,11 +200,11 @@ namespace BannerlordAgents.Battle
             catch (FormatException x) { bad.Add(where + ": " + x.Message); return null; }
             e.Walk(n =>
             {
-                if (!Names.Contains(n) && !Settings.ContainsKey(n) && !kept.Contains(n)) bad.Add(where + ": there is nothing called \"" + n + "\"");
+                if (!Names.Contains(n) && !BattleSiegeSides.Words.Contains(n) && !BattleSiegeSides.OrderWords.Contains(n) && !Settings.ContainsKey(n) && !kept.Contains(n)) bad.Add(where + ": there is nothing called \"" + n + "\"");
                 if (MenNames.Contains(n, StringComparer.OrdinalIgnoreCase)) LooksAtMen = true;
             }, (f, n) =>
             {
-                if (!Functions.TryGetValue(f, out int want)) bad.Add(where + ": there is no function called \"" + f + "\"");
+                if (!Functions.TryGetValue(f, out int want) && !BattleSiegeSides.Functions.TryGetValue(f, out want)) bad.Add(where + ": there is no function called \"" + f + "\"");
                 else if (n != want) bad.Add(where + ": " + f + " takes " + want + (want == 1 ? " value" : " values") + ", not " + n);
             });
             return e;
@@ -203,7 +212,8 @@ namespace BannerlordAgents.Battle
 
         private bool Fresh(string name, List<string> bad)
         {
-            string no = !Word.IsMatch(name) ? "is no single word" : Names.Contains(name) || Functions.ContainsKey(name) ? "already means something" : Settings.ContainsKey(name) ? "is a setting already" : null;
+            // a function is only what stands before a bracket: its name can be a setting's too
+            string no = !Word.IsMatch(name) ? "is no single word" : Names.Contains(name) || BattleSiegeSides.Words.Contains(name) || BattleSiegeSides.OrderWords.Contains(name) ? "already means something" : Settings.ContainsKey(name) ? "is a setting already" : null;
             if (no != null) bad.Add("the name \"" + name + "\" " + no);
             return no == null;
         }
@@ -242,7 +252,7 @@ namespace BannerlordAgents.Battle
         internal static IEnumerable<string> OurFaults { get { All(); return _faulty; } }
 
         internal static IEnumerable<string> OurNames => All().Keys;
-        internal static BattleWritten Ours(string name) => name != null && All().TryGetValue(name.Trim(), out BattleWritten w) ? w : null;
+        internal static BattleWritten Ours(string name) => name != null && All().TryGetValue(name.Trim(), out BattleWritten w) ? w : BattleSiegeOrders.Ours(name);
 
         private static Dictionary<string, BattleWritten> All()
         {

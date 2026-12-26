@@ -10,17 +10,24 @@ namespace BannerlordAgents.Battle
     /// </summary>
     internal sealed class BattleDesk
     {
-        private readonly double _gap, _quiet, _silence, _share;
+        private readonly double _gap, _quiet, _silence, _share, _army;
+        private readonly int _least;
         private readonly List<string> _why = new List<string>();
-        private readonly HashSet<string> _hit = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        /// <summary>Each formation as it stood at the last wake, and the moment of the last look, which becomes that when a wake goes out.</summary>
+        private Dictionary<string, Then> _then;
+        private Dictionary<string, Then> _last;
+        /// <summary>What formations that are gone since the last wake had lost and had in all.</summary>
+        private readonly Dictionary<string, Then> _goneSince = new Dictionary<string, Then>(StringComparer.OrdinalIgnoreCase);
+        /// <summary>Known: none of its numbers was missing. Without them nothing is said of its losses until the next wake.</summary>
+        private sealed class Then { public bool Known = true, Retreats; public int Men, Had, Fell, Fled; }
         private readonly HashSet<string> _known = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> _emptied = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private bool _begun, _met, _general;
         private double _sent = double.NegativeInfinity, _quietFrom = double.NaN;
 
-        internal BattleDesk(double leastGap, double quietMost, double silence, double lostShare)
+        internal BattleDesk(double leastGap, double quietMost, double silence, double lostShare, double armyShare = 0.15, int leastLost = 10)
         {
-            _gap = leastGap; _quiet = quietMost; _silence = silence; _share = lostShare;
+            _gap = leastGap; _quiet = quietMost; _silence = silence; _share = lostShare; _army = armyShare; _least = leastLost;
         }
 
         internal bool Waiting { get; private set; }
@@ -47,9 +54,8 @@ namespace BannerlordAgents.Battle
             {
                 if (f.Men == 0) continue;
                 if (!_emptied.Contains(f.Name)) _known.Add(f.Name);
-                int had = f.Had ?? -1, lost = (f.Fallen ?? -1) < 0 || (f.Fled ?? -1) < 0 ? -1 : f.Fallen.Value + f.Fled.Value;
-                if (had > 0 && lost >= 0 && lost >= _share * had && _hit.Add(f.Name)) Add(f.Name + " has lost " + lost + " of the " + had + " men it has had");
             }
+            List<string> heavy = Heavy(now);
             if (!_met)
             {
                 BattleFormation first = now.Own.FirstOrDefault(f => f.Contact != null && f.Contact.Count > 0);
@@ -57,7 +63,7 @@ namespace BannerlordAgents.Battle
             }
             if (_general && now.General == null) { _general = false; Add("your general has fallen or left the field; you carry on"); }
             if (Waiting) return null;
-            if (_why.Count == 0)
+            if (_why.Count == 0 && heavy.Count == 0)
             {
                 double from = double.IsNegativeInfinity(_sent) ? _quietFrom : _sent;
                 if (now.T - from < _quiet) return null;
@@ -65,13 +71,50 @@ namespace BannerlordAgents.Battle
             }
             if (now.T - _sent < _gap) return null;
             var out_ = new List<string>(_why);
+            out_.AddRange(heavy.Where(h => !out_.Contains(h)));
             return out_;
+        }
+
+        /// <summary>
+        /// Heavy losses since the last wake (battle-talk.heavy-losses), of single formations and of the whole army: worked out anew at each look, so that they are told with the numbers of
+        /// the moment in which the wake goes out, and can come again.
+        /// </summary>
+        private List<string> Heavy(BattleMoment now)
+        {
+            var l = new List<string>();
+            var is_ = new Dictionary<string, Then>(StringComparer.OrdinalIgnoreCase);
+            foreach (BattleFormation f in now.Own)
+            {
+                if (f.Name == null) continue;
+                if (f.Men < 0 || (f.Had ?? -1) < 0 || (f.Fallen ?? -1) < 0 || (f.Fled ?? -1) < 0) { is_[f.Name] = new Then { Known = false }; continue; }
+                // of men who were told to run off the field only those who fall are a loss
+                is_[f.Name] = new Then { Men = f.Men, Had = f.Had.Value, Fell = f.Fallen.Value, Fled = f.Fled.Value, Retreats = f.Retreats == true };
+            }
+            if (_then == null) _then = is_;
+            // a formation that is gone counts for the army with what it had when it was last seen
+            if (_last != null) foreach (KeyValuePair<string, Then> g in _last) if (!is_.ContainsKey(g.Key)) _goneSince[g.Key] = g.Value;
+            foreach (string back in is_.Keys) _goneSince.Remove(back);
+            int lostAll = 0, menAll = 0;
+            bool all = true;
+            foreach (KeyValuePair<string, Then> x in is_.Concat(_goneSince))
+            {
+                _then.TryGetValue(x.Key, out Then was);
+                if (!x.Value.Known || was != null && !was.Known) { all = false; continue; }
+                // also when the retreat has been called off since: they ran on an order
+                int fell = Math.Max(0, x.Value.Fell - (was?.Fell ?? 0)), lost = x.Value.Retreats || was?.Retreats == true ? fell : fell + Math.Max(0, x.Value.Fled - (was?.Fled ?? 0)), men = (was?.Men ?? 0) + Math.Max(0, x.Value.Had - (was?.Had ?? 0));
+                lostAll += lost;
+                menAll += men;
+                if (is_.ContainsKey(x.Key) && x.Value.Men > 0 && lost >= _least && lost >= _share * men) l.Add(x.Key + " has lost " + lost + " of its " + men + " men since the last wake");
+            }
+            if (all && lostAll >= _least && menAll > 0 && lostAll >= _army * menAll) l.Add("your army has lost " + lostAll + " of its " + menAll + " men since the last wake");
+            _last = is_;
+            return l;
         }
 
         private void Add(string why) { if (!_why.Contains(why)) _why.Add(why); }
 
         /// <summary>A wake with the gathered reasons went out.</summary>
-        internal void Sent(double t) { _sent = _heard = t; Waiting = true; _why.Clear(); }
+        internal void Sent(double t) { _sent = _heard = t; Waiting = true; _why.Clear(); _then = _last; _goneSince.Clear(); }
         /// <summary>The agent asks something while it writes its answer: it is there and at work.</summary>
         internal void Asked(double t) { if (Waiting) _heard = Math.Max(_heard, t); }
         private double _heard;
@@ -90,9 +133,13 @@ namespace BannerlordAgents.Battle
                 BattleFormation f = now.OwnBy(b.Name);
                 if (BattleMoment.Gone(f)) { c.Add(b.Name + " is gone (it had " + b.Men + " men)"); continue; }
                 int fallen = Up(b.Fallen, f.Fallen), fled = Up(b.Fled, f.Fled), joined = Up(b.Had, f.Had);
-                if (fallen + fled > 0) c.Add(b.Name + ": " + (fallen + fled) + " men lost (" + fallen + " fell, " + fled + " fled), " + f.Men + " left");
+                string by = b.Felled == null || f.Felled == null ? "" : f.Felled.Since(b.Felled);
+                if (fallen + fled > 0) c.Add(b.Name + ": " + (fallen + fled) + " men lost (" + fallen + " fell, " + fled + " fled), " + f.Men + " left" + (by.Length > 0 ? "; brought down by " + by : ""));
+                if (b.Captain != null && f.Captain == null) c.Add(b.Name + " has lost its captain, " + b.Captain);
                 if (joined > 0) c.Add(b.Name + ": " + joined + " men joined (" + f.Men + " now)");
                 Moved(b, f, c);
+                if (f.Arrived == true && b.Arrived != true && f.There.HasValue) c.Add(b.Name + " has arrived: " + BattleBlocks.Said(f.There.Value, f.Men, f.Room));
+                if (f.NoMore == true && b.NoMore != true && f.There.HasValue) c.Add(b.Name + ": only " + f.There + " of its " + f.Men + " men got to its place, nobody more comes" + (f.Room < f.Men ? "; there is ground for " + f.Room : ""));
                 List<string> was = b.Contact ?? new List<string>(), is_ = f.Contact ?? new List<string>();
                 foreach (string x in is_.Where(x => !was.Contains(x))) c.Add(b.Name + " and " + x + " have met");
                 foreach (string x in was.Where(x => !is_.Contains(x))) c.Add(b.Name + " and " + x + " are apart again");
@@ -109,6 +156,7 @@ namespace BannerlordAgents.Battle
             }
             foreach (BattleFormation f in now.Theirs.Where(f => f.Men != 0 && BattleMoment.Gone(before.TheirsBy(f.Name)))) c.Add("new: " + f.Name + ", " + f.Men + " men" + (f.At != null ? ", at " + BattleText.At(f.At) : ""));
             if (before.General != null && now.General == null) c.Add("your general is no longer on the field");
+            if (before.NewMenAt == null && now.NewMenAt != null) c.Add("your new men arrive at " + BattleText.At(now.NewMenAt));
             if (before.ToCome != now.ToCome && now.ToCome >= 0 && before.ToCome >= 0) c.Add("men of yours still to come: " + now.ToCome);
             return c;
         }

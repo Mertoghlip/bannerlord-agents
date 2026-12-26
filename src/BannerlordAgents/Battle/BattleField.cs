@@ -9,6 +9,14 @@ using TaleWorlds.MountAndBlade;
 
 namespace BannerlordAgents.Battle
 {
+    /// <summary>Where an order sends a formation: the point of its front rank's middle, the way it shall look, and how many men have ground there (null: not known).</summary>
+    internal sealed class BattleOrdered
+    {
+        public Vec3 At;
+        public Vec2 Dir;
+        public int? Room;
+    }
+
     /// <summary>
     /// The field as an agent is shown it from its own side (BattleSeat), read from the game in the safe moment of a frame (OnMissionTick). It only reads. For the enemy's agent
     /// left out on purpose: which formation I am in, my captains and guards, my orders, and before the fight where my men stand.
@@ -24,6 +32,15 @@ namespace BannerlordAgents.Battle
         // of each of its formations: every man it has had, those who fled from it, and how many fell in it. Men are kept as such, because the engine gives a dead man's number to another
         private readonly HashSet<Agent>[] _had = new HashSet<Agent>[BattleSeat.Slots], _fled = new HashSet<Agent>[BattleSeat.Slots];
         private readonly int[] _fell = new int[BattleSeat.Slots];
+        private readonly BattleFelled[] _felled = new BattleFelled[BattleSeat.Slots];
+        /// <summary>Everybody who is out of the battle. The engine gives a fallen man's number to a newcomer, and what the game says of him from then on is the newcomer's.</summary>
+        private readonly HashSet<Agent> _gone = new HashSet<Agent>();
+        private int _fallen, _theirFallen, _toEngines, _theirToEngines;
+        /// <summary>Men hit last by an engine's shot: only as it hits does the game say so.</summary>
+        private readonly HashSet<Agent> _byEngine = new HashSet<Agent>();
+        /// <summary>Where new men were first seen, the latest ones; and everybody seen in the first look, who was there from the start.</summary>
+        private readonly Queue<Vec2> _arrivals = new Queue<Vec2>();
+        private bool _seenOnce;
         private readonly Dictionary<string, string> _fates = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         private readonly DefaultBattleMissionAgentSpawnLogic _spawner;
 
@@ -31,6 +48,12 @@ namespace BannerlordAgents.Battle
         internal BattleFrameOfReference Frame;
         /// <summary>In a siege: whether a formation stands inside or outside.</summary>
         internal Func<Formation, string> Where;
+        /// <summary>In a siege: whether a man at this point stands on a wall.</summary>
+        internal Func<Vec3, bool> OnWall;
+        /// <summary>The place a formation's order names, and how many have ground there; null when it names none.</summary>
+        internal Func<int, BattleOrdered> Ordered;
+        /// <summary>In a siege: the castle's sides are put into each moment.</summary>
+        internal Action<BattleMoment> Sides;
         internal BattleSeat Seat => _seat;
         internal Team Own => _own;
         internal IReadOnlyList<Team> Theirs => _theirs;
@@ -133,6 +156,9 @@ namespace BannerlordAgents.Battle
 
         private static double[] Flat(IEnumerable<Vec2> points) => points.SelectMany(p => new[] { Math.Round(p.x, 1), Math.Round(p.y, 1) }).ToArray();
 
+        /// <summary>Another program reads what is written here, from a folder of its own: only a full path means the same file to both. The game gives its modules' folders as seen from its own.</summary>
+        internal static string Full(string path) => string.IsNullOrWhiteSpace(path) ? null : Path.GetFullPath(path);
+
         /// <summary>The folder with this field's files: in the module that brings it, the last one in load order if several do.</summary>
         internal static string SceneFolder(string scene)
         {
@@ -143,7 +169,7 @@ namespace BannerlordAgents.Battle
                 string dir = Path.Combine(m.FolderPath, "SceneObj", scene);
                 if (Directory.Exists(dir)) found = dir;
             }
-            return found;
+            return Full(found);
         }
 
         // ---------------------------------------------------------------- a moment
@@ -158,8 +184,20 @@ namespace BannerlordAgents.Battle
         private void Note(int slot, Formation f)
         {
             HashSet<Agent> had = Had(slot), fled = _fled[slot];
-            f.ApplyActionOnEachUnit(a => { had.Add(a); if (fled != null && fled.Count > 0) fled.Remove(a); });
+            bool first = !_seenOnce;
+            f.ApplyActionOnEachUnit(a =>
+            {
+                if (had.Add(a) && !first && !_mission.IsTeleportingAgents && _known.Add(a)) { _arrivals.Enqueue(a.Position.AsVec2); if (_arrivals.Count > 30) _arrivals.Dequeue(); }
+                else if (first) _known.Add(a);
+                if (fled != null && fled.Count > 0) fled.Remove(a);
+            });
         }
+
+        /// <summary>Every man of its army who has been seen in any formation: only one who was in none before is new on the field.</summary>
+        private readonly HashSet<Agent> _known = new HashSet<Agent>();
+
+        /// <summary>He is still the man we noted, and up. Asked of the game alone, a fallen man can seem to live: his number is a newcomer's then.</summary>
+        internal bool Lives(Agent a) => a != null && !_gone.Contains(a) && a.IsActive();
 
         private HashSet<Agent> Had(int slot) => _had[slot] ?? (_had[slot] = new HashSet<Agent>());
         private HashSet<Agent> Fled(int slot) => _fled[slot] ?? (_fled[slot] = new HashSet<Agent>());
@@ -171,13 +209,33 @@ namespace BannerlordAgents.Battle
             return f != null && f.Team == _own && _seat.Has(slot) && a.IsHuman;
         }
 
-        /// <summary>A man is out of the battle; he still stands in his formation when the game says so.</summary>
-        internal void Removed(Agent a, AgentState state)
+        /// <summary>A hit, before anybody is taken off by it: an engine's shot is known as such only here. A later hit by a man counts instead.</summary>
+        internal void Hit(Agent a, bool engine)
         {
-            if (!Ours(a, out int s)) return;
+            if (a == null || !a.IsHuman) return;
+            if (engine) _byEngine.Add(a); else if (_byEngine.Count > 0) _byEngine.Remove(a);
+        }
+
+        /// <summary>A man is out of the battle; he still stands in his formation when the game says so. missile: an arrow, bolt or something thrown; weapon: he was struck with one at all.</summary>
+        internal void Removed(Agent a, AgentState state, bool missile = false, bool weapon = true)
+        {
+            if (a == null) return;
+            _gone.Add(a);
+            bool engine = _byEngine.Remove(a), fell = state == AgentState.Killed || state == AgentState.Unconscious;
+            if (!a.IsHuman) return;
+            if (fell && a.Team != null)
+            {
+                if (a.Team == _own || _seat.Allies.Contains(a.Team)) { _fallen++; if (engine) _toEngines++; }
+                else if (_theirs.Contains(a.Team)) { _theirFallen++; if (engine) _theirToEngines++; }
+            }
+            // whoever has panicked is in no formation any more when he is struck down: he counts for the one he ran from
+            if (!Ours(a, out int s) && (!fell || (s = Array.FindIndex(_fled, x => x != null && x.Contains(a))) < 0)) return;
             Had(s).Add(a);
-            if (state == AgentState.Killed || state == AgentState.Unconscious) _fell[s]++;
-            else Fled(s).Add(a);
+            if (!fell) { Fled(s).Add(a); return; }
+            _fell[s]++;
+            _fled[s]?.Remove(a);   // he was running and was struck down: he fell, and got away no more
+            BattleFelled by = _felled[s] ?? (_felled[s] = new BattleFelled());
+            if (engine) by.Engines++; else if (missile) by.Arrows++; else if (weapon) by.Hand++; else by.Other++;
         }
 
         /// <summary>A man panics and leaves his formation; the game says so while he still has it. Men whom somebody moves to another formation neither fell nor fled.</summary>
@@ -199,9 +257,13 @@ namespace BannerlordAgents.Battle
         internal void Gone(int slot)
         {
             string name = Names.Has(slot);
-            if (name != null && _had[slot] != null) _fates[name] = ": of the " + _had[slot].Count + " men it has had " + _fell[slot] + " fell and " + (_fled[slot]?.Count ?? 0) + " fled";
+            if (name != null && _had[slot] != null)
+            {
+                int fled = _fled[slot]?.Count ?? 0, on = Math.Max(0, _had[slot].Count - _fell[slot] - fled);
+                _fates[name] = ": of the " + _had[slot].Count + " men it has had " + _fell[slot] + " fell" + (on > 0 ? ", " : " and ") + fled + " fled" + (on > 0 ? " and " + on + " had gone to other formations" : "");
+            }
             Names.Gone(slot);
-            _had[slot] = null; _fled[slot] = null; _fell[slot] = 0;
+            _had[slot] = null; _fled[slot] = null; _fell[slot] = 0; _felled[slot] = null;
         }
 
         /// <summary>What became of the men of a formation that is gone; "" when it isn't known.</summary>
@@ -221,6 +283,13 @@ namespace BannerlordAgents.Battle
                 b.Had = _had[s].Count;
                 b.Fallen = _fell[s];
                 b.Fled = _fled[s]?.Count ?? 0;
+                b.MovedOn = Math.Max(0, b.Had.Value - b.Men - b.Fallen.Value - b.Fled.Value);
+                b.Felled = _felled[s]?.Copy() ?? new BattleFelled();
+                b.Retreats = f.GetReadonlyMovementOrderReference().OrderEnum == MovementOrder.MovementOrderEnum.Retreat;
+                BattleOrdered to = Ordered?.Invoke(s);
+                Places(f, b, to, withMen);
+                bool settled = (_gathering[s] ?? (_gathering[s] = new BattleGathering())).NoMore(to == null ? null : new double[] { to.At.x, to.At.y }, b.There ?? 0, b.Men, b.Room, _mission.CurrentTime);
+                if (b.There.HasValue) b.NoMore = settled;
                 b.Order = order?.Invoke(s);
                 b.Captain = f.Captain?.Name;
                 b.Shooting = f.FiringOrder.OrderEnum != FiringOrder.RangedWeaponUsageOrderEnum.HoldYourFire;
@@ -234,10 +303,19 @@ namespace BannerlordAgents.Battle
                     if (f.CountOfUnits == 0) { Names.GoneTheirs(t.TeamIndex, s); continue; }
                     if (_seat.Sees(f)) m.Theirs.Add(Block(f, Names.Theirs(t.TeamIndex, s, Kind(f)), seen));
                 }
+            // whoever stands on the field at the first look was there from the start, in whichever formation: the general's guard is put among the others later
+            if (!_seenOnce) foreach (Agent a in _own.ActiveAgents) if (a.IsHuman) _known.Add(a);
+            _seenOnce = true;
+            // one measure for all: contact, the nearest and what a rule asks for (BattlePlaces.Gap)
             if (seen)
                 foreach (BattleFormation o in m.Own)
                     foreach (BattleFormation x in m.Theirs)
-                        if (BattleDesk.Between(o.Middle, o.MapFacing, o.Width ?? 1, o.Depth ?? 1, x.Middle, x.MapFacing, x.Width ?? 1, x.Depth ?? 1) <= ContactGap) (o.Contact ?? (o.Contact = new List<string>())).Add(x.Name);
+                    {
+                        double gap = Math.Round(BattlePlaces.Gap(o, x), 1);
+                        if (gap <= ContactGap) (o.Contact ?? (o.Contact = new List<string>())).Add(x.Name);
+                        if (!(o.Gap <= gap)) { o.Gap = gap; o.Nearest = x.Name; }
+                        if (!(x.Gap <= gap)) { x.Gap = gap; x.Nearest = o.Name; }
+                    }
             foreach (Team t in _seat.Allies)
                 for (int s = 0; s < 8; s++)
                 {
@@ -245,16 +323,109 @@ namespace BannerlordAgents.Battle
                     if (f.CountOfUnits > 0) (m.Allies ?? (m.Allies = new List<BattleFormation>())).Add(Block(f, "allied " + Kind(f) + " " + (s + 1), true));
                 }
             Agent g = _seat.General;
-            if (g != null && g.IsActive() && !g.IsRunningAway) m.General = new BattleGeneral { Name = g.Name, At = FromMap(g.Position.AsVec2), Map = Pair(g.Position.AsVec2) };
-            if (_spawner != null) m.ToCome = _own.Side == BattleSideEnum.Attacker ? _spawner.NumberOfRemainingAttackerTroops : _spawner.NumberOfRemainingDefenderTroops;
+            if (Lives(g) && !g.IsRunningAway) m.General = new BattleGeneral { Name = g.Name, At = FromMap(g.Position.AsVec2), Map = Pair(g.Position.AsVec2) };
+            if (_spawner != null)
+            {
+                int attackers = _spawner.NumberOfRemainingAttackerTroops, defenders = _spawner.NumberOfRemainingDefenderTroops;
+                m.ToCome = _own.Side == BattleSideEnum.Attacker ? attackers : defenders;
+                m.TheirToCome = _own.Side == BattleSideEnum.Attacker ? defenders : attackers;
+            }
+            m.Fallen = _fallen; m.TheirFallen = _theirFallen; m.ToEngines = _toEngines; m.TheirToEngines = _theirToEngines;
+            if (_arrivals.Count >= 3) m.NewMenAt = FromMap(Usual(_arrivals));
+            Sides?.Invoke(m);
             return m;
+        }
+
+        /// <summary>The middle one of these points, each way for itself: one who came some other way doesn't move it.</summary>
+        private static Vec2 Usual(IEnumerable<Vec2> points)
+        {
+            List<float> x = points.Select(p => p.x).OrderBy(v => v).ToList(), y = points.Select(p => p.y).OrderBy(v => v).ToList();
+            return new Vec2(x[x.Count / 2], y[y.Count / 2]);
+        }
+
+        private readonly List<double> _xy = new List<double>(), _xyz = new List<double>();
+        private readonly List<Vec2> _speeds = new List<Vec2>();
+
+        /// <summary>A formation's ground and speed, taken from every one of its men.</summary>
+        private struct Measured { public int Men; public double[] Block; public Vec2 Speed; }
+        private readonly Dictionary<Formation, Measured> _measured = new Dictionary<Formation, Measured>();
+        private bool _frames;
+
+        /// <summary>The next of the game's frames: what was measured in the last one holds no more. The field is read several times in one look, and the men don't move meanwhile.</summary>
+        internal void NewFrame() { _frames = true; _measured.Clear(); }
+
+        private Measured Measure(Formation f, Vec2 dir)
+        {
+            if (_frames && _measured.TryGetValue(f, out Measured had) && had.Men == f.CountOfUnits) return had;
+            _xy.Clear();
+            _speeds.Clear();
+            int every = Math.Max(1, f.CountOfUnits / 12), k = 0;
+            f.ApplyActionOnEachUnit(a =>
+            {
+                Vec3 p = a.Position;
+                _xy.Add(p.x); _xy.Add(p.y);
+                if (k++ % every == 0) _speeds.Add(a.AverageVelocity.AsVec2);
+            });
+            var m = new Measured { Men = f.CountOfUnits, Block = BattleBlocks.Of(_xy, new double[] { dir.x, dir.y }), Speed = _speeds.Count == 0 ? Vec2.Zero : Usual(_speeds) };
+            if (_frames) _measured[f] = m;
+            return m;
+        }
+
+        private readonly BattleGathering[] _gathering = new BattleGathering[BattleSeat.Slots];
+
+        /// <summary>Whether it has arrived where its order sends it.</summary>
+        internal bool Arrived(Formation f, BattleOrdered to)
+        {
+            if (to == null) return false;
+            var b = new BattleFormation { Men = f.CountOfUnits };
+            Places(f, b, to, false);
+            return b.Arrived == true;
+        }
+
+        /// <summary>How many of its men stand there.</summary>
+        internal int There(Formation f, BattleOrdered to)
+        {
+            if (to == null) return 0;
+            var b = new BattleFormation { Men = f.CountOfUnits };
+            Places(f, b, to, false);
+            return b.There ?? 0;
+        }
+
+        /// <summary>How many of its men stand where its order sends them, and how many on a wall.</summary>
+        /// <remarks>onWalls: also who stands on a wall, which only a message asks for: every man against every stretch.</remarks>
+        private void Places(Formation f, BattleFormation b, BattleOrdered to, bool onWalls)
+        {
+            bool siege = OnWall != null, walls = siege && onWalls;
+            if (to == null && !walls) return;
+            _xyz.Clear();
+            int up = 0;
+            f.ApplyActionOnEachUnit(a =>
+            {
+                Vec3 p = a.Position;
+                if (walls && OnWall(p)) up++;
+                if (to == null) return;
+                _xyz.Add(p.x); _xyz.Add(p.y); _xyz.Add(p.z);
+            });
+            if (walls) b.OnWall = up;
+            if (to == null) return;
+            // as many ranks as its men make at this width, not as many as the game has planned over ground that isn't there
+            double file = Math.Max(0.5, f.UnitDiameter + f.Interval), rank = Math.Max(0.5, f.UnitDiameter + f.Distance);
+            double files = Math.Max(1, Math.Floor((f.Width - f.UnitDiameter) / file) + 1), depth = Math.Ceiling(b.Men / files) * rank;
+            Vec2 d = to.Dir.Length > 0.5f ? to.Dir : f.Direction;
+            b.There = BattleBlocks.There(_xyz, new double[] { to.At.x, to.At.y, to.At.z }, new double[] { d.x, d.y }, f.Width, depth, siege);
+            b.Room = to.Room;
+            b.Arrived = BattleBlocks.Arrived(b.There.Value, b.Men, to.Room);
         }
 
         private BattleFormation Block(Formation f, string name, bool places)
         {
             var b = new BattleFormation { Name = name, Slot = f.Index, Kind = Kind(f), Men = f.CountOfUnits };
             if (!places) return b;
-            Vec2 at = f.CurrentPosition, dir = f.Direction, v = f.CachedCurrentVelocity, mid = f.CachedAveragePosition;
+            Vec2 at = f.CurrentPosition, dir = f.Direction;
+            // the ground its men stand on, and how fast they go themselves: the game's own numbers are those of the ranks it has planned, and of a middle that jumps when men join or fall
+            Measured men = Measure(f, dir);
+            double[] block = men.Block;
+            Vec2 v = men.Speed, mid = block == null ? f.CachedAveragePosition : new Vec2((float)block[0], (float)block[1]);
             b.At = FromMap(at);
             b.Map = Pair(at);
             b.Facing = Frame.TurnFromMap(dir.x, dir.y);
@@ -266,7 +437,8 @@ namespace BannerlordAgents.Battle
             b.Speed = Math.Round(v.Length, 1);
             if (b.Speed >= 0.3) { Vec2 h = v; h.Normalize(); b.Heading = Frame.TurnFromMap(h.x, h.y); }
             b.Middle = new double[] { mid.x, mid.y };
-            b.MapFacing = new double[] { dir.x, dir.y };
+            b.Centre = FromMap(mid);
+            if (block != null) b.Block = new[] { Math.Round(block[2], 1), Math.Round(block[3], 1) };
             return b;
         }
 
@@ -301,7 +473,7 @@ namespace BannerlordAgents.Battle
 
         private static void Men(Formation f, BattleFormation b)
         {
-            int arrows = 0, shields = 0, spears = 0, javelins = 0, mounted = 0, running = 0, n = 0, aiming = 0, clear = 0, friend = 0;
+            int arrows = 0, shields = 0, spears = 0, javelins = 0, mounted = 0, running = 0, n = 0;
             double morale = 0;
             f.ApplyActionOnEachUnit(a =>
             {
@@ -311,17 +483,9 @@ namespace BannerlordAgents.Battle
                 if (k.Spear) spears++;
                 if (a.HasMount) mounted++;
                 if (a.IsRunningAway) running++;
-                if (k.Bow && k.Arrows > 0 && a.IsActive() && a.IsAIControlled)
-                {
-                    AITargetVisibilityState v = a.GetLastTargetVisibilityState();
-                    if (v == AITargetVisibilityState.TargetIsClear) { aiming++; clear++; }
-                    else if (v == AITargetVisibilityState.FriendInWay) { aiming++; friend++; }
-                    else if (v == AITargetVisibilityState.CantShootInThatDir) aiming++;
-                }
                 morale += a.GetMorale(); n++;
             });
             b.Arrows = arrows; b.Shields = shields; b.Spears = spears; b.Javelins = javelins; b.Mounted = mounted; b.Running = running;
-            if (aiming > 0) { b.ClearShot = 100 * clear / aiming; b.FriendInWay = 100 * friend / aiming; }
             b.Morale = n == 0 ? -1 : (int)Math.Round(morale / n);
         }
 

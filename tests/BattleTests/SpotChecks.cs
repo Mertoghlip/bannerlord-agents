@@ -1010,7 +1010,7 @@ namespace BattleTests
                 Check(looks == 3 && answered == 6, "contract: nor do questions for spots use up looks (" + answered + " questions, then " + looks + " of 3 looks)");
             }
 
-            // no answer from the game: a question all the same
+            // no answer from the game: that isn't the agent's doing, and it may ask as often as before
             double wait = BattleTools.WaitSeconds;
             try
             {
@@ -1023,8 +1023,10 @@ namespace BattleTests
                     BattleTools.WaitSeconds = wait;
                     d.Silent = false;
                     d.Forget();
-                    string next = d.Ask("check_spot", good);
-                    Check(d.Tried().Count == 0 && d.Named.Count == 0 && next.Trim().Length > 0, "battle-spots.own-trouble: a question the game didn't answer counts: after six of them no seventh is asked (" + Short(next) + ")");
+                    int answered = 0;
+                    for (int i = 0; i < 7; i++) if (d.Shown(d.Ask("check_spot", good)).Count == 1) answered++;
+                    Check(answered == 6, "battle-spots.own-trouble: a question the game didn't answer doesn't count: after six of them six more are answered, and no seventh (" + answered + ")");
+                    Check(said.All(t => !Regex.IsMatch(t, @"(?<!n't )(?<!not )\bcounts? as\b", RegexOptions.IgnoreCase)), "battle-spots.own-trouble: and the agent isn't told that it counted (" + Short(said[0]) + ")");
                 }
             }
             finally { BattleTools.WaitSeconds = wait; }
@@ -1302,7 +1304,7 @@ namespace BattleTests
         private static double Slope(double from, double flat, double end, double high) => from <= flat ? high : from >= end ? 0 : high * (end - from) / (end - flat);
 
         /// <summary>Walking ground piece by piece, given to a map by hand or written as its navmesh.bin.</summary>
-        private sealed class Mesh
+        internal sealed class Mesh
         {
             private readonly List<double[]> _corners = new List<double[]>();
             private readonly List<(int[] corners, int group)> _faces = new List<(int[], int)>();
@@ -1400,7 +1402,7 @@ namespace BattleTests
         }
 
         /// <summary>A field of 320 by 320 m: its heights and where men can walk, in squares of 4 m, written as a map's files and read back.</summary>
-        private sealed class Land
+        internal sealed class Land
         {
             private const int Side = 320, Cell = 4;
             public Func<double, double, double> Height = (x, y) => 0;
@@ -1413,9 +1415,9 @@ namespace BattleTests
             /// <summary>Walking ground of any shape instead of the squares.</summary>
             public Mesh Ground;
 
-            public FieldMap Read()
+            /// <summary>The map's files, as the game has them.</summary>
+            public void Write(string folder)
             {
-                string folder = Path.Combine(_root, "land" + _folders++);
                 Directory.CreateDirectory(folder);
                 const int n = Side / Cell;
                 Mesh g = Ground;
@@ -1439,6 +1441,12 @@ namespace BattleTests
                 File.WriteAllText(Path.Combine(folder, "scene.xscene"), "<scene><levels><level name=\"base\" mask=\"1\"/></levels><terrain node_dimension_x=\"1\" node_dimension_y=\"1\" node_size=\"" + Side + "\" min_height=\"0\" max_height=\"65.535\"><layers/></terrain></scene>");
                 Terrain(Path.Combine(folder, "terrain.bin"));
                 using (var w = new BinaryWriter(File.Create(Path.Combine(folder, "flora.bin")))) { w.Write("FLR2".ToCharArray()); w.Write(0); w.Write(0); }
+            }
+
+            public FieldMap Read()
+            {
+                string folder = Path.Combine(_root, "land" + _folders++);
+                Write(folder);
                 FieldMap map = MapFiles.Read(folder, 0, 0, Side, Side, 2, false, null, null, null);
                 if (map.Fault != null || map.Walk == null || map.HeightAt(10, 10) == null) throw new InvalidDataException("my own made-up field can't be read: " + map.Fault);
                 return map;

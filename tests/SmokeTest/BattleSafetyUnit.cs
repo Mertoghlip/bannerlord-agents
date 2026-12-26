@@ -488,13 +488,13 @@ namespace SmokeTest
                 ("battle_agent", false, o => o.Agent, (o, v) => o.Agent = v), ("battle_trial", false, o => o.Trial, (o, v) => o.Trial = v), ("battle_wait", true, o => o.Wait, (o, v) => o.Wait = v),
                 ("battle_place", true, o => o.Place, (o, v) => o.Place = v), ("battle_orders", true, o => o.Orders, (o, v) => o.Orders = v), ("battle_form", true, o => o.Form, (o, v) => o.Form = v),
                 ("battle_sieges", false, o => o.Sieges, (o, v) => o.Sieges = v), ("battle_engines", true, o => o.Engines, (o, v) => o.Engines = v),
-                ("battle_wait_unplaced", false, o => o.WaitUnplaced, (o, v) => o.WaitUnplaced = v), ("battle_any_enemy", false, o => o.AnyEnemy, (o, v) => o.AnyEnemy = v)
+                ("battle_wait_unplaced", true, o => o.WaitUnplaced, (o, v) => o.WaitUnplaced = v), ("battle_any_enemy", false, o => o.AnyEnemy, (o, v) => o.AnyEnemy = v)
             };
             private static readonly (string Name, double Default, double Other, Func<BattleOptions, double> Get, Action<BattleOptions, double> Set)[] Numbers =
             {
                 ("battle_wait_seconds", 180, 95, o => o.WaitSeconds, (o, v) => o.WaitSeconds = v), ("battle_least_gap", 20, 12.5, o => o.LeastGap, (o, v) => o.LeastGap = v),
                 ("battle_quiet_most", 120, 90, o => o.QuietMost, (o, v) => o.QuietMost = v), ("battle_silence", 60, 45, o => o.Silence, (o, v) => o.Silence = v),
-                ("battle_lost_share", 0.5, 0.35, o => o.LostShare, (o, v) => o.LostShare = v), ("battle_room_fresh", 15, 20, o => o.RoomFresh, (o, v) => o.RoomFresh = v)
+                ("battle_lost_share", 0.25, 0.35, o => o.LostShare, (o, v) => o.LostShare = v), ("battle_room_fresh", 15, 20, o => o.RoomFresh, (o, v) => o.RoomFresh = v)
             };
 
             private static BattleOptions Read(params string[] lines) => BattleOptions.Read(lines);

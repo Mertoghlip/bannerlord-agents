@@ -1,7 +1,8 @@
 # Sieges: What the game does in a storm and in a defence, and what holds for the agent there.
 - id: battle-siege.side
   kind: term
-  says: "A castle's sides are its ways in: the left, the gate and the right, as the stormers see them. The game names them so, too. A castle may lack one."
+  says: "A castle's sides are its ways in: the left, the middle and the right, as the stormers see them. The gate can lie on any of them, and \"gate\" as a side means that one. A castle may lack one."
+  note: From my first battle against the agent, Dec 25, 2026. There the gate was on the left, and our tools called the middle "gate".
 - id: battle-siege.marked-place
   kind: term
   says: "A marked place is one the map's maker set for the game's AI: where a side is held, where men wait behind it, where archers stand. The yard is the ground inside the walls."
@@ -75,8 +76,8 @@
 - id: battle-siege.keep
   kind: fact
   says: A garrison gets to the keep only by running away. If I storm and at least 20 of its men got away, the fight in the lords' hall follows.
-  known_from: read
-  where: BehaviorRetreatToKeep, BattleEndLogic, DefaultSiegeLordsHallFightModel
+  known_from: seen
+  where: "BehaviorRetreatToKeep, BattleEndLogic, DefaultSiegeLordsHallFightModel; My storm of Ashúrz, Dec 25, 2026: its recording and messages (the end's own word came; the fight in the hall itself wasn't recorded)"
   version: 1.4.8
 - id: battle-siege.lords-hall
   kind: fact
@@ -115,8 +116,8 @@
   note: "Not built yet: the ambush from inside. The game's AI commands the enemy there."
 - id: battle-siege.names-places
   kind: rule
-  says: "In a siege code finds the places and names them: the sides, the marked places, the yard, passages and stretches of wall. The agent orders by these names, by a spot it has asked for, or in metres on open ground. It gives no bare point on a wall."
-  uses: [battle-siege.side, battle-siege.marked-place, battle-siege.passage, battle-siege.wall-stretch, battle-spots.spot]
+  says: "In a siege code finds the places and names them: the sides, the marked places, the yard, passages and stretches of wall. The agent orders by these names, by a spot it has asked for, or in metres on the ground. It gives no bare point on a wall."
+  uses: [battle-siege.side, battle-siege.marked-place, battle-siege.passage, battle-siege.wall-stretch, battle-spots.spot, battle-siege.metres-inside]
   because: [battle-siege.wall-height]
   note: "Built. Passages, stairs and stretches of wall are found in the map's files while the battle loads. High places are no longer among them: the agent asks (battle-spots.finds-itself)."
 - id: battle-siege.by-ready-ways
@@ -222,9 +223,9 @@
   says: A wall stretch is a piece of the way along the top of a wall between two towers, corners or stairs, on which men can stand in a line.
 - id: battle-siege.place-facts
   kind: rule
-  says: With each named place the agent is told its width, its height, whether it lies before, on or behind the wall, and how many men can stand there in ranks. What can be shot at from it, it asks.
+  says: With each named place the agent is told its width, its height, whether it lies before, on or behind the wall, and how many men have ground there. Places found later are told in the next wake. What can be shot at from it, it asks.
   uses: [battle-siege.names-places, battle-spots.one-spot]
-  note: "Changed Dec 25, 2026: a guess from the map's files used to stand there. Real sight lines take its place."
+  note: From my first battle against the agent, Dec 25, 2026. Places found while the fight had begun never came in words.
 - id: battle-siege.as-wide-as-the-place
   kind: rule
   says: A formation can be told to be as wide as the place it is sent to. Its front then reaches from one side of the place to the other. When it loses men, the front stays as wide and the ranks behind it become fewer.
@@ -241,9 +242,10 @@
   because: [battle-siege.shields-to-front]
 - id: battle-siege.too-many-men
   kind: rule
-  says: A formation with too many men to stand as narrow as its place stands as narrow as it can. The agent is told how many men could stand there.
-  uses: [battle-siege.files-with-ground]
+  says: When more men are sent to a place than have ground there, the agent is told how many have. The formation stands as narrow as it can, and who finds no ground crowds near it.
+  uses: [battle-siege.files-with-ground, battle-siege.crowding]
   because: [battle-siege.least-width]
+  note: From my first battle against the agent, Dec 25, 2026. It was told a number that only means how narrow a block can be drawn.
 - id: battle-siege.off-at-first
   kind: rule
   says: Sieges have a switch of their own. Until I turn it on, the game's AI commands the enemy in every siege, as it always did.
@@ -262,9 +264,9 @@
   version: 1.4.8
 - id: battle-siege.crowding
   kind: fact
-  says: Men who find no ground in the ranks crowd round the middle of the front. On a wall, some then stand on its stairs or down in the yard.
+  says: Men who find no ground in the ranks crowd round the middle of the front. Of three formations sent up a wall, two with far too many men for their stretch stood in the yard and the breach below it all the while.
   known_from: seen
-  where: MB\Formation.cs:1222-1240; my recorded storms
+  where: "MB\\Formation.cs:1222-1240; My storm of Ashúrz, Dec 25, 2026: its recording and messages"
   version: 1.4.8
 - id: battle-siege.front-closes-up
   kind: fact
@@ -295,3 +297,56 @@
   kind: rule
   says: "The trial has two lists of its own for sieges: one for the garrison when I storm, one for the stormers when I hold the walls. It runs in sieges only when these are switched on as well."
   uses: [battle-orders.trial, battle-siege.off-at-first]
+- id: battle-siege.no-waiting-mark
+  kind: fact
+  says: Many castles mark no place to wait behind a gate or a wall. The game then gives the middle of the gate or wall itself, and at a breach that is the open gap.
+  known_from: seen
+  where: "WallSegment.OnInit, CastleGate.OnInit; My storm of Ashúrz, Dec 25, 2026: its recording and messages"
+  version: 1.4.8
+  note: From my first battle against the agent, Dec 25, 2026. The agent's first order, "go behind the wall", stood two shield walls in the breaches.
+- id: battle-siege.gate-any-side
+  kind: fact
+  says: The gate can lie on any of the three sides, and the ram goes with it. At Ashúrz it was on the left, and the middle was a breached wall.
+  known_from: seen
+  where: "CastleGate.DefenseSide, BatteringRam.WeaponSide; My storm of Ashúrz, Dec 25, 2026: its recording and messages"
+  version: 1.4.8
+  note: From my first battle against the agent, Dec 25, 2026.
+- id: battle-siege.breach-open
+  kind: fact
+  says: Men who stand in an open breach can be shot from outside. At Ashúrz two shield walls there lost 579 men in 110 seconds, before any stormer came. Beside the breaches, behind whole wall, the same formations then lost nobody for a minute.
+  known_from: seen
+  where: "My storm of Ashúrz, Dec 25, 2026: its recording and messages"
+  version: 1.4.8
+  note: From my first battle against the agent, Dec 25, 2026.
+- id: battle-siege.ram-stops
+  kind: fact
+  says: The ram breaks the outer gate and then stands idle. The inner gate has to be hacked down by men. At Ashúrz the outer gate fell 29 seconds after the ram had reached it, and the inner one stayed whole to the end.
+  known_from: seen
+  where: "My storm of Ashúrz, Dec 25, 2026: its recording and messages"
+  version: 1.4.8
+  note: From my first battle against the agent, Dec 25, 2026.
+- id: battle-siege.up-a-wall
+  kind: fact
+  says: Men whose AI is off go up a wall when told to a place on it, as far as the walk has room. At Ashúrz a formation was up there about half a minute after the order.
+  known_from: seen
+  where: "My storm of Ashúrz, Dec 25, 2026: its recording and messages"
+  version: 1.4.8
+  note: From my first battle against the agent, Dec 25, 2026.
+- id: battle-siege.behind-only-marked
+  kind: rule
+  says: A place behind a gate or a wall is named only when the map marks one apart from it. Otherwise the agent is told that none is marked, and that the gate's or wall's own place is the opening itself.
+  uses: [battle-siege.names-places, battle-siege.wait-apart]
+  because: [battle-siege.no-waiting-mark]
+  note: From my first battle against the agent, Dec 25, 2026.
+- id: battle-siege.wait-apart
+  kind: setting
+  says: How far from a gate's or wall's own place its waiting place must lie to be one of its own.
+  value: 3
+  min: 1
+  max: 15
+  unit: m
+  note: From my first battle against the agent, Dec 25, 2026.
+- id: battle-siege.metres-inside
+  kind: rule
+  says: Metres given for a place inside a castle mean the ground there, the yard and its lanes, never the top of a wall. Where only a wall is, the order isn't given, and the agent is told to name the place.
+  note: From my first battle against the agent, Dec 25, 2026. They used to be refused. With the map before its eyes the agent gave its places that way at once, when the battle was played again on paper.

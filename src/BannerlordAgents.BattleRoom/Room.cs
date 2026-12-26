@@ -122,7 +122,7 @@ namespace BannerlordAgents.BattleRoom
 
         public Room(string root, Settings c, GameWatch game = null, Action<string> echo = null, Role role = null)
         {
-            _root = root;
+            _root = Path.GetFullPath(root);   // Claude Code, the game and this program each see a short path from another folder
             _role = role ?? Role.Enemy;
             _c = c;
             _game = game ?? new GameWatch();
@@ -493,6 +493,16 @@ namespace BannerlordAgents.BattleRoom
             _ready = Task.Run(() => Draw(b, c, wake));
         }
 
+        /// <summary>What the map's files don't allow in this battle is written down once for the module, which says it to me (battle-safety.missing-files).</summary>
+        private void Troubled(Battle b)
+        {
+            if (b.Trouble is not { } t) return;
+            string path = Path.Combine(b.Folder, "trouble.json");
+            if (File.Exists(path)) return;
+            Say(t.what == "map" ? "this battle has no map: " + t.why : "no places can be looked for in this battle: " + t.why);
+            Put(path, new JObject { ["what"] = t.what, ["why"] = t.why }.ToString(Formatting.None));
+        }
+
         private Prepared Draw(Battle b, Settings c, JObject wake)
         {
             var p = new Prepared();
@@ -501,12 +511,13 @@ namespace BannerlordAgents.BattleRoom
             string was = b.MapWhy;
             p.Map = b.Map();
             if (b.MapWhy != was) Say("the map of " + b.Name + ": " + (b.MapWhy == "" ? "read from its files" : b.MapWhy));
+            Troubled(b);
             if (wake["moment"] is not JObject moment) return p;
             JObject whole = b.Whole(wake);
             try
             {
                 p.Pictures.Add(BattlePictures.Field(whole, moment, p.Map, c.LargePictureAt.Contains(kind) ? c.Large : c.Small).Png);
-                if (b.Siege && c.SiegeNear && BattlePictures.Near(whole, moment, p.Map, c.Small) is Picture near) p.Pictures.Add(near.Png);
+                if (b.Siege && c.SiegeNear && BattlePictures.Near(whole, moment, p.Map, c.LargePictureAt.Contains(kind) ? c.Large : c.Small) is Picture near) p.Pictures.Add(near.Png);
             }
             catch (Exception e) { Say("the picture of wake " + Js.Str(wake["n"]) + " could not be drawn, the words go alone: " + e); }
             return p;
@@ -544,7 +555,7 @@ namespace BannerlordAgents.BattleRoom
                 bool first = !talk.Started;
                 string message = _role.Compose(b, n, wake, new Page.Extra
                 {
-                    First = first, Memory = first ? Opening(memory) : null, Plan = Plan(b), Missed = b.Between(talk.LastTold, n).Where(w => Js.Str(w.Value["kind"]) != "opening").TakeLast(3).ToList(),
+                    LastTold = talk.LastTold, First = first, Memory = first ? Opening(memory) : null, Plan = Plan(b), Missed = b.Between(talk.LastTold, n).Where(w => Js.Str(w.Value["kind"]) != "opening").TakeLast(3).ToList(),
                     Map = ready.Map, Picture = ready.Pictures.Count > 0, Notes = first ? Notes(b, n) : new List<string>(),
                     Written = first ? WrittenIn(b, n).Where(w => OrderFault(new[] { w.Value })(w.Value["definition"]?.ToString(Formatting.None) ?? "") == null).Select(w => w.Key + ": " + w.Value["definition"].ToString(Formatting.None)).ToList() : new List<string>()
                 });
@@ -655,10 +666,11 @@ namespace BannerlordAgents.BattleRoom
         }
 
         /// <summary>The written orders that are always there, from the module's own code: what each needs, does and can be set to.</summary>
-        internal static string OurOrders()
+        internal static string OurOrders() => OurOrders(BattleWritten.OurNames);
+        internal static string OurOrders(IEnumerable<string> names)
         {
             var sb = new StringBuilder();
-            foreach (string name in BattleWritten.OurNames)
+            foreach (string name in names)
             {
                 BattleWritten w = BattleWritten.Ours(name);
                 sb.Append(sb.Length > 0 ? "\n" : "").Append("- \"").Append(w.Name).Append("\"").Append(w.Needs.Count > 0 ? ", with " + string.Join(" and ", w.Needs.Select(n => "\"" + n + "\"")) : "").Append(": ").Append(w.Does).Append('.');
@@ -767,6 +779,7 @@ namespace BannerlordAgents.BattleRoom
         private string Plan(Battle b)
         {
             string path = Js.Str(b.About["plan_file"]);
+            if (!string.IsNullOrWhiteSpace(path) && !Path.IsPathFullyQualified(path)) { Say("the realm's plan isn't read: \"" + path + "\" is no full path"); return null; }
             string text = string.IsNullOrWhiteSpace(path) ? null : Js.ReadText(path)?.Trim();
             return string.IsNullOrEmpty(text) ? null : text.Length > 8000 ? text.Substring(0, 8000) + "\n(cut here)" : text;
         }
@@ -823,8 +836,19 @@ namespace BannerlordAgents.BattleRoom
             var last = new Dictionary<string, JObject>(StringComparer.OrdinalIgnoreCase);
             foreach (JObject said in Answers(b, before))
                 foreach (JObject w in said["write"] is JObject one ? new[] { one } : Js.Rows(said["write"]))
-                    last[(Js.Str(w["name"]) ?? "").Trim()] = w;
+                    last[(Js.Str(w["name"]) ?? "").Trim()] = WithName(w);
             return last;
+        }
+
+        /// <summary>A written order whose name stands only beside its definition gets it into the definition, too: so it is read the same wherever it goes from here (battle-written.name-beside).</summary>
+        private static JObject WithName(JObject w)
+        {
+            if (w["definition"] is not JObject d || Js.Str(d["name"]) != null || Js.Str(w["name"]) is not string name) return w;
+            var with = (JObject)w.DeepClone();
+            d = (JObject)with["definition"];
+            d.Remove("name");
+            d.AddFirst(new JProperty("name", name.Trim()));
+            return with;
         }
 
         /// <summary>Its answers to the wakes before one, in their order.</summary>
@@ -920,7 +944,9 @@ namespace BannerlordAgents.BattleRoom
             {
                 if (job.Dead) return false;
                 if (answer["orders"] == null && answer["write"] != null) answer["orders"] = answer["write"];   // the name a battle's answer has for the same thing
-                List<string> lines = memory.SessionDone(waiting, answer, OrderFault(answer["orders"] is JObject one ? new[] { one } : Js.Rows(answer["orders"])));
+                if (answer["orders"] is JObject single) answer["orders"] = new JArray(single);
+                if (answer["orders"] is JArray list) answer["orders"] = new JArray(list.Select(o => o is JObject w ? WithName(w) : o.DeepClone()));
+                List<string> lines = memory.SessionDone(waiting, answer, OrderFault(Js.Rows(answer["orders"])));
                 Say("the session for " + string.Join(", ", waiting) + " is done in " + Js.N(job.Clock.Elapsed.TotalSeconds) + " s" + (lines.Count > 0 ? ": " + string.Join("; ", lines) : ""));
                 _lastSign = DateTime.UtcNow;
                 return true;

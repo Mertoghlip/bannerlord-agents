@@ -54,7 +54,8 @@ namespace BannerlordAgents.Battle
             else
             {
                 _placeAt = order.At?.Where != null ? Beside(order.At, now, me) : order.At?.Point ?? me?.At;
-                _place = _placeAt == null ? null : new BattleSpot { Point = (double[])_placeAt.Clone() };
+                // of a place that goes by a formation, or by where this one stood, the formation's name stays with it: its height is that one's
+                _place = _placeAt == null ? null : new BattleSpot { Point = (double[])_placeAt.Clone(), Of = order.At?.Where != null ? order.At.Of : order.At?.Point == null ? order.Formation : order.At.Of };
             }
             _whomAt = order.Whom == null ? null : (double[])now.OwnBy(order.Whom)?.At?.Clone();
             _step = def.Steps[def.Start];
@@ -62,14 +63,16 @@ namespace BannerlordAgents.Battle
             foreach (KeyValuePair<string, Expr> i in def.Init) _kept[i.Key] = Safe(i.Value, scope);
         }
 
-        internal static BattleRunner Start(BattleWritten def, BattleOrder order, BattleMoment now, out string refused, BattleGround ground = null)
+        /// <summary>storms: whether the army storms a castle; null when that isn't known.</summary>
+        internal static BattleRunner Start(BattleWritten def, BattleOrder order, BattleMoment now, out string refused, BattleGround ground = null, bool? storms = null)
         {
-            refused = null;
+            refused = def == null ? null : BattleSiegeOrders.No(order, now, storms);
+            if (refused != null) return null;
             if (def == null) refused = "there is no written order called \"" + order.Rules + "\"";
             else if (BattleMoment.Gone(now.OwnBy(order.Formation))) refused = "there is no formation called \"" + order.Formation + "\" with men in it";
             else
             {
-                string missing = def.Needs.FirstOrDefault(n => n == "at" ? order.At == null : n == "target" ? order.Target == null : order.Whom == null);
+                string missing = def.Needs.FirstOrDefault(n => n == "at" ? order.At == null : n == "target" ? order.Target == null : n == "side" ? order.Side == null : order.Whom == null);
                 if (missing != null) refused = "\"" + def.Name + "\" needs \"" + missing + "\"";
                 else if (order.Settings != null)
                     foreach (KeyValuePair<string, double> s in order.Settings)
@@ -78,6 +81,9 @@ namespace BannerlordAgents.Battle
             }
             return refused == null ? new BattleRunner(def, order, now, ground) : null;
         }
+
+        /// <summary>The order it gave last couldn't be carried out: a step that gives its order again and again tries the same once more.</summary>
+        internal void Refused() => _given = null;
 
         internal BattleRun Look(BattleMoment now, bool done)
         {
@@ -150,7 +156,7 @@ namespace BannerlordAgents.Battle
 
         private static JToken Json(object v)
         {
-            if (v is BattleSpot s) return s.Point != null ? new JArray(s.Point[0], s.Point[1]) : s.Name != null ? (JToken)s.Name : new JObject { [s.Where] = s.Of, ["by"] = s.By };
+            if (v is BattleSpot s) return s.Point != null ? (s.Of == null ? new JArray(s.Point[0], s.Point[1]) : new JArray(s.Point[0], s.Point[1], s.Of)) : s.Name != null ? (JToken)s.Name : new JObject { [s.Where] = s.Of, ["by"] = s.By };
             if (v is double d) return double.IsNaN(d) ? null : new JValue(d);
             if (v is bool b) return new JValue(b);
             return v is string t ? new JValue(t) : null;
@@ -159,7 +165,7 @@ namespace BannerlordAgents.Battle
         private static double[] Beside(BattleSpot s, BattleMoment now, BattleFormation me)
         {
             BattleFormation f = now.OwnBy(s.Of) ?? now.TheirsBy(s.Of);
-            return BattleMoment.Gone(f) || f.At == null ? null : BattlePlaces.Beside(s.Where, s.By, f, Math.Max(0, me?.Width ?? 0), Math.Max(0, me?.Depth ?? 0));
+            return BattleMoment.Gone(f) || f.At == null ? null : BattlePlaces.Beside(s.Where, s.By, f, Math.Max(0, me?.Width ?? 0), Math.Max(0, me?.Depth ?? 0), ReferenceEquals(f, me));
         }
 
         private static object Safe(Expr e, IScope s)
@@ -182,6 +188,7 @@ namespace BannerlordAgents.Battle
             public object Get(string name)
             {
                 if (_r._settings.TryGetValue(name, out double set)) return set;
+                if (BattleSiegeSides.Get(name, _now, _r._order, _me, out object castle)) return castle;
                 switch (name.ToLowerInvariant())
                 {
                     case "place": return _r._place;
@@ -223,6 +230,7 @@ namespace BannerlordAgents.Battle
 
             public object Call(string fn, object[] a)
             {
+                if (BattleSiegeSides.Call(fn, a, _now, out object castle)) return castle;
                 switch (fn.ToLowerInvariant())
                 {
                     case "min": { double x = Expr.Number(a[0]), y = Expr.Number(a[1]); return double.IsNaN(x) || double.IsNaN(y) ? (object)null : Math.Min(x, y); }
@@ -233,7 +241,7 @@ namespace BannerlordAgents.Battle
                     {
                         double[] p = Point(a[0] as BattleSpot);
                         double line = Expr.Number(a[1]);
-                        return p == null || double.IsNaN(line) ? null : new BattleSpot { Point = new[] { Math.Max(p[0], line), p[1] } };
+                        return p == null || double.IsNaN(line) ? null : new BattleSpot { Point = new[] { Math.Max(p[0], line), p[1] }, Of = (a[0] as BattleSpot)?.Of };
                     }
                 }
                 BattleFormation f = a[0] is string s ? _now.OwnBy(s) ?? _now.TheirsBy(s) : null;
@@ -260,7 +268,7 @@ namespace BannerlordAgents.Battle
                     {
                         double metres = Expr.Number(a[1]);
                         if (double.IsNaN(metres) || metres < 0 || _me.At == null || f.At == null) return null;
-                        return new BattleSpot { Point = BattlePlaces.Near(f, _me.At, metres) };
+                        return new BattleSpot { Point = BattlePlaces.Near(f, _me.At, metres), Of = f.Name };
                     }
                 }
                 return null;
@@ -275,10 +283,10 @@ namespace BannerlordAgents.Battle
             private BattleSpot Spot()
             {
                 BattleSpot at = _r._order.At;
-                if (at?.Where != null) { double[] p = Beside(at, _now, _me); return p == null ? null : new BattleSpot { Point = p }; }
+                if (at?.Where != null) { double[] p = Beside(at, _now, _me); return p == null ? null : new BattleSpot { Point = p, Of = at.Of }; }
                 double[] whom = _r._order.Whom == null ? null : _now.OwnBy(_r._order.Whom)?.At;
                 if (at?.Point == null || whom == null || _r._whomAt == null) return _r._place;
-                return new BattleSpot { Point = new[] { at.Point[0] + whom[0] - _r._whomAt[0], at.Point[1] + whom[1] - _r._whomAt[1] } };
+                return new BattleSpot { Point = new[] { at.Point[0] + whom[0] - _r._whomAt[0], at.Point[1] + whom[1] - _r._whomAt[1] }, Of = _r._order.Whom };
             }
 
             private static double[] Point(BattleSpot s) => s?.Point;
@@ -297,13 +305,18 @@ namespace BannerlordAgents.Battle
 
         internal static double[] Middle(BattleFormation f)
         {
+            if (f.Centre != null) return f.Centre;
             double[] d = Face(f);
             double back = Size(f.Depth) / 2;
             return new[] { f.At[0] - d[0] * back, f.At[1] - d[1] * back };
         }
 
+        /// <summary>The block's width and depth: of the ground its men stand on, and where that isn't known of its ranks.</summary>
+        private static double Wide(BattleFormation f) => f.Block != null ? f.Block[0] : Size(f.Width);
+        private static double Deep(BattleFormation f) => f.Block != null ? f.Block[1] : Size(f.Depth);
+
         /// <summary>The ground between two blocks, edge to edge.</summary>
-        internal static double Gap(BattleFormation a, BattleFormation b) => BattleDesk.Between(Middle(a), Face(a), Size(a.Width), Size(a.Depth), Middle(b), Face(b), Size(b.Width), Size(b.Depth));
+        internal static double Gap(BattleFormation a, BattleFormation b) => BattleDesk.Between(Middle(a), Face(a), Wide(a), Deep(a), Middle(b), Face(b), Wide(b), Deep(b));
 
         /// <summary>The point on the line from the block's middle towards that place which lies so many metres from the block itself.</summary>
         internal static double[] Near(BattleFormation of, double[] towards, double metres)
@@ -313,19 +326,23 @@ namespace BannerlordAgents.Battle
             if (l < 1e-6) { dx = d[0]; dy = d[1]; l = 1; }
             dx /= l; dy /= l;
             double[] at(double t) => new[] { m[0] + dx * t, m[1] + dy * t };
-            double far(double t) => BattleDesk.Between(at(t), new[] { 1.0, 0 }, 0, 0, m, d, Size(of.Width), Size(of.Depth));
+            double far(double t) => BattleDesk.Between(at(t), new[] { 1.0, 0 }, 0, 0, m, d, Wide(of), Deep(of));
             // the distance grows steadily along the line, so halving finds the point
-            double lo = 0, hi = metres + Size(of.Width) + Size(of.Depth) + 1;
+            double lo = 0, hi = metres + Wide(of) + Deep(of) + 1;
             for (int i = 0; i < 60; i++) { double t = (lo + hi) / 2; if (far(t) < metres) lo = t; else hi = t; }
             return at((lo + hi) / 2);
         }
 
-        /// <summary>Where a block of this width and depth has the middle of its front when by metres lie between it and the formation. Sides are the formation's own; facing (ahead, beside): right of (1, 0) is (0, 1).</summary>
-        internal static double[] Beside(string where, double by, BattleFormation of, double width, double depth)
+        /// <summary>
+        /// Where a block of this width and depth has the middle of its front when by metres lie between it and the formation. Sides are the formation's own; facing (ahead, beside): right of
+        /// (1, 0) is (0, 1). self: it is the formation itself that goes there, and it moves by so many metres (battle-words.beside-itself).
+        /// </summary>
+        internal static double[] Beside(string where, double by, BattleFormation of, double width, double depth, bool self = false)
         {
             double[] d = Face(of);
             double rx = -d[1], ry = d[0], fw = 0, side = 0;
-            switch (where)
+            if (self) { fw = where == "ahead of" ? by : where == "behind" ? -by : 0; side = where == "left of" ? -by : where == "right of" ? by : 0; }
+            else switch (where)
             {
                 case "ahead of": fw = by + depth; break;
                 case "behind": fw = -(Size(of.Depth) + by); break;

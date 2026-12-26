@@ -118,6 +118,7 @@
 - id: battle-picture.names-same
   kind: rule
   says: Everything that has a name has it written on it in the picture, the same name as in the words and in the orders.
+  uses: [battle-picture.many-places]
 - id: battle-picture.edges-numbered
   kind: rule
   says: Both edges of the picture are numbered in metres, by the same measure in which the agent names places.
@@ -187,3 +188,16 @@
   says: Ground counts as passable only where men can really get to from the open field or the yard. A piece no way leads to counts as closed, unless it is at least a tenth as large as the largest.
   because: [battle-picture.ground-apart]
   note: "Dec 25, 2026: after my remark on ground under roofs."
+- id: battle-picture.many-places
+  kind: rule
+  says: When a castle has many named places, their names stand in the large picture of the castle. In every other one each is a point, and only those are named to which an order in force goes.
+  uses: [battle-picture.names-most]
+  note: From my first battle against the agent, Dec 25, 2026. Forty names buried the field.
+- id: battle-picture.names-most
+  kind: setting
+  says: With more named places than this their names stand only in the large picture of the castle.
+  value: 12
+  min: 0
+  max: 60
+  unit: places
+  note: From my first battle against the agent, Dec 25, 2026.

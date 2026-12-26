@@ -12,8 +12,9 @@ namespace BattleTests
 
         private static int Main(string[] args)
         {
+            if (FirstBattleChecks.StandsIn(args)) return 0;   // started by the battle room under test, in the place of Claude Code
             Console.OutputEncoding = Encoding.UTF8;
-            var parts = new (string Name, Action<string> Run)[] { ("after", AfterChecks.Run), ("picture", PictureChecks.Run), ("spots", SpotChecks.Run), ("lieutenant", LieutenantChecks.Run) };
+            var parts = new (string Name, Action<string> Run)[] { ("after", AfterChecks.Run), ("picture", PictureChecks.Run), ("spots", SpotChecks.Run), ("lieutenant", LieutenantChecks.Run), ("first", FirstBattleChecks.Run) };
             string unknown = args.FirstOrDefault(a => parts.All(p => p.Name != a));
             if (unknown != null)
             {

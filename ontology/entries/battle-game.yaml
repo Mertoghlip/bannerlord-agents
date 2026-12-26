@@ -155,8 +155,8 @@
 - id: battle-game.no-deployment
   kind: fact
   says: I place my men before a battle only if I lead my side, march in another lord's army or defend a place of my own clan, have at least 20 men, and it is no sortie from a siege. Otherwise the fight starts at once.
-  known_from: read
-  where: SandboxBattleInitializationModel.CanPlayerSideDeployWithOrderOfBattleAux, DeploymentMissionController.SetupTeams
+  known_from: seen
+  where: "SandboxBattleInitializationModel.CanPlayerSideDeployWithOrderOfBattleAux, DeploymentMissionController.SetupTeams; My storm of Ashúrz, Dec 25, 2026: its recording and messages, where another lord led the siege"
   version: 1.4.8
 - id: battle-game.general-follows
   kind: fact
@@ -292,3 +292,38 @@
   where: my own mod for the bodyguards, as my chat for my own game describes it, Dec 25
   version: 1.4.8
   note: The agent isn't told, for the same reason.
+- id: battle-game.field-full
+  kind: fact
+  says: "Each side keeps a set number of men on the field: as one falls another arrives, as long as there are any. At Ashúrz my side stood at about 2,420 to the end, though 703 of it had fallen."
+  known_from: seen
+  where: "My storm of Ashúrz, Dec 25, 2026: its recording and messages"
+  version: 1.4.8
+  note: From my first battle against the agent, Dec 25, 2026.
+- id: battle-game.number-given-on
+  kind: fact
+  says: The engine gives a fallen man's number to a newcomer. Asked whether the fallen man lives, or where he stands, the game then answers for the newcomer.
+  known_from: seen
+  where: "Agent.State, Agent.Position (read by the man's number); My storm of Ashúrz, Dec 25, 2026: its recording and messages"
+  version: 1.4.8
+  note: From my first battle against the agent, Dec 25, 2026. The agent's general fell at 424 seconds and was told as standing on the field until 851.
+- id: battle-game.clear-shot
+  kind: fact
+  says: "The game keeps for each archer how he last saw his target. What its numbers mean isn't certain: the one called 'clear' never came at Ashúrz, while the archers shot well."
+  known_from: disputed
+  where: "Agent.GetLastTargetVisibilityState; My storm of Ashúrz, Dec 25, 2026: its recording and messages"
+  version: 1.4.8
+  note: From my first battle against the agent, Dec 25, 2026.
+- id: battle-game.speed-jumps
+  kind: fact
+  says: The speed the game keeps for a formation is that of its middle. When men join or fall far from the middle it jumps, up to 17 m a second for men on foot.
+  known_from: seen
+  where: "Formation.CachedCurrentVelocity; My storm of Ashúrz, Dec 25, 2026: its recording and messages"
+  version: 1.4.8
+  note: From my first battle against the agent, Dec 25, 2026.
+- id: battle-game.block-planned
+  kind: fact
+  says: "The width and depth the game gives for a formation are those of the ranks it has planned. Where men find no ground it plans ranks further back: a block of 151 men was 92 m deep."
+  known_from: seen
+  where: "Formation.Width, Formation.Depth; My storm of Ashúrz, Dec 25, 2026: its recording and messages"
+  version: 1.4.8
+  note: From my first battle against the agent, Dec 25, 2026.

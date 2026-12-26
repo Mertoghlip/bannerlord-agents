@@ -221,7 +221,15 @@ namespace BannerlordAgents.BattleRoom
             b.Ground["things"] = siege["ground"]["things"].DeepClone();
             string words = Page.Compose(b, 3, e, new Page.Extra { First = true });
             Check(words.Contains("outer gate | gate | gate | shut") && words.Contains("stair 1 | place") && words.Contains("| 24 |") && words.Contains("between the yard and the left wall") && words.Contains("catapult 1") && words.Contains("aim at their infantry | [20, 20] | - | - | 12"), "a siege's things and places in words: " + words);
+            f["ground"]["things"] = siege["ground"]["things"].DeepClone();
             Check(!Page.Compose(b, 3, e, new Page.Extra()).Contains("stair 1"), "places that don't change are told once");
+            var late = (JObject)siege["ground"].DeepClone();
+            ((JArray)late["things"]).Add(JObject.Parse("{\"name\": \"wall stretch 2 in the middle\", \"kind\": \"place\", \"side\": \"middle\", \"x\": 725, \"y\": 520, \"width\": 16, \"deep\": 2.8, \"line\": 11, \"room\": 22, \"says\": \"8 m above the ground outside\"}"));
+            e["ground"] = late;
+            b.Ground["things"] = late["things"].DeepClone();
+            words = Page.Compose(b, 3, e, new Page.Extra());
+            Check(words.Contains("NAMED PLACES FOUND SINCE") && words.Contains("wall stretch 2 in the middle") && words.Contains("| 22 |") && !words.Contains("stair 1"), "a place found while the fight goes on is told once, with its room: " + words);
+            e.Remove("ground");
             b.Ground["siege"] = false;
             b.Ground["things"] = new JArray();
             Picture castle = BattlePictures.Field(siege, (JObject)e["moment"], null, 672);
@@ -601,7 +609,7 @@ namespace BannerlordAgents.BattleRoom
             notNow = null;
             t = new BattleTools(b, new Settings { SpotsMost = 1 }, () => map, () => notNow, null, default);
             text = t.Spots(false, Q("{\"around\": [0, 0], \"see\": [[60, 0]], \"men\": 30}"));
-            Check(text.Contains("has not answered") && !text.Contains("can't be asked") && t.Spots(false, Q("{\"around\": [0, 0], \"see\": [[60, 0]], \"men\": 30}")).Contains("no further question"), "a game that stands still is told as such, and counts: " + text);
+            Check(text.Contains("has not answered") && !text.Contains("can't be asked") && t.Spots(false, Q("{\"around\": [0, 0], \"see\": [[60, 0]], \"men\": 30}")).Contains("has not answered"), "a game that stands still is told as such, and doesn't count: " + text);
             BattleTools.SpotSeconds = wait;
         }
 
@@ -843,7 +851,7 @@ namespace BannerlordAgents.BattleRoom
         {
             string text = Room.Instructions("English");
             Check(!BattleWritten.OurFaults.Any() && BattleWritten.OurNames.Count() >= 4 && BattleWritten.OurNames.All(n => text.Contains("- \"" + n + "\"")) && !text.Contains("{{"), "the instructions name every order that is always there");
-            Check(text.Length < 29000, "the instructions keep their length: " + text.Length);
+            Check(text.Length < 34000, "the instructions keep their length: " + text.Length);
             string example = ObjectAt(text, "{\"name\": \"go and wait\"");
             BattleWritten w = BattleWritten.Read(example, out List<string> faults);
             Check(w != null, "the example of a written order is one: " + string.Join("; ", faults));

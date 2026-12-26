@@ -86,7 +86,7 @@
   because: [battle-game.order-swapped]
 - id: battle-orders.gone
   kind: rule
-  says: When a formation of the agent's is gone, its order ends and no next one starts. Unless the agent emptied it itself, it is told how many of its men fell and how many fled.
+  says: When a formation of the agent's is gone, its order ends and no next one starts. Unless the agent emptied it itself, it is told how many of its men fell, how many fled and how many had gone to other formations.
   uses: [battle-words.gone, battle-words.told]
 - id: battle-orders.target-gone
   kind: rule
@@ -151,8 +151,9 @@
   because: [battle-game.ai-off, battle-game.ai-gathers, battle-siege.plan-counts-ours]
 - id: battle-orders.go-ends
   kind: rule
-  says: An order to go that carries a next one ends once the formation stands at the place and has come to rest. Without a next one it goes on until another order.
-  uses: [battle-orders.when-it-ends, battle-words.formation-place, battle-orders.arrived-within, battle-orders.at-rest]
+  says: An order to go that carries a next one ends once the formation stands at the place and has come to rest, and in a castle also once it has arrived by the count of its men. Without a next one it goes on until another order.
+  uses: [battle-orders.when-it-ends, battle-words.formation-place, battle-orders.arrived-within, battle-orders.at-rest, battle-talk.arrived]
+  note: From my first battle against the agent, Dec 25, 2026. Men who find no ground crowd elsewhere, and the formation's front never comes to the place.
 - id: battle-orders.trial
   kind: rule
   says: Without an agent, a fixed list of orders can be run by the battle's clock instead. The log and my screen say of each whether the men did it, and at the end the army goes back to the game's AI.
@@ -175,3 +176,13 @@
   kind: rule
   says: When a step of a written order can't be carried out, or its place had to be moved, the agent is told once for that step, however often the step gives its order.
   uses: [battle-words.told, battle-words.step]
+- id: battle-orders.beside-in-a-castle
+  kind: rule
+  says: Inside a castle too an order can send a formation beside, before or behind another one, in a plain order and in a written one alike. The height is that of the one it goes by.
+  uses: [battle-words.beside, battle-siege.names-places]
+  note: From my first battle against the agent, Dec 25, 2026.
+- id: battle-orders.game-chooses
+  kind: rule
+  says: In a siege order the game chooses shape, width and facing. The agent is told so once in a battle, and only when it had asked for something else.
+  uses: [battle-words.siege-order]
+  note: From my first battle against the agent, Dec 25, 2026.

@@ -54,15 +54,15 @@ namespace SmokeTest
 
             private static BattleThing Thing(string name, string kind, string side, string state, double x, double y, double? width = null) => new BattleThing { Name = name, Kind = kind, Side = side, State = state, X = x, Y = y, Width = width };
 
-            /// <summary>Ground 300 wide and 400 deep; the army stands at 500, 600 and ahead is up the map. The castle lies ahead: it has a left side and a gate, and no right side.</summary>
+            /// <summary>Ground 300 wide and 400 deep; the army stands at 500, 600 and ahead is up the map. The castle lies ahead: it has a left side and a middle one with the gate, and no right side.</summary>
             private static BattleGround Castle(Action<BattleGround> change = null)
             {
                 var g = new BattleGround
                 {
-                    X = 500, Y = 600, Ax = 0, Ay = 1, Siege = true, Edge = new[] { 400.0, 500, 700, 500, 700, 900, 400, 900 }, Things = new List<BattleThing>
+                    X = 500, Y = 600, Ax = 0, Ay = 1, Siege = true, GateSide = "middle", Edge = new[] { 400.0, 500, 700, 500, 700, 900, 400, 900 }, Things = new List<BattleThing>
                     {
-                        Thing("outer gate", "gate", "gate", "shut", 500, 800, 4), Thing("inner gate", "gate", "gate", "destroyed", 500, 820, 4), Thing("left wall", "wall", "left", "breached", 460, 800, 14), Thing("left ladder 1", "ladder", "left", "standing", 455, 795),
-                        Thing("left tower", "tower", "left", "ramp down", 450, 790), Thing("ram", "ram", "gate", "at the gate", 500, 790), Thing("catapult 1", "engine", null, null, 480, 600), Thing("catapult 2", "engine", null, "out of use", 490, 600), Thing("ballista 1", "engine", null, "destroyed", 510, 600),
+                        Thing("outer gate", "gate", "middle", "shut", 500, 800, 4), Thing("behind the outer gate", "place", "middle", null, 500, 830), Thing("inner gate", "gate", "middle", "destroyed", 500, 820, 4), Thing("left wall", "wall", "left", "breached", 460, 800, 14), Thing("left ladder 1", "ladder", "left", "standing", 455, 795),
+                        Thing("left tower", "tower", "left", "ramp down", 450, 790), Thing("ram", "ram", "middle", "at the gate", 500, 790), Thing("catapult 1", "engine", null, null, 480, 600), Thing("catapult 2", "engine", null, "out of use", 490, 600), Thing("ballista 1", "engine", null, "destroyed", 510, 600),
                         Thing("ballista 2", "engine", null, "aims at their infantry", 520, 600), Thing("their catapult 1", "engine", null, null, 500, 850), Thing("their ballista 1", "engine", null, "destroyed", 510, 850), Thing("stones 1", "stones", "left", null, 465, 805),
                         Thing("north post", "post", null, null, 520, 810, 10), Thing("yard", "place", null, null, 500, 860, 30)
                     }
@@ -217,7 +217,7 @@ namespace SmokeTest
                         Refused("battle-orders.checked", "going to the " + thing + " " + where, Ask("{" + f + "'go', 'at': '" + thing + "'}", open), thing);
                         foreach (string what in new[] { "strike", "work", "leave" }) Refused("battle-orders.checked", what + " the " + thing + " " + where, Ask("{" + f + "'" + what + "', 'thing': '" + thing + "'}", open), thing);
                     }
-                    Refused("battle-orders.checked", "going behind the gate " + where, Ask("{" + f + "'go', 'at': 'behind the outer gate'}", open), "outer gate");
+                    if (field != "a castle as scenery") Refused("battle-orders.checked", "going behind the gate " + where, Ask("{" + f + "'go', 'at': 'behind the outer gate'}", open), "outer gate");
                     Refused("battle-orders.checked", "as wide as the gate " + where, Ask("{" + f + "'go', 'at': 'outer gate', 'width': 'fit'}", open), "");
                     Refused("battle-orders.checked", "shooting from a marked post " + where, Ask("{'formation': 'archers', 'do': 'shoot from', 'at': 'north post'}", open), "north post");
                     foreach (string what in new[] { "storm", "hold side", "take back" })
@@ -253,8 +253,10 @@ namespace SmokeTest
                 string Go(string at, string more = "") => "{'formation': 'infantry', 'do': 'go', 'at': '" + at + "'" + more + "}";
                 BattleGround castle = Castle();
                 foreach (string place in new[] { "outer gate", "left wall", "north post", "yard", "Outer Gate " }) Given("battle-siege.free-orders", "going to \"" + place + "\"", Ask(Go(place), castle));
-                foreach (string place in new[] { "behind the outer gate", "behind the left wall", " Behind the Outer Gate" }) Given("contract, things", "going to \"" + place + "\", where men wait behind it", Ask(Go(place), castle));
-                Given("contract, things", "going behind the gate when that place has an entry of its own", Ask(Go("behind the outer gate"), Castle(g => g.Things.Add(Thing("behind the outer gate", "place", "gate", null, 500, 830)))));
+                foreach (string place in new[] { "behind the outer gate", " Behind the Outer Gate" }) Given("contract, things", "going to \"" + place + "\", where men wait behind it", Ask(Go(place), castle));
+                // since my first battle: only a place the map marks apart from the wall is one (battle-siege.behind-only-marked)
+                Refused("battle-siege.behind-only-marked", "going behind a wall for which no place to wait is marked", Ask(Go("behind the left wall"), castle), "left wall");
+                Refused("battle-siege.behind-only-marked", "going behind a gate for which none is marked", Ask(Go("behind the outer gate"), Castle(g => g.Things.RemoveAll(t => t.Name.StartsWith("behind")))), "outer gate");
                 foreach (var (place, name) in new[] { ("east gate", "east gate"), ("behind the east gate", "east gate"), ("behind the ram", "ram"), ("behind the yard", "yard"), ("behind", "behind"), ("gate", "gate"), ("outer", "outer") }) Refused("battle-orders.checked", "going to \"" + place + "\", which the castle doesn't have", Ask(Go(place), castle), name);
                 foreach (var (place, width) in new[] { ("outer gate", 4), ("left wall", 14), ("yard", 30) }) Given("battle-siege.as-wide-as-the-place", "as wide as the " + place + ", " + width + " m", Ask(Go(place, ", 'width': 'fit'"), castle));
                 foreach (double? unknown in new double?[] { null, -1 }) Refused("battle-siege.as-wide-as-the-place", "as wide as a gate whose width " + (unknown == null ? "is missing" : "is -1"), Ask(Go("outer gate", ", 'width': 'fit'"), Castle(g => g.Things[0].Width = unknown)), "");

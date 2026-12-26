@@ -21,7 +21,7 @@ namespace BannerlordAgents.Common
     /// <summary>One place men can be sent to by name.</summary>
     public sealed class CastlePlace
     {
-        /// <summary>Unique and plain: the game's own name where it has one ("outer gate", "left wall"), else "stairs 2 on the left", "wall stretch 3 at the gate".</summary>
+        /// <summary>Unique and plain: the game's own name where it has one ("outer gate", "left wall"), else "stairs 2 on the left", "wall stretch 3 in the middle".</summary>
         public string Name;
         /// <summary>gate, breach, stairs, passage, wall walk narrows, wall stretch.</summary>
         public string Kind;
@@ -39,7 +39,9 @@ namespace BannerlordAgents.Common
         public int PlugFiles, PlugMen;
         /// <summary>The men one rank in line holds on a stretch; 0 otherwise.</summary>
         public int Line;
-        /// <summary>left, gate, right (as the stormers see them), or far.</summary>
+        /// <summary>The men who have ground on a stretch in line, in all the ranks it has room for; 0 otherwise.</summary>
+        public int Room;
+        /// <summary>left, middle, right (as the stormers see them), or far. The gate can lie on any of the three.</summary>
         public string Side;
         /// <summary>The two ends of the narrowest line, or of the stretch: x, y, x, y.</summary>
         public double[] Ends;
@@ -50,7 +52,7 @@ namespace BannerlordAgents.Common
         /// <summary>
         /// sceneFolder: the map's folder. levels: the levels in force ("level_2 siege"). closed: the groups of ground shut in this battle; they also tell which wall
         /// is breached, and null means that all stand. known and knownSides: the gates and wall pieces the game itself names, with x, y, z and their side (left,
-        /// gate, right): a place there takes that name. At most `most` places, those near the fighting first. Never throws; stops after `seconds` of work with what
+        /// middle, right): a place there takes that name. At most `most` places, those near the fighting first. Never throws; stops after `seconds` of work with what
         /// it has (the time the disk takes to hand over the files doesn't count). fault: why nothing, or not everything, was found; null when all went well.
         /// </summary>
         public static List<CastlePlace> Find(string sceneFolder, string levels, ICollection<int> closed, IList<KeyValuePair<string, double[]>> known, IList<string> knownSides, int most, double seconds, out string fault)
@@ -323,7 +325,7 @@ namespace BannerlordAgents.Common
             if (t.Wall == null) return;
             string side = t.Wall.TryGetValue("SideTag", out string tag) && tag.Length > 0 ? tag : t.Tags.Contains("wall_segment_left") ? "left" : t.Tags.Contains("wall_segment_right") ? "right" : null;
             if (side == null) return;
-            var w = new Section { Side = side == "middle" ? "gate" : side, X = x, Y = y };
+            var w = new Section { Side = side, X = x, Y = y };
             int id(string name) => t.Wall.TryGetValue(name, out string v) && int.TryParse(v, out int n) && n > 0 ? n : 0;
             foreach (string over in new[] { "_overDebrisOutsideNavmeshID", "_overDebrisInsideNavmeshID", "_overDebrisGenericNavmeshID" }) if (id(over) > 0) w.Over.Add(id(over));
             w.Out[0] = id("_overDebrisOutsideNavmeshID"); w.Out[1] = id("_properGroundOutsideNavmeshID");
@@ -903,7 +905,7 @@ namespace BannerlordAgents.Common
                 foreach (Spot o in _spots) if (Far(o.X, o.Y, best.X, best.Y) < 2) { best = null; break; }      // two leaves in one passage
                 if (best == null) continue;
                 best.Kind = "gate";
-                best.Side = "gate";
+                best.Side = GateSide;
                 best.Name = g.Tags.Contains("inner_gate") ? "inner gate" : g.Tags.Contains("outer_gate") ? "outer gate" : g.Prefab.Contains("gate_inner") ? "inner gate" : g.Prefab.Contains("gate_outer") ? "outer gate" : "gate";
                 _spots.Add(best);
             }
@@ -1294,9 +1296,9 @@ namespace BannerlordAgents.Common
 
         // ---------------------------------------------------------------- the words
 
-        private static string At(string side) => side == "left" ? "on the left" : side == "right" ? "on the right" : side == "gate" ? "at the gate" : "far back";
+        private static string At(string side) => side == "left" ? "on the left" : side == "right" ? "on the right" : side == "middle" ? "in the middle" : "far back";
 
-        /// <summary>left, gate or right by the nearest piece that has a side; far when none lies within 45 m.</summary>
+        /// <summary>left, middle or right by the nearest piece that has a side; far when none lies within 45 m.</summary>
         private string SideOf(double x, double y)
         {
             string side = null; double best = 45;
@@ -1305,9 +1307,20 @@ namespace BannerlordAgents.Common
             if (!told)
             {
                 foreach (Section w in _sections) { double d = Far(x, y, w.X, w.Y); if (d < best) { best = d; side = w.Side; } }
-                foreach (Thing g in _gates) { double d = Far(x, y, g.X, g.Y); if (d < best) { best = d; side = "gate"; } }
+                foreach (Thing g in _gates) { double d = Far(x, y, g.X, g.Y); if (d < best) { best = d; side = GateSide; } }
             }
             return side ?? "far";
+        }
+
+        /// <summary>The side the gate is on: what the game says of it, else the one that has no wall section of its own to storm, else the middle.</summary>
+        private string GateSide
+        {
+            get
+            {
+                foreach (Mark k in _known) if (!string.IsNullOrEmpty(k.Side) && Says(k.Name, "gate") && !Says(k.Name, "wall")) return k.Side;
+                foreach (string side in new[] { "middle", "left", "right" }) if (!_sections.Exists(w => w.Side == side)) return side;
+                return "middle";
+            }
         }
 
         /// <summary>The game's own name for what stands here, once.</summary>
@@ -1333,11 +1346,13 @@ namespace BannerlordAgents.Common
             {
                 if (s.Kind != "gate" && s.Kind != "breach") continue;
                 string own = s.Kind == "gate" ? Known(k => Says(k.Name, "gate") && !Says(k.Name, "wall") ? Far(s.X, s.Y, k.X, k.Y) + (Says(k.Name, s.Name) ? 0 : 6) : 999, 18)
-                    : Known(k => k.Side == s.Side && !Says(k.Name, "gate") || k.Side == "gate" && s.Side == "gate" && Says(k.Name, "wall") ? Far(s.X, s.Y, k.X, k.Y) : 999, 40);
+                    : Known(k => k.Side == s.Side && Says(k.Name, "wall") ? Far(s.X, s.Y, k.X, k.Y) : 999, 40);
                 s.Name = own ?? Free(names, s.Name);
                 if (double.IsNaN(level) || s.Kind == "gate" && over != "the gate") { level = s.Z; over = s.Kind == "gate" ? "the gate" : "the breach"; }
             }
             foreach (Spot s in spots) if (s.Kind != "gate" && s.Kind != "breach") s.Side = SideOf(s.X, s.Y);
+            // ground with a drop beside it that is no wall: a ledge in the yard, a lane's edge
+            _stretches.RemoveAll(w => w.Below <= 1);
             foreach (Stretch w in _stretches)
             {
                 w.Side = SideOf(w.X, w.Y);
@@ -1421,9 +1436,11 @@ namespace BannerlordAgents.Common
         private static CastlePlace Tell(Stretch w)
         {
             int ranks = Math.Max(1, (int)(w.Across / 1.56) + 1);
+            // a stretch on which one rank finds far less ground than it is long is broken up: how many have ground on it isn't told then
+            bool whole = w.Line * InLine >= 0.5 * w.Length;
             return new CastlePlace
             {
-                Name = w.Name, Kind = "wall stretch", Side = w.Side, X = R(w.X), Y = R(w.Y), Z = R(w.Z), Facing = new[] { Math.Round(w.Ox, 2), Math.Round(w.Oy, 2) }, Width = R(w.Length), Deep = R(w.Across), Line = w.Line,
+                Name = w.Name, Kind = "wall stretch", Side = w.Side, X = R(w.X), Y = R(w.Y), Z = R(w.Z), Facing = new[] { Math.Round(w.Ox, 2), Math.Round(w.Oy, 2) }, Width = R(w.Length), Deep = R(w.Across), Line = w.Line, Room = whole ? w.Line * ranks : 0,
                 Says = (w.Below > 1 && w.Below < 100 ? Metres(w.Below) + " above the ground outside, " : "") + "room for " + (ranks == 1 ? "one rank" : ranks + " ranks") + " in line", Ends = new[] { R(w.Ax), R(w.Ay), R(w.Bx), R(w.By) }
             };
         }

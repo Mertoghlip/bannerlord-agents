@@ -122,9 +122,10 @@
   uses: [battle-orders.when-taken]
 - id: battle-placing.time-stands-still
   kind: rule
-  says: Where I place nobody, the loading waits only if I have switched that on. The battle's time then stands still under the picture until the wait is over. The plan's places become marches there, waited for or not.
+  says: Where I place nobody, the loading waits too. The battle's time then stands still under the picture until the wait is over. The plan's places become marches there. I can switch this off by itself.
   uses: [battle-placing.waits]
   because: [battle-placing.under-the-picture]
+  note: Agreed by me on Dec 26, 2026, in the command center's chat. Not seen in the game yet.
 - id: battle-placing.search
   kind: setting
   says: How far from the place it named the agent's formation may be set down when it doesn't fit there.

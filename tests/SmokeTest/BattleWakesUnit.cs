@@ -272,10 +272,10 @@ namespace SmokeTest
 
             private static BattleGround Castle() => new BattleGround
             {
-                X = 500, Y = 600, Ax = 0, Ay = 1, Edge = new[] { 400.0, 500, 700, 500, 700, 900, 400, 900 }, Siege = true, Things = new List<BattleThing>
+                X = 500, Y = 600, Ax = 0, Ay = 1, Edge = new[] { 400.0, 500, 700, 500, 700, 900, 400, 900 }, Siege = true, GateSide = "middle", Things = new List<BattleThing>
                 {
-                    new BattleThing { Name = "outer gate", Kind = "gate", Side = "gate", State = "shut", X = 500, Y = 800, Width = 4 }, new BattleThing { Name = "left wall", Kind = "wall", Side = "left", State = "whole", X = 460, Y = 800 },
-                    new BattleThing { Name = "ram", Kind = "ram", Side = "gate", X = 500, Y = 700 }, new BattleThing { Name = "north post", Kind = "post", X = 520, Y = 810, Width = 10 }
+                    new BattleThing { Name = "outer gate", Kind = "gate", Side = "middle", State = "shut", X = 500, Y = 800, Width = 4 }, new BattleThing { Name = "left wall", Kind = "wall", Side = "left", State = "whole", X = 460, Y = 800 },
+                    new BattleThing { Name = "ram", Kind = "ram", Side = "middle", X = 500, Y = 700 }, new BattleThing { Name = "north post", Kind = "post", X = 520, Y = 810, Width = 10 }
                 }
             };
 
@@ -357,7 +357,7 @@ namespace SmokeTest
             {
                 foreach (string what in new[] { "storm", "hold side", "take back" })
                 {
-                    foreach (string side in new[] { "left", "gate" }) Given("battle-orders.checked", what + " " + side + ", a side the castle has", "{'formation': 'infantry', 'do': '" + what + "', 'side': '" + side + "'}", Castle());
+                    foreach (string side in new[] { "left", "middle", "gate" }) Given("battle-orders.checked", what + " " + side + ", a side the castle has", "{'formation': 'infantry', 'do': '" + what + "', 'side': '" + side + "'}", Castle());
                     Refused("battle-orders.checked", what + " on a side the castle doesn't have", "{'formation': 'infantry', 'do': '" + what + "', 'side': 'right'}", "right", Castle());
                     Refused("battle-orders.checked", what + " in the open field", "{'formation': 'infantry', 'do': '" + what + "', 'side': 'left'}", "");
                     BattleGround scenery = Castle();
@@ -545,38 +545,10 @@ namespace SmokeTest
                 Check(theirs == null, "battle-talk.causes: a formation of mine that is gone is no cause (" + Text(theirs) + ")");
             }
 
+            /// <summary>Losses are counted from wake to wake since my first battle: BattleFirstBattleUnit. Here only what isn't one.</summary>
             private void HeavilyHit()
             {
-                BattleFormation inf = F("infantry", 100), arc = F("archers", 200);
-                foreach (var (fallen, fled, wakes) in new[] { (49, 0, false), (50, 0, true), (30, 20, true), (30, 19, false) })
-                {
-                    BattleDesk d = Begun(new[] { inf, arc }, Enemies);
-                    List<string> got = d.Look(Now(30, new[] { Lost(inf, fallen, fled), arc }, Enemies), None);
-                    Check(wakes ? got != null && got.Count == 1 && Says(got[0], "infantry") : got == null, "battle-talk.lost-share: " + fallen + " fallen and " + fled + " fled of 100: " + (wakes ? "heavily hit, so it is woken" : "not half of them yet") + " (" + Text(got) + ")");
-                }
-                // of all the men it has had, not of those it has now
-                BattleFormation joined = F("infantry", 160);
-                joined.Had = 300;
-                joined.Fallen = 140;
-                BattleDesk many = Begun(new[] { joined, arc }, Enemies);
-                BattleFormation nearly = Lost(joined, 9), half = Lost(joined, 10);
-                Check(many.Look(Now(30, new[] { nearly, arc }, Enemies), None) == null && many.Look(Now(31, new[] { half, arc }, Enemies), None) != null, "battle-talk.men-it-has-had: 300 have stood in it: 149 lost isn't half of them, 150 is");
-                // once for each formation
-                BattleDesk once = Begun(new[] { inf, arc }, Enemies);
-                once.Look(Now(30, new[] { Lost(inf, 55), arc }, Enemies), None);
-                once.Sent(30);
-                once.Answered(35);
-                List<string> more = once.Look(Now(55, new[] { Lost(inf, 80), arc }, Enemies), None), other = once.Look(Now(60, new[] { Lost(inf, 80), Lost(arc, 120) }, Enemies), None);
-                Check(more == null && Tells(other, "archers") && !Tells(other, "infantry"), "battle-talk.causes: heavily hit for the first time, once for each formation (" + Text(more) + "; " + Text(other) + ")");
-                foreach (int? no in new int?[] { -1, null })
-                    foreach (int which in new[] { 0, 1, 2 })
-                    {
-                        BattleFormation unknown = Lost(inf, 60);
-                        if (which == 0) unknown.Had = no; else if (which == 1) unknown.Fallen = no; else unknown.Fled = no;
-                        List<string> got = Begun(new[] { inf, arc }, Enemies).Look(Now(30, new[] { unknown, arc }, Enemies), None);
-                        Check(got == null, "contract, odd cases: " + new[] { "how many it has had", "how many fell", "how many fled" }[which] + " isn't known (" + (no == null ? "missing" : "-1") + "): that is no heavy hit (" + Text(got) + ")");
-                    }
-                BattleFormation men = Lost(inf, 0);
+                BattleFormation inf = F("infantry", 100), arc = F("archers", 200), men = Lost(inf, 0);
                 men.Men = -1;
                 Check(Begun(new[] { inf, arc }, Enemies).Look(Now(30, new[] { men, arc }, Enemies), None) == null, "contract, odd cases: how many men it has isn't known: it isn't gone");
                 BattleDesk mine = Begun(new[] { inf, arc }, F("their infantry", 300));

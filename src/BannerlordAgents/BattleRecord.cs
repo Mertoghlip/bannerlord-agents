@@ -38,7 +38,7 @@ namespace BannerlordAgents
         /// 3: a formation's row names whose blows took its men off the field (By). 4: a frame says how many men are still to come (ToCome) and brings the
         /// counts of what each formation's men have (Count); the ground's line keeps the woods and the walking ground.
         /// </summary>
-        public int Version = 4;
+        public int Version = 5;
         // ontology:end recorder-counts
         public string Wall, Date, Kind, Place, Scene, Load, Run;
         public double Hours;
@@ -246,6 +246,9 @@ namespace BannerlordAgents
         public int Men;
         /// <summary>Average position (x, y), the facing it holds (dx, dy), width and depth, metres.</summary>
         public float X, Y, Dx, Dy, W, D;
+        /// <summary>The height at which its men stand in the middle; and in a siege how many of them stand on a wall, where that is known.</summary>
+        public double? Z;
+        public int? Up;
         public string Arrangement, Move, Facing, Firing, Form;
         /// <summary>Where the movement order points, when it has a place; the formation it targets.</summary>
         public float? Tx, Ty;
@@ -337,6 +340,8 @@ namespace BannerlordAgents
         public List<BattleFormationRow> F = new List<BattleFormationRow>();
         /// <summary>A thin sample of soldiers: x, y, team for each, flattened (every soldier when few, else an even share).</summary>
         public List<float> A;
+        /// <summary>The height of each soldier of the sample, in the same order.</summary>
+        public List<float> Az;
         public List<BattleSightRow> Sight;
         // ontology:begin recorder-counts
         /// <summary>By side, the men the game would still send in; BattleKitRow.NotKnown, as a new frame starts, until it is had.</summary>
@@ -347,6 +352,14 @@ namespace BannerlordAgents
         /// <summary>The recorder's own time on the game's thread for this frame (ms), and the rays it cast.</summary>
         public double Ms;
         public int Rays;
+        /// <summary>The game tidied its memory during this frame, so its time says nothing of the recorder; null when it didn't.</summary>
+        public bool? Gc;
+    }
+
+    /// <summary>Whether the recorder took too long. A frame in which the game tidied its memory isn't the recorder's fault.</summary>
+    internal static class BattleBudget
+    {
+        internal static bool Over(double ms, double most, bool gc) => !gc && ms > most;
     }
 
     // ontology:begin recorder-counts
@@ -359,6 +372,8 @@ namespace BannerlordAgents
         public int Arrows, Javelins;
         /// <summary>His step of training, 0 to 7. Any other number: not known, and he stands on none of them.</summary>
         public int Step;
+        /// <summary>The game's own last answer about his target, 0 to 4 as the game numbers it; null for a man without a bow or with nothing left to shoot. What the numbers mean isn't certain.</summary>
+        public int? Sight;
     }
 
     /// <summary>What one formation's men have, added up by a count.</summary>
@@ -375,9 +390,12 @@ namespace BannerlordAgents
         public int Shields, Spears, Javelins, Throwers, Mounted;
         /// <summary>Men on each step of training, step 0 first.</summary>
         public int[] Steps = new int[StepCount];
+        /// <summary>Of the men with something to shoot, how many had each of the game's answers about their target.</summary>
+        public int[] Sight = new int[5];
 
         internal void Add(BattleKit man)
         {
+            if (man.Sight.HasValue && man.Sight.Value >= 0 && man.Sight.Value < Sight.Length) Sight[man.Sight.Value]++;
             Arrows += man.Arrows;
             if (man.Bow) { Archers++; if (man.Arrows <= 0) Dry++; }
             if (man.Shield) Shields++;
