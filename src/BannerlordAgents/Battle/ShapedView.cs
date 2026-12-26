@@ -24,8 +24,9 @@ namespace BannerlordAgents.Battle
     {
         /// <summary>A new point each half metre; a line shorter than this is a click; one arrow for so many metres of front.</summary>
         private const double Step = 0.5, Click = 1.5, ArrowEvery = 4;
-        /// <summary>Working the places out may take this share of the time while I draw: what takes 7 ms is done anew after 70.</summary>
-        private const double Share = 0.1;
+        /// <summary>Working the places out may take this share of the time while I draw: what takes 7 ms is done anew after 70. Of it so much goes to the places that look into the yard (ms).</summary>
+        private const double Share = 0.1, Yard = 3;
+        private const string Drawing = "drawing a line";
         /// <summary>The ray the game's own drag sends into the field.</summary>
         private const BodyFlags UnderCursor = (BodyFlags)67188481;
         private const float Thick = 0.3f;
@@ -38,7 +39,7 @@ namespace BannerlordAgents.Battle
         private readonly Stopwatch _since = new Stopwatch();
         private double _lookX, _lookY, _cost;
         private List<ShapedPart> _parts;
-        private bool _drawing, _dropped, _mouse;
+        private bool _drawing, _dropped, _mouse, _asked;
         /// <summary>I am drawing, or have dropped the drawing and still hold the button.</summary>
         internal static bool Busy => _now != null && (_now._drawing || _now._dropped);
         private GauntletLayer _layer;
@@ -100,9 +101,18 @@ namespace BannerlordAgents.Battle
             }
             if (_line.Count == 0) { if (give) Drop(); return; }
             if (give) { Let(); return; }
-            if (_parts != null || _since.IsRunning && _since.Elapsed.TotalMilliseconds < _cost / Share) return;
+            if (_asked || _parts != null || _since.IsRunning && _since.Elapsed.TotalMilliseconds < _cost / Share) return;
+            _asked = true;
+            _battle.Next(Drawing, Preview);
+        }
+
+        /// <summary>In the battle's own turn: the men are counted here, and in the screen's turn the game's second thread may be sorting them.</summary>
+        private void Preview()
+        {
+            _asked = false;
+            if (!_drawing || _line.Count == 0) return;
             var t = Stopwatch.StartNew();
-            _parts = Work(ShapedMenu.Shape, false);
+            _parts = Work(_line, Chosen(), ShapedMenu.Shape, Look(), From());
             Show();
             _cost = t.Elapsed.TotalMilliseconds;
             _since.Restart();
@@ -135,20 +145,21 @@ namespace BannerlordAgents.Battle
             return at.IsValid && !float.IsNaN(at.z);
         }
 
-        /// <summary>The formations I have chosen, in the order in which they stand along the line now, so that their ways don't cross.</summary>
-        private static List<Formation> Mine(List<double[]> line)
+        private List<Formation> Chosen() => Mission.PlayerTeam.PlayerOrderController.SelectedFormations.ToList();
+
+        /// <summary>The chosen formations in the order in which they stand along the line now, so that their ways don't cross.</summary>
+        private static List<Formation> Mine(List<Formation> chosen, List<double[]> line)
         {
-            var l = Mission.Current.PlayerTeam.PlayerOrderController.SelectedFormations.Where(f => f.CountOfUnitsWithoutDetachedOnes > 0).ToList();
+            var l = chosen.Where(f => f.CountOfUnitsWithoutDetachedOnes > 0).ToList();
             if (l.Count < 2) return l;
             double dx = line[line.Count - 1][0] - line[0][0], dy = line[line.Count - 1][1] - line[0][1];
             return l.OrderBy(f => { Vec2 p = f.CurrentPosition; return p.x * dx + p.y * dy; }).ToList();
         }
 
-        private List<ShapedPart> Work(Shape shape, bool last)
+        private List<ShapedPart> Work(List<double[]> drawn, List<Formation> chosen, Shape shape, double[] look, double[] from)
         {
-            double[] look = Look();
-            List<double[]> line = Line(look, shape);
-            return line == null ? new List<ShapedPart>() : _battle.Work(Mine(line), line, shape, look, From(), null, last);
+            List<double[]> line = Line(drawn, chosen, look, shape);
+            return line == null ? new List<ShapedPart>() : _battle.Work(Mine(chosen, line), line, shape, look, from, null, Yard);
         }
 
         private double[] Look()
@@ -160,19 +171,19 @@ namespace BannerlordAgents.Battle
         }
 
         /// <summary>The line as drawn. A click stands for a straight one there, square to my look and as wide as the chosen formations are now.</summary>
-        private List<double[]> Line(double[] look, Shape shape)
+        private static List<double[]> Line(List<double[]> drawn, List<Formation> chosen, double[] look, Shape shape)
         {
             double length = 0;
-            for (int i = 0; i + 1 < _line.Count; i++) length += Math.Sqrt((_line[i][0] - _line[i + 1][0]) * (_line[i][0] - _line[i + 1][0]) + (_line[i][1] - _line[i + 1][1]) * (_line[i][1] - _line[i + 1][1]));
-            if (length >= Click) return new List<double[]>(_line);
+            for (int i = 0; i + 1 < drawn.Count; i++) length += Math.Sqrt((drawn[i][0] - drawn[i + 1][0]) * (drawn[i][0] - drawn[i + 1][0]) + (drawn[i][1] - drawn[i + 1][1]) * (drawn[i][1] - drawn[i + 1][1]));
+            if (length >= Click) return new List<double[]>(drawn);
             double wide = 0;
-            foreach (Formation f in Mission.PlayerTeam.PlayerOrderController.SelectedFormations.Where(f => f.CountOfUnitsWithoutDetachedOnes > 0))
+            foreach (Formation f in chosen.Where(f => f.CountOfUnitsWithoutDetachedOnes > 0))
             {
                 ShapedAsk a = BattleShaped.Of(f, shape);
                 wide += Math.Min(a.Men, Math.Max(Math.Sqrt(a.Men), f.Width / (f.Interval + f.UnitDiameter))) * a.Across + BattleShaped.Gap;
             }
             if (wide < Click) return null;
-            double[] m = _line[0];
+            double[] m = drawn[0];
             // half to the left of my look and half to the right; on uneven ground each part finds its own height from the one before it
             var l = new List<double[]>();
             for (int i = -10; i <= 10; i++) l.Add(new[] { m[0] - look[1] * -i / 20.0 * wide, m[1] + look[0] * -i / 20.0 * wide, m[2] });
@@ -188,12 +199,15 @@ namespace BannerlordAgents.Battle
             return new double[] { c.x, c.y, c.z };
         }
 
+        /// <summary>The button is up: the order goes out in the battle's next turn, with everything as it is at this moment.</summary>
         private void Let()
         {
             Shape shape = ShapedMenu.Shape;
-            List<ShapedPart> parts = Work(shape, true);
+            double[] look = Look(), from = From();
+            var drawn = new List<double[]>(_line);
+            List<Formation> chosen = Chosen();
             Drop();
-            Give(parts, shape);
+            _battle.Next(Drawing, () => Give(Work(drawn, chosen, shape, look, from), shape));
         }
 
         private void Give(List<ShapedPart> parts, Shape shape)
@@ -211,12 +225,18 @@ namespace BannerlordAgents.Battle
         {
             ShapedView v = _now;
             if (v == null || v._battle != BattleShaped.Now) return;
-            foreach (Formation f in v.Mission.PlayerTeam.PlayerOrderController.SelectedFormations.ToList())
+            List<Formation> chosen = v.Chosen();
+            v._battle.Next("the other spacing", () =>
             {
-                ShapedHeld h = BattleShaped.On(f);
-                if (h == null || h.Shape == shape) continue;
-                v.Give(v._battle.Work(new List<Formation> { f }, h.Ask.Line, shape, h.Ask.Look, h.Ask.From, h.Ask.Edge), shape);
-            }
+                foreach (Formation f in chosen)
+                {
+                    ShapedHeld h = BattleShaped.On(f);
+                    if (h == null || h.Shape == shape) continue;
+                    List<ShapedPart> parts = v._battle.Work(new List<Formation> { f }, h.Ask.Line, shape, h.Ask.Look, h.Ask.From, h.Ask.Edge);
+                    foreach (ShapedPart p in parts) { p.Same = true; p.Told = h.Told; }
+                    v.Give(parts, shape);
+                }
+            });
         }
 
         // ---------------------------------------------------------------- what is shown

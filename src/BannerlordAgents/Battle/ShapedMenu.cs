@@ -87,6 +87,29 @@ namespace BannerlordAgents.Battle
             return _good;
         }
 
+        private static bool _key;
+        /// <summary>
+        /// The menu's key for facing is a switch: it offers a direction only to men who face the enemy by the game's own order. A drawn line always has a direction there, and scattered men can face
+        /// him without a word of mine. So for men at our places the key goes by what they were told last (battle-shaped.face-key). Without this the key stays as the game has it.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        internal static bool Key()
+        {
+            if (_key) return true;
+            var h = new Harmony(Owner + ".facing");
+            try
+            {
+                Patch(h, AccessTools.DeclaredMethod(typeof(TaleWorlds.MountAndBlade.View.VisualOrders.Orders.ToggleOrders.ToggleFacingVisualOrder), "OnGetFormationHasOrder"), "the key for facing", null, nameof(FacingPostfix));
+                return _key = true;
+            }
+            catch (Exception e)
+            {
+                Diag.Swallowed("the shaped formation: the menu's key for facing", e);
+                return false;
+            }
+        }
+        private static void FacingPostfix(Formation __0, ref bool? __result) { if (BattleShaped.Told(__0) is ShapedTold told) __result = told == ShapedTold.Enemy; }
+
         private static void Patch(Harmony h, MethodBase m, string what, string before, string after)
         {
             if (m == null) throw new MissingMethodException("the game has no longer what stands for " + what);

@@ -20,8 +20,7 @@ namespace BannerlordAgents.Battle
         private readonly Dictionary<long, List<Vec3>> _foes = new Dictionary<long, List<Vec3>>();
         private Team _own;
         private bool _placing;
-        /// <summary>Places a formation stands on already: with the enemy close to them they are still its own.</summary>
-        internal IList<ShapedPlace> Own;
+        private readonly Dictionary<long, List<ShapedPlace>> _ours = new Dictionary<long, List<ShapedPlace>>();
         internal Team Whose => _own;
 
         internal ShapedScene(Mission mission) { _mission = mission; }
@@ -47,6 +46,19 @@ namespace BannerlordAgents.Battle
                 }
             }
             return this;
+        }
+
+        /// <summary>Places formations stand on already: with the enemy close to them they are still their own (battle-shaped.own-ground). null: none from now on.</summary>
+        internal void Ours(IEnumerable<ShapedPlace> places)
+        {
+            _ours.Clear();
+            if (places == null) return;
+            foreach (ShapedPlace p in places)
+            {
+                long key = Key(p.X, p.Y);
+                if (!_ours.TryGetValue(key, out List<ShapedPlace> l)) _ours[key] = l = new List<ShapedPlace>();
+                l.Add(p);
+            }
         }
 
         private static long Key(double x, double y) => ((long)Math.Floor(x / Near) << 32) ^ (uint)(int)Math.Floor(y / Near);
@@ -85,7 +97,11 @@ namespace BannerlordAgents.Battle
 
         private bool Mine(double x, double y, double z)
         {
-            if (Own != null) foreach (ShapedPlace p in Own) if ((p.X - x) * (p.X - x) + (p.Y - y) * (p.Y - y) < 2.25 && Math.Abs(p.Z - z) < High) return true;
+            if (_ours.Count == 0) return false;
+            for (int u = -1; u <= 1; u++)
+                for (int v = -1; v <= 1; v++)
+                    if (_ours.TryGetValue(Key(x + u * Near, y + v * Near), out List<ShapedPlace> l))
+                        foreach (ShapedPlace p in l) if ((p.X - x) * (p.X - x) + (p.Y - y) * (p.Y - y) < 2.25 && Math.Abs(p.Z - z) < High) return true;
             return false;
         }
 

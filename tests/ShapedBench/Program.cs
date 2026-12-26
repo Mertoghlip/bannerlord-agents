@@ -37,7 +37,7 @@ namespace ShapedBench
         {
             try { OrderChecks.All(); OneOrderChecks.All(); LineChecks.All(); }
             catch (Exception e) { Console.WriteLine("  FAIL  stopped: " + e); Check.Failed++; }
-            Console.WriteLine(Check.Passed + " passed, " + Check.Failed + " failed" + (Check.Open > 0 ? ", " + Check.Open + " open" : ""));
+            try { MendChecks.All(); }
             Console.Out.Flush();
             // some of the game's objects made here have nothing behind them: their clean-up at the end must not run
             Process.GetCurrentProcess().Kill();

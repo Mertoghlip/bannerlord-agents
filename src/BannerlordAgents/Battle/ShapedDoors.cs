@@ -58,7 +58,8 @@ namespace BannerlordAgents.Battle
         /// <summary>The first error in answering the game since the last time this was asked.</summary>
         internal static bool Broke(out string what, out Exception why) { what = _broken; why = _why; return what != null; }
 
-        private static void Break(string what, Exception e)
+        /// <summary>An error of ours outside the battle's own turn: from now on every question goes to the game, and the next turn ends ours for this battle.</summary>
+        internal static void Break(string what, Exception e)
         {
             if (_broken == null) { _why = e; _broken = what; }
             _any = false;
@@ -115,7 +116,7 @@ namespace BannerlordAgents.Battle
             {
                 ShapedHeld h = Of(__instance);
                 if (h == null) return true;
-                if (!h.Stands()) { h.End(); return true; }
+                if (!h.Stands(false)) { h.End(); return true; }
                 if (h.ByMan) return true;
                 h.Fill(__2, __3, __4, __5);
                 __result = true;
@@ -130,7 +131,7 @@ namespace BannerlordAgents.Battle
             try
             {
                 ShapedHeld h = Of(__instance);
-                if (h == null || !h.ByMan || !h.Stands()) return;
+                if (h == null || !h.ByMan || !h.Stands(false)) return;
                 h.Clear(__2, __3, __4, __5);
             }
             catch (Exception e) { Break("filling the table of places", e); }
