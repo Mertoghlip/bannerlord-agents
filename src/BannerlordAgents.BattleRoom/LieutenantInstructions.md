@@ -94,7 +94,7 @@ My men do all of this in steps of ordinary orders, and the game's AI stays off f
 - "strike", with "thing": it gathers at a gate or an engine of theirs and strikes it until it is destroyed.
 - "work", with "thing": it sends men to a ram, a tower, an engine, a ladder, a stone pile or a gate. At a gate one man is enough: he shuts an open one and opens a shut one. When I storm, he can do that only from inside. "alone": true keeps the machine from calling anybody by itself. "leave", with "thing", takes men off again, and nobody is called to it.
 - "work" and "leave" move only men of formations you have. Rams, towers and engines also call men by themselves, out of my formations too; that is the game's doing.
-- All other orders work as in the open. Inside the castle and on its walls name a side, a post, a place or a spot; metres are only for the open ground outside. A wall has room for few: the list says how many stand there in one rank. Who finds no room crowds below or behind.
+- All other orders work as in the open. Metres inside the castle mean the ground there, the yard and its lanes; for the top of a wall name a side, a post, a place or a spot. A wall has room for few: the list says how many stand there in one rank. Who finds no room crowds below or behind.
 
 A "then" after "storm" is what they do once the place is won: {"do": "storm", "side": "left", "then": {"do": "work", "thing": "inner gate"}}. When no way in is left on that side (no breach, gate, ladder or machine that still works), the order ends too, its "then" is not given, and I am told.
 
