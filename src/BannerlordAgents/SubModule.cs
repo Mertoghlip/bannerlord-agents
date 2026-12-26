@@ -112,7 +112,23 @@ namespace BannerlordAgents
             if (Settings.BattleRecord) BattleRecorder.Attach(mission);
             if (!_battleOff) Battle(mission);
             if (!_mineOff) Mine(mission);
+            if (!_shapedOff) Shaped(mission);
         }
+
+        /// <summary>The line I draw for a formation, and the scatter that fills a castle's walls (battle.txt: battle_shaped, battle_scatter), behind a door of its own.</summary>
+        private static void Shaped(Mission mission)
+        {
+            try { ShapedAttach(mission); }
+            catch (Exception e)
+            {
+                _shapedOff = true;
+                try { Diag.Error("shaped formation: off until the game is started again", e); } catch { }
+            }
+        }
+
+        private static bool _shapedOff;
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private static void ShapedAttach(Mission mission) => BannerlordAgents.Battle.BattleShaped.Attach(mission);
 
         /// <summary>My lieutenant's part in a battle, on my own side (battle.txt: battle_lieutenant), behind a door of its own like the battle agent's: neither can take the other out.</summary>
         private static void Mine(Mission mission)

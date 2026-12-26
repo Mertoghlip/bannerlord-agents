@@ -1,0 +1,158 @@
+using System;
+using System.Collections.Generic;
+using HarmonyLib;
+using TaleWorlds.Engine;
+using TaleWorlds.Library;
+using TaleWorlds.MountAndBlade;
+using Shape = TaleWorlds.MountAndBlade.ArrangementOrder.ArrangementOrderEnum;
+
+namespace BannerlordAgents.Battle
+{
+    /// <summary>
+    /// One formation along the line I drew, or scattered over the walls: its places as the game's files and ranks ask for them. The game asks from several threads at once, so what they
+    /// read here is never changed once it is made, only put in the place of what was there.
+    /// </summary>
+    internal sealed class ShapedHeld
+    {
+        internal readonly Formation F;
+        internal readonly ShapedAsk Ask;
+        internal readonly ShapedResult Plan;
+        internal readonly Shape Shape;
+        /// <summary>A scatter: our stations come on top of the game's own places, and its order stays what it is.</summary>
+        internal readonly bool Scatter;
+        internal readonly WorldPosition Middle;
+        /// <summary>Which way the formation as a whole looks: the mean of its front. In a ring that is nearly closed it is the way its middle man looks.</summary>
+        internal readonly Vec2 Way;
+        /// <summary>How many places the front has.</summary>
+        internal readonly int Front;
+
+        /// <summary>Where those wait who have no place along it, by name, as an agent's order found it.</summary>
+        internal string WaitAt;
+        /// <summary>For how many the line has room in this spacing; worked out when somebody asks for the first time.</summary>
+        internal int? Room;
+
+        private readonly WorldPosition[] _at;
+        private readonly Vec2[] _face;
+        private volatile ShapedFiles _files;
+        private volatile HashSet<int> _shooters = new HashSet<int>();
+        private volatile bool _ended;
+
+        internal ShapedHeld(Formation f, ShapedAsk ask, ShapedResult plan, Shape shape, bool scatter, Func<ShapedPlace, WorldPosition> of)
+        {
+            F = f; Ask = ask; Plan = plan; Shape = shape; Scatter = scatter;
+            _at = new WorldPosition[plan.Places.Count];
+            _face = new Vec2[_at.Length];
+            double x = 0, y = 0;
+            for (int i = 0; i < _at.Length; i++)
+            {
+                ShapedPlace p = plan.Places[i];
+                _at[i] = of(p);
+                _face[i] = new Vec2((float)p.Fx, (float)p.Fy);
+                if (p.Row != 0) continue;
+                Front++;
+                x += p.Fx; y += p.Fy;
+            }
+            int mid = Mid(plan.Places, Front);
+            Middle = _at[mid];
+            double l = Math.Sqrt(x * x + y * y);
+            Way = l < 0.2 * Front ? _face[mid] : new Vec2((float)(x / l), (float)(y / l));
+        }
+
+        /// <summary>The front's man who stands halfway along it.</summary>
+        private static int Mid(List<ShapedPlace> places, int front)
+        {
+            var row = new List<int>();
+            for (int i = 0; i < places.Count; i++) if (places[i].Row == 0) row.Add(i);
+            row.Sort((a, b) => places[a].Along.CompareTo(places[b].Along));
+            return row[row.Count / 2];
+        }
+
+        // ---------------------------------------------------------------- does it still stand
+
+        /// <summary>Another order has come: from this moment on the game's own places count.</summary>
+        internal void End() => _ended = true;
+        internal bool Over => _ended;
+
+        /// <summary>The formation is still under the order this belongs to. Asked from the game's own turn, whenever it fills its table of places.</summary>
+        internal bool Stands()
+        {
+            if (_ended) return false;
+            if (F.ArrangementOrder.OrderEnum != Shape) return false;
+            if (Scatter) return true;
+            if (F.GetReadonlyMovementOrderReference().OrderEnum != MovementOrder.MovementOrderEnum.Move || F.FacingOrder.OrderEnum != FacingOrder.FacingOrderEnum.LookAtDirection) return false;
+            FacingOrder facing = F.FacingOrder;
+            return LookedAt(ref facing).DotProduct(Way) > 0.999f;
+        }
+
+        /// <summary>The direction a facing order holds, without the game's working it out anew for riders.</summary>
+        private static readonly AccessTools.StructFieldRef<FacingOrder, Vec2> LookedAt = AccessTools.StructFieldRefAccess<FacingOrder, Vec2>("_lookAtDirection");
+        /// <summary>Asked before the first battle: this game still has it.</summary>
+        internal static bool Reach() => LookedAt != null;
+
+        // ---------------------------------------------------------------- the game's table
+
+        private ShapedFiles Files(int files)
+        {
+            ShapedFiles l = _files;
+            if (l == null || l.Files != files) _files = l = Scatter ? ShapedFiles.Pour(_at.Length, files) : ShapedFiles.Lay(Plan.Places, files);
+            return l;
+        }
+
+        /// <summary>The number of the place of this file and rank, as the game's table has them now; -1: none of ours.</summary>
+        internal int At(int file, int rank) => _files?.At(file, rank) ?? -1;
+        internal int At(Agent a) { IFormationUnit u = a; return At(u.FormationFileIndex, u.FormationRankIndex); }
+
+        /// <summary>The whole table is ours: 2 is a place, 1 none, as the game marks them.</summary>
+        internal void Fill(MBList2D<int> open, MBList2D<WorldPosition> at, int files, int ranks)
+        {
+            ShapedFiles l = Files(files);
+            for (int f = 0; f < files; f++)
+                for (int r = 0; r < ranks; r++)
+                {
+                    int i = l.At(f, r);
+                    open[f, r] = i < 0 ? 1 : 2;
+                    at[f, r] = i < 0 ? Middle : _at[i];
+                }
+        }
+
+        /// <summary>Our stations in the first files and ranks of the game's own table; its other places stay, but for those on which somebody of ours stands.</summary>
+        internal void Lay(MBList2D<int> open, MBList2D<WorldPosition> at, int files, int ranks)
+        {
+            ShapedFiles l = Files(files);
+            for (int f = 0; f < files; f++)
+                for (int r = 0; r < ranks; r++)
+                {
+                    int i = l.At(f, r);
+                    if (i >= 0) { open[f, r] = 2; at[f, r] = _at[i]; }
+                    else if (open[f, r] == 2 && Taken(at[f, r])) open[f, r] = 1;
+                }
+        }
+
+        private bool Taken(WorldPosition w)
+        {
+            Vec2 p = w.AsVec2;
+            foreach (ShapedPlace s in Plan.Places)
+                if ((s.X - p.x) * (s.X - p.x) + (s.Y - p.y) * (s.Y - p.y) < 0.36) return true;
+            return false;
+        }
+
+        /// <summary>Where a man looks at his place; false when he has none of ours.</summary>
+        internal bool Face(Agent a, out Vec2 way)
+        {
+            int i = At(a);
+            way = i < 0 ? Vec2.Invalid : _face[i];
+            return i >= 0;
+        }
+
+        // ---------------------------------------------------------------- who shoots
+
+        internal bool Shoots(Agent a) => _shooters.Contains(a.Index);
+
+        /// <summary>Who has a bow or crossbow and something left to shoot, looked up anew now and then: without arrows a man counts as infantry (battle-shaped.archer-by-man).</summary>
+        internal void Shooters(HashSet<int> now) => _shooters = now;
+        internal int ShootersNow => _shooters.Count;
+
+        /// <summary>The width at which the game gives this formation as many files as the front has places.</summary>
+        internal float Width() => (Front - 1) * (F.Interval + F.UnitDiameter) + F.UnitDiameter + 0.02f;
+    }
+}

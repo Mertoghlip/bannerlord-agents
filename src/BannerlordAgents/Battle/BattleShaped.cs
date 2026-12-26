@@ -1,0 +1,533 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.Linq;
+using System.Threading;
+using TaleWorlds.Core;
+using TaleWorlds.Library;
+using TaleWorlds.MountAndBlade;
+using Shape = TaleWorlds.MountAndBlade.ArrangementOrder.ArrangementOrderEnum;
+
+namespace BannerlordAgents.Battle
+{
+    /// <summary>A line for one formation, worked out but not given yet.</summary>
+    internal sealed class ShapedPart
+    {
+        internal Formation F;
+        internal ShapedAsk Ask;
+        internal ShapedResult Plan;
+    }
+
+    /// <summary>
+    /// Shaped formation (contract battle-shaped): a formation stands along a line I drew, or an agent named, bends and all, and in a siege scatter gives each archer a place with a free
+    /// shot. The places come from src/Common/Shaped*.cs, the game's men keep their files and ranks (ShapedHeld, ShapedDoors); this is the battle's own part: it gives the order, looks after
+    /// the men, and reads the castle beside the game. Whatever fails ends it for this battle: every formation goes back to the game's own places, and the game's drag and scatter go on.
+    /// </summary>
+    internal sealed class BattleShaped : MissionLogic
+    {
+        /// <summary>Between two formations that share a line (m), as in the game's own drag.</summary>
+        internal const double Gap = 1.5;
+        /// <summary>The most time a frame that is spent on looking a castle through and on scatters (ms); while I draw, twice as much goes to the drawing.</summary>
+        private const double FrameMost = 2;
+        /// <summary>How often the men of a held formation are looked after (s of battle).</summary>
+        private const float LookEvery = 0.5f;
+        /// <summary>A line of one rank is stretched anew over those who are left once so many of its men are gone.</summary>
+        private const double Thinned = 0.85;
+
+        private readonly BattleOptions _opt;
+        private readonly Stopwatch _clock = new Stopwatch();
+        private readonly HashSet<Formation> _asked = new HashSet<Formation>(ShapedDoors.Same.One);
+        private readonly Dictionary<Formation, float> _later = new Dictionary<Formation, float>(ShapedDoors.Same.One), _looked = new Dictionary<Formation, float>(ShapedDoors.Same.One);
+        private readonly Dictionary<Formation, FormOrder> _was = new Dictionary<Formation, FormOrder>(ShapedDoors.Same.One);
+        private readonly HashSet<Formation> _heard = new HashSet<Formation>(ShapedDoors.Same.One);
+        private ShapedScene _scene;
+        private ShapedView _view;
+        private volatile ShapedCastle _read;
+        private ShapedCastle _castle;
+        private bool _begun, _out, _giving;
+        private volatile bool _reads;
+        private double _castleMs, _worst, _ms;
+        private int _frames;
+
+        private const string What = "shaped formation";
+
+        /// <summary>This battle's; null when it is switched off, has failed, or no battle runs.</summary>
+        internal static BattleShaped Now { get; private set; }
+
+        private BattleShaped(BattleOptions o) { _opt = o; }
+
+        /// <summary>The battle's parts are being put together: this joins every battle in which I can give orders.</summary>
+        internal static void Attach(Mission mission)
+        {
+            Now = null;
+            ShapedDoors.Clear();
+            if (mission == null || mission.GetMissionBehavior<MissionCombatantsLogic>() == null) return;
+            BattleOptions o = BattleOptions.Load();
+            if (!o.Shaped && !o.Scatter || !ShapedDoors.Install()) return;
+            var ours = new BattleShaped(o);
+            mission.AddMissionBehavior(ours);
+            if (o.Shaped && ShapedMenu.Install()) ours._view = ShapedView.Attach(mission, ours);
+            if (o.Scatter) ShapedDoors.Scattered = ours.Scattered;
+            Now = ours;
+        }
+
+        // ---------------------------------------------------------------- the battle's frames
+
+        public override void OnMissionTick(float dt)
+        {
+            if (_out) return;
+            try
+            {
+                if (ShapedDoors.Broke(out string what, out Exception why)) { Fail(what, why); return; }
+                if (!_begun && !Begin()) return;
+                _clock.Restart();
+                foreach (ShapedHeld h in ShapedDoors.All.ToList()) After(h);
+                Castle();
+                ScatterOne();
+                double ms = _clock.Elapsed.TotalMilliseconds;
+                _ms += ms; _frames++; _worst = Math.Max(_worst, ms);
+            }
+            catch (Exception e) { Fail("a frame of the battle", e); }
+        }
+
+        private bool Begin()
+        {
+            if (Mission.PlayerTeam == null || Mission.Scene == null) return false;
+            _begun = true;
+            _scene = new ShapedScene(Mission);
+            if (!Mission.IsSiegeBattle && !Mission.IsSallyOutBattle) return true;
+            string folder = BattleField.SceneFolder(Mission.SceneName), levels = Mission.SceneLevels;
+            if (folder == null) { Log.Line(What + ": no files of this castle are found, so its walls are ground like any other"); return true; }
+            var joined = new List<int>();
+            _reads = true;
+            List<int> closed = BattleGroundSurvey.ShutGround(Mission.ActiveMissionObjects, joined).ToList();
+            new Thread(() =>
+            {
+                string fault = null;
+                var t = Stopwatch.StartNew();
+                try { _read = ShapedCastle.Read(folder, levels, closed, out fault); }
+                catch (Exception e) { fault = e.Message; }
+                if (_read == null) _reads = false;   // nothing comes any more
+                Log.Line(What + ": " + (fault != null ? "the castle's shooting places: " + fault : "the castle's ground was read in " + N(t.Elapsed.TotalSeconds) + " s, " + _read.Offered + " places to look out from"));
+            }) { IsBackground = true, Priority = ThreadPriority.BelowNormal, Name = "castle stations" }.Start();
+            return true;
+        }
+
+        /// <summary>The sight lines of the castle's places, a little in each frame.</summary>
+        private void Castle()
+        {
+            if (_castle == null) _castle = _read;
+            if (_castle == null || _castle.Ready && _castle.Want(Nothing)) return;
+            bool was = _castle.Ready;
+            double from = _clock.Elapsed.TotalMilliseconds;
+            _scene.For(Mission.PlayerTeam, false);
+            if (_castle.Work(_scene, () => _clock.Elapsed.TotalMilliseconds < FrameMost) && !was) Log.Line(What + ": the castle has " + _castle.Stations.Count + " shooting places; " + _castle.Lines + " sight lines took " + N((_castleMs + _clock.Elapsed.TotalMilliseconds - from) / 1000) + " s of the battle's frames");
+            _castleMs += _clock.Elapsed.TotalMilliseconds - from;
+        }
+
+        private static readonly List<double[]> Nothing = new List<double[]>();
+
+        /// <summary>The places beside a line that look into the yard are only looked through once somebody draws there; for at most so long now (ms), the rest in the frames that follow.</summary>
+        private void Beside(List<double[]> line, double most)
+        {
+            if (_castle == null || _castle.Want(line)) return;
+            var t = Stopwatch.StartNew();
+            _castle.Work(_scene, () => t.Elapsed.TotalMilliseconds < most && !_castle.Want(Nothing));
+        }
+
+        /// <summary>The castle's shooting places, once all of them are looked through; null before that and where there is no castle.</summary>
+        internal ShapedCastle Stations => _castle != null && _castle.Ready ? _castle : null;
+        /// <summary>The castle is still being read or looked through.</summary>
+        internal bool Reading => _reads && Stations == null;
+        /// <summary>Lines can be drawn and given in this battle.</summary>
+        internal bool Lines => _begun && !_out && _opt.Shaped;
+        internal TaleWorlds.Engine.WorldPosition At(ShapedPlace p) => _scene.Of(p);
+
+        protected override void OnEndMission()
+        {
+            base.OnEndMission();
+            if (_frames > 0) Log.Line(What + ": " + N(_ms / _frames) + " ms a frame, " + N(_worst) + " at most, over " + _frames + " frames");
+            Gone();
+        }
+
+        private void Gone()
+        {
+            _out = true;
+            foreach (Formation f in _heard) try { f.OnBeforeMovementOrderApplied -= Moved; } catch (Exception e) { Diag.Swallowed(What + ": letting go", e); }
+            _heard.Clear();
+            ShapedDoors.Clear();
+            if (Now == this) Now = null;
+        }
+
+        /// <summary>From here on the game has everything back, for this battle.</summary>
+        internal void Fail(string what, Exception e)
+        {
+            if (_out) return;
+            List<ShapedHeld> had = ShapedDoors.All.ToList();
+            Gone();
+            try { Diag.Error(What + ": " + what, e); } catch { }
+            foreach (ShapedHeld h in had) try { Own(h); } catch (Exception x) { Diag.Swallowed(What + ": giving a formation its own places back", x); }
+            try { _view?.Close(); } catch (Exception x) { Diag.Swallowed(What + ": closing its flags", x); }
+            Ui.Say("Shaped formation stays out of this battle after an error (" + what + "). The game's own drag and scatter work as always.", Colors.Yellow);
+        }
+
+        private static string N(double v) => v.ToString("0.0", CultureInfo.InvariantCulture);
+
+        // ---------------------------------------------------------------- a line for one or more formations
+
+        /// <summary>What a formation asks of a line in this spacing: its men, who of them shoots, and how far apart they stand.</summary>
+        internal static ShapedAsk Of(Formation f, Shape shape)
+        {
+            bool mounted = f.CalculateHasSignificantNumberOfMounted && f.RidingOrder.OrderEnum != RidingOrder.RidingOrderEnum.Dismount;
+            int spacing = ArrangementOrder.GetUnitSpacingOf(shape), shoots = 0;
+            float wide = Formation.GetDefaultUnitDiameter(mounted);
+            foreach (Agent a in f.GetUnitsWithoutDetachedOnes()) if (Shoots(a)) shoots++;
+            return new ShapedAsk
+            {
+                Men = f.CountOfUnitsWithoutDetachedOnes, Shooters = shoots, Mounted = mounted,
+                Across = Formation.GetDefaultUnitInterval(mounted, spacing) + wide, Deep = Formation.GetDefaultUnitDistance(mounted, spacing) + wide
+            };
+        }
+
+        private static bool Shoots(Agent a) { BattleField.Kit k = BattleField.Has(a); return k.Bow && k.Arrows > 0; }
+
+        /// <summary>
+        /// The places along a line, for the formations side by side in the order given, each as much of it as it has men. Nobody is moved. look: which way they shall look, null for towards
+        /// the field; from: where I stand; edge: "inner" or "outer" on a wall, null for the nearer one. last: the order comes now, so that nothing about the line may stay open.
+        /// </summary>
+        internal List<ShapedPart> Work(IList<Formation> formations, List<double[]> line, Shape shape, double[] look, double[] from, string edge, bool last = true)
+        {
+            var parts = new List<ShapedPart>();
+            if (_out || !_begun || formations.Count == 0 || line == null || line.Count < 2) return parts;
+            _scene.For(formations[0].Team);
+            Beside(line, last ? 80 : 3);
+            foreach (Formation f in formations) parts.Add(new ShapedPart { F = f, Ask = Of(f, shape) });
+            parts.RemoveAll(p => p.Ask.Men == 0);
+            List<List<double[]>> shares = parts.Count == 1 ? new List<List<double[]>> { line } : ShapedFiles.Share(line, parts.Select(p => p.Ask.Men * p.Ask.Across).ToList(), Gap);
+            List<ShapedPlace> taken = Taken(formations);
+            for (int i = 0; i < parts.Count; i++)
+            {
+                ShapedAsk a = parts[i].Ask;
+                a.Line = shares[i]; a.Look = look; a.From = from; a.Edge = edge; a.Taken = taken;
+                parts[i].Plan = a.Line == null ? new ShapedResult { Why = "its share of the line is too short" } : ShapedLine.Plan(a, _scene, Stations);
+                taken.AddRange(parts[i].Plan.Places);
+            }
+            return parts;
+        }
+
+        /// <summary>The places other formations of ours hold already.</summary>
+        private static List<ShapedPlace> Taken(ICollection<Formation> but) => ShapedDoors.All.Where(h => !h.Over && !but.Contains(h.F)).SelectMany(h => h.Plan.Places).ToList();
+
+        /// <summary>The order itself. Returns the formations that have it now; the others have no place along the line and keep what they had.</summary>
+        internal List<Formation> Give(List<ShapedPart> parts, Shape shape)
+        {
+            var given = new List<Formation>();
+            if (_out) return given;
+            foreach (ShapedPart p in parts)
+            {
+                if (p.Plan == null || p.Plan.Why != null || p.Plan.Places.Count == 0) continue;
+                if (p.F.IsAIControlled) p.F.SetControlledByAI(false);
+                _giving = true;
+                try
+                {
+                    p.F.SetArrangementOrder(shape == Shape.ShieldWall ? ArrangementOrder.ArrangementOrderShieldWall : ArrangementOrder.ArrangementOrderLine);
+                    var h = new ShapedHeld(p.F, p.Ask, p.Plan, shape, false, _scene.Of);
+                    p.F.SetMovementOrder(MovementOrder.MovementOrderMove(h.Middle));
+                    p.F.SetFacingOrder(FacingOrder.FacingOrderLookAtDirection(h.Way));
+                    Hold(h);
+                }
+                finally { _giving = false; }
+                Stand(p.F);
+                given.Add(p.F);
+            }
+            return given;
+        }
+
+        /// <summary>From here on the game's questions about this formation's places come to us.</summary>
+        private void Hold(ShapedHeld h)
+        {
+            if (_heard.Add(h.F)) h.F.OnBeforeMovementOrderApplied += Moved;
+            h.Shooters(new HashSet<int>(h.F.GetUnitsWithoutDetachedOnes().Where(Shoots).Select(a => a.Index)));
+            ShapedDoors.Put(h);
+            _looked[h.F] = Mission.CurrentTime;
+            h.F.SetPositioning(h.Middle, h.Way);   // before anybody gets his file: the game turns the files round when the front turns about
+            h.F.SetFormOrder(FormOrder.FormOrderCustom(h.Width()));
+            h.F.Arrangement.OnFormationFrameChanged(true);
+            Who(h);
+        }
+
+        /// <summary>The men learn of their places at once, as after every order of the game's; before the fight they are set down there.</summary>
+        private static void Stand(Formation f)
+        {
+            f.ApplyActionOnEachUnit(a => a.ForceUpdateCachedAndFormationValues(false, false));
+            f.SetHasPendingUnitPositions(false);
+        }
+
+        /// <summary>Any order of movement ends ours: mine, an agent's, the game's. A scatter stays as long as the formation is scattered near the same point.</summary>
+        private void Moved(Formation f, MovementOrder.MovementOrderEnum order)
+        {
+            if (_giving) return;
+            ShapedHeld h = ShapedDoors.Of(f);
+            if (h != null && !h.Scatter) h.End();
+        }
+
+        /// <summary>The formation goes back to the game's own places.</summary>
+        private void Let(ShapedHeld h)
+        {
+            h.End();
+            ShapedDoors.Take(h.F);
+            _looked.Remove(h.F);
+            if (_heard.Remove(h.F)) h.F.OnBeforeMovementOrderApplied -= Moved;
+            Own(h);
+        }
+
+        private void Own(ShapedHeld h)
+        {
+            bool width = _was.TryGetValue(h.F, out FormOrder was);
+            _was.Remove(h.F);
+            if (h.F.CountOfUnits == 0) return;
+            if (width && h.F.ArrangementOrder.OrderEnum == Shape.Scatter) h.F.SetFormOrder(was);
+            h.F.Arrangement.OnFormationFrameChanged(true);
+            h.F.SetHasPendingUnitPositions(true);
+        }
+
+        // ---------------------------------------------------------------- who stands where
+
+        /// <summary>
+        /// Puts each man into the file and rank whose place is his (ShapedOrder.Who): men with something to shoot come to the shooting places first, and nobody has to pass a man who stands
+        /// already. The game has filled its table from the middle outwards; only the places it has given out are shared out anew.
+        /// </summary>
+        private static void Who(ShapedHeld h)
+        {
+            if (!(h.F.Arrangement is LineFormation line)) return;
+            var men = new List<Agent>();
+            var slots = new List<Vec2i>();
+            var places = new List<ShapedPlace>();
+            foreach (Agent a in h.F.GetUnitsWithoutDetachedOnes())
+            {
+                int i = h.At(a);
+                if (i < 0) { if (h.Scatter && h.Shoots(a)) { men.Add(a); IFormationUnit w = a; slots.Add(new Vec2i(w.FormationFileIndex, w.FormationRankIndex)); places.Add(null); } continue; }
+                IFormationUnit u = a;
+                men.Add(a);
+                slots.Add(new Vec2i(u.FormationFileIndex, u.FormationRankIndex));
+                places.Add(h.Plan.Places[i]);
+            }
+            // only slots with a place of ours are shared out; the scattered shooters who stand in one of the game's own places may come into them
+            var ours = new List<int>();
+            for (int i = 0; i < places.Count; i++) if (places[i] != null) ours.Add(i);
+            if (ours.Count == 0) return;
+            int[] who = ShapedOrder.Who(ours.Select(i => places[i]).ToList(), men.Select(a => { Vec3 p = a.Position; return new double[] { p.x, p.y, p.z }; }).ToList(), men.Select(h.Shoots).ToList());
+            line.PostponeReconstructUnitsFromUnits2D = true;
+            try
+            {
+                for (int m = 0; m < men.Count; m++) if (who[m] >= 0) Bring(line, h.F, men[m], slots[ours[who[m]]]);
+                if (h.Shape == Shape.ShieldWall && h.Plan.CanShoot == 0) Shields(line, h.F);
+            }
+            finally { line.PostponeReconstructUnitsFromUnits2D = false; }
+        }
+
+        private static void Bring(LineFormation line, Formation f, Agent man, Vec2i to)
+        {
+            IFormationUnit u = man;
+            if (u.FormationFileIndex < 0 || u.FormationFileIndex == to.Item1 && u.FormationRankIndex == to.Item2) return;
+            if (line.GetUnit(to.Item1, to.Item2) is Agent there && there != man) f.SwitchUnitLocations(man, there);
+        }
+
+        /// <summary>A shield wall's first rank needs shields; the game itself sorts them there only in a wider spacing.</summary>
+        private static void Shields(LineFormation line, Formation f)
+        {
+            var bare = new List<Agent>();
+            var with = new List<Agent>();
+            foreach (Agent a in f.GetUnitsWithoutDetachedOnes())
+            {
+                IFormationUnit u = a;
+                if (u.FormationRankIndex == 0) { if (!a.HasShieldCached) bare.Add(a); }
+                else if (u.FormationRankIndex > 0 && a.HasShieldCached) with.Add(a);
+            }
+            foreach (Agent b in bare)
+            {
+                if (with.Count == 0) return;
+                int best = 0;
+                IFormationUnit u = b;
+                for (int i = 1; i < with.Count; i++) if (Off(with[i], u) < Off(with[best], u)) best = i;
+                f.SwitchUnitLocations(b, with[best]);
+                with.RemoveAt(best);
+            }
+        }
+
+        private static int Off(Agent a, IFormationUnit u) { IFormationUnit v = a; return Math.Abs(v.FormationFileIndex - u.FormationFileIndex) * 4 + v.FormationRankIndex; }
+
+        // ---------------------------------------------------------------- looking after them
+
+        private void After(ShapedHeld h)
+        {
+            if (!h.Stands() || h.F.CountOfUnits == 0) { Let(h); return; }
+            float now = Mission.CurrentTime;
+            if (_looked.TryGetValue(h.F, out float last) && now - last < LookEvery) return;
+            _looked[h.F] = now;
+            var shoots = new HashSet<int>();
+            foreach (Agent a in h.F.GetUnitsWithoutDetachedOnes()) if (Shoots(a)) shoots.Add(a.Index);
+            h.Shooters(shoots);
+            if (h.Scatter) { if (Farther(h)) { Let(h); _asked.Add(h.F); } else Swap(h); return; }
+            int men = h.F.CountOfUnitsWithoutDetachedOnes;
+            bool more = men > h.Plan.Places.Count, thin = h.Plan.CanShoot == 0 && h.Plan.Places.Count <= h.Front && men < Thinned * h.Plan.Places.Count;
+            if (more || thin) { Anew(h); return; }
+            if (h.Plan.CanShoot > 0) Swap(h);
+        }
+
+        /// <summary>The same line for as many men as there are now: more have come, or a line of one rank has thinned out.</summary>
+        private void Anew(ShapedHeld h)
+        {
+            _scene.For(h.F.Team);
+            ShapedAsk a = Of(h.F, h.Shape);
+            a.Line = h.Ask.Line; a.Look = h.Ask.Look; a.From = h.Ask.From; a.Edge = h.Ask.Edge; a.Taken = Taken(new[] { h.F });
+            ShapedResult r = ShapedLine.Plan(a, _scene, Stations);
+            if (r.Why != null || r.Places.Count == 0) return;   // no room any more: they stay as they are
+            Give(new List<ShapedPart> { new ShapedPart { F = h.F, Ask = a, Plan = r } }, h.Shape);
+        }
+
+        /// <summary>At a shooting place stands somebody with nothing left to shoot, and elsewhere somebody who has: they change places, one pair a look.</summary>
+        private static void Swap(ShapedHeld h)
+        {
+            Agent empty = null, full = null;
+            foreach (Agent a in h.F.GetUnitsWithoutDetachedOnes())
+            {
+                int i = h.At(a);
+                bool station = i >= 0 && h.Plan.Places[i].Row == 0 && h.Plan.Places[i].View > 0;
+                if (station && !h.Shoots(a)) empty = empty ?? a;
+                else if (!station && h.Shoots(a) && !a.IsUsingGameObject) full = full ?? a;
+                if (empty != null && full != null) { h.F.SwitchUnitLocations(empty, full); return; }
+            }
+        }
+
+        // ---------------------------------------------------------------- scatter in a siege
+
+        /// <summary>The game asks for each scattered formation now and then. True: it stands over the walls by our places, or a moment from now will.</summary>
+        private bool Scattered(Formation f)
+        {
+            if (_out || Stations == null || f.CountOfUnits == 0) return false;
+            if (ShapedDoors.Of(f) is ShapedHeld h) return !h.Over;
+            if (!_later.TryGetValue(f, out float again) || Mission.CurrentTime >= again) _asked.Add(f);
+            return false;   // until the places are worked out it stands as the game has it
+        }
+
+        /// <summary>One scattered formation a frame is given its places.</summary>
+        private void ScatterOne()
+        {
+            if (_asked.Count == 0 || _clock.Elapsed.TotalMilliseconds > FrameMost) return;
+            Formation f = _asked.First();
+            _asked.Remove(f);
+            _later[f] = Mission.CurrentTime + 5;   // where nothing is found it isn't looked for again at once
+            ShapedCastle castle = Stations;
+            if (castle == null || f.CountOfUnits == 0 || f.ArrangementOrder.OrderEnum != Shape.Scatter || !f.OrderPositionIsValid || Charges(f)) return;
+            ShapedAsk a = Of(f, Shape.Scatter);
+            if (a.Shooters == 0 || a.Mounted) return;
+            _scene.For(f.Team);
+            Vec3 at = f.CreateNewOrderWorldPosition(TaleWorlds.Engine.WorldPosition.WorldPositionEnforcedCache.NavMeshVec3).GetNavMeshVec3();
+            if (!at.IsValid || float.IsNaN(at.z)) return;
+            ShapedResult r = ShapedScatter.Plan(at.x, at.y, at.z, a.Men, a.Shooters, _opt.ScatterReach, _scene, castle, Taken(new[] { f }));
+            if (r.Why != null || r.Places.Count == 0) return;
+            _later.Remove(f);
+            // the men the game has sent to its own marked spots come back into the ranks: those spots are among our places
+            for (int i = f.Detachments.Count - 1; i >= 0; i--) if (f.Detachments[i] is StrategicArea s) f.LeaveDetachment(s);
+            a.From = new double[] { at.x, at.y, at.z };
+            if (!_was.ContainsKey(f)) _was[f] = f.FormOrder;
+            Scatter(new ShapedHeld(f, a, r, Shape.Scatter, true, _scene.Of));
+            Stand(f);
+        }
+
+        private void Scatter(ShapedHeld h)
+        {
+            h.Shooters(new HashSet<int>(h.F.GetUnitsWithoutDetachedOnes().Where(Shoots).Select(a => a.Index)));
+            ShapedDoors.Put(h);
+            _looked[h.F] = Mission.CurrentTime;
+            h.F.Arrangement.OnFormationFrameChanged(true);
+            Who(h);
+        }
+
+        private static bool Charges(Formation f)
+        {
+            MovementOrder.MovementStateEnum s = f.GetReadonlyMovementOrderReference().MovementState;
+            return s != MovementOrder.MovementStateEnum.Hold;
+        }
+
+        /// <summary>Its order has taken it elsewhere since, or off its walls: the places are worked out anew.</summary>
+        private static bool Farther(ShapedHeld h)
+        {
+            if (Charges(h.F)) return true;
+            Vec2 p = h.F.OrderPosition;
+            double dx = p.x - h.Ask.From[0], dy = p.y - h.Ask.From[1];
+            return dx * dx + dy * dy > 9;
+        }
+
+        // ---------------------------------------------------------------- what is told of it
+
+        /// <summary>So many of its places taken, and a line is reached (contract battle-shaped, section 7).</summary>
+        private const double Enough = 0.7;
+
+        internal static bool Reached(ShapedHeld h) => There(h, out int of) >= Enough * of;
+
+        /// <summary>For how many a line has room in this spacing, those on other floors with them, also when the formation has fewer. In the open: its front, as many ranks deep as its men make.</summary>
+        internal int Room(ShapedPart p)
+        {
+            int has = p.Plan.Places.Count(q => !q.Waits);
+            if (p.Plan.Waiting > 0) return has;
+            bool walls = p.Plan.Places.Exists(q => q.Station >= 0);
+            if (!walls)
+            {
+                int front = p.Plan.Places.Count(q => q.Row == 0), ranks = p.Plan.Places.Max(q => q.Row) + 1;
+                return p.Ask.Men <= front ? Math.Max(has, (int)(p.Plan.Stands / p.Ask.Across)) : front * ranks;
+            }
+            var many = new ShapedAsk { Line = p.Ask.Line, Look = p.Ask.Look, From = p.Ask.From, Edge = p.Ask.Edge, Across = p.Ask.Across, Deep = p.Ask.Deep, Mounted = p.Ask.Mounted, Taken = p.Ask.Taken, Men = p.Ask.Men + 300, Shooters = p.Ask.Shooters + 300 };
+            return Math.Max(has, ShapedLine.Plan(many, _scene, Stations).Places.Count(q => !q.Waits));
+        }
+
+        /// <summary>Its men stand far apart: a man and more would fit between two of them.</summary>
+        internal static bool Thin(ShapedPart p)
+        {
+            int front = p.Plan.Places.Count(q => q.Row == 0);
+            return front > 1 && !p.Plan.Places.Exists(q => q.Station >= 0) && p.Plan.Stands / front > 2 * p.Ask.Across;
+        }
+
+        /// <summary>A formation's row while it stands along a line. fight: also how many have a free shot at this moment, by the game's own count (state three of its look at a man's target).</summary>
+        internal static void Row(ShapedHeld h, BattleFormation b, bool fight)
+        {
+            var p = new ShapedPart { F = h.F, Ask = h.Ask, Plan = h.Plan };
+            if (h.Room == null && Now != null) { Now._scene.For(h.F.Team); h.Room = Now.Room(p); }
+            b.There = There(h, out int of);
+            b.Places = Math.Max(h.Room ?? of, of);
+            b.Arrived = b.There >= Enough * of;
+            b.CanShoot = Math.Min(h.Plan.CanShoot, h.ShootersNow);
+            b.Waiting = Math.Max(0, h.F.CountOfUnitsWithoutDetachedOnes - of);
+            b.WaitAt = b.Waiting > 0 ? h.WaitAt ?? "behind" : null;
+            b.OtherFloors = h.Plan.OtherFloors;
+            b.Length = Math.Round(h.Plan.Length); b.HeldBy = Math.Round(h.Plan.Held); b.LeftOut = Math.Round(h.Plan.LeftOut);
+            b.Thin = Thin(p);
+            if (!fight || h.Plan.CanShoot == 0 || !h.F.Team.Mission.IsDeploymentFinished) return;
+            int free = 0;
+            foreach (Agent a in h.F.GetUnitsWithoutDetachedOnes()) if (h.Shoots(a) && (int)a.GetLastTargetVisibilityState() == 3) free++;
+            b.FreeShots = free;
+        }
+
+        /// <summary>What the drawn line of a formation is now; null when it has none.</summary>
+        internal static ShapedHeld On(Formation f) => ShapedDoors.Of(f) is ShapedHeld h && !h.Over && !h.Scatter ? h : null;
+
+        /// <summary>How many of a held formation's places at the front are taken: a man stands within 2 m of his own, on its floor. Those who wait don't count.</summary>
+        internal static int There(ShapedHeld h, out int of)
+        {
+            of = 0;
+            int there = 0;
+            foreach (Agent a in h.F.GetUnitsWithoutDetachedOnes())
+            {
+                int i = h.At(a);
+                if (i < 0 || h.Plan.Places[i].Waits) continue;
+                of++;
+                ShapedPlace p = h.Plan.Places[i];
+                Vec3 at = a.Position;
+                if ((p.X - at.x) * (p.X - at.x) + (p.Y - at.y) * (p.Y - at.y) <= 4 && Math.Abs(p.Z - at.z) <= 1.5) there++;
+            }
+            return there;
+        }
+    }
+}

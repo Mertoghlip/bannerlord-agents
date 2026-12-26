@@ -1,0 +1,244 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using TaleWorlds.Core;
+using TaleWorlds.Engine;
+using TaleWorlds.Library;
+using TaleWorlds.MountAndBlade;
+using Spacing = TaleWorlds.MountAndBlade.ArrangementOrder.ArrangementOrderEnum;
+
+namespace BannerlordAgents.Battle
+{
+    /// <summary>
+    /// The agents' order for a shaped formation (contract battle-shaped, section 7): places by name, as spots or in metres become the line I would draw by hand; the men, the shields and the
+    /// places are BattleShaped's.
+    /// </summary>
+    internal sealed partial class BattleHands
+    {
+        /// <summary>Formations that get the same line within so many seconds share it side by side: they stood in one answer.</summary>
+        private const float Together = 3f;
+        /// <summary>A gate's walk is looked for so high above its own place (m).</summary>
+        private const float GateHigh = 20f;
+
+        /// <summary>A line an order gave.</summary>
+        private sealed class Drawn
+        {
+            public string Key;
+            public float Since;
+            public List<double[]> Line;
+            public double[] Look;
+            public string Edge;
+            public Spacing Shape;
+            /// <summary>Worked out and not given yet, the formations that share the line with it.</summary>
+            public List<ShapedPart> Parts;
+        }
+
+        private static string LineKey(BattleOrder o) => string.Join("|", (o.Along ?? new List<BattleSpot>()).Select(s => s.ToString())) + "|" + o.Shape + "|" + o.Width + "|" + o.Face + "|" + o.Edge;
+
+        /// <summary>The line of an order, worked out with whoever shares it. Null, or why it can't be had.</summary>
+        private string Shaped(BattleOrder o, Formation f, Held h)
+        {
+            BattleShaped b = BattleShaped.Now;
+            if (b == null || !b.Lines) return "a line can't be given in this battle";
+            var d = new Drawn { Key = LineKey(o), Since = _mission.CurrentTime };
+            string no = Lay(o, f, b.Stations, d);
+            if (no != null) return no;
+            // in the order in which their orders stand: whoever has it already comes first
+            var with = new List<Formation>();
+            for (int s = 0; s < 8; s++)
+                if (s != f.Index && _held[s]?.Drawn is Drawn x && x.Key == d.Key && d.Since - x.Since <= Together && BattleShaped.On(_field.Of(s)) != null) with.Add(_field.Of(s));
+            with = with.OrderBy(g => _held[g.Index].Drawn.Since).ToList();
+            with.Add(f);
+            d.Parts = b.Work(with, d.Line, d.Shape, d.Look, null, d.Edge);
+            ShapedPart mine = d.Parts.FirstOrDefault(p => p.F == f);
+            if (mine == null || mine.Plan.Why != null) return "nobody can stand along that line: " + (mine?.Plan.Why ?? "it has no men");
+            if (!Way(f, b.At(mine.Plan.Places[0]))) return "there is no way to that line for it as things stand";
+            h.Drawn = d;
+            h.At = b.At(Middle(mine.Plan));
+            h.Dir = Vec2.Zero;
+            return null;
+        }
+
+        private static ShapedPlace Middle(ShapedResult r)
+        {
+            List<ShapedPlace> front = r.Places.Where(p => p.Row == 0).OrderBy(p => p.Along).ToList();
+            return front[front.Count / 2];
+        }
+
+        /// <summary>The order goes to the men. Given anew, after somebody else had them meanwhile, only its own part of the line.</summary>
+        private void Give(Formation f, Held h)
+        {
+            BattleOrder o = h.Now ?? h.Order;
+            Drawn d = h.Drawn;
+            BattleShaped b = BattleShaped.Now;
+            Look(f, null, o.Ride, o.Shoot, null, null);
+            List<ShapedPart> parts = d.Parts;
+            if (b == null || parts == null) { f.SetMovementOrder(MovementOrder.MovementOrderMove(h.At)); return; }
+            foreach (Formation g in b.Give(parts, d.Shape))
+            {
+                ShapedHeld on = BattleShaped.On(g);
+                if (on == null) continue;
+                on.WaitAt = Waiting(on);
+                Held of = g == f ? h : _held[g.Index];
+                if (of?.Drawn == null) continue;
+                of.At = on.Middle; of.Dir = on.Way; of.Ordered = g.OrderPosition; of.Took = g.GetReadonlyMovementOrderReference().OrderEnum;
+            }
+            d.Parts = parts.Where(p => p.F == f).ToList();
+        }
+
+        /// <summary>The name of the place where the others wait; "behind" when it is right behind the line; null when nobody waits.</summary>
+        private string Waiting(ShapedHeld on) => on.Plan.Waiting == 0 ? null : WaitName(on.Plan);
+        private string WaitName(ShapedResult r)
+        {
+            ShapedPlace p = r.Places.FirstOrDefault(q => q.Waits);
+            if (p == null) return null;
+            ShapedPlace m = Middle(r);
+            if (Castle == null || Math.Abs(p.Z - m.Z) < 2) return "behind";
+            return Castle.Near(new Vec3((float)p.X, (float)p.Y, (float)p.Z), 25f) ?? "the ground below";
+        }
+
+        /// <summary>What a line would give a formation, without moving anybody (contract battle-lines, section 4). Null: the castle isn't looked through yet.</summary>
+        internal BattleLineTold AskLine(BattleOrder o)
+        {
+            BattleShaped b = BattleShaped.Now;
+            if (b == null || !b.Lines) return new BattleLineTold { Why = "lines can't be looked at in this battle" };
+            if (b.Reading) return null;
+            Formation f = _field.By(o.Formation);
+            if (f == null || f.CountOfUnits == 0) return new BattleLineTold { Why = "there is no formation called \"" + o.Formation + "\" with men in it" };
+            var d = new Drawn();
+            string no = Lay(o, f, b.Stations, d);
+            if (no != null) return new BattleLineTold { Why = no };
+            ShapedPart p = b.Work(new List<Formation> { f }, d.Line, d.Shape, d.Look, null, d.Edge).FirstOrDefault();
+            if (p == null || p.Plan.Why != null) return new BattleLineTold { Why = p?.Plan.Why ?? "it has no men" };
+            ShapedPlace m = Middle(p.Plan);
+            return new BattleLineTold
+            {
+                Formation = o.Formation, Men = p.Ask.Men, Places = b.Room(p), CanShoot = p.Plan.CanShoot, Waiting = p.Plan.Waiting, OtherFloors = p.Plan.OtherFloors, Arrows = p.Ask.Shooters,
+                WaitAt = WaitName(p.Plan), Length = Math.Round(p.Plan.Length), HeldBy = Math.Round(p.Plan.Held), LeftOut = Math.Round(p.Plan.LeftOut), Thin = BattleShaped.Thin(p),
+                Stands = p.Plan.Places.Take(p.Ask.Men).Select(q => new[] { q.X, q.Y, q.Z }).ToList(), At = new[] { m.X, m.Y, m.Z }, Face = new[] { m.Fx, m.Fy }
+            };
+        }
+
+        // ---------------------------------------------------------------- from names to a line
+
+        private sealed class Point { public double[] At; public BattleStand Stand; }
+
+        /// <summary>The line itself, which way the men look and how close they stand. Null, or why it can't be had.</summary>
+        private string Lay(BattleOrder o, Formation f, ShapedCastle castle, Drawn d)
+        {
+            d.Shape = o.Shape == "shield wall" || o.Shape == null && f.ArrangementOrder.OrderEnum == Spacing.ShieldWall ? Spacing.ShieldWall : Spacing.Line;
+            var by = new List<Point>();
+            foreach (BattleSpot s in o.Along)
+            {
+                string no = Put(s, f, castle, out Point p);
+                if (no != null) return no;
+                by.Add(p);
+            }
+            List<double[]> line = by.Count == 1 ? One(o, f, castle, by[0]) : Through(by, castle);
+            if (line == null || line.Count < 2) return "no line can be laid there";
+            if (o.Width.HasValue) line = ShapedFiles.Trim(line, o.Width.Value, by.Count == 1 ? by[0].At : null);
+            d.Line = line;
+            d.Edge = castle == null ? null : o.Edge ?? "outer";
+            double[] mid = line[line.Count / 2];
+            if (o.Face?.At != null)
+            {
+                BattleStand to = StandAt(o.Face.At) ?? (Castle?.PlaceOf(o.Face.At) is string place ? Castle.Stand(place) : null);
+                Formation at = to != null ? null : _field.TheirsBy(o.Face.At) ?? _field.By(o.Face.At);
+                if (to == null && at == null) return "there is no place called \"" + o.Face.At + "\" to look at";
+                Vec2 there = to != null ? to.At.AsVec2 : at.CurrentPosition;
+                d.Look = new double[] { there.x - mid[0], there.y - mid[1] };
+            }
+            else if (o.Face != null && !BattleText.Same(o.Face.Word, "enemy")) { Vec2 v = Direction(o.Face); d.Look = new double[] { v.x, v.y }; }
+            else d.Look = Enemy(mid) ?? new double[] { f.Direction.x, f.Direction.y };
+            return null;
+        }
+
+        /// <summary>From here to the nearest enemy formation; null while none is on the field.</summary>
+        private double[] Enemy(double[] from)
+        {
+            double least = double.MaxValue;
+            double[] way = null;
+            foreach (Team t in _mission.Teams)
+            {
+                if (t == null || !t.IsEnemyOf(Own)) continue;
+                foreach (Formation x in t.FormationsIncludingEmpty)
+                {
+                    if (x.CountOfUnits == 0) continue;
+                    double dx = x.CurrentPosition.x - from[0], dy = x.CurrentPosition.y - from[1], far = dx * dx + dy * dy;
+                    if (far < least) { least = far; way = new[] { dx, dy }; }
+                }
+            }
+            return way;
+        }
+
+        /// <summary>One place of the line, on its own floor. A gate's is the walk above it, for a line leads along walls and not through gates.</summary>
+        private string Put(BattleSpot s, Formation f, ShapedCastle castle, out Point p)
+        {
+            p = null;
+            WorldPosition w;
+            BattleStand stand = null;
+            if (s.Name != null)
+            {
+                stand = StandAt(s.Name);
+                if (stand == null) return "there is no place called \"" + s.Name + "\" here";
+                w = stand.At;
+            }
+            else
+            {
+                Vec2 v = s.Point != null ? _field.ToMap(s.Point) : Beside(s, f);
+                if (Inside(s, v, Ground(v))) { if (!Castle.OnTheGround(f, v, out w)) return "nobody can stand on the ground at " + s + "; a place on a wall is named, not given in metres"; }
+                else if (!Good(s.Of != null ? _field.By(s.Of) ?? _field.TheirsBy(s.Of) ?? f : f, v, out w)) return "nobody can stand at " + s;
+            }
+            Vec3 g = w.GetGroundVec3();
+            if (float.IsNaN(g.z)) return "nobody can stand at " + s;
+            p = new Point { At = new double[] { g.x, g.y, g.z }, Stand = stand };
+            if (castle != null && stand?.Kind == "wall" && castle.Floor(g.x, g.y, g.z) == 0) p.At = Above(castle, p.At) ?? p.At;
+            return null;
+        }
+
+        private static double[] Above(ShapedCastle castle, double[] at)
+        {
+            for (double up = 2.5; up <= GateHigh; up += 1)
+                foreach (double r in new[] { 0.0, 1.5, 3.0 })
+                    for (int k = 0; k < (r == 0 ? 1 : 8); k++)
+                    {
+                        double x = at[0] + r * Math.Cos(k * Math.PI / 4), y = at[1] + r * Math.Sin(k * Math.PI / 4);
+                        if (castle.Floor(x, y, at[2] + up) != 0) return new[] { x, y, at[2] + up };
+                    }
+            return null;
+        }
+
+        /// <summary>One place with a length of its own: on a wall or a tower the outer edge of its floor, elsewhere straight across the way it looks, as wide as it is, or as the formation.</summary>
+        private List<double[]> One(BattleOrder o, Formation f, ShapedCastle castle, Point p)
+        {
+            if (castle != null && castle.Floor(p.At[0], p.At[1], p.At[2]) != 0 && castle.Outer(p.At[0], p.At[1], p.At[2]) is List<double[]> edge && edge.Count > 1)
+                return p.Stand?.Kind == "place" && p.Stand.Width > 2 && !o.Width.HasValue ? ShapedFiles.Trim(edge, p.Stand.Width.Value, p.At) : edge;
+            Vec2 way = p.Stand != null && p.Stand.Dir.Length > 0.5f ? p.Stand.Dir : Enemy(p.At) is double[] e ? new Vec2((float)e[0], (float)e[1]).Normalized() : f.Direction;
+            double wide = o.Width ?? (p.Stand?.Width > 2 ? p.Stand.Width.Value : f.Width);
+            var l = new List<double[]>();
+            for (int i = -10; i <= 10; i++) l.Add(new[] { p.At[0] + way.y * i / 20.0 * wide, p.At[1] - way.x * i / 20.0 * wide, p.At[2] });
+            return l;
+        }
+
+        /// <summary>From place to place: along the front edge of the walls where both lie on them, else straight.</summary>
+        private static List<double[]> Through(List<Point> by, ShapedCastle castle)
+        {
+            var l = new List<double[]>();
+            for (int i = 0; i + 1 < by.Count; i++)
+            {
+                double[] a = by[i].At, b = by[i + 1].At;
+                List<double[]> way = castle != null && castle.Floor(a[0], a[1], a[2]) != 0 && castle.Floor(b[0], b[1], b[2]) != 0 ? castle.Walk(a, b) : null;
+                if (way == null || way.Count < 2)
+                {
+                    // the height between two points far apart is found step by step, and not by one leap
+                    double far = Math.Sqrt((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]));
+                    int steps = Math.Max(1, (int)(far / 3));
+                    way = new List<double[]>();
+                    for (int k = 0; k <= steps; k++) way.Add(new[] { a[0] + (b[0] - a[0]) * k / steps, a[1] + (b[1] - a[1]) * k / steps, a[2] + (b[2] - a[2]) * k / steps });
+                }
+                l.AddRange(l.Count == 0 ? way : way.Skip(1));
+            }
+            return l;
+        }
+    }
+}

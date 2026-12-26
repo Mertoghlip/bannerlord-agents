@@ -479,6 +479,22 @@ namespace BannerlordAgents.Battle
             }
         }
 
+        /// <summary>The name of the place nearest to a point on its own floor; null when none lies within so many metres.</summary>
+        internal string Near(Vec3 at, float within)
+        {
+            string best = null;
+            foreach (string name in new[] { "yard" }.Concat(_named.Where(n => n.Value is ICastleKeyPosition || n.Value is CastlePlace).Select(n => n.Key)))
+            {
+                BattleStand s = Stand(name);
+                if (s == null) continue;
+                Vec3 p = s.At.GetGroundVec3();
+                if (!(Math.Abs(p.z - at.z) < 3f)) continue;
+                float d = p.AsVec2.Distance(at.AsVec2);
+                if (d < within) { within = d; best = name; }
+            }
+            return best;
+        }
+
         /// <summary>For a formation on a wall that holds its ground: the nearest named place within some metres, at its own height. Null when there is none.</summary>
         internal BattleStand Nearest(Formation f, float within)
         {

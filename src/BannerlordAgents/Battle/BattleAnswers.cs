@@ -23,7 +23,9 @@ namespace BannerlordAgents.Battle
     {
         public double[] Dir;
         public string Word;
-        public override string ToString() => Word ?? BattleText.At(Dir);
+        /// <summary>A place or a side of the castle the men look at; only for a line (contract battle-shaped, section 7).</summary>
+        public string At;
+        public override string ToString() => At != null ? "towards " + At : Word ?? BattleText.At(Dir);
     }
 
     internal sealed class BattleMove
@@ -55,6 +57,8 @@ namespace BannerlordAgents.Battle
         public BattleSpot At;
         /// <summary>The places a line leads by, in order (battle-shaped.as-points); one alone has a length of its own.</summary>
         public List<BattleSpot> Along;
+        /// <summary>Of a line on a wall: "inner", over the yard, or "outer", over the field; null: the outer one.</summary>
+        public string Edge;
         public BattleFacing Face;
         public double? Width;
         public bool Fit, Alone;
@@ -74,7 +78,7 @@ namespace BannerlordAgents.Battle
             {
                 if (Called != null) return Called;
                 string s = Do == "rules" ? "rules \"" + Rules + "\"" : Do;
-                if (Do == "shape") s = "shape along " + string.Join(", ", Along ?? new List<BattleSpot>());
+                if (Do == "shape") s = "shape along " + string.Join(", ", Along ?? new List<BattleSpot>()) + (Edge == null ? "" : ", " + Edge + " edge");
                 else if (Do == "go") s += " to " + At;
                 else if (Do == "shoot from") s += " " + At;
                 else if (Target != null) s += " " + Target;
@@ -129,6 +133,7 @@ namespace BannerlordAgents.Battle
         internal const int LongestLine = 12;
         /// <summary>The two spacings of a drawn line.</summary>
         internal static readonly string[] Spacings = { "shield wall", "line" };
+        private static readonly string[] Edges = { "inner", "outer" };
         internal static readonly string[] Shapes = { "line", "shield wall", "loose", "circle", "square", "wedge", "column", "scattered" };
         internal static readonly string[] Kinds = { "shield", "spear", "javelins", "bow", "mounted", "foot" };
         private static readonly string[] Rides = { "mount", "dismount", "free" }, Sides = { "left", "middle", "right", "gate" }, FaceWords = { "enemy", "ahead", "back" }, Besides = { "ahead of", "behind", "left of", "right of" };
@@ -315,6 +320,8 @@ namespace BannerlordAgents.Battle
         {
             JToken t = Field(o, "face");
             BattleFacing f = Facing(t);
+            // a line's men may look at a place or a side; whether there is one of that name is seen when the line is laid
+            if (f == null && Is(Text(Field(o, "do")), "shape") && Text(t) is string at) f = new BattleFacing { At = at.Trim() };
             if (t != null && f == null) a.Faults.Add((who ?? "an order") + ": the facing can't be read");
             return f;
         }
@@ -436,6 +443,9 @@ namespace BannerlordAgents.Battle
                 if (d.Along == null) return null;
                 if (d.Shape != null && !Spacings.Contains(d.Shape)) { a.Faults.Add(who + ": a line stands as a shield wall or as a line, not as \"" + d.Shape + "\""); d.Shape = null; }
                 if (d.Fit) { a.Faults.Add(who + ": \"width\" of a line is metres"); d.Fit = false; }
+                JToken edge = Field(o, "edge");
+                d.Edge = OneOf(Text(edge), Edges);
+                if (edge != null && d.Edge == null) a.Faults.Add(who + ": \"edge\" is inner or outer");
             }
             string need = Needs[what];
             bool has = need == null || need == "along" || (need == "at" ? d.At != null : need == "whom" ? d.Whom != null : need == "side" ? d.Side != null : need == "thing" ? d.Thing != null : d.Rules != null);

@@ -1,0 +1,110 @@
+using System;
+using System.Collections.Generic;
+
+namespace BannerlordAgents.Battle
+{
+    /// <summary>
+    /// Fills shooting stations one by one: always the one that adds most view, less what the man there takes from those who stand already. An archer shoots only when
+    /// nothing stands between him and the enemy he aims at, his own men included; so length of wall counts and depth hardly does.
+    /// </summary>
+    internal sealed class ShapedFill
+    {
+        /// <summary>Beyond this one man hardly hides anything from another (metres).</summary>
+        private const double Close = 3;
+        /// <summary>A man who adds less than this share of the field brings nothing there.</summary>
+        internal const double Least = 0.015;
+
+        internal sealed class Man
+        {
+            internal ShapedCastle.Station At;
+            internal double X, Y, Z, View;
+            internal ShapedCastle.Sight Now;
+        }
+
+        private readonly double _apart;
+        private readonly Dictionary<long, List<Man>> _near = new Dictionary<long, List<Man>>();
+        private readonly List<Man> _beside = new List<Man>();
+        internal readonly List<Man> Chosen = new List<Man>();
+
+        internal ShapedFill(double apart, IList<ShapedPlace> taken)
+        {
+            _apart = apart;
+            if (taken != null) foreach (ShapedPlace p in taken) Stand(p.X, p.Y, p.Z);
+        }
+
+        private static long Key(double x, double y) { return ((long)Math.Floor(x / Close) << 32) ^ (uint)(int)Math.Floor(y / Close); }
+
+        private void Put(Man m)
+        {
+            long key = Key(m.X, m.Y);
+            if (!_near.TryGetValue(key, out List<Man> l)) _near[key] = l = new List<Man>();
+            l.Add(m);
+        }
+
+        /// <summary>Gathers those who stand within 3 m; false when one stands too close.</summary>
+        private bool Beside(double x, double y, double z)
+        {
+            _beside.Clear();
+            for (int u = -1; u <= 1; u++)
+                for (int v = -1; v <= 1; v++)
+                {
+                    if (!_near.TryGetValue(Key(x + u * Close, y + v * Close), out List<Man> l)) continue;
+                    foreach (Man m in l)
+                    {
+                        double d = (m.X - x) * (m.X - x) + (m.Y - y) * (m.Y - y), dz = Math.Abs(m.Z - z);
+                        if (dz > 3 || d > Close * Close) continue;
+                        if (d < _apart * _apart && dz < 1.8) return false;
+                        _beside.Add(m);
+                    }
+                }
+            return true;
+        }
+
+        /// <summary>Nobody stands closer than allowed.</summary>
+        internal bool Room(double x, double y, double z) { return Beside(x, y, z); }
+
+        /// <summary>A man who only stands there.</summary>
+        internal void Stand(double x, double y, double z) { Put(new Man { X = x, Y = y, Z = z }); }
+
+        /// <summary>
+        /// Takes up to so many of the stations offered. worth: what a station gets on top of its view, or less. piece, most: no more than most in each numbered piece
+        /// of a line, so that few men still hold all of it; null: no such bound.
+        /// </summary>
+        internal int Take(IList<ShapedCastle.Station> offered, int men, Func<ShapedCastle.Station, double> worth, Func<ShapedCastle.Station, int> piece, int most)
+        {
+            var heap = new ShapedHeap();
+            var extra = new double[offered.Count];
+            var held = piece == null ? null : new Dictionary<int, int>();
+            for (int i = 0; i < offered.Count; i++)
+            {
+                extra[i] = worth == null ? 0 : worth(offered[i]);
+                heap.Push(i, offered[i].Sees.Count / (double)offered[i].Field + extra[i]);
+            }
+            int taken = 0;
+            while (taken < men && heap.Pop(out int i, out double _))
+            {
+                ShapedCastle.Station s = offered[i];
+                int part = 0;
+                if (held != null) { part = piece(s); held.TryGetValue(part, out int n); if (n >= most) continue; }
+                if (!Beside(s.X, s.Y, s.Z)) continue;
+                ShapedCastle.Sight sees = s.Sees;
+                double lost = 0;
+                foreach (Man m in _beside)
+                {
+                    sees = sees.Without(ShapedCastle.Hides(s, m.X, m.Y, m.Z));
+                    if (m.At != null) lost += ShapedCastle.Hides(m.At, s.X, s.Y, s.Z).Both(m.Now).Count / (double)m.At.Field;
+                }
+                double view = sees.Count / (double)s.Field, adds = view - lost, weight = adds + extra[i];
+                if (adds + Math.Max(0, extra[i]) < Least) continue;
+                if (heap.Count > 0 && heap.Top > weight + 1e-9) { heap.Push(i, weight); continue; }
+                var man = new Man { At = s, X = s.X, Y = s.Y, Z = s.Z, View = Math.Max(0, adds), Now = sees };
+                foreach (Man m in _beside) if (m.At != null) m.Now = m.Now.Without(ShapedCastle.Hides(m.At, s.X, s.Y, s.Z));
+                Put(man);
+                Chosen.Add(man);
+                if (held != null) held[part] = held.TryGetValue(part, out int had) ? had + 1 : 1;
+                taken++;
+            }
+            return taken;
+        }
+    }
+}

@@ -79,6 +79,26 @@ namespace BannerlordAgents.Common
             => e is FileNotFoundException f ? Path.GetFileName(f.FileName ?? "a file") + " is not there" : e is DirectoryNotFoundException ? "the map's folder is not there" : e is InvalidDataException || e is IOException || e is XmlException ? e.Message : "the map's files are broken off or not in the form I know (" + e.GetType().Name + ")";
     }
 
+    /// <summary>A castle's walking ground as cells of 0.4 m, one for each storey.</summary>
+    internal sealed class CastleCells
+    {
+        internal const float Size = 0.4f;
+        internal int N, Nx, Ny;
+        internal float X0, Y0;
+        internal int[] Cell, First, Link;                // each storey's cell; each cell's first storey; its neighbours in eight directions, -1 where there is none
+        internal float[] Z, Clear, Bare;                 // height; metres to the nearest edge; the bare ground's height below it
+        internal byte[] Digit;                           // the last digit of its group: 1 is inside
+        internal Dictionary<int, List<int>> Bridge;      // ways over a breach's rubble
+        internal readonly List<double[]> Gates = new List<double[]>();
+
+        internal static CastleCells Read(string folder, string levels, ICollection<int> closed, double seconds, out string fault)
+        {
+            fault = null;
+            try { return new CastleGround(folder, levels, closed, null, null, seconds).Ground(); }
+            catch (Exception e) { fault = CastlePlaces.Why(e); return null; }
+        }
+    }
+
     /// <summary>One castle's ground while its places are looked for.</summary>
     internal sealed class CastleGround
     {
@@ -149,7 +169,19 @@ namespace BannerlordAgents.Common
 
         private void Time() { if (_clock.Elapsed.TotalSeconds > _seconds) throw new TimeoutException(); }
 
-        internal void Look()
+        internal void Look() { Look(true); }
+
+        /// <summary>The walking ground alone, for the shooting stations: what follows it here looks for narrow places and stretches of wall.</summary>
+        internal CastleCells Ground()
+        {
+            Look(false);
+            var c = new CastleCells { N = _n, Nx = _nx, Ny = _ny, X0 = _x0, Y0 = _y0, Cell = _cell, First = _first, Link = _link, Z = _z, Clear = _clear, Bridge = _bridge, Digit = new byte[_n], Bare = new float[_n] };
+            for (int i = 0; i < _n; i++) { c.Digit[i] = (byte)Digit(_group[i]); c.Bare[i] = _ground[Metre(X(i), Y(i))]; }
+            foreach (Thing g in _gates) c.Gates.Add(new[] { g.X, g.Y, g.Z });
+            return c;
+        }
+
+        private void Look(bool places)
         {
             // the files first, and only then the clock: a map opened for the first time can take the disk and the virus guard seconds, and that is no work of mine
             byte[] things = MapBytes.All(Path.Combine(_folder, "scene.xscene")), ground = MapBytes.All(Path.Combine(_folder, "navmesh.bin")), heights = null;
@@ -171,6 +203,7 @@ namespace BannerlordAgents.Common
             Time();
             Heights(heights, scene);
             Time();
+            if (!places) return;
             FromField();
             Gates();
             Breaches();
