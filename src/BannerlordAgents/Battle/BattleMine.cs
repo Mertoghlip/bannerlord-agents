@@ -142,6 +142,7 @@ namespace BannerlordAgents.Battle
 
         private void Tick(float dt)
         {
+            _field?.NewFrame();
             if (Mission.MainAgent != null) { _me = Mission.MainAgent; _bodies.Add(_me); }
             if (!_there) { if (Settled()) Stand(); else { if (_talks) Talk("a frame of the talk", () => LieutenantBattle.Tick(dt)); return; } }
             if (_field != null && !_field.Seat.Stands)

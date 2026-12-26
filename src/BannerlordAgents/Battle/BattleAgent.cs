@@ -278,6 +278,7 @@ namespace BannerlordAgents.Battle
             if (_failedElsewhere != null) { string what = _failedElsewhere; _failedElsewhere = null; GiveBack(_lead.Error(what)); return; }
             if (_field != null && !_field.Seat.Stands) { GiveBack(_lead.Back("the sides were switched", true)); return; }
             if (_lead.Decided) return;
+            _field?.NewFrame();
             Replies();
             if (_channel != null && _channel.TakeTrouble() is string trouble) { Log.Line("the battle agent: " + trouble); Ui.Say(trouble, Colors.Yellow); }
             switch (_stage)

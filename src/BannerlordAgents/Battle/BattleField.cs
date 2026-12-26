@@ -345,6 +345,31 @@ namespace BannerlordAgents.Battle
         private readonly List<double> _xy = new List<double>(), _xyz = new List<double>();
         private readonly List<Vec2> _speeds = new List<Vec2>();
 
+        /// <summary>A formation's ground and speed, taken from every one of its men.</summary>
+        private struct Measured { public int Men; public double[] Block; public Vec2 Speed; }
+        private readonly Dictionary<Formation, Measured> _measured = new Dictionary<Formation, Measured>();
+        private bool _frames;
+
+        /// <summary>The next of the game's frames: what was measured in the last one holds no more. The field is read several times in one look, and the men don't move meanwhile.</summary>
+        internal void NewFrame() { _frames = true; _measured.Clear(); }
+
+        private Measured Measure(Formation f, Vec2 dir)
+        {
+            if (_frames && _measured.TryGetValue(f, out Measured had) && had.Men == f.CountOfUnits) return had;
+            _xy.Clear();
+            _speeds.Clear();
+            int every = Math.Max(1, f.CountOfUnits / 12), k = 0;
+            f.ApplyActionOnEachUnit(a =>
+            {
+                Vec3 p = a.Position;
+                _xy.Add(p.x); _xy.Add(p.y);
+                if (k++ % every == 0) _speeds.Add(a.AverageVelocity.AsVec2);
+            });
+            var m = new Measured { Men = f.CountOfUnits, Block = BattleBlocks.Of(_xy, new double[] { dir.x, dir.y }), Speed = _speeds.Count == 0 ? Vec2.Zero : Usual(_speeds) };
+            if (_frames) _measured[f] = m;
+            return m;
+        }
+
         private readonly BattleGathering[] _gathering = new BattleGathering[BattleSeat.Slots];
 
         /// <summary>Whether it has arrived where its order sends it.</summary>
@@ -388,17 +413,9 @@ namespace BannerlordAgents.Battle
             if (!places) return b;
             Vec2 at = f.CurrentPosition, dir = f.Direction;
             // the ground its men stand on, and how fast they go themselves: the game's own numbers are those of the ranks it has planned, and of a middle that jumps when men join or fall
-            _xy.Clear();
-            _speeds.Clear();
-            int every = Math.Max(1, f.CountOfUnits / 12), k = 0;
-            f.ApplyActionOnEachUnit(a =>
-            {
-                Vec3 p = a.Position;
-                _xy.Add(p.x); _xy.Add(p.y);
-                if (k++ % every == 0) _speeds.Add(a.AverageVelocity.AsVec2);
-            });
-            double[] block = BattleBlocks.Of(_xy, new double[] { dir.x, dir.y });
-            Vec2 v = _speeds.Count == 0 ? Vec2.Zero : Usual(_speeds), mid = block == null ? f.CachedAveragePosition : new Vec2((float)block[0], (float)block[1]);
+            Measured men = Measure(f, dir);
+            double[] block = men.Block;
+            Vec2 v = men.Speed, mid = block == null ? f.CachedAveragePosition : new Vec2((float)block[0], (float)block[1]);
             b.At = FromMap(at);
             b.Map = Pair(at);
             b.Facing = Frame.TurnFromMap(dir.x, dir.y);
