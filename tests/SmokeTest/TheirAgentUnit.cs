@@ -125,7 +125,12 @@ namespace SmokeTest
                 while (since.ElapsedMilliseconds < ms) { Alive(); Beats(); if (so()) return true; System.Threading.Thread.Sleep(5); }
                 return so();
             }
-            private List<JObject> Wakes() => Directory.GetFiles(_files, "wake-*.json").OrderBy(f => f, StringComparer.Ordinal).Select(f => JObject.Parse(File.ReadAllText(f))).ToList();
+            private List<JObject> Wakes() => Directory.GetFiles(_files, "wake-*.json").OrderBy(f => f, StringComparer.Ordinal).Select(f => JObject.Parse(Whole(f))).ToList();
+            /// <summary>A file that somebody else may be moving into its place just now.</summary>
+            private static string Whole(string file)
+            {
+                for (int i = 0; ; i++) try { using (var s = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) using (var r = new StreamReader(s)) return r.ReadToEnd(); } catch (IOException) when (i < 50) { System.Threading.Thread.Sleep(10); }
+            }
             private JObject Last => Wakes().LastOrDefault();
             private static string Texts(JToken t) => t == null ? "none" : t is JArray a ? string.Join(" / ", a.Select(x => x.ToString())) : t.ToString(Newtonsoft.Json.Formatting.None);
             private JObject Own1(JObject wake, string name) => (wake?["moment"]?["own"] as JArray)?.OfType<JObject>().FirstOrDefault(f => (string)f["name"] == name);
@@ -168,6 +173,7 @@ namespace SmokeTest
                 _check(w != null && (string)w["kind"] == "field" && (string)w["asks"] == "plan" && w["ground"] is JObject && w["frame"] is JObject, "contract, a wake: both armies stand on the field: the agent is shown it and asked for its plan (" + (w == null ? "no message; " + Texts(new JArray(Screen)) : (string)w["kind"] + ", " + w["asks"]) + ")");
                 JObject inf = Own1(w, "infantry"), arc = Own1(w, "archers");
                 _check(inf != null && (int)inf["men"] == 20 && arc != null && (int)arc["men"] == 10 && ((JArray)w["moment"]["theirs"]).Count >= 4, "contract, a moment: its own twenty and ten, and mine beside them (" + Texts(new JArray((w?["moment"]?["own"] as JArray ?? new JArray()).Select(f => f["name"] + " " + f["men"]))) + ")");
+                _check(!w.ToString().Contains("\"group\""), "contract, my numbers: no such number in the messages of the enemy's agent");
                 _check(inf?["clear_shot"] == null && arc?["clear_shot"] == null && arc?["friend_in_way"] == null, "battle-talk.sure-numbers: no word of clear shots");
                 _check(inf?["centre"] != null && inf["block"] != null, "contract, a formation: its middle and its block (" + Texts(inf?["centre"]) + ", " + Texts(inf?["block"]) + ")");
                 JToken mine = (w?["moment"]?["theirs"] as JArray)?.FirstOrDefault();
@@ -624,8 +630,8 @@ namespace SmokeTest
                 JObject w = Next(had);
                 if (w == null) { _check(false, "contract, the module: it was woken by its losses"); return; }
                 Calls.Clear(); Screen.Clear();
-                Answers("{'wake': " + w["n"] + ", 'orders': [{'formation': 'infantry', 'do': 'charge', 'why': 'now'}, {'formation': 'archers', 'do': 'charge', 'why': 'now'}]}");
                 Stops(_files, "calls", "40 calls were made in this battle, and calls_most is 40");
+                Answers("{'wake': " + w["n"] + ", 'orders': [{'formation': 'infantry', 'do': 'charge', 'why': 'now'}, {'formation': 'archers', 'do': 'charge', 'why': 'now'}]}");
                 System.Threading.Thread.Sleep(600);       // both are there before the next frame
                 Until(() => Screen.Any(s => s.Contains(HasStopped)));
                 Until(() => false, 600);
@@ -690,9 +696,9 @@ namespace SmokeTest
                 talk.Says("Hold where you are, all of you."); talk.Tick(0.001);
                 string wake = null;
                 for (int i = 0; i < 200 && wake == null; i++) { Alive(); Frames(1); talk.Tick(0.1); System.Threading.Thread.Sleep(10); wake = Directory.Exists(folder) ? Directory.GetFiles(folder, "wake-*.json").OrderBy(x => x).LastOrDefault() : null; }
-                int n = wake == null ? 1 : (int)JObject.Parse(File.ReadAllText(wake))["n"];
-                File.WriteAllText(Path.Combine(folder, "answer-" + n.ToString("000", CultureInfo.InvariantCulture) + ".json"), "{\"n\": " + n + ", \"ok\": true, \"seconds\": 2.0, \"answer\": {\"say\": \"they hold\"}}");
+                int n = wake == null ? 1 : (int)JObject.Parse(Whole(wake))["n"];
                 Stops(folder, "plan");
+                File.WriteAllText(Path.Combine(folder, "answer-" + n.ToString("000", CultureInfo.InvariantCulture) + ".json"), "{\"n\": " + n + ", \"ok\": true, \"seconds\": 2.0, \"answer\": {\"say\": \"they hold\"}}");
                 System.Threading.Thread.Sleep(1200);
                 string All1() => string.Join(" / ", talk.Lines.Select(l => l.Kind + ": " + l.Text));
                 int At1(string words) { for (int i = 0; i < talk.Lines.Count; i++) if (talk.Lines[i].Text != null && talk.Lines[i].Text.Contains(words)) return i; return -1; }
@@ -720,12 +726,15 @@ namespace SmokeTest
                 foreach (FieldInfo f in typeof(BattleMine).GetFields(All)) if (f.FieldType == typeof(bool) && f.Name.IndexOf("talk", StringComparison.OrdinalIgnoreCase) >= 0) f.SetValue(_lieutenant, true);
                 Frames(10);
                 talk.Says("Archers to the wood"); talk.Tick(0.001);
+                for (int i = 0; i < 40; i++) { Alive(); Frames(1); talk.Tick(0.1); System.Threading.Thread.Sleep(10); }
+                talk.Says("And the riders back"); talk.Tick(0.001);
                 for (int i = 0; i < 100; i++) { Alive(); Frames(1); talk.Tick(0.1); System.Threading.Thread.Sleep(10); }
                 Stops(_lieutenantFolder, "limit", "Claude's limit is reached; it opens again at 23:00");
+                foreach (string sent in Directory.GetFiles(_lieutenantFolder, "wake-*.json")) { int k = (int)JObject.Parse(Whole(sent))["n"]; File.WriteAllText(Path.Combine(_lieutenantFolder, "answer-" + k.ToString("000", CultureInfo.InvariantCulture) + ".json"), "{\"n\": " + k + ", \"ok\": false, \"why\": \"Claude's limit is reached\", \"last\": true}"); }
                 for (int i = 0; i < 250; i++) { Alive(); Frames(1); talk.Tick(0.1); BattleStopLines.Look(); System.Threading.Thread.Sleep(10); }
                 told = At1("Your lieutenant has stopped");
                 line = told < 0 ? "" : talk.Lines[told].Text;
-                _check(line.Contains("Your words \"Archers to the wood\" got no answer.") && talk.Lines.Skip(told + 1).Count() == 0 && !talk.Waiting, "contract, the module: my words still waited: the same line names them, and there is no second one for them (" + All1() + ")");
+                _check(line.Contains("Your words \"Archers to the wood\" and \"And the riders back\" got no answer.") && talk.Lines.Skip(told + 1).Count() == 0 && !talk.Waiting, "contract, the module: two words of mine still waited, and a refusal came with the stop: the one line names both, and nothing else is said of them (" + All1() + ")");
                 Set(typeof(LieutenantBattle), "_talk", null); Set(typeof(LieutenantBattle), "_side", null);
             }
 
@@ -749,6 +758,14 @@ namespace SmokeTest
             private void MyNumbersForThem()
             {
                 Army();
+                Screen.Clear();
+                BattleStopLines.Add(false, new BattleStop { Kind = "failed", Why = "three calls in a row brought nothing: the network is down" }, true);
+                BattleStopLines.Look();
+                BattleStopLines.Add(true, new BattleStop { Kind = "failed", Why = "three calls in a row brought nothing: the program ended" }, false);
+                BattleStopLines.Look();
+                _check(Screen.Count == 2 && Screen[1].Contains("the program ended") && !Screen[1].Contains("for the same reason"), "contract, the words: both have failed, but for different reasons: the second line is whole, too (" + Shows() + ")");
+                List<BattleFormation> own = _lieutenant.Moment(true).Own;
+                _check(own.All(f => f.Group == (f.Slot < 8 ? f.Slot + 1 : (int?)null)) && _lieutenant.Moment(true).Theirs.All(f => f.Group == null), "battle-lieutenant.my-numbers: each formation of mine carries its number into the tables, my guards none, and theirs none (" + string.Join(", ", own.Select(f => f.Name + " " + (f.Group?.ToString() ?? "-"))) + ")");
                 IReadOnlyDictionary<string, int> g = _lieutenant.Groups;
                 int Of1(string n) => g.TryGetValue(n, out int k) ? k : 0;
                 _check(g != null && Of1(N(I)) == 1 && Of1(N(R)) == 2 && Of1(N(C)) == 3 && Of1(N(H)) == 6 && !g.ContainsKey(N(G)) && g.Count == 4, "battle-lieutenant.my-numbers: my formations by the number of their place in the army: 1, 2, 3 and 6, and none for my guards (" + (g == null ? "none" : string.Join(", ", g.Select(x => x.Key + " " + x.Value))) + ")");
