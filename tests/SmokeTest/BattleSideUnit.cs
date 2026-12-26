@@ -21,7 +21,7 @@ namespace SmokeTest
                 {
                     CultureInfo.CurrentCulture = new CultureInfo(culture);
                     var bench = new BattleSideBench();
-                    foreach (Action part in new Action[] { bench.OffAtFirst, bench.Levels, bench.WrittenWrong, bench.Apart, bench.PaceAndAge, bench.Keys, bench.WrittenAndRead })
+                    foreach (Action part in new Action[] { bench.OffAtFirst, bench.Levels, bench.InSieges, bench.WrittenWrong, bench.Apart, bench.PaceAndAge, bench.Keys, bench.WrittenAndRead })
                     {
                         try { part(); }
                         catch (Exception e) { Check(false, "contract: " + part.Method.Name + " ran to its end without an exception (" + e.GetType().Name + ": " + e.Message + " " + (e.StackTrace ?? "").Split('\n').FirstOrDefault()?.Trim() + ")"); }
@@ -52,11 +52,30 @@ namespace SmokeTest
                     foreach (string line in new[] { "battle_lieutenant = " + word, "battle_lieutenant=" + word, "  Battle_Lieutenant =  " + word.ToUpperInvariant() + "  " })
                     {
                         BattleOptions o = Read(line);
-                        MyLevel storm = level < MyLevel.Talk ? level : MyLevel.Talk;
-                        Check(Fine(o) && o.Lieutenant == level && o.LevelIn(BattleKind.Field) == level && o.LevelIn(BattleKind.Storm) == storm, (level == MyLevel.Orders ? "battle-lieutenant.sieges-show" : "battle-lieutenant.steps") + ": [" + line + "]: " + level + " in the field, " + storm + " in a storm, where it orders nothing (" + All(o) + "; " + o.LevelIn(BattleKind.Field) + ", " + o.LevelIn(BattleKind.Storm) + ")");
+                        Check(Fine(o) && o.Lieutenant == level && o.LevelIn(BattleKind.Field) == level && o.LevelIn(BattleKind.Storm) == level, (level == MyLevel.Orders ? "battle-my-sieges.switch" : "battle-lieutenant.steps") + ": [" + line + "]: " + level + " in the field, and the same in a siege unless its own setting says less (" + All(o) + "; " + o.LevelIn(BattleKind.Field) + ", " + o.LevelIn(BattleKind.Storm) + ")");
                         Check(new[] { BattleKind.Ambush, BattleKind.Hideout, BattleKind.Sea, BattleKind.LordsHall, (BattleKind)99, (BattleKind)(-1) }.All(k => o.LevelIn(k) == MyLevel.Off), "contract, settings: [" + line + "]: in an ambush, a hideout, at sea, in the lords' hall and in a battle of a kind nobody has heard of nothing of it runs");
                     }
                 Check(MyLevel.Off < MyLevel.Marks && MyLevel.Marks < MyLevel.Talk && MyLevel.Talk < MyLevel.Orders && default(MyLevel) == MyLevel.Off, "battle-lieutenant.steps: each level holds what stands before it, and unsaid it is off");
+            }
+
+            /// <summary>How far it goes in a siege is set apart, and it never goes further there than in the field.</summary>
+            public void InSieges()
+            {
+                var words = new[] { ("off", MyLevel.Off), ("marks", MyLevel.Marks), ("talk", MyLevel.Talk), ("orders", MyLevel.Orders) };
+                foreach (var (word, level) in words)
+                    foreach (var (siege, its) in words)
+                    {
+                        BattleOptions o = Read("battle_lieutenant = " + word, "battle_lieutenant_sieges = " + siege), turned = Read("battle_lieutenant_sieges = " + siege, "battle_lieutenant = " + word);
+                        MyLevel lower = level < its ? level : its;
+                        Check(Fine(o) && o.LevelIn(BattleKind.Storm) == lower && turned.LevelIn(BattleKind.Storm) == lower && o.LevelIn(BattleKind.Field) == level && o.LevelIn(BattleKind.LordsHall) == MyLevel.Off, "battle-my-sieges.switch: " + word + " in the field and " + siege + " in sieges: there the lower of the two, " + lower + ", whichever line comes first (" + o.LevelIn(BattleKind.Storm) + ", field " + o.LevelIn(BattleKind.Field) + ")");
+                        BattleOptions back = Read(o.Written().Replace("\r\n", "\n").Split('\n'));
+                        Check(back.LevelIn(BattleKind.Storm) == lower && back.LevelIn(BattleKind.Field) == level && Fine(back), "contract, settings: and so it is read back from what is written into the file (" + word + ", " + siege + ")");
+                    }
+                foreach (string odd in new[] { "on", "yes", "talk, orders", "3", "command" })
+                {
+                    BattleOptions o = Read("battle_lieutenant = orders", "battle_lieutenant_sieges = " + odd);
+                    Check(!Fine(o) && o.LevelIn(BattleKind.Field) == MyLevel.Orders, "contract, settings: [battle_lieutenant_sieges = " + odd + "] is none of its words, and it is said (" + o.LevelIn(BattleKind.Storm) + " in a siege; " + All(o) + ")");
+                }
             }
 
             public void WrittenWrong()
@@ -79,7 +98,12 @@ namespace SmokeTest
                               "battle-lieutenant.apart: the enemy's agent " + agent + ", my lieutenant " + mine + ": each joins the battles it would join alone");
                     }
                 BattleOptions o = Read("battle_lieutenant = orders", "battle_orders = off", "battle_place = off", "battle_sieges = on", "battle_any_enemy = on");
-                Check(o.LevelIn(BattleKind.Field) == MyLevel.Orders && o.LevelIn(BattleKind.Storm) == MyLevel.Talk && Kinds.All(k => o.StaysOut(k) != null), "battle-lieutenant.sieges-show: no switch of the enemy's agent lets my lieutenant order in a storm, nor does mine bring that agent in (" + All(o) + ")");
+                Check(o.LevelIn(BattleKind.Field) == MyLevel.Orders && Kinds.All(k => o.StaysOut(k) != null), "battle-lieutenant.apart: no switch of mine brings the enemy's agent into a battle (" + All(o) + ")");
+                foreach (string agents in new[] { "off", "on" })
+                {
+                    o = Read("battle_lieutenant = orders", "battle_lieutenant_sieges = talk", "battle_agent = on", "battle_sieges = " + agents);
+                    Check(o.LevelIn(BattleKind.Storm) == MyLevel.Talk, "battle-my-sieges.switch: nor does the switch for the agent's sieges (" + agents + ") change how far my lieutenant goes there (" + o.LevelIn(BattleKind.Storm) + ")");
+                }
             }
 
             public void PaceAndAge()
