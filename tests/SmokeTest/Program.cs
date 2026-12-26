@@ -311,6 +311,7 @@ namespace SmokeTest
             ZoneTests(root);
             LeftAtLoadTests(root);
             LieutenantAnswersTests(root);   // after which answers my lieutenant goes on hearing me in a battle, and what I read when it is gone
+            OneOrderEndsUnitTests(root);   // our own code fails at one of my lieutenant's orders in a battle: only that one ends
 
             // whole-file writes are swapped in
             string swap = Path.Combine(root, "swap.txt");
