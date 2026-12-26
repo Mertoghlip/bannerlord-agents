@@ -145,7 +145,7 @@ namespace BannerlordAgents.Battle
             _field?.NewFrame();
             _seen = null;
             if (Mission.MainAgent != null) { _me = Mission.MainAgent; _bodies.Add(_me); }
-            if (!_there) { if (Settled()) Stand(); else { if (_talks) Talk("a frame of the talk", () => LieutenantBattle.Tick(dt)); return; } }
+            if (!_there) { if (Settled()) Stand(); else { if (_talks) Talk("a frame of the talk", () => LieutenantBattle.Tick(dt)); Stopped(); return; } }
             if (_field != null && !_field.Seat.Stands)
             {
                 _out = true;
@@ -172,6 +172,15 @@ namespace BannerlordAgents.Battle
             Sights();
             Look();
             if (_talks) Talk("a frame of the talk", () => LieutenantBattle.Tick(dt));
+            Stopped();
+        }
+
+        /// <summary>No further answer comes in this battle: I am told without having to write to it (battle-safety.stop-told). Its men keep their orders; nothing of theirs is touched.</summary>
+        private void Stopped()
+        {
+            if (!(_channel.TakeStopped() is BattleStop stop)) return;
+            Log.Line(Who + ": it has stopped: " + stop.Why);
+            if (_talks) Talk("saying that it has stopped", () => LieutenantBattle.Stopped(stop));
         }
 
         /// <summary>Both armies are set down and have stood there for a moment, so that places can be read.</summary>
@@ -386,6 +395,7 @@ namespace BannerlordAgents.Battle
         /// <summary>The formations I command go into the book, with my guards' among them.</summary>
         private void WhoseMen()
         {
+            _ = Groups;   // looked at twice a second, so that one which is gone soon is remembered, too
             var mine = new List<string>();
             string guards = null;
             foreach (int s in _field.Seat.Places)
@@ -427,6 +437,16 @@ namespace BannerlordAgents.Battle
             }
         }
         public List<string> Given => _men.Given;
+        private readonly Dictionary<string, int> _groups = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        /// <summary>The order menu goes by a formation's place in the army, counted from one. A name is never given twice in a battle, so one that has gone keeps its number here.</summary>
+        public IReadOnlyDictionary<string, int> Groups
+        {
+            get
+            {
+                if (_there && _field != null) for (int s = 0; s < 8; s++) if (_field.Names.Has(s) is string name) _groups[name] = s + 1;
+                return _groups;
+            }
+        }
         public List<string> Since() => _men.Since();
         public string[] Keys => _keys.Select(k => k.ToString()).ToArray();
         public string Gone => _channel.RoomGone ? _channel.Dead ?? "its program gives no sign of life" : null;

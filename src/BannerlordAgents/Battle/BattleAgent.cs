@@ -163,6 +163,7 @@ namespace BannerlordAgents.Battle
         /// The army goes back to the game's AI, and the loading picture is let go of. Works from any state, also a half-built one, and never throws. Whether the agent may lead
         /// again after its next answer is for BattleLead to say.
         /// </summary>
+        private BattleStop _stop;
         private void GiveBack(bool led, string more = null)
         {
             Quietly("letting the battle run on", LetGo);
@@ -176,7 +177,8 @@ namespace BannerlordAgents.Battle
                 string why = _lead.Why + (more == null ? "" : " (" + more + ")") + (_lead.Out ? "; it stays out of this battle" : "");
                 Log.Line("the battle agent: the enemy's army " + (led ? "is back under" : "stays under") + " the game's AI: " + why);
                 Record("given back", why);
-                if (led || _lead.Out) Ui.Say("The enemy army " + (led ? "is back under" : "stays under") + " the game's AI: " + why, Colors.Yellow);
+                if (_stop != null) { BattleStopLines.Add(false, _stop, led); _stop = null; }
+                else if (led || _lead.Out) Ui.Say("The enemy army " + (led ? "is back under" : "stays under") + " the game's AI: " + why, Colors.Yellow);
             });
         }
 
@@ -279,6 +281,8 @@ namespace BannerlordAgents.Battle
             if (_field != null && !_field.Seat.Stands) { GiveBack(_lead.Back("the sides were switched", true)); return; }
             if (_lead.Decided) return;
             _field?.NewFrame();
+            // before the answers: orders that are taken back in the same moment are given to nobody
+            if (_channel?.TakeStopped() is BattleStop stop) { _stop = stop; GiveBack(_lead.Back("no further answer comes in this battle, " + stop.Why, true)); return; }
             Replies();
             if (_channel != null && _channel.TakeTrouble() is string trouble) { Log.Line("the battle agent: " + trouble); Ui.Say(trouble, Colors.Yellow); }
             switch (_stage)

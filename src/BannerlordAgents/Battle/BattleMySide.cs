@@ -27,6 +27,8 @@ namespace BannerlordAgents.Battle
         /// <summary>full: with arrows, shields and morale, which takes a look at every man.</summary>
         BattleMoment Moment(bool full);
         List<string> Given { get; }
+        /// <summary>By its name in the tables, the number under which I know each formation of mine, also of those that have gone in this battle. My guards have none.</summary>
+        IReadOnlyDictionary<string, int> Groups { get; }
         /// <summary>What became of its orders since the last call; empties itself.</summary>
         List<string> Since();
 

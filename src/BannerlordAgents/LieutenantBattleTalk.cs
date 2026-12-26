@@ -200,11 +200,41 @@ namespace BannerlordAgents
         private void None(string words, string why)
         {
             why = (why ?? "").Trim().TrimEnd('.');
+            Unanswered(words, why);
+            Add("told", "No answer to \"" + Short(words, 60) + "\"" + (why.Length > 0 ? ": " + why : "") + ". Your men keep the orders they have.", true);
+        }
+
+        private void Unanswered(string words, string why)
+        {
             Said x = Talked.LastOrDefault(s => s.Me == words && s.It == null && s.Why == null);
             foreach (Said s in Talked.Where(s => s.It == null && s.Why == null && (x == null || s.T <= x.T))) s.Why = why.Length > 0 ? why : "no answer came";
-            Add("told", "No answer to \"" + Short(words, 60) + "\"" + (why.Length > 0 ? ": " + why : "") + ". Your men keep the orders they have.", true);
             _last.Add("my words \"" + Short(words, 200) + "\" got no answer from you, and nothing was done about them");
             _kept?.Invoke(new { t = _side.T, no_answer = words, why });
+        }
+
+        /// <summary>
+        /// Its program makes no further call in this battle: whatever I write from now on is told so at once. Gives what is said of words that still waited, for the one line about the stop;
+        /// null when none did.
+        /// </summary>
+        internal string Stops(string why)
+        {
+            why = (why ?? "").Trim().TrimEnd('.');
+            _dead = "your lieutenant has stopped" + (why.Length > 0 ? " (" + why + ")" : "");
+            if (_closed) return null;
+            Told.Add(N(_side.T) + " s: you could answer no more in this battle" + (why.Length > 0 ? ": " + why : ""));
+            if (_sent.Count + _unsent.Count == 0) return null;
+            string words = _unsent.Count > 0 ? _unsent[_unsent.Count - 1] : _sent[_sent.Count - 1].Words;
+            _sent.Clear();
+            _unsent.Clear();
+            Unanswered(words, _dead);
+            return "Your words \"" + Short(words, 60) + "\" got no answer.";
+        }
+
+        internal void StopLine(string text)
+        {
+            if (_closed) return;
+            _kept?.Invoke(new { t = _side.T, told = "stop", text });
+            Add("told", text, true);
         }
 
         // ---------------------------------------------------------------- each frame
@@ -246,13 +276,13 @@ namespace BannerlordAgents
             if (s == null)
             {
                 // the opening's: nothing was asked. That no answer can come in this battle I am told when I write
-                if (!r.Ok && r.Last) _dead = r.Why ?? "it can't answer in this battle";
+                if (!r.Ok && r.Last) _dead = _dead ?? r.Why ?? "it can't answer in this battle";
                 return;
             }
             bool newest = _sent[_sent.Count - 1] == s;
             if (!r.Ok)
             {
-                if (r.Last) _dead = r.Why ?? "it can't answer any more in this battle";
+                if (r.Last) _dead = _dead ?? r.Why ?? "it can't answer any more in this battle";
                 if (newest || r.Last) GiveAllUp(r.Why);   // else overtaken by newer words of mine, which hold these too: their answer is still to come
                 return;
             }
@@ -285,8 +315,9 @@ namespace BannerlordAgents
                 mine.Refused.Add("nothing was carried out: the answer came after " + N(age) + " s of battle");
                 _last.Add("your last answer came " + N(age) + " s of battle after my words, and nothing of it was carried out");
             }
-            if (mine.Given.Count > 0) Add("aside", "(Given: " + string.Join("; ", mine.Given) + ".)", say == null);
-            if (taken != null && taken.Refused.Count > 0) Add("told", "Not done: " + string.Join("; ", taken.Refused.Select(x => x.TrimEnd('.'))) + ".", true);
+            // on my screen with my numbers; the report and the next message keep the names of the tables
+            if (mine.Given.Count > 0) Add("aside", "(Given: " + LieutenantNumbers.In(string.Join("; ", mine.Given), _side.Groups) + ".)", say == null);
+            if (taken != null && taken.Refused.Count > 0) Add("told", "Not done: " + LieutenantNumbers.In(string.Join("; ", taken.Refused.Select(x => x.TrimEnd('.'))), _side.Groups) + ".", true);
             if (say == null && mine.Given.Count + mine.Refused.Count == 0) Add("aside", "(Your lieutenant answered without a word to you.)", true);
             if (a != null)
             {
@@ -332,9 +363,11 @@ namespace BannerlordAgents
             string text = (t?.Text ?? "").Trim();
             if (text.Length == 0 || _closed) return;   // also when the battle is over: that its orders ended is told at that moment
             _kept?.Invoke(new { t = _side.T, told = t.Kind, text });
+            // my numbers beside the names; of what I asked to be told only the beginning is ours, the rest the lieutenant wrote itself
+            string mine = t.Kind == "asked" ? LieutenantNumbers.AtTheStart(text, t.Formation, _side.Groups) : LieutenantNumbers.In(text, _side.Groups);
             // that I took a formation back by hand I know myself: it stands in the box, for whoever looks (not-unasked)
-            if (t.Kind == "hand") { Add("aside", "(" + text.TrimEnd('.') + ".)", false); return; }
-            Add("told", t.Kind == "refused" ? "Not done: " + text : text, true);
+            if (t.Kind == "hand") { Add("aside", "(" + mine.TrimEnd('.') + ".)", false); return; }
+            Add("told", t.Kind == "refused" ? "Not done: " + mine : mine, true);
             Told.Add(N(_side.T) + " s: " + (t.Kind == "refused" ? "not done: " : "") + text);
         }
 

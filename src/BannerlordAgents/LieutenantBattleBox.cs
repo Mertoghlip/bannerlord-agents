@@ -1,4 +1,5 @@
 using System;
+using BannerlordAgents.Battle;
 using System.Collections.Generic;
 using System.Diagnostics;
 using TaleWorlds.Library;
@@ -120,6 +121,7 @@ namespace BannerlordAgents
             {
                 _frameAt = Now();
                 _justShut = false;
+                BattleStopLines.Look();
                 LieutenantBattle.Look();
                 if (!LieutenantBattle.Talks)
                 {

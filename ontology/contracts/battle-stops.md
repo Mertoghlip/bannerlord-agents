@@ -52,8 +52,8 @@ What `Words` holds, in this order:
 
 ## 3. My numbers
 
-- In the lieutenant's messages the table of my formations has a column `my number`: `slot` + 1 for the places 0 to 7, nothing for my guards. The enemy's agent's tables have no such column.
-- `IMySide.Groups`: `IReadOnlyDictionary<string, int>`, that number for each formation of mine by its name in the tables, also for those that have gone in this battle. My guards aren't in it. Never null.
+- In the lieutenant's messages the table of my formations has a column `my number`: `slot` + 1 for the places 0 to 7, nothing for a formation behind them, as my guards' is. The enemy's agent's tables have no such column.
+- `IMySide.Groups`: `IReadOnlyDictionary<string, int>`, that number for each formation of mine by its name in the tables, also for those that have gone in this battle. A formation behind the eight places, as my guards' is, isn't in it. Never null.
 
 ```csharp
 /// No game types.

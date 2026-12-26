@@ -195,7 +195,7 @@ namespace BannerlordAgents.BattleRoom
 
             public void OwnTable(StringBuilder sb, List<JObject> rows) => Table(sb, rows, new (string, Func<JObject, string>)[]
             {
-                ("name", r => Js.Str(r["name"])), ("kind", Kind), ("men", r => Num(r, "men")), ("has had", r => Num(r, "had")), ("fallen", r => Num(r, "fallen")), ("fled", r => Num(r, "fled")), ("running now", r => Num(r, "running")),
+                ("name", r => Js.Str(r["name"])), (MyNumber, r => Num(r, "group")), ("kind", Kind), ("men", r => Num(r, "men")), ("has had", r => Num(r, "had")), ("fallen", r => Num(r, "fallen")), ("fled", r => Num(r, "fled")), ("running now", r => Num(r, "running")),
                 ("front at", r => B(r) is { } q ? Js.At(q.Front) : null), ("faces", r => Js.Pair(r["facing"]) is double[] d ? Js.At(d, 1) : null), ("wide x deep, m", Size), ("its men stand", r => Stand(B(r), true)), ("shape", r => Js.Str(r["shape"])), ("moves", Moves),
                 ("at its place", Placed), ("on the wall", r => Num(r, "on_wall")),
                 ("morale", r => Num(r, "morale")), ("may shoot", r => r["shooting"] == null || r["shooting"].Type != JTokenType.Boolean ? null : Js.Yes(r["shooting"]) ? "yes" : "no"), ("arrows left", r => Num(r, "arrows")), ("men with shields", r => Num(r, "shields")),
@@ -209,6 +209,9 @@ namespace BannerlordAgents.BattleRoom
                 ("shape", r => Js.Str(r["shape"])), ("moves", r => B(r) == null ? null : Moves(r)), ("stands on", r => On(B(r), G, F, r)), ("where", r => Js.Str(r["where"])), ("nearest of yours", r => Near(r, B(r), _blocks.Values, true))
             }, false);
         }
+
+        /// <summary>The number by which I know a formation of mine; only on my lieutenant's pages (LieutenantRole gives it).</summary>
+        private const string MyNumber = "my number";
 
         private static string Kind(JObject r)
         {
@@ -280,7 +283,7 @@ namespace BannerlordAgents.BattleRoom
             var known = cells.Where(c => c.v.Any(v => v != null) && !(c.head == "its men stand" && c.v.All(v => v is null or "-")) && !(c.head == "kind" && c.v.All(v => v == "same" || v == null)) && !(c.head == "captain" && c.v.All(v => v == "-"))).ToList();
             sb.Append(string.Join(" | ", known.Select(c => c.head))).Append('\n');
             for (int i = 0; i < rows.Count; i++) sb.Append(string.Join(" | ", known.Select(c => c.v[i] ?? none))).Append('\n');
-            string[] silent = { "stands on", "where", "its men stand", "at its place", "on the wall", "kind", "nearest of theirs", "nearest of yours", "in contact with" };
+            string[] silent = { MyNumber, "stands on", "where", "its men stand", "at its place", "on the wall", "kind", "nearest of theirs", "nearest of yours", "in contact with" };
             List<string> not = cells.Where(c => c.v.All(v => v == null) && !silent.Contains(c.head)).Select(c => c.head).ToList();
             if (tell && not.Count > 0) sb.Append("not known: ").Append(string.Join(", ", not)).Append('\n');
         }

@@ -451,13 +451,16 @@
    "battle-lieutenant.load-undoes": "0043313dfa1ee6ff",
    "battle-lieutenant.lowest-speed": "b131e8f6e0ebbbfa",
    "battle-lieutenant.markers": "e7bc5c057dde02b9",
+   "battle-lieutenant.my-numbers": "6019d1a21c75bd40",
    "battle-lieutenant.newer-words": "a4b162277ab52639",
    "battle-lieutenant.not-unasked": "3775e2611ef1cdef",
+   "battle-lieutenant.number-is-place": "d4c8d3b5f98546ef",
    "battle-lieutenant.own-talk": "6e05eca83b69801e",
    "battle-lieutenant.pace": "ffa575992b948cfc",
    "battle-lieutenant.pace-goes-back": "cd59119f5b7e31c0",
    "battle-lieutenant.raw-keys": "f9c0b8e1459123e9",
    "battle-lieutenant.report": "24be398c44944c37",
+   "battle-lieutenant.says-numbers": "d444e5c0056ca6fd",
    "battle-lieutenant.seen-from": "f6dafb5a0da859cc",
    "battle-lieutenant.typed-alone": "64ad77022ea30636",
    "battle-lieutenant.war-words": "c35b1c70f96129ff",
@@ -469,8 +472,8 @@
   },
   "on": "2026-12-26",
   "outputs": {
-   "src/BannerlordAgents.BattleRoom/LieutenantInstructions.md": "86254ef37351df27",
-   "src/BannerlordAgents/LieutenantBattle.cs": "c3879c291af0e785"
+   "src/BannerlordAgents.BattleRoom/LieutenantInstructions.md": "838b04c94be752c0",
+   "src/BannerlordAgents/LieutenantBattle.cs": "65347f529db21bc1"
   }
  },
  "my-side-in-sieges": {
@@ -558,7 +561,7 @@
    "battle-my-sieges.threatened-side": "0db5f8a875c39da7",
    "battle-siege.as-wide-as-the-place": "72de997cad190a48",
    "battle-siege.holds-from": "2d8dc12fd1ffa4cb",
-   "battle-siege.keeps-its-place": "77761f3d79bef814",
+   "battle-siege.keeps-its-place": "c27b82d2c22761c2",
    "battle-siege.marked-place": "80633c461206d04c",
    "battle-siege.metres-inside": "36fe981314bb48a9",
    "battle-siege.names-places": "950722efbf8f444b",

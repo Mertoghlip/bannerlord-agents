@@ -131,6 +131,11 @@ namespace BannerlordAgents.Battle
         private readonly ConcurrentQueue<string> _troubles = new ConcurrentQueue<string>();
         private bool _troubled;
 
+        /// <summary>No further answer comes in this battle, and why: once, as soon as the battle room knows it (contract battle-stops). What it had answered until then comes out of Take.</summary>
+        internal BattleStop TakeStopped() => _stops.TryDequeue(out BattleStop s) ? s : null;
+        private readonly ConcurrentQueue<BattleStop> _stops = new ConcurrentQueue<BattleStop>();
+        private bool _stopped;
+
         internal bool Take(out BattleReply r) => _replies.TryDequeue(out r);
         internal bool Take(out BattleAsk a) => _asks.TryDequeue(out a);
 
@@ -172,6 +177,9 @@ namespace BannerlordAgents.Battle
 
         private void Read()
         {
+            // looked for before the answers are read: one that was written before it is then found in the same turn
+            string stopped = _stopped ? null : Path.Combine(Folder, BattleStop.File);
+            if (stopped != null && !File.Exists(stopped)) stopped = null;
             if (_open.Count > 0)
                 foreach (int n in new List<int>(_open))
                 {
@@ -188,6 +196,7 @@ namespace BannerlordAgents.Battle
                     _finds.Remove(id);
                     _found.Enqueue(new KeyValuePair<string, string>(id, (string)JObject.Parse(File.ReadAllText(told))["text"]));
                 }
+            if (stopped != null && BattleStop.Read(File.ReadAllText(stopped)) is BattleStop stop) { _stopped = true; _stops.Enqueue(stop); }
             if (!_troubled && File.Exists(Path.Combine(Folder, "trouble.json")))
             {
                 JObject t = JObject.Parse(File.ReadAllText(Path.Combine(Folder, "trouble.json")));

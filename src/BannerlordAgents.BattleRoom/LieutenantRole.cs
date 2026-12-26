@@ -103,7 +103,11 @@ namespace BannerlordAgents.BattleRoom
         {
             var m = (JObject)moment.DeepClone();
             foreach (JObject r in Js.Rows(m["own"]))
+            {
+                // the order menu's number: the formation's place in the army, counted from one. My guards have a place behind these eight, and no number
+                if (Js.Had(r["slot"]) is double slot && slot >= 0 && slot < 8) r["group"] = slot + 1;
                 if (Js.Str(r["by"]) is string by) r["order"] = (Js.Str(r["order"]) is string o && o.Trim().Length > 0 ? o.Trim() : "holds its ground") + (by == "you" ? " (your order)" : by == "another" ? " (another lord leads it, it takes no orders here)" : " (mine)");
+            }
             return m;
         }
 

@@ -224,6 +224,7 @@ namespace BannerlordAgents.BattleRoom
             WriteAgain();
             if (_job != null && _job.Task.IsCompleted) _job = null;
             Newest();
+            Stopped();
             if (_battle == null) return Stay(false);
 
             (List<int> all, List<int> open) = Battle.Numbers(_battle.Folder);
@@ -365,7 +366,7 @@ namespace BannerlordAgents.BattleRoom
         /// <summary>Why no further call may be made in this battle, or null. What stops them is kept with the battle, so that a new start of the program doesn't begin to count again.</summary>
         private string NoMore(Talk talk)
         {
-            if (talk.Stopped == null && talk.Calls >= _c.CallsMost) Stop(talk, "the limit of calls for one battle is reached");
+            if (talk.Stopped == null && talk.Calls >= _c.CallsMost) Stop(talk, CallsReached);
             return talk.Stopped;
         }
 
@@ -376,6 +377,29 @@ namespace BannerlordAgents.BattleRoom
             talk.Save();
             Say("no further call is made in this battle: " + why);
         }
+
+        /// <summary>
+        /// The game hears that no further answer comes the moment it is known, not only when it asks for the next one (contract battle-stops). Only once the call under way has ended: what it
+        /// brought is written first.
+        /// </summary>
+        private void Stopped()
+        {
+            Talk talk = _talk;
+            if (_battle == null || talk == null || talk.StopTold || _battle.IsOver || (_job != null && !_job.Session)) return;
+            lock (_gate)
+            {
+                if (NoMore(talk) is not string why) return;
+                talk.StopTold = true;
+                talk.Save();
+                Put(Path.Combine(_battle.Folder, BattleStop.File), new JObject { ["kind"] = Kind(why), ["why"] = why, ["at"] = DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss") }.ToString(Formatting.None));
+            }
+        }
+
+        private const string LimitReached = "the usage limit of the Claude subscription is reached", IsSignedOut = "Claude Code is signed out", CallsReached = "the limit of calls for one battle is reached", UsedUp = "the Claude plan is used";
+
+        /// <summary>Which of its own reasons this is, for what I am told to do about it.</summary>
+        internal static string Kind(string why)
+            => why.StartsWith(LimitReached, StringComparison.Ordinal) ? "limit" : why.StartsWith(IsSignedOut, StringComparison.Ordinal) ? "sign-in" : why.StartsWith(CallsReached, StringComparison.Ordinal) ? "calls" : why.StartsWith(UsedUp, StringComparison.Ordinal) ? "plan" : "failed";
 
         /// <summary>One more call of this battle brought nothing that could be used; after a few in a row no further one is made in it.</summary>
         private void Failed(Talk talk, string why)
@@ -395,7 +419,7 @@ namespace BannerlordAgents.BattleRoom
         internal static string Barred(CallResult r)
         {
             string said = r.Ok ? (r.Text != null && r.Text.Length < 400 && !r.Text.Contains('{') ? r.Text : "") : string.Join("\n", r.Error, r.Text, r.ErrorOutput);
-            string plain = UsageLimit.IsMatch(said) ? "the usage limit of the Claude subscription is reached" : SignedOut.IsMatch(said) ? "Claude Code is signed out and needs a new sign-in" : null;
+            string plain = UsageLimit.IsMatch(said) ? LimitReached : SignedOut.IsMatch(said) ? IsSignedOut + " and needs a new sign-in" : null;
             if (plain == null) return null;
             string words = said.Split('\n').Select(l => l.Trim()).First(l => UsageLimit.IsMatch(l) || SignedOut.IsMatch(l)).Replace("Claude Code reported an error: ", "");
             return plain + " (" + (words.Length > 200 ? words.Substring(0, 200) + "..." : words) + ")";
@@ -413,14 +437,14 @@ namespace BannerlordAgents.BattleRoom
             foreach (string line in raw.Split('\n'))
             {
                 if (!line.Contains("\"rate_limit_event\"") || Js.Parse(line) is not JObject o || Js.Str(o["type"]) != "rate_limit_event" || o["rate_limit_info"] is not JObject i) continue;
-                if (Js.Yes(i["isUsingOverage"])) return "the Claude plan is used up, and further calls would be charged as extra usage";
-                if (Js.Str(i["status"]) == "rejected") return "the usage limit of the Claude subscription is reached (" + Window(Js.Str(i["rateLimitType"])) + ")";
+                if (Js.Yes(i["isUsingOverage"])) return UsedUp + " up, and further calls would be charged as extra usage";
+                if (Js.Str(i["status"]) == "rejected") return LimitReached + " (" + Window(Js.Str(i["rateLimitType"])) + ")";
                 var full = new List<(string name, double share)> { (Js.Str(i["rateLimitType"]), Js.Num(i["utilization"])) };
                 if (i["unifiedWindows"] is JObject w) full.AddRange(w.Properties().Select(p => (p.Name, Js.Num((p.Value as JObject)?["utilization"]))));
                 if ((i["usageScopes"] as JObject)?["claimed"] is JObject c) full.Add(("this model's", Js.Yes(c["at_limit"]) ? 1 : Js.Num(c["utilization"])));
                 (string name, double share) top = full.Where(f => double.IsFinite(f.share)).OrderByDescending(f => f.share).FirstOrDefault();
                 // the last report of a call counts
-                why = top.share * 100 >= most - 1e-6 ? "the Claude plan is used to " + Js.N(top.share * 100) + " percent (" + Window(top.name) + "), and the agent stops at " + most : null;
+                why = top.share * 100 >= most - 1e-6 ? UsedUp + " to " + Js.N(top.share * 100) + " percent (" + Window(top.name) + "), and the agent stops at " + most : null;
             }
             return why;
         }
