@@ -251,7 +251,7 @@ namespace SmokeTest
                 NoScripts();
                 Listen();
                 ForSupplies();
-                foreach (Action part in new Action[] { SupplyBoth, SupplyErrorAtOnce, SupplyErrorLater, SupplyErrorAndLines, SupplyNextBattle, SupplyWhoIsFilled, SupplyTheirsAlone, SupplyPileOfAnOrder, SupplyPileOrderedLater, SupplyTooLong, SupplyAnotherBarrel, SupplyNewOrder }.Where(p => only == null || only.Split(' ').Contains(p.Method.Name)))
+                foreach (Action part in new Action[] { SupplyBoth, SupplyErrorAtOnce, SupplyErrorLater, SupplyErrorAndLines, SupplyNextBattle, SupplyWhoIsFilled, SupplyTheirsAlone, SupplyPileOfAnOrder, SupplyPileOrderedLater, SupplyTakesThemAlong, SupplyTooLong, SupplyAnotherBarrel, SupplyNewOrder }.Where(p => only == null || only.Split(' ').Contains(p.Method.Name)))
                     try { part(); }
                     catch (Exception e) { _check(false, "contract 8: " + part.Method.Name + " ran to its end without an exception (" + (e.InnerException ?? e).ToString().Replace("\r\n", " | ") + ")"); }
                 _now = null;
@@ -429,6 +429,50 @@ namespace SmokeTest
                 _check(threw && at && SupplyThrowing().Count == 0, SupplyOrdered + ": heavy infantry throws by itself, then my lieutenant orders the infantry to the pile: from then on it is that order's, and in nobody's Throwing (" + (threw ? "" : "nobody threw before; ") + SupplyState() + ")");
                 SupplyFrames(100, () => left |= !Works(_stones, I));
                 _check(at && !left, SupplyOrdered + ": and the infantry stays there (" + SupplyState() + ")");
+            }
+
+            // ---------- the formation goes, and its throwers with it ----------
+
+            /// <summary>I tell them to follow me, in the game's own order menu.</summary>
+            private void SupplyFollows(FormationClass k) => Quietly(() =>
+            {
+                OrderController c = _mine.PlayerOrderController;
+                c.ClearSelectedFormations();
+                c.SelectFormation(F(k));
+                c.SetOrderWithAgent(OrderType.FollowMe, _me);
+            });
+
+            /// <summary>
+            /// The heavy infantry throws; then it gets an order. The right wall is 4 m from the pile, the place behind it 21 m, the one behind the left wall 157 m; men may be sent from 25 m.
+            /// Nobody walks on this bench, so its men still stand beside the pile afterwards: what counts is where it was told to go.
+            /// </summary>
+            private void SupplyTakesThemAlong()
+            {
+                foreach (var (what, along, order) in new (string, bool, Action)[]
+                {
+                    ("told to go behind the left wall, 157 m from the pile", true, () => Give(Orders(Order(H, "'do': 'go', 'at': 'behind the left wall'")))), ("sent on a charge", true, () => Hand(OrderType.Charge, H)),
+                    ("told to follow me", true, () => SupplyFollows(H)), ("told to flee", true, () => Hand(OrderType.Retreat, H)),
+                    ("told to go to the right wall, 4 m from the pile", false, () => Give(Orders(Order(H, "'do': 'go', 'at': 'right wall'")))), ("told to go behind the right wall, 21 m from the pile", false, () => Give(Orders(Order(H, "'do': 'go', 'at': 'behind the right wall'"))))
+                })
+                {
+                    SupplyBattle(true, false);
+                    SupplyUnder(true);
+                    SupplyFrames(30);
+                    bool threw = SupplyThrowing().Any(p => p.Key == F(H)) && Works(_stones, H);
+                    string before = Does(F(H));
+                    order();
+                    SupplyFrames(15);
+                    bool at = Works(_stones, H) || SupplyThrowing().Any(p => p.Key == F(H));
+                    string say = (threw ? "" : "it never threw; ") + "before " + before + ", then " + Does(F(H)) + "; " + SupplyState();
+                    if (along)
+                    {
+                        _check(threw && !at, "battle-shaped.stones-back: heavy infantry throws and is " + what + ": it takes its throwers along at once (" + say + ")");
+                        bool again = false;
+                        SupplyFrames(100, () => again |= Works(_stones, H) || SupplyThrowing().Any(p => p.Key == F(H)));
+                        _check(threw && !again, "battle-shaped.stones-back: " + what + ", it isn't put to the pile again while that order stands, though attackers are still under it (" + SupplyState() + ")");
+                    }
+                    else _check(threw && at, "battle-shaped.stones-back: heavy infantry throws and is " + what + ", no farther than men may be sent from: they go on throwing (" + say + ")");
+                }
             }
 
             // ---------- back in time ----------
