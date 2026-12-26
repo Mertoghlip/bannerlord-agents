@@ -1091,7 +1091,7 @@ namespace BannerlordAgents.WarRoom
             {
                 if (n is not JsonObject o) continue;
                 string lord = o["lord"] is JsonValue lv && lv.TryGetValue(out string s) ? s.Trim() : "";
-                if (ordered.Contains(lord)) { dropped.Add(lord + " " + ((string)(o["do"] as JsonValue) ?? "?")); continue; }
+                if (ordered.Contains(lord)) { dropped.Add(lord + " " + (MapView.S(o["do"]) ?? "?")); continue; }
                 if (o["lords"] is JsonArray ls)
                 {
                     var keep = new JsonArray();
@@ -1101,7 +1101,7 @@ namespace BannerlordAgents.WarRoom
                         if (ordered.Contains(id)) dropped.Add(id + " (called by " + lord + ")");
                         else keep.Add(id);
                     }
-                    if (keep.Count == 0 && ls.Count > 0) { dropped.Add(lord + " " + ((string)(o["do"] as JsonValue) ?? "?") + ", every lord it called was ordered meanwhile"); continue; }
+                    if (keep.Count == 0 && ls.Count > 0) { dropped.Add(lord + " " + (MapView.S(o["do"]) ?? "?") + ", every lord it called was ordered meanwhile"); continue; }
                     o["lords"] = keep;
                 }
                 kept.Add(o.DeepClone());
