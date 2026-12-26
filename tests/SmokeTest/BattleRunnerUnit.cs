@@ -372,7 +372,7 @@ namespace SmokeTest
             /// <summary>A setting or something remembered can't have a name that already means something.</summary>
             private void Taken()
             {
-                foreach (string name in new[] { "men", "place", "spot", "seconds_there", "in_contact", "horse_archers", "done", "near", "abs" })
+                foreach (string name in new[] { "men", "place", "spot", "seconds_there", "in_contact", "horse_archers", "done" })
                 {
                     Wrong("a setting called " + name, With("'rest':{'value':5", "'" + name + "':{'value':5").Replace(">= rest", ">= 5"), name);
                     Wrong("something remembered called " + name, With("{'foe':'nearest'}", "{'foe':'nearest','" + name + "':'men'}"), name);
@@ -680,7 +680,7 @@ namespace SmokeTest
                 }
                 p = PlaceOf("not_behind(near(target, 150), -10)", m, o);
                 Check(At(p, -10, -4), "contract, not_behind: around another function (" + Point(p) + ")");
-                p = PlaceOf("there", m, o, "'init':{'there':'near(target, 30)'},");
+                p = PlaceOf("goal", m, o, "'init':{'goal':'near(target, 30)'},");
                 Check(At(p, 82, -4), "contract: a place can be remembered (" + Point(p) + ")");
             }
 

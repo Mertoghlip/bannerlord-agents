@@ -288,6 +288,9 @@ namespace SmokeTest
             RecorderCountsTests(root);
             RecorderGroundTests(root);
             BattleRunnerUnitTests();
+            BattleSiegeOrdersUnitTests();   // Dec 26: my lieutenant in sieges: a siege's signs and the orders made of them
+            BattleMineSiegeUnitTests();   // and what I am told of men on their way there
+            BattleFirstBattleUnitTests();   // Dec 26: what my first battle against the agent changes
             SimpleOrdersTests(root);
             TenOrdersTests(root);
             RelieveOrderTests(root);
