@@ -477,6 +477,17 @@ namespace SmokeTest
                     double off = r.Places.Select(p => Math.Abs(p.Z - 5 - 0.3 * p.Y)).DefaultIfEmpty(99).Max();
                     Say(off < 0.05, "contract 1, a place: " + at + "each has the height of the ground under him", "at most " + N(off) + " m wrong");
                 }
+                // archers: before the second and the last the ground falls by more than 2.5 m within 4 m, as before a wall
+                foreach (var (what, side, height) in new (string, int, Func<double, double, double>)[]
+                {
+                    ("a hillside that falls 0.3 m a metre before them", -1, (x, y) => 5 + 0.3 * y), ("a hillside that falls 0.65 m a metre before them", -1, (x, y) => 5 + 0.65 * y), ("a hillside that climbs 0.65 m a metre before them", 1, (x, y) => 5 + 0.65 * y), ("a raised yard whose edge, two metres before them, drops three metres", 1, (x, y) => y > 2 ? 2 : 5)
+                })
+                {
+                    var slope = new Ground { Floors = (x, y) => new[] { height(x, y) } }; ShapedAsk foot = Ask(Drawn(P(0, 0), P(60, 0)), 128, L(0, side)), bows = Copy(foot); bows.Shooters = 128;
+                    ShapedResult f = Plan(foot, slope), b = Plan(bows, slope);
+                    Say(b.Places.Count >= 128 && b.Waiting == 0 && Front(b).Count >= 60 && b.Places.All(p => !p.Waits && p.Row <= 2), "battle-shaped.not-a-hillside: 128 archers on " + what + ": they stand in three ranks along the line, and nobody waits because of the slope", Rows(b) + "; " + b.Waiting + " are said to wait");
+                    Say(f.Places.Count >= 128 && Same(f, b), "battle-shaped.not-a-hillside: 128 archers on " + what + ": they get the same places as foot soldiers", Rows(b) + " against " + Rows(f));
+                }
                 var wavy = new Ground { Floors = (x, y) => new[] { 5 + 3 * Math.Sin(x / 15) + 0.1 * y } };
                 List<double[]> over = Drawn(P(0, 0), P(90, 20)); foreach (double[] p in over) p[2] = wavy.Floors(p[0], p[1])[0];
                 ShapedResult w = Plan(over, 200, L(0, 1), wavy);
@@ -1173,6 +1184,12 @@ namespace SmokeTest
                     ("the men stand as high as the cursor", (a, g) => spoil(a, g, (r, q) => { List<double[]> w = Walk(q.Line); foreach (ShapedPlace p in r.Places) p.Z = Nearest(w, p.X, p.Y)[2]; }), t => new Action[] { t.Heights, t.Roofs, t.Hillside }),
                     ("a stair is left out in the open", (a, g) => spoil(a, g, (r, q) => { int n = r.Places.RemoveAll(p => Math.Abs(its(g).Floors(p.X + 0.5, p.Y).Last() - its(g).Floors(p.X - 0.5, p.Y).Last()) > 0.6); r.LeftOut += n; r.Stands -= n; }), t => new Action[] { t.Stairs }),
                     ("the men on the steps all stand at one height", (a, g) => spoil(a, g, (r, q) => { foreach (ShapedPlace p in r.Places) if (p.Z > 5.2) p.Z = 8; }), t => new Action[] { t.Stairs }),
+                    ("a slope before archers counts as a wall", (a, g) => spoil(a, g, (r, q) =>
+                    {
+                        ShapedPlace m = r.Places[0];
+                        if (q.Shooters == 0 || its(g).Floors(m.X + 4 * m.Fx, m.Y + 4 * m.Fy)[0] > m.Z - 2.5) return;
+                        foreach (ShapedPlace p in r.Places) if (p.Row > 0) { p.Waits = true; r.Waiting++; }
+                    }), t => new Action[] { t.Hillside }),
                     ("a file goes on behind an obstacle", (a, g) => { ShapedResult r = real(a, new Ground { Floors = its(g).Floors, Enemy = its(g).Enemy }); r.Places?.RemoveAll(p => its(g).Hole(p.X, p.Y)); return r; }, t => new Action[] { t.RanksEnd, t.ByChance }),
                     ("each row of the list from right to left", (a, g) => spoil(a, g, (r, q) => r.Places = r.Places.GroupBy(p => p.Row).SelectMany(k => k.Reverse()).ToList()), t => new Action[] { t.RowOrder, t.ByChance }),
                     ("all files end where one does", (a, g) => spoil(a, g, (r, q) => { if (its(g).Hole(23, -2) && !its(g).Hole(23, -10)) r.Places.RemoveAll(p => p.Row > 1); }), t => new Action[] { t.RanksEnd }),
