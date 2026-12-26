@@ -51,13 +51,13 @@ namespace BannerlordAgents.Battle
             return w.Told ? null : Lost(formation, w, now.OwnBy(formation), why);
         }
 
-        /// <summary>A storm is won, or a side taken back: told as arrived, unless it has been told already.</summary>
+        /// <summary>A storm is won, or a side taken back: told as arrived, unless it has been told already or nobody has counted who stands there.</summary>
         internal MyTold Won(string formation, BattleMoment now)
         {
             if (formation == null || !_ways.TryGetValue(formation, out Way w)) return null;
             _ways.Remove(formation);
             BattleFormation f = now.OwnBy(formation);
-            return w.Told || BattleMoment.Gone(f) ? null : new MyTold { Kind = "arrived", Formation = formation, Text = formation + " holds " + The(w.Place) + ": " + Count(f) + Fell(w, f, " on the way") + "." };
+            return w.Told || BattleMoment.Gone(f) || f.There == null ? null : new MyTold { Kind = "arrived", Formation = formation, Text = formation + " holds " + The(w.Place) + ": " + Count(f) + Fell(w, f, " on the way") + "." };
         }
 
         /// <summary>busy: formations that stand still for a reason, at a ram or a gate they strike: they aren't stuck. waits: those whose order ends by itself when it is won (Won).</summary>

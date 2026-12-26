@@ -33,13 +33,13 @@ namespace BannerlordAgents.Battle
    {""if"": ""true"", ""end"": ""no way in is left on the {side} side""}]},
   ""along"": {""order"": {""do"": ""work"", ""thing"": ""=machine(side)"", ""shape"": ""shield wall""}, ""again"": 5, ""rules"": [
    {""if"": ""open(side)"", ""go_on"": ""in""},
-   {""if"": ""machine(side) == none"", ""go_on"": ""look""}]},
+   {""if"": ""machine(side) == none or done and not arrived(side) and seconds_in_step >= 3"", ""go_on"": ""look""}]},
   ""foot"": {""order"": {""do"": ""go"", ""at"": ""=foot(side)"", ""shape"": ""shield wall"", ""face"": ""ahead""}, ""again"": 5, ""rules"": [
    {""if"": ""open(side)"", ""go_on"": ""in""},
    {""if"": ""machine(side) != none or ladder(side) == none"", ""go_on"": ""look""}]},
   ""hack"": {""order"": {""do"": ""strike"", ""thing"": ""=gate(side)""}, ""again"": 2, ""rules"": [
    {""if"": ""open(side)"", ""go_on"": ""in""},
-   {""if"": ""machine(side) != none or ladder(side) != none or gate(side) == none"", ""go_on"": ""look""}]},
+   {""if"": ""machine(side) != none or ladder(side) != none or gate(side) == none or done and seconds_in_step >= 3"", ""go_on"": ""look""}]},
   ""in"": {""order"": {""do"": ""go"", ""at"": ""=wall(side)"", ""width"": ""=fit(side)"", ""shape"": ""line""}, ""again"": 5, ""rules"": [
    {""if"": ""not open(side) and there == 0"", ""go_on"": ""look""},
    {""if"": ""defenders_at(side) > few and stormers_at(side) > 0"", ""go_on"": ""fight""},
@@ -47,7 +47,7 @@ namespace BannerlordAgents.Battle
   ""fight"": {""order"": {""do"": ""charge""}, ""rules"": [
    {""if"": ""defenders_at(side) <= few"", ""go_on"": ""in""},
    {""if"": ""not open(side) and stormers_at(side) == 0"", ""go_on"": ""look""}]},
-  ""won"": {""order"": {""do"": ""go"", ""at"": ""=wall(side)"", ""width"": ""=fit(side)"", ""shape"": ""line""}, ""rules"": [
+  ""won"": {""order"": {""do"": ""go"", ""at"": ""=wall(side)"", ""width"": ""=fit(side)"", ""shape"": ""line""}, ""again"": 5, ""rules"": [
    {""if"": ""not (defenders_at(side) <= few and there >= min(5, men))"", ""go_on"": ""in""},
    {""if"": ""seconds_in_step >= 5"", ""end"": ""the {side} side is won: {there} men stand there, {defenders_at(side)} of theirs are left""}]}}}",
 
@@ -61,7 +61,7 @@ namespace BannerlordAgents.Battle
   ""look"": {""rules"": [
    {""if"": ""open(side) or threatened(side) or stormers_at(side) > 0 or behind(side) == none"", ""go_on"": ""up""},
    {""if"": ""true"", ""go_on"": ""back""}]},
-  ""back"": {""order"": {""do"": ""go"", ""at"": ""=behind(side)"", ""shape"": ""line""}, ""rules"": [
+  ""back"": {""order"": {""do"": ""go"", ""at"": ""=behind(side)"", ""shape"": ""line""}, ""again"": 5, ""rules"": [
    {""if"": ""open(side) or threatened(side) or stormers_at(side) > 0"", ""go_on"": ""up""}]},
   ""up"": {""order"": {""do"": ""go"", ""at"": ""=wall(side)"", ""width"": ""=fit(side)"", ""shape"": ""shield wall"", ""help"": true}, ""again"": 10, ""rules"": [
    {""if"": ""CALM(side)"", ""remember"": {""since"": ""battle_seconds""}},
@@ -77,14 +77,14 @@ namespace BannerlordAgents.Battle
    {""if"": ""stormers_at(side) == 0"", ""end"": ""no stormer is on the {side} side""},
    {""if"": ""behind(side) == none"", ""go_on"": ""go_at""},
    {""if"": ""true"", ""go_on"": ""behind_it""}]},
-  ""behind_it"": {""order"": {""do"": ""go"", ""at"": ""=behind(side)"", ""shape"": ""line""}, ""rules"": [
+  ""behind_it"": {""order"": {""do"": ""go"", ""at"": ""=behind(side)"", ""shape"": ""line""}, ""again"": 5, ""rules"": [
    {""if"": ""done or seconds_in_step >= gather"", ""go_on"": ""go_at""}]},
-  ""go_at"": {""order"": {""do"": ""go"", ""at"": ""=wall(side)"", ""width"": ""=fit(side)"", ""shape"": ""line""}, ""rules"": [
+  ""go_at"": {""order"": {""do"": ""go"", ""at"": ""=wall(side)"", ""width"": ""=fit(side)"", ""shape"": ""line""}, ""again"": 5, ""rules"": [
    {""if"": ""stormers_at(side) == 0"", ""go_on"": ""stand""},
    {""if"": ""seconds_in_step >= 5"", ""go_on"": ""fight""}]},
   ""fight"": {""order"": {""do"": ""charge""}, ""rules"": [
    {""if"": ""stormers_at(side) == 0"", ""go_on"": ""stand""}]},
-  ""stand"": {""order"": {""do"": ""go"", ""at"": ""=wall(side)"", ""width"": ""=fit(side)"", ""shape"": ""shield wall"", ""help"": true}, ""rules"": [
+  ""stand"": {""order"": {""do"": ""go"", ""at"": ""=wall(side)"", ""width"": ""=fit(side)"", ""shape"": ""shield wall"", ""help"": true}, ""again"": 5, ""rules"": [
    {""if"": ""stormers_at(side) > 0"", ""go_on"": ""fight""},
    {""if"": ""seconds_in_step >= 5"", ""end"": ""the {side} side is ours again""}]}}}",
 
@@ -94,7 +94,7 @@ namespace BannerlordAgents.Battle
  ""settings"": {""up"": {""value"": 0, ""min"": 0, ""max"": 1000, ""says"": ""so many stormers must be at the side's place first""}},
  ""start"": ""wait"",
  ""steps"": {
-  ""wait"": {""order"": {""do"": ""go"", ""at"": ""=place""}, ""rules"": [
+  ""wait"": {""order"": {""do"": ""go"", ""at"": ""=place""}, ""again"": 5, ""rules"": [
    {""if"": ""open(side) and (up == 0 or stormers_at(side) >= up)"", ""end"": ""the {side} side is open now""},
    {""if"": ""not open(side) and machine(side) == none and ladder(side) == none and gate(side) == none"", ""end"": ""no way in is left on the {side} side""}]}}}",
 
@@ -107,14 +107,14 @@ namespace BannerlordAgents.Battle
  ""init"": {""since"": ""0"", ""which"": ""none""},
  ""start"": ""ready"",
  ""steps"": {
-  ""ready"": {""order"": {""do"": ""go"", ""at"": ""=place""}, ""rules"": [
+  ""ready"": {""order"": {""do"": ""go"", ""at"": ""=place""}, ""again"": 5, ""rules"": [
    {""if"": ""lost_side != none"", ""remember"": {""which"": ""lost_side""}, ""go_on"": ""look""}]},
   ""look"": {""rules"": [
    {""if"": ""behind(which) == none"", ""go_on"": ""go_at""},
    {""if"": ""true"", ""go_on"": ""behind_it""}]},
-  ""behind_it"": {""order"": {""do"": ""go"", ""at"": ""=behind(which)"", ""shape"": ""line""}, ""rules"": [
+  ""behind_it"": {""order"": {""do"": ""go"", ""at"": ""=behind(which)"", ""shape"": ""line""}, ""again"": 5, ""rules"": [
    {""if"": ""done or seconds_in_step >= gather"", ""go_on"": ""go_at""}]},
-  ""go_at"": {""order"": {""do"": ""go"", ""at"": ""=wall(which)"", ""width"": ""=fit(which)"", ""shape"": ""line""}, ""rules"": [
+  ""go_at"": {""order"": {""do"": ""go"", ""at"": ""=wall(which)"", ""width"": ""=fit(which)"", ""shape"": ""line""}, ""again"": 5, ""rules"": [
    {""if"": ""stormers_at(which) == 0"", ""go_on"": ""stand""},
    {""if"": ""seconds_in_step >= 5"", ""go_on"": ""fight""}]},
   ""fight"": {""order"": {""do"": ""charge""}, ""rules"": [
@@ -170,6 +170,9 @@ namespace BannerlordAgents.Battle
             if (o.Side == null) return "\"" + w.Name + "\" needs \"side\"";
             return BattleSiegeSides.By(now, o.Side) == null ? "the castle has no side \"" + o.Side + "\"" : null;
         }
+
+        /// <summary>These are the words of a storm that was won or a side taken back; not of one that ended because nobody was there, or because there is a way in now.</summary>
+        internal static bool Won(string ended) => ended != null && (ended.Contains(" side is won: ") || ended.EndsWith(" side is ours again", StringComparison.Ordinal));
 
         /// <summary>These are the words of one of these orders that ended because no way is left: its next order isn't given then.</summary>
         internal static bool NoWay(string ended) => ended != null && ended.StartsWith(None, StringComparison.Ordinal);
