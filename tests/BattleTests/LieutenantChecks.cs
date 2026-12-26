@@ -366,7 +366,7 @@ namespace BattleTests
             string text = role.Instructions("English") ?? "";
             string[] fields = { "say", "take", "give_back", "guards", "tell", "keep", "mark", "wrong", "note", "war", "men", "place", "orders", "write" }, missing = fields.Where(f => !Regex.IsMatch(text, @"[""`]" + f + @"[""`]")).ToArray();
             Check(missing.Length == 0, "contract: my lieutenant is taught every part an answer of its may have (missing: " + Words(missing) + ")");
-            Check(!Regex.IsMatch(text, @"[""`]engines[""`]"), "contract: and nothing of orders for engines, which it hasn't got");
+            Check(Regex.IsMatch(text, @"[""`]engines[""`]"), "battle-my-sieges.engines: and how it orders my engines");
             string[] unknown = BattleWritten.OurNames.Where(n => !text.Contains("\"" + n + "\"")).ToArray(), doings = new[] { "go", "charge", "advance", "fall back", "follow", "stop", "retreat", "rules" }.Where(d => !Regex.IsMatch(text, @"[""`]" + d + @"[""`]")).ToArray();
             Check(BattleWritten.OurNames.Any() && unknown.Length == 0 && doings.Length == 0, "battle-lieutenant.one-set: it is taught the same orders as the enemy's agent, the written ones too (missing: " + Words(unknown.Concat(doings)) + ")");
             string[] tools = new[] { "show_formation", "show_field", "find_spots", "check_spot" }.Where(t => !text.Contains(t)).ToArray();
