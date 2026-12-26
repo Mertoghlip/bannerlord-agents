@@ -145,3 +145,13 @@
   says: If a proposal's list can't be made, my yes to it gives nothing and I am told why. What my lieutenant's next answer would give is shown as a new proposal and waits for my words.
   uses: [lieutenant.unread-proposal, lieutenant.proposal-whole]
   note: Built in 0.38.0 and written down here on Dec 26, when I had every chat go through what it had built.
+- id: lieutenant.lord-clans
+  kind: rule
+  says: In its report of my realm the clan of each lord stands beside his name, because gifts, wages and garrisons go by clan. No other agent's report has it there.
+  note: Built in 0.37.0 (ticket C6) by the campaign's chat.
+- id: lieutenant.clan-purses
+  kind: rule
+  says: "It reads how much gold each clan of my realm holds, how that changes in a day, and the floor below which the clan's lords can't recruit: of all clans in its report, of a lord's own clan on his page."
+  uses: [game.clan-purse]
+  because: [gold.clan-floor]
+  note: Built in 0.37.0 (ticket C6) by the campaign's chat. The agents of other realms read the same of their own clans.

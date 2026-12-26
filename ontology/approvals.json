@@ -444,6 +444,11 @@
   "on": "2026-12-25",
   "text": "8e4be7b7a3224f2c"
  },
+ "battle-lieutenant.given-up-after": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "90ba7b105ce1dc88"
+ },
  "battle-lieutenant.goes-on": {
   "by": "owner",
   "on": "2026-12-25",
@@ -469,6 +474,16 @@
   "on": "2026-12-25",
   "text": "8878050d228efc9d"
  },
+ "battle-lieutenant.left-alone": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "25e87801a6e99248"
+ },
+ "battle-lieutenant.left-alone-after": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "dfdd711665ec68e2"
+ },
  "battle-lieutenant.likes": {
   "by": "lieutenant",
   "on": "2026-12-25",
@@ -483,6 +498,11 @@
   "by": "lieutenant",
   "on": "2026-12-25",
   "text": "0043313dfa1ee6ff"
+ },
+ "battle-lieutenant.long-wait": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "6a25c3521e7a963f"
  },
  "battle-lieutenant.lowest-speed": {
   "by": "battle-agent",
@@ -614,6 +634,11 @@
   "on": "2026-12-25",
   "text": "cd59119f5b7e31c0"
  },
+ "battle-lieutenant.pace-longest": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "e25cd37be5acf91c"
+ },
  "battle-lieutenant.raw-keys": {
   "by": "lieutenant",
   "on": "2026-12-25",
@@ -658,6 +683,11 @@
   "by": "battle-agent",
   "on": "2026-12-25",
   "text": "a3996fceaf468136"
+ },
+ "battle-lieutenant.still-waiting-after": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "e522df2c4708804f"
  },
  "battle-lieutenant.stop": {
   "by": "owner",
@@ -3369,6 +3399,11 @@
   "on": "2026-12-25",
   "text": "3792dee71160fc94"
  },
+ "gold.clan-floor": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "2d67d78d9349b58a"
+ },
  "gold.else-proposes": {
   "by": "lieutenant",
   "on": "2026-12-25",
@@ -3989,6 +4024,11 @@
   "on": "2026-12-25",
   "text": "387ce0f9f731d65d"
  },
+ "lieutenant.clan-purses": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "ac1080ae8cab9d8c"
+ },
  "lieutenant.faulty-tool": {
   "by": "lieutenant",
   "on": "2026-12-26",
@@ -4018,6 +4058,11 @@
   "by": "lieutenant",
   "on": "2026-12-25",
   "text": "3b5c8b4bf3c16502"
+ },
+ "lieutenant.lord-clans": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "a36db7f7e6c2f9bc"
  },
  "lieutenant.my-word": {
   "by": "command-center",
