@@ -603,6 +603,7 @@ namespace BannerlordAgents.Battle
         {
             if (_finished) return;
             Quietly("letting go at the end", LetGo);
+            BattleSiege.Walls = null;
             BattleMoment last = null;
             Quietly("the last look", () => last = _field?.Frame == null || Mission == null ? _shown : _field.Moment(false, true, null));
             _finished = true;

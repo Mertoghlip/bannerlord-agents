@@ -188,10 +188,13 @@ namespace BannerlordAgents.Battle
                 if (name != null && !_named.ContainsKey(name)) _named[name] = p;
                 if (p.Kind == "wall stretch" && p.Ends?.Length == 4) _walks.Add(p);
             }
+            Walls = OnWall;
             return true;
         }
 
         private readonly List<CastlePlace> _walks = new List<CastlePlace>();
+        /// <summary>For the recorder: whether a point lies on a wall of the castle this battle is about; null while nobody has looked its walls up.</summary>
+        internal static Func<Vec3, bool> Walls;
 
         /// <summary>He stands on a wall: near a stretch of the walk along its top, at its height.</summary>
         internal bool OnWall(Vec3 at)

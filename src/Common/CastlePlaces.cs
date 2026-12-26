@@ -1436,9 +1436,11 @@ namespace BannerlordAgents.Common
         private static CastlePlace Tell(Stretch w)
         {
             int ranks = Math.Max(1, (int)(w.Across / 1.56) + 1);
+            // a stretch on which one rank finds far less ground than it is long is broken up: how many have ground on it isn't told then
+            bool whole = w.Line * InLine >= 0.5 * w.Length;
             return new CastlePlace
             {
-                Name = w.Name, Kind = "wall stretch", Side = w.Side, X = R(w.X), Y = R(w.Y), Z = R(w.Z), Facing = new[] { Math.Round(w.Ox, 2), Math.Round(w.Oy, 2) }, Width = R(w.Length), Deep = R(w.Across), Line = w.Line, Room = w.Line * ranks,
+                Name = w.Name, Kind = "wall stretch", Side = w.Side, X = R(w.X), Y = R(w.Y), Z = R(w.Z), Facing = new[] { Math.Round(w.Ox, 2), Math.Round(w.Oy, 2) }, Width = R(w.Length), Deep = R(w.Across), Line = w.Line, Room = whole ? w.Line * ranks : 0,
                 Says = (w.Below > 1 && w.Below < 100 ? Metres(w.Below) + " above the ground outside, " : "") + "room for " + (ranks == 1 ? "one rank" : ranks + " ranks") + " in line", Ends = new[] { R(w.Ax), R(w.Ay), R(w.Bx), R(w.By) }
             };
         }

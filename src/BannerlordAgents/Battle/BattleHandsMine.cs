@@ -87,7 +87,7 @@ namespace BannerlordAgents.Battle
                 key += "|" + place;
             }
             if (place == null || to == null) return;
-            Arrivals.Sent(name, key, place, _field.FromMap(to.At.AsVec2), to.Room, _field.Moment(false, true, null));
+            Arrivals.Sent(name, key, place, _field.FromMap(to.At.AsVec2), _field.Moment(false, true, null));
         }
 
         /// <summary>An order ended by itself: a storm won or a side taken back is told as arrived, one without a way left as stuck.</summary>

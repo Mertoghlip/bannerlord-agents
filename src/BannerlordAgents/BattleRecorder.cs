@@ -505,6 +505,8 @@ namespace BannerlordAgents
         private double WriteFrame(long t0)
         {
             var fr = new BattleFrame { N = ++_frames, T = Tm() };
+            int tidied = GC.CollectionCount(0);
+            Func<Vec3, bool> wall = _castle ? Battle.BattleSiege.Walls : null;
             // ontology:begin recorder-counts
             fr.ToCome = ToCome();
             fr.Count = _count.Take();
@@ -516,20 +518,23 @@ namespace BannerlordAgents
             foreach (Agent a in agents) if (a.IsHuman) humans++;
             int every = Math.Max(1, humans / AgentSample), k = 0;
             fr.A = new List<float>(Math.Min(humans, AgentSample + 8) * 3);
+            fr.Az = new List<float>(Math.Min(humans, AgentSample + 8));
             foreach (Agent a in agents)
             {
                 if (!a.IsHuman || a.Team == null || !_teamIndex.TryGetValue(a.Team, out int ti)) continue;
                 Formation f = a.Formation;
                 if (f != null)
                 {
-                    if (!_men.TryGetValue(f, out float[] m)) _men[f] = m = new float[3];
+                    if (!_men.TryGetValue(f, out float[] m)) _men[f] = m = new float[4];
                     m[0] += a.GetMorale(); m[1]++;
+                    if (wall != null && wall(a.Position)) m[3]++;
                     if (a.IsRunningAway) m[2]++;
                 }
                 if (k++ % every == 0)
                 {
                     Vec3 p = a.Position;
                     fr.A.Add(R1(p.x)); fr.A.Add(R1(p.y)); fr.A.Add(ti);
+                    fr.Az.Add(R1(p.z));
                 }
             }
             _live.Clear();
@@ -562,6 +567,8 @@ namespace BannerlordAgents
             _rays += rays;
             double ms = Ms(t0);
             fr.Ms = R2(ms);
+            _tidied = GC.CollectionCount(0) != tidied;
+            if (_tidied) fr.Gc = true;
             Background.Post("the battle recorder's frame", () => BattleLog.Add(fr));
             return ms;
         }
@@ -600,12 +607,16 @@ namespace BannerlordAgents
             FrameTook(ms);
         }
 
+        private bool _tidied;
+
         /// <summary>A written frame's time on the game's thread: kept for the end's figures, and an alarm when over the limit.</summary>
         private void FrameTook(double ms)
         {
             _frameMs.Add(ms);
             Diag.Sample("battle recorder frame ms", ms);
-            if (ms <= FrameBudgetMs) return;
+            bool tidied = _tidied;
+            _tidied = false;
+            if (!BattleBudget.Over(ms, FrameBudgetMs, tidied)) return;
             _overBudget++;
             Diag.Alarm("battle_recorder_slow", "The battle recorder took " + ms.ToString("0.00") + " ms on the game's thread for one frame (budget " + FrameBudgetMs + " ms).", false, new { ms });
         }
@@ -687,6 +698,7 @@ namespace BannerlordAgents
                     case ItemObject.ItemTypeEnum.Thrown: kit.Javelins += w.Amount; break;
                 }
             }
+            if (kit.Bow && kit.Arrows > 0 && a.IsActive() && a.IsAIControlled) kit.Sight = (int)a.GetLastTargetVisibilityState();
             return new KeyValuePair<string, BattleKit>(id, kit);
         }
 
@@ -732,7 +744,9 @@ namespace BannerlordAgents
             BehaviorComponent b = f.AI?.ActiveBehavior;
             if (b != null) { r.Behavior = b.GetType().Name; r.BehaviorWeight = R2(b.WeightFactor); }
             r.Weights = Weights(f);
-            if (_men.TryGetValue(f, out float[] m) && m[1] > 0) { r.Morale = R1(m[0] / m[1]); r.Routing = (int)m[2]; }
+            if (_men.TryGetValue(f, out float[] m) && m[1] > 0) { r.Morale = R1(m[0] / m[1]); r.Routing = (int)m[2]; if (_castle && Battle.BattleSiege.Walls != null) r.Up = (int)m[3]; }
+            float z = f.CachedMedianPosition.GetNavMeshZ();
+            if (!float.IsNaN(z) && !float.IsInfinity(z)) r.Z = Math.Round(z, 1);
             // ontology:begin recorder-strikers
             if (_losses.TryGetValue(id, out int[] l)) { r.Killed = l[0]; r.Wounded = l[1]; r.Fled = l[2]; r.By = _by.Take(id); _losses.Remove(id); }
             // ontology:end recorder-strikers

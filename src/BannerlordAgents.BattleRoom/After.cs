@@ -29,7 +29,10 @@ namespace BannerlordAgents.BattleRoom
             if (several) sb.Append("\n=== BATTLE ").Append(b.Name).Append(" ===\n");
             if (whole) Page.About(sb, b, null);
             double t = Js.Num(over["t"]);
-            sb.Append("\nHOW IT ENDED\n").Append(Js.Str(over["result"]) ?? "not known").Append(double.IsNaN(t) ? "" : ", " + Js.N(t) + " s into the battle").Append(".\n");
+            string result = Js.Str(over["result"]);
+            // battles from before 0.39.0 hold the game's own word
+            if (result == "DefenderPullBack") result = Js.Str(b.About["side"]) == "attacker" ? "the walls are won, and enough of theirs got away to the keep: a fight there follows, which you don't command" : "the walls are lost, and enough of your men got away to the keep: a fight there follows, which you don't command";
+            sb.Append("\nHOW IT ENDED\n").Append(result ?? "not known").Append(double.IsNaN(t) ? "" : ", " + Js.N(t) + " s into the battle").Append(".\n");
 
             // the orders and what became of them: what each answer said, and what the next wake reported of it
             sb.Append("\nYOUR ORDERS AND WHAT BECAME OF THEM\n");
@@ -42,6 +45,7 @@ namespace BannerlordAgents.BattleRoom
                 List<string> last = i + 1 < wakes.Count ? Js.Lines(b.Wakes[wakes[i + 1]]["last"]) : Js.Lines(over["last"]);
                 string head = "Wake " + wakes[i] + (Js.Str(w["kind"]) == "field" ? ", before the fight" : ", " + Js.N(Js.Num(w["t"])) + " s") + " (" + string.Join("; ", Js.Lines(w["why"])) + ")";
                 any = true;
+                if ((a == null || !Js.Yes(a["ok"])) && Js.Rows(w["moment"]?["own"]).Any() == false && w["moment"] != null) { sb.Append("- ").Append(head).Append(": none of your formations was left, so nothing could be ordered.\n"); continue; }
                 if (a == null || !Js.Yes(a["ok"])) { sb.Append("- ").Append(head).Append(": no answer of yours arrived (").Append(Js.Str(a?["why"]) ?? "not known why").Append(").\n"); continue; }
                 sb.Append("- ").Append(head).Append(": ");
                 if (last.Count > 0) sb.Append(string.Join("; ", last)).Append(".\n");

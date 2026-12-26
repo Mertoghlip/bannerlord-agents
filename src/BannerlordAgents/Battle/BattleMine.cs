@@ -635,6 +635,7 @@ namespace BannerlordAgents.Battle
             if (_finished) return;
             Quietly("ending the talk", () => TalkEnds(!_over));
             _finished = true;
+            BattleSiege.Walls = null;
             Quietly("hearing no more orders of mine", () => { if (_hears) { _hears = false; _field.Own.OnOrderIssued -= Hand; } });
             Quietly("the battle's own speed", BattlePace.Off);
             Quietly("taking the marks away", _book.Clear);
