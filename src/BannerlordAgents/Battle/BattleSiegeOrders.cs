@@ -17,6 +17,9 @@ namespace BannerlordAgents.Battle
         /// <summary>Nothing threatens the side, seen for as long as "quiet" says: since is the first look at which that was so.</summary>
         private const string Calm = "not open(X) and not threatened(X) and stormers_at(X) == 0";
 
+        /// <summary>A march that ended without anybody getting there: the game refused it or broke it off. It is given again.</summary>
+        private const string Dropped = "(done and not (there > 0) and seconds_in_step >= 3)";
+
         private static readonly string[] Texts =
         {
 @"{""name"": ""storm by a side"",
@@ -36,12 +39,12 @@ namespace BannerlordAgents.Battle
    {""if"": ""machine(side) == none or done and not arrived(side) and seconds_in_step >= 3"", ""go_on"": ""look""}]},
   ""foot"": {""order"": {""do"": ""go"", ""at"": ""=foot(side)"", ""shape"": ""shield wall"", ""face"": ""ahead""}, ""again"": 5, ""rules"": [
    {""if"": ""open(side)"", ""go_on"": ""in""},
-   {""if"": ""machine(side) != none or ladder(side) == none"", ""go_on"": ""look""}]},
+   {""if"": ""machine(side) != none or ladder(side) == none or LOST"", ""go_on"": ""look""}]},
   ""hack"": {""order"": {""do"": ""strike"", ""thing"": ""=gate(side)""}, ""again"": 2, ""rules"": [
    {""if"": ""open(side)"", ""go_on"": ""in""},
    {""if"": ""machine(side) != none or ladder(side) != none or gate(side) == none or done and seconds_in_step >= 3"", ""go_on"": ""look""}]},
   ""in"": {""order"": {""do"": ""go"", ""at"": ""=wall(side)"", ""width"": ""=fit(side)"", ""shape"": ""line""}, ""again"": 5, ""rules"": [
-   {""if"": ""not open(side) and there == 0"", ""go_on"": ""look""},
+   {""if"": ""not open(side) and there == 0 or LOST"", ""go_on"": ""look""},
    {""if"": ""defenders_at(side) > few and stormers_at(side) > 0"", ""go_on"": ""fight""},
    {""if"": ""defenders_at(side) <= few and there >= min(5, men)"", ""go_on"": ""won""}]},
   ""fight"": {""order"": {""do"": ""charge""}, ""rules"": [
@@ -62,10 +65,12 @@ namespace BannerlordAgents.Battle
    {""if"": ""open(side) or threatened(side) or stormers_at(side) > 0 or behind(side) == none"", ""go_on"": ""up""},
    {""if"": ""true"", ""go_on"": ""back""}]},
   ""back"": {""order"": {""do"": ""go"", ""at"": ""=behind(side)"", ""shape"": ""line""}, ""again"": 5, ""rules"": [
-   {""if"": ""open(side) or threatened(side) or stormers_at(side) > 0"", ""go_on"": ""up""}]},
+   {""if"": ""open(side) or threatened(side) or stormers_at(side) > 0"", ""go_on"": ""up""},
+   {""if"": ""LOST"", ""go_on"": ""back""}]},
   ""up"": {""order"": {""do"": ""go"", ""at"": ""=wall(side)"", ""width"": ""=fit(side)"", ""shape"": ""shield wall"", ""help"": true}, ""again"": 10, ""rules"": [
    {""if"": ""CALM(side)"", ""remember"": {""since"": ""battle_seconds""}},
-   {""if"": ""CALM(side) and behind(side) != none and battle_seconds - since >= quiet"", ""go_on"": ""back""}]}}}",
+   {""if"": ""CALM(side) and behind(side) != none and battle_seconds - since >= quiet"", ""go_on"": ""back""},
+   {""if"": ""LOST and not CALM(side)"", ""go_on"": ""up""}]}}}",
 
 @"{""name"": ""take a side back"",
  ""does"": ""gathers behind a side the stormers have, goes at it together and holds it until none of them is left there"",
@@ -96,7 +101,8 @@ namespace BannerlordAgents.Battle
  ""steps"": {
   ""wait"": {""order"": {""do"": ""go"", ""at"": ""=place""}, ""again"": 5, ""rules"": [
    {""if"": ""open(side) and (up == 0 or stormers_at(side) >= up)"", ""end"": ""the {side} side is open now""},
-   {""if"": ""not open(side) and machine(side) == none and ladder(side) == none and gate(side) == none"", ""end"": ""no way in is left on the {side} side""}]}}}",
+   {""if"": ""not open(side) and machine(side) == none and ladder(side) == none and gate(side) == none"", ""end"": ""no way in is left on the {side} side""},
+   {""if"": ""LOST"", ""go_on"": ""wait""}]}}}",
 
 @"{""name"": ""go where a side is lost"",
  ""does"": ""waits at a place as a reserve, goes to a side that is lost, takes it back, and comes back to the place when others hold it or nothing threatens it any more"",
@@ -108,7 +114,8 @@ namespace BannerlordAgents.Battle
  ""start"": ""ready"",
  ""steps"": {
   ""ready"": {""order"": {""do"": ""go"", ""at"": ""=place""}, ""again"": 5, ""rules"": [
-   {""if"": ""lost_side != none"", ""remember"": {""which"": ""lost_side""}, ""go_on"": ""look""}]},
+   {""if"": ""lost_side != none"", ""remember"": {""which"": ""lost_side""}, ""go_on"": ""look""},
+   {""if"": ""LOST"", ""go_on"": ""ready""}]},
   ""look"": {""rules"": [
    {""if"": ""behind(which) == none"", ""go_on"": ""go_at""},
    {""if"": ""true"", ""go_on"": ""behind_it""}]},
@@ -122,7 +129,8 @@ namespace BannerlordAgents.Battle
   ""stand"": {""order"": {""do"": ""go"", ""at"": ""=wall(which)"", ""width"": ""=fit(which)"", ""shape"": ""shield wall"", ""help"": true}, ""again"": 10, ""rules"": [
    {""if"": ""stormers_at(which) > 0"", ""go_on"": ""fight""},
    {""if"": ""CALM(which)"", ""remember"": {""since"": ""battle_seconds""}},
-   {""if"": ""CALM(which) and battle_seconds - since >= quiet or defenders_at(which) - there >= HELD"", ""go_on"": ""ready""}]}}}"
+   {""if"": ""CALM(which) and battle_seconds - since >= quiet or defenders_at(which) - there >= HELD"", ""go_on"": ""ready""},
+   {""if"": ""LOST and not CALM(which)"", ""go_on"": ""stand""}]}}}"
         };
 
         private static Dictionary<string, BattleWritten> _all;
@@ -139,7 +147,7 @@ namespace BannerlordAgents.Battle
             var d = new Dictionary<string, BattleWritten>(StringComparer.OrdinalIgnoreCase);
             foreach (string text in Texts)
             {
-                string t = text.Replace("CALM(side)", "(" + Calm.Replace("X", "side") + ")").Replace("CALM(which)", "(" + Calm.Replace("X", "which") + ")").Replace("HELD", BattleCastleSide.Held.ToString());
+                string t = text.Replace("CALM(side)", "(" + Calm.Replace("X", "side") + ")").Replace("CALM(which)", "(" + Calm.Replace("X", "which") + ")").Replace("LOST", Dropped).Replace("HELD", BattleCastleSide.Held.ToString());
                 BattleWritten w = BattleWritten.Read(t, out List<string> faults, true);
                 if (w != null) d[w.Name] = w; else _faulty.Add(string.Join("; ", faults));
             }

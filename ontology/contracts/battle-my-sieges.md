@@ -119,6 +119,8 @@ After an order that ended, `then` goes on as always, except when no way is left:
 8. **Waiting** ends with `no way` when the side has nothing left by which men could get in.
 9. A side the castle lacks refuses the order at the start, with the side's name. In a field battle all five are refused. `storm by a side` and `wait for a way in` are for those who storm, the other three for those who hold the castle.
 
+10. A step's order that the game refuses, ends or breaks off while its reason still holds is given again after a few seconds: `work` until the machine has arrived, `strike`, and a `go` that is `done` although nobody stands at its place (`there` is 0 or not known). A `go` that has arrived isn't given again. Only gathering behind a side goes on to the next step instead.
+
 In the steps an order may have `"help": true`: while it stands, the formation's men also push ladders off, throw stones and shut an open gate of the side they are at. `BattleOrder.Help`, only from written orders of ours: `BattleWritten.Read(json, out faults, ours)` takes `help` only when `ours` is true.
 
 ## 4. Men and machines
