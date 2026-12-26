@@ -537,9 +537,9 @@
    "lieutenant.my-word": "c16c519c96af2f4a",
    "lieutenant.only-on-word": "34d588edac825e52"
   },
-  "on": "2026-12-26",
+  "on": "2026-12-27",
   "outputs": {
-   "src/BannerlordAgents.BattleRoom/LieutenantInstructions.md": "82e439ca1715dc20",
+   "src/BannerlordAgents.BattleRoom/LieutenantInstructions.md": "a7361ca1b83a7718",
    "src/BannerlordAgents.BattleRoom/Lines.cs": "ee4e110bfa49b263",
    "src/BannerlordAgents/Battle/BattleLines.cs": "1022d9974a869d91",
    "src/BannerlordAgents/Battle/BattleUnused.cs": "84f9a4998c4336dd",

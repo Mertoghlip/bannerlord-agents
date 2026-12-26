@@ -417,3 +417,15 @@
   min: 1
   max: 20
   unit: m
+- id: battle-my-sieges.engines-shown
+  kind: rule
+  says: What my lieutenant does with an engine before a siege shows at once on my screen and in my order menu, as after a click of my own. The game's "auto deploy" doesn't undo it.
+  uses: [battle-my-sieges.engines-before]
+  because: [battle-my-sieges.engine-signs]
+  note: In the game since 0.39.0. Written down on Dec 27, 2026, when the Tester's planted faults showed that no entry said it.
+- id: battle-my-sieges.engine-signs
+  kind: fact
+  says: The game draws the signs over the places for engines, and its menu's list of engines, anew only after a click in that menu. Until then its "auto deploy" goes by the old signs.
+  known_from: read
+  where: MissionOrderVM.DeploymentController, DeploymentSiegeMachineVM.RefreshWithDeployedWeapon, OrderSiegeMachineVM.RefreshSiegeWeapon
+  version: 1.4.8
