@@ -47,6 +47,8 @@ namespace ShapedBench
             Check.That("the order menu and the drag are found", ShapedMenu.Install());
             Files();
             Seats();
+            WhoChecks.All();
+            MapChecks.All();
             Faces();
             Falls("a straight line, one rank", 100, Straight(120), 0.76, 0.76, Shape.ShieldWall);
             Falls("a straight line, several ranks", 200, Straight(40), 1.52, 1.56, Shape.Line);

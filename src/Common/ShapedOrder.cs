@@ -4,135 +4,450 @@ using System.Collections.Generic;
 namespace BannerlordAgents.Battle
 {
     /// <summary>
-    /// Who takes which place. Men with something to shoot come to the front row before others. In the open the men's ways together are as short as can be, and then no
-    /// two of them cross. On walls, stairs and floors men can't pass each other: whoever comes from outside goes in by one end or one stair, the nearest to that
-    /// way in takes the farthest place, and whoever stands along the line already keeps his order in it.
+    /// Who takes which place. On walls men with something to shoot come to the shooting places before others; on the ground they stand behind the shields. In the open the men's ways
+    /// together are as short as can be, and then no two of them cross. On walls and floors men can't pass each other: whoever comes first goes farthest, on each side of the way up and
+    /// round a court, and whoever stands on the walk already keeps his order in it.
     /// </summary>
     internal static class ShapedOrder
     {
-        /// <summary>As near as this to a place of the row a man stands along the line already (metres).</summary>
-        private const double Along = 3;
+        /// <summary>Whoever stands so much higher or lower than a place stands on another floor (metres): his whole way there counts double, for it leads over stairs.</summary>
+        internal const double Apart = 1.5;
+        /// <summary>As near as this to a place a man stands on the walk already; and two places as near as Link on one floor are neighbours on it (metres).</summary>
+        private const double Along = 3, Link = 6;
+        /// <summary>So far the ways on foot over the castle's ground are followed (metres).</summary>
+        private const double OnFoot = 250;
 
-        /// <summary>For each man the number of his place, -1 for none. men: x, y, z of each.</summary>
-        internal static int[] Who(IList<ShapedPlace> places, IList<double[]> men, IList<bool> shoots)
+        /// <summary>What a place is: a shooting place, the row close behind the shooters, the rows behind that one, a place in a rank, a place to wait at.</summary>
+        internal enum Spot { Shooting, Close, Deep, Rank, Wait }
+
+        internal static Spot[] Spots(IList<ShapedPlace> places)
         {
-            var place = new int[men.Count];
-            var left = new List<int>();
-            for (int i = 0; i < men.Count; i++) { place[i] = -1; left.Add(i); }
-            // the shooting places are a row of their own, before all others: a line can run over open ground and a wall
+            bool shooters = false, front = false;      // a line can run over a wall and over open ground: there its ranks stand as on any ground
+            foreach (ShapedPlace p in places) { shooters |= p.Station >= 0; front |= p.Row == 0 && p.Station < 0; }
+            var s = new Spot[places.Count];
+            for (int i = 0; i < s.Length; i++)
+            {
+                ShapedPlace p = places[i];
+                s[i] = p.Station >= 0 ? Spot.Shooting : p.Waits ? Spot.Wait : !shooters || p.Floor == 0 && front ? Spot.Rank : p.Row > 1 ? Spot.Deep : Spot.Close;
+            }
+            return s;
+        }
+
+        /// <summary>For each man the number of his place, -1 for none. men: x, y, z of each. castle: its ways on foot say where the men come up; without it that is told from where they stand.</summary>
+        internal static int[] Who(IList<ShapedPlace> places, IList<double[]> men, IList<bool> shoots, ShapedCastle castle = null)
+        {
+            Spot[] spots = Spots(places);
+            bool walls = Array.IndexOf(spots, Spot.Shooting) >= 0;
+            List<int> archers = new List<int>(), foot = new List<int>();
+            for (int i = 0; i < men.Count; i++) (shoots[i] ? archers : foot).Add(i);
+            // the shooting places before all others, then row by row, and last where one waits
             var rows = new SortedDictionary<int, List<int>>();
-            for (int i = 0; i < places.Count; i++) { int row = places[i].Station >= 0 || places[i].View > 0 ? -1 : places[i].Row; if (!rows.TryGetValue(row, out List<int> l)) rows[row] = l = new List<int>(); l.Add(i); }
-            var near = new int[men.Count];
-            var away = new double[men.Count];
+            for (int i = 0; i < places.Count; i++)
+            {
+                int row = spots[i] == Spot.Shooting ? -1 : 2 * places[i].Row + (spots[i] == Spot.Wait ? 1000000 : spots[i] == Spot.Rank ? 0 : 1);
+                if (!rows.TryGetValue(row, out List<int> l)) rows[row] = l = new List<int>();
+                l.Add(i);
+            }
+            var share = new Sharing(places, men, castle);
             foreach (List<int> row in rows.Values)
-            {
-                if (left.Count == 0) break;
-                Nearest(places, row, men, left, near, away);
-                left.Sort((a, b) => shoots[a] != shoots[b] ? (shoots[a] ? -1 : 1) : away[a] != away[b] ? away[a].CompareTo(away[b]) : a.CompareTo(b));
-                List<int> come = left.GetRange(0, Math.Min(row.Count, left.Count));
-                left.RemoveRange(0, come.Count);
-                Pair(places, men, row, come, near, away, place);
-            }
-            return place;
+                switch (spots[row[0]])
+                {
+                    case Spot.Shooting: share.Fill(row, true, archers, null); break;
+                    case Spot.Close: share.Fill(row, true, archers, foot); break;
+                    case Spot.Deep: share.Fill(row, true, foot, null); break;
+                    case Spot.Rank: share.Fill(row, false, foot, archers); break;
+                    default: share.Fill(row, false, walls ? archers : foot, walls ? foot : archers); break;
+                }
+            // only when nothing else is left: archers deeper than one row, and at a shooting place men with nothing to shoot
+            foreach (List<int> row in rows.Values)
+                if (spots[row[0]] == Spot.Deep) share.Fill(row, true, archers, null);
+                else if (spots[row[0]] == Spot.Shooting) share.Fill(row, true, foot, null);
+            return share.Place;
         }
 
-        /// <summary>For each man the row's place nearest to him, floors counted twice, and how far off it is. A long row is looked at coarsely first.</summary>
-        private static void Nearest(IList<ShapedPlace> places, List<int> row, IList<double[]> men, List<int> who, int[] near, double[] away)
+        /// <summary>How far, squared. For whoever stands on another floor the whole way counts double.</summary>
+        internal static double Far(ShapedPlace p, double[] at)
         {
-            int step = Math.Max(1, row.Count / 40);
-            foreach (int m in who)
-            {
-                double[] at = men[m];
-                double least = double.MaxValue;
-                int best = 0;
-                for (int n = 0; n < row.Count; n += step) { double d = Far(places[row[n]], at); if (d < least) { least = d; best = n; } }
-                if (step > 1) for (int n = Math.Max(0, best - step + 1); n < Math.Min(row.Count, best + step); n++) { double d = Far(places[row[n]], at); if (d < least) { least = d; best = n; } }
-                near[m] = row[best];
-                away[m] = Math.Sqrt(least);
-            }
+            double dx = p.X - at[0], dy = p.Y - at[1], dz = p.Z - at[2], d = dx * dx + dy * dy + dz * dz;
+            return Math.Abs(dz) > Apart ? 4 * d : d;
         }
 
-        private static double Far(ShapedPlace p, double[] at)
-        {
-            double dx = p.X - at[0], dy = p.Y - at[1], dz = 2 * (p.Z - at[2]);
-            return dx * dx + dy * dy + dz * dz;
-        }
-
-        private static bool Open(IList<ShapedPlace> places, List<int> row)
-        {
-            int floors = 0;
-            foreach (int p in row) if (places[p].Floor != 0) floors++;
-            return floors * 2 < row.Count;
-        }
-
-        /// <summary>
-        /// In the open: the men by where their nearest place lies along the line, those of one place by how far to its right they stand, and so into the row from left
-        /// to right.
-        /// </summary>
-        private static void Beside(IList<ShapedPlace> places, IList<double[]> men, List<int> come, List<int> at, int[] near, int[] place)
-        {
-            var right = new Dictionary<int, double>();
-            foreach (int m in come) { ShapedPlace p = places[near[m]]; right[m] = (men[m][0] - p.X) * p.Fy - (men[m][1] - p.Y) * p.Fx; }
-            come.Sort((a, b) =>
-            {
-                int d = places[near[a]].Along.CompareTo(places[near[b]].Along);
-                if (d == 0) d = right[a].CompareTo(right[b]);
-                return d != 0 ? d : a.CompareTo(b);
-            });
-            for (int i = 0; i < come.Count; i++) place[come[i]] = at[i];
-            // two men change places whenever their two ways together get shorter; ways that cross always do
-            for (int turn = 0; turn < 12; turn++)
-            {
-                int changed = 0;
-                for (int i = 0; i < come.Count; i++)
-                    for (int k = i + 1; k < come.Count; k++)
-                    {
-                        int a = come[i], b = come[k];
-                        double now = Way(men[a], places[place[a]]) + Way(men[b], places[place[b]]), other = Way(men[a], places[place[b]]) + Way(men[b], places[place[a]]);
-                        if (other >= now - 0.01) continue;
-                        int p = place[a];
-                        place[a] = place[b];
-                        place[b] = p;
-                        changed++;
-                    }
-                if (changed == 0) break;
-            }
-        }
+        private static double[] Of(ShapedPlace p) { return new[] { p.X, p.Y, p.Z }; }
 
         private static double Way(double[] m, ShapedPlace p) { return Math.Sqrt((m[0] - p.X) * (m[0] - p.X) + (m[1] - p.Y) * (m[1] - p.Y)); }
 
-        private static void Pair(IList<ShapedPlace> places, IList<double[]> men, List<int> row, List<int> come, int[] near, double[] away, int[] place)
+        /// <summary>One sharing out, row after row.</summary>
+        private sealed class Sharing
         {
-            Comparison<int> along = (a, b) => places[a].Along != places[b].Along ? places[a].Along.CompareTo(places[b].Along) : a.CompareTo(b);
-            var at = new List<int>(row);
-            if (at.Count > come.Count)                 // more places than men: the best views, else the middle ones
+            internal readonly int[] Place;
+            private readonly IList<ShapedPlace> _places;
+            private readonly IList<double[]> _men;
+            private readonly bool[] _taken;
+            private readonly int[] _near;              // for each man the row's place nearest to him, and how far off it is
+            private readonly double[] _away;
+
+            internal Sharing(IList<ShapedPlace> places, IList<double[]> men, ShapedCastle castle)
             {
-                at.Sort((a, b) => places[b].View != places[a].View ? places[b].View.CompareTo(places[a].View) : a.CompareTo(b));
-                if (places[at[0]].View > 0) at = at.GetRange(0, come.Count);
-                else { at.Sort(along); at = at.GetRange((at.Count - come.Count) / 2, come.Count); }
+                _places = places;
+                _men = men;
+                _castle = castle;
+                _taken = new bool[places.Count];
+                Place = new int[men.Count];
+                for (int m = 0; m < Place.Length; m++) Place[m] = -1;
+                _near = new int[men.Count];
+                _away = new double[men.Count];
             }
-            at.Sort(along);
-            if (Open(places, at)) { Beside(places, men, come, at, near, place); return; }
-            var inside = new List<int>();
-            var outside = new List<int>();
-            foreach (int m in come) (away[m] < Along ? inside : outside).Add(m);
-            inside.Sort((a, b) => along(near[a], near[b]));
-            // those from outside enter where most of them are nearest
-            double door = 0;
-            if (outside.Count > 0)
+
+            /// <summary>The nearest men of the first kind get what is free of a row, and those of the second kind what they leave.</summary>
+            internal void Fill(List<int> row, bool wall, List<int> first, List<int> second)
             {
-                var votes = new List<double>();
-                foreach (int m in outside) votes.Add(places[near[m]].Along);
-                votes.Sort();
-                door = votes[votes.Count / 2];
+                List<int> at = row.FindAll(p => !_taken[p]);
+                if (at.Count == 0 || first.Count + (second == null ? 0 : second.Count) == 0) return;
+                at.Sort(Right);
+                if (!wall) { int floors = 0; foreach (int p in at) if (_places[p].Floor != 0) floors++; wall = floors * 2 >= at.Count; }
+                if (wall) { Squares(at); Castle(); }
+                var come = new List<int>();
+                Take(at, wall, first, come);
+                if (second != null) Take(at, wall, second, come);
+                if (at.Count > come.Count)             // more places than men: the best views, else the middle ones
+                {
+                    at.Sort((a, b) => _places[b].View != _places[a].View ? _places[b].View.CompareTo(_places[a].View) : a.CompareTo(b));
+                    if (_places[at[0]].View > 0) at = at.GetRange(0, come.Count);
+                    else { at.Sort(Right); at = at.GetRange((at.Count - come.Count) / 2, come.Count); }
+                    at.Sort(Right);
+                    if (wall) Squares(at);
+                    Nearest(at, wall, come);
+                }
+                if (wall) Farthest(at, come); else Beside(come, at);
+                foreach (int m in come) _taken[Place[m]] = true;
             }
-            int before = 0;
-            while (before < inside.Count && (outside.Count == 0 || places[near[inside[before]]].Along < door)) before++;
-            for (int i = 0; i < inside.Count; i++) place[inside[i]] = at[i < before ? i : at.Count - inside.Count + i];
-            List<int> open = at.GetRange(before, outside.Count);
-            open.Sort((a, b) => Math.Abs(places[b].Along - door).CompareTo(Math.Abs(places[a].Along - door)));
-            outside.Sort((a, b) => away[a] != away[b] ? away[a].CompareTo(away[b]) : a.CompareTo(b));
-            for (int i = 0; i < outside.Count; i++) place[outside[i]] = open[i];
+
+            private int Right(int a, int b) { return _places[a].Along != _places[b].Along ? _places[a].Along.CompareTo(_places[b].Along) : a.CompareTo(b); }
+
+            private void Take(List<int> at, bool wall, List<int> who, List<int> come)
+            {
+                if (come.Count == at.Count || who.Count == 0) return;
+                Nearest(at, wall, who);
+                who.Sort((a, b) => _away[a] != _away[b] ? _away[a].CompareTo(_away[b]) : a.CompareTo(b));
+                int n = Math.Min(at.Count - come.Count, who.Count);
+                come.AddRange(who.GetRange(0, n));
+                who.RemoveRange(0, n);
+            }
+
+            /// <summary>For each man the place nearest to him and how far off it is. A long row is looked at coarsely first. Where the castle knows his way on foot, that counts.</summary>
+            private void Nearest(List<int> at, bool wall, List<int> who)
+            {
+                foreach (int m in who)
+                {
+                    _near[m] = Nearest(at, wall, _men[m]);
+                    _away[m] = wall && _way != null && !double.IsNaN(_way[m]) ? _way[m] : Math.Sqrt(Far(_places[_near[m]], _men[m]));
+                }
+            }
+
+            private int Nearest(List<int> at, bool wall, double[] to)
+            {
+                int beside = wall ? Close(to, to[0], to[1]) : -1;
+                if (beside >= 0) return beside;
+                int step = Math.Max(1, at.Count / 40), best = 0;
+                double least = double.MaxValue;
+                for (int n = 0; n < at.Count; n += step) { double d = Far(_places[at[n]], to); if (d < least) { least = d; best = n; } }
+                int from = Math.Max(0, best - step + 1), end = Math.Min(at.Count, best + step);
+                if (step > 1) for (int n = from; n < end; n++) { double d = Far(_places[at[n]], to); if (d < least) { least = d; best = n; } }
+                return at[best];
+            }
+
+            // ---------------------------------------------------------------- in the open
+
+            /// <summary>
+            /// In the open: the men by where their nearest place lies along the line, those of one place by how far to its right they stand, and so into the row from left
+            /// to right.
+            /// </summary>
+            private void Beside(List<int> come, List<int> at)
+            {
+                var right = new Dictionary<int, double>();
+                foreach (int m in come) { ShapedPlace p = _places[_near[m]]; right[m] = (_men[m][0] - p.X) * p.Fy - (_men[m][1] - p.Y) * p.Fx; }
+                come.Sort((a, b) =>
+                {
+                    int d = _places[_near[a]].Along.CompareTo(_places[_near[b]].Along);
+                    if (d == 0) d = right[a].CompareTo(right[b]);
+                    return d != 0 ? d : a.CompareTo(b);
+                });
+                for (int i = 0; i < come.Count; i++) Place[come[i]] = at[i];
+                // two men change places whenever their two ways together get shorter; ways that cross always do
+                for (int turn = 0; turn < 12; turn++)
+                {
+                    int changed = 0;
+                    for (int i = 0; i < come.Count; i++)
+                        for (int k = i + 1; k < come.Count; k++)
+                        {
+                            int a = come[i], b = come[k];
+                            double now = Way(_men[a], _places[Place[a]]) + Way(_men[b], _places[Place[b]]), other = Way(_men[a], _places[Place[b]]) + Way(_men[b], _places[Place[a]]);
+                            if (other >= now - 0.01) continue;
+                            int p = Place[a];
+                            Place[a] = Place[b];
+                            Place[b] = p;
+                            changed++;
+                        }
+                    if (changed == 0) break;
+                }
+            }
+
+            // ---------------------------------------------------------------- on walls
+
+            private Dictionary<long, List<int>> _squares;
+
+            private static long Key(double x, double y) { return ((long)Math.Floor(x / Link) << 32) ^ (uint)(int)Math.Floor(y / Link); }
+
+            private void Squares(List<int> at)
+            {
+                _squares = new Dictionary<long, List<int>>();
+                foreach (int p in at)
+                {
+                    long key = Key(_places[p].X, _places[p].Y);
+                    if (!_squares.TryGetValue(key, out List<int> l)) _squares[key] = l = new List<int>();
+                    l.Add(p);
+                }
+            }
+
+            /// <summary>The nearest of the row's places in the squares about here; -1: none lies there.</summary>
+            private int Close(double[] to, double x, double y)
+            {
+                int best = -1;
+                double least = double.MaxValue;
+                for (int u = -1; u <= 1; u++)
+                    for (int v = -1; v <= 1; v++)
+                    {
+                        if (!_squares.TryGetValue(Key(x + u * Link, y + v * Link), out List<int> l)) continue;
+                        foreach (int p in l) { double d = Far(_places[p], to); if (d < least) { least = d; best = p; } }
+                    }
+                return best;
+            }
+
+            /// <summary>He stands on the walk already, or comes along it: on its height, but for a walk's own slope. Whoever stands lower or higher is on a stair or in the yard.</summary>
+            private bool OnWalk(int m)
+            {
+                ShapedPlace p = _places[_near[m]];
+                return Math.Abs(p.Z - _men[m][2]) <= Math.Min(Apart, 0.3 + 0.2 * Way(_men[m], p));
+            }
+
+            private double[] _metres, _cost;           // for each place how far it is on foot from the way in
+            private int[] _back;                       // and the place before it on that way; Root: none, one comes to it from outside
+            private int Root { get { return _places.Count; } }
+
+            /// <summary>
+            /// The places hang together like branches from the way in. From the farthest inwards: the men who stand on a branch take its farthest places in their order; whoever is too many
+            /// there comes back in; and what stays free is filled from outside, the farthest place by the first who comes. So nobody ever has to pass a man who stands already.
+            /// </summary>
+            private void Farthest(List<int> at, List<int> come)
+            {
+                _metres = new double[Root + 1];
+                _cost = new double[Root + 1];
+                _back = new int[Root + 1];
+                foreach (int p in at) _cost[p] = double.MaxValue;
+                List<int> doors = Doors(at);
+                bool known = doors.Count > 0;
+                if (!known) { doors.Add(Door(at, come)); _metres[doors[0]] = 0; }
+                foreach (int p in doors) { _cost[p] = _metres[p]; _back[p] = Root; }
+                Spread(at, doors);
+                var who = new ShapedHeap[Root + 1];
+                foreach (int m in come)
+                {
+                    int by = _near[m];
+                    double way = Math.Sqrt(Far(_places[by], _men[m]));
+                    // seen from where the most come from he stands behind that place: he comes along the walk, too
+                    bool there = known ? OnWalk(m) && way <= Along || _toMan[m] > _metres[by] + Along : OnWalk(m);
+                    if (there) way += _metres[by];
+                    else if (known) { by = Root; way = _away[m]; }
+                    else { by = doors[0]; way = Math.Sqrt(Far(_places[by], _men[m])); }
+                    if (who[by] == null) who[by] = new ShapedHeap();
+                    who[by].Push(m, way);
+                }
+                at.Sort((a, b) => _metres[a] != _metres[b] ? _metres[b].CompareTo(_metres[a]) : a.CompareTo(b));
+                at.Add(Root);
+                var open = new ShapedHeap[Root + 1];
+                foreach (int p in at)
+                {
+                    if (p != Root) { if (open[p] == null) open[p] = new ShapedHeap(); open[p].Push(p, _metres[p]); }
+                    // of too many men the last who get here stay, of too many places the farthest are filled
+                    int n = who[p] == null || open[p] == null ? 0 : Math.Min(who[p].Count, open[p].Count);
+                    int[] last = new int[n], far = new int[n];
+                    for (int i = 0; i < n; i++) { who[p].Pop(out last[i], out double _); open[p].Pop(out far[i], out double _); }
+                    for (int i = 0; i < n; i++) Place[last[i]] = far[n - 1 - i];
+                    if (p == Root) break;
+                    Pour(open, p, _back[p]);
+                    Pour(who, p, _back[p]);
+                }
+                at.RemoveAt(at.Count - 1);
+            }
+
+            private static void Pour(ShapedHeap[] heaps, int from, int to)
+            {
+                ShapedHeap a = heaps[from], b = heaps[to];
+                if (a == null || a.Count == 0) return;
+                if (b == null) { heaps[to] = a; return; }
+                if (a.Count > b.Count) { heaps[to] = a; a = b; b = heaps[to]; }
+                while (a.Pop(out int what, out double weight)) b.Push(what, weight);
+            }
+
+            /// <summary>From the ways in along the walks to every place, from neighbour to neighbour: a long step costs more than two short ones, so the way leads past everybody who stands on it.</summary>
+            private void Spread(List<int> at, List<int> doors)
+            {
+                var heap = new ShapedHeap();
+                var done = new HashSet<int>();
+                foreach (int p in doors) heap.Push(p, -_cost[p]);
+                while (true)
+                {
+                    while (heap.Pop(out int p, out double _))
+                        if (done.Add(p)) foreach (int q in Neighbours(p)) if (!done.Contains(q)) Step(p, q, heap);
+                    if (done.Count == at.Count) return;
+                    // a gap in the walk, or another floor: over it where it is narrowest
+                    int from = -1, to = -1;
+                    double least = double.MaxValue;
+                    foreach (int q in at)
+                    {
+                        if (done.Contains(q)) continue;
+                        double[] there = Of(_places[q]);
+                        foreach (int p in done) { double d = Far(_places[p], there); if (d < least) { least = d; from = p; to = q; } }
+                    }
+                    Step(from, to, heap);
+                }
+            }
+
+            private void Step(int p, int q, ShapedHeap heap)
+            {
+                double way = Math.Max(0.01, Math.Sqrt(Far(_places[p], Of(_places[q])))), cost = _cost[p] + way * Math.Sqrt(way);
+                if (cost >= _cost[q]) return;
+                _cost[q] = cost;
+                _metres[q] = _metres[p] + way;
+                _back[q] = p;
+                heap.Push(q, -cost);
+            }
+
+            /// <summary>The places close by on the same floor; what lies close but is far off on foot is none.</summary>
+            private IEnumerable<int> Neighbours(int p)
+            {
+                ShapedPlace a = _places[p];
+                for (int u = -1; u <= 1; u++)
+                    for (int v = -1; v <= 1; v++)
+                    {
+                        if (!_squares.TryGetValue(Key(a.X + u * Link, a.Y + v * Link), out List<int> l)) continue;
+                        foreach (int q in l)
+                        {
+                            ShapedPlace b = _places[q];
+                            double way = Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));
+                            if (q == p || a.Floor != b.Floor || way > Link || Math.Abs(a.Z - b.Z) > Apart || _toPlace != null && Math.Abs(_toPlace[p] - _toPlace[q]) > 1.5 * way + 4) continue;
+                            yield return q;
+                        }
+                    }
+            }
+
+            // ---------------------------------------------------------------- where they come up
+
+            private readonly ShapedCastle _castle;
+            private bool _asked;
+            private double[] _way;                     // for each man the metres on foot to the nearest place on the walls; NaN: no way. Null: nothing is known of ways
+            private double[] _toMan, _toPlace;         // on foot to each man and to each place from the middle one of those who come from outside
+
+            /// <summary>Asked once, before the first row on a wall.</summary>
+            private void Castle()
+            {
+                if (_asked || _castle == null) return;
+                _asked = true;
+                int[] man = new int[_men.Count], place = new int[_places.Count];
+                for (int m = 0; m < man.Length; m++) man[m] = _castle.Start(_men[m][0], _men[m][1], _men[m][2]);
+                for (int p = 0; p < place.Length; p++) place[p] = _places[p].Floor == 0 ? -1 : _castle.Near(_places[p].X, _places[p].Y, _places[p].Z, 1.2);
+                double[] way = Metres(_castle.Metres(place, OnFoot), man);
+                var come = new List<int>();
+                for (int m = 0; m < man.Length; m++) if (way[m] > Along) come.Add(m);
+                if (come.Count == 0) for (int m = 0; m < man.Length; m++) if (!double.IsNaN(way[m])) come.Add(m);
+                if (come.Count == 0) return;
+                come.Sort((a, b) => way[a] != way[b] ? way[a].CompareTo(way[b]) : a.CompareTo(b));
+                Dictionary<int, float> from = _castle.Metres(man[come[come.Count / 2]], OnFoot);
+                _way = way;
+                _toMan = Metres(from, man);
+                _toPlace = Metres(from, place);
+            }
+
+            private double[] Metres(Dictionary<int, float> metres, int[] cells)
+            {
+                var d = new double[cells.Length];
+                for (int i = 0; i < d.Length; i++) d[i] = cells[i] >= 0 && metres.TryGetValue(_castle.Knot(cells[i]), out float far) ? far : double.NaN;
+                return d;
+            }
+
+            /// <summary>By the castle's ways on foot: the places to which one comes past no other of the row, each with its metres. There can be several stairs. Empty: not known.</summary>
+            private List<int> Doors(List<int> at)
+            {
+                var doors = new List<int>();
+                if (_toPlace == null) return doors;
+                foreach (int p in at)
+                {
+                    bool first = !double.IsNaN(_toPlace[p]);
+                    if (first) foreach (int q in Neighbours(p)) if (_toPlace[q] < _toPlace[p] || _toPlace[q] == _toPlace[p] && q < p) { first = false; break; }
+                    if (!first) continue;
+                    _metres[p] = _toPlace[p];
+                    doors.Add(p);
+                }
+                return doors;
+            }
+
+            /// <summary>
+            /// Without the castle: of men on the walk's own height the place most of them come to. A file on a stair points to the stair's top. Of men in the yard the middle counts, or the walk's
+            /// end when that lies above them.
+            /// </summary>
+            private int Door(List<int> at, List<int> come)
+            {
+                var below = come.FindAll(m => !OnWalk(m));
+                if (below.Count == 0)
+                {
+                    var many = new Dictionary<int, int>();
+                    int most = _near[come[0]];
+                    foreach (int m in come) { many.TryGetValue(_near[m], out int n); many[_near[m]] = n + 1; if (n + 1 > many[most]) most = _near[m]; }
+                    return most;
+                }
+                int top = -1, next = -1;
+                foreach (int m in come) if (Deep(m) > 0.3 && (top < 0 || Deep(m) < Deep(top))) top = m;
+                double least = 3.5, x = 0, y = 0;
+                foreach (int m in come)
+                {
+                    double far = Math.Sqrt((_men[m][0] - _men[top][0]) * (_men[m][0] - _men[top][0]) + (_men[m][1] - _men[top][1]) * (_men[m][1] - _men[top][1]));
+                    if (Deep(m) < Deep(top) + 0.8 || far >= least || Deep(m) - Deep(top) < 0.35 * far) continue;
+                    least = far;
+                    next = m;
+                }
+                if (next >= 0)
+                {
+                    double up = Deep(top) / (Deep(next) - Deep(top));
+                    return Nearest(at, true, new[] { _men[top][0] + (_men[top][0] - _men[next][0]) * up, _men[top][1] + (_men[top][1] - _men[next][1]) * up, _places[_near[top]].Z });
+                }
+                var ends = new HashSet<int>();
+                foreach (int m in below)
+                {
+                    x += _men[m][0] / below.Count;
+                    y += _men[m][1] / below.Count;
+                    if (End(_near[m])) ends.Add(_near[m]);
+                }
+                foreach (int end in ends) if (ends.Count == 1) return end;
+                return Nearest(at, true, new[] { x, y, _places[_near[below[0]]].Z });
+            }
+
+            /// <summary>How far below or above the walk he stands.</summary>
+            private double Deep(int m) { return Math.Abs(_places[_near[m]].Z - _men[m][2]); }
+
+            /// <summary>All its neighbours lie to one side of this place: here the walk ends.</summary>
+            private bool End(int p)
+            {
+                double x = 0, y = 0;
+                int n = 0;
+                foreach (int q in Neighbours(p))
+                {
+                    double way = Math.Max(0.01, Way(Of(_places[q]), _places[p]));
+                    x += (_places[q].X - _places[p].X) / way;
+                    y += (_places[q].Y - _places[p].Y) / way;
+                    n++;
+                }
+                return n > 0 && Math.Sqrt(x * x + y * y) > 0.9 * n;
+            }
         }
     }
 }
