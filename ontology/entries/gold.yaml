@@ -90,3 +90,9 @@
   kind: rule
   says: If the gold can't be set aside, what the same order says about the buildings themselves is still done.
   uses: [gold.building-guarded]
+- id: gold.clan-floor
+  kind: fact
+  says: While a clan's leader holds less gold than a floor the game reckons for him, it keeps the other lords of his clan from recruiting, whatever they hold themselves.
+  known_from: read
+  where: HeroHelper.StartRecruitingMoneyLimitForClanLeader
+  version: 1.4.8
