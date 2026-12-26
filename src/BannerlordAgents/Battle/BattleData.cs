@@ -37,6 +37,15 @@ namespace BannerlordAgents.Battle
         public bool? NoMore;
         /// <summary>In a siege: its men who stand on a wall.</summary>
         public int? OnWall;
+        /// <summary>
+        /// Of a line it stands along (contract battle-shaped, section 7): the places it has, those from which a man with something to shoot can shoot out, who waits and where, who stands on
+        /// other floors of a tower the line passes, and in the fight how many have a free shot at this moment. There counts the places taken. Null without such an order.
+        /// </summary>
+        public int? Places, CanShoot, Waiting, OtherFloors, FreeShots;
+        public string WaitAt;
+        /// <summary>Of that line, in metres: its length, how much of it the enemy holds, and how much offers no ground. Thin: its men stand far apart.</summary>
+        public double? Length, HeldBy, LeftOut;
+        public bool? Thin;
         /// <summary>Men it has had who are in other formations now.</summary>
         public int? MovedOn;
         /// <summary>Its order is a retreat.</summary>
