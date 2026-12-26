@@ -309,6 +309,7 @@ namespace SmokeTest
             OrderBesiegeTests(root);
             ZoneTests(root);
             LeftAtLoadTests(root);
+            ShapedSupplyUnitTests(root);   // stones and arrow barrels: who sets out, which formation throws, their switch
 
             // whole-file writes are swapped in
             string swap = Path.Combine(root, "swap.txt");
