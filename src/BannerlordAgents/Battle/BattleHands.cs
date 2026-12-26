@@ -462,7 +462,13 @@ namespace BannerlordAgents.Battle
             Held was = _held[f.Index];
             // also when the rest is what it does already: else it would go on counting on the retreat
             if (cut) Tell(o.Said + ": the \"retreat\" that was to follow is left out, " + BattleGarrison.NoRetreat);
-            if (was != null && was.Key == key) return "";
+            if (was != null && was.Key == key)
+            {
+                // the one order that counts when it is given again unchanged: scattered men look anew where the enemy stands now
+                if (o.Face == null || !BattleText.Same(o.Face.Word, "enemy") || !BattleShaped.Scatters(f)) return "";
+                BattleShaped.Now.Faces(f, null);
+                return null;
+            }
             // on my own side the ways to storm, hold and take back are steps of our own, made of the game's ordinary orders
             if (Castle != null && Book != null && BattleSiegeOrders.Instead(o) is BattleOrder steps) return Start(steps, f, key, now, ground);
             if (Castle != null)
@@ -818,6 +824,8 @@ namespace BannerlordAgents.Battle
 
         private static WorldPosition Here(Formation f)
         {
+            // men scattered along a castle's walls stand about the point of their order; their mean can lie in the yard
+            if (BattleShaped.Middle(f) is WorldPosition m) return m;
             WorldPosition p = f.CachedMedianPosition;
             p.SetVec2(f.CurrentPosition);
             return p;
@@ -910,7 +918,7 @@ namespace BannerlordAgents.Battle
         {
             Formation of = _field.By(at.Of) ?? _field.TheirsBy(at.Of);
             // set down in the same answer, its men only jump to their new places a moment later: what counts is where it was sent
-            Held h = of.Team == Own && of.Index < 8 ? _held[of.Index] : null;
+            Held h = of.Team == Own && _field.Seat.Has(of.Index) ? _held[of.Index] : null;
             Vec2 front = _mission.IsTeleportingAgents && h != null && h.Move == MovementOrder.MovementOrderEnum.Move && h.At.IsValid ? h.At.AsVec2 : of.CurrentPosition;
             Vec2 dir = of.Direction, right = dir.RightVec();
             float by = (float)at.By;

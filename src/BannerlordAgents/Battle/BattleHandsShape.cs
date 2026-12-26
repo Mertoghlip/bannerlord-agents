@@ -48,7 +48,7 @@ namespace BannerlordAgents.Battle
             if (no != null) return no;
             // in the order in which their orders stand: whoever has it already comes first
             var with = new List<Formation>();
-            for (int s = 0; s < 8; s++)
+            foreach (int s in _field.Seat.Places)          // my guards too, when my words named them (battle-shaped.guards-line)
                 if (s != f.Index && _drawn[s] is Drawn x && x.Key == d.Key && d.Since - x.Since <= Together && BattleShaped.On(_field.Of(s)) != null) with.Add(_field.Of(s));
             with = with.OrderBy(g => _drawn[g.Index].Since).ToList();
             with.Add(f);
@@ -92,14 +92,14 @@ namespace BannerlordAgents.Battle
 
         private BattleShaped _relays;
         /// <summary>The line each formation was given last, also when nothing is held for it afterwards.</summary>
-        private readonly Drawn[] _drawn = new Drawn[8];
+        private readonly Drawn[] _drawn = new Drawn[BattleSeat.Slots];
 
         private static void Stands(Formation f, Held h, ShapedHeld on) { h.At = on.Middle; h.Dir = on.Way; h.Ordered = f.OrderPosition; h.Took = f.GetReadonlyMovementOrderReference().OrderEnum; }
 
         /// <summary>A line was laid anew for the men who are there now: that is nobody else's order.</summary>
         private void Relaid(Formation f)
         {
-            if (f.Team != Own || f.Index >= 8 || !(_held[f.Index] is Held h) || !(BattleShaped.On(f) is ShapedHeld on)) return;
+            if (f.Team != Own || !_field.Seat.Has(f.Index) || !(_held[f.Index] is Held h) || !(BattleShaped.On(f) is ShapedHeld on)) return;
             // told to stop it still stands along its line
             Drawn d = h.Drawn ?? h.Post?.Drawn;
             if (d == null) return;
