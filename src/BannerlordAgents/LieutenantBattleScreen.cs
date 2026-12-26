@@ -17,9 +17,9 @@ namespace BannerlordAgents
     internal sealed class LieutenantBattleScreen : ILieutenantBoxScreen
     {
         private const int Above = 4000, SettleFrames = 8;
-        private GauntletLayer _layer, _lines;
-        private GauntletMovieIdentifier _movie, _linesMovie;
-        private ScreenBase _on, _linesOn;
+        private GauntletLayer _layer;
+        private GauntletMovieIdentifier _movie;
+        private ScreenBase _on;
         private MissionMainAgentController _me;
         private ScrollbarWidget _bar;
         private int _seek, _toEnd;
@@ -96,34 +96,16 @@ namespace BannerlordAgents
             _on = null;
             _movie = null;
             _bar = null;
-            Away(layer, on, movie, true);
+            Away(layer, on, movie);
         }
 
-        public void Say(LieutenantBattleSaidVM lines)
-        {
-            _linesOn = Shown;
-            _lines = new GauntletLayer("BannerlordAgentsLieutenantSaid", Above - 10);
-            _linesMovie = _lines.LoadMovie("LieutenantBattleLine", lines);
-            _linesOn.AddLayer(_lines);
-        }
+        /// <summary>As every line of the game's own: it stands for ten seconds, and can be read again when the game's chat is opened.</summary>
+        public void Say(string line, uint colour) => InformationManager.DisplayMessage(new InformationMessage(line, Color.FromUint(colour)));
 
-        public bool SaidGone => _lines != null && ScreenManager.TopScreen != _linesOn;
-
-        public void Unsay()
-        {
-            GauntletLayer layer = _lines;
-            ScreenBase on = _linesOn;
-            GauntletMovieIdentifier movie = _linesMovie;
-            _lines = null;
-            _linesOn = null;
-            _linesMovie = null;
-            Away(layer, on, movie, false);
-        }
-
-        private static void Away(GauntletLayer layer, ScreenBase on, GauntletMovieIdentifier movie, bool keyboard)
+        private static void Away(GauntletLayer layer, ScreenBase on, GauntletMovieIdentifier movie)
         {
             if (layer == null) return;
-            if (keyboard) LieutenantBattleBox.Step("giving the keyboard back", () => { layer.IsFocusLayer = false; ScreenManager.TryLoseFocus(layer); });
+            LieutenantBattleBox.Step("giving the keyboard back", () => { layer.IsFocusLayer = false; ScreenManager.TryLoseFocus(layer); });
             if (movie != null) LieutenantBattleBox.Step("letting its picture go", () => layer.ReleaseMovie(movie));
             LieutenantBattleBox.Step("taking its layer away", () => on?.RemoveLayer(layer));
         }

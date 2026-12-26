@@ -37,8 +37,8 @@ namespace BannerlordAgents
         internal sealed class Line
         {
             public string Kind, Text;
-            /// <summary>Until when it stands on the screen by itself (s of this talk's clock); 0: only in the box.</summary>
-            public double Until;
+            /// <summary>It is said to me while the box is shut, too, in the game's own chat; else it only stands in the box.</summary>
+            public bool Chat;
         }
 
         /// <summary>Words of mine on their way.</summary>
@@ -62,10 +62,9 @@ namespace BannerlordAgents
 
         /// <summary>After so many seconds without an answer the box says that it is still waiting; after so many it gives the answer up (the battle room itself gives up long before).</summary>
         internal const double StillWaiting = 20, GiveUp = 300;
-        /// <summary>So long a line stands on the screen (s): the shortest, and the longest for much to read.</summary>
-        internal const double Shortest = 10, Longest = 20;
-        /// <summary>On the screen at most so many letters of one line; the rest is in the box.</summary>
-        private const int MostOnScreen = 420, MostLines = 200, MostNote = 400;
+        /// <summary>So many letters of a line go into the game's chat, which shows it for ten seconds; the rest is in the box (battle-lieutenant.chat-most).</summary>
+        internal const int MostInChat = 200;
+        private const int MostLines = 200, MostNote = 400;
 
         /// <summary>The parts of an answer that the tools carry out.</summary>
         private static readonly string[] Doing = { "take", "give_back", "men", "place", "orders", "write", "engines", "tell" };
@@ -88,9 +87,8 @@ namespace BannerlordAgents
         /// <summary>What code told me in the fight, for the report.</summary>
         internal readonly List<string> Told = new List<string>();
         internal int Wrongs, Rights;
-        /// <summary>Counts up with every change of the lines, and with every change of what stands on the screen.</summary>
+        /// <summary>Counts up with every change of the lines.</summary>
         internal int Turn { get; private set; }
-        internal int ShownTurn { get; private set; }
 
         /// <summary>war: what the opening tells of the war. kept: gets a record of everything said, as it is said.</summary>
         internal LieutenantBattleTalk(IMySide side, string war, Action<object> kept = null)
@@ -140,18 +138,30 @@ namespace BannerlordAgents
             }
         }
 
-        /// <summary>What stands on the screen now while the box is shut.</summary>
-        internal List<Line> Shown => Lines.Where(l => l.Until > _wall).Reverse().Take(4).Reverse()
-            .Select(l => l.Text.Length <= MostOnScreen ? l : new Line { Kind = l.Kind, Until = l.Until, Text = l.Text.Substring(0, MostOnScreen).TrimEnd() + "... (the rest is in the box)" }).ToList();
+        /// <summary>What is to be said to me and hasn't been yet: into the game's chat while the box is shut. While it is open I read it there.</summary>
+        internal readonly List<Line> Shown = new List<Line>();
+        internal List<Line> TakeShown() { var l = new List<Line>(Shown); Shown.Clear(); return l; }
+
+        /// <summary>
+        /// A line as the game's chat gets it: one, short, and told apart from the game's own by how it begins (battle-lieutenant.in-the-chat). The marks "less than" and "greater than" would
+        /// be read as orders to the text's look.
+        /// </summary>
+        internal static string InChat(Line l)
+        {
+            string s = Regex.Replace(l.Text ?? "", @"\s+", " ").Trim().Replace('<', '(').Replace('>', ')');
+            if (s.IndexOf("lieutenant", 0, Math.Min(60, s.Length), StringComparison.OrdinalIgnoreCase) < 0) s = "Lieutenant: " + s;
+            return s.Length <= MostInChat ? s : s.Substring(0, MostInChat).TrimEnd() + "... (Enter shows the rest)";
+        }
 
         private void Add(string kind, string text, bool screen)
         {
             text = (text ?? "").Trim();
             if (text.Length == 0) return;
-            Lines.Add(new Line { Kind = kind, Text = text, Until = screen ? _wall + Math.Max(Shortest, Math.Min(Longest, text.Length / 14.0)) : 0 });
+            var line = new Line { Kind = kind, Text = text, Chat = screen };
+            Lines.Add(line);
             if (Lines.Count > MostLines) Lines.RemoveRange(0, Lines.Count - MostLines);
             Turn++;
-            if (screen) ShownTurn++;
+            if (screen) Shown.Add(line);
         }
 
         // ---------------------------------------------------------------- my words
@@ -253,7 +263,6 @@ namespace BannerlordAgents
             if (_closed) return;
             if (!Over && _side.Over) Over = true;
             if (Over) return;
-            double before = _wall;
             _wall += Math.Max(0, dt);
             if (_unsent.Count > 0) Send();
             while (_side.Answer(out BattleReply r)) On(r);
@@ -264,7 +273,6 @@ namespace BannerlordAgents
                 if (s >= GiveUp) GiveAllUp("nothing came for " + N(GiveUp / 60) + " minutes");
                 else if (s >= StillWaiting && !_stillTold) { _stillTold = true; Add("aside", "(Still waiting for your lieutenant's answer.)", true); }
             }
-            for (int i = Math.Max(0, Lines.Count - 12); i < Lines.Count; i++) if (Lines[i].Until > before && Lines[i].Until <= _wall) { ShownTurn++; break; }
         }
 
         private void GiveAllUp(string why)

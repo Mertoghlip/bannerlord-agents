@@ -31,11 +31,8 @@ namespace BannerlordAgents
         void Hide();
         /// <summary>Each frame while the box is open: the line of text stays in view while it grows.</summary>
         void Follow(bool grown);
-        /// <summary>The lines that stand there by themselves, and their end.</summary>
-        void Say(LieutenantBattleSaidVM lines);
-        void Unsay();
-        /// <summary>The battle's screen the lines stand on is gone.</summary>
-        bool SaidGone { get; }
+        /// <summary>A line for the game's own chat at the lower left.</summary>
+        void Say(string line, uint colour);
         /// <summary>From where I look and which way, on the map: x, y, and a direction of length 1; null when it isn't known.</summary>
         double[] View { get; }
     }
@@ -43,7 +40,7 @@ namespace BannerlordAgents
     /// <summary>
     /// The box in which I talk to my lieutenant in a battle (Dec 25; the entries battle-lieutenant.while-i-write and pace-goes-back). Enter opens it at the left upper edge of the screen:
     /// the last lines of our talk, and a line to type in. While it is open the battle runs at a part of its speed (BattlePace) and the keys are the box's alone (LieutenantBattleKeys);
-    /// the mouse still turns my view. Enter sends and closes, Esc closes and keeps what I have typed. While it is shut, what is said to me stands at the same place for about ten seconds.
+    /// the mouse still turns my view. Enter sends and closes, Esc closes and keeps what I have typed. Only Enter opens it: while it is shut, what is said to me goes into the game's own chat.
     ///
     /// Everything it takes from me it gives back however it ends: Close goes through all its steps whatever goes wrong in one of them, and it is called when the battle or its screen is
     /// gone, when I fall, when another window takes the keyboard, when I have typed nothing for three minutes, and when anything in here fails. Its frame comes from the game itself, not
@@ -55,7 +52,6 @@ namespace BannerlordAgents
         internal static ILieutenantBoxScreen Screen = new LieutenantBattleScreen();
 
         private static LieutenantBattleVM _vm;
-        private static LieutenantBattleSaidVM _said;
         private static Mission _mission;
         private static bool _open, _openAsked, _stood;
         /// <summary>The box was shut since the last frame: the very key that shut it may still be seen as let go, by the battle or by the game's chat box, and means nothing to either.</summary>
@@ -65,7 +61,7 @@ namespace BannerlordAgents
         /// <summary>The clock on the wall (s). For the checks another can stand here.</summary>
         internal static Func<double> Now = () => Clock.Elapsed.TotalSeconds;
         private static double _typedAt, _frameAt = double.NegativeInfinity;
-        private static int _seen = -1, _seenLine = -1;
+        private static int _seen = -1;
 
         /// <summary>After so long without a letter typed the box closes itself (s, by the clock on the wall); what is typed is kept.</summary>
         internal const double LeftAlone = 180;
@@ -127,21 +123,19 @@ namespace BannerlordAgents
                 {
                     _openAsked = false;
                     if (_open) Close();
-                    if (_said != null) DropLines();
                 }
                 else
                 {
                     if (_open) Write();
                     else if (_openAsked || (Screen.Battle != null && Screen.EnterInBattle)) Open();   // its keys are looked at from the next frame on
                     _openAsked = false;
-                    if (!_open) Lines();
+                    if (!_open && LieutenantBattle.HasNews && Screen.Battle != null) Tell(LieutenantBattle.TakeShown());
                 }
             }
             catch (Exception e)
             {
                 Diag.Error("the lieutenant's box in the battle", e);
                 Close();
-                DropLines();
                 if (++_faults >= MostFaults) LieutenantBattle.Broke("the box failed " + _faults + " times");
             }
             finally { BattlePace.Guard(); }
@@ -151,11 +145,11 @@ namespace BannerlordAgents
         {
             Mission battle = Screen.Battle;
             if (battle == null) return;
-            DropLines();
             _mission = battle;
             _stood = Screen.Standing;
             _vm = new LieutenantBattleVM { InputText = _draft };
             _vm.Show(LieutenantBattle.Recent);
+            LieutenantBattle.TakeShown();   // it stands in the box
             _seen = LieutenantBattle.Turn;
             _typed = _draft;
             _typedAt = Now();
@@ -184,7 +178,7 @@ namespace BannerlordAgents
                 BattlePace.On(_mission, LieutenantBattle.Pace);
             }
             else if (Now() - _typedAt > LeftAlone) { Close(); return; }
-            if (LieutenantBattle.Turn != _seen) { _seen = LieutenantBattle.Turn; _vm.Show(LieutenantBattle.Recent); }
+            if (LieutenantBattle.Turn != _seen) { _seen = LieutenantBattle.Turn; _vm.Show(LieutenantBattle.Recent); LieutenantBattle.TakeShown(); }
             _vm.StatusText = LieutenantBattle.Status;
             if (Screen.Esc) { Close(); return; }
             if (!Screen.Enter) return;
@@ -207,7 +201,6 @@ namespace BannerlordAgents
             Step("the box's words", () => _vm?.OnFinalize());
             _vm = null;
             _mission = null;
-            _seenLine = -1;
         }
 
         internal static void Step(string what, Action act)
@@ -218,36 +211,19 @@ namespace BannerlordAgents
 
         // ---------------------------------------------------------------- what is said to me while it is shut
 
-        private static void Lines()
+        /// <summary>
+        /// Into the game's own chat at the lower left, a line each (Dec 26, my word: a black area of ours "takes up too much of the screen for just notifications"). Until a battle is on the
+        /// screen they wait. Nothing that is said to me opens the box, and what stood in the open box isn't said again.
+        /// </summary>
+        internal static void Tell(List<LieutenantBattleTalk.Line> lines)
         {
-            if (_said != null && Screen.SaidGone) DropLines();
-            int turn = LieutenantBattle.ShownTurn;
-            if (turn == _seenLine) return;
-            List<LieutenantBattleTalk.Line> now = LieutenantBattle.Shown;
-            if (_said == null)
-            {
-                if (now.Count == 0 || Screen.Battle == null) return;
-                _said = new LieutenantBattleSaidVM();
-                Screen.Say(_said);
-            }
-            _seenLine = turn;
-            _said.Show(now);
-        }
-
-        internal static void DropLines()
-        {
-            _seenLine = -1;
-            if (_said == null) return;
-            Step("taking the lines away", () => Screen.Unsay());
-            Step("the lines' words", () => _said.OnFinalize());
-            _said = null;
+            foreach (LieutenantBattleTalk.Line l in lines) { LieutenantBattleTalk.Line line = l; Step("a line for the game's chat", () => Screen.Say(LieutenantBattleTalk.InChat(line), LieutenantBattle.Colour(line.Kind))); }
         }
 
         /// <summary>Another game is loaded: nothing of the last one stays, what was typed neither.</summary>
         internal static void Reset()
         {
             Close();
-            DropLines();
             _openAsked = false;
             _draft = "";
         }
@@ -292,30 +268,4 @@ namespace BannerlordAgents
         }
     }
 
-    /// <summary>What stands on the screen for some seconds while the box is shut (LieutenantBattleLine.xml).</summary>
-    internal sealed class LieutenantBattleSaidVM : ViewModel
-    {
-        private MBBindingList<LieutenantLineVM> _lines = new MBBindingList<LieutenantLineVM>();
-        private bool _any;
-
-        [DataSourceProperty]
-        public MBBindingList<LieutenantLineVM> Lines
-        {
-            get => _lines;
-            set { if (value != _lines) { _lines = value; OnPropertyChangedWithValue(value, "Lines"); } }
-        }
-
-        [DataSourceProperty]
-        public bool Any
-        {
-            get => _any;
-            set { if (value != _any) { _any = value; OnPropertyChangedWithValue(value, "Any"); } }
-        }
-
-        public void Show(List<LieutenantBattleTalk.Line> lines)
-        {
-            LieutenantBattleVM.Fill(_lines, lines);
-            Any = lines.Count > 0;
-        }
-    }
 }

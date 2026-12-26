@@ -142,8 +142,11 @@ namespace BannerlordAgents.Battle
             if (Arrivals == null) return;
             Held Of(string n) { Formation f = _field.By(n); return f == null ? null : _held[f.Index]; }
             Dictionary<string, BattleFormation> once = SentOnce(now);
-            foreach (MyTold t in Arrivals.Look(now, n => Of(n) is Held h && ((h.Now ?? h.Order)?.Do == "strike" || (h.Now ?? h.Order)?.Do == "work"), n => ForSide(Of(n)?.Order), n => once.TryGetValue(n, out BattleFormation f) ? f : null)) Book.Tell(t.Kind, t.Text, t.Formation);
+            foreach (MyTold t in Arrivals.Look(now, n => Of(n) is Held h && ((h.Now ?? h.Order)?.Do == "strike" || (h.Now ?? h.Order)?.Do == "work"), n => ForSide(Of(n)?.Order), n => once.TryGetValue(n, out BattleFormation f) ? f : null, Up)) Book.Tell(t.Kind, t.Text, t.Formation);
         }
+
+        /// <summary>How many of a formation's men stand at the place of the side it storms or takes back; null for one that does neither.</summary>
+        private int? Up(string name) => _field.By(name) is Formation f && _held[f.Index]?.Order is BattleOrder o && ForSide(o) && Castle != null ? Castle.Up(f, o.Side) : (int?)null;
 
         /// <summary>My guards and a formation given back have been sent somewhere once and are mine again. Nothing is held of that order; it is only watched whether they get there, until somebody orders them anew.</summary>
         private sealed class Errand { public Held Order; public BattleOrdered To; public readonly BattleGathering Comes = new BattleGathering(); }

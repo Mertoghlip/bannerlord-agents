@@ -69,7 +69,7 @@ namespace BannerlordAgents
             BattleStopLines.Add(true, stop, false, more);
         }
 
-        /// <summary>That line, in the box and on the screen as all others from the talk. False when there is no talk any more to show it.</summary>
+        /// <summary>That line, in the box and in the game's chat as all others from the talk. False when there is no talk any more to show it.</summary>
         internal static bool StopLine(string text)
         {
             if (_talk == null || _talk.Over) return false;
@@ -89,10 +89,11 @@ namespace BannerlordAgents
         internal static bool Talks => _talk != null && !_talk.Over;
         internal static double Pace => _side?.Pace ?? 1;
         internal static int Turn => _talk?.Turn ?? 0;
-        internal static int ShownTurn => _talk?.ShownTurn ?? 0;
         internal static string Status => _talk?.Status ?? "";
         internal static List<LieutenantBattleTalk.Line> Recent => _talk?.Recent ?? new List<LieutenantBattleTalk.Line>();
-        internal static List<LieutenantBattleTalk.Line> Shown => _talk?.Shown ?? new List<LieutenantBattleTalk.Line>();
+        /// <summary>There is something to say to me that I haven't been told yet; and that itself, once.</summary>
+        internal static bool HasNews => _talk?.Shown.Count > 0;
+        internal static List<LieutenantBattleTalk.Line> TakeShown() => _talk?.TakeShown() ?? new List<LieutenantBattleTalk.Line>();
 
         /// <summary>What the box says under the line of text: its own keys, and those of the tools as my settings have them.</summary>
         internal static string Hint
@@ -102,8 +103,15 @@ namespace BannerlordAgents
                 string[] k = _side?.Keys;
                 return "Enter sends. Esc closes and keeps what you have typed." + (k != null && k.Length >= 4
                     ? " With the box shut: Ctrl+" + k[0] + " spots, Ctrl+" + k[1] + " the point you look at, Ctrl+" + k[2] + " this was wrong, Ctrl+" + k[3] + " ends all its orders." : "")
+                    + (ChatOff() ? " The game's chat is switched off in its options, so what is said to you while the box is shut stands only in here." : "")
                     + (string.IsNullOrEmpty(LieutenantBattleKeys.Fault) ? "" : " Your other mods hear what you type here: it could not be kept from them.");
             }
+        }
+
+        private static bool ChatOff()
+        {
+            try { return !BannerlordConfig.EnableSingleplayerChatBox; }
+            catch (Exception e) { Diag.Swallowed("whether the game's chat is on", e); return false; }
         }
 
         internal static uint Colour(string kind) => kind == "me" ? 0xFFC8C8C8u : kind == "it" ? 0xFFE6C36Au : kind == "told" ? 0xFFEFA25Au : 0xFF8FB3D9u;
@@ -151,10 +159,10 @@ namespace BannerlordAgents
             _side = null;
             _mission = null;
             LieutenantBattleBox.Close();
-            LieutenantBattleBox.DropLines();
             if (talk == null) return;
             try
             {
+                if (LieutenantBattleBox.Screen.Battle != null) LieutenantBattleBox.Tell(talk.TakeShown());   // what was told in its last moment
                 talk.Close();
                 BattleMoment last = null;
                 // not when the talk broke or the battle is gone: that is noticed between the battle's frames, and nobody may look at its men then

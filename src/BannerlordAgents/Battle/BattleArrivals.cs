@@ -26,6 +26,8 @@ namespace BannerlordAgents.Battle
             public int Best;
             /// <summary>Partly: told that only some got there. That they have arrived after all can still be told.</summary>
             public bool Partly, Told;
+            /// <summary>Told that they can't get there. If men get there after all, that is told once more (battle-my-sieges.after-all); Best and Since are counted anew from then on.</summary>
+            public bool Lost, After;
         }
 
         private readonly Dictionary<string, Way> _ways = new Dictionary<string, Way>(StringComparer.OrdinalIgnoreCase);
@@ -55,7 +57,7 @@ namespace BannerlordAgents.Battle
         {
             if (formation == null || !_ways.TryGetValue(formation, out Way w)) return null;
             _ways.Remove(formation);
-            return w.Told ? null : Lost(formation, w, now.OwnBy(formation), why);
+            return w.Told || (w.Lost && !w.After) ? null : Lost(formation, w, now.OwnBy(formation), why);
         }
 
         /// <summary>A storm is won, or a side taken back: told as arrived, unless it has been told already or nobody has counted who stands there.</summary>
@@ -64,7 +66,7 @@ namespace BannerlordAgents.Battle
             if (formation == null || !_ways.TryGetValue(formation, out Way w)) return null;
             _ways.Remove(formation);
             BattleFormation f = now.OwnBy(formation);
-            return w.Told || BattleMoment.Gone(f) || f.There == null ? null : new MyTold { Kind = "arrived", Formation = formation, Text = formation + " holds " + The(w.Place) + ": " + Count(f) + Fell(w, f, " on the way") + "." };
+            return w.Told || BattleMoment.Gone(f) || f.There == null ? null : new MyTold { Kind = "arrived", Formation = formation, Text = formation + " holds " + The(w.Place) + (w.Lost && !w.After ? " after all" : "") + ": " + Count(f) + Fell(w, f, " on the way") + "." };
         }
 
         /// <summary>So far must the formation beside which a place lay have gone since for it to be told (m).</summary>
@@ -84,8 +86,8 @@ namespace BannerlordAgents.Battle
         internal static string Called(BattleSpot at)
             => at == null ? null : at.Name ?? (at.Where != null ? "its place " + at : "the place it was sent to");
 
-        /// <summary>busy: formations that stand still for a reason, at a ram or a gate they strike: they aren't stuck. waits: those whose order ends by itself when it is won (Won). row: a formation's row when it isn't the field's own, for one that was ordered once.</summary>
-        internal List<MyTold> Look(BattleMoment now, Func<string, bool> busy = null, Func<string, bool> waits = null, Func<string, BattleFormation> row = null)
+        /// <summary>busy: formations that stand still for a reason, at a ram or a gate they strike: they aren't stuck. waits: those whose order ends by itself when it is won (Won). row: a formation's row when it isn't the field's own, for one that was ordered once. up: how many of a storm's men stand at the place it is for, whatever step they are on; asked only of one that was told as stuck.</summary>
+        internal List<MyTold> Look(BattleMoment now, Func<string, bool> busy = null, Func<string, bool> waits = null, Func<string, BattleFormation> row = null, Func<string, int?> up = null)
         {
             var said = new List<MyTold>();
             foreach (KeyValuePair<string, Way> p in _ways.ToList())
@@ -94,6 +96,7 @@ namespace BannerlordAgents.Battle
                 BattleFormation f = row?.Invoke(p.Key) ?? now.OwnBy(p.Key);
                 if (BattleMoment.Gone(f)) { _ways.Remove(p.Key); continue; }
                 if (w.Told) continue;
+                if (w.Lost) { if (!w.After && AfterAll(p.Key, w, f, now, waits?.Invoke(p.Key) == true, up) is MyTold after) said.Add(after); continue; }
                 int there = f.There ?? -1;
                 if (there > w.Best) { w.Best = there; w.Since = now.T; }
                 if (waits?.Invoke(p.Key) != true)
@@ -114,10 +117,28 @@ namespace BannerlordAgents.Battle
                 if (far < w.Nearest - Nearer) { w.Nearest = far; w.Since = now.T; }
                 if (f.Contact?.Count > 0 || busy?.Invoke(p.Key) == true) w.Since = now.T;
                 if (now.T - w.Since < Stuck || there >= BattleGathering.Fewest) continue;
-                w.Told = true;
+                w.Lost = true;
+                w.Best = 0;
+                w.Since = now.T;
                 said.Add(Lost(p.Key, w, f, "they get no nearer"));
             }
             return said;
+        }
+
+        /// <summary>
+        /// They were told as stuck, and now some of them stand there: once, when they have arrived or when for a while nobody more has come. storm: they go on, and that they have won is still
+        /// told. Null: not yet.
+        /// </summary>
+        private static MyTold AfterAll(string who, Way w, BattleFormation f, BattleMoment now, bool storm, Func<string, int?> up)
+        {
+            int there = (storm && up != null ? up(who) : f.There) ?? -1;
+            if (there > w.Best) { w.Best = there; w.Since = now.T; }
+            bool all = storm && up != null ? BattleBlocks.Arrived(there, f.Men, null) : f.Arrived == true;
+            if (!all && (there < BattleGathering.Fewest || now.T - w.Since < BattleGathering.Settled)) return null;
+            w.After = true;
+            w.Told = !storm;
+            string men = f.Places.HasValue ? there + " of " + BattleLines.Wanted(f) + " places " + w.Place + " are taken after all" : (there >= f.Men ? f.Men + " men" : there + " of " + f.Men + " men") + " got to " + The(w.Place) + " after all";
+            return new MyTold { Kind = "after all", Formation = who, Text = who + ": " + men + Fell(w, f, " on the way") + "." };
         }
 
         /// <summary>How many stand there, always with the number counted.</summary>
