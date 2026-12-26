@@ -872,7 +872,7 @@ namespace SmokeTest
                 Func<ShapedAsk, Action<ShapedAsk>, ShapedAsk> with = (a, change) => { ShapedAsk b = Copy(a); change(b); return b; };
                 Func<ShapedAsk, IShapedGround, Action<ShapedResult, ShapedAsk>, ShapedResult> spoil = (a, g, change) => { ShapedResult r = real(a, g); if (r?.Places != null && r.Places.Count > 0) change(r, a); return r; };
                 Func<IShapedGround, Ground> its = g => (Ground)g;
-                int calls = 0;
+                int calls = 0; ShapedResult last = null;
                 var faults = new (string, Func<ShapedAsk, IShapedGround, ShapedResult>, Func<OpenLines, Action[]>)[]
                 {
                     ("the way I drew decides the side", (a, g) => real(with(a, b => { if (b.Line != null && b.Line.Count > 1) b.Look = new[] { -(b.Line[1][1] - b.Line[0][1]), b.Line[1][0] - b.Line[0][0] }; }), g), t => new Action[] { t.Side, t.SideOfBends, t.Arcs }),
@@ -908,6 +908,21 @@ namespace SmokeTest
                     ("a place at a station", (a, g) => spoil(a, g, (r, q) => r.Places.Last().Station = 0), t => new Action[] { t.Straight, t.ByChance }),
                     ("archers change the ground's places", (a, g) => real(with(a, b => b.Across += b.Shooters * 0.001), g), t => new Action[] { t.Riders }),
                     ("only the points of the mouse count, not the way between", (a, g) => real(with(a, b => { if (b.Line != null && b.Line.Count == 2) b.Line[1][0] -= 5; }), g), t => new Action[] { t.MouseAndAgent }),
+                    ("one man waits though there is room", (a, g) => spoil(a, g, (r, q) => { r.Places.Last().Waits = true; r.Waiting++; }), t => new Action[] { t.Straight, t.Ranks, t.RanksOfRings }),
+                    ("the number of a row is missing", (a, g) => spoil(a, g, (r, q) => { foreach (ShapedPlace p in r.Places) if (p.Row > 0) p.Row++; }), t => new Action[] { t.Ranks, t.ByChance }),
+                    ("the men behind stand all in one row", (a, g) => spoil(a, g, (r, q) => { foreach (ShapedPlace p in r.Places) if (p.Row > 0) p.Row = 1; }), t => new Action[] { t.Ranks, t.ByChance }),
+                    ("three ranks too many", (a, g) => real(with(a, b => b.Men += 190), g), t => new Action[] { t.Ranks, t.Fewer }),
+                    ("a view, and men on another floor", (a, g) => spoil(a, g, (r, q) => { r.Places[0].View = 0.5; r.OtherFloors = 1; }), t => new Action[] { t.Straight, t.ByChance }),
+                    ("the length three metres too much", (a, g) => spoil(a, g, (r, q) => { r.Length += 3; r.Stands += 3; }), t => new Action[] { t.Straight, t.Sums }),
+                    ("whatever lies higher is left out", (a, g) => spoil(a, g, (r, q) => r.Places.RemoveAll(p => p.Z > 5.3)), t => new Action[] { t.Heights, t.Stairs, t.ShortPieces }),
+                    ("a ramp counts as a stair", (a, g) => spoil(a, g, (r, q) => r.Places.RemoveAll(p => Math.Abs(its(g).Floors(p.X + 0.5, p.Y).Last() - its(g).Floors(p.X - 0.5, p.Y).Last()) > 0.05)), t => new Action[] { t.Stairs, t.Hillside }),
+                    ("the ends always go on for a metre", (a, g) => real(with(a, b => { if (b.Line == null || b.Line.Count < 2) return; double[] e = b.Line[0], f = b.Line[1], h = b.Line[b.Line.Count - 1], i = b.Line[b.Line.Count - 2], u = L(e[0] - f[0], e[1] - f[1]), v = L(h[0] - i[0], h[1] - i[1]); b.Line.Insert(0, new[] { e[0] + u[0], e[1] + u[1], e[2] }); b.Line.Add(new[] { h[0] + v[0], h[1] + v[1], h[2] }); }), g), t => new Action[] { t.Straight, t.Ends }),
+                    ("a look two metres long", (a, g) => spoil(a, g, (r, q) => { r.Places[0].Fx *= 2; r.Places[0].Fy *= 2; }), t => new Action[] { t.Side, t.ByChance }),
+                    ("two men on one spot", (a, g) => spoil(a, g, (r, q) => { if (r.Places.Count > 1) { r.Places[1].X = r.Places[0].X; r.Places[1].Y = r.Places[0].Y; } }), t => new Action[] { t.Bends, t.Odd, t.ByChance }),
+                    ("the men behind stand beside their rank", (a, g) => spoil(a, g, (r, q) => { foreach (ShapedPlace p in r.Places) if (p.Row > 0) { p.X -= 0.4 * p.Fx; p.Y -= 0.4 * p.Fy; } }), t => new Action[] { t.Ranks, t.RanksOfRings, t.Breach }),
+                    ("no places, and no reason", (a, g) => { ShapedResult r = real(a, g); if (r?.Places == null || r.Places.Count == 0) r.Why = null; return r; }, t => new Action[] { t.Ponds, t.Enemies, t.Odd }),
+                    ("a new question changes the last answer", (a, g) => { if (last?.Places != null && last.Places.Count > 0) last.Places.RemoveAt(0); return last = real(a, g); }, t => new Action[] { t.Again }),
+                    ("a slow mouse draws a longer line", (a, g) => real(with(a, b => { if (b.Line != null && b.Line.Count > 130 && b.Line[1][1] == 0) b.Line[b.Line.Count - 1][0] += 5; }), g), t => new Action[] { t.MouseAndAgent }),
                     ("an exception in every answer", (a, g) => throw new InvalidOperationException("spoilt"), t => new Action[] { t.Straight, t.Odd })
                 };
                 var clean = new Dictionary<string, HashSet<string>>();
