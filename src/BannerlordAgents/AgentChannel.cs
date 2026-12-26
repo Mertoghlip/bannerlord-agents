@@ -360,14 +360,19 @@ namespace BannerlordAgents
                 list = obj["orders"] as JArray;
                 // one order, or a word, where the list belongs: read as the only one
                 if (list == null && !OrderFields.Empty(obj["orders"])) list = new JArray(obj["orders"]);
-                if (list == null && obj["lord"] != null) list = new JArray(obj);
+                if (list == null && obj["lord"] != null)
+                {
+                    var alone = (JObject)obj.DeepClone();
+                    alone.Remove("poke");   // the answer's own, read above
+                    list = new JArray(alone);
+                }
                 if (list == null) list = new JArray();
                 answer.Kind = (Word(obj["kind"]) ?? "answer").Trim().ToLowerInvariant();
                 answer.Call = Word(obj["call"]);
-                answer.ToolList = obj["tools"] as JArray;
-                answer.DiplomacyList = obj["diplomacy"] as JArray;
-                answer.LetterList = obj["letters"] as JArray;
-                answer.WatchList = obj["watch"] as JArray ?? obj["watches"] as JArray ?? (obj["watch"] is JObject one ? new JArray(one) : null);
+                answer.ToolList = ListOf(obj["tools"]);
+                answer.DiplomacyList = ListOf(obj["diplomacy"]);
+                answer.LetterList = ListOf(obj["letters"]);
+                answer.WatchList = obj["watch"] as JArray ?? obj["watches"] as JArray ?? ListOf(obj["watch"]);
             }
             else if (root is JArray arr) list = arr;
             else { error = "expected an object with \"orders\""; return false; }
@@ -375,8 +380,8 @@ namespace BannerlordAgents
             int i = 0;
             foreach (JToken t in list)
             {
-                AgentOrder a = ReadOne(t, poke, Path.GetFileName(path));
-                a.Index = ++i;
+                AgentOrder a = ReadOne(t, ++i, poke, Path.GetFileName(path));
+                a.Index = i;
                 orders.Add(a);
             }
             answer.Poke = poke;
@@ -390,19 +395,22 @@ namespace BannerlordAgents
         /// out, with all that was to follow it (NextLeft, orders.next-unreadable). Until then an order that was only a word, and next orders written as a list, were gone without a word;
         /// a list where a word belongs broke the reading off, at every look anew, so none of the realm's answers was read any more.
         /// </summary>
-        private static AgentOrder ReadOne(JToken t, int poke, string file)
+        private static AgentOrder ReadOne(JToken t, int index, int poke, string file)
         {
-            string why = t is JObject ? WhyUnread(t) : "it isn't written as an order: each is an object of its own, for example {\"lord\": \"...\", \"do\": \"...\"}";
+            string why = t is JObject ? WhyUnread(t) : "order " + index + " of your answer isn't written as an order: each is an object of its own, for example {\"lord\": \"...\", \"do\": \"...\"}";
             var o = t as JObject;
-            if (why != null) return new AgentOrder { File = file, Poke = poke, Received = DateTime.Now, Lord = Word(o?["lord"]), Do = LieutenantWords.VerbOf(o), Raw = o, Unread = why };
+            if (why != null) return new AgentOrder { File = file, Poke = poke, Received = DateTime.Now, Lord = Word(o?["lord"]), Do = string.IsNullOrEmpty(LieutenantWords.VerbOf(o)) ? null : LieutenantWords.VerbOf(o), Raw = o, Unread = why };
             string left = null, leftWhy = null;
             for (JObject at = o; left == null && at != null; at = at["then"] as JObject)
             {
+                Settle(at);
                 JToken next = at["then"];
                 if (next == null) break;
                 if (!OrderFields.Empty(next))
                 {
-                    if ((leftWhy = WhyUnread(next)) == null) continue;
+                    // new numbers for an order under way take none (orders.next-at-once); it was gone without a word
+                    leftWhy = string.Equals(LieutenantWords.VerbOf(at), "adjust", StringComparison.OrdinalIgnoreCase) ? "adjust takes no next order" : WhyUnread(next);
+                    if (leftWhy == null) continue;
                     left = LieutenantWords.Called(next);
                 }
                 at.Remove("then");
@@ -413,19 +421,58 @@ namespace BannerlordAgents
             return a;
         }
 
-        /// <summary>Why this can't be read as an order (LieutenantWords.Unread, one reading for every agent), with what is of the wrong kind named where that is known; null when it can.</summary>
-        private static string WhyUnread(JToken t)
+        /// <summary>
+        /// An order that can be read, put as everything behind this reads it, each of its next ones like the order itself: its name under "do", a place or lord written as a list as the first of it, words
+        /// alone in its lists, and a number in quotes as a number. A next order was looked into in five places, each its own way: a list in its "at" threw there, after the answer's letters were sent.
+        /// </summary>
+        private static void Settle(JObject o)
         {
-            string why = LieutenantWords.Unread(t);
-            if (why == null || !(t is JObject o)) return why;
-            string Kind(JToken v) => v is JArray ? "a list" : "an object";
-            foreach (string k in new[] { "do", "order", "verb", "lord", "why", "poke" })
-                if (o[k] is JContainer v) return "\"" + k + "\" is " + Kind(v) + ", and " + (k == "why" ? "a sentence" : k == "poke" ? "a number" : "one word") + " belongs there";
+            if (o["do"] == null)
+            {
+                string key = o["order"] != null ? "order" : "verb";
+                if (o[key] != null) { o["do"] = o[key]; o.Remove(key); }
+            }
             foreach (string k in new[] { "at", "place", "target" })
-                if (o[k] is JObject) return "\"" + k + "\" is an object, and one word belongs there";
+                if (o[k] is JArray) { string word = Str(o[k]); if (word == null) o.Remove(k); else o[k] = word; }
             foreach (string k in new[] { "lords", "places" })
-                if (o[k] is JArray l && l.Any(x => x is JObject)) return "\"" + k + "\" holds an object, and it is a list of words";
-            return why;
+                if (o[k] is JArray l && l.Any(x => !(x is JValue))) o[k] = new JArray(l.Select(Str).Where(x => x != null).Cast<object>().ToArray());
+            IEnumerable<JProperty> numbers = o.Properties().Where(p => !OrderKeys.Contains(p.Name));
+            if (o["settings"] is JObject set) numbers = numbers.Concat(set.Properties());
+            foreach (JProperty p in numbers.ToList())
+                if (p.Value.Type == JTokenType.String && double.TryParse((string)p.Value, NumberStyles.Float, Text.Inv, out double d) && !double.IsNaN(d) && !double.IsInfinity(d)) p.Value = d;
+        }
+
+        /// <summary>Why this can't be read as an order (LieutenantWords.Unread, one reading for every agent), with what is of the wrong kind named; null when it can.</summary>
+        private static string WhyUnread(JToken t) => (t is JObject o ? WrongKind(o) : null) ?? LieutenantWords.Unread(t);
+
+        /// <summary>What in an order is of the wrong kind, in words for the agent (orders.unreadable); null when nothing is.</summary>
+        private static string WrongKind(JObject o)
+        {
+            string Is(string k) => "\"" + k + "\" is " + (o[k] is JArray ? "a list" : o[k] is JObject ? "an object" : "neither a list nor an object");
+            foreach (string k in new[] { "do", "order", "verb", "lord", "why" })
+                if (o[k] is JContainer) return Is(k) + ", and " + (k == "why" ? "a sentence" : "one word") + " belongs there";
+            JToken poke = o["poke"];
+            if (poke != null && poke.Type != JTokenType.Null && !int.TryParse(Word(poke), NumberStyles.Integer, Text.Inv, out _)) return "\"poke\" is no whole number";
+            foreach (string k in new[] { "at", "place", "target" })
+                if (o[k] is JObject || (o[k] is JArray a && a.Count > 0 && !(a[0] is JValue))) return (o[k] is JObject ? Is(k) : "\"" + k + "\" holds no word") + ", and one word belongs there";
+            foreach (string k in new[] { "lords", "places" })
+            {
+                if (o[k] == null || o[k].Type == JTokenType.Null || o[k].Type == JTokenType.String) continue;
+                if (!(o[k] is JArray l)) return "\"" + k + "\" is " + (o[k] is JObject ? "an object" : "no word") + ", and a list of words belongs there";
+                if (l.Any(x => x is JObject)) return "\"" + k + "\" holds an object, and it is a list of words";
+            }
+            if (!OrderFields.Empty(o["settings"]) && !(o["settings"] is JObject)) return Is("settings").Replace("neither a list nor an object", "a word or a number") + ", and an object with names and numbers belongs there";
+            return null;
+        }
+
+        /// <summary>What belongs in a list, written without one: a list of one (null for nothing).</summary>
+        private static JArray ListOf(JToken t) => t as JArray ?? (OrderFields.Empty(t) ? null : new JArray(t));
+
+        /// <summary>Where a next order leads or whom it is aimed at, with a space before it, for the line of the order before it; empty for neither. A place written as a list is the first of it, as when its turn comes.</summary>
+        internal static string Where(JObject next)
+        {
+            string at = Str(next["at"]) ?? Str(next["target"]);
+            return at != null ? " " + at : "";
         }
 
         /// <summary>A value written as one word or number; null for anything else (a list, an object, nothing).</summary>
@@ -478,7 +525,7 @@ namespace BannerlordAgents
             => orders.OrderBy(o => string.Equals((o.Do ?? "").Trim(), "gift", StringComparison.OrdinalIgnoreCase) ? 0 : string.Equals((o.Do ?? "").Trim(), "wages", StringComparison.OrdinalIgnoreCase) ? 1 : 2).ToList();
 
         /// <summary>An id written as a string, a number or ["id"].</summary>
-        private static string Str(JToken t)
+        internal static string Str(JToken t)
         {
             if (t == null || t.Type == JTokenType.Null) return null;
             if (t is JArray a) return a.Count > 0 ? Str(a[0]) : null;
@@ -1155,7 +1202,7 @@ namespace BannerlordAgents
                     continue;
                 }
                 if ((DateTime.UtcNow - System.IO.File.GetLastWriteTimeUtc(f)).TotalMilliseconds < 300) { fresh = true; continue; }   // still being written
-                if (_brokeOff.Count > 0 && _brokeOff.Contains(FileKey(f))) { MoveDone(f); continue; }
+                if (_handled.Count > 0 && _handled.Contains(FileKey(f))) { MoveDone(f); continue; }
                 // the lieutenant's answer to the player's words (0.10): its own path, through the game's thread
                 if (Path.GetFileName(f).StartsWith("chat-", StringComparison.OrdinalIgnoreCase))
                 {
@@ -1176,7 +1223,6 @@ namespace BannerlordAgents
                     catch (Exception e)
                     {
                         Diag.Error("reading the lieutenant's answer", e);
-                        _brokeOff.Add(FileKey(f));
                         taken = false;
                         chatError = e.Message.TrimEnd('.');
                         sayAgain = " Nothing of it was carried out: say your words of " + Path.GetFileNameWithoutExtension(f) + " again if they still stand.";
@@ -1226,8 +1272,8 @@ namespace BannerlordAgents
         }
 
         // ontology:begin read-answer
-        /// <summary>The answers whose handling broke off, by name and time: one whose file can't be set aside at once isn't read again (Dec 26, orders.broken-answer).</summary>
-        private readonly HashSet<string> _brokeOff = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        /// <summary>The answers that were handled and whose file could not be set aside, by name and time: they are not handled again (Dec 26, orders.broken-answer; until then their orders and letters went out at each look).</summary>
+        private readonly HashSet<string> _handled = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         private static string FileKey(string f) => f + " " + System.IO.File.GetLastWriteTimeUtc(f).Ticks;
 
@@ -1238,12 +1284,11 @@ namespace BannerlordAgents
         private void BrokeOff(string f, int poke, Exception e)
         {
             string name = Path.GetFileName(f);
-            _brokeOff.Add(FileKey(f));
             Diag.Error("handling an agent's answer", e);
             Diag.Count("agent:broke off");
             Diag.Event("answer", "broke off", new { realm = Realm, file = name, poke, error = e.Message });
             Diag.Alarm("agent_answer_broke_off", Whose + "Handling the agent's answer " + name + " broke off (" + e.Message + "). It is set aside and not read again.");
-            Line("poke #" + poke + ", " + name + ": BROKE OFF. The rest of this answer was REFUSED, since handling it broke off (" + e.Message.TrimEnd('.') + "); only what other receipts of it name was carried out.");
+            Line("poke #" + poke + ", " + name + ": BROKE OFF. All its orders were REFUSED, since handling the answer broke off (" + e.Message.TrimEnd('.') + "). Its letters, acts, tools and watches count where a receipt of theirs says so, now or once the clock runs.");
         }
         // ontology:end read-answer
 
@@ -1323,7 +1368,7 @@ namespace BannerlordAgents
             // a next order that can't be read is left out and told; its lord's own order goes on (orders.next-unreadable)
             foreach (AgentChannel.AgentOrder o in orders.Where(x => x.NextLeft != null))
                 Receipt(new AgentChannel.AgentOrder { File = "then", Index = 1, Poke = o.Poke, Received = o.Received, Realm = o.Realm, Lord = o.Lord, Do = o.NextLeft, LeftOut = true },
-                        "refused", o.NextWhy + ". It is left out with all that was to follow it; his order before it stands", Diag.Hours);
+                        "refused", o.NextWhy + ". It is left out with all that was to follow it; the order before it is not touched by this", Diag.Hours);
             // ontology:end read-answer
             // what this answer's orders name, for a late answer's note in the next poke (0.13.22); a council answers from its own briefing, not the poke's report
             if (ans == null || ans.Kind == "answer") _late.Answered(poke, orders);
@@ -1654,8 +1699,9 @@ namespace BannerlordAgents
             }
             catch (Exception e)
             {
+                try { _handled.Add(FileKey(f)); } catch (Exception t) { Diag.Swallowed("reading a file's time", t); }
                 Diag.Error("moving an answer file to done", e);
-                Diag.Alarm("answer_not_moved", Whose + "An answer file could not be moved to done and may be read again: " + Path.GetFileName(f) + " (" + e.Message + ").");
+                Diag.Alarm("answer_not_moved", Whose + "An answer file could not be moved to done. It is handled and not read again: " + Path.GetFileName(f) + " (" + e.Message + ").");
             }
         }
 

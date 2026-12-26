@@ -1664,6 +1664,13 @@ namespace BannerlordAgents.WarRoom
 
         // ---------- the answer ----------
 
+        /// <summary>Looks into every object of it once.</summary>
+        private static void Whole(JsonNode n)
+        {
+            if (n is JsonObject o) foreach (KeyValuePair<string, JsonNode> kv in o) Whole(kv.Value);
+            else if (n is JsonArray a) foreach (JsonNode x in a) Whole(x);
+        }
+
         /// <summary>The JSON object in the answer, checked: an object with an orders list whose orders name a lord and an order.</summary>
         internal static string Extract(string text, int number, out JsonObject answer)
         {
@@ -1676,8 +1683,12 @@ namespace BannerlordAgents.WarRoom
             {
                 try
                 {
-                    if (JsonNode.Parse(candidate) is JsonObject found && (found["orders"] != null || found["poke"] != null)) { o = found; break; }
+                    JsonNode read = JsonNode.Parse(candidate);
+                    Whole(read);
+                    if (read is JsonObject found && (found["orders"] != null || found["poke"] != null)) { o = found; break; }
                 }
+                // the same name twice in one object shows only when the object is first looked into (Dec 26): that threw past here, or once the orders were given, and ended the war room
+                catch (ArgumentException e) { lastError = "an object in it has the same name twice (" + e.Message + ")"; }
                 catch (JsonException e) { lastError = "it is not valid JSON (" + e.Message + ")"; }
             }
             if (o == null) return lastError == "there is no JSON object in it" ? Unbalanced(text) ?? lastError : lastError;
@@ -1850,9 +1861,11 @@ namespace BannerlordAgents.WarRoom
             if (suffix != null) file["kind"] = suffix;
             if (call != null) file["call"] = call;
             foreach (string k in new[] { "tools", "diplomacy", "letters", "watch" })
-                if (answer[k] is JsonArray list && list.Count > 0) file[k] = list.DeepClone();
-            // a continuous agent's watch written as one object (0.18): the bridge takes it as a list of one
-            if (answer["watch"] is JsonObject one) file["watch"] = new JsonArray(one.DeepClone());
+            {
+                if (answer[k] is JsonArray list) { if (list.Count > 0) file[k] = list.DeepClone(); }
+                // one written without its list goes on as a list of one (a watch since 0.18, the others since Dec 26: they were dropped without a word)
+                else if (answer[k] is JsonObject { Count: > 0 } || answer[k] is JsonValue v && v.ToString().Trim().Length > 0) file[k] = new JsonArray(answer[k].DeepClone());
+            }
             if (answer["note"] != null) file["note"] = answer["note"].DeepClone();
             else if (answer["plan"] != null) file["note"] = answer["plan"].DeepClone();
             string name = "poke-" + number + (suffix != null ? "-" + suffix + "-" + DateTime.Now.ToString("HHmmss", CultureInfo.InvariantCulture) : "");

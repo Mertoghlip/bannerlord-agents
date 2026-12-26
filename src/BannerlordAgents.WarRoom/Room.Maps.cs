@@ -58,6 +58,16 @@ namespace BannerlordAgents.WarRoom
             public bool After => FirstDo != null;
         }
 
+        /// <summary>Can the game read this order (AgentChannel.WrongKind, without what bears on no map)? Its next ones are left out by themselves.</summary>
+        private static bool Readable(JsonObject o)
+        {
+            if (MapView.S(o["lord"]) == null || string.IsNullOrWhiteSpace(MapView.S(o["do"] ?? o["order"] ?? o["verb"]))) return false;
+            foreach (string k in new[] { "why", "poke" }) if (o[k] is JsonArray or JsonObject) return false;
+            foreach (string k in new[] { "at", "place", "target" }) if (o[k] is JsonObject) return false;
+            foreach (string k in new[] { "lords", "places" }) if (o[k] is JsonObject || o[k] is JsonArray l && l.Any(x => x is JsonObject)) return false;
+            return o["settings"] is null or JsonObject;
+        }
+
         /// <summary>
         /// The decisions an answer's orders hold, one per what and where, two at most: an order that besieges, relieves, gathers an army or sets a siege ambush at a holding,
         /// or does so in its "then" after a first step, such as mustering, marching or waiting (war room 0.25.2: the agent gave its reliefs as "muster first, then relieve",
@@ -66,14 +76,15 @@ namespace BannerlordAgents.WarRoom
         internal static List<DecisionPick> DecisionPicks(JsonArray orders)
         {
             var picks = new List<DecisionPick>();
-            foreach (JsonObject o in (orders ?? new JsonArray()).OfType<JsonObject>())
+            // an order that can't be read is no pick: the game refuses it by itself (Dec 26; it took the whole answer along)
+            foreach (JsonObject o in (orders ?? new JsonArray()).OfType<JsonObject>().Where(Readable))
             {
-                string lord = MapView.S(o["lord"]);   // an order that can't be read is no pick: the game refuses it by itself (Dec 26; it took the whole answer along)
+                string lord = MapView.S(o["lord"]);
                 JsonObject step = o;
                 for (int depth = 0; step != null && depth < 6; depth++)
                 {
                     string verb = (MapView.S(step["do"]) ?? "").ToLowerInvariant();
-                    if (DecisionVerbs.Contains(verb) && step["at"] is JsonValue av && av.TryGetValue(out string at) && !string.IsNullOrEmpty(at))
+                    if (DecisionVerbs.Contains(verb) && MapView.S(step["at"] is JsonArray af && af.Count > 0 ? af[0] : step["at"]) is string at && at.Length > 0)
                     {
                         DecisionPick pick = picks.FirstOrDefault(x => x.Verb == verb && x.At == at);
                         if (pick == null)
