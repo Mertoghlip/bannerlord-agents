@@ -29,7 +29,22 @@ namespace SmokeTest
                 k.Write(folder);
                 FieldMap map = MapFiles.Read(folder, 0, 0, 320, 320, 1, true, "level_1 siege", null);
                 Console.WriteLine("map fault " + map.Fault + " walk " + (map.Walk == null ? "null" : string.Join(" ", map.Walk.GroupBy(b => b).OrderBy(g => g.Key).Select(g => g.Key + ":" + g.Count()))) + " at wall " + string.Join(",", map.StandAt(218, 190)) + " tower " + string.Join(",", map.StandAt(213, 105)));
-                foreach (string lv in new[] { null, "", "level_1", "level_1 siege", "level_2 siege", "base level_1 siege", "level_3" }) { ShapedCastle.Read(folder, lv, null, out string ff); Console.WriteLine("levels " + (lv ?? "null") + ": " + ff); }
+                Console.WriteLine("heights " + map.HeightAt(218, 190) + " " + map.HeightAt(160, 160) + " " + map.HeightAt(300, 160));
+                bool West(double a, double b, double z) => z < 7.9 || a < 106;
+                foreach (var (what, run, only, fine) in new (string, double, Func<double, double, double, bool>, double)[]
+                {
+                    ("run 4", 4, null, 1000), ("run 6", 6, null, 1000), ("run 8", 8, null, 1000), ("run 12", 12, null, 1000), ("run 16", 16, null, 1000), ("run 8, west wall only", 8, West, 1000), ("run 16, west wall only", 16, West, 1000), ("run 8, west wall only, field gone", 8, (a, b, z) => West(a, b, z) && a > 99 && a < 221 && b > 99 && b < 221, 1000),
+                    ("run 8, west wall only, half the yard and no field", 8, (a, b, z) => West(a, b, z) && a > 99 && a < 180 && b > 99 && b < 180, 5), ("run 8, west wall only, small yard and no field", 8, (a, b, z) => West(a, b, z) && a > 99 && a < 121 && b > 120 && b < 180, 5)
+                })
+                {
+                    var tk = new Keep(8, run) { Only = only, Fine = fine };
+                    string tf = Path.Combine(_dir, "try " + what);
+                    tk.Write(tf);
+                    ShapedCastle tc = ShapedCastle.Read(tf, "level_1 siege", null, out string tw);
+                    FieldMap tm = MapFiles.Read(tf, 0, 0, 320, 320, 1, true, "level_1 siege", null);
+                    Console.WriteLine("try " + what + ": " + (tc == null ? "null" : "castle") + ", " + tw + "; map " + tm.Fault + " " + string.Join(" ", tm.Walk.GroupBy(q => q).OrderBy(g => g.Key).Select(g => g.Key + ":" + g.Count())));
+                }
+                k = new Keep(8, 4); folder = Path.Combine(_dir, "keep 4"); k.Write(folder);
                 foreach (var closed in new ICollection<int>[] { null, new[] { 502 } })
                 {
                     ShapedCastle c = ShapedCastle.Read(folder, "level_1 siege", closed, out string fault);
@@ -63,6 +78,7 @@ namespace SmokeTest
                 public const double Side = 320, Out0 = 100, Out1 = 220, Thick = 3.7, Rail = 0.7;
                 public readonly double High;
                 public int Lines, Asked;
+                public int Kind; public bool FineAll; public double Lift; public int Group0; public double Fine = 1000; public string Extra = ""; public Func<double, double, double, bool> Only;
                 public Func<double, double, double, bool> Enemy = (x, y, z) => false;
 
                 private struct Face { public double X0, Y0, X1, Y1, Z00, Z10, Z11, Z01; public int Group; }
@@ -70,9 +86,10 @@ namespace SmokeTest
                 private readonly List<int>[] _near = new List<int>[33 * 33];
                 private readonly List<double[]> _boxes = new List<double[]>();
 
-                public Keep(double high = 8)
+                public readonly double Run;
+                public Keep(double high = 8, double run = 16)
                 {
-                    High = high;
+                    High = high; Run = run;
                     Ground();
                     Walks();
                     Walls();
@@ -100,15 +117,15 @@ namespace SmokeTest
                 private void Ground()
                 {
                     double[] far = { 5, 20, 40, 60, 80, 120, 180, 200, 240, 260, 280, 300, 315 };
-                    Layer(far.Concat(new[] { 99, I1, 106, 140, 160, 205, I2, 221, 223 }), far.Concat(new[] { 97, 99, I1, 115, 140, 158, Gate0, Gate1, 205, I2, 221 }), 0, (x, y) =>
+                    Layer(far.Concat(new[] { 99, I1, 106, 140, 160, 205, I2, 221, 223 }), far.Concat(new[] { 97, 99, I1, 115, 156 - Run, 158, Gate0, Gate1, 205, I2, 221 }), 0, (x, y) =>
                     {
                         bool tower = In(x, y, 205, 97, 223, 115);
                         if (!In(x, y, 99, 99, 221, 221)) return !tower;
-                        return In(x, y, I1, I1, I2, I2) && !tower && !In(x, y, I1, 140, 106, 158);
+                        return In(x, y, I1, I1, I2, I2) && !tower && !In(x, y, I1, 156 - Run, 106, 158);
                     });
                     Quad(I2, Gate0, 218, Gate1, 0, 0, 0, 0);
                     Quad(218, Gate0, 221, Gate1, 0, 0, 0, 0, 502);
-                    for (int k = 0; k < 8; k++) Quad(I1, 140 + 2 * k, 106, 142 + 2 * k, High * k / 8, High * k / 8, High * (k + 1) / 8, High * (k + 1) / 8);
+                    for (int k = 0; k < 8; k++) Quad(I1, 156 - Run + Run / 8 * k, 106, 156 - Run + Run / 8 * (k + 1), High * k / 8, High * k / 8, High * (k + 1) / 8, High * (k + 1) / 8);
                 }
 
                 private void Walks()
@@ -158,7 +175,7 @@ namespace SmokeTest
                     Box(219.3, Gate0, 0, 219.7, Gate1, 4.5);
                     Teeth(true, Out0, I0, Out0, T0, High, 0, -1); Teeth(true, I3, Out1, Out0, Out1, High, 0, 1); Teeth(false, Out0, I0, Out0, Out1, High, -1, 0); Teeth(false, I3, Out1, T3, Out1, High, 1, 0);
                     Box(Cut0, I2, High, Cut1, Out1, High + 4);
-                    for (int k = 0; k < 16; k++) Box(I1, 140 + k, 0, 106, 141 + k, Math.Max(0.001, High * k / 16 - 0.05));
+                    for (int k = 0; k < 16; k++) Box(I1, 156 - Run + Run / 16 * k, 0, 106, 156 - Run + Run / 16 * (k + 1), Math.Max(0.001, High * k / 16 - 0.05));
                     Box(I1, 156, 0, 106, 158, top);
                 }
 
@@ -233,7 +250,16 @@ namespace SmokeTest
                         if (!number.TryGetValue(k, out int i)) { number[k] = i = corners.Count; corners.Add(new[] { x, y, z }); }
                         return i;
                     }
-                    int[][] faces = _faces.Select(f => new[] { Corner(f.X0, f.Y0, f.Z00), Corner(f.X1, f.Y0, f.Z10), Corner(f.X1, f.Y1, f.Z11), Corner(f.X0, f.Y1, f.Z01) }).ToArray();
+                    var all = new List<Face>();
+                    foreach (Face f in _faces)
+                    {
+                        if (Only != null && !Only((f.X0 + f.X1) / 2, (f.Y0 + f.Y1) / 2, (f.Z00 + f.Z11) / 2)) continue;
+                        int nx = (int)Math.Ceiling((f.X1 - f.X0) / Fine - 1e-9), ny = (int)Math.Ceiling((f.Y1 - f.Y0) / Fine - 1e-9);
+                        double At(double u, double v) => (f.Z00 * (1 - u) + f.Z10 * u) * (1 - v) + (f.Z01 * (1 - u) + f.Z11 * u) * v + Lift;
+                        for (int j = 0; j < ny; j++) for (int i = 0; i < nx; i++) all.Add(new Face { X0 = f.X0 + (f.X1 - f.X0) * i / nx, X1 = f.X0 + (f.X1 - f.X0) * (i + 1) / nx, Y0 = f.Y0 + (f.Y1 - f.Y0) * j / ny, Y1 = f.Y0 + (f.Y1 - f.Y0) * (j + 1) / ny, Z00 = At(1.0 * i / nx, 1.0 * j / ny), Z10 = At((i + 1.0) / nx, 1.0 * j / ny), Z11 = At((i + 1.0) / nx, (j + 1.0) / ny), Z01 = At(1.0 * i / nx, (j + 1.0) / ny), Group = f.Group == 0 ? Group0 : f.Group });
+                    }
+                    List<Face> _faces2 = all;
+                    int[][] faces = all.Select(f => new[] { Corner(f.X0, f.Y0, f.Z00), Corner(f.X1, f.Y0, f.Z10), Corner(f.X1, f.Y1, f.Z11), Corner(f.X0, f.Y1, f.Z01) }).ToArray();
                     var edges = new Dictionary<(int, int), int>();
                     int Edge(int a, int b) { var k = (Math.Min(a, b), Math.Max(a, b)); if (!edges.TryGetValue(k, out int i)) edges[k] = i = edges.Count; return i; }
                     foreach (int[] f in faces) for (int k = 0; k < 4; k++) Edge(f[k], f[(k + 1) % 4]);
@@ -247,18 +273,18 @@ namespace SmokeTest
                         {
                             w.Write(4); foreach (int c in faces[i]) w.Write(c);
                             for (int k = 0; k < 4; k++) w.Write(Edge(faces[i][k], faces[i][(k + 1) % 4]));
-                            w.Write(0); w.Write(0); w.Write(_faces[i].Group); w.Write(0); w.Write(0xFFFFFFFFu); w.Write((byte)0);
+                            w.Write(Kind); w.Write(0); w.Write(_faces2[i].Group); w.Write(0); w.Write(0xFFFFFFFFu); w.Write((byte)0);
                         }
                     });
                     File.WriteAllBytes(Path.Combine(folder, "navmesh.bin"), Bytes(w => { w.Write("RNM1".ToCharArray()); w.Write(0); w.Write(Block(mesh)); }));
                     File.WriteAllBytes(Path.Combine(folder, "flora.bin"), Bytes(w => { w.Write("FLR2".ToCharArray()); w.Write(0); w.Write(0); }));
                     Level(Path.Combine(folder, "terrain.bin"));
-                    string Entity(string prefab, string tag, double x, double y, double z, string scripts = "") => "<game_entity prefab=\"" + prefab + "\"><tags><tag name=\"" + tag + "\"/></tags><transform position=\"" + string.Join(", ", new[] { x, y, z }.Select(v => v.ToString("0.000", CultureInfo.InvariantCulture))) + "\" rotation_euler=\"0.000, 0.000, 1.571\"/>" + scripts
+                    string Entity(string prefab, string tag, double x, double y, double z, string scripts = "") => "<game_entity prefab=\"" + prefab + "\"><tags><tag name=\"" + tag + "\"/></tags><transform position=\"" + string.Join(", ", new[] { x, y, z }.Select(v => v.ToString("0.000", CultureInfo.InvariantCulture))) + "\" rotation_euler=\"0.000, 0.000, -1.571\"/>" + scripts
                         + "<levels><level name=\"level_1\"/><level name=\"level_2\"/><level name=\"level_3\"/><level name=\"siege\"/></levels></game_entity>";
                     File.WriteAllText(Path.Combine(folder, "scene.xscene"), "<?xml version=\"1.0\"?>\n<scene name=\"my_keep\" version=\"2\"><flora_bounding_rect min=\"5.000, 5.000\" max=\"315.000, 315.000\"/><levels><level name=\"base\" mask=\"1\"/><level name=\"level_1\" mask=\"2\"/><level name=\"level_2\" mask=\"4\"/><level name=\"level_3\" mask=\"8\"/><level name=\"civilian\" mask=\"16\"/><level name=\"siege\" mask=\"32\"/></levels><entities>"
                         + Entity("my_gate", "outer_gate", 219.5, 160, 0, "<scripts><script name=\"CastleGate\"><variables><variable name=\"NavigationMeshId\" value=\"502\"/><variable name=\"NavigationMeshIdToDisableOnOpen\" value=\"512\"/><variable name=\"SideTag\" value=\"middle\"/></variables></script></scripts>")
                         + Entity("empty_entity", "middle_defender_origin", 160, 160, 0) + Entity("empty_entity", "middle_attacker_origin", 300, 160, 0)
-                        + "</entities><terrain node_dimension_x=\"1\" node_dimension_y=\"1\" node_size=\"320\" min_height=\"0\" max_height=\"65.535\"><layers/></terrain></scene>");
+                        + Extra + "</entities><terrain node_dimension_x=\"1\" node_dimension_y=\"1\" node_size=\"320\" min_height=\"" + N(Lift) + "\" max_height=\"" + N(Lift + 65.535) + "\"><layers/></terrain></scene>");
                 }
 
                 private static byte[] Bytes(Action<BinaryWriter> fill)
