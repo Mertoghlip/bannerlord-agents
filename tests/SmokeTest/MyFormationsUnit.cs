@@ -63,6 +63,8 @@ namespace SmokeTest
         private sealed partial class NoEngine : RealProxy
         {
             public NoEngine(Type t) : base(t) { }
+            public static Func<Vec2, bool> Zone;                                                       // where I may set my men down; null: everywhere
+            public static bool NoRoom;                                                                 // nobody can stand anywhere
             public static bool NoPath;                                                                 // no way leads anywhere
             public static List<string> Asked;   // what it is asked, while somebody listens
             public static readonly Dictionary<UIntPtr, Vec2> Goes = new Dictionary<UIntPtr, Vec2>();   // who walks, and how fast over the field
@@ -92,6 +94,18 @@ namespace SmokeTest
                 if (r == typeof(UIntPtr) && name.Contains("Navigation")) o = new UIntPtr(7);
                 if (r == typeof(TaleWorlds.Library.PathFaceRecord)) o = ground;
                 if (r == typeof(bool) && (name == "GetHeightAtPoint" || name.StartsWith("DoesPathExist") && !NoPath || name.Contains("PathDistance") || name.Contains("IsPositionInside") || name == "IsAnyFaceWithId")) o = true;
+                if (r == typeof(bool) && name.Contains("IsPositionInside") && name.Contains("Deployment") && Zone != null) { Vec2[] p = args.Select(a => a is Vec2 v ? v : a is Vec3 v3 ? v3.AsVec2 : (Vec2?)null).Where(v => v != null).Select(v => v.Value).ToArray(); if (p.Length > 0) o = Zone(p[p.Length - 1]); }
+                if (r == typeof(bool) && name == "HasDeploymentBoundaries" && Zone != null) o = true;
+                if (NoRoom)
+                {
+                    if (r == typeof(UIntPtr) && name.Contains("Navigation")) o = UIntPtr.Zero;
+                    if (r == typeof(TaleWorlds.Library.PathFaceRecord)) o = TaleWorlds.Library.PathFaceRecord.NullFaceRecord;
+                    for (int i = 0; i < args.Length; i++)
+                    {
+                        if (args[i] is TaleWorlds.Library.PathFaceRecord) args[i] = TaleWorlds.Library.PathFaceRecord.NullFaceRecord;
+                        if (args[i] is TaleWorlds.Engine.WorldPosition bad && name.StartsWith("WorldPosition")) { object at = bad; foreach (FieldInfo f in typeof(TaleWorlds.Engine.WorldPosition).GetFields(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)) if (f.FieldType == typeof(UIntPtr) && f.Name.IndexOf("NavMesh", StringComparison.OrdinalIgnoreCase) >= 0) f.SetValue(at, UIntPtr.Zero); args[i] = at; }
+                    }
+                }
                 if (r == typeof(Vec2) && name.StartsWith("GetLastPoint")) o = args.OfType<Vec2>().LastOrDefault();
                 if (r == typeof(float) && name.StartsWith("GetTotal")) o = 100f;
                 if (name == "IsEnemy") o = !args[1].Equals(args[2]);
