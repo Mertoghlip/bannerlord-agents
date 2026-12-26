@@ -134,8 +134,9 @@
   uses: [battle-words.written-order, battle-written.steps-most, battle-written.rules-most, battle-written.length-most]
 - id: battle-written.every-word
   kind: rule
-  says: Faulty is a word, a function or a field that doesn't exist, the wrong number of values, a setting without limits or outside them, a new name that already means something, and a rule without a condition or without effect.
+  says: Faulty is a word, a function or a field that doesn't exist, the wrong number of values, a setting without limits or outside them, a new name that is a word of the rules already, and a rule without a condition or without effect.
   uses: [battle-written.checked-whole]
+  note: "From my first battle against the agent, Dec 25, 2026. A setting may bear the name of a function: only what stands before a bracket is one."
 - id: battle-written.way-on
   kind: rule
   says: Faulty is also a step that no rule leads to, and one without a rule that goes on to another step or ends the order.
@@ -164,3 +165,8 @@
   kind: rule
   says: A written order works with numbers, places and formations. One that holds a list or a table is refused.
   uses: [battle-written.checked-whole]
+- id: battle-written.name-beside
+  kind: rule
+  says: The name of a written order may stand in its definition or beside it. Where both are there they must be the same.
+  uses: [battle-written.checked-whole]
+  note: From my first battle against the agent, Dec 25, 2026.

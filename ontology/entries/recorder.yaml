@@ -214,3 +214,18 @@
   kind: rule
   says: The recorder asks the game once for each separate piece of ground whether a way leads there. That can be switched off by itself; then ground nobody can get to counts as passable in its own survey, as before.
   uses: [recorder.under-a-roof]
+- id: recorder.heights
+  kind: rule
+  says: The recording keeps how high each formation and each man of its sample stands, and in a siege how many men of each formation stand on the wall.
+  uses: [battle-siege.wall-stretch]
+  note: From my first battle against the agent, Dec 25, 2026.
+- id: recorder.raw-sight
+  kind: rule
+  says: A count gives for each formation with bows how often each of the game's answers about its archers' targets came, as the game numbers them.
+  uses: [recorder.count]
+  because: [battle-game.clear-shot]
+  note: From my first battle against the agent, Dec 25, 2026.
+- id: recorder.tidying-apart
+  kind: rule
+  says: When the game tidies its memory while a snapshot is taken, the recording marks that snapshot, and its time isn't counted against the recorder.
+  note: From my first battle against the agent, Dec 25, 2026.

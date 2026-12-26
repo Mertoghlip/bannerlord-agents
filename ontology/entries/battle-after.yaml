@@ -47,3 +47,14 @@
   kind: rule
   says: A battle gets no session when I left it while it was loading, when the agent never answered in it, or when its session has failed or been begun too often. A usage limit met in a session doesn't count as an attempt.
   uses: [battle-after.session, battle-after.failed-most, battle-after.begun-most]
+- id: battle-after.end-in-words
+  kind: rule
+  says: How a battle ended is told in plain words. When a castle's defenders have drawn back to the keep, that is said, and that a fight there follows which the agent doesn't command.
+  uses: [battle-after.how-it-ended]
+  because: [battle-siege.keep]
+  note: From my first battle against the agent, Dec 25, 2026.
+- id: battle-after.lessons-mended
+  kind: rule
+  says: When it turns out that we told the agent something wrong, what it wrote down because of that is taken out of its folder, and a line there says what was wrong. A copy of the folder is kept as it was.
+  uses: [battle-after.folder]
+  note: From my first battle against the agent, Dec 25, 2026.

@@ -73,7 +73,8 @@
   uses: [battle-spots.ms-a-frame]
 - id: battle-spots.own-trouble
   kind: rule
-  says: When a question goes wrong, or the game doesn't answer it in time, the agent is told so and the battle goes on under its command. A question that can't be asked at all is refused with the reason and doesn't count.
+  says: When a question goes wrong, or the game doesn't answer in time, the agent is told so and the battle goes on under its command. A question that can't be asked at all is refused with the reason. Neither counts as a question.
+  note: From my first battle against the agent, Dec 25, 2026.
 - id: battle-spots.ms-a-frame
   kind: setting
   says: How much of each of the game's pictures the sight lines may take while I see the battle.

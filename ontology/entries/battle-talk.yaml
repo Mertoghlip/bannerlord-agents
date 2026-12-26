@@ -43,11 +43,11 @@
   unit: seconds
 - id: battle-talk.lost-share
   kind: setting
-  says: The share of all the men it has had that have fallen or fled at which a formation counts as heavily hit.
-  uses: [battle-talk.men-it-has-had]
-  value: 0.5
+  says: The share of its men that a formation must have lost since the last wake for its losses to count as heavy. Its men are those it had then and those who joined since.
+  value: 0.25
   min: 0.1
   max: 0.9
+  note: "From my first battle against the agent, Dec 25, 2026. Counted against all it ever had, it came once and then hardly ever again: 1,207 men fell in 120 seconds without a wake."
 - id: battle-talk.men-it-has-had
   kind: term
   says: The men a formation has had are all who stood in it at the start or joined it later, whether they are still there or not.
@@ -64,8 +64,8 @@
   says: With the first wake of a battle the agent gets the plan of the realm's agent and the orders of the lords who fight, without waiting for that agent.
 - id: battle-talk.causes
   kind: rule
-  says: "These wake it in a fight: its start, first contact, a formation gone that it didn't empty, one formed by itself, one heavily hit for the first time, its general fallen, an order that ended or calls, a watch come true, a set time without a wake."
-  uses: [battle-words.contact, battle-words.gone, battle-talk.lost-share, battle-talk.men-it-has-had, battle-talk.quiet-most]
+  says: "These wake it in a fight: its start, first contact, a formation gone that it didn't empty, one formed by itself, heavy losses, its general fallen, an order that ended or calls, a watch come true, a set time without a wake."
+  uses: [battle-words.contact, battle-words.gone, battle-talk.heavy-losses, battle-talk.quiet-most]
   note: Watches are not built. A written order can call the agent when something comes true.
 - id: battle-talk.causes-siege
   kind: rule
@@ -170,3 +170,83 @@
   kind: rule
   says: In a siege the agent is told of each formation the height at which its men stand, and how far that lies above the bare ground.
   uses: [battle-siege.wall-height]
+- id: battle-talk.heavy-losses
+  kind: rule
+  says: Heavy losses of a formation, or of the whole army, wake the agent each time anew. They are counted from the last wake on. A handful of men is never heavy.
+  uses: [battle-talk.lost-share, battle-talk.army-share, battle-talk.least-lost, battle-talk.gap]
+  note: From my first battle against the agent, Dec 25, 2026.
+- id: battle-talk.army-share
+  kind: setting
+  says: The share of its men on the field that the whole army must have lost since the last wake for its losses to count as heavy.
+  value: 0.15
+  min: 0.05
+  max: 0.9
+  note: From my first battle against the agent, Dec 25, 2026.
+- id: battle-talk.least-lost
+  kind: setting
+  says: How many men a formation or the army must have lost since the last wake at least for its losses to count as heavy.
+  value: 10
+  min: 1
+  max: 200
+  unit: men
+  note: From my first battle against the agent, Dec 25, 2026.
+- id: battle-talk.arrived
+  kind: rule
+  says: With each order that names a place the agent is told how many of the formation's men stand there, at its height. When most of them do, it is told once that the formation has arrived.
+  uses: [battle-talk.arrived-share, battle-talk.there-within]
+  note: From my first battle against the agent, Dec 25, 2026.
+- id: battle-talk.arrived-share
+  kind: setting
+  says: The share of its men that must stand at its place for a formation to have arrived there.
+  value: 0.7
+  min: 0.3
+  max: 1
+  note: From my first battle against the agent, Dec 25, 2026.
+- id: battle-talk.there-within
+  kind: setting
+  says: How far beyond the ground its ranks would cover, and how much higher or lower than the place, a man may stand and still count as being there.
+  value: 3
+  min: 1
+  max: 10
+  unit: m
+  note: From my first battle against the agent, Dec 25, 2026.
+- id: battle-talk.on-the-wall
+  kind: rule
+  says: In a siege it is told how many men of each of its formations stand on the wall.
+  uses: [battle-siege.wall-stretch]
+  note: From my first battle against the agent, Dec 25, 2026.
+- id: battle-talk.what-felled-them
+  kind: rule
+  says: "With a formation's losses the agent is told what brought the men down: arrows and javelins, engines, weapons in the hand, or anything else. It isn't told who did it."
+  uses: [battle-talk.not-where-i-am]
+  note: From my first battle against the agent, Dec 25, 2026.
+- id: battle-talk.the-score
+  kind: rule
+  says: The agent is told how many men of either army have fallen so far and how many are still to come, as the game shows them to me.
+  because: [battle-game.field-full]
+  note: From my first battle against the agent, Dec 25, 2026.
+- id: battle-talk.where-new-men
+  kind: rule
+  says: Once the first new men have come, the agent is told where on the field they arrive.
+  note: From my first battle against the agent, Dec 25, 2026.
+- id: battle-talk.captain-falls
+  kind: rule
+  says: When one of its formations loses its captain, the agent is told so in the next wake.
+  because: [battle-game.captain-lost]
+  note: From my first battle against the agent, Dec 25, 2026.
+- id: battle-talk.engines-told
+  kind: rule
+  says: Of each engine of its army the agent is told whether the game chooses what it shoots at, or which order stands, and what it could hit at that moment. It is also told how many men the engines of either army have brought down.
+  uses: [battle-siege.aims]
+  note: From my first battle against the agent, Dec 25, 2026.
+- id: battle-talk.sure-numbers
+  kind: rule
+  says: A number of the game's is told only when it is certain what it means. Until then the recording keeps it as the game gives it.
+  uses: [recorder.raw-sight]
+  because: [battle-game.clear-shot]
+  note: From my first battle against the agent, Dec 25, 2026.
+- id: battle-talk.true-speed
+  kind: rule
+  says: How fast a formation moves is taken from its men, not from its middle.
+  because: [battle-game.speed-jumps]
+  note: From my first battle against the agent, Dec 25, 2026.
