@@ -91,7 +91,7 @@ What can go with any order; what you leave out stays as it was:
   - "square": the same, facing all ways. Archers in it hold shields only while shooting is held.
   - "circle": facing outwards with shields up, the gaps of a line, half the speed. Archers in it hold shields only while shooting is held.
   - "loose": three times the gaps of a line on foot, about twice mounted, 0.9 of the speed.
-  - "scattered": the gaps of a line; 0.9 of the speed. In a siege, on a wall or a tower's floor, each archer gets a place with a free line out, up to 80 m along the walls to each side, tower floors too; near a gate first those that see the ground before it. With "face" the enemy's places at that moment count as much as the view.
+  - "scattered": the gaps of a line; 0.9 of the speed. In a siege, on a wall or a tower's floor, each archer gets a place with a free line out, up to 80 m along the walls to each side, tower floors too; near a gate first those that see the ground before it. With "face" the enemy's places at that moment count as much as the view, anew each time you give it. "stop" leaves them there.
   - "wedge": 0.9 of the speed. "column": no limit to its speed.
   In a charge {{no garrison:or a retreat }}no shape limits the speed.
 - "shoot": true (at will) or false (held until another order).

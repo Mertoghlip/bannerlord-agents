@@ -312,7 +312,7 @@
 - id: shaped-men
   what: The men stand along the line in the game's own files and ranks, hold their shields as they should, and are looked after; scatter in a siege.
   owner: battle agent
-  entries: [battle-shaped.spacings, battle-shaped.ends, battle-shaped.shields-infantry, battle-shaped.shields-archers, battle-shaped.archer-by-man, battle-shaped.no-arrows, battle-shaped.laid-anew, battle-shaped.thinned, battle-shaped.scatter, battle-shaped.fails, battle-shaped.frame-time, battle-game.table-of-places, battle-game.square-shields, battle-game.shields-by-rank, battle-game.formation-key, battle-shaped.own-place, battle-shaped.shields-in-front, battle-shaped.own-ground, battle-shaped.free-again, battle-shaped.same-march, battle-shaped.my-character, battle-shaped.last-word, battle-shaped.castle-later, battle-game.files-shift, battle-game.march-again, battle-game.taom-mixed, battle-shaped.scatter-stops, battle-shaped.looks-out, battle-shaped.who-waits-comes, battle-shaped.face-enemy, battle-shaped.face-anew, battle-shaped.face-line, battle-shaped.face-direction, battle-shaped.face-undone, battle-shaped.aims-with-care, battle-game.steps-aside]
+  entries: [battle-shaped.spacings, battle-shaped.ends, battle-shaped.shields-infantry, battle-shaped.shields-archers, battle-shaped.archer-by-man, battle-shaped.no-arrows, battle-shaped.laid-anew, battle-shaped.thinned, battle-shaped.scatter, battle-shaped.fails, battle-shaped.frame-time, battle-game.table-of-places, battle-game.square-shields, battle-game.shields-by-rank, battle-game.formation-key, battle-shaped.own-place, battle-shaped.shields-in-front, battle-shaped.own-ground, battle-shaped.free-again, battle-shaped.same-march, battle-shaped.my-character, battle-shaped.last-word, battle-shaped.castle-later, battle-game.files-shift, battle-game.march-again, battle-game.taom-mixed, battle-shaped.scatter-stops, battle-shaped.looks-out, battle-shaped.who-waits-comes, battle-shaped.face-enemy, battle-shaped.face-anew, battle-shaped.face-again, battle-shaped.face-line, battle-shaped.face-direction, battle-shaped.face-undone, battle-shaped.aims-with-care, battle-game.steps-aside]
   outputs: [src/BannerlordAgents/Battle/BattleShaped.cs, src/BannerlordAgents/Battle/ShapedDoors.cs, src/BannerlordAgents/Battle/ShapedHeld.cs, src/BannerlordAgents/Battle/ShapedScene.cs]
   tests: [tests/ShapedBench/LineChecks.cs]
 - id: shaped-hand
@@ -324,6 +324,6 @@
 - id: shaped-orders
   what: The agents give the same line by names, spots and metres, and are told its numbers.
   owner: battle agent
-  entries: [battle-shaped.as-points, battle-shaped.one-name, battle-shaped.agent-faces, battle-shaped.same-line, battle-shaped.same-answer, battle-shaped.told-numbers, battle-shaped.reached, battle-shaped.face-enemy]
+  entries: [battle-shaped.as-points, battle-shaped.one-name, battle-shaped.agent-faces, battle-shaped.same-line, battle-shaped.same-answer, battle-shaped.told-numbers, battle-shaped.reached, battle-shaped.face-enemy, battle-shaped.face-again, battle-shaped.scatter-stops]
   outputs: [src/BannerlordAgents/Battle/BattleHandsShape.cs]
   tests: [tests/SmokeTest/ShapedUnit.cs]
