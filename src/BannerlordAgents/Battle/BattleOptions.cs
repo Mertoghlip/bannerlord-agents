@@ -22,6 +22,9 @@ namespace BannerlordAgents.Battle
         public double WaitSeconds = 180, LeastGap = 20, QuietMost = 120, Silence = 60, WaitLeast = 200, LostShare = 0.25, ArmyShare = 0.15, LeastLost = 10, LookEvery = 0.5, RoomFresh = 15;
         public string Room = "";
         public MyLevel Lieutenant = MyLevel.Off, LieutenantSieges = MyLevel.Orders;
+        /// <summary>The line I draw for a formation, and the scatter that fills the walls (contract battle-shaped).</summary>
+        public bool Shaped = true, Scatter = true;
+        public double ScatterReach = 80;
         public double Pace = 0.25, Old = 60;
         internal static readonly string[] UsualKeys = { "B", "P", "M", "C" };
         /// <summary>With Ctrl held: spots, the point I look at, "this was wrong", stop.</summary>
@@ -57,6 +60,9 @@ namespace BannerlordAgents.Battle
             new[] { "battle_lieutenant_pace", "the battle's speed while I write to it (0.1 to 1). 1: full speed" },
             new[] { "battle_lieutenant_old", "seconds of battle after which an answer of it is shown but not carried out" },
             new[] { "battle_lieutenant_keys", "four keys, each with Ctrl held: spots for the formation I have chosen, the point I look at, this was wrong, stop" },
+            new[] { "battle_shaped", "shaped formation: with the order menu open F8 and then the left button draws a formation's front along any line, on the field and on walls" },
+            new[] { "battle_scatter", "scatter in a siege gives each archer on a wall a place with a free shot, tower floors included. off: the game's own scatter" },
+            new[] { "scatter_reach", "so many metres along the walls it spreads them to each side (20 to 200)" },
             new[] { "battle_room", "the battle room's program (BattleRoom.exe). Empty: the one that comes with this module" }
         };
 
@@ -84,6 +90,9 @@ namespace BannerlordAgents.Battle
                 case "battle_least_lost": return N(LeastLost);
                 case "battle_lieutenant_sieges": return LieutenantSieges.ToString().ToLowerInvariant();
                 case "battle_room_fresh": return N(RoomFresh);
+                case "battle_shaped": return On(Shaped);
+                case "battle_scatter": return On(Scatter);
+                case "scatter_reach": return N(ScatterReach);
                 case "battle_room": return Room;
                 case "battle_lieutenant": return Lieutenant.ToString().ToLowerInvariant();
                 case "battle_lieutenant_pace": return N(Pace);
@@ -117,6 +126,9 @@ namespace BannerlordAgents.Battle
                 case "battle_least_lost": return Num(v, 1, 200, ref LeastLost);
                 case "battle_lieutenant_sieges": return Step(v, ref LieutenantSieges);
                 case "battle_room_fresh": return Num(v, 5, 60, ref RoomFresh);
+                case "battle_shaped": return Yes(v, ref Shaped);
+                case "battle_scatter": return Yes(v, ref Scatter);
+                case "scatter_reach": return Num(v, 20, 200, ref ScatterReach);
                 case "battle_room": Room = v; return true;
                 case "battle_lieutenant": return Step(v, ref Lieutenant);
                 case "battle_lieutenant_pace": return Num(v, 0.1, 1, ref Pace);

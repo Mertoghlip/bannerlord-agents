@@ -612,6 +612,14 @@ namespace BannerlordAgents.Battle
             foreach (string line in _hands.TakeTold()) if (BattleHands.Failed(line)) _men.Tell("refused", line); else _men.Note(line);
         }
 
+        /// <summary>A line I drew (BattleShaped) is an order of my hand like any other.</summary>
+        internal void Drawn(List<Formation> formations)
+        {
+            var l = new MBList<Formation>();
+            foreach (Formation f in formations) l.Add(f);
+            if (_hears) Hand(OrderType.Move, l, _field.Own.PlayerOrderController);
+        }
+
         /// <summary>
         /// Every order given through a team's order menu comes by here at that moment, after the formations have it; the AI's own can come from another thread and are passed over. Mine
         /// ends whatever the lieutenant had for that formation. Nothing of the formation is touched here.
