@@ -44,7 +44,7 @@ What `Words` holds, in this order:
 | `calls` | the setting `calls_most`, and that the next battle begins anew |
 | `failed` | that the next battle tries again, and that I tell a chat if it happens there too |
 
-**When it is shown:** at the first frame in which the battle is on my screen without the loading picture. If the battle ends or I leave it before that, on the map. Once for each of the two in a battle. My lieutenant's stands in its box, too, and in what goes to the campaign's conversation. After it, words of mine to the lieutenant are answered at once by a line that it has stopped; they are not sent.
+**When it is shown:** at the first frame in which the battle is on my screen without the loading picture. If the battle ends or I leave it before that, on the map. Once for each of the two in a battle. Words of mine that still waited for an answer are named in the same line: `Your words "..." got no answer.` My lieutenant's stands in its box, too, and in what goes to the campaign's conversation. After it, words of mine to the lieutenant are answered at once by a line that it has stopped; they are not sent.
 
 **The enemy's army** goes back to the game's AI at the same moment, before any answer that lies there is read; nothing of such an answer is given. An answer marked `last` that is found afterwards gives no second line. The loading doesn't wait for a plan that can't come any more, and a stop while the men are being placed leaves them as the game places them.
 
@@ -53,15 +53,15 @@ What `Words` holds, in this order:
 ## 3. My numbers
 
 - In the lieutenant's messages the table of my formations has a column `my number`: `slot` + 1 for the places 0 to 7, nothing for my guards. The enemy's agent's tables have no such column.
-- `IMySide.Group(string name)`: `int?`, that number for a formation of mine by its name in the tables, also for one that has gone in this battle; null for any other name.
+- `IMySide.Groups`: `IReadOnlyDictionary<string, int>`, that number for each formation of mine by its name in the tables, also for those that have gone in this battle. My guards aren't in it. Never null.
 
 ```csharp
 /// No game types.
 internal static class LieutenantNumbers
 {
     /// The names of my formations in a line that code wrote, with my number: "archers 3 can't get to the yard" becomes "group 6 (archers 3) can't get to the yard". Each name the first time so,
-    /// afterwards only "group 6". Names after "their" or "allied" stay, and so does a name without a number. The longest name counts: "archers 3" is never read as "archers".
-    internal static string In(string line, IEnumerable<string> names, Func<string, int?> group);
+    /// afterwards only "group 6". Names after "their" or "allied" stay, and so does a name that isn't in groups. A null line or null groups come back as they are. The longest name counts: "archers 3" is never read as "archers".
+    internal static string In(string line, IReadOnlyDictionary<string, int> groups);
 }
 ```
 
