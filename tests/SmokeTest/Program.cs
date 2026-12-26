@@ -316,6 +316,7 @@ namespace SmokeTest
             ShapedPlacesUnitTests();   // the places along a line I draw on open ground
             ShapedWallsUnitTests(root);   // Dec 27: the line I draw on a castle's wall, and its shooting stations
             ShapedScatterUnitTests(root);
+            ShapedMenUnitTests(root);   // the men of a shaped formation: who goes where, each his own place on a wall, the settings
 
             // whole-file writes are swapped in
             string swap = Path.Combine(root, "swap.txt");
