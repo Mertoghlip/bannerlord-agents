@@ -541,6 +541,19 @@ namespace SmokeTest
                 GateFalls(_inner);
                 w = Next(had);
                 _check(Texts(w?["last"]).Contains("gives \"retreat\"") && !Does(_theirs.GetFormation(I)).StartsWith("Retreat"), "battle-siege.no-retreat-there: and it isn't started when it is given all the same (" + Texts(w?["last"]) + ")");
+                // what is left of it is what they do already: the cut is told all the same
+                Theirs(() => Castle(true));
+                Begins("{'wake': 1, 'orders': [{'formation': 'archers', 'do': 'go', 'at': 'left wall', 'why': 'up'}]}");
+                had = (int)Last["n"];
+                GateFalls(_outer);
+                w = Next(had);
+                if (w == null) return;
+                had = (int)w["n"];
+                Answers("{'wake': " + had + ", 'orders': [{'formation': 'archers', 'do': 'go', 'at': 'left wall', 'then': {'do': 'retreat'}, 'why': 'up, then away'}]}");
+                Until(() => false, 700);
+                GateFalls(_inner);
+                w = Next(had);
+                _check(Texts(w?["last"]).Contains("the \"retreat\" that was to follow is left out") && Does(_theirs.GetFormation(R)) == "Move", "contract, a garrison: its archers go to the left wall already, and now a retreat is to follow: that it is left out is told all the same (" + Texts(w?["last"]) + "; " + Does(_theirs.GetFormation(R)) + ")");
                 // where it storms, it may
                 Theirs(() => Castle(false), true);
                 Begins("{'wake': 1, 'orders': [{'formation': 'infantry', 'do': 'retreat', 'why': 'away'}]}");
@@ -764,7 +777,8 @@ namespace SmokeTest
                 string folder = _lieutenantFolder;
                 talk.Says("Hold where you are, all of you."); talk.Tick(0.001);
                 string wake = null;
-                for (int i = 0; i < 200 && wake == null; i++) { Alive(); Frames(1); talk.Tick(0.1); System.Threading.Thread.Sleep(10); wake = Directory.Exists(folder) ? Directory.GetFiles(folder, "wake-*.json").OrderBy(x => x).LastOrDefault() : null; }
+                for (int i = 0; i < 200 && wake == null; i++) { Alive(); Frames(1); talk.Tick(0.1); System.Threading.Thread.Sleep(10); wake = Directory.Exists(folder) ? Directory.GetFiles(folder, "wake-*.json").FirstOrDefault(x => (string)JObject.Parse(Whole(x))["kind"] == "words") : null; }   // that of my words, not the opening one
+                _check(wake != null, "contract, the module: my words went out as a message of their own");
                 int n = wake == null ? 1 : (int)JObject.Parse(Whole(wake))["n"];
                 Stops(folder, "plan");
                 File.WriteAllText(Path.Combine(folder, "answer-" + n.ToString("000", CultureInfo.InvariantCulture) + ".json"), "{\"n\": " + n + ", \"ok\": true, \"seconds\": 2.0, \"answer\": {\"say\": \"they hold\"}}");

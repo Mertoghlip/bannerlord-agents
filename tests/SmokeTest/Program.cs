@@ -298,6 +298,7 @@ namespace SmokeTest
             TheirAgentUnitTests(root);   // the enemy's agent on the game's own types, from its first message to the end
             BattleStopsUnitTests(root);   // what I read when a limit ends an agent in a battle, and my own numbers for my formations
             DaleUnitTests();   // what the storm of Dale changed: engines that wait, a garrison that fights to the end
+            BattleLinesUnitTests();   // what I read of a line my lieutenant gave, and what in an order had no use
             SimpleOrdersTests(root);
             TenOrdersTests(root);
             RelieveOrderTests(root);
