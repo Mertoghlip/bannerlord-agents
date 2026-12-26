@@ -223,6 +223,11 @@
   min: 3
   max: 20
   note: Asked for by the command center on Dec 26, 2026, on the picture of a ring with far too many men.
+- id: battle-shaped.guards-line
+  kind: rule
+  says: My bodyguards can stand along a line like any other formation, drawn by my hand or given by my lieutenant when my words name them. They share it with the others of the same answer, and it is mine as soon as it is given.
+  uses: [battle-shaped.same-line, battle-lieutenant.guards, battle-lieutenant.ordered-once]
+  note: Written down on Dec 27, 2026, after a line for my guards was found to end all of my lieutenant's orders. Nobody had tried it.
 - id: battle-shaped.same-answer
   kind: setting
   says: Orders for the same line that come within this time count as one answer, so that the formations share it.
@@ -347,6 +352,67 @@
   says: "To a place that falls free on another walk or floor comes one who waits, and only when nobody waits one who stands behind the shooters elsewhere: the way leads over the stairs."
   uses: [battle-shaped.own-place, battle-shaped.bastion]
   note: Said by the command center on Dec 27, 2026, on the covered walk.
+- id: battle-shaped.foot-behind
+  kind: rule
+  says: When a formation on a wall has foot soldiers too, they may stand up to three deep behind the shooters, as many as there are of them. Archers never stand deeper than the one row.
+  uses: [battle-shaped.too-many, battle-shaped.archer-by-man]
+  note: Written down on Dec 27, 2026, when contract and code were compared. Foot soldiers are of use there as soon as somebody climbs up.
+- id: battle-shaped.comes-behind
+  kind: rule
+  says: When a place in the row behind the shooters falls free, one who waits below comes up to it. Whoever joins later goes there too, or waits. A man with nothing to shoot gets a shooting place only when nothing else is left.
+  uses: [battle-shaped.own-place, battle-shaped.too-many, battle-shaped.no-arrows]
+  note: Written down on Dec 27, 2026, when contract and code were compared.
+- id: battle-shaped.not-all-at-once
+  kind: rule
+  says: On a wall only a few men change places at the same moment, however many places have fallen free, so that a wall never empties at once. The next ones follow half a second later.
+  uses: [battle-shaped.own-place]
+  note: Written down on Dec 27, 2026, when contract and code were compared.
+- id: battle-shaped.at-a-time
+  kind: setting
+  says: How many men of one formation may leave the place they have at the same moment.
+  uses: [battle-shaped.not-all-at-once]
+  value: 6
+  min: 1
+  max: 50
+  unit: men
+- id: battle-shaped.face-within
+  kind: setting
+  says: Enemies farther than this from a shooting place don't count for it when men are told to face the enemy.
+  uses: [battle-shaped.face-anew]
+  value: 120
+  min: 80
+  max: 200
+  unit: m
+- id: battle-shaped.way-counts
+  kind: setting
+  says: What ten metres on foot from the point of the order count against a place in a scatter, in hundredths of the field a man sees from there. Of two places with the same view the nearer is filled first.
+  uses: [battle-shaped.scatter, battle-shaped.best-view]
+  value: 1
+  min: 0
+  max: 10
+- id: battle-shaped.least-view
+  kind: setting
+  says: Nobody is sent to a place from which he adds less than this many hundredths of the field to what the others see already.
+  uses: [battle-shaped.best-view]
+  value: 1.5
+  min: 0
+  max: 10
+- id: battle-shaped.at-gate
+  kind: setting
+  says: From how near to a gate an order to scatter means the gate.
+  uses: [battle-shaped.gate-first]
+  value: 20
+  min: 5
+  max: 60
+  unit: m
+- id: battle-shaped.gate-ground
+  kind: setting
+  says: How far before a gate the ground reaches that counts as the ground before it.
+  uses: [battle-shaped.gate-first]
+  value: 15
+  min: 5
+  max: 50
+  unit: m
 - id: battle-shaped.roof
   kind: rule
   says: Where I point at a roof nobody can get onto, the walk or floor under it is meant, for a line and for scatter.
@@ -362,6 +428,11 @@
   says: "Told to face the enemy, scattered men choose their places anew, once: where the enemy stands at that moment counts as much as the view, and they look at him. Whoever stands well stays. Nobody walks later because the enemy shifts."
   uses: [battle-shaped.face-enemy, battle-shaped.own-place]
   note: The command center's reading of my words, Dec 27, 2026. To be put right if I meant only that the men turn their heads.
+- id: battle-shaped.face-again
+  kind: rule
+  says: Told once more to face the enemy, by my hand or by an agent in the same words as before, scattered men choose anew by where he stands now. It is the one order that counts when it is given again unchanged.
+  uses: [battle-shaped.face-anew, battle-orders.same-again]
+  note: Asked by the lieutenant's chat on Dec 27, 2026. By my hand it did so already, an agent was told "as before".
 - id: battle-shaped.face-line
   kind: rule
   says: Told to face the enemy, a drawn line stays where it is and its men turn to the side on which the enemy stands. On a wall that decides between the inner and the outer edge.
