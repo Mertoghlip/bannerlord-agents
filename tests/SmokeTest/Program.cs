@@ -284,6 +284,7 @@ namespace SmokeTest
             BattleMarksUnitTests();
             BattleMySideUnitTests();   // whose men they are, and my own hand
             LieutenantBattleUnitTests(root);   // the talk, the box and the pace
+            MyFormationsUnitTests(root);   // the same on the game's own formations and order menu. One check in it is known to fail (Dec 25): a formation he emptied is the game AI's when the next wave fills it
             RecorderCountsTests(root);
             RecorderGroundTests(root);
             BattleRunnerUnitTests();
