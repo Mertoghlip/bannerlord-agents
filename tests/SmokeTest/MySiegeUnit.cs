@@ -254,7 +254,7 @@ namespace SmokeTest
                 new Harmony("smoketest.my-siege").Patch(AccessTools.Method(typeof(BattleMyMen), "Told"), postfix: new HarmonyMethod(typeof(Field).GetMethod("Hears", All)));
                 NoScripts();
                 Listen();
-                foreach (Action part in new Action[] { StandsInASiege, ToTheRam, AfterTheRam, LeaveIt, StormWithTheTower, Engines, AtTheLadder, ChargeFromInside, EnginePlaces, MyClickOnAMachine, TheWallIsWon, StopOnTheWall })
+                foreach (Action part in new Action[] { StandsInASiege, ToTheRam, AfterTheRam, LeaveIt, StormWithTheTower, Engines, AtTheLadder, ChargeFromInside, EnginePlaces, MyClickOnAMachine, TheWallIsWon, StopOnTheWall, ArrivedByMen })
                     try { part(); }
                     catch (Exception e) { _check(false, "contract: " + part.Method.Name + " ran to its end without an exception (" + (e.InnerException ?? e).ToString().Replace("\r\n", " | ") + ")"); }
                 _now = null;
@@ -494,6 +494,32 @@ namespace SmokeTest
                     double off = From(I, 102, 80);
                     _check(keeps ? off < 3 : off > 10 || Does(F(I)) == "Stop", "contract, the orders: " + up + " of twenty stand on the wall when I say stop: " + (keeps ? "the formation stays with that place" : "too few, it stands where it is") + " (" + Does(F(I)) + ", " + N0(off) + " m from it; has " + All0(_lieutenant.Given) + ")");
                 }
+            }
+
+            /// <summary>In a castle they have arrived when enough of them stand at the place, not when the formation's middle is somewhere near.</summary>
+            private void ArrivedByMen()
+            {
+                Siege();
+                Quietly(() => { Set(_leftWall, "IsBreachedWall", true); foreach (SiegeLane l in TeamAISiegeComponent.SiegeLanes) l.RefreshLane(); });
+                Give(Orders(Order(I, "'do': 'go', 'at': 'left wall', 'then': {'do': 'go', 'at': 'behind the left wall'}")));
+                Frames(10);
+                ToTheWall(I, 4);
+                Frames(40);
+                double few = From(I, 102, 80);
+                int? there = Own(I)?.There;
+                ToTheWall(I, 20);
+                Frames(20);
+                _check(few < 3 && there == 4 && From(I, 125, 80) < 3, "battle-talk.arrived: four of twenty stand on the wall: not there yet; all twenty: arrived, and the next order comes (" + N0(few) + " m, " + there + " there; then " + N0(From(I, 125, 80)) + " m from behind the wall; " + Lines() + ")");
+                _check(Heard.Count(l => l.Kind == "arrived" && l.Text.Contains("at the left wall")) == 1, "battle-my-sieges.told-of-orders: and I am told once that they are up there, before they go on (" + Lines() + "; since " + All0(_lieutenant.Since()) + ")");
+                Clean("arriving on a wall");
+                // the same with nothing to come after it
+                Siege();
+                Quietly(() => { Set(_leftWall, "IsBreachedWall", true); foreach (SiegeLane l in TeamAISiegeComponent.SiegeLanes) l.RefreshLane(); });
+                Give(Orders(Order(I, "'do': 'go', 'at': 'left wall'")));
+                Frames(10);
+                ToTheWall(I, 20);
+                Frames(60);
+                _check(Heard.Count(l => l.Kind == "arrived" && l.Text.StartsWith("infantry: at the left wall, 20 men")) == 1 && Heard.Count == 1, "battle-my-sieges.told-of-orders: a march to the wall and nothing after it: told once that all twenty are there, and nothing besides (" + Lines() + ")");
             }
 
             // ---------- behind the walls ----------
