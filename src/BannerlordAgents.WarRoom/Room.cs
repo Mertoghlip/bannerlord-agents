@@ -1703,7 +1703,7 @@ namespace BannerlordAgents.WarRoom
             if (o["orders"] == null && o["lord"] != null && o["do"] != null)
             {
                 var alone = (JsonObject)o.DeepClone();
-                alone.Remove("poke");
+                foreach (string k in new[] { "poke", "review_in", "council_in" }) alone.Remove(k);   // the answer's own numbers, none of the order's
                 o["orders"] = new JsonArray(alone);
             }
             if (o["orders"] == null) o["orders"] = new JsonArray();

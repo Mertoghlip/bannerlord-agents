@@ -1580,7 +1580,7 @@ namespace BannerlordAgents
             JObject before = o.Raw;
             for (JObject then = o.Then; then != null; before = then, then = then["then"] as JObject)
             {
-                if (!(Tools.OwnLibrary.ByHash((string)then["tool_hash"]) is Tools.ToolDef d) || !(AgentChannel.BadNumber(then, d.Settings.ContainsKey) is string why)) continue;
+                if (!(Tools.OwnLibrary.ByHash(AgentChannel.Word(then["tool_hash"])) is Tools.ToolDef d) || !(AgentChannel.BadNumber(then, d.Settings.ContainsKey) is string why)) continue;
                 o.NextLeft = LieutenantWords.Called(then);
                 o.NextWhy = why;
                 before.Remove("then");
