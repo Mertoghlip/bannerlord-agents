@@ -256,6 +256,8 @@ namespace SmokeTest
             public List<string> Became = new List<string>();
             public List<string> Since() { List<string> l = Became; Became = new List<string>(); return Use(l); }
             public List<string> Marks => Use(new List<string>());
+            public Dictionary<string, int> Numbers = new Dictionary<string, int>();
+            public IReadOnlyDictionary<string, int> Groups => Use(Numbers);
             public string[] Keys => Use(new[] { "B", "P", "M", "C" });
             public string Gone => Use(IsGone);
             public int Send(BattleWake w) { Use(0); Sent.Add((w as LieutenantWake, Clock)); w.N = ++_n; w.Battle = "20261225-150000"; return _n; }
@@ -281,7 +283,7 @@ namespace SmokeTest
             public Action[] Parts => new Action[]
             {
                 Opens, SentAndAnswered, WordsAtTheirTime, TooOld, TwiceWritten, OlderAnswerAlone, OverHandBetween, OldWordsStay, NoneComes, LateAfterNone, ProgramGone, Failed, NothingUnasked, ToldLines, Waits, MarksAndNotes, WarWords, WithoutSay, RefusedSaid,
-                EmptyWords, AfterTheEnd, WhatBecame, NoMoreAnswers, UnsentAtTheEnd, Written, LooksFrom, Reports, StrangeAnswers
+                EmptyWords, AfterTheEnd, WhatBecame, NoMoreAnswers, UnsentAtTheEnd, Written, LooksFrom, Reports, StrangeAnswers, MyNumbersInLines
             };
 
             private static LieutenantBattleTalk New(Side s, string war = "The war stands well.") { var t = new LieutenantBattleTalk(s, war); t.Open(); return t; }
@@ -443,6 +445,46 @@ namespace SmokeTest
                 s.Says(n, "{'say': 'To the hill.', 'orders': [{'formation': 'archers', 'do': 'go', 'at': [10, 80]}]}");
                 Pass(s, t, 5);
                 _check(s.Taken.Count == 0, "battle-lieutenant.answer-old: minutes later the answer comes after all: it moves nobody (" + s.Taken.Count + ")");
+            }
+
+            /// <summary>What code tells me names my formations by my own numbers; what the lieutenant says stays as it wrote it.</summary>
+            private void MyNumbersInLines()
+            {
+                var s = new Side { Clock = 100, Numbers = new Dictionary<string, int> { ["infantry"] = 1, ["archers"] = 2, ["archers 3"] = 6 } };
+                LieutenantBattleTalk t = New(s);
+                foreach (var (kind, text, want) in new[]
+                {
+                    ("refused", "archers: go to spot 2: not given, spot 2 lies outside your zone", "group 2 (archers): go to spot 2: not given, spot 2 lies outside your zone"),
+                    ("broken", "archers 3 can't get to the yard", "group 6 (archers 3) can't get to the yard"),
+                    ("hand", "infantry is yours again", "group 1 (infantry) is yours again"),
+                    ("stopped", "infantry and archers 3 are yours again", "group 1 (infantry) and group 6 (archers 3) are yours again"),
+                    ("arrived", "infantry: at the left wall, 80 of 100 men, 14 fell on the way.", "group 1 (infantry): at the left wall, 80 of 100 men, 14 fell on the way."),
+                    ("partly", "archers: only 34 of 100 men got to the left wall, nobody more comes, nobody fell on the way.", "group 2 (archers): only 34 of 100 men got to the left wall, nobody more comes, nobody fell on the way."),
+                    ("stuck", "archers 3 can't get to the left wall: the ladder is destroyed. 74 men, 22 fell.", "group 6 (archers 3) can't get to the left wall: the ladder is destroyed. 74 men, 22 fell."),
+                    ("broken", "infantry: charge their archers ended: their archers is gone", "group 1 (infantry): charge their archers ended: their archers is gone")
+                })
+                {
+                    t.Tell(new MyTold { Kind = kind, Text = text, Formation = text.StartsWith("archers 3") ? "archers 3" : text.StartsWith("archers") ? "archers" : "infantry" });
+                    Pass(s, t, 0.5);
+                    _check(Has(t.Lines, want), "battle-lieutenant.says-numbers: " + kind + ": I read \"" + want + "\" (" + t.Lines.LastOrDefault()?.Text + ")");
+                }
+                t.Tell(new MyTold { Kind = "asked", Text = "archers 3 calls: the archers have no arrows left", Formation = "archers 3" });
+                Pass(s, t, 0.5);
+                _check(Has(t.Lines, "group 6 (archers 3)") && Has(t.Lines, "the archers have no arrows left"), "contract, my numbers: what I wanted to be told of: the number for the name code put there, the lieutenant's own words as they are (" + t.Lines.LastOrDefault()?.Text + ")");
+                // an answer: its words, and what was given and refused
+                s.Gives = new MySideTaken { Given = new List<string> { "archers: go to spot 2" }, Refused = new List<string> { "archers 3: not given, you ordered them yourself since" }, Any = true };
+                Say(t, "Archers to the hill");
+                s.Says(s.LastN, "{'say': 'The archers go to the hill, archers 3 stay.', 'orders': [{'formation': 'archers', 'do': 'go', 'at': 'spot 2'}]}");
+                Pass(s, t, 1);
+                _check(Has(t.Lines, "The archers go to the hill, archers 3 stay."), "contract, my numbers: what it says stands as it wrote it (" + Lines(t.Lines.Skip(t.Lines.Count - 4)) + ")");
+                _check(Has(t.Lines, "group 6 (archers 3): not given, you ordered them yourself since"), "battle-lieutenant.says-numbers: what was refused: with the number (" + Lines(t.Lines.Skip(t.Lines.Count - 4)) + ")");
+                _check(!Has(t.Lines, "archers: go to spot 2") || Has(t.Lines, "group 2 (archers): go to spot 2"), "battle-lieutenant.says-numbers: what was given, where it is shown: with the number (" + Lines(t.Lines.Skip(t.Lines.Count - 4)) + ")");
+                // to the lieutenant itself the names of the tables go
+                s.Became.Add("archers 3: go to the yard: given");
+                Say(t, "What do they do?");
+                LieutenantWake w = s.Words.LastOrDefault();
+                string sent = w == null ? "" : Newtonsoft.Json.JsonConvert.SerializeObject(w);
+                _check(w != null && !sent.Contains("group 6") && !sent.Contains("group 2"), "contract, my numbers: what goes to the lieutenant keeps the names of the tables (" + (sent.IndexOf("group ", StringComparison.Ordinal) < 0 ? "no number in it" : sent.Substring(Math.Max(0, sent.IndexOf("group ", StringComparison.Ordinal) - 40), 100)) + ")");
             }
 
             private void ProgramGone()
