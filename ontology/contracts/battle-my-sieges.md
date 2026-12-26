@@ -48,7 +48,7 @@ In written orders and in `tell`. `side` is a side's name; in an expression the w
 | `room(side)` | the place's width in metres |
 | `fit(side)` | the word `fit` when the place has a width, else none: for `width` |
 | `inside(f)` | whether formation `f` is inside the castle, its walls included |
-| `works(thing)` | whether that machine, gate or engine still works; in `tell` its name stands in quotation marks |
+| `works(thing)` | whether that machine, gate or engine still works; false too when its work is done. Only in `tell`, where its name stands in quotation marks |
 
 | Name | What |
 |---|---|
@@ -111,13 +111,13 @@ After an order that ended, `then` goes on as always, except when no way is left:
 
 ### What comes out
 
-1. **Storm, which way:** an open side counts first, always; then a working machine; then a ladder; then the gate. With a machine: `work` with that machine. At a ladder: `go` to `foot(side)`. At a gate that is shut: `strike` with `gate(side)`. In: `go` to `wall(side)`, and `charge` once stormers have reached the place and more than `few` of theirs hold it. A charge goes on until the place has been clear for three seconds, so that nobody runs to and fro between charge and ranks; the same for taking back.
+1. **Storm, which way:** an open side counts first, always; then a working machine; then a ladder; then the gate. With a machine: `work` with that machine. At a ladder: `go` to `foot(side)`. At a gate that is shut: `strike` with `gate(side)`. In: `go` to `wall(side)`, and `charge` once stormers have reached the place and more than `few` of theirs hold it. A charge goes on until the place has been clear for three seconds, so that nobody runs to and fro between charge and ranks. Only a storm charges: defenders who take a side back go to its place in ranks, because a charge isn't given while few of theirs are inside.
 2. A side that shuts again before they are in: they go back to the way that is left.
 3. **Won** needs two things for at least five seconds: at most `few` defenders at the place, and men of this formation standing there (five, or all it has when it has fewer). The side needn't be open any more. Without a count it is never won. A place that was empty from the start isn't won before they stand in it.
 4. How it ends: won, its last step has sent them to the place, and the caller lets them hold that place, also those who aren't up yet. No way left: they hold their ground where they are. The words begin with `no way` then, and only then.
 5. **Hold:** without a place of its own behind the wall they stand at the wall's place itself from the start. `quiet` counts from the first look at which the side is neither open nor threatened and no stormer is at its place, and begins anew after each threat. From an open breach they never step back.
-6. **Take back:** no stormer there when it starts: it ends at once and nobody marches. They go at it when they have arrived behind it or `gather` is over, whichever comes first, and without a place behind it at once. It ends when no stormer has been there for five seconds.
-7. **Reserve:** on its way to one lost side it finishes that one, also when a second is lost meanwhile. It goes back to `at` when no stormer is left there and at least `Held` others hold the place, or when nothing has threatened the side for `quiet` seconds. That the side counts as held because the reserve itself stands there is no reason to go.
+6. **Take back:** no stormer there when it starts: it ends at once and nobody marches. They go at it when they have arrived behind it or `gather` is over, whichever comes first, and without a place behind it at once: `go` to `wall(side)` in ranks, with `help`, never a charge. It ends when no stormer has been there for five seconds.
+7. **Reserve:** it goes at a lost side as in point 6. On its way to one it finishes that one, also when a second is lost meanwhile. It goes back to `at` when no stormer has been there for five seconds and at least `Held` others hold the place, or when nothing has threatened the side for `quiet` seconds. Others: the defenders counted there less all the men of the reserve, so that those of its own who found no room are never taken for others.
 8. **Waiting** ends with `no way` when the side has nothing left by which men could get in.
 9. A side the castle lacks refuses the order at the start, with the side's name. In a field battle all five are refused. `storm by a side` and `wait for a way in` are for those who storm, the other three for those who hold the castle.
 
@@ -155,7 +155,7 @@ New kinds beside `refused`, `broken`, `asked` and `stopped`:
 
 - The number counted (`There`) is always told. `100 men` stands there only when all hundred do. When they have arrived and the place has ground for fewer than the formation has: `20 of 168 men, there is no ground for more`.
 - Nobody lost on the way: `nobody fell on the way`. Not known: that part is left out. "On the way" counts from when the order was given.
-- Each once for an order, only in a siege, only for orders the lieutenant gave. The place of a storm and of taking back is the side's own; of holding, waiting and the reserve it is that of their first `go`, and the reserve is told of anew for each side it goes to. When the end of an order is told so, the line about its end isn't told besides. After `partly`, `arrived` can still come; after `arrived` or `stuck` nothing more. An order given again by a written order's `again`, or a step that goes to the same place, isn't a new one.
+- The place told is the one of the step the men are on when it is told. Each once for an order, only in a siege, only for orders the lieutenant gave. The place of a storm and of taking back is the side's own; of holding, waiting and the reserve it is that of their first `go`, and the reserve is told of anew for each side it goes to. When the end of an order is told so, the line about its end isn't told besides. After `partly`, `arrived` can still come; after `arrived` or `stuck` nothing more. An order given again by a written order's `again`, or a step that goes to the same place, isn't a new one.
 
 ```csharp
 /// No game types.

@@ -87,15 +87,10 @@ namespace BannerlordAgents.Battle
    {""if"": ""true"", ""go_on"": ""behind_it""}]},
   ""behind_it"": {""order"": {""do"": ""go"", ""at"": ""=behind(side)"", ""shape"": ""line""}, ""again"": 5, ""rules"": [
    {""if"": ""done or seconds_in_step >= gather"", ""go_on"": ""go_at""}]},
-  ""go_at"": {""order"": {""do"": ""go"", ""at"": ""=wall(side)"", ""width"": ""=fit(side)"", ""shape"": ""line""}, ""again"": 5, ""rules"": [
-   {""if"": ""stormers_at(side) == 0"", ""go_on"": ""stand""},
-   {""if"": ""seconds_in_step >= 5"", ""go_on"": ""fight""}]},
-  ""fight"": {""order"": {""do"": ""charge""}, ""rules"": [
+  ""go_at"": {""order"": {""do"": ""go"", ""at"": ""=wall(side)"", ""width"": ""=fit(side)"", ""shape"": ""line"", ""help"": true}, ""again"": 5, ""rules"": [
    {""if"": ""stormers_at(side) == 0"", ""remember"": {""clear"": ""battle_seconds""}},
-   {""if"": ""stormers_at(side) == 0 and battle_seconds - clear >= 3"", ""go_on"": ""stand""}]},
-  ""stand"": {""order"": {""do"": ""go"", ""at"": ""=wall(side)"", ""width"": ""=fit(side)"", ""shape"": ""shield wall"", ""help"": true}, ""again"": 5, ""rules"": [
-   {""if"": ""stormers_at(side) > 0"", ""go_on"": ""fight""},
-   {""if"": ""seconds_in_step >= 5"", ""end"": ""the {side} side is ours again""}]}}}",
+   {""if"": ""stormers_at(side) == 0 and battle_seconds - clear >= 5"", ""end"": ""the {side} side is ours again""},
+   {""if"": ""LOST and stormers_at(side) > 0"", ""go_on"": ""go_at""}]}}}",
 
 @"{""name"": ""wait for a way in"",
  ""does"": ""waits at a place until a side is open, and until so many stormers are up there"",
@@ -125,17 +120,12 @@ namespace BannerlordAgents.Battle
    {""if"": ""true"", ""go_on"": ""behind_it""}]},
   ""behind_it"": {""order"": {""do"": ""go"", ""at"": ""=behind(which)"", ""shape"": ""line""}, ""again"": 5, ""rules"": [
    {""if"": ""done or seconds_in_step >= gather"", ""go_on"": ""go_at""}]},
-  ""go_at"": {""order"": {""do"": ""go"", ""at"": ""=wall(which)"", ""width"": ""=fit(which)"", ""shape"": ""line""}, ""again"": 5, ""rules"": [
-   {""if"": ""stormers_at(which) == 0"", ""go_on"": ""stand""},
-   {""if"": ""seconds_in_step >= 5"", ""go_on"": ""fight""}]},
-  ""fight"": {""order"": {""do"": ""charge""}, ""rules"": [
+  ""go_at"": {""order"": {""do"": ""go"", ""at"": ""=wall(which)"", ""width"": ""=fit(which)"", ""shape"": ""line"", ""help"": true}, ""again"": 5, ""rules"": [
    {""if"": ""stormers_at(which) == 0"", ""remember"": {""clear"": ""battle_seconds""}},
-   {""if"": ""stormers_at(which) == 0 and battle_seconds - clear >= 3"", ""go_on"": ""stand""}]},
-  ""stand"": {""order"": {""do"": ""go"", ""at"": ""=wall(which)"", ""width"": ""=fit(which)"", ""shape"": ""shield wall"", ""help"": true}, ""again"": 10, ""rules"": [
-   {""if"": ""stormers_at(which) > 0"", ""go_on"": ""fight""},
    {""if"": ""CALM(which)"", ""remember"": {""since"": ""battle_seconds""}},
-   {""if"": ""CALM(which) and battle_seconds - since >= quiet or defenders_at(which) - there >= HELD"", ""go_on"": ""ready""},
-   {""if"": ""LOST and not CALM(which)"", ""go_on"": ""stand""}]}}}"
+   {""if"": ""CALM(which) and battle_seconds - since >= quiet"", ""go_on"": ""ready""},
+   {""if"": ""stormers_at(which) == 0 and battle_seconds - clear >= 5 and defenders_at(which) - men >= HELD"", ""go_on"": ""ready""},
+   {""if"": ""LOST and stormers_at(which) > 0"", ""go_on"": ""go_at""}]}}}"
         };
 
         private static Dictionary<string, BattleWritten> _all;

@@ -77,12 +77,13 @@ What is different for you in this:
 
 While I place my men, I can write to you already. "place" then sets a formation of mine down: "formation", "at", and if you like "face", "width", "shape". It stands there at once, in its ranks, inside my zone, whose corners your message gives. A formation that would stand partly outside, or where nobody can stand, is set down at the nearest place where all its ranks fit, and you are told. If there is none within 150 m, it stays where it is. Only what I ask for is placed. "orders" given before the fight are carried out when it begins. When I defend, your message already says where the enemy stands. When I attack, the game hides them from me until the fight begins, and so from you: the table says "not known", and they are there all the same.
 
-Before a siege "at" may also be one of the castle's named places inside my zone. The engines have places of their own, "engine place 1" and so on. The table says which engines fit at each, how many of each are left, and what stands there. {"machine": "<engine>", "at": "engine place 2"} in "place" puts one there, and what stood there before goes back to those left; "machine": "none" only takes it away. Where a siege tower could stand and none does, that side has ladders. When I fight in another lord's army, the engines aren't mine to place, and the table leaves these places out.
+Before a siege "at" may also be one of the castle's named places inside my zone. There only the middle of the front is looked at: when nobody can stand at that point, or it lies outside my zone, the formation isn't set down and you are told. The engines have places of their own, "engine place 1" and so on. The table says which engines fit at each, how many of each are left, and what stands there. {"machine": "<engine>", "at": "engine place 2"} in "place" puts one there, and what stood there before goes back to those left; "machine": "none" only takes it away. Where a siege tower could stand and none does, that side has ladders. When I fight in another lord's army, the engines aren't mine to place, and the table leaves these places out.
 
 {{part: Sieges}}
 
 What is different for you in this:
 - You command in a siege as in the field: when I storm and when I defend, only what I ask for, only formations I gave you.
+- Where my engines stand is mine to choose while I place my men.
 - When I say "the gate", "gate" is the side the gate is on, whichever of the three that is.
 - When I defend, there is no fight in the keep. "Back to the keep" can only mean a place inside the castle. Men on "retreat" leave the battle.
 
@@ -103,13 +104,13 @@ A "then" after "storm" is what they do once the place is won: {"do": "storm", "s
 Written orders for a siege, always there besides the others. "side" stands in the order itself: {"formation": "infantry 2", "do": "rules", "order": "wait for a way in", "at": "<place>", "side": "left", "then": {"do": "storm", "side": "left"}}. "storm", "hold side" and "take back" are the first three of them; by their names they take other numbers.
 {{siege orders}}
 
-In your own written orders and in "tell" you can ask about the castle. s is a side: left, middle, right or gate.
+"storm", "hold side" and "take back" can't stand in a step of a written order. In your own written orders and in "tell" you can ask about the castle. s is a side: left, middle, right or gate.
 - open(s): men can get in or out there: a breach, a standing ladder, a tower's ramp, or no gate that is still shut. threatened(s). breach(s). lost(s): it is open, 15 stormers or more are at its place, and fewer than 15 defenders. lost_side: the side that is lost, none while none is.
-- defenders_at(s), stormers_at(s): the men at the side's place, on its own height. inside(f): the formation is inside the castle, its walls included. works('ram'): that machine, gate or engine still works.
+- defenders_at(s), stormers_at(s): the men at the side's place, on its own height. inside(f): the formation is inside the castle, its walls included. works('ram'): that machine, gate or engine still works; false when it is destroyed and when its work is done, none when this castle has none of that name. Only in "tell", because a name in quotes can't stand in a written order.
 - arrived(s): the side's tower or ram has arrived, also when the ramp is down or the gate broken since. gate(s), machine(s), ladder(s): the thing's name, none when there is none; for "thing". wall(s), behind(s), foot(s): the place where the side is held, the one behind it, and the one where men wait for its ladder; for "at". room(s): the place's width in metres. fit(s): for "width", as wide as the place.
 - Only in written orders: side (the order's own; "side" stands in "needs" then), there (how many men of this formation stand at the place it was sent to).
 
-What code tells me without you, once for each order that sent men somewhere: that they have arrived, how many, and how many fell on the way; or that they can't get there, and why. So "say" needn't promise it.
+What code tells me without you, once for each order that sent men to a named place, a spot or a side: that they have arrived, how many, and how many fell on the way; or that they can't get there, and why. So "say" needn't promise it.
 
 What you ask about first, in a siege: opening a gate of ours, a sally out of the castle too, and leaving a wall when I haven't named it. Their gate, when I storm, needs no question.
 

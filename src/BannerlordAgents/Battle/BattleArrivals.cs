@@ -28,12 +28,17 @@ namespace BannerlordAgents.Battle
         private readonly Dictionary<string, Way> _ways = new Dictionary<string, Way>(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>
-        /// An order sends this formation to a place. key: the order; the same one again isn't a new one. place: its name; at: where it lies in the army's own metres.
+        /// An order sends this formation to a place. key: the order; the same one again isn't a new one, but until it is told its place may change with its steps. place: its name; at: where it lies in the army's own metres.
         /// </summary>
         internal void Sent(string formation, string key, string place, double[] at, BattleMoment now)
         {
             if (formation == null || place == null || now == null) return;
-            if (_ways.TryGetValue(formation, out Way w) && w.Key == key) return;
+            if (_ways.TryGetValue(formation, out Way w) && w.Key == key)
+            {
+                // still on the way, and its next step leads elsewhere: that is where it is going now
+                if (!w.Told && !BattleText.Same(w.Place, place)) { w.Place = place; w.At = at; w.Best = 0; w.Nearest = double.MaxValue; w.Since = now.T; }
+                return;
+            }
             _ways[formation] = new Way { Key = key, Place = place, At = at, Fallen = now.OwnBy(formation)?.Fallen, Since = now.T };
         }
 
