@@ -309,6 +309,7 @@ namespace SmokeTest
             OrderBesiegeTests(root);
             ZoneTests(root);
             LeftAtLoadTests(root);
+            LineAskedUnitTests(root);
 
             // whole-file writes are swapped in
             string swap = Path.Combine(root, "swap.txt");
