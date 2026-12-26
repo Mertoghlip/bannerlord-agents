@@ -764,7 +764,8 @@ namespace SmokeTest
                 string folder = _lieutenantFolder;
                 talk.Says("Hold where you are, all of you."); talk.Tick(0.001);
                 string wake = null;
-                for (int i = 0; i < 200 && wake == null; i++) { Alive(); Frames(1); talk.Tick(0.1); System.Threading.Thread.Sleep(10); wake = Directory.Exists(folder) ? Directory.GetFiles(folder, "wake-*.json").OrderBy(x => x).LastOrDefault() : null; }
+                for (int i = 0; i < 200 && wake == null; i++) { Alive(); Frames(1); talk.Tick(0.1); System.Threading.Thread.Sleep(10); wake = Directory.Exists(folder) ? Directory.GetFiles(folder, "wake-*.json").FirstOrDefault(x => (string)JObject.Parse(Whole(x))["kind"] == "words") : null; }   // that of my words, not the opening one
+                _check(wake != null, "contract, the module: my words went out as a message of their own");
                 int n = wake == null ? 1 : (int)JObject.Parse(Whole(wake))["n"];
                 Stops(folder, "plan");
                 File.WriteAllText(Path.Combine(folder, "answer-" + n.ToString("000", CultureInfo.InvariantCulture) + ".json"), "{\"n\": " + n + ", \"ok\": true, \"seconds\": 2.0, \"answer\": {\"say\": \"they hold\"}}");
