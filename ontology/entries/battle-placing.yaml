@@ -141,3 +141,16 @@
   max: 60
   unit: seconds
   note: "For each time the game asks, a second at most is counted: setting the men down can take over a minute in one go, once 95 seconds."
+- id: battle-placing.wait-least
+  kind: setting
+  says: How many men the agent's army must have for the loading to wait, those still to come included.
+  value: 200
+  min: 0
+  max: 2000
+  unit: men
+  note: Settled by the battle agent's chat on Dec 26, 2026.
+- id: battle-placing.small-fights
+  kind: rule
+  says: The loading waits for the agent's plan only when its army is large enough. In a smaller fight nothing waits, whether I place my men or not. The agent is asked all the same and leads as soon as it answers.
+  uses: [battle-placing.waits, battle-placing.time-stands-still, battle-placing.wait-least]
+  note: Settled by the battle agent's chat on Dec 26, 2026, after a reader's walk through ten battles.

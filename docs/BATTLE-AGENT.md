@@ -38,6 +38,7 @@ The loading waits at most 3 minutes once both armies stand there, and never beyo
 | `battle_sieges` | off | it commands in sieges too |
 | `battle_engines` | on | in sieges it aims catapults, trebuchets and ballistas |
 | `battle_wait_unplaced` | on | the loading waits also where I place no men, for example when another lord leads the siege; the battle's time stands still meanwhile |
+| `battle_wait_least` | 200 | the loading waits only when the enemy's army has so many men, those still to come included; in a smaller fight the agent is asked all the same and leads as soon as it answers |
 | `battle_any_enemy` | off | it commands any enemy army, also one whose realm has no agent |
 | `battle_least_gap`, `battle_quiet_most`, `battle_silence` | 20, 120, 60 | seconds: when it is woken, and when it counts as silent |
 | `battle_lost_share`, `battle_army_share`, `battle_least_lost` | 0.25, 0.15, 10 | heavy losses since the last wake: the share of a formation, the share of the whole army, and so many men at least. They wake it each time anew |

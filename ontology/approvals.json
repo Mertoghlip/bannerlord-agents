@@ -787,7 +787,7 @@
  "battle-my-sieges.calling-goes-back": {
   "by": "lieutenant",
   "on": "2026-12-26",
-  "text": "e6e8f61866bb948c"
+  "text": "a4257f7ced2027b2"
  },
  "battle-my-sieges.cleared": {
   "by": "lieutenant",
@@ -807,7 +807,7 @@
  "battle-my-sieges.counted-by-height": {
   "by": "lieutenant",
   "on": "2026-12-26",
-  "text": "5f2ed93672bfa3df"
+  "text": "5cd99b7a029d9a8a"
  },
  "battle-my-sieges.counted-by-men": {
   "by": "lieutenant",
@@ -889,6 +889,11 @@
   "on": "2026-12-26",
   "text": "a410106e8af2c5bc"
  },
+ "battle-my-sieges.others-engines": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "428bbb1f5f10bbd8"
+ },
  "battle-my-sieges.own-steps": {
   "by": "lieutenant",
   "on": "2026-12-26",
@@ -923,6 +928,11 @@
   "by": "lieutenant",
   "on": "2026-12-26",
   "text": "3c05adc0c4376b0c"
+ },
+ "battle-my-sieges.stays-there": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "e37a8fe48daf0f6e"
  },
  "battle-my-sieges.steps-over-game": {
   "by": "lieutenant",
@@ -1439,6 +1449,11 @@
   "on": "2026-12-25",
   "text": "0fb01f6a75c16125"
  },
+ "battle-placing.small-fights": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "a0ad4904386d2fa3"
+ },
  "battle-placing.stay-put": {
   "by": "battle-agent",
   "on": "2026-12-25",
@@ -1463,6 +1478,11 @@
   "by": "battle-agent",
   "on": "2026-12-25",
   "text": "7b4bfec2e827cc4c"
+ },
+ "battle-placing.wait-least": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "2ec1ffbccbeff34f"
  },
  "battle-placing.waits": {
   "by": "battle-agent",
@@ -1754,10 +1774,20 @@
   "on": "2026-12-25",
   "text": "bff5ac076903a90b"
  },
+ "battle-siege.holds-from": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "2d8dc12fd1ffa4cb"
+ },
  "battle-siege.keep": {
   "by": "battle-agent",
   "on": "2026-12-26",
   "text": "ee26452ac198ba54"
+ },
+ "battle-siege.keeps-its-place": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "77761f3d79bef814"
  },
  "battle-siege.ladders-go": {
   "by": "battle-agent",
@@ -1843,6 +1873,11 @@
   "by": "battle-agent",
   "on": "2026-12-25",
   "text": "61ecaf9a9ae76b1e"
+ },
+ "battle-siege.queue-is-not-there": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "a87dee02bdaad71f"
  },
  "battle-siege.ram-stops": {
   "by": "battle-agent",

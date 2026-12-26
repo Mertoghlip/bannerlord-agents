@@ -27,7 +27,7 @@ internal sealed class BattleCastleSide
 }
 ```
 
-`Defenders` and `Stormers` are counted by our code at each look: men within `Near` (15 m) of the place and at most `High` (3 m) above or below it. The game's own counts are up to five seconds old and take in men at the wall's foot and in the yard below. In the constants of `BattleCastleSide`: `Near`, `High`, `Held`.
+`Defenders` and `Stormers` are counted by our code at each look: men within `Near` (15 m) of the place and at most `High` (3 m) above or below it. Stormers outside a gate that is still shut don't count at a place behind it. The game's own counts are up to five seconds old and take in men at the wall's foot and in the yard below. In the constants of `BattleCastleSide`: `Near`, `High`, `Held`.
 
 `Open` on the gate's side: a breach, or neither gate still shut. (The game asks only gates that name their side, and on some maps the inner one names none.)
 
@@ -114,10 +114,10 @@ After an order that ended, `then` goes on as always, except when no way is left:
 1. **Storm, which way:** an open side counts first, always; then a working machine; then a ladder; then the gate. With a machine: `work` with that machine. At a ladder: `go` to `foot(side)`. At a gate that is shut: `strike` with `gate(side)`. In: `go` to `wall(side)`, and `charge` once stormers have reached the place and more than `few` of theirs hold it. A charge goes on until the place has been clear for three seconds, so that nobody runs to and fro between charge and ranks. Only a storm charges: defenders who take a side back go to its place in ranks, because a charge isn't given while few of theirs are inside.
 2. A side that shuts again before they are in: they go back to the way that is left.
 3. **Won** needs two things for at least five seconds: at most `few` defenders at the place, and men of this formation standing there (five, or all it has when it has fewer). The side needn't be open any more. Without a count it is never won. A place that was empty from the start isn't won before they stand in it.
-4. How it ends: won, its last step has sent them to the place, and the caller lets them hold that place, also those who aren't up yet. No way left: they hold their ground where they are. The words begin with `no way` then, and only then.
+4. How it ends: won, its last step has sent them to the place, and the caller lets them hold that place, also those who aren't up yet. The same holds wherever an order ends or is broken off (stop, an error, `work` at a gate given from there): when at least five of its men, or all, already stand at the castle's place its step sent it to, the formation stays with that place, and else it stands where it is. No way left: they hold their ground where they are. The words begin with `no way` then, and only then.
 5. **Hold:** without a place of its own behind the wall they stand at the wall's place itself from the start. `quiet` counts from the first look at which the side is neither open nor threatened and no stormer is at its place, and begins anew after each threat. From an open breach they never step back.
-6. **Take back:** no stormer there when it starts: it ends at once and nobody marches. They go at it when they have arrived behind it or `gather` is over, whichever comes first, and without a place behind it at once: `go` to `wall(side)` in ranks, with `help`, never a charge. It ends when no stormer has been there for five seconds.
-7. **Reserve:** it goes at a lost side as in point 6. On its way to one it finishes that one, also when a second is lost meanwhile. It goes back to `at` when no stormer has been there for five seconds and at least `Held` others hold the place, or when nothing has threatened the side for `quiet` seconds. Others: the defenders counted there less all the men of the reserve, so that those of its own who found no room are never taken for others.
+6. **Take back:** no stormer there when it starts: it ends at once and nobody marches. They go at it when they have arrived behind it or `gather` is over, whichever comes first, and without a place behind it at once: `go` to `wall(side)` in ranks, never a charge, and with `help` from when men of theirs stand there (five, or all). It ends when that is so and no stormer has been there for five seconds. When the stormers leave before any of ours is up, it isn't ours yet, and they go on up.
+7. **Reserve:** it goes at a lost side as in point 6. On its way to one it finishes that one, also when a second is lost meanwhile. It goes back to `at` when no stormer has been there for five seconds and at least `Held` others hold the place, or when nothing has threatened the side for `quiet` seconds; both also while it is still on its way there. Others: the defenders counted there less all the men of the reserve, so that those of its own who found no room are never taken for others.
 8. **Waiting** ends with `no way` when the side has nothing left by which men could get in.
 9. A side the castle lacks refuses the order at the start, with the side's name. In a field battle all five are refused. `storm by a side` and `wait for a way in` are for those who storm, the other three for those who hold the castle.
 
@@ -134,8 +134,9 @@ In the steps an order may have `"help": true`: while it stands, the formation's 
 | stop, an error, the battle decided | stay | back into their ranks | on again for every machine |
 
 - `work` with `alone` stops the machine's calling and sends the given formation. Men of formations that aren't given stay where they are. It is bound to that formation: when its order ends in any way, the machine calls again.
-- `leave` is an order about the machine: it calls off the men of given formations, and the machine calls nobody until a `work` names it again, or until stop, an error or the end of the battle. What becomes of the formation doesn't matter: not its next order, not its `then`, not my hand.
+- `leave` is an order about the machine: it calls off the men of given formations, and the machine calls nobody until a `work` names it again, I send any formation to it by hand, or until stop, an error or the end of the battle. What becomes of the formation doesn't matter: not its next order, not its `then`, not an order of mine that has nothing to do with the machine.
 - `work` at a gate from inside needs one man of the formation inside, not the formation. `work` at a ladder of my own ends when it stands.
+- An engine or machine that men I don't command are working takes no `engines`, no `alone` and no `leave`: refused with the reason. In another lord's army it takes them only while men of mine work it. An engine that others' men take over later chooses for itself again, and I am told.
 - Engine orders (`engines` in an answer) go through as for the enemy's agent. An engine a man of mine works himself (me) isn't aimed by code. Its order ends with `free`, with stop, with an error and when the battle is decided.
 
 ## 5. Whose change it was
@@ -151,7 +152,7 @@ New kinds beside `refused`, `broken`, `asked` and `stopped`:
 | `arrived` | `BattleFormation.Arrived` has become true (contract battle-first-battle, 3: the same for both agents) | `infantry: at the left wall, 80 of 100 men, 14 fell on the way.` |
 | `arrived` | a storm is won, or a side taken back (`Won`) | `infantry holds the left wall: 30 of 80 men, 4 fell on the way.` |
 | `partly` | `BattleFormation.NoMore`: they haven't arrived, but at least five stand there and for ten seconds nobody more has come (the same for both agents) | `infantry: only 34 of 100 men got to the left wall, nobody more comes, 14 fell on the way.` |
-| `stuck` | fewer than `BattleGathering.Fewest` stand there, they get no nearer for `Stuck` seconds and fight nobody; or no way leads there any more (`NoWay`) | `infantry can't get to the left wall: the ladder is destroyed. 74 men, 22 fell.` |
+| `stuck` | (`NoWay` only for a storm and for taking back) fewer than `BattleGathering.Fewest` stand there, they get no nearer for `Stuck` seconds and fight nobody; or no way leads there any more (`NoWay`) | `infantry can't get to the left wall: the ladder is destroyed. 74 men, 22 fell.` |
 
 - The number counted (`There`) is always told. `100 men` stands there only when all hundred do. When they have arrived and the place has ground for fewer than the formation has: `20 of 168 men, there is no ground for more`.
 - Nobody lost on the way: `nobody fell on the way`. Not known: that part is left out. "On the way" counts from when the order was given.
@@ -170,6 +171,8 @@ internal sealed class BattleArrivals
     internal List<MyTold> Look(BattleMoment now, Func<string, bool> busy = null, Func<string, bool> waits = null);
 }
 ```
+
+A machine or gate I have just clicked on myself is left as my click made it, whatever our orders had there before.
 
 ## 7. Settings (battle.txt)
 

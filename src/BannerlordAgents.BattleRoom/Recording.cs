@@ -295,7 +295,7 @@ namespace BannerlordAgents.BattleRoom
             // left and right of the gate, as the stormers see them
             double[] gate = Gate();
             string Side(JObject o) => _f.FromMap(N(o["x"]), N(o["y"]))[1] < (gate?[1] ?? 0) ? "left" : "right";
-            const string GateSide = "middle";   // a recording doesn't say on which side the gate is: walls are told by where they lie from it, so it is the middle of them
+            const string GateSide = null;   // a recording doesn't say on which side the gate is, and it isn't always the middle one
             List<JObject> rows = Js.Rows(GroundLine["objects"]).ToList();
             var walls = new List<List<JObject>>();
             foreach (JObject o in rows.Where(o => Js.Str(o["kind"]) == "wall"))

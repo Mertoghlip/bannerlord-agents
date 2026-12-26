@@ -60,6 +60,11 @@ namespace BannerlordAgents.Battle
         private static readonly HashSet<string> OrderParts = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "do", "at", "face", "width", "shape", "shoot", "ride", "target", "whom", "side", "thing", "alone", "why", "formation", "then" };
         private static readonly Regex Word = new Regex("^[A-Za-z_][A-Za-z0-9_]*$"), Title = new Regex("^[\\p{L}0-9][\\p{L}0-9 -]{0,39}$"), Hole = new Regex("\\{([^{}]*)\\}");
 
+        /// <summary>On my own side the ways to storm, to hold a side and to take one back are written orders themselves, and none runs inside another: a fault for each step that gives one.</summary>
+        internal static IEnumerable<string> NotOnMySide(BattleWritten w)
+            => w == null ? new string[0] : w.Steps.Values.Select(s => new { s.Name, Do = s.Order?["do"]?.Type == JTokenType.String ? ((string)s.Order["do"]).Trim() : null })
+                .Where(s => new[] { "storm", "hold side", "take back" }.Any(d => BattleText.Same(d, s.Do))).Select(s => "step \"" + s.Name + "\": \"" + s.Do + "\" can't stand in a written order; give it as an order of its own").ToList();
+
         internal static BattleWritten Read(string json, out List<string> faults) => Read(json, out faults, false, null);
         /// <summary>name: the one it is given with, for a definition that doesn't say it itself (battle-written.name-beside).</summary>
         internal static BattleWritten Read(string json, out List<string> faults, string name) => Read(json, out faults, false, name);

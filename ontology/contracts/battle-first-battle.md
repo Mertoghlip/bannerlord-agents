@@ -112,7 +112,7 @@ The page after a battle says it from my side: my lieutenant's `you` is me.
 - YOUR FORMATIONS: without the two columns on clear shots. New: `at its place` (`150 of 178`; when fewer have ground there than it has men, `22 of 178, ground for 22`), `on the wall`, `its men stand` (`24 x 30 m about [160, -20]`; only when that lies more than 8 m from the planned ranks' middle or is more than half as wide or deep again).
 - `nearest of theirs` and `nearest of yours` are the module's `nearest` and `gap` when they are there.
 - Under the armies: `Fallen so far: yours 1050 (30 to engines), theirs 61 (61 to engines)` and `Still to come: yours 3017, theirs 8900`.
-- With more than 12 places the names of places stand only in the large picture of the castle. In the others each is a point, and those that an order in force names are written on.
+- With more than 12 places, archers' posts included, their names stand only in the large picture of the castle, whatever size large is set to. The first message of a battle that shows a castle has the large pictures, for my lieutenant too. In the others each is a point, and those that an order in force names are written on.
 - Engines: new column `could hit now`.
 - NAMED PLACES, and gates and walls in the table of the castle: new column `height, m`, on the same scale as the formations' height; in a siege only.
 - When the castle marks no place to wait behind a gate or a section of wall, whole or breached: `No place to wait is marked behind: outer gate, right wall. The place of a gate or wall is the opening itself.`
@@ -128,6 +128,20 @@ The page after a battle says it from my side: my lieutenant's `you` is me.
 | Line | From the start |
 |---|---|
 | `battle_wait_unplaced` | `on` |
+| `battle_wait_least` | 200 (0 to 2000) |
 | `battle_lost_share` | 0.25 |
 | `battle_army_share` | 0.15 (0.05 to 0.9) |
 | `battle_least_lost` | 10 (1 to 200) |
+
+## 13. After a walk through ten sieges
+
+- **Whoever holds a castle's place keeps it.** A formation holds a named place once at least five of its men stand there (all, when it has fewer). Whatever then ends its order, it stays there with a `go` to that place: its next order is refused, there is none, a `then` was `stop`, or it is stopped or given back while a written order runs. A `work`, `leave` or `stop` given from such a place doesn't give it up either: the others stay there meanwhile, and when the work is over it goes on holding it. Only `storm` that ends with "no way" stands where it is. With fewer men there, it stands where it is, as before.
+- **In the middle of a fight for a side**, when the step is a charge or a work and names no place, the place meant is the side's own, for `storm`, `hold side` and `take back`. There the men are counted as for the side itself (`BattleCastleSide`: 15 m, 3 m up or down, not outside a shut gate).
+- My own hand touches no man's place, as before.
+- **`go` to a castle's named place has ended** (`then`, `done`) only when at least five of its men stand there (all, when it has fewer), besides what held before: men who queue below a wall haven't arrived.
+- **My click on a ram, a tower or an engine** ends what kept it from calling a crew (`leave`, `alone`).
+- **On my side** a written order whose step gives `storm`, `hold side` or `take back` is refused as a whole: `step "x": "storm" can't stand in a written order; give it as an order of its own`.
+- **Arrivals:** a step or an order that names no place ends what is watched. An end with "no way" is told as `stuck` only for `storm` and `take back`; for any other order as `broken`.
+- **Whose engine it is**, on my side only. An engine that men aim whom I don't command, another lord's or an allied army's, is refused: `men who aren't yours work ballista 2`. In another lord's army one that nobody works is refused too: `none of your men work ballista 2, and in another lord's army only what they work is yours`. For `leave`, and `work` with `alone`, all who work the machine count, and the same words are used. Plain `work` stays allowed. When others' men take over an engine that aims as I had it said, it chooses for itself again and I am told (`broken`): `ballista 2 chooses for itself again: men who aren't yours work ballista 2 now`.
+- **A placing for which there is no room** changes nothing of the formation: shape, width, order, and whether the game's AI leads it. The words end with `; it stays as it was`.
+- **`battle_wait_least`**: with fewer men than that in the enemy's army, those still to come included, no loading waits, whether I place my men or not. The agent is asked and leads as soon as it answers; places it names become marches. The trial isn't touched by it.

@@ -197,7 +197,7 @@ namespace BannerlordAgents.Battle
             if (siege)
                 Quietly("the castle's names", () =>
                 {
-                    var castle = new BattleSiege(Mission, _field, _level >= MyLevel.Orders) { Given = f => _men.Has(_field.Name(f)) };
+                    var castle = new BattleSiege(Mission, _field, _level >= MyLevel.Orders) { Given = f => _men.Has(_field.Name(f)), Commands = f => _field.Seat.Commands(f, _bodies), Guest = () => !_field.Own.IsPlayerGeneral };
                     if (!castle.Usable) return;
                     _field.Where = f => castle.Inside(f) ? "inside" : "outside";
                     _field.OnWall = castle.OnWall;
@@ -364,7 +364,7 @@ namespace BannerlordAgents.Battle
                 if (_castle != null && _hands != null && Fight)
                 {
                     foreach (string s in _castle.NobodyAlone()) _men.Note(s);
-                    foreach (string s in _castle.GaveUp()) _men.Tell("broken", s);
+                    foreach (string s in _castle.GaveUp().Concat(_castle.OthersNow())) _men.Tell("broken", s);
                 }
                 if (_watch.Count > 0) foreach (string say in _watch.Look(Seen(_watch.LooksAtMen))) _men.Tell("asked", say);
             }
@@ -495,21 +495,26 @@ namespace BannerlordAgents.Battle
                 p.Orders.Remove(o);
                 taken.Refused.Add(o.Said + ": not given, " + no);
             }
+            if (Fight && _castle != null)
+                foreach (BattleEngineOrder e in p.Engines.ToList())
+                    if (_castle.NotMine(e.Engine) is string others) { p.Engines.Remove(e); taken.Refused.Add(e.Said + ": not given, " + others); }
+            int set = 0;
             foreach (BattlePlacing x in p.Place)
             {
                 if (x.Machine != null)
                 {
                     string cant = _machines == null ? "this is no siege with places for engines" : _machines.Put(x.Machine, x.At.Name);
+                    if (string.IsNullOrEmpty(cant)) set++;
                     if (string.IsNullOrEmpty(cant)) taken.Given.Add(x.Said + (cant == null ? "" : BattleText.Same(x.Machine, BattleMachinePlaces.Nothing) ? " already" : ": it stands there already")); else taken.Refused.Add(x.Said + ": not done, " + cant);
                     _ground.Things = Things();
                     continue;
                 }
-                _hands.SetDown(x, now);
+                if (_hands.SetDown(x, now)) set++;
                 if (p.Once.Contains(x.Formation.Trim())) _hands.Let(x.Formation, false);
             }
             string when = Fight ? "" : ", when the fight begins";
             taken.Given.AddRange(p.Men.Select(m => m.Said + when).Concat(p.Orders.Select(o => o.Said + when)).Concat(p.Engines.Select(e => e.Said + when)));
-            taken.Any |= p.Men.Count + p.Orders.Count + p.Place.Count + p.Engines.Count > 0;
+            taken.Any |= p.Men.Count + p.Orders.Count + p.Engines.Count + set > 0;
             if (taken.Any) NotForComparing();
             foreach (string k in a.Keep)
                 if (!_hands.Knows(k) && !p.Write.Any(w => BattleText.Same(w.Key, k))) taken.Refused.Add("\"" + k + "\" can't be remembered: no written order has that name");
@@ -594,6 +599,9 @@ namespace BannerlordAgents.Battle
                 List<Formation> l = (formations ?? new MBReadOnlyList<Formation>()).Concat((p ?? new object[0]).OfType<Formation>()).Where(f => f != null && f.Team == _field.Own && _field.Seat.Has(f.Index)).Distinct().ToList();
                 if (l.Count == 0) return;
                 UsableMachine at = (p ?? new object[0]).OfType<UsableMachine>().FirstOrDefault();
+                if (at != null) _hands.Click(at);
+                // for the garrison a click on a ladder is only a march to it: nobody is sent to push it off, and those who were go back into their ranks
+                if (at is SiegeLadder && _field.Own.Side == BattleSideEnum.Defender) at = null;
                 foreach (Formation f in l) _hands.Let(f.Index, false, at);
                 List<string> names = l.Select(f => _field.Name(f)).ToList(), had = names.Where(_men.Has).ToList();
                 _men.Hand(names, Mission.CurrentTime);

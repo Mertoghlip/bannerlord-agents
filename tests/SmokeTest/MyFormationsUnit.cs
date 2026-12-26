@@ -136,7 +136,12 @@ namespace SmokeTest
 
             private static bool Skip() => false;
             private static bool Nothing(ref object __result) { __result = null; return false; }
-            private static bool Human(ref AgentFlag __result) { __result = AgentFlag.IsHumanoid; return false; }
+            private static readonly HashSet<Agent> Beasts = new HashSet<Agent>();
+            private static bool Human(Agent __instance, ref AgentFlag __result) { __result = Beasts.Contains(__instance) ? AgentFlag.Mountable : AgentFlag.IsHumanoid; return false; }
+            private static Func<Vec3, bool> Reach;                                    // what the engines on this field can hit; null: the game's own reckoning
+            private static bool Reaches(Vec3 __0, ref bool __result) { if (Reach == null) return true; __result = Reach(__0); return false; }
+            private static bool ReachesHim(Agent __0, ref bool __result) { if (Reach == null) return true; __result = Reach(__0.Position); return false; }
+            private static bool Raises(ref float __result) { if (Reach == null) return true; __result = 0.3f; return false; }
             private static readonly HashSet<MissionEquipment> Bows = new HashSet<MissionEquipment>();
             private static bool Shoots(MissionEquipment __instance, ref bool __result) { __result = Bows.Contains(__instance); return false; }
             private static bool Place(Agent __instance, ref TaleWorlds.Engine.WorldPosition __result) { __result = new TaleWorlds.Engine.WorldPosition(Mission.Current.Scene, new UIntPtr(7), __instance.Position, true); return false; }
@@ -177,6 +182,9 @@ namespace SmokeTest
                 Stub(typeof(Agent).GetMethod("GetAgentFlags"), "Human");
                 Stub(AccessTools.Method(typeof(Agent), "ForceUpdateCachedAndFormationValues"), "Skip");
                 Stub(AccessTools.Method(typeof(Agent), "GetWorldPosition"), "Place");
+                foreach (string s in new[] { "OnDeploymentStateChangedAux", "ToggleDeploymentPointVisibility", "ToggleWeaponVisibility" }) Stub(AccessTools.Method(typeof(DeploymentPoint), s), "Skip");   // what is seen of it
+                Stub(AccessTools.Method(typeof(TeamAIComponent), "ResetTactic"), "Skip"); Stub(AccessTools.Method(typeof(TacticComponent), "SetDefaultBehaviorWeights"), "Skip");   // what the game's own AI thinks up is the game's business
+                Stub(AccessTools.Method(typeof(RangedSiegeWeapon), "CanShootAtPoint"), "Reaches"); Stub(AccessTools.Method(typeof(RangedSiegeWeapon), "CanShootAtAgent"), "ReachesHim"); Stub(AccessTools.Method(typeof(RangedSiegeWeapon), "GetTargetReleaseAngle"), "Raises");
                 Stub(AccessTools.Method(OfModules("ModuleHelper"), "GetActiveModules"), "Modules");
                 Stub(AccessTools.Method(typeof(TaleWorlds.MountAndBlade.ComponentInterfaces.BattleBannerBearersModel), "GetFormationBanner"), "Nothing");
                 Stub(typeof(MissionEquipment).GetMethod("ContainsNonConsumableRangedWeaponWithAmmo"), "Shoots");
@@ -276,20 +284,9 @@ namespace SmokeTest
             {
                 _now = null;
                 Fresh();
-                Quietly(() =>
-                {
-                    foreach (var (kind, n, y) in new[] { (FormationClass.Infantry, 20, 0f), (FormationClass.Ranged, 12, 60f), (FormationClass.Cavalry, 10, 120f), (FormationClass.HeavyInfantry, 8, 180f), (FormationClass.Bodyguard, 5, 220f) })
-                        for (int i = 0; i < n; i++) Man(_mine, kind, i, y).Formation = F(kind);
-                    for (int i = 0; i < 20; i++) Man(_theirs, FormationClass.Infantry, 200 + i, 0).Formation = _theirs.GetFormation(FormationClass.Infantry);
-                    for (int i = 0; i < 10; i++) Man(_theirs, FormationClass.Ranged, 220 + i, 30).Formation = _theirs.GetFormation(FormationClass.Ranged);
-                    _me = Man(_mine, FormationClass.Infantry, -10, 0, true);
-                    Set(_m, "_mainAgent", _me);
-                    Set(_mine, "IsPlayerGeneral", general);
-                    foreach (Formation f in _mine.FormationsIncludingSpecialAndEmpty) f.SetControlledByAI(false);
-                    foreach (string field in new[] { "_captain", "Captain" }) try { Set(F(I), field, _mine.ActiveAgents.First(a => a.Formation == F(I))); break; } catch (MissingFieldException) { }
-                });
-                var o = new BattleOptions { Lieutenant = MyLevel.Orders };
+                Quietly(() => Soldiers(general));
                 if (castle != null) Quietly(castle);
+                var o = new BattleOptions { Lieutenant = MyLevel.Orders };
                 var about = castle != null ? new BattleAbout { Kind = "siege", Siege = true, Side = _mine.Side == BattleSideEnum.Attacker ? "attacker" : "defender", Realm = "Gondor" } : new BattleAbout { Kind = "field battle", Side = "attacker", Realm = "Gondor" };
                 var channel = new BattleChannel(Path.Combine(_dir, "b" + _no), "20261225-150000", 15, "", "", x => BattleAnswers.Read(x, mine: true));
                 _lieutenant = new BattleMine(o, MyLevel.Orders, about, channel);
@@ -300,6 +297,20 @@ namespace SmokeTest
                 Frames(10);
                 if (_lieutenant.There) Quietly(() => { foreach (BattleFormation f in _lieutenant.Moment(true).Own) _names[f.Slot] = f.Name; });
                 _now = this;
+            }
+
+            /// <summary>Both armies as they stand at the start: mine in five formations and I beside them, theirs in two.</summary>
+            private void Soldiers(bool general)
+            {
+                foreach (var (kind, n, y) in new[] { (FormationClass.Infantry, 20, 0f), (FormationClass.Ranged, 12, 60f), (FormationClass.Cavalry, 10, 120f), (FormationClass.HeavyInfantry, 8, 180f), (FormationClass.Bodyguard, 5, 220f) })
+                    for (int i = 0; i < n; i++) Man(_mine, kind, i, y).Formation = F(kind);
+                for (int i = 0; i < 20; i++) Man(_theirs, FormationClass.Infantry, 200 + i, 0).Formation = _theirs.GetFormation(FormationClass.Infantry);
+                for (int i = 0; i < 10; i++) Man(_theirs, FormationClass.Ranged, 220 + i, 30).Formation = _theirs.GetFormation(FormationClass.Ranged);
+                _me = Man(_mine, FormationClass.Infantry, -10, 0, true);
+                Set(_m, "_mainAgent", _me);
+                Set(_mine, "IsPlayerGeneral", general);
+                foreach (Formation f in _mine.FormationsIncludingSpecialAndEmpty) f.SetControlledByAI(false);
+                foreach (string field in new[] { "_captain", "Captain" }) try { Set(F(I), field, _mine.ActiveAgents.First(a => a.Formation == F(I))); break; } catch (MissingFieldException) { }
             }
 
             private void Frames(int n = 1)

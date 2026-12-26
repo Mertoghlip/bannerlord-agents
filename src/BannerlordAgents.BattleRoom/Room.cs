@@ -503,6 +503,10 @@ namespace BannerlordAgents.BattleRoom
             Put(path, new JObject { ["what"] = t.what, ["why"] = t.why }.ToString(Formatting.None));
         }
 
+        /// <summary>An earlier message of this battle that showed the field got an answer.</summary>
+        private static bool Shown(Battle b, int before)
+            => b.Between(-1, before).Any(w => w.Value["moment"] is JObject && Js.ReadFile(b.AnswerPath(w.Key), out _) is JObject a && Js.Yes(a["ok"]));
+
         private Prepared Draw(Battle b, Settings c, JObject wake)
         {
             var p = new Prepared();
@@ -516,8 +520,12 @@ namespace BannerlordAgents.BattleRoom
             JObject whole = b.Whole(wake);
             try
             {
-                p.Pictures.Add(BattlePictures.Field(whole, moment, p.Map, c.LargePictureAt.Contains(kind) ? c.Large : c.Small).Png);
-                if (b.Siege && c.SiegeNear && BattlePictures.Near(whole, moment, p.Map, c.LargePictureAt.Contains(kind) ? c.Large : c.Small) is Picture near) p.Pictures.Add(near.Png);
+                // the first message with the field of a castle has the large pictures whatever wakes it: on them stand the names of its places, by which orders go
+                bool large = c.LargePictureAt.Contains(kind) || (b.Siege && !Shown(b, (int)Js.Num(wake["n"])));
+                int side = large ? c.Large : c.Small;
+                Picture near = b.Siege && c.SiegeNear ? BattlePictures.Near(whole, moment, p.Map, side, large) : null;
+                p.Pictures.Add(BattlePictures.Field(whole, moment, p.Map, side, large && near == null).Png);
+                if (near != null) p.Pictures.Add(near.Png);
             }
             catch (Exception e) { Say("the picture of wake " + Js.Str(wake["n"]) + " could not be drawn, the words go alone: " + e); }
             return p;
@@ -557,7 +565,7 @@ namespace BannerlordAgents.BattleRoom
                 {
                     LastTold = talk.LastTold, First = first, Memory = first ? Opening(memory) : null, Plan = Plan(b), Missed = b.Between(talk.LastTold, n).Where(w => Js.Str(w.Value["kind"]) != "opening").TakeLast(3).ToList(),
                     Map = ready.Map, Picture = ready.Pictures.Count > 0, Notes = first ? Notes(b, n) : new List<string>(),
-                    Written = first ? WrittenIn(b, n).Where(w => OrderFault(new[] { w.Value })(w.Value["definition"]?.ToString(Formatting.None) ?? "") == null).Select(w => w.Key + ": " + w.Value["definition"].ToString(Formatting.None)).ToList() : new List<string>()
+                    Written = first ? WrittenIn(b, n).Where(w => OrderFault(new[] { w.Value }, _role == LieutenantRole.One)(w.Value["definition"]?.ToString(Formatting.None) ?? "") == null).Select(w => w.Key + ": " + w.Value["definition"].ToString(Formatting.None)).ToList() : new List<string>()
                 });
                 int cap = Js.Str(wake["asks"]) == "plan" ? _c.PlanThinkingCap : _c.ThinkingCap;
                 r = Call(job, n.ToString("000"), message, ready.Pictures, cap, Js.Str(wake["asks"]) == "plan" ? Math.Max(_c.PlanSeconds, _c.LongestSeconds) : _c.LongestSeconds, () => _role.NotNow(kind, b));
@@ -827,7 +835,7 @@ namespace BannerlordAgents.BattleRoom
         {
             List<JObject> last = _role.Keeps(WrittenIn(b, int.MaxValue), Answers(b, int.MaxValue)).ToList();
             if (last.Count == 0) return;
-            Say("written in battle " + b.Name + ": " + string.Join("; ", m.KeepOrders(last, OrderFault(last))));
+            Say("written in battle " + b.Name + ": " + string.Join("; ", m.KeepOrders(last, OrderFault(last, _role == LieutenantRole.One))));
         }
 
         /// <summary>The written orders of its answers to the wakes before one, the last of each name.</summary>
@@ -957,7 +965,7 @@ namespace BannerlordAgents.BattleRoom
         /// The check of a written order: the module's own, which will read it again when a battle opens, and with it that the definition bears the name it is given under and takes none
         /// of the names that are always there. Null for no fault.
         /// </summary>
-        internal static Func<string, string> OrderFault(IEnumerable<JObject> given)
+        internal static Func<string, string> OrderFault(IEnumerable<JObject> given, bool mine = false)
         {
             List<JObject> left = given.ToList();   // asked about in their order, so the same definition under two names is told apart
             return text =>
@@ -965,7 +973,8 @@ namespace BannerlordAgents.BattleRoom
                 JObject d = Js.Parse(text), entry = left.FirstOrDefault(g => JToken.DeepEquals(g["definition"], d));
                 if (entry != null) left.Remove(entry);
                 BattleWritten w = BattleWritten.Read(text, out List<string> faults);
-                if (w == null) return string.Join("; ", faults);
+                if (mine) faults.AddRange(BattleWritten.NotOnMySide(w));
+                if (w == null || faults.Count > 0) return string.Join("; ", faults);
                 if (BattleWritten.Ours(w.Name) != null) return "one of the orders that are always there has that name";
                 return entry == null || BattleText.Same(Js.Str(entry["name"]), w.Name) ? null : "its definition calls it \"" + w.Name + "\"";
             };

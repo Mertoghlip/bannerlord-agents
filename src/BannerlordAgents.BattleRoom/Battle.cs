@@ -105,6 +105,9 @@ namespace BannerlordAgents.BattleRoom
             if (wake["about"] is JObject a) foreach (JProperty p in a.Properties()) if (p.Value.Type != JTokenType.Null || About[p.Name] == null) About[p.Name] = p.Value.DeepClone();
             if (wake["frame"] is JObject f) Frame = f;
             if (wake["ground"] is JObject g) Ground = Merge(Ground, g);
+            // once the siege has begun no engine is placed any more, and its places are none that anybody is told of (battle-my-sieges, section 8)
+            if (Js.Yes(wake["fight"]) && Ground?["things"] is JArray things)
+                foreach (JObject t in things.OfType<JObject>().Where(t => Js.Str(t["kind"]) == "engine place").ToList()) t.Remove();
             if (wake["moment"] is JObject m) { First ??= m; Last = m; }
         }
 

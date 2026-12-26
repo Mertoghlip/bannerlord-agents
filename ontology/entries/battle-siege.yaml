@@ -350,3 +350,21 @@
   kind: rule
   says: Metres given for a place inside a castle mean the ground there, the yard and its lanes, never the top of a wall. Where only a wall is, the order isn't given, and the agent is told to name the place.
   note: From my first battle against the agent, Dec 25, 2026. They used to be refused. With the map before its eyes the agent gave its places that way at once, when the battle was played again on paper.
+- id: battle-siege.holds-from
+  kind: setting
+  says: So many men of a formation at a castle's named place hold it for the others.
+  value: 5
+  min: 1
+  max: 50
+  unit: men
+  note: Settled by the battle agent's chat on Dec 26, 2026.
+- id: battle-siege.keeps-its-place
+  kind: rule
+  says: Once a handful of a formation's men stand at a castle's named place, they hold it for the others. It stays theirs when the order ends, is stopped or can't be given, and while some of them work a gate.
+  uses: [battle-siege.names-places, battle-siege.holds-from]
+  note: From readers of the mends after my first battle, Dec 26, 2026. A storm that had won the wall would have gone back to its own middle, where most still queued outside.
+- id: battle-siege.queue-is-not-there
+  kind: rule
+  says: In a castle a march to a named place has ended only when a handful of the men stand there, at its height. Men who queue below a wall haven't arrived.
+  uses: [battle-orders.go-ends, battle-siege.holds-from]
+  note: From readers of the mends after my first battle, Dec 26, 2026.
