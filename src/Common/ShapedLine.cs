@@ -16,6 +16,7 @@ namespace BannerlordAgents.Battle
         private const double Across1 = 8;              // from an inner edge to the outer edge of the same wall
         private const double InTower = 12;             // so far from the line's way through a tower its other floors reach
         private const double Piece = 3;                // a shorter piece goes with the one before it
+        private const double Perch = 6;                // on another height, with no stair to it, a shorter piece isn't meant: a wall walk is no wider
         private const double Even = 0.5;               // edges as near as this to each other: my look decides
         private const double Closed = 0.2;             // below this share of the length the squares of a line lean nowhere: a ring that is nearly closed
         private const double End = 1.5;                // an end this near to where nobody can stand goes on up to it
@@ -76,7 +77,36 @@ namespace BannerlordAgents.Battle
                 }
                 r.Length += length;
             }
+            Levels(way, r);
             return way;
+        }
+
+        /// <summary>
+        /// Where an arc in the yard runs into a wall, the cursor hits its top. A short piece up there, with no stair to it, isn't meant: it is left out.
+        /// </summary>
+        private static void Levels(List<Point> way, ShapedResult r)
+        {
+            var runs = new List<int[]>();
+            Point last = null;
+            for (int i = 0; i < way.Count; i++)
+            {
+                if (!way[i].Ok) continue;
+                if (last == null || Math.Abs(way[i].Z - last.Z) > Math.Max(Jump, way[i].S - last.S)) runs.Add(new[] { i, i });
+                else runs[runs.Count - 1][1] = i;
+                last = way[i];
+            }
+            if (runs.Count < 2 || !runs.Exists(n => (n[1] - n[0] + 1) * Step >= Perch)) return;
+            foreach (int[] n in runs)
+            {
+                if ((n[1] - n[0] + 1) * Step >= Perch) continue;
+                for (int i = n[0]; i <= n[1]; i++)
+                {
+                    if (!way[i].Ok) continue;
+                    way[i].Ok = false;
+                    r.Stands -= Step;
+                    r.LeftOut += Step;
+                }
+            }
         }
 
         /// <summary>Drawn over the teeth of a wall, where the cursor hits their tops: the walk beside them is meant, up to 2 m off.</summary>
@@ -241,6 +271,7 @@ namespace BannerlordAgents.Battle
                     Put(r, fill, castle, p, x, y, z, row);
                 }
                 empty = r.Places.Count == had ? empty + 1 : 0;
+                if (row > 2 && left > files.Count && (r.Places.Count - had) * 3 < files.Count) break;      // in a lane behind the line they would only stand deep: they wait
             }
             r.CanShoot = Math.Min(ask.Shooters, r.Places.FindAll(p => p.Row == 0).Count);
         }

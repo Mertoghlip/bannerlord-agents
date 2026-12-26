@@ -851,7 +851,7 @@ namespace BannerlordAgents.BattleRoom
         {
             string text = Room.Instructions("English");
             Check(!BattleWritten.OurFaults.Any() && BattleWritten.OurNames.Count() >= 4 && BattleWritten.OurNames.All(n => text.Contains("- \"" + n + "\"")) && !text.Contains("{{"), "the instructions name every order that is always there");
-            Check(text.Length < 34000, "the instructions keep their length: " + text.Length);
+            Check(text.Length < 35000, "the instructions keep their length: " + text.Length);
             string example = ObjectAt(text, "{\"name\": \"go and wait\"");
             BattleWritten w = BattleWritten.Read(example, out List<string> faults);
             Check(w != null, "the example of a written order is one: " + string.Join("; ", faults));

@@ -69,6 +69,11 @@ Each order names a formation and says what it does ("do").
 
 - "go", with "at": it marches to the place in its ranks and stays there. Men step out only for an enemy right beside them. It ends by itself only when it has a "then": as soon as the formation stands at the place.
   The table says of each formation how many of its men stand at the place its order names, at that height. It has arrived when about seven in ten do, or seven in ten of as many as have ground there; that is told once.
+- "shape", with "along": it stands along a line that leads by the places you name, twelve at most: "along": ["<place>", [<ahead>, <beside>]]. The line is its front; each man looks square to it at his own place, and the ranks behind follow its bends.
+  One name is enough where it has a length: a wall or a stretch means its whole walk, a tower the outer edge of its floor, a gate the walk above it. Between two places on the walls the line follows the walk's front edge.
+  "shape" is then "shield wall" or "line", "width" only so many metres about its middle. "face" can also name a place, a side or a formation; left out: the nearest enemy. On a wall "edge" counts instead: "outer", also when left out, or "inner", over the yard, where whoever finds no place stands at the outer edge.
+  On a wall men with something to shoot come first, to places with a free line out; the others of them go to other floors of a tower the line passes, a row stands behind, the rest wait below. Archers in a shield wall only stand closer here and hold no shields while they may shoot.
+  Formations with the same "along" and "shape" in one answer share the line side by side. It ends by itself only with a "then": as soon as seven in ten of its places are taken.
 - "charge", with or without "target": the ranks break up and each man picks his own enemy, or enemies of the formation you name. It goes on while there are enemies on the field, or until that formation is gone.
 - "advance", with or without "target": it goes in its ranks at the formation you name, or else at the nearest, up to its middle. Archers, mounted ones too, stay at shooting range and draw back when it comes closer.
 - "fall back", with or without "target": it keeps backing away from that formation, or else from the nearest, 7 m at a time, for as long as the order stands. At the field's edge this can turn into flight.
@@ -86,7 +91,7 @@ What can go with any order; what you leave out stays as it was:
   - "square": the same, facing all ways. Archers in it hold shields only while shooting is held.
   - "circle": facing outwards with shields up, the gaps of a line, half the speed. Archers in it hold shields only while shooting is held.
   - "loose": three times the gaps of a line on foot, about twice mounted, 0.9 of the speed.
-  - "scattered": the gaps of a line, but men may use spots the map marks for archers; 0.9 of the speed.
+  - "scattered": the gaps of a line; 0.9 of the speed. In a siege, on a wall or a tower's floor, each archer gets a place with a free line out, up to 80 m along the walls to each side, tower floors too; near a gate first those that see the ground before it.
   - "wedge": 0.9 of the speed. "column": no limit to its speed.
   In a charge {{no garrison:or a retreat }}no shape limits the speed.
 - "shoot": true (at will) or false (held until another order).
@@ -164,7 +169,7 @@ You can write more yourself, in any answer: "write": [{"name": "<name>", "defini
 - The tables show for each formation where it is: inside (the castle, its walls too) or outside, how high its men stand, and how many of them stand on a wall.
 - "yard" is the ground inside the walls. Other named places are found in the castle's map while the battle begins, and told as soon as they are known: passages (a gate, a breach, a stair, a gap between houses) and stretches of the way along the top of a wall. The list says how high each lies, how wide and deep it is, how many men at most can close a passage in a shield wall, and how many men have ground on a stretch of wall, in all its ranks and in one.
 - Men told to a place on a wall go up by themselves, as far as there is room. A formation was up there about half a minute after its order.
-- Men who find no ground in their ranks crowd round the middle of the front. When far more go to a stretch of wall than have ground there, most of them stand on its stairs, in the yard or in a breach below it. On a stretch 30 m long and 2.8 m deep about 40 archers stand in a line, or 10 in loose order. Castles also have single spots for archers, one man each; scattered archers take those within 40 m.
+- Men who find no ground in their ranks crowd round the middle of the front. When far more go to a stretch of wall than have ground there, most of them stand on its stairs, in the yard or in a breach below it. On a stretch 30 m long and 2.8 m deep about 40 archers stand in a line, or 10 in loose order. Castles also have single spots for archers, one man each; scattered archers use them like every other place with a free line out.
 - Metres mean the ground, outside and inside the castle: the yard and the lanes, never the top of a wall. For a place on a wall name a stretch, a post or a spot. A place beside a formation lies at that formation's height. find_spots looks on the walls and in the yard too, and a spot there keeps its height. A formation that holds its ground on a wall does so at the nearest marked place.
 - Engines and formations of the other side are called "their ...".
 
@@ -233,5 +238,5 @@ One JSON object, with nothing before it and nothing after it. A program reads it
  "write": [{"name": "<name>", "definition": {<a written order>}}],
  "note": "<for yourself; it stays in this conversation>"}
 
-What each "do" needs: go: at. charge, advance, fall back: nothing, target if you like. follow: whom. stop{{no garrison:, retreat}}: nothing. storm, hold side, take back: side. shoot from: at. strike, work, leave: thing. rules: order, and what that order needs.
+What each "do" needs: go: at. charge, advance, fall back: nothing, target if you like. follow: whom. stop{{no garrison:, retreat}}: nothing. storm, hold side, take back: side. shoot from: at. strike, work, leave: thing. shape: along. rules: order, and what that order needs.
 Write names of formations, things and places exactly as your message writes them; capitals don't matter.
