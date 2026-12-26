@@ -288,7 +288,7 @@
 - id: my-siege-orders
   what: "A siege's signs, and the orders made of them: storm by a side, hold one, take one back, wait and follow. They run with the AI off, for my men and, if it wants them, for the enemy's agent."
   owner: lieutenant
-  entries: [battle-my-sieges.ready-ways-inside, battle-my-sieges.own-steps, battle-my-sieges.open-side, battle-my-sieges.counted-at-a-side, battle-my-sieges.lost-side, battle-my-sieges.signs, battle-my-sieges.storm, battle-my-sieges.storm-in, battle-my-sieges.storm-won, battle-my-sieges.storm-waits, battle-my-sieges.storm-no-way, battle-my-sieges.hold, battle-my-sieges.retake, battle-my-sieges.reserve, battle-my-sieges.cleared, battle-my-sieges.quiet-after, battle-my-sieges.gather-most]
+  entries: [battle-my-sieges.ready-ways-inside, battle-my-sieges.own-steps, battle-my-sieges.open-side, battle-my-sieges.counted-at-a-side, battle-my-sieges.counted-by-height, battle-my-sieges.threatened-side, battle-my-sieges.lost-side, battle-my-sieges.signs, battle-my-sieges.storm, battle-my-sieges.storm-in, battle-my-sieges.storm-won, battle-my-sieges.storm-waits, battle-my-sieges.storm-no-way, battle-my-sieges.hold, battle-my-sieges.retake, battle-my-sieges.reserve, battle-my-sieges.cleared, battle-my-sieges.quiet-after, battle-my-sieges.gather-most]
   outputs: [src/BannerlordAgents/Battle/BattleSiegeSides.cs, src/BannerlordAgents/Battle/BattleSiegeOrders.cs]
   tests: [tests/SmokeTest/BattleSiegeOrdersUnit.cs]
 - id: my-side-in-sieges

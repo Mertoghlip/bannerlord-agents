@@ -54,15 +54,26 @@
   says: "A side is open when men can get in or out by it: its wall is breached, or a ladder stands on it, or a tower's ramp is down, or all its gates are open or broken."
 - id: battle-my-sieges.counted-at-a-side
   kind: fact
-  says: The game counts how many defenders stand at each side's place and how many stormers are within 15 m of it. From 15 men on it takes the place for held, or for attacked.
+  says: Every five seconds the game counts the defenders within 10 m of each side's place and the stormers within 15. Men at the wall's foot and in the yard below count, too. From 15 on it takes the place for held, or for attacked.
   known_from: read
   where: SiegeQuerySystem, SiegeLane.IsDefended, SiegeLane.IsUnderAttack
+  version: 1.4.8
+- id: battle-my-sieges.counted-by-height
+  kind: rule
+  says: How many of either army stand at a side's place our code counts itself, at every look, and only men at the place's own height.
+  because: [battle-my-sieges.counted-at-a-side]
+  note: Settled by the lieutenant's chat on Dec 26.
+- id: battle-my-sieges.threatened-side
+  kind: term
+  says: A side is threatened when it is open, when a ladder on it is being raised or stands, or when its tower or ram has come close to the wall.
+  uses: [battle-my-sieges.open-side]
+  known_from: read
+  where: BehaviorDefendCastleKeyPosition
   version: 1.4.8
 - id: battle-my-sieges.lost-side
   kind: term
   says: A side is lost when it is open, 15 stormers or more are at its place, and fewer than 15 defenders.
-  uses: [battle-my-sieges.open-side]
-  because: [battle-my-sieges.counted-at-a-side]
+  uses: [battle-my-sieges.open-side, battle-my-sieges.counted-by-height]
 - id: battle-my-sieges.signs
   kind: rule
   says: "Orders that go on by themselves, and what I want to be told of, can go by a siege's signs: a side is open, threatened or lost, how many of either army stand there, a formation is inside or on the wall, a machine still works."
@@ -114,7 +125,7 @@
 - id: battle-my-sieges.hold
   kind: rule
   says: Told to hold a side, men wait behind it. When it is open or threatened they step up to its place, as wide as the place is, push ladders off, throw stones and shut an open gate.
-  uses: [battle-my-sieges.own-steps, battle-siege.as-wide-as-the-place]
+  uses: [battle-my-sieges.own-steps, battle-my-sieges.threatened-side, battle-siege.as-wide-as-the-place]
   because: [battle-siege.only-with-ai]
   note: Settled by the lieutenant's chat on Dec 26.
 - id: battle-my-sieges.retake

@@ -767,7 +767,12 @@
  "battle-my-sieges.counted-at-a-side": {
   "by": "lieutenant",
   "on": "2026-12-26",
-  "text": "a96058d086052c9f"
+  "text": "f53e683147b69032"
+ },
+ "battle-my-sieges.counted-by-height": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "5f2ed93672bfa3df"
  },
  "battle-my-sieges.crew-when-mine": {
   "by": "lieutenant",
@@ -797,12 +802,12 @@
  "battle-my-sieges.hold": {
   "by": "lieutenant",
   "on": "2026-12-26",
-  "text": "fa8de6ba78c8178b"
+  "text": "90b94f397f03f746"
  },
  "battle-my-sieges.lost-side": {
   "by": "lieutenant",
   "on": "2026-12-26",
-  "text": "ef7cf79f5e0e6a71"
+  "text": "f531abea979335d9"
  },
  "battle-my-sieges.no-foreign-crews": {
   "by": "lieutenant",
@@ -893,6 +898,11 @@
   "by": "lieutenant",
   "on": "2026-12-26",
   "text": "05888085ce54d86a"
+ },
+ "battle-my-sieges.threatened-side": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "0db5f8a875c39da7"
  },
  "battle-my-sieges.told-of-orders": {
   "by": "lieutenant",
