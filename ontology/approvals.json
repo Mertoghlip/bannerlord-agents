@@ -779,6 +779,11 @@
   "on": "2026-12-25",
   "text": "e11802f693eeea9b"
  },
+ "battle-my-sieges.arrived": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "83128516d23e9faa"
+ },
  "battle-my-sieges.before": {
   "by": "lieutenant",
   "on": "2026-12-26",
@@ -808,6 +813,11 @@
   "by": "lieutenant",
   "on": "2026-12-26",
   "text": "5f2ed93672bfa3df"
+ },
+ "battle-my-sieges.counted-by-men": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "b064b3af284e33ed"
  },
  "battle-my-sieges.crew-when-mine": {
   "by": "lieutenant",
@@ -942,7 +952,7 @@
  "battle-my-sieges.told-of-orders": {
   "by": "lieutenant",
   "on": "2026-12-26",
-  "text": "ad399fad8ec5cb56"
+  "text": "2b4248840f77c8ce"
  },
  "battle-my-sieges.tower-arrives": {
   "by": "lieutenant",

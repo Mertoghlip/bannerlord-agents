@@ -1,3 +1,4 @@
+using BannerlordAgents.Battle;
 using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -18,7 +19,7 @@ namespace BannerlordAgents.BattleRoom
         internal override string Instructions(string language)
         {
             string both = Room.Instructions("English").Replace("\r\n", "\n");
-            string text = Regex.Replace(Resource("LieutenantInstructions.md"), @"\{\{part: ([^}]+)\}\}", m => Part(both, m.Groups[1].Value.Trim()));
+            string text = Regex.Replace(Resource("LieutenantInstructions.md"), @"\{\{part: ([^}]+)\}\}", m => Part(both, m.Groups[1].Value.Trim())).Replace("{{siege orders}}", Room.OurOrders(BattleSiegeOrders.Names));
             return text.Trim() + "\n" + (string.Equals(language, "English", StringComparison.OrdinalIgnoreCase) ? "" : "\nWrite \"say\", also the one in \"tell\", and \"note\" in " + language + ". Everything else in an answer stays as it is described here.\n");
         }
 
