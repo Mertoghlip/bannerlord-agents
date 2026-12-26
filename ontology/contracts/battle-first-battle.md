@@ -101,18 +101,20 @@ New lines and endings of `Changes`:
 
 ## 9. The end
 
-`over.result` in words, for whoever reads it: `you won`, `they won`, `you retreated`, `they retreated`, `the walls are lost, and enough of your men got away to the keep: a fight there follows, which you don't command`, on the stormers' side `the walls are won, and enough of theirs got away to the keep: a fight there follows, which you don't command`, `it was left before it was decided`. Never a word of the game's code.
+`over.result` in words, for whoever reads it: `you won`, `they won`, `you retreated`, `they retreated`, `the walls are lost, and enough of your men got away to the keep: a fight there follows, which you don't command`, on the stormers' side `the walls are won, and enough of theirs got away to the keep: a fight there follows, which you don't command`, `it ended undecided`, `it was left before it was decided`. Never a word of the game's code, also not of a battle from before 0.39.0.
 
 The page after a battle says it from my side: my lieutenant's `you` is me.
 
 ## 10. The agent's message
 
 - A place that wasn't in an earlier message of this conversation comes once in a table NAMED PLACES FOUND SINCE, with the columns of NAMED PLACES; new column `men who have ground there`.
+- `Fallen so far` names only the army of which it is known; of an unknown one nothing is said.
 - YOUR FORMATIONS: without the two columns on clear shots. New: `at its place` (`150 of 178`; when fewer have ground there than it has men, `22 of 178, ground for 22`), `on the wall`, `its men stand` (`24 x 30 m about [160, -20]`; only when that lies more than 8 m from the planned ranks' middle or is more than half as wide or deep again).
 - `nearest of theirs` and `nearest of yours` are the module's `nearest` and `gap` when they are there.
 - Under the armies: `Fallen so far: yours 1050 (30 to engines), theirs 61 (61 to engines)` and `Still to come: yours 3017, theirs 8900`.
 - With more than 12 places the names of places stand only in the large picture of the castle. In the others each is a point, and those that an order in force names are written on.
 - Engines: new column `could hit now`.
+- NAMED PLACES, and gates and walls in the table of the castle: new column `height, m`, on the same scale as the formations' height; in a siege only.
 - When the castle marks no place to wait behind a gate or a section of wall, whole or breached: `No place to wait is marked behind: outer gate, right wall. The place of a gate or wall is the opening itself.`
 
 ## 11. The recording

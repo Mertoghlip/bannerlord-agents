@@ -296,12 +296,14 @@ namespace BannerlordAgents.BattleRoom
             string At(JObject t) { double x = Js.Num(t["x"]), y = Js.Num(t["y"]); double[] p = double.IsNaN(x) || double.IsNaN(y) ? Js.Pair(t["at"]) : f.FromMap(x, y); return p == null ? null : Js.At(p); }
             string Many(JObject t, string k) => Js.Had(t[k]) > 0 ? Js.N(Js.Num(t[k]), 1) : null;
             string Text(JObject t, string k) => Js.Str(t[k]) is string s && s.Trim().Length > 0 ? s.Trim() : null;
+            // in a castle one spot can mean the yard, the stairs or the wall above them: the height says which, counted as for the formations
+            string High(JObject t) => b.Siege && !double.IsNaN(Js.Had(t["z"])) ? Js.N(Js.Num(t["z"])) : null;
             if (things.Count > 0)
             {
                 sb.Append(b.Siege ? "\nTHE CASTLE AND THE ENGINES\n" : "\nTHINGS ON THE FIELD\n");
                 Table(sb, things, new (string, Func<JObject, string>)[]
                 {
-                    ("name", t => Js.Str(t["name"])), ("what", t => Js.Str(t["kind"])), ("side", t => Text(t, "side")), ("state", t => Text(t, "state")), ("at", At), ("wide, m", t => Many(t, "width")),
+                    ("name", t => Js.Str(t["name"])), ("what", t => Js.Str(t["kind"])), ("side", t => Text(t, "side")), ("state", t => Text(t, "state")), ("at", At), ("height, m", t => Js.Str(t["kind"]) is "gate" or "wall" ? High(t) : null), ("wide, m", t => Many(t, "width")),
                     ("still whole", t => Js.Had(t["hp"]) >= 0 ? Js.N(Js.Num(t["hp"]) * 100) + "%" : null), ("shots left", t => Js.Had(t["shots"]) >= 0 ? Js.N(Js.Num(t["shots"])) : null), ("crew", t => Text(t, "crew")),
                     ("which engines fit there", t => Js.Str(t["kind"]) == "engine place" ? Text(t, "says") : null),
                     ("could hit now", t => t["can_hit"] is JArray h ? h.Count > 0 ? string.Join(", ", Js.Lines(h)) : "nothing" : null)
@@ -316,7 +318,7 @@ namespace BannerlordAgents.BattleRoom
             sb.Append(whole ? "\nNAMED PLACES\n" : "\nNAMED PLACES FOUND SINCE\n");
             Table(sb, places, new (string, Func<JObject, string>)[]
             {
-                ("name", t => Js.Str(t["name"])), ("what", t => Js.Str(t["kind"])), ("side", t => Text(t, "side")), ("state", t => Text(t, "state")), ("at", At), ("wide, m", t => Many(t, "width")), ("deep, m", t => Many(t, "deep")),
+                ("name", t => Js.Str(t["name"])), ("what", t => Js.Str(t["kind"])), ("side", t => Text(t, "side")), ("state", t => Text(t, "state")), ("at", At), ("height, m", High), ("wide, m", t => Many(t, "width")), ("deep, m", t => Many(t, "deep")),
                 ("most men who can close it in a shield wall", t => Many(t, "plug_men")), ("men in one rank", t => Many(t, "line")), ("men who have ground there", t => Many(t, "room")), ("where it lies", t => Text(t, "says"))
             }, false, "-");
         }
