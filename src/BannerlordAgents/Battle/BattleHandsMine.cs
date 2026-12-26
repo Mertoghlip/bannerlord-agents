@@ -121,6 +121,8 @@ namespace BannerlordAgents.Battle
             BattleSiege.CallBack(f, h.Joined);
             if (Book == null) return null;
             string name = _field.Name(f);
+            // a march that ends because they are there is told as such before the list forgets it; read anew, for another formation's order may have changed in this very frame
+            if (Arrivals != null && why == "it has arrived") Arriving(_field.Moment(false, true, null));
             bool ours = Arrivals != null && h.Order.Do == "rules" && BattleSiegeOrders.Ours(h.Order.Rules) != null;
             MyTold t = !ours ? null : BattleSiegeOrders.NoWay(why) ? ForSide(h.Order) ? Arrivals.NoWay(name, why, now()) : null : BattleSiegeOrders.Won(why) ? Arrivals.Won(name, now()) : null;
             Arrivals?.Over(name);
