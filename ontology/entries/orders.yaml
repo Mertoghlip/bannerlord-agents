@@ -274,9 +274,9 @@
   note: "Dec 25, 2026: found by a reader."
 - id: orders.sent-are-gone
   kind: rule
-  says: Lords sent out of a siege camp to a fight count as gone from it until they are back, so that a camp whose leader stays isn't emptied bit by bit.
+  says: "Lords sent out of a siege camp to a fight count as gone from it until they are back, so that a camp whose leader stays isn't emptied bit by bit: all who are away at once stay under half of the whole camp, themselves included."
   uses: [orders.camp-leader-stays]
-  note: "Dec 25, 2026: found by a reader."
+  note: "Dec 25, 2026: found by a reader. The half is read this way by the code and by the check alike (Dec 26, 2026)."
 - id: orders.guard-again
   kind: setting
   says: How long a lord whose guard order the game refused holds where he is before he tries again.
