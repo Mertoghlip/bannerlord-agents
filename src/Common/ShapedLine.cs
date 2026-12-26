@@ -401,16 +401,18 @@ namespace BannerlordAgents.Battle
             foreach (ShapedFill.Man m in level)
                 r.Places.Add(new ShapedPlace { X = m.X, Y = m.Y, Z = m.Z, Fx = m.At.Fx, Fy = m.At.Fy, View = m.View, Along = along[m.At].S, Floor = m.At.Floor, Station = m.At.Number });
             // close behind the shooters on the line: one row of archers, and what there is room for of those who don't shoot
-            int rows = ask.Men > ask.Shooters ? 3 : 1;
+            int others = ask.Men - ask.Shooters, rows = others > 0 ? 3 : 1;
             double back = Math.Max(0.9, ask.Deep);
             for (int row = 1; row <= rows; row++)
                 for (int i = 0; i < onLine && r.Places.Count < ask.Men; i++)
                 {
+                    if (row > 1 && others <= 0) break;     // archers stand one row deep there: only foot soldiers stand deeper
                     ShapedPlace before = r.Places[i];
                     if (!Room(fill, ground, before.X - before.Fx * row * back, before.Y - before.Fy * row * back, before.Z, out double z)) continue;
                     double x = before.X - before.Fx * row * back, y = before.Y - before.Fy * row * back;
                     if (Math.Abs(z - before.Z) > 0.8 || castle.Stair(x, y, z) || castle.Floor(x, y, z) != before.Floor) continue;
                     fill.Stand(x, y, z);
+                    if (row > 1) others--;
                     r.Places.Add(new ShapedPlace { X = x, Y = y, Z = z, Fx = before.Fx, Fy = before.Fy, Row = row, Along = before.Along, Floor = before.Floor });
                 }
             return true;

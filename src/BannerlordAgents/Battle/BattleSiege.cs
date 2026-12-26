@@ -844,8 +844,8 @@ namespace BannerlordAgents.Battle
         {
             var joined = new List<UsableMachine>();
             void Join(UsableMachine m) { if (m.IsUsedByFormation(f)) return; f.StartUsingMachine(m, true); joined.Add(m); }
-            // in some castles two sides have the same place: whoever stands there helps on both
-            List<SiegeLane> lanes = TeamAISiegeComponent.SiegeLanes?.Where(l => l.DefensePoints.Count > 0 && Word(l.LaneSide) is string s && BattleText.Same(PlaceOf(s), place)).ToList() ?? new List<SiegeLane>();
+            // in some castles two sides have the same place: whoever stands there helps on both. The side counts even where the map marks no wall for it: its ladders lead somewhere all the same
+            List<SiegeLane> lanes = TeamAISiegeComponent.SiegeLanes?.Where(l => Word(l.LaneSide) is string s && BattleText.Same(PlaceOf(s), place)).ToList() ?? new List<SiegeLane>();
             if (lanes.Count == 0 && Nearest(f) is SiegeLane near) lanes.Add(near);
             if (lanes.Count == 0) return joined;
             foreach (SiegeLane lane in lanes)
