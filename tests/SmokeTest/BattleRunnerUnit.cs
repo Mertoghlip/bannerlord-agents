@@ -372,7 +372,7 @@ namespace SmokeTest
             /// <summary>A setting or something remembered can't have a name that already means something.</summary>
             private void Taken()
             {
-                foreach (string name in new[] { "men", "place", "spot", "seconds_there", "in_contact", "horse_archers", "done", "near", "abs" })
+                foreach (string name in new[] { "men", "place", "spot", "seconds_there", "in_contact", "horse_archers", "done" })
                 {
                     Wrong("a setting called " + name, With("'rest':{'value':5", "'" + name + "':{'value':5").Replace(">= rest", ">= 5"), name);
                     Wrong("something remembered called " + name, With("{'foe':'nearest'}", "{'foe':'nearest','" + name + "':'men'}"), name);

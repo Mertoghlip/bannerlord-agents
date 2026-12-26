@@ -288,6 +288,7 @@ namespace SmokeTest
             RecorderCountsTests(root);
             RecorderGroundTests(root);
             BattleRunnerUnitTests();
+            BattleFirstBattleUnitTests();   // Dec 26: what my first battle against the agent changes
             SimpleOrdersTests(root);
             TenOrdersTests(root);
             RelieveOrderTests(root);
