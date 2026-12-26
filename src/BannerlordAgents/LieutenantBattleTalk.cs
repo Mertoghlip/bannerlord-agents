@@ -49,10 +49,12 @@ namespace BannerlordAgents
             public int N;
             public string Words;
             /// <summary>All messages of mine that went out for the first time with it, the newest last: each of them waits for an answer, not only that one.</summary>
-            public List<string> All = new List<string>();
+            public List<Said> All = new List<Said>();
+            /// <summary>What it was told with it for the first time of its orders. When no answer comes to it, or newer words overtake it, it has never read that, and is told again.</summary>
+            public List<string> Last = new List<string>();
             /// <summary>The battle's time as I sent them, and the wall's.</summary>
             public double T, Wall;
-            /// <summary>The battle's time of the oldest words that went with them: my hand has been newer than some of these words, when it moved since then.</summary>
+            /// <summary>The battle's time of the oldest words that still wait with them: my hand has been newer than some of these words, when it moved since then.</summary>
             public double Oldest;
         }
 
@@ -78,7 +80,8 @@ namespace BannerlordAgents
         private readonly string _war;
         /// <summary>From where I look and which way, on the map: x, y, dx, dy; null when it isn't known.</summary>
         internal Func<double[]> View;
-        private readonly List<string> _unsent = new List<string>(), _last = new List<string>();
+        private readonly List<Said> _unsent = new List<Said>();
+        private readonly List<string> _last = new List<string>();
         private readonly List<Sent> _sent = new List<Sent>();
         private double _wall;
         private bool _stillTold, _closed;
@@ -179,32 +182,36 @@ namespace BannerlordAgents
             if (words.Length == 0 || _closed || Over) return;
             _kept?.Invoke(new { t = _side.T, me = words });
             Add("me", "You: " + words, false);
-            Talked.Add(new Said { T = _side.T, Me = words });
-            if (_dead != null) { None(new List<string> { words }, _dead); return; }
-            if (_side.Gone is string gone) { None(new List<string> { words }, gone); return; }
-            _unsent.Add(words);   // the battle's next frame sends them (Tick): the box's own comes while the game moves its men, and nobody may look at them then
+            var said = new Said { T = _side.T, Me = words };
+            Talked.Add(said);
+            if (_dead != null) { None(new List<Said> { said }, _dead); return; }
+            if (_side.Gone is string gone) { None(new List<Said> { said }, gone); return; }
+            _unsent.Add(said);   // the battle's next frame sends them (Tick): the box's own comes while the game moves its men, and nobody may look at them then
         }
 
         private void Send()
         {
             if (_unsent.Count == 0 || !_side.There) return;
             // words of mine that have waited too long already would be carried out too late with these new ones: I am told, and only the newer ones go
-            foreach (Sent old in _sent.Where(s => _side.T - s.T > _side.Old).ToList()) { _sent.Remove(old); None(old.All, "none came in time"); }
+            List<Sent> old = _sent.Where(s => _side.T - s.T > _side.Old).ToList();
+            _sent.RemoveAll(old.Contains);
+            NeverRead(old);
+            None(old.SelectMany(s => s.All).ToList(), "none came in time");
             List<Sent> before = _sent.ToList();
-            List<string> earlier = before.SelectMany(s => s.All).Concat(_unsent.Take(_unsent.Count - 1)).ToList();
-            string words = _unsent[_unsent.Count - 1];
+            List<string> earlier = before.SelectMany(s => s.All).Concat(_unsent.Take(_unsent.Count - 1)).Select(s => s.Me).ToList();
+            string words = _unsent[_unsent.Count - 1].Me;
             _last.InsertRange(0, _side.Since() ?? new List<string>());
             var w = new LieutenantWake
             {
                 Kind = "words", Asks = "answer", T = _side.T, Why = new List<string> { "I wrote to you" }, About = _side.About, Frame = _side.Frame, Ground = _side.Ground, Moment = _side.Moment(true),
-                Said = words, Earlier = earlier.Count > 0 ? earlier : null, Fight = _side.Fight, Given = _side.Given ?? new List<string>(), Marks = _side.Marks is List<string> m && m.Count > 0 ? new List<string>(m) : null, Level = Level, Last = new List<string>(_last)
+                Said = words, Earlier = earlier.Count > 0 ? earlier : null, Fight = _side.Fight, Given = _side.Given ?? new List<string>(), Marks = _side.Marks is List<string> m && m.Count > 0 ? new List<string>(m) : null, Level = Level, Last = before.SelectMany(s => s.Last).Concat(_last).ToList()
             };
             double[] v = null;
             try { v = View?.Invoke(); } catch (Exception e) { Diag.Swallowed("where I look, for the lieutenant", e); }
             if (v != null && v.Length == 4 && _side.Frame is BattleFrameOfReference f && v[2] * v[2] + v[3] * v[3] > 1e-6) { w.LookFrom = f.FromMap(v[0], v[1]); w.LookTo = f.TurnFromMap(v[2], v[3]); }
             int n = _side.Send(w);
+            var sent = new Sent { N = n, Words = words, All = new List<Said>(_unsent), Last = new List<string>(_last), T = _side.T, Wall = _wall, Oldest = before.Select(s => s.T).DefaultIfEmpty(_side.T).Min() };
             _last.Clear();
-            var sent = new Sent { N = n, Words = words, All = new List<string>(_unsent), T = _side.T, Wall = _wall, Oldest = before.Select(s => s.Oldest).DefaultIfEmpty(_side.T).Min() };
             // what went along with the new words waits with them; the newest wake answers for all
             _unsent.Clear();
             _sent.Add(sent);
@@ -213,7 +220,7 @@ namespace BannerlordAgents
         }
 
         /// <summary>No answer came to these messages of mine, or none can come: all of them are named, for each may have been an order (battle-lieutenant.words-answered).</summary>
-        private void None(List<string> words, string why)
+        private void None(List<Said> words, string why)
         {
             if (words.Count == 0) return;
             why = (why ?? "").Trim().TrimEnd('.');
@@ -222,19 +229,20 @@ namespace BannerlordAgents
         }
 
         /// <summary>"archers to the hill" and "no, to the wood"; shorter when there are many, so that the line keeps its end in the game's chat.</summary>
-        private static string Named(List<string> words) => string.Join(" and ", words.Select(w => "\"" + Short(w, words.Count > 2 ? 30 : 60) + "\""));
+        private static string Named(List<Said> words) => string.Join(" and ", words.Select(w => "\"" + Short(w.Me, words.Count > 2 ? 30 : 60) + "\""));
 
-        private void Unanswered(List<string> all, string why)
+        private void Unanswered(List<Said> all, string why)
         {
-            string words = all[all.Count - 1];
-            Said x = Talked.LastOrDefault(s => s.Me == words && s.It == null && s.Why == null);
-            foreach (Said s in Talked.Where(s => s.It == null && s.Why == null && (x == null || s.T <= x.T))) s.Why = why.Length > 0 ? why : "no answer came";
-            foreach (string w in all)
+            foreach (Said s in all)
             {
-                _last.Add("my words \"" + Short(w, 200) + "\" got no answer from you, and nothing was done about them");
-                _kept?.Invoke(new { t = _side.T, no_answer = w, why });
+                s.Why = why.Length > 0 ? why : "no answer came";
+                _last.Add("my words \"" + Short(s.Me, 200) + "\" got no answer from you, and nothing was done about them");
+                _kept?.Invoke(new { t = _side.T, no_answer = s.Me, why });
             }
         }
+
+        /// <summary>These messages are given up: what stood in them of its orders goes with my next words.</summary>
+        private void NeverRead(List<Sent> given) => _last.InsertRange(0, given.SelectMany(s => s.Last));
 
         /// <summary>
         /// Its program makes no further call in this battle: whatever I write from now on is told so at once. An answer that had come before counts and is read first. Gives what is said of
@@ -250,7 +258,7 @@ namespace BannerlordAgents
             finally { _stopping = false; }
             Told.Add(N(_side.T) + " s: you could answer no more in this battle" + (why.Length > 0 ? ": " + why : ""));
             if (_sent.Count + _unsent.Count == 0) return null;
-            List<string> waited = Waited();
+            List<Said> waited = Waited();
             _sent.Clear();
             _unsent.Clear();
             Unanswered(waited, _dead);
@@ -290,11 +298,12 @@ namespace BannerlordAgents
         }
 
         /// <summary>Every message of mine without an answer, oldest first.</summary>
-        private List<string> Waited() => _sent.SelectMany(s => s.All).Concat(_unsent).ToList();
+        private List<Said> Waited() => _sent.SelectMany(s => s.All).Concat(_unsent).ToList();
 
         private void GiveAllUp(string why)
         {
-            List<string> words = Waited();
+            List<Said> words = Waited();
+            NeverRead(_sent);
             _sent.Clear();
             _unsent.Clear();
             None(words, why);

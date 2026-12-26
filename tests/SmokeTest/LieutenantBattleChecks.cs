@@ -198,6 +198,38 @@ namespace SmokeTest
             talk.Tell(new MyTold { Kind = "refused", Text = "infantry: there is no ground there" });
             Check(hand && string.Join(" | ", talk.Shown.Select(l => l.Text)) == "The archers were driven off spot 2. | Their riders are close to the archers. | Not done: infantry: there is no ground there", "in a battle: I hear what broke down, what I asked for and what couldn't be given; that I took a formation back myself stands only in the box");
 
+            // Dec 27: what became of its orders isn't lost with a message that newer words overtake or that nobody answers, and the report names only words without an answer
+            var twice = new MadeUpSide();
+            var quick = new LieutenantBattleTalk(twice, "war");
+            quick.Open();
+            twice.Became.Add("infantry can't get to the left wall");
+            quick.Says("and now?");
+            quick.Tick(0);
+            quick.Says("archers to the hill");
+            quick.Tick(0);
+            bool overtaken = twice.Wakes.Last().Last.Count(l => l.Contains("can't get to the left wall")) == 1;
+            twice.Refuses(3, "nothing came for 45 s");
+            quick.Tick(0.1);
+            quick.Says("archers to the hill");
+            quick.Tick(0);
+            List<string> known = twice.Wakes.Last().Last;
+            Check(overtaken && known.Count(l => l.Contains("can't get to the left wall")) == 1 && known[0].Contains("can't get to the left wall") && known.Count(l => l.Contains("got no answer")) == 2, "in a battle: what became of its orders goes along until a message is answered (" + string.Join(" | ", known) + ")");
+            twice.Answers(4, "{\"wake\": 4, \"say\": \"They go.\"}");
+            quick.Tick(0.1);
+            quick.Says("good");
+            quick.Tick(0);
+            string told2 = quick.Report("won", false, null);
+            Check(twice.Wakes.Last().Last.Count == 0 && quick.Talked.Count(x => x.Why != null) == 2 && quick.Talked[2].It == "They go." && told2.Contains("you said \"They go.\""), "in a battle: the same words said twice, once without an answer and once with one: the report tells them apart (" + told2.Replace("\n", " ") + ")");
+            twice = new MadeUpSide();
+            quick = new LieutenantBattleTalk(twice, "war");
+            quick.Open();
+            quick.Says("one"); quick.Tick(0);
+            twice.T = 50; quick.Says("two"); quick.Tick(0);
+            twice.T = 70; quick.Says("three"); quick.Tick(0);
+            twice.Answers(4, "{\"wake\": 4, \"say\": \"Yes.\", " + Send + "}");
+            quick.Tick(0.1);
+            Check(twice.TakenAt.SequenceEqual(new[] { 50.0 }) && quick.Lines.Count(l => l.Text.StartsWith("No answer to")) == 1, "in a battle: words given up as too old don't make the newer ones older than an order of my hand (" + string.Join(", ", twice.TakenAt) + ")");
+
             // since 0.40.0 with my numbers: the storm of Dale, in which my groups 4 and 6 were taken for 2 and 6
             side.Numbers["archers"] = 4; side.Numbers["archers 3"] = 6;
             talk.Tick(30);

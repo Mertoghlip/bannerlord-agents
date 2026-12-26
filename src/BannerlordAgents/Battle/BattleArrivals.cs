@@ -30,6 +30,8 @@ namespace BannerlordAgents.Battle
             public bool Lost, After;
             /// <summary>Of which place that was told: while a step leads elsewhere, as behind a side that is held, nothing counts as getting there.</summary>
             public string LostAt;
+            /// <summary>A step in between leads nowhere: until they are sent there again nobody comes or gets stuck (Rests).</summary>
+            public bool Resting;
         }
 
         private readonly Dictionary<string, Way> _ways = new Dictionary<string, Way>(StringComparer.OrdinalIgnoreCase);
@@ -43,6 +45,7 @@ namespace BannerlordAgents.Battle
             if (formation == null || place == null || now == null) return;
             if (_ways.TryGetValue(formation, out Way w) && w.Key == key)
             {
+                if (w.Resting) { w.Resting = false; w.Best = 0; w.Nearest = double.MaxValue; w.Since = now.T; }
                 // still on the way, and its next step leads elsewhere: that is where it is going now. That they couldn't get behind a side says nothing of its wall, which is watched afresh
                 if (w.Lost && !BattleText.Same(w.LostAt, place) && w.LostAt.StartsWith("behind ", StringComparison.OrdinalIgnoreCase)) w.Lost = false;
                 if (!w.Told && !BattleText.Same(w.Place, place)) { w.Place = place; w.At = at; w.Best = 0; w.Nearest = double.MaxValue; w.Since = now.T; w.Beside = beside; w.BesideAt = Where(beside, now); }
@@ -53,8 +56,8 @@ namespace BannerlordAgents.Battle
 
         /// <summary>The order is over, or the formation is mine again: nothing more is told of it.</summary>
         internal void Over(string formation) { if (formation != null) _ways.Remove(formation); }
-        /// <summary>A step of a written order leads nowhere for a while, as in a sortie or while they shoot. When their arrival has been told, the same step back isn't a new order; else it is watched anew.</summary>
-        internal void Rests(string formation) { if (formation != null && _ways.TryGetValue(formation, out Way w) && !w.Told) _ways.Remove(formation); }
+        /// <summary>A step of a written order leads nowhere for a while, as in a sortie or while they shoot. The same step back is no new order: what has been told of it isn't told again.</summary>
+        internal void Rests(string formation) { if (formation != null && _ways.TryGetValue(formation, out Way w)) w.Resting = true; }
         internal void Clear() => _ways.Clear();
 
         /// <summary>
@@ -112,7 +115,7 @@ namespace BannerlordAgents.Battle
                 Way w = p.Value;
                 BattleFormation f = row?.Invoke(p.Key) ?? now.OwnBy(p.Key);
                 if (BattleMoment.Gone(f)) { _ways.Remove(p.Key); continue; }
-                if (w.Told) continue;
+                if (w.Told || w.Resting) continue;
                 if (w.Lost) { if (!w.After && BattleText.Same(w.Place, w.LostAt) && AfterAll(p.Key, w, f, now, waits?.Invoke(p.Key) == true, up) is MyTold after) said.Add(after); continue; }
                 int there = f.There ?? -1;
                 if (there > w.Best) { w.Best = there; w.Since = now.T; }

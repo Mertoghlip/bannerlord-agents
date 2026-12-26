@@ -171,6 +171,14 @@ namespace SmokeTest
             fro.Rests("archers");
             fro.Sent("archers", "r", "spot 2", new double[] { 30, 0 }, At(20, shooters()));
             Check(fro.Look(At(25, shooters())).Count == 1, "one that hadn't got there yet is still told");
+            fro = new BattleArrivals();
+            BattleFormation few() { BattleFormation f = Way(34, false, true); f.Name = "archers"; return f; }
+            fro.Sent("archers", "r", "spot 2", new double[] { 30, 0 }, At(0, Way(0)));
+            int partly = fro.Look(At(20, few())).Count;
+            fro.Rests("archers");
+            int sortie = fro.Look(At(90, Way(0))).Count;
+            fro.Sent("archers", "r", "spot 2", new double[] { 30, 0 }, At(100, few()));
+            Check(partly == 1 && sortie == 0 && fro.Look(At(120, few())).Count == 0 && fro.Look(At(130, shooters())).Count == 1, "only some got there: told once, not after every sortie; that all have come is still told");
 
             // the line about a stop: my own words come before the advice, which the chat may cut
             string stop = BattleStops.Words(true, new BattleStop { Kind = "limit", Why = BattleStop.LimitReached }, false, null, "Your words \"archers to the hill\" got no answer.");
