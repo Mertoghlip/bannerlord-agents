@@ -26,6 +26,7 @@ namespace BannerlordAgents.Battle
  ""does"": ""goes in by one side: along with its tower or ram, or at a ladder, or hacking at the gate; then up or in, and fights whoever holds the place, until it is won"",
  ""needs"": [""side""],
  ""settings"": {""few"": {""value"": 5, ""min"": 0, ""max"": 50, ""says"": ""so many of theirs at the place count as nobody""}},
+ ""init"": {""clear"": ""0""},
  ""start"": ""look"",
  ""steps"": {
   ""look"": {""rules"": [
@@ -48,7 +49,8 @@ namespace BannerlordAgents.Battle
    {""if"": ""defenders_at(side) > few and stormers_at(side) > 0"", ""go_on"": ""fight""},
    {""if"": ""defenders_at(side) <= few and there >= min(5, men)"", ""go_on"": ""won""}]},
   ""fight"": {""order"": {""do"": ""charge""}, ""rules"": [
-   {""if"": ""defenders_at(side) <= few"", ""go_on"": ""in""},
+   {""if"": ""defenders_at(side) <= few"", ""remember"": {""clear"": ""battle_seconds""}},
+   {""if"": ""defenders_at(side) <= few and battle_seconds - clear >= 3"", ""go_on"": ""in""},
    {""if"": ""not open(side) and stormers_at(side) == 0"", ""go_on"": ""look""}]},
   ""won"": {""order"": {""do"": ""go"", ""at"": ""=wall(side)"", ""width"": ""=fit(side)"", ""shape"": ""line""}, ""again"": 5, ""rules"": [
    {""if"": ""not (defenders_at(side) <= few and there >= min(5, men))"", ""go_on"": ""in""},
@@ -76,6 +78,7 @@ namespace BannerlordAgents.Battle
  ""does"": ""gathers behind a side the stormers have, goes at it together and holds it until none of them is left there"",
  ""needs"": [""side""],
  ""settings"": {""gather"": {""value"": 20, ""min"": 0, ""max"": 300, ""says"": ""seconds it gathers behind the side at most""}},
+ ""init"": {""clear"": ""0""},
  ""start"": ""look"",
  ""steps"": {
   ""look"": {""rules"": [
@@ -88,7 +91,8 @@ namespace BannerlordAgents.Battle
    {""if"": ""stormers_at(side) == 0"", ""go_on"": ""stand""},
    {""if"": ""seconds_in_step >= 5"", ""go_on"": ""fight""}]},
   ""fight"": {""order"": {""do"": ""charge""}, ""rules"": [
-   {""if"": ""stormers_at(side) == 0"", ""go_on"": ""stand""}]},
+   {""if"": ""stormers_at(side) == 0"", ""remember"": {""clear"": ""battle_seconds""}},
+   {""if"": ""stormers_at(side) == 0 and battle_seconds - clear >= 3"", ""go_on"": ""stand""}]},
   ""stand"": {""order"": {""do"": ""go"", ""at"": ""=wall(side)"", ""width"": ""=fit(side)"", ""shape"": ""shield wall"", ""help"": true}, ""again"": 5, ""rules"": [
    {""if"": ""stormers_at(side) > 0"", ""go_on"": ""fight""},
    {""if"": ""seconds_in_step >= 5"", ""end"": ""the {side} side is ours again""}]}}}",
@@ -110,7 +114,7 @@ namespace BannerlordAgents.Battle
  ""settings"": {
   ""gather"": {""value"": 20, ""min"": 0, ""max"": 300, ""says"": ""seconds it gathers behind the side at most""},
   ""quiet"": {""value"": 30, ""min"": 0, ""max"": 600, ""says"": ""seconds without a threat before it leaves the side again""}},
- ""init"": {""since"": ""0"", ""which"": ""none""},
+ ""init"": {""since"": ""0"", ""clear"": ""0"", ""which"": ""none""},
  ""start"": ""ready"",
  ""steps"": {
   ""ready"": {""order"": {""do"": ""go"", ""at"": ""=place""}, ""again"": 5, ""rules"": [
@@ -125,7 +129,8 @@ namespace BannerlordAgents.Battle
    {""if"": ""stormers_at(which) == 0"", ""go_on"": ""stand""},
    {""if"": ""seconds_in_step >= 5"", ""go_on"": ""fight""}]},
   ""fight"": {""order"": {""do"": ""charge""}, ""rules"": [
-   {""if"": ""stormers_at(which) == 0"", ""go_on"": ""stand""}]},
+   {""if"": ""stormers_at(which) == 0"", ""remember"": {""clear"": ""battle_seconds""}},
+   {""if"": ""stormers_at(which) == 0 and battle_seconds - clear >= 3"", ""go_on"": ""stand""}]},
   ""stand"": {""order"": {""do"": ""go"", ""at"": ""=wall(which)"", ""width"": ""=fit(which)"", ""shape"": ""shield wall"", ""help"": true}, ""again"": 10, ""rules"": [
    {""if"": ""stormers_at(which) > 0"", ""go_on"": ""fight""},
    {""if"": ""CALM(which)"", ""remember"": {""since"": ""battle_seconds""}},

@@ -18,7 +18,7 @@ internal sealed class BattleCastleSide
     public double? Width;            // of the place (m)
     public string Gate;              // the first gate still shut, counted from outside; null when none is
     public string Machine;           // the tower or ram of this side that still works; null when there is none, or when it has done its work
-    public bool Arrived;             // that machine stands at the wall or gate
+    public bool Arrived;             // a tower or ram of this side that isn't destroyed has arrived; stays true when its work is done
     public string Ladder;            // a ladder of this side that isn't destroyed; null when there is none
     public double[] Foot;            // that ladder's foot, less than 20 m from it so that it is raised, in the army's own metres; null without one
     public int Defenders, Stormers;  // men of either army at this side's place; -1 when not known
@@ -28,6 +28,8 @@ internal sealed class BattleCastleSide
 ```
 
 `Defenders` and `Stormers` are counted by our code at each look: men within `Near` (15 m) of the place and at most `High` (3 m) above or below it. The game's own counts are up to five seconds old and take in men at the wall's foot and in the yard below. In the constants of `BattleCastleSide`: `Near`, `High`, `Held`.
+
+`Open` on the gate's side: a breach, or neither gate still shut. (The game asks only gates that name their side, and on some maps the inner one names none.)
 
 `Threatened`: open, or a ladder of that side is in use or stands, or its tower or ram has come close to the wall (as the game tells its own defenders). A ladder on the ground and a tower far off are no threat yet. `BattleMoment.Works`: `Dictionary<string, bool>`, for each machine, gate and engine by its name whether it still works; null in the field.
 
@@ -41,7 +43,7 @@ In written orders and in `tell`. `side` is a side's name; in an expression the w
 | `wall(side)`, `behind(side)` | the place where it is held, and the one behind it: something for `at` |
 | `foot(side)` | the foot of its ladder, near enough for it to be raised: something for `at` |
 | `gate(side)`, `machine(side)`, `ladder(side)` | a thing's name, for `thing`; none when there is none |
-| `arrived(side)` | its machine stands at the wall or gate |
+| `arrived(side)` | its tower or ram has arrived, also when its work is done |
 | `defenders_at(side)`, `stormers_at(side)` | numbers |
 | `room(side)` | the place's width in metres |
 | `fit(side)` | the word `fit` when the place has a width, else none: for `width` |
@@ -95,7 +97,7 @@ internal static class BattleSiegeOrders
 }
 ```
 
-`Instead` gives an order with `Do` `rules`, the name, `Side`, and everything else as it was (`Then`, shape, width, facing, shooting, `Why`); `Said` stays that of the first one (`BattleOrder.Called`: when it is set, it is the order's words). `BattleWritten.Ours` finds these names too. The agent of the enemy may use them by name; its own `storm` stays the game's ready way.
+`Instead` gives an order with `Do` `rules`, the name, `Side`, and everything else as it was (`Then`, shape, width, facing, shooting, `Why`); the steps set shape, width and facing themselves where they need them, and there theirs count; `Said` stays that of the first one (`BattleOrder.Called`: when it is set, it is the order's words). `BattleWritten.Ours` finds these names too. The agent of the enemy may use them by name; its own `storm` stays the game's ready way.
 
 | Written order | Needs | Settings | Ends |
 |---|---|---|---|
@@ -109,10 +111,10 @@ After an order that ended, `then` goes on as always, except when no way is left:
 
 ### What comes out
 
-1. **Storm, which way:** an open side counts first, always; then a working machine; then a ladder; then the gate. With a machine: `work` with that machine. At a ladder: `go` to `foot(side)`. At a gate that is shut: `strike` with `gate(side)`. In: `go` to `wall(side)`, and `charge` while more than `few` of theirs hold the place and stormers have reached it.
+1. **Storm, which way:** an open side counts first, always; then a working machine; then a ladder; then the gate. With a machine: `work` with that machine. At a ladder: `go` to `foot(side)`. At a gate that is shut: `strike` with `gate(side)`. In: `go` to `wall(side)`, and `charge` once stormers have reached the place and more than `few` of theirs hold it. A charge goes on until the place has been clear for three seconds, so that nobody runs to and fro between charge and ranks; the same for taking back.
 2. A side that shuts again before they are in: they go back to the way that is left.
 3. **Won** needs two things for at least five seconds: at most `few` defenders at the place, and men of this formation standing there (five, or all it has when it has fewer). The side needn't be open any more. Without a count it is never won. A place that was empty from the start isn't won before they stand in it.
-4. How it ends: won, its last step has sent them to the place, and there the caller lets them hold their ground. No way left: they hold their ground where they are. The words begin with `no way` then, and only then.
+4. How it ends: won, its last step has sent them to the place, and the caller lets them hold that place, also those who aren't up yet. No way left: they hold their ground where they are. The words begin with `no way` then, and only then.
 5. **Hold:** without a place of its own behind the wall they stand at the wall's place itself from the start. `quiet` counts from the first look at which the side is neither open nor threatened and no stormer is at its place, and begins anew after each threat. From an open breach they never step back.
 6. **Take back:** no stormer there when it starts: it ends at once and nobody marches. They go at it when they have arrived behind it or `gather` is over, whichever comes first, and without a place behind it at once. It ends when no stormer has been there for five seconds.
 7. **Reserve:** on its way to one lost side it finishes that one, also when a second is lost meanwhile. It goes back to `at` when no stormer is left there and at least `Held` others hold the place, or when nothing has threatened the side for `quiet` seconds. That the side counts as held because the reserve itself stands there is no reason to go.
@@ -127,12 +129,13 @@ In the steps an order may have `"help": true`: while it stands, the formation's 
 
 | What happens | Men at a ram, tower or engine | Men at ladders to push, stones, gates | The machine's own calling |
 |---|---|---|---|
-| my hand takes the formation back | stay | back into their ranks | on again, if it was stopped for this formation |
-| its order ends or another comes | stay while the new order is for the same machine, else as the game does it | back into their ranks | on again |
+| my hand takes the formation back, it is wiped out, or something else changes its order | stay | back into their ranks | on again, if it was stopped by `alone` for this formation |
+| its order ends or another comes | stay while the new order is for the same machine, else as the game does it | back into their ranks | on again after `alone`, unless the new order is for the same machine |
 | stop, an error, the battle decided | stay | back into their ranks | on again for every machine |
 
-- `work` with `alone` stops the machine's calling and sends the given formation. Men of formations that aren't given stay where they are, and the line about the order says so.
-- `leave` calls off only men of given formations.
+- `work` with `alone` stops the machine's calling and sends the given formation. Men of formations that aren't given stay where they are. It is bound to that formation: when its order ends in any way, the machine calls again.
+- `leave` is an order about the machine: it calls off the men of given formations, and the machine calls nobody until a `work` names it again, or until stop, an error or the end of the battle. What becomes of the formation doesn't matter: not its next order, not its `then`, not my hand.
+- `work` at a gate from inside needs one man of the formation inside, not the formation. `work` at a ladder of my own ends when it stands.
 - Engine orders (`engines` in an answer) go through as for the enemy's agent. An engine a man of mine works himself (me) isn't aimed by code. Its order ends with `free`, with stop, with an error and when the battle is decided.
 
 ## 5. Whose change it was
