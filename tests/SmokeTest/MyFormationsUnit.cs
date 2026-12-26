@@ -140,6 +140,7 @@ namespace SmokeTest
             private static bool Human(Agent __instance, ref AgentFlag __result) { __result = Beasts.Contains(__instance) ? AgentFlag.Mountable : AgentFlag.IsHumanoid; return false; }
             private static Func<Vec3, bool> Reach;                                    // what the engines on this field can hit; null: the game's own reckoning
             private static bool Reaches(Vec3 __0, ref bool __result) { if (Reach == null) return true; __result = Reach(__0); return false; }
+            private static bool ReachesHim(Agent __0, ref bool __result) { if (Reach == null) return true; __result = Reach(__0.Position); return false; }
             private static bool Raises(ref float __result) { if (Reach == null) return true; __result = 0.3f; return false; }
             private static readonly HashSet<MissionEquipment> Bows = new HashSet<MissionEquipment>();
             private static bool Shoots(MissionEquipment __instance, ref bool __result) { __result = Bows.Contains(__instance); return false; }
@@ -182,7 +183,7 @@ namespace SmokeTest
                 Stub(AccessTools.Method(typeof(Agent), "ForceUpdateCachedAndFormationValues"), "Skip");
                 Stub(AccessTools.Method(typeof(Agent), "GetWorldPosition"), "Place");
                 Stub(AccessTools.Method(typeof(TeamAIComponent), "ResetTactic"), "Skip"); Stub(AccessTools.Method(typeof(TacticComponent), "SetDefaultBehaviorWeights"), "Skip");   // what the game's own AI thinks up is the game's business
-                Stub(AccessTools.Method(typeof(RangedSiegeWeapon), "CanShootAtPoint"), "Reaches"); Stub(AccessTools.Method(typeof(RangedSiegeWeapon), "GetTargetReleaseAngle"), "Raises");
+                Stub(AccessTools.Method(typeof(RangedSiegeWeapon), "CanShootAtPoint"), "Reaches"); Stub(AccessTools.Method(typeof(RangedSiegeWeapon), "CanShootAtAgent"), "ReachesHim"); Stub(AccessTools.Method(typeof(RangedSiegeWeapon), "GetTargetReleaseAngle"), "Raises");
                 Stub(AccessTools.Method(OfModules("ModuleHelper"), "GetActiveModules"), "Modules");
                 Stub(AccessTools.Method(typeof(TaleWorlds.MountAndBlade.ComponentInterfaces.BattleBannerBearersModel), "GetFormationBanner"), "Nothing");
                 Stub(typeof(MissionEquipment).GetMethod("ContainsNonConsumableRangedWeaponWithAmmo"), "Shoots");

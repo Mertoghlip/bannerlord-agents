@@ -397,6 +397,15 @@ namespace SmokeTest
                     if (w == null) { _check(false, "contract, a castle: the outer gate falls: that wakes it"); return; }
                     b = ThingOf(w, "ballista");
                     string[] can = (b?["can_hit"] as JArray)?.Select(x => (string)x).ToArray() ?? new string[0];
+                    _check(b?["can_hit"] == null, "contract, an engine: nobody works its ballista: it could hit nobody now, so nothing is told (" + Texts(b?["can_hit"]) + ")");
+                    had = (int)w["n"];
+                    Answers("{'wake': " + had + ", 'orders': []}");
+                    Until(() => false, 700);
+                    Quietly(() => { Agent gunner = MenOf(_theirs.GetFormation(R)).First(); Set(_ballista, "PilotStandingPoint", _ballista.StandingPoints[0]); Set(_ballista.StandingPoints[0], "_userAgent", gunner); Set(_ram.DestructionComponent, "_hitPoint", 0f); });
+                    w = Next(had);
+                    if (w == null) { _check(false, "contract, a castle: my ram is destroyed: that wakes it"); return; }
+                    b = ThingOf(w, "ballista");
+                    can = (b?["can_hit"] as JArray)?.Select(x => (string)x).ToArray() ?? new string[0];
                     _check((string)b?["state"] == "the game chooses" && can.Contains("their infantry") && !can.Contains("their archers"), "contract, an engine: its ballista could hit my infantry and not my archers, and the game chooses for it (" + Texts(b) + "; seen " + string.Join(" || ", _seen.Where(x => !x.StartsWith("MissingField")).Take(8)) + ")");
                     had = (int)w["n"];
                     Answers("{'wake': " + had + ", 'orders': [], 'engines': [{'engine': 'ballista', 'aim': 'their infantry'}]}");
