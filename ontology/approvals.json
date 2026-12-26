@@ -3115,7 +3115,7 @@
   "text": "9ee19c095b3f9879"
  },
  "decision.series-one-difference": {
-  "by": "testing",
+  "by": "owner",
   "on": "2026-12-25",
   "text": "1d50f7caa7f5fa62"
  },
@@ -4218,6 +4218,121 @@
   "by": "campaign-agents",
   "on": "2026-12-26",
   "text": "35edd5844cf75cca"
+ },
+ "mods.battle-lines": {
+  "by": "my-game",
+  "on": "2026-12-26",
+  "text": "2ec6ca1bedd489c7"
+ },
+ "mods.bow-damage": {
+  "by": "command-center",
+  "on": "2026-12-26",
+  "text": "9c9c546892458904"
+ },
+ "mods.bow-like-a-ballista": {
+  "by": "my-game",
+  "on": "2026-12-26",
+  "text": "4ca1d0a7ccc24c6c"
+ },
+ "mods.crowd-how-much-less": {
+  "by": "command-center",
+  "on": "2026-12-26",
+  "text": "f4cfd80e34da5059"
+ },
+ "mods.crowd-lets-go": {
+  "by": "my-game",
+  "on": "2026-12-26",
+  "text": "7d82e775ec7a2b66"
+ },
+ "mods.crowd-thinks-less": {
+  "by": "my-game",
+  "on": "2026-12-26",
+  "text": "edd7282b45635596"
+ },
+ "mods.crush-begins": {
+  "by": "command-center",
+  "on": "2026-12-26",
+  "text": "0a202bc26d626888"
+ },
+ "mods.cut-through-how": {
+  "by": "my-game",
+  "on": "2026-12-26",
+  "text": "612eaae4368f5f55"
+ },
+ "mods.cut-through-share": {
+  "by": "command-center",
+  "on": "2026-12-26",
+  "text": "9e7edd5622e1c547"
+ },
+ "mods.cut-through-whom": {
+  "by": "my-game",
+  "on": "2026-12-26",
+  "text": "098b58d8674eddc0"
+ },
+ "mods.dense-crush": {
+  "by": "command-center",
+  "on": "2026-12-26",
+  "text": "b26051e716286aef"
+ },
+ "mods.guards-closed": {
+  "by": "my-game",
+  "on": "2026-12-26",
+  "text": "f2858e344448dca2"
+ },
+ "mods.guards-in-the-hall": {
+  "by": "my-game",
+  "on": "2026-12-26",
+  "text": "59678816bc53d1e1"
+ },
+ "mods.guards-live-while-i-do": {
+  "by": "my-game",
+  "on": "2026-12-26",
+  "text": "a16b6ea17eca60d9"
+ },
+ "mods.guards-my-order": {
+  "by": "my-game",
+  "on": "2026-12-26",
+  "text": "a00c370baea14b47"
+ },
+ "mods.guards-not-replaced": {
+  "by": "my-game",
+  "on": "2026-12-26",
+  "text": "4fe9f6805da6e20c"
+ },
+ "mods.guards-share-health": {
+  "by": "my-game",
+  "on": "2026-12-26",
+  "text": "75363740152d478f"
+ },
+ "mods.guards-when-i-fall": {
+  "by": "my-game",
+  "on": "2026-12-26",
+  "text": "98289708cfb5d1e5"
+ },
+ "mods.guards-without-my-mount": {
+  "by": "my-game",
+  "on": "2026-12-26",
+  "text": "4bd43eb906fb090c"
+ },
+ "mods.my-bodyguards": {
+  "by": "command-center",
+  "on": "2026-12-26",
+  "text": "bebd685158aaef60"
+ },
+ "mods.named-man": {
+  "by": "command-center",
+  "on": "2026-12-26",
+  "text": "6c28d7622f5002a1"
+ },
+ "mods.place-used-again": {
+  "by": "command-center",
+  "on": "2026-12-26",
+  "text": "b4f1afb88f9b2eca"
+ },
+ "mods.real-battles-only": {
+  "by": "my-game",
+  "on": "2026-12-26",
+  "text": "1fc7e01bc773e78f"
  },
  "orders.adjusted": {
   "by": "campaign-agents",
