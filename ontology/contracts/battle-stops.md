@@ -60,7 +60,7 @@ What `Words` holds, in this order:
 internal static class LieutenantNumbers
 {
     /// The names of my formations in a line that code wrote, with my number: "archers 3 can't get to the yard" becomes "group 6 (archers 3) can't get to the yard". Each name the first time so,
-    /// afterwards only "group 6". Only where our lines speak of a formation of mine: at the line's beginning and after a semicolon (also `now: `), in `men from A to B`, after so many metres `ahead of`, `behind`, `left of` or `right of`, and after `follow`. Anywhere else the same word stays: a place, a kind of men, an enemy's name, words in quotation marks. A null line or null groups come back as they are. The longest name counts: "archers 3" is never read as "archers".
+    /// afterwards only "group 6". Only where our lines speak of a formation of mine: at the line's beginning and after a semicolon (also `now: `), in `men from A to B`, after so many metres `ahead of`, `behind`, `left of` or `right of`, after `follow`, and right after `not given, `, `not done, `, `ended: ` and `went, `. Anywhere else the same word stays: a place, a kind of men, an enemy's name, words in quotation marks. A null line or null groups come back as they are. The longest name counts: "archers 3" is never read as "archers".
     internal static string In(string line, IReadOnlyDictionary<string, int> groups);
 }
 ```
