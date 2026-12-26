@@ -2129,6 +2129,16 @@
   "on": "2026-12-26",
   "text": "fcf96f457bc52d08"
  },
+ "battle-shaped.at-a-time": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "079522894ea58455"
+ },
+ "battle-shaped.at-gate": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "53dc4d21d21a73c0"
+ },
  "battle-shaped.bastion": {
   "by": "battle-agent",
   "on": "2026-12-27",
@@ -2179,6 +2189,11 @@
   "on": "2026-12-27",
   "text": "f1b0b0b5606d4f24"
  },
+ "battle-shaped.comes-behind": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "1edab2613ff63f87"
+ },
  "battle-shaped.drawn": {
   "by": "owner",
   "on": "2026-12-26",
@@ -2214,6 +2229,11 @@
   "on": "2026-12-27",
   "text": "3f12777dacced5ef"
  },
+ "battle-shaped.face-within": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "30f236d37def7663"
+ },
  "battle-shaped.faces": {
   "by": "owner",
   "on": "2026-12-26",
@@ -2233,6 +2253,11 @@
   "by": "battle-agent",
   "on": "2026-12-26",
   "text": "7e8ffed0d5709c36"
+ },
+ "battle-shaped.foot-behind": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "e64188cd6273bfc5"
  },
  "battle-shaped.frame-time": {
   "by": "battle-agent",
@@ -2254,6 +2279,11 @@
   "on": "2026-12-26",
   "text": "4b31cad8cb55fc06"
  },
+ "battle-shaped.gate-ground": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "bd713ba3f449af63"
+ },
  "battle-shaped.key": {
   "by": "battle-agent",
   "on": "2026-12-26",
@@ -2268,6 +2298,11 @@
   "by": "battle-agent",
   "on": "2026-12-27",
   "text": "8d6cae41ef5d3edb"
+ },
+ "battle-shaped.least-view": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "657b7dd688c8f979"
  },
  "battle-shaped.left-out": {
   "by": "battle-agent",
@@ -2303,6 +2338,11 @@
   "by": "battle-agent",
   "on": "2026-12-26",
   "text": "822d2b5a7705dd3c"
+ },
+ "battle-shaped.not-all-at-once": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "323607fcfe209cbc"
  },
  "battle-shaped.one-name": {
   "by": "battle-agent",
@@ -2443,6 +2483,11 @@
   "by": "battle-agent",
   "on": "2026-12-27",
   "text": "46e33bbf320b72b5"
+ },
+ "battle-shaped.way-counts": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "8cd1865c9de6fb54"
  },
  "battle-shaped.who-waits-comes": {
   "by": "battle-agent",
