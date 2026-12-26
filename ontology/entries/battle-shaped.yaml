@@ -24,9 +24,9 @@
   uses: [battle-shaped.drawn]
 - id: battle-shaped.faces
   kind: rule
-  says: On a wall the men look out to the enemy. On open ground they look as with a line I draw today.
+  says: "Off the walls the way I look decides which way a line faces: where the free camera looks while I use it, else where my character looks."
   uses: [battle-shaped.drawn]
-  because: [battle-game.line-faces]
+  note: "My words, Dec 26, 2026, in the command center's chat: \"how do I draw a line that faces INTO the castle? Ideally, I would have the line's direction be dictated based on where my camera is facing. If I am using the RTS camera, the line should be facing where the RTS camera is facing. If I am controling my character, the line should be facing where my character is facing.\""
 - id: battle-shaped.best-view
   kind: rule
   says: On a wall those places are filled first from which a man adds most to what the others see of the field already. Mostly these are the gaps between the teeth.
@@ -136,7 +136,7 @@
   note: Settled by the lieutenant's chat and the battle agent's on Dec 26, 2026.
 - id: battle-shaped.agent-faces
   kind: rule
-  says: In the open an agent says which way the men shall look. If it doesn't, they look towards the nearest enemy, whichever way round its points stand.
+  says: In the open an agent says which way the men shall look. It can name a place they shall look at. If it says nothing, they look towards the nearest enemy, and on a wall outwards.
   uses: [battle-shaped.as-points, battle-shaped.faces]
   note: Settled by the lieutenant's chat and the battle agent's on Dec 26, 2026.
 - id: battle-shaped.same-line
@@ -155,3 +155,36 @@
   says: "A line I draw is an order of my own hand: my lieutenant learns of it like of any other and lets that formation go."
   uses: [battle-shaped.drawn, battle-lieutenant.my-hand]
   note: Settled by the lieutenant's chat and the battle agent's on Dec 26, 2026.
+- id: battle-shaped.nearer-edge
+  kind: rule
+  says: On a wall, a line drawn nearer to the side that faces the castle is filled there first, with men who look inward. Only the extras go to the side that looks out from the castle.
+  uses: [battle-shaped.drawn]
+  note: "My words, Dec 26, 2026, in the command center's chat: \"if the line is drawn closer to the side of the wall that faces the castle, first place men on that part of the wall looking inward, and only place the extras on the side that is looking outwards from the castle.\""
+- id: battle-shaped.ring
+  kind: rule
+  says: "An arc drawn round a breach surrounds whoever comes through: everybody in it faces the breach, its ends close up to the wall, and further ranks stand behind on the outside."
+  uses: [battle-shaped.faces, battle-shaped.shields-infantry]
+  note: "My words, Dec 26, 2026: \"another case where infantry stand in a circular shield wall around a wall breach to have the enemy surrounded in a killzone.\""
+- id: battle-shaped.look-mean
+  kind: rule
+  says: What counts is the mean of my looks while I draw, for on foot I draw by turning my view. It decides the side for the whole line, and each man stands square to it at his place.
+  uses: [battle-shaped.faces]
+  note: Settled by the battle agent's chat on Dec 26, 2026.
+- id: battle-shaped.pieces
+  kind: rule
+  says: A line may run from the yard onto a wall, or from one edge of it to the other. Each longer piece goes by its own ground. In the middle of a narrow walk my look decides.
+  uses: [battle-shaped.faces, battle-shaped.nearer-edge]
+  note: Settled by the battle agent's chat on Dec 26, 2026.
+- id: battle-shaped.closed-ring
+  kind: rule
+  says: In a ring that is nearly closed my look can't tell which side is meant, so my place does. If I stand inside it as I let go, the men look out; if I stand outside, they look in. With the free camera the ground under it counts.
+  uses: [battle-shaped.look-mean]
+  note: Settled by the command center and the battle agent's chat on Dec 26, 2026; it goes to me as a question with the pictures of the ring.
+- id: battle-shaped.closed-from
+  kind: setting
+  says: From how much of a full circle on a ring counts as nearly closed.
+  uses: [battle-shaped.closed-ring]
+  value: 300
+  min: 200
+  max: 360
+  unit: degrees

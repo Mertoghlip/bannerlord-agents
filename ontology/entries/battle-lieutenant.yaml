@@ -329,9 +329,9 @@
   note: Planned for 0.41.0, nothing of it is built yet. Settled by the lieutenant's chat on Dec 26.
 - id: battle-lieutenant.line-told
   kind: rule
-  says: As soon as the places of a line it gave are worked out, code tells me how many men have a place there, how many of them can shoot from it, how many wait and where, and how much of the line the enemy holds.
+  says: As soon as the places of a line it gave are worked out, code tells me in one line how many men have a place there, how many of them can shoot from it, how many wait and where, and what the enemy holds of it.
   example: "group 6 (archers 3) along the left wall: 82 of 108 men have a place, 64 of them can shoot from there, 26 wait in the yard"
-  uses: [battle-lieutenant.gives-lines, battle-lieutenant.can-shoot, battle-lieutenant.says-numbers]
+  uses: [battle-lieutenant.gives-lines, battle-lieutenant.can-shoot, battle-lieutenant.says-numbers, battle-shaped.told-numbers]
   note: "Planned for 0.41.0, nothing of it is built yet. My word, Dec 26, 2026, in the command center's chat: the shaped formation is approved, and the lieutenant gives it too, by a list of points or a named wall, tower or gate, and says how many men have a place and how many can shoot."
 - id: battle-lieutenant.line-told-again
   kind: rule
@@ -350,20 +350,57 @@
   kind: rule
   says: A line is reached when enough of its places are taken, by the same share as at any other place. Men for whom it has no place, and who wait, don't count as missing.
   uses: [battle-lieutenant.gives-lines, battle-talk.arrived-share, battle-my-sieges.told-of-orders]
-  note: Planned for 0.41.0, nothing of it is built yet. Settled by the lieutenant's chat on Dec 26.
+  note: Planned for 0.41.0, nothing of it is built yet. Settled by the lieutenant's chat and the battle agent's on Dec 26. As with other marches I am told of it in sieges only.
 - id: battle-lieutenant.line-asked
   kind: rule
-  says: When I only ask how many would fit along a wall, my lieutenant answers with the same numbers and shows me the places on the field. Nobody moves.
-  uses: [battle-lieutenant.where-shows, battle-lieutenant.line-told]
+  says: When I only ask how many would fit along a wall, my lieutenant answers with the same numbers and can show me the places on the field. Nobody moves.
+  uses: [battle-lieutenant.where-shows, battle-shaped.told-numbers, battle-lieutenant.line-named]
   note: Planned for 0.41.0, nothing of it is built yet. Settled by the lieutenant's chat on Dec 26.
 - id: battle-lieutenant.line-stands
   kind: rule
   says: When its orders end, by my key, an error of ours, a stop or the end of the battle, a line it has given stands on as if I had drawn it, and the formation is mine.
   uses: [battle-lieutenant.gives-lines, battle-lieutenant.stop, battle-lieutenant.our-error, battle-safety.stop-told]
   note: Planned for 0.41.0, nothing of it is built yet. Settled by the lieutenant's chat on Dec 26.
-- id: battle-lieutenant.drawn-is-my-hand
+- id: battle-lieutenant.left-alone
   kind: rule
-  says: A line I draw for a formation is an order by my hand, like any order from my menu.
-  uses: [battle-lieutenant.my-hand, battle-shaped.drawn]
-  because: [battle-lieutenant.hand-is-told]
-  note: Planned for 0.41.0, nothing of it is built yet. The game tells our code only of orders from its own menu, and the drawing goes past that. Settled by the lieutenant's chat on Dec 26.
+  says: When I have typed nothing in its box for a while, the box shuts by itself and keeps what I had written. The battle runs at full speed again.
+  uses: [battle-lieutenant.pace-goes-back, battle-lieutenant.left-alone-after]
+  note: Built in 0.38.0 and written down here on Dec 26, when I had every chat go through what it had built.
+- id: battle-lieutenant.left-alone-after
+  kind: setting
+  says: How long I may type nothing before its box shuts by itself.
+  value: 180
+  min: 30
+  max: 600
+  unit: seconds
+- id: battle-lieutenant.pace-longest
+  kind: setting
+  says: How long a battle can stay slowed at most without word from the box that I am still writing.
+  value: 200
+  min: 30
+  max: 900
+  unit: seconds
+- id: battle-lieutenant.long-wait
+  kind: rule
+  says: When its answer takes long, a line says once that it is still awaited. After a longer while it is given up, and a line says that none came.
+  uses: [battle-lieutenant.words-answered, battle-lieutenant.still-waiting-after, battle-lieutenant.given-up-after]
+  note: Built in 0.38.0 and written down here on Dec 26, when I had every chat go through what it had built.
+- id: battle-lieutenant.still-waiting-after
+  kind: setting
+  says: How long after my words I am told that its answer is still awaited.
+  value: 20
+  min: 5
+  max: 120
+  unit: seconds
+- id: battle-lieutenant.given-up-after
+  kind: setting
+  says: How long after my words an answer that hasn't come is given up.
+  value: 300
+  min: 60
+  max: 900
+  unit: seconds
+- id: battle-lieutenant.line-named
+  kind: rule
+  says: "A line that was only asked about gets a name and is marked by it like a spot: small flags where the men would stand, and its numbers beside them."
+  uses: [battle-lieutenant.marks, battle-lieutenant.flags-most]
+  note: Planned for 0.41.0, nothing of it is built yet. Settled by the lieutenant's chat on Dec 26.

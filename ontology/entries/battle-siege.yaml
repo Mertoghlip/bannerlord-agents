@@ -20,10 +20,11 @@
   version: 1.4.8
 - id: battle-siege.crews-stay
   kind: fact
-  says: No order but a retreat takes men off a machine. They also leave it when its work is done, when it is wrecked, or when one of my men comes within 5 to 11 m of it.
+  says: None of the game's own orders but a retreat takes men off a machine; our 'leave' does. They also leave it when its work is done, when it is wrecked, or when one of my men comes within 5 to 11 m of it.
   known_from: read
   where: Formation.TickDetachments, UsableMachine, SiegeWeapon
   version: 1.4.8
+  note: Found on Dec 26, 2026, when 27 commits were compared with the entries. It said "no order but a retreat". Both agents read since 0.40.0 that "leave" does it as well.
 - id: battle-siege.ladders-raise
   kind: fact
   says: A ladder is raised by any storming formation whose middle comes within 20 m of it, whether it was told to or not.
@@ -223,9 +224,9 @@
   says: A wall stretch is a piece of the way along the top of a wall between two towers, corners or stairs, on which men can stand in a line.
 - id: battle-siege.place-facts
   kind: rule
-  says: With each named place the agent is told its width, its height, whether it lies before, on or behind the wall, and how many men have ground there. Places found later are told in the next wake. What can be shot at from it, it asks.
+  says: With each named place the agent is told its width, its height, whether it lies before, on or behind the wall and, where it is known, how many men have ground there. Places found later come in the next wake. What can be shot at from it, it asks.
   uses: [battle-siege.names-places, battle-spots.one-spot]
-  note: From my first battle against the agent, Dec 25, 2026. Places found while the fight had begun never came in words.
+  note: "From my first battle against the agent, Dec 25, 2026. Places found while the fight had begun never came in words. Found on Dec 26, 2026, when 27 commits were compared with the entries. New is \"where it is known\": today only for stretches of wall that aren't broken up, not for gates, marked walls, posts, passages, stairs and the yard. To know it for the marked walls, where the storms land, too, would be the aim."
 - id: battle-siege.as-wide-as-the-place
   kind: rule
   says: A formation can be told to be as wide as the place it is sent to. Its front then reaches from one side of the place to the other. When it loses men, the front stays as wide and the ranks behind it become fewer.
@@ -242,10 +243,10 @@
   because: [battle-siege.shields-to-front]
 - id: battle-siege.too-many-men
   kind: rule
-  says: When more men are sent to a place than have ground there, the agent is told how many have. The formation stands as narrow as it can, and who finds no ground crowds near it.
+  says: When more men are sent to a place than have ground there, the agent is told how many have, where that is known. The formation stands as narrow as it can, and who finds no ground crowds near it.
   uses: [battle-siege.files-with-ground, battle-siege.crowding]
   because: [battle-siege.least-width]
-  note: From my first battle against the agent, Dec 25, 2026. It was told a number that only means how narrow a block can be drawn.
+  note: "From my first battle against the agent, Dec 25, 2026. It was told a number that only means how narrow a block can be drawn. Found on Dec 26, 2026, when 27 commits were compared with the entries. New is \"where that is known\": today only for stretches of wall, so nothing is told of too many men sent to a marked wall."
 - id: battle-siege.off-at-first
   kind: rule
   says: Sieges have a switch of their own. Until I turn it on, the game's AI commands the enemy in every siege, as it always did.
@@ -346,10 +347,67 @@
   max: 15
   unit: m
   note: From my first battle against the agent, Dec 25, 2026.
+- id: battle-siege.gate-from-inside
+  kind: rule
+  says: Stormers can open a gate only from inside. One man of the formation in there is enough. With nobody of it inside, the order isn't given and the agent is told why.
+  uses: [battle-siege.gates, battle-orders.checked]
+  because: [battle-moves.work-thing]
+  note: Found on Dec 26, 2026, when 27 commits were compared with the entries. It holds for my lieutenant too.
+- id: battle-siege.work-ends
+  kind: rule
+  says: Work at a ladder ends when it stands, with a ram or a tower when its work is done or it is wrecked, at a gate when it is open, shut or destroyed, and anywhere when nobody of the formation works there any more. Then the next order starts.
+  uses: [battle-orders.when-it-ends, battle-siege.goes-along]
+  because: [battle-moves.work-thing]
+  note: Found on Dec 26, 2026, when 27 commits were compared with the entries. It holds for my lieutenant too.
+- id: battle-siege.sally-may-charge
+  kind: rule
+  says: Men of a garrison who stand outside the walls may charge, for that opens no gate. A charge that is running ends as soon as it would make men inside open their own gates.
+  uses: [battle-siege.gates]
+  because: [battle-siege.defenders-charge]
+  note: Found on Dec 26, 2026, when 27 commits were compared with the entries. It holds for my lieutenant too.
+- id: battle-siege.same-aim
+  kind: rule
+  says: "When an engine gets the aim it already has, nothing changes: it goes on, and what was told of it isn't told anew."
+  uses: [battle-siege.aims, battle-siege.empty-told, battle-siege.same-place]
+  note: Found on Dec 26, 2026, when 27 commits were compared with the entries. It holds for my lieutenant too.
+- id: battle-siege.same-place
+  kind: setting
+  says: How far apart two places in orders to an engine may lie and still count as the same.
+  uses: [battle-siege.aims]
+  value: 1
+  min: 0
+  max: 10
+  unit: m
+  note: Found on Dec 26, 2026, when 27 commits were compared with the entries. In the code it is a fixed number; the limits are proposed.
+- id: battle-siege.stretch-above
+  kind: setting
+  says: How high above the ground beside it a way along a wall must lie at least to count as a stretch of wall.
+  uses: [battle-siege.wall-stretch]
+  value: 1
+  min: 0
+  max: 5
+  unit: m
+  note: Found on Dec 26, 2026, when 27 commits were compared with the entries. In the code it is a fixed number; the limits are proposed. Lower ones are ledges in the yard or the edge of a lane.
+- id: battle-siege.stretch-ground
+  kind: setting
+  says: The share of a stretch's length on which one rank must find ground. Below it the stretch is broken up, and how many men have ground there isn't told.
+  uses: [battle-siege.wall-stretch, battle-siege.place-facts]
+  value: 0.5
+  min: 0.1
+  max: 1
+  note: Found on Dec 26, 2026, when 27 commits were compared with the entries. In the code it is a fixed number; the limits are proposed.
+- id: battle-siege.no-hurry
+  kind: fact
+  says: "Stormers needn't come: they can stand before the walls and shoot for as long as they like, as mine did at Ashúrz before they went in."
+  uses: [battle-siege.breach-open]
+  known_from: seen
+  where: "My storm of Ashúrz, Dec 25, 2026: its recording and messages"
+  version: 1.4.8
+  note: Found on Dec 26, 2026, when 27 commits were compared with the entries. Both agents read it since 0.39.0. That nothing in the game drives stormers on isn't looked up in its code; seen is only that mine waited outside.
 - id: battle-siege.metres-inside
   kind: rule
-  says: Metres given for a place inside a castle mean the ground there, the yard and its lanes, never the top of a wall. Where only a wall is, the order isn't given, and the agent is told to name the place.
-  note: From my first battle against the agent, Dec 25, 2026. They used to be refused. With the map before its eyes the agent gave its places that way at once, when the battle was played again on paper.
+  says: Metres given for a place inside a castle mean the ground there, never the top of a wall. Where only a wall is, the nearest ground close by is taken and told. If there is none, the order isn't given, and the agent is told to name the place.
+  note: "From my first battle against the agent, Dec 25, 2026. They used to be refused. With the map before its eyes the agent gave its places that way at once, when the battle was played again on paper. Found on Dec 26, 2026, when 27 commits were compared with the entries. It said that the order isn't given wherever only a wall is; the code looks for ground nearby first, as battle-orders.place-moved says for every other place (how far: battle-orders.place-near). Before the fight nothing is looked for (battle-placing.fits-castle)."
 - id: battle-siege.holds-from
   kind: setting
   says: So many men of a formation at a castle's named place hold it for the others.
