@@ -263,7 +263,7 @@ namespace SmokeTest
                 new Harmony("smoketest.my-siege").Patch(AccessTools.Method(typeof(BattleMyMen), "Told"), postfix: new HarmonyMethod(typeof(Field).GetMethod("Hears", All)));
                 NoScripts();
                 Listen();
-                foreach (Action part in new Action[] { StandsInASiege, ToTheRam, TheRamIsGone, AfterTheRam, LeaveIt, StormWithTheTower, Engines, AtTheLadder, OursAgain, HandedBackOnce, MyClickOnTheGate, StepAfterStep, NoPathYet, ChargeFromInside, EnginePlaces, MyClickOnAMachine, TheWallIsWon, StopOnTheWall, ArrivedByMen, KeepsItsPlace, WorksFromItsPlace, QueueBelow, FightForASide, OthersEngines, StormInAStep, NothingToWatch, WhereASideIsHeld, AnEngineWaits, ShootFromAPost })
+                foreach (Action part in new Action[] { StandsInASiege, ToTheRam, TheRamIsGone, AfterTheRam, LeaveIt, StormWithTheTower, Engines, AtTheLadder, OursAgain, HandedBackOnce, MyClickOnTheGate, StepAfterStep, NoPathYet, ChargeFromInside, EnginePlaces, MyClickOnAMachine, TheWallIsWon, StopOnTheWall, ArrivedByMen, KeepsItsPlace, WorksFromItsPlace, QueueBelow, FightForASide, OthersEngines, StormInAStep, NothingToWatch, WhereASideIsHeld, AnEngineWaits, ShootFromAPost, SetDownBeforeTheSiege, MyHandOnTheWay, HitsOnMySide, WhatIWantToBeToldOf, HowItEndsForMe })
                     try { part(); }
                     catch (Exception e) { _check(false, "contract: " + part.Method.Name + " ran to its end without an exception (" + (e.InnerException ?? e).ToString().Replace("\r\n", " | ") + ")"); }
                 _now = null;
@@ -848,6 +848,118 @@ namespace SmokeTest
                 finally { Reach = null; }
             }
 
+            /// <summary>While I place my men before a siege: on my word, inside my zone, and with nothing changed when it can't be done.</summary>
+            private void SetDownBeforeTheSiege()
+            {
+                Siege(fight: false);
+                NoEngine.Zone = p => p.x < 70;
+                try
+                {
+                    Calls.Clear();
+                    MySideTaken t = Give("{'say': 'there', 'place': [{'formation': '" + N(I) + "', 'at': 'behind the left wall', 'shape': 'loose', 'width': 8}]}");
+                    Frames(10);
+                    IEnumerable<string> no = t.Refused.Concat(Heard.Select(l => l.Text)).Concat(_lieutenant.Since());
+                    _check(no.Any(l => l.Contains("lies outside your zone")) && !On(I).Any(c => c.Contains("SetMovementOrder") || c.Contains("SetArrangementOrder") || c.Contains("SetFormOrder")), "battle-my-sieges.before: behind the left wall lies outside my zone: not done, I read why, and nothing of the formation is changed (" + All0(no) + "; " + All0(On(I)) + ")");
+                    Calls.Clear();
+                    t = Give("{'say': 'there', 'place': [{'formation': '" + N(I) + "', 'at': [10, 0], 'shape': 'loose', 'width': 8}]}");
+                    Frames(10);
+                    _check(t.Any && On(I).Any(c => c.Contains("SetArrangementOrder")) && On(I).Any(c => c.Contains("SetFormOrder")) && !F(I).IsAIControlled, "battle-my-sieges.before: inside it they are set down, in the shape and the width I said (" + All0(On(I)) + "; refused " + All0(t.Refused) + ")");
+                    // nowhere is there room for them
+                    Siege(fight: false);
+                    Calls.Clear();
+                    Vec2 stood = F(I).OrderPosition;
+                    string Looks() => F(I).ArrangementOrder.OrderEnum + ", " + F(I).FormOrder.OrderEnum + ", " + N0(F(I).Width) + " m wide, " + Does(F(I)) + ", " + (F(I).IsAIControlled ? "the AI's" : "mine");
+                    string looked = Looks();
+                    NoEngine.NoRoom = true;
+                    t = Give("{'say': 'there', 'place': [{'formation': '" + N(I) + "', 'at': [10, 0], 'shape': 'loose', 'width': 8}]}");
+                    Frames(10);
+                    NoEngine.NoRoom = false;
+                    no = t.Refused.Concat(Heard.Select(l => l.Text)).Concat(_lieutenant.Since());
+                    _check(no.Any(l => l.EndsWith("; it stays as it was")) && Looks() == looked && F(I).OrderPosition.Distance(stood) < 0.1f, "contract, a placing without room: nothing of the formation is changed, and it is said so (" + All0(no) + "; before " + looked + "; after " + Looks() + ")");
+                    Clean("placing before a siege");
+                }
+                finally { NoEngine.Zone = null; NoEngine.NoRoom = false; }
+            }
+
+            /// <summary>I take them back while they are on their way to the wall: that they get there is no news of the lieutenant's any more.</summary>
+            private void MyHandOnTheWay()
+            {
+                foreach (string end in new[] { "my hand", "given back", "stop", "somebody else's order" })
+                {
+                    Siege();
+                    Breached();
+                    Give(Orders(Order(I, "'do': 'go', 'at': 'left wall'")));
+                    Frames(20);
+                    if (end == "my hand") Hand(OrderType.StandYourGround, I); else if (end == "given back") Give("{'say': 'yes', 'give_back': ['" + N(I) + "']}"); else if (end == "stop") StopNow("I said stop"); else Quietly(() => F(I).SetMovementOrder(MovementOrder.MovementOrderCharge));
+                    Frames(20);
+                    Heard.Clear();
+                    ToTheWall(I, 20);
+                    Frames(60);
+                    _check(!Heard.Any(l => l.Kind == "arrived" || l.Kind == "partly" || l.Kind == "stuck"), "contract, arrivals: on their way to the wall, then " + end + ": nobody counts who gets there any more (" + Lines() + ")");
+                }
+            }
+
+            private void HitsOnMySide()
+            {
+                Siege();
+                Agent foe = _theirs.ActiveAgents.First();
+                Agent[] men = MenOf(F(I)).ToArray();
+                KillingBlow arrow = default(KillingBlow);
+                arrow.IsMissile = true; arrow.IsValid = true; arrow.WeaponClass = (int)WeaponClass.Boulder; arrow.OwnerId = foe.Index;
+                for (int i = 0; i < 4; i++)
+                {
+                    if (i < 3) Quietly(() => { var blow = default(Blow); var hit = default(AttackCollisionData); _lieutenant.OnScoreHit(men[i], foe, null, false, true, in blow, in hit, 10, 0, 0); });
+                    Dies(men[i], arrow, by: foe);
+                }
+                Frames(5);
+                BattleMoment m = _lieutenant.Moment(true);
+                BattleFelled f = m.Own.First(x => x.Slot == 0).Felled;
+                _check(f != null && f.Engines == 3 && f.Arrows == 1 && m.ToEngines == 3 && m.Fallen == 4, "battle-talk.what-felled-them: on my own side: three of mine fell to engines, one to an arrow (" + (f == null ? "nothing" : f.Engines + ", " + f.Arrows) + "; of all " + m.ToEngines + " of " + m.Fallen + ")");
+                _check(_lieutenant.Ground?.GateSide == "middle", "contract, a castle: on which side the gate is, for my lieutenant too (" + _lieutenant.Ground?.GateSide + ")");
+                Reach = p => p.x == 0 && p.y == 0 || p.x > 150 && p.y < 20;   // where a man's middle is, only the engine knows: it says 0/0
+                try
+                {
+                    Aims(MenOf(F(R)).First());
+                    Quietly(() => { Set(_ballista, "CurrentAmmo", 20); Set(_ballista, "StartingAmmoCount", 20); });
+                    Frames(20);
+                    BattleThing b = ThingNow("ballista");
+                    _check(b?.CanHit != null && b.CanHit.Contains("their infantry") && !b.CanHit.Contains("their archers"), "contract, an engine: what mine could hit now: their infantry, not their archers (" + (b?.CanHit == null ? "nothing" : string.Join(", ", b.CanHit)) + "; pilot " + (_ballista.PilotAgent != null) + "; seen " + string.Join(" || ", _seen.Where(x => !x.StartsWith("MissingField")).Take(4)) + ")");
+                }
+                finally { Reach = null; }
+            }
+
+            private void WhatIWantToBeToldOf()
+            {
+                Siege();
+                Give("{'say': 'I will', 'tell': [{'when': 'men(\\\"infantry\\\") <= 17', 'say': 'three of yours have fallen'}, {'when': 'open(left)', 'say': 'the left side is open'}]}");
+                Frames(20);
+                bool early = Heard.Any(l => l.Kind == "asked");
+                foreach (Agent a in MenOf(F(I)).Take(3).ToList()) Dies(a);
+                Frames(20);
+                int first = Heard.Count(l => l.Kind == "asked" && l.Text.Contains("three of yours have fallen"));
+                bool other = Heard.Any(l => l.Text.Contains("the left side is open"));
+                Breached();
+                Frames(40);
+                _check(!early && first == 1 && !other && Heard.Count(l => l.Text.Contains("three of yours have fallen")) == 1 && Heard.Count(l => l.Kind == "asked" && l.Text.Contains("the left side is open")) == 1, "battle-lieutenant.not-unasked: what I wanted to be told of, each when it comes true, and once (" + (early ? "too early; " : "") + Lines() + ")");
+            }
+
+            private void HowItEndsForMe()
+            {
+                foreach (var (won, words) in new[] { (true, "you won"), (false, "they won") })
+                {
+                    _roomThere = true;
+                    try { Siege(); } finally { _roomThere = false; }
+                    Frames(20);
+                    _lieutenant.OnMissionResultReady(won ? MissionResult.CreateSuccessful(_m) : MissionResult.CreateDefeated(_m));
+                    Frames(5);
+                    typeof(BattleMine).GetMethod("OnEndMission", All).Invoke(_lieutenant, null);
+                    string over = Path.Combine(_lieutenantFolder, "over.json");
+                    for (int i = 0; i < 300 && !File.Exists(over); i++) System.Threading.Thread.Sleep(10);
+                    string said = File.Exists(over) ? (string)Newtonsoft.Json.Linq.JObject.Parse(File.ReadAllText(over))["result"] : "no over.json";
+                    _check(said == words, "contract, the end: to my lieutenant \"you\" is me: I " + (won ? "win" : "lose") + ": \"" + words + "\" (" + said + ")");
+                }
+            }
+
             /// <summary>Archers at a marked post, on my side: a step of ours or not, the game's AI is never switched on for them.</summary>
             private void ShootFromAPost()
             {
@@ -960,9 +1072,9 @@ namespace SmokeTest
             {
                 foreach (bool can in new[] { true, false })
                 {
-                    string next = can ? "{'do': 'go', 'at': [0, 0]}" : "{'do': 'charge', 'target': 'their archers'}";
+                    string next = can ? "{'do': 'go', 'at': [0, 0]}" : "{'do': 'work', 'thing': 'left tower'}";   // which is a wreck: the game's part refuses that step
                     Siege();
-                    if (!can) foreach (Agent a in MenOf(_theirs.GetFormation(R)).ToList()) Dies(a);
+                    if (!can) Quietly(() => Set(_tower.DestructionComponent, "_hitPoint", 0f));
                     Written("{'do': 'work', 'thing': 'ram', 'alone': true}", next);
                     Frames(10);
                     bool alone = Works(_ram, I) && !_ram.ForcedUse;
@@ -971,7 +1083,7 @@ namespace SmokeTest
                     Clean("step after step");
                     Siege();
                     Breached();
-                    if (!can) foreach (Agent a in MenOf(_theirs.GetFormation(R)).ToList()) Dies(a);
+                    if (!can) Quietly(() => Set(_tower.DestructionComponent, "_hitPoint", 0f));
                     if (can)
                     {
                         Written("{'do': 'go', 'at': 'left wall'}", "{'do': 'work', 'thing': 'left tower'}");
@@ -1090,8 +1202,10 @@ namespace SmokeTest
                 _check(!t.Any, "contract, what is taken: nothing of that answer was given, so nothing is said to have been (Any)");
                 t = PutEngine("catapult", ram.Name);
                 _check(t.Given.Count == 0 && t.Refused.Count == 1 && _points[0].DeployedWeapon == null && t.Refused.Any(l => l.Contains("ram")), "contract, before the siege: a catapult where the ram goes: refused, with what fits there (" + All0(t.Refused) + ")");
+                var steps = new List<string>();
+                _points[2].OnDeployOrDisband += p => steps.Add(p.DeployedWeapon?.GetType().Name ?? "nothing");
                 t = PutEngine("catapult", a.Name);
-                _check(t.Any && _points[2].DeployedWeapon is Mangonel, "contract, before the siege: a catapult in the ballista's stead: it stands there now (" + _points[2].DeployedWeapon?.GetType().Name + "; refused " + All0(t.Refused) + ")");
+                _check(t.Any && _points[2].DeployedWeapon is Mangonel && steps.SequenceEqual(new[] { "nothing", "Mangonel" }), "contract, before the siege: a catapult in the ballista's stead, which is taken down first: it stands there now (" + string.Join(", ", steps) + "; " + _points[2].DeployedWeapon?.GetType().Name + "; refused " + All0(t.Refused) + ")");
                 t = PutEngine("ballista", b.Name);
                 _check(t.Any && _points[3].DeployedWeapon is Ballista, "contract, before the siege: the ballista went back to those left, so it can stand at the other place (" + _points[3].DeployedWeapon?.GetType().Name + "; refused " + All0(t.Refused) + ")");
                 t = PutEngine("ballista", b.Name);

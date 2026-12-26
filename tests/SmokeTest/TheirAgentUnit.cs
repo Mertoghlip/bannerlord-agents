@@ -82,7 +82,7 @@ namespace SmokeTest
                 foreach (MethodInfo when in typeof(BattleAgent).Assembly.GetType("BannerlordAgents.Text").GetMethods(All).Where(m => m.Name == "When" && m.ReturnType == typeof(string))) h.Patch(when, prefix: new HarmonyMethod(typeof(Field).GetMethod("SomeDay", All)));
                 ISee(true);
                 Listen();
-                foreach (Action part in new Action[] { FirstMessage, ItsPlan, ItsLosses, ItsGeneral, ItArrives, OnlySomeArrive, BySiegeEngines, WhoFled, TheNextWave, NewMen, StillToCome, OnAWall, TheLoadingWaits, TheLoadingWaitsAtACastle, NearestOfBoth, ItsCastle, ItsEngine, BesideInTheCastle, ToTheDeath, ItsEngineWaits, TheEndOfIt, MapUnreadable, Recorded, StopInTheFight, StopWithAnAnswer, StopWhileLoading, StopUnderThePicture, MyLieutenantStops, BothStop, MyNumbersForThem })
+                foreach (Action part in new Action[] { FirstMessage, ItsPlan, ItsLosses, ItsGeneral, ItArrives, OnlySomeArrive, BySiegeEngines, WhoFled, TheNextWave, NewMen, StillToCome, OnAWall, TheLoadingWaits, TheLoadingWaitsAtACastle, NearestOfBoth, ItsCastle, ItsEngine, BesideInTheCastle, ToTheDeath, ItsEngineWaits, NobodyWorksItAlone, TheEndOfIt, MapUnreadable, Recorded, StopInTheFight, StopWithAnAnswer, StopWhileLoading, StopUnderThePicture, MyLieutenantStops, BothStop, MyNumbersForThem })
                     try { part(); }
                     catch (Exception e) { _check(false, "contract: " + part.Method.Name + " ran to its end without an exception (" + (e.InnerException ?? e).ToString().Replace("\r\n", " | ") + ")"); }
             }
@@ -574,6 +574,17 @@ namespace SmokeTest
                     _check(string.Join(" ", Wakes().Select(x => Texts(x["changes"]) + Texts(x["last"]) + Texts(x["why"]))).Contains("shoots now: some of theirs are there"), "battle-siege.empty-told: it reads it in its next message (" + Texts(w?["changes"]) + "; " + Texts(w?["last"]) + ")");
                 }
                 finally { Reach = null; }
+            }
+
+            /// <summary>Its archers alone were to work the ballista, and they are all gone: it calls whoever is near again.</summary>
+            private void NobodyWorksItAlone()
+            {
+                Theirs(() => { Castle(true); Set(_ballista, "DefaultSide", BattleSideEnum.Defender); });
+                Begins("{'wake': 1, 'orders': [{'formation': 'infantry', 'do': 'stop', 'why': 'hold'}, {'formation': 'archers', 'do': 'work', 'thing': 'ballista', 'alone': true, 'why': 'shoot'}]}");
+                bool alone = !_ballista.ForcedUse && _ballista.IsUsedByFormation(_theirs.GetFormation(R));
+                foreach (Agent a in MenOf(_theirs.GetFormation(R)).ToList()) Fell(a, _me);
+                Until(() => _ballista.ForcedUse, 3000);
+                _check(alone && _ballista.ForcedUse, "battle-siege.crews: the archers who worked the ballista alone have all fallen: it calls its crew by itself again (" + (alone ? "" : "they never worked it alone; ") + "calls " + _ballista.ForcedUse + "; " + string.Join(" | ", Wakes().Select(x => Texts(x["changes"]))) + ")");
             }
 
             private void TheEndOfIt()
