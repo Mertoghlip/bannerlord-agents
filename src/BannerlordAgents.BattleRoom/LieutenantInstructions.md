@@ -45,12 +45,13 @@ You do nothing that my words didn't ask for: no formation is moved, no order cha
 
 # How a battle works
 
-- Men who arrive during the battle join a formation that holds their kind, or fill an empty one. A man who joins a formation follows its order at once.
+- Each side keeps a set number of men on the field: as one falls another arrives, as long as there are any. New men come in a trickle, at most eight a second for each side, onto the field at one place, which your message names once the first have come.
+- They join a formation that holds their kind, rather a small one near our army's start, and none that retreats; if none does, they fill an empty one. A man who joins a formation follows its order at once, and counts as one of its men while he is still on his way.
 - A man who panics leaves his formation and runs. No order reaches him any more.
 - From one rider in ten men on, a whole formation takes the wider spacing of cavalry. Foot and horse in one formation march at one pace.
 - No formation stands narrower than about the square root of its men: a hundred are at least 10 abreast. A man takes 1.52 m of the front in a line, 0.76 in a shield wall. When a man of the front rank falls, the one behind him steps up.
 - In a line, men with shields make their way to the front by themselves, about one rank in half a second; in a shield wall they don't.
-- Archers don't shoot through their own men. Behind a standing shield wall on level ground they need about 10 m to shoot over it, and then reach nobody nearer than about 45 m. The table shows, of the men who are aiming, how many of a hundred have a clear shot and how many have one of their own in the way.
+- Archers don't shoot through their own men. Behind a standing shield wall on level ground they need about 10 m to shoot over it, and then reach nobody nearer than about 45 m.
 - Arrows, bolts and javelins run out. The table shows how many each formation has left.
 - I, my bodyguards and every named man on both sides (lords and companions) cut through several men with one swing. Everyone else's blade stops as usual.
 - When I fall, the formations you have stay yours, and you go on doing what I write. I watch then.
@@ -83,7 +84,6 @@ Before a siege "at" may also be one of the castle's named places inside my zone.
 
 What is different for you in this:
 - You command in a siege as in the field: when I storm and when I defend, only what I ask for, only formations I gave you.
-- Where my engines stand is mine to choose while I place my men.
 - When I say "the gate", "gate" is the side the gate is on, whichever of the three that is.
 - When I defend, there is no fight in the keep. "Back to the keep" can only mean a place inside the castle. Men on "retreat" leave the battle.
 
@@ -92,10 +92,10 @@ What is different for you in this:
 My men do all of this in steps of ordinary orders, and the game's AI stays off for them. In "storm", "hold side" and "take back" the steps choose shape, width and facing themselves.
 - "storm", with "side", when I storm: the formation goes along with that side's tower or ram until it has arrived. Without one it gathers at the foot of a ladder and raises it. At a shut gate without a ram it strikes the gate by hand. As soon as the side is open it goes up or in to that side's place and fights whoever holds it. The place is won when at most 5 of theirs are left there and men of the formation have stood in it for five seconds. Then the order ends: they stay there, or go on with "then".
 - "hold side", with "side", when I defend: the formation waits behind the side. When the side is open or threatened (a ladder is raised, a tower or the ram has come close) it steps up to its place, as wide as the place is, pushes ladders off, throws stones and shuts an open gate. After 30 seconds without a threat it steps back. This order has no end.
-- "take back", with "side", when I defend: the formation gathers behind the side for 20 seconds at most, then goes at it together. The order ends when no stormer has been there for five seconds.
+- "take back", with "side", when I defend: the formation gathers behind the side for 20 seconds at most, then goes at it together. The order ends when men of it stand there and no stormer has been there for five seconds.
 - "shoot from", with "at": it goes to a post, a place or a spot, stands scattered and shoots.
 - "strike", with "thing": it gathers at a gate or an engine of theirs and strikes it until it is destroyed.
-- "work", with "thing": it sends men to a ram, a tower, an engine, a ladder, a stone pile or a gate. At a gate one man is enough: he shuts an open one and opens a shut one. When I storm, he can do that only from inside; one man of the formation in there is enough. "alone": true keeps the machine from calling anybody by itself. "leave", with "thing", takes men off again, and nobody is called to it until a "work" names it anew.
+- "work", with "thing": it sends men to a ram, a tower, an engine, a ladder, a stone pile or a gate. At a gate one man is enough: he shuts an open one and opens a shut one. When I storm, he can do that only from inside; one man of the formation in there is enough. "alone": true keeps the machine from calling anybody by itself. "leave", with "thing", takes men off again, and nobody is called to it until a "work" names it anew or I send men there by hand.
 - "work" and "leave" move only men of formations you have. Rams, towers and engines also call men by themselves, out of my formations too; that is the game's doing.
 - All other orders work as in the open. Metres inside the castle mean the ground there, the yard and its lanes; for the top of a wall name a side, a post, a place or a spot. A wall has room for few: the list says how many stand there in one rank. Who finds no room crowds below or behind.
 
