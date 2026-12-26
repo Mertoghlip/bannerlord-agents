@@ -36,7 +36,7 @@ internal sealed class LieutenantBattleTalk
     internal List<Line> Shown;                     // to be said to me and not said yet (0.41.0)
     internal List<Line> TakeShown();               // that, and it is empty then
     internal static string InChat(Line l);         // how a line stands in the game's chat
-    internal const int MostInChat = 200;
+    internal const int MostInChat = 240;
     internal string Status { get; }                // under the lines: "" when nothing is awaited
     internal bool Waiting { get; }                 // words of mine have no answer yet
     internal List<string> Notes, War;              // how I like my battles fought; my words about the war

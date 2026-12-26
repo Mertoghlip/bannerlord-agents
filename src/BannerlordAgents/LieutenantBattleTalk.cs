@@ -63,7 +63,7 @@ namespace BannerlordAgents
         /// <summary>After so many seconds without an answer the box says that it is still waiting; after so many it gives the answer up (the battle room itself gives up long before).</summary>
         internal const double StillWaiting = 20, GiveUp = 300;
         /// <summary>So many letters of a line go into the game's chat, which shows it for ten seconds; the rest is in the box (battle-lieutenant.chat-most).</summary>
-        internal const int MostInChat = 200;
+        internal const int MostInChat = 240;
         private const int MostLines = 200, MostNote = 400;
 
         /// <summary>The parts of an answer that the tools carry out.</summary>
