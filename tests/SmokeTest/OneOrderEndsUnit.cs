@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using BannerlordAgents;
 using BannerlordAgents.Battle;
@@ -145,6 +146,7 @@ namespace SmokeTest
 
             // ---------- my words, frames, and what I read ----------
 
+            private Exception _intoTheTalk;                                          // what Take has thrown at the talk, which calls it
             private void Step(int n = 1)
             {
                 for (; n > 0; n--)
@@ -161,7 +163,7 @@ namespace SmokeTest
                 if (t != null) return t;
                 _step = true;
                 try { t = Give(json); }
-                catch (Exception e) { _out = _out ?? e; t = new MySideTaken { Given = new List<string>(), Refused = new List<string>() }; }
+                catch (Exception e) { _intoTheTalk = _intoTheTalk ?? e; t = new MySideTaken { Given = new List<string>(), Refused = new List<string>() }; }
                 finally { _step = false; }
                 EachFrame();
                 return t;
@@ -171,6 +173,7 @@ namespace SmokeTest
                 NothingBreaks(); _failed = 0; _loud = false; _step = false;
                 begins();
                 Heard.Clear(); Calls.Clear();
+                _intoTheTalk = null;
                 Begun();
             }
             private void InTheOpen(bool fight = true) => Afresh(() =>
@@ -187,6 +190,8 @@ namespace SmokeTest
             private static bool Blames(string s) => s != null && OfOurs.IsMatch(s) && AFault.IsMatch(s);
             private static bool Names(string s, string n) => s != null && n != null && Regex.IsMatch(s, @"(?<!\w)(?<!their )" + Regex.Escape(n) + @"(?!\w|\s*\d)", RegexOptions.IgnoreCase);
             private List<MyTold> Blamed() => Heard.Where(t => Blames(t.Text)).ToList();
+            /// <summary>Lines about none in particular that something of the code has failed. Whose fault it is, the entry asks only of the line about one order.</summary>
+            private List<MyTold> ForAll() => Heard.Where(t => t.Formation == null && t.Text != null && AFault.IsMatch(t.Text)).ToList();
             private bool Lone(string n, IEnumerable<string> others) { List<MyTold> b = Blamed(); return b.Count == 1 && Names(b[0].Text, n) && !others.Any(o => Names(b[0].Text, o)); }
 
             private static FormationClass[] Four => new[] { FormationClass.Infantry, FormationClass.Ranged, FormationClass.Cavalry, FormationClass.HeavyInfantry };
@@ -198,34 +203,34 @@ namespace SmokeTest
             private string OnTheMap(float x, float y) { double[] p = _lieutenant.Frame.FromMap(x, y); return "[" + N0(p[0]) + ", " + N0(p[1]) + "]"; }
             private const string ToCharge = "'do': 'charge'";
             private string ToHold(FormationClass k) => "'do': 'rules', 'order': 'hold a place', 'at': " + Here(k);
-            private string ThenCharge(FormationClass k) => "'do': 'go', 'at': " + OnTheMap(-60, RowOf(k)) + ", 'then': {'do': 'charge'}";
+            private string ThenCharge(FormationClass k) => "'do': 'go', 'at': " + Here(k) + ", 'then': {'do': 'charge'}";
             private void TheirsNear(FormationClass k) { Vec2 at = F(k).CurrentPosition; TheirsTo(at.x + 15, at.y); }
             private void UntilTheyCharge(FormationClass k, int most = 300) { for (int i = 0; i < most && !Charges(k); i++) Step(); }
-            /// <summary>All of them stand where they were sent, shoulder to shoulder.</summary>
+            private readonly Dictionary<FormationClass, Vec2[]> _stood = new Dictionary<FormationClass, Vec2[]>();
+            /// <summary>They were sent to the place where they stand; now they are far from it, and still on their way.</summary>
+            private void TheyLeave(FormationClass k)
+            {
+                Agent[] men = MenOf(F(k)).ToArray();
+                _stood[k] = men.Select(a => a.Position.AsVec2).ToArray();
+                Quietly(() => { for (int i = 0; i < men.Length; i++) PutAt(men[i], 300 + i, 300); F(k).OnUnitAddedOrRemoved(); });
+            }
             private void TheyArrive(FormationClass k)
             {
-                Vec2 to = F(k).OrderPosition;
-                BattleFormation f = Own(k);
-                double[] face = _lieutenant.Frame.TurnToMap(f.Facing);
                 Agent[] men = MenOf(F(k)).ToArray();
-                double wide = Math.Min(men.Length - 1, f.Width ?? men.Length - 1);
-                Quietly(() =>
-                {
-                    for (int i = 0; i < men.Length; i++) { double off = (i / (men.Length - 1.0) - 0.5) * wide; PutAt(men[i], (float)(to.x + face[1] * off - face[0] * 0.5), (float)(to.y - face[0] * off - face[1] * 0.5)); }
-                    F(k).OnUnitAddedOrRemoved();
-                });
+                Quietly(() => { for (int i = 0; i < men.Length; i++) PutAt(men[i], _stood[k][i].x, _stood[k][i].y); F(k).OnUnitAddedOrRemoved(); });
             }
             private string AiHas()
             {
                 List<string> on = Calls.Where(AiOn).Concat(Four.Concat(new[] { FormationClass.Bodyguard }).Where(k => F(k).CountOfUnits > 0 && F(k).IsAIControlled).Select(k => N(k) + " are the AI's")).ToList();
                 return on.Count == 0 ? null : All0(on);
             }
-            private string Astray() => _out != null ? "an error got out into the game: " + _out.GetType().Name + ": " + _out.Message : _touched.Count > 0 ? "touched " + All0(_touched) : null;
+            private string GotOut() => _out != null ? "into the game: " + _out.GetType().Name + ": " + _out.Message : _intoTheTalk != null ? "out of Take into the talk: " + _intoTheTalk.GetType().Name + ": " + _intoTheTalk.Message : null;
             /// <summary>What must hold after every failure, whatever else it ended.</summary>
             private void Harmless(string where)
             {
                 _check(AiHas() == null, "battle-lieutenant.no-ai: " + where + ": the game's AI is switched on for nobody (" + (AiHas() ?? "nobody") + ")");
-                _check(Astray() == null, "battle-lieutenant.whose-men: " + where + ": no formation is touched that it doesn't have, and no error gets out into the game (" + (Astray() ?? "none; " + Has()) + ")");
+                _check(_touched.Count == 0, "battle-lieutenant.whose-men: " + where + ": no formation is touched that it doesn't have (" + All0(_touched) + "; " + Has() + ")");
+                _check(GotOut() == null, "contract, the parts of a battle: " + where + ": our error stays inside, it gets neither into the game nor into the talk (" + (GotOut() ?? "none") + ")");
             }
 
             private void Part(Action part)
@@ -285,6 +290,8 @@ namespace SmokeTest
                 string words = Orders(Four.Select(x => Order(x, x == k ? b.Order(k) : x == charges ? ToCharge : x == marches ? ThenCharge(x) : ToHold(x))).ToArray());
                 if (b.Wait < 0) Breaks(F(k), 1, b.Call);
                 Word(words);
+                TheyLeave(marches);
+                if (b.Men == "Move") TheyLeave(k);
                 if (b.Wait >= 0)
                 {
                     Step(b.Wait);
@@ -312,7 +319,7 @@ namespace SmokeTest
                 t.Must("battle-lieutenant.whose-men: our code fails " + b.When + ": nothing more is done with that formation", failed && On(k).Count == 0, came + All0(On(k)));
                 TheyArrive(marches);
                 UntilTheyCharge(marches);
-                t.Must(error + "what another was to do next comes when it has arrived", failed && Leads(marches) && Charges(marches), came + N(marches) + " " + Does(F(marches)) + "; " + Has());
+                t.Must(error + "what another was to do next comes when it has arrived", failed && Leads(marches) && Charges(marches), came + N(marches) + " " + Does(F(marches)) + ", there " + Own(marches)?.There + ", arrived " + Own(marches)?.Arrived + "; " + Has());
                 TheirsNear(holds);
                 UntilTheyCharge(holds);
                 t.Must(error + "another's written order goes on by itself, and goes at an enemy who comes near", failed && Leads(holds) && Charges(holds), came + N(holds) + " " + Does(F(holds)) + "; " + Has());
@@ -323,7 +330,8 @@ namespace SmokeTest
                 bool both = new[] { k, charges }.All(x => Leads(x) && On(x).Any(c => c.Contains("SetMovementOrder")) && Does(F(x)) == "FallBack");
                 t.Must(error + "it takes my next words, for that formation too", failed && taken.Any && taken.Refused.Count == 0 && both, came + "refused " + All0(taken.Refused) + "; " + DoesAll() + "; " + Has());
                 t.Must("battle-lieutenant.no-ai: our code fails " + b.When + ": the game's AI is switched on for nobody", failed && (ai ?? AiHas()) == null, came + (ai ?? AiHas() ?? "nobody"));
-                t.Must("battle-lieutenant.whose-men: our code fails " + b.When + ": no formation is touched that it doesn't have, and no error gets out into the game", failed && Astray() == null, came + (Astray() ?? "none"));
+                t.Must("battle-lieutenant.whose-men: our code fails " + b.When + ": no formation is touched that it doesn't have", failed && _touched.Count == 0, came + All0(_touched));
+                t.Must("contract, the parts of a battle: our code fails " + b.When + ": our error stays inside, it gets neither into the game nor into the talk", failed && GotOut() == null, came + (GotOut() ?? "none"));
             }
 
             /// <summary>The same failure, in the middle of a charge: one of them charges because I said so, the other because its written order has gone at an enemy who came near.</summary>
@@ -355,7 +363,7 @@ namespace SmokeTest
                 InTheOpen();
                 int Sent() { try { return ((IMySide)_lieutenant).Send(new BattleWake { Kind = "words", Asks = "answer" }); } catch (Exception e) { _out = _out ?? e; return -1; } }
                 int first = Sent();
-                Word("{'say': 'I will', 'orders': [" + Order(R, ToCharge) + ", " + Order(C, ToCharge) + "], 'tell': [{'when': 'men(\\\"infantry\\\") <= 17', 'say': 'three of yours have fallen'}]}");
+                Word("{'say': 'I will', 'orders': [" + Order(R, ToCharge) + ", " + Order(C, ToCharge) + "], 'take': ['" + N(H) + "'], 'tell': [{'when': 'men(\\\"infantry\\\") <= 17', 'say': 'three of yours have fallen'}]}");
                 Step(20);
                 _lieutenant.Since();
                 Heard.Clear();
@@ -364,7 +372,8 @@ namespace SmokeTest
                 int second = Sent();
                 List<string> since = _lieutenant.Since();
                 List<MyTold> line = Blamed();
-                _check(_failed == 1 && first > 0 && second > first && _lieutenant.Level == MyLevel.Orders && _lieutenant.There && _lieutenant.Fight && !_lieutenant.Over && _out == null, "battle-lieutenant.our-error: one order has ended by our fault: my next words still go out to it, and it may still order (" + Came() + "message " + first + ", then " + second + "; level " + _lieutenant.Level + ", over " + _lieutenant.Over + ")");
+                _check(_failed == 1 && first > 0 && second > first && _lieutenant.Level == MyLevel.Orders && _lieutenant.There && _lieutenant.Fight && !_lieutenant.Over && GotOut() == null, "battle-lieutenant.our-error: one order has ended by our fault: my next words still go out to it, and it may still order (" + Came() + "message " + first + ", then " + second + "; level " + _lieutenant.Level + ", over " + _lieutenant.Over + ")");
+                _check(_failed == 1 && Leads(H) && Leads(C), "battle-lieutenant.our-error: one order has ended by our fault: a formation I gave it without an order stays with it, like those with one (" + Came() + Has() + ")");
                 _check(_failed == 1 && since.Any(l => Names(l, N(R))) && !since.Any(l => Names(l, N(C))), "contract, what became of its orders: it is told itself that this order is over, and of no other (" + Came() + All0(since) + ")");
                 _check(_failed == 1 && line.Count == 1 && line[0].Formation == N(R) && line[0].Kind == "broken", "contract, what I am told: the line belongs to that formation, and its kind is that of something I ordered that has broken down (" + Came() + string.Join(" / ", line.Select(l => l.Kind + ", " + (l.Formation ?? "about none") + ": " + l.Text)) + ")");
                 foreach (Agent a in MenOf(F(I)).Take(3).ToList()) Dies(a);
@@ -380,6 +389,7 @@ namespace SmokeTest
                 InTheOpen();
                 Vec2 at = F(R).CurrentPosition;
                 Word(Orders(Order(R, ToHold(R)), Order(C, ToCharge), Order(I, ThenCharge(I))));
+                TheyLeave(I);
                 Step(50);
                 TheirsNear(R);
                 UntilTheyCharge(R);
@@ -390,7 +400,7 @@ namespace SmokeTest
                 string came = Came();
                 ready = ready && came == "";
                 _check(ready && _lieutenant.Given.Count == 0, "battle-lieutenant.our-error-all: our code fails as it looks at the field, for no order in particular: all of them end, and the formations are mine (" + came + Has() + ")");
-                _check(ready && Blamed().Count == 1, "battle-lieutenant.our-error-all: a line says so, one and not one for each formation (" + came + Lines() + ")");
+                _check(ready && ForAll().Count == 1, "battle-lieutenant.our-error-all: a line says so, one and not one for each formation (" + came + Lines() + ")");
                 string archers = Does(F(R));
                 float off = F(R).OrderPosition.Distance(at);
                 _check(ready && Charges(C) && Does(F(I)) == "Move", "battle-lieutenant.our-error-men: those under a plain order keep the last one they were told (" + came + DoesAll() + ")");
@@ -410,7 +420,7 @@ namespace SmokeTest
                 Heard.Clear();
                 BreaksOutside(int.MaxValue);
                 Step(300);
-                _check(_failed > 0 && _lieutenant.Given.Count == 0 && Blamed().Count >= 1 && Blamed().Count <= 3 && _out == null, "battle-lieutenant.our-error-all: half a minute long our code fails at every look: all orders are over, no error gets out into the game, and I don't read of it again and again (" + (_failed == 0 ? "nothing failed; " : "") + Blamed().Count + " lines: " + Lines() + "; " + Has() + ")");
+                _check(_failed > 0 && _lieutenant.Given.Count == 0 && ForAll().Count >= 1 && ForAll().Count <= 3 && GotOut() == null, "battle-lieutenant.our-error-all: half a minute long our code fails at every look: all orders are over, no error gets out, and I don't read of it again and again (" + (_failed == 0 ? "nothing failed; " : "") + ForAll().Count + " lines: " + Lines() + "; " + Has() + ")");
             }
 
             private void TooOften()
@@ -436,7 +446,7 @@ namespace SmokeTest
                     }
                     _check(right, "battle-lieutenant.our-errors-most: " + where + "after the first and after the second it goes on, and takes new orders (" + string.Join(" | ", steps) + ")");
                     _check(right && _lieutenant.Given.Count == 0, "battle-lieutenant.our-error-all: " + where + "with the third all its orders end, that of the infantry too, which had gone well (" + Has() + ")");
-                    _check(right && Blamed().Any(l => l.Formation == null), "battle-lieutenant.our-error-all: " + where + "a line says that all of them are over, not only one, and that the fault is ours (" + string.Join(" / ", Heard.Select(l => l.Kind + ", " + (l.Formation ?? "about none") + ": " + l.Text)) + ")");
+                    _check(right && ForAll().Count > 0, "battle-lieutenant.our-error-all: " + where + "a line says so, one about all of them and not only about the last order (" + string.Join(" / ", Heard.Select(l => l.Kind + ", " + (l.Formation ?? "about none") + ": " + l.Text)) + ")");
                     _check(right && Charges(I), "battle-lieutenant.our-error-men: " + where + "the infantry keeps the last one it was told (" + Does(F(I)) + ")");
                     Calls.Clear();
                     MySideTaken t = Word(Orders(Order(I, "'do': 'fall back'"), Order(H, "'do': 'fall back'"))), all = Word("{'say': 'all', 'take': ['all']}");
@@ -508,6 +518,7 @@ namespace SmokeTest
                 {
                     InTheOpen();
                     Word(Orders(Four.Select(k => Order(k, k == I ? ThenCharge(k) : ToCharge)).ToArray()));
+                    TheyLeave(I);
                     Step(20);
                     bool ready = Four.All(Leads);
                     var left = new HashSet<object>(new[] { R, C, H }.Take(many).Select(k => (object)F(k)));
@@ -550,6 +561,7 @@ namespace SmokeTest
                     string[] calls = Setters.Concat(new[] { Read, "get_OrderPosition" }).ToArray();
                     if (wait < 0) Breaks(F(R), int.MaxValue, calls);
                     Word(words);
+                    TheyLeave(I);
                     if (wait >= 0) { Step(wait); Breaks(F(R), int.MaxValue, calls); }
                     UntilItFails(); Step(10);
                     bool failed = _failed > 0;
@@ -622,6 +634,7 @@ namespace SmokeTest
                     InTheOpen();
                     Vec2 at = F(H).CurrentPosition;
                     Word(Orders(Order(I, ThenCharge(I)), Order(R, ToCharge), Order(C, ToCharge), Order(H, ToHold(H))));
+                    TheyLeave(I);
                     Step(30);
                     TheirsNear(H);
                     UntilTheyCharge(H);
@@ -654,6 +667,7 @@ namespace SmokeTest
                 {
                     InTheOpen();
                     Word(Orders(Order(R, ToCharge), Order(C, ToHold(C)), Order(I, ThenCharge(I))));
+                    TheyLeave(I);
                     Step(30);
                     bool first = when.StartsWith("right");
                     if (first) { Breaks(F(R), 1, Read); UntilItFails(); }
@@ -663,11 +677,12 @@ namespace SmokeTest
                     TheyArrive(I);
                     TheirsNear(C);
                     Step(200);
+                    int times = _failed;
+                    bool still = Calls.Count == 0 && _lieutenant.Given.Count == 0;
                     MySideTaken t = Word(Orders(Order(H, ToCharge)));
                     Step(10);
-                    int times = _failed;
                     NothingBreaks();
-                    _check((!first || times == 1) && _out == null && Calls.Count == 0 && _lieutenant.Given.Count == 0 && !t.Any, "battle-lieutenant.decided: the battle is decided " + when + ": nothing gets out into the game, no formation is touched, and no order is given (failed " + times + " times; " + All0(Calls) + "; " + Has() + ")");
+                    _check((!first || times == 1) && still && Calls.Count == 0 && _lieutenant.Given.Count == 0 && !t.Any, "battle-lieutenant.decided: the battle is decided " + when + ": no formation is touched, and no order is given (failed " + times + " times; " + All0(Calls) + "; " + Has() + ")");
                     Harmless("the battle is decided " + when);
                 }
             }
@@ -699,12 +714,15 @@ namespace SmokeTest
                 {
                     InTheOpen(false);
                     Breaks(F(k), 1, "SetPositioning");
-                    MySideTaken t = Word("{'say': 'there', 'place': [" + string.Join(", ", three.Select(x => "{'formation': '" + N(x) + "', 'at': " + OnTheMap(-30, RowOf(x)) + "}")) + "]}");
+                    MySideTaken t = Word("{'say': 'there', 'place': [" + string.Join(", ", three.Select(x => "{'formation': '" + N(x) + "', 'at': " + OnTheMap(-30, RowOf(x)) + "}")) + "], 'orders': [" + Order(C, ToCharge) + "]}");
                     Step(10);
                     float[] off = three.Where(x => x != k).Select(x => F(x).OrderPosition.Distance(new Vec2(-30, RowOf(x)))).ToArray();
                     string lines = All0(t.Refused) + "; told " + Lines();
                     _check(_failed == 1 && off.All(x => x < 15) && three.All(x => Leads(x) == (x != k)), "battle-lieutenant.our-error: before the fight three are set down, and our code fails at " + N(k) + ": the other two stand where I said, and are still given to it (" + Came() + string.Join(", ", off.Select(x => N0(x) + " m off")) + "; " + Has() + "; " + lines + ")");
                     _check(_failed == 1 && t.Refused.Concat(Heard.Select(l => l.Text)).Count(l => Blames(l) && Names(l, N(k))) >= 1, "battle-lieutenant.our-error: before the fight three are set down, and our code fails at " + N(k) + ": a line names them and says that the fault is ours (" + Came() + lines + ")");
+                    Quietly(() => { Set(_m, "_missionMode", MissionMode.Battle); Set(_m, "IsDeploymentFinished", true); });
+                    Step(20);
+                    _check(_failed == 1 && Leads(C) && Charges(C), "battle-lieutenant.our-error: before the fight our code fails as " + N(k) + " are set down: an order that waits for the fight to begin is carried out then (" + Came() + DoesAll() + "; " + Has() + ")");
                     Harmless("setting down that fails, " + N(k));
                 }
             }
@@ -791,7 +809,7 @@ namespace SmokeTest
                         Step(1 + r.Next(10));
                         string at = "battle " + seed + ", step " + step + ", " + did + " (" + bad + " failures): ";
                         if (!new HashSet<string>(has.Select(N)).SetEquals(_lieutenant.Given)) { wrong.Add(at + "it should have " + (has.Count == 0 ? "none" : string.Join(", ", has.Select(N))) + " and " + Has()); break; }
-                        if (Astray() != null) { wrong.Add(at + Astray()); break; }
+                        if (GotOut() != null || _touched.Count > 0) { wrong.Add(at + (GotOut() ?? "touched " + All0(_touched))); break; }
                         if (AiHas() != null) { wrong.Add(at + "the AI: " + AiHas()); break; }
                     }
                     if (bad >= 3) shut++;
@@ -954,35 +972,40 @@ namespace SmokeTest
                 Word(Orders(Order(I, "'do': 'go', 'at': [10, 0]")));
                 Step(10);
                 int failures = 0;
-                for (int i = 0; i < 3; i++) { Breaks(_ballista, 1, "SetAI"); Word("{'say': 'yes', 'engines': [" + Aim(_ballista) + "]}"); UntilItFails(20); failures += _failed; Step(5); if (i == 1 && !Leads(I)) failures = -9; }
+                for (int i = 0; i < 3; i++) { Breaks(_ballista, 1, "SetAI"); Word("{'say': 'yes', 'engines': [" + Aim(_ballista, i == 1 ? "'aim': 'their archers'" : "'aim': 'their infantry'") + "]}"); UntilItFails(20); failures += _failed; Step(10); if (i == 1 && !Leads(I)) failures = -9; }
                 MySideTaken no = Word("{'say': 'yes', 'orders': [" + Order(C, ToCharge) + "], 'engines': [" + Aim(_second) + "]}");
                 Step(20);
                 _check(failures == 3 && _lieutenant.Given.Count == 0 && !no.Any && !AimsAsSaid(_second) && !Charges(C), "battle-lieutenant.our-errors-most: three times our code fails at one engine: after two the infantry's order goes on, with the third all are over, and nothing is ordered any more, no engine either (" + (failures == 3 ? "" : failures < 0 ? "all had ended after two; " : "failed " + failures + " times; ") + "refused " + All0(no.Refused) + "; " + EngineDoes(_second) + "; " + Has() + ")");
             }
 
             private static bool FromOurCode() => new System.Diagnostics.StackTrace(2, false).GetFrames().Any(f => f.GetMethod()?.DeclaringType?.Assembly == typeof(BattleMine).Assembly);
+            private Exception Turns(int n)
+            {
+                _step = true;
+                try { for (int i = 0; i < n; i++) _ballista.Ai.Tick(null, null, _mine, 0.1f); return null; } catch (Exception e) { return e; } finally { _step = false; }
+            }
             /// <summary>An engine takes its turn in the game's own frame, not in my lieutenant's. If our code has a part in that and it fails there, it is that engine's order all the same.</summary>
             private void InTheEnginesTurn()
             {
                 WithTwoEngines();
                 Reach = p => true;
-                Aims(MenOf(F(R)).First());
+                Agent pilot = MenOf(F(R)).First();
+                Aims(pilot);
+                Quietly(() => Marshal.WriteInt32((IntPtr)(long)((UIntPtr)Of(typeof(Agent), "_controllerTypePointer").GetValue(pilot)).ToUInt64(), Convert.ToInt32(Enum.Parse(typeof(AgentControllerType), "AI"))));
                 Word("{'say': 'yes', 'orders': [" + Order(C, ToCharge) + ", " + Order(I, "'do': 'go', 'at': [10, 0]") + "], 'engines': [" + Aim(_ballista) + ", " + Aim(_second) + "]}");
                 Step(20);
                 bool ready = AimsAsSaid(_ballista) && AimsAsSaid(_second) && Leads(C) && Leads(I);
-                Exception got = null;
+                Exception plain = Turns(20);
                 BreaksAt(1, (o, call) => ReferenceEquals(o, _ballista) && EngineCalls.Contains(call) && FromOurCode());
-                _step = true;
-                try { for (int i = 0; i < 20; i++) _ballista.Ai.Tick(null, null, _mine, 0.1f); } catch (Exception e) { got = e; } finally { _step = false; }
+                Exception got = Turns(20);
                 int times = _failed;
                 NothingBreaks();
                 Step(20);
-                if (times == 0) return;   // our code has no part in its turn
-                string came = (ready ? "" : "they didn't aim as said; ") + EngineDoes(_ballista) + "; " + EngineDoes(_second) + "; " + Has() + "; " + Lines();
-                _check(ready && got == null, "contract, the parts of a battle: our code fails while an engine takes its turn in the game's own frame: that error doesn't get into the game (" + got?.GetType().Name + " " + got?.Message + "; " + came + ")");
-                _check(ready && AimsAsSaid(_second) && Leads(C) && Leads(I), "battle-lieutenant.our-error: our code fails while an engine takes its turn: the other engine and the formations go on (" + came + ")");
-                _check(ready && Lone(EngineName(_ballista), new[] { EngineName(_second), N(C), N(I) }), "battle-lieutenant.our-error: our code fails while an engine takes its turn: one line names it and says that the fault is ours (" + came + ")");
-                Harmless("a failure in an engine's own turn");
+                string came = (ready ? "" : "they didn't aim as said; ") + (plain == null ? "" : "its turn can't be tried here: " + plain.GetType().Name + "; ") + (times == 0 ? "our code asked nothing of the game there, so nothing failed; " : Came()) + "led by " + _ballista.Ai.GetType().Name + "; " + EngineDoes(_ballista) + "; " + EngineDoes(_second) + "; " + Has() + "; " + Lines();
+                _check(ready && (got == null || plain != null), "contract, the parts of a battle: an engine takes its turn in the game's own frame: no error of ours gets into the game there (" + got?.GetType().Name + " " + got?.Message + "; " + came + ")");
+                _check(ready && AimsAsSaid(_second) && Leads(C) && Leads(I), "battle-lieutenant.our-error: an engine takes its turn, whether our code fails there or not: the other engine and the formations go on (" + came + ")");
+                if (times > 0) _check(ready && Lone(EngineName(_ballista), new[] { EngineName(_second), N(C), N(I) }), "battle-lieutenant.our-error: our code fails while an engine takes its turn: one line names it and says that the fault is ours (" + came + ")");
+                Harmless("an engine's own turn");
             }
         }
     }
