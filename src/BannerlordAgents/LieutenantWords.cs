@@ -211,7 +211,7 @@ namespace BannerlordAgents
         }
 
         /// <summary>Why this can't be read as an order; null when it can.</summary>
-        private static string Unread(JToken t)
+        internal static string Unread(JToken t)
         {
             if (!(t is JObject o)) return t is JArray ? "a list can't come next, only one order, which can have a next one of its own" : "only an order can come next, written out like any other";
             if (string.IsNullOrEmpty(VerbOf(o))) return "it doesn't say what to do: \"do\" is one word";

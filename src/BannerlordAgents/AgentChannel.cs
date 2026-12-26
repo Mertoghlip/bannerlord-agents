@@ -67,6 +67,12 @@ namespace BannerlordAgents
             public bool Follows;
             /// <summary>The agent's own tool the order names, from its answer or its realm's library (0.13, OwnTools); null for ours.</summary>
             public Tools.ToolDef Tool;
+            /// <summary>Why it can't be read (Dec 26, orders.read-alone): it is refused as its answer is taken; null for one that can.</summary>
+            public string Unread;
+            /// <summary>The first of its next orders that can't be read, left out with what was to follow it (orders.next-unreadable), and why: told in a receipt of its own; null for none.</summary>
+            public string NextLeft, NextWhy;
+            /// <summary>It stands for such a next order in its receipt: it never started.</summary>
+            public bool LeftOut;
             /// <summary>Every order of the same answer, this one among them (Dec 7, KNOWN-FAULTS 43: a join is taken only when its army exists or a gather of the same answer forms it); null for one alone.</summary>
             public List<AgentOrder> Siblings;
         }
@@ -350,12 +356,14 @@ namespace BannerlordAgents
             JArray list;
             if (root is JObject obj)
             {
-                poke = (int?)obj["poke"] ?? -1;
+                poke = int.TryParse(Word(obj["poke"]), NumberStyles.Integer, Text.Inv, out int number) ? number : -1;
                 list = obj["orders"] as JArray;
+                // one order, or a word, where the list belongs: read as the only one
+                if (list == null && !OrderFields.Empty(obj["orders"])) list = new JArray(obj["orders"]);
                 if (list == null && obj["lord"] != null) list = new JArray(obj);
                 if (list == null) list = new JArray();
-                answer.Kind = ((string)obj["kind"] ?? "answer").Trim().ToLowerInvariant();
-                answer.Call = (string)obj["call"];
+                answer.Kind = (Word(obj["kind"]) ?? "answer").Trim().ToLowerInvariant();
+                answer.Call = Word(obj["call"]);
                 answer.ToolList = obj["tools"] as JArray;
                 answer.DiplomacyList = obj["diplomacy"] as JArray;
                 answer.LetterList = obj["letters"] as JArray;
@@ -367,16 +375,68 @@ namespace BannerlordAgents
             int i = 0;
             foreach (JToken t in list)
             {
-                i++;
-                if (!(t is JObject o)) continue;
-                AgentOrder a = OrderFrom(o, null, poke, Path.GetFileName(path));
-                a.Index = i;
+                AgentOrder a = ReadOne(t, poke, Path.GetFileName(path));
+                a.Index = ++i;
                 orders.Add(a);
             }
             answer.Poke = poke;
             answer.Orders = orders.Count;
             return true;
         }
+
+        // ontology:begin read-answer
+        /// <summary>
+        /// One order of an answer, read by itself (Dec 26, orders.read-alone). One that can't be read has the reason in Unread. Of its next orders the first that can't be read is left
+        /// out, with all that was to follow it (NextLeft, orders.next-unreadable). Until then an order that was only a word, and next orders written as a list, were gone without a word;
+        /// a list where a word belongs broke the reading off, at every look anew, so none of the realm's answers was read any more.
+        /// </summary>
+        private static AgentOrder ReadOne(JToken t, int poke, string file)
+        {
+            string why = t is JObject ? WhyUnread(t) : "it isn't written as an order: each is an object of its own, for example {\"lord\": \"...\", \"do\": \"...\"}";
+            var o = t as JObject;
+            if (why != null) return new AgentOrder { File = file, Poke = poke, Received = DateTime.Now, Lord = Word(o?["lord"]), Do = LieutenantWords.VerbOf(o), Raw = o, Unread = why };
+            string left = null, leftWhy = null;
+            for (JObject at = o; left == null && at != null; at = at["then"] as JObject)
+            {
+                JToken next = at["then"];
+                if (next == null) break;
+                if (!OrderFields.Empty(next))
+                {
+                    if ((leftWhy = WhyUnread(next)) == null) continue;
+                    left = LieutenantWords.Called(next);
+                }
+                at.Remove("then");
+            }
+            AgentOrder a = OrderFrom(o, null, poke, file);
+            a.NextLeft = left;
+            a.NextWhy = leftWhy;
+            return a;
+        }
+
+        /// <summary>Why this can't be read as an order (LieutenantWords.Unread, one reading for every agent), with what is of the wrong kind named where that is known; null when it can.</summary>
+        private static string WhyUnread(JToken t)
+        {
+            string why = LieutenantWords.Unread(t);
+            if (why == null || !(t is JObject o)) return why;
+            string Kind(JToken v) => v is JArray ? "a list" : "an object";
+            foreach (string k in new[] { "do", "order", "verb", "lord", "why", "poke" })
+                if (o[k] is JContainer v) return "\"" + k + "\" is " + Kind(v) + ", and " + (k == "why" ? "a sentence" : k == "poke" ? "a number" : "one word") + " belongs there";
+            foreach (string k in new[] { "at", "place", "target" })
+                if (o[k] is JObject) return "\"" + k + "\" is an object, and one word belongs there";
+            foreach (string k in new[] { "lords", "places" })
+                if (o[k] is JArray l && l.Any(x => x is JObject)) return "\"" + k + "\" holds an object, and it is a list of words";
+            return why;
+        }
+
+        /// <summary>A value written as one word or number; null for anything else (a list, an object, nothing).</summary>
+        internal static string Word(JToken t) => t is JValue v && v.Type != JTokenType.Null ? Convert.ToString(v.Value, CultureInfo.InvariantCulture) : null;
+
+        /// <summary>
+        /// For the tests alone (null in the game): called with an answer's file, an agent's once its letters and acts are handled and before its orders are, my lieutenant's before it is read; one that
+        /// throws breaks the answer off.
+        /// </summary>
+        internal static Action<string> Answering;
+        // ontology:end read-answer
 
         /// <summary>
         /// One order from its JSON: lord, do, at (a holding) or target (a lord), lords (a list), settings (numbers, also
@@ -1095,6 +1155,7 @@ namespace BannerlordAgents
                     continue;
                 }
                 if ((DateTime.UtcNow - System.IO.File.GetLastWriteTimeUtc(f)).TotalMilliseconds < 300) { fresh = true; continue; }   // still being written
+                if (_brokeOff.Count > 0 && _brokeOff.Contains(FileKey(f))) { MoveDone(f); continue; }
                 // the lieutenant's answer to the player's words (0.10): its own path, through the game's thread
                 if (Path.GetFileName(f).StartsWith("chat-", StringComparison.OrdinalIgnoreCase))
                 {
@@ -1107,12 +1168,26 @@ namespace BannerlordAgents
                         Line("file " + Path.GetFileName(f) + ": NOT TAKEN, only the ruler's lieutenant answers his words, so nothing in it was carried out");
                         continue;
                     }
-                    if (!Lieutenant.ReadAnswer(f, Realm, out string chatError))
+                    // ontology:begin read-answer
+                    // reading it that breaks off isn't tried again (Dec 26, lieutenant.answer-broken): nothing of it has reached the game, since it is handed over in the last step
+                    string chatError, sayAgain = "";
+                    bool taken;
+                    try { AgentChannel.Answering?.Invoke(f); taken = Lieutenant.ReadAnswer(f, Realm, out chatError); }
+                    catch (Exception e)
+                    {
+                        Diag.Error("reading the lieutenant's answer", e);
+                        _brokeOff.Add(FileKey(f));
+                        taken = false;
+                        chatError = e.Message.TrimEnd('.');
+                        sayAgain = " Nothing of it was carried out: say your words of " + Path.GetFileNameWithoutExtension(f) + " again if they still stand.";
+                    }
+                    if (!taken)
                     {
                         Unreadable.TryGetValue(f, out int tries);
-                        if (++tries < 5) { Unreadable[f] = tries; fresh = true; continue; }
-                        Diag.Alarm("lieutenant_unreadable", "The lieutenant's answer " + Path.GetFileName(f) + " could not be read (" + chatError + ").");
+                        if (sayAgain.Length == 0 && ++tries < 5) { Unreadable[f] = tries; fresh = true; continue; }
+                        Diag.Alarm("lieutenant_unreadable", "The lieutenant's answer " + Path.GetFileName(f) + " could not be read (" + chatError + ")." + sayAgain);
                     }
+                    // ontology:end read-answer
                     Unreadable.Remove(f);
                     MoveDone(f);
                     continue;
@@ -1130,9 +1205,15 @@ namespace BannerlordAgents
                     continue;
                 }
                 Unreadable.Remove(f);
-                foreach (AgentChannel.AgentOrder o in orders) o.Realm = Realm;
-                Episodes.Answer(Realm, poke, Path.GetFileName(f), ans, Diag.Hours);
-                Answered(f, poke, orders, ans);
+                // ontology:begin read-answer
+                try
+                {
+                    foreach (AgentChannel.AgentOrder o in orders) o.Realm = Realm;
+                    Episodes.Answer(Realm, poke, Path.GetFileName(f), ans, Diag.Hours);
+                    Answered(f, poke, orders, ans);
+                }
+                catch (Exception e) { BrokeOff(f, poke, e); }
+                // ontology:end read-answer
                 MoveDone(f);
             }
             // 0.26.0: the pokes still waiting, once this look's orders are handed to the game's thread
@@ -1143,6 +1224,28 @@ namespace BannerlordAgents
                 _recheck.Change(400, Timeout.Infinite);
             }
         }
+
+        // ontology:begin read-answer
+        /// <summary>The answers whose handling broke off, by name and time: one whose file can't be set aside at once isn't read again (Dec 26, orders.broken-answer).</summary>
+        private readonly HashSet<string> _brokeOff = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        private static string FileKey(string f) => f + " " + System.IO.File.GetLastWriteTimeUtc(f).Ticks;
+
+        /// <summary>
+        /// Handling an answer broke off for a reason nobody foresaw (Dec 26, orders.broken-answer): the alarm, and a line for the agent, whose next message brings it. The file is set aside after it as
+        /// every answer's is. Until then it stayed in the folder: each look handled its letters again and broke off at the same place, and no later answer was read.
+        /// </summary>
+        private void BrokeOff(string f, int poke, Exception e)
+        {
+            string name = Path.GetFileName(f);
+            _brokeOff.Add(FileKey(f));
+            Diag.Error("handling an agent's answer", e);
+            Diag.Count("agent:broke off");
+            Diag.Event("answer", "broke off", new { realm = Realm, file = name, poke, error = e.Message });
+            Diag.Alarm("agent_answer_broke_off", Whose + "Handling the agent's answer " + name + " broke off (" + e.Message + "). It is set aside and not read again.");
+            Line("poke #" + poke + ", " + name + ": BROKE OFF. The rest of this answer was REFUSED, since handling it broke off (" + e.Message.TrimEnd('.') + "); only what other receipts of it name was carried out.");
+        }
+        // ontology:end read-answer
 
         /// <summary>One answer file: timed against its poke, checked, and handed to the game's thread (or refused here).</summary>
         private void Answered(string f, int poke, List<AgentChannel.AgentOrder> orders, AgentChannel.Answer ans = null)
@@ -1202,7 +1305,13 @@ namespace BannerlordAgents
             if (ans?.Letters > 0) TakeLetters(name, poke, ans);
             // its watches (0.18): kept, changed or ended here, read every hour from the next
             if (ans?.Watches > 0) TakeWatches(name, poke, ans);
+            AgentChannel.Answering?.Invoke(f);
             if (orders.Count == 0) { if (theirs == null && !(ans?.Diplomacy > 0) && !(ans?.Letters > 0) && !(ans?.Watches > 0)) Line("file " + name + " (poke #" + poke + "): no orders in it; nothing changes"); return; }
+            // ontology:begin read-answer
+            // what can't be read is refused by itself, and the rest goes on (Dec 26, orders.read-alone)
+            foreach (AgentChannel.AgentOrder o in orders.Where(x => x.Unread != null)) Receipt(o, "refused", o.Unread, Diag.Hours);
+            orders = orders.Where(o => o.Unread == null).ToList();
+            // ontology:end read-answer
             foreach (AgentChannel.AgentOrder o in orders) CheckIds(o);
             foreach (AgentChannel.AgentOrder o in orders) Attach(o, theirs);
             List<AgentChannel.AgentOrder> refused = orders.Where(o => refusedTools.ContainsKey((o.Do ?? "").Trim())).ToList();
@@ -1210,6 +1319,12 @@ namespace BannerlordAgents
                 Receipt(o, "refused", "its tool " + o.Do.Trim().ToLowerInvariant() + " was refused (" + refusedTools[o.Do.Trim()] + ")", Diag.Hours);
             orders = orders.Except(refused).ToList();
             if (orders.Count == 0) return;
+            // ontology:begin read-answer
+            // a next order that can't be read is left out and told; its lord's own order goes on (orders.next-unreadable)
+            foreach (AgentChannel.AgentOrder o in orders.Where(x => x.NextLeft != null))
+                Receipt(new AgentChannel.AgentOrder { File = "then", Index = 1, Poke = o.Poke, Received = o.Received, Realm = o.Realm, Lord = o.Lord, Do = o.NextLeft, LeftOut = true },
+                        "refused", o.NextWhy + ". It is left out with all that was to follow it; his order before it stands", Diag.Hours);
+            // ontology:end read-answer
             // what this answer's orders name, for a late answer's note in the next poke (0.13.22); a council answers from its own briefing, not the poke's report
             if (ans == null || ans.Kind == "answer") _late.Answered(poke, orders);
             if (!Watchdog.ClockRunning)
@@ -1246,12 +1361,12 @@ namespace BannerlordAgents
                 try
                 {
                     r = lib != null ? lib.Take(t as JObject, poke, ans.Kind, file, hours, Mode == "shadow")
-                                    : new Tools.OwnLibrary.Taken { Name = (string)(t as JObject)?["name"], Status = "refused", Reason = "your realm has no library: no agent folder serves it" };
+                                    : new Tools.OwnLibrary.Taken { Name = AgentChannel.Word((t as JObject)?["name"]), Status = "refused", Reason = "your realm has no library: no agent folder serves it" };
                 }
                 catch (Exception e)
                 {
                     Diag.Error("taking an agent's tool", e);
-                    r = new Tools.OwnLibrary.Taken { Name = (string)(t as JObject)?["name"], Status = "refused", Reason = "it could not be read (" + e.Message + ")" };
+                    r = new Tools.OwnLibrary.Taken { Name = AgentChannel.Word((t as JObject)?["name"]), Status = "refused", Reason = "it could not be read (" + e.Message + ")" };
                 }
                 ToolReceipt(poke, file, i, r, hours);
                 if (r.Name == null) continue;
@@ -1274,9 +1389,13 @@ namespace BannerlordAgents
             foreach (JToken t in ans.DiplomacyList)
             {
                 i++;
-                DiploAct a = t is JObject o ? DiploAct.From(o, poke, file, i) : new DiploAct { File = file, Index = i, Poke = poke, Act = "?" };
+                DiploAct a = null;
+                string why = t is JObject ? null : "write each act as an object, for example {\"act\": \"propose_peace\", \"with\": \"...\"}";
+                try { if (t is JObject o) a = DiploAct.From(o, poke, file, i); }
+                catch (Exception e) { why = "it could not be read (" + e.Message.TrimEnd('.') + ")"; }   // Dec 26, orders.read-alone: until then it took the rest of the answer along
+                a = a ?? new DiploAct { File = file, Index = i, Poke = poke, Act = AgentChannel.Word((t as JObject)?["act"]) ?? "?" };
                 a.Realm = Realm;
-                string why = t is JObject ? DiploRules.Check(a, v, out _) : "write each act as an object, for example {\"act\": \"propose_peace\", \"with\": \"...\"}";
+                why = why ?? DiploRules.Check(a, v, out _);
                 if (why != null) { DiploReceipt(a, "refused", why, Diag.Hours); continue; }
                 if (Mode == "shadow") { DiploReceipt(a, "checked", "valid: " + a + " (shadow mode: not carried out)", Diag.Hours); continue; }
                 DiploAct act = a;
@@ -1292,7 +1411,7 @@ namespace BannerlordAgents
             {
                 i++;
                 var l = t as JObject;
-                string to = (string)l?["to"], status, reason;
+                string to = AgentChannel.Word(l?["to"]), status, reason;
                 if (Mode == "shadow")
                 {
                     reason = l == null ? "write each letter as an object" : Allies.CanWrite(_agent.Latest, Realm, to);
@@ -1324,7 +1443,7 @@ namespace BannerlordAgents
                 catch (Exception e)
                 {
                     Diag.Error("taking an agent's watch", e);
-                    r = new Watches.Taken { Name = (string)(t as JObject)?["name"], Status = "refused", Reason = "it could not be read (" + e.Message + ")" };
+                    r = new Watches.Taken { Name = AgentChannel.Word((t as JObject)?["name"]), Status = "refused", Reason = "it could not be read (" + e.Message + ")" };
                 }
                 Diag.Count("agent:watch " + r.Status);
                 Line("poke #" + poke + ", " + file + " watch " + i + " (" + (r.Name ?? "?") + "): " + r.Status.ToUpperInvariant() + ". " + (r.Reason ?? "").TrimEnd('.') + ".");
@@ -1583,7 +1702,7 @@ namespace BannerlordAgents
                     KeepLags();
                 }
                 // 0.25.0 (item 41): a next order (then) starts when the order before it ends, by design: its receipt says so, not a delay from the wake
-                delay = a.File == "then"
+                delay = a.LeftOut ? " It follows from poke #" + a.Poke + "." : a.File == "then"
                     ? " A next order (then), started when the order before it ended; it follows from poke #" + a.Poke + "."
                     : " Answered " + seconds.ToString("0", Text.Inv) + " s after poke #" + a.Poke + " (" + gameHours.ToString("0.0", Text.Inv) + " in-game hours).";
             }
