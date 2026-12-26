@@ -93,6 +93,14 @@ namespace BannerlordAgents.Battle
             if (_given.Remove(n)) Tell("broken", n + " is yours again: something else changed its order", n);
         }
 
+        /// <summary>Our own code failed at this order: only that one is over, and as after an order of my own no older word moves these men any more. formation: false for an engine.</summary>
+        internal void Failed(string name, string said, bool formation, double t)
+        {
+            string n = N(name), what = said.StartsWith(n + ": ", StringComparison.OrdinalIgnoreCase) ? said.Substring(n.Length + 2) : said;
+            if (formation) { _hand[n] = _hand.TryGetValue(n, out double was) ? Math.Max(was, t) : t; Lose(n); }
+            Tell("broken", n + ": our own code failed at \"" + what + "\", so that order is over and " + (formation ? "the formation is yours" : "it chooses its own targets again") + ". The others go on.", formation ? n : null);
+        }
+
         internal void Gone(string name) => Lose(N(name));
         private void Lose(string n) { Void(n); _given.Remove(n); }
 

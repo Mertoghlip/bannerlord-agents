@@ -21,6 +21,7 @@ namespace BannerlordAgents.Battle
         /// <summary>What an answer may do goes into the queue: written orders and moves of men first, then the orders, in the answer's own order.</summary>
         internal void TakeMine(MyPart p, Func<BattleMoment> now, BattleGround ground)
         {
+            now = Field(now);
             foreach (KeyValuePair<string, string> w in p.Write) Keep(w.Key, w.Value);
             foreach (BattleMove m in p.Men)
             {
@@ -32,18 +33,25 @@ namespace BannerlordAgents.Battle
             foreach (BattleEngineOrder e in p.Engines)
             {
                 BattleEngineOrder engine = e;
-                _todo.Enqueue(_ => { string no = BattleCheck.Engine(engine, now(), ground) ?? (Castle == null ? "this is no siege" : Castle.Aim(engine)); Tell(engine.Said + ": " + (no == null ? "given" : no.Length == 0 ? "as before" : "not given, " + no)); return true; });
+                _todo.Enqueue(_ =>
+                {
+                    One(null, engine.Engine.Trim(), engine.Said, () => { string no = BattleCheck.Engine(engine, now(), ground) ?? (Castle == null ? "this is no siege" : Castle.Aim(engine)); Tell(engine.Said + ": " + (no == null ? "given" : no.Length == 0 ? "as before" : "not given, " + no)); });
+                    return true;
+                });
             }
             foreach (BattleOrder o in p.Orders)
             {
                 BattleOrder order = o;
                 _todo.Enqueue(_ =>
                 {
-                    string no = Void(p, order.Formation) ?? Give(order, now(), ground);
-                    Tell(order.Said + ": " + (no == null ? "given" : no.Length == 0 ? "as before" : "not given, " + no));
-                    // nothing I or my lieutenant wrote into an order goes without a word (battle-lieutenant.nothing-dropped)
-                    if (string.IsNullOrEmpty(no) && BattleUnused.Words(order, Written) is string unused) Book.Tell("refused", order.Formation.Trim() + ": " + unused, order.Formation.Trim());
-                    if (p.Once.Contains(order.Formation.Trim())) { if (string.IsNullOrEmpty(no)) Once(order); Book.Done(order.Formation, p.Tickets.TryGetValue(order.Formation.Trim(), out int t) ? t : 0); }
+                    One(order.Formation, order.Formation.Trim(), order.Said, () =>
+                    {
+                        string no = Void(p, order.Formation) ?? Give(order, now(), ground);
+                        Tell(order.Said + ": " + (no == null ? "given" : no.Length == 0 ? "as before" : "not given, " + no));
+                        // nothing I or my lieutenant wrote into an order goes without a word (battle-lieutenant.nothing-dropped)
+                        if (string.IsNullOrEmpty(no) && BattleUnused.Words(order, Written) is string unused) Book.Tell("refused", order.Formation.Trim() + ": " + unused, order.Formation.Trim());
+                        if (p.Once.Contains(order.Formation.Trim())) { if (string.IsNullOrEmpty(no)) Once(order); Book.Done(order.Formation, p.Tickets.TryGetValue(order.Formation.Trim(), out int t) ? t : 0); }
+                    });
                     return true;
                 });
             }
@@ -239,41 +247,77 @@ namespace BannerlordAgents.Battle
         {
             if (Busy) return;
             BattleMoment plain = null, men = null;
-            Func<BattleMoment> read = now, full = Full;
+            Func<BattleMoment> read = Field(now), full = Full == null ? null : Field(Full);
             now = () => men ?? plain ?? (plain = read());
             Func<BattleMoment> withMen = full == null ? now : () => men ?? (men = full());
             foreach (int s in _field.Seat.Places)
             {
                 Formation f = _field.Of(s);
                 Held h = _held[s];
-                if (f.CountOfUnits == 0)
+                if (h != null) { One(h.Order?.Formation, (h.Order?.Formation ?? _field.Name(f)).Trim(), h.Order?.Said ?? "its order", () => WatchOne(s, f, h, now, withMen, ground, look), s); continue; }
+                Formation to = f.CountOfUnits == 0 ? null : _wentTo[s];
+                if (to != null && to.CountOfUnits > 0) Return(f, to, _sent[s]);
+            }
+        }
+
+        private void WatchOne(int s, Formation f, Held h, Func<BattleMoment> now, Func<BattleMoment> withMen, BattleGround ground, bool look)
+        {
+            if (f.CountOfUnits == 0)
+            {
+                _held[s] = null;
+                string was = h.Order?.Formation ?? _field.Names.Has(s);
+                // what it had at a machine, a gate or a ladder ends with it, and a machine it worked alone calls its crew again
+                Over(f, h, null, was ?? "");
+                if (was != null) Book.Tell("broken", was + " is gone" + _field.Fate(was), was);
+                return;
+            }
+            string name = _field.Name(f);
+            if (!Book.Has(name)) { Let(s, true); return; }
+            bool other = f.IsAIControlled || f.GetReadonlyMovementOrderReference().OrderEnum != h.Took || (h.Move == MovementOrder.MovementOrderEnum.Move && f.OrderPosition.Distance(h.Ordered) > 3f);
+            // the game itself changes only orders that go by a machine or a gate, or that have no enemy left; a march it never touches, whether it has arrived or not
+            if (other && ((h.Now ?? h.Order)?.Do == "go" || Over(f, h) == null))
+            {
+                _held[s] = null;
+                Over(f, h, null);
+                Book.Changed(name, _mission.CurrentTime);
+                return;
+            }
+            Turn(f, h, now, withMen, ground, look);
+        }
+
+        // ---------------------------------------------------------------- when our own code fails at one order
+
+        /// <summary>Our code failed at one order: whose, what was ordered, whether it was a formation's (else an engine's), and the error. True: only that order ends (battle-lieutenant.our-error). False, or not set: all of them.</summary>
+        internal Func<string, string, bool, Exception, bool> Broke;
+
+        /// <summary>The field couldn't be read: that is no fault of the order that wanted to look at it.</summary>
+        private sealed class NotReadable : Exception { internal NotReadable(Exception e) : base("the field couldn't be read", e) { } }
+
+        private static Func<BattleMoment> Field(Func<BattleMoment> read) => () =>
+        {
+            try { return read(); }
+            catch (Exception e) when (!(e is NotReadable)) { throw new NotReadable(e); }
+        };
+
+        /// <summary>
+        /// One order and nothing else. When it fails, it is over, its men keep the last thing they were told, or stand where they are under an order that goes on by itself, and all
+        /// others go on. An engine goes back to targets of its own. formation: null for an engine.
+        /// </summary>
+        private void One(string formation, string name, string said, Action a, int slot = -1)
+        {
+            try { a(); }
+            catch (Exception e) when (!(e is NotReadable))
+            {
+                bool engine = formation == null && slot < 0;
+                if (Broke == null || !Broke(name, said, !engine, e)) throw;
+                Exception more = null;
+                Alone(() =>
                 {
-                    if (h == null) continue;
-                    _held[s] = null;
-                    string was = h.Order?.Formation ?? _field.Names.Has(s);
-                    // what it had at a machine, a gate or a ladder ends with it, and a machine it worked alone calls its crew again
-                    Over(f, h, null, was ?? "");
-                    if (was != null) Book.Tell("broken", was + " is gone" + _field.Fate(was), was);
-                    continue;
-                }
-                if (h == null)
-                {
-                    Formation to = _wentTo[s];
-                    if (to != null && to.CountOfUnits > 0) Return(f, to, _sent[s]);
-                    continue;
-                }
-                string name = _field.Name(f);
-                if (!Book.Has(name)) { Let(s, true); continue; }
-                bool other = f.IsAIControlled || f.GetReadonlyMovementOrderReference().OrderEnum != h.Took || (h.Move == MovementOrder.MovementOrderEnum.Move && f.OrderPosition.Distance(h.Ordered) > 3f);
-                // the game itself changes only orders that go by a machine or a gate, or that have no enemy left; a march it never touches, whether it has arrived or not
-                if (other && ((h.Now ?? h.Order)?.Do == "go" || Over(f, h) == null))
-                {
-                    _held[s] = null;
-                    Over(f, h, null);
-                    Book.Changed(name, _mission.CurrentTime);
-                    continue;
-                }
-                Turn(f, h, now, withMen, ground, look);
+                    if (engine) { Castle?.Aim(new BattleEngineOrder { Engine = name, Free = true }); return; }
+                    int s = slot >= 0 ? slot : _field.By(formation)?.Index ?? -1;
+                    if (s >= 0) Let(s, true);
+                }, ref more);
+                if (more != null) Diag.Error("my lieutenant in this battle: ending the order that failed", more);
             }
         }
 

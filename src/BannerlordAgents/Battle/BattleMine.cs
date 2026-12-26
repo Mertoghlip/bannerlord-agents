@@ -131,6 +131,19 @@ namespace BannerlordAgents.Battle
             }
         }
 
+        /// <summary>
+        /// Our own code failed while one order was carried out: only that order ends, and I am told which (battle-lieutenant.our-error). When it has failed too often in this battle, all of
+        /// them end as after any other failure (battle-lieutenant.our-error-all): then this says no, and Guard has it.
+        /// </summary>
+        private bool Broke(string name, string said, bool formation, Exception e)
+        {
+            if (_errors + 1 >= ErrorsMost) return false;
+            _errors++;
+            Quietly("noting an error", () => Diag.Error(Who + ": the order \"" + said + "\"", e));
+            Quietly("giving its formation back", () => _men.Failed(name, said, formation, Mission.CurrentTime));
+            return true;
+        }
+
         // ---------------------------------------------------------------- the battle's frames
 
         public override void OnMissionTick(float dt)
@@ -226,7 +239,7 @@ namespace BannerlordAgents.Battle
             _asker = new BattleAsker(_field.Seat, _channel, _field, _spots, _ground, _castle) { Moment = () => Moment(true), Looked = _book.Looked, Lined = _book.Lined };
             if (_level >= MyLevel.Orders)
             {
-                _hands = new BattleHands(Mission, _field) { Book = _men, Spots = _spots.Stand, Castle = _castle, Full = () => Seen(true) };
+                _hands = new BattleHands(Mission, _field) { Book = _men, Spots = _spots.Stand, Castle = _castle, Full = () => Seen(true), Broke = Broke };
                 _asker.Line = _hands.AskLine;
                 if (_castle != null) _hands.Arrivals = new BattleArrivals();
                 _field.Ordered = _hands.Ordered;
