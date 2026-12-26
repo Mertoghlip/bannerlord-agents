@@ -295,6 +295,7 @@ namespace SmokeTest
             BattleMineSiegeUnitTests();   // and what I am told of men on their way there
             MySiegeUnitTests(root);   // the same on a castle of the game's own parts: whose men and machines they are
             BattleFirstBattleUnitTests();   // Dec 26: what my first battle against the agent changes
+            ShapedUnitTests();   // a line I draw with the mouse, and the men who stand along it
             TheirAgentUnitTests(root);   // the enemy's agent on the game's own types, from its first message to the end
             BattleStopsUnitTests(root);   // what I read when a limit ends an agent in a battle, and my own numbers for my formations
             DaleUnitTests();   // what the storm of Dale changed: engines that wait, a garrison that fights to the end
