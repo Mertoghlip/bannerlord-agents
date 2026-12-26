@@ -14,6 +14,8 @@ using TaleWorlds.Core;
 using TaleWorlds.Engine;
 using TaleWorlds.Library;
 using TaleWorlds.MountAndBlade;
+using TaleWorlds.MountAndBlade.Missions;
+using TaleWorlds.MountAndBlade.Missions.Handlers;
 using Path = System.IO.Path;
 
 namespace SmokeTest
@@ -252,7 +254,7 @@ namespace SmokeTest
                 new Harmony("smoketest.my-siege").Patch(AccessTools.Method(typeof(BattleMyMen), "Told"), postfix: new HarmonyMethod(typeof(Field).GetMethod("Hears", All)));
                 NoScripts();
                 Listen();
-                foreach (Action part in new Action[] { StandsInASiege, ToTheRam, AfterTheRam, LeaveIt, StormWithTheTower, Engines, AtTheLadder, ChargeFromInside })
+                foreach (Action part in new Action[] { StandsInASiege, ToTheRam, AfterTheRam, LeaveIt, StormWithTheTower, Engines, AtTheLadder, ChargeFromInside, EnginePlaces })
                     try { part(); }
                     catch (Exception e) { _check(false, "contract: " + part.Method.Name + " ran to its end without an exception (" + (e.InnerException ?? e).ToString().Replace("\r\n", " | ") + ")"); }
                 _now = null;
@@ -471,6 +473,97 @@ namespace SmokeTest
                 t = Give(Orders(Order(I, "'do': 'charge'")));
                 Frames(20);
                 _check(t.Any && Does(F(I)).StartsWith("Charge"), "battle-my-sieges.gates-asked: a wall is breached, so nobody has to open a gate: the charge is given (does " + Does(F(I)) + "; refused " + All0(t.Refused) + "; told " + Lines() + ")");
+            }
+
+            // ---------- before the siege ----------
+
+            /// <summary>What the army has brought along: so many of each engine.</summary>
+            private sealed class Store : System.Runtime.Remoting.Proxies.RealProxy
+            {
+                public readonly Dictionary<Type, int> Has = new Dictionary<Type, int>();
+                public Store() : base(typeof(IMissionSiegeWeaponsController)) { }
+                public override System.Runtime.Remoting.Messaging.IMessage Invoke(System.Runtime.Remoting.Messaging.IMessage msg)
+                {
+                    var c = (System.Runtime.Remoting.Messaging.IMethodCallMessage)msg;
+                    object o = c.MethodName == "GetMaxDeployableWeaponCount" ? (Has.TryGetValue((Type)c.Args[0], out int n) ? n : 0) : (object)null;
+                    return new System.Runtime.Remoting.Messaging.ReturnMessage(o, null, 0, c.LogicalCallContext, c);
+                }
+            }
+            private readonly List<DeploymentPoint> _points = new List<DeploymentPoint>();
+            private void PointsFor()
+            {
+                _points.Clear();
+                DeploymentPoint Point(float x, float y, DeploymentPoint.DeploymentPointType type, params SynchedMissionObject[] fits)
+                {
+                    DeploymentPoint p = On<DeploymentPoint>(Put(x, y));
+                    Set(p, "Side", _mine.Side); Set(p, "_deploymentPointType", type);
+                    var weapons = (System.Collections.IList)Of(typeof(DeploymentPoint), "_weapons").GetValue(p);
+                    foreach (SynchedMissionObject w in fits) weapons.Add(w);
+                    Set(p, "DeploymentTargetPosition", new Vec3(100, y, 5));
+                    _points.Add(p);
+                    return p;
+                }
+                Mangonel Catapult(float x, float y) { Mangonel m = Machine<Mangonel>(Put(x, y), 2); Set(m, "DefaultSide", _mine.Side); return m; }
+                Ballista second = Machine<Ballista>(Put(20, -40), 2);
+                Set(second, "DefaultSide", _mine.Side);
+                Point(50, 0, DeploymentPoint.DeploymentPointType.BatteringRam, _ram);
+                Point(50, 80, DeploymentPoint.DeploymentPointType.TowerLadder, _tower);
+                Point(20, 30, DeploymentPoint.DeploymentPointType.Ranged, _ballista, Catapult(20, 30));
+                Point(20, -40, DeploymentPoint.DeploymentPointType.Ranged, second, Catapult(20, -40));
+                var store = new Store();
+                store.Has[typeof(BatteringRam)] = 1; store.Has[typeof(SiegeTower)] = 1; store.Has[typeof(Ballista)] = 1; store.Has[typeof(Mangonel)] = 1;
+                var places = Bare<SiegeDeploymentHandler>();
+                Set(places, "Mission", _m); Set(places, "IsPlayerAttacker", _mine.Side == BattleSideEnum.Attacker);
+                foreach (string side in new[] { "_attackerSiegeWeaponsController", "_defenderSiegeWeaponsController" }) Set(places, side, store.GetTransparentProxy());
+                Set(places, "AllDeploymentPoints", _points.ToList()); Set(places, "PlayerDeploymentPoints", _points.ToList());
+                ((System.Collections.IList)_m.MissionBehaviors).Add(places);
+            }
+            private List<BattleThing> Offered() => (_lieutenant.Ground?.Things ?? new List<BattleThing>()).Where(t => t.Kind == "engine place").ToList();
+            private string OfferedNow() => string.Join("; ", Offered().Select(t => t.Name + " " + t.Side + ": " + t.State + ", " + t.Says));
+            private BattleThing At(float x, float y) => Offered().FirstOrDefault(t => Math.Abs(t.X - x) < 1 && Math.Abs(t.Y - y) < 1);
+            private MySideTaken PutEngine(string machine, string place) { MySideTaken t = Give("{'say': 'yes', 'place': [{'machine': '" + machine + "', 'at': '" + place + "'}]}"); Frames(10); return t; }
+
+            /// <summary>While I place my men my lieutenant sets engines up on my word, at the places the game offers and out of what the army has.</summary>
+            private void EnginePlaces()
+            {
+                _holds = false;
+                Army(false, true, () => { Castle(true); PointsFor(); });
+                Heard.Clear();
+                Frames(20);
+                BattleThing ram = At(50, 0), tower = At(50, 80), a = At(20, 30), b = At(20, -40);
+                _check(Offered().Count == 4 && ram != null && tower != null && a != null && b != null && Offered().All(t => t.Name.StartsWith("engine place ")) && Offered().Select(t => t.Name).Distinct().Count() == 4, "contract, before the siege: the four places the game offers for engines are named (" + OfferedNow() + "; there " + _lieutenant.There + ", fight " + _lieutenant.Fight + "; " + _out + ")");
+                if (ram == null || tower == null || a == null || b == null) return;
+                _check(ram.Side == "middle" && tower.Side == "left" && a.Side == null && b.Side == null && a.State == "empty" && (a.Says ?? "").Contains("ballista") && a.Says.Contains("catapult") && (ram.Says ?? "").Contains("ram"), "contract, before the siege: a side only for the ram and the tower; what stands there, and what fits (" + OfferedNow() + ")");
+                MySideTaken t = PutEngine("ballista", a.Name);
+                _check(t.Any && _points[2].DeployedWeapon is Ballista && At(20, 30)?.State == "ballista", "battle-my-sieges.engines-before: a ballista at the third place: it stands there, and the place says so (" + _points[2].DeployedWeapon?.GetType().Name + "; " + OfferedNow() + "; refused " + All0(t.Refused) + ")");
+                t = PutEngine("ballista", b.Name);
+                _check(t.Given.Count == 0 && t.Refused.Count == 1 && _points[3].DeployedWeapon == null && t.Refused.Any(l => l.Contains(a.Name)), "contract, before the siege: a second one, and the army has only one: refused, with where that one stands (" + All0(t.Refused) + ")");
+                _check(!t.Any, "contract, what is taken: nothing of that answer was given, so nothing is said to have been (Any)");
+                t = PutEngine("catapult", ram.Name);
+                _check(t.Given.Count == 0 && t.Refused.Count == 1 && _points[0].DeployedWeapon == null && t.Refused.Any(l => l.Contains("ram")), "contract, before the siege: a catapult where the ram goes: refused, with what fits there (" + All0(t.Refused) + ")");
+                t = PutEngine("catapult", a.Name);
+                _check(t.Any && _points[2].DeployedWeapon is Mangonel, "contract, before the siege: a catapult in the ballista's stead: it stands there now (" + _points[2].DeployedWeapon?.GetType().Name + "; refused " + All0(t.Refused) + ")");
+                t = PutEngine("ballista", b.Name);
+                _check(t.Any && _points[3].DeployedWeapon is Ballista, "contract, before the siege: the ballista went back to those left, so it can stand at the other place (" + _points[3].DeployedWeapon?.GetType().Name + "; refused " + All0(t.Refused) + ")");
+                t = PutEngine("ballista", b.Name);
+                _check(t.Refused.Count == 0 && _points[3].DeployedWeapon is Ballista, "contract, before the siege: the same once more: nothing is refused, it stands there already (" + All0(t.Given) + ")");
+                t = PutEngine("none", b.Name);
+                _check(_points[3].DeployedWeapon == null && (At(20, -40)?.State ?? "").StartsWith("empty"), "contract, before the siege: \"none\" takes away what stands there (" + _points[3].DeployedWeapon?.GetType().Name + "; " + OfferedNow() + ")");
+                foreach (var (machine, place) in new[] { ("ballista", "engine place 9"), ("ballista", "left wall"), ("dragon", a.Name) })
+                {
+                    t = PutEngine(machine, place);
+                    _check(t.Given.Count == 0 && t.Refused.Count == 1 && _points[2].DeployedWeapon is Mangonel, "contract, before the siege: " + machine + " at " + place + ": refused, and what stands stays (" + All0(t.Refused) + ")");
+                }
+                Set(_m, "_missionMode", MissionMode.Battle); Set(_m, "IsDeploymentFinished", true);
+                Frames(20);
+                t = PutEngine("ram", ram.Name);
+                _check(t.Given.Count == 0 && t.Refused.Count == 1 && _points[0].DeployedWeapon == null && Offered().Count == 0, "contract, before the siege: the siege has begun: no engine is set up any more, and no place is offered (" + All0(t.Refused) + "; " + OfferedNow() + ")");
+                Clean("placing engines");
+                // in another lord's army it isn't mine to say
+                Army(false, false, () => { Castle(true); PointsFor(); });
+                Frames(20);
+                t = PutEngine("ballista", "engine place 3");
+                _check(t.Given.Count == 0 && t.Refused.Count == 1 && _points.All(p => p.DeployedWeapon == null), "contract, before the siege: in another lord's army no engine is set up on my word (" + All0(t.Refused) + ")");
             }
 
             // ---------- the engine ----------
