@@ -61,7 +61,7 @@
   "outputs": {
    "src/BannerlordAgents/Battle/BattleDesk.cs": "0fe439a503d56ef4",
    "src/BannerlordAgents/Battle/BattleForming.cs": "a87e35e39b735fa0",
-   "src/BannerlordAgents/Battle/BattleHands.cs": "cdea18943039fcd0"
+   "src/BannerlordAgents/Battle/BattleHands.cs": "d9c8e002e100ae17"
   }
  },
  "battle-loading": {
@@ -1550,6 +1550,7 @@
    "battle-game.steps-aside": "f56a2ebb079c244f",
    "battle-game.table-of-places": "2d3aad328b04b3fc",
    "battle-game.taom-mixed": "7262787c4a13d664",
+   "battle-orders.same-again": "e31b2bbd485253c5",
    "battle-shaped.aims-with-care": "87798f4ad3db1bd0",
    "battle-shaped.any-ground": "26da71d0d8ac76ca",
    "battle-shaped.archer-by-man": "bdc0891bf2608134",
@@ -1558,6 +1559,7 @@
    "battle-shaped.castle-later": "2cb52734e719a844",
    "battle-shaped.drawn": "452dfcf37f7e8119",
    "battle-shaped.ends": "c4cefe30e7eb0694",
+   "battle-shaped.face-again": "ddb7c553c4e51ac3",
    "battle-shaped.face-anew": "2b73753530700ada",
    "battle-shaped.face-direction": "40f1496909561e2e",
    "battle-shaped.face-enemy": "32f4efbbda4668b0",
@@ -1593,7 +1595,7 @@
   },
   "on": "2026-12-27",
   "outputs": {
-   "src/BannerlordAgents/Battle/BattleShaped.cs": "cda3215ca46a542e",
+   "src/BannerlordAgents/Battle/BattleShaped.cs": "699ca2a8abcd0cd9",
    "src/BannerlordAgents/Battle/ShapedDoors.cs": "a42e2fa70f0b63fd",
    "src/BannerlordAgents/Battle/ShapedHeld.cs": "f23f1055d39bb68e",
    "src/BannerlordAgents/Battle/ShapedScene.cs": "193ce496991d06a7"

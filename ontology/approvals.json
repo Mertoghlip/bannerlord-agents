@@ -2614,6 +2614,11 @@
   "on": "2026-12-25",
   "text": "0483a529edb84d6d"
  },
+ "battle-siege.each-side-marked": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "7cd539a6821f9e21"
+ },
  "battle-siege.empty-spot": {
   "by": "battle-agent",
   "on": "2026-12-26",
