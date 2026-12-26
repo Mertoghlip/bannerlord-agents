@@ -411,7 +411,7 @@ namespace SmokeTest
                 double t = s.T;
                 c.Left.Defenders = 5;
                 s.Play(20, Counted(c.Left));
-                Check(s.Ended != null && s.EndedAt >= t + 4 && s.EndedAt <= t + 8 && !BattleSiegeOrders.NoWay(s.Ended), "battle-my-sieges.storm-won: five or fewer count as nobody: when it has been so for five seconds it is won (" + s.Orders + ")");
+                Check(s.Ended != null && s.EndedAt >= t + 4 && s.EndedAt <= t + 11 && !BattleSiegeOrders.NoWay(s.Ended), "battle-my-sieges.storm-won: five or fewer count as nobody: when it has been so for three seconds while they charge and five more it is won (" + s.Orders + ")");
                 Check(To(s.Last.O, "the left wall") && !s.Gives.Any(g => g.O.At?.Name != null && !To(g.O, "the left wall")) && s.IsAt("the left wall"), "battle-my-sieges.storm-won: their last order is to stay at that place; they don't go on into the castle (" + s.Orders + ")");
                 Sound(s, "storming a breach");
                 c.Left.Defenders = 25;
@@ -815,7 +815,7 @@ namespace SmokeTest
                     double t = s.T;
                     c.Right.Stormers = 0;
                     s.Play(15);
-                    Check(one && s.Ended != null && s.EndedAt >= t + 4 && s.EndedAt <= t + 7, "contract, the orders: it ends when no stormer has been there for five seconds, not while one is (" + (one ? "" : "too early; ") + "none from " + N(t) + " s on; " + s.Orders + ")");
+                    Check(one && s.Ended != null && s.EndedAt >= t + 4 && s.EndedAt <= t + 7 && !s.Gives.Any(g => Same(g.O.Do, "charge")), "contract, the orders: it ends when no stormer has been there for five seconds, not while one is, and nobody is ever told to charge (" + (one ? "" : "too early; ") + "none from " + N(t) + " s on; " + s.Orders + ")");
                     Sound(s, "taking a side back");
                 }
             }
@@ -852,7 +852,7 @@ namespace SmokeTest
                     c.Right.Stormers = 0; s.Play(3);
                     c.Right.Stormers = 20; t = s.T; s.Play(15);
                     double at = s.When(o => In(o, "the right wall"), t);
-                    Check(s.Ended == null && at >= t && at <= t + 6, "contract, the orders: " + who + ": three seconds nobody, then twenty more come up: at them again, and it isn't over (" + s.Orders + ")");
+                    Check(s.Ended == null && In(s.Last.O, "the right wall") && !s.Gives.Any(g => Same(g.O.Do, "charge")), "contract, the orders: " + who + ": three seconds nobody, then twenty more come up: they still go at the place, in ranks, and it isn't over (" + s.Orders + ")");
                     if (reserve) continue;
                     c.Right.Stormers = 0; t = s.T; s.Play(15);
                     Check(s.Ended != null && s.EndedAt >= t + 4, "contract, the orders: it ends five seconds after the last of those (" + s.Orders + ")");
@@ -969,8 +969,8 @@ namespace SmokeTest
                 s.Play(60);
                 Check(s.Gives.Any(g => In(g.O, "the right wall")) && !s.Gives.Any(g => To(g.O, "the left wall") || To(g.O, "behind the left wall")), "battle-my-sieges.reserve: on their way to one lost side they aren't turned round for another (" + s.Orders + ")");
                 t = s.T;
-                c.Right.Stormers = 0; c.Right.Defenders = 60;
-                s.Play(90);
+                c.Right.Stormers = 0;
+                s.Play(90, Others(c.Right, () => 60));   // sixty others hold it, beside the reserve itself
                 Check(s.When(o => To(o, "behind the left wall") || In(o, "the left wall"), t) >= 0, "battle-my-sieges.reserve: when that one is held again, the other one is next (" + s.Orders + ")");
             }
 
