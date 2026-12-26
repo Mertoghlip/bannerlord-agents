@@ -72,8 +72,6 @@ namespace BannerlordAgents.Battle
         /// <summary>Machines that one formation works alone, and those nobody shall work: they don't call anybody by themselves.</summary>
         private readonly Dictionary<SiegeWeapon, Formation> _alone = new Dictionary<SiegeWeapon, Formation>();
         private readonly HashSet<SiegeWeapon> _left = new HashSet<SiegeWeapon>();
-        /// <summary>On my side: by which formation's order nobody works it, for that order's end lets it call again.</summary>
-        private readonly Dictionary<SiegeWeapon, Formation> _leftFor = new Dictionary<SiegeWeapon, Formation>();
         private readonly Vec3? _yard;
         private List<TacticComponent> _tactics;
         private bool _quiet;
@@ -632,6 +630,8 @@ namespace BannerlordAgents.Battle
         }
 
         internal bool Inside(Formation f) => TeamAISiegeComponent.IsFormationInsideCastle(f, false);
+        /// <summary>At least one of its men is inside: enough to work a gate, for the game asks each man by himself.</summary>
+        private static bool OneInside(Formation f) => f.QuerySystem.InsideCastleUnitCountIncludingUnpositioned > 0;
 
         // ---------------------------------------------------------------- things to strike, machines to work
 
@@ -660,12 +660,12 @@ namespace BannerlordAgents.Battle
             if (m is CastleGate g)
             {
                 if (g.IsDestroyed) return o.Thing + " is destroyed";
-                if (Storms && !Inside(f)) return "a gate can only be worked from inside";
+                if (Storms && !OneInside(f)) return "a gate can only be worked from inside";
             }
             else if (m.IsDestroyed || m.IsDeactivated) return o.Thing + " is destroyed or out of use";
             if (o.Do == "leave")
             {
-                if (m is SiegeWeapon s && !(m is SiegeLadder)) { s.SetForcedUse(false); _alone.Remove(s); _left.Add(s); if (_mine) _leftFor[s] = f; }
+                if (m is SiegeWeapon s && !(m is SiegeLadder)) { s.SetForcedUse(false); _alone.Remove(s); _left.Add(s); }
                 foreach (Formation u in m.UserFormations.ToList()) if (Mine(u)) u.StopUsingMachine(m, true);
                 return null;
             }
@@ -674,14 +674,18 @@ namespace BannerlordAgents.Battle
                 a.SetForcedUse(false);
                 _alone[a] = f;
                 _left.Remove(a);
-                _leftFor.Remove(a);
                 foreach (Formation u in m.UserFormations.ToList()) if (u != f && Mine(u)) u.StopUsingMachine(m, true);
             }
             else if (m is SiegeWeapon c && !(m is SiegeLadder)) { _alone.Remove(c); _left.Remove(c); c.SetForcedUse(true); }
             if (!m.IsUsedByFormation(f)) f.StartUsingMachine(m, true);
-            if ((m is BatteringRam ram && !ram.HasArrivedAtTarget) || (m is SiegeTower tower && !tower.HasArrivedAtTarget)) follow = m.WaitEntity;
+            // it goes along with a ram or a tower until the work is done, as in the game's own way: also when it is only sent there after the machine has arrived
+            if ((m is BatteringRam || m is SiegeTower) && Done(m) == null) follow = m.WaitEntity;
             return null;
         }
+
+        /// <summary>The machine has done what it is there for: the ladder stands, the tower's ramp is down, the ram's gate is broken. Null while it hasn't.</summary>
+        internal static string Done(UsableMachine m)
+            => m is IPrimarySiegeWeapon p && !m.IsDestroyed && p.HasCompletedAction() ? m is SiegeLadder ? "stands on the wall" : "has done its work" : null;
 
         /// <summary>A formation whose men it may call off a machine.</summary>
         private bool Mine(Formation f) => f.Team == _field.Own && (Given == null || Given(f));
@@ -723,13 +727,16 @@ namespace BannerlordAgents.Battle
             joined.Clear();
         }
 
-        /// <summary>The order that kept a machine from calling its crew is over: it calls again. f: only what was stopped for this formation; null: everything, the engines' orders too. but: the machine its next order is for.</summary>
+        /// <summary>
+        /// The order that kept a machine from calling its crew is over: it calls again. f: only what this formation worked alone; null: everything, the engines' orders too. but: the
+        /// machine its next order is for. A machine that nobody shall work is no formation's: it calls nobody until it is named again.
+        /// </summary>
         internal Exception LetMine(Formation f, UsableMachine but = null)
         {
             Exception first = null;
             void Alone(Action a) { try { a(); } catch (Exception e) { first = first ?? e; } }
-            foreach (SiegeWeapon w in (f == null ? _alone.Keys.Concat(_left) : _alone.Where(a => a.Value == f).Select(a => a.Key).Concat(_leftFor.Where(a => a.Value == f).Select(a => a.Key))).ToList())
-                Alone(() => { if (ReferenceEquals(w, but)) return; _alone.Remove(w); _left.Remove(w); _leftFor.Remove(w); if (!w.IsDisabled && !w.IsDestroyed) w.SetForcedUse(true); });
+            foreach (SiegeWeapon w in (f == null ? _alone.Keys.Concat(_left) : _alone.Where(a => a.Value == f).Select(a => a.Key)).ToList())
+                Alone(() => { if (ReferenceEquals(w, but)) return; _alone.Remove(w); _left.Remove(w); if (!w.IsDisabled && !w.IsDestroyed) w.SetForcedUse(true); });
             if (f == null) foreach (KeyValuePair<RangedSiegeWeapon, BattleEngineAi> e in _engines) Alone(() => e.Value.Order(null));
             return first;
         }
@@ -752,14 +759,21 @@ namespace BannerlordAgents.Battle
                 object where = place == null ? null : _named[place];
                 var b = new BattleCastleSide
                 {
-                    Name = Word(s), HasGate = _ai.OuterGate.DefenseSide == s, Open = lane.IsOpen, Breach = lane.DefensePoints.Any(p => p is WallSegment w && w.IsBreachedWall), Place = place,
+                    Name = Word(s), HasGate = _ai.OuterGate.DefenseSide == s, Breach = lane.DefensePoints.Any(p => p is WallSegment w && w.IsBreachedWall), Place = place,
                     Behind = where is ICastleKeyPosition k && Waits(k) ? "behind the " + place : null, Width = (where as ICastleKeyPosition)?.MiddlePosition?.Width
                 };
-                b.Threatened = b.Open || lane.PrimarySiegeWeapons.Any(w => w is SiegeLadder l ? l.IsUsed || l.State == SiegeLadder.LadderState.OnWall
-                    : w is SiegeWeapon x && !x.IsDestroyed && x.GetComponent<SiegeWeaponMovementComponent>()?.HasApproachedTarget == true);
+                // the game passes over a gate to which the map gives no side, as the inner one of some castles: on the gate's side every gate counts, whatever side it names
+                bool shut = false;
                 if (b.HasGate)
                     foreach (CastleGate g in new[] { _ai.OuterGate, _ai.InnerGate })
-                        if (b.Gate == null && g != null && !g.IsDestroyed && !g.IsGateOpen) b.Gate = _named.FirstOrDefault(n => ReferenceEquals(n.Value, g)).Key;
+                    {
+                        if (g == null || g.IsDestroyed || g.IsGateOpen) continue;
+                        shut = true;
+                        b.Gate = b.Gate ?? _named.FirstOrDefault(n => ReferenceEquals(n.Value, g)).Key;
+                    }
+                b.Open = b.HasGate ? b.Breach || !shut : lane.IsOpen;
+                b.Threatened = b.Open || lane.PrimarySiegeWeapons.Any(w => w is SiegeLadder l ? l.IsUsed || l.State == SiegeLadder.LadderState.OnWall
+                    : w is SiegeWeapon x && !x.IsDestroyed && x.GetComponent<SiegeWeaponMovementComponent>()?.HasApproachedTarget == true);
                 foreach (KeyValuePair<string, object> n in _named)
                 {
                     if (!There(n.Value) || !(n.Value is IPrimarySiegeWeapon w) || w.WeaponSide != s || !(n.Value is SiegeWeapon x) || x.IsDestroyed || x.IsDisabled) continue;
@@ -771,10 +785,11 @@ namespace BannerlordAgents.Battle
                         Vec3 foot = ladder.HasWaitFrame ? ladder.WaitFrame.origin : ladder.GameEntity.GlobalPosition;
                         b.Foot = _field.FromMap(foot.AsVec2);
                     }
-                    else if (b.Machine == null && !x.IsDeactivated && !w.HasCompletedAction())
+                    else
                     {
-                        b.Machine = n.Key;
-                        b.Arrived = x is SiegeTower t ? t.HasArrivedAtTarget : x is BatteringRam r && r.HasArrivedAtTarget;
+                        // it has arrived also when its work is done and it counts as a machine to go along with no more
+                        if (x is SiegeTower t ? t.HasArrivedAtTarget : x is BatteringRam r && r.HasArrivedAtTarget) b.Arrived = true;
+                        if (b.Machine == null && !x.IsDeactivated && !w.HasCompletedAction()) b.Machine = n.Key;
                     }
                 }
                 m.Sides.Add(b);
@@ -873,15 +888,7 @@ namespace BannerlordAgents.Battle
         /// <summary>What the agent is woken for in a siege, each thing once: a ladder standing, a tower or the ram arrived, a gate fallen, the first stormers inside and the last of them gone.</summary>
         internal List<string> Causes()
         {
-            var l = new List<string>();
-            foreach (KeyValuePair<SiegeWeapon, Formation> a in _alone.ToList())
-            {
-                if (a.Value.CountOfUnits > 0 && a.Key.IsUsedByFormation(a.Value) && !a.Key.IsDestroyed) continue;
-                _alone.Remove(a.Key);
-                if (a.Key.IsDestroyed || a.Key.IsDisabled) continue;
-                a.Key.SetForcedUse(true);
-                l.Add("nobody works the " + _named.FirstOrDefault(n => ReferenceEquals(n.Value, a.Key)).Key + " alone any more: it calls its crew by itself again");
-            }
+            List<string> l = NobodyAlone();
             foreach (KeyValuePair<string, object> n in _named)
             {
                 if (!There(n.Value)) continue;
@@ -898,6 +905,29 @@ namespace BannerlordAgents.Battle
             if (inside > 0 && _inside == 0) l.Add("the first stormers stand on the wall or inside (" + inside + ")");
             else if (inside == 0 && _inside > 0) l.Add("no stormer is left on the wall or inside");
             _inside = inside;
+            l.AddRange(GaveUp());
+            return l;
+        }
+
+        /// <summary>Machines that were to be worked by one formation alone and that nobody works any more: they call their crews again. A line for each.</summary>
+        internal List<string> NobodyAlone()
+        {
+            var l = new List<string>();
+            foreach (KeyValuePair<SiegeWeapon, Formation> a in _alone.ToList())
+            {
+                if (a.Value.CountOfUnits > 0 && a.Key.IsUsedByFormation(a.Value) && !a.Key.IsDestroyed) continue;
+                _alone.Remove(a.Key);
+                if (a.Key.IsDestroyed || a.Key.IsDisabled) continue;
+                a.Key.SetForcedUse(true);
+                l.Add("nobody works the " + _named.FirstOrDefault(n => ReferenceEquals(n.Value, a.Key)).Key + " alone any more: it calls its crew by itself again");
+            }
+            return l;
+        }
+
+        /// <summary>Engines that gave their orders up and choose for themselves again, each told once.</summary>
+        internal List<string> GaveUp()
+        {
+            var l = new List<string>();
             foreach (KeyValuePair<RangedSiegeWeapon, BattleEngineAi> e in _engines)
                 if (e.Value.TakeGaveUp() is string gave) l.Add(_named.FirstOrDefault(n => ReferenceEquals(n.Value, e.Key)).Key + " gave its order up and chooses for itself (" + gave + ")");
             return l;

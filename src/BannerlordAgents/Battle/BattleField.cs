@@ -382,6 +382,15 @@ namespace BannerlordAgents.Battle
             return b.Arrived == true;
         }
 
+        /// <summary>How many of its men stand there.</summary>
+        internal int There(Formation f, BattleOrdered to)
+        {
+            if (to == null) return 0;
+            var b = new BattleFormation { Men = f.CountOfUnits };
+            Places(f, b, to, false);
+            return b.There ?? 0;
+        }
+
         /// <summary>How many of its men stand where its order sends them, and how many on a wall.</summary>
         /// <remarks>onWalls: also who stands on a wall, which only a message asks for: every man against every stretch.</remarks>
         private void Places(Formation f, BattleFormation b, BattleOrdered to, bool onWalls)

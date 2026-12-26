@@ -522,7 +522,7 @@ namespace BannerlordAgents.Battle
             if (w.Last.Count > 0) Record("what became of the last answer", string.Join("; ", w.Last));
         }
 
-        private static BattleGround Copy(BattleGround g) => new BattleGround { GateSide = g.GateSide, Scene = g.Scene, Folder = g.Folder, Levels = g.Levels, Points = g.Points, Closed = g.Closed, Joined = g.Joined, Edge = g.Edge, Zone = g.Zone, Siege = g.Siege, X = g.X, Y = g.Y, Ax = g.Ax, Ay = g.Ay, Things = g.Things };
+        internal static BattleGround Copy(BattleGround g) => new BattleGround { GateSide = g.GateSide, Scene = g.Scene, Folder = g.Folder, Levels = g.Levels, Points = g.Points, Closed = g.Closed, Joined = g.Joined, Edge = g.Edge, Zone = g.Zone, Siege = g.Siege, X = g.X, Y = g.Y, Ax = g.Ax, Ay = g.Ay, Things = g.Things };
 
         // ---------------------------------------------------------------- what comes from the battle room
 
