@@ -469,7 +469,7 @@
   },
   "on": "2026-12-26",
   "outputs": {
-   "src/BannerlordAgents.BattleRoom/LieutenantInstructions.md": "06083ccf6c8c97bb",
+   "src/BannerlordAgents.BattleRoom/LieutenantInstructions.md": "4d7663d36181b586",
    "src/BannerlordAgents/LieutenantBattle.cs": "c3879c291af0e785"
   }
  },
@@ -489,7 +489,7 @@
    "battle-lieutenant.stop": "39de3e0d944bdb5d",
    "battle-lieutenant.whose-men": "2cb7fe3c0a8e1522",
    "battle-my-sieges.before": "fd74ae01e498cede",
-   "battle-my-sieges.calling-goes-back": "e6e8f61866bb948c",
+   "battle-my-sieges.calling-goes-back": "a4257f7ced2027b2",
    "battle-my-sieges.commands": "af382952214cad91",
    "battle-my-sieges.counted-by-men": "b064b3af284e33ed",
    "battle-my-sieges.crew-when-mine": "f277aa5a45222040",
@@ -567,7 +567,7 @@
   },
   "on": "2026-12-26",
   "outputs": {
-   "src/BannerlordAgents/Battle/BattleSiegeOrders.cs": "3eca215cb0e27b78",
+   "src/BannerlordAgents/Battle/BattleSiegeOrders.cs": "2f99d7a1defbfbb1",
    "src/BannerlordAgents/Battle/BattleSiegeSides.cs": "db89c1a81fea9cf4"
   }
  },

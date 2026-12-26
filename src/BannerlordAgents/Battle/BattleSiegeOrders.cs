@@ -17,6 +17,13 @@ namespace BannerlordAgents.Battle
         /// <summary>Nothing threatens the side, seen for as long as "quiet" says: since is the first look at which that was so.</summary>
         private const string Calm = "not open(X) and not threatened(X) and stormers_at(X) == 0";
 
+        /// <summary>
+        /// Two rules that remember since when no stormer is at the side's place (clear), or since when nothing threatens it (since). They say it once for each time it comes true, whichever
+        /// step it is seen in, so that a change of step doesn't begin the count anew.
+        /// </summary>
+        private const string SinceClear = "{\"if\": \"not (stormers_at(X) == 0)\", \"remember\": {\"is_clear\": \"false\"}}, {\"if\": \"stormers_at(X) == 0 and not is_clear\", \"remember\": {\"clear\": \"battle_seconds\", \"is_clear\": \"true\"}}",
+            SinceCalm = "{\"if\": \"not CALM(X)\", \"remember\": {\"is_calm\": \"false\"}}, {\"if\": \"CALM(X) and not is_calm\", \"remember\": {\"since\": \"battle_seconds\", \"is_calm\": \"true\"}}";
+
         /// <summary>A march that ended without anybody getting there: the game refused it or broke it off. It is given again.</summary>
         private const string Dropped = "(done and not (there > 0) and seconds_in_step >= 3)";
 
@@ -78,7 +85,7 @@ namespace BannerlordAgents.Battle
  ""does"": ""gathers behind a side the stormers have, goes at it together and holds it until none of them is left there"",
  ""needs"": [""side""],
  ""settings"": {""gather"": {""value"": 20, ""min"": 0, ""max"": 300, ""says"": ""seconds it gathers behind the side at most""}},
- ""init"": {""clear"": ""0""},
+ ""init"": {""clear"": ""0"", ""is_clear"": ""false""},
  ""start"": ""look"",
  ""steps"": {
   ""look"": {""rules"": [
@@ -87,10 +94,14 @@ namespace BannerlordAgents.Battle
    {""if"": ""true"", ""go_on"": ""behind_it""}]},
   ""behind_it"": {""order"": {""do"": ""go"", ""at"": ""=behind(side)"", ""shape"": ""line""}, ""again"": 5, ""rules"": [
    {""if"": ""done or seconds_in_step >= gather"", ""go_on"": ""go_at""}]},
-  ""go_at"": {""order"": {""do"": ""go"", ""at"": ""=wall(side)"", ""width"": ""=fit(side)"", ""shape"": ""line"", ""help"": true}, ""again"": 5, ""rules"": [
-   {""if"": ""stormers_at(side) == 0"", ""remember"": {""clear"": ""battle_seconds""}},
-   {""if"": ""stormers_at(side) == 0 and battle_seconds - clear >= 5"", ""end"": ""the {side} side is ours again""},
-   {""if"": ""LOST and stormers_at(side) > 0"", ""go_on"": ""go_at""}]}}}",
+  ""go_at"": {""order"": {""do"": ""go"", ""at"": ""=wall(side)"", ""width"": ""=fit(side)"", ""shape"": ""line""}, ""again"": 5, ""rules"": [
+   CLEAR(side),
+   {""if"": ""there >= min(5, men)"", ""go_on"": ""hold_it""},
+   {""if"": ""LOST"", ""go_on"": ""go_at""}]},
+  ""hold_it"": {""order"": {""do"": ""go"", ""at"": ""=wall(side)"", ""width"": ""=fit(side)"", ""shape"": ""line"", ""help"": true}, ""again"": 5, ""rules"": [
+   CLEAR(side),
+   {""if"": ""there == 0 or LOST"", ""go_on"": ""go_at""},
+   {""if"": ""is_clear and battle_seconds - clear >= 5 and there >= min(5, men)"", ""end"": ""the {side} side is ours again""}]}}}",
 
 @"{""name"": ""wait for a way in"",
  ""does"": ""waits at a place until a side is open, and until so many stormers are up there"",
@@ -109,23 +120,28 @@ namespace BannerlordAgents.Battle
  ""settings"": {
   ""gather"": {""value"": 20, ""min"": 0, ""max"": 300, ""says"": ""seconds it gathers behind the side at most""},
   ""quiet"": {""value"": 30, ""min"": 0, ""max"": 600, ""says"": ""seconds without a threat before it leaves the side again""}},
- ""init"": {""since"": ""0"", ""clear"": ""0"", ""which"": ""none""},
+ ""init"": {""since"": ""0"", ""clear"": ""0"", ""is_calm"": ""false"", ""is_clear"": ""false"", ""which"": ""none""},
  ""start"": ""ready"",
  ""steps"": {
   ""ready"": {""order"": {""do"": ""go"", ""at"": ""=place""}, ""again"": 5, ""rules"": [
-   {""if"": ""lost_side != none"", ""remember"": {""which"": ""lost_side""}, ""go_on"": ""look""},
+   {""if"": ""lost_side != none"", ""remember"": {""which"": ""lost_side"", ""is_calm"": ""false"", ""is_clear"": ""false""}, ""go_on"": ""look""},
    {""if"": ""LOST"", ""go_on"": ""ready""}]},
   ""look"": {""rules"": [
    {""if"": ""behind(which) == none"", ""go_on"": ""go_at""},
    {""if"": ""true"", ""go_on"": ""behind_it""}]},
   ""behind_it"": {""order"": {""do"": ""go"", ""at"": ""=behind(which)"", ""shape"": ""line""}, ""again"": 5, ""rules"": [
    {""if"": ""done or seconds_in_step >= gather"", ""go_on"": ""go_at""}]},
-  ""go_at"": {""order"": {""do"": ""go"", ""at"": ""=wall(which)"", ""width"": ""=fit(which)"", ""shape"": ""line"", ""help"": true}, ""again"": 5, ""rules"": [
-   {""if"": ""stormers_at(which) == 0"", ""remember"": {""clear"": ""battle_seconds""}},
-   {""if"": ""CALM(which)"", ""remember"": {""since"": ""battle_seconds""}},
-   {""if"": ""CALM(which) and battle_seconds - since >= quiet"", ""go_on"": ""ready""},
-   {""if"": ""stormers_at(which) == 0 and battle_seconds - clear >= 5 and defenders_at(which) - men >= HELD"", ""go_on"": ""ready""},
-   {""if"": ""LOST and not CALM(which) and not (stormers_at(which) == 0 and defenders_at(which) - men >= HELD)"", ""go_on"": ""go_at""}]}}}"
+  ""go_at"": {""order"": {""do"": ""go"", ""at"": ""=wall(which)"", ""width"": ""=fit(which)"", ""shape"": ""line""}, ""again"": 5, ""rules"": [
+   CLEAR(which),
+   QUIET(which),
+   {""if"": ""is_calm and battle_seconds - since >= quiet or is_clear and battle_seconds - clear >= 5 and defenders_at(which) - men >= HELD"", ""go_on"": ""ready""},
+   {""if"": ""there >= min(5, men)"", ""go_on"": ""hold_it""},
+   {""if"": ""LOST"", ""go_on"": ""go_at""}]},
+  ""hold_it"": {""order"": {""do"": ""go"", ""at"": ""=wall(which)"", ""width"": ""=fit(which)"", ""shape"": ""line"", ""help"": true}, ""again"": 5, ""rules"": [
+   CLEAR(which),
+   QUIET(which),
+   {""if"": ""is_calm and battle_seconds - since >= quiet or is_clear and battle_seconds - clear >= 5 and defenders_at(which) - men >= HELD"", ""go_on"": ""ready""},
+   {""if"": ""there == 0 or LOST"", ""go_on"": ""go_at""}]}}}"
         };
 
         private static Dictionary<string, BattleWritten> _all;
@@ -142,7 +158,10 @@ namespace BannerlordAgents.Battle
             var d = new Dictionary<string, BattleWritten>(StringComparer.OrdinalIgnoreCase);
             foreach (string text in Texts)
             {
-                string t = text.Replace("CALM(side)", "(" + Calm.Replace("X", "side") + ")").Replace("CALM(which)", "(" + Calm.Replace("X", "which") + ")").Replace("LOST", Dropped).Replace("HELD", BattleCastleSide.Held.ToString());
+                string t = text;
+                foreach (string s in new[] { "side", "which" })
+                    t = t.Replace("CLEAR(" + s + ")", SinceClear.Replace("X", s)).Replace("QUIET(" + s + ")", SinceCalm.Replace("X", s)).Replace("CALM(" + s + ")", "(" + Calm.Replace("X", s) + ")");
+                t = t.Replace("LOST", Dropped).Replace("HELD", BattleCastleSide.Held.ToString());
                 BattleWritten w = BattleWritten.Read(t, out List<string> faults, true);
                 if (w != null) d[w.Name] = w; else _faulty.Add(string.Join("; ", faults));
             }
