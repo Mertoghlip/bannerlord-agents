@@ -381,7 +381,7 @@
 - id: battle-game.slits
   kind: fact
   says: Closed tower floors have slits about 0.3 m wide. At Ashúrz a man right behind one sees at most 7 in 100 of the field, on the open top up to 39 in 100. Whether archers shoot through them isn't known.
-  known_from: measured
+  known_from: read
   where: empire_castle_g, the round tower between the gate and the breach, 12.5 m above the yard
   version: 1.4.8
   note: Found on Dec 27, 2026, on the first tower drawn floor by floor (Ashúrz, between the gate and the breach).
