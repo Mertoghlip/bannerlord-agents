@@ -366,7 +366,7 @@ namespace BannerlordAgents.BattleRoom
         /// <summary>Why no further call may be made in this battle, or null. What stops them is kept with the battle, so that a new start of the program doesn't begin to count again.</summary>
         private string NoMore(Talk talk)
         {
-            if (talk.Stopped == null && talk.Calls >= _c.CallsMost) Stop(talk, CallsReached);
+            if (talk.Stopped == null && talk.Calls >= _c.CallsMost) Stop(talk, BattleStop.CallsReached);
             return talk.Stopped;
         }
 
@@ -390,15 +390,9 @@ namespace BannerlordAgents.BattleRoom
                 if (_battle == null || talk == null || talk.StopTold || _battle.IsOver || NoMore(talk) is not string why) return;
                 talk.StopTold = true;
                 talk.Save();
-                Put(Path.Combine(_battle.Folder, BattleStop.File), new JObject { ["kind"] = Kind(why), ["why"] = why, ["at"] = DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss") }.ToString(Formatting.None));
+                Put(Path.Combine(_battle.Folder, BattleStop.File), new JObject { ["kind"] = BattleStop.Of(why).Kind, ["why"] = why, ["at"] = DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss") }.ToString(Formatting.None));
             }
         }
-
-        private const string LimitReached = "the usage limit of the Claude subscription is reached", IsSignedOut = "Claude Code is signed out", CallsReached = "the limit of calls for one battle is reached", UsedUp = "the Claude plan is used";
-
-        /// <summary>Which of its own reasons this is, for what I am told to do about it.</summary>
-        internal static string Kind(string why)
-            => why.Contains("credit balance", StringComparison.OrdinalIgnoreCase) ? "failed" : why.StartsWith(LimitReached, StringComparison.Ordinal) || why.StartsWith(UsedUp + " up", StringComparison.Ordinal) ? "limit" : why.StartsWith(IsSignedOut, StringComparison.Ordinal) ? "sign-in" : why.StartsWith(CallsReached, StringComparison.Ordinal) ? "calls" : why.StartsWith(UsedUp, StringComparison.Ordinal) ? "plan" : "failed";
 
         /// <summary>One more call of this battle brought nothing that could be used; after a few in a row no further one is made in it.</summary>
         private void Failed(Talk talk, string why)
@@ -418,7 +412,7 @@ namespace BannerlordAgents.BattleRoom
         internal static string Barred(CallResult r)
         {
             string said = r.Ok ? (r.Text != null && r.Text.Length < 400 && !r.Text.Contains('{') ? r.Text : "") : string.Join("\n", r.Error, r.Text, r.ErrorOutput);
-            string plain = UsageLimit.IsMatch(said) ? LimitReached : SignedOut.IsMatch(said) ? IsSignedOut + " and needs a new sign-in" : null;
+            string plain = UsageLimit.IsMatch(said) ? BattleStop.LimitReached : SignedOut.IsMatch(said) ? BattleStop.IsSignedOut + " and needs a new sign-in" : null;
             if (plain == null) return null;
             string words = said.Split('\n').Select(l => l.Trim()).First(l => UsageLimit.IsMatch(l) || SignedOut.IsMatch(l)).Replace("Claude Code reported an error: ", "");
             return plain + " (" + (words.Length > 200 ? words.Substring(0, 200) + "..." : words) + ")";
@@ -436,14 +430,14 @@ namespace BannerlordAgents.BattleRoom
             foreach (string line in raw.Split('\n'))
             {
                 if (!line.Contains("\"rate_limit_event\"") || Js.Parse(line) is not JObject o || Js.Str(o["type"]) != "rate_limit_event" || o["rate_limit_info"] is not JObject i) continue;
-                if (Js.Yes(i["isUsingOverage"])) return UsedUp + " up, and further calls would be charged as extra usage";
-                if (Js.Str(i["status"]) == "rejected") return LimitReached + " (" + Window(Js.Str(i["rateLimitType"])) + ")";
+                if (Js.Yes(i["isUsingOverage"])) return BattleStop.UsedUp + " up, and further calls would be charged as extra usage";
+                if (Js.Str(i["status"]) == "rejected") return BattleStop.LimitReached + " (" + Window(Js.Str(i["rateLimitType"])) + ")";
                 var full = new List<(string name, double share)> { (Js.Str(i["rateLimitType"]), Js.Num(i["utilization"])) };
                 if (i["unifiedWindows"] is JObject w) full.AddRange(w.Properties().Select(p => (p.Name, Js.Num((p.Value as JObject)?["utilization"]))));
                 if ((i["usageScopes"] as JObject)?["claimed"] is JObject c) full.Add(("this model's", Js.Yes(c["at_limit"]) ? 1 : Js.Num(c["utilization"])));
                 (string name, double share) top = full.Where(f => double.IsFinite(f.share)).OrderByDescending(f => f.share).FirstOrDefault();
                 // the last report of a call counts
-                why = top.share * 100 >= most - 1e-6 ? UsedUp + " to " + Js.N(top.share * 100) + " percent (" + Window(top.name) + "), and the agent stops at " + most : null;
+                why = top.share * 100 >= most - 1e-6 ? BattleStop.UsedUp + " to " + Js.N(top.share * 100) + " percent (" + Window(top.name) + "), and the agent stops at " + most : null;
             }
             return why;
         }
@@ -859,7 +853,7 @@ namespace BannerlordAgents.BattleRoom
             _talk.Over = true;
             _talk.Save();
             _due = true;
-            Say("battle " + _battle.Name + " is over" + (!_role.LooksBack ? "" : !seen ? " before the armies stood on the field, so there is no session" : _talk.Answers > 0 ? "" : "; the agent never answered in it, so there is no session"));
+            Say("battle " + _battle.Name + " is over" + (!_role.LooksBack ? "" : !seen ? "; the agent was out of it before the armies stood on the field, or it was left while it was loading, so there is no session" : _talk.Answers > 0 ? "" : "; the agent never answered in it, so there is no session"));
         }
 
         /// <summary>The written orders of its answers in this battle go into its folder now that the battle is over, the last of each name.</summary>

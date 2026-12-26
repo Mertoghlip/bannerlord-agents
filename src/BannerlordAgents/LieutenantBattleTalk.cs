@@ -284,7 +284,7 @@ namespace BannerlordAgents
                 if (!r.Ok && r.Last) _dead = _dead ?? r.Why ?? "it can't answer in this battle";
                 return;
             }
-            bool newest = _sent[_sent.Count - 1] == s;
+            bool newest = _unsent.Count == 0 && _sent[_sent.Count - 1] == s;   // words that wait for the battle's next frame are newer still
             if (!r.Ok)
             {
                 if (r.Last) _dead = _dead ?? r.Why ?? "it can't answer any more in this battle";

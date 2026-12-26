@@ -11,6 +11,18 @@ namespace BannerlordAgents.Battle
         /// <summary>plan (my own setting), limit (the plan is used up), sign-in, calls, failed.</summary>
         public string Kind, Why;
 
+        // the battle room's own reasons begin so
+        internal const string LimitReached = "the usage limit of the Claude subscription is reached", IsSignedOut = "Claude Code is signed out", CallsReached = "the limit of calls for one battle is reached", UsedUp = "the Claude plan is used";
+
+        /// <summary>Which of its reasons this is, for what I am told to do about it.</summary>
+        internal static BattleStop Of(string why)
+        {
+            why = string.IsNullOrWhiteSpace(why) ? "no reason was given" : why.Trim();
+            bool Begins(string with) => why.StartsWith(with, StringComparison.Ordinal);
+            string kind = why.IndexOf("credit balance", StringComparison.OrdinalIgnoreCase) >= 0 ? "failed" : Begins(LimitReached) || Begins(UsedUp + " up") ? "limit" : Begins(IsSignedOut) ? "sign-in" : Begins(CallsReached) ? "calls" : Begins(UsedUp) ? "plan" : "failed";
+            return new BattleStop { Kind = kind, Why = why };
+        }
+
         /// <summary>Null when it can't be read. A kind nobody knows counts as failed: then I'm told at least why.</summary>
         internal static BattleStop Read(string json)
         {
