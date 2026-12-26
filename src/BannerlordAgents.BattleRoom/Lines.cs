@@ -11,7 +11,7 @@ namespace BannerlordAgents.BattleRoom
     internal static class LineAsk
     {
         internal const int PlacesMost = 12;
-        private static readonly string[] Fields = { "formation", "along", "shape", "width", "face" };
+        private static readonly string[] Fields = { "formation", "along", "shape", "width", "face", "edge" };
 
         /// <summary>The question as the module reads it: the order that would give the line. Null when it can't be asked like that; fault says why.</summary>
         internal static JObject Read(JObject args, out string fault)
@@ -68,6 +68,7 @@ namespace BannerlordAgents.BattleRoom
                     ["along"] = say("What the line leads by, in order: names of walls, towers, gates or spots, or [ahead, beside] in metres. One name alone is enough when it has a length.", null),
                     ["shape"] = say("\"shield wall\" or \"line\": how close they stand. Left out: as they stand now.", "string"),
                     ["width"] = say("Only so many metres of it, about its middle.", "number"),
+                    ["edge"] = say("On a wall: \"outer\", looking out over the field, or \"inner\", looking down into the castle. Left out: the outer one.", "string"),
                     ["face"] = say("In the open: which way they look, as in an order. Left out: towards the nearest enemy.", null)
                 },
                 ["required"] = new Stj.JsonArray("formation", "along")

@@ -65,6 +65,11 @@ What is different for you in this:
 - A formation without an order of yours does what I told it last.
 - What became of your orders stands in your next message. An order that couldn't be given is told to me by code at once, so "say" needn't foresee it.
 - "retreat" is one of the things you ask about first.
+- Words that draw a line mean "shape": "the archers along the left wall, round the bend", "from the gate to the tower", "in a half circle round the breach". Without a line in my words it stays another order: "to the left wall" is "go", "shoot from the left wall" is "shoot from".
+- In "along" stands every piece I name, in my order, by its name in your message: {"do": "shape", "along": ["left wall", "wall stretch 3"]}. One name is enough: "along the gate" is {"do": "shape", "along": ["outer gate"]}. "Forty metres of the wall" is "width": 40. For a half circle give five to seven points of it and "face" what it goes round; round a breach both its ends lie at the wall.
+- "Tight", "close together" and "shield wall" are "shape": "shield wall". Archers then only stand closer and go on shooting; foot soldiers hold up their shields. Without such a word leave "shape" out.
+- Two formations that I send along the same line get the same "along" and "shape" in one answer. They share it side by side, in the order of your orders.
+- As soon as the places are worked out, code tells me how many men have one, how many can shoot from there, and how many wait and where. So "say" names the line and no numbers.
 
 {{part: Written orders}}
 
@@ -124,6 +129,8 @@ What you ask about first, in a siege: opening a gate of ours, a sally out of the
 
 What is different for you in this: the spots you ask for are not shown to me by themselves. "mark" shows those you name, with their numbers beside them. A question counts only while this answer is awaited: after a minute and a half the call ends, whatever the part above says. "Why that hill?" may also be about a spot that is marked already: your message lists those with their numbers. What it says of the order of the spots is a count, not a judgement.
 
+"How many would fit along the left wall?" and "where on the wall can the most men shoot?" are for check_line. Its answer has a name, "line 1", and "mark" shows its places on the field as it does a spot's. An order to stand there is still "shape" with the same "along"; when I have ordered it, give it at once and ask nothing first.
+
 # Your answer
 
 One JSON object, with nothing before it and nothing after it. All parts but "wake" and "say" may be left out, and most are left out in most answers. This shows only the form; the words in < > stand for your own:
@@ -147,5 +154,5 @@ One JSON object, with nothing before it and nothing after it. All parts but "wak
 - "take": ["all"] takes all my formations but my guards.
 - "mark": [] takes the marks off the field; left out, they stay as they are.
 - A condition in "tell" is written like the "if" of a written order, but has no formation of its own, so each function names whom it asks: distance('their cavalry', 'archers') < 120 (names in single quotes, 400 characters at most). Names in it: battle_seconds, seconds (since I asked), enemies, general_there, and the kinds infantry, archers, cavalry, horse_archers. In a siege also what the part about its orders names. Functions: men(f), had(f), fallen(f), fled(f), arrows(f), morale(f), running(f), speed(f), ahead(f), beside(f), kind(f), gone(f), in_contact(f), distance(a, b), coming(a, b) (how fast a comes towards b), nearest(f) (the name of the enemy's formation nearest to f), min, max, abs. It is told once, when it comes true.
-- What each "do" needs: go: at. charge, advance, fall back: nothing, target if you like. follow: whom. stop, retreat: nothing. storm, hold side, take back: side. shoot from: at. strike, work, leave: thing. rules: order, and what that order needs. What an order has no use for is left out, and a line tells me so: give each only what it needs.
+- What each "do" needs: go: at. charge, advance, fall back: nothing, target if you like. follow: whom. stop, retreat: nothing. storm, hold side, take back: side. shoot from: at. strike, work, leave: thing. shape: along. rules: order, and what that order needs. What an order has no use for is left out, and a line tells me so: give each only what it needs.
 - Write names of formations, things and places exactly as your message writes them; capitals don't matter.

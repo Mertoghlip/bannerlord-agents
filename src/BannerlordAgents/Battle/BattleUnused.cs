@@ -13,7 +13,7 @@ namespace BannerlordAgents.Battle
     {
         private static readonly HashSet<string> Parts = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            "formation", "do", "at", "along", "face", "width", "shape", "shoot", "ride", "target", "whom", "side", "thing", "alone", "order", "settings", "then", "why", "help"
+            "formation", "do", "at", "along", "edge", "face", "width", "shape", "shoot", "ride", "target", "whom", "side", "thing", "alone", "order", "settings", "then", "why", "help"
         };
 
         /// <summary>What of the written order couldn't be read into it and hasn't been named yet. row: as it was written; o: what was read of it.</summary>

@@ -18,10 +18,10 @@ internal sealed class BattleLines
     internal static string Words(string who, string line, BattleLineTold t);     // the line below
     internal static string Along(IEnumerable<BattleSpot> along, double? length); // "along the left wall and the gate"; "along a line of 40 m" when a point is in it
 }
-internal sealed class BattleLine { public string Key, Along; }
+internal sealed class BattleLine { public string Key; public List<BattleSpot> Along; }
 ```
 
-- Kind `line`, in a siege and in the field, once for a line as soon as `Places` is known; again when `Places` has changed by a fifth or more since it was told last. Not for the enemy's agent.
+- Kind `line`, in a siege and in the field, once for a line as soon as `Places` is known; again when `Places` has changed by a fifth or more since it was told last (a fifth of what was told last; exactly a fifth counts). Not for the enemy's agent.
 - `archers 3 along the left wall: 82 of 108 men have a place, 64 of them can shoot from there, 9 of them on other floors, 26 wait at the yard. The enemy holds 12 of its 60 m.`
 - Everybody has one: `all 60 men have a place`. Nobody can shoot from there though they have arrows: `none of them can shoot from there`. No arrows, or not known: that part is left out. `WaitAt` is `behind`: `wait behind it`; not known: `wait`. `Thin`: `They stand far apart.` at the end. No place at all: `nobody finds a place`.
 
@@ -35,7 +35,7 @@ internal sealed class BattleLine { public string Key, Along; }
 | `partly` | `archers 3: only 34 of 82 places along the left wall are taken, nobody more comes, 14 fell on the way.` |
 | `stuck` | `archers 3 can't get to its line along the left wall: they get no nearer. 108 men, 22 fell.` |
 
-When the formation has fewer men than the line has places, its men are counted: `52 of 60 places are taken`.
+When fewer men want a place than the line has places, they are counted: the smaller of `Places` and `Men` less `Waiting`: `52 of 60 places are taken`.
 
 ## 4. The question
 
@@ -46,7 +46,7 @@ The battle room's fifth tool, for both agents: `check_line`.
 | `formation` | one of its own, as the message names it; needed |
 | `along` | as in the order; needed |
 | `shape` | `shield wall` or `line`; left out: as in the order |
-| `width`, `face` | as in the order |
+| `width`, `face`, `edge` | as in the order |
 
 It counts as one of the questions for spots (`spots_most`), before the fight too. One that can't be asked costs nothing. The answer is in words, never with a picture.
 
@@ -67,5 +67,7 @@ internal sealed class BattleLineTold
 ```
 
 `BattleAsker.Line`: `Func<BattleOrder, BattleLineTold>`, asked in each frame until it gives something; null: not ready yet. After six seconds nobody waits for it any more.
+
+In a message, the formation's row says of its line under `at its place`: `71 of 75 places taken, 60 can shoot from there, 22 have a free shot now, 5 wait at yard, the enemy holds 12 m of it`; what isn't known is left out.
 
 On my side it is marked by its name like a spot (`mark`), with at most as many small flags as may stand at once, spread evenly over its places.

@@ -601,7 +601,7 @@ namespace BannerlordAgents.BattleRoom
             notNow = "The battle is over.";
             Check(t.Spots(false, Q("{\"around\": [0, 0], \"see\": [[60, 0]], \"men\": 30}")) == notNow, "and nothing after it");
             var r = (Stj.JsonObject)t.Handle((Stj.JsonObject)Stj.JsonNode.Parse("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}"));
-            Check(((Stj.JsonArray)r["result"]["tools"]).Count == 4, "the two tools are offered with the others");
+            Check(((Stj.JsonArray)r["result"]["tools"]).Count == 5, "the three tools are offered with the others");
             Volatile.Write(ref stop, true);
             module.Join();
             double wait = BattleTools.SpotSeconds;

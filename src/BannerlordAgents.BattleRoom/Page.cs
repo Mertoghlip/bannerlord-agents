@@ -240,11 +240,21 @@ namespace BannerlordAgents.BattleRoom
             return dx * dx + dy * dy > 64 || Off(q.Width, q.RanksWide) || Off(q.Depth, q.RanksDeep) ? Js.N(q.Width) + " x " + Js.N(q.Depth) + " m about " + Js.At(q.Middle) : "-";
         }
 
-        /// <summary>How many of its men stand where its order sends them, and how many have ground there when that is fewer than it has.</summary>
+        /// <summary>
+        /// How many of its men stand where its order sends them, and how many have ground there when that is fewer than it has. Along a line places are counted, with who can shoot from them,
+        /// who has a free shot now, and who waits (contract battle-shaped, section 7).
+        /// </summary>
         private static string Placed(JObject r)
         {
             double there = Js.Had(r["there"]), men = Js.Had(r["men"]), room = Js.Had(r["room"]);
             if (double.IsNaN(there)) return null;
+            double places = Js.Had(r["places"]), waits = Js.Had(r["waiting"]);
+            if (!double.IsNaN(places))
+            {
+                string Some(string field, string says) => Js.Had(r[field]) is double n && !double.IsNaN(n) ? ", " + Js.N(n) + says : "";
+                return Js.N(there) + " of " + Js.N(Math.Min(places, men - (waits > 0 ? waits : 0))) + " places taken" + Some("can_shoot", " can shoot from there") + Some("free_shots", " have a free shot now")
+                       + (waits > 0 ? ", " + Js.N(waits) + " wait" + (Js.Str(r["wait_at"]) is string at ? at == "behind" ? " behind it" : " at " + at : "") : "") + (Js.Had(r["held_by"]) >= 1 ? ", the enemy holds " + Js.N(Js.Had(r["held_by"])) + " m of it" : "");
+            }
             return Js.N(there) + " of " + Js.N(men) + (room < men ? ", ground for " + Js.N(room) : "");
         }
 

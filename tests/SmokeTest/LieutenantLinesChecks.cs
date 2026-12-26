@@ -85,6 +85,19 @@ namespace SmokeTest
             Check(f0 == "infantry: its \"side\" can't be read and is left out; infantry: an order has no part called \"speed\"", "a side that is none, and a word nobody knows (" + f0 + ")");
             Unused("{'formation': 'infantry', 'do': 'go', 'at': [10, 0], 'along': ['left wall'], 'settings': {'few': 3}}", out f0);
             Check(f0.Contains("\"along\" means nothing for \"go\"") && f0.Contains("\"settings\" mean nothing for \"go\""), "a line for a march (" + f0 + ")");
+            // the question for a line
+            BattleOrder asked = BattleLines.Asked(Newtonsoft.Json.Linq.JObject.Parse("{\"formation\": \"archers 3\", \"along\": \"left wall\", \"shape\": \"line\", \"then\": {\"do\": \"charge\"}}"), out f0);
+            Check(f0 == null && asked.Do == "shape" && asked.Formation == "archers 3" && asked.Along.Single().Name == "left wall" && asked.Then == null, "a line that is only asked about is read as its order, without what comes next (" + f0 + ")");
+            Check(BattleLines.Asked(null, out f0) == null && f0 != null && BattleLines.Asked(Newtonsoft.Json.Linq.JObject.Parse("{\"formation\": \"archers 3\", \"along\": [[10, 0]]}"), out f0) == null && f0.Contains("one point is no line"), "one that can't be read says why (" + f0 + ")");
+            var book = new BattleMarkBook();
+            var stood = Enumerable.Range(0, 200).Select(i => new double[] { i, 0, 5 }).ToList();
+            var line1 = new BattleLineTold { Formation = "archers 3", Men = 200, Places = 200, CanShoot = 90, Length = 150, Stands = stood };
+            book.Lined(asked, line1);
+            book.Lined(asked, new BattleLineTold { Why = "no" });
+            book.Show(new[] { "line 1" });
+            List<double[]> flags = book.Flags();
+            Check(line1.Name == "line 1" && book.Shown.Single().Name == "line 1" && book.Shown[0].Lines[1] == "all 200 men have a place, 90 of them can shoot from there.", "it gets a name and can be marked (" + string.Join(" / ", book.Shown.SelectMany(m => m.Lines)) + ")");
+            Check(flags.Count == BattleMarkBook.FlagsMost && flags[0][0] == 0 && flags[flags.Count - 1][0] > 195, "with as many flags as may stand, from one end to the other (" + flags.Count + ")");
             Check(BattleSiegeOrders.Faults.Count() == 0, "our own siege orders have no fault (" + string.Join("; ", BattleSiegeOrders.Faults) + ")");
         }
     }
