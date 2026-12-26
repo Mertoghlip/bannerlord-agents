@@ -1385,7 +1385,7 @@ namespace BannerlordAgents.Common
             }
             foreach (Spot s in spots) if (s.Kind != "gate" && s.Kind != "breach") s.Side = SideOf(s.X, s.Y);
             // ground with a drop beside it that is no wall: a ledge in the yard, a lane's edge
-            _stretches.RemoveAll(w => w.Below <= 1);
+            _stretches.RemoveAll(w => w.Below < 1);
             foreach (Stretch w in _stretches)
             {
                 w.Side = SideOf(w.X, w.Y);
@@ -1474,7 +1474,7 @@ namespace BannerlordAgents.Common
             return new CastlePlace
             {
                 Name = w.Name, Kind = "wall stretch", Side = w.Side, X = R(w.X), Y = R(w.Y), Z = R(w.Z), Facing = new[] { Math.Round(w.Ox, 2), Math.Round(w.Oy, 2) }, Width = R(w.Length), Deep = R(w.Across), Line = w.Line, Room = whole ? w.Line * ranks : 0,
-                Says = (w.Below > 1 && w.Below < 100 ? Metres(w.Below) + " above the ground outside, " : "") + "room for " + (ranks == 1 ? "one rank" : ranks + " ranks") + " in line", Ends = new[] { R(w.Ax), R(w.Ay), R(w.Bx), R(w.By) }
+                Says = (w.Below >= 1 && w.Below < 100 ? Metres(w.Below) + " above the ground outside, " : "") + "room for " + (ranks == 1 ? "one rank" : ranks + " ranks") + " in line", Ends = new[] { R(w.Ax), R(w.Ay), R(w.Bx), R(w.By) }
             };
         }
     }

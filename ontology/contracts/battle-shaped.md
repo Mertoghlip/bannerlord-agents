@@ -9,6 +9,8 @@ Entries: area `battle-shaped`. I draw the front of a formation with the mouse, b
 | the places | `src/Common/Shaped*.cs` | none |
 | the men, the drawing, the menu, scatter | `src/BannerlordAgents/Battle/Shaped*.cs` | yes |
 
+Everything named `Shaped...` in this contract is in the namespace `BannerlordAgents.Battle`, the files under `src/Common` too; `CastlePlaces` and `NavCopy` are in `BannerlordAgents.Common`. The checks of the places and of the agents' orders are in one file, `tests/SmokeTest/ShapedUnit.cs`.
+
 The places are worked out from what `IShapedGround` answers. In the game the scene answers; in the checks the maps' own files do. The same code runs in both.
 
 ```csharp

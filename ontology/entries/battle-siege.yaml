@@ -452,6 +452,12 @@
   known_from: seen
   where: "WallSegment.SideTag against TargetWallSegmentTag of the tower and ladder spawners in 95 castle maps, each wall level: 148 of 570 sides lie more than 5 m apart; the recording of Dale, Dec 26, 2026"
   version: 1.4.8
+- id: battle-siege.each-side-marked
+  kind: fact
+  says: On every castle map each side that has a tower or ladders also has a wall or a gate the map marks for that side.
+  known_from: read
+  where: "WallSegment.SideTag and CastleGate.SideTag against the tower and ladder spawners in 96 castle maps, each wall level: 570 sides, none without; counted on Dec 27, 2026"
+  version: 1.4.8
 - id: battle-siege.tower-or-ladders
   kind: fact
   says: "A side is stormed either by its tower or by its ladders, never by both: while the tower is set up its ladders are gone, and without a tower they are there. On 108 of 570 sides the two lead to different walls."

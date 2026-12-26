@@ -308,7 +308,7 @@
   owner: battle agent
   entries: [battle-shaped.free, battle-shaped.drawn, battle-shaped.faces, battle-shaped.look-mean, battle-shaped.closed-ring, battle-shaped.closed-from, battle-shaped.nearer-edge, battle-shaped.pieces, battle-shaped.ring, battle-shaped.best-view, battle-shaped.left-out, battle-shaped.floor, battle-shaped.fewer, battle-shaped.too-many, battle-shaped.other-floors, battle-shaped.no-inner, battle-shaped.gate-first, battle-shaped.scatter-reach, battle-shaped.any-ground, battle-shaped.yard-when-drawn, battle-shaped.slit, battle-shaped.bastion, battle-shaped.wait-in-ranks, battle-game.slits, battle-shaped.before-within, battle-shaped.before-on-foot, battle-shaped.before-higher, battle-shaped.roof, battle-game.own-in-the-way]
   outputs: [src/Common/ShapedGround.cs, src/Common/ShapedCastle.cs, src/Common/ShapedFill.cs, src/Common/ShapedLine.cs, src/Common/ShapedScatter.cs, src/Common/ShapedOrder.cs, src/Common/ShapedFiles.cs]
-  tests: [tests/SmokeTest/ShapedPlacesUnit.cs]
+  tests: [tests/SmokeTest/ShapedUnit.cs]
 - id: shaped-men
   what: The men stand along the line in the game's own files and ranks, hold their shields as they should, and are looked after; scatter in a siege.
   owner: battle agent
@@ -326,4 +326,4 @@
   owner: battle agent
   entries: [battle-shaped.as-points, battle-shaped.one-name, battle-shaped.agent-faces, battle-shaped.same-line, battle-shaped.same-answer, battle-shaped.told-numbers, battle-shaped.reached, battle-shaped.face-enemy]
   outputs: [src/BannerlordAgents/Battle/BattleHandsShape.cs]
-  tests: [tests/SmokeTest/ShapedOrdersUnit.cs]
+  tests: [tests/SmokeTest/ShapedUnit.cs]
