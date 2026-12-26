@@ -67,6 +67,16 @@ namespace BannerlordAgents.WarRoom
             return s.Trim().Length == 0 || double.TryParse(s, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double d) && double.IsFinite(d);
         }
 
+        /// <summary>Has our order of this name a number called so (AgentChannel.HasNumber, which the war room can't reach)? Gifts, wages and a boost have no file in the library.</summary>
+        private static bool HasNumber(string verb, string name) => (verb ?? "").Trim().ToLowerInvariant() switch
+        {
+            "gift" => name is "amount" or "keep",
+            "wages" => name == "cap",
+            "boost" => name == "cohesion",
+            "adjust" => Tools.Library.All.Values.Any(d => d.Settings.ContainsKey(name)),
+            _ => Tools.Library.Get(verb)?.Settings.ContainsKey(name) == true
+        };
+
         private static string Verb(JsonObject o) => MapView.S(o["do"] ?? o["order"] ?? o["verb"]);
 
         /// <summary>Can the game read this order (AgentChannel.WrongKind, without what bears on no map)? Its next ones are left out by themselves.</summary>
@@ -78,8 +88,8 @@ namespace BannerlordAgents.WarRoom
             foreach (string k in new[] { "at", "place", "target" }) if (o[k] is JsonObject || o[k] is JsonArray a && a.Count > 0 && a[0] is not JsonValue) return false;
             foreach (string k in new[] { "lords", "places" }) if (o[k] is JsonObject || o[k] is JsonValue && MapView.S(o[k]) == null || o[k] is JsonArray l && l.Any(x => x is JsonObject or JsonArray)) return false;
             // at the top only what our order of that name has a number for, since a remark may stand there too; the numbers of an order of the agent's own are the game's to look into
-            Tools.ToolDef def = Tools.Library.Get(Verb(o));
-            if (def != null && o.Any(kv => def.Settings.ContainsKey(kv.Key) && !IsNumber(kv.Value))) return false;
+            string verb = Verb(o);
+            if (o.Any(kv => HasNumber(verb, kv.Key) && !IsNumber(kv.Value))) return false;
             if (o["settings"] is JsonObject set) return set.All(kv => IsNumber(kv.Value));
             return o["settings"] is null or JsonArray { Count: 0 } || MapView.S(o["settings"]) is string none && none.Trim().Length == 0;
         }
