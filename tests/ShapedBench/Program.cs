@@ -35,13 +35,26 @@ namespace ShapedBench
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static int Run()
         {
-            try { OrderChecks.All(); OneOrderChecks.All(); LineChecks.All(); }
-            catch (Exception e) { Console.WriteLine("  FAIL  stopped: " + e); Check.Failed++; }
-            try { MendChecks.All(); }
+            // the made-up battle first: the game's classes mustn't be touched before its engine is in place
+            Group("the order for a line", OrderChecks.All);
+            Group("an error of ours", OneOrderChecks.All);
+            Group("lines and places", LineChecks.All);
+            Group("stones and barrels", SupplyChecks.All);
+            Group("the readers' findings", MendChecks.All);
+            Console.WriteLine(Check.Passed + " passed, " + Check.Failed + " failed" + (Check.Open > 0 ? ", " + Check.Open + " open" : ""));
             Console.Out.Flush();
             // some of the game's objects made here have nothing behind them: their clean-up at the end must not run
             Process.GetCurrentProcess().Kill();
             return Check.Failed;
+        }
+
+        /// <summary>One that stops half way doesn't keep the others from being run.</summary>
+        private static void Group(string what, Action all)
+        {
+            var t = Stopwatch.StartNew();
+            try { all(); }
+            catch (Exception e) { Console.WriteLine("  FAIL  " + what + ", stopped: " + e); Check.Failed++; }
+            Console.WriteLine("        " + what + ": " + t.Elapsed.TotalSeconds.ToString("0.0") + " s");
         }
     }
 
