@@ -18,7 +18,8 @@ namespace BannerlordAgents.Battle
         private Dictionary<string, Then> _last;
         /// <summary>What formations that are gone since the last wake had lost and had in all.</summary>
         private readonly Dictionary<string, Then> _goneSince = new Dictionary<string, Then>(StringComparer.OrdinalIgnoreCase);
-        private sealed class Then { public int Men, Had, Lost, Fell; }
+        /// <summary>Known: none of its numbers was missing. Without them nothing is said of its losses until the next wake.</summary>
+        private sealed class Then { public bool Known = true; public int Men, Had, Lost, Fell; }
         private readonly HashSet<string> _known = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> _emptied = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private bool _begun, _met, _general;
@@ -84,7 +85,8 @@ namespace BannerlordAgents.Battle
             var is_ = new Dictionary<string, Then>(StringComparer.OrdinalIgnoreCase);
             foreach (BattleFormation f in now.Own)
             {
-                if (f.Name == null || f.Men < 0 || (f.Had ?? -1) < 0 || (f.Fallen ?? -1) < 0 || (f.Fled ?? -1) < 0) continue;
+                if (f.Name == null) continue;
+                if (f.Men < 0 || (f.Had ?? -1) < 0 || (f.Fallen ?? -1) < 0 || (f.Fled ?? -1) < 0) { is_[f.Name] = new Then { Known = false }; continue; }
                 // of men who were told to run off the field only those who fall are a loss
                 is_[f.Name] = new Then { Men = f.Men, Had = f.Had.Value, Fell = f.Fallen.Value, Lost = f.Fallen.Value + (f.Retreats == true ? 0 : f.Fled.Value) };
             }
@@ -93,16 +95,18 @@ namespace BannerlordAgents.Battle
             if (_last != null) foreach (KeyValuePair<string, Then> g in _last) if (!is_.ContainsKey(g.Key)) _goneSince[g.Key] = g.Value;
             foreach (string back in is_.Keys) _goneSince.Remove(back);
             int lostAll = 0, menAll = 0;
+            bool all = true;
             foreach (KeyValuePair<string, Then> x in is_.Concat(_goneSince))
             {
                 _then.TryGetValue(x.Key, out Then was);
+                if (!x.Value.Known || was != null && !was.Known) { all = false; continue; }
                 int lost = Math.Max(0, x.Value.Lost - (was?.Lost ?? 0)), men = (was?.Men ?? 0) + Math.Max(0, x.Value.Had - (was?.Had ?? 0));
                 if (was != null && x.Value.Lost < was.Lost) lost = Math.Max(0, x.Value.Fell - was.Fell);   // it was told to retreat meanwhile
                 lostAll += lost;
                 menAll += men;
                 if (is_.ContainsKey(x.Key) && x.Value.Men > 0 && lost >= _least && lost >= _share * men) l.Add(x.Key + " has lost " + lost + " of its " + men + " men since the last wake");
             }
-            if (lostAll >= _least && menAll > 0 && lostAll >= _army * menAll) l.Add("your army has lost " + lostAll + " of its " + menAll + " men since the last wake");
+            if (all && lostAll >= _least && menAll > 0 && lostAll >= _army * menAll) l.Add("your army has lost " + lostAll + " of its " + menAll + " men since the last wake");
             _last = is_;
             return l;
         }

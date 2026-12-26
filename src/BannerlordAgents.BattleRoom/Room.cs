@@ -517,7 +517,7 @@ namespace BannerlordAgents.BattleRoom
             try
             {
                 p.Pictures.Add(BattlePictures.Field(whole, moment, p.Map, c.LargePictureAt.Contains(kind) ? c.Large : c.Small).Png);
-                if (b.Siege && c.SiegeNear && BattlePictures.Near(whole, moment, p.Map, c.Small) is Picture near) p.Pictures.Add(near.Png);
+                if (b.Siege && c.SiegeNear && BattlePictures.Near(whole, moment, p.Map, c.LargePictureAt.Contains(kind) ? c.Large : c.Small) is Picture near) p.Pictures.Add(near.Png);
             }
             catch (Exception e) { Say("the picture of wake " + Js.Str(wake["n"]) + " could not be drawn, the words go alone: " + e); }
             return p;

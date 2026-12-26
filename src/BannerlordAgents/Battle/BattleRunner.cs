@@ -82,6 +82,9 @@ namespace BannerlordAgents.Battle
             return refused == null ? new BattleRunner(def, order, now, ground) : null;
         }
 
+        /// <summary>The order it gave last couldn't be carried out: a step that gives its order again and again tries the same once more.</summary>
+        internal void Refused() => _given = null;
+
         internal BattleRun Look(BattleMoment now, bool done)
         {
             var run = new BattleRun();
