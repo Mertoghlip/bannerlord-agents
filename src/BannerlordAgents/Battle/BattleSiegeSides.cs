@@ -23,7 +23,7 @@ namespace BannerlordAgents.Battle
         /// <summary>The tower or ram that still works and hasn't done its work yet; null when there is none.</summary>
         public string Machine;
         public bool Arrived;
-        /// <summary>A ladder that isn't destroyed, and where men wait for it in the army's own metres; null without one.</summary>
+        /// <summary>A ladder that isn't destroyed, and its foot in the army's own metres, near enough for it to be raised; null without one.</summary>
         public string Ladder;
         public double[] Foot;
         /// <summary>Men of either army at the side's place, on its own height; -1 when not known.</summary>
