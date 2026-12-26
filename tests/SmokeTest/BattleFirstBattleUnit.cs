@@ -385,11 +385,12 @@ namespace SmokeTest
                         bool quiet = t - sent >= Quiet;
                         if ((why != null) != (may && (should.Count > 0 || quiet))) { wrong.Add("battle " + seed + ", " + N(t) + " s: " + Text(why) + ", should be " + Text(should)); break; }
                         if (why == null) continue;
-                        // the army's line may be left out where a formation's says as much
-                        string missing = should.FirstOrDefault(x => !x.StartsWith("your army") && !why.Any(w => w.StartsWith(x)));
+                        string missing = should.FirstOrDefault(x => !why.Any(w => w.StartsWith(x)));
                         if (missing != null) { wrong.Add("battle " + seed + ", " + N(t) + " s: " + Text(why) + ", without: " + missing); break; }
                         string more = why.FirstOrDefault(w => w.Contains("since the last wake") && !should.Any(x => w.StartsWith(x)));
                         if (more != null) { wrong.Add("battle " + seed + ", " + N(t) + " s: " + more + ", should be " + Text(should)); break; }
+                        int army = why.FindIndex(w => w.StartsWith("your army"));
+                        if (army >= 0 && army != why.Count - 1) { wrong.Add("battle " + seed + ", " + N(t) + " s: the army stands before a formation: " + Text(why)); break; }
                         heavy += should.Count > 0 ? 1 : 0;
                         d.Sent(t); sent = t; then = own; d.Answered(t + 3);
                     }
