@@ -19,7 +19,7 @@ namespace SmokeTest
             {
                 CultureInfo.CurrentCulture = new CultureInfo("de-DE");
                 var bench = new BattleMineSiegeBench();
-                foreach (Action part in new Action[] { bench.Arrive, bench.HowMany, bench.NoRoom, bench.OnceForAnOrder, bench.FewWhoStay, bench.Stuck, bench.NotStuck, bench.NoWay, bench.StormsAreWon, bench.OverAndDone, bench.Several, bench.NotKnown, bench.LongSieges })
+                foreach (Action part in new Action[] { bench.Arrive, bench.HowMany, bench.NoRoom, bench.OnceForAnOrder, bench.FewWhoStay, bench.Stuck, bench.NotStuck, bench.NoWay, bench.StormsAreWon, bench.OverAndDone, bench.Several, bench.NotKnown, bench.StepByStep, bench.EnginesRead, bench.LongSieges })
                 {
                     try { part(); }
                     catch (Exception e) { Check(false, "contract: " + part.Method.Name + " ran to its end without an exception (" + e.GetType().Name + ": " + e.Message + " " + (e.StackTrace ?? "").Split('\n').FirstOrDefault()?.Trim() + ")"); }
@@ -230,6 +230,38 @@ namespace SmokeTest
                 var a = new BattleArrivals();
                 a.Sent(null, null, null, null, new BattleMoment());
                 Check((a.Look(new BattleMoment()) ?? new List<MyTold>()).Count == 0, "contract, what is told: a moment of which nothing is known throws nothing");
+            }
+
+            /// <summary>One order in steps: the line names the place of the step they are on when it is told.</summary>
+            public void StepByStep()
+            {
+                Way w = new Way { Ahead = 40 }.Sent("1", "behind the left wall").Go(5);
+                w.A.Sent("infantry", "1", Wall, There, w.Now());
+                w.At = 100; w.Go(3);
+                Check(w.Told.Count == 1 && w.Told[0].What.Text.StartsWith("infantry: at " + Wall + ","), "contract, what is told: first behind the wall, then on it, all of one order: told is the place of the step they are on (" + w.Said + ")");
+                Way none = new Way { Ahead = 98, Storms = true, Men = 80 }.Sent().Go(2);
+                none.At = 0;
+                MyTold t = none.A.Won("infantry", none.Now());
+                Check(t == null || t.Text.Contains("0 of 80 men"), "contract, what is told: nobody of them stands there: never told as \"80 men\" (" + (t?.Text ?? "nothing") + ")");
+            }
+
+            /// <summary>An answer's entries for engines, as the module reads them.</summary>
+            public void EnginesRead()
+            {
+                BattleAnswer R(string place, bool mine = true) => BattleAnswers.Read(("{'say': 'yes', 'place': [" + place + "]}").Replace('\'', '"'), mine: mine);
+                BattleAnswer a = R("{'machine': 'ballista', 'at': 'engine place 2'}");
+                Check(a.Faults.Count == 0 && a.Place.Count == 1 && a.Place[0].Machine == "ballista" && a.Place[0].Formation == null && a.Place[0].At?.Name == "engine place 2", "contract, before the siege: a ballista at the second place is read (" + string.Join("; ", a.Faults) + ")");
+                a = R("{'machine': 'ballista', 'formation': 'infantry', 'at': 'engine place 2'}");
+                Check(a.Faults.Count > 0 && a.Place.Count == 0, "contract, before the siege: an entry with a machine and a formation is a fault (" + string.Join("; ", a.Faults) + ")");
+                foreach (string at in new[] { "[10, 20]", "{'behind': 'infantry', 'by': 10}" })
+                {
+                    a = R("{'machine': 'ballista', 'at': " + at + "}");
+                    Check(a.Faults.Count > 0 && a.Place.Count == 0, "contract, before the siege: an engine stands at a place for engines, not at " + at + " (" + string.Join("; ", a.Faults) + ")");
+                }
+                a = R("{'machine': 'ballista'}");
+                Check(a.Place.Count == 0, "contract, before the siege: an engine without a place is put nowhere (" + string.Join("; ", a.Faults) + ")");
+                a = R("{'machine': 'ballista', 'at': 'engine place 2'}, {'formation': 'archers', 'at': 'left wall'}", false);
+                Check(a.Place.All(p => p.Machine == null) && a.Faults.Count > 0, "contract, before the siege: for the enemy's agent an entry with a machine is refused (" + a.Place.Count + " left; " + string.Join("; ", a.Faults) + ")");
             }
 
             /// <summary>Five hundred marches made up by chance: at most one word for each order, and "arrived" only with men there.</summary>

@@ -380,6 +380,8 @@ namespace SmokeTest
                 JObject w = Last;
                 _check(w != null && (string)w["kind"] == "field" && (string)w["ground"]?["gate_side"] == "middle" && ThingOf(w, "outer gate") != null && (string)ThingOf(w, "outer gate")["state"] == "shut", "contract, a castle: the first message names its things and on which side the gate is (" + (w == null ? "no message; " + Texts(new JArray(Screen)) : w["ground"]?["gate_side"] + "; " + Texts(new JArray((w["ground"]?["things"] as JArray ?? new JArray()).Select(t => t["name"] + " " + t["state"])))) + ")");
                 if (w == null) return;
+                List<BattleCastleSide> sides = FieldOf().Moment(true, true, null).Sides;
+                _check(sides != null && sides.Count == 3 && sides.All(s => !s.Open), "contract, the sides: its written orders can ask about the castle too: three sides, all shut (" + (sides == null ? "none" : string.Join(", ", sides.Select(s => s.Name + " " + s.Open))) + ")");
                 Begins("{'wake': 1, 'orders': [{'formation': 'infantry', 'do': 'hold side', 'side': 'left', 'why': 'the tower comes there'}]}");
                 int had = (int)Last["n"];
                 Quietly(() => { Set(_leftWall, "IsBreachedWall", true); Set(_outer.DestructionComponent, "_hitPoint", 0f); foreach (SiegeLane l in TeamAISiegeComponent.SiegeLanes) l.RefreshLane(); });
