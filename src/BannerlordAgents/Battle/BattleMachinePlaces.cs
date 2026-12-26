@@ -7,6 +7,7 @@ using TaleWorlds.Library;
 using TaleWorlds.MountAndBlade;
 using TaleWorlds.MountAndBlade.Missions;
 using TaleWorlds.MountAndBlade.Missions.Handlers;
+using TaleWorlds.MountAndBlade.ViewModelCollection.Order;
 
 namespace BannerlordAgents.Battle
 {
@@ -92,14 +93,22 @@ namespace BannerlordAgents.Battle
             return null;
         }
 
-        /// <summary>The signs over the places on my screen are drawn anew; the game does that only after its own menu.</summary>
+        /// <summary>
+        /// The signs over the places on my screen are drawn anew, and the order menu's list of engines with them. The game does it only after a click in its own menu; until then its
+        /// "auto deploy" would go by the old signs and undo what was placed here.
+        /// </summary>
         private void Shown()
         {
             try
             {
                 foreach (MissionBehavior b in _mission.MissionBehaviors)
                     for (Type t = b.GetType(); t != null && t != typeof(MissionBehavior); t = t.BaseType)
-                        if (t.Name == "MissionGauntletSingleplayerOrderUIHandler" && t.GetMethod("RefreshVisuals", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly) is MethodInfo m) { m.Invoke(b, null); return; }
+                        if (t.GetField("_dataSource", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)?.GetValue(b) is MissionOrderVM menu)
+                        {
+                            foreach (DeploymentSiegeMachineVM sign in menu.DeploymentController.DeploymentTargets) sign.RefreshWithDeployedWeapon();
+                            foreach (OrderSiegeMachineVM engine in menu.DeploymentController.SiegeMachineList) engine.RefreshSiegeWeapon();
+                            return;
+                        }
             }
             catch (Exception e) { Diag.Swallowed("the signs over the places for engines", e); }
         }
