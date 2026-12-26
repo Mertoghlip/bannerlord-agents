@@ -1,4 +1,165 @@
 # My lieutenant in sieges: What holds when my lieutenant commands my men in a siege: storming, defending, machines, and what I am told.
+- id: battle-my-sieges.others-engines
+  kind: rule
+  says: An engine, ram or tower that men I don't command are working can't be aimed, kept for one formation or emptied by my lieutenant. It may send men of mine there to help. In another lord's army it takes orders only while men of mine work it.
+  uses: [battle-lieutenant.as-guest, battle-my-sieges.no-foreign-crews]
+  note: Settled by the battle agent's chat on Dec 26.
+- id: battle-my-sieges.signs
+  kind: rule
+  says: "Orders that go on by themselves, and what I want to be told of, can go by a siege's signs: a side is open, threatened or lost, how many of either army stand there, a formation is inside or on the wall."
+  uses: [battle-my-sieges.open-side, battle-my-sieges.lost-side, battle-lieutenant.goes-on, battle-lieutenant.tell-me]
+  note: Settled by the lieutenant's chat on Dec 26.
+- id: battle-my-sieges.retake
+  kind: rule
+  says: "Told to take a side back, men gather behind it first and then go at it together, in ranks. They don't charge: the game's own men don't either, and a charge can open our gates."
+  uses: [battle-my-sieges.own-steps]
+  note: Settled by the lieutenant's chat on Dec 26.
+- id: battle-my-sieges.cleared
+  kind: setting
+  says: "So many count as nobody: of theirs at a place we storm, and of stormers who are still outside a place we hold."
+  value: 5
+  min: 0
+  max: 50
+  unit: men
+  note: A stormer on the place itself or inside always counts. An order to take a side back begins as soon as a single one is there.
+- id: battle-my-sieges.charge-lasts
+  kind: rule
+  says: Stormers charge at a side's place once some of them have reached it and more than a few of theirs hold it. The charge goes on until the place has stayed clear for a while, so that nobody runs to and fro between charge and ranks.
+  uses: [battle-my-sieges.storm-in, battle-my-sieges.cleared, battle-my-sieges.charge-clear, battle-my-sieges.clear-place]
+  note: Built in 0.39.0 and written down here on Dec 26, when I had every chat go through what it had built.
+- id: battle-my-sieges.won-when
+  kind: rule
+  says: A storm is won, or a side ours again, only when men of that formation stand at the place themselves and it has stayed clear for a while. A place that was empty before they came isn't won until they stand in it.
+  uses: [battle-my-sieges.storm-won, battle-my-sieges.retake, battle-my-sieges.counted-by-height, battle-my-sieges.won-after, battle-my-sieges.clear-place, battle-siege.holds-from]
+  note: Clear means something else for stormers than for a garrison. Written down on Dec 26, when I had every chat go through what it had built. In the game since 0.39.0.
+- id: battle-my-sieges.reserve-goes-back
+  kind: rule
+  says: A reserve goes to one lost side at a time and takes it back. It returns to its place when nothing has threatened that side for a while, or when it is clear and enough others hold it. Its own men there don't count as others.
+  uses: [battle-my-sieges.reserve, battle-my-sieges.retake, battle-my-sieges.lost-side, battle-my-sieges.quiet-after, battle-my-sieges.clear-place]
+  note: "Enough: as many as keep a side from being lost. Built in 0.39.0 and written down here on Dec 26, when I had every chat go through what it had built."
+- id: battle-my-sieges.still-outside
+  kind: term
+  says: A stormer is still outside when he stands more than a few steps in front of a side's place, on ground that isn't the castle's. Every other one near the place stands on it or inside.
+  uses: [battle-my-sieges.outside-from]
+  note: Dec 26, 2026, for 0.41.0. Settled by the lieutenant's chat and the command center.
+- id: battle-my-sieges.outside-from
+  kind: setting
+  says: How far in front of a side's place a stormer must stand to be still outside.
+  value: 3
+  min: 1
+  max: 15
+  unit: m
+- id: battle-my-sieges.clear-place
+  kind: term
+  says: A side's place is clear for us as stormers when only a few of theirs are left at it. As its garrison it is clear for us when no stormer stands on it or inside, and only a few are still outside.
+  uses: [battle-my-sieges.cleared, battle-my-sieges.still-outside]
+  note: Dec 26, 2026, for 0.41.0. Settled by the lieutenant's chat and the command center. Until then one stormer in front of an open breach kept a side from ever being ours again, and a reserve from going back.
+- id: battle-my-sieges.more-signs
+  kind: rule
+  says: Such orders can also ask whether a side is breached, whether its tower or ram has arrived and how many stormers stand on its place or inside. They can name its place, the one behind it, its ladder's foot, its gate, machine or ladder.
+  uses: [battle-my-sieges.signs, battle-my-sieges.still-outside]
+  note: "Written down on Dec 26, when I had every chat go through what it had built. In the game since 0.39.0. The stormers on the place: 0.41.0."
+- id: battle-my-sieges.machine-works
+  kind: rule
+  says: What I want to be told of can also go by whether a machine, a gate or an engine still works. An order that goes on by itself can't ask that.
+  uses: [battle-my-sieges.signs]
+  note: Written down on Dec 26, when I had every chat go through what it had built. In the game since 0.39.0.
+- id: battle-my-sieges.every-place
+  kind: rule
+  says: "I am told so of every place an order can name: a side, a named place, a spot, metres, or beside a formation. That one is where the formation stood as the order was given; if it has gone on since, the line says so."
+  uses: [battle-my-sieges.told-of-orders, battle-my-sieges.gone-on]
+  note: Dec 26, 2026, for 0.41.0. Settled by the lieutenant's chat and the command center. Following and charging name no place, so nothing is told of them.
+- id: battle-my-sieges.gone-on
+  kind: setting
+  says: From how far on a formation counts as having gone on since an order named a place beside it.
+  value: 10
+  min: 3
+  max: 100
+  unit: m
+- id: battle-my-sieges.once-told
+  kind: rule
+  says: Men who are ordered only once, as my guards are, are mine again right after. I am told of them all the same when they get there or can't, until somebody orders them anew.
+  uses: [battle-my-sieges.told-of-orders, battle-lieutenant.ordered-once]
+  note: Dec 26, 2026, for 0.41.0. Settled by the lieutenant's chat and the command center.
+- id: battle-my-sieges.side-near
+  kind: setting
+  says: How far from a side's place a man may stand and still count as being there.
+  value: 15
+  min: 5
+  max: 40
+  unit: m
+- id: battle-my-sieges.side-high
+  kind: setting
+  says: How much higher or lower than a side's place a man may stand and still count as being there.
+  value: 3
+  min: 1
+  max: 10
+  unit: m
+- id: battle-my-sieges.runners-dont-count
+  kind: rule
+  says: Men who are running away count for neither army at a side's place.
+  uses: [battle-my-sieges.counted-by-height]
+  note: Written down on Dec 26, when I had every chat go through what it had built. In the game since 0.39.0.
+- id: battle-my-sieges.no-order-in-order
+  kind: rule
+  says: On my side storm, hold a side and take back are written orders themselves, and none runs inside another. A written order with a step that gives one of them is refused as a whole, and the step is named.
+  uses: [battle-my-sieges.own-steps]
+  note: Written down on Dec 26, when I had every chat go through what it had built. In the game since 0.39.0.
+- id: battle-my-sieges.step-shapes
+  kind: rule
+  says: "The steps of a siege order choose shape and width, not I: to the wall in a shield wall, up there in a line, holding a side in a shield wall, taking one back in a line, and at a side's place as wide as it is."
+  uses: [battle-my-sieges.own-steps, battle-siege.as-wide-as-the-place]
+  note: Written down on Dec 26, when I had every chat go through what it had built. In the game since 0.39.0.
+- id: battle-my-sieges.no-place-behind
+  kind: rule
+  says: Where the map marks no place behind a side, men told to hold it stand at its own place from the start, and men told to take it back go at it at once.
+  uses: [battle-my-sieges.hold, battle-my-sieges.retake]
+  because: [battle-siege.no-waiting-mark]
+  note: Written down on Dec 26, when I had every chat go through what it had built. In the game since 0.39.0.
+- id: battle-my-sieges.nothing-to-retake
+  kind: rule
+  says: When no stormer stands at a side, an order to take it back moves nobody. It isn't given, nor what was to follow it, and I am told that no stormer is there.
+  uses: [battle-my-sieges.retake]
+  note: Written down on Dec 26, when I had every chat go through what it had built. In the game since 0.39.0.
+- id: battle-my-sieges.my-click-stays
+  kind: rule
+  says: A machine or a gate to which I send men myself is left as my click made it, whatever my lieutenant had ordered there before. Its men there aren't called back.
+  uses: [battle-my-sieges.hand-told-too, battle-lieutenant.my-hand]
+  note: Written down on Dec 26, when I had every chat go through what it had built. In the game since 0.39.0.
+- id: battle-my-sieges.crew-when-over
+  kind: rule
+  says: When an order of my lieutenant's ends or another follows, its men at a ladder, a stone pile or a gate go back into their ranks. Crews of a ram, a tower or an engine stay.
+  uses: [battle-my-sieges.crew-when-mine]
+  note: Written down on Dec 26, when I had every chat go through what it had built. In the game since 0.39.0.
+- id: battle-my-sieges.helps-both
+  kind: rule
+  says: In some castles two sides have the same place. Men who hold it push ladders off and shut the gate on both.
+  uses: [battle-my-sieges.hold]
+  note: Written down on Dec 26, when I had every chat go through what it had built. In the game since 0.39.0.
+- id: battle-my-sieges.stones-within
+  kind: setting
+  says: How far from a side's place a stone pile may lie for the men who hold that side to throw from it.
+  value: 25
+  min: 5
+  max: 60
+  unit: m
+- id: battle-my-sieges.guest-engines
+  kind: rule
+  says: When I fight in another lord's army, the engines aren't mine to place. My lieutenant then isn't told their places and sets none down.
+  uses: [battle-my-sieges.engines-before]
+  note: Written down on Dec 26, when I had every chat go through what it had built. In the game since 0.39.0.
+- id: battle-my-sieges.end-told-once
+  kind: rule
+  says: "The end of a storm or of taking a side back is told me once, in one line: who holds the place or why it can't be reached, how many fell, and what comes next. Going to and fro while holding a side counts as one order."
+  uses: [battle-my-sieges.told-of-orders]
+  note: Written down on Dec 26, when I had every chat go through what it had built. In the game since 0.39.0.
+- id: battle-my-sieges.nearer
+  kind: setting
+  says: How much closer to their place men must have come to count as getting nearer.
+  value: 3
+  min: 1
+  max: 20
+  unit: m
 - id: battle-my-sieges.commands
   kind: decision
   says: "In a siege my lieutenant commands my men as in the field: when I storm and when I defend, only on my word, only the formations I have given it."
@@ -49,11 +210,6 @@
   says: On my word an engine of mine shoots at what I name, or holds its fire. It stands until I say otherwise. An engine I work myself is mine alone.
   uses: [battle-siege.aims]
   note: "Dec 26, 2026, my words: \"I want to be able to use it for sieges.\""
-- id: battle-my-sieges.others-engines
-  kind: rule
-  says: An engine, ram or tower that men I don't command are working takes no orders from my lieutenant. In another lord's army it takes them only while men of mine work it.
-  uses: [battle-lieutenant.as-guest, battle-my-sieges.no-foreign-crews]
-  note: Settled by the battle agent's chat on Dec 26.
 - id: battle-my-sieges.open-side
   kind: term
   says: "A side is open when men can get in or out by it: its wall is breached, or a ladder stands on it, or a tower's ramp is down, or all its gates are open or broken."
@@ -79,11 +235,6 @@
   kind: term
   says: A side is lost when it is open, 15 stormers or more are at its place, and fewer than 15 defenders.
   uses: [battle-my-sieges.open-side, battle-my-sieges.counted-by-height]
-- id: battle-my-sieges.signs
-  kind: rule
-  says: "Orders that go on by themselves, and what I want to be told of, can go by a siege's signs: a side is open, threatened or lost, how many of either army stand there, a formation is inside or on the wall, a machine still works."
-  uses: [battle-my-sieges.open-side, battle-my-sieges.lost-side, battle-lieutenant.goes-on, battle-lieutenant.tell-me]
-  note: Settled by the lieutenant's chat on Dec 26.
 - id: battle-my-sieges.storm
   kind: rule
   says: Told to storm by a side, men go with its tower or ram until it has arrived. Without one they gather at a ladder's foot and raise it. At a shut gate without a ram they hack at the gate.
@@ -152,11 +303,6 @@
   uses: [battle-my-sieges.own-steps, battle-my-sieges.threatened-side, battle-siege.as-wide-as-the-place]
   because: [battle-siege.only-with-ai]
   note: Settled by the lieutenant's chat on Dec 26.
-- id: battle-my-sieges.retake
-  kind: rule
-  says: "Told to take a side back, men gather behind it first and then go at it together, in ranks. They don't charge: the game's own men don't either, and a charge can open our gates."
-  uses: [battle-my-sieges.own-steps]
-  note: Settled by the lieutenant's chat on Dec 26. When no stormer is there from the start, nobody marches and I am told.
 - id: battle-my-sieges.reserve
   kind: decision
   says: A reserve goes to a side that is lost only when my words said so, for one side or for whichever is lost first.
@@ -202,14 +348,6 @@
   says: "How far my lieutenant goes in sieges can be set apart: off, marks, talk or orders. From the start it is orders. It never goes further than in the field."
   uses: [battle-lieutenant.steps]
   note: My lieutenant as a whole ships switched off, so this changes nothing until I turn it on.
-- id: battle-my-sieges.cleared
-  kind: setting
-  says: When we storm a side, so many of theirs or fewer at its place count as nobody.
-  value: 5
-  min: 0
-  max: 50
-  unit: men
-  note: For those who hold the castle a side is clear only when no stormer is at its place.
 - id: battle-my-sieges.quiet-after
   kind: setting
   says: How long nothing may threaten a side before the men who hold it step back behind it.
@@ -236,11 +374,6 @@
   says: Of the ways in on a side an open one always counts first, then a tower or ram that still works, then a ladder, then the shut gate. When a side shuts again before the men are in, they go back to the way that is left.
   uses: [battle-my-sieges.storm, battle-my-sieges.storm-in, battle-my-sieges.open-side]
   note: Built in 0.39.0 and written down here on Dec 26, when I had every chat go through what it had built.
-- id: battle-my-sieges.charge-lasts
-  kind: rule
-  says: Stormers charge at a side's place once some of them have reached it and more than a few of theirs hold it. The charge goes on until the place has stayed clear for a while, so that nobody runs to and fro between charge and ranks.
-  uses: [battle-my-sieges.storm-in, battle-my-sieges.cleared, battle-my-sieges.charge-clear]
-  note: Built in 0.39.0 and written down here on Dec 26, when I had every chat go through what it had built.
 - id: battle-my-sieges.charge-clear
   kind: setting
   says: How long a side's place must have stayed clear before a charge there ends.
@@ -248,11 +381,6 @@
   min: 0
   max: 60
   unit: seconds
-- id: battle-my-sieges.won-when
-  kind: rule
-  says: A storm is won, or a side ours again, only when men of that formation stand at the place themselves and it has stayed clear for a while. A place that was empty before they came isn't won until they stand in it.
-  uses: [battle-my-sieges.storm-won, battle-my-sieges.retake, battle-my-sieges.counted-by-height, battle-my-sieges.won-after, battle-siege.holds-from]
-  note: Clear means for stormers that few enough of theirs are left, for those who take a side back that no stormer is. Built in 0.39.0 and written down here on Dec 26, when I had every chat go through what it had built.
 - id: battle-my-sieges.won-after
   kind: setting
   says: How long a side's place must have stayed clear, with men of ours in it, before it counts as won or as ours again.
@@ -272,11 +400,6 @@
   min: 1
   max: 30
   unit: seconds
-- id: battle-my-sieges.reserve-goes-back
-  kind: rule
-  says: A reserve goes to one lost side at a time and takes it back. It returns to its place when nothing has threatened that side for a while, or when it is clear and enough others hold it. Its own men there don't count as others.
-  uses: [battle-my-sieges.reserve, battle-my-sieges.retake, battle-my-sieges.lost-side, battle-my-sieges.quiet-after]
-  note: "Enough: as many as keep a side from being lost. Built in 0.39.0 and written down here on Dec 26, when I had every chat go through what it had built."
 - id: battle-my-sieges.right-army
   kind: rule
   says: Storming a side and waiting for a way in are refused to those who hold the castle; holding a side, taking one back and the reserve to those who storm; all of them in a field battle. I am told why.

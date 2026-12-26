@@ -17,6 +17,9 @@ namespace BannerlordAgents.Battle
         private sealed class Way
         {
             public string Key, Place;
+            /// <summary>The formation beside which its place lies, and where that one stood when the order was given; null for every other place.</summary>
+            public string Beside;
+            public double[] BesideAt;
             public double[] At;
             public int? Fallen;
             public double Nearest = double.MaxValue, Since;
@@ -30,16 +33,17 @@ namespace BannerlordAgents.Battle
         /// <summary>
         /// An order sends this formation to a place. key: the order; the same one again isn't a new one, but until it is told its place may change with its steps. place: its name; at: where it lies in the army's own metres.
         /// </summary>
-        internal void Sent(string formation, string key, string place, double[] at, BattleMoment now)
+        /// <remarks>beside: the formation by which the place was given. The place stays where it lay then, and if that one has gone on since, the line says so.</remarks>
+        internal void Sent(string formation, string key, string place, double[] at, BattleMoment now, string beside = null)
         {
             if (formation == null || place == null || now == null) return;
             if (_ways.TryGetValue(formation, out Way w) && w.Key == key)
             {
                 // still on the way, and its next step leads elsewhere: that is where it is going now
-                if (!w.Told && !BattleText.Same(w.Place, place)) { w.Place = place; w.At = at; w.Best = 0; w.Nearest = double.MaxValue; w.Since = now.T; }
+                if (!w.Told && !BattleText.Same(w.Place, place)) { w.Place = place; w.At = at; w.Best = 0; w.Nearest = double.MaxValue; w.Since = now.T; w.Beside = beside; w.BesideAt = Where(beside, now); }
                 return;
             }
-            _ways[formation] = new Way { Key = key, Place = place, At = at, Fallen = now.OwnBy(formation)?.Fallen, Since = now.T };
+            _ways[formation] = new Way { Key = key, Place = place, At = at, Fallen = now.OwnBy(formation)?.Fallen, Since = now.T, Beside = beside, BesideAt = Where(beside, now) };
         }
 
         /// <summary>The order is over, or the formation is mine again: nothing more is told of it.</summary>
@@ -63,14 +67,31 @@ namespace BannerlordAgents.Battle
             return w.Told || BattleMoment.Gone(f) || f.There == null ? null : new MyTold { Kind = "arrived", Formation = formation, Text = formation + " holds " + The(w.Place) + ": " + Count(f) + Fell(w, f, " on the way") + "." };
         }
 
-        /// <summary>busy: formations that stand still for a reason, at a ram or a gate they strike: they aren't stuck. waits: those whose order ends by itself when it is won (Won).</summary>
-        internal List<MyTold> Look(BattleMoment now, Func<string, bool> busy = null, Func<string, bool> waits = null)
+        /// <summary>So far must the formation beside which a place lay have gone since for it to be told (m).</summary>
+        internal const double GoneOn = 10;
+
+        private static double[] Where(string name, BattleMoment now) => name == null ? null : (double[])(now.OwnBy(name) ?? now.TheirsBy(name))?.At?.Clone();
+
+        /// <summary>"; archers 2 has gone on since": the place was given by where that one stood.</summary>
+        private static string Since(Way w, BattleMoment now)
+        {
+            if (w.Beside == null || w.BesideAt == null) return "";
+            BattleFormation f = now.OwnBy(w.Beside) ?? now.TheirsBy(w.Beside);
+            return BattleMoment.Gone(f) ? "; " + w.Beside + " is gone since" : f.At != null && BattleDesk.Distance(f.At, w.BesideAt) > GoneOn ? "; " + w.Beside + " has gone on since" : "";
+        }
+
+        /// <summary>What a place an order names is called in a line for me: its name, "its place 10 m behind archers 2", or "the place it was sent to" for metres. Null for none.</summary>
+        internal static string Called(BattleSpot at)
+            => at == null ? null : at.Name ?? (at.Where != null ? "its place " + at : "the place it was sent to");
+
+        /// <summary>busy: formations that stand still for a reason, at a ram or a gate they strike: they aren't stuck. waits: those whose order ends by itself when it is won (Won). row: a formation's row when it isn't the field's own, for one that was ordered once.</summary>
+        internal List<MyTold> Look(BattleMoment now, Func<string, bool> busy = null, Func<string, bool> waits = null, Func<string, BattleFormation> row = null)
         {
             var said = new List<MyTold>();
             foreach (KeyValuePair<string, Way> p in _ways.ToList())
             {
                 Way w = p.Value;
-                BattleFormation f = now.OwnBy(p.Key);
+                BattleFormation f = row?.Invoke(p.Key) ?? now.OwnBy(p.Key);
                 if (BattleMoment.Gone(f)) { _ways.Remove(p.Key); continue; }
                 if (w.Told) continue;
                 int there = f.There ?? -1;
@@ -80,13 +101,13 @@ namespace BannerlordAgents.Battle
                     if (f.Arrived == true)
                     {
                         w.Told = true;
-                        said.Add(new MyTold { Kind = "arrived", Formation = p.Key, Text = p.Key + ": at " + The(w.Place) + ", " + Count(f) + Fell(w, f, " on the way") + "." });
+                        said.Add(new MyTold { Kind = "arrived", Formation = p.Key, Text = p.Key + ": " + (f.Places.HasValue ? w.Place : "at " + The(w.Place)) + ", " + Count(f) + Fell(w, f, " on the way") + Since(w, now) + "." });
                         continue;
                     }
                     if (!w.Partly && f.NoMore == true)
                     {
                         w.Partly = true;
-                        said.Add(new MyTold { Kind = "partly", Formation = p.Key, Text = p.Key + ": only " + there + (f.Men < 0 ? "" : " of " + f.Men) + " men got to " + The(w.Place) + ", nobody more comes" + Fell(w, f, " on the way") + "." });
+                        said.Add(new MyTold { Kind = "partly", Formation = p.Key, Text = p.Key + ": only " + there + (f.Places.HasValue ? " of " + BattleLines.Wanted(f) + " places " + w.Place + " are taken" : (f.Men < 0 ? "" : " of " + f.Men) + " men got to " + The(w.Place)) + ", nobody more comes" + Fell(w, f, " on the way") + Since(w, now) + "." });
                     }
                 }
                 double far = f.At == null || w.At == null ? double.NaN : BattleDesk.Distance(f.At, w.At);
@@ -103,18 +124,20 @@ namespace BannerlordAgents.Battle
         private static string Count(BattleFormation f)
         {
             int there = f.There ?? -1;
+            // along a line places are counted: who has none and waits isn't missing (battle-lieutenant.line-arrived)
+            if (f.Places.HasValue) return there + " of " + BattleLines.Wanted(f) + " places are taken" + BattleLines.Waits(f.Waiting, f.WaitAt);
             if (there < 0 || f.Men < 0 || there >= f.Men) return f.Men + " men";
             return there + " of " + f.Men + " men" + (f.Arrived == true && f.Room < f.Men ? ", there is no ground for more" : "");
         }
 
         private static MyTold Lost(string who, Way w, BattleFormation f, string why)
-            => new MyTold { Kind = "stuck", Formation = who, Text = who + " can't get to " + The(w.Place) + ": " + why + (f == null || f.Men < 0 ? "" : ". " + f.Men + " men" + Fell(w, f, "")) + "." };
+            => new MyTold { Kind = "stuck", Formation = who, Text = who + " can't get to " + (f?.Places != null ? "its line " + w.Place : The(w.Place)) + ": " + why + (f == null || f.Men < 0 ? "" : ". " + f.Men + " men" + Fell(w, f, "")) + "." };
 
         private static string Fell(Way w, BattleFormation f, string where)
             => w.Fallen >= 0 && f.Fallen >= w.Fallen ? ", " + (f.Fallen == w.Fallen ? "nobody" : (f.Fallen - w.Fallen).ToString()) + " fell" + where : "";
 
-        /// <summary>"the left wall", "spot 3", "behind the inner gate".</summary>
-        private static string The(string place)
-            => place.StartsWith("behind ", StringComparison.OrdinalIgnoreCase) || place.StartsWith("the ", StringComparison.OrdinalIgnoreCase) || char.IsDigit(place[place.Length - 1]) ? place : "the " + place;
+        /// <summary>"the left wall", "spot 3", "behind the inner gate", "its place 10 m behind archers 2".</summary>
+        internal static string The(string place)
+            => place.StartsWith("its ", StringComparison.OrdinalIgnoreCase) || place.StartsWith("behind ", StringComparison.OrdinalIgnoreCase) || place.StartsWith("the ", StringComparison.OrdinalIgnoreCase) || char.IsDigit(place[place.Length - 1]) ? place : "the " + place;
     }
 }

@@ -404,3 +404,14 @@
   says: "A line that was only asked about gets a name and is marked by it like a spot: small flags where the men would stand, and its numbers beside them."
   uses: [battle-lieutenant.marks, battle-lieutenant.flags-most]
   note: Planned for 0.41.0, nothing of it is built yet. Settled by the lieutenant's chat on Dec 26.
+- id: battle-lieutenant.ordered-once
+  kind: rule
+  says: My guards, and a formation given back in the same answer, get an order only once and are mine again right after. They take no order that goes on by itself, no next one, and in a siege no storm, no holding and no taking back of a side.
+  uses: [battle-lieutenant.guards]
+  note: Written down on Dec 26, when I had every chat go through what it had built. In the game since 0.38.0, for sieges since 0.39.0.
+- id: battle-lieutenant.nothing-dropped
+  kind: rule
+  says: "What is written into an order and changes nothing there, or can't be read, is never dropped without a word: a line names it to me. The rest of the order is carried out."
+  example: "infantry: \"side\" (left) means nothing for \"go\", and is left out"
+  uses: [battle-lieutenant.words-answered]
+  note: "Dec 26, 2026, for 0.41.0. The command center's word, after a look through what was built: a side given to the reserve had been passed over in silence."

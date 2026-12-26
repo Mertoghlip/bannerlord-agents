@@ -883,6 +883,7 @@ namespace BannerlordAgents.Battle
             foreach (KeyValuePair<string, object> n in _named) if (n.Value is UsableMachine u && There(u)) m.Works[n.Key] = !u.IsDestroyed && !u.IsDeactivated && !u.IsDisabled;
             m.Sides = new List<BattleCastleSide>();
             var at = new List<Vec3>();
+            var outwards = new List<Vec2>();
             // the gates still shut on each side: the held place can lie a few metres behind one, and stormers who hack at it from outside have not reached the place
             var before = new List<List<CastleGate>>();
             foreach (Side s in new[] { Side.Left, Side.Middle, Side.Right })
@@ -928,10 +929,12 @@ namespace BannerlordAgents.Battle
                 }
                 m.Sides.Add(b);
                 before.Add(b.HasGate ? Shut(s) : null);
-                at.Add(place == null ? new Vec3(float.NaN, 0, 0) : Stand(place)?.At.GetGroundVec3() ?? new Vec3(float.NaN, 0, 0));
+                BattleStand stand = place == null ? null : Stand(place);
+                at.Add(stand?.At.GetGroundVec3() ?? new Vec3(float.NaN, 0, 0));
+                outwards.Add(stand == null || stand.Dir.LengthSquared < 0.01f ? Vec2.Zero : (Storms ? -stand.Dir : stand.Dir).Normalized());   // a stormer's own place looks inwards
             }
             if (_field.Seat.Hidden) return;
-            for (int i = 0; i < m.Sides.Count; i++) if (!float.IsNaN(at[i].x)) m.Sides[i].Defenders = m.Sides[i].Stormers = 0;
+            for (int i = 0; i < m.Sides.Count; i++) if (!float.IsNaN(at[i].x)) m.Sides[i].Defenders = m.Sides[i].Stormers = m.Sides[i].StormersIn = 0;
             foreach (Team t in _mission.Teams)
             {
                 if (t == null || !t.IsValid || t.Side == BattleSideEnum.None) continue;
@@ -942,7 +945,11 @@ namespace BannerlordAgents.Battle
                     for (int i = 0; i < m.Sides.Count; i++)
                     {
                         if (float.IsNaN(at[i].x) || !By(p, at[i])) continue;
-                        if (t.Side == BattleSideEnum.Attacker) { if (before[i]?.Any(g => Outside(g, p, at[i])) != true) m.Sides[i].Stormers++; } else m.Sides[i].Defenders++;
+                        if (t.Side != BattleSideEnum.Attacker) { m.Sides[i].Defenders++; continue; }
+                        if (before[i]?.Any(g => Outside(g, p, at[i])) == true) continue;
+                        m.Sides[i].Stormers++;
+                        // in front of an open breach or gate, on ground that isn't the castle's: he hasn't come in yet
+                        if (outwards[i] == Vec2.Zero || (p.AsVec2 - at[i].AsVec2).DotProduct(outwards[i]) <= BattleCastleSide.Before || a.GetCurrentNavigationFaceId() % 10 == TeamAISiegeComponent.InsideCastleNavMeshID) m.Sides[i].StormersIn++;
                     }
                 }
             }

@@ -182,6 +182,7 @@ namespace BannerlordAgents.Battle
                     BattleOrder x = Order(d, who, a, 1);
                     if (x == null) return;
                     x.Formation = who;
+                    if (mine) BattleUnused.Unread(d, x, a.Faults);
                     for (BattleOrder y = x; y != null; y = y.Then) y.Help = false;   // only our own written orders let men help at the walls
                     a.Orders.Add(x);
                 });

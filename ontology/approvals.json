@@ -669,6 +669,11 @@
   "on": "2026-12-25",
   "text": "3775e2611ef1cdef"
  },
+ "battle-lieutenant.nothing-dropped": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "cf9c3175cfeaa963"
+ },
  "battle-lieutenant.number-is-place": {
   "by": "lieutenant",
   "on": "2026-12-26",
@@ -693,6 +698,11 @@
   "by": "owner",
   "on": "2026-12-25",
   "text": "d3a50b93e217e2d9"
+ },
+ "battle-lieutenant.ordered-once": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "f5f844526fed8853"
  },
  "battle-lieutenant.others-change": {
   "by": "battle-agent",
@@ -942,12 +952,17 @@
  "battle-my-sieges.charge-lasts": {
   "by": "lieutenant",
   "on": "2026-12-26",
-  "text": "a416be5b3eac5ee7"
+  "text": "7b80cc979ec9fce0"
+ },
+ "battle-my-sieges.clear-place": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "b898eae16ec389bb"
  },
  "battle-my-sieges.cleared": {
   "by": "lieutenant",
   "on": "2026-12-26",
-  "text": "3fa8883cd08fe416"
+  "text": "6f460df7f03d10cf"
  },
  "battle-my-sieges.commands": {
   "by": "lieutenant",
@@ -974,6 +989,16 @@
   "on": "2026-12-26",
   "text": "f277aa5a45222040"
  },
+ "battle-my-sieges.crew-when-over": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "574a9966e2106097"
+ },
+ "battle-my-sieges.end-told-once": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "a858c0fd7f21b2dc"
+ },
  "battle-my-sieges.engine-places": {
   "by": "lieutenant",
   "on": "2026-12-26",
@@ -994,6 +1019,11 @@
   "on": "2026-12-26",
   "text": "ebfe79a97e3b3917"
  },
+ "battle-my-sieges.every-place": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "d9b6bc8c3e4deeae"
+ },
  "battle-my-sieges.gates-asked": {
   "by": "lieutenant",
   "on": "2026-12-26",
@@ -1004,10 +1034,25 @@
   "on": "2026-12-26",
   "text": "76593c899c7c8b4a"
  },
+ "battle-my-sieges.gone-on": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "ebe363065bbdd368"
+ },
+ "battle-my-sieges.guest-engines": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "950272683434077b"
+ },
  "battle-my-sieges.hand-told-too": {
   "by": "lieutenant",
   "on": "2026-12-26",
   "text": "2b1df9e245a74b66"
+ },
+ "battle-my-sieges.helps-both": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "65f826524215eaf4"
  },
  "battle-my-sieges.hold": {
   "by": "lieutenant",
@@ -1024,6 +1069,26 @@
   "on": "2026-12-26",
   "text": "f531abea979335d9"
  },
+ "battle-my-sieges.machine-works": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "b369d57c03871beb"
+ },
+ "battle-my-sieges.more-signs": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "34aba167285a3742"
+ },
+ "battle-my-sieges.my-click-stays": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "f7d467ef01ee235d"
+ },
+ "battle-my-sieges.nearer": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "db6a06ead1ef81bc"
+ },
  "battle-my-sieges.no-foreign-crews": {
   "by": "lieutenant",
   "on": "2026-12-26",
@@ -1033,6 +1098,26 @@
   "by": "lieutenant",
   "on": "2026-12-26",
   "text": "55bc27d7c19e29d2"
+ },
+ "battle-my-sieges.no-order-in-order": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "19be67650a19762e"
+ },
+ "battle-my-sieges.no-place-behind": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "8b1bf54a60c08896"
+ },
+ "battle-my-sieges.nothing-to-retake": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "fe184d1c54d100c4"
+ },
+ "battle-my-sieges.once-told": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "3d420f119607148d"
  },
  "battle-my-sieges.only-some": {
   "by": "lieutenant",
@@ -1052,7 +1137,12 @@
  "battle-my-sieges.others-engines": {
   "by": "lieutenant",
   "on": "2026-12-26",
-  "text": "428bbb1f5f10bbd8"
+  "text": "d85af3a0b3fb7860"
+ },
+ "battle-my-sieges.outside-from": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "078257b244066cff"
  },
  "battle-my-sieges.own-steps": {
   "by": "lieutenant",
@@ -1082,7 +1172,7 @@
  "battle-my-sieges.reserve-goes-back": {
   "by": "lieutenant",
   "on": "2026-12-26",
-  "text": "927e11cba038f995"
+  "text": "8f618bfba7c75369"
  },
  "battle-my-sieges.retake": {
   "by": "lieutenant",
@@ -1094,15 +1184,45 @@
   "on": "2026-12-26",
   "text": "75b0870a37501cfb"
  },
+ "battle-my-sieges.runners-dont-count": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "2efcc630b4b6056e"
+ },
+ "battle-my-sieges.side-high": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "4c20e7aefa7244ee"
+ },
+ "battle-my-sieges.side-near": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "85f3ee5545a5830b"
+ },
  "battle-my-sieges.signs": {
   "by": "lieutenant",
   "on": "2026-12-26",
-  "text": "3c05adc0c4376b0c"
+  "text": "c2464b1652876acc"
+ },
+ "battle-my-sieges.step-shapes": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "b4b67e4f2d97227f"
  },
  "battle-my-sieges.steps-over-game": {
   "by": "lieutenant",
   "on": "2026-12-26",
   "text": "6f35103d4de87fa6"
+ },
+ "battle-my-sieges.still-outside": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "59fa9782c2e902d1"
+ },
+ "battle-my-sieges.stones-within": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "45b4817da2082926"
  },
  "battle-my-sieges.storm": {
   "by": "lieutenant",
@@ -1177,7 +1297,7 @@
  "battle-my-sieges.won-when": {
   "by": "lieutenant",
   "on": "2026-12-26",
-  "text": "dde2f29aa8442299"
+  "text": "1b40fdcac22d326f"
  },
  "battle-orders.arrived-within": {
   "by": "battle-agent",

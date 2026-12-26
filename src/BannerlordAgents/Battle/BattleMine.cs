@@ -595,6 +595,7 @@ namespace BannerlordAgents.Battle
             if (look && (_watch.LooksAtMen || _hands.LooksAtMen)) Seen(true);
             // before any rule changes an order: the men were counted at the places of the orders that stand now
             if (look && _castle != null) _hands.Arriving(Seen(false));
+            if (look) _hands.Lines(Seen(false));
             _hands.WatchMine(() => Seen(false), _ground, look);
             Told();
         }

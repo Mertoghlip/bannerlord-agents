@@ -18,10 +18,10 @@ namespace BannerlordAgents.Battle
         private const string Calm = "not open(X) and not threatened(X) and stormers_at(X) == 0";
 
         /// <summary>
-        /// Two rules that remember since when no stormer is at the side's place (clear), or since when nothing threatens it (since). They say it once for each time it comes true, whichever
+        /// Two rules that remember since when the side is clear, with no stormer on its place or inside and only a few left in front of it (clear), or since when nothing threatens it (since). They say it once for each time it comes true, whichever
         /// step it is seen in, so that a change of step doesn't begin the count anew.
         /// </summary>
-        private const string SinceClear = "{\"if\": \"not (stormers_at(X) == 0)\", \"remember\": {\"is_clear\": \"false\"}}, {\"if\": \"stormers_at(X) == 0 and not is_clear\", \"remember\": {\"clear\": \"battle_seconds\", \"is_clear\": \"true\"}}",
+        private const string SinceClear = "{\"if\": \"not (stormers_in(X) == 0 and stormers_at(X) <= few)\", \"remember\": {\"is_clear\": \"false\"}}, {\"if\": \"stormers_in(X) == 0 and stormers_at(X) <= few and not is_clear\", \"remember\": {\"clear\": \"battle_seconds\", \"is_clear\": \"true\"}}",
             SinceCalm = "{\"if\": \"not CALM(X)\", \"remember\": {\"is_calm\": \"false\"}}, {\"if\": \"CALM(X) and not is_calm\", \"remember\": {\"since\": \"battle_seconds\", \"is_calm\": \"true\"}}";
 
         /// <summary>A march that ended without anybody getting there: the game refused it or broke it off. It is given again.</summary>
@@ -82,9 +82,11 @@ namespace BannerlordAgents.Battle
    {""if"": ""LOST and not CALM(side)"", ""go_on"": ""up""}]}}}",
 
 @"{""name"": ""take a side back"",
- ""does"": ""gathers behind a side the stormers have, goes at it together and holds it until none of them is left there"",
+ ""does"": ""gathers behind a side the stormers have, goes at it together and holds it until none of them is on its place or inside, and only a few are left in front of it"",
  ""needs"": [""side""],
- ""settings"": {""gather"": {""value"": 20, ""min"": 0, ""max"": 300, ""says"": ""seconds it gathers behind the side at most""}},
+ ""settings"": {
+  ""gather"": {""value"": 20, ""min"": 0, ""max"": 300, ""says"": ""seconds it gathers behind the side at most""},
+  ""few"": {""value"": 5, ""min"": 0, ""max"": 50, ""says"": ""so many of theirs still in front of the place count as nobody""}},
  ""init"": {""clear"": ""0"", ""is_clear"": ""false""},
  ""start"": ""look"",
  ""steps"": {
@@ -115,16 +117,18 @@ namespace BannerlordAgents.Battle
    {""if"": ""LOST"", ""go_on"": ""wait""}]}}}",
 
 @"{""name"": ""go where a side is lost"",
- ""does"": ""waits at a place as a reserve, goes to a side that is lost, takes it back, and comes back to the place when others hold it or nothing threatens it any more"",
+ ""does"": ""waits at a place as a reserve until a side is lost, the one given as \""side\"" or else whichever is lost first, takes it back, and comes back to the place when others hold it or nothing threatens it any more"",
  ""needs"": [""at""],
  ""settings"": {
   ""gather"": {""value"": 20, ""min"": 0, ""max"": 300, ""says"": ""seconds it gathers behind the side at most""},
-  ""quiet"": {""value"": 30, ""min"": 0, ""max"": 600, ""says"": ""seconds without a threat before it leaves the side again""}},
+  ""quiet"": {""value"": 30, ""min"": 0, ""max"": 600, ""says"": ""seconds without a threat before it leaves the side again""},
+  ""few"": {""value"": 5, ""min"": 0, ""max"": 50, ""says"": ""so many of theirs still in front of the place count as nobody""}},
  ""init"": {""since"": ""0"", ""clear"": ""0"", ""is_calm"": ""false"", ""is_clear"": ""false"", ""which"": ""none""},
  ""start"": ""ready"",
  ""steps"": {
   ""ready"": {""order"": {""do"": ""go"", ""at"": ""=place""}, ""again"": 5, ""rules"": [
-   {""if"": ""lost_side != none"", ""remember"": {""which"": ""lost_side"", ""is_calm"": ""false"", ""is_clear"": ""false""}, ""go_on"": ""look""},
+   {""if"": ""side == none and lost_side != none"", ""remember"": {""which"": ""lost_side"", ""is_calm"": ""false"", ""is_clear"": ""false""}, ""go_on"": ""look""},
+   {""if"": ""side != none and lost(side)"", ""remember"": {""which"": ""side"", ""is_calm"": ""false"", ""is_clear"": ""false""}, ""go_on"": ""look""},
    {""if"": ""LOST"", ""go_on"": ""ready""}]},
   ""look"": {""rules"": [
    {""if"": ""behind(which) == none"", ""go_on"": ""go_at""},
@@ -188,8 +192,7 @@ namespace BannerlordAgents.Battle
             if (now?.Sides == null || now.Sides.Count == 0) return "this is no siege: \"" + w.Name + "\" is for castles";
             bool attack = w.Name == Storm || w.Name == Wait;
             if (storms.HasValue && storms.Value != attack) return attack ? "your army holds the castle; \"" + w.Name + "\" is for those who storm" : "your army storms; \"" + w.Name + "\" is for those who hold the castle";
-            if (!w.Needs.Contains("side")) return null;
-            if (o.Side == null) return "\"" + w.Name + "\" needs \"side\"";
+            if (o.Side == null) return w.Needs.Contains("side") ? "\"" + w.Name + "\" needs \"side\"" : null;
             return BattleSiegeSides.By(now, o.Side) == null ? "the castle has no side \"" + o.Side + "\"" : null;
         }
 
