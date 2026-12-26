@@ -225,14 +225,17 @@ namespace SmokeTest
                 Heard.Clear();
             }
 
-            public void RunSiege()
+            /// <summary>The game makes a list of all its scripts when it starts; here it is empty.</summary>
+            private static void NoScripts()
             {
-                Set(typeof(Mission), "_current", Bare<Mission>());
-                Engine();
-                new Harmony("smoketest.my-siege").Patch(AccessTools.Method(typeof(BattleMyMen), "Told"), postfix: new HarmonyMethod(typeof(Field).GetMethod("Hears", All)));
                 Type managed = typeof(TaleWorlds.DotNet.NativeObject).Assembly.GetType("TaleWorlds.DotNet.Managed");   // the game's list of its scripts: none
                 FieldInfo types = managed.GetFields(All).First(f => f.Name.Contains("ModuleTypes") || f.Name == "_moduleTypes");
                 if (types.GetValue(null) == null) types.SetValue(null, Activator.CreateInstance(typeof(Dictionary<string, Type>)));
+            }
+
+            /// <summary>Our code guards itself and only writes that something failed; where, is kept here.</summary>
+            private void Listen()
+            {
                 AppDomain.CurrentDomain.FirstChanceException += (o, e) =>
                 {
                     if (_now2 || _seen.Count > 30) return;
@@ -240,6 +243,15 @@ namespace SmokeTest
                     try { string at = e.Exception.GetType().Name + ": " + e.Exception.Message + " " + string.Join(" < ", new System.Diagnostics.StackTrace(1, false).GetFrames().Take(9).Select(f => f.GetMethod()?.DeclaringType?.Name + "." + f.GetMethod()?.Name)); if (!_seen.Contains(at)) _seen.Add(at); } catch (Exception) { }
                     _now2 = false;
                 };
+            }
+
+            public void RunSiege()
+            {
+                Set(typeof(Mission), "_current", Bare<Mission>());
+                Engine();
+                new Harmony("smoketest.my-siege").Patch(AccessTools.Method(typeof(BattleMyMen), "Told"), postfix: new HarmonyMethod(typeof(Field).GetMethod("Hears", All)));
+                NoScripts();
+                Listen();
                 foreach (Action part in new Action[] { StandsInASiege, ToTheRam, AfterTheRam, LeaveIt, StormWithTheTower, Engines, AtTheLadder, ChargeFromInside })
                     try { part(); }
                     catch (Exception e) { _check(false, "contract: " + part.Method.Name + " ran to its end without an exception (" + (e.InnerException ?? e).ToString().Replace("\r\n", " | ") + ")"); }
