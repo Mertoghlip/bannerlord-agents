@@ -48,6 +48,7 @@ namespace ShapedBench
             Files();
             Seats();
             Faces();
+            Directions();
             Falls("a straight line, one rank", 100, Straight(120), 0.76, 0.76, Shape.ShieldWall);
             Falls("a straight line, several ranks", 200, Straight(40), 1.52, 1.56, Shape.Line);
             Falls("an arc", 300, Arc(20, 200), 0.76, 0.76, Shape.ShieldWall);
@@ -155,6 +156,21 @@ namespace ShapedBench
             var t = Stopwatch.StartNew();
             for (int i = 0; i < 100; i++) ShapedSeats.Keep(places, men, shoots, has);
             Console.WriteLine("        a look at " + men.Count + " men on a wall: " + (t.Elapsed.TotalMilliseconds / 100).ToString("0.000") + " ms");
+        }
+
+        /// <summary>The direction without an angle is the one the angle gives, all round and at any distance.</summary>
+        private static void Directions()
+        {
+            var chance = new Random(11);
+            int wrong = 0;
+            for (int i = 0; i < 200000; i++)
+            {
+                double a = chance.NextDouble() * 2 * Math.PI, d = 1 + chance.NextDouble() * 200, x = Math.Cos(a) * d, y = Math.Sin(a) * d, exact = a / (2 * Math.PI) * 24;
+                if (Math.Abs(exact - Math.Floor(exact) - 0.5) < 1e-6) continue;      // right between two of them either will do
+                if (ShapedToward.Direction(x, y) != (int)Math.Round(exact) % 24) wrong++;
+            }
+            Check.That("which of the 24 directions somebody stands in, 200,000 times", wrong == 0, wrong + " wrong");
+            Check.That("straight ahead, left, back and right", ShapedToward.Direction(5, 0) == 0 && ShapedToward.Direction(0, 5) == 6 && ShapedToward.Direction(-5, 0) == 12 && ShapedToward.Direction(0, -5) == 18);
         }
 
         private static ShapedResult Plan(int men, List<double[]> line, double across, double deep, IShapedGround g)

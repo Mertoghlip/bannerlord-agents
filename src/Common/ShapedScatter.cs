@@ -10,7 +10,9 @@ namespace BannerlordAgents.Battle
     internal sealed class ShapedToward
     {
         private const double Far = 120;                // beyond this nobody is shot at from a wall (metres)
+        private const double Under = 7.5;              // nearer than this he stands right under the wall, and the parapet hides him (metres)
         private const int Most = 150;                  // so many of the enemies are asked at most
+        private static readonly double[] Turns = { Math.Tan(Math.PI / 24), Math.Tan(Math.PI / 8), Math.Tan(5 * Math.PI / 24) };
         internal readonly List<double[]> Foes;         // x, y of each; null: a direction
         internal readonly double[] Way;
 
@@ -51,14 +53,25 @@ namespace BannerlordAgents.Battle
             return best;
         }
 
-        private static int Direction(double dx, double dy) { return ((int)Math.Round(Math.Atan2(dy, dx) / (2 * Math.PI) * ShapedCastle.Ways) % ShapedCastle.Ways + ShapedCastle.Ways) % ShapedCastle.Ways; }
+        /// <summary>Which of the 24 directions, 15 degrees apart, is nearest to this one. Asked for each place and each enemy, so without working out an angle: the result is the same as with one.</summary>
+        internal static int Direction(double dx, double dy)
+        {
+            double ax = Math.Abs(dx), ay = Math.Abs(dy), slope = ax > ay ? ay / ax : ax > 0 ? ax / ay : 0;
+            int n = slope < Turns[0] ? 0 : slope < Turns[1] ? 1 : slope < Turns[2] ? 2 : 3;
+            if (ay > ax) n = 6 - n;
+            if (dx < 0) n = 12 - n;
+            if (dy < 0) n = 24 - n;
+            return n % ShapedCastle.Ways;
+        }
+
+        private static double Half(int band) { return (ShapedCastle.Reach[band] + ShapedCastle.Reach[band + 1]) / 2; }
 
         private static bool Sees(ShapedCastle.Station s, double[] f)
         {
-            double dx = f[0] - s.X, dy = f[1] - s.Y, d = Math.Sqrt(dx * dx + dy * dy);
-            if (d > Far || d < 1) return false;
+            double dx = f[0] - s.X, dy = f[1] - s.Y, d = dx * dx + dy * dy;
+            if (d > Far * Far || d < Under * Under) return false;
             int band = 0;
-            while (band + 1 < ShapedCastle.Bands && d > (ShapedCastle.Reach[band] + ShapedCastle.Reach[band + 1]) / 2) band++;
+            while (band + 1 < ShapedCastle.Bands && d > Half(band) * Half(band)) band++;
             return s.Sees.Has(Direction(dx, dy) * ShapedCastle.Bands + band);
         }
     }
