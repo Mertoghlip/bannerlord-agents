@@ -150,6 +150,17 @@ Dec 25: I want my lieutenant to see the battles too. I would have it put archers
 - **Its instructions** are `LieutenantInstructions.md`; what each order does, written orders, places and spots are taken word for word from the enemy's agent's `Instructions.md`, so a fact is put right for both.
 - **Checked:** the smoke test's `LieutenantBattleChecks` (the talk with a made-up side) and `LieutenantBattleGameChecks` (the speed, the keys and the box on the game's own types, with every way it can end and every step that can fail), the way over a save in the bench of `LieutenantGoldTests`, and `BattleRoom selftest`. **Not seen in a game yet:** how the box and its line look, whether the keyboard goes to it in a real battle, how quick its answers are on my side.
 
+### In a siege
+
+Dec 26: I want to use it for sieges as well. It commands there as in the field: when I storm and when I defend, only what my words ask, only formations I gave it. My hand ends its order at once, and the game's AI is never switched on for my men. `battle_lieutenant_sieges = off | marks | talk | orders` (from the start `orders`) sets sieges apart; it never goes further than `battle_lieutenant`. Rules: ontology area `battle-my-sieges`; names and shapes: `ontology/contracts/battle-my-sieges.md`.
+
+- **The orders.** `storm`, `hold side` and `take back` are the same words as for the enemy's agent. There they are the game's own ready ways, which need its AI. On my side each is a written order in steps of ordinary orders (`BattleSiegeOrders`), run by the same runner as all others. Two more are always there: waiting until a side is open, and a reserve that goes where a side is lost.
+- **The signs.** Written orders and `tell` can ask about each side: whether it is open, threatened or lost, its gate, ladder and machine, where it is held, and how many of either army stand there (`BattleSiegeSides`; read from the game in `BattleSiege.Tell`). Code counts these men itself. The game's counts are up to five seconds old and go without height, so men at a wall's foot count as standing on it.
+- **Ladders.** A ladder is raised only when a formation's middle is within 20 m of it. The mark the game calls the ladder's waiting place lies 38 m off, on purpose: there its own men wait for the word. My men go to the ladder's foot.
+- **What I am told without asking,** once for each order (`BattleArrivals`): they are there, with how many, and how many fell on the way; only some got there and nobody more comes; or they can't get there, and why. Counted by the men who stand at the place, never by the formation's block: with no ground under its ranks the game draws that out as much as 92 m.
+- **Machines.** It sends only men of formations it has. Whom a ram or a tower calls by itself stays the game's business. When I take a formation back, crews of ram, tower and engines stay at work, and men at ladders, stones and gates go back into their ranks.
+- **Checked:** the orders and signs by playing made-up sieges through the runner, and the lines it tells. **Not seen in a game yet:** all of it. What I watch for in the first storm: whether men go up a ladder in ranks without the game's AI, and what a tower's arrival does to them.
+
 ## Not yet seen in a game
 
 (The list as it stood on Oct 23. Since then the window, opened with Enter, the yes in words and the long answers have been in use in my games: Nov 1, test A1 on Nov 6 and Nov 13 above. The Party AI Controls items were not checked one by one here.)
