@@ -125,7 +125,7 @@ namespace BannerlordAgents.Battle
    {""if"": ""CALM(which)"", ""remember"": {""since"": ""battle_seconds""}},
    {""if"": ""CALM(which) and battle_seconds - since >= quiet"", ""go_on"": ""ready""},
    {""if"": ""stormers_at(which) == 0 and battle_seconds - clear >= 5 and defenders_at(which) - men >= HELD"", ""go_on"": ""ready""},
-   {""if"": ""LOST and stormers_at(which) > 0"", ""go_on"": ""go_at""}]}}}"
+   {""if"": ""LOST and not CALM(which) and not (stormers_at(which) == 0 and defenders_at(which) - men >= HELD)"", ""go_on"": ""go_at""}]}}}"
         };
 
         private static Dictionary<string, BattleWritten> _all;
