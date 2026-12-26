@@ -19,8 +19,9 @@ namespace BannerlordAgents.Battle
             var place = new int[men.Count];
             var left = new List<int>();
             for (int i = 0; i < men.Count; i++) { place[i] = -1; left.Add(i); }
+            // the shooting places are a row of their own, before all others: a line can run over open ground and a wall
             var rows = new SortedDictionary<int, List<int>>();
-            for (int i = 0; i < places.Count; i++) { if (!rows.TryGetValue(places[i].Row, out List<int> l)) rows[places[i].Row] = l = new List<int>(); l.Add(i); }
+            for (int i = 0; i < places.Count; i++) { int row = places[i].Station >= 0 || places[i].View > 0 ? -1 : places[i].Row; if (!rows.TryGetValue(row, out List<int> l)) rows[row] = l = new List<int>(); l.Add(i); }
             var near = new int[men.Count];
             var away = new double[men.Count];
             foreach (List<int> row in rows.Values)
