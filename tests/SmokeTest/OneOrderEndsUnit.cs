@@ -83,7 +83,7 @@ namespace SmokeTest
 
             // Something of my own can stand in the place of what is tested, to show that these checks can pass and that they notice what is wrong. Without it these four are nothing.
             partial void Caught(object who, string call, ref bool instead);
-            partial void EachFrame();
+            partial void EndsEachFrame();
             partial void Heeds(string json, ref MySideTaken taken);
             partial void Begun();
 
@@ -154,7 +154,7 @@ namespace SmokeTest
                 {
                     _step = true;
                     try { Frames(1); } finally { _step = false; }
-                    EachFrame();
+                    EndsEachFrame();
                 }
             }
             private MySideTaken Word(string json)
@@ -166,7 +166,7 @@ namespace SmokeTest
                 try { t = Give(json); }
                 catch (Exception e) { _intoTheTalk = _intoTheTalk ?? e; t = new MySideTaken { Given = new List<string>(), Refused = new List<string>() }; }
                 finally { _step = false; }
-                EachFrame();
+                EndsEachFrame();
                 return t;
             }
             private void Afresh(Action begins)
@@ -177,14 +177,14 @@ namespace SmokeTest
                 _intoTheTalk = null;
                 Begun();
             }
-            private void InTheOpen(bool fight = true) => Afresh(() =>
+            private void EndsInTheOpen(bool fight = true) => Afresh(() =>
             {
                 _machines = false; _holds = false;
                 NoEngine.Things.Clear(); NoEngine.Men.Clear(); NoEngine.Ground = null;
                 Set(typeof(TeamAISiegeComponent), "SiegeLanes", null);
                 Army(fight);
             });
-            private void AtTheCastle(bool storming = true) => Afresh(() => Siege(storming));
+            private void EndsAtTheCastle(bool storming = true) => Afresh(() => Siege(storming));
 
             private static readonly Regex OfOurs = new Regex(@"\bours?\b", RegexOptions.IgnoreCase), AFault = new Regex(@"\b(code|errors?|faults?|fail\w*|mistakes?|bugs?|broke\w*|breaks?)\b", RegexOptions.IgnoreCase);
             /// <summary>It says that the fault is ours, in whatever words.</summary>
@@ -287,7 +287,7 @@ namespace SmokeTest
 
             private void OneBreaks(Break b, FormationClass k, Tally t)
             {
-                InTheOpen();
+                EndsInTheOpen();
                 FormationClass[] rest = Four.Where(x => x != k).ToArray();
                 FormationClass charges = rest[0], marches = rest[1], holds = rest[2];
                 string n = N(k), did = Does(F(k)), error = "battle-lieutenant.our-error: our code fails " + b.When + ": ";
@@ -344,7 +344,7 @@ namespace SmokeTest
             /// <summary>The same failure, in the middle of a charge: one of them charges because I said so, the other because its written order has gone at an enemy who came near.</summary>
             private void StandOrGoOn()
             {
-                InTheOpen();
+                EndsInTheOpen();
                 Vec2 at = F(R).CurrentPosition;
                 Word(Orders(Order(R, ToHold(R)), Order(C, ToCharge), Order(I, ToCharge)));
                 Step(50);
@@ -367,7 +367,7 @@ namespace SmokeTest
 
             private void StillHears()
             {
-                InTheOpen();
+                EndsInTheOpen();
                 int Sent() { try { return ((IMySide)_lieutenant).Send(new BattleWake { Kind = "words", Asks = "answer" }); } catch (Exception e) { _out = _out ?? e; return -1; } }
                 int first = Sent();
                 Word("{'say': 'I will', 'orders': [" + Order(R, ToCharge) + ", " + Order(C, ToCharge) + "], 'take': ['" + N(H) + "'], 'tell': [{'when': 'men(\\\"infantry\\\") <= 17', 'say': 'three of yours have fallen'}]}");
@@ -393,7 +393,7 @@ namespace SmokeTest
 
             private void OutsideAnyOrder()
             {
-                InTheOpen();
+                EndsInTheOpen();
                 Vec2 at = F(R).CurrentPosition;
                 Word("{'say': 'yes', 'orders': [" + string.Join(", ", Order(R, ToHold(R)), Order(C, ToCharge), Order(I, ThenCharge(I))) + "], 'tell': [{'when': 'men(\\\"infantry\\\") <= 17', 'say': 'three of yours have fallen'}]}");
                 TheyLeave(I);
@@ -424,7 +424,7 @@ namespace SmokeTest
                 _check(ready && !Heard.Any(l => l.Kind == "asked"), "contract, whose men: all orders have ended by our fault: what I wanted to be told of has gone with them (" + Lines() + ")");
                 Harmless("a failure outside any one order");
                 // it fails at every look from now on
-                InTheOpen();
+                EndsInTheOpen();
                 Word(Orders(Order(R, ToCharge)));
                 Step(10);
                 Heard.Clear();
@@ -433,18 +433,19 @@ namespace SmokeTest
                 _check(_failed > 0 && _lieutenant.Given.Count == 0 && ForAll().Count >= 1 && ForAll().Count <= 3 && GotOut() == null, "battle-lieutenant.our-error-all: half a minute long our code fails at every look: all orders are over, no error gets out, and I don't read of it again and again (" + (_failed == 0 ? "nothing failed; " : "") + ForAll().Count + " lines: " + Lines() + "; " + Has() + ")");
             }
 
-            /// <summary>What fails as our code looks at a formation belongs to that formation's order, when it is under one (AtEachMoment). At one that is under none it is outside every order.</summary>
+            /// <summary>What fails as our code looks at a formation belongs to that formation's order, when it is under one (AtEachMoment). At one that is under none it is outside every order, also when I have only given it to my lieutenant: that is no order that could fail.</summary>
             private void LookedAtWithoutAnOrder()
             {
-                foreach (var (whose, k) in new[] { ("a formation it never had", FormationClass.Ranged), ("my bodyguards", FormationClass.Bodyguard), ("a formation my hand has taken back", FormationClass.Ranged), ("a formation whose order has ended by our fault", FormationClass.Ranged) })
+                foreach (var (whose, k) in new[] { ("a formation it never had", FormationClass.Ranged), ("my bodyguards", FormationClass.Bodyguard), ("a formation my hand has taken back", FormationClass.Ranged), ("a formation whose order has ended by our fault", FormationClass.Ranged), ("a formation I only gave it", FormationClass.Ranged) })
                 {
-                    InTheOpen();
-                    bool hand = whose.EndsWith("back"), fault = whose.EndsWith("fault");
+                    EndsInTheOpen();
+                    bool hand = whose.EndsWith("back"), fault = whose.EndsWith("fault"), given = whose.EndsWith("gave it");
                     Word(hand || fault ? Orders(Order(R, ToCharge), Order(C, ToCharge), Order(H, ToHold(H))) : Orders(Order(C, ToCharge), Order(H, ToHold(H))));
                     Step(20);
+                    if (given) { Word("{'say': 'yours', 'take': ['" + N(k) + "']}"); Step(5); }
                     if (hand) { Hand(OrderType.StandYourGround, R); Step(5); }
                     if (fault) { Breaks(F(R), 1, Read); UntilItFails(); Step(5); }
-                    bool ready = !Leads(k) && Leads(C) && Leads(H);
+                    bool ready = Leads(k) == given && Leads(C) && Leads(H);
                     Heard.Clear();
                     Breaks(F(k), 1, Seen);
                     UntilItFails(); Step(5);
@@ -457,6 +458,12 @@ namespace SmokeTest
                     Step(20);
                     _check(ready && t.Any && Leads(C) && Does(F(C)) == "FallBack", "battle-lieutenant.our-errors-most: " + where + "it hasn't been too often yet, my next words are taken (refused " + All0(t.Refused) + "; " + DoesAll() + "; " + Has() + ")");
                     Harmless(where.TrimEnd(' ', ':'));
+                    if (!given) continue;
+                    EndsInTheOpen();
+                    bool two = FailsOnce(R) && FailsOnce(C);      // with the one before these would be three
+                    t = Word(Orders(Order(H, ToCharge)));
+                    Step(20);
+                    _check(ready && two && t.Any && Leads(H) && Charges(H), "battle-lieutenant.our-errors-most: " + where + "the next battle begins anew, and after two failures there it still takes my orders (" + (ready ? "" : "it wasn't so before; ") + (two ? "" : "two didn't fail as they should; ") + "refused " + All0(t.Refused) + "; " + DoesAll() + "; " + Has() + ")");
                 }
             }
 
@@ -465,7 +472,7 @@ namespace SmokeTest
             {
                 foreach (bool under in new[] { true, false })
                 {
-                    InTheOpen();
+                    EndsInTheOpen();
                     Word(Orders(Order(R, ToCharge), Order(C, ToCharge)));
                     Step(20);
                     bool ready = Leads(R) && Leads(C);
@@ -496,7 +503,7 @@ namespace SmokeTest
             {
                 foreach (string how in new[] { "of the same formation, ordered anew each time", "of three formations", "two in orders and one outside them", "two outside any order and one in an order" })
                 {
-                    InTheOpen();
+                    EndsInTheOpen();
                     string where = "three failures in one battle, " + how + ": ";
                     var steps = new List<string>();
                     bool right = true;
@@ -545,9 +552,9 @@ namespace SmokeTest
 
             private void EachBattleAnew()
             {
-                InTheOpen();
+                EndsInTheOpen();
                 bool two = FailsOnce(R) && FailsOnce(C);
-                InTheOpen();
+                EndsInTheOpen();
                 bool more = FailsOnce(R) && FailsOnce(C);
                 MySideTaken t = Word(Orders(Order(H, ToCharge)));
                 Step(20);
@@ -556,7 +563,7 @@ namespace SmokeTest
                 t = Word(Orders(Order(H, "'do': 'fall back'")));
                 Step(10);
                 bool shut = !t.Any && _lieutenant.Given.Count == 0;
-                InTheOpen();
+                EndsInTheOpen();
                 t = Word(Orders(Order(H, ToCharge)));
                 Step(20);
                 _check(third && shut && t.Any && Leads(H) && Charges(H), "battle-lieutenant.our-error-all: it gave no more orders in that battle; in the next one it does again (" + (third && shut ? "" : "it hadn't stopped after the third; ") + "refused " + All0(t.Refused) + "; " + Has() + ")");
@@ -565,7 +572,7 @@ namespace SmokeTest
             /// <summary>My stops, my hand, orders that can't be given and another mod are no failures of ours.</summary>
             private void OnlyFailuresCount()
             {
-                InTheOpen();
+                EndsInTheOpen();
                 bool two = FailsOnce(R) && FailsOnce(C);
                 for (int i = 0; i < 3; i++)
                 {
@@ -588,7 +595,7 @@ namespace SmokeTest
             {
                 foreach (int many in new[] { 2, 3 })
                 {
-                    InTheOpen();
+                    EndsInTheOpen();
                     Word(Orders(Four.Select(k => Order(k, k == I ? ThenCharge(k) : ToCharge)).ToArray()));
                     TheyLeave(I);
                     Step(20);
@@ -628,7 +635,7 @@ namespace SmokeTest
                     ("while a charge goes on", k => ToCharge, 50), ("as a written order begins", ToHold, -1), ("while a written order runs", ToHold, 50)
                 })
                 {
-                    InTheOpen();
+                    EndsInTheOpen();
                     string words = Orders(Order(I, ThenCharge(I)), Order(R, order(R)), Order(C, ToCharge), Order(H, ToHold(H)));
                     string[] calls = Setters.Concat(new[] { Read, "get_OrderPosition" }).ToArray();
                     if (wait < 0) Breaks(F(R), int.MaxValue, calls);
@@ -654,7 +661,7 @@ namespace SmokeTest
             private void WithMyHand()
             {
                 // I am quicker: the order that would have failed never comes
-                InTheOpen();
+                EndsInTheOpen();
                 Breaks(F(R), 1, "SetMovementOrder");
                 Word(Orders(Order(R, ToCharge), Order(C, ToCharge)));
                 Hand(OrderType.StandYourGround, R);
@@ -665,7 +672,7 @@ namespace SmokeTest
                 // it fails, and I take them in that very moment
                 foreach (bool written in new[] { false, true })
                 {
-                    InTheOpen();
+                    EndsInTheOpen();
                     Word(Orders(Order(R, written ? ToHold(R) : ToCharge), Order(C, ToCharge)));
                     Step(30);
                     Breaks(F(R), 1, Read);
@@ -680,7 +687,7 @@ namespace SmokeTest
                     Harmless(of + " fails and I take them in the same moment");
                 }
                 // it fails while it lets go of them because of my hand
-                AtTheCastle(false);
+                EndsAtTheCastle(false);
                 Quietly(() => { Set(_ladder, "_state", SiegeLadder.LadderState.OnWall); foreach (SiegeLane l in TeamAISiegeComponent.SiegeLanes) l.RefreshLane(); });
                 Word(Orders(Order(I, "'do': 'hold side', 'side': 'right'"), Order(H, "'do': 'go', 'at': 'behind the left wall'")));
                 Step(20);
@@ -703,7 +710,7 @@ namespace SmokeTest
             {
                 foreach (string when in new[] { "in the same moment as a failure", "some time after a failure" })
                 {
-                    InTheOpen();
+                    EndsInTheOpen();
                     Vec2 at = F(H).CurrentPosition;
                     Word(Orders(Order(I, ThenCharge(I)), Order(R, ToCharge), Order(C, ToCharge), Order(H, ToHold(H))));
                     TheyLeave(I);
@@ -737,7 +744,7 @@ namespace SmokeTest
             {
                 foreach (string when in new[] { "right after a failure", "and then everything fails" })
                 {
-                    InTheOpen();
+                    EndsInTheOpen();
                     Word(Orders(Order(R, ToCharge), Order(C, ToHold(C)), Order(I, ThenCharge(I))));
                     TheyLeave(I);
                     Step(30);
@@ -764,7 +771,7 @@ namespace SmokeTest
             {
                 foreach (FormationClass k in new[] { I, R, H })
                 {
-                    InTheOpen(false);
+                    EndsInTheOpen(false);
                     FormationClass[] rest = Four.Where(x => x != k).ToArray();
                     Word(Orders(Four.Select(x => Order(x, ToCharge)).ToArray()));
                     Step(5);
@@ -784,7 +791,7 @@ namespace SmokeTest
                 FormationClass[] three = { I, R, H };
                 foreach (FormationClass k in three)
                 {
-                    InTheOpen(false);
+                    EndsInTheOpen(false);
                     Word(Orders(Order(C, ToCharge)));      // waits for the fight to begin
                     Step(5);
                     Breaks(F(k), 1, "SetPositioning");
@@ -805,7 +812,7 @@ namespace SmokeTest
 
             private void WhileMenGoOver()
             {
-                InTheOpen();
+                EndsInTheOpen();
                 Word(Orders(Order(C, ToCharge), Order(I, ToHold(I))));
                 Step(20);
                 Formation from = F(R);
@@ -821,7 +828,7 @@ namespace SmokeTest
 
             private void TheGuardsOnce()
             {
-                InTheOpen();
+                EndsInTheOpen();
                 _once = N(FormationClass.Bodyguard);
                 Breaks(F(FormationClass.Bodyguard), 1, "SetMovementOrder");
                 Word("{'say': 'the guards too', 'guards': true, 'orders': [" + Order(FormationClass.Bodyguard, ToCharge) + ", " + Order(C, ToCharge) + ", " + Order(I, ToCharge) + "], 'give_back': ['" + N(I) + "']}");
@@ -844,7 +851,7 @@ namespace SmokeTest
                 for (int seed = 1; seed <= 100 && wrong.Count < 5; seed++)
                 {
                     var r = new Random(seed);
-                    InTheOpen();
+                    EndsInTheOpen();
                     var has = new HashSet<FormationClass>();
                     int bad = 0;
                     for (int step = 0; step < 25; step++)
@@ -900,7 +907,7 @@ namespace SmokeTest
             {
                 foreach (var (up, keeps, fights) in new[] { (20, true, false), (6, true, false), (5, true, false), (4, false, false), (8, true, true), (3, false, true) })
                 {
-                    AtTheCastle();
+                    EndsAtTheCastle();
                     Breached();
                     if (fights) Quietly(() => { int i = 0; foreach (Agent a in _theirs.ActiveAgents.Take(14)) PutAt(a, 104 + i / 7, 77 + i++ % 7); });
                     Word(Orders(Order(I, "'do': 'storm', 'side': 'left'"), Order(C, "'do': 'go', 'at': [10, 0]")));
@@ -917,7 +924,7 @@ namespace SmokeTest
                     _check(ready && !Leads(I) && Leads(C) && Lone(N(I), new[] { N(C) }), "battle-lieutenant.our-error: " + where + "it is mine, one line says why, and the cavalry's order goes on (" + came + ")");
                     Harmless(where.TrimEnd(' ', ':'));
                 }
-                AtTheCastle();
+                EndsAtTheCastle();
                 Breached();
                 Word(Orders(Order(I, "'do': 'go', 'at': 'left wall'"), Order(C, "'do': 'go', 'at': [10, 0]")));
                 Step(10);
@@ -933,7 +940,7 @@ namespace SmokeTest
             {
                 foreach (bool own in new[] { true, false })
                 {
-                    AtTheCastle(false);
+                    EndsAtTheCastle(false);
                     Quietly(() => { Set(_ladder, "_state", SiegeLadder.LadderState.OnWall); foreach (SiegeLane l in TeamAISiegeComponent.SiegeLanes) l.RefreshLane(); });
                     Called(C, _stones);
                     Word(Orders(Order(I, "'do': 'hold side', 'side': 'right'"), Order(H, "'do': 'go', 'at': 'behind the left wall'")));
@@ -961,7 +968,7 @@ namespace SmokeTest
             {
                 foreach (string how in new[] { "while they push it", "as they are sent there", "as the ram is told to call nobody else" })
                 {
-                    AtTheCastle();
+                    EndsAtTheCastle();
                     if (how.StartsWith("as they")) Breaks(F(I), 1, "JoinDetachment"); else if (how.StartsWith("as the ram")) Breaks(_ram, 1, "SetForcedUse");
                     Word(Orders(Order(I, "'do': 'work', 'thing': 'ram', 'alone': true"), Order(H, "'do': 'work', 'thing': 'left tower', 'alone': true"), Order(C, ToCharge)));
                     bool ready = true;
@@ -975,7 +982,7 @@ namespace SmokeTest
                     if (how.StartsWith("while")) _check(ready && Works(_ram, I), "contract, men and machines: work at the ram fails, " + how + ": its men stay there (" + came + ")");
                     Harmless("work at the ram that fails, " + how);
                 }
-                AtTheCastle();
+                EndsAtTheCastle();
                 Word(Orders(Order(I, "'do': 'work', 'thing': 'ram'"))); Step(10);
                 Word(Orders(Order(I, "'do': 'leave', 'thing': 'ram'"), Order(H, "'do': 'work', 'thing': 'left tower', 'alone': true"), Order(C, ToCharge))); Step(20);
                 bool silent = !_ram.ForcedUse && !_tower.ForcedUse && Works(_tower, H);
