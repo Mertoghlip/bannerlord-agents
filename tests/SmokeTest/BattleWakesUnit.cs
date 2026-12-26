@@ -272,10 +272,10 @@ namespace SmokeTest
 
             private static BattleGround Castle() => new BattleGround
             {
-                X = 500, Y = 600, Ax = 0, Ay = 1, Edge = new[] { 400.0, 500, 700, 500, 700, 900, 400, 900 }, Siege = true, Things = new List<BattleThing>
+                X = 500, Y = 600, Ax = 0, Ay = 1, Edge = new[] { 400.0, 500, 700, 500, 700, 900, 400, 900 }, Siege = true, GateSide = "middle", Things = new List<BattleThing>
                 {
-                    new BattleThing { Name = "outer gate", Kind = "gate", Side = "gate", State = "shut", X = 500, Y = 800, Width = 4 }, new BattleThing { Name = "left wall", Kind = "wall", Side = "left", State = "whole", X = 460, Y = 800 },
-                    new BattleThing { Name = "ram", Kind = "ram", Side = "gate", X = 500, Y = 700 }, new BattleThing { Name = "north post", Kind = "post", X = 520, Y = 810, Width = 10 }
+                    new BattleThing { Name = "outer gate", Kind = "gate", Side = "middle", State = "shut", X = 500, Y = 800, Width = 4 }, new BattleThing { Name = "left wall", Kind = "wall", Side = "left", State = "whole", X = 460, Y = 800 },
+                    new BattleThing { Name = "ram", Kind = "ram", Side = "middle", X = 500, Y = 700 }, new BattleThing { Name = "north post", Kind = "post", X = 520, Y = 810, Width = 10 }
                 }
             };
 
@@ -357,7 +357,7 @@ namespace SmokeTest
             {
                 foreach (string what in new[] { "storm", "hold side", "take back" })
                 {
-                    foreach (string side in new[] { "left", "gate" }) Given("battle-orders.checked", what + " " + side + ", a side the castle has", "{'formation': 'infantry', 'do': '" + what + "', 'side': '" + side + "'}", Castle());
+                    foreach (string side in new[] { "left", "middle", "gate" }) Given("battle-orders.checked", what + " " + side + ", a side the castle has", "{'formation': 'infantry', 'do': '" + what + "', 'side': '" + side + "'}", Castle());
                     Refused("battle-orders.checked", what + " on a side the castle doesn't have", "{'formation': 'infantry', 'do': '" + what + "', 'side': 'right'}", "right", Castle());
                     Refused("battle-orders.checked", what + " in the open field", "{'formation': 'infantry', 'do': '" + what + "', 'side': 'left'}", "");
                     BattleGround scenery = Castle();
