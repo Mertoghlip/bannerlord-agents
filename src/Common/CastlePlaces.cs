@@ -89,7 +89,8 @@ namespace BannerlordAgents.Common
         internal float[] Z, Clear, Bare;                 // height; metres to the nearest edge; the bare ground's height below it
         internal byte[] Digit;                           // the last digit of its group: 1 is inside
         internal Dictionary<int, List<int>> Bridge;      // ways over a breach's rubble
-        internal readonly List<double[]> Gates = new List<double[]>();
+        internal readonly List<double[]> Gates = new List<double[]>();   // x, y, z, and which way it faces: out to the field
+        internal readonly List<double[]> Gear = new List<double[]>();    // where the attackers' ladders, towers and ram stand
 
         internal static CastleCells Read(string folder, string levels, ICollection<int> closed, double seconds, out string fault)
         {
@@ -177,7 +178,8 @@ namespace BannerlordAgents.Common
             Look(false);
             var c = new CastleCells { N = _n, Nx = _nx, Ny = _ny, X0 = _x0, Y0 = _y0, Cell = _cell, First = _first, Link = _link, Z = _z, Clear = _clear, Bridge = _bridge, Digit = new byte[_n], Bare = new float[_n] };
             for (int i = 0; i < _n; i++) { c.Digit[i] = (byte)Digit(_group[i]); c.Bare[i] = _ground[Metre(X(i), Y(i))]; }
-            foreach (Thing g in _gates) c.Gates.Add(new[] { g.X, g.Y, g.Z });
+            foreach (Thing g in _gates) c.Gates.Add(new[] { g.X, g.Y, g.Z, -Math.Sin(g.Yaw), Math.Cos(g.Yaw) });
+            c.Gear.AddRange(_gear);
             return c;
         }
 
@@ -235,6 +237,7 @@ namespace BannerlordAgents.Common
         }
 
         private readonly List<Thing> _gates = new List<Thing>();
+        private readonly List<double[]> _gear = new List<double[]>();
         private readonly List<Section> _sections = new List<Section>();
         private readonly Dictionary<int, int> _becomes = new Dictionary<int, int>();   // the group a breach's ground gets when the game joins it to the ground beside it
 
@@ -355,6 +358,7 @@ namespace BannerlordAgents.Common
             t.X = x; t.Y = y; t.Z = z; t.Yaw = turn;
             if (own != null && inForce.Count > 0) foreach (string l in inForce) if (!own.Contains(l)) return;
             if (t.Gate != null || t.Prefab.IndexOf("castle_gate_", StringComparison.OrdinalIgnoreCase) >= 0) _gates.Add(t);
+            if (t.Prefab.StartsWith("siege_ladder_") || t.Prefab.StartsWith("siege_tower_") || t.Prefab.StartsWith("batteringram_") || t.Name.StartsWith("siege_ladder_") || t.Name.StartsWith("siege_tower_") || t.Name.StartsWith("batteringram_")) _gear.Add(new[] { x, y, z });
             if (t.Wall == null) return;
             string side = t.Wall.TryGetValue("SideTag", out string tag) && tag.Length > 0 ? tag : t.Tags.Contains("wall_segment_left") ? "left" : t.Tags.Contains("wall_segment_right") ? "right" : null;
             if (side == null) return;

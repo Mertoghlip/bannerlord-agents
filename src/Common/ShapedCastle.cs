@@ -131,6 +131,7 @@ namespace BannerlordAgents.Battle
         }
 
         /// <summary>The field is the great open ground outside; scraps of such ground between the walls are none.</summary>
+        internal int Theirs;
         private void Field()
         {
             int n = _c.N;
@@ -158,7 +159,13 @@ namespace BannerlordAgents.Battle
             }
             int most = 0;
             foreach (int s in size) most = Math.Max(most, s);
-            for (int i = 0; i < n; i++) _field[i] = part[i] > 0 && size[part[i]] * 4L >= most;
+            // the attackers' ground: what lies before a gate, and where their ladders, towers and ram stand. Only where the map tells neither the largest counts
+            var theirs = new HashSet<int>();
+            int Part(double x, double y, double z, double dz) { int best = 0; for (int u = -1; u <= 1 && best == 0; u++) for (int v = -1; v <= 1 && best == 0; v++) { int j = Near(x + u, y + v, z, dz); if (j >= 0) best = part[j]; } return best; }
+            foreach (double[] g in _c.Gates) { var hit = new Dictionary<int, int>(); for (int t = 3; t <= 30; t++) { int j = Near(g[0] + g[3] * t, g[1] + g[4] * t, g[2], 3 + t * 0.2); int id = j < 0 ? 0 : part[j]; if (id == 0) continue; hit.TryGetValue(id, out int had); hit[id] = had + 1; if (had >= 4 && size[id] * CastleCells.Size * CastleCells.Size >= 100) theirs.Add(id); } }
+            foreach (double[] g in _c.Gear) { int id = Part(g[0], g[1], g[2], 4); if (id > 0 && size[id] * CastleCells.Size * CastleCells.Size >= 100) theirs.Add(id); }
+            Theirs = theirs.Count;
+            for (int i = 0; i < n; i++) _field[i] = part[i] > 0 && (theirs.Count > 0 ? theirs.Contains(part[i]) : size[part[i]] * 4L >= most);
         }
 
         /// <summary>Ground that hangs together on foot without crossing the field: whoever stands on one part can't get to another.</summary>
@@ -689,8 +696,8 @@ namespace BannerlordAgents.Battle
         private double[][] Before(double[] g)
         {
             if (_before.TryGetValue(g, out double[][] p)) return p;
-            double best = -1, dx = 0, dy = 0;
-            for (int k = 0; k < Ways; k++)
+            double best = -1, dx = g[3], dy = g[4];
+            for (int k = 0; k < Ways && dx == 0 && dy == 0; k++)
             {
                 int have = 0;
                 for (double t = 4; t <= 40; t += 4) { int j = Near(g[0] + Dx[k] * t, g[1] + Dy[k] * t, g[2], 3 + t * 0.2); if (j >= 0 && _field[j]) have++; }
