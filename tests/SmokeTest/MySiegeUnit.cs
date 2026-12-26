@@ -263,7 +263,7 @@ namespace SmokeTest
                 new Harmony("smoketest.my-siege").Patch(AccessTools.Method(typeof(BattleMyMen), "Told"), postfix: new HarmonyMethod(typeof(Field).GetMethod("Hears", All)));
                 NoScripts();
                 Listen();
-                foreach (Action part in new Action[] { StandsInASiege, ToTheRam, TheRamIsGone, AfterTheRam, LeaveIt, StormWithTheTower, Engines, AtTheLadder, OursAgain, HandedBackOnce, MyClickOnTheGate, StepAfterStep, NoPathYet, ChargeFromInside, EnginePlaces, MyClickOnAMachine, TheWallIsWon, StopOnTheWall, ArrivedByMen, KeepsItsPlace, WorksFromItsPlace, QueueBelow, FightForASide, OthersEngines, StormInAStep, NothingToWatch, WhereASideIsHeld, AnEngineWaits, ShootFromAPost, SetDownBeforeTheSiege, MyHandOnTheWay, HitsOnMySide, WhatIWantToBeToldOf, HowItEndsForMe })
+                foreach (Action part in new Action[] { StandsInASiege, ToTheRam, TheRamIsGone, AfterTheRam, LeaveIt, StormWithTheTower, Engines, AtTheLadder, OursAgain, HandedBackOnce, MyClickOnTheGate, StepAfterStep, NoPathYet, ChargeFromInside, EnginePlaces, MyClickOnAMachine, TheWallIsWon, StopOnTheWall, ArrivedByMen, KeepsItsPlace, WorksFromItsPlace, QueueBelow, FightForASide, OthersEngines, StormInAStep, NothingToWatch, WhereASideIsHeld, WhatLeadsThere, TwoSidesOnePlace, AnEngineWaits, TheSameAimAgain, ShootFromAPost, SetDownBeforeTheSiege, MyHandOnTheWay, HitsOnMySide, WhatIWantToBeToldOf, HowItEndsForMe })
                     try { part(); }
                     catch (Exception e) { _check(false, "contract: " + part.Method.Name + " ran to its end without an exception (" + (e.InnerException ?? e).ToString().Replace("\r\n", " | ") + ")"); }
                 _now = null;
@@ -791,6 +791,72 @@ namespace SmokeTest
                 Clean("a storm where the tower gets in");
             }
             private static UIntPtr PointerOf(ScriptComponentBehavior s) => s.GameEntity.Pointer;
+
+            private void WhatLeadsThere()
+            {
+                Dale();
+                _check(ThingNow("outer gate")?.LedBy == "the ram", "contract, what leads there: the ram, at the outer gate (" + ThingNow("outer gate")?.LedBy + ")");
+                Quietly(() => Set(_tower, "IsDisabled", true));      // the stormers chose something else: the game has switched it off for good
+                Frames(20);
+                _check(ThingNow("left wall 2") != null && ThingNow("left wall 2").LedBy == null, "contract, what leads there: the left tower is switched off for good: nothing leads to that wall any more (" + ThingNow("left wall 2")?.LedBy + ")");
+                // a ladder that stands far from the wall's mark
+                foreach (var (y, far) in new[] { (-105f, false), (-150f, true) })
+                {
+                    Army(true, true, () => { Castle(true); NoEngine.Things[PointerOf(_ladder)].At = new Vec3(95, y, 5); });
+                    Frames(20);
+                    BattleThing w = ThingNow("right wall");
+                    double off = Math.Sqrt(7 * 7 + (y + 80) * (y + 80));
+                    string led = w?.LedBy ?? "nothing";
+                    System.Text.RegularExpressions.Match m = System.Text.RegularExpressions.Regex.Match(led, @"(\d+) m from this mark, at \[(-?\d+), (-?\d+)\]");
+                    double[] at = m.Success ? _lieutenant.Frame.ToMap(new[] { double.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture), double.Parse(m.Groups[3].Value, CultureInfo.InvariantCulture) }) : null;
+                    _check(far ? led.StartsWith("the right ladders, which stand ") && m.Success && Math.Abs(double.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) - off) < 6 && Math.Abs(at[1] - y) < 12 : led == "the right ladders", "battle-siege.far-mark-told: the right ladder stands " + N0(off) + " m from the wall's mark: " + (far ? "that is said, with the metres and the place" : "near enough, nothing is said of it") + " (" + led + (at == null ? "" : "; on the map " + N0(at[0]) + "/" + N0(at[1])) + ")");
+                    _check(_lieutenant.Moment(true).Sides[2].Place == "right wall", "battle-siege.far-mark-told: the side's place stays at the mark (" + _lieutenant.Moment(true).Sides[2].Place + ")");
+                }
+            }
+
+            /// <summary>As at a town of Mordor: the left tower leads to the wall the map marks as the right one.</summary>
+            private void TwoSidesOnePlace()
+            {
+                _holds = true;
+                try { Army(true, true, () => { Castle(false); Set(_tower, "_targetWallSegment", _rightWall); Set(_ladder, "_state", SiegeLadder.LadderState.OnWall); }); } finally { _holds = false; }
+                Heard.Clear();
+                Frames(20);
+                List<BattleCastleSide> s = _lieutenant.Moment(true).Sides;
+                _check(s[0].Place == "right wall" && s[2].Place == "right wall", "battle-siege.side-place: the left tower leads to the wall marked right: both sides are held there (" + string.Join(", ", s.Select(x => x.Name + ": " + x.Place)) + ")");
+                Quietly(() => { foreach (SiegeLane l in TeamAISiegeComponent.SiegeLanes) if (l.LaneSide == FormationAI.BehaviorSide.Left) Set(l, "IsOpen", true); });
+                Give(Orders(Order(I, "'do': 'hold side', 'side': 'left'")));
+                Frames(20);
+                ToTheWall(I, 20, -80);
+                Frames(60);
+                _check(Works(_ladder, I), "contract, two sides with one place: they hold the left side there, and push off the right side's ladder, too (" + Hands() + "; does " + Does(F(I)) + "; since " + All0(_lieutenant.Since()) + ")");
+                Clean("two sides with one place");
+            }
+
+            private void TheSameAimAgain()
+            {
+                Reach = p => true;
+                try
+                {
+                    Siege();
+                    Quietly(() => { Set(_ballista, "CurrentAmmo", 20); Set(_ballista, "StartingAmmoCount", 20); });
+                    Aims(MenOf(F(R)).First());
+                    double[] at = _lieutenant.Frame.FromMap(150, 0);
+                    string Aim(double more, bool hold = false) => "{'say': 'yes', 'engines': [{'engine': 'ballista', 'aim': [" + N0(at[0] + more) + ", " + N0(at[1]) + "]" + (hold ? ", 'hold': true" : "") + "}]}";
+                    Give(Aim(0)); Frames(30);
+                    int told = Heard.Count(l => l.Text.Contains("waits with its shots"));
+                    _lieutenant.Since();
+                    MySideTaken t = Give(Aim(0.6)); Frames(30);
+                    List<string> since = _lieutenant.Since();
+                    _check(told == 1 && t.Given.Concat(since).Any(l => l.Contains("as before")) && Heard.Count(l => l.Text.Contains("waits with its shots")) == 1, "contract, the same aim again: a place 60 cm beside it: as before, and I am not told a second time that it waits (" + All0(t.Given) + "; since " + All0(since) + "; " + Lines() + ")");
+                    t = Give(Aim(12)); Frames(30);
+                    since = _lieutenant.Since();
+                    _check(!t.Given.Concat(since).Any(l => l.Contains("as before")) && Heard.Count(l => l.Text.Contains("waits with its shots")) == 2, "contract, the same aim again: twelve metres beside it is another aim, told of anew (" + All0(t.Given) + "; " + Lines() + ")");
+                    t = Give(Aim(12, true)); Frames(10);
+                    since = _lieutenant.Since();
+                    _check(!t.Given.Concat(since).Any(l => l.Contains("as before")) && EngineLine().Contains("without shooting"), "contract, the same aim again: with \"hold\" it is another order (" + All0(t.Given) + "; " + EngineLine() + ")");
+                }
+                finally { Reach = null; }
+            }
 
             private string EngineLine() { Frames(1); return ThingNow("ballista")?.State ?? "not told"; }
             private void AnEngineWaits()
