@@ -376,14 +376,20 @@ namespace SmokeTest
                     _check(waits == (least <= 30) && w != null && (string)w["asks"] == "plan", "battle-placing.small-fights: its army has 30 men and the loading waits from " + least + " on: it " + (least <= 30 ? "waits" : "doesn't wait") + ", and the agent is asked either way (" + waits + ", " + say + "; " + (w == null ? "no message" : (string)w["asks"]) + ")");
                 }
             }
+            private static bool _slow;
+            private static int _search;
+            private static bool NotYet(ref bool __result) { if (_search <= 0) return true; _search--; __result = false; return false; }
             /// <summary>At a castle the question waits for the castle's places, which are found a little later. The plan is asked for all the same while the loading waits, and once it is there nothing waits any more.</summary>
             private void TheLoadingWaitsAtACastle()
             {
+                if (!_slow) { _slow = true; new Harmony("smoketest.their-agent").Patch(AccessTools.Method(typeof(BattleSiege), "Found"), prefix: new HarmonyMethod(typeof(Field).GetMethod("NotYet", All))); }
+                _search = 40;   // so many looks later the places are found
                 _least = 0;
                 try { Theirs(() => Castle(true)); } finally { _least = null; }
                 bool asked = Until(() => Last != null && (string)Last["asks"] == "plan");
                 bool waits = _agent.HoldsPicture(out string say);
-                _check(asked && waits && !_m.IsDeploymentFinished, "battle-placing.waits: at a castle the plan is asked for while the loading still waits, not only when the fight begins (" + (Last == null ? "no message" : (string)Last["asks"]) + "; waits " + waits + ", " + say + ")");
+                _check(asked && waits && !_m.IsDeploymentFinished, "battle-placing.waits: at a castle the plan is asked for while the loading still waits, not only when the fight begins (" + (Last == null ? "no message" : (string)Last["asks"]) + "; waits " + waits + ", " + say + "; looks left " + _search + ")");
+                _search = 0;
                 if (!asked) return;
                 Answers("{'wake': 1, 'orders': [{'formation': 'infantry', 'do': 'hold side', 'side': 'left', 'why': 'the tower comes there'}]}");
                 bool over = Until(() => !_agent.HoldsPicture(out _), 6000);
