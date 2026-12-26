@@ -135,6 +135,7 @@ namespace BannerlordAgents.Battle
                 if (joined > 0) c.Add(b.Name + ": " + joined + " men joined (" + f.Men + " now)");
                 Moved(b, f, c);
                 if (f.Arrived == true && b.Arrived != true && f.There.HasValue) c.Add(b.Name + " has arrived: " + BattleBlocks.Said(f.There.Value, f.Men, f.Room));
+                if (f.NoMore == true && b.NoMore != true && f.There.HasValue) c.Add(b.Name + ": only " + f.There + " of its " + f.Men + " men got to its place, nobody more comes" + (f.Room < f.Men ? "; there is ground for " + f.Room : ""));
                 List<string> was = b.Contact ?? new List<string>(), is_ = f.Contact ?? new List<string>();
                 foreach (string x in is_.Where(x => !was.Contains(x))) c.Add(b.Name + " and " + x + " have met");
                 foreach (string x in was.Where(x => !is_.Contains(x))) c.Add(b.Name + " and " + x + " are apart again");

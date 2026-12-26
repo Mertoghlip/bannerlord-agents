@@ -52,6 +52,8 @@ namespace BannerlordAgents.Battle
         internal Func<Vec3, bool> OnWall;
         /// <summary>The place a formation's order names, and how many have ground there; null when it names none.</summary>
         internal Func<int, BattleOrdered> Ordered;
+        /// <summary>In a siege: the castle's sides are put into each moment.</summary>
+        internal Action<BattleMoment> Sides;
         internal BattleSeat Seat => _seat;
         internal Team Own => _own;
         internal IReadOnlyList<Team> Theirs => _theirs;
@@ -283,7 +285,10 @@ namespace BannerlordAgents.Battle
                 b.MovedOn = Math.Max(0, b.Had.Value - b.Men - b.Fallen.Value - b.Fled.Value);
                 b.Felled = _felled[s]?.Copy() ?? new BattleFelled();
                 b.Retreats = f.GetReadonlyMovementOrderReference().OrderEnum == MovementOrder.MovementOrderEnum.Retreat;
-                Places(f, b, s);
+                BattleOrdered to = Ordered?.Invoke(s);
+                Places(f, b, to);
+                bool settled = (_gathering[s] ?? (_gathering[s] = new BattleGathering())).NoMore(to == null ? null : new double[] { to.At.x, to.At.y }, b.There ?? 0, b.Men, b.Room, _mission.CurrentTime);
+                if (b.There.HasValue) b.NoMore = settled;
                 b.Order = order?.Invoke(s);
                 b.Captain = f.Captain?.Name;
                 b.Shooting = f.FiringOrder.OrderEnum != FiringOrder.RangedWeaponUsageOrderEnum.HoldYourFire;
@@ -326,6 +331,7 @@ namespace BannerlordAgents.Battle
             }
             m.Fallen = _fallen; m.TheirFallen = _theirFallen; m.ToEngines = _toEngines; m.TheirToEngines = _theirToEngines;
             if (_arrivals.Count >= 3) m.NewMenAt = FromMap(Usual(_arrivals));
+            Sides?.Invoke(m);
             return m;
         }
 
@@ -339,10 +345,20 @@ namespace BannerlordAgents.Battle
         private readonly List<double> _xy = new List<double>(), _xyz = new List<double>();
         private readonly List<Vec2> _speeds = new List<Vec2>();
 
-        /// <summary>How many of its men stand where its order sends them, and how many on a wall.</summary>
-        private void Places(Formation f, BattleFormation b, int slot)
+        private readonly BattleGathering[] _gathering = new BattleGathering[BattleSeat.Slots];
+
+        /// <summary>Whether it has arrived where its order sends it.</summary>
+        internal bool Arrived(Formation f, BattleOrdered to)
         {
-            BattleOrdered to = Ordered?.Invoke(slot);
+            if (to == null) return false;
+            var b = new BattleFormation { Men = f.CountOfUnits };
+            Places(f, b, to);
+            return b.Arrived == true;
+        }
+
+        /// <summary>How many of its men stand where its order sends them, and how many on a wall.</summary>
+        private void Places(Formation f, BattleFormation b, BattleOrdered to)
+        {
             bool walls = OnWall != null;
             if (to == null && !walls) return;
             _xyz.Clear();

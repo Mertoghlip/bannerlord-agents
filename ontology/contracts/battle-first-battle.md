@@ -6,7 +6,7 @@ Names and shapes only, on top of the contracts battle-talk, battle-runner, battl
 
 - Every path in a file between game and room is a full one: `ground.folder`, `about.plan_file`, `over.recording`. A text that begins with `..` or holds no drive or root is a fault.
 - `BattleField.Full(string path)`: the full path; null for null or empty. No game types needed.
-- When the map's files can't be used the battle room writes `<battle>\trouble.json`: `{"what": "map", "why": "<file and reason>"}`, once a battle. The module says it on my screen once and in the log. The agent's message has a line under THE GROUND: `This field's files can't be used (<why>): no heights, woods or water are known, and find_spots and check_spot don't work here.`
+- When the map's files can't be used the battle room writes `<battle>\trouble.json`: `{"what": "map", "why": "<file and reason>"}`, once a battle; `"what": "spots"` when only the walking ground can't be read. The module says it on my screen once and in the log. The agent's message has a line under THE GROUND: `This field's files can't be used (<why>): no heights, woods or water are known, and find_spots and check_spot don't work here.` When only the walking ground is missing: `This field's walking ground can't be read (<why>): find_spots and check_spot don't work here.`
 
 ## 2. A castle's sides and things
 
@@ -104,11 +104,11 @@ The page after a battle says it from my side: my lieutenant's `you` is me.
 ## 10. The agent's message
 
 - A place that wasn't in an earlier message of this conversation comes once in a table NAMED PLACES FOUND SINCE, with the columns of NAMED PLACES; new column `men who have ground there`.
-- YOUR FORMATIONS: without the two columns on clear shots. New: `at its place` (`22 of 178`, `22 of 178, no ground for more`), `on the wall`, `its men stand` (`24 x 30 m about [160, -20]`; only when that lies more than 8 m from the planned ranks' middle or is more than half as wide or deep again).
+- YOUR FORMATIONS: without the two columns on clear shots. New: `at its place` (`150 of 178`; when fewer have ground there than it has men, `22 of 178, ground for 22`), `on the wall`, `its men stand` (`24 x 30 m about [160, -20]`; only when that lies more than 8 m from the planned ranks' middle or is more than half as wide or deep again).
 - `nearest of theirs` and `nearest of yours` are the module's `nearest` and `gap` when they are there.
 - Under the armies: `Fallen so far: yours 1050 (30 to engines), theirs 61 (61 to engines)` and `Still to come: yours 3017, theirs 8900`.
 - Engines: new column `could hit now`.
-- When the castle marks no place to wait: `No place to wait is marked behind: outer gate, right wall. The place of a gate or wall is the opening itself.`
+- When the castle marks no place to wait behind a gate or a section of wall, whole or breached: `No place to wait is marked behind: outer gate, right wall. The place of a gate or wall is the opening itself.`
 
 ## 11. The recording
 

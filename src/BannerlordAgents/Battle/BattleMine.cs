@@ -152,6 +152,7 @@ namespace BannerlordAgents.Battle
                 Log.Line(Who + ": it is out, the sides were switched");
                 return;
             }
+            if (_channel.TakeTrouble() is string trouble) { Log.Line(Who + ": " + trouble); if (!BattleAgent.Here) Ui.Say(trouble, Colors.Yellow); }
             Pressed();
             if (_over) { TalkEnds(false); return; }
             if (_failedElsewhere != null) { string what = _failedElsewhere; _failedElsewhere = null; throw new InvalidOperationException("an error while " + what); }
@@ -192,19 +193,25 @@ namespace BannerlordAgents.Battle
             if (siege)
                 Quietly("the castle's names", () =>
                 {
-                    var castle = new BattleSiege(Mission, _field, false);
+                    var castle = new BattleSiege(Mission, _field, _level >= MyLevel.Orders) { Given = f => _men.Has(_field.Name(f)) };
                     if (!castle.Usable) return;
                     _field.Where = f => castle.Inside(f) ? "inside" : "outside";
+                    _field.OnWall = castle.OnWall;
+                    _field.Sides = castle.Tell;
+                    _ground.GateSide = castle.GateSide;
                     _ground.Closed = castle.Closed(_ground.Joined = new List<int>());
                     castle.Search(_ground.Folder, _ground.Levels, _ground.Closed);
                     _ground.Things = castle.Things();
                     _castle = castle;
                 });
             _spots = new BattleSpotScene(Mission, _field, () => !_field.Seat.Hidden);
+            if (_castle != null) _castle.Spots = _spots.Stand;
             _asker = new BattleAsker(_field.Seat, _channel, _field, _spots, _ground, _castle) { Moment = () => Moment(true), Looked = _book.Looked };
             if (_level >= MyLevel.Orders)
             {
-                _hands = new BattleHands(Mission, _field) { Book = _men, Spots = _spots.Stand, Full = () => _field.Moment(true, true, null) };
+                _hands = new BattleHands(Mission, _field) { Book = _men, Spots = _spots.Stand, Castle = _castle, Full = () => _field.Moment(true, true, null) };
+                if (_castle != null) _hands.Arrivals = new BattleArrivals();
+                _field.Ordered = _hands.Ordered;
                 Quietly("the orders I had it remember", Shelf);
                 _field.Own.OnOrderIssued += Hand;
                 _hears = true;
@@ -323,7 +330,7 @@ namespace BannerlordAgents.Battle
         {
             if (!_talks) return;
             _talks = false;
-            Quietly("the talk's end", () => LieutenantBattle.Ended(_result ?? (_there ? "it was left before it was decided" : "it was left while it was loading"), left));
+            Quietly("the talk's end", () => LieutenantBattle.Ended(_result ?? (_there ? BattleEnd.Left : "it was left while it was loading"), left));
             Quietly("the battle's own speed", BattlePace.Off);
         }
 
@@ -336,6 +343,7 @@ namespace BannerlordAgents.Battle
             {
                 _nextLook = t + _opt.LookEvery;
                 WhoseMen();
+                if (_castle != null && _hands != null && Fight) { _castle.Causes(); _hands.Arriving(_field.Moment(false, true, null)); }
                 if (_watch.Count > 0) foreach (string say in _watch.Look(_field.Moment(_watch.LooksAtMen, true, null))) _men.Tell("asked", say);
             }
             foreach (MyTold told in _men.Told()) { MyTold x = told; if (_talks) Talk("telling me something", () => LieutenantBattle.Told(x)); }
@@ -447,12 +455,12 @@ namespace BannerlordAgents.Battle
                 if (p.Once.Contains(x.Formation.Trim())) _hands.Let(x.Formation, false);
             }
             string when = Fight ? "" : ", when the fight begins";
-            taken.Given.AddRange(p.Men.Select(m => m.Said + when).Concat(p.Orders.Select(o => o.Said + when)));
-            taken.Any |= p.Men.Count + p.Orders.Count + p.Place.Count > 0;
+            taken.Given.AddRange(p.Men.Select(m => m.Said + when).Concat(p.Orders.Select(o => o.Said + when)).Concat(p.Engines.Select(e => e.Said + when)));
+            taken.Any |= p.Men.Count + p.Orders.Count + p.Place.Count + p.Engines.Count > 0;
             if (taken.Any) NotForComparing();
             foreach (string k in a.Keep)
                 if (!_hands.Knows(k) && !p.Write.Any(w => BattleText.Same(w.Key, k))) taken.Refused.Add("\"" + k + "\" can't be remembered: no written order has that name");
-            if (p.Men.Count + p.Orders.Count + p.Write.Count == 0) return taken;
+            if (p.Men.Count + p.Orders.Count + p.Write.Count + p.Engines.Count == 0) return taken;
             if (Fight) _hands.TakeMine(p, Now, _ground);
             else
             {
@@ -602,13 +610,17 @@ namespace BannerlordAgents.Battle
         {
             if (_finished) return;
             if (affected != null && affected == _me) _fell = true;   // the game now gives all my formations to its AI: in the battle's next frame the lieutenant's are taken back
-            _field?.Removed(affected, state);
+            _field?.Removed(affected, state, blow.IsMissile, affector != null && affector != affected);
         });
+        public override void OnScoreHit(Agent affected, Agent affector, WeaponComponentData weapon, bool blocked, bool engine, in Blow blow, in AttackCollisionData hit, float hp, float distance, float difficulty)
+        {
+            if (!blocked && affector != null && affector != affected && _field != null && !_finished) _field.Hit(affected, engine);
+        }
         public override void OnAgentFleeing(Agent affected) => Quietly("a man's flight", () => { if (!_finished) _field?.Flees(affected); });
 
         public override void OnMissionResultReady(MissionResult r)
         {
-            Quietly("the battle's result", () => _result = r == null ? null : r.PlayerVictory ? "you won" : r.PlayerDefeated ? "they won" : r.EnemyRetreated ? "they retreated" : r.BattleState.ToString());
+            Quietly("the battle's result", () => _result = BattleEnd.Said(r, true, _field?.Own?.Side == BattleSideEnum.Attacker));
             _over = true;
             Quietly("taking the marks away", _book.Clear);
             Quietly("no more orders", () => { _men.Decided(); _watch.Clear(); _later.Clear(); _hands?.LetAll(false); });
@@ -628,7 +640,7 @@ namespace BannerlordAgents.Battle
             Quietly("taking the marks away", _book.Clear);
             Quietly("the end's word", () =>
             {
-                _channel.Send(new BattleOver { T = Math.Round((double)(Mission?.CurrentTime ?? 0), 1), Result = !_there ? "it was left while it was loading" : _result ?? "it was left before it was decided", Recording = BattleLog.File });
+                _channel.Send(new BattleOver { T = Math.Round((double)(Mission?.CurrentTime ?? 0), 1), Result = !_there ? "it was left while it was loading" : _result ?? BattleEnd.Left, Recording = BattleLog.File });
                 _channel.Close();
             });
         }

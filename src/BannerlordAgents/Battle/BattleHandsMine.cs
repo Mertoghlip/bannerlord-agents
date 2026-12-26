@@ -29,6 +29,11 @@ namespace BannerlordAgents.Battle
                 Queue(m, now, () => Void(p, move.From) ?? Void(p, move.To));
                 _todo.Enqueue(_ => { Making.Remove(move.To.Trim()); return true; });
             }
+            foreach (BattleEngineOrder e in p.Engines)
+            {
+                BattleEngineOrder engine = e;
+                _todo.Enqueue(_ => { string no = BattleCheck.Engine(engine, now(), ground) ?? (Castle == null ? "this is no siege" : Castle.Aim(engine)); Tell(engine.Said + ": " + (no == null ? "given" : "not given, " + no)); return true; });
+            }
             foreach (BattleOrder o in p.Orders)
             {
                 BattleOrder order = o;
@@ -43,6 +48,70 @@ namespace BannerlordAgents.Battle
         }
 
         private string Void(MyPart p, string name) => p.Tickets.TryGetValue(name.Trim(), out int t) && Book.Stands(name, t) ? null : "it has been ordered otherwise since, or your word came between";
+
+        // ---------------------------------------------------------------- a siege on my side: what is told of men sent to a place, and what goes back
+
+        /// <summary>What becomes of men who were sent to a place (contract battle-my-sieges, section 6); null in the field.</summary>
+        internal BattleArrivals Arrivals;
+
+        /// <summary>An order replaces another one: what our own steps had sent men to is called back, and a machine that was kept from calling its crew for it calls again.</summary>
+        private void Over(Formation f, Held was, Held now)
+        {
+            if (Book == null || Castle == null) return;
+            if (was != null)
+            {
+                BattleSiege.CallBack(f, was.Joined);
+                if (was.Machine == null || !ReferenceEquals(was.Machine, now?.Machine)) Castle.LetMine(f);
+            }
+            if (now == null) Arrivals?.Over(_field.Name(f));
+        }
+
+        /// <summary>Men are sent to a place: from now on it is watched whether they get there. A storm, or a side held or taken back, goes to that side's place whatever its steps are.</summary>
+        private void Going(Formation f, Held h, BattleOrder step)
+        {
+            if (Arrivals == null) return;
+            string name = _field.Name(f), place, key = h.Key;
+            BattleOrdered to;
+            BattleOrder o = h.Order;
+            if (o.Do == "rules" && o.Side != null && BattleSiegeOrders.Ours(o.Rules) != null)
+            {
+                if (!ReferenceEquals(step, o)) return;   // its own steps are no orders of their own
+                place = Castle.PlaceOf(o.Side);
+                to = place == null ? null : Castle.Where(place);
+            }
+            else
+            {
+                if (step.Do != "go" && step.Do != "shoot from" && step.Do != "hold side") return;
+                place = step.Do == "hold side" ? Castle.PlaceOf(step.Side) : step.At?.Name;
+                to = new BattleOrdered { At = h.At.GetGroundVec3(), Room = h.Room };
+                key += "|" + place;
+            }
+            if (place == null || to == null) return;
+            Arrivals.Sent(name, key, place, _field.FromMap(to.At.AsVec2), to.Room, _field.Moment(false, true, null));
+        }
+
+        /// <summary>An order ended by itself: a storm won or a side taken back is told as arrived, one without a way left as stuck.</summary>
+        private void Ended(Formation f, Held h, string why, bool stuck, Func<BattleMoment> now)
+        {
+            if (Book == null || Castle == null) return;
+            BattleSiege.CallBack(f, h.Joined);
+            Castle.LetMine(f);
+            string name = _field.Name(f);
+            if (Arrivals != null && h.Order.Do == "rules" && BattleSiegeOrders.Ours(h.Order.Rules) != null && h.Order.Side != null)
+            {
+                MyTold t = stuck ? Arrivals.NoWay(name, why, now()) : Arrivals.Won(name, now());
+                if (t != null) Book.Tell(t.Kind, t.Text, t.Formation);
+            }
+            Arrivals?.Over(name);
+        }
+
+        /// <summary>With each look: who has arrived, and who doesn't get on.</summary>
+        internal void Arriving(BattleMoment now)
+        {
+            if (Arrivals == null) return;
+            Held Of(string n) { Formation f = _field.By(n); return f == null ? null : _held[f.Index]; }
+            foreach (MyTold t in Arrivals.Look(now, n => Of(n) is Held h && ((h.Now ?? h.Order)?.Do == "strike" || (h.Now ?? h.Order)?.Do == "work"), n => Of(n)?.Order?.Do == "rules" && Of(n).Order.Side != null)) Book.Tell(t.Kind, t.Text, t.Formation);
+        }
 
         /// <summary>Ordered once: nothing is held afterwards. A shield wall that would close up a few seconds later does so at once.</summary>
         private void Once(BattleOrder o)
@@ -103,6 +172,7 @@ namespace BannerlordAgents.Battle
         {
             Held h = _held[slot];
             _held[slot] = null;
+            if (h != null) Over(_field.Of(slot), h, null);
             // men who were moved from here or to here are sent after the others no more: whoever puts them back means it
             Formation gone = _field.Of(slot);
             _wentTo[slot] = null;
@@ -132,6 +202,8 @@ namespace BannerlordAgents.Battle
             Array.Clear(_wentTo, 0, _wentTo.Length);
             Array.Clear(_sent, 0, _sent.Length);
             foreach (int s in _field.Seat.Places) { int slot = s; Alone(() => Let(slot, stand), ref first); }
+            Arrivals?.Clear();
+            if (Castle != null) { Exception castle = null; Alone(() => castle = Castle.LetMine(null), ref first); first = first ?? castle; }
             return first;
         }
 

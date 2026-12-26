@@ -18,10 +18,10 @@ namespace BannerlordAgents.Battle
     /// </summary>
     internal sealed class BattleOptions
     {
-        public bool Agent, Wait = true, Place = true, Orders = true, Form = true, Sieges, Engines = true, WaitUnplaced, AnyEnemy, Trial;
-        public double WaitSeconds = 180, LeastGap = 20, QuietMost = 120, Silence = 60, LostShare = 0.5, LookEvery = 0.5, RoomFresh = 15;
+        public bool Agent, Wait = true, Place = true, Orders = true, Form = true, Sieges, Engines = true, WaitUnplaced = true, AnyEnemy, Trial;
+        public double WaitSeconds = 180, LeastGap = 20, QuietMost = 120, Silence = 60, LostShare = 0.25, ArmyShare = 0.15, LeastLost = 10, LookEvery = 0.5, RoomFresh = 15;
         public string Room = "";
-        public MyLevel Lieutenant = MyLevel.Off;
+        public MyLevel Lieutenant = MyLevel.Off, LieutenantSieges = MyLevel.Orders;
         public double Pace = 0.25, Old = 60;
         internal static readonly string[] UsualKeys = { "B", "P", "M", "C" };
         /// <summary>With Ctrl held: spots, the point I look at, "this was wrong", stop.</summary>
@@ -39,17 +39,20 @@ namespace BannerlordAgents.Battle
             new[] { "battle_place", "the agent places the enemy's men" },
             new[] { "battle_orders", "the agent gives orders in the fight. off: it only places, and the game's AI fights" },
             new[] { "battle_form", "the agent splits and merges formations" },
-            new[] { "battle_sieges", "it commands in sieges too. Not tried yet: first the field" },
+            new[] { "battle_sieges", "it commands in sieges too" },
             new[] { "battle_engines", "it aims catapults and ballistas in sieges" },
-            new[] { "battle_wait_unplaced", "the loading waits also in battles in which I place no men. The least tried part" },
+            new[] { "battle_wait_unplaced", "the loading waits also in battles in which I place no men, and the battle's time stands still meanwhile" },
             new[] { "battle_any_enemy", "it commands any enemy army, also one without an agent of its own on the map" },
             new[] { "battle_trial", "no agent: a fixed list of orders by the clock, to see whether each is carried out; with battle_sieges on, in sieges too" },
             new[] { "battle_least_gap", "seconds between two wakes at least" },
             new[] { "battle_quiet_most", "seconds in a fight without a wake at most" },
             new[] { "battle_silence", "seconds a wake may stay unanswered before the game's AI takes the army back" },
-            new[] { "battle_lost_share", "the share of its men a formation has lost when the agent is woken for it" },
+            new[] { "battle_lost_share", "the share of its men a formation has lost since the last wake when the agent is woken for it, each time anew" },
+            new[] { "battle_army_share", "the same for its whole army" },
+            new[] { "battle_least_lost", "so many men lost since the last wake at least, for either of the two" },
             new[] { "battle_room_fresh", "seconds without a sign of life after which the battle room counts as gone" },
             new[] { "battle_lieutenant", "my lieutenant in battles I fight, on my own side: off, marks (spots by a key, no Claude, nobody is moved), talk (it answers and shows) or orders. off: nothing of it runs" },
+            new[] { "battle_lieutenant_sieges", "the same for sieges: off, marks, talk or orders. Never further than battle_lieutenant itself" },
             new[] { "battle_lieutenant_pace", "the battle's speed while I write to it (0.1 to 1). 1: full speed" },
             new[] { "battle_lieutenant_old", "seconds of battle after which an answer of it is shown but not carried out" },
             new[] { "battle_lieutenant_keys", "four keys, each with Ctrl held: spots for the formation I have chosen, the point I look at, this was wrong, stop" },
@@ -75,6 +78,9 @@ namespace BannerlordAgents.Battle
                 case "battle_quiet_most": return N(QuietMost);
                 case "battle_silence": return N(Silence);
                 case "battle_lost_share": return N(LostShare);
+                case "battle_army_share": return N(ArmyShare);
+                case "battle_least_lost": return N(LeastLost);
+                case "battle_lieutenant_sieges": return LieutenantSieges.ToString().ToLowerInvariant();
                 case "battle_room_fresh": return N(RoomFresh);
                 case "battle_room": return Room;
                 case "battle_lieutenant": return Lieutenant.ToString().ToLowerInvariant();
@@ -104,6 +110,9 @@ namespace BannerlordAgents.Battle
                 case "battle_quiet_most": return Num(v, 30, 600, ref QuietMost);
                 case "battle_silence": return Num(v, 20, 300, ref Silence);
                 case "battle_lost_share": return Num(v, 0.1, 0.9, ref LostShare);
+                case "battle_army_share": return Num(v, 0.05, 0.9, ref ArmyShare);
+                case "battle_least_lost": return Num(v, 1, 200, ref LeastLost);
+                case "battle_lieutenant_sieges": return Step(v, ref LieutenantSieges);
                 case "battle_room_fresh": return Num(v, 5, 60, ref RoomFresh);
                 case "battle_room": Room = v; return true;
                 case "battle_lieutenant": return Step(v, ref Lieutenant);
@@ -133,9 +142,9 @@ namespace BannerlordAgents.Battle
             }
         }
 
-        /// <summary>How far my lieutenant goes in a battle of this kind. In a storm it shows and answers, but orders nothing: no siege tool has been seen at work yet.</summary>
+        /// <summary>How far my lieutenant goes in a battle of this kind: in a siege never further than the setting for sieges says.</summary>
         internal MyLevel LevelIn(BattleKind kind)
-            => kind == BattleKind.Field ? Lieutenant : kind == BattleKind.Storm ? (MyLevel)Math.Min((int)Lieutenant, (int)MyLevel.Talk) : MyLevel.Off;
+            => kind == BattleKind.Field ? Lieutenant : kind == BattleKind.Storm ? (MyLevel)Math.Min((int)Lieutenant, (int)LieutenantSieges) : MyLevel.Off;
 
         private static bool Step(string v, ref MyLevel to)
         {

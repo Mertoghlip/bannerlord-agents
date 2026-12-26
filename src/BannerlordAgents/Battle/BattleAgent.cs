@@ -53,7 +53,6 @@ namespace BannerlordAgents.Battle
         private BattleSiege _castle;
         private BattleSpotScene _spots;
         private BattleAsker _asker;
-        private string _groundSent;
         private BattleMoment _shown;
         private BattleAnswer _plan;
         private BattleTrial _trial;
@@ -70,6 +69,9 @@ namespace BannerlordAgents.Battle
         private int _n = 1, _settled, _settleLeft, _planWake = -1, _fightWake = -1;
         private double _nextLook;
         private string _result, _recording;
+
+        /// <summary>The enemy's agent serves in this battle: what concerns the field is then said once, by it.</summary>
+        internal static bool Here => _current != null;
 
         // ---------------------------------------------------------------- the two doors from SubModule
 
@@ -277,6 +279,7 @@ namespace BannerlordAgents.Battle
             if (_field != null && !_field.Seat.Stands) { GiveBack(_lead.Back("the sides were switched", true)); return; }
             if (_lead.Decided) return;
             Replies();
+            if (_channel != null && _channel.TakeTrouble() is string trouble) { Log.Line("the battle agent: " + trouble); Ui.Say(trouble, Colors.Yellow); }
             switch (_stage)
             {
                 case Stage.Opening: if (Settled()) Field(); break;
@@ -322,6 +325,9 @@ namespace BannerlordAgents.Battle
                 _castle = new BattleSiege(Mission, _field, _opt.Engines);
                 if (!_castle.Usable) { GiveBack(_lead.Back("this siege lacks parts the agent needs", true)); return; }
                 _field.Where = f => _castle.Inside(f) ? "inside" : "outside";
+                _field.OnWall = _castle.OnWall;
+                _field.Sides = _castle.Tell;
+                _ground.GateSide = _castle.GateSide;
                 Quietly("the walls that are breached", () => _ground.Closed = _castle.Closed(_ground.Joined = new List<int>()));
                 _castle.Search(_ground.Folder, _ground.Levels, _ground.Closed);
                 _ground.Things = _castle.Things();
@@ -329,7 +335,8 @@ namespace BannerlordAgents.Battle
             _spots = new BattleSpotScene(Mission, _field, () => _stage == Stage.Fight);
             if (_castle != null) _castle.Spots = _spots.Stand;
             _hands = new BattleHands(Mission, _field) { MayForm = _opt.Form, Castle = _castle, Spots = _spots.Stand };
-            _desk = new BattleDesk(_opt.LeastGap, _opt.QuietMost, _opt.Silence, _opt.LostShare);
+            _field.Ordered = _hands.Ordered;
+            _desk = new BattleDesk(_opt.LeastGap, _opt.QuietMost, _opt.Silence, _opt.LostShare, _opt.ArmyShare, (int)Math.Round(_opt.LeastLost));
             _hands.Emptied = _desk.Emptied;
             _hands.Carried = Carried;
             _hands.Full = () => _field.Moment(true, _stage == Stage.Fight, null);
@@ -500,11 +507,11 @@ namespace BannerlordAgents.Battle
                 Why = why, Last = _hands.TakeTold(), Changes = BattleDesk.Changes(_shown, now)
             };
             if (_anew) { w.Kind = "fight"; w.About = _about; w.Ground = Copy(_ground); w.Changes.Clear(); _anew = false; }
+            // a castle's things change with almost every wake: they go along each time, with what its engines could hit now
             if (_castle != null)
             {
-                string stands = States(_ground);
-                if (stands != _groundSent) w.Ground = Copy(_ground);
-                _groundSent = stands;
+                Quietly("what its engines could hit", () => _castle.Hits(_ground.Things, now));
+                w.Ground = Copy(_ground);
             }
             _shown = now;
             Send(_channel, w);
@@ -513,9 +520,7 @@ namespace BannerlordAgents.Battle
             if (w.Last.Count > 0) Record("what became of the last answer", string.Join("; ", w.Last));
         }
 
-        /// <summary>The castle as it stands now, in one line: sent again when it has changed.</summary>
-        private static string States(BattleGround g) => string.Join("|", g.Things.Select(t => t.Name + ":" + t.State + ":" + t.Crew + ":" + (t.Hp.HasValue ? (int)(t.Hp.Value * 10) : -1)));
-        private static BattleGround Copy(BattleGround g) => new BattleGround { Scene = g.Scene, Folder = g.Folder, Levels = g.Levels, Points = g.Points, Closed = g.Closed, Joined = g.Joined, Edge = g.Edge, Zone = g.Zone, Siege = g.Siege, X = g.X, Y = g.Y, Ax = g.Ax, Ay = g.Ay, Things = g.Things };
+        private static BattleGround Copy(BattleGround g) => new BattleGround { GateSide = g.GateSide, Scene = g.Scene, Folder = g.Folder, Levels = g.Levels, Points = g.Points, Closed = g.Closed, Joined = g.Joined, Edge = g.Edge, Zone = g.Zone, Siege = g.Siege, X = g.X, Y = g.Y, Ax = g.Ax, Ay = g.Ay, Things = g.Things };
 
         // ---------------------------------------------------------------- what comes from the battle room
 
@@ -552,7 +557,11 @@ namespace BannerlordAgents.Battle
 
         // ---------------------------------------------------------------- the end
 
-        public override void OnAgentRemoved(Agent affected, Agent affector, AgentState state, KillingBlow blow) => Hear("a man's end", () => _field?.Removed(affected, state));
+        public override void OnAgentRemoved(Agent affected, Agent affector, AgentState state, KillingBlow blow) => Hear("a man's end", () => _field?.Removed(affected, state, blow.IsMissile, affector != null && affector != affected));
+        public override void OnScoreHit(Agent affected, Agent affector, WeaponComponentData weapon, bool blocked, bool engine, in Blow blow, in AttackCollisionData hit, float hp, float distance, float difficulty)
+        {
+            if (!blocked && affector != null && affector != affected && _field != null && !_finished) _field.Hit(affected, engine);
+        }
         public override void OnAgentFleeing(Agent affected) => Hear("a man's flight", () => _field?.Flees(affected));
 
         /// <summary>What the game tells in the middle of its own work: an error there touches no formation, the army goes back in the battle's next frame.</summary>
@@ -570,7 +579,7 @@ namespace BannerlordAgents.Battle
         /// <summary>The battle is decided: the agent no longer leads, and the game does with the men what it likes.</summary>
         public override void OnMissionResultReady(MissionResult r)
         {
-            Quietly("the battle's result", () => _result = r == null ? null : r.PlayerVictory ? "they won" : r.PlayerDefeated ? "you won" : r.EnemyRetreated ? "you retreated" : r.BattleState.ToString());
+            Quietly("the battle's result", () => _result = BattleEnd.Said(r, false, _field?.Own?.Side == BattleSideEnum.Attacker));
             Guard("the battle's end", Decided);
         }
 
@@ -601,7 +610,7 @@ namespace BannerlordAgents.Battle
             {
                 if (_channel == null) return;
                 if (_stage == Stage.Opening) _channel.Send(new BattleOver { Result = LeftLoading });
-                else _channel.Send(new BattleOver { T = Math.Round((double)(Mission?.CurrentTime ?? 0), 1), Result = _result ?? "it was left before it was decided", Recording = BattleLog.File ?? _recording, Moment = last });
+                else _channel.Send(new BattleOver { T = Math.Round((double)(Mission?.CurrentTime ?? 0), 1), Result = _result ?? BattleEnd.Left, Recording = BattleLog.File ?? _recording, Moment = last });
                 _channel.Close();
             });
         }
@@ -658,7 +667,7 @@ namespace BannerlordAgents.Battle
                 Quietly("the realm's plan", () =>
                 {
                     string plan = r.Config.Workspace == null ? null : Path.Combine(r.Config.Workspace, "memory", Bridge.CampaignId, "notes.md");
-                    if (plan != null && File.Exists(plan)) a.PlanFile = plan;
+                    if (plan != null && File.Exists(plan)) a.PlanFile = BattleField.Full(plan);
                 });
             }
             Quietly("the battles that were undone", () => a.Undone = Undone(BattleSeat.FolderOf(my), a.Campaign));

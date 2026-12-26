@@ -18,9 +18,9 @@ namespace BannerlordAgents.Battle
     }
 
     /// <summary>
-    /// The aiming of one of the enemy's catapults, trebuchets or ballistas. Without an order it is the game's own. With one it aims at the middle of a formation, at a gate or an
+    /// The aiming of a catapult, trebuchet or ballista that got an order from the enemy's agent, or on my side from my lieutenant. Without an order it is the game's own. With one it aims at the middle of a formation, at a gate or an
     /// engine, or at a point, at about the game's own pace, under the game's own rules of what can be hit. After a while without a possible shot it goes back to the game's choice,
-    /// and the agent is told. Mine are never touched: only the enemy's engines get this.
+    /// and the agent is told. The game asks it only while one of its own men works the engine: one that I work myself is mine.
     /// </summary>
     internal sealed class BattleEngineAi : RangedSiegeWeaponAi
     {

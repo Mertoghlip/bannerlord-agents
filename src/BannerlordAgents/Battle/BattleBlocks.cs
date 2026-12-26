@@ -88,4 +88,28 @@ namespace BannerlordAgents.Battle
         /// <summary>"22 of its 178 men", and that no more have ground there when that is so.</summary>
         internal static string Said(int there, int men, int? room) => there + " of its " + men + " men stand at its place" + (room.HasValue && room.Value < men ? ", there is no ground for more" : "");
     }
+
+    /// <summary>
+    /// Whether anybody still comes to a formation's place (battle-talk.nobody-more): at least a handful stand there, too few to have arrived, and for some seconds no further man has come.
+    /// One for each formation, asked at each look. No game types.
+    /// </summary>
+    internal sealed class BattleGathering
+    {
+        internal const int Fewest = 5;
+        /// <summary>So long without another man (s).</summary>
+        internal const double Settled = 10;
+
+        private double[] _place;
+        private int _most;
+        private double _grew;
+
+        internal bool NoMore(double[] place, int there, int men, int? room, double t)
+        {
+            if (place == null) { _place = null; return false; }
+            // another place, or the battle's clock went back: counted afresh
+            if (_place == null || Math.Abs(_place[0] - place[0]) > 1 || Math.Abs(_place[1] - place[1]) > 1 || t < _grew) { _place = (double[])place.Clone(); _most = 0; _grew = t; }
+            if (there > _most) { _most = there; _grew = t; }
+            return !BattleBlocks.Arrived(there, men, room) && there >= Math.Min(Fewest, Math.Max(1, men)) && t - _grew >= Settled;
+        }
+    }
 }

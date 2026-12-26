@@ -33,6 +33,8 @@ namespace BannerlordAgents.Battle
         /// <summary>Its men who stand at the place its order names, and how many have ground there; null when it names none, or when that isn't known.</summary>
         public int? There, Room;
         public bool? Arrived;
+        /// <summary>Too few stand there to have arrived, and nobody more comes.</summary>
+        public bool? NoMore;
         /// <summary>In a siege: its men who stand on a wall.</summary>
         public int? OnWall;
         /// <summary>Men it has had who are in other formations now.</summary>
