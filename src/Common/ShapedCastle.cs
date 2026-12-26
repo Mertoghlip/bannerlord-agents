@@ -37,7 +37,7 @@ namespace BannerlordAgents.Battle
         private const int Threshold = 7;
         private const double Even = 1;
         /// <summary>Within this of a gate the view of its ground is asked for, and so far before it that ground reaches (metres).</summary>
-        internal const double GateNear = 30, GateAhead = 15;
+        internal const double GateNear = 40, GateAhead = 15;
         /// <summary>Open ground smaller than this is a scrap between walls (square metres); so far before a gate the attackers' ground is looked for, and on so many of the steps of a metre it must lie.</summary>
         private const double Scrap = 100;
         private const int GateOut = 30, GateSteps = 5;
@@ -441,21 +441,34 @@ namespace BannerlordAgents.Battle
                 _side[side] = new byte[_c.N];
                 _fall[side] = new float[_c.N];
             }
+            var falls = new double[Ways];
             for (int i = 0; i < _c.N; i++)
             {
                 _side[0][i] = _side[1][i] = None;
                 _fall[0][i] = _fall[1][i] = 99;
                 if (_floor[i] == 0 || _c.Clear[i] > 6) continue;
-                for (int k = 0; k < Ways; k++)
+                for (int k = 0; k < Ways; k++) falls[k] = Falls(i, k);
+                for (int side = 0; side < 2; side++)
                 {
-                    double fall = Falls(i, k);
-                    if (fall < 0) continue;
-                    for (int side = 0; side < 2; side++)
+                    // right at an edge the ground falls away equally soon in many directions: straight over it is the middle of them, not the first that was asked
+                    double least = 99, sx = 0, sy = 0;
+                    for (int k = 0; k < Ways; k++)
                     {
-                        if (fall >= _fall[side][i] || !Beyond(i, k, side, fall)) continue;
-                        _fall[side][i] = (float)fall;
+                        if (falls[k] < 0 || falls[k] > least + 0.01 || !Beyond(i, k, side, falls[k])) continue;
+                        if (falls[k] < least - 0.01) { least = falls[k]; sx = sy = 0; }
+                        sx += Dx[k];
+                        sy += Dy[k];
+                    }
+                    if (least >= 99) continue;
+                    double most = double.MinValue;
+                    for (int k = 0; k < Ways; k++)
+                    {
+                        double lean = Dx[k] * sx + Dy[k] * sy;
+                        if (falls[k] < 0 || lean <= most + 1e-9 || !Beyond(i, k, side, falls[k])) continue;
+                        most = lean;
                         _side[side][i] = (byte)k;
                     }
+                    _fall[side][i] = (float)least;
                 }
             }
         }
