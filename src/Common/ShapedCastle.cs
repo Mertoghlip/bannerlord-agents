@@ -27,6 +27,8 @@ namespace BannerlordAgents.Battle
         private const int Few = 3;
         /// <summary>A floor is one that lies this much above ground beside it (metres).</summary>
         private const double Above = 2.5;
+        /// <summary>No floor is smaller than this (square metres).</summary>
+        private const double Ledge = 3;
         /// <summary>No floor is larger than this, all the walls that hang together with it included (square metres).</summary>
         private const double Bastion = 4000;
         /// <summary>Within this of a gate the view of its ground is asked for, and so far before it that ground reaches (metres).</summary>
@@ -75,6 +77,7 @@ namespace BannerlordAgents.Battle
         private bool[] _field, _stair, _up;
         private readonly byte[][] _side = new byte[2][];        // for floors: the direction in which the ground falls away, 0 towards the field, 1 towards the yard
         private readonly float[][] _fall = new float[2][];      // and how far off that edge is (metres)
+        private readonly List<bool> _scrap = new List<bool> { true };   // for each floor: too small to be one, a ladder's middle or a ledge
         private int[] _floor, _part;                   // floors that hang together without stairs; ground that hangs together on foot
         private int[] _down;                           // for each cell the cell of the yard one comes to first on foot
         private readonly float[][] _far = new float[2][];       // the lowest ground of the field, of the yard, in each coarse square; NaN: none
@@ -283,11 +286,14 @@ namespace BannerlordAgents.Battle
                 if (_floor[i] != 0 || !_up[i] || _stair[i]) continue;
                 _floor[i] = ++id;
                 stack.Push(i);
+                int cells = 0;
                 while (stack.Count > 0)
                 {
                     int k = stack.Pop();
+                    cells++;
                     for (int d = 0; d < 8; d++) { int j = _c.Link[8 * k + d]; if (j >= 0 && _floor[j] == 0 && _up[j] && !_stair[j]) { _floor[j] = id; stack.Push(j); } }
                 }
+                _scrap.Add(cells * CastleCells.Size * CastleCells.Size < Ledge);
             }
         }
 
@@ -459,7 +465,7 @@ namespace BannerlordAgents.Battle
             var squares = new Dictionary<long, List<int>>();
             for (int i = 0; i < _c.N; i++)
             {
-                if (_floor[i] == 0 || _c.Clear[i] < 0.3f || _c.Clear[i] > Rim || _side[0][i] == None && _side[1][i] == None) continue;
+                if (_floor[i] == 0 || _scrap[_floor[i]] || _c.Clear[i] < 0.3f || _c.Clear[i] > Rim || _side[0][i] == None && _side[1][i] == None) continue;
                 long key = ((long)((X(i) - _x0) / Mesh) << 40) | ((long)((Y(i) - _y0) / Mesh) << 20) | (long)_floor[i];
                 if (!squares.TryGetValue(key, out List<int> l)) squares[key] = l = new List<int>();
                 l.Add(i);
@@ -835,9 +841,10 @@ namespace BannerlordAgents.Battle
                             double x = foot[0] + Dx[k] * along - Dy[k] * aside, y = foot[1] + Dy[k] * along + Dx[k] * aside;
                             int j = Near(x, y, foot[2], 1 + along * 0.15);
                             if (j < 0 || _field[j] || _up[j] || _stair[j] || _c.Clear[j] < 0.6f || _part[j] != part) continue;
-                            var p = new[] { x, y, (double)_c.Z[j] };
-                            if (free(p)) l.Add(p);
+                            l.Add(new[] { x, y, (double)_c.Z[j] });
                         }
+                    // asking the ground costs more than all of the above: only where it can bring more than there is
+                    if (l.Count > best.Count) l = l.FindAll(p => free(p));
                     if (l.Count > best.Count) best = l;
                 }
             return best;

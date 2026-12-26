@@ -44,7 +44,7 @@ namespace BannerlordAgents.Battle
             Pieces(ask, castle, way);
             Face(ask, way);
             var fill = new ShapedFill(0.9 * Math.Min(ask.Across, ask.Deep), ask.Taken);
-            if (!Stations(ask, ground, castle, ok, fill, r)) Ranks(ask, ground, castle, ok, fill, r);
+            if (!Mixed(ask, ground, castle, ok, fill, r) && !Stations(ask, ground, castle, ok, fill, r)) Ranks(ask, ground, castle, ok, fill, r);
             Wait(ask, ground, castle, ok, fill, r);
             Order(r);
             return r;
@@ -254,7 +254,8 @@ namespace BannerlordAgents.Battle
             if (castle != null) foreach (Point p in ok) Turn(castle, p);
             double stands = ok.Count * Step;
             int slots = Math.Max(1, (int)((stands - Step) / ask.Across + 1e-6) + 1), front = Math.Min(ask.Men, slots);
-            double gap = front < slots ? stands / front : ask.Across, first = front < slots ? gap / 2 : Math.Max(0, (stands - Step - (front - 1) * gap) / 2);
+            // fewer men than places: evenly, and one at each end, so that nobody slips past
+            double gap = front >= slots ? ask.Across : front > 1 ? (stands - Step) / (front - 1) : stands, first = front < slots && front == 1 ? stands / 2 : Math.Max(0, (stands - Step - (front - 1) * gap) / 2);
             var files = new List<double[]>();          // for each file: metres over ground one can stand on, and the last man's place in it
             for (int i = 0; i < front; i++)
             {
@@ -285,7 +286,7 @@ namespace BannerlordAgents.Battle
                 empty = r.Places.Count == had ? empty + 1 : 0;
                 if (row > 2 && left > files.Count && (r.Places.Count - had) * 3 < files.Count) break;      // in a lane behind the line they would only stand deep: they wait
             }
-            r.CanShoot = Math.Min(ask.Shooters, r.Places.FindAll(p => p.Row == 0).Count);
+            r.CanShoot = Math.Min(ask.Shooters, files.Count);
         }
 
         /// <summary>The place so many metres along the ground one can stand on.</summary>
@@ -313,12 +314,67 @@ namespace BannerlordAgents.Battle
 
         // ---------------------------------------------------------------- archers on a wall
 
+        /// <summary>
+        /// A line of archers that runs over open ground and on a wall: each piece gets its share of the men by its length. The wall's piece fills its stations; whom it has no
+        /// room for, and the rest, stand in ranks on the open pieces. False: the line is of one kind.
+        /// </summary>
+        private static bool Mixed(ShapedAsk ask, IShapedGround ground, ShapedCastle castle, List<Point> ok, ShapedFill fill, ShapedResult r)
+        {
+            if (castle == null || !castle.Ready || ask.Shooters <= 0 || ask.Mounted) return false;
+            // runs over floors and over open ground
+            var runs = new List<List<Point>>();
+            var wall = new List<bool>();
+            foreach (Point p in ok)
+            {
+                int cell = castle.Near(p.X, p.Y, p.Z, 1.2);
+                bool up = p.Kind != Kind.Open || castle.IsFloor(cell >= 0 ? cell : castle.Start(p.X, p.Y, p.Z));
+                if (runs.Count == 0 || wall[wall.Count - 1] != up) { runs.Add(new List<Point>()); wall.Add(up); }
+                runs[runs.Count - 1].Add(p);
+            }
+            while (runs.Count > 1)
+            {
+                int n = 0;                             // the shortest: when it is no piece of its own it joins what lies on both sides of it
+                for (int k = 1; k < runs.Count; k++) if (runs[k].Count < runs[n].Count) n = k;
+                if (runs[n].Count * Step >= Piece) break;
+                int from = Math.Max(0, n - 1), to = Math.Min(runs.Count - 1, n + 1);
+                wall[from] = !wall[n];
+                for (int k = from + 1; k <= to; k++) runs[from].AddRange(runs[k]);
+                runs.RemoveRange(from + 1, to - from);
+                wall.RemoveRange(from + 1, to - from);
+            }
+            if (!wall.Contains(true) || !wall.Contains(false)) return false;
+            var high = new List<Point>();
+            double open = 0;
+            for (int n = 0; n < runs.Count; n++) if (wall[n]) high.AddRange(runs[n]); else open += runs[n].Count;
+            int share = (int)Math.Round(ask.Men * high.Count / (open + high.Count));
+            if (share > 0) Stations(Part(ask, share, Math.Min(ask.Shooters, share)), ground, castle, high, fill, r);
+            int can = r.CanShoot, shooters = Math.Max(0, ask.Shooters - r.Places.Count);
+            for (int n = 0; n < runs.Count; n++)
+            {
+                if (wall[n]) continue;
+                int men = (int)Math.Round((ask.Men - r.Places.Count) * runs[n].Count / open);
+                open -= runs[n].Count;
+                if (men <= 0) continue;
+                Ranks(Part(ask, r.Places.Count + men, Math.Min(shooters, men)), ground, castle, runs[n], fill, r);
+                can += r.CanShoot;
+                shooters = Math.Max(0, shooters - men);
+            }
+            r.CanShoot = can;
+            return true;
+        }
+
+        /// <summary>The same order for some of the men.</summary>
+        private static ShapedAsk Part(ShapedAsk ask, int men, int shooters)
+        {
+            return new ShapedAsk { Line = ask.Line, Men = men, Shooters = shooters, Across = ask.Across, Deep = ask.Deep, Mounted = ask.Mounted, Look = ask.Look, From = ask.From, Edge = ask.Edge, Taken = ask.Taken };
+        }
+
         /// <summary>False when nobody can shoot from here: then the men stand in ranks along the line.</summary>
         private static bool Stations(ShapedAsk ask, IShapedGround ground, ShapedCastle castle, List<Point> ok, ShapedFill fill, ShapedResult r)
         {
             if (castle == null || !castle.Ready || ask.Shooters <= 0 || ask.Mounted) return false;
             List<Point> walls = ok.FindAll(p => p.Kind != Kind.Open);
-            if (walls.Count * Step < 2 || walls.Count * 2 < ok.Count) return false;    // a line that runs mostly over open ground is one
+            if (walls.Count * Step < 2) return false;
             foreach (Point p in ok) Turn(castle, p);
             var along = new Dictionary<ShapedCastle.Station, Point>();
             List<ShapedCastle.Station> line = Along(walls, castle, ground, along);
@@ -472,7 +528,7 @@ namespace BannerlordAgents.Battle
             foreach (ShapedPlace p in r.Places) row = Math.Max(row, p.Row);
             Point mid = ok[ok.Count / 2];
             var room = new List<double[]>();
-            if (castle != null && !ask.Mounted && mid.Kind != Kind.Open)
+            if (castle != null && !ask.Mounted && castle.Floor(mid.X, mid.Y, mid.Z) != 0)
                 foreach (double[] q in castle.Room(castle.Below(mid.X, mid.Y, mid.Z), left, ask.Across, p => Room(fill, ground, p[0], p[1], p[2], out double _)))
                     if (Room(fill, ground, q[0], q[1], q[2], out double z)) { fill.Stand(q[0], q[1], z); room.Add(new[] { q[0], q[1], z }); }
             // behind the middle of the line, ring by ring
