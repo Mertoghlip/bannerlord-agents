@@ -35,7 +35,7 @@ namespace ShapedBench
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static int Run()
         {
-            try { OrderChecks.All(); LineChecks.All(); }
+            try { OrderChecks.All(); OneOrderChecks.All(); LineChecks.All(); }
             catch (Exception e) { Console.WriteLine("  FAIL  stopped: " + e); Check.Failed++; }
             Console.WriteLine(Check.Passed + " passed, " + Check.Failed + " failed" + (Check.Open > 0 ? ", " + Check.Open + " open" : ""));
             Console.Out.Flush();
