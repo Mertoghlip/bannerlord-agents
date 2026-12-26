@@ -297,3 +297,9 @@
   entries: [battle-my-sieges.commands, battle-my-sieges.plan-untouched, battle-my-sieges.hand-told-too, battle-my-sieges.no-foreign-crews, battle-my-sieges.calling-goes-back, battle-my-sieges.crew-when-mine, battle-my-sieges.engines, battle-my-sieges.others-engines, battle-my-sieges.tower-arrives, battle-my-sieges.steps-over-game, battle-my-sieges.told-of-orders, battle-my-sieges.only-some, battle-my-sieges.only-some-after, battle-my-sieges.counted-by-men, battle-my-sieges.no-keep, battle-my-sieges.gates-asked, battle-my-sieges.before, battle-my-sieges.engine-places, battle-my-sieges.engine-too-many, battle-my-sieges.engines-before, battle-my-sieges.switch, battle-my-sieges.stuck-after]
   outputs: [src/BannerlordAgents/Battle/BattleArrivals.cs, src/BannerlordAgents/Battle/BattleMachinePlaces.cs]
   tests: [tests/SmokeTest/MySiegeUnit.cs]
+- id: battle-stops
+  what: What I read when the Claude plan, the sign-in or a limit ends the enemy's agent or my lieutenant in a battle, and when.
+  owner: lieutenant
+  entries: [battle-safety.stop-told, battle-safety.stop-says, battle-safety.next-battle, battle-safety.last-answer]
+  outputs: [src/BannerlordAgents/Battle/BattleStops.cs]
+  tests: [tests/SmokeTest/BattleStopsUnit.cs]

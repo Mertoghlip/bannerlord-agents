@@ -524,6 +524,11 @@
   "on": "2026-12-25",
   "text": "a93227ad24e80ed7"
  },
+ "battle-lieutenant.my-numbers": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "6019d1a21c75bd40"
+ },
  "battle-lieutenant.my-places": {
   "by": "owner",
   "on": "2026-12-25",
@@ -548,6 +553,11 @@
   "by": "owner",
   "on": "2026-12-25",
   "text": "3775e2611ef1cdef"
+ },
+ "battle-lieutenant.number-is-place": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "d4c8d3b5f98546ef"
  },
  "battle-lieutenant.older-words": {
   "by": "owner",
@@ -608,6 +618,11 @@
   "by": "lieutenant",
   "on": "2026-12-25",
   "text": "24be398c44944c37"
+ },
+ "battle-lieutenant.says-numbers": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "d444e5c0056ca6fd"
  },
  "battle-lieutenant.seen-from": {
   "by": "lieutenant",
@@ -1554,6 +1569,11 @@
   "on": "2026-12-25",
   "text": "1af090a8490f789b"
  },
+ "battle-safety.last-answer": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "0ca80d5544b759f5"
+ },
  "battle-safety.late": {
   "by": "battle-agent",
   "on": "2026-12-25",
@@ -1594,6 +1614,11 @@
   "on": "2026-12-25",
   "text": "8000092b3c62e0f1"
  },
+ "battle-safety.next-battle": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "dd059f16aad052b1"
+ },
  "battle-safety.off": {
   "by": "battle-agent",
   "on": "2026-12-25",
@@ -1633,6 +1658,16 @@
   "by": "battle-agent",
   "on": "2026-12-25",
   "text": "488e176e0636cdba"
+ },
+ "battle-safety.stop-says": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "93dfd7fb8ea20cf8"
+ },
+ "battle-safety.stop-told": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "ac3850b1d5876420"
  },
  "battle-safety.told-on-screen": {
   "by": "battle-agent",
