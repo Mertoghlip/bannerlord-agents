@@ -282,7 +282,7 @@ namespace BannerlordAgents.BattleRoom
             var cells = columns.Select(c => (c.head, v: rows.Select(c.cell).ToList())).ToList();
             var known = cells.Where(c => c.v.Any(v => v != null) && !(c.head == "its men stand" && c.v.All(v => v is null or "-")) && !(c.head == "kind" && c.v.All(v => v == "same" || v == null)) && !(c.head == "captain" && c.v.All(v => v == "-"))).ToList();
             sb.Append(string.Join(" | ", known.Select(c => c.head))).Append('\n');
-            for (int i = 0; i < rows.Count; i++) sb.Append(string.Join(" | ", known.Select(c => c.v[i] ?? none))).Append('\n');
+            for (int i = 0; i < rows.Count; i++) sb.Append(string.Join(" | ", known.Select(c => c.v[i] ?? (c.head == MyNumber ? "" : none)))).Append('\n');
             string[] silent = { MyNumber, "stands on", "where", "its men stand", "at its place", "on the wall", "kind", "nearest of theirs", "nearest of yours", "in contact with" };
             List<string> not = cells.Where(c => c.v.All(v => v == null) && !silent.Contains(c.head)).Select(c => c.head).ToList();
             if (tell && not.Count > 0) sb.Append("not known: ").Append(string.Join(", ", not)).Append('\n');
