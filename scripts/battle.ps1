@@ -11,7 +11,7 @@
   My lieutenant on my own side, whatever the enemy's agent does; each step holds the ones before it:
   scripts\battle.ps1 my-marks    spots marked on the field by a key; no Claude, and nobody is moved
   scripts\battle.ps1 my-talk     it answers me and shows, and orders nothing
-  scripts\battle.ps1 my-orders   it gives my men the orders I ask for, in field battles
+  scripts\battle.ps1 my-orders   it gives my men the orders I ask for, in the field and in sieges
   scripts\battle.ps1 my-off      it stays out
 
   scripts\battle.ps1          shows what is set, and what the last battles left

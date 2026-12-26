@@ -207,6 +207,3 @@
   min: 10
   max: 300
   unit: seconds
-- id: battle-my-sieges.arrived
-  kind: term
-  says: Men sent to a place have arrived when four fifths of them stand there, or as many as have room there, or when at least five do and nobody more has come for ten seconds.

@@ -192,7 +192,7 @@
   note: From my first battle against the agent, Dec 25, 2026.
 - id: battle-talk.arrived
   kind: rule
-  says: With each order that names a place the agent is told how many of the formation's men stand there, at its height. When most of them do, it is told once that the formation has arrived.
+  says: With each order that names a place the agent is told how many of the formation's men stand there, at its height. When most of them do, or most of as many as have ground there, it is told once that the formation has arrived.
   uses: [battle-talk.arrived-share, battle-talk.there-within]
   note: From my first battle against the agent, Dec 25, 2026.
 - id: battle-talk.arrived-share

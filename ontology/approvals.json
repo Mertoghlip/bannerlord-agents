@@ -779,11 +779,6 @@
   "on": "2026-12-25",
   "text": "e11802f693eeea9b"
  },
- "battle-my-sieges.arrived": {
-  "by": "lieutenant",
-  "on": "2026-12-26",
-  "text": "83128516d23e9faa"
- },
  "battle-my-sieges.before": {
   "by": "lieutenant",
   "on": "2026-12-26",
@@ -1036,8 +1031,8 @@
  },
  "battle-orders.go-ends": {
   "by": "battle-agent",
-  "on": "2026-12-25",
-  "text": "ad3f5134128c5d2d"
+  "on": "2026-12-26",
+  "text": "b42eca15642e9323"
  },
  "battle-orders.gone": {
   "by": "battle-agent",
@@ -1244,15 +1239,25 @@
   "on": "2026-12-25",
   "text": "e30ac0f22b2a3893"
  },
+ "battle-picture.many-places": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "d40965a8922a0a08"
+ },
  "battle-picture.map-files": {
   "by": "battle-agent",
   "on": "2026-12-25",
   "text": "93bc65ebe0d0172f"
  },
+ "battle-picture.names-most": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "9ad86d8fa47a4df5"
+ },
  "battle-picture.names-same": {
   "by": "battle-agent",
-  "on": "2026-12-25",
-  "text": "9e9034b428b5d915"
+  "on": "2026-12-26",
+  "text": "ef4efee182ddba0e"
  },
  "battle-picture.no-single-men": {
   "by": "battle-agent",
@@ -1769,10 +1774,15 @@
   "on": "2026-12-25",
   "text": "80633c461206d04c"
  },
+ "battle-siege.metres-inside": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "36fe981314bb48a9"
+ },
  "battle-siege.names-places": {
   "by": "battle-agent",
-  "on": "2026-12-25",
-  "text": "f18022d466e0b76a"
+  "on": "2026-12-26",
+  "text": "950722efbf8f444b"
  },
  "battle-siege.no-waiting-mark": {
   "by": "battle-agent",
@@ -2102,7 +2112,7 @@
  "battle-talk.arrived": {
   "by": "battle-agent",
   "on": "2026-12-26",
-  "text": "769735b659010c88"
+  "text": "4f1ef33bde4aa502"
  },
  "battle-talk.arrived-share": {
   "by": "battle-agent",

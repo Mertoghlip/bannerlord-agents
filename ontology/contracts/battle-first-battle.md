@@ -57,6 +57,8 @@ internal static class BattleBlocks
 
 `BattlePlaces.Middle` and `BattlePlaces.Gap` go by `Centre` and `Block` where they are known, else as before. So `distance`, `nearest_distance`, `coming`, `near`, `in_contact` do too. `width` and `depth` in expressions stay those of the planned ranks.
 
+- `bool? NoMore` (`no_more`): too few stand there to have arrived, and nobody more comes: at least five, for ten seconds (`BattleGathering`, for each formation by itself).
+
 ## 4. A moment
 
 `BattleMoment`: `int Fallen, TheirFallen, TheirToCome, ToEngines, TheirToEngines` (-1 not known; `fallen`, `their_fallen`, `their_to_come`, `to_engines`, `their_to_engines`): men of either army fallen since the battle began, still to come, and of the fallen those brought down by an engine. `double[] NewMenAt` (`new_men_at`): where its new men arrive; null until the first have come.
@@ -82,6 +84,7 @@ New lines and endings of `Changes`:
 - after a line about men lost, when `Felled` of both moments is known: `; brought down by arrows and javelins 110, engines 35, weapons in the hand 7, something else 1` (only those above 0, in this order).
 - `infantry 2 has lost its captain, Dramthak`
 - `archers has arrived: 150 of its 178 men stand at its place`; with less room than men: `archers has arrived: 20 of its 178 men stand at its place, there is no ground for more`. Once `Arrived` has become true.
+- `archers: only 34 of its 100 men got to its place, nobody more comes`, and `; there is ground for 60` when that is fewer than it has. Once `NoMore` has become true.
 - `your new men arrive at [221, -29]`: once `NewMenAt` is known.
 - `BattleField.Fate`: `: of the 618 men it has had 3 fell, 122 fled and 493 had gone to other formations`; the last part only when it isn't 0.
 
@@ -92,7 +95,8 @@ New lines and endings of `Changes`:
 
 ## 8. Places beside a formation
 
-- Inside a castle a place beside, before or behind a formation is allowed in every order, also in the steps of a written one, and so are points a rule works out from formations (`near`, `not_behind`, `spot`, `place` when it was given beside a formation). `BattleSpot.Of` stays set on such a point with `Point`; its height is that formation's. Only metres that the agent itself writes are refused there.
+- Inside a castle a place beside, before or behind a formation is allowed in every order, also in the steps of a written one, and so are points a rule works out from formations (`near`, `not_behind`, `spot`, `place` when it was given beside a formation). `BattleSpot.Of` stays set on such a point with `Point`; its height is that formation's.
+- Metres that the agent itself writes mean the ground there: the yard's level first, else the formation's, else the bare ground, and never a place on a wall. Where men can't stand, the nearest ground within 15 m is taken and told. If there is none: `nobody can stand on the ground at [140, 3] or near it; a place on a wall is named, not given in metres`. A placing in metres inside a castle works the same way, without looking round.
 - `BattlePlaces.Beside(where, by, of, width, depth, self)`: with `self` true (the formation goes by itself) it is `by` metres from where its front stands now, without any width or depth.
 
 ## 9. The end
@@ -107,6 +111,7 @@ The page after a battle says it from my side: my lieutenant's `you` is me.
 - YOUR FORMATIONS: without the two columns on clear shots. New: `at its place` (`150 of 178`; when fewer have ground there than it has men, `22 of 178, ground for 22`), `on the wall`, `its men stand` (`24 x 30 m about [160, -20]`; only when that lies more than 8 m from the planned ranks' middle or is more than half as wide or deep again).
 - `nearest of theirs` and `nearest of yours` are the module's `nearest` and `gap` when they are there.
 - Under the armies: `Fallen so far: yours 1050 (30 to engines), theirs 61 (61 to engines)` and `Still to come: yours 3017, theirs 8900`.
+- With more than 12 places the names of places stand only in the large picture of the castle. In the others each is a point, and those that an order in force names are written on.
 - Engines: new column `could hit now`.
 - When the castle marks no place to wait behind a gate or a section of wall, whole or breached: `No place to wait is marked behind: outer gate, right wall. The place of a gate or wall is the opening itself.`
 

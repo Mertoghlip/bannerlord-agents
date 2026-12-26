@@ -116,8 +116,8 @@
   note: "Not built yet: the ambush from inside. The game's AI commands the enemy there."
 - id: battle-siege.names-places
   kind: rule
-  says: "In a siege code finds the places and names them: the sides, the marked places, the yard, passages and stretches of wall. The agent orders by these names, by a spot it has asked for, or in metres on open ground. It gives no bare point on a wall."
-  uses: [battle-siege.side, battle-siege.marked-place, battle-siege.passage, battle-siege.wall-stretch, battle-spots.spot]
+  says: "In a siege code finds the places and names them: the sides, the marked places, the yard, passages and stretches of wall. The agent orders by these names, by a spot it has asked for, or in metres on the ground. It gives no bare point on a wall."
+  uses: [battle-siege.side, battle-siege.marked-place, battle-siege.passage, battle-siege.wall-stretch, battle-spots.spot, battle-siege.metres-inside]
   because: [battle-siege.wall-height]
   note: "Built. Passages, stairs and stretches of wall are found in the map's files while the battle loads. High places are no longer among them: the agent asks (battle-spots.finds-itself)."
 - id: battle-siege.by-ready-ways
@@ -346,3 +346,7 @@
   max: 15
   unit: m
   note: From my first battle against the agent, Dec 25, 2026.
+- id: battle-siege.metres-inside
+  kind: rule
+  says: Metres given for a place inside a castle mean the ground there, the yard and its lanes, never the top of a wall. Where only a wall is, the order isn't given, and the agent is told to name the place.
+  note: From my first battle against the agent, Dec 25, 2026. They used to be refused. With the map before its eyes the agent gave its places that way at once, when the battle was played again on paper.
