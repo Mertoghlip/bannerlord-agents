@@ -52,7 +52,7 @@ namespace SmokeTest
             private readonly Func<ShapedAsk, IShapedGround, ShapedResult> _plan;
             private readonly Action<bool, string> _check;
             private readonly int _lines;
-            private readonly HashSet<string> _failed = new HashSet<string>();
+            private readonly HashSet<string> _failed = new HashSet<string>(), _said = new HashSet<string>();
             private readonly List<string> _threw = new List<string>();
             private int _asked;
 
@@ -72,6 +72,7 @@ namespace SmokeTest
 
             private void Say(bool ok, string what, string found)
             {
+                _said.Add(what);
                 if (!ok) _failed.Add(what);
                 _check(ok, what + " (" + found + ")");
             }
@@ -1204,6 +1205,7 @@ namespace SmokeTest
                     ("an exception in every answer", (a, g) => throw new InvalidOperationException("spoilt"), t => new Action[] { t.Straight, t.Odd })
                 };
                 // what was settled last: my own stand-in keeps all of it, and each fault in it is noticed
+                var never = new HashSet<string>();
                 foreach (var (what, parts) in new (string, Func<OpenLines, Action[]>)[]
                 {
                     (null, t => new Action[] { t.NoGround, t.RowOrder, t.LastRank, t.PastCentre, t.OnFoot, t.Stretches, t.DrawnTwice, t.EveryEnd }),
@@ -1215,9 +1217,11 @@ namespace SmokeTest
                     var own = new OpenLines((a, g) => Own(a, (Ground)g, what), (ok, text) => { }, 0); string broke = null;
                     try { foreach (Action part in parts(own)) part(); } catch (Exception e) { broke = e.GetType().Name + ": " + e.Message; }
                     if (own._threw.Count > 0) broke = own._threw[0];
+                    if (what == null) never.UnionWith(own._said); else never.ExceptWith(own._failed);
                     if (what == null) check(broke == null && own._failed.Count == 0, "the checks themselves: a stand-in of my own keeps everything settled on Dec 27, so it can be kept (" + (broke ?? (own._failed.Count == 0 ? own._asked + " asked" : own._failed.Count + " fail: " + string.Join(" | ", own._failed.Take(6)))) + ")");
                     else check(broke == null && own._failed.Count > 0, "the checks themselves: my stand-in with the fault \"" + what + "\" is noticed (" + (broke ?? own._failed.Count + " checks fail") + ")");
                 }
+                Console.WriteLine("        of the checks tried on my stand-in " + never.Count + " are tripped by none of its faults" + (never.Count == 0 ? "" : ": " + string.Join(" | ", never)));
                 var clean = new Dictionary<string, HashSet<string>>();
                 foreach (var (what, plan, parts) in faults)
                 {
