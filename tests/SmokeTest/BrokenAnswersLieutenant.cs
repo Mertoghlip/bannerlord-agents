@@ -71,6 +71,7 @@ namespace SmokeTest
                 }
                 Part(HeldFast);
                 Part(ShutFast);
+                Part(HeldIsCounted);
                 Hook(null);
                 Part(ToTheEnd);
             }
@@ -272,6 +273,28 @@ namespace SmokeTest
                 Look(3);
                 List<string> lines = NewLines("lieutenant");
                 _check(still && Front == size && Aside(n) && Alarms == alarms && Taken(lines, n).Any(l => l.Contains(" tool 1 (")), "orders.answer-once: my lieutenant's answer that could neither be read nor moved for 28 looks is carried out once it is let go, and I am not told that it can't be read: front " + Front + " for " + size + ", " + (Alarms - alarms) + " alarms; " + Told(lines));
+            }
+
+            // a file nobody can open for five looks is counted, once for each answer, and not as one that can't be read
+            private void HeldIsCounted()
+            {
+                Begin();
+                int Held() => Diag.AlarmCount("lieutenant_held");
+                foreach (string what in new[] { "a first answer", "a second one" })
+                {
+                    int held = Held(), unreadable = Alarms, size = ++_size, n = Say("Three hundred men for the front."), four, five, later;
+                    string f = Drop(Folder, "chat-" + n + ".json", All(n, size));
+                    using (new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.None)) { Look(4); four = Held() - held; Look(2); five = Held() - held; Look(20); later = Held() - held; }
+                    _check(four == 0 && five == 1 && later == 1, "contract, handled once: " + what + " whose file nobody can open: not counted after four looks, counted after five, and once however long it lasts (" + four + ", " + five + ", " + later + ")");
+                    Look(3);
+                    _check(Alarms == unreadable && Held() - held == 1 && Front == size && Aside(n), "contract, handled once: " + what + ": it isn't counted as unreadable, and is carried out once the file is let go (" + (Alarms - unreadable) + " as unreadable; front " + Front + " for " + size + ")");
+                    NewLines("lieutenant");
+                }
+                int before = Held(), m = Say("Once more.");
+                string g = Drop(Folder, "chat-" + m + ".json", All(m, ++_size));
+                using (new FileStream(g, FileMode.Open, FileAccess.Read, FileShare.None)) Look(3);
+                Look(8);
+                _check(Held() == before && Aside(m), "contract, handled once: held for three looks only, as while it is being written: nothing is counted (" + (Held() - before) + ")");
             }
 
             /// <summary>
