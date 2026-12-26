@@ -303,7 +303,7 @@ namespace BannerlordAgents.WarRoom
                     h = h.Trim();
                     return h.StartsWith("HANDOVER", StringComparison.Ordinal) ? h : "HANDOVER " + date + "\n" + h;
                 }
-                catch (JsonException) { }
+                catch (JsonException e) { Say("Handover: an object in it could not be read, so no page of it is kept (" + e.Message + ")."); }
             }
             return HandoverText(text);
         }

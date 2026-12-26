@@ -84,6 +84,8 @@ namespace BannerlordAgents
         internal sealed class Answer
         {
             public string Kind = "answer", Call, File;
+            /// <summary>Its file could not be opened: it says nothing about the answer, which is read once the file is let go (Dec 26, orders.answer-once).</summary>
+            public bool Closed;
             public int Poke = -1, Orders;
             public JArray ToolList, DiplomacyList, LetterList;
             /// <summary>Its watches (0.18, Watches): kept, changed or ended.</summary>
@@ -348,7 +350,7 @@ namespace BannerlordAgents
                 using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
                 using (var sr = new StreamReader(fs)) text = sr.ReadToEnd();
             }
-            catch (Exception e) { error = e.Message; return false; }
+            catch (Exception e) { error = e.Message; answer.Closed = true; return false; }
             JToken root;
             try { root = JToken.Parse(text); }
             catch (Exception e) { error = "not valid JSON: " + e.Message; return false; }
@@ -437,7 +439,6 @@ namespace BannerlordAgents
             if (o["at"]?.Type == JTokenType.Null) o.Remove("at");   // the place may stand under "place"
             foreach (JProperty p in Numbers(o).ToList())
                 if (p.Value.Type == JTokenType.String && Number((string)p.Value, out double d)) p.Value = d;
-                else if (p.Value.Type == JTokenType.Boolean && OfSettings(o, p)) p.Value = (bool)p.Value ? 1 : 0;   // yes and no, as the settings have them
         }
 
         private static bool Number(string text, out double d) => double.TryParse(text, NumberStyles.Float, Text.Inv, out d) && !double.IsNaN(d) && !double.IsInfinity(d);
@@ -445,9 +446,34 @@ namespace BannerlordAgents
         /// <summary>What stands in an order where its numbers do: in "settings", or under a name of its own at the top.</summary>
         private static IEnumerable<JProperty> Numbers(JObject o) => ((o["settings"] as JObject)?.Properties() ?? Enumerable.Empty<JProperty>()).Concat(o.Properties().Where(p => !OrderKeys.Contains(p.Name)));
 
-        /// <summary>Is this one of the order's numbers: anything in "settings", and at the top only what our order of that name has a number for (a remark of the agent's own may stand there too)?</summary>
-        private static bool OfSettings(JObject o, JProperty p)
-            => p.Parent != o || (Tools.Library.Get((LieutenantWords.VerbOf(o) ?? "").ToLowerInvariant()) is Tools.ToolDef d && d.Settings.ContainsKey(p.Name));
+        /// <summary>Has our order of this name a number called so? An adjust's can be any order's. (One of the agent's own orders is looked into once it is known which: OwnNumbers.)</summary>
+        private static bool HasNumber(string verb, string name)
+        {
+            switch ((verb ?? "").Trim().ToLowerInvariant())
+            {
+                case "gift": return name == "amount" || name == "keep";
+                case "wages": return name == "cap";
+                case "boost": return name == "cohesion";
+                case "adjust": return Tools.Library.All.Values.Any(d => d.Settings.ContainsKey(name));
+                default: return Tools.Library.Get((verb ?? "").Trim().ToLowerInvariant())?.Settings.ContainsKey(name) == true;
+            }
+        }
+
+        /// <summary>
+        /// The first of an order's numbers that is none, in words for the agent; null when all are. Anything in "settings" is one, at the top only what the order has a number for, since a remark of the
+        /// agent's own may stand there. Yes and no are refused, not guessed at: for a storm 0 is the game's own commander, not "no storm".
+        /// </summary>
+        internal static string BadNumber(JObject o, Func<string, bool> has)
+        {
+            foreach (JProperty p in Numbers(o))
+            {
+                if (p.Parent == o && !has(p.Name)) continue;
+                JToken v = p.Value;
+                if (v.Type == JTokenType.Integer || v.Type == JTokenType.Float || OrderFields.Empty(v) || (v.Type == JTokenType.String && Number((string)v, out _))) continue;
+                return "\"" + p.Name + "\" is " + (v.Type == JTokenType.Boolean ? ((bool)v ? "true" : "false") : v is JArray ? "a list" : v is JObject ? "an object" : "a word") + ", and a number belongs there";
+            }
+            return null;
+        }
 
         /// <summary>Why this can't be read as an order (LieutenantWords.Unread, one reading for every agent), with what is of the wrong kind named; null when it can.</summary>
         private static string WhyUnread(JToken t) => (t is JObject o ? WrongKind(o) : null) ?? LieutenantWords.Unread(t);
@@ -469,9 +495,7 @@ namespace BannerlordAgents
                 if (l.FirstOrDefault(x => x is JContainer) is JToken wrong) return "\"" + k + "\" holds " + (wrong is JObject ? "an object" : "a list") + ", and it is a list of words";
             }
             if (!OrderFields.Empty(o["settings"]) && !(o["settings"] is JObject)) return Is("settings").Replace("neither a list nor an object", "a word or a number") + ", and an object with names and numbers belongs there";
-            foreach (JProperty p in Numbers(o))
-                if (OfSettings(o, p) && (p.Value is JContainer || (p.Value.Type == JTokenType.String && !Number((string)p.Value, out _)))) return "\"" + p.Name + "\" is no number, and it is one of the order's numbers";
-            return null;
+            return BadNumber(o, name => HasNumber(LieutenantWords.VerbOf(o), name));
         }
 
         /// <summary>What belongs in a list, written without one: a list of one (null for nothing).</summary>
@@ -1252,10 +1276,10 @@ namespace BannerlordAgents
                     Unreadable.TryGetValue(f, out int tries);
                     if (++tries < 5) { Unreadable[f] = tries; fresh = true; continue; }
                     Unreadable.Remove(f);
-                    bool gone = MoveDone(f, false);   // one that another program holds is neither read nor moved: it is read once it is let go
+                    bool gone = !ans.Closed && MoveDone(f, false);   // one that another program holds stays where it is, and is read once it is let go
                     Diag.Count("agent:unreadable");
                     Diag.Event("answer", "unreadable", new { realm = Realm, file = Path.GetFileName(f), error });
-                    Diag.Alarm("agent_unreadable", Whose + "An answer file from the agent could not be read: " + Path.GetFileName(f) + " (" + error + ").");
+                    Diag.Alarm("agent_unreadable", Whose + "An answer file from the agent could not be read: " + Path.GetFileName(f) + " (" + error + ")." + (gone ? "" : " It is tried again."));
                     if (gone) Line("file " + Path.GetFileName(f) + ": UNREADABLE and so REFUSED whole, nothing in it was carried out (" + error + ")");
                     continue;
                 }
@@ -1362,12 +1386,12 @@ namespace BannerlordAgents
             AgentChannel.Answering?.Invoke(f);
             if (orders.Count == 0) { if (theirs == null && !(ans?.Diplomacy > 0) && !(ans?.Letters > 0) && !(ans?.Watches > 0)) Line("file " + name + " (poke #" + poke + "): no orders in it; nothing changes"); return; }
             // ontology:begin read-answer
+            foreach (AgentChannel.AgentOrder o in orders.Where(x => x.Unread == null)) { Attach(o, theirs); OwnNumbers(o); }
             // what can't be read is refused by itself, and the rest goes on (Dec 26, orders.read-alone)
             foreach (AgentChannel.AgentOrder o in orders.Where(x => x.Unread != null)) Receipt(o, "refused", o.Unread, Diag.Hours);
             orders = orders.Where(o => o.Unread == null).ToList();
             // ontology:end read-answer
             foreach (AgentChannel.AgentOrder o in orders) CheckIds(o);
-            foreach (AgentChannel.AgentOrder o in orders) Attach(o, theirs);
             List<AgentChannel.AgentOrder> refused = orders.Where(o => refusedTools.ContainsKey((o.Do ?? "").Trim())).ToList();
             foreach (AgentChannel.AgentOrder o in refused)
                 Receipt(o, "refused", "its tool " + o.Do.Trim().ToLowerInvariant() + " was refused (" + refusedTools[o.Do.Trim()] + ")", Diag.Hours);
@@ -1547,6 +1571,24 @@ namespace BannerlordAgents
                 if (td?.Hash != null) then["tool_hash"] = td.Hash;
             }
         }
+
+        // ontology:begin read-answer
+        /// <summary>The numbers of the agent's own orders, once it is known which they are (Attach): a wrong one at the order's top is refused like any other, in a next order too (Dec 26, orders.read-alone).</summary>
+        private static void OwnNumbers(AgentChannel.AgentOrder o)
+        {
+            if (o.Tool != null && AgentChannel.BadNumber(o.Raw, o.Tool.Settings.ContainsKey) is string wrong) { o.Unread = wrong; return; }
+            JObject before = o.Raw;
+            for (JObject then = o.Then; then != null; before = then, then = then["then"] as JObject)
+            {
+                if (!(Tools.OwnLibrary.ByHash((string)then["tool_hash"]) is Tools.ToolDef d) || !(AgentChannel.BadNumber(then, d.Settings.ContainsKey) is string why)) continue;
+                o.NextLeft = LieutenantWords.Called(then);
+                o.NextWhy = why;
+                before.Remove("then");
+                if (before == o.Raw) o.Then = null;
+                return;
+            }
+        }
+        // ontology:end read-answer
 
         /// <summary>What became of one tool of an answer, in receipts.log, the orders' record, the episode index and the chronicle.</summary>
         public void ToolReceipt(int poke, string file, int index, Tools.OwnLibrary.Taken r, double hours)

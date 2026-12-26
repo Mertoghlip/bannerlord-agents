@@ -88,7 +88,7 @@ namespace BannerlordAgents.WarRoom
                 {
                     if (depth > 0 && !Readable(step)) break;   // it will be left out, with what follows it
                     string verb = Verb(step).ToLowerInvariant();
-                    if (DecisionVerbs.Contains(verb) && MapView.S(step["at"] is JsonArray af && af.Count > 0 ? af[0] : step["at"]) is string at && at.Length > 0)
+                    if (DecisionVerbs.Contains(verb) && MapView.S((step["at"] ?? step["place"]) is JsonArray af && af.Count > 0 ? af[0] : step["at"] ?? step["place"]) is string at && at.Length > 0)
                     {
                         DecisionPick pick = picks.FirstOrDefault(x => x.Verb == verb && x.At == at);
                         if (pick == null)

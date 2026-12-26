@@ -1699,8 +1699,15 @@ namespace BannerlordAgents.WarRoom
                 catch (JsonException e) { lastError = "it is not valid JSON (" + e.Message + ")"; }
             }
             if (o == null) return lastError == "there is no JSON object in it" ? Unbalanced(text) ?? lastError : lastError;
+            // one order written straight into the answer (Dec 26: it counted as an answer with no orders, and nobody was told)
+            if (o["orders"] == null && o["lord"] != null && o["do"] != null)
+            {
+                var alone = (JsonObject)o.DeepClone();
+                alone.Remove("poke");
+                o["orders"] = new JsonArray(alone);
+            }
             if (o["orders"] == null) o["orders"] = new JsonArray();
-            if (o["orders"] is JsonObject alone) o["orders"] = new JsonArray(alone.DeepClone());   // one order without its list (Dec 26)
+            if (o["orders"] is JsonObject single) o["orders"] = new JsonArray(single.DeepClone());   // one order without its list (Dec 26)
             if (o["orders"] is not JsonArray list) return "\"orders\" is not a list";
             int i = 0;
             foreach (JsonNode n in list)
