@@ -110,8 +110,10 @@ namespace BannerlordAgents.Battle
             else
             {
                 // a step that leads to no place: whoever gets anywhere now wasn't sent there any more
-                if (step.Do != "go" && step.Do != "shoot from" && step.Do != "hold side" && step.Do != "shape") { Arrivals.Over(name); return; }
-                place = step.Do == "shape" ? BattleLines.Along(step.Along, null) : step.Do == "hold side" ? Castle.PlaceOf(step.Side) : BattleArrivals.Called(step.At);
+                if (step.Do != "go" && step.Do != "shoot from" && step.Do != "hold side" && step.Do != "shape") { if (h.Rules != null) Arrivals.Rests(name); else Arrivals.Over(name); return; }
+                // "30 m ahead" of itself is given by where it stood, and it goes on from there itself
+                bool itself = step.At?.Of != null && BattleText.Same(step.At.Of, name);
+                place = step.Do == "shape" ? BattleLines.Along(step.Along, null) : step.Do == "hold side" ? Castle.PlaceOf(step.Side) : itself ? BattleArrivals.Metres : BattleArrivals.Called(step.At);
                 to = new BattleOrdered { At = h.At.GetGroundVec3(), Room = h.Room };
                 // holding a side goes to and fro between its place and the one behind it: that is one order, told once. A reserve is told of anew for each side it goes to
                 if (!(h.Order.Do == "rules" && h.Order.Side != null && BattleSiegeOrders.Ours(h.Order.Rules)?.Needs.Contains("side") == true)) key += "|" + place;
@@ -119,7 +121,7 @@ namespace BannerlordAgents.Battle
                 if (h.Rules != null && step.At != null && step.At.Name == null) key += "|" + h.Rules.Step;
             }
             if (place == null || to == null) { Arrivals.Over(name); return; }
-            Arrivals.Sent(name, key, place, _field.FromMap(to.At.AsVec2), now, step.Do == "go" ? step.At?.Of : null);
+            Arrivals.Sent(name, key, place, _field.FromMap(to.At.AsVec2), now, step.Do == "go" && !BattleText.Same(step.At?.Of ?? "", name) ? step.At?.Of : null);
         }
 
         /// <summary>An order ended by itself. A storm won or a side taken back is told as arrived, one without a way left as stuck: gives those words, null when there is nothing of that to tell.</summary>
@@ -133,6 +135,7 @@ namespace BannerlordAgents.Battle
             if (Arrivals != null && why == "it has arrived") Arriving(_field.Moment(false, true, null));
             bool ours = Arrivals != null && h.Order.Do == "rules" && BattleSiegeOrders.Ours(h.Order.Rules) != null;
             MyTold t = !ours ? null : BattleSiegeOrders.NoWay(why) ? ForSide(h.Order) ? Arrivals.NoWay(name, why, now()) : null : BattleSiegeOrders.Won(why) ? Arrivals.Won(name, now()) : null;
+            if (Arrivals != null && why == "it has arrived") t = Arrivals.Reached(name, _field.Moment(false, true, null));
             // whoever can't get there any more is watched on: some may be up there already (battle-my-sieges.after-all)
             if (ours && BattleSiegeOrders.NoWay(why) && ForSide(h.Order)) _cut[f.Index] = h.Order.Side;
             else Arrivals?.Over(name);
@@ -175,7 +178,10 @@ namespace BannerlordAgents.Battle
                 Formation f = _field.Of(s);
                 string name = _field.Name(f);
                 BattleFormation b = now.OwnBy(name);
-                if (_held[s] != null || BattleMoment.Gone(b) || f.IsAIControlled || f.GetReadonlyMovementOrderReference().OrderEnum != w.Order.Took || f.OrderPosition.Distance(w.Order.Ordered) > 3f)
+                // a line may be shared out or laid anew after the order: whoever still stands along one is still on it, for my own drawing or any order of mine ends this errand (Let)
+                ShapedHeld line = w.Order.Order?.Do == "shape" ? BattleShaped.On(f) : null;
+                if (line != null) w.To.At = line.Middle.GetGroundVec3();
+                if (_held[s] != null || BattleMoment.Gone(b) || line == null && (f.IsAIControlled || f.GetReadonlyMovementOrderReference().OrderEnum != w.Order.Took || f.OrderPosition.Distance(w.Order.Ordered) > 3f))
                 {
                     _once[s] = null;
                     if (_held[s] == null) Arrivals.Over(name);   // else the new order has said already where they go

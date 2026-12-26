@@ -31,7 +31,7 @@ internal static class BattleStops
 
 `BattleStop.Of(string why)`: the same from the reason alone, as the room gives it.
 
-`BattleChannel.TakeStopped()`: a `BattleStop` once, null else. `CameWith` then holds the answers that came with it; they don't come out of `Take`. From the first sign of a stop (the file lies there, or an answer marked `last`) all answers are kept back until the file could be read and no question is open, 2.5 seconds at most (`BattleStopHold`, no game types). If its file never comes or can't be read, the answer marked `last` makes the stop.
+`BattleChannel.TakeStopped()`: a `BattleStop` once, null else. `CameWith` then holds the answers that came with it; they don't come out of `Take`. From the first sign of a stop (the file lies there, or a call brought no answer and is marked `last`) all answers are kept back until the file could be read and no question is open, 2.5 seconds at most (`BattleStopHold`, no game types). If its file never comes or can't be read, the refusal marked `last` makes the stop. A good answer marked `last` makes none: it counts like any other.
 
 What `Words` holds, in this order:
 1. Who: `The enemy's agent has stopped` or `Your lieutenant has stopped`; then `why`. When `told` is the same kind: `for the same reason` instead of `why`.

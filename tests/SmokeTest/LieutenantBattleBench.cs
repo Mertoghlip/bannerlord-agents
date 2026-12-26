@@ -270,6 +270,20 @@ namespace SmokeTest
             screen.EscNow = false;
             Frame();
             check(screen.Said.Count == 2 && screen.Said.Last() == "Lieutenant: The archers are back.", "the box: a line that came as I shut it goes into the chat (" + string.Join("|", screen.Said) + ")");
+            // newer lines push one out of the open box before anybody can have read it
+            Press();
+            LieutenantBattle.Told(new BannerlordAgents.Battle.MyTold { Kind = "broken", Text = "Pushed out." });
+            Frame();
+            for (int i = 0; i < 14; i++) LieutenantBattle.Told(new BannerlordAgents.Battle.MyTold { Kind = "broken", Text = "Newer " + i + "." });
+            Frame();
+            wall += LieutenantBattleBox.ReadAfter + 0.5;
+            Frame();
+            screen.EscNow = true;
+            Frame();
+            screen.EscNow = false;
+            Frame();
+            check(screen.Said.Contains("Lieutenant: Pushed out.") && !screen.Said.Contains("Lieutenant: Newer 13."), "the box: a line that newer ones have pushed out goes into the chat, one that stood there doesn't (" + string.Join("|", screen.Said) + ")");
+            screen.Said.Clear(); screen.Said.Add("x"); screen.Said.Add("y");
             // while no battle is on the screen it waits; and one that can't be said ends nothing
             screen.M = null;
             LieutenantBattle.Told(new BannerlordAgents.Battle.MyTold { Kind = "broken", Text = "One." });
@@ -312,7 +326,7 @@ namespace SmokeTest
             LieutenantBattle.Tick(0.02f);
             LieutenantBattle.Tick(0.02f);
             check(screen.Free && !LieutenantBattle.Talks && notYet && side.Stopped.Count == 1, "the box: when it keeps failing, the talk of this battle ends, and its orders with the battle's next frame, once");
-            check(screen.Said.Last().StartsWith("Your lieutenant can't be talked to for the rest of this battle: ") && screen.Said.Last().EndsWith("What you wrote is kept."), "the box: and I read so in the same chat, whole (" + screen.Said.Last() + ")");
+            check(screen.Said.Last().StartsWith("Your lieutenant can't be talked to for the rest of this battle: ") && screen.Said.Last().EndsWith("What you wrote is kept. All your formations are yours, and keep what they were told last."), "the box: and I read so in the same chat, whole, and that my men are mine (" + screen.Said.Last() + ")");
             // an error of ours in the tools' calls: out once, after everything is given back
             foreach (string call in new[] { "Opened", "Tick", "Told", "Says" })
             {

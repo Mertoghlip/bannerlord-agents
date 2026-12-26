@@ -351,7 +351,7 @@ namespace BannerlordAgents.Battle
                 Quietly("the battle's own speed", BattlePace.Off);
                 Quietly("noting an error", () => Diag.Error(Who + ": the talk, " + what, e));
                 Quietly("ending the lieutenant's orders", () => Stop("our own code failed"));
-                Quietly("saying so", () => LieutenantBattle.Say("Your lieutenant can't be talked to for the rest of this battle: our own code failed."));
+                Quietly("saying so", () => LieutenantBattle.Say("Your lieutenant can't be talked to for the rest of this battle: our own code failed." + (_level == MyLevel.Orders ? LieutenantBattle.YoursAgain : "")));
             }
         }
 

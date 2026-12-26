@@ -168,7 +168,7 @@ namespace BannerlordAgents
         {
             List<LieutenantBattleTalk.Line> now = LieutenantBattle.Recent;
             _vm.Show(now);
-            foreach (LieutenantBattleTalk.Line l in now) l.Drawn = l.Drawn ?? Now();
+            LieutenantBattle.Stand(now, Now());
         }
 
         /// <summary>One frame of the open box.</summary>

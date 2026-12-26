@@ -138,6 +138,40 @@ namespace SmokeTest
             said = Told(a.Look(At(5, plain)));
             Check(said.StartsWith("arrived| archers 3: at its line along the left wall, 80 of 108 men"), "a line whose places aren't known is a line all the same (" + said + ")");
 
+            // what the second fresh reader found (Dec 27)
+            hold = new BattleArrivals();
+            hold.Sent("infantry", "h", "behind the left wall", new double[] { 10, 0 }, At(0, Way(0)));
+            hold.Look(At(0, Way(0)));
+            stuck = Told(hold.Look(At(41, Way(0))));
+            hold.Sent("infantry", "h", "left wall", new double[] { 30, 0 }, At(60, Way(0)));
+            said = Told(hold.Look(At(70, Way(90, true))));
+            Check(stuck.Contains("can't get to behind the left wall") && said.StartsWith("arrived| infantry: at the left wall, 90 of 100 men"), "they couldn't get behind the side, and stand on its wall later: told as an arrival there (" + said + ")");
+            cut = new BattleArrivals();
+            cut.Sent("infantry", "1", "left wall", new double[] { 30, 0 }, At(0, Way(0)));
+            cut.Look(At(0, Way(0)));
+            cut.Look(At(41, Way(0)), null, n => true, null, n => 0);
+            cut.Look(At(50, Way(0)), null, n => true, null, n => 12);
+            said = Told(cut.Look(At(61, Way(0)), null, n => true, null, n => 12));
+            string second = cut.NoWay("infantry", "the ladder is destroyed", At(70, Way(0)))?.Text;
+            Check(said.StartsWith("after all| infantry: 12 of 100") && second != null && cut.Look(At(75, Way(0)), null, null, null, n => 12).Count + cut.Look(At(90, Way(0)), null, null, null, n => 12).Count == 0, "the same twelve aren't told a second time when the ladder breaks (" + said + " / " + second + ")");
+            late = Stuck(null, out stuck);
+            string reached = late.Reached("infantry", At(50, Way(6)))?.Text;
+            Check(reached == "infantry: 6 of 100 men got to the left wall after all, nobody fell on the way." && late.Reached("infantry", At(51, Way(6))) == null && new BattleArrivals().Reached("infantry", At(1, Way(6))) == null, "a march that counts as over with a handful up there says so, once, and only when they had been told as stuck (" + reached + ")");
+            var fro = new BattleArrivals();
+            fro.Sent("archers", "r", "the place it was sent to", new double[] { 30, 0 }, At(0, Way(0)));
+            BattleFormation shooters() { BattleFormation f = Way(90, true); f.Name = "archers"; return f; }
+            int first1 = fro.Look(At(5, shooters())).Count;
+            fro.Rests("archers");
+            fro.Sent("archers", "r", "the place it was sent to", new double[] { 60, 0 }, At(20, shooters()));
+            int again1 = fro.Look(At(25, shooters())).Count;
+            fro.Sent("archers", "s", "the place it was sent to", new double[] { 60, 0 }, At(30, shooters()));
+            Check(first1 == 1 && again1 == 0 && fro.Look(At(35, shooters())).Count == 1, "an order that goes to and fro tells its arrival once, another order anew");
+            fro = new BattleArrivals();
+            fro.Sent("archers", "r", "spot 2", new double[] { 30, 0 }, At(0, Way(0)));
+            fro.Rests("archers");
+            fro.Sent("archers", "r", "spot 2", new double[] { 30, 0 }, At(20, shooters()));
+            Check(fro.Look(At(25, shooters())).Count == 1, "one that hadn't got there yet is still told");
+
             // the line about a stop: my own words come before the advice, which the chat may cut
             string stop = BattleStops.Words(true, new BattleStop { Kind = "limit", Why = BattleStop.LimitReached }, false, null, "Your words \"archers to the hill\" got no answer.");
             string inChat = LieutenantBattleTalk.InChat(new LieutenantBattleTalk.Line { Kind = "told", Text = stop });

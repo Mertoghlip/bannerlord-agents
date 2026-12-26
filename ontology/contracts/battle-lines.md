@@ -21,7 +21,7 @@ internal sealed class BattleLines
 internal sealed class BattleLine { public string Key; public List<BattleSpot> Along; }
 ```
 
-- Kind `line`, in a siege and in the field, once for a line as soon as `Places` is known; again when `Places` has changed by a fifth or more since it was told last (a fifth of what was told last; exactly a fifth counts). Not for the enemy's agent.
+- Kind `line`, in a siege and in the field, once for a line as soon as `Places` is known; again when `Places` has changed by a fifth or more since it was told last (a fifth of what was told last; exactly a fifth counts). Not for the enemy's agent. The same for men who are ordered once and are mine again right after (my guards, a formation given back in the same answer): their line and its places are told, and in a siege whether they reach it, also when it is shared with others afterwards or laid anew, until somebody orders them.
 - `archers 3 along the left wall: 82 of 108 men have a place, 64 of them can shoot from there, 9 of them on other floors, 26 wait at the yard. The enemy holds 12 of its 60 m.`
 - Everybody has one: `all 60 men have a place`. Nobody can shoot from there though they have arrows: `none of them can shoot from there`. No arrows, or not known: that part is left out. `WaitAt` is `behind`: `wait behind it`; not known: `wait`. `Thin`: `They stand far apart.` at the end. No place at all: `nobody finds a place`.
 
