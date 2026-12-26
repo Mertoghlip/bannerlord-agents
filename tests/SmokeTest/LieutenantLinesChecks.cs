@@ -176,7 +176,8 @@ namespace SmokeTest
             fro.Sent("archers", "r", "spot 2", new double[] { 30, 0 }, At(0, Way(0)));
             int partly = fro.Look(At(20, few())).Count;
             fro.Rests("archers");
-            int sortie = fro.Look(At(90, Way(0))).Count;
+            BattleFormation out1 = Way(0); out1.Name = "archers";
+            int sortie = fro.Look(At(90, out1)).Count;
             fro.Sent("archers", "r", "spot 2", new double[] { 30, 0 }, At(100, few()));
             Check(partly == 1 && sortie == 0 && fro.Look(At(120, few())).Count == 0 && fro.Look(At(130, shooters())).Count == 1, "only some got there: told once, not after every sortie; that all have come is still told");
 
