@@ -141,22 +141,24 @@ New kinds beside `refused`, `broken`, `asked` and `stopped`:
 
 | Kind | When | Words |
 |---|---|---|
-| `arrived` | an order that sent men to a place, or a storm, has brought them there | `infantry: at the left wall, 82 men, 14 fell on the way.` |
-| `stuck` | they get no nearer for `Stuck` seconds and fight nobody, or no way leads there any more | `infantry can't get to the left wall: the ladder is destroyed. 74 men, 22 fell.` |
+| `arrived` | `BattleFormation.Arrived` has become true (contract battle-first-battle, 3: the same for both agents) | `infantry: at the left wall, 80 of 100 men, 14 fell on the way.` |
+| `arrived` | a storm is won, or a side taken back (`Won`) | `infantry holds the left wall: 30 of 80 men, 4 fell on the way.` |
+| `partly` | they haven't arrived, but at least `Fewest` stand there and for `Settled` seconds nobody more has come | `infantry: only 34 of 100 men got to the left wall, nobody more comes, 14 fell on the way.` |
+| `stuck` | fewer than `Fewest` stand there, they get no nearer for `Stuck` seconds and fight nobody; or no way leads there any more (`NoWay`) | `infantry can't get to the left wall: the ladder is destroyed. 74 men, 22 fell.` |
 
-Once for each order, only in a siege, only for orders the lieutenant gave. An order given again by a written order's `again`, or a step that goes to the same place, isn't a new one. "On the way" counts from when the order was given.
-
-Whether men have arrived is counted by men (`BattleFormation.There`) and not by the formation's block, which is drawn out long where men find no ground. Arrived: `Most` (0.8) of its men stand there, or `Most` of those the place has room for; or at least `Fewest` (5, or all it has) stand there and for `Settled` (10) seconds nobody more has come. When not all are there the line says so: `infantry: at wall stretch 2, 20 of 168 men, there is no room for more.` or `..., the others haven't got there.`
+- The number counted (`There`) is always told. `100 men` stands there only when all hundred do. When they have arrived and the place has ground for fewer than the formation has: `20 of 168 men, there is no ground for more`.
+- Nobody lost on the way: `nobody fell on the way`. Not known: that part is left out. "On the way" counts from when the order was given.
+- Each once for an order, only in a siege, only for orders the lieutenant gave. After `partly`, `arrived` can still come; after `arrived` or `stuck` nothing more. An order given again by a written order's `again`, or a step that goes to the same place, isn't a new one.
 
 ```csharp
-/// Told once for each order. No game types.
+/// No game types.
 internal sealed class BattleArrivals
 {
-    internal const double Stuck = 40, Settled = 10, Nearer = 3, Most = 0.8; internal const int Fewest = 5;
-    internal void Sent(string formation, string key, string place, double[] at, int? room, BattleMoment now);   // the same key again is no new order
-    internal void Over(string formation); internal void Clear();                                                 // nothing more is told of it
-    internal MyTold NoWay(string formation, string why, BattleMoment now);                                       // null when it was told already
-    internal MyTold Won(string formation, BattleMoment now);                                                     // the same; a storm won, a side taken back
+    internal const double Stuck = 40, Settled = 10, Nearer = 3; internal const int Fewest = 5;
+    internal void Sent(string formation, string key, string place, double[] at, BattleMoment now);   // the same key again is no new order
+    internal void Over(string formation); internal void Clear();                                      // nothing more is told of it
+    internal MyTold NoWay(string formation, string why, BattleMoment now);                            // null when arrived or stuck was told already
+    internal MyTold Won(string formation, BattleMoment now);                                          // the same
     /// busy: at a ram or a gate they strike, so standing still isn't being stuck. waits: a storm, which has arrived only when it is won (Won).
     internal List<MyTold> Look(BattleMoment now, Func<string, bool> busy = null, Func<string, bool> waits = null);
 }

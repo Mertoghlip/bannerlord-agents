@@ -6,37 +6,37 @@ namespace BannerlordAgents.Battle
 {
     /// <summary>
     /// What becomes of men who were sent to a place in a siege, where I can't see it (contract battle-my-sieges, section 6): each order is told once, when they have arrived or when they
-    /// don't get on. Goes by how many men stand at the place, never by the formation's block, which is drawn out long where men find no ground. No game types.
+    /// don't get on. Goes by how many men stand at the place, never by the formation's block, which is drawn out long where men find no ground. What counts as arrived is the same for both
+    /// agents (BattleFormation.Arrived, entry battle-talk.arrived). No game types.
     /// </summary>
     internal sealed class BattleArrivals
     {
         /// <summary>Seconds without getting nearer, or without another man arriving, before it is told; and what counts as nearer (m).</summary>
         internal const double Stuck = 40, Settled = 10, Nearer = 3;
-        /// <summary>This share of a formation at the place is the formation; and so many men are the fewest that count as arrived there.</summary>
-        internal const double Most = 0.8;
+        /// <summary>So many men at the place are the fewest of whom it is told that only they got there.</summary>
         internal const int Fewest = 5;
 
         private sealed class Way
         {
             public string Key, Place;
             public double[] At;
-            public int? Room, Fallen;
+            public int? Fallen;
             public double Nearest = double.MaxValue, Since, GrewAt;
             public int Best;
-            public bool Told;
+            /// <summary>Partly: told that only some got there. That they have arrived after all can still be told.</summary>
+            public bool Partly, Told;
         }
 
         private readonly Dictionary<string, Way> _ways = new Dictionary<string, Way>(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>
-        /// An order sends this formation to a place. key: the order; the same one again isn't a new one. place: its name; at: where it lies in the army's own metres; room: how many men can
-        /// stand there, null when that isn't known.
+        /// An order sends this formation to a place. key: the order; the same one again isn't a new one. place: its name; at: where it lies in the army's own metres.
         /// </summary>
-        internal void Sent(string formation, string key, string place, double[] at, int? room, BattleMoment now)
+        internal void Sent(string formation, string key, string place, double[] at, BattleMoment now)
         {
             if (formation == null || place == null || now == null) return;
             if (_ways.TryGetValue(formation, out Way w) && w.Key == key) return;
-            _ways[formation] = new Way { Key = key, Place = place, At = at, Room = room > 0 ? room : null, Fallen = now.OwnBy(formation)?.Fallen, Since = now.T, GrewAt = now.T };
+            _ways[formation] = new Way { Key = key, Place = place, At = at, Fallen = now.OwnBy(formation)?.Fallen, Since = now.T, GrewAt = now.T };
         }
 
         /// <summary>The order is over, or the formation is mine again: nothing more is told of it.</summary>
@@ -57,7 +57,7 @@ namespace BannerlordAgents.Battle
             if (formation == null || !_ways.TryGetValue(formation, out Way w)) return null;
             _ways.Remove(formation);
             BattleFormation f = now.OwnBy(formation);
-            return w.Told || BattleMoment.Gone(f) ? null : There(formation, w, f);
+            return w.Told || BattleMoment.Gone(f) ? null : new MyTold { Kind = "arrived", Formation = formation, Text = formation + " holds " + The(w.Place) + ": " + Count(f) + Fell(w, f, " on the way") + "." };
         }
 
         /// <summary>busy: formations that stand still for a reason, at a ram or a gate they strike: they aren't stuck. waits: those whose order ends by itself when it is won (Won).</summary>
@@ -72,28 +72,36 @@ namespace BannerlordAgents.Battle
                 if (w.Told) continue;
                 int there = f.There ?? -1;
                 if (there > w.Best) { w.Best = there; w.GrewAt = w.Since = now.T; }
-                if (waits?.Invoke(p.Key) != true && f.Men > 0 && there >= Math.Min(Fewest, f.Men) && (there >= Most * f.Men || there >= Most * w.Room || now.T - w.GrewAt >= Settled))
+                if (waits?.Invoke(p.Key) != true)
                 {
-                    w.Told = true;
-                    said.Add(There(p.Key, w, f));
-                    continue;
+                    if (f.Arrived == true)
+                    {
+                        w.Told = true;
+                        said.Add(new MyTold { Kind = "arrived", Formation = p.Key, Text = p.Key + ": at " + The(w.Place) + ", " + Count(f) + Fell(w, f, " on the way") + "." });
+                        continue;
+                    }
+                    if (!w.Partly && there >= Fewest && now.T - w.GrewAt >= Settled)
+                    {
+                        w.Partly = true;
+                        said.Add(new MyTold { Kind = "partly", Formation = p.Key, Text = p.Key + ": only " + there + (f.Men < 0 ? "" : " of " + f.Men) + " men got to " + The(w.Place) + ", nobody more comes" + Fell(w, f, " on the way") + "." });
+                    }
                 }
                 double far = f.At == null || w.At == null ? double.NaN : BattleDesk.Distance(f.At, w.At);
                 if (far < w.Nearest - Nearer) { w.Nearest = far; w.Since = now.T; }
                 if (f.Contact?.Count > 0 || busy?.Invoke(p.Key) == true) w.Since = now.T;
-                if (now.T - w.Since < Stuck || there >= Math.Min(Fewest, Math.Max(1, f.Men))) continue;
+                if (now.T - w.Since < Stuck || there >= Fewest) continue;
                 w.Told = true;
                 said.Add(Lost(p.Key, w, f, "they get no nearer"));
             }
             return said;
         }
 
-        private static MyTold There(string who, Way w, BattleFormation f)
+        /// <summary>How many stand there, always with the number counted.</summary>
+        private static string Count(BattleFormation f)
         {
             int there = f.There ?? -1;
-            string men = there < 0 || f.Men < 0 || there >= Most * f.Men ? f.Men + " men"
-                : there + " of " + f.Men + " men, " + (w.Room.HasValue && there >= Most * w.Room.Value ? "there is no room for more" : "the others haven't got there");
-            return new MyTold { Kind = "arrived", Formation = who, Text = who + ": at " + The(w.Place) + ", " + men + Fell(w, f, " on the way") + "." };
+            if (there < 0 || f.Men < 0 || there >= f.Men) return f.Men + " men";
+            return there + " of " + f.Men + " men" + (f.Arrived == true && f.Room < f.Men ? ", there is no ground for more" : "");
         }
 
         private static MyTold Lost(string who, Way w, BattleFormation f, string why)

@@ -94,7 +94,7 @@
   kind: decision
   says: When nobody of theirs holds that place any more, they stay there and I am told. They go on into the castle only when my words said so.
   uses: [battle-my-sieges.storm-in]
-  note: Settled by the lieutenant's chat on Dec 26. The question stands at the top of the plan.
+  note: "Recommended by the lieutenant's chat; my word on it, Dec 26, 2026, in the command center's chat: \"Suggestions from the liutenant side are good.\""
 - id: battle-my-sieges.storm-waits
   kind: rule
   says: I can have a formation wait at a place of my choice until a side is open, or until so many of mine are up there, and only then go in. So a reserve follows by itself.
@@ -120,12 +120,21 @@
 - id: battle-my-sieges.told-of-orders
   kind: decision
   says: In a siege I am told once, without asking, when a formation sent somewhere has arrived, with how many men and how many it lost on the way, and when it can't get there, with the reason.
-  uses: [battle-lieutenant.not-unasked, battle-my-sieges.arrived]
+  uses: [battle-lieutenant.not-unasked, battle-talk.arrived]
   because: [battle-my-sieges.counted-by-men]
   note: "Dec 26, 2026, my words: \"I want to be able to use it for sieges.\" In the field it stays silent about that."
-- id: battle-my-sieges.arrived
-  kind: term
-  says: Men sent to a place have arrived when four fifths of them stand there, or as many as have room there, or when at least five do and nobody more has come for ten seconds.
+- id: battle-my-sieges.only-some
+  kind: rule
+  says: When too few stand at their place to have arrived, and nobody more comes, I am told once how many got there.
+  uses: [battle-talk.arrived]
+  note: "Settled by the command center on Dec 26, for both agents: one meaning of \"arrived\", and this beside it."
+- id: battle-my-sieges.only-some-after
+  kind: setting
+  says: How long nobody more may have come to the place before I am told that only some got there.
+  value: 10
+  min: 2
+  max: 120
+  unit: seconds
 - id: battle-my-sieges.counted-by-men
   kind: fact
   says: Where men find no ground on a wall, the game draws their formation out as much as 92 m deep. Its middle then says nothing about where the men stand.
@@ -147,7 +156,7 @@
   kind: decision
   says: A reserve goes to a side that is lost only when my words said so, for one side or for whichever is lost first.
   uses: [battle-my-sieges.lost-side, battle-lieutenant.does-what-i-say]
-  note: Settled by the lieutenant's chat on Dec 26. The question stands at the top of the plan.
+  note: "Recommended by the lieutenant's chat; my word on it, Dec 26, 2026, in the command center's chat: \"Suggestions from the liutenant side are good.\""
 - id: battle-my-sieges.no-keep
   kind: fact
   says: When I defend there is no fight in the keep. Men told to retreat run off the field and are out of the battle.
@@ -198,3 +207,6 @@
   min: 10
   max: 300
   unit: seconds
+- id: battle-my-sieges.arrived
+  kind: term
+  says: Men sent to a place have arrived when four fifths of them stand there, or as many as have room there, or when at least five do and nobody more has come for ten seconds.
