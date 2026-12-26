@@ -84,6 +84,44 @@ namespace BannerlordAgents.Battle
             return now;
         }
 
+        /// <summary>The same line laid anew: whoever stood at a shooting place that is one again, or where a place still is, keeps it. had: the numbers in the old places, -1 for none.</summary>
+        internal static int[] Carry(IList<ShapedPlace> old, IList<ShapedPlace> places, IList<int> had)
+        {
+            var by = new Dictionary<int, int>();
+            var near = new Dictionary<long, List<int>>();
+            for (int p = 0; p < places.Count; p++)
+            {
+                if (Shooting(places[p])) { by[places[p].Station] = p; continue; }
+                long key = Square(places[p].X, places[p].Y);
+                if (!near.TryGetValue(key, out List<int> l)) near[key] = l = new List<int>();
+                l.Add(p);
+            }
+            var taken = new bool[places.Count];
+            var now = new int[had.Count];
+            for (int m = 0; m < now.Length; m++)
+            {
+                now[m] = -1;
+                if (had[m] < 0 || had[m] >= old.Count) continue;
+                ShapedPlace o = old[had[m]];
+                int best = -1;
+                if (Shooting(o)) { if (by.TryGetValue(o.Station, out int p)) best = p; }
+                else
+                {
+                    double least = 1;
+                    for (int u = -1; u <= 1; u++)
+                        for (int v = -1; v <= 1; v++)
+                            if (near.TryGetValue(Square(o.X + u, o.Y + v), out List<int> l))
+                                foreach (int p in l) { double d = (places[p].X - o.X) * (places[p].X - o.X) + (places[p].Y - o.Y) * (places[p].Y - o.Y); if (!taken[p] && d < least && Math.Abs(places[p].Z - o.Z) < 1.5) { least = d; best = p; } }
+                }
+                if (best < 0 || taken[best]) continue;
+                taken[best] = true;
+                now[m] = best;
+            }
+            return now;
+        }
+
+        private static long Square(double x, double y) { return ((long)Math.Floor(x) << 32) ^ (uint)(int)Math.Floor(y); }
+
         private static bool Shooting(ShapedPlace p) { return p.Station >= 0; }
 
         private static int Nearest(ShapedPlace to, IList<double[]> men, Func<int, bool> may)

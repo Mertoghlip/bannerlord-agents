@@ -52,7 +52,7 @@ namespace BannerlordAgents.Battle
                 if (s != f.Index && _drawn[s] is Drawn x && x.Key == d.Key && d.Since - x.Since <= Together && BattleShaped.On(_field.Of(s)) != null) with.Add(_field.Of(s));
             with = with.OrderBy(g => _drawn[g.Index].Since).ToList();
             with.Add(f);
-            d.Parts = b.Work(with, d.Line, d.Shape, d.Look, null, d.Edge, true, o.Ride == "dismount");
+            d.Parts = b.Work(with, d.Line, d.Shape, d.Look, null, d.Edge, true, o.Ride == "dismount" ? f : null);
             ShapedPart mine = d.Parts.FirstOrDefault(p => p.F == f);
             if (mine == null || mine.Plan.Why != null) return "nobody can stand along that line: " + (mine?.Plan.Why ?? "it has no men");
             if (!Way(f, b.At(mine.Plan.Places[0]))) return "there is no way to that line for it as things stand";
@@ -99,9 +99,12 @@ namespace BannerlordAgents.Battle
         /// <summary>A line was laid anew for the men who are there now: that is nobody else's order.</summary>
         private void Relaid(Formation f)
         {
-            if (f.Team != Own || f.Index >= 8 || !(_held[f.Index] is Held h) || h.Drawn == null || !(BattleShaped.On(f) is ShapedHeld on)) return;
+            if (f.Team != Own || f.Index >= 8 || !(_held[f.Index] is Held h) || !(BattleShaped.On(f) is ShapedHeld on)) return;
+            // told to stop it still stands along its line
+            Drawn d = h.Drawn ?? h.Post?.Drawn;
+            if (d == null) return;
             Stands(f, h, on);
-            h.Drawn.Parts = new List<ShapedPart> { new ShapedPart { F = f, Ask = on.Ask, Plan = on.Plan, OnFoot = on.OnFoot } };
+            d.Parts = new List<ShapedPart> { new ShapedPart { F = f, Ask = on.Ask, Plan = on.Plan, OnFoot = on.OnFoot } };
         }
 
         /// <summary>The castle is looked through now: a line given before is worked out once more, with its walls and shooting places.</summary>

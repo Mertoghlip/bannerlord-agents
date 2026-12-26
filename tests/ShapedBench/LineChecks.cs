@@ -120,6 +120,11 @@ namespace ShapedBench
             int most = 0, looks = 0;
             for (; looks < 40; looks++) { after = ShapedSeats.Keep(places, men, shoots, has); int n = Moved(after); most = Math.Max(most, n); if (n == 0) break; has = after.ToList(); }
             Check.That("on a wall: forty fall at once, and the shooting places fill up a few at a time", most <= 8 && has.Count(p => p >= 0 && places[p].Station >= 0) == 50, looks + " looks, " + most + " at most in one");
+            // the same wall with more places, numbered otherwise: everybody keeps his
+            var more = places.Select(p => new ShapedPlace { X = p.X, Y = p.Y, Z = p.Z, View = p.View, Station = p.Station, Row = p.Row, Waits = p.Waits }).Reverse().ToList();
+            for (int i = 0; i < 10; i++) more.Insert(i * 3, new ShapedPlace { X = 200 + i, Y = 0, Z = 8, View = 0.2, Station = 100 + i });
+            int[] carried = ShapedSeats.Carry(places, more, has);
+            Check.That("on a wall: laid anew for more men, whoever has a place keeps it", Enumerable.Range(0, has.Count).All(m => has[m] < 0 || carried[m] >= 0 && Math.Abs(more[carried[m]].X - places[has[m]].X) < 1 && more[carried[m]].Station == places[has[m]].Station), carried.Count(p => p >= 0) + " of " + has.Count(p => p >= 0));
             var t = Stopwatch.StartNew();
             for (int i = 0; i < 100; i++) ShapedSeats.Keep(places, men, shoots, has);
             Console.WriteLine("        a look at " + men.Count + " men on a wall: " + (t.Elapsed.TotalMilliseconds / 100).ToString("0.000") + " ms");

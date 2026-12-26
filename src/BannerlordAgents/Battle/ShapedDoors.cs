@@ -77,6 +77,10 @@ namespace BannerlordAgents.Battle
                 int n = Array.FindIndex(map.InterfaceMethods, m => m.Name == nameof(IFormation.BatchUnitPositions));
                 Patch(h, n < 0 ? null : map.TargetMethods[n], "the table of places", nameof(PlacesPrefix), nameof(PlacesPostfix));
                 Patch(h, AccessTools.Method(typeof(Agent), nameof(Agent.GetBaseFormationFrame)), "a man's place", null, nameof(FramePostfix));
+                Patch(h, AccessTools.Method(typeof(Formation), nameof(Formation.GetOrderPositionOfUnit)), "a man's place, for its flag", null, nameof(PlacePostfix));
+                // the small one first: once it is changed the other can't have it folded in
+                Patch(h, AccessTools.Method(typeof(Formation), nameof(Formation.CalculateFormationDirectionEnforcingFactorForRank)), "how firmly a rank keeps its face to the front", null, nameof(RankPostfix));
+                Patch(h, AccessTools.Method(typeof(Agent), nameof(Agent.TrySetFormationFrame)), "how firmly a man keeps his face to the front", nameof(FirmPrefix), nameof(FirmPostfix));
                 Patch(h, AccessTools.Method(typeof(Formation), nameof(Formation.GetCurrentGlobalPositionOfUnit)), "a man's place on the march", nameof(MarchPrefix), null);
                 Patch(h, AccessTools.Method(typeof(ArrangementOrder), nameof(ArrangementOrder.GetShieldDirectionOfUnit)), "how a shield is held", nameof(ShieldPrefix), null);
                 Patch(h, AccessTools.Method(typeof(ArrangementOrder), nameof(ArrangementOrder.TickOccasionally)), "a scattered formation", nameof(ScatterPrefix), null);
@@ -149,6 +153,29 @@ namespace BannerlordAgents.Battle
             catch (Exception e) { Break("telling a man where to look", e); }
         }
 
+        /// <summary>The game's flags for where everybody goes ask here, past the one above.</summary>
+        private static void PlacePostfix(Formation __instance, Agent __0, ref WorldPosition __result)
+        {
+            if (!_any) return;
+            try
+            {
+                ShapedHeld h = Of(__instance);
+                if (h != null && !h.Over && !__0.IsDetachedFromFormation && h.Frame(__0, out WorldPosition at, out Vec2 _)) __result = at;
+            }
+            catch (Exception e) { Break("telling a man's place", e); }
+        }
+
+        // whose place is being set on this thread: on walls he looks out firmly, whatever rank the game's own table gives him
+        [ThreadStatic] private static bool _firm;
+        private static void FirmPrefix(Agent __instance)
+        {
+            if (!_any) return;
+            try { ShapedHeld h = Of(__instance.Formation); _firm = h != null && h.ByMan && !h.Over && h.At(__instance) >= 0; }
+            catch (Exception e) { _firm = false; Break("keeping a man's face to the front", e); }
+        }
+        private static void FirmPostfix() => _firm = false;
+        private static void RankPostfix(ref float __result) { if (_firm) __result = 1f; }
+
         /// <summary>The game keeps men together on the march by where they would stand in a straight block. Along a bent line everybody goes his own way instead, at the formation's pace.</summary>
         private static bool MarchPrefix(Formation __instance, Agent __0, ref Vec2 __result)
         {
@@ -170,8 +197,12 @@ namespace BannerlordAgents.Battle
             try
             {
                 ShapedHeld h = Of(__0);
-                if (h == null || h.Over || !h.Shoots(__1) || __0.FiringOrder.OrderEnum == FiringOrder.RangedWeaponUsageOrderEnum.HoldYourFire) return true;
-                __result = Agent.UsageDirection.None;
+                if (h == null || h.Over) return true;
+                bool shoots = h.Shoots(__1) && __0.FiringOrder.OrderEnum != FiringOrder.RangedWeaponUsageOrderEnum.HoldYourFire;
+                int place = h.ByMan && !shoots ? h.At(__1) : -1;
+                if (!shoots && place < 0) return true;
+                // on walls the row of his own place counts, not the rank he has in the game's table
+                __result = shoots ? Agent.UsageDirection.None : h.Plan.Places[place].Row == 0 ? Agent.UsageDirection.DefendDown : Agent.UsageDirection.AttackEnd;
                 return false;
             }
             catch (Exception e) { Break("holding shields", e); return true; }

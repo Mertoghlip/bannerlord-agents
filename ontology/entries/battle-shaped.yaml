@@ -251,7 +251,7 @@
   note: Settled by the battle agent's chat on Dec 26, 2026.
 - id: battle-shaped.own-place
   kind: rule
-  says: On a castle's walls each man has a place of his own, in a scatter too. When one falls, one other man comes to the free place, and nobody else moves.
+  says: On a castle's walls each man has a place of his own, in a scatter too. When one falls, one other man comes to the free place, and nobody else moves. When more men join, whoever has a place keeps it.
   uses: [battle-shaped.best-view, battle-shaped.scatter]
   because: [battle-game.files-shift]
   note: Found on Dec 27, 2026, when a fresh reader went through the code; never seen in a battle, because nothing of it had run yet.
@@ -292,3 +292,29 @@
   says: A line given while the castle is still being looked through is worked out once more as soon as that is done.
   uses: [battle-shaped.any-ground]
   note: Found on Dec 27, 2026, when a fresh reader went through the code; never seen in a battle, because nothing of it had run yet.
+- id: battle-shaped.slit
+  kind: rule
+  says: A slit gets one man, right behind it. The others go where they see more.
+  uses: [battle-shaped.best-view]
+  because: [battle-game.slits]
+  note: Found on Dec 27, 2026, on the first tower drawn floor by floor (Ashúrz, between the gate and the breach).
+- id: battle-shaped.bastion
+  kind: rule
+  says: Archers for whom a line on a wall has no place go to free shooting places between the line and the wall's outer edge, such as a bastion, as to a tower's other floors, before anybody waits below.
+  uses: [battle-shaped.other-floors, battle-shaped.too-many]
+  note: Said by the command center on Dec 27, 2026, from my rule for towers, on the tower at Ashúrz, where the bastion before the line stood empty.
+- id: battle-shaped.wait-in-ranks
+  kind: rule
+  says: Those who wait stand together in ranks near the foot of the stair, off the way up.
+  uses: [battle-shaped.too-many]
+  note: Found on Dec 27, 2026, on the first tower drawn floor by floor (Ashúrz, between the gate and the breach).
+- id: battle-shaped.scatter-stops
+  kind: rule
+  says: Told to stop, scattered men who have reached their places stay there. On the way there they stop where they are.
+  uses: [battle-shaped.scatter]
+  note: Found on Dec 27, 2026, when a fresh reader went through the code.
+- id: battle-shaped.looks-out
+  kind: rule
+  says: At his place on a wall a man keeps looking out, and holds his shield by the row he stands in there, whatever rank the game's own table gives him.
+  uses: [battle-shaped.own-place, battle-shaped.shields-infantry]
+  note: Found on Dec 27, 2026, when a fresh reader went through the code.

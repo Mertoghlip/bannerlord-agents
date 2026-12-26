@@ -73,13 +73,19 @@ namespace BannerlordAgents.Battle
 
         public bool Held(double x, double y, double z)
         {
+            if (_placing) return !_mission.DeploymentPlan.IsPositionInsideDeploymentBoundaries(_own, new Vec2((float)x, (float)y));   // a shooting place outside my zone isn't mine yet
             if (_foes.Count == 0) return false;
-            if (Own != null) foreach (ShapedPlace p in Own) if ((p.X - x) * (p.X - x) + (p.Y - y) * (p.Y - y) < 2.25 && Math.Abs(p.Z - z) < High) return false;
             for (int u = -1; u <= 1; u++)
                 for (int v = -1; v <= 1; v++)
                     if (_foes.TryGetValue(Key(x + u * Near, y + v * Near), out List<Vec3> l))
                         foreach (Vec3 f in l)
-                            if ((f.x - x) * (f.x - x) + (f.y - y) * (f.y - y) <= Near * Near && Math.Abs(f.z - z) <= High) return true;
+                            if ((f.x - x) * (f.x - x) + (f.y - y) * (f.y - y) <= Near * Near && Math.Abs(f.z - z) <= High) return !Mine(x, y, z);
+            return false;
+        }
+
+        private bool Mine(double x, double y, double z)
+        {
+            if (Own != null) foreach (ShapedPlace p in Own) if ((p.X - x) * (p.X - x) + (p.Y - y) * (p.Y - y) < 2.25 && Math.Abs(p.Z - z) < High) return true;
             return false;
         }
 

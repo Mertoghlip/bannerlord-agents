@@ -364,6 +364,11 @@
   "on": "2026-12-26",
   "text": "2f290fc96633fc72"
  },
+ "battle-game.slits": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "b66179bcc2ac54cc"
+ },
  "battle-game.spear-means": {
   "by": "command-center",
   "on": "2026-12-25",
@@ -2104,6 +2109,11 @@
   "on": "2026-12-26",
   "text": "fcf96f457bc52d08"
  },
+ "battle-shaped.bastion": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "3205d95d2b714c7c"
+ },
  "battle-shaped.best-view": {
   "by": "battle-agent",
   "on": "2026-12-26",
@@ -2209,6 +2219,11 @@
   "on": "2026-12-26",
   "text": "dbdc88b8fc7f49c0"
  },
+ "battle-shaped.looks-out": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "37d59480a5629405"
+ },
  "battle-shaped.my-character": {
   "by": "battle-agent",
   "on": "2026-12-27",
@@ -2252,7 +2267,7 @@
  "battle-shaped.own-place": {
   "by": "battle-agent",
   "on": "2026-12-27",
-  "text": "4bf659bbcbad61b4"
+  "text": "6fca6813efda4381"
  },
  "battle-shaped.page-stays": {
   "by": "battle-agent",
@@ -2304,6 +2319,11 @@
   "on": "2026-12-26",
   "text": "00973d0ca118e8c6"
  },
+ "battle-shaped.scatter-stops": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "f9a974ed1a76d5ef"
+ },
  "battle-shaped.several": {
   "by": "battle-agent",
   "on": "2026-12-26",
@@ -2323,6 +2343,11 @@
   "by": "owner",
   "on": "2026-12-26",
   "text": "ab0f75bfea0c0732"
+ },
+ "battle-shaped.slit": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "bafc69f6fb99d950"
  },
  "battle-shaped.spacings": {
   "by": "owner",
@@ -2348,6 +2373,11 @@
   "by": "battle-agent",
   "on": "2026-12-26",
   "text": "f5c5f8a618d05851"
+ },
+ "battle-shaped.wait-in-ranks": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "46e33bbf320b72b5"
  },
  "battle-shaped.yard-when-drawn": {
   "by": "battle-agent",

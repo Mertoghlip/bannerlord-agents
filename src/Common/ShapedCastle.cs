@@ -21,8 +21,14 @@ namespace BannerlordAgents.Battle
         internal const double Eye = 1.6, Breast = 1.2, Tall = 1.75;
         /// <summary>Stations lie this far apart at least, and no farther than this from the ground's edge: behind the first two men nobody sees past them (metres).</summary>
         private const double Mesh = 0.8, Rim = 1.3;
+        /// <summary>A man at a slit stands no farther than this from the floor's edge (metres).</summary>
+        private const double AtSlit = 1.7;
+        /// <summary>Whoever sees out in no more directions than this may stand at a slit.</summary>
+        private const int Few = 3;
         /// <summary>A floor is one that lies this much above ground beside it (metres).</summary>
         private const double Above = 2.5;
+        /// <summary>No floor is larger than this, all the walls that hang together with it included (square metres).</summary>
+        private const double Bastion = 4000;
         /// <summary>Within this of a gate the view of its ground is asked for, and so far before it that ground reaches (metres).</summary>
         internal const double GateNear = 30, GateAhead = 15;
         private const float Coarse = 4;                // the field's heights are kept in squares of this size
@@ -61,6 +67,7 @@ namespace BannerlordAgents.Battle
             internal Sight Sees;
             internal int Field;                        // how many bits have field at all, seen or not
             internal double Gate;                      // 0 to 1: how much he sees of the ground in and before a gateway
+            internal bool Slit;                        // the opening before him is too narrow for two men
         }
 
         private readonly CastleCells _c;
@@ -216,6 +223,7 @@ namespace BannerlordAgents.Battle
                     for (int k = 0; k < Ways && !_up[i]; k += 2)
                         _up[i] = low[Metre(x + Dx[k] * (r * 2.5), y + Dy[k] * (r * 2.5))] < _c.Z[i] - Above;
             }
+            Platforms();
             _fx = (int)(_c.Nx * CastleCells.Size / Coarse) + 2;
             _fy = (int)(_c.Ny * CastleCells.Size / Coarse) + 2;
             for (int side = 0; side < 2; side++)
@@ -229,6 +237,32 @@ namespace BannerlordAgents.Battle
                 float[] far = _far[_field[i] ? 0 : 1];
                 int s = Square(X(i), Y(i));
                 if (float.IsNaN(far[s]) || _c.Z[i] < far[s]) far[s] = _c.Z[i];
+            }
+        }
+
+        /// <summary>
+        /// The middle of a wide bastion lies farther than that from any low ground and is a floor all the same: ground that hangs together without stairs, no larger
+        /// than a bastion, and a quarter of it a floor, is one throughout. Without this men who wait below would be sent there.
+        /// </summary>
+        private void Platforms()
+        {
+            var done = new bool[_c.N];
+            var part = new List<int>();
+            for (int i = 0; i < _c.N; i++)
+            {
+                if (done[i] || !_up[i] || _stair[i] || _field[i]) continue;
+                part.Clear();
+                part.Add(i);
+                done[i] = true;
+                int up = 0;
+                for (int n = 0; n < part.Count; n++)
+                {
+                    int k = part[n];
+                    if (_up[k]) up++;
+                    for (int d = 0; d < 8; d++) { int j = _c.Link[8 * k + d]; if (j >= 0 && !done[j] && !_stair[j] && !_field[j]) { done[j] = true; part.Add(j); } }
+                }
+                if (part.Count * CastleCells.Size * CastleCells.Size > Bastion || up * 4 < part.Count) continue;
+                foreach (int k in part) _up[k] = true;
             }
         }
 
@@ -555,15 +589,59 @@ namespace BannerlordAgents.Battle
                 }
             }
             if (side == 0) s.Gate = GateView(s, ground);
+            if (s.Gate < 0.25) Seams(s, ends, ground);
             if (s.Sees.Count < 2 && s.Gate < 0.25) return;
             double l = Math.Sqrt(fx * fx + fy * fy);
             if (l > 0.3) { s.Fx = fx / l; s.Fy = fy / l; }
             else { s.Fx = Dx[ahead]; s.Fy = Dy[ahead]; }
+            if (s.Gate < 0.25 && Narrow(s, ends, ground))
+            {
+                // a slit gives a view only to the man right at it
+                if (_fall[side][i] > AtSlit) return;
+                s.Slit = true;
+            }
             s.Number = _stations.Count;
             _stations.Add(s);
             long key = Key(x, y);
             if (!_at.TryGetValue(key, out List<Station> beside)) _at[key] = beside = new List<Station>();
             beside.Add(s);
+        }
+
+        /// <summary>In how many directions he sees out.</summary>
+        private static int Open(Station s) { int n = 0; for (int k = 0; k < Ways; k++) if (Farthest(s.Sees, k, Bands - 1) >= 0) n++; return n; }
+
+        /// <summary>One line as from this man's eye to the farthest ground he sees in a direction, moved sideways: is it free as well.</summary>
+        private bool Shifted(Station s, int k, double aside, float[] ends, IShapedGround ground)
+        {
+            int b = Farthest(s.Sees, k, Bands - 1);
+            double tx = s.X + Dx[k] * Reach[b], ty = s.Y + Dy[k] * Reach[b], ax = -Dy[k] * aside, ay = Dx[k] * aside;
+            Lines++;
+            return ground.Free(s.X + ax, s.Y + ay, s.Z + Eye, tx + ax, ty + ay, ends[Square(tx, ty)] + Breast);
+        }
+
+        /// <summary>Where two pieces of a wall meet, a line as thin as a hair slips through. Whoever sees little is asked again 6 cm to each side; what is shut there is no opening.</summary>
+        private void Seams(Station s, float[] ends, IShapedGround ground)
+        {
+            if (Open(s) > Few) return;
+            var gone = new Sight();
+            for (int k = 0; k < Ways; k++)
+                if (Farthest(s.Sees, k, Bands - 1) >= 0 && !Shifted(s, k, 0.06, ends, ground) && !Shifted(s, k, -0.06, ends, ground))
+                    for (int b = 0; b < Bands; b++) if (s.Sees.Has(k * Bands + b)) gone.Set(k * Bands + b);
+            s.Sees = s.Sees.Without(gone);
+        }
+
+        /// <summary>
+        /// He looks through a slit: he sees out in few directions, and beside the best of them, half a man's width to the right and to the left, the wall is shut. In a gap
+        /// between two teeth at least one side stays free.
+        /// </summary>
+        private bool Narrow(Station s, float[] ends, IShapedGround ground)
+        {
+            if (Open(s) > Few) return false;
+            int best = -1;
+            double most = -2;
+            for (int k = 0; k < Ways; k++)
+                if (Farthest(s.Sees, k, Bands - 1) >= 0 && Dx[k] * s.Fx + Dy[k] * s.Fy > most) { most = Dx[k] * s.Fx + Dy[k] * s.Fy; best = k; }
+            return best >= 0 && !Shifted(s, best, 0.35, ends, ground) && !Shifted(s, best, -0.35, ends, ground);
         }
 
         /// <summary>The farthest distance at which there is ground this way, no farther than from; -1: none.</summary>
@@ -701,25 +779,33 @@ namespace BannerlordAgents.Battle
         }
 
         /// <summary>
-        /// Room for men who wait: open ground of the yard round the foot of the way up, which itself stays free. At least a metre apart, the nearest first.
+        /// Room for men who wait: a block of ranks on open ground of the yard, its front to the foot of the way up and 3 m off, so that the way itself stays free. The
+        /// nearest place where all of them fit; else the one that takes most. The front rank first. free: nobody else stands there.
         /// </summary>
-        internal List<double[]> Room(double[] foot, int men, double apart)
+        internal List<double[]> Room(double[] foot, int men, double apart, Func<double[], bool> free)
         {
-            var l = new List<double[]>();
-            if (foot == null) return l;
+            var best = new List<double[]>();
+            if (foot == null || men <= 0) return best;
             double step = Math.Max(1.0, apart);
-            int start = Near(foot[0], foot[1], foot[2], 1);
-            for (int ring = 3; ring < 40 && l.Count < men; ring++)
-                for (int u = -ring; u <= ring && l.Count < men; u++)
-                    for (int v = -ring; v <= ring && l.Count < men; v++)
-                    {
-                        if (Math.Max(Math.Abs(u), Math.Abs(v)) != ring) continue;
-                        double x = foot[0] + u * step, y = foot[1] + v * step;
-                        int j = Near(x, y, foot[2], 1 + ring * 0.15);
-                        if (j < 0 || _field[j] || _up[j] || _stair[j] || _c.Clear[j] < 0.6f || _part[j] != Part(start)) continue;
-                        l.Add(new[] { x, y, (double)_c.Z[j] });
-                    }
-            return l;
+            int part = Part(Near(foot[0], foot[1], foot[2], 1)), wide = Math.Max(2, (int)Math.Ceiling(Math.Sqrt(2.0 * men))), deep = (men + wide - 1) / wide;
+            for (double off = 3; off <= 40 && best.Count < men; off++)
+                for (int k = 0; k < Ways && best.Count < men; k++)
+                {
+                    var l = new List<double[]>();
+                    // a rank more than needed makes up for places that are taken by something
+                    for (int row = 0; row <= deep && l.Count < men; row++)
+                        for (int n = 0; n < wide && l.Count < men; n++)
+                        {
+                            double along = off + row * step, aside = ((n + 1) / 2) * (n % 2 == 0 ? step : -step) + (wide % 2 == 0 ? step / 2 : 0);
+                            double x = foot[0] + Dx[k] * along - Dy[k] * aside, y = foot[1] + Dy[k] * along + Dx[k] * aside;
+                            int j = Near(x, y, foot[2], 1 + along * 0.15);
+                            if (j < 0 || _field[j] || _up[j] || _stair[j] || _c.Clear[j] < 0.6f || _part[j] != part) continue;
+                            var p = new[] { x, y, (double)_c.Z[j] };
+                            if (free(p)) l.Add(p);
+                        }
+                    if (l.Count > best.Count) best = l;
+                }
+            return best;
         }
 
         /// <summary>The way from one place to another along the front edge of the walls: what an agent means with two names. Null: there is none on foot.</summary>

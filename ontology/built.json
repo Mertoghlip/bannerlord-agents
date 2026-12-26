@@ -1563,13 +1563,15 @@
    "battle-shaped.laid-anew": "22bc104478865e14",
    "battle-shaped.last-word": "8d6cae41ef5d3edb",
    "battle-shaped.left-out": "35c286caef162135",
+   "battle-shaped.looks-out": "37d59480a5629405",
    "battle-shaped.my-character": "4509757a4813ea1b",
    "battle-shaped.no-arrows": "3e9ffff98b1acdb8",
    "battle-shaped.own-ground": "fd334c8c3b964ee1",
-   "battle-shaped.own-place": "4bf659bbcbad61b4",
+   "battle-shaped.own-place": "6fca6813efda4381",
    "battle-shaped.same-march": "4dcb9925180d655e",
    "battle-shaped.scatter": "836e0a01426b7d0e",
    "battle-shaped.scatter-reach": "00973d0ca118e8c6",
+   "battle-shaped.scatter-stops": "f9a974ed1a76d5ef",
    "battle-shaped.shields-archers": "8e64ef6621d3838d",
    "battle-shaped.shields-in-front": "4c0d76dd5a67f921",
    "battle-shaped.shields-infantry": "ab0f75bfea0c0732",
@@ -1579,10 +1581,10 @@
   },
   "on": "2026-12-27",
   "outputs": {
-   "src/BannerlordAgents/Battle/BattleShaped.cs": "acaa207a1437cf24",
-   "src/BannerlordAgents/Battle/ShapedDoors.cs": "09da9104c5d2a9d3",
+   "src/BannerlordAgents/Battle/BattleShaped.cs": "46b16048d2311e2b",
+   "src/BannerlordAgents/Battle/ShapedDoors.cs": "a42e2fa70f0b63fd",
    "src/BannerlordAgents/Battle/ShapedHeld.cs": "857ddfd183a563c1",
-   "src/BannerlordAgents/Battle/ShapedScene.cs": "449a1992398e0beb"
+   "src/BannerlordAgents/Battle/ShapedScene.cs": "193ce496991d06a7"
   }
  }
 }

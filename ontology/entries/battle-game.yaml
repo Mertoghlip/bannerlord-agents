@@ -378,6 +378,13 @@
   known_from: read
   where: "TAOM.dll: mixed formations, prefix on Formation.GetOrderPositionOfUnit"
   version: 1.4.8
+- id: battle-game.slits
+  kind: fact
+  says: Closed tower floors have slits about 0.3 m wide. At Ashúrz a man right behind one sees at most 7 in 100 of the field, on the open top up to 39 in 100. Whether archers shoot through them isn't known.
+  known_from: measured
+  where: empire_castle_g, the round tower between the gate and the breach, 12.5 m above the yard
+  version: 1.4.8
+  note: Found on Dec 27, 2026, on the first tower drawn floor by floor (Ashúrz, between the gate and the breach).
 - id: battle-game.field-full
   kind: fact
   says: "Each side keeps a set number of men on the field: as one falls another arrives, as long as there are any. At Ashúrz my side stood at about 2,420 to the end, though 703 of it had fallen."

@@ -68,7 +68,7 @@ internal static class ShapedOrder   { internal static int[] Who(IList<ShapedPlac
 - **Pieces.** A line may run from the yard onto a wall, or from one edge to the other. Each piece of at least 3 m goes by its own ground: open pieces by my look, pieces on a wall by their nearer edge. A shorter one goes with the piece before it.
 - **Ranks.** More men than the front has places: further ranks `Deep` metres behind, along the same bends, each only where men can stand. From the fourth rank on the ranks end where fewer than a third of the front's number still find room; the others wait. Two men are never closer than 0.9 of `Across` or `Deep`, whichever is less, on the same floor.
 - **Fewer men** than places: they stand evenly from end to end.
-- **Archers on a wall** (shooters, and a drop of at least 2.5 m within 4 m of the line on the side of the field): the stations within 1.5 m of the line are filled first, the one that adds most view first, then free stations on the other floors of a tower or a covered walk the line really passes, its top included, by the stairs (`OtherFloors`); then one row close behind the shooters on the line. The others wait (`Waits`) on the ground inside, near the way up; where there is none, in ranks behind. The line always comes first. Infantry keep to the line.
+- **Archers on a wall** (shooters, and a drop of at least 2.5 m within 4 m of the line on the side of the field): the stations within 1.5 m of the line are filled first, the one that adds most view first, then, the best view first, free stations on the other floors of a tower or a covered walk the line really passes, its top included, by the stairs (`OtherFloors`), and those between the line and the outer edge of the same walk, at most 15 m before the line and without a stair, such as a bastion; then one row close behind the shooters on the line. The others wait (`Waits`) on the ground inside, near the way up; where there is none, in ranks behind. The line always comes first. Infantry keep to the line.
 - **Riders** have their own `Across` and `Deep`, and stand only on open ground.
 
 - **A ring round a breach** needs no rule of its own: an arc whose ends touch the wall on both sides. A line's end that lies less than 1.5 m from ground nobody can stand on goes on up to it, so that nobody slips past.
@@ -77,6 +77,7 @@ internal static class ShapedOrder   { internal static int[] Who(IList<ShapedPlac
 
 - A station is a place where a man can stand and has a free line to the field outside: a gap in the teeth, a window or slit, a tower's top, an opening above a gate. They are looked for on every floor that can be reached on foot from the castle's inside.
 - `View` is the share of the field he sees, out to 80 m, that others at stations filled before him don't see already in his way: his own men count as bodies of 0.45 m to each side.
+- A slit (he sees out in three directions at most, and the wall is shut beside his best line) gets one man, right behind it.
 - There are two kinds: over the field, and over the yard (a free line to the castle's own ground below, at least 2.5 m down, out to 80 m). Scatter uses only the first.
 
 ## 4. Scatter in a siege
@@ -84,6 +85,7 @@ internal static class ShapedOrder   { internal static int[] Who(IList<ShapedPlac
 - For every formation in a siege that is told to scatter on or within 6 m of a wall walk or a tower's floor, whoever commands it, in both armies; stormers only once they are inside. Everywhere else scatter stays the game's.
 - Archers get stations along the walls and floors, no farther than `scatter_reach` metres on foot from the order's point, the most view first. Within 20 m of a gate those come first that see the gateway or the ground 15 m before it.
 - Men with nothing to shoot, and archers for whom no station is left, get the game's own places.
+- Told to stop, scattered men who have reached their places stay there; on the way there they stop where they are.
 - The map's marked spots are stations like any other. No station is given to two men, also not of two formations.
 
 ## 5. The men

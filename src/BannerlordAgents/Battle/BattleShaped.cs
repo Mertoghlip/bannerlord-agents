@@ -208,13 +208,13 @@ namespace BannerlordAgents.Battle
         /// The places along a line, for the formations side by side in the order given, each as much of it as it has men. Nobody is moved. look: which way they shall look, null for towards
         /// the field; from: where I stand; edge: "inner" or "outer" on a wall, null for the nearer one. last: the order comes now, so that nothing about the line may stay open.
         /// </summary>
-        internal List<ShapedPart> Work(IList<Formation> formations, List<double[]> line, Shape shape, double[] look, double[] from, string edge, bool last = true, bool onFoot = false)
+        internal List<ShapedPart> Work(IList<Formation> formations, List<double[]> line, Shape shape, double[] look, double[] from, string edge, bool last = true, Formation onFoot = null)
         {
             var parts = new List<ShapedPart>();
             if (_out || !_begun || formations.Count == 0 || line == null || line.Count < 2) return parts;
             Beside(line, last ? 80 : 3);
             _scene.For(formations[0].Team);
-            foreach (Formation f in formations) parts.Add(new ShapedPart { F = f, Ask = Of(f, shape, onFoot), OnFoot = onFoot });
+            foreach (Formation f in formations) { bool foot = f == onFoot || On(f)?.OnFoot == true; parts.Add(new ShapedPart { F = f, Ask = Of(f, shape, foot), OnFoot = foot }); }
             parts.RemoveAll(p => p.Ask.Men == 0);
             List<List<double[]>> shares = parts.Count == 1 ? new List<List<double[]>> { line } : ShapedFiles.Share(line, parts.Select(p => p.Ask.Men * p.Ask.Across).ToList(), Gap);
             List<ShapedPlace> taken = Taken(formations);
@@ -232,7 +232,7 @@ namespace BannerlordAgents.Battle
         private static List<ShapedPlace> Taken(ICollection<Formation> but) => ShapedDoors.All.Where(h => !h.Over && !but.Contains(h.F)).SelectMany(h => h.Plan.Places).ToList();
 
         /// <summary>The order itself. Returns the formations that have it now; the others have no place along the line and keep what they had.</summary>
-        internal List<Formation> Give(List<ShapedPart> parts, Shape shape)
+        internal List<Formation> Give(List<ShapedPart> parts, Shape shape, bool anew = false)
         {
             var given = new List<Formation>();
             if (_out) return given;
@@ -247,7 +247,7 @@ namespace BannerlordAgents.Battle
                     var h = new ShapedHeld(p.F, p.Ask, p.Plan, shape, false, _scene.Of) { OnFoot = p.OnFoot, Blind = Reading };
                     p.F.SetMovementOrder(MovementOrder.MovementOrderMove(h.Middle));
                     p.F.SetFacingOrder(FacingOrder.FacingOrderLookAtDirection(h.Way));
-                    Hold(h);
+                    Hold(h, anew ? On(p.F) : null);
                 }
                 finally { _giving = false; }
                 Stand(p.F);
@@ -257,13 +257,14 @@ namespace BannerlordAgents.Battle
         }
 
         /// <summary>From here on the game's questions about this formation's places come to us.</summary>
-        private void Hold(ShapedHeld h)
+        /// <remarks>before: the same line as it stood until now: on walls whoever has a place in it that is still one keeps it.</remarks>
+        private void Hold(ShapedHeld h, ShapedHeld before)
         {
             Hear(h);
             h.F.SetPositioning(h.Middle, h.Way);   // before anybody gets his file: the game turns the files round when the front turns about
             h.F.SetFormOrder(FormOrder.FormOrderCustom(h.Width()));
             h.F.Arrangement.OnFormationFrameChanged(true);
-            Who(h);
+            Who(h, before);
         }
 
         private void Hear(ShapedHeld h)
@@ -289,7 +290,8 @@ namespace BannerlordAgents.Battle
         {
             if (_giving || !(ShapedDoors.Of(f) is ShapedHeld h)) return;
             if (order == MovementOrder.MovementOrderEnum.Move) { if (!h.Scatter) h.Marched(); }
-            else if (!h.Scatter || order != MovementOrder.MovementOrderEnum.Stop) h.End();
+            // told to stop where they stand scattered they stay there; on the way there they stop
+            else if (!h.Scatter || order != MovementOrder.MovementOrderEnum.Stop || !Reached(h)) h.End();
         }
 
         /// <summary>An order of shape from my menu ends a line, also one for the shape it has already, which the game passes over.</summary>
@@ -323,10 +325,17 @@ namespace BannerlordAgents.Battle
         private static List<double[]> Where(List<Agent> men) => men.Select(a => { Vec3 p = a.Position; return new double[] { p.x, p.y, p.z }; }).ToList();
 
         /// <summary>The first sharing out (ShapedOrder.Who): on walls men with something to shoot come to the shooting places first, and nobody has to pass a man who stands already.</summary>
-        private static void Who(ShapedHeld h)
+        private static void Who(ShapedHeld h, ShapedHeld before)
         {
             List<Agent> men = Men(h);
             if (men.Count == 0) return;
+            if (h.ByMan && before != null && before.ByMan)
+            {
+                int[] had = ShapedSeats.Carry(before.Plan.Places, h.Plan.Places, men.Select(before.At).ToList());
+                if (h.Scatter) { for (int m = men.Count - 1; m >= 0; m--) if (had[m] < 0 && !h.Shoots(men[m])) men.RemoveAt(m); had = ShapedSeats.Carry(before.Plan.Places, h.Plan.Places, men.Select(before.At).ToList()); }
+                Sit(h, men, ShapedSeats.Keep(h.Plan.Places, Where(men), men.Select(h.Shoots).ToList(), had));
+                return;
+            }
             if (h.ByMan)
             {
                 int[] seat = ShapedOrder.Who(h.Plan.Places, Where(men), men.Select(h.Shoots).ToList());
@@ -356,6 +365,14 @@ namespace BannerlordAgents.Battle
             var now = new Dictionary<Agent, int>();
             for (int m = 0; m < men.Count; m++) if (seat[m] >= 0) now[men[m]] = seat[m];
             h.Seats(now);
+            if (!h.Scatter) return;
+            // whoever has none of ours stands in the game's own table; those who have one give him the places in it
+            var without = new Queue<Agent>(h.F.GetUnitsWithoutDetachedOnes().Where(a => !now.ContainsKey(a) && ((IFormationUnit)a).FormationFileIndex < 0));
+            foreach (Agent a in men)
+            {
+                if (without.Count == 0) return;
+                if (now.ContainsKey(a) && ((IFormationUnit)a).FormationFileIndex >= 0) h.F.SwitchUnitLocations(a, without.Dequeue());
+            }
         }
 
         private static void Bring(LineFormation line, Formation f, Agent man, Vec2i to)
@@ -402,7 +419,13 @@ namespace BannerlordAgents.Battle
             h.Shooters(shoots);
             if (h.Scatter && Farther(h)) { Let(h); lock (_asked) _asked.Add(h.F); return; }
             if (h.ByMan) Keep(h);
-            if (h.Scatter || _anew.TryGetValue(h.F, out float again) && now < again) return;
+            if (_anew.TryGetValue(h.F, out float again) && now < again) return;
+            if (h.Scatter)
+            {
+                // more archers than the places were looked for, and it wasn't the walls that ran out
+                if (shoots.Count > h.Ask.Shooters && h.Plan.Places.Count >= h.Ask.Shooters) { _anew[h.F] = now + 5; lock (_asked) _asked.Add(h.F); }
+                return;
+            }
             int men = h.F.CountOfUnitsWithoutDetachedOnes;
             bool more = men > h.Plan.Places.Count, blind = h.Blind && !Reading, thin = !h.ByMan && h.Plan.Places.Count <= h.Front && men < Thinned * h.Plan.Places.Count, held = h.Plan.Held >= 2;
             if (!more && !thin && !held && !blind) return;
@@ -426,7 +449,7 @@ namespace BannerlordAgents.Battle
         private void Anew(ShapedHeld h, bool need, bool thin)
         {
             _scene.For(h.F.Team);
-            if (!need && h.Plan.Places.Exists(p => _scene.Held(p.X, p.Y, p.Z))) return;
+            if (!need && (h.Plan.Places.Exists(p => _scene.Held(p.X, p.Y, p.Z)) || !thin && StillHeld(h) > h.Plan.Held - 2)) return;
             _scene.Own = h.Plan.Places;
             ShapedResult r;
             ShapedAsk a = Of(h.F, h.Shape, h.OnFoot);
@@ -437,11 +460,30 @@ namespace BannerlordAgents.Battle
                 r = ShapedLine.Plan(a, _scene, Stations);
             }
             finally { _scene.Own = null; }
+            h.Blind = false;
             if (r.Why != null || r.Places.Count == 0) return;   // no room any more: they stay as they are
             if (!need && !thin && r.Held > h.Plan.Held - 2) return;   // the enemy still stands on the same piece of it
-            Give(new List<ShapedPart> { new ShapedPart { F = h.F, Ask = a, Plan = r, OnFoot = h.OnFoot } }, h.Shape);
+            Give(new List<ShapedPart> { new ShapedPart { F = h.F, Ask = a, Plan = r, OnFoot = h.OnFoot } }, h.Shape, true);
             if (On(h.F) is ShapedHeld on) on.WaitAt = h.WaitAt;
             Relaid?.Invoke(h.F);
+        }
+
+        /// <summary>So many metres of its line lie beside an enemy now.</summary>
+        private double StillHeld(ShapedHeld h)
+        {
+            double held = 0;
+            List<double[]> l = h.Ask.Line;
+            for (int i = 0; i + 1 < l.Count; i++)
+            {
+                double way = Math.Sqrt((l[i][0] - l[i + 1][0]) * (l[i][0] - l[i + 1][0]) + (l[i][1] - l[i + 1][1]) * (l[i][1] - l[i + 1][1]));
+                int steps = Math.Max(1, (int)Math.Ceiling(way));
+                for (int k = 0; k < steps; k++)
+                {
+                    double t = (k + 0.5) / steps;
+                    if (_scene.Held(l[i][0] + (l[i + 1][0] - l[i][0]) * t, l[i][1] + (l[i + 1][1] - l[i][1]) * t, l[i][2] + (l[i + 1][2] - l[i][2]) * t)) held += way / steps;
+                }
+            }
+            return held;
         }
 
         /// <summary>A line was laid anew by itself: whoever keeps account of the formation's order learns where its middle is now.</summary>
@@ -471,7 +513,7 @@ namespace BannerlordAgents.Battle
                 _later[f] = Mission.CurrentTime + 5;   // where nothing is found it isn't looked for again at once
             }
             ShapedCastle castle = Stations;
-            if (castle == null || f.CountOfUnits == 0 || f.ArrangementOrder.OrderEnum != Shape.Scatter || !f.OrderPositionIsValid || !Rests(f)) return;
+            if (castle == null || f.CountOfUnits == 0 || f.ArrangementOrder.OrderEnum != Shape.Scatter || !f.OrderPositionIsValid || f.GetReadonlyMovementOrderReference().OrderEnum != MovementOrder.MovementOrderEnum.Move) return;
             ShapedAsk a = Of(f, Shape.Scatter);
             if (a.Shooters == 0 || a.Mounted) return;
             _scene.For(f.Team);
@@ -482,10 +524,11 @@ namespace BannerlordAgents.Battle
             // the men the game has sent to its own marked spots come back into the ranks: those spots are among our places
             for (int i = f.Detachments.Count - 1; i >= 0; i--) if (f.Detachments[i] is StrategicArea s) f.LeaveDetachment(s);
             a.From = new double[] { at.x, at.y, at.z };
+            ShapedHeld before = ShapedDoors.Of(f);
             var h = new ShapedHeld(f, a, r, Shape.Scatter, true, _scene.Of);
             Hear(h);
             f.Arrangement.OnFormationFrameChanged(true);
-            Who(h);
+            Who(h, before);
             Stand(f);
         }
 

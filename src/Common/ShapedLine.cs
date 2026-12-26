@@ -424,8 +424,8 @@ namespace BannerlordAgents.Battle
             Point mid = ok[ok.Count / 2];
             var room = new List<double[]>();
             if (castle != null && !ask.Mounted && mid.Kind != Kind.Open)
-                foreach (double[] q in castle.Room(castle.Below(mid.X, mid.Y, mid.Z), 2 * left, ask.Across))
-                    if (room.Count < left && Room(fill, ground, q[0], q[1], q[2], out double z)) { fill.Stand(q[0], q[1], z); room.Add(new[] { q[0], q[1], z }); }
+                foreach (double[] q in castle.Room(castle.Below(mid.X, mid.Y, mid.Z), left, ask.Across, p => Room(fill, ground, p[0], p[1], p[2], out double _)))
+                    if (Room(fill, ground, q[0], q[1], q[2], out double z)) { fill.Stand(q[0], q[1], z); room.Add(new[] { q[0], q[1], z }); }
             // behind the middle of the line, ring by ring
             double step = Math.Max(1, Math.Max(ask.Across, ask.Deep));
             for (int ring = 2; ring < 60 && room.Count < left; ring++)
