@@ -199,7 +199,7 @@ namespace SmokeTest
                 {
                     ("open", "left", true), ("open", "middle", false), ("breach", "left", true), ("breach", "right", false), ("threatened", "middle", true), ("lost", "left", true), ("lost", "middle", false), ("wall", "left", "the left wall"), ("behind", "right", "behind the right wall"),
                     ("gate", "middle", "outer gate"), ("gate", "left", null), ("machine", "middle", "ram"), ("machine", "left", null), ("ladder", "right", "ladder 1"), ("ladder", "left", null), ("arrived", "middle", false), ("defenders_at", "left", 8.0), ("stormers_at", "left", 40.0), ("defenders_at", "middle", 60.0),
-                    ("inside", "archers", true), ("inside", "First", false), ("inside", "their infantry", true), ("works", "ram", true), ("works", "catapult 1", false), ("open", " LEFT ", true), ("room", "left", 12.0)
+                    ("inside", "archers", true), ("inside", "First", false), ("inside", "their infantry", true), ("works", "ram", true), ("works", "catapult 1", false), ("open", " LEFT ", true), ("room", "left", 12.0), ("fit", "left", "fit")
                 })
                 {
                     object v = Ask(fn, m, a);
@@ -209,9 +209,9 @@ namespace SmokeTest
                 Check(foot != null && Ask("foot", m, "left") == null, "contract, a siege's signs: foot(right) is a place, foot(left), a side without a ladder, is none (" + Show(foot) + ")");
                 m = Storm(c => c.Middle.Arrived = true);
                 Check(Is(Ask("arrived", m, "middle"), true), "contract, a siege's signs: the ram stands at the gate: arrived(middle)");
-                foreach (string fn in new[] { "open", "breach", "threatened", "lost", "wall", "behind", "foot", "gate", "machine", "ladder", "arrived", "defenders_at", "stormers_at", "room", "inside", "works" })
+                foreach (string fn in new[] { "open", "breach", "threatened", "lost", "wall", "behind", "foot", "gate", "machine", "ladder", "arrived", "defenders_at", "stormers_at", "room", "fit", "inside", "works" })
                     Check(BattleSiegeSides.Functions.TryGetValue(fn, out int n) && n == 1, "contract, a siege's signs: " + fn + " is known, with one value");
-                Check(BattleSiegeSides.Functions.Count == 16 && !BattleSiegeSides.Call("wombat", new object[] { "left" }, m, out _) && !BattleSiegeSides.Get("wombat", m, null, null, out _), "contract, a siege's signs: these sixteen, and nothing else is taken for one (" + BattleSiegeSides.Functions.Count + ")");
+                Check(BattleSiegeSides.Functions.Count == 17 && !BattleSiegeSides.Call("wombat", new object[] { "left" }, m, out _) && !BattleSiegeSides.Get("wombat", m, null, null, out _), "contract, a siege's signs: these seventeen, and nothing else is taken for one (" + BattleSiegeSides.Functions.Count + ")");
             }
 
             public void NotKnown()
@@ -220,7 +220,7 @@ namespace SmokeTest
                 foreach (string side in new[] { "right", "wombat", "", "north" })
                 {
                     foreach (string fn in new[] { "open", "breach", "threatened", "lost", "arrived" }) { object v = Ask(fn, m, side); Check(Is(v, false), "contract, not known: " + fn + "(" + side + ") for a side this castle lacks is false, never none (" + Show(v) + ")"); }
-                    foreach (string fn in new[] { "defenders_at", "stormers_at", "wall", "behind", "foot", "room", "gate", "machine", "ladder" }) { object v = Ask(fn, m, side); Check(v == null, "contract, not known: " + fn + "(" + side + ") for a side this castle lacks is none (" + Show(v) + ")"); }
+                    foreach (string fn in new[] { "defenders_at", "stormers_at", "wall", "behind", "foot", "room", "fit", "gate", "machine", "ladder" }) { object v = Ask(fn, m, side); Check(v == null, "contract, not known: " + fn + "(" + side + ") for a side this castle lacks is none (" + Show(v) + ")"); }
                 }
                 foreach (object odd in new object[] { null, 5.0, true })
                     Check(Is(Ask("open", m, odd), false) && Ask("wall", m, odd) == null && Ask("inside", m, odd) == null && Ask("works", m, odd) == null, "contract, not known: a value that is no name (" + Show(odd) + ") throws nothing");
@@ -228,6 +228,8 @@ namespace SmokeTest
                 Check(Ask("works", m, "trebuchet 9") == null, "contract, not known: works of a thing this castle doesn't know is none, not false");
                 m = Storm(null, x => { x.Own[0].Men = 0; });
                 Check(Ask("inside", m, "First") == null, "contract, not known: inside of a formation without men is none");
+                m = Storm(c => { c.Left.Width = null; });
+                Check(Ask("room", m, "left") == null && Ask("fit", m, "left") == null, "contract, not known: a place whose width nobody knows has none, and nobody is told to fit it");
                 m = Storm(c => { c.Left.Behind = null; });
                 Check(Ask("behind", m, "left") == null, "contract, not known: a wall with no place of its own behind it has none");
             }
@@ -360,7 +362,14 @@ namespace SmokeTest
                     string no = BattleSiegeOrders.No(Of(order, "right"), here);
                     Check(no != null && no.IndexOf("right", StringComparison.OrdinalIgnoreCase) >= 0, "contract, the orders: " + order + " at a side this castle lacks is refused, and it says which (" + no + ")");
                 }
-                Check(BattleSiegeOrders.No(new BattleOrder { Formation = "First", Do = "go" }, field) == null && BattleSiegeOrders.No(Of("hold a place", null), field) == null, "contract, the orders: other orders are none of its business");
+                foreach (string order in new[] { StormBy, HoldA, TakeA, WaitFor, GoWhere })
+                    foreach (bool storms in new[] { true, false })
+                    {
+                        string why = BattleSiegeOrders.No(Of(order, order == GoWhere ? null : "left"), here, storms);
+                        bool may = storms == (order == StormBy || order == WaitFor);
+                        Check(string.IsNullOrWhiteSpace(why) == may, "contract, the orders: " + order + (may ? " is" : " is no order") + " for those who " + (storms ? "storm" : "hold the castle") + " (" + why + ")");
+                    }
+                Check(BattleSiegeOrders.No(new BattleOrder { Formation = "First", Do = "go" }, field, true) == null && BattleSiegeOrders.No(Of("hold a place", null), field) == null, "contract, the orders: other orders are none of its business");
                 foreach (string order in new[] { StormBy, HoldA, TakeA, WaitFor })
                 {
                     var c = new Castle();
