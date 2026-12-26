@@ -521,7 +521,7 @@ namespace SmokeTest
 
             public void Run()
             {
-                foreach (Action part in new Action[] { Nothing, OneFalls, TheNearest, HowFarApart, TheManBehind, OnAnotherWalk, OnAnotherFloor, StationNotView, NotAShooter, BestViewFirst, NoArrows, ManyWithoutArrows, WhoJoins, MoreJoin, ThreeDeep, AtATimeOnly, WhileTheyWalk, ManyFall, GapCloses, LastRank, NobodyBehind, SeveralGaps, WallAndGround, AllTogether, ByChance, LinesByChance, HowLong }) ShapedMade.Part("each his own place", part);
+                foreach (Action part in new Action[] { Nothing, OneFalls, TheNearest, HowFarApart, TheManBehind, OnAnotherWalk, OnAnotherFloor, StationNotView, NotAShooter, BestViewFirst, NoArrows, ManyWithoutArrows, WhoJoins, MoreJoin, ThreeDeep, AtATimeOnly, WhileTheyWalk, ManyFall, GapCloses, ShieldsClose, LastRank, WhoJoinsTheLine, NobodyBehind, SeveralGaps, WallAndGround, AllTogether, ByChance, LinesByChance, HowLong }) ShapedMade.Part("each his own place", part);
             }
 
             private static void Nothing()
@@ -904,14 +904,17 @@ namespace SmokeTest
             private static List<ShapedPlace> Line(int files, int ranks, int stations, int behind, int wait, double wallAt = 100, double high = 8)
             {
                 var all = new List<ShapedPlace>();
-                for (int r = 0; r < ranks; r++) for (int f = 0; f < files; f++) all.Add(S(f, -1.5 * r, 0, 0, r, floor: 0));
+                for (int r = 0; r < ranks; r++) for (int f = 0; f < files; f++) all.Add(OnGround(f, -1.5 * r, r));
                 for (int i = 0; i < stations; i++) all.Add(S(wallAt + i * 3, 0, high, 0.6 - i * 0.4 / stations));
                 for (int i = 0; i < behind; i++) all.Add(S(wallAt + i * 3, -1, high, 0, 1));
                 for (int i = 0; i < wait; i++) all.Add(S(40 + i % 10, -30 - i / 10, 0, 0, ranks + 1, true, 0));
                 return all.OrderBy(p => p.Waits).ThenBy(p => p.Row).ThenBy(p => p.X).ToList();
             }
-            private static bool Open(ShapedPlace p) => p.Station < 0 && !p.Waits && p.Floor == 0;
-            private static bool OnWall(ShapedPlace p) => !p.Waits && p.Floor != 0;
+            /// <summary>A place on open ground, as a line has it. The mark by which Keep knows it stands here and nowhere else: floor 0 and no station near.</summary>
+            private static ShapedPlace OnGround(double x, double y, int row) => S(x, y, 0, 0, row, floor: 0);
+            /// <summary>Which of my places are which, by their height alone: the ground lies at 0, every wall higher.</summary>
+            private static bool Open(ShapedPlace p) => p.Z == 0 && !p.Waits;
+            private static bool OnWall(ShapedPlace p) => p.Z > 0 && !p.Waits;
             /// <summary>The number of the place on open ground in this file and rank, both counted from 0.</summary>
             private static int G(List<ShapedPlace> places, int file, int rank) => places.FindIndex(p => Open(p) && p.X == file && p.Row == rank);
             /// <summary>A man at every place but those to wait at, and so many who wait; only those at shooting places have something to shoot.</summary>
@@ -956,6 +959,51 @@ namespace SmokeTest
                         if (right) { now = Keep(places, men); seen.Add(Moves(men, now)); right = Only(men, now); }
                         Check(right, at + "one more steps up at each look until the last rank, and then all is quiet (" + string.Join("; ", seen) + ")");
                     }
+            }
+
+            /// <summary>A man with a shield closes a gap in the front, wherever he stands behind it; an archer only when no such man is there.</summary>
+            private static void ShieldsClose()
+            {
+                List<ShapedPlace> places = Line(8, 3, 4, 2, 0);
+                foreach (var (what, shield, comes) in new[]
+                {
+                    ("the man right behind it has a shield, all others behind are archers", (3, 1), (3, 1)), ("an archer stands right behind it, the only shield four files aside in the last rank", (7, 2), (7, 2)),
+                    ("an archer stands right behind it, the only shield behind him", (3, 2), (3, 2)), ("only archers stand behind, and the only shields behind anybody are on the wall", (-1, -1), (3, 1))
+                })
+                {
+                    List<ShapedMan> men = Manned(places); Fall(men, G(places, 3, 0));
+                    foreach (ShapedMan m in men) if (Open(places[m.Has]) && places[m.Has].Row > 0) m.Shoots = m.Has != G(places, shield.Item1, shield.Item2);
+                    int[] now = Keep(places, men);
+                    Check(Only(men, now, "at " + G(places, comes.Item1, comes.Item2), G(places, 3, 0)), "battle-shaped.shields-in-front: a gap in the front of three ranks on open ground, " + what + ": " + (shield.Item1 < 0 ? "the nearest archer steps up" : "the shield closes it") + ", and nobody else moves (" + Moves(men, now) + ")");
+                    Rest r = Quiet(places, men);
+                    Check(r.Quiet && r.Back == null && Gaps(places, men) == 0, "battle-shaped.gap-closes: the same, " + what + ": in the end no gap is left before the last rank (" + Gaps(places, men) + " gaps; " + r + (r.Back == null ? "" : "; " + r.Back) + ")");
+                }
+                foreach (int shields in new[] { 1, 2 })
+                {
+                    // gaps in file 2 and 7; the shields stand in the last rank, archers right behind both gaps
+                    List<ShapedMan> men = Manned(places); Fall(men, G(places, 1, 0), G(places, 6, 0));
+                    foreach (ShapedMan m in men) if (Open(places[m.Has]) && places[m.Has].Row > 0) m.Shoots = m.Has != G(places, 4, 2) && (shields == 1 || m.Has != G(places, 3, 2));
+                    int[] now = Keep(places, men);
+                    int[] came = Moved(men, now) == 2 ? Enumerable.Range(0, men.Count).Where(i => now[i] != men[i].Has).ToArray() : new int[0];
+                    bool closed = came.Length == 2 && came.Select(i => now[i]).OrderBy(i => i).SequenceEqual(new[] { G(places, 1, 0), G(places, 6, 0) });
+                    // the archer who closes the other gap is the one right behind it
+                    bool right = closed && came.Count(i => !men[i].Shoots) == shields && came.Where(i => men[i].Shoots).All(i => men[i].Has == G(places, (int)places[now[i]].X, 1));
+                    Check(right, "battle-shaped.shields-in-front: two gaps in the front, archers right behind both and " + (shields == 1 ? "one shield in the last rank: he closes one, and the archer right behind it the other" : "two shields in the last rank: they close both") + " (" + Moves(men, now) + ")");
+                }
+            }
+
+            /// <summary>Whoever joins gets a free place in a rank on the ground before he waits, at the same look.</summary>
+            private static void WhoJoinsTheLine()
+            {
+                List<ShapedPlace> places = Line(8, 3, 4, 2, 5);
+                foreach (bool archer in new[] { false, true })
+                {
+                    List<ShapedMan> men = Manned(places, 2); Fall(men, G(places, 5, 2));
+                    foreach (ShapedMan m in men) if (places[m.Has].Waits) m.At = new[] { 60.0, -60, 0 };
+                    men.Add(New(44, -31, 0, archer, "new"));   // right beside the free places to wait at
+                    int[] now = Keep(places, men);
+                    Check(Only(men, now, "new", G(places, 5, 2)), "battle-shaped.comes-behind: " + (archer ? "an archer" : "a man with a shield") + " joins, a place in the last rank on the ground and some to wait at are free: he goes into the rank, though he stands right beside the others (" + Moves(men, now) + ")");
+                }
             }
 
             private static void LastRank()
@@ -1144,7 +1192,7 @@ namespace SmokeTest
             private static void LinesByChance()
             {
                 var rnd = new Random(13);
-                List<string> begin = new List<string>(), quiet = new List<string>(), back = new List<string>(), six = new List<string>(), few = new List<string>(), gaps = new List<string>(), below = new List<string>(), down = new List<string>(), none = new List<string>();
+                List<string> begin = new List<string>(), quiet = new List<string>(), back = new List<string>(), six = new List<string>(), few = new List<string>(), gaps = new List<string>(), led = new List<string>(), below = new List<string>(), down = new List<string>(), none = new List<string>();
                 int falls = 0, closed = 0;
                 for (int k = 0; k < 300; k++)
                 {
@@ -1175,6 +1223,10 @@ namespace SmokeTest
                         int may = ranks + 1 + (before.Values.Any(h => h < 0) ? 1 : 0);
                         if (one && r.Moved.Count > may) few.Add(now + r.Moved.Count + " move, and there are " + ranks + " ranks");
                         if (Gaps(places, men) > 0) gaps.Add(now + Gaps(places, men) + " gaps before the last rank");
+                        // an archer from a rank behind has come into the front, and a man with a shield still stands behind, who stood there before
+                        bool Stood(ShapedMan m) => before.TryGetValue(m, out int b) && b >= 0 && Open(places[b]) && places[b].Row > 0 && m.Has >= 0 && Open(places[m.Has]);
+                        int archers = r.Moved.Count(m => m.Shoots && Stood(m) && places[m.Has].Row == 0), shields = men.Count(m => !m.Shoots && Stood(m) && places[m.Has].Row > 0);
+                        if (archers > 0 && shields > 0) led.Add(now + archers + " archers step into the front, " + shields + " shields stand behind");
                         int free = Enumerable.Range(0, places.Count).Except(men.Select(m => m.Has)).Count(p => !places[p].Waits && !Shooting(places[p]));
                         if (free > 0 && men.Any(m => m.Has >= 0 && places[m.Has].Waits)) below.Add(now + "somebody waits, " + free + " places in the ranks or behind the shooters are free");
                         if (men.Any(m => m.Has < 0) && men.Count(m => m.Has >= 0) < places.Count) none.Add(now + men.Count(m => m.Has < 0) + " have none");
@@ -1187,6 +1239,7 @@ namespace SmokeTest
                 Check(begin.Count == 0, "battle-shaped.own-place: three hundred lines over open ground and a wall by chance, every rank full but the last: nobody has to change at the first look (" + ShapedMade.Wrong(begin) + ")");
                 Check(quiet.Count == 0, "battle-shaped.gap-closes: " + falls + " times one fell, " + closed + " times that left a gap with men behind it: it always comes to rest (" + ShapedMade.Wrong(quiet) + ")");
                 Check(gaps.Count == 0 && closed > 100, "battle-shaped.gap-closes: and then no gap is left before the last rank (" + ShapedMade.Wrong(gaps) + ")");
+                Check(led.Count == 0, "battle-shaped.shields-in-front: and no archer steps into the front while a man with a shield stands in a rank behind (" + ShapedMade.Wrong(led) + ")");
                 Check(back.Count == 0, "contract 5, keep: and nobody goes back to a place he has just left (" + ShapedMade.Wrong(back) + ")");
                 Check(six.Count == 0, "battle-shaped.at-a-time: and never more than six leave their places at one look (" + ShapedMade.Wrong(six) + ")");
                 Check(few.Count == 0, "battle-shaped.gap-closes: when one falls, no more than one of each rank moves up, one who waits, and one who had no place (" + ShapedMade.Wrong(few) + ")");
