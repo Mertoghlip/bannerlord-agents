@@ -354,7 +354,7 @@ namespace BannerlordAgents.Battle
             // no way in is left: what was to follow a storm can't
             bool stuck = BattleSiegeOrders.Ours(h.Order.Rules) != null && BattleSiegeOrders.NoWay(why);
             if (stuck) next = null;
-            Ended(f, h, why, stuck, now);
+            MyTold said = Ended(f, h, why, now);
             string no = null;
             if (next != null)
             {
@@ -362,6 +362,13 @@ namespace BannerlordAgents.Battle
                 no = Give(next, now(), ground);
             }
             if (next == null || !string.IsNullOrEmpty(no)) Hold(f);
+            if (said != null)
+            {
+                // one end is told once: in the words about the place, with what comes next
+                Book.Note(line);
+                Book.Tell(said.Kind, said.Text + (stuck && h.Order.Then != null ? " Its next order isn't given." : next == null ? "" : string.IsNullOrEmpty(no) ? " Now: " + next.Words + "." : " Its next order wasn't given (" + next.Words + "): " + no + "."), said.Formation);
+                return;
+            }
             Thing(why == "it has arrived" ? null : "broken", name, line + (next == null ? "; it holds its ground" + (stuck && h.Order.Then != null ? ", and its next order isn't given" : "") : string.IsNullOrEmpty(no) ? "; now: " + next.Said : "; its next order wasn't given (" + next.Said + "): " + no + "; it holds its ground"));
         }
 
@@ -485,7 +492,6 @@ namespace BannerlordAgents.Battle
         internal void Keep(string name, string definition, bool quiet = false)
         {
             BattleWritten w = BattleWritten.Read(definition, out List<string> faults, name);
-            if (w != null && !BattleText.Same(w.Name, name)) faults.Add("its definition calls it \"" + w.Name + "\"");
             if (w != null && BattleWritten.Ours(name) != null) faults.Add("one of the orders that are always there has that name");
             if (faults.Count > 0) { Tell("the written order \"" + name + "\" was refused: " + string.Join("; ", faults)); return; }
             Shelf[w.Name] = w;
@@ -513,6 +519,8 @@ namespace BannerlordAgents.Battle
             var sw = Stopwatch.StartNew();
             bool done = !h.NowReady && (h.NowOver || Over(f, h) != null);
             BattleRun run = h.Rules.Look(now, done);
+            // a ladder that comes to the wall only now, a gate that opens only now
+            if (h.Now?.Help == true && Castle != null) (h.Joined ?? (h.Joined = new List<UsableMachine>())).AddRange(Castle.Helps(f, h.Now.At?.Name));
             foreach (string c in run.Calls) Thing("asked", h.Order.Formation, h.Order.Formation + " calls: " + c);
             if (run.Ended != null) { End(f, h, run.Ended, () => now, ground); return; }
             if (run.Give != null)
@@ -520,6 +528,7 @@ namespace BannerlordAgents.Battle
                 string no = Inner(f, h, run.Give, now, ground);
                 if (no != null)
                 {
+                    h.Rules.Refused();   // a way that isn't there yet can be there at the next try
                     if (h.Refused.Add(h.Rules.Step)) Tell(h.Order.Said + ", step " + h.Rules.Step + ": " + run.Give.Words + " can't be done, " + no);
                     Stand(f, h);
                 }
@@ -546,7 +555,7 @@ namespace BannerlordAgents.Battle
             if (no != null) return no;
             // what the step before had sent its men to besides is over with it, unless this one asks for the same
             if (h.Joined != null && !o.Help) { BattleSiege.CallBack(f, h.Joined); h.Joined = null; }
-            if (o.Help && Castle != null) (h.Joined ?? (h.Joined = new List<UsableMachine>())).AddRange(Castle.Helps(f));
+            if (o.Help && Castle != null) (h.Joined ?? (h.Joined = new List<UsableMachine>())).AddRange(Castle.Helps(f, o.At?.Name));
             bool same = h.Now != null && !h.NowReady && h.Now.Do == o.Do && h.Entity == n.Entity && h.Move == n.Move && h.Target == n.Target && h.Whom == n.Whom && o.Shape == null && o.Face == null && o.Width == null && o.Ride == null && o.Shoot == null;
             if (same && (n.Move != MovementOrder.MovementOrderEnum.Move || o.Do == "stop" || h.At.AsVec2.Distance(n.At.AsVec2) < 3f)) return null;
             h.Now = o; h.NowOver = false; h.NowReady = false; h.Move = n.Move; h.At = n.At; h.Target = n.Target; h.Whom = n.Whom; h.Entity = n.Entity; h.Machine = n.Machine; h.Width = n.Width; h.Dir = n.Dir; h.CloseAt = 0; h.Files = 0; h.Room = n.Room; h.CountAt = 0; h.AtPlace = false;
@@ -721,7 +730,22 @@ namespace BannerlordAgents.Battle
             // a place that goes by a formation lies on that one's height, also when a rule has worked the point out
             Formation level = at.Of != null ? _field.By(at.Of) ?? _field.TheirsBy(at.Of) ?? f : f;
             bool good = Good(level, v, out h.At);
-            if (good && Inside(at, v, h.At)) return "inside the castle a place is named, not given in metres";
+            // metres of its own inside the castle: the ground there, never a wall
+            bool metres = Inside(at, v, h.At) || (Castle != null && at.Point != null && at.Of == null && !good && Castle.InsideCastle(Ground(v)));
+            if (metres && !Castle.OnTheGround(f, v, out h.At))
+            {
+                for (float r = 3f; r <= Near; r += 3f)
+                    for (int i = 0; i < 12; i++)
+                    {
+                        double a = i * Math.PI / 6;
+                        var w = new Vec2(v.x + r * (float)Math.Cos(a), v.y + r * (float)Math.Sin(a));
+                        if (!_mission.IsPositionInsideBoundaries(w) || !Castle.OnTheGround(f, w, out h.At) || !Way(f, h.At)) continue;
+                        Tell(_field.Name(f) + " can't stand on the ground at " + at + ": " + BattleText.At(_field.FromMap(w)) + " is taken instead");
+                        return null;
+                    }
+                return "nobody can stand on the ground at " + at + " or near it; a place on a wall is named, not given in metres";
+            }
+            if (metres) return Way(f, h.At) ? null : "there is no way to " + at + " for it as things stand";
             if (good && Way(f, h.At)) return null;
             int ways = 0;
             for (float r = 5f; r <= Near; r += 5f)
@@ -789,7 +813,13 @@ namespace BannerlordAgents.Battle
             if (spot != null) stand = null;
             if (no == null && stand != null && !_mission.IsOrderPositionAvailable(in stand.At, Own)) no = "nobody can stand at " + p.At.Name;
             if (no == null && stand != null && !InZone(stand.At.AsVec2)) no = p.At.Name + " lies outside your zone";
-            if (no == null && p.At.Point != null && Castle != null && Castle.InsideCastle(Ground(_field.ToMap(p.At.Point)))) no = "inside the castle a place is named, not given in metres";
+            // metres of its own inside the castle: the ground there, never a wall. It is set down there as at a named place
+            if (no == null && p.At.Point != null && Castle != null && Castle.InsideCastle(Ground(_field.ToMap(p.At.Point))))
+            {
+                if (Castle.OnTheGround(f, _field.ToMap(p.At.Point), out WorldPosition ground)) stand = new BattleStand { Kind = "ground", At = ground };
+                else no = "nobody can stand on the ground there; a place on a wall is named, not given in metres";
+                if (stand != null && !InZone(stand.At.AsVec2)) no = p.At + " lies outside your zone";
+            }
             if (no != null) { Tell(p.Said + ": not done, " + no); return; }
             bool ai = f.IsAIControlled;
             if (ai) f.SetControlledByAI(false);

@@ -500,6 +500,22 @@ namespace BannerlordAgents.Battle
             return group % 10 == TeamAISiegeComponent.InsideCastleNavMeshID;
         }
 
+        /// <summary>
+        /// Metres inside a castle mean the ground there, the yard and its lanes, never the top of a wall (battle-siege.metres-inside): the point on the level of the yard, or else on that of
+        /// the formation or of the bare ground, where men can stand. False when only a wall or nothing at all is there.
+        /// </summary>
+        internal bool OnTheGround(Formation f, Vec2 v, out WorldPosition p)
+        {
+            foreach (WorldPosition from in new[] { _yard.HasValue ? Of(_yard.Value) : f.CachedMedianPosition, f.CachedMedianPosition, Of(new Vec3(v.x, v.y, _mission.Scene.GetTerrainHeight(v))) })
+            {
+                p = from;
+                p.SetVec2(v);
+                if (_mission.IsOrderPositionAvailable(in p, _field.Own) && !OnWall(p.GetGroundVec3())) return true;
+            }
+            p = f.CachedMedianPosition;
+            return false;
+        }
+
         internal bool CanGetTo(Formation f, WorldPosition p) => _mission.Scene.DoesPathExistBetweenPositions(p, f.CachedMedianPosition);
 
         // ---------------------------------------------------------------- the ready ways
@@ -676,16 +692,17 @@ namespace BannerlordAgents.Battle
         /// While a step of our own holds a side, its men do what the game lets only formations under its AI do: shut an open gate, push ladders off, throw stones. Gives what the formation
         /// was sent to and didn't work at before, so that it can be called back from just that.
         /// </summary>
-        internal List<UsableMachine> Helps(Formation f)
+        /// <remarks>place: where the step sends it, by whose name the side is known; without one, the side it stands nearest to.</remarks>
+        internal List<UsableMachine> Helps(Formation f, string place)
         {
             var joined = new List<UsableMachine>();
             void Join(UsableMachine m) { if (m.IsUsedByFormation(f)) return; f.StartUsingMachine(m, true); joined.Add(m); }
-            SiegeLane lane = Nearest(f);
+            SiegeLane lane = TeamAISiegeComponent.SiegeLanes?.FirstOrDefault(l => l.DefensePoints.Count > 0 && Word(l.LaneSide) is string s && BattleText.Same(PlaceOf(s), place)) ?? Nearest(f);
             if (lane == null) return joined;
             if (_ai.OuterGate.DefenseSide == lane.LaneSide)
                 foreach (CastleGate g in new[] { _ai.OuterGate, _ai.InnerGate }) if (g != null && g.IsGateOpen && !g.IsDestroyed) { Join(g); break; }
             foreach (SiegeLadder l in _ai.Ladders) if (l.WeaponSide == lane.LaneSide && !l.IsDisabled && !l.IsDestroyed && !l.IsDisabledForBattleSide(BattleSideEnum.Defender)) Join(l);
-            Vec3 at = f.CachedMedianPosition.GetNavMeshVec3();
+            Vec3 at = Stand(PlaceOf(Word(lane.LaneSide)))?.At.GetGroundVec3() ?? f.CachedMedianPosition.GetNavMeshVec3();
             foreach (KeyValuePair<string, object> n in _named)
                 if (n.Value is StonePile s && !s.IsDestroyed && !s.IsDeactivated && !s.IsDisabled && s.GameEntity.GlobalPosition.Distance(at) < 25f) Join(s);
             return joined;
@@ -750,7 +767,8 @@ namespace BannerlordAgents.Battle
                     {
                         if (b.Ladder != null) continue;
                         b.Ladder = n.Key;
-                        Vec3 foot = ladder.InitialWaitPosition != null ? ladder.InitialWaitPosition.GlobalPosition : ladder.GameEntity.GlobalPosition;
+                        // the ladder's other mark, the "initial" one, lies 38 m off: from there nobody raises it (20 m)
+                        Vec3 foot = ladder.HasWaitFrame ? ladder.WaitFrame.origin : ladder.GameEntity.GlobalPosition;
                         b.Foot = _field.FromMap(foot.AsVec2);
                     }
                     else if (b.Machine == null && !x.IsDeactivated && !w.HasCompletedAction())

@@ -44,18 +44,29 @@ namespace BannerlordAgents.Battle
                 mx = ax; my = ay;
                 far = Math.Max(4, Apart * Apart * sq / kept);
             }
-            // men spread evenly over a length lie a quarter of it from its middle on average
-            double along = 0, across = 0;
-            int m = 0;
+            // from the first to the last of them each way, but for the outermost one in fifty on either side: a man on his way to the ranks doesn't stretch the block
+            var along = new List<double>(n);
+            var across = new List<double>(n);
             for (int i = 0; i < n; i++)
             {
                 double dx = men[2 * i] - mx, dy = men[2 * i + 1] - my;
                 if (dx * dx + dy * dy > far) continue;
-                along += Math.Abs(dx * fx + dy * fy);
-                across += Math.Abs(dy * fx - dx * fy);
-                m++;
+                along.Add(dx * fx + dy * fy);
+                across.Add(dy * fx - dx * fy);
             }
-            return m == 0 ? new[] { mx, my, Man, Man } : new[] { mx, my, 4 * across / m + Man, 4 * along / m + Man };
+            if (along.Count == 0) return new[] { mx, my, Man, Man };
+            Ends(along, out double back, out double front);
+            Ends(across, out double left, out double right);
+            double a = (back + front) / 2, c = (left + right) / 2;
+            return new[] { mx + fx * a - fy * c, my + fy * a + fx * c, right - left + Man, front - back + Man };
+        }
+
+        private static void Ends(List<double> l, out double low, out double high)
+        {
+            l.Sort();
+            int cut = l.Count / 50;
+            low = l[cut];
+            high = l[l.Count - 1 - cut];
         }
 
         /// <summary>

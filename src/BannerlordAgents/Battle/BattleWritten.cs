@@ -90,6 +90,7 @@ namespace BannerlordAgents.Battle
             Name = Str(o["name"]) ?? _called;
             Does = Str(o["does"]);
             if (Name == null) bad.Add("the order has no name");
+            else if (_called != null && !BattleText.Same(Name, _called)) bad.Add("it is given the name \"" + _called + "\", but its definition calls it \"" + Name + "\"");
             else if (!Title.IsMatch(Name)) bad.Add("the name \"" + Name + "\" may hold letters, digits, spaces and hyphens, 40 at most");
             if (o["needs"] != null)
             {
