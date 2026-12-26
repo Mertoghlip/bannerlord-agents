@@ -35,9 +35,9 @@ namespace ShapedBench
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static int Run()
         {
-            try { LineChecks.All(); }
+            try { OrderChecks.All(); LineChecks.All(); }
             catch (Exception e) { Console.WriteLine("  FAIL  stopped: " + e); Check.Failed++; }
-            Console.WriteLine(Check.Passed + " passed, " + Check.Failed + " failed");
+            Console.WriteLine(Check.Passed + " passed, " + Check.Failed + " failed" + (Check.Open > 0 ? ", " + Check.Open + " open" : ""));
             Console.Out.Flush();
             // some of the game's objects made here have nothing behind them: their clean-up at the end must not run
             Process.GetCurrentProcess().Kill();
@@ -47,7 +47,8 @@ namespace ShapedBench
 
     internal static class Check
     {
-        internal static int Passed, Failed;
+        /// <summary>Open: known not to be so yet, told each time and not counted as failed.</summary>
+        internal static int Passed, Failed, Open;
         internal static void That(string what, bool good, object told = null)
         {
             if (good) Passed++; else Failed++;
