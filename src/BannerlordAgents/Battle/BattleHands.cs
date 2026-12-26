@@ -122,7 +122,7 @@ namespace BannerlordAgents.Battle
             foreach (BattleEngineOrder e in a.Engines)
             {
                 BattleEngineOrder engine = e;
-                _todo.Enqueue(_ => { string no = BattleCheck.Engine(engine, now(), ground) ?? (Castle == null ? "this is no siege" : Castle.Aim(engine)); Tell(engine.Said + ": " + (no == null ? "given" : "not given, " + no)); return true; });
+                _todo.Enqueue(_ => { string no = BattleCheck.Engine(engine, now(), ground) ?? (Castle == null ? "this is no siege" : Castle.Aim(engine)); Tell(engine.Said + ": " + (no == null ? "given" : no.Length == 0 ? "as before" : "not given, " + no)); return true; });
             }
             foreach (BattleOrder o in a.Orders)
             {
@@ -449,8 +449,9 @@ namespace BannerlordAgents.Battle
             bool cut = ToTheEnd && BattleGarrison.Cut(o);
             string key = Key(o);
             Held was = _held[f.Index];
-            if (was != null && was.Key == key) return "";
+            // also when the rest is what it does already: else it would go on counting on the retreat
             if (cut) Tell(o.Said + ": the \"retreat\" that was to follow is left out, " + BattleGarrison.NoRetreat);
+            if (was != null && was.Key == key) return "";
             // on my own side the ways to storm, hold and take back are steps of our own, made of the game's ordinary orders
             if (Castle != null && Book != null && BattleSiegeOrders.Instead(o) is BattleOrder steps) return Start(steps, f, key, now, ground);
             if (Castle != null)

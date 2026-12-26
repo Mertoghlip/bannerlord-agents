@@ -1789,6 +1789,16 @@
   "on": "2026-12-25",
   "text": "3ec107cefc031bb2"
  },
+ "battle-siege.far-mark-told": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "05f27b7cada7d771"
+ },
+ "battle-siege.far-off": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "71145aa05ce8fa49"
+ },
  "battle-siege.files-with-ground": {
   "by": "battle-agent",
   "on": "2026-12-25",
@@ -1862,7 +1872,7 @@
  "battle-siege.led-wall-named": {
   "by": "battle-agent",
   "on": "2026-12-26",
-  "text": "3ab5fca574f8bae8"
+  "text": "e089afb3f0c2c7f6"
  },
  "battle-siege.line-first": {
   "by": "battle-agent",
@@ -1878,6 +1888,11 @@
   "by": "command-center",
   "on": "2026-12-25",
   "text": "80633c461206d04c"
+ },
+ "battle-siege.marks-far-off": {
+  "by": "battle-agent",
+  "on": "2026-12-26",
+  "text": "969046c794fe512f"
  },
  "battle-siege.metres-inside": {
   "by": "battle-agent",

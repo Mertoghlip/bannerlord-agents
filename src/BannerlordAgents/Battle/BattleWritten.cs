@@ -66,8 +66,8 @@ namespace BannerlordAgents.Battle
 
         /// <summary>The steps that give one of these orders: the step's name, and the order as it is written there.</summary>
         internal static List<KeyValuePair<string, string>> Giving(BattleWritten w, params string[] what)
-            => w == null ? new List<KeyValuePair<string, string>>() : w.Steps.Values.Select(s => new KeyValuePair<string, string>(s.Name, s.Order?["do"]?.Type == JTokenType.String ? ((string)s.Order["do"]).Trim() : null))
-                .Where(s => what.Any(d => BattleText.Same(d, s.Value?.Replace('_', ' ')))).ToList();
+            => w == null ? new List<KeyValuePair<string, string>>() : w.Steps.Values.Select(s => new KeyValuePair<string, string>(s.Name, s.Order?.GetValue("do", StringComparison.OrdinalIgnoreCase) is JToken d && d.Type == JTokenType.String ? ((string)d).Trim() : null))
+                .Where(s => what.Any(w1 => BattleText.Same(w1, s.Value?.Replace('_', ' ')))).ToList();
 
         internal static BattleWritten Read(string json, out List<string> faults) => Read(json, out faults, false, null);
         /// <summary>name: the one it is given with, for a definition that doesn't say it itself (battle-written.name-beside).</summary>
