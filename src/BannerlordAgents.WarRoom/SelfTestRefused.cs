@@ -319,9 +319,12 @@ namespace BannerlordAgents.WarRoom
             public bool Answered(int n, Task run) => Until(() => System.Text.RegularExpressions.Regex.IsMatch(LogOf(Logs), "(Wake|Poke) #" + n + "( \\(a new conversation\\))?: (\\d+ order|NO ANSWER|it could not)"), run);
         }
 
-        /// <summary>An orders file named by the second it is written in, held whichever of the next sixty that is.</summary>
-        private static List<FileStream> HoldNames(RefusedRealm b, string name) =>
-            Enumerable.Range(0, 60).Select(s => HoldOpen(b.Orders(name + DateTime.Now.AddSeconds(s).ToString("HHmmss", CultureInfo.InvariantCulture) + ".json"))).ToList();
+        /// <summary>An orders file named by the second it is written in, held whichever of the next two minutes that is.</summary>
+        private static List<FileStream> HoldNames(RefusedRealm b, string name)
+        {
+            DateTime now = DateTime.Now;   // once: asked for each name anew, a second that turned over in between left out the very next one, and the answer was written after all
+            return Enumerable.Range(0, 120).Select(s => HoldOpen(b.Orders(name + now.AddSeconds(s).ToString("HHmmss", CultureInfo.InvariantCulture) + ".json"))).ToList();
+        }
 
         private static void RefusedWakes(string root)
         {
