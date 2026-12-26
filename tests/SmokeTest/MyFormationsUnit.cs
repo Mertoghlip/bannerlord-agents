@@ -112,6 +112,7 @@ namespace SmokeTest
             private readonly Action<bool, string> _check;
             private Mission _m;
             private Team _mine, _theirs;
+            private bool _machines;                                                  // machines stand on this field: the game's own part for them runs along
             private bool _holds;                                                     // I hold a castle, they storm it
             private int _no = 1;
             private static readonly List<string> Calls = new List<string>();          // every setter of a formation that was called: "Infantry SetMovementOrder Charge"
@@ -321,6 +322,7 @@ namespace SmokeTest
                     _had.Clear();
                     foreach (string g in _lieutenant.Given ?? new List<string>()) _had.Add(g);
                     foreach (string g in _letGo.Keys.ToList()) { _had.Add(g); if (--_letGo[g] <= 0) _letGo.Remove(g); }
+                    if (_machines) Quietly(Machines);
                     try { _lieutenant.OnMissionTick(0.1f); } catch (Exception e) { _out = _out ?? e; }
                 }
             }
