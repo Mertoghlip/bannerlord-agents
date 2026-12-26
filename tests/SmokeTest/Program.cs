@@ -294,6 +294,7 @@ namespace SmokeTest
             BattleSiegeOrdersUnitTests();   // Dec 26: my lieutenant in sieges: a siege's signs and the orders made of them
             BattleMineSiegeUnitTests();   // and what I am told of men on their way there
             MySiegeUnitTests(root);   // the same on a castle of the game's own parts: whose men and machines they are
+            EveryOrderUnitTests(root);   // every formation, my guards among them, with every order it may get
             BattleFirstBattleUnitTests();   // Dec 26: what my first battle against the agent changes
             TheirAgentUnitTests(root);   // the enemy's agent on the game's own types, from its first message to the end
             BattleStopsUnitTests(root);   // what I read when a limit ends an agent in a battle, and my own numbers for my formations
