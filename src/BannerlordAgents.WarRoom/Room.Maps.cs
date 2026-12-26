@@ -58,6 +58,8 @@ namespace BannerlordAgents.WarRoom
             public bool After => FirstDo != null;
         }
 
+        private static bool IsNumber(JsonNode n) => n is null || n is JsonValue v && (v.TryGetValue(out double _) || MapView.S(n) is string s && (s.Trim().Length == 0 || double.TryParse(s, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out _)));
+
         private static string Verb(JsonObject o) => MapView.S(o["do"] ?? o["order"] ?? o["verb"]);
 
         /// <summary>Can the game read this order (AgentChannel.WrongKind, without what bears on no map)? Its next ones are left out by themselves.</summary>
@@ -68,7 +70,8 @@ namespace BannerlordAgents.WarRoom
             if (o["poke"] is JsonValue p && !int.TryParse(p.ToString(), out _)) return false;
             foreach (string k in new[] { "at", "place", "target" }) if (o[k] is JsonObject || o[k] is JsonArray a && a.Count > 0 && a[0] is not JsonValue) return false;
             foreach (string k in new[] { "lords", "places" }) if (o[k] is JsonObject || o[k] is JsonValue && MapView.S(o[k]) == null || o[k] is JsonArray l && l.Any(x => x is JsonObject or JsonArray)) return false;
-            return o["settings"] is null or JsonObject or JsonArray { Count: 0 };
+            if (o["settings"] is JsonObject set) return set.All(kv => IsNumber(kv.Value));
+            return o["settings"] is null or JsonArray { Count: 0 };
         }
 
         /// <summary>

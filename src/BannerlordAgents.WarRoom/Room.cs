@@ -1709,6 +1709,9 @@ namespace BannerlordAgents.WarRoom
             if (o["orders"] == null) o["orders"] = new JsonArray();
             if (o["orders"] is JsonObject single) o["orders"] = new JsonArray(single.DeepClone());   // one order without its list (Dec 26)
             if (o["orders"] is not JsonArray list) return "\"orders\" is not a list";
+            // one tool, act, letter or watch written without its list is a list of one (a watch since 0.18, the others since Dec 26: they were dropped without a word)
+            foreach (string k in new[] { "tools", "diplomacy", "letters", "watch" })
+                if (o[k] is JsonObject { Count: > 0 } || o[k] is JsonValue v && v.ToString().Trim().Length > 0) o[k] = new JsonArray(o[k].DeepClone());
             int i = 0;
             foreach (JsonNode n in list)
             {
@@ -1876,11 +1879,7 @@ namespace BannerlordAgents.WarRoom
             if (suffix != null) file["kind"] = suffix;
             if (call != null) file["call"] = call;
             foreach (string k in new[] { "tools", "diplomacy", "letters", "watch" })
-            {
-                if (answer[k] is JsonArray list) { if (list.Count > 0) file[k] = list.DeepClone(); }
-                // one written without its list goes on as a list of one (a watch since 0.18, the others since Dec 26: they were dropped without a word)
-                else if (answer[k] is JsonObject { Count: > 0 } || answer[k] is JsonValue v && v.ToString().Trim().Length > 0) file[k] = new JsonArray(answer[k].DeepClone());
-            }
+                if (answer[k] is JsonArray list && list.Count > 0) file[k] = list.DeepClone();
             if (answer["note"] != null) file["note"] = answer["note"].DeepClone();
             else if (answer["plan"] != null) file["note"] = answer["plan"].DeepClone();
             string name = "poke-" + number + (suffix != null ? "-" + suffix + "-" + DateTime.Now.ToString("HHmmss", CultureInfo.InvariantCulture) : "");

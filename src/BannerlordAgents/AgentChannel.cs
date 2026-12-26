@@ -1249,6 +1249,8 @@ namespace BannerlordAgents
                         continue;
                     }
                     // ontology:begin read-answer
+                    // one that another program holds says nothing about the answer: it is read once it is let go (Dec 26, orders.answer-once)
+                    if (!Opens(f)) { Diag.Count("agent:lieutenant's answer held"); fresh = true; continue; }
                     // reading it that breaks off isn't tried again (Dec 26, lieutenant.answer-broken): nothing of it has reached the game, since it is handed over in the last step
                     string chatError, sayAgain = "";
                     bool taken;
@@ -1307,6 +1309,12 @@ namespace BannerlordAgents
         // ontology:begin read-answer
         /// <summary>The answers that were handled and whose file could not be set aside, by name and time: they are not handled again (Dec 26, orders.broken-answer; until then their orders and letters went out at each look).</summary>
         private readonly HashSet<string> _handled = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        private static bool Opens(string f)
+        {
+            try { using (new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) return true; }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { return false; }
+        }
 
         private static string FileKey(string f) => f + " " + System.IO.File.GetLastWriteTimeUtc(f).Ticks;
 
