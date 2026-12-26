@@ -294,6 +294,6 @@
 - id: my-side-in-sieges
   what: "Whose men and machines they are in a siege on my side: who may be sent to a machine, what goes back when I take a formation again, engines on my word, and what I am told."
   owner: battle agent
-  entries: [battle-my-sieges.commands, battle-my-sieges.plan-untouched, battle-my-sieges.hand-told-too, battle-my-sieges.no-foreign-crews, battle-my-sieges.calling-goes-back, battle-my-sieges.crew-when-mine, battle-my-sieges.engines, battle-my-sieges.tower-arrives, battle-my-sieges.steps-over-game, battle-my-sieges.told-of-orders, battle-my-sieges.only-some, battle-my-sieges.only-some-after, battle-my-sieges.counted-by-men, battle-my-sieges.no-keep, battle-my-sieges.gates-asked, battle-my-sieges.before, battle-my-sieges.switch, battle-my-sieges.stuck-after]
-  outputs: [src/BannerlordAgents/Battle/BattleArrivals.cs, src/BannerlordAgents/Battle/BattleMineSiege.cs]
+  entries: [battle-my-sieges.commands, battle-my-sieges.plan-untouched, battle-my-sieges.hand-told-too, battle-my-sieges.no-foreign-crews, battle-my-sieges.calling-goes-back, battle-my-sieges.crew-when-mine, battle-my-sieges.engines, battle-my-sieges.tower-arrives, battle-my-sieges.steps-over-game, battle-my-sieges.told-of-orders, battle-my-sieges.only-some, battle-my-sieges.only-some-after, battle-my-sieges.counted-by-men, battle-my-sieges.no-keep, battle-my-sieges.gates-asked, battle-my-sieges.before, battle-my-sieges.engine-places, battle-my-sieges.engine-too-many, battle-my-sieges.engines-before, battle-my-sieges.switch, battle-my-sieges.stuck-after]
+  outputs: [src/BannerlordAgents/Battle/BattleArrivals.cs, src/BannerlordAgents/Battle/BattleMachinePlaces.cs]
   tests: [tests/SmokeTest/BattleMineSiegeUnit.cs]

@@ -175,3 +175,28 @@ internal sealed class BattleArrivals
 | `battle_lieutenant_sieges` | `off`, `marks`, `talk`, `orders` | `orders` |
 
 `BattleOptions.LevelIn(kind)` for a siege of either kind gives the lower of `battle_lieutenant` and this one. In the lords' hall it orders nothing.
+
+## 8. Before the siege
+
+While I place my men (`fight` false), the parts of an answer that place are carried out at once, as in the field. Two things are a siege's own.
+
+**Formations:** `at` may be a castle's named place, a post or a spot, when it lies inside my zone. Bare metres mean the ground.
+
+**Engines:** the places the game offers for them stand among the ground's `things`, while engines can be placed: `{"name": "engine place 2", "kind": "engine place", "side": "left", "state": "siege tower", "says": "takes siege tower (0 left)", "x": .., "y": .., "z": ..}`. `state`: what stands there, `empty`, or `empty: ladders are used on this side`. `side` only for a ram or a tower.
+
+In an answer, `place` may also hold `{"machine": "<engine>", "at": "engine place 2"}`. Engines: `ram`, `siege tower`, `ballista`, `fire ballista`, `catapult`, `fire catapult`, `trebuchet`, and `none`, which takes away what stands there. What stood there before goes back to those left.
+
+`BattlePlacing.Machine`: the engine; `Formation` is null then. An entry with both is a fault. For the enemy's agent an entry with `machine` is refused.
+
+```csharp
+/// Game types: only on my side, only from OnMissionTick, while I place my men.
+internal sealed class BattleMachinePlaces
+{
+    internal BattleMachinePlaces(Mission mission);
+    internal bool Open { get; }                             // the placing is going on, and I lead the army
+    internal List<BattleThing> Things();                    // empty when it isn't open
+    internal string Put(string machine, string place);      // null: done; "": it is so already; else why not
+}
+```
+
+Refused, with the reason in words: no such place; an engine that doesn't fit there (with what does); none of it left (with where they stand); the siege has begun, or I fight in another lord's army.

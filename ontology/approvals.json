@@ -819,10 +819,25 @@
   "on": "2026-12-26",
   "text": "f277aa5a45222040"
  },
+ "battle-my-sieges.engine-places": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "bfb03bd47d1fd8db"
+ },
+ "battle-my-sieges.engine-too-many": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "744c69d0b9828cea"
+ },
  "battle-my-sieges.engines": {
   "by": "lieutenant",
   "on": "2026-12-26",
   "text": "e28316dcc658aaac"
+ },
+ "battle-my-sieges.engines-before": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "ebfe79a97e3b3917"
  },
  "battle-my-sieges.gates-asked": {
   "by": "lieutenant",
