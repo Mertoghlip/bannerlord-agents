@@ -1,0 +1,126 @@
+# Contract: what my first battle against the agent changes (0.39.0)
+
+Names and shapes only, on top of the contracts battle-talk, battle-runner, battle-spots, battle-after and recorder-counts. Where one of them says something else, this one counts. What must happen is in the entries that carry the note "From my first battle against the agent".
+
+## 1. Files and paths
+
+- Every path in a file between game and room is a full one: `ground.folder`, `about.plan_file`, `over.recording`. A text that begins with `..` or holds no drive or root is a fault.
+- `BattleField.Full(string path)`: the full path; null for null or empty. No game types needed.
+- When the map's files can't be used the battle room writes `<battle>\trouble.json`: `{"what": "map", "why": "<file and reason>"}`, once a battle. The module says it on my screen once and in the log. The agent's message has a line under THE GROUND: `This field's files can't be used (<why>): no heights, woods or water are known, and find_spots and check_spot don't work here.`
+
+## 2. A castle's sides and things
+
+- Sides are `left`, `middle`, `right`. In answers `gate` is understood too and means the side the outer gate is on. `side` of a thing is never `gate`. `BattleGround.GateSide`: that side; `"gate_side": "left"`.
+- Names: `left wall`, `middle wall`, `right wall`. Of places found by code: `... on the left`, `... in the middle`, `... on the right`, `... far back`.
+- The ram's `side` is the one it goes to.
+- `"behind the <gate or wall>"` is in `things` only when it lies at least 3 m from that gate or wall. Else the name is unknown everywhere, also in orders.
+- A stretch of a wall that lies no more than 1 m above the ground outside or inside is no wall stretch and isn't told.
+- `BattleThing.Room` (`"room": 22`): how many men have ground there in ranks, for a stretch of wall; left out where it isn't known.
+- An engine of its own without an order has the state `the game chooses`. `BattleThing.CanHit` (`"can_hit": ["their archers 3"]`): the formations and things of the other side it could hit now; own engines only, empty when none.
+
+## 3. A formation
+
+New fields of `BattleFormation`; left out when not known.
+
+| Field | JSON | What |
+|---|---|---|
+| `double[] Centre` | `centre` | the middle of its block, `[ahead, beside]`; both sides |
+| `double[] Block` | `block` | the block's width and depth (m), turned the way it faces; both sides |
+| `string Nearest`, `double? Gap` | `nearest`, `gap` | the nearest formation of the other side and the ground between the two blocks; both sides |
+| `int? There` | `there` | men who stand at the place its order names; null when it names none |
+| `int? Room` | `room` | how many have ground at that place; null when not known |
+| `bool? Arrived` | `arrived` | it has arrived there |
+| `int? OnWall` | `on_wall` | in a siege: its men who stand on a wall |
+| `int? MovedOn` | `moved_on` | men it has had who are in other formations now |
+| `bool? Retreats` | `retreats` | its order is a retreat |
+| `BattleFelled Felled` | `felled` | what brought its men down so far: `{"arrows": 110, "engines": 35, "hand": 7, "other": 0}` |
+
+- `ClearShot` and `FriendInWay` are gone, from the class, the files and the message.
+- `Speed` and `Heading` come from the men's own movement (the middle one of a sample), not from the formation's middle.
+- `contact`: `Gap` at most 15 m. So a formation in contact always has a `gap` of 15 m or less, unless `nearest` is another one that is nearer still.
+
+```csharp
+/// The ground a formation's men really stand on. No game types.
+internal static class BattleBlocks
+{
+    /// men: x, y one after the other, on the map. facing: a unit vector. Those far from all the others are left out.
+    /// Gives middle x, middle y, width, depth; null without men. One man: 1 x 1 m.
+    internal static double[] Of(IList<double> men, double[] facing);
+    /// The men of a formation who stand at a place. men: x, y, z one after the other. place: x, y, z, where the middle of the front rank belongs.
+    /// width, depth: the ground its ranks would cover. Height counts only with height = true (sieges).
+    internal static int There(IList<double> men, double[] place, double[] facing, double width, double depth, bool height);
+    /// there of men, with room for so many (null: for all).
+    internal static bool Arrived(int there, int men, int? room);
+    internal const double Within = 3, Share = 0.7;
+}
+```
+
+`BattlePlaces.Middle` and `BattlePlaces.Gap` go by `Centre` and `Block` where they are known, else as before. So `distance`, `nearest_distance`, `coming`, `near`, `in_contact` do too. `width` and `depth` in expressions stay those of the planned ranks.
+
+## 4. A moment
+
+`BattleMoment`: `int Fallen, TheirFallen, TheirToCome, ToEngines, TheirToEngines` (-1 not known; `fallen`, `their_fallen`, `their_to_come`, `to_engines`, `their_to_engines`): men of either army fallen since the battle began, still to come, and of the fallen those brought down by an engine. `double[] NewMenAt` (`new_men_at`): where its new men arrive; null until the first have come.
+
+`general` is null once he has fallen or left, whatever happens to his number afterwards.
+
+## 5. When it is woken
+
+```csharp
+internal BattleDesk(double leastGap, double quietMost, double silence, double lostShare, double armyShare = 0.15, int leastLost = 10);
+```
+
+- Counted since the last `Sent` (before the first one: since the first `Look`), from the moment given to the last `Look` before it.
+- A formation: `lost / (men then + joined since)` at or above `lostShare`, and `lost` at least `leastLost`. Lost are `Fallen` and `Fled`; of a formation whose `Retreats` is true only `Fallen`. A formation that wasn't there then has 0 men then, and all its `Had` have joined.
+- The army: the same over all its formations together, those gone since included as far as their numbers were known, with `armyShare`.
+- Never with a number of -1.
+- Words: `infantry has lost 128 of its 383 men since the last wake`, `your army has lost 193 of its 1263 men since the last wake`.
+- These reasons aren't kept: they are worked out anew at each `Look`, and stand after the others.
+
+## 6. What has changed
+
+New lines and endings of `Changes`:
+- after a line about men lost, when `Felled` of both moments is known: `; brought down by arrows and javelins 110, engines 35, weapons in the hand 7, something else 1` (only those above 0, in this order).
+- `infantry 2 has lost its captain, Dramthak`
+- `archers has arrived: 150 of its 178 men stand at its place`; with less room than men: `archers has arrived: 20 of its 178 men stand at its place, there is no ground for more`. Once `Arrived` has become true.
+- `your new men arrive at [221, -29]`: once `NewMenAt` is known.
+- `BattleField.Fate`: `: of the 618 men it has had 3 fell, 122 fled and 493 had gone to other formations`; the last part only when it isn't 0.
+
+## 7. Written orders
+
+- `BattleWritten.Read(string json, out List<string> faults, string name = null)`: `name` is used when the definition has none.
+- A setting or a remembered name may be called like a function (`near`, `distance`, ...), not like one of the names or one of its own kind already there.
+
+## 8. Places beside a formation
+
+- Inside a castle a place beside, before or behind a formation is allowed in every order, also in the steps of a written one, and so are points a rule works out from formations (`near`, `not_behind`, `spot`, `place` when it was given beside a formation). `BattleSpot.Of` stays set on such a point with `Point`; its height is that formation's. Only metres that the agent itself writes are refused there.
+- `BattlePlaces.Beside(where, by, of, width, depth, self)`: with `self` true (the formation goes by itself) it is `by` metres from where its front stands now, without any width or depth.
+
+## 9. The end
+
+`over.result` in words, for whoever reads it: `you won`, `they won`, `you retreated`, `they retreated`, `the walls are lost, and enough of your men got away to the keep: a fight there follows, which you don't command`, on the stormers' side `the walls are won, and enough of theirs got away to the keep: a fight there follows, which you don't command`, `it was left before it was decided`. Never a word of the game's code.
+
+The page after a battle says it from my side: my lieutenant's `you` is me.
+
+## 10. The agent's message
+
+- A place that wasn't in an earlier message of this conversation comes once in a table NAMED PLACES FOUND SINCE, with the columns of NAMED PLACES; new column `men who have ground there`.
+- YOUR FORMATIONS: without the two columns on clear shots. New: `at its place` (`22 of 178`, `22 of 178, no ground for more`), `on the wall`, `its men stand` (`24 x 30 m about [160, -20]`; only when that lies more than 8 m from the planned ranks' middle or is more than half as wide or deep again).
+- `nearest of theirs` and `nearest of yours` are the module's `nearest` and `gap` when they are there.
+- Under the armies: `Fallen so far: yours 1050 (30 to engines), theirs 61 (61 to engines)` and `Still to come: yours 3017, theirs 8900`.
+- Engines: new column `could hit now`.
+- When the castle marks no place to wait: `No place to wait is marked behind: outer gate, right wall. The place of a gate or wall is the opening itself.`
+
+## 11. The recording
+
+- Header `version` 5. Every formation row has `z`; in a siege `up`, its men on a wall. Every frame has `az`: the height of each man in `a`, in the same order. `gc`: true when the game tidied its memory during the frame; such a frame isn't counted in `over_budget`.
+- A count's row has `sight`: five numbers, how many of its men with something to shoot had each of the game's answers 0 to 4 about their target.
+- Older recordings lack all of these, and every tool still reads them.
+
+## 12. Settings (battle.txt)
+
+| Line | From the start |
+|---|---|
+| `battle_wait_unplaced` | `on` |
+| `battle_lost_share` | 0.25 |
+| `battle_army_share` | 0.15 (0.05 to 0.9) |
+| `battle_least_lost` | 10 (1 to 200) |
