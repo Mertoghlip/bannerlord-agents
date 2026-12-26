@@ -37,7 +37,7 @@ namespace BannerlordAgents.BattleRoom
             sb.Append("<!doctype html>\n<html lang=\"en\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>Battle ").Append(E(b.Name)).Append("</title>\n<style>").Append(Style).Append("</style>\n<main>\n");
             sb.Append("<h1>").Append(mine ? "My lieutenant in a battle" : "The enemy's agent in a battle").Append("</h1>\n<p class=\"about\">");
             sb.Append(E(string.Join(", ", new[] { Js.Str(b.About["kind"]), Js.Str(b.About["place"]), Js.Str(b.About["date"]), Js.Str(b.About["realm"]) }.Where(s => !string.IsNullOrWhiteSpace(s)))));
-            sb.Append(". ").Append(E(Js.Str(over?["result"]) is string r ? "It ended after " + Js.N(Js.Num(over["t"])) + " s: " + End(r, mine) + "." : "Its end wasn't noted.")).Append("</p>\n");
+            sb.Append(". ").Append(E(b.Ended(over) is string r ? "It ended after " + Js.N(Js.Num(over["t"])) + " s: " + End(r, mine) + "." : "Its end wasn't noted.")).Append("</p>\n");
             List<KeyValuePair<int, JObject>> wakes = b.Wakes.ToList();
             for (int i = 0; i < wakes.Count; i++) One(sb, b, wakes[i].Key, wakes[i].Value, i + 1 < wakes.Count ? wakes[i + 1].Value : null);
             return sb.Append("</main></html>\n").ToString();
@@ -54,7 +54,7 @@ namespace BannerlordAgents.BattleRoom
             if (r == "they won") return other + " won";
             if (r == "you retreated") return me + " retreated";
             if (r == "they retreated") return other + " retreated";
-            if (r == "DefenderPullBack" || r.StartsWith("the walls are ", StringComparison.Ordinal)) return "the walls were taken, and enough of their defenders got away to the keep for a fight there";
+            if (r.StartsWith("the walls are ", StringComparison.Ordinal)) return "the walls were taken, and enough of their defenders got away to the keep for a fight there";
             return r;
         }
 

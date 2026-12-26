@@ -142,6 +142,21 @@ namespace BannerlordAgents.BattleRoom
             return Wakes.TryGetValue(n, out JObject now) && Has(now) && !Wakes.Any(w => w.Key < n && Has(w.Value));
         }
 
+        /// <summary>How it ended, in the words of now: battles from before 0.39.0 can hold the game's own word (battle-after.end-in-words). Null when that isn't known.</summary>
+        public string Ended(JObject over)
+        {
+            string r = Js.Str(over?["result"]);
+            bool storms = Js.Str(About["side"]) == "attacker";
+            return r switch
+            {
+                "None" => "it ended undecided",
+                "AttackerVictory" => storms ? "you won" : "they won",
+                "DefenderVictory" => storms ? "they won" : "you won",
+                "DefenderPullBack" => storms ? "the walls are won, and enough of theirs got away to the keep: a fight there follows, which you don't command" : "the walls are lost, and enough of your men got away to the keep: a fight there follows, which you don't command",
+                _ => r
+            };
+        }
+
         public bool Siege => Js.Yes(Ground?["siege"]) || Js.Yes(About["siege"]);
 
         /// <summary>

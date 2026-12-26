@@ -145,7 +145,9 @@ namespace BannerlordAgents.BattleRoom
             double come = Js.Had(moment["to_come"]);
             double theirs = Js.Had(moment["their_to_come"]), fell = Js.Had(moment["fallen"]), theyFell = Js.Had(moment["their_fallen"]), hit = Js.Had(moment["to_engines"]), theyHit = Js.Had(moment["their_to_engines"]);
             string Engines(double n) => n > 0 ? " (" + Js.N(n) + " to engines)" : "";
-            if (!double.IsNaN(fell) && !double.IsNaN(theyFell)) sb.Append("Fallen so far: yours ").Append(Js.N(fell)).Append(Engines(hit)).Append(", theirs ").Append(Js.N(theyFell)).Append(Engines(theyHit)).Append('\n');
+            // of an army of which it isn't known nothing is said, and the other's number stays
+            string[] fallen = { double.IsNaN(fell) ? null : "yours " + Js.N(fell) + Engines(hit), double.IsNaN(theyFell) ? null : "theirs " + Js.N(theyFell) + Engines(theyHit) };
+            if (fallen.Any(x => x != null)) sb.Append("Fallen so far: ").Append(string.Join(", ", fallen.Where(x => x != null))).Append('\n');
             if (double.IsNaN(theirs)) sb.Append("Your men still to come: ").Append(double.IsNaN(come) ? "not known" : Js.N(come)).Append('\n');
             else sb.Append("Still to come: yours ").Append(double.IsNaN(come) ? "not known" : Js.N(come)).Append(", theirs ").Append(Js.N(theirs)).Append('\n');
             if (Js.Pair(moment["new_men_at"]) is double[] arrive) sb.Append("Your new men arrive at ").Append(Js.At(arrive)).Append('\n');
@@ -230,7 +232,7 @@ namespace BannerlordAgents.BattleRoom
         {
             if (q == null || ReferenceEquals(q.Front, q.At)) return null;
             double[] ranks = { q.Front[0] - q.Facing[0] * q.RanksDeep / 2, q.Front[1] - q.Facing[1] * q.RanksDeep / 2 };
-            bool Off(double real, double plan) => Math.Abs(real - plan) > 4 && (real > 1.5 * plan || plan > 1.5 * real);
+            bool Off(double real, double plan) => real - plan > 4 && real > 1.5 * plan;
             double dx = q.Middle[0] - ranks[0], dy = q.Middle[1] - ranks[1];
             return dx * dx + dy * dy > 64 || Off(q.Width, q.RanksWide) || Off(q.Depth, q.RanksDeep) ? Js.N(q.Width) + " x " + Js.N(q.Depth) + " m about " + Js.At(q.Middle) : "-";
         }

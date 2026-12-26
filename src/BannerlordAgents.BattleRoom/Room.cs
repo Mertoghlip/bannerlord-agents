@@ -122,7 +122,7 @@ namespace BannerlordAgents.BattleRoom
 
         public Room(string root, Settings c, GameWatch game = null, Action<string> echo = null, Role role = null)
         {
-            _root = root;
+            _root = Path.GetFullPath(root);   // Claude Code, the game and this program each see a short path from another folder
             _role = role ?? Role.Enemy;
             _c = c;
             _game = game ?? new GameWatch();
@@ -836,8 +836,19 @@ namespace BannerlordAgents.BattleRoom
             var last = new Dictionary<string, JObject>(StringComparer.OrdinalIgnoreCase);
             foreach (JObject said in Answers(b, before))
                 foreach (JObject w in said["write"] is JObject one ? new[] { one } : Js.Rows(said["write"]))
-                    last[(Js.Str(w["name"]) ?? "").Trim()] = w;
+                    last[(Js.Str(w["name"]) ?? "").Trim()] = WithName(w);
             return last;
+        }
+
+        /// <summary>A written order whose name stands only beside its definition gets it into the definition, too: so it is read the same wherever it goes from here (battle-written.name-beside).</summary>
+        private static JObject WithName(JObject w)
+        {
+            if (w["definition"] is not JObject d || Js.Str(d["name"]) != null || Js.Str(w["name"]) is not string name) return w;
+            var with = (JObject)w.DeepClone();
+            d = (JObject)with["definition"];
+            d.Remove("name");
+            d.AddFirst(new JProperty("name", name.Trim()));
+            return with;
         }
 
         /// <summary>Its answers to the wakes before one, in their order.</summary>
@@ -933,7 +944,9 @@ namespace BannerlordAgents.BattleRoom
             {
                 if (job.Dead) return false;
                 if (answer["orders"] == null && answer["write"] != null) answer["orders"] = answer["write"];   // the name a battle's answer has for the same thing
-                List<string> lines = memory.SessionDone(waiting, answer, OrderFault(answer["orders"] is JObject one ? new[] { one } : Js.Rows(answer["orders"])));
+                if (answer["orders"] is JObject single) answer["orders"] = new JArray(single);
+                if (answer["orders"] is JArray list) answer["orders"] = new JArray(list.Select(o => o is JObject w ? WithName(w) : o.DeepClone()));
+                List<string> lines = memory.SessionDone(waiting, answer, OrderFault(Js.Rows(answer["orders"])));
                 Say("the session for " + string.Join(", ", waiting) + " is done in " + Js.N(job.Clock.Elapsed.TotalSeconds) + " s" + (lines.Count > 0 ? ": " + string.Join("; ", lines) : ""));
                 _lastSign = DateTime.UtcNow;
                 return true;
