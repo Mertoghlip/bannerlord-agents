@@ -23,7 +23,7 @@ namespace SmokeTest
             {
                 CultureInfo.CurrentCulture = new CultureInfo("de-DE");
                 var bench = new BattleStopsBench(Path.Combine(root, "battle-stops"));
-                foreach (Action part in new Action[] { bench.Reads, bench.Says, bench.SaysShort, bench.OnlyOnce, bench.NoLaterThanTheAnswer, bench.Unreadable, bench.Numbers, bench.NumbersOdd, bench.NumbersByChance })
+                foreach (Action part in new Action[] { bench.Reads, bench.Says, bench.SaysShort, bench.SaysMyWords, bench.OnlyOnce, bench.NoLaterThanTheAnswer, bench.Unreadable, bench.Numbers, bench.NumbersOdd, bench.NumbersByChance })
                 {
                     try { part(); }
                     catch (Exception e) { Check(false, "contract: " + part.Method.Name + " ran to its end without an exception (" + e.GetType().Name + ": " + e.Message + " " + (e.StackTrace ?? "").Split('\n').FirstOrDefault()?.Trim() + ")"); }
@@ -89,6 +89,21 @@ namespace SmokeTest
                         Check(Has(brief, "for the same reason") && !Has(brief, Why) && !Has(brief, "next battle") && !Has(brief, "usage_most") && brief.Length < whole.Length && Has(brief, mine ? "Your men keep the orders they have" : "The game's AI leads the enemy's army"), "battle-safety.stop-says: " + (mine ? "my lieutenant" : "the enemy's agent") + " stops for what the other one stopped for, " + kind + ": short, but who leads is told (" + brief + ")");
                         Check(other == whole, "contract, the words: the other one stopped for something else: the whole line (" + other + ")");
                     }
+            }
+
+            /// <summary>My words that got no answer stand right after the reason, before what I can do.</summary>
+            public void SaysMyWords()
+            {
+                const string More = "Your words \"archers to the hill\" and \"cavalry back\" got no answer.";
+                foreach (bool mine in new[] { false, true })
+                    foreach (string kind in Kinds)
+                        foreach (string told in new[] { null, kind })
+                        {
+                            string s = BattleStops.Words(mine, new BattleStop { Kind = kind, Why = Why }, true, told, More) ?? "", without = BattleStops.Words(mine, new BattleStop { Kind = kind, Why = Why }, true, told) ?? "", reason = told == null ? Why : "for the same reason";
+                            int a = s.IndexOf(reason, StringComparison.Ordinal), b = s.IndexOf(More, StringComparison.Ordinal), c = s.IndexOf(mine ? "Your men keep the orders they have" : "The game's AI leads the enemy's army", StringComparison.OrdinalIgnoreCase);
+                            Check(a > 0 && b > a && b - a - reason.Length <= 2 && c > b && s.Replace(More, "").Replace("  ", " ").Trim() == without.Trim(), "contract, the words: " + (mine ? "my lieutenant, " : "the enemy's agent, ") + kind + (told == null ? "" : ", told already") + ": my unanswered words right after the reason, and all else as without them (" + s + ")");
+                        }
+                Check(BattleStops.Words(true, new BattleStop { Kind = "plan", Why = Why }, false, null, null) == W(true, "plan", false), "contract, the words: no words of mine wait: the line stays as it is");
             }
 
             // ---------- how the module hears of it ----------

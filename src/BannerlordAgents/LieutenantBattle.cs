@@ -95,6 +95,12 @@ namespace BannerlordAgents
         internal static bool HasNews => _talk?.Shown.Count > 0;
         /// <summary>The box is open: lines that have stood in it for so long count as read, and aren't said in the chat as well. now: the box's clock (s).</summary>
         internal static void Read(double now) => _talk?.Shown.RemoveAll(l => l.Drawn.HasValue && now - l.Drawn.Value >= LieutenantBattleBox.ReadAfter);
+        /// <summary>These lines stand in the open box since now, if not before. One that newer lines have pushed out hasn't been read by that.</summary>
+        internal static void Stand(List<LieutenantBattleTalk.Line> box, double now)
+        {
+            foreach (LieutenantBattleTalk.Line l in box) l.Drawn = l.Drawn ?? now;
+            foreach (LieutenantBattleTalk.Line l in _talk?.Shown ?? new List<LieutenantBattleTalk.Line>()) if (!box.Contains(l)) l.Drawn = null;
+        }
         internal static List<LieutenantBattleTalk.Line> TakeShown() => _talk?.TakeShown() ?? new List<LieutenantBattleTalk.Line>();
 
         /// <summary>What the box says under the line of text: its own keys, and those of the tools as my settings have them.</summary>
@@ -136,9 +142,13 @@ namespace BannerlordAgents
             if (_talk == null) return;
             _stop = _side;
             _stopWhy = why;
+            bool ordered = _side?.Level == MyLevel.Orders;
             Quit(why);
-            Say("Your lieutenant can't be talked to for the rest of this battle: " + why + ". What you wrote is kept.");
+            Say("Your lieutenant can't be talked to for the rest of this battle: " + why + ". What you wrote is kept." + (ordered ? YoursAgain : ""));
         }
+
+        /// <summary>What goes with a line about a talk that has broken: with it all its orders end, and no talk is left to say that (battle-lieutenant.our-error-all).</summary>
+        internal const string YoursAgain = " All your formations are yours, and keep what they were told last.";
 
         /// <summary>
         /// A line about my lieutenant when there is no talk any more to hold it: whole, for no box can show the rest. It goes the talk's own way into the game's chat; when that is what
