@@ -526,8 +526,8 @@
  },
  "battle-lieutenant.chat-most": {
   "by": "lieutenant",
-  "on": "2026-12-26",
-  "text": "683dc92eaf312087"
+  "on": "2026-12-27",
+  "text": "a012a38e7fc290f3"
  },
  "battle-lieutenant.decided": {
   "by": "owner",
@@ -556,8 +556,8 @@
  },
  "battle-lieutenant.game-chat": {
   "by": "lieutenant",
-  "on": "2026-12-26",
-  "text": "faaf44d8fee09ab6"
+  "on": "2026-12-27",
+  "text": "ea75bcfc4148de6c"
  },
  "battle-lieutenant.given-up-after": {
   "by": "lieutenant",
@@ -596,8 +596,8 @@
  },
  "battle-lieutenant.in-the-chat": {
   "by": "lieutenant",
-  "on": "2026-12-26",
-  "text": "10dc810136c6af53"
+  "on": "2026-12-27",
+  "text": "2639e205c01a9723"
  },
  "battle-lieutenant.left-alone": {
   "by": "lieutenant",
@@ -771,13 +771,18 @@
  },
  "battle-lieutenant.opens-by-enter": {
   "by": "lieutenant",
-  "on": "2026-12-26",
-  "text": "31a3c35c4a64dc5c"
+  "on": "2026-12-27",
+  "text": "573593b96a9a4b88"
  },
  "battle-lieutenant.ordered-once": {
   "by": "lieutenant",
   "on": "2026-12-26",
   "text": "f5f844526fed8853"
+ },
+ "battle-lieutenant.other-lines": {
+  "by": "lieutenant",
+  "on": "2026-12-27",
+  "text": "1b1a15b0bd6ffbb3"
  },
  "battle-lieutenant.others-change": {
   "by": "battle-agent",
@@ -818,6 +823,11 @@
   "by": "lieutenant",
   "on": "2026-12-25",
   "text": "f9c0b8e1459123e9"
+ },
+ "battle-lieutenant.read-after": {
+  "by": "lieutenant",
+  "on": "2026-12-27",
+  "text": "22bc08046ca36f1f"
  },
  "battle-lieutenant.refused-most": {
   "by": "battle-agent",
@@ -1011,8 +1021,8 @@
  },
  "battle-my-sieges.after-all": {
   "by": "lieutenant",
-  "on": "2026-12-26",
-  "text": "5f38f6ff91612c65"
+  "on": "2026-12-27",
+  "text": "ad3a60bba6d6bd95"
  },
  "battle-my-sieges.before": {
   "by": "lieutenant",
@@ -1084,6 +1094,11 @@
   "on": "2026-12-26",
   "text": "bfb03bd47d1fd8db"
  },
+ "battle-my-sieges.engine-signs": {
+  "by": "lieutenant",
+  "on": "2026-12-27",
+  "text": "637a91ea48dd2ade"
+ },
  "battle-my-sieges.engine-too-many": {
   "by": "lieutenant",
   "on": "2026-12-26",
@@ -1098,6 +1113,11 @@
   "by": "lieutenant",
   "on": "2026-12-26",
   "text": "ebfe79a97e3b3917"
+ },
+ "battle-my-sieges.engines-shown": {
+  "by": "lieutenant",
+  "on": "2026-12-27",
+  "text": "ca4543e6e2986ce2"
  },
  "battle-my-sieges.every-place": {
   "by": "lieutenant",

@@ -417,18 +417,18 @@
   note: For 0.41.0. Settled by the lieutenant's chat on Dec 26.
 - id: battle-lieutenant.in-the-chat
   kind: rule
-  says: "While its box is shut, whatever my lieutenant or code says to me in a battle stands in the game's own chat at the lower left: one line each, beginning with \"Lieutenant\". No area of ours opens for it."
+  says: "While its box is shut, what my lieutenant says to me in a battle and what code tells me of its orders and our talk stands in the game's own chat at the lower left: one line each, beginning with \"Lieutenant\" or naming it. No area of ours opens for it."
   uses: [battle-lieutenant.chat-most]
   because: [battle-lieutenant.game-chat]
   note: "My words, Dec 26, 2026, in the command center's chat: \"whenever the liutenant wants to 'tell me' something that opens the black text area on the left side, it can just use the game's normal chat that is on the lower side. The black text box takes up too much of the screen for just notifications.\""
 - id: battle-lieutenant.opens-by-enter
   kind: rule
   says: Its box opens only when I press Enter. What I have read in the open box isn't said again in the chat, and what was told while it was shut stands in it when I open it.
-  uses: [battle-lieutenant.in-the-chat]
+  uses: [battle-lieutenant.in-the-chat, battle-lieutenant.read-after]
   note: "My words, Dec 26, 2026, in the command center's chat: \"whenever the liutenant wants to 'tell me' something that opens the black text area on the left side, it can just use the game's normal chat that is on the lower side. The black text box takes up too much of the screen for just notifications.\""
 - id: battle-lieutenant.chat-most
   kind: setting
-  says: How many letters of a line the game's chat gets. The rest stands in the box.
+  says: How many letters of a line the game's chat gets; the rest stands in the box. A line that comes as the battle or our talk ends goes in whole, because the box can't be opened any more.
   value: 240
   min: 80
   max: 600
@@ -436,7 +436,20 @@
   note: The longest answer in my storm of Dale had 202 letters with its beginning.
 - id: battle-lieutenant.game-chat
   kind: fact
-  says: The game's chat shows a line for 10 seconds and keeps the last 100, which can be read when it is opened. A long line runs on over several rows. It can be switched off in the game's options.
+  says: The game's chat shows a line for 10 seconds and keeps the last 250, which can be read when it is opened. A long line runs on over several rows. In battles it is off when the chat or the whole battle display is switched off in the options.
   known_from: read
-  where: MPChatLineVM, MPChatVM, SPChatLog.xml, BannerlordConfig.EnableSingleplayerChatBox
+  where: MPChatLineVM, MPChatVM.IsChatAllowedByOptions, GauntletChatLogView.LoadMovie, SPChatLog.xml, BannerlordConfig.EnableSingleplayerChatBox and HideBattleUI
   version: 1.4.8
+  note: "Until Dec 27 it said the last 100: that is the number for several players."
+- id: battle-lieutenant.other-lines
+  kind: rule
+  says: What our code says to me besides, such as what came of a key for spots, begins with "[Agents]" in the game's chat. So does a line about my lieutenant when its own way into that chat is what broke, or when no battle is on my screen.
+  uses: [battle-lieutenant.in-the-chat]
+  note: "Settled by the lieutenant's chat and the command center on Dec 27: that my lieutenant can't be talked to any more goes its own way, too, as long as that works."
+- id: battle-lieutenant.read-after
+  kind: setting
+  says: How long a line must have stood in the open box to count as read. One that came only just before the box was shut, or had no room in it, still goes into the chat.
+  value: 1
+  min: 0
+  max: 10
+  unit: seconds

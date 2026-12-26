@@ -67,6 +67,8 @@ namespace BannerlordAgents
         internal const double LeftAlone = 180;
         /// <summary>The keys are the box's only while its frames come: so long after the last one they are everybody's again (s).</summary>
         internal const double Alive = 1;
+        /// <summary>So long a line must have stood in the open box to count as read (s; battle-lieutenant.read-after).</summary>
+        internal const double ReadAfter = 1;
         /// <summary>So many failures in one battle end its talk; until then only the box is shut.</summary>
         internal const int MostFaults = 3;
         private static int _faults;
@@ -148,8 +150,7 @@ namespace BannerlordAgents
             _mission = battle;
             _stood = Screen.Standing;
             _vm = new LieutenantBattleVM { InputText = _draft };
-            _vm.Show(LieutenantBattle.Recent);
-            LieutenantBattle.TakeShown();   // it stands in the box
+            Put();
             _seen = LieutenantBattle.Turn;
             _typed = _draft;
             _typedAt = Now();
@@ -160,6 +161,14 @@ namespace BannerlordAgents
             _letGo = true;
             BattlePace.On(_mission, LieutenantBattle.Pace);
             Diag.Count("lieutenant:box in a battle opened");
+        }
+
+        /// <summary>The last lines of the talk into the box. Those that didn't fit, or stood there too shortly to be read, still go into the chat once it is shut.</summary>
+        private static void Put()
+        {
+            List<LieutenantBattleTalk.Line> now = LieutenantBattle.Recent;
+            _vm.Show(now);
+            foreach (LieutenantBattleTalk.Line l in now) l.Drawn = l.Drawn ?? Now();
         }
 
         /// <summary>One frame of the open box.</summary>
@@ -178,7 +187,8 @@ namespace BannerlordAgents
                 BattlePace.On(_mission, LieutenantBattle.Pace);
             }
             else if (Now() - _typedAt > LeftAlone) { Close(); return; }
-            if (LieutenantBattle.Turn != _seen) { _seen = LieutenantBattle.Turn; _vm.Show(LieutenantBattle.Recent); LieutenantBattle.TakeShown(); }
+            if (LieutenantBattle.Turn != _seen) { _seen = LieutenantBattle.Turn; Put(); }
+            if (LieutenantBattle.HasNews) LieutenantBattle.Read(Now());
             _vm.StatusText = LieutenantBattle.Status;
             if (Screen.Esc) { Close(); return; }
             if (!Screen.Enter) return;
@@ -215,9 +225,9 @@ namespace BannerlordAgents
         /// Into the game's own chat at the lower left, a line each (Dec 26, my word: a black area of ours "takes up too much of the screen for just notifications"). Until a battle is on the
         /// screen they wait. Nothing that is said to me opens the box, and what stood in the open box isn't said again.
         /// </summary>
-        internal static void Tell(List<LieutenantBattleTalk.Line> lines)
+        internal static void Tell(List<LieutenantBattleTalk.Line> lines, bool whole = false)
         {
-            foreach (LieutenantBattleTalk.Line l in lines) { LieutenantBattleTalk.Line line = l; Step("a line for the game's chat", () => Screen.Say(LieutenantBattleTalk.InChat(line), LieutenantBattle.Colour(line.Kind))); }
+            foreach (LieutenantBattleTalk.Line l in lines) { LieutenantBattleTalk.Line line = l; Step("a line for the game's chat", () => Screen.Say(LieutenantBattleTalk.InChat(line, whole), LieutenantBattle.Colour(line.Kind))); }
         }
 
         /// <summary>Another game is loaded: nothing of the last one stays, what was typed neither.</summary>

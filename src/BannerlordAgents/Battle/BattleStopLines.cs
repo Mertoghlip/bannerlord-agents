@@ -20,7 +20,7 @@ namespace BannerlordAgents.Battle
         private static Mission _of;
         private static string _told, _why;
 
-        /// <summary>more: said after it in the same line. Which of the two comes first gives the reason, the other then says "the same".</summary>
+        /// <summary>more: said in the same line, right after the reason. Which of the two comes first gives the reason, the other then says "the same".</summary>
         internal static void Add(bool mine, BattleStop stop, bool led, string more = null)
         {
             if (stop == null) return;
@@ -39,7 +39,7 @@ namespace BannerlordAgents.Battle
                 Waiting.Clear();
                 foreach (One o in now)
                 {
-                    string text = BattleStops.Words(o.Mine, o.Stop, o.Led, o.Stop.Kind == "failed" && o.Stop.Why != _why ? null : _told) + (o.More == null ? "" : " " + o.More);
+                    string text = BattleStops.Words(o.Mine, o.Stop, o.Led, o.Stop.Kind == "failed" && o.Stop.Why != _why ? null : _told, o.More);
                     _told = o.Stop.Kind;
                     _why = o.Stop.Why;
                     Log.Line("told: " + text);

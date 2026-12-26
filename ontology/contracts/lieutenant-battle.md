@@ -35,12 +35,12 @@ internal sealed class LieutenantBattleTalk
     internal List<Line> Recent { get; }            // the last of them, as many as fit in the box
     internal List<Line> Shown;                     // to be said to me and not said yet (0.41.0)
     internal List<Line> TakeShown();               // that, and it is empty then
-    internal static string InChat(Line l);         // how a line stands in the game's chat
+    internal static string InChat(Line l);         // how a line stands in the game's chat; with a second value true: whole, nothing cut off
     internal const int MostInChat = 240;
     internal string Status { get; }                // under the lines: "" when nothing is awaited
     internal bool Waiting { get; }                 // words of mine have no answer yet
     internal List<string> Notes, War;              // how I like my battles fought; my words about the war
-    internal sealed class Line { public string Kind, Text; public bool Chat; }
+    internal sealed class Line { public string Kind, Text; public bool Chat; public double? Drawn; }   // Drawn: when it first stood in the open box (the box's clock)
                                                    // Kind: me | it | told (code: refused, broken down, asked for, no answer, too late) | aside (small print)
                                                    // Chat: false when it is only in the box
 }
@@ -102,9 +102,11 @@ internal static class LieutenantBattleKeys
 
 `Report`, `Notes` and `War` go to the campaign's conversation as `Lieutenant.AfterBattle(report, window, liked)`: lines of the kinds `battle` and `fought` in the campaign's `lieutenant\chat.jsonl`; the report stands in `notes` of the next messages (`Lieutenant.NotesFor(n)`) until one that carried it is answered; `Lieutenant.Liked()` gives the next battle what I like. My words about the war are sent by `Lieutenant.OnPlayerSays(words, inBattle: true)` once I am back on the map; what an answer to them may give stands in `LieutenantRules.InBattle(battle, n, waits, extras, ref carry, drop, ref orders, ref propose, out heldBack)`, and the message says `in_battle`. Everything said in a battle also stands in `lieutenant\battles.jsonl`.
 
-**What is said to me** (0.41.0; `battle-lieutenant.in-the-chat`, `.opens-by-enter`): each line with `Chat` goes once through `Screen.Say`, in the box's next frame in which the box is shut and a battle is on the screen (`Screen.Battle` not null); until then it waits. What came while the box was open, or was still waiting as it opened, stands in the box and isn't said. The last lines of a battle are said as it ends, when it is still on the screen. A line that can't be said is lost for the chat, stands in the box, and ends nothing. Nothing but Enter opens the box.
+**What is said to me** (0.41.0; `battle-lieutenant.in-the-chat`, `.opens-by-enter`): each line with `Chat` goes once through `Screen.Say`, in the box's next frame in which the box is shut and a battle is on the screen (`Screen.Battle` not null); until then it waits. What has stood in the open box for `LieutenantBattleBox.ReadAfter` (1 s) counts as read and isn't said. What came only just before the box was shut, or had no room among the lines it shows (`Recent`), is said once it is shut; so is everything when the box couldn't be shown. The last lines of a battle are said as it ends, when it is still on the screen, and whole. An error in that costs neither the report nor the words I had typed. A line that can't be said is lost for the chat, stands in the box, and ends nothing. Nothing but Enter opens the box.
 
 `InChat`: one line without breaks, `<` and `>` as brackets, beginning with `Lieutenant: ` unless it names the lieutenant within its first 60 letters (`Lieutenant: To the wood.`, `Your lieutenant has stopped: ...`); longer than `MostInChat` letters it is cut there and ends with `... (Enter shows the rest)`.
+
+**Lines with no talk to hold them** (`battle-lieutenant.other-lines`): `LieutenantBattle.Say(string text)` says one about my lieutenant whole, through `Screen.Say` and `InChat`, as when the talk has broken: `Your lieutenant can't be talked to for the rest of this battle: our own code failed. What you wrote is kept.` When no battle is on the screen, or that way fails, it goes as our other lines do, with `[Agents]` before it.
 
 ## 2. In the battle room (`src/BannerlordAgents.BattleRoom/`)
 

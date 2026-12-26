@@ -39,6 +39,8 @@ namespace BannerlordAgents
             public string Kind, Text;
             /// <summary>It is said to me while the box is shut, too, in the game's own chat; else it only stands in the box.</summary>
             public bool Chat;
+            /// <summary>When it first stood in the open box, by the box's clock (s); null: not yet.</summary>
+            public double? Drawn;
         }
 
         /// <summary>Words of mine on their way.</summary>
@@ -146,11 +148,13 @@ namespace BannerlordAgents
         /// A line as the game's chat gets it: one, short, and told apart from the game's own by how it begins (battle-lieutenant.in-the-chat). The marks "less than" and "greater than" would
         /// be read as orders to the text's look.
         /// </summary>
-        internal static string InChat(Line l)
+        internal static string InChat(Line l) => InChat(l, false);
+        /// <remarks>whole: nothing is cut off, because no box can show the rest.</remarks>
+        internal static string InChat(Line l, bool whole)
         {
             string s = Regex.Replace(l.Text ?? "", @"\s+", " ").Trim().Replace('<', '(').Replace('>', ')');
             if (s.IndexOf("lieutenant", 0, Math.Min(60, s.Length), StringComparison.OrdinalIgnoreCase) < 0) s = "Lieutenant: " + s;
-            return s.Length <= MostInChat ? s : s.Substring(0, MostInChat).TrimEnd() + "... (Enter shows the rest)";
+            return whole || s.Length <= MostInChat ? s : s.Substring(0, MostInChat).TrimEnd() + "... (Enter shows the rest)";
         }
 
         private void Add(string kind, string text, bool screen)

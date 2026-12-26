@@ -251,26 +251,39 @@ namespace SmokeTest
             LieutenantBattle.Told(new BannerlordAgents.Battle.MyTold { Kind = "broken", Text = "The archers were driven off the hill." });
             Frame();
             bool inBox = screen.Vm.Lines.Last().Text == "The archers were driven off the hill.";
+            wall += LieutenantBattleBox.ReadAfter + 0.1;
+            Frame();
             screen.EscNow = true;
             Frame();
             screen.EscNow = false;
             Frame();
             check(there && recent.StartsWith("You: archers to the hill|") && recent.EndsWith("|Lieutenant: Archers to the hill."), "the box: an answer goes into the game's chat while the box is shut, opens nothing, and stands in the box when I open it (" + recent + ")");
             check(inBox && screen.Said.Count == 1, "the box: what is said while it is open stands in it and not in the chat as well (" + string.Join("|", screen.Said) + ")");
+            // it came in the very moment in which I shut the box: nobody can have read it there
+            Press();
+            LieutenantBattle.Told(new BannerlordAgents.Battle.MyTold { Kind = "broken", Text = "The archers are back." });
+            screen.EscNow = true;
+            Frame();
+            screen.EscNow = false;
+            Frame();
+            check(screen.Said.Count == 2 && screen.Said.Last() == "Lieutenant: The archers are back.", "the box: a line that came as I shut it goes into the chat (" + string.Join("|", screen.Said) + ")");
             // while no battle is on the screen it waits; and one that can't be said ends nothing
             screen.M = null;
             LieutenantBattle.Told(new BannerlordAgents.Battle.MyTold { Kind = "broken", Text = "One." });
             Frame();
-            bool waited = screen.Said.Count == 1;
+            bool waited = screen.Said.Count == 2;
             screen.M = m;
             screen.Fails = "Say";
             LieutenantBattle.Told(new BannerlordAgents.Battle.MyTold { Kind = "broken", Text = "Two." });
             Frame();
             check(waited && screen.Said.Last() == "Lieutenant: Two." && LieutenantBattle.Talks, "the box: a line waits until the battle is on the screen, and one that can't be said is lost for the chat alone (" + string.Join("|", screen.Said) + ")");
-            // the battle ends with the box open and half a sentence in it
+            // the battle ends with the box open, half a sentence in it and a long line that has just come
             Press();
             screen.Vm.InputText = "and the riders";
+            string longest = "The archers " + new string('a', 300);
+            LieutenantBattle.Told(new BannerlordAgents.Battle.MyTold { Kind = "broken", Text = longest });
             LieutenantBattle.Ended("won", false);
+            check(screen.Said.Last() == "Lieutenant: " + longest, "the box: what is told as the battle ends stands in the chat whole, since Enter shows no rest any more (" + screen.Said.Last().Length + ")");
             check(screen.Free && !LieutenantBattle.Talks && LieutenantBattleBox.Draft(false) == "", "the box: the battle's end shuts it");
             Press();
             check(screen.Free, "the box: after the battle Enter is the game's again");

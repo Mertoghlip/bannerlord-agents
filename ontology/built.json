@@ -168,9 +168,9 @@
    "battle-words.step": "e5bb2315d43280b2",
    "battle-words.written-order": "0ee8628d0e1129d2"
   },
-  "on": "2026-12-26",
+  "on": "2026-12-27",
   "outputs": {
-   "src/BannerlordAgents/Battle/BattleMine.cs": "092ba662685e78a0",
+   "src/BannerlordAgents/Battle/BattleMine.cs": "9ca17d738a3eb5b2",
    "src/BannerlordAgents/Battle/BattleMySide.cs": "85be54217758ae71",
    "src/BannerlordAgents/Battle/BattleWatch.cs": "6fb7525e762b373e"
   }
@@ -395,11 +395,11 @@
    "battle-safety.stop-wait": "8d4c9826b9eb179b",
    "battle-safety.told-on-screen": "9049f2af984c4843"
   },
-  "on": "2026-12-26",
+  "on": "2026-12-27",
   "outputs": {
    "src/BannerlordAgents/Battle/BattleStopHold.cs": "5978d619a27e0b03",
-   "src/BannerlordAgents/Battle/BattleStopLines.cs": "c8f714b86a238536",
-   "src/BannerlordAgents/Battle/BattleStops.cs": "a170511436561385"
+   "src/BannerlordAgents/Battle/BattleStopLines.cs": "58d051281ac5aa6c",
+   "src/BannerlordAgents/Battle/BattleStops.cs": "2e2ee7a15d674a7f"
   }
  },
  "battle-talk": {
@@ -472,15 +472,15 @@
    "battle-lieutenant.answer-takes": "9570412f59b8a2be",
    "battle-lieutenant.at-once": "a906a62e8ec88575",
    "battle-lieutenant.can-shoot": "cf913bb255256350",
-   "battle-lieutenant.chat-most": "683dc92eaf312087",
+   "battle-lieutenant.chat-most": "a012a38e7fc290f3",
    "battle-lieutenant.does-what-i-say": "f00be3d11ab922d0",
    "battle-lieutenant.flags": "31e8a425107c0faa",
    "battle-lieutenant.flags-most": "8e4be7b7a3224f2c",
-   "battle-lieutenant.game-chat": "faaf44d8fee09ab6",
+   "battle-lieutenant.game-chat": "ea75bcfc4148de6c",
    "battle-lieutenant.given-up-after": "90ba7b105ce1dc88",
    "battle-lieutenant.gives-lines": "9891a930c15bec70",
    "battle-lieutenant.guards": "4febf406e230c545",
-   "battle-lieutenant.in-the-chat": "10dc810136c6af53",
+   "battle-lieutenant.in-the-chat": "2639e205c01a9723",
    "battle-lieutenant.left-alone": "25e87801a6e99248",
    "battle-lieutenant.left-alone-after": "dfdd711665ec68e2",
    "battle-lieutenant.likes": "a043b2a445b72df3",
@@ -503,14 +503,16 @@
    "battle-lieutenant.nothing-dropped": "cf9c3175cfeaa963",
    "battle-lieutenant.number-is-place": "fe0f291de53da73b",
    "battle-lieutenant.numbers-where": "c65342b0be802d30",
-   "battle-lieutenant.opens-by-enter": "31a3c35c4a64dc5c",
+   "battle-lieutenant.opens-by-enter": "573593b96a9a4b88",
    "battle-lieutenant.ordered-once": "f5f844526fed8853",
+   "battle-lieutenant.other-lines": "1b1a15b0bd6ffbb3",
    "battle-lieutenant.our-error": "dadfa4e625d373d0",
    "battle-lieutenant.own-talk": "6e05eca83b69801e",
    "battle-lieutenant.pace": "ffa575992b948cfc",
    "battle-lieutenant.pace-goes-back": "cd59119f5b7e31c0",
    "battle-lieutenant.pace-longest": "e25cd37be5acf91c",
    "battle-lieutenant.raw-keys": "f9c0b8e1459123e9",
+   "battle-lieutenant.read-after": "22bc08046ca36f1f",
    "battle-lieutenant.report": "24be398c44944c37",
    "battle-lieutenant.says-numbers": "d444e5c0056ca6fd",
    "battle-lieutenant.seen-from": "f6dafb5a0da859cc",
@@ -543,9 +545,9 @@
    "src/BannerlordAgents.BattleRoom/Lines.cs": "ee4e110bfa49b263",
    "src/BannerlordAgents/Battle/BattleLines.cs": "1022d9974a869d91",
    "src/BannerlordAgents/Battle/BattleUnused.cs": "84f9a4998c4336dd",
-   "src/BannerlordAgents/LieutenantBattle.cs": "9e605c7655d67a9f",
-   "src/BannerlordAgents/LieutenantBattleBox.cs": "7c6ff0ec6740efe3",
-   "src/BannerlordAgents/LieutenantBattleTalk.cs": "f13a412f007f6645",
+   "src/BannerlordAgents/LieutenantBattle.cs": "d94466e06836a88e",
+   "src/BannerlordAgents/LieutenantBattleBox.cs": "cb3db9f7fb393de8",
+   "src/BannerlordAgents/LieutenantBattleTalk.cs": "2dc1ca81a9b0be17",
    "src/BannerlordAgents/LieutenantNumbers.cs": "bed70856119f9dbe"
   }
  },
@@ -565,7 +567,7 @@
    "battle-lieutenant.others-change": "f265b36d0e6086d6",
    "battle-lieutenant.steps": "a3996fceaf468136",
    "battle-lieutenant.whose-men": "2cb7fe3c0a8e1522",
-   "battle-my-sieges.after-all": "5f38f6ff91612c65",
+   "battle-my-sieges.after-all": "ad3a60bba6d6bd95",
    "battle-my-sieges.before": "fd74ae01e498cede",
    "battle-my-sieges.calling-goes-back": "a4257f7ced2027b2",
    "battle-my-sieges.commands": "af382952214cad91",
@@ -574,9 +576,11 @@
    "battle-my-sieges.crew-when-over": "574a9966e2106097",
    "battle-my-sieges.end-told-once": "a858c0fd7f21b2dc",
    "battle-my-sieges.engine-places": "bfb03bd47d1fd8db",
+   "battle-my-sieges.engine-signs": "637a91ea48dd2ade",
    "battle-my-sieges.engine-too-many": "744c69d0b9828cea",
    "battle-my-sieges.engines": "e28316dcc658aaac",
    "battle-my-sieges.engines-before": "ebfe79a97e3b3917",
+   "battle-my-sieges.engines-shown": "ca4543e6e2986ce2",
    "battle-my-sieges.every-place": "d9b6bc8c3e4deeae",
    "battle-my-sieges.gates-asked": "523b6abb84e28c7f",
    "battle-my-sieges.gone-on": "ebe363065bbdd368",
@@ -598,6 +602,8 @@
    "battle-my-sieges.plan-untouched": "a525023026ed18e4",
    "battle-my-sieges.steps-over-game": "6f35103d4de87fa6",
    "battle-my-sieges.stones-within": "45b4817da2082926",
+   "battle-my-sieges.storm": "4118bd668ca43fb2",
+   "battle-my-sieges.storm-no-way": "f0fec1d2d0bb5bda",
    "battle-my-sieges.stuck-after": "c7076026671adad5",
    "battle-my-sieges.switch": "05888085ce54d86a",
    "battle-my-sieges.threatened-side": "0db5f8a875c39da7",
@@ -619,9 +625,9 @@
    "lieutenant.my-word": "c16c519c96af2f4a",
    "lieutenant.only-on-word": "34d588edac825e52"
   },
-  "on": "2026-12-26",
+  "on": "2026-12-27",
   "outputs": {
-   "src/BannerlordAgents/Battle/BattleArrivals.cs": "09a5cb52cccdd875",
+   "src/BannerlordAgents/Battle/BattleArrivals.cs": "c4f374c6a3c10e70",
    "src/BannerlordAgents/Battle/BattleMachinePlaces.cs": "2f3855824d973b64"
   }
  },
@@ -688,7 +694,7 @@
    "lieutenant.my-word": "c16c519c96af2f4a",
    "lieutenant.only-on-word": "34d588edac825e52"
   },
-  "on": "2026-12-26",
+  "on": "2026-12-27",
   "outputs": {
    "src/BannerlordAgents/Battle/BattleSiegeOrders.cs": "18c9e21697596ad3",
    "src/BannerlordAgents/Battle/BattleSiegeSides.cs": "a42e2be5e01f556c"

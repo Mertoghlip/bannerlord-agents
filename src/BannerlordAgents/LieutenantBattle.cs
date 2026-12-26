@@ -93,6 +93,8 @@ namespace BannerlordAgents
         internal static List<LieutenantBattleTalk.Line> Recent => _talk?.Recent ?? new List<LieutenantBattleTalk.Line>();
         /// <summary>There is something to say to me that I haven't been told yet; and that itself, once.</summary>
         internal static bool HasNews => _talk?.Shown.Count > 0;
+        /// <summary>The box is open: lines that have stood in it for so long count as read, and aren't said in the chat as well. now: the box's clock (s).</summary>
+        internal static void Read(double now) => _talk?.Shown.RemoveAll(l => l.Drawn.HasValue && now - l.Drawn.Value >= LieutenantBattleBox.ReadAfter);
         internal static List<LieutenantBattleTalk.Line> TakeShown() => _talk?.TakeShown() ?? new List<LieutenantBattleTalk.Line>();
 
         /// <summary>What the box says under the line of text: its own keys, and those of the tools as my settings have them.</summary>
@@ -103,14 +105,14 @@ namespace BannerlordAgents
                 string[] k = _side?.Keys;
                 return "Enter sends. Esc closes and keeps what you have typed." + (k != null && k.Length >= 4
                     ? " With the box shut: Ctrl+" + k[0] + " spots, Ctrl+" + k[1] + " the point you look at, Ctrl+" + k[2] + " this was wrong, Ctrl+" + k[3] + " ends all its orders." : "")
-                    + (ChatOff() ? " The game's chat is switched off in its options, so what is said to you while the box is shut stands only in here." : "")
+                    + (ChatOff() ? " The game's options switch its chat off in battles, so what is said to you while the box is shut stands only in here." : "")
                     + (string.IsNullOrEmpty(LieutenantBattleKeys.Fault) ? "" : " Your other mods hear what you type here: it could not be kept from them.");
             }
         }
 
         private static bool ChatOff()
         {
-            try { return !BannerlordConfig.EnableSingleplayerChatBox; }
+            try { return !BannerlordConfig.EnableSingleplayerChatBox || BannerlordConfig.HideBattleUI; }
             catch (Exception e) { Diag.Swallowed("whether the game's chat is on", e); return false; }
         }
 
@@ -135,7 +137,23 @@ namespace BannerlordAgents
             _stop = _side;
             _stopWhy = why;
             Quit(why);
-            try { Ui.Say("My lieutenant can't be talked to for the rest of this battle: " + why + ". What I wrote is kept.", TaleWorlds.Library.Colors.Yellow); } catch (Exception e) { Diag.Swallowed("saying that the lieutenant's talk ended", e); }
+            Say("Your lieutenant can't be talked to for the rest of this battle: " + why + ". What you wrote is kept.");
+        }
+
+        /// <summary>
+        /// A line about my lieutenant when there is no talk any more to hold it: whole, for no box can show the rest. It goes the talk's own way into the game's chat; when that is what
+        /// broke, or no battle is on the screen, as every other line of ours (battle-lieutenant.other-lines).
+        /// </summary>
+        internal static void Say(string text)
+        {
+            bool said = false;
+            LieutenantBattleBox.Step("a line about the lieutenant", () =>
+            {
+                if (LieutenantBattleBox.Screen.Battle == null) return;
+                LieutenantBattleBox.Screen.Say(LieutenantBattleTalk.InChat(new LieutenantBattleTalk.Line { Kind = "told", Text = text }, true), Colour("told"));
+                said = true;
+            });
+            if (!said) Ui.Say(text, TaleWorlds.Library.Colors.Yellow);
         }
 
         /// <summary>Each frame of the game, in a battle or not: a talk whose battle is gone without a word is ended here, and my words about the war go out once I am back on the map.</summary>
@@ -162,7 +180,8 @@ namespace BannerlordAgents
             if (talk == null) return;
             try
             {
-                if (LieutenantBattleBox.Screen.Battle != null) LieutenantBattleBox.Tell(talk.TakeShown());   // what was told in its last moment
+                // what was told in its last moment, whole: Enter shows no rest any more. Whatever fails in it, the report below is made
+                LieutenantBattleBox.Step("the battle's last lines", () => { if (LieutenantBattleBox.Screen.Battle != null) LieutenantBattleBox.Tell(talk.TakeShown(), true); });
                 talk.Close();
                 BattleMoment last = null;
                 // not when the talk broke or the battle is gone: that is noticed between the battle's frames, and nobody may look at its men then
