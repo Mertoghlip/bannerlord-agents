@@ -71,7 +71,7 @@ namespace BannerlordAgents.Battle
         private string _result, _recording;
 
         /// <summary>The enemy's agent serves in this battle: what concerns the field is then said once, by it.</summary>
-        internal static bool Here => _current != null;
+        internal static bool Here => _current != null && !_current._lead.Out;
 
         // ---------------------------------------------------------------- the two doors from SubModule
 
@@ -503,7 +503,7 @@ namespace BannerlordAgents.Battle
             BattleMoment now = _field.Moment(false, true, _hands.Doing);
             if (_lead.Leads && _desk.Silent(t)) GiveBack(_lead.Silent(), "no answer for " + BattleText.N(_opt.Silence) + " seconds");
             List<string> things = _hands.TakeThings();
-            if (_castle != null) { things.AddRange(_castle.Causes()); _castle.Found(); _ground.Things = _castle.Things(); }
+            if (_castle != null) { things.AddRange(_castle.Causes()); foreach (string on in _castle.TakeGoesOn()) _hands.Tell(on); _castle.Found(); _ground.Things = _castle.Things(); }
             List<string> why = _desk.Look(now, things);
             if (why == null) return;
             for (int i = 0; i < why.Count; i++) if (why[i].EndsWith(" is gone", StringComparison.Ordinal)) why[i] += _field.Fate(why[i].Substring(0, why[i].Length - 8));
@@ -587,7 +587,7 @@ namespace BannerlordAgents.Battle
         /// <summary>The battle is decided: the agent no longer leads, and the game does with the men what it likes.</summary>
         public override void OnMissionResultReady(MissionResult r)
         {
-            Quietly("the battle's result", () => _result = BattleEnd.Said(r, false, _field?.Own?.Side == BattleSideEnum.Attacker));
+            Quietly("the battle's result", () => _result = BattleEnd.Said(r, false, (_field?.Own?.Side ?? Mission?.PlayerEnemyTeam?.Side) == BattleSideEnum.Attacker));
             Guard("the battle's end", Decided);
         }
 
@@ -618,7 +618,8 @@ namespace BannerlordAgents.Battle
             Quietly("the end's word", () =>
             {
                 if (_channel == null) return;
-                if (_stage == Stage.Opening) _channel.Send(new BattleOver { Result = LeftLoading });
+                // one that was out before the armies stood there saw nothing of the battle, but fought it was
+                if (_stage == Stage.Opening && !(_lead.Out && (_result != null || Mission?.IsDeploymentFinished == true))) _channel.Send(new BattleOver { Result = LeftLoading });
                 else _channel.Send(new BattleOver { T = Math.Round((double)(Mission?.CurrentTime ?? 0), 1), Result = _result ?? BattleEnd.Left, Recording = BattleLog.File ?? _recording, Moment = last });
                 _channel.Close();
             });

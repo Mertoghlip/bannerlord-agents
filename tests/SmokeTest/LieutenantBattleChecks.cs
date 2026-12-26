@@ -217,6 +217,27 @@ namespace SmokeTest
             Check(more == "Your words \"archers to the hill\" got no answer." && toldOf == 1 && !stops.Waiting && there.Wakes.Count == went && stops.Lines.Last().Text.Contains("your lieutenant has stopped (the Claude plan is used up)") && new LieutenantBattleTalk(there, "", o => { }).Stops("x") == null,
                   "in a battle: when it has stopped I read it once, with my words that got no answer, and new words of mine are told so at once and not sent (" + string.Join(" | ", stops.Lines.Select(l => l.Text)) + ")");
 
+            // as the battle room really writes it: the refusal, or a last good answer, lies there already when the stop is told
+            there = new MadeUpSide();
+            stops = new LieutenantBattleTalk(there, "", o => { });
+            stops.Open();
+            stops.Says("archers to the hill");
+            stops.Tick(0.1);
+            stops.Says("no, to the wood");
+            stops.Tick(0.1);
+            there.Refuses(2, "overtaken");
+            there.Refuses(3, "the Claude plan is used up", true);
+            more = stops.Stops("the Claude plan is used up");
+            Check(more == "Your words \"archers to the hill\" and \"no, to the wood\" got no answer." && !stops.Lines.Any(l => l.Kind == "told") && !stops.Waiting, "in a battle: a refusal that comes with the stop says nothing of its own, and all my words that waited are named (" + more + ")");
+            there = new MadeUpSide();
+            stops = new LieutenantBattleTalk(there, "", o => { });
+            stops.Open();
+            stops.Says("archers to the hill");
+            stops.Tick(0.1);
+            there.Next = new MySideTaken { Any = true, Given = { "archers: go to spot 2" } };
+            there.Answers(2, "{\"wake\": 2, \"say\": \"Archers go up.\", " + Send + "}");
+            Check(stops.Stops("the Claude plan is used up") == null && there.TakenAt.Count == 1 && stops.Lines.Any(l => l.Text == "Lieutenant: Archers go up."), "in a battle: a last answer that came with the stop is still carried out");
+
             // the end
             talk.Says("one more thing");
             talk.Close();

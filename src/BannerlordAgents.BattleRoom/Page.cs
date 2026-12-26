@@ -210,7 +210,7 @@ namespace BannerlordAgents.BattleRoom
             }, false);
         }
 
-        /// <summary>The number by which I know a formation of mine; only on my lieutenant's pages (LieutenantRole gives it).</summary>
+        /// <summary>The number by which I know a formation of mine; only my lieutenant's formations carry it (BattleField.Moment).</summary>
         private const string MyNumber = "my number";
 
         private static string Kind(JObject r)
@@ -307,7 +307,7 @@ namespace BannerlordAgents.BattleRoom
                 Table(sb, things, new (string, Func<JObject, string>)[]
                 {
                     ("name", t => Js.Str(t["name"])), ("what", t => Js.Str(t["kind"])), ("side", t => Text(t, "side")), ("state", t => Text(t, "state")), ("at", At), ("height, m", t => Js.Str(t["kind"]) is "gate" or "wall" ? High(t) : null), ("wide, m", t => Many(t, "width")),
-                    ("still whole", t => Js.Had(t["hp"]) >= 0 ? Js.N(Js.Num(t["hp"]) * 100) + "%" : null), ("shots left", t => Js.Had(t["shots"]) >= 0 ? Js.N(Js.Num(t["shots"])) : null), ("crew", t => Text(t, "crew")),
+                    ("still whole", t => Js.Had(t["hp"]) >= 0 ? Js.N(Js.Num(t["hp"]) * 100) + "%" : null), ("what leads there", t => Text(t, "led_by")), ("shots left", t => Js.Had(t["shots"]) >= 0 ? Js.N(Js.Num(t["shots"])) : null), ("crew", t => Text(t, "crew")),
                     ("which engines fit there", t => Js.Str(t["kind"]) == "engine place" ? Text(t, "says") : null),
                     ("could hit now", t => t["can_hit"] is JArray h ? h.Count > 0 ? string.Join(", ", Js.Lines(h)) : "nothing" : null)
                 }, false, "-");

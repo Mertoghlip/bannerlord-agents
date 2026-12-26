@@ -76,6 +76,8 @@ namespace BannerlordAgents.Battle
         private List<TacticComponent> _tactics;
         private bool _quiet;
         private int _inside;
+        /// <summary>Pieces of wall to which a machine or ladder leads and for which the map marks no side: they are that machine's side (battle-siege.led-wall-named).</summary>
+        private readonly Dictionary<WallSegment, Side> _led = new Dictionary<WallSegment, Side>();
         // what the game's plan had dealt out before one of the ready ways changed it: each formation's side, and who was last sent to a side or a post. The plan deals them out anew
         // only when formations or usable sides change, so without this a formation would stay where the agent had sent it
         private readonly Dictionary<Formation, Side> _sideWas = new Dictionary<Formation, Side>();
@@ -103,6 +105,9 @@ namespace BannerlordAgents.Battle
             if (_ai.InnerGate != _ai.OuterGate) Name("inner gate", _ai.InnerGate);
             foreach (WallSegment w in _ai.WallSegments ?? Enumerable.Empty<WallSegment>())
                 if (Word(w.DefenseSide) is string s) Name(s + " wall", w);
+            // also those of machines nobody has set up yet: a name must not depend on what the stormers choose
+            foreach (IPrimarySiegeWeapon m in _ai.PrimarySiegeWeapons)
+                if (m.TargetCastlePosition is WallSegment to && Word(to.DefenseSide) == null && Word(m.WeaponSide) is string own && !_led.ContainsKey(to)) { _led[to] = m.WeaponSide; Name(own + " wall", to); }
             foreach (SiegeLadder l in _ai.Ladders) if (!l.IsDisabled) Name((Word(l.WeaponSide) ?? "far") + " ladder", l);
             foreach (SiegeWeapon w in _ai.SceneSiegeWeapons)
             {
@@ -137,6 +142,9 @@ namespace BannerlordAgents.Battle
 
         internal static string Word(Side s) => s == Side.Left ? "left" : s == Side.Middle ? "middle" : s == Side.Right ? "right" : null;
         private Side SideOf(string word) => BattleText.Same(word, "left") ? Side.Left : BattleText.Same(word, "right") ? Side.Right : BattleText.Same(word, "gate") ? _ai.OuterGate.DefenseSide : Side.Middle;
+        /// <summary>The side a gate or a piece of wall belongs to: the map's, or that of the machine which leads there.</summary>
+        private Side SideOf(ICastleKeyPosition k) => k is WallSegment w && _led.TryGetValue(w, out Side s) ? s : k.DefenseSide;
+        private string NameOf(object thing) => _named.FirstOrDefault(n => ReferenceEquals(n.Value, thing)).Key;
         private static SiegeLane Lane(Side s) => TeamAISiegeComponent.SiegeLanes.FirstOrDefault(l => l.LaneSide == s);
 
         // ---------------------------------------------------------------- places found in the map's files
@@ -160,7 +168,7 @@ namespace BannerlordAgents.Battle
                 if (!(n.Value is ICastleKeyPosition k)) continue;
                 Vec3 p = k.GetPosition();
                 known.Add(new KeyValuePair<string, double[]>(n.Key, new double[] { p.x, p.y, p.z }));
-                sides.Add(Word(k.DefenseSide));
+                sides.Add(Word(SideOf(k)));
             }
             new Thread(() =>
             {
@@ -336,7 +344,7 @@ namespace BannerlordAgents.Battle
                 // where men wait behind a gate or a wall is a place of its own, when the map marks one; else the game would give the gate or wall itself, which at a breach is the open gap
                 if (n.Value is ICastleKeyPosition k && Waits(k))
                 {
-                    var b = new BattleThing { Name = "behind the " + n.Key, Kind = "place", Side = Word(k.DefenseSide) };
+                    var b = new BattleThing { Name = "behind the " + n.Key, Kind = "place", Side = Word(SideOf(k)) };
                     Put(b, k.WaitPosition, k.DefenseWaitFrame, k.GetPosition());
                     l.Add(b);
                 }
@@ -368,8 +376,9 @@ namespace BannerlordAgents.Battle
                     Put(t, g.MiddlePosition, g.MiddleFrame, g.GetPosition());
                     return t;
                 case WallSegment w:
-                    t.Kind = "wall"; t.Side = Word(w.DefenseSide); t.State = w.IsBreachedWall ? "breached" : "whole";
+                    t.Kind = "wall"; t.Side = Word(SideOf(w)); t.State = w.IsBreachedWall ? "breached" : "whole";
                     Put(t, w.MiddlePosition, w.MiddleFrame, w.GetPosition());
+                    t.LedBy = LedBy(w);
                     return t;
                 case SiegeLadder s:
                     t.Kind = "ladder"; t.Side = Word(s.WeaponSide);
@@ -391,7 +400,7 @@ namespace BannerlordAgents.Battle
                     if (s.Side == _field.Own.Side)
                     {
                         t.Shots = s.AmmoCount;
-                        if (_engines.TryGetValue(s, out BattleEngineAi ai) && ai.Aim != null) t.State = (t.State == null ? "" : t.State + ", ") + ai.Aim.Said + (ai.Why.Length > 0 && ai.Aim.Aims ? " (" + ai.Why + ")" : "");
+                        if (_engines.TryGetValue(s, out BattleEngineAi ai) && ai.Aim != null) t.State = (t.State == null ? "" : t.State + ", ") + ai.Aim.Said + (ai.Why.Length > 0 && ai.Aim.Aims ? " (" + ai.Why + ")" : ai.Aim.Wait?.Empty == true ? " (waits: nobody is there)" : "");
                         else if (t.State == null) t.State = "the game chooses";
                     }
                     return t;
@@ -580,15 +589,49 @@ namespace BannerlordAgents.Battle
         /// <summary>Anybody in it with a bow or crossbow and something left to shoot.</summary>
         internal static bool Shooters(Formation f) => f.HasUnitsWithCondition(a => { BattleField.Kit k = BattleField.Has(a); return k.Bow && k.Arrows > 0; });
 
-        /// <summary>The wall's or gate's own place on that side, for those who simply go there.</summary>
+        /// <summary>
+        /// Where the storm of that side gets in (battle-siege.side-place): the gate on the gate's side, else a breach there, else the wall its tower or ladders lead to, as the game's own
+        /// ready ways choose it. It changes when the stormers set another machine up.
+        /// </summary>
         internal string PlaceOf(string side)
         {
             Side s = SideOf(side);
             // the gate's side is held at the gate, another one where its wall is open
-            if (_ai.OuterGate.DefenseSide == s && _named.FirstOrDefault(n => ReferenceEquals(n.Value, _ai.OuterGate)).Key is string gate) return gate;
+            if (_ai.OuterGate.DefenseSide == s && NameOf(_ai.OuterGate) is string gate) return gate;
             foreach (KeyValuePair<string, object> n in _named) if (n.Value is WallSegment w && w.DefenseSide == s && w.IsBreachedWall) return n.Key;
-            foreach (KeyValuePair<string, object> n in _named) if (n.Value is ICastleKeyPosition k && k.DefenseSide == s && (k.MiddlePosition != null || k.MiddleFrame.Origin.IsValid)) return n.Key;
+            if (LedTo(s) is WallSegment to && NameOf(to) is string led) return led;
+            foreach (KeyValuePair<string, object> n in _named) if (n.Value is ICastleKeyPosition k && SideOf(k) == s && Marked(k)) return n.Key;
             return null;
+        }
+
+        /// <summary>What leads to this piece of wall, in words; null for a wall nothing leads to.</summary>
+        private string LedBy(WallSegment w)
+        {
+            var l = new List<string>();
+            foreach (IPrimarySiegeWeapon m in _ai.PrimarySiegeWeapons)
+                if (ReferenceEquals(m.TargetCastlePosition, w) && Word(m.WeaponSide) is string side && (m is SiegeTower ? "the " + side + " tower" : m is SiegeLadder ? "the " + side + " ladders" : null) is string what && !l.Contains(what)) l.Add(what);
+            return l.Count > 0 ? string.Join(" or ", l) : null;
+        }
+
+        private static bool Marked(ICastleKeyPosition k) => k.MiddlePosition != null || k.MiddleFrame.Origin.IsValid;
+
+        /// <summary>
+        /// The wall to which that side's tower or ladders lead: of those that work or have done their work the one the game ranks highest, else that of a destroyed one, for its side has no
+        /// other place. A tower that isn't set up counts for nothing, and neither do the ladders a tower has taken the place of: neither can be seen, which the game calls out of use.
+        /// </summary>
+        private WallSegment LedTo(Side side)
+        {
+            WallSegment best = null;
+            float most = float.MinValue;
+            foreach (IPrimarySiegeWeapon m in _ai.PrimarySiegeWeapons)
+            {
+                if (m.WeaponSide != side || !(m is SiegeWeapon w) || !(m.TargetCastlePosition is WallSegment to) || !Marked(to)) continue;
+                bool works = m.HasCompletedAction() || (!w.IsDestroyed && !w.IsDeactivated);
+                if (!works && !w.IsDestroyed) continue;
+                float rank = m.SiegeWeaponPriority - (works ? 0f : 1000f);
+                if (rank > most) { most = rank; best = to; }
+            }
+            return best;
         }
 
         /// <summary>A side the stormers had won is the garrison's again.</summary>
@@ -943,13 +986,14 @@ namespace BannerlordAgents.Battle
                     if (!There(target)) return "there is no " + o.At + " in this battle";
                     aim.Thing = thing;
                 }
-                else if (o.At.Name != null && Stand(o.At.Name) is BattleStand s) aim.Spot = s.At.GetGroundVec3() + new Vec3(0, 0, 1f);
+                else if (o.At.Name != null && Stand(o.At.Name) is BattleStand s) aim.Spot = s.At.GetGroundVec3() + new Vec3(0, 0, Breast);
                 else if (o.At.Point != null)
                 {
                     Vec2 v = _field.ToMap(o.At.Point);
-                    aim.Spot = new Vec3(v.x, v.y, _mission.Scene.GetTerrainHeight(v) + 1f);
+                    aim.Spot = new Vec3(v.x, v.y, _mission.Scene.GetTerrainHeight(v) + Breast);
                 }
                 else return "there is nothing called \"" + o.At + "\" to aim at";
+                if (aim.Spot.HasValue && !aim.Hold) aim.Wait = new BattleSpotWait();
             }
             if (!_engines.TryGetValue(w, out BattleEngineAi ai) || aim == null)
             {
@@ -963,7 +1007,44 @@ namespace BannerlordAgents.Battle
             return null;
         }
 
+        /// <summary>An engine aims so far above the ground of a place (m).</summary>
+        private const float Breast = 1f;
+
+        /// <summary>
+        /// The engines that aim at a place are looked over: who has nobody of theirs near it waits, and goes on when somebody is there. A line for each that has just begun to wait for the
+        /// first time under its order, and in goes_on for each that shoots again for the first time.
+        /// </summary>
+        internal List<string> Waits(out List<string> goesOn)
+        {
+            var waits = new List<string>();
+            goesOn = new List<string>();
+            List<KeyValuePair<RangedSiegeWeapon, BattleEngineAi>> at = _engines.Where(e => e.Value.Aim?.Wait != null && !e.Key.IsDestroyed).ToList();
+            if (at.Count == 0) return waits;
+            var aims = at.Select(e => e.Value.Aim).ToArray();
+            var near = new bool[aims.Length];
+            foreach (Team t in _field.Theirs)
+                foreach (Agent a in t.ActiveAgents)
+                {
+                    if (!a.IsHuman || a.IsRunningAway) continue;
+                    Vec3 p = a.Position;
+                    for (int i = 0; i < aims.Length; i++) if (!near[i]) { Vec3 s = aims[i].Spot.Value; near[i] = BattleSpotWait.IsNear(p.x - s.x, p.y - s.y, p.z + Breast - s.z); }
+                }
+            for (int i = 0; i < aims.Length; i++)
+            {
+                bool? told = aims[i].Wait.Look(near[i]);
+                if (told == null) continue;
+                string name = NameOf(at[i].Key), men = _mine ? "nobody of the enemy's" : "nobody of theirs";
+                if (told.Value) waits.Add(name + " " + aims[i].Said + " and waits with its shots: " + men + " is within " + BattleText.N(BattleSpotWait.Near) + " m of it. It goes on by itself when somebody is");
+                else goesOn.Add(name + " " + aims[i].Said + " and shoots now: some of " + (_mine ? "the enemy's men" : "theirs") + " are there");
+            }
+            return waits;
+        }
+
         // ---------------------------------------------------------------- what happens
+
+        /// <summary>Engines that shoot again after a wait, for the next message: nobody is woken for that.</summary>
+        internal List<string> TakeGoesOn() { var l = new List<string>(_goesOn); _goesOn.Clear(); return l; }
+        private readonly List<string> _goesOn = new List<string>();
 
         /// <summary>What the agent is woken for in a siege, each thing once: a ladder standing, a tower or the ram arrived, a gate fallen, the first stormers inside and the last of them gone.</summary>
         internal List<string> Causes()
@@ -986,6 +1067,8 @@ namespace BannerlordAgents.Battle
             else if (inside == 0 && _inside > 0) l.Add("no stormer is left on the wall or inside");
             _inside = inside;
             l.AddRange(GaveUp());
+            l.AddRange(Waits(out List<string> goesOn));
+            _goesOn.AddRange(goesOn);
             return l;
         }
 

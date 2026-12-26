@@ -18,13 +18,13 @@ namespace BannerlordAgents.Battle
         private sealed class One { public bool Mine, Led; public BattleStop Stop; public string More; }
         private static readonly List<One> Waiting = new List<One>();
         private static Mission _of;
-        private static string _told;
+        private static string _told, _why;
 
         /// <summary>more: said after it in the same line. Which of the two comes first gives the reason, the other then says "the same".</summary>
         internal static void Add(bool mine, BattleStop stop, bool led, string more = null)
         {
             if (stop == null) return;
-            if (_of != Mission.Current) { _of = Mission.Current; _told = null; }
+            if (_of != Mission.Current) { _of = Mission.Current; _told = _why = null; }
             Waiting.Add(new One { Mine = mine, Stop = stop, Led = led, More = more });
         }
 
@@ -39,8 +39,9 @@ namespace BannerlordAgents.Battle
                 Waiting.Clear();
                 foreach (One o in now)
                 {
-                    string text = BattleStops.Words(o.Mine, o.Stop, o.Led, _told) + (o.More == null ? "" : " " + o.More);
+                    string text = BattleStops.Words(o.Mine, o.Stop, o.Led, o.Stop.Kind == "failed" && o.Stop.Why != _why ? null : _told) + (o.More == null ? "" : " " + o.More);
                     _told = o.Stop.Kind;
+                    _why = o.Stop.Why;
                     Log.Line("told: " + text);
                     if (!o.Mine || !LieutenantBattle.StopLine(text)) Ui.Say(text, Colors.Yellow);
                 }

@@ -8,13 +8,13 @@ Names and shapes only. What must happen is in the entries `battle-safety.stop-to
 
 | `kind` | When |
 |---|---|
-| `plan` | my own setting: the plan is used to `usage_most` percent, or a call would be charged as extra usage |
-| `limit` | Claude's own limit is reached |
+| `plan` | my own setting: the plan is used to `usage_most` percent |
+| `limit` | the plan itself is used up: Claude's own limit is reached, or a call would be charged as extra usage |
 | `sign-in` | Claude Code is signed out |
 | `calls` | `calls_most` calls were made in this battle; known right after the last one, not only when the next wake comes |
 | `failed` | `fails_most` calls in a row brought nothing |
 
-When the call that brought the news also brought an answer, that answer's file is written first. `"last": true` in an answer without one stays as it is. A session after the battle writes no `stopped.json`.
+It is written before the answer file of the call that brought the news, whether that one holds an answer or not. So whoever finds the answer finds the stop, too. `"last": true` in an answer without one stays as it is. A session after the battle writes no `stopped.json`.
 
 ## 2. In the module
 
@@ -24,12 +24,12 @@ internal sealed class BattleStop { public string Kind, Why; internal static Batt
 
 internal static class BattleStops
 {
-    /// What I read. mine: my lieutenant, else the enemy's agent. led: it had the enemy's army. told: the kind I was told of in this battle already, by the other one; null: none.
+    /// What I read. mine: my lieutenant, else the enemy's agent. led: it had the enemy's army. told: the kind I was told of in this battle already, by the other one; null: none, or `failed` for another reason.
     internal static string Words(bool mine, BattleStop stop, bool led, string told);
 }
 ```
 
-`BattleChannel.TakeStopped()`: a `BattleStop` once, null else.
+`BattleChannel.TakeStopped()`: a `BattleStop` once, null else. It is there no later than the answer it was written before.
 
 What `Words` holds, in this order:
 1. Who: `The enemy's agent has stopped` or `Your lieutenant has stopped`; then `why`. When `told` is the same kind: `for the same reason` instead of `why`.
@@ -39,12 +39,12 @@ What `Words` holds, in this order:
 | `kind` | It names |
 |---|---|
 | `plan` | the setting `usage_most`, that any chat can change it, and that this counts from the next battle |
-| `limit` | that only waiting helps, and that the next battle tries again |
+| `limit` | that nothing in the game lifts it and the plan fills up again by itself, and that the next battle tries again |
 | `sign-in` | that I sign in to Claude Code again, and that this counts from the next battle |
 | `calls` | the setting `calls_most`, and that the next battle begins anew |
 | `failed` | that the next battle tries again, and that I tell a chat if it happens there too |
 
-**When it is shown:** at the first frame in which the battle is on my screen without the loading picture. If the battle ends or I leave it before that, on the map. Once for each of the two in a battle. Words of mine that still waited for an answer are named in the same line: `Your words "..." got no answer.` My lieutenant's stands in its box, too, and in what goes to the campaign's conversation. After it, words of mine to the lieutenant are answered at once by a line that it has stopped; they are not sent.
+**When it is shown:** at the first frame in which the battle is on my screen without the loading picture. If the battle ends or I leave it before that, on the map. Once for each of the two in a battle. Words of mine that still waited for an answer are named in the same line, all of them: `Your words "..." and "..." got no answer.` No other line tells the same. My lieutenant's stands in its box, too, and in what goes to the campaign's conversation. After it, words of mine to the lieutenant are answered at once by a line that it has stopped; they are not sent.
 
 **The enemy's army** goes back to the game's AI at the same moment, before any answer that lies there is read; nothing of such an answer is given. An answer marked `last` that is found afterwards gives no second line. The loading doesn't wait for a plan that can't come any more, and a stop while the men are being placed leaves them as the game places them.
 
@@ -52,7 +52,7 @@ What `Words` holds, in this order:
 
 ## 3. My numbers
 
-- In the lieutenant's messages the table of my formations has a column `my number`: `slot` + 1 for the places 0 to 7, nothing for a formation behind them, as my guards' is. The enemy's agent's tables have no such column.
+- `BattleFormation.Group` (`"group": 6`), only of my own side's formations and only on my side. In all tables the lieutenant gets, those its questions bring too, a column `my number`: `slot` + 1 for the places 0 to 7, nothing for a formation behind them, as my guards' is. The enemy's agent's tables have no such column.
 - `IMySide.Groups`: `IReadOnlyDictionary<string, int>`, that number for each formation of mine by its name in the tables, also for those that have gone in this battle. A formation behind the eight places, as my guards' is, isn't in it. Never null.
 
 ```csharp
@@ -60,7 +60,7 @@ What `Words` holds, in this order:
 internal static class LieutenantNumbers
 {
     /// The names of my formations in a line that code wrote, with my number: "archers 3 can't get to the yard" becomes "group 6 (archers 3) can't get to the yard". Each name the first time so,
-    /// afterwards only "group 6". Names after "their" or "allied" stay, and so does a name that isn't in groups. A null line or null groups come back as they are. The longest name counts: "archers 3" is never read as "archers".
+    /// afterwards only "group 6". Only where our lines speak of a formation of mine: at the line's beginning and after a semicolon (also `now: `), in `men from A to B`, after so many metres `ahead of`, `behind`, `left of` or `right of`, and after `follow`. Anywhere else the same word stays: a place, a kind of men, an enemy's name, words in quotation marks. A null line or null groups come back as they are. The longest name counts: "archers 3" is never read as "archers".
     internal static string In(string line, IReadOnlyDictionary<string, int> groups);
 }
 ```

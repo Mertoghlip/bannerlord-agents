@@ -65,7 +65,7 @@ namespace BannerlordAgents
         {
             if (_talk == null) return;
             string more = null;
-            Guarded(() => { _talk.Tick(0); more = _talk.Stops(stop.Why); });
+            Guarded(() => more = _talk.Stops(stop.Why));
             BattleStopLines.Add(true, stop, false, more);
         }
 

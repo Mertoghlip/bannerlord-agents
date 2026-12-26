@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using Newtonsoft.Json.Linq;
 
@@ -175,19 +176,28 @@ namespace BannerlordAgents.Battle
             }
         }
 
+        private BattleStop StopFile()
+        {
+            string path = Path.Combine(Folder, BattleStop.File);
+            try { return File.Exists(path) ? BattleStop.Read(File.ReadAllText(path)) : null; }
+            catch (Exception) { return null; }   // locked for a moment: looked at again at the next turn
+        }
+
         private void Read()
         {
-            // looked for before the answers are read: one that was written before it is then found in the same turn
-            string stopped = _stopped ? null : Path.Combine(Folder, BattleStop.File);
-            if (stopped != null && !File.Exists(stopped)) stopped = null;
+            var came = new List<BattleReply>();
             if (_open.Count > 0)
                 foreach (int n in new List<int>(_open))
                 {
                     BattleReply r = _post.Answer(Battle, n, DateTime.UtcNow);
                     if (r == null) continue;
                     _open.Remove(n);
-                    _replies.Enqueue(r);
+                    came.Add(r);
                 }
+            // the room writes that it has stopped before the answer that came with it: whoever finds the answer finds this, too, and it is handed on first. An answer that lies there
+            // and can't be read yet is waited for
+            if (!_stopped && !_open.Any(n => File.Exists(Path.Combine(Folder, BattlePost.Name("answer", n)))) && StopFile() is BattleStop stop) { _stopped = true; _stops.Enqueue(stop); }
+            foreach (BattleReply r in came) _replies.Enqueue(r);
             if (_finds.Count > 0)
                 foreach (string id in new List<string>(_finds))
                 {
@@ -196,7 +206,6 @@ namespace BannerlordAgents.Battle
                     _finds.Remove(id);
                     _found.Enqueue(new KeyValuePair<string, string>(id, (string)JObject.Parse(File.ReadAllText(told))["text"]));
                 }
-            if (stopped != null && BattleStop.Read(File.ReadAllText(stopped)) is BattleStop stop) { _stopped = true; _stops.Enqueue(stop); }
             if (!_troubled && File.Exists(Path.Combine(Folder, "trouble.json")))
             {
                 JObject t = JObject.Parse(File.ReadAllText(Path.Combine(Folder, "trouble.json")));
