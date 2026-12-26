@@ -806,14 +806,26 @@ namespace BannerlordAgents.Battle
             foreach (BattleThing t in things)
             {
                 if (t.Kind != "engine" || !_named.TryGetValue(t.Name, out object o) || !(o is RangedSiegeWeapon w) || w.Side != _field.Own.Side || w.IsDestroyed || w.IsDeactivated || w.IsDisabled) continue;
-                t.CanHit = new List<string>();
-                foreach (BattleFormation f in now.Theirs)
-                    if (f.Men > 0 && _field.TheirsBy(f.Name) is Formation men && men.GetMedianAgent(false, false, men.CachedAveragePosition) is Agent man && man.IsActive() && Hits(w, man.CollisionCapsuleCenter)) t.CanHit.Add(f.Name);
-                foreach (KeyValuePair<string, object> n in _named)
-                    if (n.Value is ITargetable x && !ReferenceEquals(x, w) && There(n.Value) && x.GetSide() != _field.Own.Side && !(n.Value is UsableMachine m && (m.IsDestroyed || m.IsDeactivated)) && n.Value is SiegeWeapon at && Hits(w, at.GameEntity.GlobalPosition + new Vec3(0, 0, 1f))) t.CanHit.Add(n.Key);
+                // the game asks its gunner whom he fights: without one nothing can be told, and it would break
+                if (w.PilotAgent == null) continue;
+                try
+                {
+                    var can = new List<string>();
+                    foreach (BattleFormation f in now.Theirs)
+                        if (f.Men > 0 && _field.TheirsBy(f.Name) is Formation men && men.GetMedianAgent(false, false, men.CachedAveragePosition) is Agent man && man.IsActive() && Hits(w, man.CollisionCapsuleCenter) && w.CanShootAtAgent(man)) can.Add(f.Name);
+                    foreach (KeyValuePair<string, object> n in _named)
+                    {
+                        if (!(n.Value is ITargetable x) || !(n.Value is UsableMachine m) || ReferenceEquals(m, w) || !There(m) || m.IsDestroyed || m.IsDeactivated || x.GetSide() == _field.Own.Side) continue;
+                        var threat = new Threat { TargetableObject = x };
+                        if (Hits(w, w.GetEstimatedTargetGlobalPoint(threat)) && w.CanShootAtThreat(threat)) can.Add(n.Key);
+                    }
+                    t.CanHit = can;
+                }
+                catch (Exception e) { Diag.Swallowed("the battle agent: what " + t.Name + " could hit", e); }
             }
         }
 
+        /// <summary>In its reach and its arc, by the same questions as when it is aimed (BattleEngineAi).</summary>
         private static bool Hits(RangedSiegeWeapon w, Vec3 at) => w.GetTargetReleaseAngle(at) <= (float)Math.PI / 2f && w.CanShootAtPoint(at);
 
         internal string Aim(BattleEngineOrder o)

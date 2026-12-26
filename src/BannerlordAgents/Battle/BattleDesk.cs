@@ -19,7 +19,7 @@ namespace BannerlordAgents.Battle
         /// <summary>What formations that are gone since the last wake had lost and had in all.</summary>
         private readonly Dictionary<string, Then> _goneSince = new Dictionary<string, Then>(StringComparer.OrdinalIgnoreCase);
         /// <summary>Known: none of its numbers was missing. Without them nothing is said of its losses until the next wake.</summary>
-        private sealed class Then { public bool Known = true; public int Men, Had, Lost, Fell; }
+        private sealed class Then { public bool Known = true, Retreats; public int Men, Had, Fell, Fled; }
         private readonly HashSet<string> _known = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> _emptied = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private bool _begun, _met, _general;
@@ -88,7 +88,7 @@ namespace BannerlordAgents.Battle
                 if (f.Name == null) continue;
                 if (f.Men < 0 || (f.Had ?? -1) < 0 || (f.Fallen ?? -1) < 0 || (f.Fled ?? -1) < 0) { is_[f.Name] = new Then { Known = false }; continue; }
                 // of men who were told to run off the field only those who fall are a loss
-                is_[f.Name] = new Then { Men = f.Men, Had = f.Had.Value, Fell = f.Fallen.Value, Lost = f.Fallen.Value + (f.Retreats == true ? 0 : f.Fled.Value) };
+                is_[f.Name] = new Then { Men = f.Men, Had = f.Had.Value, Fell = f.Fallen.Value, Fled = f.Fled.Value, Retreats = f.Retreats == true };
             }
             if (_then == null) _then = is_;
             // a formation that is gone counts for the army with what it had when it was last seen
@@ -100,8 +100,8 @@ namespace BannerlordAgents.Battle
             {
                 _then.TryGetValue(x.Key, out Then was);
                 if (!x.Value.Known || was != null && !was.Known) { all = false; continue; }
-                int lost = Math.Max(0, x.Value.Lost - (was?.Lost ?? 0)), men = (was?.Men ?? 0) + Math.Max(0, x.Value.Had - (was?.Had ?? 0));
-                if (was != null && x.Value.Lost < was.Lost) lost = Math.Max(0, x.Value.Fell - was.Fell);   // it was told to retreat meanwhile
+                // also when the retreat has been called off since: they ran on an order
+                int fell = Math.Max(0, x.Value.Fell - (was?.Fell ?? 0)), lost = x.Value.Retreats || was?.Retreats == true ? fell : fell + Math.Max(0, x.Value.Fled - (was?.Fled ?? 0)), men = (was?.Men ?? 0) + Math.Max(0, x.Value.Had - (was?.Had ?? 0));
                 lostAll += lost;
                 menAll += men;
                 if (is_.ContainsKey(x.Key) && x.Value.Men > 0 && lost >= _least && lost >= _share * men) l.Add(x.Key + " has lost " + lost + " of its " + men + " men since the last wake");

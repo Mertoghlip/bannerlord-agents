@@ -228,7 +228,8 @@ namespace BannerlordAgents.Battle
                 if (a.Team == _own || _seat.Allies.Contains(a.Team)) { _fallen++; if (engine) _toEngines++; }
                 else if (_theirs.Contains(a.Team)) { _theirFallen++; if (engine) _theirToEngines++; }
             }
-            if (!Ours(a, out int s)) return;
+            // whoever has panicked is in no formation any more when he is struck down: he counts for the one he ran from
+            if (!Ours(a, out int s) && (!fell || (s = Array.FindIndex(_fled, x => x != null && x.Contains(a))) < 0)) return;
             Had(s).Add(a);
             if (!fell) { Fled(s).Add(a); return; }
             _fell[s]++;

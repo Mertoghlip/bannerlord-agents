@@ -342,7 +342,13 @@ namespace BannerlordAgents.Battle
             Held h = _held[slot];
             BattleOrder o = h?.Now ?? h?.Order;
             if (o == null) return null;
-            if (h.Ready || h.NowReady) return o.Do == "hold side" ? Castle?.Where(Castle.PlaceOf(o.Side)) : o.Do == "shoot from" ? Castle?.Where(o.At?.Name) : null;
+            if (h.Ready || h.NowReady)
+            {
+                if (o.Do == "shoot from") return Castle?.Where(o.At?.Name);
+                // holding a side the game's way: the men wait behind it and step up when it is threatened, so what counts is where the game sends them at the moment
+                Formation f = _field.Of(slot);
+                return o.Do != "hold side" || f.GetReadonlyMovementOrderReference().OrderEnum != MovementOrder.MovementOrderEnum.Move ? null : new BattleOrdered { At = f.OrderGroundPosition, Dir = f.Direction };
+            }
             if ((o.Do != "go" && o.Do != "shoot from" && o.Do != "hold side") || !h.At.IsValid) return null;
             return new BattleOrdered { At = h.At.GetGroundVec3(), Dir = o.Face == null ? h.Dir : Vec2.Zero, Room = h.Room };
         }

@@ -286,7 +286,8 @@ namespace BannerlordAgents.Battle
                 case Stage.Opening: if (Settled()) Field(); break;
                 case Stage.Field:
                 case Stage.Ready:
-                    if (_planWake < 0 && _trial == null && !Mission.IsDeploymentFinished) Ask();
+                    // where I place nobody the game has ended the placing already: there the question waits for the castle's places as long as the battle's time stands still
+                    if (_planWake < 0 && _trial == null && (_paused || !Mission.IsDeploymentFinished)) Ask();
                     if (_settleLeft > 0 && --_settleLeft == 0) { _stage = Stage.Ready; LetGo(); }
                     if (_paused && _sinceField.Elapsed.TotalSeconds > _opt.WaitSeconds + 5) LetGo();
                     if (Mission.IsDeploymentFinished && Mission.Mode != MissionMode.Deployment && !_paused) Begin();
