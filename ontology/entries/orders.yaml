@@ -218,7 +218,7 @@
   kind: rule
   says: Each order of an agent's answer is read by itself, and so is each letter, act between realms, tool and watch in it. What can't be read is refused and the agent is told why. All the rest is carried out.
   uses: [orders.unreadable]
-  note: My yes of Dec 26, 2026, for the next version. It had not happened in 117,999 orders of the rivals and the kingdom's agent; tried on purpose, one such order kept a rival's whole answer and all its later ones from being read. My lieutenant has rules of its own (lieutenant.refused-next).
+  note: My yes of Dec 26, 2026, for the next version. It had not happened in 43,341 answers of the rivals and the kingdom's agent with 135,352 orders, read as they first came in; tried on purpose, one such order kept a rival's whole answer and all its later ones from being read. My lieutenant has rules of its own (lieutenant.refused-next).
 - id: orders.next-unreadable
   kind: rule
   says: A next order that can't be read, such as several in a list, is left out with all that was to follow it, and the agent is told why. The lord's own order is carried out all the same.

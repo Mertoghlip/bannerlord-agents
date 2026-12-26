@@ -25,10 +25,10 @@ In `receipts.log` of its channel (after `Files.FlushAll()`), which the war room 
 
 ## What can't be read
 
-- An order: a word, a number, a list or `null` in the place of an object; `do` missing, empty, a list or an object; `lord` or `why` a list or an object; `poke` no whole number; `at`, `place` or `target` an object, or a list whose first is no word; `lords` or `places` a number or an object, or one with an object inside; `settings` anything but an object.
+- An order: a word, a number, a list or `null` in the place of an object; `do` missing, empty, a list or an object; `lord` or `why` a list or an object; `poke` no whole number; `at`, `place` or `target` an object, or a list whose first is no word; `lords` or `places` a number or an object, or one with a list or an object inside; `settings` anything but an object; one of the order's numbers written as a list, an object or a text that is no number. All in `settings` counts as such a number, and at the top of the order what our order of that name has a number for. Anything else at the top is a remark and stays unread.
 - A next order: the same, and a list of orders. It holds for each link of a chain; the links before it stay. After `adjust`, which takes no next order, any next one is left out and told the same way.
 - An act between realms: any of its words a list or an object; `tribute` or `days` a text that is no number, or a number too large for a whole one.
-- Not broken, for an order and for each link of its chain: `then` empty (`{}`, `[]`, `""`, `null`), which is none; a list in `at`, `place` or `target`, whose first counts; a word alone in `lords` or `places`; a number in quotes, which counts as that number; the order's name under `order` or `verb` instead of `do`. The game gets such an order put straight: its name under `do`, one word in `at`, numbers as numbers.
+- Not broken, for an order and for each link of its chain: `then` empty (`{}`, `[]`, `""`, `null`), which is none; a list in `at`, `place` or `target`, whose first counts; a word alone in `lords` or `places`; a number in quotes, which counts as that number (`"3,000"` is none); `true` and `false` for one of the order's numbers, which count as 1 and 0; `at` `null` beside a `place`; the order's name under `order` or `verb` instead of `do`. The game gets such an order put straight: its name under `do`, one word in `at`, numbers as numbers.
 - Not broken, for the answer: `orders`, `tools`, `diplomacy`, `letters` or `watch` holding one without the list; a `poke`, `kind` or `call` of its own that is of the wrong kind, which counts as not given.
 - An order that can be read but that the game refuses (no such lord, no such order) is not this unit's.
 - A letter that is refused leaves nothing behind, no joint plan either.
@@ -36,9 +36,11 @@ In `receipts.log` of its channel (after `Files.FlushAll()`), which the war room 
 ## Handled once
 
 - A file held open by another program can be read but not moved (`FileShare.Read`). `Diag.AlarmCount("answer_not_moved")` counts it. Its answer isn't handled again; once the file is let go, a later look moves it.
+- A file that can neither be read nor moved (`FileShare.None`) is another matter: it is read once it is let go, however long that takes.
 
 ## In the war room
 
 - `Room.DecisionPicks(JsonArray orders)` picks the orders that get a map before they go out, two at most. One that can't be read is no pick, and doesn't take the place of another.
-- `Room.Extract(text, number, out JsonObject answer)` still gives an answer back to the agent to write again, with the reason, when its orders hold something that is no object, or an order without `lord` or `do`. The same now for one in which an object, at any depth, has the same name twice.
+- `Room.Extract(text, number, out JsonObject answer)` still gives an answer back to the agent to write again, with the reason, when its orders hold something that is no object, or an order without `lord` or `do`. An object that has the same name twice, at any depth, counts as text that is no JSON, there as in a handover, a story and the chronicler's pages (`Room.ReadWhole`). `orders` holding one order without the list is read as that one.
+- The question about lords with no order: when its answer can't be read, the agent is told with its next message, and the lords are asked about again.
 - One tool, act, letter or watch written without its list goes on to the game as a list of one.
