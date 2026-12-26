@@ -80,7 +80,7 @@ namespace SmokeTest
                 h.Patch(AccessTools.PropertyGetter(typeof(TaleWorlds.CampaignSystem.CampaignTime), "ToHours"), prefix: new HarmonyMethod(typeof(Field).GetMethod("Skip", All)));
                 foreach (MethodInfo when in typeof(BattleAgent).Assembly.GetType("BannerlordAgents.Text").GetMethods(All).Where(m => m.Name == "When" && m.ReturnType == typeof(string))) h.Patch(when, prefix: new HarmonyMethod(typeof(Field).GetMethod("SomeDay", All)));
                 Listen();
-                foreach (Action part in new Action[] { FirstMessage, ItsPlan, ItsLosses, ItsGeneral, ItArrives, OnlySomeArrive, BySiegeEngines, WhoFled, TheNextWave, NewMen, StillToCome, NearestOfBoth, ItsCastle, ItsEngine, BesideInTheCastle, TheEndOfIt, MapUnreadable, Recorded })
+                foreach (Action part in new Action[] { FirstMessage, ItsPlan, ItsLosses, ItsGeneral, ItArrives, OnlySomeArrive, BySiegeEngines, WhoFled, TheNextWave, NewMen, StillToCome, OnAWall, TheLoadingWaits, TheLoadingWaitsAtACastle, NearestOfBoth, ItsCastle, ItsEngine, BesideInTheCastle, TheEndOfIt, MapUnreadable, Recorded })
                     try { part(); }
                     catch (Exception e) { _check(false, "contract: " + part.Method.Name + " ran to its end without an exception (" + (e.InnerException ?? e).ToString().Replace("\r\n", " | ") + ")"); }
             }
@@ -107,6 +107,7 @@ namespace SmokeTest
                 Set(e, "About", new BattleAbout { Kind = castle != null ? "siege" : "field battle", Siege = castle != null, Side = _theirs.Side == BattleSideEnum.Attacker ? "attacker" : "defender", Realm = "Mordor" });
                 _agent = (BattleAgent)Activator.CreateInstance(typeof(BattleAgent), All, null, new[] { e }, null);
                 Set(_agent, "Mission", _m);
+                if (_least != null) { o.WaitLeast = _least.Value; Set(_agent, "_hold", true); Set(_m, "_missionMode", MissionMode.Deployment); Set(_m, "IsDeploymentFinished", false); }
                 Calls.Clear();
                 Until(() => Wakes().Any());
             }
@@ -345,6 +346,56 @@ namespace SmokeTest
                 double[] at = FieldOf().Moment(true, true, null).NewMenAt, map = at == null ? null : FieldOf().Frame.ToMap(at);
                 _check(none && moved && map != null && Math.Abs(map[0] - 301) < 4 && Math.Abs(map[1] - 70.5) < 4, "contract, a moment: where its new men arrive is known once the first have come, at 301/70 on the map; not before, and men who only change their formation are no new ones (" + (none ? "" : "told at once; ") + (moved ? "" : "told of men who only changed; ") + (map == null ? "none" : N0(map[0]) + "/" + N0(map[1])) + ")");
             }
+
+            /// <summary>How many stand on a wall, and for how many there is ground where they were sent.</summary>
+            private void OnAWall()
+            {
+                Theirs(() => Castle(true));
+                BattleField field = FieldOf();
+                field.OnWall = p => p.z > 10;
+                Agent[] men = MenOf(_theirs.GetFormation(I)).ToArray();
+                Quietly(() => { for (int i = 0; i < 6; i++) PutAt(men[i], 102, 78 + i, 12); });
+                Beats(5);
+                field.OnWall = p => p.z > 10;
+                BattleFormation inf = Now1("infantry"), arc = Now1("archers");
+                _check(inf?.OnWall == 6 && arc?.OnWall == 0, "contract, a formation: six of its infantry stand on a wall, none of its archers (" + inf?.OnWall + ", " + arc?.OnWall + ")");
+                field.Ordered = s => s == 0 ? new BattleOrdered { At = new Vec3(102, 80, 12), Dir = new Vec2(-1, 0), Room = 8 } : null;
+                inf = Now1("infantry");
+                _check(inf?.Room == 8 && inf.There == 6 && inf.Arrived == true, "contract, a formation: there is ground for eight at its place and six of its twenty stand there: that is told, and it has arrived (room " + inf?.Room + ", " + inf?.There + " there, " + inf?.Arrived + ")");
+            }
+
+            /// <summary>The loading waits for the plan of a large army; a small one is asked all the same, and nothing waits.</summary>
+            private void TheLoadingWaits()
+            {
+                foreach (int least in new[] { 0, 30, 31 })
+                {
+                    _least = least;
+                    try { Theirs(); } finally { _least = null; }
+                    bool waits = _agent.HoldsPicture(out string say);
+                    JObject w = Last;
+                    _check(waits == (least <= 30) && w != null && (string)w["asks"] == "plan", "battle-placing.small-fights: its army has 30 men and the loading waits from " + least + " on: it " + (least <= 30 ? "waits" : "doesn't wait") + ", and the agent is asked either way (" + waits + ", " + say + "; " + (w == null ? "no message" : (string)w["asks"]) + ")");
+                }
+            }
+            private static bool _slow;
+            private static int _search;
+            private static bool NotYet(ref bool __result) { if (_search <= 0) return true; _search--; __result = false; return false; }
+            /// <summary>At a castle the question waits for the castle's places, which are found a little later. The plan is asked for all the same while the loading waits, and once it is there nothing waits any more.</summary>
+            private void TheLoadingWaitsAtACastle()
+            {
+                if (!_slow) { _slow = true; new Harmony("smoketest.their-agent").Patch(AccessTools.Method(typeof(BattleSiege), "Found"), prefix: new HarmonyMethod(typeof(Field).GetMethod("NotYet", All))); }
+                _search = 40;   // so many looks later the places are found
+                _least = 0;
+                try { Theirs(() => Castle(true)); } finally { _least = null; }
+                bool asked = Until(() => Last != null && (string)Last["asks"] == "plan");
+                bool waits = _agent.HoldsPicture(out string say);
+                _check(asked && waits && !_m.IsDeploymentFinished, "battle-placing.waits: at a castle the plan is asked for while the loading still waits, not only when the fight begins (" + (Last == null ? "no message" : (string)Last["asks"]) + "; waits " + waits + ", " + say + "; looks left " + _search + ")");
+                _search = 0;
+                if (!asked) return;
+                Answers("{'wake': 1, 'orders': [{'formation': 'infantry', 'do': 'hold side', 'side': 'left', 'why': 'the tower comes there'}]}");
+                bool over = Until(() => !_agent.HoldsPicture(out _), 6000);
+                _check(over, "battle-placing.waits: its plan is there: the loading goes on (" + say + "; " + string.Join(" / ", Screen) + ")");
+            }
+            private int? _least;                          // from how many men on the loading waits; null: it is over already
 
             /// <summary>Who still has how many men to come: mine attack with 300 left, its own side defends with 700.</summary>
             private void StillToCome()

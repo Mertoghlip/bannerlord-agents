@@ -149,6 +149,7 @@ namespace SmokeTest
                 Set(hp, "MaxHitPoint", 1000f); Set(hp, "_hitPoint", 1000f);
                 Set(m, "DestructionComponent", hp);
                 if (m is SiegeWeapon) Set(m, "ForcedUse", true);
+                foreach (string near in new[] { "IsDisabledForAttackerAIDueToEnemyInRange", "IsDisabledForDefenderAIDueToEnemyInRange" }) Set(m, near, new QueryData<bool>(() => false, 1f));   // no enemy so near that they would leave it
                 return m;
             }
 
@@ -217,6 +218,7 @@ namespace SmokeTest
                     lanes.Add(lane);
                 }
                 foreach (SiegeWeapon w in weapons) { object known = w.Ai; }   // the game's part for each machine is there from the start
+                _machines = true;
                 foreach (Agent a in _m.Agents) NoEngine.Men[(UIntPtr)Of(typeof(Agent), "_pointer").GetValue(a)] = a;
             }
 
@@ -225,6 +227,13 @@ namespace SmokeTest
                 _holds = !storming;
                 try { Army(fight, true, () => Castle(storming)); } finally { _holds = false; }
                 Heard.Clear();
+            }
+
+            /// <summary>Each frame the game looks after the machines of each formation: men leave one that is wrecked or whose work is done.</summary>
+            private void Machines()
+            {
+                MethodInfo tick = typeof(Formation).GetMethod("TickDetachments", All);
+                foreach (Formation f in _mine.FormationsIncludingSpecialAndEmpty) if (f.CountOfUnits > 0) tick.Invoke(f, new object[] { 0.1f });
             }
 
             /// <summary>The game makes a list of all its scripts when it starts; here it is empty.</summary>
@@ -254,7 +263,7 @@ namespace SmokeTest
                 new Harmony("smoketest.my-siege").Patch(AccessTools.Method(typeof(BattleMyMen), "Told"), postfix: new HarmonyMethod(typeof(Field).GetMethod("Hears", All)));
                 NoScripts();
                 Listen();
-                foreach (Action part in new Action[] { StandsInASiege, ToTheRam, AfterTheRam, LeaveIt, StormWithTheTower, Engines, AtTheLadder, ChargeFromInside, EnginePlaces, MyClickOnAMachine, TheWallIsWon, StopOnTheWall, ArrivedByMen })
+                foreach (Action part in new Action[] { StandsInASiege, ToTheRam, TheRamIsGone, AfterTheRam, LeaveIt, StormWithTheTower, Engines, AtTheLadder, OursAgain, HandedBackOnce, MyClickOnTheGate, StepAfterStep, NoPathYet, ChargeFromInside, EnginePlaces, MyClickOnAMachine, TheWallIsWon, StopOnTheWall, ArrivedByMen, KeepsItsPlace, WorksFromItsPlace, QueueBelow, FightForASide, OthersEngines, StormInAStep, NothingToWatch })
                     try { part(); }
                     catch (Exception e) { _check(false, "contract: " + part.Method.Name + " ran to its end without an exception (" + (e.InnerException ?? e).ToString().Replace("\r\n", " | ") + ")"); }
                 _now = null;
@@ -337,10 +346,31 @@ namespace SmokeTest
                     Frames(20);
                     _check(t.Any && Works(_ram, I) && _lieutenant.Given.SequenceEqual(new[] { N(I) }), "battle-my-sieges.no-foreign-crews: the infantry is sent to the ram, and to that I have given it (" + State(_ram) + "; refused " + All0(t.Refused) + ")");
                     _check(Works(_ram, C), "battle-my-sieges.no-foreign-crews: the riders whom the ram had called stay there: they were never given to it (" + State(_ram) + ")");
+                    _check(Does(F(I)) == "FollowEntity", "battle-siege.goes-along: they go along with the ram, all of them (" + Does(F(I)) + ")");
                     _check(_ram.ForcedUse == !alone && _tower.ForcedUse && _ballista.ForcedUse, "battle-my-sieges.no-foreign-crews: " + (alone ? "I said who shall work it: it calls nobody else, the other machines do" : "it goes on calling others: I haven't said who shall work it") + " (ram " + _ram.ForcedUse + ", tower " + _tower.ForcedUse + ")");
                     if (alone) _check(t.Given.Any(l => l.Contains("infantry") && l.Contains("ram")) , "contract, men and machines: the line about it (" + All0(t.Given) + ")");
                     Clean("to the ram" + (alone ? " alone" : ""));
                 }
+            }
+
+            /// <summary>The ram is beaten to pieces while they push it: the order is over, and I am told.</summary>
+            private void TheRamIsGone()
+            {
+                Siege();
+                Give(Orders(Order(I, "'do': 'work', 'thing': 'ram', 'then': {'do': 'go', 'at': [0, 0]}")));
+                Frames(20);
+                string with = Does(F(I));
+                Quietly(() => Set(_ram.DestructionComponent, "_hitPoint", 0f));
+                Frames(40);
+                List<string> since = _lieutenant.Since();
+                _check(with == "FollowEntity" && Does(F(I)) == "Move" && since.Any(l => l.Contains("work ram") && l.Contains("ended")), "battle-orders.gone: the ram they push is destroyed: that order is over, and the next one comes (" + with + ", then " + Does(F(I)) + "; since " + All0(since) + "; " + Lines() + ")");
+                Siege();
+                Give(Orders(Order(I, "'do': 'work', 'thing': 'ram'")));
+                Frames(20);
+                Quietly(() => Set(_ram.DestructionComponent, "_hitPoint", 0f));
+                Frames(40);
+                since = _lieutenant.Since();
+                _check(Does(F(I)) != "FollowEntity" && since.Concat(Heard.Select(l => l.Text)).Any(l => l.Contains("ram") && (l.Contains("ended") || l.Contains("destroyed"))), "battle-orders.gone: with nothing to come after it, they hold their ground instead of following a wreck, and I read of it (" + Does(F(I)) + "; since " + All0(since) + "; " + Lines() + ")");
             }
 
             /// <summary>What ends the order for a machine, and what is left of it then.</summary>
@@ -522,6 +552,181 @@ namespace SmokeTest
                 _check(Heard.Count(l => l.Kind == "arrived" && l.Text.StartsWith("infantry: at the left wall, 20 men")) == 1 && Heard.Count == 1, "battle-my-sieges.told-of-orders: a march to the wall and nothing after it: told once that all twenty are there, and nothing besides (" + Lines() + ")");
             }
 
+            private void Breached() => Quietly(() => { Set(_leftWall, "IsBreachedWall", true); foreach (SiegeLane l in TeamAISiegeComponent.SiegeLanes) l.RefreshLane(); });
+
+            /// <summary>Five of them stand on the wall: it is theirs, whatever ends the order. With fewer they stand where they are. Only with a ram or a tower they all go along, and give the wall up.</summary>
+            private void KeepsItsPlace()
+            {
+                foreach (string end in new[] { "its next order can't be given", "then it is to stop", "a stop of its own", "it works the ram", "it works the ram until that is destroyed", "it works the tower", "it works the tower until that is destroyed", "no way" })
+                    foreach (int up in new[] { 7, 3 })
+                    {
+                        if (up == 3 && end != "a stop of its own" && end != "no way") continue;
+                        Siege();
+                        Breached();
+                        string then = end == "its next order can't be given" ? ", 'then': {'do': 'charge', 'target': 'their archers'}" : end == "then it is to stop" ? ", 'then': {'do': 'stop'}" : "";
+                        Give(Orders(Order(I, end == "no way" ? "'do': 'storm', 'side': 'left'" : "'do': 'go', 'at': 'left wall'" + then)));
+                        Frames(10);
+                        if (end == "its next order can't be given") foreach (Agent a in MenOf(_theirs.GetFormation(R)).ToList()) Dies(a);
+                        ToTheWall(I, up == 7 && then != "" ? 20 : up);
+                        Frames(20);
+                        if (end == "a stop of its own") Give(Orders(Order(I, "'do': 'stop'")));
+                        if (end.StartsWith("it works")) Give(Orders(Order(I, "'do': 'work', 'thing': '" + (end.Contains("tower") ? "left tower" : "ram") + "'")));
+                        bool at = !end.StartsWith("it works");
+                        SiegeWeapon it = end.Contains("tower") ? (SiegeWeapon)_tower : _ram;
+                        if (!at) { Frames(20); at = Works(it, I); }
+                        if (end.EndsWith("until that is destroyed")) Quietly(() => Set(it.DestructionComponent, "_hitPoint", 0f));
+                        if (end == "no way") { Quietly(() => { Set(_leftWall, "IsBreachedWall", false); Set(_tower.DestructionComponent, "_hitPoint", 0f); foreach (SiegeLane l in TeamAISiegeComponent.SiegeLanes) l.RefreshLane(); int i = 0; foreach (Agent a in MenOf(F(I))) PutAt(a, 60 + i++, 80); F(I).OnUnitAddedOrRemoved(); }); }
+                        Frames(40);
+                        double off = From(I, 102, 80);
+                        bool keeps = up >= 5 && end != "no way";
+                        if (end.StartsWith("it works"))
+                        {
+                            bool over = end.EndsWith("until that is destroyed");
+                            _check(at && !F(I).IsAIControlled && (over ? off > 10 && Does(F(I)) != "FollowEntity" : Does(F(I)) == "FollowEntity"), "battle-siege.goes-along: seven or more stand on the left wall, then " + end + ": " + (over ? "it holds where it stands, it doesn't go back to the wall" : "all of it goes along with the machine") + " (" + (at ? "" : "none of them came to the machine; ") + Does(F(I)) + ", " + N0(off) + " m from the wall; since " + All0(_lieutenant.Since()) + "; " + Lines() + ")");
+                            Clean("on the wall, then " + end);
+                            continue;
+                        }
+                        _check(keeps ? off < 3 && Does(F(I)) == "Move" && !F(I).IsAIControlled : off > 10 || Does(F(I)) == "Stop", "battle-siege.keeps-its-place: " + (up >= 5 ? "seven or more" : "three") + " stand on the left wall, then " + end + ": " + (keeps ? "the formation keeps the wall" : "it stands where it is") + " (" + Does(F(I)) + ", " + N0(off) + " m from it; since " + All0(_lieutenant.Since()) + "; " + Lines() + ")");
+                        Clean("on the wall, then " + end);
+                    }
+            }
+
+            /// <summary>I hold the right wall. Some of them throw stones or shut a gate; the others stay where they are.</summary>
+            private void WorksFromItsPlace()
+            {
+                foreach (string thing in new[] { "stones", "gate" })
+                {
+                    Siege(storming: false);
+                    Give(Orders(Order(I, "'do': 'go', 'at': 'right wall'")));
+                    Frames(10);
+                    ToTheWall(I, 20, -80);
+                    Frames(20);
+                    string name = thing == "stones" ? _lieutenant.Ground.Things.FirstOrDefault(t => t.Kind == "stones")?.Name : "inner gate";
+                    UsableMachine it = thing == "stones" ? _stones : (UsableMachine)_inner;
+                    if (thing == "gate") Quietly(() => Set(_inner, "State", CastleGate.GateState.Open));
+                    Give(Orders(Order(I, "'do': 'work', 'thing': '" + name + "'")));
+                    Frames(20);
+                    _check(name != null && Works(it, I) && Does(F(I)) == "Move" && From(I, 102, -80) < 3, "battle-siege.keeps-its-place: they hold the right wall and are told to work " + name + ": some do, the formation keeps the wall (at it " + Crew(it) + "; " + Does(F(I)) + ", " + N0(From(I, 102, -80)) + " m from it; since " + All0(_lieutenant.Since()) + ")");
+                    Give(Orders(Order(I, "'do': 'leave', 'thing': '" + name + "'")));
+                    Frames(20);
+                    _check(!Works(it, I) && Does(F(I)) == "Move" && From(I, 102, -80) < 3, "battle-siege.keeps-its-place: they are to leave " + name + " again: they do, and keep the wall (at it " + Crew(it) + "; " + Does(F(I)) + ", " + N0(From(I, 102, -80)) + " m from it; since " + All0(_lieutenant.Since()) + ")");
+                    Clean("working " + thing + " from the wall");
+                }
+            }
+
+            /// <summary>They queue at the foot of the wall, right below the place: nobody has arrived.</summary>
+            private void QueueBelow()
+            {
+                Siege();
+                Breached();
+                Give(Orders(Order(I, "'do': 'go', 'at': 'left wall', 'then': {'do': 'go', 'at': 'behind the left wall'}")));
+                Frames(10);
+                Quietly(() => { int i = 0; foreach (Agent a in MenOf(F(I))) { PutAt(a, 98 + i / 10, 75 + i % 10, -6); i++; } F(I).OnUnitAddedOrRemoved(); });
+                Frames(60);
+                _check(From(I, 102, 80) < 3 && !Heard.Any(l => l.Kind == "arrived"), "battle-siege.queue-is-not-there: all twenty stand eleven metres below the place: they haven't arrived, and what was to come then doesn't come (" + N0(From(I, 102, 80)) + " m; " + Lines() + "; since " + All0(_lieutenant.Since()) + ")");
+            }
+
+            /// <summary>They are fighting for the side, by a charge that names no place, when I say stop.</summary>
+            private void FightForASide()
+            {
+                foreach (int up in new[] { 8, 3 })
+                {
+                    Siege();
+                    Breached();
+                    Quietly(() => { int i = 0; foreach (Agent a in _theirs.ActiveAgents.Take(14)) PutAt(a, 104 + i / 7, 77 + i++ % 7); });
+                    Give(Orders(Order(I, "'do': 'storm', 'side': 'left'")));
+                    Frames(10);
+                    ToTheWall(I, up);
+                    Frames(30);
+                    string fights = Does(F(I));
+                    StopNow("I said stop");
+                    Frames(20);
+                    double off = From(I, 102, 80);
+                    _check(fights.StartsWith("Charge") && (up >= 5 ? off < 3 && Does(F(I)) == "Move" : Does(F(I)) != "Charge" && off > 3), "contract, the fight for a side: " + up + " of them are up and charge, and I say stop: " + (up >= 5 ? "they keep the side's place" : "too few hold it, they stand where they are") + " (" + fights + ", then " + Does(F(I)) + ", " + N0(off) + " m from it)");
+                }
+            }
+
+            /// <summary>Another lord's men on my side.</summary>
+            private Agent Ally()
+            {
+                Agent a = null;
+                Quietly(() =>
+                {
+                    Team ally = Side(_mine.Side);
+                    Set(_m.Teams, "PlayerAlly", ally);
+                    Set(_m.Teams, "_items", new[] { _mine, _theirs, ally, null }); Set(_m.Teams, "_size", 3);
+                    a = Man(ally, FormationClass.Infantry, 20, 31);
+                    a.Formation = ally.GetFormation(FormationClass.Infantry);
+                });
+                return a;
+            }
+            private void Aims(Agent who) => Quietly(() => Set(_ballista.StandingPoints[0], "_userAgent", who));
+
+            private void OthersEngines()
+            {
+                const string aim = "{'say': 'yes', 'engines': [{'engine': 'ballista', 'aim': 'their infantry'}]}";
+                Siege();
+                Aims(Ally());
+                MySideTaken t = Give(aim); Frames(10);
+                _check(!t.Any && t.Refused.Any(l => l.Contains("men who aren't yours work ballista")) && !Aims().Contains("their infantry"), "battle-my-sieges.others-engines: an allied lord's men work the ballista: it isn't mine to aim (" + All0(t.Refused) + "; " + Aims() + ")");
+                Siege();
+                Quietly(() => Set(_ballista.StandingPoints[0], "_userAgent", MenOf(F(R)).First()));
+                t = Give(aim); Frames(10);
+                bool mine = Aims().Contains("their infantry");
+                Heard.Clear();
+                Aims(Ally());
+                Frames(30);
+                _check(t.Any && mine && !Aims().Contains("their infantry") && Heard.Count(l => l.Kind == "broken" && l.Text.Contains("ballista chooses for itself again: men who aren't yours work ballista now")) == 1, "battle-my-sieges.others-engines: my archers work it and it aims as I said; then others take it over: it chooses for itself again, and I am told once (" + (mine ? "" : "it never aimed; ") + Aims() + "; " + Lines() + ")");
+                // I fight in another lord's army
+                foreach (bool crewed in new[] { false, true })
+                {
+                    Army(true, false, () => { Castle(true); Set(_mine, "IsPlayerSergeant", true); Set(F(R), "_playerOwner", _me); });   // of all these only the archers are mine to command
+                    Heard.Clear();
+                    if (crewed) Quietly(() => Set(_ballista.StandingPoints[0], "_userAgent", MenOf(F(R)).First()));
+                    t = Give(aim); Frames(10);
+                    _check(crewed ? t.Any && Aims().Contains("their infantry") : !t.Any && t.Refused.Any(l => l.Contains("none of your men work ballista, and in another lord's army only what they work is yours")), "battle-my-sieges.others-engines: in another lord's army, a ballista that " + (crewed ? "my own archers work is mine to aim" : "nobody works isn't mine") + " (" + All0(t.Given) + "; refused " + All0(t.Refused) + ")");
+                }
+                // machines
+                foreach (var (what, order, allowed) in new[] { ("leave", "'do': 'leave', 'thing': 'ram'", false), ("work, alone", "'do': 'work', 'thing': 'ram', 'alone': true", false), ("work", "'do': 'work', 'thing': 'ram'", true) })
+                {
+                    Siege();
+                    Agent ally = Ally();
+                    Quietly(() => { ally.Formation.JoinDetachment(_ram); Set(_ram.StandingPoints[1], "_userAgent", ally); });
+                    t = Give(Orders(Order(I, order)));
+                    Frames(20);
+                    IEnumerable<string> no = t.Refused.Concat(Heard.Select(l => l.Text)).Concat(_lieutenant.Since());
+                    _check(allowed ? Works(_ram, I) : !Works(_ram, I) && _ram.ForcedUse && no.Any(l => l.Contains("men who aren't yours work ram")), "battle-my-sieges.others-engines: an allied lord's men are at the ram: \"" + what + "\" is " + (allowed ? "allowed" : "refused, with the reason") + " (" + State(_ram) + "; " + All0(no) + ")");
+                }
+            }
+
+            /// <summary>In a written order of my lieutenant's a step can't be one of the game's ready ways.</summary>
+            private void StormInAStep()
+            {
+                foreach (string step in new[] { "storm", "hold side", "take back" })
+                {
+                    Siege();
+                    MySideTaken t = Give("{'say': 'yes', 'write': [{'name': 'my own', 'definition': {'name': 'my own', 'start': 'a', 'steps': {'a': {'order': {'do': '" + step + "', 'side': 'left'}, 'rules': [{'if': 'seconds_in_step > 5', 'end': true}]}}}}], 'orders': [{'formation': '" + N(I) + "', 'do': 'rules', 'order': 'my own'}]}");
+                    Frames(20);
+                    IEnumerable<string> no = t.Refused.Concat(Heard.Select(l => l.Text)).Concat(_lieutenant.Since());
+                    _check(!F(I).IsAIControlled && no.Any(l => l.Contains("\"" + step + "\" can't stand in a written order")) && !Works(_tower, I), "contract, written orders on my side: a step that says \"" + step + "\": the whole of it is refused, with the reason (" + All0(no) + "; does " + Does(F(I)) + ")");
+                    Clean("a written order with " + step);
+                }
+            }
+
+            /// <summary>An order that names no place ends what is watched.</summary>
+            private void NothingToWatch()
+            {
+                Siege();
+                Breached();
+                Give(Orders(Order(I, "'do': 'go', 'at': 'left wall'")));
+                Frames(10);
+                Give(Orders(Order(I, "'do': 'charge'")));
+                Frames(10);
+                ToTheWall(I, 20);
+                Frames(30);
+                _check(!Heard.Any(l => l.Kind == "arrived" || l.Kind == "stuck"), "contract, arrivals: sent to the wall, then told to charge: that they come past it is no arrival (" + Lines() + ")");
+            }
+
             // ---------- behind the walls ----------
 
             private bool Helps(FormationClass k) => Works(_ladder, k) || Works(_stones, k) || Works(_outer, k) || Works(_inner, k);
@@ -530,7 +735,7 @@ namespace SmokeTest
             /// <summary>A ladder stands on the right; the infantry holds that side, stands at the wall and pushes and throws. Whatever ends its order calls these men back into their ranks.</summary>
             private void AtTheLadder()
             {
-                foreach (string end in new[] { "my hand", "another order", "given back", "stop", "the battle is decided" })
+                foreach (string end in new[] { "my hand", "another order", "given back", "stop", "the battle is decided", "all of them fall" })
                 {
                     Siege(storming: false);
                     Quietly(() => { Set(_ladder, "_state", SiegeLadder.LadderState.OnWall); foreach (SiegeLane l in TeamAISiegeComponent.SiegeLanes) l.RefreshLane(); });
@@ -547,11 +752,128 @@ namespace SmokeTest
                     else if (end == "another order") Give(Orders(Order(I, "'do': 'go', 'at': 'behind the right wall'")));
                     else if (end == "given back") Give("{'say': 'yes', 'give_back': ['" + N(I) + "']}");
                     else if (end == "stop") StopNow("I said stop");
+                    else if (end == "all of them fall") foreach (Agent a in MenOf(F(I)).ToList()) Dies(a);
                     else _lieutenant.OnMissionResultReady(null);
                     Frames(20);
                     _check(there && !Helps(I) && Works(_stones, C), "battle-my-sieges.crew-when-mine: at the ladder and the stones, then " + end + ": the infantry's men are back in their ranks, those of the riders, whom the game sent, stay (before: " + before + "; after: " + Hands() + ")");
                     if (end != "the battle is decided") Clean("holding a side, then " + end);
                 }
+            }
+
+            /// <summary>The side is taken back, and with that the order is over by itself: those who pushed and threw go back into their ranks.</summary>
+            private void OursAgain()
+            {
+                Siege(storming: false);
+                Agent[] up = _theirs.ActiveAgents.Take(8).ToArray();
+                Quietly(() =>
+                {
+                    Set(_ladder, "_state", SiegeLadder.LadderState.OnWall); Set(TeamAISiegeComponent.SiegeLanes[2], "IsOpen", true);
+                    for (int i = 0; i < up.Length; i++) PutAt(up[i], 103, -84 + i);
+                });
+                Give(Orders(Order(I, "'do': 'take back', 'side': 'right'")));
+                Frames(20);
+                ToTheWall(I, 20, -80);
+                Frames(260);
+                bool there = Helps(I);
+                string before = Hands();
+                Quietly(() => { foreach (Agent a in up) PutAt(a, -30, 0); });
+                Frames(100);
+                List<string> since = _lieutenant.Since();
+                _check(there && !Helps(I) && since.Concat(Heard.Select(l => l.Text)).Any(l => l.Contains("right")), "battle-my-sieges.crew-when-mine: the right side is ours again and the order is over by itself: nobody is left at the ladder or the stones (before: " + before + "; after: " + Hands() + "; since " + All0(since) + "; " + Lines() + ")");
+                Clean("a side taken back");
+            }
+
+            /// <summary>What goes back after my hand goes back once. If I send them there myself later, they stay.</summary>
+            private void HandedBackOnce()
+            {
+                Siege(storming: false);
+                Quietly(() => { Set(_ladder, "_state", SiegeLadder.LadderState.OnWall); });
+                Give(Orders(Order(I, "'do': 'hold side', 'side': 'right'")));
+                Frames(20);
+                ToTheWall(I, 20, -80);
+                Frames(60);
+                bool there = Helps(I);
+                Hand(OrderType.StandYourGround, I); Frames(20);
+                bool back = !Helps(I);
+                Click(_stones, I); Frames(10);
+                bool mine = Works(_stones, I);
+                Give(Orders(Order(C, "'do': 'go', 'at': 'behind the left wall'"))); Frames(10);
+                Hand(OrderType.StandYourGround, C); Frames(20);
+                _check(there && back && mine && Works(_stones, I), "battle-my-sieges.crew-when-mine: I took the infantry back and then sent it to the stones myself; when my hand takes the riders, the infantry stays there (" + (there ? "" : "they never helped; ") + (back ? "" : "they didn't go back; ") + (mine ? "" : "my click didn't send them; ") + Hands() + ")");
+            }
+
+            /// <summary>My lieutenant's men shut the gate and went back into their ranks. Then I send them to it myself: they aren't called back from there.</summary>
+            private void MyClickOnTheGate()
+            {
+                Siege(storming: false);
+                Quietly(() => { Set(_inner, "State", CastleGate.GateState.Open); Set(_outer, "State", CastleGate.GateState.Open); foreach (SiegeLane l in TeamAISiegeComponent.SiegeLanes) l.RefreshLane(); });
+                Give(Orders(Order(I, "'do': 'hold side', 'side': 'middle'")));
+                Frames(20);
+                Quietly(() => { int i = 0; foreach (Agent a in MenOf(F(I))) { PutAt(a, 102 + i / 10, -5 + i % 10); i++; } F(I).OnUnitAddedOrRemoved(); });
+                Frames(60);
+                bool there = Works(_outer, I) || Works(_inner, I);
+                Quietly(() => { foreach (CastleGate g in new[] { _outer, _inner }) { Set(g, "State", CastleGate.GateState.Closed); if (Works(g, I)) F(I).LeaveDetachment(g); ((CastleGateAI)g.Ai).ResetInitialGateState(g.State); }   // as the gate itself does once nobody is at it
+                    foreach (SiegeLane l in TeamAISiegeComponent.SiegeLanes) l.RefreshLane(); });
+                Frames(20);
+                bool left = !Works(_outer, I) && !Works(_inner, I);
+                Click(_outer, I);
+                bool sent = Works(_outer, I);
+                var by = new List<string>();
+                for (int i = 0; i < 30; i++) { bool was = Works(_outer, I); Quietly(Machines); if (was && !Works(_outer, I)) by.Add("the game took them off after " + i + " frames"); was = Works(_outer, I); Frames(1); if (was && !Works(_outer, I)) by.Add("our frame took them off after " + i); }
+                _check(there && left && sent && Works(_outer, I) && !_lieutenant.Given.Contains(N(I)), "battle-my-sieges.crew-when-mine: they had shut the gates and left them; I send them to the outer one myself, and they stay there (" + (there ? "" : "they never shut them; ") + (left ? "" : "they never left; ") + (sent ? "" : "my click didn't send them; ") + All0(by) + "; " + Hands() + "; " + Has() + ")");
+            }
+
+            /// <summary>In a written order one step ends what the step before had at a machine, and keeps a wall that is held.</summary>
+            private void StepAfterStep()
+            {
+                foreach (bool can in new[] { true, false })
+                {
+                    string next = can ? "{'do': 'go', 'at': [0, 0]}" : "{'do': 'charge', 'target': 'their archers'}";
+                    Siege();
+                    if (!can) foreach (Agent a in MenOf(_theirs.GetFormation(R)).ToList()) Dies(a);
+                    Written("{'do': 'work', 'thing': 'ram', 'alone': true}", next);
+                    Frames(10);
+                    bool alone = Works(_ram, I) && !_ram.ForcedUse;
+                    Frames(60);
+                    _check(alone && _ram.ForcedUse && _lieutenant.Given.Contains(N(I)), "battle-my-sieges.calling-goes-back: a written order works the ram alone, and then goes on to a step that " + (can ? "marches off" : "can't be done") + ": the ram calls again (" + (alone ? "" : "they weren't at it alone; ") + State(_ram) + ")");
+                    Clean("step after step");
+                    Siege();
+                    Breached();
+                    if (!can) foreach (Agent a in MenOf(_theirs.GetFormation(R)).ToList()) Dies(a);
+                    if (can)
+                    {
+                        Written("{'do': 'go', 'at': 'left wall'}", "{'do': 'work', 'thing': 'left tower'}");
+                        Frames(10);
+                        ToTheWall(I, 7);
+                        Frames(60);
+                        _check(Works(_tower, I) && Does(F(I)) == "FollowEntity", "battle-siege.goes-along: seven stand on the left wall, and the written order goes on to work the tower: all of it goes along (" + Does(F(I)) + "; " + State(_tower) + ")");
+                        Siege();
+                        Breached();
+                    }
+                    Written("{'do': 'go', 'at': 'left wall'}", can ? "{'do': 'stop'}" : next);
+                    Frames(10);
+                    ToTheWall(I, 7);
+                    Frames(60);
+                    _check(Does(F(I)) == "Move" && From(I, 102, 80) < 3 && _lieutenant.Given.Contains(N(I)), "battle-siege.keeps-its-place: seven stand on the left wall, and the written order goes on to a step that " + (can ? "says stop" : "can't be done") + ": the formation keeps the wall (" + Does(F(I)) + ", " + N0(From(I, 102, 80)) + " m from it; " + Lines() + ")");
+                }
+            }
+            private void Written(string first, string second) => Give("{'say': 'yes', 'write': [{'name': 'two steps', 'definition': {'name': 'two steps', 'start': 'a', 'steps': {'a': {'order': " + first + ", 'rules': [{'if': 'seconds_in_step > 3', 'go_on': 'b'}]}, 'b': {'order': " + second + ", 'rules': [{'if': 'seconds_in_step > 200', 'end': true}]}}}}], 'orders': [{'formation': '" + N(I) + "', 'do': 'rules', 'order': 'two steps'}]}");
+
+            /// <summary>No way leads to the ladder's foot yet. A few seconds later there is one, and they go.</summary>
+            private void NoPathYet()
+            {
+                Siege();
+                NoEngine.NoPath = true;
+                try
+                {
+                    Give(Orders(Order(I, "'do': 'storm', 'side': 'right'")));
+                    Frames(30);
+                    double before = From(I, 95, -80);
+                    NoEngine.NoPath = false;
+                    Frames(100);
+                    _check(before > 20 && From(I, 95, -80) < 20 && _lieutenant.Given.Contains(N(I)), "contract, the orders: no way leads to the ladder at first, and then there is one: they are sent there after all (" + N0(before) + " m beside it, then " + N0(From(I, 95, -80)) + "; since " + All0(_lieutenant.Since()) + "; " + Lines() + ")");
+                }
+                finally { NoEngine.NoPath = false; }
             }
 
             /// <summary>Defenders told to charge open their own gates, as long as nothing else leads out.</summary>

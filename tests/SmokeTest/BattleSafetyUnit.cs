@@ -492,7 +492,7 @@ namespace SmokeTest
             };
             private static readonly (string Name, double Default, double Other, Func<BattleOptions, double> Get, Action<BattleOptions, double> Set)[] Numbers =
             {
-                ("battle_wait_seconds", 180, 95, o => o.WaitSeconds, (o, v) => o.WaitSeconds = v), ("battle_least_gap", 20, 12.5, o => o.LeastGap, (o, v) => o.LeastGap = v),
+                ("battle_wait_seconds", 180, 95, o => o.WaitSeconds, (o, v) => o.WaitSeconds = v), ("battle_least_gap", 20, 12.5, o => o.LeastGap, (o, v) => o.LeastGap = v), ("battle_wait_least", 200, 350, o => o.WaitLeast, (o, v) => o.WaitLeast = v),
                 ("battle_quiet_most", 120, 90, o => o.QuietMost, (o, v) => o.QuietMost = v), ("battle_silence", 60, 45, o => o.Silence, (o, v) => o.Silence = v),
                 ("battle_lost_share", 0.25, 0.35, o => o.LostShare, (o, v) => o.LostShare = v), ("battle_room_fresh", 15, 20, o => o.RoomFresh, (o, v) => o.RoomFresh = v)
             };
