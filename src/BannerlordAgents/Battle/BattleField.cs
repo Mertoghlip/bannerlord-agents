@@ -286,7 +286,7 @@ namespace BannerlordAgents.Battle
                 b.Felled = _felled[s]?.Copy() ?? new BattleFelled();
                 b.Retreats = f.GetReadonlyMovementOrderReference().OrderEnum == MovementOrder.MovementOrderEnum.Retreat;
                 BattleOrdered to = Ordered?.Invoke(s);
-                Places(f, b, to);
+                Places(f, b, to, withMen);
                 bool settled = (_gathering[s] ?? (_gathering[s] = new BattleGathering())).NoMore(to == null ? null : new double[] { to.At.x, to.At.y }, b.There ?? 0, b.Men, b.Room, _mission.CurrentTime);
                 if (b.There.HasValue) b.NoMore = settled;
                 b.Order = order?.Invoke(s);
@@ -352,14 +352,15 @@ namespace BannerlordAgents.Battle
         {
             if (to == null) return false;
             var b = new BattleFormation { Men = f.CountOfUnits };
-            Places(f, b, to);
+            Places(f, b, to, false);
             return b.Arrived == true;
         }
 
         /// <summary>How many of its men stand where its order sends them, and how many on a wall.</summary>
-        private void Places(Formation f, BattleFormation b, BattleOrdered to)
+        /// <remarks>onWalls: also who stands on a wall, which only a message asks for: every man against every stretch.</remarks>
+        private void Places(Formation f, BattleFormation b, BattleOrdered to, bool onWalls)
         {
-            bool walls = OnWall != null;
+            bool siege = OnWall != null, walls = siege && onWalls;
             if (to == null && !walls) return;
             _xyz.Clear();
             int up = 0;
@@ -376,7 +377,7 @@ namespace BannerlordAgents.Battle
             double file = Math.Max(0.5, f.UnitDiameter + f.Interval), rank = Math.Max(0.5, f.UnitDiameter + f.Distance);
             double files = Math.Max(1, Math.Floor((f.Width - f.UnitDiameter) / file) + 1), depth = Math.Ceiling(b.Men / files) * rank;
             Vec2 d = to.Dir.Length > 0.5f ? to.Dir : f.Direction;
-            b.There = BattleBlocks.There(_xyz, new double[] { to.At.x, to.At.y, to.At.z }, new double[] { d.x, d.y }, f.Width, depth, walls);
+            b.There = BattleBlocks.There(_xyz, new double[] { to.At.x, to.At.y, to.At.z }, new double[] { d.x, d.y }, f.Width, depth, siege);
             b.Room = to.Room;
             b.Arrived = BattleBlocks.Arrived(b.There.Value, b.Men, to.Room);
         }

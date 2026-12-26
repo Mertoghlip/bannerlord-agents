@@ -57,13 +57,21 @@ namespace BannerlordAgents.Battle
         /// <summary>An order replaces another one: what our own steps had sent men to is called back, and a machine that was kept from calling its crew for it calls again.</summary>
         private void Over(Formation f, Held was, Held now)
         {
-            if (Book == null || Castle == null) return;
-            if (was != null)
-            {
-                BattleSiege.CallBack(f, was.Joined);
-                if (was.Machine == null || !ReferenceEquals(was.Machine, now?.Machine)) Castle.LetMine(f);
-            }
+            if (Castle == null) return;
+            if (was != null) BattleSiege.CallBack(f, was.Joined);
+            if (Book == null) return;
+            Castle.LetMine(f, now?.Machine);
             if (now == null) Arrivals?.Over(_field.Name(f));
+        }
+
+        /// <summary>What goes back when my own hand takes a formation: done in the battle's own turn, because that hand's word comes in the middle of the game's giving the order.</summary>
+        private readonly List<Action> _back = new List<Action>();
+        internal void GoBack()
+        {
+            if (_back.Count == 0) return;
+            List<Action> now = new List<Action>(_back);
+            _back.Clear();
+            foreach (Action a in now) a();
         }
 
         /// <summary>Men are sent to a place: from now on it is watched whether they get there. A storm, or a side held or taken back, goes to that side's place whatever its steps are.</summary>
@@ -172,7 +180,7 @@ namespace BannerlordAgents.Battle
         {
             Held h = _held[slot];
             _held[slot] = null;
-            if (h != null) Over(_field.Of(slot), h, null);
+            if (h != null && Castle != null) { Formation of = _field.Of(slot); if (stand) Over(of, h, null); else _back.Add(() => Over(of, _held[slot] == null ? h : new Held { Joined = h.Joined }, _held[slot])); }
             // men who were moved from here or to here are sent after the others no more: whoever puts them back means it
             Formation gone = _field.Of(slot);
             _wentTo[slot] = null;
@@ -202,6 +210,7 @@ namespace BannerlordAgents.Battle
             Array.Clear(_wentTo, 0, _wentTo.Length);
             Array.Clear(_sent, 0, _sent.Length);
             foreach (int s in _field.Seat.Places) { int slot = s; Alone(() => Let(slot, stand), ref first); }
+            Alone(GoBack, ref first);
             Arrivals?.Clear();
             if (Castle != null) { Exception castle = null; Alone(() => castle = Castle.LetMine(null), ref first); first = first ?? castle; }
             return first;
