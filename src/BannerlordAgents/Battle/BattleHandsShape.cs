@@ -81,6 +81,9 @@ namespace BannerlordAgents.Battle
                 if (s != f.Index && _drawn[s] is Drawn x && x.Key == d.Key && Math.Abs(d.Since - x.Since) <= Together && BattleShaped.On(_field.Of(s)) != null) with.Add(_field.Of(s));
             with.Add(f);
             with = with.OrderBy(g => g == f ? d.No : _drawn[g.Index].No).ToList();
+            // a line that stands already keeps its side: the nearest enemy may be another one by now, and the men along it don't turn about for that
+            Drawn has = with.Find(g => g != f) is Formation first ? _drawn[first.Index] : old;
+            if (has?.Look != null) { d.Look = has.Look; d.Edge = has.Edge ?? d.Edge; }
             d.Parts = b.Work(with, d.Line, d.Shape, d.Look, null, d.Edge, onFoot: o.Ride == "dismount" ? f : null);
             // along the same places as before, wider, closer or shared otherwise: whoever has a shooting place there keeps it
             foreach (ShapedPart p in d.Parts) p.Same = BattleShaped.On(p.F) != null && _drawn[p.F.Index] is Drawn x && LinePlaces(x.Order) == LinePlaces(o);

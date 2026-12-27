@@ -1006,7 +1006,26 @@ namespace BannerlordAgents.Battle
         /// <summary>A stair or a ramp of the castle lies here: it stays free.</summary>
         internal bool Stair(double x, double y, double z) { int i = Near(x, y, z, 1.2); return i >= 0 && _stair[i]; }
 
-        internal int Floor(double x, double y, double z) { int i = Near(x, y, z, 1.2); return i < 0 ? 0 : _floor[i]; }
+        internal int Floor(double x, double y, double z) { int i = Foot(x, y, z); return i < 0 ? 0 : _floor[i]; }
+
+        private const double Strip = 0.3;              // so near beside its cells the castle's ground can still go on (metres)
+
+        /// <summary>
+        /// The cell a man stands on. Where the ground ends before the middle of a cell there is none, and the game lets him stand on that strip all the same: then it is the one next to him.
+        /// </summary>
+        private int Foot(double x, double y, double z)
+        {
+            int i = Near(x, y, z, 1.2);
+            for (int n = 0; i < 0 && n < 8; n++)
+            {
+                int k = (n * Ways / 4 + (n < 4 ? 0 : Ways / 8)) % Ways;      // straight beside first, then aslant
+                i = Near(x + Dx[k] * Strip, y + Dy[k] * Strip, z, 1.2);
+            }
+            return i;
+        }
+
+        /// <summary>One can stand here as far as the castle itself knows, and on which height: nobody asks the battle's ground for it.</summary>
+        internal bool Known(double x, double y, double near, out double z) { int i = Foot(x, y, near); z = i < 0 ? near : _c.Z[i]; return i >= 0; }
 
         /// <summary>
         /// On a wall or a floor: the way to its edge over the field (inside false) or over the yard, and how far off that is. False when there is none within 7 m.
@@ -1015,12 +1034,24 @@ namespace BannerlordAgents.Battle
         {
             fx = fy = 0;
             metres = 99;
-            int i = Near(x, y, z, 1.2), side = inside ? 1 : 0;
+            int i = Foot(x, y, z), side = inside ? 1 : 0;
             if (i < 0 || _side[side][i] == None) return false;
             fx = Dx[_side[side][i]];
             fy = Dy[_side[side][i]];
             metres = _fall[side][i];
             return true;
+        }
+
+        /// <summary>
+        /// How far off the edge over the field, or over the yard, lies in this one direction; 99: there is none within 7 m. An edge over the yard is none over the field that lies behind the yard.
+        /// </summary>
+        internal double Off(double x, double y, double z, double dx, double dy, bool inside)
+        {
+            int i = Foot(x, y, z), k = ((int)Math.Round(Math.Atan2(dy, dx) * Ways / (2 * Math.PI)) + Ways) % Ways;
+            if (i < 0) return 99;
+            double fall = Falls(i, k);
+            if (fall < 0 || !Beyond(i, k, inside ? 1 : 0, fall) || !inside && Beyond(i, k, 1, fall)) return 99;
+            return fall - (x - X(i)) * Dx[k] - (y - Y(i)) * Dy[k];
         }
 
         /// <summary>The other floors that lie over or under this place and can be reached from it on foot: those of the tower or the covered walk one stands in.</summary>
