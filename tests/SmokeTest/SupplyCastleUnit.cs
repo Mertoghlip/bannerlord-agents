@@ -251,7 +251,7 @@ namespace SmokeTest
                 NoScripts();
                 Listen();
                 ForSupplies();
-                foreach (Action part in new Action[] { SupplyBoth, SupplyErrorAtOnce, SupplyErrorLater, SupplyErrorAndLines, SupplyNextBattle, SupplyWhoIsFilled, SupplyTheirsAlone, SupplyPileOfAnOrder, SupplyPileOrderedLater, SupplyTakesThemAlong, SupplyAllGo, SupplyMarchesPast, SupplyTooLong, SupplyAnotherBarrel, SupplyNewOrder }.Where(p => only == null || only.Split(' ').Contains(p.Method.Name)))
+                foreach (Action part in new Action[] { SupplyBoth, SupplyErrorAtOnce, SupplyErrorLater, SupplyErrorAndLines, SupplyNextBattle, SupplyWhoIsFilled, SupplyTheirsAlone, SupplyPileOfAnOrder, SupplyPileOrderedLater, SupplyTakesThemAlong, SupplyAllGo, SupplyMarchesPast, SupplyLongLine, SupplyTooLong, SupplyAnotherBarrel, SupplyNewOrder }.Where(p => only == null || only.Split(' ').Contains(p.Method.Name)))
                     try { part(); }
                     catch (Exception e) { _check(false, "contract 8: " + part.Method.Name + " ran to its end without an exception (" + (e.InnerException ?? e).ToString().Replace("\r\n", " | ") + ")"); }
                 _now = null;
@@ -536,6 +536,45 @@ namespace SmokeTest
                 Hand(OrderType.StandYourGround, H);
                 SupplyFrames(30);
                 _check(Works(_stones, H) && SupplyThrowing().Any(p => p.Key == F(H)), "battle-shaped.stones: the same formation, come the same way and told to stop beside the pile, is put to it (" + SupplyRanks(H) + "; " + SupplyState() + ")");
+            }
+
+            /// <summary>A place on the map in the metres in which my lieutenant gives orders: ahead, beside.</summary>
+            private string SupplySpot(double x, double y)
+            {
+                BattleFrameOfReference f = _lieutenant.Frame;
+                string n(double v) => v.ToString("0.00", CultureInfo.InvariantCulture);
+                return "[" + n((x - f.X) * f.Ax + (y - f.Y) * f.Ay) + ", " + n((x - f.X) * f.Ay - (y - f.Y) * f.Ax) + "]";
+            }
+            private static double SupplyFromPile(ShapedPlace p) => Math.Sqrt((p.X - 104) * (p.X - 104) + (p.Y + 76) * (p.Y + 76));
+
+            /// <summary>The heavy infantry holds a line of 100 m along the wall. Near the pile is whose own place lies within 25 m of it; the middle of the line, the order's one point, doesn't count.</summary>
+            private void SupplyLongLine()
+            {
+                const string id = "battle-shaped.stones-passing";
+                foreach (var (what, from, to, stand, throws) in new[]
+                {
+                    ("a line of 100 m along the wall that begins beside the pile, its middle 41 m from it, everybody at his place", -86, 14, "", true),
+                    ("a line of 100 m along the wall that begins 36 m from the pile, everybody at his place", -40, 60, "", false),
+                    ("the same line, and the men still pass the pile on their way there", -40, 60, "pile", false),
+                    ("a line that begins beside the pile, but the men are still 90 m away", -86, 14, "far", false)
+                })
+                {
+                    SupplyBattle(true, false);
+                    if (stand != "pile") SupplyStand(H, 106, 14);
+                    Give(Orders(Order(H, "'do': 'shape', 'along': [" + SupplySpot(106, from) + ", " + SupplySpot(106, to) + "], 'shape': 'line'")));
+                    SupplyFrames(12);
+                    ShapedHeld line = ShapedDoors.Of(F(H));
+                    if (line == null) { _check(false, id + ": " + what + ": the line stands at all (" + SupplyState() + ")"); continue; }
+                    double[] off = MenOf(F(H)).Select(a => line.At(a)).Where(i => i >= 0).Select(i => SupplyFromPile(line.Plan.Places[i])).OrderBy(d => d).ToArray();
+                    if (stand == "") Quietly(() => { foreach (Agent a in MenOf(F(H))) { int i = line.At(a); if (i >= 0) PutAt(a, (float)line.Plan.Places[i].X, (float)line.Plan.Places[i].Y); } F(H).OnUnitAddedOrRemoved(); });
+                    string places = off.Length + " places from " + (off.Length == 0 ? "-" : off[0].ToString("0", CultureInfo.InvariantCulture) + " to " + off.Last().ToString("0", CultureInfo.InvariantCulture)) + " m off, " + off.Count(d => d <= 25) + " of them near it";
+                    bool fits = from == -86 ? off.Count(d => d <= 25) >= 2 && off.Last() > 60 : off.Length > 0 && off[0] > 30;
+                    SupplyUnder(true);
+                    bool put = false;
+                    SupplyFrames(throws ? 30 : 100, () => put |= SupplyThrowing().Any(p => p.Key == F(H)));
+                    _check(fits && put == throws, id + ": " + what + ": " + (throws ? "those beside the pile throw" : "nobody is sent to it in ten seconds") + " (" + places + "; " + (put ? "put to it" : "not put to it") + "; " + SupplyRanks(H) + "; " + SupplyState() + ")");
+                    if (throws) _check(put && SupplyAtPile(H) <= 2 && F(H).CountOfDetachedUnits <= 2, "battle-shaped.stones: as many as the pile has places, two; all others stay in the line (" + SupplyRanks(H) + ")");
+                }
             }
 
             // ---------- back in time ----------
