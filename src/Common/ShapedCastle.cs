@@ -70,6 +70,14 @@ namespace BannerlordAgents.Battle
             }
         }
 
+        /// <summary>What a place sees of the ground in and before one gate.</summary>
+        internal sealed class GateGround
+        {
+            internal double[] Gate;                    // which one, as Gates has it
+            internal double[][] Seen;                  // of the points asked there those he sees
+            internal double Share;                     // 0 to 1: how many of them that is
+        }
+
         /// <summary>A place from which one can shoot.</summary>
         internal sealed class Station
         {
@@ -79,8 +87,8 @@ namespace BannerlordAgents.Battle
             internal double Low;                       // the field's height before him, for the slope of his look
             internal Sight Sees;
             internal int Field;                        // how many bits have field at all, seen or not
-            internal double[][] Ahead;                 // of the points in and before that gateway those he sees; null: none
-            internal double Gate;                      // 0 to 1: how much he sees of the ground in and before a gateway
+            internal GateGround[] Ahead;               // for each gate whose ground he sees something of, what he sees; null: none
+            internal double Gate;                      // 0 to 1: how much he sees of the ground in and before a gateway, of the one he sees most of
             internal bool Slit;                        // the opening before him is too narrow for two men
         }
 
@@ -903,10 +911,11 @@ namespace BannerlordAgents.Battle
             return ground.Free(x, y, eye, tx, ty, ends[Square(tx, ty)] + Breast);
         }
 
-        /// <summary>How much he sees of the gateway and the ground before it: 0, or an eighth for each of eight points.</summary>
+        /// <summary>How much he sees of a gateway and the ground before it: 0, or an eighth for each of eight points. Kept for every gate he sees, for an order means the one it is given at.</summary>
         private double GateView(Station s, IShapedGround ground)
         {
             double best = 0;
+            var ahead = new List<GateGround>();
             foreach (double[] g in _c.Gates)
             {
                 double dx = g[0] - s.X, dy = g[1] - s.Y;
@@ -917,11 +926,12 @@ namespace BannerlordAgents.Battle
                     Lines++;
                     if (ground.Free(s.X, s.Y, s.Z + Eye, p[0], p[1], p[2] + Breast)) seen.Add(p);
                 }
+                if (seen.Count == 0) continue;
                 double share = seen.Count / (double)Before(g).Length;
-                if (share <= best) continue;
-                best = share;
-                s.Ahead = seen.ToArray();
+                ahead.Add(new GateGround { Gate = g, Seen = seen.ToArray(), Share = share });
+                best = Math.Max(best, share);
             }
+            s.Ahead = ahead.Count == 0 ? null : ahead.ToArray();
             return best;
         }
 
