@@ -2294,6 +2294,11 @@
   "on": "2026-12-26",
   "text": "452dfcf37f7e8119"
  },
+ "battle-shaped.either-way": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "3a7005fef2f80ed1"
+ },
  "battle-shaped.end-without-ground": {
   "by": "battle-agent",
   "on": "2026-12-27",
@@ -2569,10 +2574,20 @@
   "on": "2026-12-27",
   "text": "323607fcfe209cbc"
  },
+ "battle-shaped.one-look": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "bb5ced7becda40e6"
+ },
  "battle-shaped.one-name": {
   "by": "battle-agent",
   "on": "2026-12-26",
   "text": "bd9d73a193ea641d"
+ },
+ "battle-shaped.one-side": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "a845d7c1a91339f6"
  },
  "battle-shaped.other-floor-double": {
   "by": "battle-agent",
@@ -2616,8 +2631,8 @@
  },
  "battle-shaped.pieces": {
   "by": "battle-agent",
-  "on": "2026-12-26",
-  "text": "aa90d25e7bf26911"
+  "on": "2026-12-27",
+  "text": "111990fa9478900d"
  },
  "battle-shaped.preview": {
   "by": "battle-agent",

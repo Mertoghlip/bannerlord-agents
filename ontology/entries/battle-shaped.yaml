@@ -311,9 +311,24 @@
   says: What counts is the mean of my looks while I draw, for on foot I draw by turning my view. It decides the side for the whole line, and each man stands square to it at his place.
   uses: [battle-shaped.faces]
   note: Settled by the battle agent's chat on Dec 26, 2026.
+- id: battle-shaped.one-look
+  kind: rule
+  says: Which side a line faces is settled once for all of it, before it is shared out. Every formation along it keeps that side, also when its share is laid anew, until its men are told to look elsewhere.
+  uses: [battle-shaped.look-mean, battle-shaped.closed-ring]
+  note: Settled by the battle agent's chat on Dec 27, 2026, after a reader's finding.
+- id: battle-shaped.either-way
+  kind: rule
+  says: From which end a line was drawn never says where its men look. When it runs straight along my look, they look to the right of it.
+  uses: [battle-shaped.look-mean]
+  note: Settled by the battle agent's chat on Dec 27, 2026, after a reader's finding.
+- id: battle-shaped.one-side
+  kind: rule
+  says: "On a wall with the same kind of ground on both sides each longer piece of a line looks over one edge: the nearer one in the mean, and where both are as near, the one my look leans to."
+  uses: [battle-shaped.nearer-edge]
+  note: Settled by the battle agent's chat on Dec 27, 2026, after a reader's finding.
 - id: battle-shaped.pieces
   kind: rule
-  says: A line may run from the yard onto a wall, or from one edge of it to the other. Each longer piece goes by its own ground. In the middle of a narrow walk my look decides.
+  says: A line may run from the yard onto a wall, or from one edge of it to the other. Each longer piece goes by its own ground, a shorter one with its longer neighbour. In the middle of a narrow walk my look decides.
   uses: [battle-shaped.faces, battle-shaped.nearer-edge]
   note: Settled by the battle agent's chat on Dec 26, 2026.
 - id: battle-shaped.closed-ring

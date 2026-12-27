@@ -797,7 +797,7 @@ namespace BannerlordAgents.Battle
             _scene.For(h.F.Team);
             if (!need && (h.Plan.Places.Exists(p => _scene.Held(p.X, p.Y, p.Z)) || !thin && StillHeld(h) > h.Plan.Held - 2)) return;
             // told to face something before the castle was looked through: which edge that means is known only now (battle-shaped.castle-later)
-            string edge = h.Ask.Edge ?? (h.Blind && h.Told != ShapedTold.Nothing ? Edge(h.Ask.Line, h.Ask.Look) : null);
+            string edge = h.Ask.Edge ?? (h.Blind && h.Told != ShapedTold.Nothing ? Edge(h.Ask.Side?.Line ?? h.Ask.Line, h.Ask.Look) : null);   // by the whole line, so that all who share it look over the same one
             ShapedPart p = Work(new List<Formation> { h.F }, h.Ask.Line, h.Shape, h.Ask.Look, h.Ask.From, edge).FirstOrDefault();
             h.Blind = p?.Blind == true;
             if (p == null || p.Plan.Why != null || p.Plan.Places.Count == 0) return;   // no room any more: they stay as they are
