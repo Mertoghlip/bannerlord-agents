@@ -18,6 +18,61 @@ namespace ShapedBench
             Passage();
             Length();
             Through();
+            EverySlit();
+        }
+
+        /// <summary>A made castle's cells, looked through with other walls: straight ones turned about the map's middle.</summary>
+        private sealed class Turned : IShapedGround
+        {
+            internal MadeCastle Walls;                 // straight on the map, about its middle
+            internal ShapedCastle Castle;
+            internal double Sin, Cos, X, Y;            // so far turned, and so far moved
+
+            /// <summary>A point of the map in the metres of the tower itself.</summary>
+            internal double[] Own(double x, double y) => new[] { (x - X) * Cos + (y - Y) * Sin, (y - Y) * Cos - (x - X) * Sin };
+            public bool Stand(double x, double y, double near, out double z) { int i = Castle.Near(x, y, near, 1.2); z = i < 0 ? near : Castle.Place(i)[2]; return i >= 0; }
+            public bool Free(double ax, double ay, double az, double bx, double by, double bz) { double[] a = Own(ax, ay), b = Own(bx, by); return Walls.Free(a[0], a[1], az, b[0], b[1], bz); }
+            public bool Held(double x, double y, double z) => false;
+        }
+
+        /// <summary>
+        /// A tower's closed floor, 5.2 m wide and 8 m up, with walls a metre thick and a slit of 30 cm in the middle of each. Wherever it stands on the map to a few centimetres, straight or turned: each slit
+        /// gets its man, and one only (battle-shaped.slit).
+        /// </summary>
+        private static void EverySlit()
+        {
+            const double Half = 2.6, Out = 3.6;
+            const System.Reflection.BindingFlags Any = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            var blocks = new List<double[]> { new[] { -Half, -Half, 0, Half, Half, 7.9 }, new[] { -Out, -Out, 11, Out, Out, 11.4 } };
+            for (int q = 0; q < 4; q++)
+            {
+                blocks.Add(MadeCastle.Turned(new[] { Half, -Out, 0, Out, -0.15, 11 }, q));
+                blocks.Add(MadeCastle.Turned(new[] { Half, 0.15, 0, Out, Out, 11 }, q));
+                blocks.Add(MadeCastle.Turned(new[] { Half, -0.15, 0, Out, 0.15, 8.8 }, q));
+                blocks.Add(MadeCastle.Turned(new[] { Half, -0.15, 10.4, Out, 0.15, 11 }, q));
+            }
+            var walls = new MadeCastle(20, (x, y) => 0, (x, y) => false, blocks);
+            var bad = new List<string>();
+            int towers = 0;
+            foreach (int turned in new[] { 0, 20, 45 })
+                for (int step = 0; step < 8; step++)
+                {
+                    var g = new Turned { Walls = walls, Sin = Math.Sin(turned * Math.PI / 180), Cos = Math.Cos(turned * Math.PI / 180), X = step * 0.05, Y = step * 3 % 8 * 0.05 };
+                    double Far(double x, double y) { double[] p = g.Own(x, y); return Math.Max(Math.Abs(p[0]), Math.Abs(p[1])); }
+                    var made = new MadeCastle(56, (x, y) => Far(x, y) < Half ? 8 : Far(x, y) > Out ? 0 : double.NaN, (x, y) => Far(x, y) < Out, new double[0][]);
+                    // the same cells once more, with these walls before the eyes
+                    g.Castle = (ShapedCastle)typeof(ShapedCastle).GetConstructors(Any)[0].Invoke(new[] { typeof(ShapedCastle).GetField("_c", Any).GetValue(made.Castle) });
+                    typeof(ShapedCastle).GetMethod("Lay", Any).Invoke(g.Castle, null);
+                    g.Castle.Work(g, () => true);
+                    var fill = new ShapedFill(0.7, null, g.Castle);
+                    fill.Take(g.Castle.Stations.Where(s => !s.Inside).ToList(), 100, null, null, 0);
+                    // by the wall each of them looks through
+                    int[] men = new int[4];
+                    foreach (ShapedFill.Man m in fill.Chosen) { double[] p = g.Own(m.X + m.At.Fx * 20, m.Y + m.At.Fy * 20); men[(int)Math.Round(Math.Atan2(p[1], p[0]) / (Math.PI / 2) + 4) % 4]++; }
+                    towers++;
+                    if (men.Any(n => n != 1)) bad.Add("turned by " + turned + ", moved by " + g.X.ToString("0.00") + " " + g.Y.ToString("0.00") + ": " + string.Join(" ", men));
+                }
+            Check.That(towers + " towers with a slit in each wall, straight and turned, everywhere on the grid: a man at each slit, and one only", bad.Count == 0, bad.Count + " without" + (bad.Count == 0 ? "" : ", so " + string.Join(" | ", bad.Take(4))));
         }
 
         /// <summary>

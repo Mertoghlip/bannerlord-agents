@@ -945,13 +945,13 @@ namespace BannerlordAgents.Battle
                 if (!ground.Stand(X(i), Y(i), _c.Z[i], out double on)) continue;
                 if (first < 0) { first = i; z = on; }
                 if (cells.Length == 1) break;
-                int k = _side[side][i], s = -1;
-                for (int b = Bands - 1; b >= 0 && s == -1; b--) { s = Square(X(i) + Dx[k] * Reach[b], Y(i) + Dy[k] * Reach[b]); if (s >= 0 && float.IsNaN(_far[side][s])) s = -1; if (s >= 0 && !Sees(X(i), Y(i), on + Eye, k, b, _far[side], ground)) s = -2; }
-                if (s < 0) continue;
-                Look(i, X(i), Y(i), on, side, k, false, ground);
+                if (!Straight(X(i), Y(i), on, _side[side][i], side, ground)) continue;
+                Look(i, X(i), Y(i), on, side, _side[side][i], false, ground);
                 return;
             }
-            // nothing straight ahead: a slit can lie beside the middle of a cell. The first cell, and when that sees nothing one more, farther along the wall
+            // nothing straight ahead of any cell's middle: a slit is narrower than a cell and can lie between two of them, however the wall stands on the map (battle-shaped.slit)
+            if (side == 0 && first >= 0 && cells.Length > 1 && BetweenCells(cells, first, ground)) return;
+            // or one sees out aslant. The first cell, and when that sees nothing one more, farther along the wall
             if (first < 0 || Look(first, X(first), Y(first), z, side, _side[side][first], false, ground) || cells.Length == 1) return;
             foreach (int i in cells)
             {
@@ -960,6 +960,41 @@ namespace BannerlordAgents.Battle
                 Look(i, X(i), Y(i), on, side, _side[side][i], false, ground);
                 return;
             }
+        }
+
+        /// <summary>From here a man sees straight ahead, as far as there is ground at all.</summary>
+        private bool Straight(double x, double y, double z, int k, int side, IShapedGround ground)
+        {
+            for (int b = Bands - 1; b >= 0; b--)
+            {
+                int s = Square(x + Dx[k] * Reach[b], y + Dy[k] * Reach[b]);
+                if (s >= 0 && !float.IsNaN(_far[side][s])) return Sees(x, y, z + Eye, k, b, _far[side], ground);
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// The same room once more, along the wall in steps of a third of a cell (13 cm), where no cell has its middle: behind a slit of 30 cm in a thick wall a man sees out only within a few centimetres of
+        /// the slit's own middle. True: one of these points is a station.
+        /// </summary>
+        private bool BetweenCells(int[] cells, int first, IShapedGround ground)
+        {
+            int k = _side[0][first];
+            double ax = -Dy[k], ay = Dx[k];            // along the wall
+            double Along(double x, double y) { return (x - X(first)) * ax + (y - Y(first)) * ay; }
+            var tried = new List<double>();
+            foreach (int i in cells) tried.Add(Along(X(i), Y(i)));
+            foreach (int i in cells)
+                foreach (int n in new[] { 1, -1, 2, -2 })
+                {
+                    double x = X(i) + ax * n * CastleCells.Size / 3, y = Y(i) + ay * n * CastleCells.Size / 3, t = Along(x, y);
+                    if (tried.Exists(had => Math.Abs(had - t) < 0.1)) continue;
+                    tried.Add(t);
+                    int at = Near(x, y, _c.Z[i], 0.6);
+                    if (at < 0 || _floor[at] != _floor[i] || _side[0][at] == None || !ground.Stand(x, y, _c.Z[at], out double z) || !Straight(x, y, z, k, 0, ground)) continue;
+                    if (Look(at, x, y, z, 0, k, false, ground)) return true;
+                }
+            return false;
         }
 
         /// <summary>Asks what a man sees there who looks this way. True: it is a station. marked: the map marks it for an archer.</summary>
