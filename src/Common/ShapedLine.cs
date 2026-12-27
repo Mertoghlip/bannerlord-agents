@@ -26,6 +26,8 @@ namespace BannerlordAgents.Battle
         private const double Closed = 0.2;             // below this share of the length the squares of a line lean nowhere: a ring that is nearly closed
         private const double End = 1.5;                // an end this near to where nobody can stand goes on up to it
         private const double Alike = 0.85;             // two directions as alike as this: the line runs the same way (30 degrees)
+        private const double OffMiddle = 0.05;         // few archers on a wall: a metre from the middle of his piece of the line counts as much as this share of what is seen from the place
+        private const double Close = 4, Poor = 0.75;   // a place with less than this share of the view of another one so near to it is a poor one, behind a tooth
         private const double Roof = 6;                 // so far under a roof the floor is meant
         private const double Column = 1.2;             // the ground behind the front is asked in files no farther apart than this, and closer where one ends (metres)
         private const double Bulge = 0.8;              // where they spread on the way back, this far apart from the start
@@ -1217,6 +1219,23 @@ namespace BannerlordAgents.Battle
         }
 
         /// <summary>
+        /// Fewer archers than places hold all of the line (battle-shaped.fewer): it is cut into as many pieces as there are archers, all of one length, and each gets one. In his piece the best view counts
+        /// (battle-shaped.best-view), and of places that see about as much the one nearer to its middle. Nobody is put behind a tooth for it with a gap close by, nor on a stretch from which less than half
+        /// as much is seen as from the best: he goes where there is more.
+        /// </summary>
+        private static void Share(List<ShapedCastle.Station> line, int shooters, List<Point> ok, Dictionary<ShapedCastle.Station, Point> along, ShapedFill fill)
+        {
+            double View(ShapedCastle.Station s) { return s.Sees.Count / (double)s.Field; }
+            double best = 0, each = ok.Count / (double)Math.Max(1, shooters);
+            foreach (ShapedCastle.Station s in line) best = Math.Max(best, View(s));
+            var at = new Dictionary<Point, double>();
+            for (int i = 0; i < ok.Count; i++) at[ok[i]] = i / each;
+            List<ShapedCastle.Station> good = line.FindAll(s => 2 * View(s) >= best && !line.Exists(t => Math.Abs(along[t].S - along[s].S) <= Close && View(s) < Poor * View(t)));
+            double Off(double t) { return Math.Abs(t - Math.Floor(t) - 0.5) * each * Step; }       // metres from the middle of its piece
+            fill.Take(good, shooters, s => Gate(s) - View(s) * Math.Min(0.5, OffMiddle * Off(at[along[s]])), s => (int)at[along[s]], 1);
+        }
+
+        /// <summary>
         /// The stations of a line on a wall, or of its part there. Gives the stretches that have none, for ranks; null: there is no station at all, on no floor and none before it, and nobody has a
         /// place yet.
         /// </summary>
@@ -1235,8 +1254,7 @@ namespace BannerlordAgents.Battle
                 line.AddRange(front.FindAll(s => far.Contains(along[s]) && Math.Abs(s.Z - along[s].Z) <= Level && s.Floor == castle.Floor(along[s].X, along[s].Y, along[s].Z)));
                 bare = Bare(ok, line, along);
             }
-            int pieces = Math.Max(1, (int)(walls.Count * Step / 4)), most = Math.Max(1, (int)Math.Ceiling(ask.Shooters / (double)pieces));
-            fill.Take(line, ask.Shooters, Gate, s => (int)(along[s].S / 4), most);
+            Share(line, ask.Shooters, ok, along, fill);
             fill.Take(line, ask.Shooters - fill.Chosen.Count, Gate, null, 0);
             // men who look into the yard, and more than it has stations for: the others go to the outer edge and look out
             List<Point> inner = walls.FindAll(p => p.Kind == Kind.Inner);
