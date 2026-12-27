@@ -650,7 +650,7 @@
   note: Until Dec 27, 2026, all of them got the middle of the line.
 - id: battle-shaped.taken-line
   kind: rule
-  says: Where other men hold places on a line already, mine get the stretches that are left, a stretch being room for at least two of them side by side. They never go in between the others; whoever finds no room waits.
+  says: Where other men hold places on a line already, mine get the stretches that are left, each with room for at least two side by side. They never go in between the others. Only free shooting places between another formation's archers may be taken.
   uses: [battle-shaped.same-line]
   note: Settled by the battle agent's chat on Dec 27, 2026.
 - id: battle-shaped.first-obstacle
