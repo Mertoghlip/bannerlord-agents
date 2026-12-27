@@ -22,6 +22,7 @@ namespace ShapedBench
             EitherEnd();
             Strip();
             BetweenYards();
+            Aslant();
             OverWalls();
         }
 
@@ -297,14 +298,40 @@ namespace ShapedBench
 
         // ---------------------------------------------------------------- over a whole castle
 
+        /// <summary>
+        /// Along a wall of a small castle, first nearer to the yard and for its last metre in the middle of the walk. Seen aslant over the yard the field lies behind it: that makes the yard's edge none over
+        /// the field.
+        /// </summary>
+        private static void Aslant()
+        {
+            MadeCastle c = MadeCastle.Square(8);
+            Both("a line slantwise along a wall, five metres of it nearer to the yard: all look into the yard, the last man too", c, c.Castle, Up(Line(16.3, -5.9, 17.9, -11.4), 8), 8, new[] { new[] { 1, 0.03 }, new double[] { -1, 0 } }, (p, look) => new[] { -1, -0.3 });
+            Both("in the middle of the walk, right beside a corner of the yard: all look over the field when I do", c, c.Castle, Up(Line(17.8, -4, 17.8, -15), 8), 14, new[] { new[] { 1, 0.03 } }, (p, look) => new double[] { 1, 0 });
+        }
+
+        /// <summary>Few men who look back between others close beside them: whoever stands so was turned about man by man, and not with his piece of the line. How many there are.</summary>
+        private static int Turned(ShapedResult r)
+        {
+            List<ShapedPlace> men = Front(r).OrderBy(p => p.Along).ToList();
+            bool Beside(int i) => i > 0 && i < men.Count && Far(men[i], men[i - 1]) < 1.2 && Math.Abs(men[i].Z - men[i - 1].Z) < 1;
+            int from = 0, turned = 0;
+            for (int i = 1; i <= men.Count; i++)
+            {
+                if (Beside(i) && Dot(men[i], men[i - 1].Fx, men[i - 1].Fy) > -0.2) continue;
+                if (i - from < 4 && (Beside(i) || Beside(from))) turned += i - from;
+                from = i;
+            }
+            return turned;
+        }
+
         /// <summary>Lines over yard, stairs and walls of a square castle, each drawn from either end.</summary>
         private static void OverWalls()
         {
             MadeCastle c = MadeCastle.Square(8);
             double[] At(double x, double y) { for (double z = 12; z > -3; z -= 2) { int i = c.Castle.Near(x, y, z, 1.2); if (i >= 0) return new[] { x, y, c.Castle.Place(i)[2] }; } return null; }
             var chance = new Random(21);
-            int men = 0, wrong = 0, lines = 0;
-            string first = null;
+            int men = 0, wrong = 0, lines = 0, turned = 0;
+            string first = null, second = null;
             for (int n = 0; n < 500; n++)
             {
                 List<double[]> way = Any(chance, 36 * chance.NextDouble() - 18, 36 * chance.NextDouble() - 18, 9, 3), line = new List<double[]>();
@@ -312,12 +339,15 @@ namespace ShapedBench
                     for (int k = i == 0 ? 0 : 1; k <= 20; k++) line.Add(At(way[i][0] + (way[i + 1][0] - way[i][0]) * k / 20, way[i][1] + (way[i + 1][1] - way[i][1]) * k / 20));
                 if (line.Any(p => p == null || Math.Max(Math.Abs(p[0]), Math.Abs(p[1])) > 19)) continue;
                 double look = chance.NextDouble() * 6.3;
-                int bad = Apart(line, 60, new[] { Math.Cos(look), Math.Sin(look) }, 0.76, c, c.Castle, ref men);
+                int bad = Apart(line, 60, new[] { Math.Cos(look), Math.Sin(look) }, 0.76, c, c.Castle, ref men), back = Turned(ShapedLine.Plan(Ask(60, line, new[] { Math.Cos(look), Math.Sin(look) }, 0.76), c, c.Castle));
+                turned += back;
+                if (back > 0) second = second ?? string.Join(" ", way.Select(p => p[0].ToString("0.0") + " " + p[1].ToString("0.0")));
                 lines++;
                 wrong += bad;
                 if (bad > 0) first = first ?? string.Join(" ", way.Select(p => p[0].ToString("0.0") + " " + p[1].ToString("0.0")));
             }
             Check.That(lines + " lines over yard and walls, each drawn from either end: the men look the same way", wrong == 0 && lines > 40 && men > 500, wrong + " of " + men + " look the other way" + (first == null ? "" : ", so along " + first));
+            Check.That(lines + " lines over yard and walls: nobody looks back between the men beside him", turned == 0, turned + " do" + (second == null ? "" : ", so along " + second));
         }
     }
 }

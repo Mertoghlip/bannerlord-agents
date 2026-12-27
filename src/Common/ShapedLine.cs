@@ -88,7 +88,11 @@ namespace BannerlordAgents.Battle
             if (ask.Men <= 0) { r.Why = "nobody is there to stand"; return r; }
             r.NoRoom = ask.Men;
             if (ask.Line == null || ask.Line.Count < 2) { r.Why = "a line needs two points"; return r; }
-            List<Point> way = Follow(ask, ground, castle, r), ok = way.FindAll(p => p.Ok);
+            List<Point> way = Follow(ask, ground, castle, r);
+            Levels(way, r);
+            Ends(way, ground, castle, r);
+            for (int i = 0; i < way.Count; i++) { way[i].No = i; way[i].Low = way[i].Z; }
+            List<Point> ok = way.FindAll(p => p.Ok);
             if (ok.Count == 0) { r.Why = r.Held > r.LeftOut ? "the enemy holds all of it" : "nobody can stand along it"; return r; }
             Sides(ask, castle, way);
             var fill = new ShapedFill(0.9 * Math.Min(ask.Across, ask.Deep), ask.Taken, castle);
@@ -106,11 +110,8 @@ namespace BannerlordAgents.Battle
         private static double Way(double ax, double ay, double bx, double by) { return Math.Sqrt((bx - ax) * (bx - ax) + (by - ay) * (by - ay)); }
         private static double Way(Point a, Point b) { return Way(a.X, a.Y, b.X, b.Y); }
 
-        /// <summary>
-        /// The line in steps of 0.4 m, each with the height under the cursor. What I drew twice, because my hand went back and on again, counts once. even: in steps a little shorter, so that they are the
-        /// same from whichever end it was drawn; else they begin where my hand did, and don't shift while the line grows.
-        /// </summary>
-        private static List<Point> Steps(ShapedAsk ask, bool even = false)
+        /// <summary>The line in steps of 0.4 m, each with the height under the cursor. What I drew twice, because my hand went back and on again, counts once.</summary>
+        private static List<Point> Steps(ShapedAsk ask)
         {
             List<double[]> line = ask.Line;
             double all = 0, before = 0, twice = Math.Max(1, 0.9 * Math.Min(ask.Across, ask.Deep));
@@ -120,8 +121,7 @@ namespace BannerlordAgents.Battle
             List<Point> now = null;
             int i = 0;
             double length = Way(line[0][0], line[0][1], line[1][0], line[1][1]);
-            double one = even ? all / Math.Max(1, Math.Ceiling(all / Step - 1e-6)) : Step;
-            for (double at = 0; all > 1e-6; at = at + one < all - one / 2 ? at + one : all)
+            for (double at = 0; all > 1e-6; at = at + Step < all - Step / 2 ? at + Step : all)
             {
                 while ((at > before + length + 1e-9 || length < 1e-9) && i + 2 < line.Count) { before += length; i++; length = Way(line[i][0], line[i][1], line[i + 1][0], line[i + 1][1]); }
                 double[] a = line[i], b = line[i + 1];
@@ -191,10 +191,10 @@ namespace BannerlordAgents.Battle
             return false;
         }
 
-        /// <summary>Follows the line over the ground: which floor it is on and where one can stand. even: in even steps, and only as far as it was drawn.</summary>
-        private static List<Point> Follow(ShapedAsk ask, IShapedGround ground, ShapedCastle castle, ShapedResult r, bool even = false)
+        /// <summary>Follows the line over the ground: which floor it is on and where one can stand.</summary>
+        private static List<Point> Follow(ShapedAsk ask, IShapedGround ground, ShapedCastle castle, ShapedResult r)
         {
-            List<Point> way = Steps(ask, even);
+            List<Point> way = Steps(ask);
             double now = way.Count == 0 ? 0 : way[0].Drawn;
             bool stood = false;
             foreach (Point p in way)
@@ -213,9 +213,6 @@ namespace BannerlordAgents.Battle
                 else if (ground.Held(p.X, p.Y, z)) r.Held += p.Metres;
                 else { p.Ok = true; r.Stands += p.Metres; }
             }
-            Levels(way, r);
-            if (!even) Ends(way, ground, castle, r);
-            for (int i = 0; i < way.Count; i++) { way[i].No = i; way[i].Low = way[i].Z; }
             return way;
         }
 
@@ -361,12 +358,15 @@ namespace BannerlordAgents.Battle
 
         /// <summary>
         /// Settles which way the men look all along a line. When several share it that comes before it is cut: a corner or a ring would have each of them choose his own side, and two could stand with their
-        /// backs to each other (battle-shaped.look-mean). Null: there is no line.
+        /// backs to each other (battle-shaped.look-mean). It is always worked out from the same one of the line's two ends, whichever I began at: what one step hands on to the next can't make a difference
+        /// then (battle-shaped.either-way). Null: there is no line.
         /// </summary>
         internal static ShapedSide Settle(ShapedAsk whole, ShapedCastle castle)
         {
             if (whole.Line == null || whole.Line.Count < 2) return null;
-            List<Point> way = castle == null ? Steps(whole, true) : Follow(whole, new Cells(castle), castle, new ShapedResult(), true);
+            ShapedAsk ask = whole;
+            if (Backwards(whole.Line)) { var line = new List<double[]>(whole.Line); line.Reverse(); ask = whole.Along(line); }
+            List<Point> way = castle == null ? Steps(ask) : Follow(ask, new Cells(castle), castle, new ShapedResult());
             Pieces(whole, castle, way);
             Face(whole, null, way);
             if (castle != null) Over(whole, null, castle, way);
@@ -382,11 +382,19 @@ namespace BannerlordAgents.Battle
             return side;
         }
 
+        /// <summary>Of its two ends the one farther west counts as the beginning, or the one farther south; of two alike the points next to them say it. True: that is the end of this line.</summary>
+        private static bool Backwards(List<double[]> line)
+        {
+            for (int i = 0, k = line.Count - 1; i < k; i++, k--)
+                for (int n = 0; n < 2; n++) if (line[i][n] != line[k][n]) return line[i][n] > line[k][n];
+            return false;
+        }
+
         /// <summary>Where everybody along the line looks: as it was settled for the whole of which this is a share, or for this line alone.</summary>
         private static void Sides(ShapedAsk ask, ShapedCastle castle, List<Point> way)
         {
             ShapedSide side = ask.Side != null && ask.Side.Walls == (castle != null) ? ask.Side : Settle(ask, castle);
-            if (castle != null) foreach (Point p in way) if (side.At(p.X, p.Y, p.Z, 0, 0) is double[] s) p.Kind = (Kind)(int)s[5];
+            if (castle != null) foreach (Point p in way) if (p.Ok && side.At(p.X, p.Y, p.Z, 0, 0) is double[] s) p.Kind = (Kind)(int)s[5];
             Face(ask, side, way);
             if (castle != null) Over(ask, side, castle, way);
         }

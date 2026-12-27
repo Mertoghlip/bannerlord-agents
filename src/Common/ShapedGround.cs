@@ -38,6 +38,9 @@ namespace BannerlordAgents.Battle
         public string Edge;              // "inner" or "outer": said by an agent; null: the nearer edge
         public IList<ShapedPlace> Taken; // places other formations hold already; null: none
         public ShapedSide Side;          // which way the men look, settled for the whole line this is a share of; null: this is all of it
+
+        /// <summary>The same asked for another line.</summary>
+        internal ShapedAsk Along(List<double[]> line) { var a = (ShapedAsk)MemberwiseClone(); a.Line = line; return a; }
     }
 
     /// <summary>
