@@ -559,6 +559,10 @@ namespace BannerlordAgents.Battle
             foreach (double[] g in _c.Gates) for (int s = -6; s <= 6; s += 12) Belongs(g[0] + s * g[3], g[1] + s * g[4], g[2]);
             long most = 0;
             foreach (KeyValuePair<int, long> p in size) if (p.Value > most) { most = p.Value; _yard = p.Key; }
+            // several courts, and neither a gate nor an archer's place says which: then it is only the largest, and nobody is refused a place for it
+            int courts = 0;
+            foreach (long n in size.Values) if (n * CastleCells.Size * CastleCells.Size >= 100) courts++;
+            _sure = most >= _c.N || courts <= 1;
             Home();
             var now = new Queue<int>();
             for (int i = 0; i < _c.N; i++) if (_part[i] == _yard && Yard(i)) { _down[i] = i; now.Enqueue(i); }
@@ -572,6 +576,8 @@ namespace BannerlordAgents.Battle
                 if (_c.Bridge.ContainsKey(k)) last.Enqueue(k);
             }
         }
+
+        private bool _sure;                            // the yard is known, and not only guessed by its size
 
         private bool Yard(int i) { return _c.Digit[i] == 1 && !_field[i] && !_up[i] && !_stair[i] && _c.Clear[i] > 1.5f; }
 
@@ -1440,7 +1446,7 @@ namespace BannerlordAgents.Battle
         internal const string NoWay = "nobody gets there on foot";
 
         /// <summary>A wall, a tower or a roof to which nobody gets on foot, neither from the yard nor from the field nor to a place the map marks: nobody gets a place there (battle-shaped.roof). Without a known yard nothing is known of ways, and it is none.</summary>
-        internal bool Unreached(int cell) { return cell >= 0 && _floor[cell] != 0 && !_field[cell] && !Reached(cell) && !_outside.Contains(_part[cell]); }
+        internal bool Unreached(int cell) { return cell >= 0 && _floor[cell] != 0 && !_field[cell] && _sure && !Reached(cell) && !_outside.Contains(_part[cell]); }
         internal bool Unreached(double x, double y, double z) { return Unreached(Foot(x, y, z)); }
 
         /// <summary>
