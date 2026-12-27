@@ -2179,6 +2179,11 @@
   "on": "2026-12-27",
   "text": "53dc4d21d21a73c0"
  },
+ "battle-shaped.at-the-edge": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "eabd52934b30286f"
+ },
  "battle-shaped.barrels": {
   "by": "battle-agent",
   "on": "2026-12-27",
@@ -2632,7 +2637,7 @@
  "battle-shaped.one-side": {
   "by": "battle-agent",
   "on": "2026-12-27",
-  "text": "a845d7c1a91339f6"
+  "text": "e40017fe6ce717d6"
  },
  "battle-shaped.other-floor-double": {
   "by": "battle-agent",
@@ -2702,7 +2707,7 @@
  "battle-shaped.roof": {
   "by": "battle-agent",
   "on": "2026-12-27",
-  "text": "28b768037bacfbe5"
+  "text": "f72674286ece95a6"
  },
  "battle-shaped.same-answer": {
   "by": "battle-agent",

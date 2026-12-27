@@ -331,9 +331,14 @@
   says: From which end a line was drawn never says where its men look. When it runs straight along my look, they look to the right of it.
   uses: [battle-shaped.look-mean]
   note: Settled by the battle agent's chat on Dec 27, 2026, after a reader's finding.
+- id: battle-shaped.at-the-edge
+  kind: rule
+  says: Along a line on a wall archers shoot from the edge they look over. From the far side of the walk one can see out as well, but nobody is placed there.
+  uses: [battle-shaped.nearer-edge]
+  note: Settled by the battle agent's chat on Dec 27, 2026, after the blind checks.
 - id: battle-shaped.one-side
   kind: rule
-  says: "On a wall with the same kind of ground on both sides each longer piece of a line looks over one edge: the nearer one in the mean, and where both are as near, the one my look leans to."
+  says: "On a wall with the same kind of ground on both sides each longer piece of a line looks over one edge, archers and infantry alike: the nearer one in the mean, and where both are as near the one my look leans to."
   uses: [battle-shaped.nearer-edge]
   note: Settled by the battle agent's chat on Dec 27, 2026, after a reader's finding.
 - id: battle-shaped.pieces
@@ -859,7 +864,7 @@
   note: "A steep hill would tear holes into a line otherwise. Settled by the battle agent's chat on Dec 27, 2026."
 - id: battle-shaped.roof
   kind: rule
-  says: Where I point at a roof nobody can get onto, the walk or floor under it is meant, for a line and for scatter.
+  says: Where I point at a roof nobody can get onto, the walk or floor under it is meant, for a line and for scatter, also when nobody gets to that floor on foot either.
   uses: [battle-shaped.floor, battle-shaped.scatter]
   note: Found on Dec 27, 2026, on the covered walk at Ashúrz.
 - id: battle-shaped.face-enemy
