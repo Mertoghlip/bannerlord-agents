@@ -532,6 +532,7 @@ namespace BannerlordAgents.Battle
 
         private int _yard;                             // the ground that hangs together with the castle's yard; 0: there is no yard, and nothing is known of ways to it
         private readonly HashSet<int> _reached = new HashSet<int>();        // the pieces of ground to which men of the garrison get on foot
+        private readonly HashSet<int> _aloft = new HashSet<int>();          // those that hang in the air, roofs among them
 
         /// <summary>
         /// From the castle's yard on foot over all that hangs together with it, over a breach's rubble too: each cell learns where one comes down from it. The yard is the open ground inside; where
@@ -588,6 +589,18 @@ namespace BannerlordAgents.Battle
             foreach (int[] f in _c.Inside) if (_part[f[0]] == _yard) home.Add(f[1]);
             foreach (int[] f in _c.Inside) if (home.Contains(f[1])) _reached.Add(_part[f[0]]);
             foreach (double[] k in _c.Marks) { int i = Near(k[0], k[1], k[2], 1.2); if (i >= 0 && _floor[i] != 0) _reached.Add(_part[i]); }
+            // what hangs in the air: hardly any open ground belongs to it, and it touches none of the field
+            var size = new Dictionary<int, int>();
+            var low = new Dictionary<int, int>();
+            for (int i = 0; i < _c.N; i++)
+            {
+                if (_field[i]) continue;
+                int id = _part[i], lies = _up[i] ? 0 : 1;
+                for (int d = 0; d < 8; d++) if (_c.Link[8 * i + d] >= 0 && _field[_c.Link[8 * i + d]]) lies = 1 << 24;
+                size[id] = (size.TryGetValue(id, out int had) ? had : 0) + 1;
+                low[id] = Math.Min(1 << 24, (low.TryGetValue(id, out had) ? had : 0) + lies);
+            }
+            foreach (KeyValuePair<int, int> p in size) if (4L * low[p.Key] < p.Value) _aloft.Add(p.Key);
         }
 
         private bool Reached(int i) { return _yard == 0 || _reached.Contains(_part[i]); }
@@ -846,9 +859,11 @@ namespace BannerlordAgents.Battle
                 double length = Math.Sqrt((b[0] - a[0]) * (b[0] - a[0]) + (b[1] - a[1]) * (b[1] - a[1]));
                 for (double t = 0; t <= length + 0.01; t += 1)
                 {
-                    double x = a[0] + (length > 0 ? (b[0] - a[0]) * t / length : 0), y = a[1] + (length > 0 ? (b[1] - a[1]) * t / length : 0);
-                    if (!_inside.TryGetValue(Key(x, y), out List<int[]> l)) continue;
-                    foreach (int[] i in l) yield return i;
+                    double x = a[0] + (length > 0 ? (b[0] - a[0]) * t / length : 0), y = a[1] + (length > 0 ? (b[1] - a[1]) * t / length : 0), z = 2 * t < length ? a[2] : b[2];
+                    if (_inside.TryGetValue(Key(x, y), out List<int[]> l)) foreach (int[] i in l) yield return i;
+                    // along the middle of a wide walk the yard's edge lies farther off, and one's look can decide for it
+                    if (_floor == null || !Edge(x, y, z, true, out double fx, out double fy, out double metres) || metres < 1.5 || Edge(x, y, z, false, out double _, out double _, out double far) && metres > far + 1) continue;
+                    if (_inside.TryGetValue(Key(x + fx * (metres - 0.5), y + fy * (metres - 0.5)), out l)) foreach (int[] i in l) yield return i;
                 }
             }
         }
@@ -1140,6 +1155,23 @@ namespace BannerlordAgents.Battle
                 }
         }
 
+        /// <summary>How far the edge this station looks over lies to this side: 1: straight that way, 0: square to it, -1: on the other side.</summary>
+        internal double Over(Station s, double x, double y) { return Dx[s.Out] * x + Dy[s.Out] * y; }
+
+        /// <summary>
+        /// It lies at the edge it looks over, no farther from it than a station may lie: 1.3 m, and one step of a cell more for the ground's own edge. A place the map marks lies where the map has it, and an
+        /// opening above a gate has no such edge.
+        /// </summary>
+        internal bool AtEdge(Station s)
+        {
+            int side = s.Inside ? 1 : 0;
+            if (s.Gate > 0 || _side[side][s.Cell] == None) return true;
+            double[] meant = Edge(s.Cell, side);       // over a small yard he may look out as well, but that is no edge over the field
+            if (meant != null && meant[1] <= Math.Max(AtSlit, Rim + 0.4)) return true;
+            foreach (double[] k in _c.Marks) if (Near(k[0], k[1], k[2], 1.2) == s.Cell) return true;
+            return false;
+        }
+
         /// <summary>A stair or a ramp of the castle lies here: it stays free.</summary>
         internal bool Stair(double x, double y, double z) { int i = Cell(x, y, z); return i >= 0 && _steps[i]; }
 
@@ -1299,13 +1331,37 @@ namespace BannerlordAgents.Battle
             return best;
         }
 
-        /// <summary>Pointed at a roof nobody can get onto, the floor under it is meant, up to 6 m down (battle-shaped.roof): its height. Else, or where there is none, the height itself.</summary>
+        /// <summary>
+        /// Pointed at a roof nobody can get onto, the floor under it is meant, up to 6 m down (battle-shaped.roof): its height. Else, or where there is none, the height itself. A roof hangs in the air, and no
+        /// way leads from it to the yard, to the field or to any open ground; whether one gets to the floor under it doesn't matter then. Where it reaches out over the wall the floor under the rest of it counts.
+        /// </summary>
         internal double UnderRoof(double x, double y, double z)
         {
             int i = Foot(x, y, z);
-            if (i < 0 || _field[i] || Reached(i)) return z;
-            i = Under(X(i), Y(i), _c.Z[i]);
-            return i >= 0 && Reached(i) ? _c.Z[i] : z;
+            if (i < 0 || _field[i] || Gets(i)) return z;
+            bool aloft = _aloft.Contains(_part[i]);
+            for (double r = 0; r < 2.01; r += 0.4)
+                for (int k = 0; k < (r == 0 ? 1 : Ways); k += 3)
+                {
+                    int over = r == 0 ? i : Near(X(i) + Dx[k] * r, Y(i) + Dy[k] * r, _c.Z[i], 1.2), under = over < 0 || _part[over] != _part[i] ? -1 : Beneath(over);
+                    if (under >= 0 && (aloft || Gets(under))) return _c.Z[under];
+                }
+            return z;
+        }
+
+        /// <summary>One really gets there on foot from the castle's inside. Where there is no yard nothing is known of ways, and nobody does.</summary>
+        private bool Gets(int i) { return _yard != 0 && _reached.Contains(_part[i]); }
+
+        /// <summary>The next floor of another piece of ground right under this cell, up to 6 m down; one to which one gets comes first. -1: none.</summary>
+        private int Beneath(int i)
+        {
+            int best = -1;
+            for (int j = _c.First[_c.Cell[i]]; j < _c.First[_c.Cell[i] + 1]; j++)
+            {
+                if (_c.Z[j] > _c.Z[i] - 1.8f || _c.Z[j] <= _c.Z[i] - 6 || _field[j] || _part[j] == _part[i]) continue;
+                if (best < 0 || Gets(j) && !Gets(best) || Gets(j) == Gets(best) && _c.Z[j] > _c.Z[best]) best = j;
+            }
+            return best;
         }
 
         /// <summary>

@@ -428,17 +428,31 @@ namespace BannerlordAgents.Battle
             {
                 Point p = way[i];
                 if (Between(way, i, q => q.Kind == kind)) continue;       // a stair's head beside the inner edge: at the other one the walk goes on
-                double[] at = p.Ok && p.Kind == kind ? AtEdge(p, kind == Kind.Inner, castle) : new[] { p.X, p.Y, p.Ok ? p.Z : p.Drawn };
+                double[] at = p.Ok && p.Kind == kind ? AtEdge(p, kind == Kind.Inner, castle) : null;
+                if (at == null && p.Ok && p.Kind == kind && Gapped(way, i, kind, castle)) continue;      // nor does anybody stay behind where that edge breaks off for a few metres
+                at = at ?? new[] { p.X, p.Y, p.Ok ? p.Z : p.Drawn };
                 if (laid.Count == 0 || Way(laid[laid.Count - 1][0], laid[laid.Count - 1][1], at[0], at[1]) > 0.05) laid.Add(at);
             }
             return laid.Count < 2 ? line : laid;
         }
 
-        /// <summary>From here straight on to that edge, square to the line; round a corner, where it doesn't lie straight ahead, to the nearest piece of it.</summary>
+        /// <summary>Close to this point, both before it and behind it along the line, somebody gets to that edge.</summary>
+        private static bool Gapped(List<Point> way, int i, Kind kind, ShapedCastle castle)
+        {
+            foreach (int on in new[] { -1, 1 })
+            {
+                bool gets = false;
+                for (int n = i + on; !gets && n >= 0 && n < way.Count && Math.Abs(n - i) <= Gap; n += on) gets = way[n].Ok && way[n].Kind == kind && AtEdge(way[n], kind == Kind.Inner, castle) != null;
+                if (!gets) return false;
+            }
+            return true;
+        }
+
+        /// <summary>From here straight on to that edge, square to the line; round a corner, where it doesn't lie straight ahead, to the nearest piece of it. Null: there is none.</summary>
         private static double[] AtEdge(Point p, bool inner, ShapedCastle castle)
         {
             double fx = p.Nx, fy = p.Ny, off = castle.Off(p.X, p.Y, p.Z, fx, fy, inner);
-            if (off >= 99 && !castle.Edge(p.X, p.Y, p.Z, inner, out fx, out fy, out off)) off = 0;
+            if (off >= 99 && !castle.Edge(p.X, p.Y, p.Z, inner, out fx, out fy, out off)) return null;
             for (double on = off - Rim; on > 0.1; on -= 0.2)
                 if (castle.Known(p.X + fx * on, p.Y + fy * on, p.Z, out double z)) return new[] { p.X + fx * on, p.Y + fy * on, z };
             return new[] { p.X, p.Y, p.Z };
@@ -1359,6 +1373,8 @@ namespace BannerlordAgents.Battle
                 Point p = walls[i];
                 close.Clear();
                 castle.Around(p.X, p.Y, p.Z, Beside, 1.0, p.Kind == Kind.Inner, close);
+                // with the same kind of ground on both sides only those over the edge his piece looks over (battle-shaped.one-side); round a corner some look aside
+                close.RemoveAll(s => s.Gate <= 0 && castle.Over(s, p.Nx, p.Ny) < -0.5);
                 if (p.Kind == Kind.Inner)
                 {
                     // round the opening above a gate both sides are the castle's own
@@ -1368,7 +1384,7 @@ namespace BannerlordAgents.Battle
                 }
                 foreach (ShapedCastle.Station s in close) Nearer(s, p, away, along);
             }
-            return Free(away.Keys, ground);
+            return Free(away.Keys, castle, ground);
         }
 
         /// <summary>Beside a line along the inner edge: the stations on the outer edge of the same wall.</summary>
@@ -1385,7 +1401,7 @@ namespace BannerlordAgents.Battle
                 foreach (ShapedCastle.Station s in close)
                     if (s.Floor == floor && Math.Abs((s.X - p.X) * p.Ux + (s.Y - p.Y) * p.Uy) < 1.5) Nearer(s, p, away, along);
             }
-            return Free(away.Keys, ground);
+            return Free(away.Keys, castle, ground);
         }
 
         /// <summary>
@@ -1411,12 +1427,12 @@ namespace BannerlordAgents.Battle
                     foreach (Point p in l) { double d = (s.X - p.X) * (s.X - p.X) + (s.Y - p.Y) * (s.Y - p.Y); if (d < least) { least = d; best = p; } }
                     if (best != null) Nearer(s, best, away, along);
                 }
-            return Free(away.Keys, ground);
+            return Free(away.Keys, castle, ground);
         }
 
         /// <summary>
         /// Stations that lie straight before one of the line's points, on the side of the field: a bastion, a widening of its walk, the walk's front edge when the line runs
-        /// along its middle, a front walk a little lower or higher.
+        /// along its middle, a front walk a little lower or higher. Where the men look into the yard: those at that edge of the same floor.
         /// </summary>
         private static List<ShapedCastle.Station> Front(List<Point> ok, ShapedCastle castle, IShapedGround ground, Dictionary<ShapedCastle.Station, Point> along)
         {
@@ -1426,20 +1442,23 @@ namespace BannerlordAgents.Battle
             for (int i = 0; i < ok.Count; i += 2)
             {
                 Point p = ok[i];
-                if (p.Kind == Kind.Inner || castle.Floor(p.X, p.Y, p.Z) == 0) continue;
+                int floor = castle.Floor(p.X, p.Y, p.Z);
+                if (floor == 0) continue;
+                bool inner = p.Kind == Kind.Inner;
                 starts.Add(castle.Near(p.X, p.Y, p.Z, 1.2));
                 close.Clear();
-                castle.Around(p.X, p.Y, p.Z, Before, Lower, false, close);
+                castle.Around(p.X, p.Y, p.Z, inner ? Across1 : Before, inner ? Level : Lower, inner, close);
                 foreach (ShapedCastle.Station s in close)
                 {
                     double dx = s.X - p.X, dy = s.Y - p.Y;
+                    if (inner && (s.Floor != floor || castle.Over(s, p.Nx, p.Ny) < 0.5)) continue;
                     if (along.ContainsKey(s) && !away.ContainsKey(s) || dx * p.Nx + dy * p.Ny <= 0 || Math.Abs(dx * p.Ux + dy * p.Uy) > 1) continue;
                     Nearer(s, p, away, along);
                 }
             }
             if (away.Count == 0) return new List<ShapedCastle.Station>();
             Dictionary<int, float> metres = castle.Metres(starts, OnFoot);
-            return Free(away.Keys, ground).FindAll(s => metres.ContainsKey(castle.Knot(s.Cell)));
+            return Free(away.Keys, castle, ground).FindAll(s => metres.ContainsKey(castle.Knot(s.Cell)));
         }
 
         /// <summary>An opening above a gate shows nothing of the field. It counts all the same, after those that do.</summary>
@@ -1453,10 +1472,11 @@ namespace BannerlordAgents.Battle
             along[s] = p;
         }
 
-        private static List<ShapedCastle.Station> Free(ICollection<ShapedCastle.Station> all, IShapedGround ground)
+        /// <summary>Those of them that see something, that nobody holds, and that lie at the edge they look over: from the other side of a walk one sees out as well, but no line has its men there.</summary>
+        private static List<ShapedCastle.Station> Free(ICollection<ShapedCastle.Station> all, ShapedCastle castle, IShapedGround ground)
         {
             var l = new List<ShapedCastle.Station>();
-            foreach (ShapedCastle.Station s in all) if ((s.Sees.Count > 0 || s.Gate > 0) && !ground.Held(s.X, s.Y, s.Z)) l.Add(s);
+            foreach (ShapedCastle.Station s in all) if ((s.Sees.Count > 0 || s.Gate > 0) && castle.AtEdge(s) && !ground.Held(s.X, s.Y, s.Z)) l.Add(s);
             l.Sort((a, b) => a.Number.CompareTo(b.Number));
             return l;
         }

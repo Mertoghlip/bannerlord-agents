@@ -45,6 +45,7 @@ namespace ShapedBench
             Group("an error of ours", OneOrderChecks.All);
             Group("which way they look", LookChecks.All);
             Group("which floor and which edge of a wall", WallEdgeChecks.All);
+            Group("one edge for the archers", OneEdgeChecks.All);
             Group("an order that follows, in steps", StepsChecks.All);
             Group("the readers' findings", MendChecks.All);
             Group("held lines", HeldChecks.All);
