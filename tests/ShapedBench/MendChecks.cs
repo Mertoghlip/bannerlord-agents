@@ -394,6 +394,7 @@ namespace ShapedBench
             string said = Said(b, Line(b, 0));
             Check.That("an agent's line is given", said.EndsWith(": given") && BattleShaped.On(f) != null, said);
             ShapedHeld h = BattleShaped.On(f);
+            if (h != null) ToPlaces(f);   // told to stop on their way there, the line would be over
             said = Said(b, Line(b, 0, ", \"shoot\": false"));
             Check.That("the same line with \"hold your fire\": they hold it, and nobody is laid out anew", said.EndsWith(": given") && f.FiringOrder.OrderEnum == FiringOrder.RangedWeaponUsageOrderEnum.HoldYourFire && ReferenceEquals(BattleShaped.On(f), h), said);
             said = Said(b, Line(b, 0, ", \"shoot\": false"));
