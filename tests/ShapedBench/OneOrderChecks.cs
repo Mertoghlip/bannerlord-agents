@@ -27,10 +27,12 @@ namespace ShapedBench
         {
             var h = new Harmony("one.order.bench");
             h.Patch(typeof(BattleHands).GetMethod("Ways", Any), new HarmonyMethod(typeof(OneOrderChecks).GetMethod(nameof(Giving), Any)));
+            h.Patch(typeof(BattleField).GetMethod("Row", Any), new HarmonyMethod(typeof(OneOrderChecks).GetMethod(nameof(Looking), Any)));
+            h.Patch(typeof(Formation).GetMethod("OnMassUnitTransferStart", Any), new HarmonyMethod(typeof(OneOrderChecks).GetMethod(nameof(Sending), Any)));
             h.Patch(typeof(BattleField).GetMethod("Moment", Any), new HarmonyMethod(typeof(OneOrderChecks).GetMethod(nameof(Reading), Any)));
             h.Patch(typeof(BattleHands).GetMethod("Turn", Any), new HarmonyMethod(typeof(OneOrderChecks).GetMethod(nameof(Watching), Any)));
-            try { AsGiven(); AsLookedAfter(); Guards(); Third(); Unreadable(); Taking(); Said(); }
-            finally { h.UnpatchAll("one.order.bench"); _given = _watched = null; _field = false; MadeBattle.Over(); }
+            try { AsGiven(); AsLookedAfter(); Guards(); Third(); Unreadable(); Taking(); LookedAt(); CalledBack(); Moved(); Said(); }
+            finally { h.UnpatchAll("one.order.bench"); _given = _watched = _looked = _sending = null; _field = false; MadeBattle.Over(); }
         }
 
         /// <summary>My lieutenant's part of that battle, as far as an error of ours goes through it.</summary>
@@ -48,7 +50,8 @@ namespace ShapedBench
                 MadeBattle.Set(Mine, "_field", B.Field);
                 MadeBattle.Set(Mine, "_level", MyLevel.Orders);
                 typeof(MissionBehavior).GetProperty(nameof(MissionBehavior.Mission)).SetValue(Mine, B.Mission);
-                B.Hands.Broke = (name, said, formation, e) => (bool)typeof(BattleMine).GetMethod("Broke", Any).Invoke(Mine, new object[] { name, said, formation, e });
+                B.Hands.Broke = (name, said, what, e) => (bool)typeof(BattleMine).GetMethod("Broke", Any).Invoke(Mine, new object[] { name, said, what, e });
+                B.Field.Unreadable = B.Hands.Blame;
             }
             /// <summary>Whatever the game calls goes through BattleMine's Guard.</summary>
             internal void Guard(Action a) => typeof(BattleMine).GetMethod("Guard", Any).Invoke(Mine, new object[] { "a frame of the battle", a });
@@ -148,10 +151,76 @@ namespace ShapedBench
         private static bool _field;
         private static void Reading() { if (_field) throw new InvalidOperationException(Ours); }
 
+        private static Formation _looked, _sending;
+        private static void Looking(Formation f) { if (f != null && f == _looked) throw new InvalidOperationException(Ours); }
+        private static void Sending(Formation __instance) { if (__instance == _sending) throw new InvalidOperationException(Ours); }
+
+        /// <summary>A formation can't even be looked at: under an order that is that order's failure, else nobody's, and then all end.</summary>
+        private static void LookedAt()
+        {
+            var p = new Part();
+            p.Guard(() => p.B.Say(Three.Select(s => p.Go(s, 60)).ToArray()));
+            p.Told();
+            _looked = p.B.Of(1);
+            p.Guard(() => p.B.Now());
+            _looked = null;
+            Check.That("a formation under an order can't be looked at: only its order ends", p.Has(0) && p.Has(2) && p.Free(1) && p.Errors == 1 && p.Told().Count(t => t.Kind == "broken" && t.Formation == p.B.Name(1)) == 1, p.State(Three));
+            _looked = p.B.Of(2);
+            p.Guard(() => p.B.Say(p.Go(3, 60)));
+            _looked = null;
+            Check.That("the same as new words come in: the new order is given all the same", p.Has(0) && p.Has(3) && p.Free(2), p.State(0, 2, 3));
+            p = new Part();
+            p.Guard(() => p.B.Say(p.Go(0, 60), p.Go(1, 60)));
+            _looked = p.B.Of(5);
+            p.Guard(() => p.B.Now());
+            _looked = null;
+            Check.That("one under no order can't be looked at: that is outside any order, and all end", p.Free(0) && p.Free(1) && p.Errors == 1, p.State(0, 1, 5));
+        }
+
+        /// <summary>My own hand takes three formations, and calling the men of the second back from their machine fails.</summary>
+        private static void CalledBack()
+        {
+            var p = new Part();
+            p.Guard(() => p.B.Say(p.Go(3, 60)));
+            var done = new List<int>();
+            Type back = typeof(BattleHands).GetNestedType("Back", Any);
+            var list = (System.Collections.IList)typeof(BattleHands).GetField("_back", Any).GetValue(p.B.Hands);
+            for (int i = 0; i < 3; i++)
+            {
+                int n = i;
+                object b = Activator.CreateInstance(back, true);
+                back.GetField("Name", Any).SetValue(b, p.B.Name(n)); back.GetField("Said", Any).SetValue(b, p.B.Name(n) + ": push the ladder off");
+                back.GetField("Do", Any).SetValue(b, (Action)(() => { if (n == 1) throw new InvalidOperationException(Ours); done.Add(n); }));
+                list.Add(b);
+            }
+            p.Guard(() => p.B.Hands.GoBack());
+            Check.That("calling men back fails for one of three: the others are called back, and orders of others go on", done.SequenceEqual(new[] { 0, 2 }) && p.Has(3) && p.Errors == 1, string.Join(" ", done) + ", " + p.State(3));
+        }
+
+        /// <summary>A move of men from one formation to another is an order too: when it fails, both keep what they had.</summary>
+        private static void Moved()
+        {
+            var p = new Part();
+            p.Guard(() => p.B.Say(p.Go(0, 60), p.Go(1, 60), p.Go(2, 60)));
+            p.Told();
+            int[] men = { p.B.Of(0).CountOfUnits, p.B.Of(1).CountOfUnits };
+            _sending = p.B.Of(0);
+            p.Guard(() =>
+            {
+                MyPart m = p.B.Book.Take(BattleAnswers.Read("{\"men\": [{\"from\": \"" + p.B.Name(0) + "\", \"to\": \"" + p.B.Name(1) + "\", \"men\": 5}]}", true), p.B.Mission.CurrentTime, p.B.Now());
+                p.B.Hands.TakeMine(m, p.B.Now, p.B.Ground);
+                p.B.Hands.Work(true);
+            });
+            _sending = null;
+            List<MyTold> told = p.Told();
+            Check.That("a move of men that fails: only the move is over, both formations keep their orders and their men", p.Has(0) && p.Has(1) && p.Has(2) && p.Errors == 1 && p.B.Of(0).CountOfUnits == men[0] && p.B.Of(1).CountOfUnits == men[1], p.State(Three) + "; " + string.Join(" | ", told.Select(t => t.Text)));
+            Check.That("and the line says so", told.Any(t => t.Kind == "broken" && t.Text.Contains("both formations keep what they had")));
+        }
+
         private static void Said()
         {
             var book = new BattleMyMen(MyLevel.Orders);
-            book.Failed("left ballista", "left ballista: aim at their tower", false, 10);
+            book.Failed("left ballista", "left ballista: aim at their tower", Broken.Engine, 10);
             MyTold t = book.Told().Single();
             Check.That("an engine's order that fails", t.Formation == null && t.Text == "left ballista: our own code failed at \"aim at their tower\", so that order is over and it chooses its own targets again. The others go on.", t.Text);
         }

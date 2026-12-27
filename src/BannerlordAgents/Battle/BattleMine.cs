@@ -139,12 +139,12 @@ namespace BannerlordAgents.Battle
         /// Our own code failed while one order was carried out: only that order ends, and I am told which (battle-lieutenant.our-error). When it has failed too often in this battle, all of
         /// them end as after any other failure (battle-lieutenant.our-error-all): then this says no, and Guard has it.
         /// </summary>
-        private bool Broke(string name, string said, bool formation, Exception e)
+        private bool Broke(string name, string said, Broken what, Exception e)
         {
             if (_errors + 1 >= ErrorsMost) return false;
             _errors++;
             Quietly("noting an error", () => Diag.Error(Who + ": the order \"" + said + "\"", e));
-            Quietly("giving its formation back", () => _men.Failed(name, said, formation, Mission.CurrentTime));
+            Quietly("giving its formation back", () => _men.Failed(name, said, what, Mission.CurrentTime));
             return true;
         }
 
@@ -244,6 +244,7 @@ namespace BannerlordAgents.Battle
             if (_level >= MyLevel.Orders)
             {
                 _hands = new BattleHands(Mission, _field) { Book = _men, Spots = _spots.Stand, Castle = _castle, Full = () => Seen(true), Broke = Broke };
+                _field.Unreadable = _hands.Blame;
                 _asker.Line = _hands.AskLine;
                 if (_castle != null) _hands.Arrivals = new BattleArrivals();
                 _field.Ordered = _hands.Ordered;
@@ -422,12 +423,16 @@ namespace BannerlordAgents.Battle
             foreach (int s in _field.Seat.Places)
             {
                 Formation f = _field.Of(s);
-                if (f.CountOfUnits == 0) { _field.Seat.Empty(f); continue; }
-                bool guard = _field.Seat.Guards(f);   // asked of each, so that it is remembered
-                if (!_field.Seat.Commands(f, _bodies)) continue;
-                string name = _field.Name(f);
-                mine.Add(name);
-                if (guards == null && guard) guards = name;
+                try
+                {
+                    if (f.CountOfUnits == 0) { _field.Seat.Empty(f); continue; }
+                    bool guard = _field.Seat.Guards(f);   // asked of each, so that it is remembered
+                    if (!_field.Seat.Commands(f, _bodies)) continue;
+                    string name = _field.Name(f);
+                    mine.Add(name);
+                    if (guards == null && guard) guards = name;
+                }
+                catch (Exception e) { if (_hands?.Blame(f, e) != true) throw; }
             }
             _men.Fight = Fight;
             _men.Field(_hands == null ? mine : mine.Concat(_hands.Making), guards);

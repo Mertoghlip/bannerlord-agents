@@ -1111,7 +1111,7 @@ namespace BannerlordAgents.Battle
             int next = 0, gone = 0;
             bool fresh = false, ai = false;
             string toName = m.To;
-            _todo.Enqueue(time =>
+            Func<Func<bool>, bool> go = time =>
             {
                 if (stopped?.Invoke() is string end)
                 {
@@ -1176,7 +1176,8 @@ namespace BannerlordAgents.Battle
                 if (gone > 0) Carried();
                 Tell(m.Said + ": " + (m.Men.HasValue && gone < m.Men.Value ? "only " + gone + " men went" : gone + " men went") + ", " + toName + " has " + to.CountOfUnits + " now");
                 return true;
-            });
+            };
+            _todo.Enqueue(time => Moves(m, go, time));
         }
 
         /// <summary>A new formation starts out standing among the men it was made of, under the agent's hand, with their shape and facing.</summary>

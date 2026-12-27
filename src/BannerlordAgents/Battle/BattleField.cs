@@ -52,6 +52,8 @@ namespace BannerlordAgents.Battle
         internal Func<Vec3, bool> OnWall;
         /// <summary>The place a formation's order names, and how many have ground there; null when it names none.</summary>
         internal Func<int, BattleOrdered> Ordered;
+        /// <summary>One of its own formations couldn't be looked at. True: that was its order's failure and is settled, the look goes on without it. Not set, or false: the look fails.</summary>
+        internal Func<Formation, Exception, bool> Unreadable;
         /// <summary>In a siege: the castle's sides are put into each moment.</summary>
         internal Action<BattleMoment> Sides;
         internal BattleSeat Seat => _seat;
@@ -281,7 +283,17 @@ namespace BannerlordAgents.Battle
             foreach (int s in _seat.Places)
             {
                 Formation f = Of(s);
-                if (f.CountOfUnits == 0) { if (Names.Has(s) != null) Gone(s); continue; }
+                try { Row(m, s, f, withMen, order); }
+                catch (Exception e) { if (Unreadable?.Invoke(f, e) != true) throw; }
+            }
+            Others(m, seen);
+            return m;
+        }
+
+        private void Row(BattleMoment m, int s, Formation f, bool withMen, Func<int, string> order)
+        {
+            {
+                if (f.CountOfUnits == 0) { if (Names.Has(s) != null) Gone(s); return; }
                 Note(s, f);
                 BattleFormation b = Block(f, Name(f), true);
                 if (_seat.Mine && _seat.Guards(f)) b.Guards = true;
@@ -302,6 +314,10 @@ namespace BannerlordAgents.Battle
                 if (withMen) Men(f, b);
                 m.Own.Add(b);
             }
+        }
+
+        private void Others(BattleMoment m, bool seen)
+        {
             foreach (Team t in _theirs)
                 for (int s = 0; s < 8; s++)
                 {
@@ -340,7 +356,6 @@ namespace BannerlordAgents.Battle
             m.Fallen = _fallen; m.TheirFallen = _theirFallen; m.ToEngines = _toEngines; m.TheirToEngines = _theirToEngines;
             if (_arrivals.Count >= 3) m.NewMenAt = FromMap(Usual(_arrivals));
             Sides?.Invoke(m);
-            return m;
         }
 
         /// <summary>The middle one of these points, each way for itself: one who came some other way doesn't move it.</summary>
