@@ -35,7 +35,7 @@ internal sealed class BattleLine { public string Key; public List<BattleSpot> Al
 | `partly` | `archers 3: only 34 of 82 places along the left wall are taken, nobody more comes, 14 fell on the way.` |
 | `stuck` | `archers 3 can't get to its line along the left wall: they get no nearer. 108 men, 22 fell.` |
 
-When fewer men want a place than the line has places, they are counted: the smaller of `Places` and `Men` less `Waiting`: `52 of 60 places are taken`.
+When fewer men want a place than the line has places, they are counted: the smaller of `Places` and `Men` less `Waiting` and `NoRoom`: `52 of 60 places are taken`. Men for whom there is no ground at all, not even to wait, are said right after those who wait, here and in section 2: `, 6 find no ground there`.
 
 ## 4. The question
 

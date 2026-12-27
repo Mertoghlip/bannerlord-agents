@@ -176,7 +176,7 @@ namespace BannerlordAgents.Battle
         {
             int there = f.There ?? -1;
             // along a line places are counted: who has none and waits isn't missing (battle-lieutenant.line-arrived)
-            if (f.Places.HasValue) return there + " of " + BattleLines.Wanted(f) + " places are taken" + BattleLines.Waits(f.Waiting, f.WaitAt);
+            if (f.Places.HasValue) return there + " of " + BattleLines.Wanted(f) + " places are taken" + BattleLines.Waits(f.Waiting, f.WaitAt, f.NoRoom);
             if (there < 0 || f.Men < 0 || there >= f.Men) return f.Men + " men";
             return there + " of " + f.Men + " men" + (f.Arrived == true && f.Room < f.Men ? ", there is no ground for more" : "");
         }
