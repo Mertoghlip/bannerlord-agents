@@ -427,7 +427,7 @@ namespace SmokeTest
             private static void WalksByChance() { Walks(false); Walks(true); }
             private static void Walks(bool bent)
             {
-                var rnd = new Random(8); var wrong = new List<string>(); int all = 0;
+                var rnd = new Random(8); var wrong = new List<string>(); int all = 0; var ways = new int[3];
                 for (int k = 0; k < 300; k++)
                 {
                     int np = rnd.Next(2, 60), nm = rnd.Next(2, np + 1); double x = 0, y = 0, way = rnd.NextDouble() * 6.28, along = 0, bend = bent ? (rnd.NextDouble() - 0.5) * 1.2 / np : 0;
@@ -445,9 +445,15 @@ namespace SmokeTest
                     all++;
                     // the way in is the walk's beginning
                     int passed = Passed(places, who, far, 0);
-                    if (passed > 0) wrong.Add(at + passed + " times somebody passes one who stands");
+                    if (passed > 0)
+                    {
+                        int[] row = Enumerable.Range(0, nm).OrderBy(i => far[i]).ToArray();   // as they come
+                        int b = Enumerable.Range(1, nm - 1).First(i => row.Take(i).Any(a => places[who[a]].Along < places[who[row[i]]].Along - 1e-9)), a0 = row.Take(b).First(a => places[who[a]].Along < places[who[row[b]]].Along - 1e-9);
+                        ways[up]++;
+                        wrong.Add(at + passed + " times somebody passes one who stands, coming " + (up == 0 ? "along the walk" : up == 1 ? "up a stair on its left" : "up a stair on its right") + ": the one " + ShapedMade.N(far[a0]) + " m from its beginning goes " + ShapedMade.N(places[who[a0]].Along) + " m along, the one " + ShapedMade.N(far[row[b]]) + " m from it " + ShapedMade.N(places[who[row[b]]].Along) + " m; the whole walk " + ShapedMade.N(along) + " m");
+                    }
                 }
-                Check(wrong.Count == 0 && all > 0, "battle-shaped.first-goes-farthest: three hundred " + (bent ? "walks that bend a little" : "straight walks") + " by chance, men come to their beginning one behind the other, along the walk or up a stair beside it: nobody has to pass a man who stands already (" + ShapedMade.Wrong(wrong) + ")");
+                Check(wrong.Count == 0 && all > 0, "battle-shaped.first-goes-farthest: three hundred " + (bent ? "walks that bend a little" : "straight walks") + " by chance, men come to their beginning one behind the other, along the walk or up a stair beside it: nobody has to pass a man who stands already (somebody does in " + ways[0] + " along the walk, " + ways[1] + " and " + ways[2] + " up a stair on its left and right; " + ShapedMade.Wrong(wrong) + ")");
             }
         }
 
