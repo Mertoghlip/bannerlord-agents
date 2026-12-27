@@ -159,7 +159,7 @@ namespace BannerlordAgents.Battle
             // the gates it is given at: an outer and an inner one can both be near. Any other gate in reach is not meant
             var gates = new List<double[]>();
             foreach (double[] g in castle.Gates) if ((g[0] - x) * (g[0] - x) + (g[1] - y) * (g[1] - y) < AtGate * AtGate) gates.Add(g);
-            Dictionary<int, float> metres = castle.Metres(start, reach);
+            Dictionary<int, float> metres = castle.Metres(castle.Given(x, y, z, start), reach);
             var offered = new List<ShapedCastle.Station>();
             var far = new Dictionary<ShapedCastle.Station, double>();
             foreach (ShapedCastle.Station s in castle.Stations)
