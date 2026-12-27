@@ -2159,6 +2159,11 @@
   "on": "2026-12-27",
   "text": "0377c09e97c30402"
  },
+ "battle-shaped.barrels-beside": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "61f109c75bbea663"
+ },
  "battle-shaped.barrels-enemy": {
   "by": "battle-agent",
   "on": "2026-12-27",
@@ -2183,6 +2188,11 @@
   "by": "battle-agent",
   "on": "2026-12-27",
   "text": "a2bc6d168304cf82"
+ },
+ "battle-shaped.barrels-no-way": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "80470b560a8e30fb"
  },
  "battle-shaped.barrels-place": {
   "by": "battle-agent",
@@ -2252,7 +2262,7 @@
  "battle-shaped.end-without-ground": {
   "by": "battle-agent",
   "on": "2026-12-27",
-  "text": "10bc98e5b1b3e189"
+  "text": "6efe7ded5ae91f57"
  },
  "battle-shaped.ends": {
   "by": "battle-agent",
@@ -2629,15 +2639,30 @@
   "on": "2026-12-27",
   "text": "cb37ed9027e28851"
  },
+ "battle-shaped.stones-arrive": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "ebfab8586e7dbb70"
+ },
  "battle-shaped.stones-back": {
   "by": "battle-agent",
   "on": "2026-12-27",
   "text": "6141318b20bbd809"
  },
+ "battle-shaped.stones-game-first": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "33162176f028cfc2"
+ },
  "battle-shaped.stones-near": {
   "by": "battle-agent",
   "on": "2026-12-27",
   "text": "50b09b3e43a8da19"
+ },
+ "battle-shaped.stones-taken-off": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "e34d19c85e108b8f"
  },
  "battle-shaped.stones-who": {
   "by": "battle-agent",

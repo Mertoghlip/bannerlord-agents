@@ -175,6 +175,34 @@
   says: Told to go farther from the pile than from where it may send men, or to charge, follow or flee, a formation takes its throwers along at once.
   uses: [battle-shaped.stones-who, battle-shaped.stones-near]
   note: Settled by the battle agent's chat on Dec 27, 2026.
+- id: battle-shaped.barrels-beside
+  kind: rule
+  says: Whoever fills up at a barrel stands beside it, about a step from its middle, on ground at its height and with nothing solid between. A barrel without such a spot is left out.
+  uses: [battle-shaped.barrels]
+  note: "Counted on Dec 27, 2026, over all castle maps: only 950 of 4,145 barrels have walking ground at their middle, 3,788 have it right around them."
+- id: battle-shaped.barrels-no-way
+  kind: rule
+  says: Where a man found no way on foot to a barrel, nobody close to him asks for that barrel again for a while. Whoever comes back from one without arrows counts as called back.
+  uses: [battle-shaped.barrels, battle-shaped.barrels-again, battle-shaped.barrels-back]
+  note: Settled by the battle agent's chat on Dec 27, 2026.
+- id: battle-shaped.stones-taken-off
+  kind: rule
+  says: A formation that somebody took off a pile, or whose men don't get there soon, isn't sent there again for a while.
+  uses: [battle-shaped.stones, battle-shaped.stones-arrive, battle-shaped.barrels-again]
+  note: Settled by the battle agent's chat on Dec 27, 2026.
+- id: battle-shaped.stones-arrive
+  kind: setting
+  says: How soon somebody must have got to a pile, or his formation is taken off it.
+  uses: [battle-shaped.stones]
+  value: 10
+  min: 3
+  max: 60
+  unit: seconds
+- id: battle-shaped.stones-game-first
+  kind: rule
+  says: When a formation under the game's own AI stands nearest to a pile, the game sends it, and nobody else goes.
+  uses: [battle-shaped.stones, battle-shaped.stones-who]
+  note: Settled by the battle agent's chat on Dec 27, 2026.
 - id: battle-shaped.any-ground
   kind: rule
   says: "It works on ground nobody has looked at: every kind of settlement, tower floors, covered walks, the places above a gate, and the open field. Places are worked out from the ground a battle really has. There is no list of maps."
@@ -546,7 +574,7 @@
   note: Settled by the command center on Dec 27, 2026. Before the fight a question had told that a formation of theirs was there, and where.
 - id: battle-shaped.end-without-ground
   kind: rule
-  says: When one end of a line an agent gives lies where nobody can stand, only that stretch is left out and it is told how much. In a castle an end given in metres goes to the nearest ground, as a march does, and that is told.
+  says: When one end of a line an agent gives lies where nobody can stand, only that stretch is left out, and it is told how much. In a castle an end in metres goes to the nearest ground, if there is any, and that is told. An end off the field is refused.
   uses: [battle-shaped.left-out, battle-siege.metres-inside]
   note: Settled by the command center on Dec 27, 2026.
 - id: battle-shaped.gate-near
