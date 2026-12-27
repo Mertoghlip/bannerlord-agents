@@ -618,7 +618,7 @@ namespace BannerlordAgents.Battle
             }
             var falls = new double[Ways];
             int at = 0, kind = 0;
-            Func<int, bool> counts = k => Beyond(at, k, kind, falls[k]);
+            Func<int, bool> counts = k => Beyond(at, k, kind, falls[k]), real = k => Beyond(at, k, kind, falls[k]) && !Opening(at, k, falls[k]);
             for (int i = 0; i < _c.N; i++)
             {
                 _side[0][i] = _side[1][i] = None;
@@ -629,7 +629,8 @@ namespace BannerlordAgents.Battle
                 {
                     at = i;
                     kind = side;
-                    if (!Nearest(falls, counts, out int way, out double least)) continue;
+                    // an opening in the floor for a stair is no edge of it (battle-shaped.stair-opening): most cells have none nearest, and only the others are gone through once more
+                    if (!Nearest(falls, counts, out int way, out double least) || Opening(i, way, least) && !Nearest(falls, real, out way, out least)) continue;
                     _side[side][i] = (byte)way;
                     _fall[side][i] = (float)least;
                 }
@@ -788,6 +789,34 @@ namespace BannerlordAgents.Battle
         }
 
         /// <summary>
+        /// The floor really ends beside this cell: over the field, over the yard, or before a wall. A place to shoot from lies no farther from there than 1.3 m, and an opening for a stair in the middle of a
+        /// tower's top doesn't make one (battle-shaped.stair-opening), however well one sees out from there over the men at the parapet. An opening above a gate does.
+        /// </summary>
+        private bool AtBrim(int i)
+        {
+            const double near = Rim + 0.4;             // the first cell that isn't there any more: its own edge lies up to 40 cm before that
+            if (_fall[0][i] <= near || _fall[1][i] <= near) return true;
+            for (int k = 0; k < Ways; k++)
+                for (double t = 0.4; t <= near; t += 0.4)
+                {
+                    double x = X(i) + Dx[k] * t, y = Y(i) + Dy[k] * t;
+                    if (Near(x, y, _c.Z[i], 1.2) >= 0) continue;
+                    if (!Opening(i, k, t) || OverGate(x, y, _c.Z[i])) return true;
+                    break;
+                }
+            return false;
+        }
+
+        /// <summary>Looking down here from this height one sees the open ground right before or behind a gate.</summary>
+        private bool OverGate(double x, double y, double z)
+        {
+            int under = Lower(x, y, z);
+            if (under < 0 || _floor[under] != 0 || _stair[under]) return false;
+            foreach (double[] g in _c.Gates) if ((g[0] - x) * (g[0] - x) + (g[1] - y) * (g[1] - y) < 8 * 8 && Math.Abs(g[2] - _c.Z[under]) < 3) return true;
+            return false;
+        }
+
+        /// <summary>
         /// The cells near an edge, by squares of the mesh and by floors: each square can hold one man, and one of its cells looks out best. Only on floors one gets to on foot from the inside, and not on a
         /// stair's last steps, which hang together with the walk above.
         /// </summary>
@@ -797,7 +826,7 @@ namespace BannerlordAgents.Battle
             var squares = new Dictionary<long, List<int>>();
             for (int i = 0; i < _c.N; i++)
             {
-                if (_floor[i] == 0 || _steps[i] || _scrap[_floor[i]] || !Reached(i) || _c.Clear[i] < 0.3f || _c.Clear[i] > Rim || _side[0][i] == None && _side[1][i] == None) continue;
+                if (_floor[i] == 0 || _steps[i] || _scrap[_floor[i]] || !Reached(i) || _c.Clear[i] < 0.3f || _c.Clear[i] > Rim || _side[0][i] == None && _side[1][i] == None || !AtBrim(i)) continue;
                 long key = Of(i);
                 if (!squares.TryGetValue(key, out List<int> l)) squares[key] = l = new List<int>();
                 l.Add(i);
@@ -1243,9 +1272,8 @@ namespace BannerlordAgents.Battle
         private readonly Dictionary<int, double[]>[] _meant = { new Dictionary<int, double[]>(), new Dictionary<int, double[]>() };      // for cells once asked about, towards the field and towards the yard: which way that edge lies, and how far off; null: there is none
 
         /// <summary>
-        /// Which edge of a wall or a tower is the one over the field, or over the yard. An opening in the floor for a stair is neither, though the field or the yard lies somewhere behind it. And across a
-        /// small yard the edge over the yard isn't the one over the field, if there is one with the field right beyond it on the other side; on the same side it is only a ledge under the wall that makes the
-        /// difference. Looked for only where a line runs, and once.
+        /// Which edge of a wall or a tower is the one over the field, or over the yard. Across a small yard the edge over the yard isn't the one over the field, if there is one with the field right beyond it on
+        /// the other side; on the same side it is only a ledge under the wall that makes the difference. Looked for only where a line runs, and once.
         /// </summary>
         private double[] Edge(int i, int side)
         {
@@ -1254,33 +1282,44 @@ namespace BannerlordAgents.Battle
             int k = _side[side][i];
             double fall = _fall[side][i];
             found = new[] { k, fall };
-            bool hole = Opening(i, k, fall), across = side == 0 && Beyond(i, k, 1, fall);
-            if (hole || across)
+            if (side == 0 && Beyond(i, k, 1, fall))
             {
                 var falls = new double[Ways];
                 for (int n = 0; n < Ways; n++) falls[n] = Falls(i, n);
-                if (hole) found = null;
-                if (Nearest(falls, n => Beyond(i, n, side, falls[n]) && !Opening(i, n, falls[n]) && !(side == 0 && Beyond(i, n, 1, falls[n])), out int way, out double least) && (hole || Dx[k] * Dx[way] + Dy[k] * Dy[way] < 0)
-                    || hole && Nearest(falls, n => Beyond(i, n, side, falls[n]) && !Opening(i, n, falls[n]), out way, out least)) found = new[] { way, least };
+                if (Nearest(falls, n => Beyond(i, n, 0, falls[n]) && !Beyond(i, n, 1, falls[n]) && !Opening(i, n, falls[n]), out int way, out double least) && Dx[k] * Dx[way] + Dy[k] * Dy[way] < 0) found = new[] { way, least };
             }
             _meant[side][i] = found;
             return found;
         }
 
         /// <summary>
-        /// The floor ends here only at an opening for a stair: within 6 m it goes on behind that, or the stair comes up to it there, and what lies lower in between is that stair or another floor. With the field
-        /// or the yard in between it is an edge, however narrow the yard.
+        /// The floor ends here only at an opening for a stair, or at a wall in the middle of it: within 6 m it goes on behind that, or the stair comes up to it there. With the field or the yard in between it is an
+        /// edge, however narrow the yard; but one can look down a stair to the open ground as well, and then what counts is that the floor goes on all round (Well).
         /// </summary>
         private bool Opening(int i, int k, double fall)
         {
+            bool open = false;
             for (double t = fall; t <= fall + 6; t += 0.4)
             {
                 double x = X(i) + Dx[k] * t, y = Y(i) + Dy[k] * t;
-                int j = Near(x, y, _c.Z[i], 1.2), under = Lower(x, y, _c.Z[i]);
-                if (j >= 0 && (_floor[j] == _floor[i] || _stair[j])) return true;
-                if (under >= 0 && _floor[under] == 0 && !_stair[under]) return false;
+                int j = Near(x, y, _c.Z[i], 1.2);
+                if (j >= 0 && (_floor[j] == _floor[i] || _stair[j])) return !open || Well(X(i) + Dx[k] * (fall + t) / 2, Y(i) + Dy[k] * (fall + t) / 2, _c.Z[i], _floor[i]);
+                int under = open ? -1 : Lower(x, y, _c.Z[i]);
+                open |= under >= 0 && _floor[under] == 0 && !_stair[under];
             }
             return false;
+        }
+
+        /// <summary>From the middle of a gap this floor lies on every side, or the stair that comes up to it, no more than 3.6 m off: no court of a building is as small as that.</summary>
+        private bool Well(double x, double y, double z, int floor)
+        {
+            for (int k = 0; k < Ways; k += 2)
+            {
+                bool goes = false;
+                for (double t = 0.4; t <= 3.61 && !goes; t += 0.4) { int j = Near(x + Dx[k] * t, y + Dy[k] * t, z, 1.2); goes = j >= 0 && (_floor[j] == floor || _stair[j]); }
+                if (!goes) return false;
+            }
+            return true;
         }
 
         /// <summary>The first ground one sees, looking down here from this height; -1: none.</summary>
