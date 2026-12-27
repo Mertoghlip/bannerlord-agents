@@ -35,7 +35,8 @@ namespace BannerlordAgents.Battle
         public bool Mounted;
         public double[] Look;            // which way I look, x and y, the mean over the drawing; null: towards the field, or as Edge says
         public double[] From;            // where I stand as I let go, x, y, z; with the free camera the ground under it; null: not known
-        public string Edge;              // "inner" or "outer": said by an agent; null: the nearer edge
+        public string Edge;              // "inner" or "outer": said by an agent, and the line is laid along that edge; null: the nearer edge
+        public bool Stays;               // the line lies where it is meant to: Edge only says over which one its men look
         public IList<ShapedPlace> Taken; // places other formations hold already; null: none
         public ShapedSide Side;          // which way the men look, settled for the whole line this is a share of; null: this is all of it
         public bool Later;               // there is no time now to look for places over the yard beside it: those not found yet are left out, and the line is laid once more when they are known

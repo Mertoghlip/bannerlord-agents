@@ -376,6 +376,7 @@ namespace BannerlordAgents.Battle
                     ShapedPart p = s.Parts[s.Next];
                     ShapedAsk a = p.Ask;
                     a.Line = s.Shares[s.Next]; a.Look = s.Look; a.From = s.From; a.Edge = s.Edge; a.Taken = s.Taken; a.Side = s.Side; a.Later = p.Blind;
+                    a.Stays = true;                    // an agent's line has been laid along its edge already
                     ShapedResult plan = a.Line == null ? new ShapedResult { Why = "its share of the line is too short" } : ShapedLine.Plan(a, known ?? (IShapedGround)_scene, Stations);
                     if (known != null && known.Short) return false;
                     p.Plan = plan;
@@ -962,7 +963,7 @@ namespace BannerlordAgents.Battle
             if (s.Parts.Count == 1 && had?.Side == null) return null;
             if (had != null && had.Side.Walls == (Stations != null) && ReferenceEquals(had.Look, s.Look) && ReferenceEquals(had.From, s.From) && had.Edge == s.Edge) return had.Side;
             ShapedAsk one = s.Parts[0].Ask;
-            return ShapedLine.Settle(new ShapedAsk { Line = had?.Side.Line ?? s.Line, Across = one.Across, Deep = one.Deep, Mounted = one.Mounted, Look = s.Look, From = s.From, Edge = s.Edge }, Stations);
+            return ShapedLine.Settle(new ShapedAsk { Line = had?.Side.Line ?? s.Line, Across = one.Across, Deep = one.Deep, Mounted = one.Mounted, Look = s.Look, From = s.From, Edge = s.Edge, Stays = true }, Stations);
         }
 
         private void Turn(ShapedHeld h, Vec2? way)
@@ -1124,7 +1125,7 @@ namespace BannerlordAgents.Battle
                 int front = p.Plan.Places.Count(q => q.Row == 0), ranks = p.Plan.Places.Max(q => q.Row) + 1;
                 return p.Ask.Men <= front ? Math.Max(has, (int)(p.Plan.Stands / p.Ask.Across)) : front * ranks;
             }
-            var many = new ShapedAsk { Line = p.Ask.Line, Look = p.Ask.Look, From = p.Ask.From, Edge = p.Ask.Edge, Across = p.Ask.Across, Deep = p.Ask.Deep, Mounted = p.Ask.Mounted, Taken = p.Ask.Taken, Side = p.Ask.Side, Men = p.Ask.Men + 300, Shooters = p.Ask.Shooters + 300 };
+            var many = new ShapedAsk { Line = p.Ask.Line, Look = p.Ask.Look, From = p.Ask.From, Edge = p.Ask.Edge, Stays = p.Ask.Stays, Across = p.Ask.Across, Deep = p.Ask.Deep, Mounted = p.Ask.Mounted, Taken = p.Ask.Taken, Side = p.Ask.Side, Men = p.Ask.Men + 300, Shooters = p.Ask.Shooters + 300 };
             return Math.Max(has, ShapedLine.Plan(many, _scene, Stations).Places.Count(q => !q.Waits));
         }
 

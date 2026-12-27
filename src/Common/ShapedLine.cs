@@ -93,6 +93,7 @@ namespace BannerlordAgents.Battle
             if (ask.Men <= 0) { r.Why = "nobody is there to stand"; return r; }
             r.NoRoom = ask.Men;
             if (ask.Line == null || ask.Line.Count < 2) { r.Why = "a line needs two points"; return r; }
+            ask = Placed(ask, castle);
             if (castle != null && !ask.Later) castle.Yard(ask.Line, all);
             List<Point> way = Follow(ask, ground, castle, r);
             Levels(way, r);
@@ -201,6 +202,7 @@ namespace BannerlordAgents.Battle
         private static List<Point> Follow(ShapedAsk ask, IShapedGround ground, ShapedCastle castle, ShapedResult r)
         {
             List<Point> way = Steps(ask);
+            if (castle != null) foreach (Point p in way) { p.Drawn = castle.UnderRoof(p.X, p.Y, p.Drawn); p.Between = castle.UnderRoof(p.X, p.Y, p.Between); }
             double now = way.Count == 0 ? 0 : way[0].Drawn;
             bool stood = false;
             foreach (Point p in way)
@@ -372,6 +374,7 @@ namespace BannerlordAgents.Battle
             if (whole.Line == null || whole.Line.Count < 2) return null;
             ShapedAsk ask = whole;
             if (Backwards(whole.Line)) { var line = new List<double[]>(whole.Line); line.Reverse(); ask = whole.Along(line); }
+            ask = Placed(ask, castle);
             List<Point> way = castle == null ? Steps(ask) : Follow(ask, new Cells(castle), castle, new ShapedResult());
             Pieces(whole, castle, way);
             Face(whole, null, way);
@@ -381,11 +384,63 @@ namespace BannerlordAgents.Battle
             {
                 Point p = way[i];
                 // a gap in a wall says nothing: whoever stands beside it goes by the wall. Beyond the ground the castle knows all is open
-                bool gap = false;
-                if (!p.Ok && castle != null) for (int n = Math.Max(0, i - Gap); n <= i + Gap && n < way.Count; n++) gap |= way[n].Ok;
-                if (!gap) side.Add(p.X, p.Y, p.Ok ? p.Z : p.Drawn, p.Nx, p.Ny, (int)p.Kind);
+                if (castle == null || !Between(way, i, q => q.Ok)) side.Add(p.X, p.Y, p.Ok ? p.Z : p.Drawn, p.Nx, p.Ny, (int)p.Kind);
             }
             return side;
+        }
+
+        /// <summary>Nobody can stand at this point, and close to it along the line lies one of that kind.</summary>
+        private static bool Between(List<Point> way, int i, Func<Point, bool> kind)
+        {
+            if (way[i].Ok) return false;
+            for (int n = Math.Max(0, i - Gap); n <= i + Gap && n < way.Count; n++) if (way[n].Ok && kind(way[n])) return true;
+            return false;
+        }
+
+        private const double Rim = 0.5;                // so far from the edge that was said its line is laid (metres)
+
+        /// <summary>The same with the line where it is meant to lie: along the edge that was said.</summary>
+        private static ShapedAsk Placed(ShapedAsk ask, ShapedCastle castle)
+        {
+            if (castle == null || ask.Edge == null || ask.Stays) return ask;
+            ShapedAsk on = ask.Along(Laid(ask.Line, ask.Edge, castle));
+            on.Stays = true;
+            return on;
+        }
+
+        /// <summary>
+        /// Who says which edge wants his men there: on a wall the line is laid along that edge, wherever on the walk it was drawn, round its corners too (battle-shaped.edge-said). Where no such edge
+        /// lies within 7 m it stays.
+        /// </summary>
+        internal static List<double[]> Laid(List<double[]> line, string edge, ShapedCastle castle)
+        {
+            if (line == null || line.Count < 2 || edge == null || castle == null) return line;
+            var ask = new ShapedAsk { Line = line, Edge = edge, Stays = true, Across = 1, Deep = 1 };
+            List<Point> way = Follow(ask, new Cells(castle), castle, new ShapedResult());
+            if (way.Exists(p => p.Cut)) return line;   // drawn in several goes: between them it doesn't run anywhere
+            Pieces(ask, castle, way);
+            Face(ask, null, way);
+            Over(ask, null, castle, way);
+            Kind kind = edge == "inner" ? Kind.Inner : Kind.Outer;
+            var laid = new List<double[]>();
+            for (int i = 0; i < way.Count; i++)
+            {
+                Point p = way[i];
+                if (Between(way, i, q => q.Kind == kind)) continue;       // a stair's head beside the inner edge: at the other one the walk goes on
+                double[] at = p.Ok && p.Kind == kind ? AtEdge(p, kind == Kind.Inner, castle) : new[] { p.X, p.Y, p.Ok ? p.Z : p.Drawn };
+                if (laid.Count == 0 || Way(laid[laid.Count - 1][0], laid[laid.Count - 1][1], at[0], at[1]) > 0.05) laid.Add(at);
+            }
+            return laid.Count < 2 ? line : laid;
+        }
+
+        /// <summary>From here straight on to that edge, square to the line; round a corner, where it doesn't lie straight ahead, to the nearest piece of it.</summary>
+        private static double[] AtEdge(Point p, bool inner, ShapedCastle castle)
+        {
+            double fx = p.Nx, fy = p.Ny, off = castle.Off(p.X, p.Y, p.Z, fx, fy, inner);
+            if (off >= 99 && !castle.Edge(p.X, p.Y, p.Z, inner, out fx, out fy, out off)) off = 0;
+            for (double on = off - Rim; on > 0.1; on -= 0.2)
+                if (castle.Known(p.X + fx * on, p.Y + fy * on, p.Z, out double z)) return new[] { p.X + fx * on, p.Y + fy * on, z };
+            return new[] { p.X, p.Y, p.Z };
         }
 
         /// <summary>Of its two ends the one farther west counts as the beginning, or the one farther south; of two alike the points next to them say it. True: that is the end of this line.</summary>
@@ -1194,7 +1249,7 @@ namespace BannerlordAgents.Battle
         /// <summary>The same order for some of the men.</summary>
         private static ShapedAsk Part(ShapedAsk ask, int men, int shooters)
         {
-            return new ShapedAsk { Line = ask.Line, Men = men, Shooters = shooters, Across = ask.Across, Deep = ask.Deep, Mounted = ask.Mounted, Look = ask.Look, From = ask.From, Edge = ask.Edge, Taken = ask.Taken, Side = ask.Side, Later = ask.Later };
+            return new ShapedAsk { Line = ask.Line, Men = men, Shooters = shooters, Across = ask.Across, Deep = ask.Deep, Mounted = ask.Mounted, Look = ask.Look, From = ask.From, Edge = ask.Edge, Stays = ask.Stays, Taken = ask.Taken, Side = ask.Side, Later = ask.Later };
         }
 
         /// <summary>Stretches of the line on a wall, 3 m or longer, with no station beside them.</summary>
