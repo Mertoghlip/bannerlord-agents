@@ -92,8 +92,8 @@ namespace BannerlordAgents.Battle
                 }
         }
 
-        /// <summary>One man to a slit: two of them so near to each other look through the same one.</summary>
-        private static bool Same(Man m, ShapedCastle.Station s) { return (m.X - s.X) * (m.X - s.X) + (m.Y - s.Y) * (m.Y - s.Y) < 4 && Math.Abs(m.Z - s.Z) < 1.8; }
+        /// <summary>One man to a slit: two of them so near to each other look through the same one, when they look the same way. A small tower has one in each of its sides.</summary>
+        private static bool Same(Man m, ShapedCastle.Station s) { return m.At.Fx * s.Fx + m.At.Fy * s.Fy > 0.7 && (m.X - s.X) * (m.X - s.X) + (m.Y - s.Y) * (m.Y - s.Y) < 4 && Math.Abs(m.Z - s.Z) < 1.8; }
 
         /// <summary>Nobody stands closer than allowed.</summary>
         internal bool Room(double x, double y, double z) { return !Stands(x, y, z, _apart, false); }

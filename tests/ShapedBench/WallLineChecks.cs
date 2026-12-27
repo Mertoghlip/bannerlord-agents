@@ -19,13 +19,14 @@ namespace ShapedBench
         {
             internal ShapedCastle C;
             internal Func<double, double, double, bool> Blind = (x, y, z) => false;
+            internal double Far = 1000;                // nobody sees farther
             public bool Stand(double x, double y, double near, out double z)
             {
                 int i = C.Near(x, y, near, 1.2);
                 z = i < 0 ? near : C.Place(i)[2];
                 return i >= 0;
             }
-            public bool Free(double ax, double ay, double az, double bx, double by, double bz) => !Blind(ax, ay, az);
+            public bool Free(double ax, double ay, double az, double bx, double by, double bz) => !Blind(ax, ay, az) && (ax - bx) * (ax - bx) + (ay - by) * (ay - by) < Far * Far;
             public bool Held(double x, double y, double z) => false;
 
             /// <summary>The ground the cursor hits from above.</summary>
@@ -42,10 +43,11 @@ namespace ShapedBench
             return new[] { "SandBoxCore", "SandBox", "Native" }.Select(m => Path.Combine(game, "Modules", m, "SceneObj", Scene)).FirstOrDefault(Directory.Exists);
         }
 
-        private static Walls Read(Func<double, double, double, bool> blind = null)
+        private static Walls Read(Func<double, double, double, bool> blind = null, double far = 1000)
         {
             var g = new Walls { C = ShapedCastle.Read(Folder(), Levels, Closed, out string _) };
             if (blind != null) g.Blind = blind;
+            g.Far = far;
             g.C.Work(g, () => true);
             return g;
         }
@@ -66,6 +68,27 @@ namespace ShapedBench
             Bare(g);
             Middle(g);
             Beside(g);
+            Gate();
+        }
+
+        /// <summary>Stations from which nothing but a gate's ground is seen: a line beside them gets them.</summary>
+        private static void Gate()
+        {
+            Walls g = Read(null, 14.5);
+            List<ShapedCastle.Station> over = g.C.Stations.Where(s => s.Gate > 0 && s.Sees.Count == 0).ToList();
+            int looked = 0, empty = 0;
+            foreach (ShapedCastle.Station s in over)
+            {
+                var line = new List<double[]>();
+                for (double t = -1.5; t <= 1.5; t += 0.5) line.Add(new[] { s.X - s.Fx * 0.5 - s.Fy * t, s.Y - s.Fy * 0.5 + s.Fx * t, s.Z });
+                if (!line.All(p => g.C.Floor(p[0], p[1], p[2]) == s.Floor)) continue;
+                g.C.Want(line);
+                g.C.Work(g, () => true);
+                ShapedResult r = ShapedLine.Plan(Ask(3, 3, line), g, g.C);
+                looked++;
+                if (r.CanShoot == 0 || r.Places.All(p => p.Station < 0)) empty++;
+            }
+            Check.That("beside " + looked + " openings from which only a gate's ground is seen a line gives its archers their places", looked > 0 && empty == 0, empty + " without; " + over.Count + " such openings");
         }
 
         /// <summary>As many places as men, over yard and wall alike, and no two on one spot.</summary>
@@ -152,6 +175,12 @@ namespace ShapedBench
             Walls dark = Read((x, y, z) => true);
             r = ShapedLine.Plan(Ask(30, 30, walk), dark, dark.C);
             Check.That("a wall without any station: ranks along the line, and nobody can shoot", r.Places.Count(p => p.Row == 0 && !p.Waits) >= 15 && r.CanShoot == 0, Rows(r));
+            foreach (int archers in new[] { 300, 280, 100, 0 })
+            {
+                r = ShapedLine.Plan(Ask(300, archers, walk), dark, dark.C);
+                List<ShapedPlace> on = r.Places.Where(p => p.Floor != 0 && !p.Waits).ToList();
+                Check.That("a wall without any station, " + archers + " archers of 300: archers no more than two deep, foot soldiers no more than four", on.Max(p => p.Row) < (archers == 300 ? 2 : 4) && on.Count(p => p.Row > 1) <= 300 - archers, Rows(r));
+            }
         }
 
         /// <summary>A line along the middle of a wide walk: its archers go to the edge before it.</summary>
@@ -196,7 +225,21 @@ namespace ShapedBench
             Check.That("beside another formation's shooter: what the new man takes from his view counts", View(At(a.Number)) < View(At(-1)) - 0.005, View(At(a.Number)).ToString("0.000") + " against " + View(At(-1)).ToString("0.000"));
             bool had = a.Slit, too = b.Slit;
             a.Slit = b.Slit = true;
+            double fx = b.Fx, fy = b.Fy;
+            int Both()
+            {
+                var fill = new ShapedFill(0.7, null, g.C);
+                return fill.Take(new List<ShapedCastle.Station> { a, b }, 2, s => 1, null, 0);
+            }
+            b.Fx = a.Fx;
+            b.Fy = a.Fy;
             Check.That("another formation's man at a slit: nobody of mine beside him at the same one", View(At(a.Number)) < 0 && View(At(-1)) >= 0);
+            Check.That("two places at one slit get one man", Both() == 1, Both());
+            b.Fx = -a.Fy;
+            b.Fy = a.Fx;
+            Check.That("two slits close to each other in two sides of a tower get a man each, also beside another formation's", Both() == 2 && View(At(a.Number)) >= 0, Both());
+            b.Fx = fx;
+            b.Fy = fy;
             a.Slit = had;
             b.Slit = too;
         }
