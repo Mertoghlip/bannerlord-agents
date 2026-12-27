@@ -96,21 +96,22 @@ namespace BannerlordAgents.Battle
             if (castle == null || !castle.Ready) { r.Why = "the castle isn't looked through yet"; return r; }
             int start = castle.Meant(x, y, z);
             if (!castle.IsFloor(start)) { r.Why = "no wall walk and no tower within 6 m"; return r; }
-            bool gate = false;
-            foreach (double[] g in castle.Gates) gate |= (g[0] - x) * (g[0] - x) + (g[1] - y) * (g[1] - y) < AtGate * AtGate;
+            // the gates it is given at: an outer and an inner one can both be near. Any other gate in reach is not meant
+            var gates = new List<double[]>();
+            foreach (double[] g in castle.Gates) if ((g[0] - x) * (g[0] - x) + (g[1] - y) * (g[1] - y) < AtGate * AtGate) gates.Add(g);
             Dictionary<int, float> metres = castle.Metres(start, reach);
             var offered = new List<ShapedCastle.Station>();
             var far = new Dictionary<ShapedCastle.Station, double>();
             foreach (ShapedCastle.Station s in castle.Stations)
             {
-                if (s.Inside || s.Sees.Count == 0 && !(gate && s.Gate > 0) || !metres.TryGetValue(castle.Knot(s.Cell), out float d) || ground.Held(s.X, s.Y, s.Z)) continue;
+                if (s.Inside || s.Sees.Count == 0 && !(s.Ahead != null && Array.Exists(s.Ahead, a => gates.Contains(a.Gate))) || !metres.TryGetValue(castle.Knot(s.Cell), out float d) || ground.Held(s.X, s.Y, s.Z)) continue;
                 offered.Add(s);
                 far[s] = d;
             }
             var counts = new Dictionary<ShapedCastle.Station, double>();
             if (toward != null) foreach (ShapedCastle.Station s in offered) counts[s] = toward.Counts(s);
             var fill = new ShapedFill(0.7, taken, castle);
-            fill.AtGate = gate;
+            fill.Gates = gates.Count > 0 ? gates : null;
             fill.Take(offered, Math.Min(men, shooters), s => -Metre * far[s] + (counts.TryGetValue(s, out double w) ? w : 0), null, 0);
             foreach (ShapedFill.Man m in fill.Chosen)
             {

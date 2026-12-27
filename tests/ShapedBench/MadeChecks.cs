@@ -165,6 +165,30 @@ namespace ShapedBench
             return new MadeCastle(60, Floors, (x, y) => x < 7.5, blocks, new[] { new double[] { 0, 0, 0, 1, 0 } }, marked ? new[] { new[] { 0.55, 1.25, 8, 1, 0 } } : null);
         }
 
+        /// <summary>
+        /// One straight wall along 120 m with a walk 6 m up, teeth with a gap every 2 m, a stair in the middle and a passage 4 m wide under it 30 m to each side. The map tells a gate at the first of them, and at the
+        /// second only when both is said: in all else the two castles are the same.
+        /// </summary>
+        internal static MadeCastle TwoGates(bool both)
+        {
+            double[] Floors(double x, double y)
+            {
+                var l = new List<double>();
+                bool passage = Math.Abs(Math.Abs(y) - 30) < 2, wall = x > 3.2 && x < 8;
+                if (Math.Abs(y) < 60 && x > -14 && (!wall || passage)) l.Add(x > 1.6 && x < 3.2 && y > -13 && y < 1.2 ? Math.Max(0, Math.Min(6, 6 + y * 0.5)) : 0);
+                if (Math.Abs(y) < 60 && x > 3.2 && x < 7.6) l.Add(6);
+                return l.ToArray();
+            }
+            var blocks = new List<double[]>();
+            foreach (double[] part in new[] { new double[] { -60, -32 }, new double[] { -28, 28 }, new double[] { 32, 60 } }) blocks.Add(new[] { 3.2, part[0], 0, 8, part[1], 5.95 });
+            foreach (int y in new[] { -30, 30 }) blocks.Add(new[] { 3.2, y - 2.0, 4, 8, y + 2.0, 5.95 });
+            blocks.Add(new[] { 7.6, -60, 5.95, 8, 60, 6.7 });
+            for (int y = -59; y < 60; y += 2) blocks.Add(new[] { 7.6, y - 0.57, 5.95, 8, y + 0.57, 8.2 });
+            var gates = new List<double[]> { new double[] { 7, -30, 0, 1, 0 } };
+            if (both) gates.Add(new double[] { 7, 30, 0, 1, 0 });
+            return new MadeCastle(70, Floors, (x, y) => x < 7.8, blocks, gates, null);
+        }
+
         /// <summary>A tower's closed floor, 2.8 m wide and 8 m up, with a slit of 30 cm in the middle of each wall.</summary>
         internal static MadeCastle Slits()
         {
@@ -193,6 +217,29 @@ namespace ShapedBench
             Beside();
             Cut();
             Marked();
+            Gates();
+        }
+
+        /// <summary>
+        /// Two gates 60 m apart in one wall, and the order at one of them: that gate comes first, and the other counts nothing. As many men go to the far half of the wall, and as far, as where the map knows no
+        /// second gate: only when the wall between is used, by view and way.
+        /// </summary>
+        private static void Gates()
+        {
+            MadeCastle two = MadeCastle.TwoGates(true), one = MadeCastle.TwoGates(false);
+            bool Sees(ShapedCastle.Station s, int gate) => s.Ahead != null && s.Ahead.Any(g => ReferenceEquals(g.Gate, two.Castle.Gates[gate]));
+            int first = two.Castle.Stations.Count(s => Sees(s, 0)), second = two.Castle.Stations.Count(s => Sees(s, 1));
+            Check.That("two gates in one wall: from places on it one sees the ground at each", first >= 5 && second >= 5, first + " and " + second + " of " + two.Castle.Stations.Count + " places");
+            List<ShapedPlace> Send(MadeCastle c, double y, int men) => ShapedScatter.Plan(5, y, 6, men, men, 100, c, c.Castle).Places;
+            foreach (int men in new[] { 12, 30, 60 })
+            {
+                List<ShapedPlace> to = Send(two, -30, men), alone = Send(one, -30, men);
+                int far = to.Count(p => p.Y > 10), without = alone.Count(p => p.Y > 10);
+                Check.That("two gates 60 m apart, " + men + " archers at the first: no more go towards the second than without it", to.Count == men && alone.Count == men && far <= without + 1, far + " and " + without + " beyond the wall's middle, the farthest at " + to.Max(p => p.Y).ToString("0") + " and " + alone.Max(p => p.Y).ToString("0") + " m");
+                Check.That("two gates 60 m apart, " + men + " archers at the first: its first five see the ground there", to.Take(5).All(p => Sees(two.Castle.Stations[p.Station], 0)));
+            }
+            List<ShapedPlace> other = Send(two, 30, 12);
+            Check.That("two gates 60 m apart, the order at the second: they go to that one", other.Count == 12 && other.All(p => p.Y > 0) && other.Take(5).All(p => Sees(two.Castle.Stations[p.Station], 1)), string.Join(" ", other.Select(p => p.Y.ToString("0"))));
         }
 
         /// <summary>What the map marks for an archer is a shooting place at its own point; and what he sees of a gate through an opening in the floor counts, also beside the passage's middle.</summary>
@@ -208,15 +255,16 @@ namespace ShapedBench
             Check.That("a scatter given above the gate sends its first man where he sees the ground before it", s != null && got != null && got.Gate >= s.Gate && got.Gate > 0,
                 r.Why ?? string.Join(", ", with.Castle.Stations.Select(q => (q == got ? "sent to " : "") + q.X.ToString("0.0") + " " + q.Y.ToString("0.0") + " " + q.Z.ToString("0.0") + " gate " + q.Gate.ToString("0.000") + " view " + (q.Sees.Count / (double)q.Field).ToString("0.00"))));
             // two men one behind the other at the opening: the first hides the gate's ground from the second, and then a good view elsewhere comes before him
-            ShapedCastle.Station At(double x, double y, double[][] ahead, int bits)
+            var gate = new double[] { 5, 0, 0, 1, 0 };
+            ShapedCastle.Station At(double x, double y, double[][] seen, int bits)
             {
-                var q = new ShapedCastle.Station { X = x, Y = y, Z = 8, Fx = 1, Field = 40, Low = 0, Ahead = ahead, Gate = ahead == null ? 0 : 0.125 };
+                var q = new ShapedCastle.Station { X = x, Y = y, Z = 8, Fx = 1, Field = 40, Low = 0, Ahead = seen == null ? null : new[] { new ShapedCastle.GateGround { Gate = gate, Seen = seen, Share = 0.125 } }, Gate = seen == null ? 0 : 0.125 };
                 for (int b = 0; b < bits; b++) q.Sees.Set(b);
                 return q;
             }
             var ground = new[] { new[] { 6.0, 0, 0 } };
             ShapedCastle.Station first = At(0, 0, ground, 2), behind = At(-0.8, 0, ground, 2), aside = At(0, 1.5, ground, 0), wall = At(20, 20, null, 16);
-            var fill = new ShapedFill(0.7, null) { AtGate = true };
+            var fill = new ShapedFill(0.7, null) { Gates = new[] { gate } };
             fill.Take(new[] { wall, behind, first, aside }, 3, q => ReferenceEquals(q, behind) ? -0.01 : 0, null, 0);
             Check.That("at a gate: who sees its ground comes first, but not from behind another", fill.Chosen.Count == 3 && ReferenceEquals(fill.Chosen[0].At, first) && ReferenceEquals(fill.Chosen[1].At, aside) && ReferenceEquals(fill.Chosen[2].At, wall),
                 string.Join(", ", fill.Chosen.Select(m => ReferenceEquals(m.At, first) ? "first" : ReferenceEquals(m.At, behind) ? "behind" : ReferenceEquals(m.At, aside) ? "aside" : "wall")));
