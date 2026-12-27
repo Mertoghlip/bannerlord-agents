@@ -54,13 +54,13 @@ A number that is missing in the answer is told as not known, never as none: `arc
 
 `look-<id>.json`: `{"id": "a4", "what": "line", "order": {"formation": "archers 3", "do": "shape", "along": ["left wall"], "shape": "line"}}`.
 
-`look-<id>.out.json`: `{"id": "a4", "why": null, "name": "line 1", "formation": "archers 3", "men": 108, "places": 82, "can_shoot": 64, "waiting": 26, "wait_at": "yard", "other_floors": 9, "length": 60, "held_by": 0, "left_out": 4, "thin": false}`. `why`: why it can't be told; then the numbers are left out. `name` only on my side.
+`look-<id>.out.json`: `{"id": "a4", "why": null, "name": "line 1", "formation": "archers 3", "men": 108, "places": 82, "can_shoot": 64, "waiting": 26, "wait_at": "yard", "no_room": 0, "other_floors": 9, "length": 60, "held_by": 0, "left_out": 4, "thin": false}`. `why`: why it can't be told; then the numbers are left out. `name` only on my side.
 
 ```csharp
 internal sealed class BattleLineTold
 {
     public string Id, Why, Name, Formation, WaitAt;
-    public int? Men, Places, CanShoot, Waiting, OtherFloors, Arrows;
+    public int? Men, Places, CanShoot, Waiting, NoRoom, OtherFloors, Arrows;
     public double? Length, HeldBy, LeftOut;
     public bool? Thin;
     [JsonIgnore] public List<double[]> Stands;   // x, y, z on the map, in the order in which they are filled
