@@ -486,13 +486,13 @@
   note: Found on Dec 27, 2026, on the first tower drawn floor by floor (Ashúrz, between the gate and the breach).
 - id: battle-shaped.floor-most
   kind: setting
-  says: How large a floor may be, with all that hangs together with it without a stair. It only keeps a whole built-up town from counting as one wall; no real castle may come near it.
+  says: How large a built platform may be to count as floor up to its middle. A larger one is floor only near its edges. No wall is ever left out for its size.
   uses: [battle-shaped.not-a-hillside]
   value: 30000
   min: 10000
   max: 100000
   unit: m2
-  note: "Settled in the command center's chat on Dec 27, 2026: with a limit of 4,000 the ring wall of Isengard, 8,750 m2 in one piece, was no wall, and Orthanc had no castle."
+  note: "Settled in the command center's chat on Dec 27, 2026: raised from 4,000, so that no limit may ever take a real castle away."
 - id: battle-shaped.bastion
   kind: rule
   says: "Archers for whom a line on a wall has no place go to free shooting places close before it: a bastion, a walk a little lower or higher that they can reach on foot. These count like a tower's other floors, and nobody waits below while one is free."
