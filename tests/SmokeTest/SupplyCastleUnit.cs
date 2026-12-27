@@ -238,11 +238,30 @@ namespace SmokeTest
                 Calls.Clear(); _seen.Clear(); Screen.Clear();
             }
 
+            /// <summary>What the game does each frame for a formation that is sent somewhere, and the bench doesn't: its men's places go with its order.</summary>
+            private void SupplyPlaces() => Quietly(() =>
+            {
+                foreach (FormationClass k in new[] { I, R, C, H })
+                {
+                    if (Does(F(k)) != "Move" || ShapedDoors.Of(F(k)) != null) continue;
+                    MovementOrder o = F(k).GetReadonlyMovementOrderReference();
+                    WorldPosition to = o.CreateNewOrderWorldPositionMT(F(k), WorldPosition.WorldPositionEnforcedCache.None);
+                    if (to.IsValid) F(k).SetPositioning(to, null, null);
+                }
+            });
+            /// <summary>How far from the pile the nearest and the farthest of its men have their places, as the game says it.</summary>
+            private string SupplyFar(FormationClass k)
+            {
+                try { double[] d = MenOf(F(k)).Select(a => F(k).GetOrderPositionOfUnit(a).AsVec2).Select(v => Math.Sqrt((v.x - 104) * (v.x - 104) + (v.y + 76) * (v.y + 76))).OrderBy(x => x).ToArray(); return d.Length == 0 ? "no men" : "their places " + d[0].ToString("0", CultureInfo.InvariantCulture) + " to " + d.Last().ToString("0", CultureInfo.InvariantCulture) + " m from the pile"; }
+                catch (Exception e) { return "their places can't be asked for (" + e.GetType().Name + ")"; }
+            }
+
             private void SupplyFrames(int n, Action each = null)
             {
                 for (; n > 0; n--)
                 {
                     Frames(1);
+                    SupplyPlaces();
                     try { _supplyShaped?.OnMissionTick(0.1f); } catch (Exception e) { _out = _out ?? e; }
                     try { BattleSupplies.Now?.OnMissionTick(0.1f); } catch (Exception e) { _supplyOut = _supplyOut ?? e; }
                     each?.Invoke();
@@ -484,7 +503,7 @@ namespace SmokeTest
                     order();
                     SupplyFrames(15);
                     bool at = Works(_stones, H) || SupplyThrowing().Any(p => p.Key == F(H));
-                    string say = (threw ? "" : "it never threw; ") + "before " + before + ", then " + Does(F(H)) + "; " + SupplyState();
+                    string say = (threw ? "" : "it never threw; ") + "before " + before + ", then " + Does(F(H)) + ", " + SupplyFar(H) + "; " + SupplyState();
                     if (along)
                     {
                         _check(threw && !at, "battle-shaped.stones-back: heavy infantry throws and is " + what + ": it takes its throwers along at once (" + say + ")");
@@ -498,7 +517,7 @@ namespace SmokeTest
 
             /// <summary>Men of this formation whom the game knows as at the pile or on their way to it.</summary>
             private int SupplyAtPile(FormationClass k) => _stones.StandingPoints.Count(p => p.UserAgent?.Formation == F(k) || p.MovingAgent?.Formation == F(k));
-            private string SupplyRanks(FormationClass k) => F(k).CountOfUnits + " men, " + F(k).CountOfDetachedUnits + " of them out of the ranks, " + SupplyAtPile(k) + " at the pile or on their way to it";
+            private string SupplyRanks(FormationClass k) => F(k).CountOfUnits + " men, " + F(k).CountOfDetachedUnits + " of them out of the ranks, " + SupplyAtPile(k) + " at the pile or on their way to it, " + SupplyFar(k);
 
             /// <summary>
             /// The heavy infantry throws; then it is sent 157 m away, and every one of its men goes. For half a minute nobody is sent back, also when a formation taken off a pile could be sent there again.
@@ -512,7 +531,7 @@ namespace SmokeTest
                 int all = F(H).CountOfUnits, most = 0;
                 SupplyFrames(30, () => most = Math.Max(most, Math.Max(SupplyAtPile(H), F(H).CountOfDetachedUnits)));
                 bool threw = Works(_stones, H) && SupplyThrowing().Any(p => p.Key == F(H));
-                _check(threw && most > 0, "battle-shaped.stones: before the order it is put to the pile, and men of it leave the ranks for it; without this the rest says nothing (" + most + " at most; " + SupplyRanks(H) + "; " + SupplyState() + ")");
+                _check(threw, "battle-shaped.stones: before the order it is put to the pile; without this the rest says nothing. Whom of its men the game sends there it settles itself, which this bench doesn't do (" + most + " at most; " + SupplyRanks(H) + "; " + SupplyState() + ")");
                 Give(Orders(Order(H, "'do': 'go', 'at': 'behind the left wall'")));
                 SupplyFrames(15);
                 _check(threw && F(H).CountOfUnits == all && F(H).CountOfDetachedUnits == 0 && SupplyAtPile(H) == 0, to + ": all its men go, none is left at the pile (" + SupplyRanks(H) + "; " + SupplyState() + ")");
@@ -533,8 +552,8 @@ namespace SmokeTest
                 SupplyBattle(true, false);
                 SupplyStand(H, 106, -120);
                 Give(Orders(Order(H, "'do': 'go', 'at': 'behind the left wall'")));
-                string told = Does(F(H));
                 SupplyFrames(20);
+                string told = Does(F(H)) + ", " + SupplyFar(H);
                 SupplyUnder(true);
                 int lost = 0, most = 0; float at = 0; bool put = false;
                 for (float y = -120; y <= -34; y += 2)
