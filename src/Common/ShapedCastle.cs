@@ -25,6 +25,8 @@ namespace BannerlordAgents.Battle
         private const double AtSlit = 1.7;
         /// <summary>Whoever sees out in few directions, and only over more of his own floor than this, stands farther back in a room: the opening belongs to the man right behind it (metres).</summary>
         private const double Back = 2.5;
+        /// <summary>So close to each other two men stand at two slits (metres).</summary>
+        private const double Narrowest = 0.7;
         /// <summary>Whoever sees out in no more directions than this may stand at a slit.</summary>
         private const int Few = 3;
         /// <summary>A floor is one that lies this much above ground beside it (metres).</summary>
@@ -936,11 +938,12 @@ namespace BannerlordAgents.Battle
                 if (first < 0) { first = i; z = on; }
                 if (cells.Length == 1) break;
                 if (!Straight(X(i), Y(i), on, _side[side][i], side, ground)) continue;
-                Look(i, X(i), Y(i), on, side, _side[side][i], false, ground);
+                // at a slit he may have another one beside him, in the same room
+                if (Look(i, X(i), Y(i), on, side, _side[side][i], false, ground) && side == 0 && _stations[_stations.Count - 1].Slit) BetweenCells(cells, first, new List<double[]> { new[] { X(i), Y(i) } }, ground);
                 return;
             }
             // nothing straight ahead of any cell's middle: a slit is narrower than a cell and can lie between two of them, however the wall stands on the map (battle-shaped.slit)
-            if (side == 0 && first >= 0 && cells.Length > 1 && BetweenCells(cells, first, ground)) return;
+            if (side == 0 && first >= 0 && cells.Length > 1 && BetweenCells(cells, first, new List<double[]>(), ground)) return;
             // or one sees out aslant. The first cell, and when that sees nothing one more, farther along the wall
             if (first < 0 || Look(first, X(first), Y(first), z, side, _side[side][first], false, ground) || cells.Length == 1) return;
             foreach (int i in cells)
@@ -965,11 +968,11 @@ namespace BannerlordAgents.Battle
 
         /// <summary>
         /// The same room once more, along each wall about it in steps of a third of a cell (13 cm): behind a slit of 30 cm in a thick wall a man sees out only within a few centimetres of the slit's own
-        /// middle, and in a narrow room or a corner it can lie in another wall than the nearest, or two of them in one. True: one of these points at least is a station.
+        /// middle, and in a narrow room or a corner it can lie in another wall than the nearest, or two of them in one. Up to a side wall the steps go on over the cells
+        /// nobody's room has. found: where this room has a station already. True: it has one at least.
         /// </summary>
-        private bool BetweenCells(int[] cells, int first, IShapedGround ground)
+        private bool BetweenCells(int[] cells, int first, List<double[]> found, IShapedGround ground)
         {
-            var found = new List<double[]>();
             foreach (int k in Walls(first))
             {
                 double ax = -Dy[k], ay = Dx[k];        // along the wall
@@ -978,12 +981,14 @@ namespace BannerlordAgents.Battle
                 // straight ahead of a cell's own middle it has been asked already where this is the wall he belongs to
                 foreach (int i in cells) if (_side[0][i] == k) tried.Add(Along(X(i), Y(i)));
                 foreach (int i in cells)
-                    foreach (int n in new[] { 0, 1, -1, 2, -2 })
+                    foreach (int n in new[] { 0, 1, -1, 2, -2, 3, -3, 4, -4 })
                     {
                         double x = X(i) + ax * n * CastleCells.Size / 3, y = Y(i) + ay * n * CastleCells.Size / 3, t = Along(x, y);
-                        if (tried.Exists(had => Math.Abs(had - t) < 0.1) || found.Exists(p => (p[0] - x) * (p[0] - x) + (p[1] - y) * (p[1] - y) < Mesh * Mesh)) continue;
-                        tried.Add(t);
+                        if (tried.Exists(had => Math.Abs(had - t) < 0.1) || found.Exists(p => (p[0] - x) * (p[0] - x) + (p[1] - y) * (p[1] - y) < Narrowest * Narrowest)) continue;
                         int at = Near(x, y, _c.Z[i], 0.6);
+                        bool nobodys = at >= 0 && _c.Clear[at] < 0.3f;
+                        if (Math.Abs(n) > 2 && !nobodys) continue;
+                        tried.Add(t);
                         if (at < 0 || _floor[at] != _floor[i] || _side[0][at] == None || !ground.Stand(x, y, _c.Z[at], out double z) || !Straight(x, y, z, k, 0, ground)) continue;
                         if (Look(at, x, y, z, 0, k, false, ground)) found.Add(new[] { x, y });
                     }
@@ -1077,7 +1082,7 @@ namespace BannerlordAgents.Battle
                 if (!marked && _fall[side][i] > AtSlit) return false;
                 s.Slit = true;
                 double off = (_c.Clear[i] + 0.2) / Math.Max(0.4, s.Fx * Dx[ahead] + s.Fy * Dy[ahead]);
-                if (wall > off + 0.6) off = wall + 0.2;
+                if (side == 0) off = wall + 0.2;       // his nearest edge can be another wall's
                 s.Slot = new[] { x + s.Fx * off, y + s.Fy * off };
             }
             else if (s.Sees.Count < 2 && s.Gate <= 0) return false;       // a single far line past a tooth is no place; through a slit it is one
