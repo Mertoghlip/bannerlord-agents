@@ -65,15 +65,16 @@ namespace BannerlordAgents.Battle
             return true;
         }
 
-        /// <summary>Worth a line: he stands no farther than that counts, not hidden right under the wall, and in his direction, or 15 degrees beside it, this place sees something at all.</summary>
+        /// <summary>
+        /// Worth a line: he stands no farther than that counts, not hidden right under the wall, and no farther aside than a man looks from there. What the place sees in steps of 15 degrees doesn't
+        /// say it: slantwise through the next gap a man sees out where all those steps are shut.
+        /// </summary>
         private static bool Could(ShapedCastle.Station s, double[] f)
         {
             double dx = f[0] - s.X, dy = f[1] - s.Y, d = dx * dx + dy * dy;
             if (d > Far * Far || d < Under * Under && s.Gate <= 0) return false;
-            if (s.Gate > 0) return true;
-            int to = Direction(dx, dy) + ShapedCastle.Ways;
-            for (int n = -1; n <= 1; n++) for (int b = 0; b < ShapedCastle.Bands; b++) if (s.Sees.Has((to + n) % ShapedCastle.Ways * ShapedCastle.Bands + b)) return true;
-            return false;
+            int aside = (Direction(dx, dy) - s.Out + ShapedCastle.Ways) % ShapedCastle.Ways;
+            return s.Gate > 0 || aside <= ShapedCastle.Wide || aside >= ShapedCastle.Ways - ShapedCastle.Wide;
         }
 
         // ---------------------------------------------------------------- what comes out of it
@@ -171,7 +172,7 @@ namespace BannerlordAgents.Battle
             if (toward != null && !toward.Look(ground, time ?? (() => true))) { r.Why = Later; return r; }
             var counts = new Dictionary<ShapedCastle.Station, double>();
             if (toward != null) foreach (ShapedCastle.Station s in offered) counts[s] = toward.Counts(s);
-            var fill = new ShapedFill(0.7, taken, castle) { Stands = s => ground.Stand(s.X, s.Y, s.Z, out double _) };
+            var fill = new ShapedFill(0.7, taken, castle) { Firm = s => ground.Stand(s.X, s.Y, s.Z, out double _) };
             fill.Gates = gates.Count > 0 ? gates : null;
             fill.Take(offered, Math.Min(men, shooters), s => -Metre * far[s] + (counts.TryGetValue(s, out double w) ? w : 0), null, 0);
             foreach (ShapedFill.Man m in fill.Chosen)
