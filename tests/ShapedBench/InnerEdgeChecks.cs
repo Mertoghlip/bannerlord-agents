@@ -42,7 +42,10 @@ namespace ShapedBench
             }
         }
 
-        /// <summary>On a real town's walls: straight lines of 8 m, 0.4 m from the inner edge, where the walk goes on straight so far.</summary>
+        /// <summary>
+        /// On a real town's walls: straight lines right beside the inner edge, where the walk goes on straight so far. Not near a gate: nothing hides anything in this ground, so archers there would see the
+        /// ground before the gate right through the wall, and such places come first on either edge.
+        /// </summary>
         private static void Map()
         {
             WallLineChecks.Walls g = WallLineChecks.Real();
@@ -51,7 +54,7 @@ namespace ShapedBench
             string first = null;
             foreach (ShapedCastle.Station s in g.C.Stations.Where(s => !s.Inside).ToList())
             {
-                if (s.Number % 9 != 0 || !g.C.Edge(s.X, s.Y, s.Z, true, out double ix, out double iy, out double metres) || metres < 1.6 || metres > 6) continue;
+                if (s.Number % 3 != 0 || g.C.Gates.Any(q => (q[0] - s.X) * (q[0] - s.X) + (q[1] - s.Y) * (q[1] - s.Y) < 50 * 50) || !g.C.Edge(s.X, s.Y, s.Z, true, out double ix, out double iy, out double metres) || metres < 1.6 || metres > 6) continue;
                 tried++;
                 double x = s.X + ix * (metres - 0.6), y = s.Y + iy * (metres - 0.6);
                 var line = new List<double[]>();
@@ -70,9 +73,14 @@ namespace ShapedBench
                 inward += r.Places.Count - o;
                 if (o * 2 <= r.Places.Count && r.Why == null) continue;
                 bad++;
+                string Edges(double[] q) => (g.C.Edge(q[0], q[1], q[2], true, out double _, out double _, out double n) ? n.ToString("0.0") : "-") + "/" + (g.C.Edge(q[0], q[1], q[2], false, out double _, out double _, out double f) ? f.ToString("0.0") : "-");
+                var close = new List<ShapedCastle.Station>();
+                foreach (double[] q in line) foreach (ShapedCastle.Station t in g.C.Stations) if (t.Inside && Math.Abs(t.Z - q[2]) < 1 && (t.X - q[0]) * (t.X - q[0]) + (t.Y - q[1]) * (t.Y - q[1]) < 2.25 && !close.Contains(t)) close.Add(t);
+                Console.WriteLine("        " + s.X.ToString("0.0") + " " + s.Y.ToString("0.0") + " " + s.Z.ToString("0.0") + ", inwards " + ix.ToString("0.0") + " " + iy.ToString("0.0") + ", " + line.Count + " points from " + line[0][0].ToString("0.0") + " " + line[0][1].ToString("0.0") + "; metres to the inner and the outer edge " + string.Join(" ", line.Select(Edges)) + "; over the yard beside it: "
+                    + string.Join(" ", close.Select(t => t.X.ToString("0.0") + "," + t.Y.ToString("0.0") + ":" + t.Sees.Count + "/" + t.Field)) + "; sent to " + string.Join(" ", r.Places.Select(p => p.X.ToString("0.0") + "," + p.Y.ToString("0.0") + (p.Station < 0 ? " none" : g.C.Stations[p.Station].Inside ? " in" : " out") + " v" + p.View.ToString("0.00"))));
                 first = first ?? s.X.ToString("0") + " " + s.Y.ToString("0") + " " + s.Z.ToString("0") + ": " + (r.Why ?? o + " of " + r.Places.Count + " look out");
             }
-            Check.That("lines beside the inner edge of a real town's walls: the archers look into it", lines >= 5 && bad == 0 && outward == 0 && stations == inward, lines + " lines of " + tried + " places with an inner edge, " + inward + " men look in, " + stations + " of them at shooting places, " + outward + " out" + (bad > 0 ? "; " + bad + " lines look out, so at " + first : ""));
+            Check.That("lines beside the inner edge of a real town's walls: the archers look into it", lines >= 8 && bad == 0 && outward == 0 && stations == inward, lines + " lines of " + tried + " places with an inner edge, " + inward + " men look in, " + stations + " of them at shooting places, " + outward + " out" + (bad > 0 ? "; " + bad + " lines look out, so at " + first : ""));
         }
     }
 }
